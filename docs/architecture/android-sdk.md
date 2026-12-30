@@ -228,7 +228,12 @@ The scanner is not a C++ compiler, so it stops on anything it does not recognise
 accepts one public header install rule, `install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")`,
 and rejects other forms, such as single header files, file sets or header properties. It also rejects installed
 files without a header suffix and declarations it cannot name, such as those written through a function-like
-macro. Extend `tools/android/cpp_inventory.py`, with a test, when a header or an install rule needs a new form.
+macro. The only single files it accepts are `.cmake` package files, installed under their own names.
+
+The scanner reads every branch of a preprocessor conditional. Each branch has to hold whole declarations, with
+balanced brackets and no access label of its own, apart from the `extern "C"` wrapper under `#ifdef __cplusplus`.
+A macro may only be empty or stand for a literal value. Extend `tools/android/cpp_inventory.py`, with a test, when a
+header or an install rule needs a new form.
 
 After adding the binding or the exclusion, regenerate the report:
 

@@ -8,19 +8,26 @@ HEADER_SUFFIXES = {".h", ".hh", ".hpp", ".hxx"}
 HEADER_DIRECTORY_RULE = ["DIRECTORY", "include/", "DESTINATION", "${CMAKE_INSTALL_INCLUDEDIR}"]
 CMAKE_SKIPPED = {"node_modules", "vcpkg_installed"}
 CMAKE_COMMENTS_AND_STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|#\[(=*)\[[\s\S]*?\]\1\]|#[^\n]*')
-CMAKE_COMMAND = re.compile(r'"(?:\\.|[^"\\])*"|\b(install|file)\s*\(', re.I)
+CMAKE_COMMAND = re.compile(r'"(?:\\.|[^"\\])*"|\b(install|file|cmake_language)\s*\(', re.I)
+CMAKE_INSTALL_WORD = re.compile(r"\binstall\b", re.I)
 CMAKE_ARGUMENT = re.compile(r'"((?:\\.|[^"\\])*)"|([()])|((?:\\.|[^\s"()\\])+)')
 CMAKE_HEADER_PROPERTIES = re.compile(r"\b(?:PUBLIC_HEADER|PRIVATE_HEADER)\b")
+PACKAGE_CONFIG_SOURCE = re.compile(r"(?:\$\{CMAKE_CURRENT_(?:BINARY|SOURCE)_DIR\}/)?[\w+./-]+\.cmake")
 COMMENTS_AND_LITERALS = re.compile(
     r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|(?<!\w)\'(?:\\.|[^\'\\])*\''
 )
 DIRECTIVE = re.compile(r'^[ \t]*#(?:\\[\s\S]|[^\\\n])*', re.M)
-DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)", re.M)
+DEFINE = re.compile(r"^[ \t]*#[ \t]*define[ \t]+(\w+)(.*)", re.M)
+MACRO_VALUE = re.compile(r'(?:\d\w*|\(\(\w+\)\d\w*\)|"[^"\\]*")?')
+CONDITIONAL = re.compile(r"[ \t]*#[ \t]*(ifn?def|if|elif(?:n?def)?|else|endif)\b(.*)")
 TOKEN = re.compile(
     r'"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|\d[\w\'.]*|[A-Za-z_]\w*|::|<=>|\[\[|\]\]|->|[^\s]'
 )
 IDENTIFIER = re.compile(r'[A-Za-z_]\w*')
 GROUPS = {"(": ")", "[": "]", "[[": "]]", "{": "}"}
+ACCESS = {"public", "protected", "private"}
+BOUNDARIES = {";", "{", "}", ":", ","}
+C_LINKAGE_GUARD = (["extern", '"C"', "{"], ["}"])
 INTERNAL = {"internal", "detail"}
 CLASS_KEYS = {"class", "struct", "union", "enum"}
 SPECIFIERS = {"consteval", "constexpr", "explicit", "extern", "friend", "inline", "static", "virtual", '"C"'}
@@ -82,12 +89,14 @@ def installs_headers(path):
         keyword = arguments[0] if arguments else ""
         if command == "file":
             supported = keyword.upper() != "INSTALL"
+        elif command == "cmake_language":
+            supported = not any(CMAKE_INSTALL_WORD.search(argument) for argument in arguments)
         elif keyword == "DIRECTORY":
             supported = arguments == HEADER_DIRECTORY_RULE and path.name == "CMakeLists.txt"
             found = found or supported
         elif keyword == "FILES":
-            sources = arguments[1:arguments.index("DESTINATION")] if "DESTINATION" in arguments else []
-            supported = bool(sources) and all(source.endswith(".cmake") for source in sources)
+            supported = len(arguments) > 3 and arguments[-2] == "DESTINATION" and all(
+                PACKAGE_CONFIG_SOURCE.fullmatch(source) for source in arguments[1:-2])
         elif keyword == "TARGETS":
             supported = "FILE_SET" not in arguments
         else:
@@ -293,7 +302,7 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
 
     while index < end:
         token = tokens[index]
-        if token in {"public", "protected", "private"} and tokens[index + 1] == ":":
+        if token in ACCESS and tokens[index + 1] == ":":
             public = token == "public"
             index += 2
             prefix_start = index
@@ -313,7 +322,8 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
         if token == "{" and constructor and index < end and tokens[index] in {",", "{"}:
             continue
         prefix_start = index
-        if not prefix or not public:
+        hidden_friend = "friend" in prefix and "(" in prefix and (token == "{" or prefix[-2:] == ["=", "default"])
+        if not prefix or not (public or hidden_friend):
             continue
         if kind == "enum":
             if token == "{" or not is_name(prefix[0]) or prefix[1:2] not in ([], ["="]):
@@ -376,15 +386,70 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
     return names
 
 
+def conditional_error(tokens):
+    return ValueError("Cannot inventory conditional C++ declaration: " + " ".join(tokens))
+
+
+def check_branch(condition, before, branch):
+    if not branch or (condition == "ifdef __cplusplus" and branch in C_LINKAGE_GUARD):
+        return
+    try:
+        closes = matching_groups(branch)
+    except ValueError as error:
+        raise conditional_error(branch) from error
+    index = 0
+    while index < len(branch):
+        if branch[index] in ACCESS and branch[index + 1:index + 2] == [":"]:
+            raise conditional_error(branch)
+        index = closes.get(index, index) + 1
+    if (before and before not in BOUNDARIES) or branch[-1] not in BOUNDARIES:
+        raise conditional_error(branch)
+
+
+def declaration_tokens(content):
+    tokens = []
+    branches = []
+    position = 0
+    for directive in DIRECTIVE.finditer(content):
+        tokens += TOKEN.findall(content[position:directive.start()])
+        position = directive.end()
+        conditional = CONDITIONAL.match(directive[0])
+        if not conditional:
+            continue
+        keyword = conditional[1]
+        if not keyword.startswith("if"):
+            if not branches:
+                raise conditional_error(["#" + keyword])
+            condition, start = branches.pop()
+            check_branch(condition, tokens[start - 1] if start else None, tokens[start:])
+        if keyword != "endif":
+            branches.append((f"{keyword} {conditional[2].strip()}", len(tokens)))
+    if branches:
+        raise conditional_error(["#" + branches[-1][0]])
+    return tokens + TOKEN.findall(content[position:])
+
+
+def macro_names(content):
+    names = collections.Counter()
+    for name, replacement in DEFINE.findall(content):
+        guard = name.endswith("_H_")
+        value = replacement.strip()
+        if not MACRO_VALUE.fullmatch(value) or (guard and value):
+            raise ValueError(f"Cannot inventory C++ macro: {name} {value}")
+        if not guard:
+            names[name] += 1
+    return names
+
+
 def public_declarations(header):
     source = header.read_text(encoding="utf-8")
     content = COMMENTS_AND_LITERALS.sub(
         lambda match: " " if match[0].startswith(("//", "/*")) else match[0], source)
     if re.search(r'\b(?:u8|[uUL])?R"', content):
         raise ValueError(f"{header}: cannot inventory raw string literals")
-    macros = collections.Counter(name for name in DEFINE.findall(content) if not name.endswith("_H_"))
-    tokens = TOKEN.findall(DIRECTIVE.sub("", content))
     try:
+        macros = macro_names(content)
+        tokens = declaration_tokens(content)
         return declarations(tokens, matching_groups(tokens), 0, len(tokens)) + macros
     except ValueError as error:
         raise ValueError(f"{header}: {error}") from error

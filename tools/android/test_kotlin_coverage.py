@@ -256,6 +256,69 @@ class KotlinCoverageTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "annot inventory"):
                     public_declarations(self.write("example.h", source))
 
+    def test_public_declarations_see_friends_defined_in_private_sections(self):
+        names = public_declarations(self.write("example.h", """
+            class S {
+              friend int Extension(const S&) { return 1; }
+              friend bool operator==(const S&, const S&) = default;
+              friend class Access;
+              friend void Declared(S&);
+              void Hidden() {}
+            };
+        """))
+        self.assertEqual(dict(names), {"S": 1, "S::Extension": 1, "S::operator==": 1})
+
+    def test_public_declarations_reject_configuration_dependent_forms(self):
+        for source in (
+            "struct S {\n#ifdef X\n public:\n#else\n private:\n#endif\n void extension();\n};",
+            "struct S {\n#ifdef X\n private:\n#endif\n void extension();\n};",
+            "#ifdef X\nnamespace detail {\n#endif\nvoid extension();\n#ifdef X\n}\n#endif",
+            "#ifndef X\nstruct S\n#else\nclass S\n#endif\n{ void extension(); };",
+            "class S {\n#ifdef X\n friend\n#endif\n void extension();\n};",
+            "struct S\n#ifdef X\n;\n#else\n{};\n#endif",
+            "#ifdef X\nextern \"C\" {\n#endif\nvoid extension();\n#ifdef X\n}\n#endif",
+            "#ifdef __cplusplus\nnamespace detail {\n#endif\nvoid extension();\n#ifdef __cplusplus\n}\n#endif",
+            "#if X\nvoid extension();",
+            "void extension();\n#endif",
+            "#define SECTION private:\nclass S { SECTION void extension(); };",
+            "#define EXAMPLE_H_ private:",
+            "#define DECLARE(name) void name();",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(ValueError, "annot inventory"):
+                    public_declarations(self.write("example.h", source))
+
+    def test_public_declarations_keep_every_self_contained_conditional_branch(self):
+        names = public_declarations(self.write("example.h", """
+            #ifndef EXAMPLE_H_
+            #define EXAMPLE_H_
+            #ifdef __cplusplus
+            extern "C" {
+            #endif
+            #define EXAMPLE_VERSION 2u
+            struct S {
+             public:
+            #ifdef X
+              void Extension();
+            #elif Y
+              class Nested { private: int hidden_; };
+            #else
+              void Fallback();
+            #endif
+            };
+            #ifdef __cplusplus
+            }
+            #endif
+            #endif
+        """))
+        self.assertEqual(dict(names), {
+            "EXAMPLE_VERSION": 1,
+            "S": 1,
+            "S::Extension": 1,
+            "S::Nested": 1,
+            "S::Fallback": 1,
+        })
+
     def install_root(self, rule, header="example.h"):
         source = self.directory / "umbra/example"
         (source / "include/umbra/example").mkdir(parents=True, exist_ok=True)
@@ -284,6 +347,12 @@ class KotlinCoverageTest(unittest.TestCase):
             'set_target_properties(example PROPERTIES PUBLIC_HEADER installed.h)',
             'file(INSTALL installed.h DESTINATION "${CMAKE_INSTALL_PREFIX}/include")',
             'install(SCRIPT copy_headers.cmake)',
+            'install(FILES api.cmake DESTINATION include/lux RENAME opaque.h)',
+            'install(FILES api.cmake RENAME opaque.h DESTINATION include/lux)',
+            'install(FILES "api.h;api.cmake" DESTINATION include/lux)',
+            'install(FILES ${headers}.cmake DESTINATION include/lux)',
+            'cmake_language(CALL install FILES api.h DESTINATION include/lux)',
+            'cmake_language(EVAL CODE "install(FILES api.h DESTINATION include/lux)")',
         ):
             with self.subTest(rule=rule):
                 with self.assertRaisesRegex(ValueError, "unsupported"):
