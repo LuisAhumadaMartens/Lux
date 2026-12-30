@@ -15,6 +15,11 @@ internal class FakeMediaBindings : LuxMediaBindings {
     var adValues = DoubleArray(0)
     var adFlags = IntArray(0)
     var currentBreak: String? = null
+    var preparedAd: String? = null
+    var playingAd: String? = null
+    var linearBreak: String? = null
+    var linearAdPaused = false
+    var linearBreakTime = 0.0
     var mapping: LuxAdTimeMappingAdapter? = null
 
     override fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?) {
@@ -144,6 +149,48 @@ internal class FakeMediaBindings : LuxMediaBindings {
     }
 
     override fun getCurrentAdBreakTime(handle: Long): Double = 0.0
+
+    override fun prepareLinearAd(handle: Long, url: ByteArray): Boolean {
+        preparedAd = url.text().takeIf { it.isNotEmpty() }
+        return preparedAd != null
+    }
+
+    override fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean {
+        if (url.isEmpty()) {
+            return false
+        }
+        playingAd = url.text()
+        linearBreak = breakId.text()
+        linearAdPaused = false
+        if (preparedAd == playingAd) {
+            preparedAd = null
+        }
+        return true
+    }
+
+    override fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean {
+        if ((if (prepared) preparedAd else playingAd) == null) {
+            return false
+        }
+        doubles[0] = if (prepared) 0.0 else 2.5
+        doubles[1] = if (prepared) Double.NaN else 10.0
+        ints[0] = if (prepared) 0 else 4
+        ints[1] = if (prepared) 401 else 0
+        ints[2] = if (prepared || linearAdPaused) LINEAR_AD_PAUSED else LINEAR_AD_COMPLETE
+        return true
+    }
+
+    override fun setLinearAdPaused(handle: Long, paused: Boolean) {
+        linearAdPaused = paused
+    }
+
+    override fun setLinearAdBreakTime(handle: Long, seconds: Double) {
+        linearBreakTime = seconds
+    }
+
+    override fun endLinearAd(handle: Long) {
+        playingAd = null
+    }
 
     override fun canSkipAdBreak(handle: Long): Boolean = false
 

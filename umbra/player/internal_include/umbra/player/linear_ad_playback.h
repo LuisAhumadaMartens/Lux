@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "penumbra/interface/media_time.h"
+#include "umbra/player/media_state.h"
 
 namespace umbra::base {
 class SequencedTaskRunner;
@@ -23,8 +24,14 @@ struct LinearAdPlayback {
   bool paused = false;
   bool complete = false;
   int vast_error = 0;
+  penumbra::MediaTime duration = penumbra::MediaTime::Unknown();
+  ReadyState ready_state = ReadyState::kHaveNothing;
 };
 
+[[nodiscard]] bool PrepareLinearAd(Player& player, std::string url);
+void DiscardPreparedLinearAd(Player& player);
+[[nodiscard]] std::optional<LinearAdPlayback> PollPreparedLinearAd(
+    Player& player);
 [[nodiscard]] bool StartLinearAd(Player& player, std::string url,
                                  std::string_view break_id = {});
 void SetLinearAdBreakElapsed(Player& player, penumbra::TimeDelta elapsed);

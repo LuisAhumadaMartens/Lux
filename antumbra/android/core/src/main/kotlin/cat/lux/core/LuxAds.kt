@@ -35,6 +35,15 @@ public data class LuxAdBreak(
     val restrictJump: Boolean,
 )
 
+public data class LuxLinearAd(
+    val position: Double,
+    val duration: Double?,
+    val readyState: Int,
+    val paused: Boolean,
+    val complete: Boolean,
+    val vastError: Int,
+)
+
 public interface LuxAdTimeMapping {
     public fun hasMapping(): Boolean
 
@@ -92,6 +101,10 @@ internal const val AD_RESTRICT_SKIP = 4
 internal const val AD_RESTRICT_JUMP = 8
 internal const val AD_HAS_RESUME_OFFSET = 16
 internal const val AD_BREAK_DOUBLE_COUNT = 6
+internal const val LINEAR_AD_DOUBLE_COUNT = 2
+internal const val LINEAR_AD_INT_COUNT = 3
+internal const val LINEAR_AD_PAUSED = 1
+internal const val LINEAR_AD_COMPLETE = 2
 
 internal class EncodedIds(val bytes: ByteArray, val sizes: IntArray) {
     companion object {
@@ -130,4 +143,14 @@ internal fun adBreakFrom(id: String, values: DoubleArray, flags: Int): LuxAdBrea
         skipControlDuration = values[5].takeIf { flags and AD_HAS_SKIP_CONTROL_DURATION != 0 },
         restrictSkip = flags and AD_RESTRICT_SKIP != 0,
         restrictJump = flags and AD_RESTRICT_JUMP != 0,
+    )
+
+internal fun linearAdFrom(doubles: DoubleArray, ints: IntArray): LuxLinearAd =
+    LuxLinearAd(
+        position = doubles[0],
+        duration = doubles[1].takeUnless { it.isNaN() },
+        readyState = ints[0],
+        paused = ints[2] and LINEAR_AD_PAUSED != 0,
+        complete = ints[2] and LINEAR_AD_COMPLETE != 0,
+        vastError = ints[1],
     )
