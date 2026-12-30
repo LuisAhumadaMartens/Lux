@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **50**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **51**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -879,10 +879,10 @@ serif files, and the Arial and the Liberation, DejaVu and Noto sans-serif files,
 
 The desktop caption renderer asks for the generic family that a run names, or for the one that matches the viewer's
 `text.font_family` preference, which replaces the run's family. Both monospace preferences select `monospace`. The
-`default`, `casual`, `cursive` and `small_caps` preferences select no generic family. Without a face, the renderer draws
-the text in its bundled Inter face and logs one warning per family. It also uses Inter, and then the fallback faces, for
-a character that the generic face lacks. An ASS run that names an attached font keeps that font unless the viewer set a
-preference.
+`default`, `casual`, `cursive` and `small_caps` preferences select no generic family. Without a usable generic face, the
+renderer logs one warning per family and uses the configured font stack, which starts with bundled Inter by default.
+A character missing from the generic face also uses that stack. An ASS run that names an attached font keeps that font
+unless the viewer set a preference.
 
 ## Application services
 
@@ -982,8 +982,8 @@ Linux with libcurl's multi interface, OpenSSL 3 and nghttp2 ([ADR-0026](../adr/0
   self-signed certificate on both platforms; they make no external connection, so Keychain trust of a public root
   is checked by hand rather than in CI. `CurlTransportOptions::ca_bundle_path` replaces the bundle, which tests and
   integrators with a private CA use; on macOS it bypasses SecTrust. System proxy settings stay unused.
-- **OpenSSL series.** The baseline's OpenSSL 3.6 series ended support on 2026-11-01, so `cmake/ports/openssl` overlays
-  OpenSSL 3.5.4, a long-term support series until 2030-04-08.
+- **OpenSSL series.** The baseline's OpenSSL 3.6 series ended support on 2026-11-01, so the [desktop overlay](../../cmake/ports/openssl/portfile.cmake)
+  pins OpenSSL from the 3.5 long-term support series, supported until 2030-04-08.
 - **`Stop`.** Marks the transport stopped, cancels every request and returns `kUnavailable` while a callback is in
   flight. After it succeeds no callback begins.
 

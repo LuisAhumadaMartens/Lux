@@ -794,7 +794,7 @@ TEST_F(ResolverTest, ALargeTextPairBelowTheSizeThresholdIsCheckedAsText) {
       << Describe(diagnostics);
 }
 
-TEST_F(ResolverTest, ATranslucentBackgroundNeedsAnOpaqueBackdrop) {
+TEST_F(ResolverTest, ATranslucentBackgroundNeedsABackdrop) {
   contract_.contrast_pairs = {ContrastPair{.foreground = "color.text.primary",
                                            .background = "color.surface.scrim",
                                            .backdrop = "",
@@ -816,6 +816,33 @@ TEST_F(ResolverTest, ATranslucentBackgroundNeedsAnOpaqueBackdrop) {
   EXPECT_EQ(Create(diagnostics), nullptr);
   EXPECT_TRUE(HasMessage(diagnostics, "theme.contrast.error", "over"))
       << Describe(diagnostics);
+}
+
+TEST_F(ResolverTest, ATranslucentBackdropIsMeasuredOverTheWorstFrame) {
+  contract_.contrast_pairs = {
+      ContrastPair{.foreground = "color.text.primary",
+                   .background = "color.surface.overlay",
+                   .backdrop = "color.surface.scrim",
+                   .role = "text",
+                   .font_size = "",
+                   .font_weight = ""}};
+  colours_["color.surface.overlay"] =
+      R"({"colorSpace":"srgb","components":[1,1,1],"alpha":0})";
+  const auto accepted = [&](std::string_view text, std::string_view shade,
+                            double alpha) {
+    colours_["color.text.primary"] = Quote(std::string(text));
+    colours_["color.surface.scrim"] =
+        absl::StrCat(R"({"colorSpace":"srgb","components":)", shade,
+                     R"(,"alpha":)", alpha, "}");
+    std::vector<Diagnostic> diagnostics;
+    const bool created = Create(diagnostics) != nullptr;
+    EXPECT_EQ(HasRule(diagnostics, "theme.contrast.error"), !created);
+    return created;
+  };
+  EXPECT_TRUE(accepted("#ffffff", "[0,0,0]", 0.55));
+  EXPECT_FALSE(accepted("#ffffff", "[0,0,0]", 0.5));
+  EXPECT_TRUE(accepted("#000000", "[1,1,1]", 0.55));
+  EXPECT_FALSE(accepted("#000000", "[1,1,1]", 0.4));
 }
 
 TEST_F(ResolverTest, ExemptPairsAreNeverChecked) {

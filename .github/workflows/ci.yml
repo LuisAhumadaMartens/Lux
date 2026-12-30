@@ -1116,6 +1116,8 @@ jobs:
         run: python3 tools/design/generate_theme_reference.py --check
       - name: Check the theme identifier outputs for drift
         run: python3 tools/design/generate_theme_ids.py --check
+      - name: Check the generated themes against the shared base and the recipes
+        run: python3 tools/design/generate_themes.py --check
       - name: Check the official theme icons against the catalogue
         run: python3 tools/design/generate_theme_icons.py --check
       - name: Check the official theme index

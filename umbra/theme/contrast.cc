@@ -25,6 +25,7 @@ constexpr double kLargeBoldTextPixels = 18.66;
 constexpr double kBoldWeight = 700;
 constexpr std::string_view kRouteBackground = "color.control.background";
 constexpr Rgba kBlack = {.red = 0, .green = 0, .blue = 0, .alpha = 1};
+constexpr Rgba kWhite = {.red = 1, .green = 1, .blue = 1, .alpha = 1};
 
 struct Thresholds {
   double error = 0;
@@ -117,22 +118,21 @@ std::optional<double> RatioIn(const PairColours& colours, Palette palette) {
   const auto extended = [&](const Candidate& candidate) {
     return ToExtendedSrgb(candidate.colours.front().at(index), palette);
   };
-  Rgba background = extended(*colours.background);
-  if (IsOpaque(background)) {
-    background = Composite(background, kBlack);
-  } else {
-    if (colours.backdrop == nullptr) {
-      return std::nullopt;
-    }
-    const Rgba backdrop = extended(*colours.backdrop);
-    if (!IsOpaque(backdrop)) {
-      return std::nullopt;
-    }
-    background = Composite(background, backdrop);
+  const Rgba authored = extended(*colours.background);
+  if (!IsOpaque(authored) && colours.backdrop == nullptr) {
+    return std::nullopt;
   }
-  const Rgba foreground = Composite(extended(*colours.foreground), background);
-  return ContrastRatio(std::max(0.0, RelativeLuminance(foreground)),
-                       std::max(0.0, RelativeLuminance(background)));
+  const auto over_frame = [&](const Rgba& frame) {
+    const Rgba backdrop = colours.backdrop == nullptr
+                              ? frame
+                              : Composite(extended(*colours.backdrop), frame);
+    const Rgba background = Composite(authored, backdrop);
+    const Rgba foreground =
+        Composite(extended(*colours.foreground), background);
+    return ContrastRatio(std::max(0.0, RelativeLuminance(foreground)),
+                         std::max(0.0, RelativeLuminance(background)));
+  };
+  return std::min(over_frame(kBlack), over_frame(kWhite));
 }
 
 bool IsColour(const Candidate* candidate) {
@@ -152,7 +152,7 @@ bool ReportPair(const PairColours& colours, const std::string& where,
       Report(diagnostics, Severity::kError, "theme.contrast.backdrop", "",
              where,
              absl::StrCat(where, " in the ", PaletteName(palette),
-                          " palette needs an opaque backdrop under a "
+                          " palette needs a backdrop under a "
                           "translucent background; ",
                           selection_description));
     } else if (*ratio < thresholds.error) {

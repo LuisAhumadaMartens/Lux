@@ -199,6 +199,31 @@ function clearOffset(home, area, obstacles, offset) {
     rect.y + rect.height <= area.height && !obstacles.some((other) => intersects(rect, other));
 }
 
+function coveredArea(rect, obstacles) {
+  return obstacles.reduce((sum, other) => {
+    const width = Math.min(rect.x + rect.width, other.x + other.width) - Math.max(rect.x, other.x);
+    const height = Math.min(rect.y + rect.height, other.y + other.height) - Math.max(rect.y, other.y);
+    return sum + Math.max(0, width) * Math.max(0, height);
+  }, 0);
+}
+
+function leastCoveringOffset(home, bottom, obstacles) {
+  const rows = [0, bottom];
+  for (const rect of obstacles) rows.push(rect.y - home.height, rect.y + rect.height);
+  let best = origin;
+  let covered = coveredArea(home, obstacles);
+  for (const row of rows) {
+    const y = Math.max(0, Math.min(bottom, row)) - home.y;
+    const area = coveredArea(translated(home, { x: 0, y }), obstacles);
+    const closer = Math.abs(y) - Math.abs(best.y);
+    if (area < covered || (area === covered && (closer < 0 || (closer === 0 && y < best.y)))) {
+      best = { x: 0, y };
+      covered = area;
+    }
+  }
+  return best;
+}
+
 function nearestOffset(home, area, obstacles) {
   if (!obstacles.some((other) => intersects(home, other))) return origin;
   const right = area.width - home.width;
@@ -232,7 +257,7 @@ function nearestOffset(home, area, obstacles) {
     }
     if (low <= bottom) consider(x, Math.max(low, Math.min(home.y, bottom)));
   }
-  return best;
+  return distance === Infinity ? leastCoveringOffset(home, bottom, obstacles) : best;
 }
 
 function displayedOffset(motion, now) {
