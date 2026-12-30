@@ -50,6 +50,29 @@ class LuxPlayerSdkTest {
     }
 
     @Test
+    fun nativeLogAndTraceRecordsReachTheSinks() {
+        val logs = mutableListOf<LuxLogRecord>()
+        val traces = mutableListOf<LuxTraceRecord>()
+        val player = onMain { LuxPlayer(logSink = { logs.add(it) }, traceSink = { traces.add(it) }) }
+        try {
+            onMain {
+                player.setSetting(LuxSettings.OBSERVABILITY_TRACE_CATEGORIES, listOf("player"))
+                player.pause()
+            }
+            onMain {
+                val log = logs.single { it.message == "pause requested" }
+                assertEquals(LuxDiagnosticCategory.PLAYER, log.category)
+                assertEquals(LuxLogLevel.INFO, log.level)
+                val trace = traces.single { it.name == "player.pause" }
+                assertEquals(LuxDiagnosticCategory.PLAYER, trace.category)
+                assertEquals(LuxTracePhase.INSTANT, trace.phase)
+            }
+        } finally {
+            onMain { player.close() }
+        }
+    }
+
+    @Test
     fun prepareReportsTheNativeLoadFailureAndUpdatesTheState() {
         LuxMediaServer(emptyMap()).use { server ->
             val source = server.url("/missing.mp4")

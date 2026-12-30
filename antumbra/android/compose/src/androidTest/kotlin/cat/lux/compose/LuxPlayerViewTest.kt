@@ -138,6 +138,25 @@ class LuxPlayerViewTest {
 
     @Test
     fun aRotatedClipPlaysUprightIntoAnUprightSurface() {
+        playRotatedClip(looping = true) { player, ui ->
+            assertDrawnUpright(player)
+
+            compose.runOnUiThread { player.pause() }
+            assertEquals(LuxUiAspectRatio(9, 16), ui.modes.value.pictureAspectRatio)
+            assertSurfaceBounds { box -> IntSize(box.height * 9 / 16, box.height) }
+        }
+    }
+
+    @Test
+    fun aShortClipPlayedOnceLeavesAPictureOnTheSurface() {
+        playRotatedClip(looping = false) { player, _ ->
+            compose.waitUntil(TIMEOUT_MILLIS) { compose.runOnUiThread { player.ended } }
+
+            assertDrawnUpright(player)
+        }
+    }
+
+    private fun playRotatedClip(looping: Boolean, verify: (LuxPlayer, LuxUi) -> Unit) {
         val clip =
             InstrumentationRegistry.getInstrumentation().context.assets.open("rotated_270.mp4").use { it.readBytes() }
         LuxMediaServer(mapOf("/video.mp4" to clip)).use { server ->
@@ -160,15 +179,11 @@ class LuxPlayerViewTest {
             }
             compose.runOnUiThread {
                 player.source = server.url("/video.mp4")
-                player.loop = true
+                player.loop = looping
                 player.play()
             }
 
-            assertDrawnUpright(player)
-
-            compose.runOnUiThread { player.pause() }
-            assertEquals(LuxUiAspectRatio(9, 16), ui.modes.value.pictureAspectRatio)
-            assertSurfaceBounds { box -> IntSize(box.height * 9 / 16, box.height) }
+            verify(player, ui)
 
             compose.runOnUiThread { shown = false }
             compose.waitForIdle()

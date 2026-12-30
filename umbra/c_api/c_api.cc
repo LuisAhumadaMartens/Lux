@@ -36,6 +36,7 @@
 #include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
+#include "umbra/player/observability.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings_access.h"
@@ -63,6 +64,53 @@ constexpr std::array<ErrorCodeMap, 4> kErrorCodeMap{{
 static_assert(std::ranges::all_of(kErrorCodeMap, [](const ErrorCodeMap& entry) {
   return entry.c_code == static_cast<uint32_t>(entry.player_code);
 }));
+
+static_assert(LUX_LOG_LEVEL_VERBOSE ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kVerbose));
+static_assert(LUX_LOG_LEVEL_DEBUG ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kDebug));
+static_assert(LUX_LOG_LEVEL_INFO ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kInfo));
+static_assert(LUX_LOG_LEVEL_WARNING ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kWarning));
+static_assert(LUX_LOG_LEVEL_ERROR ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kError));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_NET ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kNet));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_MANIFEST ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kManifest));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_ABR ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAbr));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_BUFFER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kBuffer));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DEMUX ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDemux));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DECODE ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDecode));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_RENDER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kRender));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_AUDIO ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAudio));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_TEXT ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kText));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_ADS ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAds));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DRM ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDrm));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_SETTINGS ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kSettings));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_PLAYER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kPlayer));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_PORT ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kPort));
+static_assert(LUX_TRACE_PHASE_BEGIN ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kBegin));
+static_assert(LUX_TRACE_PHASE_END ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kEnd));
+static_assert(LUX_TRACE_PHASE_INSTANT ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kInstant));
+static_assert(LUX_TRACE_PHASE_COUNTER ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kCounter));
 
 constexpr uint32_t kStatisticsBaseSize =
     static_cast<uint32_t>(offsetof(lux_statistics, display_width));
@@ -849,6 +897,64 @@ lux_status WriteLatency(const std::optional<double>& seconds_value,
   }
   return LUX_STATUS_OK;
 }
+void DeliverLog(void (*callback)(void*, const lux_log_record*), void* user_data,
+                const umbra::player::LogRecord& record) {
+  std::vector<lux_log_field> fields;
+  fields.reserve(record.fields.size());
+  for (const auto& [name, value] : record.fields) {
+    fields.push_back({.name = name.data(),
+                      .name_size = name.size(),
+                      .value = value.data(),
+                      .value_size = value.size()});
+  }
+  const lux_log_record output{
+      .struct_size = sizeof(lux_log_record),
+      .category = static_cast<uint32_t>(record.category),
+      .level = static_cast<uint32_t>(record.level),
+      .message = record.message.data(),
+      .message_size = record.message.size(),
+      .fields = fields.data(),
+      .field_count = fields.size(),
+  };
+  callback(user_data, &output);
+}
+
+void DeliverTrace(void (*callback)(void*, const lux_trace_record*),
+                  void* user_data, const umbra::player::TraceRecord& record) {
+  const lux_trace_record output{
+      .struct_size = sizeof(lux_trace_record),
+      .category = static_cast<uint32_t>(record.category),
+      .phase = static_cast<uint32_t>(record.phase),
+      .name = record.name.data(),
+      .name_size = record.name.size(),
+      .value = record.value,
+  };
+  callback(user_data, &output);
+}
+
+void SetDiagnostics(const lux_player_config& config,
+                    umbra::player::PlayerOptions& options) {
+  void* const user_data = config.user_data;
+  if (config.struct_size >=
+      offsetof(lux_player_config, log) + sizeof(config.log)) {
+    if (auto* const log = config.log; log != nullptr) {
+      options.log_sink = [log,
+                          user_data](const umbra::player::LogRecord& record) {
+        DeliverLog(log, user_data, record);
+      };
+    }
+  }
+  if (config.struct_size >=
+      offsetof(lux_player_config, trace) + sizeof(config.trace)) {
+    if (auto* const trace = config.trace; trace != nullptr) {
+      options.trace_sink =
+          [trace, user_data](const umbra::player::TraceRecord& record) {
+            DeliverTrace(trace, user_data, record);
+          };
+    }
+  }
+}
+
 }
 
 namespace umbra::c_api::testing {
@@ -960,6 +1066,7 @@ lux_status lux_player_create(const lux_player_config* config,
   context->user_data = config->user_data;
   umbra::player::PlayerOptions options;
   options.headless = has_headless && config->headless != 0;
+  SetDiagnostics(*config, options);
   context->queue = std::make_shared<TaskQueue>(context->owner, context->notify,
                                                context->user_data);
   options.post_task = [weak = std::weak_ptr<TaskQueue>(context->queue)](

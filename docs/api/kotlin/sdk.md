@@ -406,6 +406,168 @@ Receives queue entries from a `LuxPlayer`.
 
 Called on the looper of the player for each queue entry.
 
+## `core.LuxLogSink`
+
+Receives the log records of a `LuxPlayer`. Pass it to the constructor. Records pass the
+`observability.log.level` and `observability.log.categories` settings.
+
+## `core.LuxLogSink.onLog`
+
+Called on the looper of the player, after the call that produced the record has returned.
+
+## `core.LuxLogRecord`
+
+One log record of the engine.
+
+## `core.LuxLogRecord.category`
+
+Area of the engine that the record is about.
+
+## `core.LuxLogRecord.level`
+
+Severity of the record.
+
+## `core.LuxLogRecord.message`
+
+Message of the record.
+
+## `core.LuxLogRecord.fields`
+
+Named values of the record.
+
+## `core.LuxTraceSink`
+
+Receives the trace records of a `LuxPlayer`. Pass it to the constructor. No record is produced until
+`observability.trace.categories` names a category.
+
+## `core.LuxTraceSink.onTrace`
+
+Called on the looper of the player, after the call that produced the record has returned.
+
+## `core.LuxTraceRecord`
+
+One trace record of the engine.
+
+## `core.LuxTraceRecord.category`
+
+Area of the engine that the record is about.
+
+## `core.LuxTraceRecord.phase`
+
+Kind of the record.
+
+## `core.LuxTraceRecord.name`
+
+Name of the traced event.
+
+## `core.LuxTraceRecord.value`
+
+Sample of a counter, or zero for other phases.
+
+## `core.LuxLogLevel`
+
+Severity of a log record.
+
+## `core.LuxLogLevel.VERBOSE`
+
+The most detailed records.
+
+## `core.LuxLogLevel.DEBUG`
+
+Records for debugging.
+
+## `core.LuxLogLevel.INFO`
+
+Normal progress.
+
+## `core.LuxLogLevel.WARNING`
+
+A problem that playback survived.
+
+## `core.LuxLogLevel.ERROR`
+
+A failure.
+
+## `core.LuxDiagnosticCategory`
+
+Area of the engine that a log or trace record is about.
+
+## `core.LuxDiagnosticCategory.NET`
+
+Network requests.
+
+## `core.LuxDiagnosticCategory.MANIFEST`
+
+Manifests and playlists.
+
+## `core.LuxDiagnosticCategory.ABR`
+
+Adaptive bit rate choices.
+
+## `core.LuxDiagnosticCategory.BUFFER`
+
+Buffering.
+
+## `core.LuxDiagnosticCategory.DEMUX`
+
+Demultiplexing.
+
+## `core.LuxDiagnosticCategory.DECODE`
+
+Decoding.
+
+## `core.LuxDiagnosticCategory.RENDER`
+
+Video rendering.
+
+## `core.LuxDiagnosticCategory.AUDIO`
+
+Audio output.
+
+## `core.LuxDiagnosticCategory.TEXT`
+
+Text tracks and captions.
+
+## `core.LuxDiagnosticCategory.ADS`
+
+Advertising.
+
+## `core.LuxDiagnosticCategory.DRM`
+
+Content protection.
+
+## `core.LuxDiagnosticCategory.SETTINGS`
+
+Settings.
+
+## `core.LuxDiagnosticCategory.PLAYER`
+
+The player.
+
+## `core.LuxDiagnosticCategory.PORT`
+
+The platform port.
+
+## `core.LuxTracePhase`
+
+Kind of a trace record.
+
+## `core.LuxTracePhase.BEGIN`
+
+The start of a span.
+
+## `core.LuxTracePhase.END`
+
+The end of a span.
+
+## `core.LuxTracePhase.INSTANT`
+
+A point event.
+
+## `core.LuxTracePhase.COUNTER`
+
+A counter sample.
+
 ## `core.LuxQueueEntry`
 
 One entry of the queue of a player.
