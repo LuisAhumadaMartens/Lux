@@ -374,6 +374,13 @@ resolver and playground must agree on this vector.
   today's icon generator rejects, and strokes, gradients and clip paths.
 - **SwiftUI and Compose** draw icon paths with their native path types and read tokens from the resolved theme.
 
+### Volume popover
+
+The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
+volume control and leave the control row in place. Until the theme contract exposes the direction,
+the web renderer opens towards inline start if there is room and otherwise opens vertically. An ad
+break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+
 ### Icons and decorations
 
 - **Lux icons.** A theme may replace every Lux glyph. The contract embeds Lux-owned artwork on a 24-unit grid

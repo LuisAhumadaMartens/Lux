@@ -506,9 +506,13 @@ test("the statistics button does not share the settings drawing", async () => {
 for (const [language, mirror] of [["en", false], ["ar", true]]) {
   test(`the ${language} volume slider shows its track filled to the set level`, async () => {
     const attributes = `controls lang="${language}"`;
-    await withPlayer({ deviceScaleFactor: 1 }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
+    await withPlayer({ deviceScaleFactor: 1, reducedMotion: "reduce" }, { settings: defaults, attributes, sections: { volume: 0.25 } }, async (page) => {
       await update(page, { modes: { control_bar_rtl: mirror } });
       const slider = page.locator("lux-player input.volume");
+      const mute = page.getByRole("button", { name: "Mute" });
+      await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      await mute.hover();
+      assert.equal(await slider.getAttribute("aria-orientation"), "horizontal");
       const colours = async () => {
         const shot = (await slider.screenshot()).toString("base64");
         return page.evaluate(async (data) => {
@@ -523,7 +527,7 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
           const pixel = (x, y) => [...context.getImageData(Math.floor(x), Math.floor(y), 1, 1).data];
           const at = (fraction) => pixel(image.width * fraction, image.height / 2);
           const above = pixel(image.width / 2, 0);
-          return { start: at(0.05), middle: at(0.6), end: at(0.95), above };
+          return { start: at(0.14), middle: at(0.5), end: at(0.86), above };
         }, shot);
       };
       const painted = async () => {
@@ -545,6 +549,181 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
     });
   });
 }
+
+for (const sideways of [false, true]) {
+  const orientation = sideways ? "horizontal" : "vertical";
+  test(`the ${orientation} volume popup works with mouse and keyboard without shifting chrome`, async () => {
+    await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+      const mute = page.getByRole("button", { name: "Mute" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+      const play = page.getByRole("button", { name: "Play", exact: true });
+      const settings = page.getByRole("button", { name: "Settings", exact: true });
+      if (sideways) {
+        await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      }
+      const boxes = () => Promise.all([play.boundingBox(), mute.boundingBox(), settings.boundingBox()]);
+      const closed = await boxes();
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await mute.hover();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      assert.equal(await volume.getAttribute("aria-orientation"), orientation);
+      assert.equal(await volume.getAttribute("aria-valuetext"), "25%");
+      assert.equal(await volume.evaluate((node) => getComputedStyle(node).backgroundImage), "none");
+      const popupSize = await volume.boundingBox();
+      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 40] : [38, 126]);
+      assert.deepEqual(await boxes(), closed);
+      if (!sideways) {
+        const anchor = closed[1];
+        await page.mouse.move(anchor.x + anchor.width / 2, anchor.y - 5);
+        assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      }
+      await clearCalls(page);
+      await page.evaluate(() => { document.body.style.minHeight = "200vh"; });
+      await volume.hover();
+      await volume.evaluate((node) => {
+        node.addEventListener("wheel", (event) => {
+          globalThis.volumeWheelNatural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+        }, { once: true });
+      });
+      const scrollTop = await page.evaluate(() => window.scrollY);
+      await page.mouse.wheel(0, 12);
+      await page.waitForFunction(() => globalThis.fixture.ui.intents("SET_VOLUME").length === 1);
+      assert.equal(await page.evaluate(() => window.scrollY), scrollTop);
+      const natural = await page.evaluate(() => globalThis.volumeWheelNatural);
+      assert.deepEqual(await intents(page), [["SET_VOLUME", { value: natural ? 0.375 : 0.125 }]]);
+      await clearCalls(page);
+      await volume.click();
+      const change = (await intents(page)).find(([kind]) => kind === "SET_VOLUME");
+      assert.ok(change && Math.abs(change[1].value - 0.5) < 0.1);
+      const slider = await volume.boundingBox();
+      await page.mouse.down();
+      await page.mouse.move(sideways ? slider.x + slider.width + 20 : slider.x + slider.width / 2,
+        sideways ? slider.y + slider.height / 2 : slider.y - 20, { steps: 4 });
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.mouse.up();
+      await play.hover();
+      await page.waitForFunction(() => document.querySelector("lux-player").shadowRoot
+        .querySelector("[data-control=mute]").getAttribute("aria-expanded") === "false");
+      await play.focus();
+      await page.keyboard.press("Tab");
+      await volume.focus();
+      assert.equal(await volume.evaluate((node) => node === node.getRootNode().activeElement), true);
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await clearCalls(page);
+      await page.keyboard.press(sideways ? "ArrowRight" : "ArrowUp");
+      assert.deepEqual(await intents(page), [["VOLUME_STEPS", { argument: 1 }]]);
+    });
+  });
+
+  test(`the first touch opens the ${orientation} volume popup and the second mutes`, async () => {
+    await withPlayer({ hasTouch: true }, { settings: defaults, sections: { volume: 0.25, layout: "mobile" } }, async (page) => {
+      const mute = page.getByRole("button", { name: "Mute" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+      if (sideways) {
+        await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      }
+      await mute.tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      assert.equal(await volume.getAttribute("aria-orientation"), orientation);
+      const popupSize = await volume.boundingBox();
+      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [132, 48] : [48, 150]);
+      assert.deepEqual(await intents(page), []);
+      await mute.tap();
+      assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+      await volume.tap();
+      const change = (await intents(page)).find(([kind]) => kind === "SET_VOLUME");
+      assert.ok(change && Math.abs(change[1].value - 0.5) < 0.1);
+      await page.getByRole("button", { name: "Play", exact: true }).tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await mute.tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      const root = { children: [{ label_key: "menu.layout", kind: "choice", selected: true, children: [] }] };
+      await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await clearCalls(page);
+      await mute.tap();
+      assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    });
+  });
+}
+
+test("touch reported as mouse away from a parked cursor opens volume before muting", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const tap = (button, time) => {
+      const bounds = button.getBoundingClientRect();
+      const send = (target, type, timeStamp, options) => {
+        const event = new PointerEvent(type, {
+          bubbles: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, ...options,
+        });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        target.dispatchEvent(event);
+      };
+      const atButton = { clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 };
+      send(window, "pointermove", time - 20, { clientX: 0, clientY: 0 });
+      send(button, "pointerenter", time, { ...atButton, bubbles: false });
+      send(button, "pointerdown", time + 1, { ...atButton, buttons: 1 });
+      send(button, "pointerup", time + 50, atButton);
+      send(button, "click", time + 51, { ...atButton, detail: 1 });
+    };
+    await mute.evaluate(tap, 100);
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    const popup = await page.getByRole("slider", { name: "Volume" }).boundingBox();
+    assert.deepEqual([Math.round(popup.width), Math.round(popup.height)], [48, 150]);
+    assert.deepEqual(await intents(page), []);
+    await mute.evaluate(tap, 200);
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+  });
+});
+
+test("TV retains mute and omits the volume slider", async () => {
+  await withPlayer({}, { settings: defaults, sections: { layout: "tv" } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
+    await mute.click();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+  });
+});
+
+test("a volume popup near the top edge opens below its anchor", async () => {
+  await withPlayer({}, { settings: defaults }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.evaluate((node) => {
+      const frame = node.getRootNode().querySelector("[part=root]").getBoundingClientRect();
+      const button = node.getBoundingClientRect();
+      node.style.translate = (frame.left - button.left + 12) + "px " + (frame.top - button.top + 12) + "px";
+    });
+    await mute.focus();
+    const slider = page.getByRole("slider", { name: "Volume" });
+    const volume = await slider.boundingBox();
+    const button = await mute.boundingBox();
+    assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
+    assert.ok(volume.y >= button.y + button.height && volume.height > 48);
+  });
+});
+
+test("volume stays in the control band during an ad break", async () => {
+  await withPlayer({}, { settings: defaults }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    const controls = page.locator("lux-player [part=controls]");
+    await mute.hover();
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    await fixture(page, ({ ui }) => {
+      const { ad } = ui.section("modes");
+      ui.update({ modes: { ad: { ...ad, active: true, phase: "playing" } } });
+    });
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+    assert.equal(await volume.getAttribute("aria-orientation"), null);
+    const bar = await controls.boundingBox();
+    const slider = await volume.boundingBox();
+    assert.ok(slider.y >= bar.y && slider.y + slider.height <= bar.y + bar.height);
+    await volume.click();
+    assert.ok((await intents(page)).some(([kind]) => kind === "SET_VOLUME"));
+  });
+});
 
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
@@ -1894,6 +2073,10 @@ test("a control bar that paints no surface still occupies the bounds of its cont
       const bar = element.shadowRoot.querySelector("[part=controls]");
       bar.style.setProperty("background", "transparent");
       bar.style.setProperty("padding", "0");
+      const mute = bar.querySelector("[data-control=mute]");
+      const centre = bar.getBoundingClientRect().left + bar.clientWidth / 2;
+      const button = mute.getBoundingClientRect();
+      mute.style.translate = (centre - button.left - button.width / 2) + "px";
       player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
       player.emit("loadedmetadata");
     });
@@ -1903,7 +2086,7 @@ test("a control bar that paints no surface still occupies the bounds of its cont
       const root = element.shadowRoot;
       const frame = root.querySelector("[part=captions]").getBoundingClientRect();
       const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect();
-      const controls = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume, .time)")]
+      const controls = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume:not([data-volume-popup]), .time)")]
         .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
       const home = { left: (frame.left + frame.right - cue.width) / 2, right: (frame.left + frame.right + cue.width) / 2,
         top: frame.bottom - cue.height, bottom: frame.bottom };
@@ -1923,7 +2106,7 @@ test("a control bar that paints no surface still occupies the bounds of its cont
     assert.ok(start.gap > start.width, "the caption would fit between two controls of the row");
     await page.waitForFunction(() => {
       const root = globalThis.fixture.element.shadowRoot;
-      const tops = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume, .time)")]
+      const tops = [...root.querySelectorAll("[part=controls] :is(button, .seekbar, .volume:not([data-volume-popup]), .time)")]
         .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0)
         .map((box) => box.top);
       return root.querySelector("[data-caption-cue]").getBoundingClientRect().bottom <= Math.min(...tops) + 0.5;
