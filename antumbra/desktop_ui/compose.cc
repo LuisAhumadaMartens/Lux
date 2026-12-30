@@ -31,6 +31,7 @@
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -2035,7 +2036,32 @@ class Painter {
     const auto background = list_.Size();
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
+    } else {
+      PaintControls();
     }
+    if (input_.caption_motions != nullptr) {
+      input_.caption_motions->active = false;
+    }
+    if (captions) {
+      const auto first = list_.Size();
+      PaintBitmapCaptions(&list_, input_, occupied_);
+      PaintCaptions(&list_, input_, style_, occupied_);
+      list_.MoveToBack(first, background);
+    }
+    if (input_.caption_motions != nullptr) {
+      auto& entries = input_.caption_motions->entries;
+      std::erase_if(entries,
+                    [](const auto& item) { return !item.second.seen; });
+      for (auto& [key, entry] : entries) {
+        entry.seen = false;
+      }
+    }
+    return std::move(list_);
+  }
+
+ private:
+  void PaintControls() {
+    const bool menu_covers_chrome = layout_->MenuCoversChrome();
     if (layout_->spinner.has_value()) {
       PaintSpinner(*layout_->spinner);
     }
@@ -2066,27 +2092,8 @@ class Painter {
     } else if (!menu_covers_chrome) {
       PaintRestingTrack();
     }
-    if (input_.caption_motions != nullptr) {
-      input_.caption_motions->active = false;
-    }
-    if (captions) {
-      const auto first = list_.Size();
-      PaintBitmapCaptions(&list_, input_, occupied_);
-      PaintCaptions(&list_, input_, style_, occupied_);
-      list_.MoveToBack(first, background);
-    }
-    if (input_.caption_motions != nullptr) {
-      auto& entries = input_.caption_motions->entries;
-      std::erase_if(entries,
-                    [](const auto& item) { return !item.second.seen; });
-      for (auto& [key, entry] : entries) {
-        entry.seen = false;
-      }
-    }
-    return std::move(list_);
   }
 
- private:
   void Occupy(const Rect& rect, float alpha = 1.0F) {
     if (!collect_occupied_ || alpha * opacity_ <= 0) {
       return;
@@ -2359,7 +2366,7 @@ class Painter {
   }
 
   void PaintText(const ShapedText& shaped, Point origin, float size,
-                 const Rgba& color) {
+                 const Rgba& color, GlyphStyle glyph_style = {}) {
     if (collect_occupied_) {
       const auto metrics = input_.shaper->Metrics();
       Occupy(Rect{origin.x, origin.y - (metrics.ascent * size),
@@ -2372,7 +2379,7 @@ class Painter {
       list_.DrawGlyph(glyph.glyph,
                       Point{x + (glyph.x_offset * size),
                             origin.y - (glyph.y_offset * size)},
-                      size, color, glyph.face_id);
+                      size, color, glyph.face_id, glyph_style);
       x += glyph.x_advance * size;
     }
   }
@@ -2950,6 +2957,7 @@ class Painter {
 
   [[nodiscard]] bool BottomShadeEligible() const {
     return !input_.high_contrast && !view_model_->modes.ad_active &&
+           !layout_->error.has_value() &&
            view_model_->modes.presentation !=
                umbra::ui::PresentationMode::kPictureInPicture &&
            (view_model_->layout.glass == umbra::ui::ControlGlass::kAwake ||
@@ -3284,29 +3292,70 @@ class Painter {
   }
 
   void PaintError(const ErrorLayout& error) {
+    const Rect viewport{0, 0, layout_->viewport.width,
+                        layout_->viewport.height};
+    Occupy(viewport);
+    list_.FillRoundedRect(viewport, 0,
+                          error.compact ? kCompactErrorScrim : kErrorScrim);
     const Pose pose = input_.animator == nullptr
                           ? Pose{}
                           : input_.animator->Region("centre", 0, input_.now_us);
-    Moved(pose, error.panel, [&] { PaintErrorPanel(error); });
+    Moved(pose, error.panel, [&] { PaintErrorBody(error); });
+    for (const ErrorButton& button : error.buttons) {
+      if (button.action == ErrorAction::kLeaveFullscreen) {
+        PaintErrorButton(error, button);
+      }
+    }
   }
 
-  void PaintErrorPanel(const ErrorLayout& error) {
-    Occupy(error.panel);
-    list_.FillAndStrokeRoundedRect(error.panel, style_.radius_large,
-                                   style_.elevated, 1, style_.border);
-    list_.PushClip(error.panel);
-    PaintIcon(error.icon, IconId::kError, style_.text_primary, 1,
-              input_.animator == nullptr
-                  ? std::nullopt
-                  : input_.animator->Error(input_.now_us));
+  void PaintErrorBody(const ErrorLayout& error) {
+    if (!error.icon.Empty()) {
+      PaintIcon(error.icon, IconId::kError, kErrorText, 1,
+                input_.animator == nullptr
+                    ? std::nullopt
+                    : input_.animator->Error(input_.now_us));
+    }
     for (const TextBlock& line : error.title) {
-      PaintText(line.shaped, line.origin, line.font_size, style_.text_primary);
+      PaintText(line.shaped, line.origin, line.font_size, kErrorText,
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
     }
     for (const TextBlock& line : error.message) {
       PaintText(line.shaped, line.origin, line.font_size,
-                style_.text_secondary);
+                Scaled(kErrorText, kErrorAdviceOpacity));
     }
-    list_.PopClip();
+    for (const ErrorButton& button : error.buttons) {
+      if (button.action != ErrorAction::kLeaveFullscreen) {
+        PaintErrorButton(error, button);
+      }
+    }
+  }
+
+  void PaintErrorButton(const ErrorLayout& error, const ErrorButton& button) {
+    const bool focused = error.focus == button.action;
+    const bool hovered = error.hover == button.action;
+    if (focused) {
+      list_.StrokeRoundedRect(button.hit.Inflated(2), button.hit.height / 2, 2,
+                              kErrorText);
+    }
+    if (button.action == ErrorAction::kLeaveFullscreen) {
+      const Point centre = button.hit.Centre();
+      PaintIcon(Rect{centre.x - (kErrorExitIconSize / 2),
+                     centre.y - (kErrorExitIconSize / 2), kErrorExitIconSize,
+                     kErrorExitIconSize},
+                IconId::kFullscreenExit, kErrorText, 1, std::nullopt);
+      return;
+    }
+    if (!button.text.has_value()) {
+      return;
+    }
+    const TextBlock& label = *button.text;
+    Rgba foreground =
+        Scaled(kErrorText, focused || hovered ? 1.0F : kErrorCodeOpacity);
+    if (button.action == ErrorAction::kRetry) {
+      list_.FillRoundedRect(button.hit, button.hit.height / 2, kErrorText);
+      foreground = kErrorRetryText;
+    }
+    PaintText(label.shaped, label.origin, label.font_size, foreground);
   }
 
   FrameInput input_;

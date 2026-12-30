@@ -19,7 +19,7 @@ import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
-import { formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
+import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -317,6 +317,7 @@ const STYLE = `
   overflow: hidden;
   outline: none;
   touch-action: manipulation;
+  container-type: inline-size;
 }
 .root:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
@@ -483,23 +484,159 @@ video[data-lux-mse-rotation="270"] {
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: safe center;
-  gap: var(--lux-spacing-small);
-  padding: var(--lux-spacing-large);
+  justify-items: center;
+  padding: var(--lux-error-padding);
   overflow: auto;
   overflow-wrap: anywhere;
   text-align: center;
-  color: var(--lux-color-text-primary);
-  background: var(--lux-color-surface-overlay);
+  color: var(--lux-error-text);
+  font: 500 var(--lux-error-body-size)/1.35 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  background: var(--lux-error-scrim);
   z-index: var(--lux-layer-controls);
 }
-:host(:not(:fullscreen)) .frame:not([data-fullscreen]) .error:not([hidden])
-  ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band) {
+.error:not([hidden]) ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band),
+.root:has(.error:not([hidden])) :is(.captions, .bottom-shade) {
+  display: none;
+}
+.error-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--lux-error-gap);
+  max-width: min(100%, var(--lux-error-content-width));
+}
+.error-body > :is(.error-icon, .error-symbol) {
+  width: var(--lux-error-icon-size);
+  height: var(--lux-error-icon-size);
+}
+.error-body:has(.error-icon) .error-symbol {
   display: none;
 }
 .error-title {
-  font-size: var(--lux-typography-font_size-title);
-  font-weight: var(--lux-typography-font_weight-bold);
+  margin: var(--lux-error-title-margin) 0 0;
+  font-size: var(--lux-error-title-size);
+  line-height: var(--lux-error-title-leading);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.error-message {
+  font-size: var(--lux-error-advice-size);
+  opacity: var(--lux-error-advice-opacity);
+  max-width: var(--lux-error-advice-width);
+  text-wrap: balance;
+}
+button.error-retry, button.error-retry:hover, button.error-retry:active {
+  z-index: 1;
+  background: var(--lux-error-text);
+  color: var(--lux-error-retry-text);
+  border-radius: var(--lux-error-retry-radius);
+  font-size: var(--lux-error-retry-size);
+  min-height: 0;
+  margin-top: var(--lux-error-retry-margin);
+  padding: var(--lux-error-retry-padding-y) var(--lux-error-retry-padding-x);
+}
+[data-touch-input] button.error-retry {
+  min-height: var(--lux-error-touch-target);
+  padding: var(--lux-error-touch-retry-padding);
+}
+.error-code {
+  background: transparent;
+  color: var(--lux-error-code-text);
+  font-size: var(--lux-error-code-size);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--lux-error-code-tracking);
+  margin-top: var(--lux-error-code-margin);
+  padding: 0;
+  min-height: 0;
+}
+button.error-code:hover, button.error-code:focus-visible, button.error-code:active {
+  background: transparent;
+  color: var(--lux-error-text);
+}
+button.error-code::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--lux-error-copy-inset-y)) calc(-1 * var(--lux-error-copy-inset-x));
+}
+button.error-exit {
+  position: absolute;
+  bottom: var(--lux-error-exit-bottom);
+  right: var(--lux-error-exit-right);
+  width: var(--lux-error-exit-size);
+  height: var(--lux-error-exit-size);
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+}
+.root[data-layout="tv"] button.error-retry:not(:focus) {
+  position: relative;
+  background: transparent;
+  color: var(--lux-error-text);
+}
+.root[data-layout="tv"] button.error-retry:not(:focus)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--lux-error-text);
+  opacity: 0.26;
+}
+.root[data-layout="tv"] :is(button.error-retry, button.error-exit):focus {
+  background: var(--lux-error-text);
+  color: var(--lux-error-retry-text);
+}
+.error-exit .icon {
+  width: var(--lux-error-exit-icon-size);
+  height: var(--lux-error-exit-icon-size);
+}
+.error-exit::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--lux-error-exit-inset-y)) calc(-1 * var(--lux-error-exit-inset-x));
+}
+.root:not([data-motion="reduced"]) .error:not([hidden]) {
+  animation: error-appear 160ms linear;
+}
+.root:not([data-motion="reduced"]) .error:not([hidden]) .error-body {
+  animation: error-arrive 220ms cubic-bezier(.2, .9, .25, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) .error:not([hidden]),
+  .root:not([data-motion]) .error:not([hidden]) .error-body {
+    animation: none;
+  }
+}
+@keyframes error-appear {
+  from { opacity: 0; }
+}
+@keyframes error-arrive {
+  from { scale: .96; }
+}
+@container (width < 480px) {
+  .error { padding: var(--lux-error-compact-padding-block) var(--lux-error-compact-padding); background: var(--lux-error-compact-scrim); }
+  .error-body { gap: var(--lux-error-compact-gap); }
+  .error-title { font-size: var(--lux-error-compact-title-size); }
+  .error-message { font-size: var(--lux-error-compact-advice-size); }
+  .error-body > :is(.error-icon, .error-symbol) { width: var(--lux-error-compact-icon-size); height: var(--lux-error-compact-icon-size); }
+  button.error-retry { margin-top: var(--lux-error-compact-retry-margin); }
+  .error-code { margin-top: var(--lux-error-compact-code-margin); }
+  button.error-exit { bottom: var(--lux-error-compact-exit-bottom); right: var(--lux-error-compact-exit-right); }
+}
+@container (width < 340px) {
+  .error-body > :is(.error-icon, .error-symbol) { display: none; }
+  .error-message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .error-title { font-size: var(--lux-error-short-title-size); }
+}
+@container (width < 240px) {
+  .error { padding: var(--lux-error-tiny-padding-block) var(--lux-error-tiny-padding); }
+  .error-body { gap: var(--lux-error-tiny-gap); }
+  .error-title { font-size: var(--lux-error-tiny-title-size); }
+  .error-code { font-size: var(--lux-error-tiny-code-size); }
+  button.error-retry { font-size: var(--lux-error-tiny-retry-size); margin-top: var(--lux-error-tiny-retry-margin); padding: var(--lux-error-tiny-retry-padding-y) var(--lux-error-tiny-retry-padding-x); }
 }
 .controls {
   position: absolute;
@@ -1835,11 +1972,6 @@ function isShowing(track) {
   return track.mode === MODE_SHOWING || track.mode === "showing";
 }
 
-function errorCategory(code) {
-  const group = Math.floor(Number(code) / 1000);
-  return group === 1 ? "network" : group === 4 ? "decode" : "other";
-}
-
 function clamp(value, low, high) {
   return Math.min(Math.max(value, low), high);
 }
@@ -2031,6 +2163,7 @@ export class LuxPlayerElement extends HTMLElement {
   };
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
+  #errorCopyFeedback;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
     this.#playheadFrame = null;
@@ -2753,7 +2886,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #syncErrorIcon() {
-    const shown = !this.#parts.error.hidden && this.#sections.theme_animations?.slots?.includes("error") === true;
+    const shown = !this.#parts.error.hidden && this.#sections.theme_icons?.icons?.error !== undefined;
     if (shown && this.#themeStage === null) {
       this.#createAnimator();
     }
@@ -3329,9 +3462,21 @@ export class LuxPlayerElement extends HTMLElement {
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
-    const errorTitle = element("div", { class: "error-title" });
+    const errorTitle = element("h3", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
-    const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorTitle, errorMessage]);
+    const errorSymbol = iconNode();
+    errorSymbol.classList.add("error-symbol");
+    const errorRetry = element("button", { class: "error-retry", type: "button", part: "error-retry", hidden: "" });
+    const errorCode = element("button", { class: "error-code", type: "button", part: "error-code", dir: "ltr" });
+    const errorCodeText = element("span", { class: "error-code", dir: "ltr", hidden: "" });
+    const errorExit = element("button", { class: "error-exit", type: "button", part: "error-exit", hidden: "" }, [iconNode()]);
+    const errorBody = element("div", { class: "error-body" }, [errorSymbol, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText]);
+    const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorBody, errorExit]);
+    errorRetry.addEventListener("click", () => this.#retryPlayback());
+    errorCode.addEventListener("click", () => this.#copyErrorCode());
+    errorExit.addEventListener("click", () => {
+      this.exitFullscreen().catch(() => this.#presentationController.sync(true));
+    });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
     const stats = element("dl", { part: "stats", class: "stats", hidden: "", tabindex: "0" });
@@ -3396,7 +3541,9 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
+      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon,
+      error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
+      adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
@@ -3407,6 +3554,8 @@ export class LuxPlayerElement extends HTMLElement {
       fixed: { time, timeSecondary, chrome: custom },
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
+    this.#setIcon(errorSymbol, "icon.error");
+    this.#setIcon(errorExit.firstChild, "icon.fullscreen_exit");
 
     root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
     root.addEventListener("pointerleave", () => this.#clearProgressPointer());
@@ -3808,7 +3957,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
-    this.#renderFailure(modes.error);
+    this.#renderFailure(modes.ad.active ? null : modes.error);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
@@ -3987,17 +4136,99 @@ export class LuxPlayerElement extends HTMLElement {
     root.style.setProperty("--lux-ad-controls-inset", `${inset}px`);
   }
 
+  #focusErrorAction() {
+    const { errorRetry, errorCode, errorExit } = this.#parts;
+    const action = [errorRetry, errorCode, errorExit].find((button) => !button.hidden);
+    (action ?? this.#root).focus({ preventScroll: true });
+  }
+
   #renderFailure(failure) {
-    const parts = this.#parts;
-    parts.error.hidden = failure === null;
-    if (failure !== null) {
+    const { error, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit } = this.#parts;
+    const focused = this.shadowRoot.activeElement;
+    const opened = error.hidden && failure !== null;
+    const focus = opened && (focused !== null || this.contains(this.getRootNode().activeElement) ||
+      (this.#layout === "tv" && this.#pageHasNoFocus()));
+    const restoreFocus = failure === null && error.contains(focused);
+    error.hidden = failure === null;
+    if (failure === null) {
+      this.#errorCopyFeedback?.cancel();
+      this.#errorCopyFeedback = undefined;
+      delete errorCode.dataset.code;
+      if (restoreFocus) this.#root.focus({ preventScroll: true });
+    } else {
       this.#presentationController.dismissHint();
-      parts.errorTitle.textContent = this.#text("error.title");
-      parts.errorMessage.textContent = this.#text("error.message", {
-        category: errorCategory(failure.code), code: failure.code,
-      });
+      const code = `LUX-${String(Number(failure.code)).padStart(4, "0")}`;
+      const title = this.#text(errorTextKey(failure.code, "title"));
+      const advice = this.#text(errorTextKey(failure.code, "advice"));
+      if (errorTitle.textContent !== title) errorTitle.textContent = title;
+      if (errorMessage.textContent !== advice) errorMessage.textContent = advice;
+      if (errorCode.dataset.code !== code) {
+        errorCode.dataset.code = code;
+        errorCode.textContent = code;
+        errorCodeText.textContent = code;
+      }
+      errorCode.hidden = this.#layout === "tv";
+      errorCodeText.hidden = !errorCode.hidden;
+      errorCode.setAttribute("aria-label", this.#text("error.copy_code", { code }));
+      errorRetry.hidden = failure.retryable !== true;
+      const retry = this.#text("error.retry");
+      if (errorRetry.textContent !== retry) errorRetry.textContent = retry;
+      errorExit.setAttribute("aria-label", this.#text("error.leave_fullscreen"));
+      this.#syncErrorExit();
+      if (focus || (focused === errorRetry && errorRetry.hidden) || (focused === errorCode && errorCode.hidden)) {
+        this.#focusErrorAction();
+      }
     }
     this.#syncErrorIcon();
+  }
+
+  #syncErrorExit() {
+    const { error, errorExit } = this.#parts;
+    const hidden = !this.#presentationController.fullscreen;
+    const redirectFocus = hidden && !error.hidden && this.shadowRoot.activeElement === errorExit;
+    errorExit.hidden = hidden;
+    if (redirectFocus) this.#focusErrorAction();
+  }
+
+  #retryPlayback() {
+    const player = this.#player;
+    if (player === null) return;
+    try {
+      const source = player.src;
+      const range = this.#seekWindow();
+      const canResume = range !== null && range.length > 0 &&
+        (range.bar.live ? player.getSetting("live.dvr.enabled") === true : range.bar.duration_known);
+      const position = canResume ? clamp(range.bar.playhead.position_us, range.start, range.end) / 1e6 : 0;
+      player.load();
+      if (this.#player === player && player.src === source && Number.isFinite(position) && position > 0) {
+        player.setCurrentTime(position);
+      }
+      if (this.#player === player && player.src === source) player.play().catch(() => {});
+    } catch (error) {
+      this.#reportUiError(error);
+    }
+  }
+
+  async #copyErrorCode() {
+    const button = this.#parts.errorCode;
+    const code = button.dataset.code;
+    const clipboard = this.ownerDocument.defaultView?.navigator.clipboard;
+    if (code === undefined || clipboard === undefined) return;
+    try {
+      await clipboard.writeText(code);
+    } catch {
+      return;
+    }
+    if (button.dataset.code !== code) return;
+    button.textContent = this.#text("error.copied");
+    this.#errorCopyFeedback?.cancel();
+    const feedback = button.animate([], 1400);
+    this.#errorCopyFeedback = feedback;
+    await feedback.finished.catch(() => {});
+    if (this.#errorCopyFeedback === feedback) {
+      this.#errorCopyFeedback = undefined;
+      if (button.dataset.code === code) button.textContent = code;
+    }
   }
 
   #renderAdBand(ad) {
@@ -4811,7 +5042,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #applyFocus() {
     const target = this.#sections.focus?.target;
-    if (target === null || target === undefined || this.#menuLevel() !== null) {
+    if (target === null || target === undefined || this.#menuLevel() !== null || !this.#parts.error.hidden) {
       return;
     }
     const entry = this.#controlNodes.get(target);
@@ -4917,6 +5148,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #reportPresentation(presentation) {
+    this.#syncErrorExit();
     try {
       this.#ui?.notifyPresentation(PRESENTATION_NAMES[presentation]);
     } catch (error) {
@@ -5779,6 +6011,20 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const tv = this.#layout === "tv";
     const direction = ARROW_DIRECTIONS.get(key);
+    if (!this.#parts.error.hidden) {
+      if (key === "Escape" && !this.#parts.errorExit.hidden) {
+        this.#parts.errorExit.click();
+        event.preventDefault();
+      } else if (tv && direction !== undefined) {
+        const { errorRetry, errorCode, errorExit } = this.#parts;
+        const available = [errorRetry, errorCode, errorExit].filter((button) => !button.hidden);
+        const index = available.indexOf(target);
+        if (index < 0) this.#focusErrorAction();
+        else available[index + (key === "ArrowRight" || key === "ArrowDown" ? 1 : -1)]?.focus({ preventScroll: true });
+        event.preventDefault();
+      }
+      return;
+    }
     if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
       if (key === "Tab") {
         const menu = this.#parts.menu;
