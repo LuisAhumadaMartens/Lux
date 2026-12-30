@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ad_countdown" formatted="false">{seconds, plural, one {Omet en # segon} other {Omet en # segons}}</string>
+  <string name="ad_countdown_compact" formatted="false">Omet en {seconds}</string>
+  <string name="ad_pod_position" formatted="false">Anunci {index} de {count}</string>
+  <string name="ad_pod_position_compact" formatted="false">Anunci {index}/{count}</string>
+  <string name="announce_ad_started" formatted="false">Anunci</string>
+  <string name="announce_behind_live_edge" formatted="false">Amb retard respecte al directe</string>
+  <string name="announce_error" formatted="false">Error de reproducció {code}</string>
+  <string name="announce_live_edge" formatted="false">En directe</string>
+  <string name="announce_pause" formatted="false">En pausa</string>
+  <string name="announce_play" formatted="false">S’està reproduint</string>
+  <string name="announce_seeked" formatted="false">La posició de reproducció ha canviat a {position_s, plural, one {# segon} other {# segons}}</string>
+  <string name="control_ad_learn_more" formatted="false">Més informació</string>
+  <string name="control_cancel" formatted="false">Cancel·la</string>
+  <string name="control_fullscreen" formatted="false">Pantalla completa</string>
+  <string name="control_go_live" formatted="false">Ves al directe</string>
+  <string name="control_live" formatted="false">EN DIRECTE</string>
+  <string name="control_mute" formatted="false">Silencia</string>
+  <string name="control_pause" formatted="false">Posa en pausa</string>
+  <string name="control_pip" formatted="false">Imatge en imatge</string>
+  <string name="control_play" formatted="false">Reprodueix</string>
+  <string name="control_play_now" formatted="false">Reprodueix ara</string>
+  <string name="control_replay" formatted="false">Torna-ho a veure</string>
+  <string name="control_seek" formatted="false">Posició</string>
+  <string name="control_settings" formatted="false">Configuració</string>
+  <string name="control_skip_ad" formatted="false">Omet l’anunci</string>
+  <string name="control_volume" formatted="false">Volum</string>
+  <string name="error_code_1001_advice" formatted="false">Comprova la connexió i torna-ho a provar.</string>
+  <string name="error_code_1001_title" formatted="false">No hi ha connexió</string>
+  <string name="error_code_1002_advice" formatted="false">Potser el teu compte o la teva regió no l’inclouen.</string>
+  <string name="error_code_1002_title" formatted="false">No pots veure aquest vídeo</string>
+  <string name="error_code_1006_advice" formatted="false">Potser s’ha mogut o s’ha eliminat.</string>
+  <string name="error_code_1006_title" formatted="false">Aquest vídeo no està disponible</string>
+  <string name="error_code_1010_advice" formatted="false">Torna-ho a provar d’aquí a un moment.</string>
+  <string name="error_code_1010_title" formatted="false">El servei està ocupat</string>
+  <string name="error_code_3001_advice" formatted="false">El fitxer no es pot llegir.</string>
+  <string name="error_code_3001_title" formatted="false">Aquest vídeo està malmès</string>
+  <string name="error_code_4001_advice" formatted="false">Prova amb un altre navegador o dispositiu.</string>
+  <string name="error_code_4001_title" formatted="false">Aquest dispositiu no pot reproduir aquest vídeo</string>
+  <string name="error_code_5001_advice" formatted="false">No es pot desbloquejar en aquest dispositiu o amb aquest compte.</string>
+  <string name="error_code_5001_title" formatted="false">Aquest vídeo està protegit</string>
+  <string name="error_copied" formatted="false">Copiat</string>
+  <string name="error_copy_code" formatted="false">{code}, copia</string>
+  <string name="error_generic_advice" formatted="false">Tanca el vídeo i torna’l a obrir.</string>
+  <string name="error_generic_title" formatted="false">Alguna cosa ha anat malament</string>
+  <string name="error_leave_fullscreen" formatted="false">Surt de la pantalla completa</string>
+  <string name="error_message" formatted="false">{category, select, network {Error de xarxa {code}.} decode {Error del descodificador {code}.} other {La reproducció s’ha aturat. Error {code}.}}</string>
+  <string name="error_retry" formatted="false">Torna-ho a provar</string>
+  <string name="error_title" formatted="false">Error de reproducció</string>
+  <string name="menu_audio" formatted="false">Àudio</string>
+  <string name="menu_captions" formatted="false">Subtítols</string>
+  <string name="menu_captions_off" formatted="false">Desactivats</string>
+  <string name="menu_close" formatted="false">Tanca</string>
+  <string name="menu_literal" formatted="false">{text}</string>
+  <string name="menu_quality" formatted="false">Qualitat</string>
+  <string name="menu_quality_auto" formatted="false">Auto</string>
+  <string name="menu_speed" formatted="false">Velocitat</string>
+  <string name="menu_speed_normal" formatted="false">Normal</string>
+  <string name="menu_subtitles" formatted="false">Subtítols</string>
+  <string name="notice_behind_live" formatted="false">Aquesta part ja no està disponible. Es reprodueix la més antiga.</string>
+  <string name="notice_dismiss" formatted="false">Descarta</string>
+  <string name="notice_hdr_lost" formatted="false">HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.</string>
+  <string name="notice_incomplete" formatted="false">Aquest vídeo està incomplet. Acaba a {time}.</string>
+  <string name="notice_live_ended" formatted="false">L’emissió en directe ha acabat</string>
+  <string name="notice_subtitles" formatted="false">No es poden mostrar els subtítols.</string>
+  <string name="notice_up_next" formatted="false">A continuació</string>
+  <string name="notice_up_next_in" formatted="false">A continuació en {seconds}</string>
+  <string name="statistics_close" formatted="false">Tanca les estadístiques</string>
+  <string name="statistics_code" formatted="false">Codi d’estadístiques</string>
+  <string name="statistics_copied" formatted="false">Copiat</string>
+  <string name="statistics_copy" formatted="false">Copia-ho tot</string>
+  <string name="statistics_progress" formatted="false">{entered} de {total}</string>
+  <string name="statistics_swipe" formatted="false">Llisca</string>
+  <string name="time_behind_live" formatted="false">-{clock}</string>
+  <string name="value_live" formatted="false">En directe, {behind_s, plural, one {# segon} other {# segons}} de retard</string>
+  <string name="value_muted" formatted="false">Silenciat</string>
+  <string name="value_percent" formatted="false">{percent}%</string>
+  <string name="value_time_of_total" formatted="false">{elapsed_s, plural, one {# segon} other {# segons}} de {total_s, plural, one {# segon} other {# segons}}</string>
+</resources>

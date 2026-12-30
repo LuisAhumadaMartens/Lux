@@ -77,6 +77,7 @@ When the row still needs more room, it gives way in this order:
 
 1. The volume slider narrows, down to one target, and the time takes only the width of its text.
 2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
+   With the `spacing` of a theme it stays in the row until it would be narrower than one target.
 3. The other items wrap onto further rows, in focus order.
 
 The `centre` region is centred horizontally and vertically. When the player is too short to keep it there with room
@@ -86,11 +87,11 @@ the player, so that its thumb is centred on the track and stays inside the playe
 
 When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
 input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
-each button keeps a target of the minimum size around its icon. The targets of the seek bar and of the buttons never
-share a pixel: a bar above the buttons has most of its target above the track, and with touch the buttons above a bar at
-the edge have most of theirs above the icon and sit at least one target above the lower edge. Neither moves what is
-drawn. The free space between the bar and the buttons still belongs to the bar. An `edge` seek bar covers the lower edge
-of the player instead of sitting above it, and grows upwards. An ad break keeps the standard distances.
+the target of a button reaches beyond its icon to `target.minimum` where there is room. No target moves what is drawn.
+Neighbours that are closer than their targets meet in the middle of the space between them, both two buttons in a row
+and a button and the seek bar above it. A target also ends at the lower edge of the player. A bar above the buttons has
+the rest of its target above the track. An `edge` seek bar covers the lower edge of the player instead of sitting above
+it, and grows upwards. An ad break keeps the standard distances.
 
 When `spacing` has `captions_px`, `captionPlacement` gives the height of the captions and the largest size of their text.
 The element adds a strip of that height along the lower edge to the rectangles that captions avoid. The targets of the
@@ -157,6 +158,11 @@ Each frame the UI reports which sections changed. The element reads only those a
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
+### Playback notices
+
+`modes.notice` draws the [default notice](theme-bundle.md#notices) in a polite live region. The card is the `notice`
+part and its button the `notice-close` part. The button sends `DISMISS_NOTICE`.
+
 ### Playback errors
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice
@@ -173,6 +179,24 @@ When an on-demand video ends, the transport button in the bar is labelled Replay
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
 Both buttons use the shared circular Replay glyph. A theme with a disc or glass centre play button puts Replay on the
 same disc, with the smaller glyph. A solid theme surface named `replay-disc` overrides the disc colour.
+
+### Up next and finished live streams
+
+Set `nextVideo` to offer a video when the current one ends:
+
+```js
+player.nextVideo = { title: "Chile", src: "chile.mp4", poster: "chile.webp", duration: 754 };
+player.addEventListener("playnext", (event) => loadTheOneAfter(event.detail));
+```
+
+Only `title` is required. `duration` is in seconds. A card shows the video with an eight-second countdown, Play
+now and Cancel. When the countdown ends, or on Play now, the element clears `nextVideo` and fires `playnext`.
+Unless the listener cancels the event, the element then sets `src` and plays. Without `src`, the listener loads
+the video itself.
+
+The card shrinks with the player: below 480 px it drops the thumbnail, below 340 px the duration and the finished
+seek bar, and below 240 px it keeps the title and Play now. It is never shown over an ad. A finished live stream
+says "This live stream has ended" in place of the card. The card uses the panel settings style for every theme.
 
 ## Themes
 
@@ -623,6 +647,12 @@ frames after the change so the layout is final. Its `detail` has `presentation`,
 `height`, measured on the fullscreen surface (the dialog in pseudo-fullscreen, the element otherwise). The IMA
 session subscribes to it to call `adsManager.resize` with the matching view mode. A newer transition supersedes a pending event.
 
+### Short and narrow players
+
+The settings menu is never taller than the player. A list that continues below scrolls and fades at its lower end.
+The live badge keeps the width of its label. In an unthemed live player below 340 CSS px, a label too long to fit
+beside the other controls gives way to the badge dot; the button keeps its accessible name.
+
 ### Ad geometry
 
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
@@ -861,9 +891,9 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   tracks using the real `wasm-release` module. In the dark and light schemes it runs axe on the main controls, the
   settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
-  entry has a name, is at least `target.minimum` wide and high for the density, stays inside the player and is
-  not covered. The rows and headers of a panel must have the exact height that its style gives, and nothing may be
-  smaller than 24 pixels. `Tab` reaches every enabled control and
+  entry has a name, stays inside the player and is not covered. The buttons of the bar must have the exact size that the
+  spacing of the theme gives, the live badge that height and at least that width, the rows and headers of a panel the exact height of its style, and everything else is at
+  least `target.minimum` wide and high for the density. Nothing may be smaller than 24 pixels. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled

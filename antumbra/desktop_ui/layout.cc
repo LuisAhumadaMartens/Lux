@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -411,6 +412,139 @@ float ThemedSpinnerSide(const LayoutInput& input) {
                                     : kSmallSpinner);
 }
 
+std::string NoticeMessage(const LayoutInput& input,
+                          umbra::base::ErrorCode code) {
+  const StringCatalogue& catalogue = *input.catalogue;
+  switch (code) {
+    case umbra::base::ErrorCode::kLiveBehindWindow:
+      return catalogue.Resolve("notice.behind_live", {});
+    case umbra::base::ErrorCode::kCapabilityChanged:
+      return catalogue.Resolve("notice.hdr_lost", {});
+    case umbra::base::ErrorCode::kTextInvalid:
+      return catalogue.Resolve("notice.subtitles", {});
+    case umbra::base::ErrorCode::kMediaCorrupt: {
+      const std::int64_t duration = input.view_model->seek_bar.duration_us;
+      return catalogue.Resolve(
+          "notice.incomplete",
+          {umbra::ui::TextArg{
+              .name = "time",
+              .value =
+                  FormatClock(duration, duration >= kMicrosecondsPerHour)}});
+    }
+    default:
+      return {};
+  }
+}
+
+struct NoticeBox {
+  float font = 0;
+  float padding_x = 0;
+  float padding_y = 0;
+  float radius = 0;
+  float inset = 0;
+};
+
+NoticeBox NoticeBoxFor(float width, bool portrait) {
+  NoticeBox box{.font = kNoticeFontSize,
+                .padding_x = kNoticePaddingInline,
+                .padding_y = kNoticePaddingBlock,
+                .radius = kNoticeRadius,
+                .inset = kNoticeInset};
+  if (width < kNoticeCompactWidth) {
+    box = {.font = kNoticeCompactFontSize,
+           .padding_x = kNoticeCompactPaddingInline,
+           .padding_y = kNoticeCompactPaddingBlock,
+           .radius = kNoticeCompactRadius,
+           .inset = kNoticeCompactInset};
+  }
+  if (width < kNoticeShortWidth) {
+    box.font = kNoticeShortFontSize;
+  }
+  if (width < kNoticeTinyWidth) {
+    box.font = kNoticeTinyFontSize;
+    box.padding_x = kNoticeTinyPaddingInline;
+    box.padding_y = kNoticeTinyPaddingBlock;
+  }
+  if (portrait) {
+    box.inset = kNoticePortraitInset;
+  }
+  return box;
+}
+
+std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
+  const umbra::ui::ModesSection& modes = input.view_model->modes;
+  if (!modes.notice.has_value()) {
+    return std::nullopt;
+  }
+  const TextShaper& shaper = *input.shaper;
+  const StringCatalogue& catalogue = *input.catalogue;
+  NoticeLayout notice;
+  notice.message = NoticeMessage(input, modes.notice->code);
+  if (notice.message.empty()) {
+    return std::nullopt;
+  }
+  const float width = input.viewport.width;
+  const bool compact = width < kNoticeCompactWidth;
+  const bool narrow = width < kNoticeShortWidth;
+  const bool tiny = width < kNoticeTinyWidth;
+  const bool portrait = modes.layout == umbra::ui::Layout::kMobile &&
+                        input.viewport.height > width;
+  const NoticeBox box = NoticeBoxFor(width, portrait);
+  const float font = box.font;
+  const float padding_x = box.padding_x;
+  const float padding_y = box.padding_y;
+  const float inset = box.inset;
+  notice.radius = box.radius;
+  const float icon = tiny ? 0.0F : kNoticeIconSize;
+  const bool closable = !narrow && modes.layout != umbra::ui::Layout::kTv;
+  const float close = closable ? kNoticeCloseSize : 0.0F;
+  const bool stretched = compact || portrait;
+  const float available = std::max(0.0F, width - (2 * inset));
+  const float limit =
+      stretched ? available : std::min(kNoticeMaxWidth, available);
+  const float leading = tiny ? 0.0F : icon + kNoticeGap;
+  const float around =
+      (2 * padding_x) + leading + (closable ? close + kNoticeGap : 0.0F);
+  notice.lines = MakeWrappedBlocks(shaper, catalogue, notice.message, font,
+                                   std::max(0.0F, limit - around));
+  float advance = 0;
+  for (const TextBlock& line : notice.lines) {
+    advance = std::max(advance, line.shaped.advance * line.font_size);
+  }
+  const float line_height = font * kNoticeLeading;
+  const float text_height =
+      line_height * static_cast<float>(notice.lines.size());
+  const float inner = std::max({text_height, icon, close});
+  const float card_width =
+      stretched ? limit : std::min(limit, around + advance);
+  const bool rtl = modes.rtl;
+  notice.card = Rect{rtl ? width - inset - card_width : inset, inset,
+                     card_width, inner + (2 * padding_y)};
+  const float middle = notice.card.y + (notice.card.height / 2);
+  if (!tiny) {
+    notice.icon = Rect{notice.card.FromStart(padding_x, icon, rtl),
+                       middle - (icon / 2), icon, icon};
+  }
+  const FontMetrics metrics = shaper.Metrics();
+  float top = middle - (text_height / 2);
+  for (TextBlock& line : notice.lines) {
+    line.origin =
+        Point{notice.card.FromStart(padding_x + leading,
+                                    line.shaped.advance * line.font_size, rtl),
+              BaselineIn(metrics, line.font_size, top, line_height)};
+    top += line_height;
+  }
+  if (closable) {
+    notice.close =
+        Rect{notice.card.FromStart(card_width - padding_x - close, close, rtl),
+             middle - (close / 2), close, close};
+    notice.close_hit = input.volume_touch
+                           ? notice.close.Inflated(kNoticeCloseHitInset)
+                           : notice.close;
+  }
+  return notice;
+}
+
 void PlaceContentElements(Layout& layout, const LayoutInput& input,
                           const Style& style) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
@@ -418,6 +552,7 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
     return;
   }
   layout.error = PlaceError(input);
+  layout.notice = PlaceNotice(input);
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};
@@ -1071,7 +1206,7 @@ class Packer {
   [[nodiscard]] float ElementWidth(ControlId id, const ControlView& control,
                                    bool styled) const {
     if (id == ControlId::kSeekBar) {
-      return style_->target * kProgressTargets;
+      return styled ? style_->target : style_->target * kProgressTargets;
     }
     if (styled && control.kind != ControlKind::kSlider &&
         !ShowsLabel(id, input_->viewport.width)) {
@@ -1316,10 +1451,17 @@ class Packer {
     }
   }
 
+  [[nodiscard]] static bool HoldsOnlyProgress(const RowPlan& row) {
+    return row.flex.has_value() && row.start.empty() && row.end.empty();
+  }
+
   void PlaceRows(const RegionPlan& region, float top, bool centred, bool flush,
                  std::string_view name) {
     region_ = name;
-    for (const RowPlan& row : region.rows) {
+    for (std::size_t index = 0; index < region.rows.size(); ++index) {
+      const RowPlan& row = region.rows[index];
+      below_progress_ = index > 0 && HoldsOnlyProgress(region.rows[index - 1]);
+      above_row_ = index + 1 < region.rows.size();
       if (!row.ad_status) {
         PlaceRow(row, top, centred, flush);
       }
@@ -1546,12 +1688,22 @@ class Packer {
                 width, hit.height};
   }
 
-  [[nodiscard]] Rect Target(const Rect& place, bool widen) const {
+  [[nodiscard]] Rect ButtonTarget(const Rect& place) const {
+    const BarSpacing bar = Bar();
+    const float across = place.width > bar.box ? 0 : bar.button_across;
+    const float above = below_progress_ ? bar.row_reach : bar.reach;
+    return Rect{place.x - across, place.y - above, place.width + (2 * across),
+                above + place.height + bar.button_below};
+  }
+
+  [[nodiscard]] Rect SeekTarget(const Rect& place, bool flush) const {
     const float height = std::max(style_->target, place.height);
-    const float width =
-        widen ? std::max(style_->target, place.width) : place.width;
-    return Rect{place.Centre().x - (width / 2), place.Centre().y - (height / 2),
-                width, height};
+    const float centred = place.Centre().y - (height / 2);
+    const float below = above_row_ ? Bar().row_reach : Bar().button_below;
+    return Rect{place.x,
+                flush ? place.Bottom() - height
+                      : std::min(centred, place.Bottom() + below - height),
+                place.width, height};
   }
 
   void PlaceStyledSeek(const Element& element, const Rect& place, bool flush) {
@@ -1559,11 +1711,8 @@ class Packer {
     alone.styled = true;
     alone.flex = element;
     const float height = RowHeight(alone);
-    Rect hit = Target(place, false);
-    if (flush) {
-      hit.y = place.Bottom() - hit.height;
-    }
-    ControlLayout placed = PlaceControl(*element.control, hit, *style_, rtl_);
+    ControlLayout placed =
+        PlaceControl(*element.control, SeekTarget(place, flush), *style_, rtl_);
     placed.track =
         Rect{place.x,
              flush ? place.Bottom() - height : place.Centre().y - (height / 2),
@@ -1574,24 +1723,26 @@ class Packer {
   }
 
   void PlaceElement(const Element& element, const Rect& place, bool styled) {
-    const Rect hit = styled && IsButton(element) ? Target(place, true) : place;
     switch (element.kind) {
       case ElementKind::kControl:
         layout_.controls.push_back(
-            PlaceAny(*element.control, hit, *input_, *style_, metrics_));
+            PlaceAny(*element.control, place, *input_, *style_, metrics_));
         layout_.controls.back().region = region_;
+        if (styled && IsButton(element)) {
+          layout_.controls.back().hit = ButtonTarget(place);
+        }
         break;
       case ElementKind::kSeek:
         layout_.controls.push_back(
-            PlaceControl(*element.control, hit, *style_, rtl_));
+            PlaceControl(*element.control, place, *style_, rtl_));
         layout_.controls.back().region = region_;
         break;
       case ElementKind::kTime: {
         const bool primary = element.side == TimeSide::kPrimary;
         (primary ? layout_.time_box : layout_.secondary_time_box) =
-            primary ? PlaceLiveClock(element, hit, styled) : hit;
+            primary ? PlaceLiveClock(element, place, styled) : place;
         (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
-            BaselineIn(metrics_, TimeFont(), hit.y, hit.height);
+            BaselineIn(metrics_, TimeFont(), place.y, place.height);
         layout_.time_font_size = TimeFont();
         (primary ? layout_.time_region : layout_.secondary_time_region) =
             region_;
@@ -1714,6 +1865,8 @@ class Packer {
   bool rtl_;
   bool inline_volume_;
   std::string_view region_;
+  bool below_progress_ = false;
+  bool above_row_ = false;
   std::optional<BarSpacing> spacing_;
   bool edge_overlay_ = false;
   TrackGrowth track_growth_ = TrackGrowth::kFromCentre;
@@ -1963,7 +2116,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.row_gap = std::max(sizes.row_gap, kTouchRowGap);
   }
   if (conditions.touch) {
-    sizes.button_gap = std::max(sizes.button_gap, kTouchButtonGap);
+    sizes.button_gap = small ? kSmallTouchButtonGap
+                             : std::max(sizes.button_gap, kTouchButtonGap);
     sizes.bottom += conditions.edge ? kTouchEdgeLift : 0;
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
@@ -1988,13 +2142,10 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.text = *sizes.text * scale;
   }
   sizes.edge_inset = conditions.fullscreen ? 0 : sizes.edge_inset * scale;
-  sizes.button_gap = std::max(sizes.button_gap, conditions.target - sizes.box);
-  const float reach = (conditions.target - sizes.box) / 2;
-  sizes.row_gap = std::max(sizes.row_gap, conditions.touch ? reach : 0);
-  sizes.side = std::max(sizes.side, reach);
-  sizes.bottom =
-      std::max(sizes.bottom,
-               conditions.touch && conditions.edge ? conditions.target : reach);
+  sizes.reach = (conditions.target - sizes.box) / 2;
+  sizes.button_across = std::min(sizes.button_gap / 2, sizes.reach);
+  sizes.button_below = std::min(sizes.bottom, sizes.reach);
+  sizes.row_reach = std::min(sizes.row_gap / 2, sizes.reach);
   sizes.scale = scale;
   return sizes;
 }

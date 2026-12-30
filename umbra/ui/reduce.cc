@@ -13,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -98,7 +99,9 @@ bool IsActivity(const Input& input) {
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
+           std::holds_alternative<ReportUpNext>(*intent) ||
            std::holds_alternative<UseInput>(*intent) ||
+           std::holds_alternative<DismissNotice>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -111,6 +114,10 @@ std::optional<Input> ActivateControl(const ControlView& control) {
     case ControlId::kPlayPause:
     case ControlId::kReplayCentre:
       return Input{Intent{TogglePlay{}}};
+    case ControlId::kUpNextPlay:
+      return Input{Intent{PlayNext{}}};
+    case ControlId::kUpNextCancel:
+      return Input{Intent{CancelUpNext{}}};
     case ControlId::kMute:
       return Input{Intent{ToggleMute{}}};
     case ControlId::kFullscreen:
@@ -191,7 +198,10 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<TogglePip>(intent) ||
          std::holds_alternative<CancelPip>(intent) ||
          std::holds_alternative<AppBackgrounded>(intent) ||
-         std::holds_alternative<AppForegrounded>(intent);
+         std::holds_alternative<AppForegrounded>(intent) ||
+         std::holds_alternative<PlayNext>(intent) ||
+         std::holds_alternative<CancelUpNext>(intent) ||
+         std::holds_alternative<ReportUpNext>(intent);
 }
 
 std::optional<Input> NormalizePip(const UiState& prev, const UiConfig& config,
@@ -245,6 +255,19 @@ std::optional<Input> ResolveActivate(const View& view, ControlId id) {
   return ActivateControl(*control);
 }
 
+std::optional<Input> ResolveBack(const UiState& prev) {
+  if (MenuIsOpen(prev)) {
+    return Input{Intent{MenuBack{}}};
+  }
+  if (UpNextShown(prev) && prev.up_next.remaining_seconds > 0) {
+    return Input{Intent{CancelUpNext{}}};
+  }
+  if (ChromeVisible(prev)) {
+    return Input{Intent{HideControls{}}};
+  }
+  return Input{Intent{PassBack{}}};
+}
+
 std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
   const UiState& prev = *view.prev;
   const Input same{intent};
@@ -255,7 +278,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
     const ControlView* control = FindControl(*view.controls, id);
     return control != nullptr && control->enabled;
   };
-  const bool can_play_pause = InAdBreak(prev) || PlaybackAvailable(prev);
+  const bool can_play_pause =
+      InAdBreak(prev) ||
+      (PlaybackAvailable(prev) && (!LiveEnded(prev) || ReplayAvailable(prev)));
   return std::visit(
       Overloaded{
           [&](const TogglePlay&) { return allow(can_play_pause); },
@@ -273,6 +298,11 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           },
           [&](const CycleTimeMode&) {
             return allow(!view.config->time_toggle.empty());
+          },
+          [&](const PlayNext&) { return allow(UpNextShown(prev)); },
+          [&](const CancelUpNext&) {
+            return allow(UpNextShown(prev) &&
+                         prev.up_next.remaining_seconds > 0);
           },
           [&](const EnterPip&) {
             return NormalizePip(prev, *view.config, intent);
@@ -300,15 +330,7 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           [&](const Navigate& navigate) {
             return ResolveNavigate(view, navigate.direction);
           },
-          [&](const Back&) {
-            if (MenuIsOpen(prev)) {
-              return std::optional<Input>(Input{Intent{MenuBack{}}});
-            }
-            if (ChromeVisible(prev)) {
-              return std::optional<Input>(Input{Intent{HideControls{}}});
-            }
-            return std::optional<Input>(Input{Intent{PassBack{}}});
-          },
+          [&](const Back&) { return ResolveBack(prev); },
           [&](const ActivateFocused&) {
             if (MenuIsOpen(prev)) {
               return std::optional<Input>(Input{Intent{MenuActivate{}}});
@@ -544,6 +566,19 @@ void ReducePlayIntent(Media& media, const View& view, const Input& input,
   }
 }
 
+void ResumeAfterSeek(Media& media, const View& view, const Input& input,
+                     Fx& fx) {
+  const bool sought = As<SeekSteps>(input) != nullptr ||
+                      As<SeekToFraction>(input) != nullptr ||
+                      As<ScrubEnd>(input) != nullptr;
+  if (sought && media.paused && Is<playback::Ended>(view.prev->playback) &&
+      !InAdBreak(*view.prev) &&
+      media.playhead.position_us < media.window_end_us) {
+    media.paused = false;
+    fx.Emit(PlayerPlay{});
+  }
+}
+
 void ReduceMediaIntent(Media& media, const View& view, const Input& input,
                        Fx& fx) {
   const Micros now = view.now_us;
@@ -577,6 +612,7 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
   } else if (As<SeekToLive>(input) != nullptr) {
     fx.Emit(PlayerSeekToLive{});
   }
+  ResumeAfterSeek(media, view, input, fx);
 }
 
 Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
@@ -755,6 +791,10 @@ Media ReduceMedia(const Media& previous, const Input& input, const View& view,
   Media media = previous;
   ReduceMediaIntent(media, view, input, fx);
   ReduceMediaEvent(media, view, input);
+  if (media.live) {
+    media.was_live = true;
+    media.rewindable = HasLiveDvr(media);
+  }
   return media;
 }
 
@@ -1432,6 +1472,15 @@ std::optional<ControlId> FocusTargetFor(const View& view, const Input& input,
       Focusable(controls, ControlId::kSkipAd)) {
     return ControlId::kSkipAd;
   }
+  if (As<CancelUpNext>(input) != nullptr &&
+      (target == ControlId::kUpNextPlay ||
+       target == ControlId::kUpNextCancel)) {
+    return Primary(controls);
+  }
+  if (target && !UpNextShown(*view.prev) && UpNextShown(*view.next) &&
+      Focusable(controls, ControlId::kUpNextPlay)) {
+    return ControlId::kUpNextPlay;
+  }
   return target;
 }
 
@@ -1465,7 +1514,9 @@ FocusRegion ReduceFocus(const FocusRegion& region, const View& view,
     target = FocusTargetFor(view, *input, target, restore);
   }
   if (target && !Focusable(controls, *target)) {
-    target = *target == ControlId::kReplayCentre
+    target = *target == ControlId::kReplayCentre ||
+                     *target == ControlId::kUpNextPlay ||
+                     *target == ControlId::kUpNextCancel
                  ? Primary(controls)
                  : NearestFocusable(controls, *target);
   }
@@ -1620,15 +1671,90 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
   }
 }
 
-void ReduceWarning(UiState& next, const Input& input) {
+bool WarrantsNotice(const PlaybackWarned& warned) {
+  switch (warned.code) {
+    case base::ErrorCode::kLiveBehindWindow:
+    case base::ErrorCode::kCapabilityChanged:
+    case base::ErrorCode::kTextInvalid:
+      return true;
+    case base::ErrorCode::kMediaCorrupt:
+      return warned.severity == base::ErrorSeverity::kDegraded;
+    default:
+      return false;
+  }
+}
+
+void DropNotice(UiState& next) {
+  next.notice.reset();
+  next.notice_timer = 0;
+}
+
+bool EndsNotice(const UiState& state, const Input& input) {
+  if (As<DismissNotice>(input) != nullptr) {
+    return true;
+  }
+  const auto* timer = As<TimerFired>(input);
+  return timer != nullptr && timer->kind == TimerKind::kNotice &&
+         timer->generation == state.notice_timer;
+}
+
+void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr ||
       As<PlaybackFailed>(input) != nullptr) {
     next.warning.reset();
+    DropNotice(next);
   } else if (const auto* warned = As<PlaybackWarned>(input);
              warned != nullptr && !Is<playback::Idle>(next.playback) &&
              !Is<playback::Error>(next.playback)) {
+    const bool repeated =
+        next.warning && next.warning->sequence == warned->sequence;
     next.warning = *warned;
+    if (!repeated && WarrantsNotice(*warned)) {
+      next.notice = *warned;
+      next.notice_timer = fx.Arm(TimerKind::kNotice, kNoticeHoldUs);
+    }
+  } else if (EndsNotice(next, input)) {
+    DropNotice(next);
+  }
+}
+
+void ReduceUpNext(UiState& next, const UiState& prev, const Input& input,
+                  Fx& fx) {
+  UpNext& up_next = next.up_next;
+  if (const auto* report = As<ReportUpNext>(input)) {
+    up_next.available = report->available;
+  }
+  const bool reloaded =
+      As<LoadStarted>(input) != nullptr || As<SourceCleared>(input) != nullptr;
+  if (reloaded || !UpNextShown(next)) {
+    up_next.timer = 0;
+    up_next.remaining_seconds = 0;
+    if (reloaded || !Is<playback::Ended>(next.playback)) {
+      up_next.cancelled = false;
+    }
+    return;
+  }
+  const auto* timer = As<TimerFired>(input);
+  if (As<CancelUpNext>(input) != nullptr || As<PlayNext>(input) != nullptr) {
+    up_next.cancelled = true;
+    up_next.timer = 0;
+    up_next.remaining_seconds = 0;
+  } else if (!UpNextShown(prev) && !up_next.cancelled) {
+    up_next.remaining_seconds = kUpNextCountdownSeconds;
+    up_next.timer = fx.Arm(TimerKind::kUpNext, kUpNextStepUs);
+  } else if (timer != nullptr && timer->kind == TimerKind::kUpNext &&
+             timer->generation == up_next.timer) {
+    if (!MenuIsOpen(next) && !Is<scrub::Scrubbing>(next.scrub)) {
+      --up_next.remaining_seconds;
+    }
+    if (up_next.remaining_seconds > 0) {
+      up_next.timer = fx.Arm(TimerKind::kUpNext, kUpNextStepUs);
+    } else {
+      up_next.cancelled = true;
+      up_next.timer = 0;
+      fx.Emit(PlayNextRequested{});
+    }
   }
 }
 
@@ -1639,6 +1765,8 @@ void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
     fx.Emit(SkipAdRequested{});
   } else if (As<OpenAdClickThrough>(input) != nullptr) {
     fx.Emit(AdClickThroughRequested{});
+  } else if (As<PlayNext>(input) != nullptr) {
+    fx.Emit(PlayNextRequested{});
   } else if (const auto* custom = As<ActivateCustom>(input)) {
     for (const CustomControl& control : next.custom) {
       if (control.id == custom->id) {
@@ -1698,7 +1826,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in, view.now_us);
   ReducePicture(next, in);
-  ReduceWarning(next, in);
+  ReduceWarning(next, in, fx);
   ReducePresentationAvailability(next, in);
   if (const auto* placement = As<ReplayCentrePlacementChanged>(in)) {
     next.replay_centre_placed = placement->placed;
@@ -1712,6 +1840,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   ApplyAdRules(next);
   ValidateMenu(next);
   next.chrome = ReduceChrome(previous.chrome, view, in, fx);
+  ReduceUpNext(next, previous, in, fx);
   const std::vector<ControlView> after = DeriveControls(next, config);
   view.controls = &after;
   next.focus = ReduceFocus(previous.focus, view, &in);

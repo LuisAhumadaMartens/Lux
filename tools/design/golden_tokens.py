@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import error_defaults
+import notice_defaults
 import replay_defaults
 from token_languages import override_chain
 from token_model import CSS_FAMILIES
@@ -449,7 +450,7 @@ def environments(catalogue, index):
 
 def check_css(catalogue, text, fixed_properties=None):
     problems = []
-    fixed = error_defaults.CSS_BASE + error_defaults.render_css()
+    fixed = error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
     if text.startswith(fixed):
         text = error_defaults.CSS_BASE + text.removeprefix(fixed)
     else:

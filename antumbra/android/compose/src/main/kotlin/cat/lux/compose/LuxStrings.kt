@@ -8,8 +8,8 @@ import java.util.Locale
 internal class LuxStrings(private val resources: Resources) {
     private val locale: Locale =
         resources.configuration.locales
-            .getFirstMatch(arrayOf("en", "ru"))
-            ?.takeIf { it.language == "ru" } ?: Locale.ENGLISH
+            .getFirstMatch(arrayOf("en", "es", "ca", "ru"))
+            ?.takeIf { it.language in setOf("es", "ca", "ru") } ?: Locale.ENGLISH
 
     private val drawables: Map<String, Int> = readDrawables()
 
@@ -59,6 +59,7 @@ internal class LuxStrings(private val resources: Resources) {
                 "announce.play" to R.string.announce_play,
                 "announce.seeked" to R.string.announce_seeked,
                 "control.ad_learn_more" to R.string.control_ad_learn_more,
+                "control.cancel" to R.string.control_cancel,
                 "control.fullscreen" to R.string.control_fullscreen,
                 "control.go_live" to R.string.control_go_live,
                 "control.live" to R.string.control_live,
@@ -66,6 +67,7 @@ internal class LuxStrings(private val resources: Resources) {
                 "control.pause" to R.string.control_pause,
                 "control.pip" to R.string.control_pip,
                 "control.play" to R.string.control_play,
+                "control.play_now" to R.string.control_play_now,
                 "control.replay" to R.string.control_replay,
                 "control.seek" to R.string.control_seek,
                 "control.settings" to R.string.control_settings,
@@ -103,6 +105,14 @@ internal class LuxStrings(private val resources: Resources) {
                 "menu.speed" to R.string.menu_speed,
                 "menu.speed.normal" to R.string.menu_speed_normal,
                 "menu.subtitles" to R.string.menu_subtitles,
+                "notice.behind_live" to R.string.notice_behind_live,
+                "notice.dismiss" to R.string.notice_dismiss,
+                "notice.hdr_lost" to R.string.notice_hdr_lost,
+                "notice.incomplete" to R.string.notice_incomplete,
+                "notice.live_ended" to R.string.notice_live_ended,
+                "notice.subtitles" to R.string.notice_subtitles,
+                "notice.up_next" to R.string.notice_up_next,
+                "notice.up_next_in" to R.string.notice_up_next_in,
                 "statistics.close" to R.string.statistics_close,
                 "statistics.code" to R.string.statistics_code,
                 "statistics.copied" to R.string.statistics_copied,

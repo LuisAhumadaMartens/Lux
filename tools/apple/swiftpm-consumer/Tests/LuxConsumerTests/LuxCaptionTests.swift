@@ -138,6 +138,18 @@ final class LuxCaptionLayoutTests: XCTestCase {
         XCTAssertEqual(LuxCaptionMotion.destination(home: home, safe: safe, occupied: [home.offsetBy(dx: 20, dy: 0)]), .zero)
     }
 
+    func testTheSharedCasesPutACaptionWhereTheySay() {
+        for placement in CaptionPlacementCases.all {
+            var motion = LuxCaptionMotion()
+            let offset = motion.update(
+                home: placement.home, safe: placement.safe, occupied: placement.occupied,
+                now: 0, reducedMotion: true)
+            XCTAssertEqual(
+                placement.home.offsetBy(dx: offset.dx, dy: offset.dy).origin, placement.expected,
+                placement.name)
+        }
+    }
+
     func testBriefMenuDismissalKeepsTheOffsetAndReleaseEasesHome() {
         let home = CGRect(x: 40, y: 80, width: 20, height: 20)
         let safe = CGRect(x: 0, y: 0, width: 100, height: 100)

@@ -117,6 +117,7 @@ inline constexpr float kCompactBarWidth = 620.0F;
 inline constexpr float kSmallBarWidth = 480.0F;
 inline constexpr float kSmallRowGapScale = 0.75F;
 inline constexpr float kTouchButtonGap = 23.0F;
+inline constexpr float kSmallTouchButtonGap = 20.0F;
 inline constexpr float kTouchRowGap = 18.0F;
 inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;

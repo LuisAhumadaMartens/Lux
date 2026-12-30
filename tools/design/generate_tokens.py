@@ -3,7 +3,9 @@ import pathlib
 import sys
 
 import error_defaults
+import notice_defaults
 import replay_defaults
+import up_next_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -120,10 +122,11 @@ def render_docs(catalogue):
 
 def render(catalogue, fixed_properties=None):
     css = CssWriter(catalogue).render(fixed_properties)
-    defaults = error_defaults.CSS_BASE + error_defaults.render_css()
+    defaults = error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
     return {
         CSS_PATH: css.replace(error_defaults.CSS_BASE, defaults, 1),
         error_defaults.HEADER_PATH: error_defaults.render_header(),
+        notice_defaults.HEADER_PATH: notice_defaults.render_header(),
         TS_PATH: render_ts(catalogue),
         SWIFT_PATH: render_swift(catalogue),
         KOTLIN_PATH: render_kotlin(catalogue),
@@ -135,7 +138,9 @@ def render(catalogue, fixed_properties=None):
 
 def render_outputs(root):
     replay = replay_defaults.load(root)
-    outputs = render(load(root / "themes/classic/tokens"), replay_defaults.css_properties(replay))
+    properties = replay_defaults.css_properties(replay)
+    properties.update(up_next_defaults.css_properties(up_next_defaults.load(root)))
+    outputs = render(load(root / "themes/classic/tokens"), properties)
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     return outputs
 

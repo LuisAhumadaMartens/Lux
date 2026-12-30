@@ -85,6 +85,9 @@ struct FrameInput {
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
+  const NoticeLayout* leaving_notice = nullptr;
+  float notice_alpha = 1.0F;
+  float notice_shift = 0;
   std::optional<float> volume_alpha;
   float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;

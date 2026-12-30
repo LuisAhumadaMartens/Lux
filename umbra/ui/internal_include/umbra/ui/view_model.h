@@ -210,13 +210,22 @@ struct WarningNotice {
   friend bool operator==(const WarningNotice&, const WarningNotice&) = default;
 };
 
+struct Notice {
+  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  std::uint64_t sequence = 0;
+  friend bool operator==(const Notice&, const Notice&) = default;
+};
+
 struct ModesSection {
   std::uint64_t version = 0;
   PlaybackPhase phase = PlaybackPhase::kIdle;
   bool spinner = false;
   std::optional<ErrorPanel> error;
   std::optional<WarningNotice> warning;
+  std::optional<Notice> notice;
   bool chrome_visible = false;
+  bool live_ended = false;
+  std::optional<std::int64_t> up_next_seconds;
   bool ad_active = false;
   AdInputOwner ad_owner = AdInputOwner::kUi;
   AdSkip ad_skip = AdSkip::kNotSkippable;
