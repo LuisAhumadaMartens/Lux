@@ -1013,6 +1013,7 @@ input.volume {
 }
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row > .progress {
   flex: 1 0 100%;
+  order: -1;
 }
 .root[data-width-small]:not([data-ad]) .time {
   min-width: 0;
@@ -4109,8 +4110,8 @@ export class LuxPlayerElement extends HTMLElement {
     const onCustom = custom.contains(target);
     const horizontal = key === "ArrowLeft" || key === "ArrowRight";
     const row = [...(custom.closest(".bar")?.querySelectorAll("button, input") ?? [])]
-      .filter((control) => control !== seek && !control.hidden && !control.disabled);
-    const hasSeek = seek.isConnected && !seek.disabled && !this.#parts.seekbar.hidden;
+      .filter((control) => control !== seek && this.#visibleControl(control));
+    const hasSeek = this.#visibleControl(seek);
     let next;
     if (horizontal) {
       const index = row.indexOf(target);

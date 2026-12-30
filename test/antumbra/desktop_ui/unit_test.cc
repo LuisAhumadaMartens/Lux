@@ -5913,6 +5913,41 @@ TEST_F(MenuInputTest, ClickingCloseInAFullPlayerMenuClosesTheWholeMenu) {
   EXPECT_FALSE(harness_->Snapshot()->menu.open);
 }
 
+TEST_F(MenuInputTest, ShortMenuSwipeCancelsTheStartingItem) {
+  layout_ = Compute(MenuOpen, Size{339, 192});
+  ASSERT_TRUE(layout_.menu);
+  ASSERT_FALSE(layout_.menu->rows.empty());
+  const Point start = layout_.menu->rows.front().hit.Centre();
+  InputTranslator translator;
+  SDL_Event press{};
+  press.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  press.button.button = SDL_BUTTON_LEFT;
+  press.button.which = SDL_TOUCH_MOUSEID;
+  press.button.x = start.x;
+  press.button.y = start.y;
+  static_cast<void>(translator.Translate(press, layout_, true));
+
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.which = SDL_TOUCH_MOUSEID;
+  move.motion.x = start.x;
+  move.motion.y = start.y + 12;
+  EXPECT_EQ(
+      Count<umbra::ui::MenuNavigate>(translator.Translate(move, layout_, true)),
+      0U);
+
+  press.type = SDL_EVENT_MOUSE_BUTTON_UP;
+  press.button.y = move.motion.y;
+  static_cast<void>(translator.Translate(press, layout_, true));
+  SDL_Event lift{};
+  lift.type = SDL_EVENT_FINGER_UP;
+  lift.tfinger.x = start.x / layout_.viewport.width;
+  lift.tfinger.y = move.motion.y / layout_.viewport.height;
+  EXPECT_EQ(
+      Count<umbra::ui::MenuPick>(translator.Translate(lift, layout_, true)),
+      0U);
+}
+
 TEST_F(MenuInputTest, SwipingAFullPlayerMenuMovesFocusWithoutPickingAnItem) {
   layout_ = Compute(MenuInQuality, Size{339, 192});
   ASSERT_TRUE(layout_.menu);

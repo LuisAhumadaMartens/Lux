@@ -41,6 +41,7 @@ bool IsAdjustingModifier(SDL_Keymod modifiers) {
 constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kScrollThreshold = 3.0F;
 constexpr float kVerticalScrollSlop = 0.5F;
+constexpr float kMenuTouchTapSlop = 8.0F;
 
 bool WithinScrollGesture(Uint64 now_ns, Uint64 then_ns) {
   return now_ns - then_ns <= static_cast<Uint64>(kScrollIdleMicros) * 1000U;
@@ -481,11 +482,13 @@ void InputTranslator::ScrollMenuByTouch(Point point, float anchor_y,
     return;
   }
   const float delta = point.y - anchor_y;
+  if (std::abs(delta) > kMenuTouchTapSlop) {
+    menu_press_.reset();
+  }
   if (std::abs(delta) < menu.rows.back().hit.height) {
     return;
   }
   menu_touch_y_ = point.y;
-  menu_press_.reset();
   out.emplace_back(umbra::ui::Intent{umbra::ui::MenuNavigate{
       .direction = delta > 0 ? umbra::ui::Direction::kUp
                              : umbra::ui::Direction::kDown}});

@@ -301,8 +301,8 @@ async function auditLive(tab, variant, where) {
       const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
       const controls = [...shadow.querySelectorAll('.controls button:not([hidden]), .controls input.volume:not([hidden])')]
         .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
-      return progress.width > 0 && progress.height > 0
-        && controls.every((control) => control.bottom <= progress.top || control.top >= progress.bottom);
+      return progress.width > 0 && progress.height > 0 && controls.length > 0
+        && controls.every((control) => control.top >= progress.bottom);
     });
     assert.ok(ownRow, `${where}: live progress takes its own row`);
   }

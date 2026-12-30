@@ -799,6 +799,23 @@ TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
   EXPECT_EQ(resized->menu.highlighted, 0U);
 }
 
+TEST_F(UiDriverTest, HiddenControlsStayHiddenInSettingsWhenNarrow) {
+  Create();
+  Load();
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+  narrow.hidden_controls = {"pip", "mute"};
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  narrow.hidden_controls.clear();
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+}
+
 TEST_F(UiDriverTest, TrackSignalsRebuildTheMenu) {
   Create();
   Load();

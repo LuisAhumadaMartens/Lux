@@ -93,7 +93,8 @@ void UiDriver::SetConfig(UiConfig config) {
   const bool menu_changed =
       config.viewport_controls != Config().viewport_controls ||
       (config.viewport_controls != ViewportControls::kWide &&
-       config.pip_enabled != Config().pip_enabled);
+       (config.pip_enabled != Config().pip_enabled ||
+        config.hidden_controls != Config().hidden_controls));
   machine_.SetConfig(std::move(config));
   if (menu_changed) {
     RefreshMenu();
@@ -458,11 +459,14 @@ void UiDriver::RefreshMenu(bool animate_captions) {
         CaptionsChanged{.showing = captions, .animate = animate_captions}});
   }
   const ViewportControls viewport = Config().viewport_controls;
+  const auto& hidden = Config().hidden_controls;
   const CompactMenuControls compact{
       .picture_in_picture =
           Config().pip_enabled && State().pip_available &&
-          !AllowsViewportControl(viewport, ControlId::kPictureInPicture),
-      .mute = !AllowsViewportControl(viewport, ControlId::kMute),
+          !AllowsViewportControl(viewport, ControlId::kPictureInPicture) &&
+          std::ranges::find(hidden, "pip") == hidden.end(),
+      .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
+              std::ranges::find(hidden, "mute") == hidden.end(),
       .muted = sent_.muted};
   std::shared_ptr<const MenuNode> menu =
       BuildPlayerMenu(tracks, manual_quality_id_, compact);

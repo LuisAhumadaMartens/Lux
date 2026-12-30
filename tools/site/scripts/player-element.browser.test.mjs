@@ -1594,6 +1594,22 @@ test("player width removes controls at each strict threshold and keeps a thin pr
   });
 });
 
+test("compact TV arrows skip hidden picture-in-picture from the statistics button", async () => {
+  await withPlayer({}, { settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing }, async (page) => {
+    await page.evaluate(async () => {
+      const { controlsSection } = await import("/fake-ui.mjs");
+      const section = controlsSection();
+      Object.assign(section.items.find((item) => item.name === "settings"), { visible: false });
+      Object.assign(section.items.find((item) => item.name === "pip"), { visible: true, enabled: true, focusable: true });
+      globalThis.fixture.ui.update({ controls: section });
+    });
+    await setPlayerWidth(page, 619, "compact");
+    await page.locator("lux-player .custom button").focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "fullscreen");
+  });
+});
+
 test("settings retain focus through compact resizing and can activate moved controls", async () => {
   await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
     const root = {
