@@ -42,6 +42,11 @@ The view queues activity callbacks on the main thread, so an activity that alrea
 before or after calling `super`. Once the activity has reported the transition, the queued report leaves the
 current presentation in place, including any restored fullscreen state.
 
+The picture-in-picture window shows the activity itself, so Android needs no second caption track. While
+`ui.pip.mirror_captions` is on, which is the default, `LuxPlayerView` keeps drawing the `captions` composable in the
+window. With it off, the captions leave with the controls. Lux reads the setting when picture-in-picture starts. Draw
+captions relative to the size of the view, so that they stay in proportion in the small window.
+
 ## What it draws
 
 - The seek bar with the buffered ranges and the ad markers, and the time or the distance from the live edge.

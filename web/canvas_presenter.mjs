@@ -190,6 +190,7 @@ export class CanvasPresenter {
     this.#context2d = null;
     this.#gl = null;
     this.#placed = null;
+    delete this.#canvas.luxPicture;
     if (this.#previousVisibility !== null) {
       this.#canvas.hidden = this.#previousVisibility.canvas;
       this.#video.hidden = this.#previousVisibility.video;
@@ -315,9 +316,13 @@ export class CanvasPresenter {
 
   #announce(frame, displayWidth, displayHeight, rotation) {
     const quarterTurn = rotation === 90 || rotation === 270;
-    this.#canvas.luxPicture = quarterTurn
-      ? { width: displayHeight, height: displayWidth }
-      : { width: displayWidth, height: displayHeight };
+    const width = quarterTurn ? displayHeight : displayWidth;
+    const height = quarterTurn ? displayWidth : displayHeight;
+    const picture = this.#canvas.luxPicture;
+    if (picture?.width !== width || picture?.height !== height) {
+      this.#canvas.luxPicture = { width, height };
+      this.#canvas.dispatchEvent(new Event("resize"));
+    }
     if (this.#canvas.hasAttribute?.(FRAMES_ATTRIBUTE) !== true) return;
     this.#canvas.dispatchEvent(new CustomEvent(FRAME_EVENT, { detail: { frame, displayWidth, displayHeight, rotation } }));
   }

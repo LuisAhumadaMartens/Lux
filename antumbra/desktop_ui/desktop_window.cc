@@ -995,8 +995,13 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
+      const bool seek_on_horizontal_scroll =
+          event.type == SDL_EVENT_MOUSE_WHEEL &&
+          umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+              .Get(umbra::settings::kUiSeekOnHorizontalScroll);
       const std::string density = ui_->Contexts().density;
-      static_cast<void>(ui_->HandleEvent(event, seek_devices));
+      static_cast<void>(
+          ui_->HandleEvent(event, seek_devices, seek_on_horizontal_scroll));
       if (alive.Expired()) {
         return false;
       }

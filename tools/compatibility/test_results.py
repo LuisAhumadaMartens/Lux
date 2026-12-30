@@ -114,6 +114,35 @@ class ResultFormatTest(unittest.TestCase):
 
 
 class ConverterTest(unittest.TestCase):
+    def convert_android(self, report):
+        return results.from_android_report(
+            report, commit=COMMIT_A, created="2026-12-13T10:00:00Z", run=run_record(), job_id="200",
+            emulator="google-tv-api36")
+
+    def test_android_conversion_keeps_only_mapped_stream_cases_and_their_outcomes(self):
+        name = next(iter(results.ANDROID_STREAM_CASES))
+        report = {"schema": 1, "outcome": "passed", "cases": [
+            {"name": "cat.lux.core.UnrelatedTest.hostCanOpen", "outcome": "passed"},
+            {"name": name, "outcome": "skipped"},
+        ]}
+        converted = self.convert_android(report)
+        results.validate(converted, {results.ANDROID_PLATFORM})
+        self.assertEqual(converted["cases"], [
+            {"id": name, "status": "skipped", "feature": "Progressive MP4 / fMP4",
+             "evidence": f"{results.RUN_URL}/100/job/200"},
+        ])
+
+    def test_android_conversion_rejects_duplicate_cases_and_failed_reports(self):
+        case = {"name": next(iter(results.ANDROID_STREAM_CASES)), "outcome": "passed"}
+        for outcome, cases, message in (
+            ("passed", [case, case], "duplicate Android instrumentation case"),
+            ("failed", [case], "expected a successful Android core instrumentation report"),
+            ("passed", [], "no recognised Android stream cases"),
+        ):
+            with self.subTest(outcome=outcome, cases=cases):
+                with self.assertRaisesRegex(results.ResultError, message):
+                    self.convert_android({"schema": 1, "outcome": outcome, "cases": cases})
+
     def junit(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         path = Path(directory, "debug.xml")

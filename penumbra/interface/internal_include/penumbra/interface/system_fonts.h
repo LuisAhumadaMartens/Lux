@@ -16,11 +16,18 @@ struct SystemFont {
   std::string postscript_name;
 };
 
+enum class GenericFontFamily { kMonospace, kSerif, kSansSerif };
+
 class SystemFontProvider {
  public:
   virtual ~SystemFontProvider() = default;
   [[nodiscard]] virtual std::vector<SystemFont> FindFallbackFonts(
       char32_t code_point, std::string_view language) const = 0;
+  [[nodiscard]] virtual std::vector<SystemFont> FindGenericFonts(
+      GenericFontFamily family) const {
+    static_cast<void>(family);
+    return {};
+  }
 };
 
 }

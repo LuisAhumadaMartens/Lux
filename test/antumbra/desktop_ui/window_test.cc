@@ -2003,6 +2003,32 @@ TEST_F(DesktopWindowSeekTest, ADragEndsWithAnAccurateSeekWhateverTheDefault) {
               2'000'000.0);
 }
 
+TEST_F(DesktopWindowSeekTest, HorizontalWheelSeekingFollowsTheLiveSetting) {
+  Prepare();
+  const ControlLayout& seek = SeekBar();
+  SDL_Event wheel{};
+  wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.x = seek.track.width / 40;
+  wheel.wheel.mouse_x = seek.track.Centre().x;
+  wheel.wheel.mouse_y = seek.track.Centre().y;
+
+  Send(wheel);
+  EXPECT_FALSE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set("ui.seek_on_horizontal_scroll", true));
+  });
+  Send(wheel);
+  EXPECT_TRUE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+
+  Do([this] {
+    ASSERT_FALSE(
+        player_->settings().Set("ui.seek_on_horizontal_scroll", false));
+  });
+  Send(wheel);
+  EXPECT_FALSE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+}
+
 TEST_F(DesktopWindowSeekTest, ThePlayheadLandsOnThePositionTheSeekResolvedTo) {
   Prepare();
   SetDefaultMode("fast");
