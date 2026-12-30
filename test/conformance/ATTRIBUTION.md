@@ -18,7 +18,7 @@ See the [conformance README](README.md) for the rules every entry follows.
 - Verified redistribution permission: yes
 - Use: downloaded into the local cache and verified by SHA-256
 - Source: <https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/tears_of_steel_720p.mov>
-- Source: <https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/tears_of_steel_720p.mov>
+- Source: <https://mirror.clarkson.edu/blender/demo/movies/ToS/tears_of_steel_720p.mov>
 - Notes: Logos and associated trademarks are excluded from the licence. Screenings and redistribution of the film must keep its credit scroll.
 
 ### Tears of Steel English subtitles
@@ -28,8 +28,8 @@ See the [conformance README](README.md) for the rules every entry follows.
 - Licence: [CC-BY-3.0](https://creativecommons.org/licenses/by/3.0/), as stated at <https://mango.blender.org/sharing/>
 - Verified redistribution permission: yes
 - Use: downloaded into the local cache and verified by SHA-256
-- Source: <https://ftp.nluug.nl/pub/graphics/blender/demo/movies/ToS/subtitles/TOS-en.srt>
 - Source: <https://ftp.halifax.rwth-aachen.de/blender/demo/movies/ToS/subtitles/TOS-en.srt>
+- Source: <https://mirror.clarkson.edu/blender/demo/movies/ToS/subtitles/TOS-en.srt>
 - Source: <https://media.xiph.org/mango/subtitles/TOS-en.srt>
 - Notes: The Mango sharing page licenses all data the project publishes under CC BY 3.0, excluding logos and trademarks.
 

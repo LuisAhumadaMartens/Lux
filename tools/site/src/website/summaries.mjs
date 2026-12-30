@@ -67,6 +67,10 @@ export const summaries = {
     "Mide la sincronía entre imagen y sonido grabando con un iPhone en cámara lenta un video con destellos y pitidos. La guía explica cómo grabar la reproducción y analizar la captura.",
     "Mesura la sincronia entre imatge i so enregistrant amb un iPhone a càmera lenta un vídeo amb flaixos i xiulets. La guia explica com enregistrar la reproducció i analitzar la captura."
   ],
+  "ima-ads-android": [
+    "Añade anuncios a una aplicación de Android o Google TV con el módulo opcional lux-ima. IMA pide la etiqueta y dibuja los controles del anuncio, y Lux reproduce el anuncio con el mismo decodificador que el contenido.",
+    "Afegeix anuncis a una aplicació d’Android o Google TV amb el mòdul opcional lux-ima. IMA demana l’etiqueta i dibuixa els controls de l’anunci, i Lux reprodueix l’anunci amb el mateix descodificador que el contingut."
+  ],
   "ima-ads-web": [
     "Conecta una página al SDK de IMA para HTML5 y muestra anuncios insertados en el dispositivo. IMA solicita la etiqueta, reproduce los anuncios y avisa con eventos; la guía explica cómo coordinarlos con el contenido.",
     "Connecta una pàgina a l’SDK d’IMA per a HTML5 i mostra anuncis inserits al dispositiu. IMA sol·licita l’etiqueta, reprodueix els anuncis i avisa amb esdeveniments; la guia explica com coordinar-los amb el contingut."

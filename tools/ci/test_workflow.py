@@ -1,8 +1,10 @@
 import json
+import os
 import pathlib
 import re
 import shlex
 import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -179,8 +181,7 @@ class WorkflowTest(unittest.TestCase):
                 condition = f"{prefix}needs.changes.outputs.{flag} == 'true'"
                 conditions.update(dict.fromkeys(names, condition))
         self.assertEqual(jobs["changes"]["outputs"]["wasm"], "${{ steps.classify.outputs.wasm }}")
-        conditions["wasm"] = ("needs.changes.outputs.wasm == 'true' || "
-                              f"(github.event_name == 'pull_request' && {full})")
+        conditions["wasm"] = "needs.changes.outputs.wasm == 'true' || github.event_name == 'pull_request'"
         pressure = "needs.changes.outputs.desktop_pressure == 'true'"
         self.assertEqual(jobs["changes"]["outputs"]["desktop_pressure"],
                          "${{ steps.classify.outputs.desktop_pressure }}")
@@ -1015,24 +1016,35 @@ class WorkflowTest(unittest.TestCase):
                          "${{ needs.changes.outputs.full_ci == 'true' && "
                          "needs.changes.outputs.wasm == 'true' }}")
         self.assertEqual(job["env"]["WASM_COMPARE_BASE"],
-                         "${{ github.event_name == 'pull_request' && "
-                         "needs.changes.outputs.full_ci == 'true' }}")
+                         "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(job["env"]["WASM_TEST_ENGINE"],
+                         "${{ needs.changes.outputs.wasm == 'true' || needs.changes.outputs.full_ci == 'true' }}")
         steps = {step["name"]: step for step in job["steps"]}
         current = steps["Build current WASM release bundles"]
         base = steps["Build base WASM release bundles"]
         self.assertEqual(current["working-directory"], "src")
         self.assertNotIn("if", current)
         self.assertEqual(base["working-directory"], "base")
-        self.assertEqual(base["if"], "env.WASM_COMPARE_BASE == 'true'")
+        self.assertEqual(base["if"],
+                         "env.WASM_COMPARE_BASE == 'true' && steps.wasm_inputs.outputs.shared != 'true'")
         self.assertEqual(steps["Check out pull request base"]["if"], "env.WASM_COMPARE_BASE == 'true'")
         self.assertIn('[ "$WASM_COMPARE_BASE" = true ]',
                       steps["Measure WASM startup and HLS playback"]["run"])
         self.assertIn('[ "$WASM_COMPARE_BASE" = true ]',
                       steps["Measure and check WASM bundle sizes"]["run"])
-        self.assertEqual(base["run"], current["run"])
+        self.assertTrue(base["run"].endswith(current["run"]))
+        self.assertIn('export EMSDK="$RUNNER_TEMP/base-emsdk"', base["run"])
+        self.assertIn('tar -xzf "$RUNNER_TEMP/emsdk.tar.gz" -C "$EMSDK"', base["run"])
+        self.assertIn('"$EMSDK/emsdk" activate "$base_sdk"', base["run"])
         self.assertIn("for preset in wasm-release wasm-threaded;", current["run"])
         self.assertIn("--target lux_web_bindings", current["run"])
-        self.assertNotIn("if", steps["Measure WASM startup and HLS playback"])
+        for name in ("Measure WASM startup and HLS playback", "Measure and check WASM bundle sizes"):
+            self.assertIn("steps.wasm_base.outcome == 'success'", steps[name]["if"])
+            self.assertNotIn("continue-on-error", steps[name])
+        self.assertIn("node --test tools/site/scripts/wasm-startup-report.test.mjs",
+                      steps["Measure WASM startup and HLS playback"]["run"])
+        self.assertIn('tools/wasm/size-report.mjs build "$RUNNER_TEMP/wasm-size-report" ../base/build',
+                      steps["Measure and check WASM bundle sizes"]["run"])
         self.assertIn("steps.wasm_build.outcome", steps["Measure and check WASM bundle sizes"]["if"])
         conformance = "Build and test every WASM variant"
         self.assertIn("cmake --workflow --preset wasm-debug", steps[conformance]["run"])
@@ -1043,7 +1055,7 @@ class WorkflowTest(unittest.TestCase):
         names = list(steps)
         api_replay = "Replay the web SDK API conformance traces in Node.js"
         self.assertLess(names.index("Build current WASM release bundles"), names.index(api_replay))
-        self.assertNotIn("if", steps[api_replay])
+        self.assertEqual(steps[api_replay]["if"], "env.WASM_TEST_ENGINE == 'true'")
         self.assertEqual(steps[api_replay]["working-directory"], "src")
         self.assertIn("--target lux_web_conformance_bindings", steps[api_replay]["run"])
         self.assertIn("ctest --preset wasm-release -R '^web_api_conformance_wasm_test$' --no-tests=error",
@@ -1061,7 +1073,7 @@ class WorkflowTest(unittest.TestCase):
         )
         self.assertEqual(list(map(names.index, sdk_steps)), sorted(map(names.index, sdk_steps)))
         for name in sdk_steps[:-1]:
-            self.assertNotIn("if", steps[name])
+            self.assertEqual(steps[name]["if"], "env.WASM_TEST_ENGINE == 'true'")
         type_check = "Check the typed SDK declarations"
         self.assertLess(names.index(type_check), names.index("Build current WASM release bundles"))
         self.assertEqual(steps[type_check]["working-directory"], "src/tools/web/types")
@@ -1113,6 +1125,64 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(steps[upload]["if"],
                          "${{ !cancelled() && (steps.web_port_conformance.outcome == 'success' || "
                          "steps.web_port_conformance.outcome == 'failure') }}")
+
+    def test_wasm_report_sharing_compares_the_actual_checkout_trees(self):
+        steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
+        step = steps["Check whether the reports can share one build"]
+        self.assertEqual(step["if"], "env.WASM_COMPARE_BASE == 'true' && env.WASM_TEST_ENGINE == 'false'")
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory).resolve()
+            base = root / "base"
+            base.mkdir()
+
+            def git(directory, *args):
+                return subprocess.check_output(["git", "-C", str(directory), *args]).decode().strip()
+
+            def commit(directory):
+                git(directory, "add", "--all")
+                git(directory, "-c", "user.name=CI Test", "-c", "user.email=ci@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "Fixture")
+
+            git(base, "init", "-q")
+            (base / "docs").mkdir()
+            (base / "web").mkdir()
+            (base / "docs" / "guide.md").write_text("Base guide\n")
+            (base / "web" / "loader.mjs").write_text("export const version = 1;\n")
+            commit(base)
+            git(root, "clone", "--quiet", "base", "src")
+            src = root / "src"
+            output = root / "github-output"
+            environment = dict(os.environ, GITHUB_OUTPUT=str(output))
+            (src / "docs" / "guide.md").write_text("Edited guide\n")
+            commit(src)
+            subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=src,
+                           env=environment, check=True, capture_output=True)
+            self.assertEqual(output.read_text(), "shared=true\n")
+            self.assertEqual((base / "build").resolve(), src / "build")
+            provenance = steps["Record the revisions in the WASM reports"]["run"]
+            report_paths = ("wasm-startup-report/startup.md", "wasm-size-report/sizes.md")
+            for relative in report_paths:
+                path = root / relative
+                path.parent.mkdir()
+                path.write_text("# Report\n")
+            head, tested, base_revision = "1" * 40, git(src, "rev-parse", "HEAD"), git(base, "rev-parse", "HEAD")
+            report_environment = dict(environment, RUNNER_TEMP=str(root), PR_HEAD=head, SHARED_BUNDLES="true")
+            subprocess.run(["bash", "-eo", "pipefail", "-c", provenance], cwd=src,
+                           env=report_environment, check=True, capture_output=True)
+            for relative in report_paths:
+                path = root / relative
+                metadata = json.loads(path.with_name("revisions.json").read_text())
+                self.assertEqual(metadata, {"head": head, "tested": tested, "base": base_revision,
+                                            "sharedBundles": True})
+                self.assertIn("Both revisions use the tested merge bundles.", path.read_text())
+            (base / "build").unlink()
+            output.write_text("")
+            (src / "web" / "loader.mjs").write_text("export const version = 2;\n")
+            commit(src)
+            subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], cwd=src,
+                           env=environment, check=True, capture_output=True)
+            self.assertEqual(output.read_text(), "")
+            self.assertFalse((base / "build").is_symlink())
 
     def test_web_av_sync_is_enforced_on_web_port_changes_without_full_ci(self):
         steps = {step["name"]: step for step in self.workflow["jobs"]["wasm"]["steps"]}
@@ -1347,13 +1417,25 @@ class AndroidWorkflowTest(unittest.TestCase):
         jobs = self.workflow["jobs"]
         phone = next(step for step in jobs["android-smoke"]["steps"]
                      if step.get("name") == "Launch the R8 sample app and check its controls")
+        self.assertIn("android-sample-mobile-release.apk", phone["run"])
+        self.assertIn("android.intent.category.LAUNCHER", phone["run"])
         self.assertIn('cat.lux.sample:id/play_stream_button', phone["run"])
         self.assertIn('cat.lux.sample:id/presets_button', phone["run"])
         tv = next(step for step in jobs["android-emulator"]["steps"]
                   if step.get("name") == "Open the sample presets with the Google TV remote")
         self.assertIn("matrix.name == 'google-tv-api36'", tv["if"])
+        self.assertIn("android-sample-tv-debug.apk", tv["run"])
         self.assertIn("android.intent.category.LEANBACK_LAUNCHER", tv["run"])
+        self.assertIn("cat.lux.sample.tv/cat.lux.sample.MainActivity", tv["run"])
         self.assertIn("adb shell input keyevent KEYCODE_DPAD_CENTER", tv["run"])
+        focus_check = next(shlex.split(line) for line in tv["run"].splitlines()
+                           if line.startswith("grep ") and "reports/sample-ui.xml" in line)
+        node = ('<node resource-id="cat.lux.sample.tv:id/presets_button" '
+                'class="android.widget.Button" package="cat.lux.sample.tv" '
+                'focusable="true" focused="true" />')
+        self.assertRegex(node, focus_check[2])
+        self.assertNotRegex(node.replace(' focused="true"', ' focused="false"') +
+                            '<node focused="true" />', focus_check[2])
 
     def test_release_aar_is_held_to_its_size_budget(self):
         steps = {step.get("name"): step for step in self.workflow["jobs"]["android-aar"]["steps"]}

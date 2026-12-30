@@ -172,8 +172,9 @@ presets that the GoogleTest executables need. `-fno-exceptions` cannot be used a
 still hold `throw` expressions. `tools/wasm/size-report.mjs` fails a build whose symbol map names one of the wrappers.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
-On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
-pull request targets `main` or carries `full-ci`; only those pull requests compare the bundles with their base. Each startup sample uses a fresh browser context, a local HTTP server
+Every pull request compares both release variants with its base. The debug build and conformance suites run
+when the changed paths select WASM and the pull request targets `main` or carries `full-ci`. Each startup sample
+uses a fresh browser context, a local HTTP server
 with caching disabled and an `application/wasm` response. The builds are sampled in alternating order. The
 report records five samples, their median and range for streaming instantiation and for the complete module
 factory call. The latter excludes importing the JavaScript glue and includes the streaming operation.
@@ -186,7 +187,11 @@ LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup-report node --test tools/site/scr
 ```
 
 The pull request report also measures the checked-out base revision. It uses the same Chromium instance and
-playback fixture for both revisions. Each revision serves its own SDK and bindings.
+playback fixture for both revisions. Each revision serves its own SDK and bindings. If the exact tested and
+base trees differ only in Markdown under `docs/`, `README.md` or `CONTRIBUTING.md`, an ordinary documentation
+pull request measures the same bundles on both sides. Its timing deltas show variation between samples of the
+same build. Both report artefacts include `revisions.json` with the pull request head, tested merge, base and
+whether they shared bundles.
 For each build and workload, the report measures the two revisions back to back and alternates which one
 runs first. The artefact records both commit hashes, all samples, and the median and range for each metric.
 Each change is the tested revision minus the base. To reproduce the comparison, pass a base checkout with

@@ -140,12 +140,12 @@ type = "integer"
 default = 4
 range = { min = 1, max = 10 }
 unit = ""
-platforms = ["web"]
+platforms = ["android", "google_tv", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
-description = "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it."
+description = "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. On the web, the SDK shares this value across one page, so the load that starts last decides it."
 
 [[settings]]
 key = "ads.ima.custom_playback.enabled"
@@ -158,6 +158,19 @@ stability = "experimental"
 apply = "next_load"
 since = "0.1.0"
 description = "Lets the IMA SDK play ads in the content video element where it offers that, as on iPhone. The default is `false`, so ads play in the SDK's own element and skippable ads work. The SDK shares this value across one page, so the load that starts last decides it."
+
+[[settings]]
+key = "ads.ima.load_video_timeout_ms"
+type = "integer"
+default = 8000
+range = { min = 1000, max = 60000 }
+unit = "ms"
+platforms = ["android", "google_tv"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "How long the IMA SDK for Android waits for the media of an ad to open before it gives the ad up. The default is 8000, the SDK's own."
 
 [[settings]]
 key = "ads.ima.debug.enabled"

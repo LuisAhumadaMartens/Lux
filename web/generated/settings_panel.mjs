@@ -504,7 +504,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it.",
+    "description": "Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. On the web, the SDK shares this value across one page, so the load that starts last decides it.",
     "apply": "next_load",
     "audience": "integrator",
     "stability": "experimental",

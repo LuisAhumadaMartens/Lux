@@ -123,6 +123,7 @@ struct Movie {
   bool has_mvex = false;
   std::vector<TrackDef> tracks;
   std::vector<codec::ProtectionSystemHeader> protection_headers;
+  std::vector<uint32_t> chapter_track_ids;
 };
 
 struct TrackTiming {
