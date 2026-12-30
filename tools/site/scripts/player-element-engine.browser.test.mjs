@@ -95,6 +95,7 @@ const routes = [
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
   ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
+  ["/seek-stamped/", resolve(repositoryRoot, "test/fixtures/web/dash_seek")],
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
@@ -1086,6 +1087,90 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
+  }
+});
+
+test(`${browserName} shows only the frames at the pointer while the seek bar is dragged`, { skip: skipDesktop }, async (context) => {
+  const { page, failures, close } = await openEngine({ "buffer.back_goal_ms": 60000 }, "/seek-stamped/manifest.mpd");
+  let passed = false;
+  try {
+    if (!(await mediaSourceSupports(page, { mseType: 'video/mp4; codecs="avc1.64000c"' }))) {
+      passed = true;
+      context.skip("MediaSource does not support H.264");
+      return;
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.duration > 11, undefined, { timeout: 30000 });
+    await page.getByRole("button", { name: "Play" }).click();
+    await page.waitForFunction(() => {
+      const { buffered, currentTime } = globalThis.fixture.element.videoElement;
+      return currentTime > 0.4 && buffered.length === 1 && buffered.start(0) < 0.1 && buffered.end(0) > 11.9;
+    }, undefined, { timeout: 30000 });
+    await page.evaluate(async () => {
+      const { createCanvasStampReader } = await import("/web/evidence.mjs");
+      const video = globalThis.fixture.element.videoElement;
+      const read = createCanvasStampReader();
+      const shown = [];
+      const sample = () => {
+        const stamp = read(video);
+        if (stamp !== null && shown.at(-1) !== (stamp & 0xffffff)) shown.push(stamp & 0xffffff);
+      };
+      const loop = () => {
+        sample();
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+      globalThis.fixture.drag = {
+        collect: () => {
+          sample();
+          return shown;
+        },
+      };
+    });
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const y = box.y + box.height / 2;
+    const at = (seconds) => box.x + box.width * seconds / 12;
+    const landed = async (seconds) => {
+      const handle = await page.waitForFunction((target) => {
+        const { element, player, drag } = globalThis.fixture;
+        const video = element.videoElement;
+        if (player.seeking || video.seeking || Math.abs(video.currentTime - target) > 0.025) return false;
+        const frame = Math.floor(video.currentTime * 25 + 0.001);
+        return drag.collect().at(-1) === frame && { frame, time: video.currentTime };
+      }, seconds, { timeout: 30000 });
+      return handle.jsonValue();
+    };
+    await page.mouse.move(at(1), y);
+    await page.mouse.down();
+    const from = await page.evaluate(() => globalThis.fixture.drag.collect().length);
+    const requested = [];
+    for (const seconds of [3.62, 3.9, 4.02, 5.98, 6.02, 9.5, 4.62, 2.1, 10.42]) {
+      await page.mouse.move(at(seconds), y);
+      requested.push((await landed(seconds)).frame);
+    }
+    const held = await page.evaluate(async () => {
+      const { element, drag } = globalThis.fixture;
+      const before = { count: drag.collect().length, time: element.videoElement.currentTime };
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 400));
+      return { before, after: { count: drag.collect().length, time: element.videoElement.currentTime } };
+    });
+    assert.deepEqual(held.after, held.before, "playback ran on during the drag");
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
+    const during = await page.evaluate((start) => globalThis.fixture.drag.collect().slice(start), from);
+    const first = during.findIndex((frame) => frame === requested[0]);
+    assert.ok(first >= 0, JSON.stringify({ during, requested }));
+    const unrequested = during.slice(first).filter((frame) => !requested.includes(frame));
+    assert.deepEqual(unrequested, [], JSON.stringify({ during, requested }));
+
+    const release = await page.evaluate(() => globalThis.fixture.drag.collect().length);
+    await page.mouse.up();
+    await page.waitForFunction((frame) => globalThis.fixture.element.videoElement.currentTime > (frame + 10) / 25,
+      requested.at(-1), { timeout: 30000 });
+    const after = await page.evaluate((start) => globalThis.fixture.drag.collect().slice(start), release);
+    assert.ok(after.every((frame) => frame >= requested.at(-1)), JSON.stringify({ after, requested }));
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
   }
 });
 
@@ -2302,10 +2387,44 @@ test("a decode failure shows the error panel with the catalogue string", { skip:
   try {
     const panel = page.locator("lux-player [part=error]");
     await panel.waitFor({ state: "visible", timeout: 30000 });
-    assert.match(await panel.innerText(), /Playback error\s+(Network error|Decoder error|Playback stopped\.) (Error )?\d{4}\./);
+    assert.match(await panel.getByRole("button", { name: /LUX-\d{4}, copy/ }).textContent(), /^LUX-\d{4}$/);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
     assert.deepEqual(failures, []);
   } finally {
+    await context.close();
+  }
+});
+
+test("Retry restarts playback after a manifest request times out", { skip: skipChromium }, async () => {
+  const source = "/hls/master.m3u8";
+  const blocked = Promise.withResolvers();
+  let firstRequest = true;
+  const { context, page, failures } = await openEngine({
+    "network.retry.max_attempts": 0,
+    "network.http.connect_timeout_ms": 1000,
+    "network.http.read_timeout_ms": 1000,
+  }, source, undefined, {
+    preparePage: (prepared) => prepared.route(`**${source}`, async (route) => {
+      if (firstRequest) {
+        firstRequest = false;
+        await blocked.promise;
+        await route.abort().catch(() => {});
+      } else {
+        await route.continue();
+      }
+    }),
+  });
+  try {
+    const panel = page.locator("lux-player [part=error]");
+    await panel.waitFor({ timeout: 10000 });
+    assert.match(await panel.textContent(), /LUX-1001/);
+    const retry = panel.getByRole("button", { name: "Try again" });
+    await retry.click();
+    await panel.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => globalThis.fixture.player.currentTime > 0.3, undefined, { timeout: 10000 });
+    assert.deepEqual(failures, []);
+  } finally {
+    blocked.resolve();
     await context.close();
   }
 });
@@ -2826,7 +2945,7 @@ async function judgeEvidence(lines, expectation) {
   }
 }
 
-test(`${browserName} plays the homepage hero WebM to the end on the WebCodecs path`, {
+test(`${browserName} plays the homepage hero WebM to the end and replays on the WebCodecs path`, {
   skip: skipDesktop,
 }, async (t) => {
   const { context, page, failures } = await openWebCodecs("/hero/hero.webm");
@@ -2843,6 +2962,11 @@ test(`${browserName} plays the homepage hero WebM to the end on the WebCodecs pa
     await assertOutputLog(page, t, "webcodecs", "preferred");
     assert.deepEqual([state.error, state.errors], [null, []]);
     assert.deepEqual(failures, []);
+    await page.locator('button[data-control="replay_centre"][aria-label="Replay"]').press("Enter");
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return !player.ended && !player.paused && player.currentTime > 0 && player.currentTime < player.duration / 2;
+    });
   } finally {
     await context.close();
   }

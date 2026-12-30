@@ -13,7 +13,7 @@
   {"name": "version with a pre-release", "fixture": "thread", "edits": [["set", "/version", "1.0.0-rc.1"]], "expect": "valid"},
   {"name": "format of another major version", "fixture": "thread", "edits": [["set", "/format", 2]], "expect": "invalid"},
   {"name": "contract version zero", "fixture": "thread", "edits": [["set", "/requires/contract", 0]], "expect": "invalid"},
-  {"name": "contract version newer than the schema", "fixture": "thread", "edits": [["set", "/requires/contract", 2]], "expect": "invalid"},
+  {"name": "contract version newer than the schema", "fixture": "thread", "edits": [["set", "/requires/contract", 3]], "expect": "invalid"},
   {"name": "contract version as a string", "fixture": "thread", "edits": [["set", "/requires/contract", "1"]], "expect": "invalid"},
   {"name": "missing requires", "fixture": "thread", "edits": [["remove", "/requires"]], "expect": "invalid"},
   {"name": "unknown top-level member", "fixture": "thread", "edits": [["set", "/script", "x.js"]], "expect": "invalid"},

@@ -141,6 +141,11 @@ export function uiDirection(locale) {
   }
 }
 
+export function errorTextKey(code, field) {
+  const key = `error.code_${code}.${field}`;
+  return Object.hasOwn(uiStrings, key) ? key : `error.generic.${field}`;
+}
+
 export function uiString(key, args = {}, locale = "en") {
   const resolved = resolveUiLocale(locale);
   const patterns = uiStrings[key];

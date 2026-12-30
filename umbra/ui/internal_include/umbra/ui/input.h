@@ -109,6 +109,10 @@ struct KeyboardInput {
   Intent intent;
 };
 
+struct ReplayCentrePlacementChanged {
+  bool placed = true;
+};
+
 struct LoadStarted {
   bool paused = true;
 };
@@ -134,6 +138,8 @@ struct DurationChanged {
 struct SeekableChanged {
   Micros start_us = 0;
   Micros end_us = 0;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
 };
 struct BufferedChanged {
   std::vector<TimeRange> ranges;
@@ -242,8 +248,8 @@ struct TimerFired {
   std::uint64_t generation = 0;
 };
 
-using Input =
-    std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange, TimerFired>;
+using Input = std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange,
+                           TimerFired, ReplayCentrePlacementChanged>;
 
 }
 

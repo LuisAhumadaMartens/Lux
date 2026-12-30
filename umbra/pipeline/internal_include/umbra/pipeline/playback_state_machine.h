@@ -92,6 +92,12 @@ class PlaybackStateMachine {
     std::function<void(uint64_t)> on_frames_dropped;
     std::function<void(uint64_t)> on_audio_underruns;
     std::function<void()> on_late_video;
+    std::function<void(const penumbra::UrlMediaDescription*)>
+        on_url_interstitials;
+    std::function<void()> on_url_seek;
+    std::function<std::optional<penumbra::MediaTime>(
+        penumbra::MediaTime from, penumbra::MediaTime target)>
+        redirect_initial_url_seek;
     std::function<void(bool selected, penumbra::MediaTime duration)>
         on_output_selection;
     std::function<void(const observability::MetricsEvent&)> on_metric;
@@ -125,6 +131,7 @@ class PlaybackStateMachine {
     penumbra::UrlPlayerCapabilities capabilities;
     std::optional<penumbra::VideoCeiling> video_ceiling;
     bool allow_external_playback = false;
+    bool present_interstitials = false;
     std::vector<base::ErrorDetail> load_gaps;
   };
 
@@ -210,12 +217,18 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PreservesPitch() const { return preserves_pitch_; }
   [[nodiscard]] double GetDefaultPlaybackRate() const { return default_rate_; }
   [[nodiscard]] double GetLiveCatchUpRate() const { return live_catchup_.rate; }
+  void HoldForScrub(bool held);
   void HoldLiveCatchUp(bool held);
   [[nodiscard]] double GetVolume() const { return volume_; }
   [[nodiscard]] bool IsMuted() const { return muted_; }
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
   [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
+  [[nodiscard]] bool LiveDvrEnabled() const { return live_policy_.dvr_enabled; }
+  [[nodiscard]] bool HasGrowingLiveWindow() const {
+    return live_ && live_->growing_window;
+  }
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
+  [[nodiscard]] std::optional<penumbra::TimeDelta> BufferAhead() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> ProducerLatency(
@@ -314,7 +327,8 @@ class PlaybackStateMachine {
   void OpenUrlPlayer(
       penumbra::MediaTime start = penumbra::MediaTime::Unknown());
   [[nodiscard]] absl::Status CreateUrlPort(penumbra::MediaTime start);
-  void OnUrlMediaChanged();
+  void OnUrlMediaChanged(const penumbra::MediaChanged& change);
+  [[nodiscard]] bool UrlInterstitialsRequested() const;
   void ApplyUrlDescription(penumbra::UrlMediaDescription next);
   absl::Status IssueUrlSeek(penumbra::MediaTime position, SeekMode mode);
   void CheckUrlLoadComplete();
@@ -345,7 +359,8 @@ class PlaybackStateMachine {
   absl::Status SeekInternal(penumbra::MediaTime position,
                             std::optional<double> requested_seconds,
                             SeekMode mode);
-  void RunSeek(penumbra::MediaTime target, SeekMode mode = SeekMode::kAccurate);
+  void RunSeek(penumbra::MediaTime target, SeekMode mode = SeekMode::kAccurate,
+               bool initial_url_seek = false);
   void CompleteSeek();
   void HandleEndOfPlayback();
 
@@ -584,6 +599,7 @@ class PlaybackStateMachine {
   bool data_since_progress_ = false;
   bool data_since_stall_check_ = false;
   bool stalled_fired_ = false;
+  bool scrub_held_ = false;
   double playback_rate_ = 1.0;
   std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool preserves_pitch_ = true;

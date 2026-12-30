@@ -155,6 +155,11 @@ public enum LuxSettings {
         case fast
     }
 
+    public enum PlaybackSeekDragMode: String, Sendable, CaseIterable {
+        case accurate
+        case fast
+    }
+
     public enum PlaybackSeekFastModeSnap: String, Sendable, CaseIterable {
         case previous
         case nearest
@@ -860,6 +865,10 @@ public enum LuxSettings {
         "playback.seek.default_mode",
         allowedValues: "one of: accurate, fast"
     )
+    public static let playbackSeekDragMode = LuxSettingKey<LuxSettings.PlaybackSeekDragMode>.enumeration(
+        "playback.seek.drag_mode",
+        allowedValues: "one of: accurate, fast"
+    )
     public static let playbackSeekFastModeSnap = LuxSettingKey<LuxSettings.PlaybackSeekFastModeSnap>.enumeration(
         "playback.seek.fast_mode_snap",
         allowedValues: "one of: previous, nearest"
@@ -1031,6 +1040,14 @@ public enum LuxSettings {
     public static let uiControlsAutoHideMs = LuxSettingKey<Int>.integer(
         "ui.controls.auto_hide_ms",
         allowedValues: "whole milliseconds from 1 to 9223372036854775807"
+    )
+    public static let uiControlsAutoHideTouchMs = LuxSettingKey<Int>.integer(
+        "ui.controls.auto_hide_touch_ms",
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
+    )
+    public static let uiControlsAutoHideTvMs = LuxSettingKey<Int>.integer(
+        "ui.controls.auto_hide_tv_ms",
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
     )
     public static let uiControlsHidden = LuxSettingKey<[String]>.list(
         "ui.controls.hidden",

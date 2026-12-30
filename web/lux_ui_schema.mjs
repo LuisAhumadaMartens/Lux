@@ -56,6 +56,7 @@ export const sectionSchemas = Object.freeze({
     duration_known: boolean,
     live: boolean,
     at_live_edge: boolean,
+    live_offset_us: number,
     window_us: pair,
     buffered_us: array(pair),
     ad_markers: array(object({
@@ -66,7 +67,7 @@ export const sectionSchemas = Object.freeze({
       played: boolean
     })),
     scrub: nullable(object({ fraction: number, position_us: number }))
-  }),
+  }, ["live_offset_us"]),
   focus: object({
     version: number,
     target: nullable(text),

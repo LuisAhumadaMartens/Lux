@@ -35,15 +35,24 @@ class ThemeIdentifierTest(unittest.TestCase):
             list(self.contract["tokens"]["semantic"]) + list(self.contract["tokens"]["component"])
             + self.contract["icons"]["replaceable"] + self.contract["icons"]["route"]
             + self.contract["controls"]["placeable"] + self.contract["controls"]["unplaceable"])
-        self.assertEqual(len(names), 75 + 20 + 10)
+        self.assertEqual(len(names), 75 + 31 + 10)
         for path in (ids.TS_PATH, ids.SWIFT_PATH, ids.KOTLIN_PATH, ids.CPP_PATH):
             for name in names:
                 with self.subTest(path=path, name=name):
                     self.assertIn(f'"{name}"', outputs[path])
 
+    def test_existing_icon_ordinals_are_preserved(self):
+        self.assertEqual(ids.load(ids.ROOT)["icon"]["names"][:20], [
+            "airplay", "captions", "cast", "dot", "error", "fullscreen_enter",
+            "fullscreen_exit", "open_external", "pause", "pip", "play", "seek",
+            "seek_back", "seek_forward", "settings", "skip_ad", "spinner",
+            "volume_low", "volume_off", "volume_on",
+        ])
+
     def test_outputs_carry_names_and_types_and_no_values(self):
         outputs = ids.render(ids.ROOT)
-        for path, text in outputs.items():
+        for path in (ids.TS_PATH, ids.SWIFT_PATH, ids.KOTLIN_PATH, ids.CPP_PATH, ids.REFERENCE_PATH):
+            text = outputs[path]
             with self.subTest(path=path):
                 self.assertNotRegex(text, r"#[0-9a-fA-F]{3,8}\b")
                 self.assertNotRegex(text, r"\b(?:oklch|rgba?|srgb|display-p3)\(")

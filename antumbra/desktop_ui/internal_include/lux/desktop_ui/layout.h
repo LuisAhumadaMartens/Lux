@@ -26,17 +26,31 @@ struct TextBlock {
   float font_size = 0;
 };
 
+enum class TrackGrowth { kFromCentre, kUpwards, kFromEdge };
+
 struct ControlLayout {
   umbra::ui::ControlId id = umbra::ui::ControlId::kPlayPause;
   umbra::ui::ControlKind kind = umbra::ui::ControlKind::kButton;
   Rect hit;
   Rect icon;
   Rect track;
+  Rect badge;
   IconId icon_id = IconId::kDot;
   bool slider = false;
   bool rtl = false;
+  TrackGrowth growth = TrackGrowth::kFromCentre;
+  bool vertical = false;
+  float knob_diameter = 0;
   std::optional<TextBlock> label;
   std::string_view region;
+};
+
+enum class ErrorAction : std::uint8_t { kRetry, kCopy, kLeaveFullscreen };
+
+struct ErrorButton {
+  ErrorAction action = ErrorAction::kCopy;
+  Rect hit;
+  std::optional<TextBlock> text;
 };
 
 struct ErrorLayout {
@@ -44,12 +58,21 @@ struct ErrorLayout {
   Rect icon;
   std::vector<TextBlock> title;
   std::vector<TextBlock> message;
+  std::string heading;
+  std::string advice;
+  std::string code;
+  std::vector<ErrorButton> buttons;
+  bool compact = false;
+  std::optional<ErrorAction> focus;
+  std::optional<ErrorAction> hover;
 };
 
 struct SpinnerLayout {
   Point centre;
   float radius = 0;
   float dot = 0;
+  float side = 0;
+  bool themed = false;
 };
 
 struct MenuRowLayout {
@@ -65,10 +88,19 @@ struct MenuRowLayout {
   bool highlighted = false;
 };
 
+struct MenuCloseLayout {
+  Rect hit;
+  TextBlock glyph;
+};
+
 struct MenuLayout {
   std::shared_ptr<const umbra::ui::MenuNode> page;
   Rect panel;
   std::vector<MenuRowLayout> rows;
+  bool full_player = false;
+  bool more_below = false;
+  std::optional<TextBlock> title;
+  std::optional<MenuCloseLayout> close;
 
   [[nodiscard]] std::optional<std::size_t> HitRow(Point point) const;
 };
@@ -77,12 +109,58 @@ struct SurfaceArea {
   Rect area;
   std::string surface;
   std::string_view region;
+  float radius = 0;
 
   friend bool operator==(const SurfaceArea&, const SurfaceArea&) = default;
 };
 
+struct CentrePlayLayout {
+  Rect box;
+  Rect icon;
+  IconId icon_id = IconId::kPlay;
+  umbra::ui::CentrePlay kind = umbra::ui::CentrePlay::kBare;
+  bool shown = false;
+  bool pressable = false;
+
+  friend bool operator==(const CentrePlayLayout&,
+                         const CentrePlayLayout&) = default;
+};
+
+struct BarSpacing {
+  float box = 0;
+  float gap = 0;
+  float button_gap = 0;
+  float row_gap = 0;
+  float side = 0;
+  float bottom = 0;
+  float glass_top = 0;
+  float glass_side = 0;
+  float glass_bottom = 0;
+  float glass_radius = 0;
+  float edge_inset = 0;
+  float scale = 1;
+  std::optional<float> text;
+
+  friend bool operator==(const BarSpacing&, const BarSpacing&) = default;
+};
+
+struct BarConditions {
+  Size viewport;
+  float target = 0;
+  bool touch = false;
+  bool tv = false;
+  bool fullscreen = false;
+  bool edge = false;
+  umbra::ui::ControlGlass glass = umbra::ui::ControlGlass::kFull;
+};
+
+[[nodiscard]] BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
+                                       const BarConditions& conditions);
+
 struct Layout {
   Size viewport;
+  umbra::ui::ViewportControls viewport_controls =
+      umbra::ui::ViewportControls::kWide;
   Rect band;
   Rect provider_reserved;
   std::vector<SurfaceArea> surfaces;
@@ -93,18 +171,29 @@ struct Layout {
   std::string_view time_region;
   std::string_view secondary_time_region;
   bool combined_time = true;
+  bool volume_available = false;
+  bool elapsed_time_only = false;
+  std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
+  std::optional<TextBlock> live_clock_separator;
   float time_baseline = 0;
   float secondary_time_baseline = 0;
   float time_font_size = 0;
+  std::string time_separator = " / ";
+  float time_separator_margin = 0;
   std::optional<ErrorLayout> error;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
+  std::optional<CentrePlayLayout> centre_play;
+  std::optional<Rect> volume_hover;
+  std::optional<Rect> volume_body;
+  std::optional<ControlLayout> closed_volume;
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
+  [[nodiscard]] bool MenuCoversChrome() const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };
@@ -115,9 +204,13 @@ struct LayoutInput {
   const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
+  bool error_code_copied = false;
+  bool volume_open = false;
+  bool volume_touch = false;
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
+[[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(float width);
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
@@ -128,9 +221,11 @@ enum class TimeSide { kPrimary, kSecondary };
                                    umbra::ui::TimeMode mode, TimeSide side,
                                    bool combined, std::int64_t position_us,
                                    const StringCatalogue& catalogue,
-                                   bool reserve);
+                                   bool reserve, bool elapsed_only = false,
+                                   std::string_view separator = " / ");
 
 [[nodiscard]] double SliderFraction(const ControlLayout& control, float x);
+[[nodiscard]] double SliderFraction(const ControlLayout& control, Point point);
 [[nodiscard]] std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
                                     std::int64_t position_us,
                                     const StringCatalogue& catalogue,

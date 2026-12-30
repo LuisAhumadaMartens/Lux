@@ -148,14 +148,18 @@ def animation_errors(contract, schema):
     found = sets_differ("animation slots", slots, schema_slots)
     for name, slot in slots.items():
         if name in schema_slots:
-            found += value_differs(
-                f"animation slot {name} kind", slot["kind"], animation_kind(schema_slots[name]["$ref"]))
+            kind = animation_kind(schema_slots[name]["$ref"])
+            expected = slot["kind"] if slot.get("reduced", True) else "menuTransition"
+            found += value_differs(f"animation slot {name} kind", expected, kind)
         found += [
             f"animation slot {name}: {icon} is not a replaceable icon"
             for icon in slot["icons"] if icon not in contract["icons"]["replaceable"]]
         found += [
             f"animation slot {name}: {target} is not a contract target"
             for target in slot["targets"] if target not in animations["targets"]]
+    menu_transition = defs(schema)["menuTransition"]
+    found += value_differs("menu transition base", "#/$defs/transition", menu_transition["$ref"])
+    found += value_differs("menu reduced variant", False, menu_transition["properties"]["reduced"])
     track = defs(schema)["track"]["properties"]
     found += sets_differ("animation properties", animations["properties"], enum_of(track["property"]))
     reduced = defs(schema)["reducedTrackList"]["items"]["properties"]["property"]
@@ -259,11 +263,25 @@ def setting_errors(contract, schema):
     return found
 
 
+def settings_menu_errors(contract, schema):
+    menu = contract["settingsMenu"]
+    schema_menu = schema["properties"]["settingsMenu"]
+    found = []
+    if menu["default"] not in menu["styles"]:
+        found.append("settings menu: the default is not a style")
+    return (
+        found
+        + sets_differ("settings menu styles", menu["styles"], enum_of(schema_menu))
+        + value_differs("settings menu default", menu["default"], schema_menu["default"])
+    )
+
+
 SCHEMA_CHECKS = (
     ("identity", identity_errors),
     ("icons", icon_errors),
     ("controls", control_errors),
     ("layout", layout_errors),
+    ("settings menu", settings_menu_errors),
     ("animations", animation_errors),
     ("filters", filter_errors),
     ("settings", setting_errors),
@@ -315,7 +333,7 @@ def token_errors(contract, catalogue):
 
 
 def icon_set_errors(contract, icon_document):
-    names = [icon["name"] for icon in icon_document["icons"]]
+    names = [icon["name"] for icon in icon_document["icons"] if not icon.get("fixed", False)]
     return sets_differ("icon set", contract["icons"]["replaceable"], names)
 
 
@@ -347,15 +365,15 @@ def apply_edit(document, edit):
         raise ValueError(f"unknown edit {operation}")
 
 
-def manifest_errors(manifest, validator, targets):
+def manifest_errors(manifest, validator, animations):
     found = validator.messages(manifest)
     if found:
         return found
-    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator, targets)]
+    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator, animations)]
     return found
 
 
-def case_errors(cases, fixtures, validator, targets):
+def case_errors(cases, fixtures, validator, animations):
     found = []
     seen = set()
     for case in cases:
@@ -366,7 +384,7 @@ def case_errors(cases, fixtures, validator, targets):
         manifest = copy.deepcopy(fixtures[case["fixture"]])
         for edit in case["edits"]:
             apply_edit(manifest, edit)
-        problems = manifest_errors(manifest, validator, targets)
+        problems = manifest_errors(manifest, validator, animations)
         if case["expect"] == "valid" and problems:
             found.append(f"case {name}: expected valid, got {problems[0]}")
         if case["expect"] == "invalid" and not problems:
@@ -376,10 +394,10 @@ def case_errors(cases, fixtures, validator, targets):
     return found
 
 
-def fixture_errors(fixtures, validator, targets):
+def fixture_errors(fixtures, validator, animations):
     found = []
     for name, manifest in sorted(fixtures.items()):
-        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator, targets)]
+        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator, animations)]
     return found
 
 
@@ -431,9 +449,9 @@ def run(root):
         validator = Validator(schema)
     except SchemaError as error:
         return found + [f"schema: {error}"]
-    targets = set(contract["animations"]["targets"])
-    found += fixture_errors(fixtures, validator, targets)
-    found += case_errors(cases, fixtures, validator, targets)
+    animations = contract["animations"]
+    found += fixture_errors(fixtures, validator, animations)
+    found += case_errors(cases, fixtures, validator, animations)
     return found
 
 

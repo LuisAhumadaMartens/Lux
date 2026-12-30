@@ -127,7 +127,7 @@ export class ThemeStage {
       this.#errorIcon = this.#element("error-icon icon");
       this.#errorIcon.setAttribute("data-drawn", "");
       this.#errorIcon.append(picture);
-      this.#parts.error.prepend(this.#errorIcon);
+      this.#parts.errorBody.prepend(this.#errorIcon);
     }
   }
 

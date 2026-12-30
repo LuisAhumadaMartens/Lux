@@ -27,6 +27,7 @@ namespace {
 struct NameEntry {
   IconId icon;
   std::string_view name;
+  bool has_legacy_fallback;
 };
 
 constexpr auto kNames = std::to_array<NameEntry>({
@@ -107,11 +108,26 @@ absl::StatusOr<IconCoverageAtlas> IconCoverageAtlas::Create(
   IconCoverageAtlas atlas(pixels_per_unit, spare_cells);
   for (const NameEntry& entry : kNames) {
     const auto found = icons.find(std::string(entry.name));
-    if (found == icons.end()) {
+    if (found != icons.end()) {
+      if (absl::Status status = atlas.Redraw(entry.icon, found->second);
+          !status.ok()) {
+        return status;
+      }
+      continue;
+    }
+    const umbra::theme::DefaultIcon* fallback =
+        entry.has_legacy_fallback ? umbra::theme::FindDefaultIcon(entry.name)
+                                  : nullptr;
+    if (fallback == nullptr) {
       return absl::NotFoundError(
           absl::StrCat("theme has no icon ", entry.name));
     }
-    if (absl::Status status = atlas.Redraw(entry.icon, found->second);
+    const auto drawing = umbra::theme::ReadSvgIcon(
+        fallback->legacy_svg.empty() ? fallback->svg : fallback->legacy_svg);
+    if (!drawing.ok()) {
+      return drawing.status();
+    }
+    if (absl::Status status = atlas.Redraw(entry.icon, *drawing);
         !status.ok()) {
       return status;
     }

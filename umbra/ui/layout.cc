@@ -64,7 +64,8 @@ class Placer {
   }
 
   [[nodiscard]] static bool Placeable(const ControlView& control) {
-    return control.id != ControlId::kSeekBar && !InAdBand(control);
+    return control.id != ControlId::kSeekBar &&
+           control.id != ControlId::kReplayCentre && !InAdBand(control);
   }
 
   void Take(const ControlView* control, std::vector<ControlId>& out) {
@@ -174,6 +175,9 @@ std::vector<Row> FocusRows(const LayoutSection& layout,
     return control != nullptr && control->focusable;
   };
   std::vector<Row> rows;
+  if (focusable(ControlId::kReplayCentre)) {
+    rows.push_back({ControlId::kReplayCentre});
+  }
   for (const LayoutRegionView& region : layout.regions) {
     for (const LayoutRowView& row : region.rows) {
       Row ids;

@@ -279,6 +279,55 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
 }
 
+TEST_F(UiDriverTest, LiveMetadataHidesSpeedUntilTheStreamBecomesOnDemand) {
+  Create();
+  Load();
+  ASSERT_NE(driver_->TakeSnapshot()->menu.root, nullptr);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.at_live_edge = true;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 60'000'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children.empty());
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, 60'000'000);
+
+  player_.sample.live = false;
+  player_.sample.growing_live_window = false;
+  player_.sample.at_live_edge = false;
+  player_.Emit(PlayerSignal::kDurationChange);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->menu.root->children.size(), 1U);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+}
+
+TEST_F(UiDriverTest, DvrPolicyChangesReprojectAnUnchangedSeekableRange) {
+  Create();
+  Load();
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.seekable =
+      TimeRange{.start_us = 10'000'000, .end_us = 130'000'000};
+  player_.sample.position_us = 100'000'000;
+  player_.Emit(PlayerSignal::kDurationChange);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.dvr_enabled = false;
+  player_.Emit(PlayerSignal::kProgress);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+  player_.sample.dvr_enabled = true;
+  player_.Emit(PlayerSignal::kProgress);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->progress.visible);
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.at_live_edge = true;
+  player_.Emit(PlayerSignal::kLiveEdgeChange);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, 120'000'000);
+}
+
 TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
   Create();
   player_.sample.has_source = true;
@@ -488,9 +537,14 @@ TEST_F(UiDriverTest, PlayerEffectsAreAppliedInOrderBeforeDispatchReturns) {
   EXPECT_EQ(player_.calls.back(), "pause");
   driver_->Dispatch(Intent{SeekToFraction{.fraction = 0.5}});
   EXPECT_EQ(player_.calls.back(), "seek:300000000");
-  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
-  EXPECT_EQ(player_.calls.back(), "fast_seek:150000000");
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.125}});
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.25}});
+  ASSERT_GE(player_.calls.size(), 2U);
+  EXPECT_EQ(player_.calls[player_.calls.size() - 2], "seek:150000000");
+  EXPECT_EQ(player_.calls.back(), "hold:true");
   driver_->Dispatch(Intent{ScrubCancel{}});
+  EXPECT_EQ(player_.calls.back(), "hold:false");
   driver_->Dispatch(Intent{ToggleMute{}});
   EXPECT_EQ(player_.calls.back(), "muted:true");
   driver_->Dispatch(Intent{SetVolume{.volume = 0.5}});
@@ -547,6 +601,40 @@ TEST_F(UiDriverTest, TimersPostedBeforeDestructionAreIgnored) {
   EXPECT_FALSE(player_.Observed());
   AdvanceMillis(10'000);
   EXPECT_TRUE(tasks_.empty());
+}
+
+TEST_F(UiDriverTest, ASeekedThatALaterSeekSupersededChangesNothing) {
+  Create();
+  StartPlaying();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
+  driver_->Dispatch(Intent{ScrubEnd{}});
+  player_.sample.seeking = true;
+  player_.sample.position_us = 300'000'000;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_TRUE(driver_->State().media.seeking);
+  player_.sample.seeking = false;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_FALSE(driver_->State().media.seeking);
+}
+
+TEST_F(UiDriverTest, ADragIgnoresASeekedThatArrivesWhileItsSeekStillRuns) {
+  Create();
+  StartPlaying();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.375}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
+  const std::size_t sent = player_.calls.size();
+  player_.sample.seeking = true;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_EQ(player_.calls.size(), sent);
+  player_.sample.seeking = false;
+  player_.Emit(PlayerSignal::kSeeked);
+  AdvanceMillis(34);
+  ASSERT_EQ(player_.calls.size(), sent + 1);
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
 }
 
 TEST_F(UiDriverTest, TheDefaultSeekModeChoosesPreciseOrFastSeeks) {
@@ -751,6 +839,69 @@ TEST_F(UiDriverTest, TheMenuListsAudioAndQualityFromThePlayer) {
   EXPECT_EQ(snapshot->menu.root->children[1].id, "quality");
   EXPECT_EQ(snapshot->menu.root->children[1].children.size(), 4U);
   EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
+}
+
+TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
+  Create();
+  Load();
+  UiConfig compact = driver_->Config();
+  compact.viewport_controls = ViewportControls::kCompact;
+  driver_->SetConfig(std::move(compact));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_EQ(snapshot->menu.root->children.size(), 2U);
+  EXPECT_EQ(snapshot->menu.root->children[1].label_key, "control.pip");
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+  const std::vector<Effect> effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_EQ(std::get<RequestPresentation>(effects.front()).mode,
+            PresentationMode::kPictureInPicture);
+  EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
+}
+
+TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
+  Create();
+  Load();
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(std::move(narrow));
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+  ASSERT_FALSE(player_.calls.empty());
+  EXPECT_EQ(player_.calls.back(), "muted:true");
+  player_.sample.muted = true;
+  player_.Emit(PlayerSignal::kVolumeChange);
+  const auto muted = driver_->TakeSnapshot();
+  ASSERT_EQ(muted->menu.root->children.size(), 2U);
+  EXPECT_TRUE(muted->menu.root->children[1].selected);
+  EXPECT_TRUE(muted->menu.open);
+  EXPECT_EQ(muted->menu.highlighted, 1U);
+  UiConfig wide = driver_->Config();
+  wide.viewport_controls = ViewportControls::kWide;
+  driver_->SetConfig(std::move(wide));
+  const auto resized = driver_->TakeSnapshot();
+  EXPECT_TRUE(resized->menu.open);
+  EXPECT_EQ(resized->menu.highlighted, 0U);
+}
+
+TEST_F(UiDriverTest, HiddenControlsStayHiddenInSettingsWhenNarrow) {
+  Create();
+  Load();
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+  narrow.hidden_controls = {"pip", "mute"};
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  narrow.hidden_controls.clear();
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
 }
 
 TEST_F(UiDriverTest, TrackSignalsRebuildTheMenu) {

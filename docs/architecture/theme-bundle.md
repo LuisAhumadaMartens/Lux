@@ -151,7 +151,8 @@ token path. It returns false when it reports an error. A warning does not change
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
-| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` is a warning for each replaceable icon the theme leaves out, and `theme.icon.required` is the error that replaces it when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
+| Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
+| Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` warns when a theme leaves out a replaceable icon in its declared contract version; `theme.icon.required` replaces that warning when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 | Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
 
 Token ranges follow the contract: opacity from 0 to 1, a layer not below 0, a dimension of at least 0 in `px` or
@@ -238,6 +239,23 @@ each layout's classes, slots, rest slot and regions in the contract order `top`,
 `ThemeResolver::Layouts` returns the set of the theme it loaded. `LayoutSelector::Select` picks a layout for a class
 and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
 [Theme layouts](ui.md#theme-layouts).
+
+### Narrow players
+
+The desktop and web chrome measure the player itself in logical or CSS pixels. The thresholds are cumulative.
+
+| Player width | Content controls |
+| --- | --- |
+| Under 620 px | Picture-in-picture moves into settings. The live seek bar gets its own row. |
+| Under 480 px | Captions leave the bar, the elapsed clock drops the total, and an open settings menu fills the player. |
+| Under 340 px | The clock and volume controls leave the bar. Mute moves into settings. |
+| Under 240 px | The player keeps centre play, fullscreen and a passive 3 px progress line. |
+
+At the threshold itself the wider layout still applies. Settings use the current theme's menu surface and hold focus
+on resize. A scrollable menu fades over its last 36 px while it has more items below. The shared defaults live in
+`tools/design/generate_theme_ids.py`, which generates the desktop and web width constants. The ad band follows
+[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md). Below 240 px, Lux hides its
+optional Learn more action. Ad status, available skip and the provider’s input region remain available.
 
 ## Animations
 
@@ -416,13 +434,28 @@ rejects a catalogue with a repeated name, path data that is not plain, or a shap
 that the embedded set is exactly the contract's replaceable set and that no route icon (`airplay`, `cast`) has artwork.
 
 `ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
-`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to the embedded
-artwork, and `ValidateTheme` has already reported one `theme.icon.omitted` warning for it. Route icons are never
-resolved: the platform draws them, and `theme.icon.route` rejects a theme that supplies one.
+`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to embedded
+artwork. `ValidateTheme` reports a `theme.icon.omitted` warning for icons in the theme's declared contract version.
+An icon added by a later contract uses the embedded fallback without a warning. The desktop atlas also fills missing
+version 2 icons in older compiled themes. Route icons belong to the platform, and `theme.icon.route` rejects a theme
+that supplies one.
 
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
+
+## Playback error presentation
+
+Web and desktop use a centred blocking panel as the default error presentation. The playback projection
+supplies the catalogue code and retry flag. The UI catalogue supplies a heading and advice for codes
+1001, 1002, 1006, 1010, 3001, 4001 and 5001, with generic wording for other codes. The panel uses its
+own contrast-safe shade and text colours. The token generator writes the default panel metrics and
+colours for both renderers. Theme icons remain available through the existing icon inventory.
+
+The only clipboard data in this panel is the displayed `LUX-xxxx` code. Retry appears for retryable
+errors, and fullscreen adds an exit. Theme-defined error, notice and reconnecting presentations
+will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
+Diagnostic details and timed notices follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
 
 ## Official themes
 

@@ -15,6 +15,9 @@ struct PlayerSeek {
   Micros position_us = 0;
   bool precise = true;
 };
+struct PlayerScrubHold {
+  bool held = false;
+};
 struct PlayerSetVolume {
   double volume = 0;
 };
@@ -50,11 +53,13 @@ struct SetCaptionMirroring {
   bool enabled = false;
 };
 
-using Effect = std::variant<
-    PlayerPlay, PlayerPause, PlayerSeek, PlayerSetVolume, PlayerSetMuted,
-    PlayerToggleCaptions, PlayerSeekToLive, RequestPresentation, StartTimer,
-    BackToApp, CustomAction, MenuChoice, SkipAdRequested, SetCaptionMirroring,
-    AdClickThroughRequested, AdPauseRequested, AdResumeRequested, PluginChoice>;
+using Effect =
+    std::variant<PlayerPlay, PlayerPause, PlayerSeek, PlayerSetVolume,
+                 PlayerSetMuted, PlayerToggleCaptions, PlayerSeekToLive,
+                 RequestPresentation, StartTimer, BackToApp, CustomAction,
+                 MenuChoice, SkipAdRequested, SetCaptionMirroring,
+                 AdClickThroughRequested, AdPauseRequested, AdResumeRequested,
+                 PluginChoice, PlayerScrubHold>;
 
 struct SequencedEffect {
   std::uint64_t sequence = 0;

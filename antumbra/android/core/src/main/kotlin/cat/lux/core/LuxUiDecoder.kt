@@ -43,7 +43,9 @@ internal object LuxUiDecoder {
                 section["scrub"]?.members()?.let {
                     LuxUiScrub(it.number("fraction"), it.long("position_us"))
                 },
-        )
+        ).also { bar ->
+            bar.liveOffsetUs = section["live_offset_us"]?.let { section.long("live_offset_us") }
+        }
     }
 
     fun focus(json: Any?): LuxUiFocus {

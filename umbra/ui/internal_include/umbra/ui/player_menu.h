@@ -18,7 +18,15 @@ enum class PlayerMenuAction : std::uint8_t {
   kAutomaticQuality,
   kSelectText,
   kHideText,
-  kSetRate
+  kSetRate,
+  kTogglePictureInPicture,
+  kToggleMute,
+};
+
+struct CompactMenuControls {
+  bool picture_in_picture = false;
+  bool mute = false;
+  bool muted = false;
 };
 
 struct PlayerMenuChoice {
@@ -31,7 +39,8 @@ struct PlayerMenuChoice {
 
 [[nodiscard]] std::string QualityLabel(const QualityOption& option);
 [[nodiscard]] std::shared_ptr<const MenuNode> BuildPlayerMenu(
-    const TrackCatalogue& tracks, std::string_view manual_quality_id);
+    const TrackCatalogue& tracks, std::string_view manual_quality_id,
+    CompactMenuControls compact = {}, bool live = false);
 [[nodiscard]] PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id);
 
 }

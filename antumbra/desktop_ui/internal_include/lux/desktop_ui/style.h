@@ -33,6 +33,8 @@ struct SurfaceStyle {
 };
 
 struct Style {
+  [[nodiscard]] std::optional<Rgba> ReplayDiscColour() const;
+
   std::map<std::string, SurfaceStyle, std::less<>> surfaces;
   float tight = 0;
   float small = 0;

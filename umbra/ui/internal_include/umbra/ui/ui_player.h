@@ -55,6 +55,8 @@ struct PlayerSample {
   std::optional<base::ErrorCode> error;
   std::optional<PlaybackWarned> warning;
   std::optional<PictureGeometry> picture;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
 };
 
 struct AudioOption {
@@ -112,6 +114,7 @@ class UiPlayer {
   virtual void Play() = 0;
   virtual void Pause() = 0;
   virtual void Seek(Micros position_us, bool precise) = 0;
+  virtual void HoldForScrub(bool held) = 0;
   virtual void SetVolume(double volume) = 0;
   virtual void SetMuted(bool muted) = 0;
   [[nodiscard]] virtual bool SelectAudio(std::string_view id) = 0;

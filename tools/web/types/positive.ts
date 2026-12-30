@@ -97,7 +97,8 @@ const timeMapping: LuxAdTimeMapping = {
   streamTimeForContentTime: (contentTime: number) => contentTime,
   previousBreakForStreamTime: (streamTime: number) => (streamTime < mappedBreak.start ? null : mappedBreak)
 };
-player.setAdTimeMapping(timeMapping);
+const mappingAccepted: boolean = player.setAdTimeMapping(timeMapping);
+void mappingAccepted;
 player.setAdTimeMapping(null);
 const skipOffset: number | undefined = adBreaks[0]?.skipControlOffset;
 const restrictJump: boolean | undefined = currentAdBreak?.restrictJump;
@@ -198,6 +199,8 @@ void panelModel.applyTo(player, { restart: true });
 renderSettingsPanel(panelModel, container).dispose();
 
 const element: LuxPlayerElement = document.createElement("lux-player");
+const elementMappingAccepted: boolean = element.setAdTimeMapping(null);
+void elementMappingAccepted;
 element.player = player;
 element.uiFactory = (target, options) => LuxUi.create(target, options);
 element.addEventListener("uieffect", (event) => { void event.detail.kind; });

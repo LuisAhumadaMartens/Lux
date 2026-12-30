@@ -111,6 +111,10 @@ int64_t TimeStretcher::BestCandidate(int64_t lowest, int64_t highest) const {
     return energy > 0.0 ? correlation / std::sqrt(energy) : 0.0;
   };
   int64_t best = (lowest + highest) / 2;
+  if (std::ranges::all_of(
+          tail_, [](float sample) noexcept { return sample == 0.0F; })) {
+    return best;
+  }
   double best_score = score(best);
   const auto consider = [&score, &best, &best_score](int64_t candidate) {
     const double value = score(candidate);

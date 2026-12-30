@@ -24,3 +24,17 @@ gtest_discover_tests(umbra_player_ui_unittests
   TEST_PREFIX "umbra_player_ui_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+if(LUX_PORT STREQUAL "desktop")
+  add_executable(umbra_player_ui_playback_tests drag_seek_playback_test.cc)
+  target_link_libraries(umbra_player_ui_playback_tests PRIVATE
+    umbra::player_ui umbra::ui lux::player GTest::gtest_main)
+  target_compile_definitions(umbra_player_ui_playback_tests PRIVATE
+    LUX_DRAG_SEEK_CLIP="file://${PROJECT_SOURCE_DIR}/test/fixtures/web/dash_seek/manifest.mpd")
+  lux_target_options(umbra_player_ui_playback_tests)
+  lux_disable_exceptions(umbra_player_ui_playback_tests)
+  gtest_discover_tests(umbra_player_ui_playback_tests
+    TEST_PREFIX "umbra_player_ui_playback_tests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE)
+endif()

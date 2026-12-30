@@ -311,8 +311,8 @@ Declares where a client-side advertising provider places its breaks. It returns 
 ## `core.LuxPlayer.setAdTimeMapping`
 
 Submits a provider's conversion between stream time and content time. A load uses the mapping only
-if it commits to stitched ads. This setter returns `Unit` even when the engine refuses the mapping.
-Pass `null` to clear it under any model.
+if it commits to stitched ads. The setter returns whether the player accepted the mapping.
+Passing `null` clears it under any model and returns true.
 
 ## `core.LuxPlayer.reportClientSideAdBreak`
 

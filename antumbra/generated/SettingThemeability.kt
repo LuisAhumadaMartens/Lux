@@ -6,6 +6,8 @@ internal enum class SettingThemeability {
   companion object {
     fun forKey(key: String): SettingThemeability = when (key) {
       "ui.controls.auto_hide_ms" -> OPTIONAL
+      "ui.controls.auto_hide_touch_ms" -> OPTIONAL
+      "ui.controls.auto_hide_tv_ms" -> OPTIONAL
       "ui.controls.idle" -> OPTIONAL
       "ui.layout.desktop" -> OPTIONAL
       "ui.layout.mobile" -> OPTIONAL

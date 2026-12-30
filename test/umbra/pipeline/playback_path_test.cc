@@ -72,6 +72,14 @@ TEST(PlaybackPathTest, AutoSelectsTheUrlPlayerForInterstitialsWhenDeclared) {
                             PlaybackPathReason::kInterstitials}));
 }
 
+TEST(PlaybackPathTest, InterstitialsDoNotSelectTheUrlPlayerForDash) {
+  EXPECT_EQ(Decision(SelectPlaybackPath(Request(
+                PlaybackPath::kAuto, SourceType::kDash, UrlPlayer(true, true),
+                {.external_playback = false, .interstitials = true}))),
+            (PlaybackPathDecision{PlaybackPathChoice::kPipeline,
+                                  PlaybackPathReason::kUnsupportedSource}));
+}
+
 TEST(PlaybackPathTest, ExternalPlaybackIsTheReasonWhenBothNeedsAreServed) {
   EXPECT_EQ(Decision(SelectPlaybackPath(Request(
                 PlaybackPath::kAuto, SourceType::kHls, UrlPlayer(true, true),

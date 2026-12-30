@@ -186,6 +186,45 @@ class CompiledThemeTest : public testing::Test {
   std::vector<Diagnostic> diagnostics_;
 };
 
+TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
+  const std::map<std::string_view, std::string_view> settings = {
+      {"ui.progress.rest_height_px", "4"},
+      {"ui.progress.awake_height_px", "8"},
+      {"ui.progress.rest_opacity", "0"},
+      {"ui.progress.near_opacity", "0.2"},
+      {"ui.progress.show_buffered", "false"},
+      {"ui.surface.bottom_shade.height", "0.42"},
+      {"ui.surface.bottom_shade.smallest_height", "0.6"},
+      {"ui.surface.bottom_shade.rest_strength", "0.85"},
+      {"ui.surface.bottom_shade.near_strength", "1"},
+      {"ui.controls.spacing.gap_px", "22"},
+      {"ui.controls.spacing.button_gap_px", "26"},
+      {"ui.controls.spacing.row_gap_px", "9"},
+      {"ui.controls.spacing.side_px", "36"},
+      {"ui.controls.spacing.bottom_px", "24"},
+      {"ui.controls.shadows", "true"},
+      {"ui.controls.glass", "\"awake\""},
+      {"ui.controls.auto_hide_touch_ms", "3000"},
+      {"ui.controls.auto_hide_tv_ms", "4000"},
+      {"ui.progress.ad_marks", "\"dot\""},
+      {"ui.spinner.size_px", "56"},
+      {"ui.controls.centre_play", "\"disc\""},
+      {"ui.time.separator", "\"dot\""},
+  };
+  for (const auto& [key, value] : settings) {
+    Edit(manifest_, "set", absl::StrCat("/settings/", key), Parse(value));
+  }
+  const std::string data = Compiled();
+  const std::unique_ptr<ThemeFeed> feed = Open(data, {});
+  ASSERT_NE(feed, nullptr);
+  const auto projected = Parse(feed->Settings());
+  for (const auto& [key, value] : settings) {
+    const auto* member = projected.Find(key);
+    ASSERT_NE(member, nullptr) << key;
+    EXPECT_EQ(Serialise(*member), Serialise(Parse(value))) << key;
+  }
+}
+
 TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
   const std::string data = Compiled();
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
@@ -279,6 +318,12 @@ TEST_F(CompiledThemeTest, AnAmbientEffectSurvivesCompilation) {
 }
 
 TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
+  Edit(manifest_, "set", "/settingsMenu", Parse(R"("drawer")"));
+  Edit(manifest_, "set", "/animations/menu.open",
+       Parse(R"({"duration_ms":220,"tracks":[{"target":"menu",)"
+             R"("property":"translate","keyframes":[{"at":0,"value":[1,0]},)"
+             R"({"at":1,"value":[0,0]}]}]})"));
   const std::string data = Compiled();
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
   ASSERT_NE(resolver, nullptr);
@@ -304,6 +349,13 @@ TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
             feed->Select(selection.palette, selection.contexts, diagnostics_));
         ASSERT_EQ(feed->Bodies(), ProjectTheme(*expected))
             << scheme << " " << density << " " << flags;
+        const base::JsonValue body = Parse(feed->Bodies().at(
+            static_cast<std::size_t>(ThemeSection::kAnimations)));
+        ASSERT_NE(body.Find("settings_menu"), nullptr);
+        EXPECT_EQ(Serialise(*body.Find("settings_menu")), R"("drawer")");
+        ASSERT_NE(body.Find("animations"), nullptr);
+        EXPECT_EQ(body.Find("animations")->Find("menu.open") == nullptr,
+                  selection.contexts.reduced_motion);
       }
     }
   }

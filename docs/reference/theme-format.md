@@ -19,7 +19,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contract 1. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
+| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
 | `#/properties/$schema` |  | `type` `"string"` |
 | `#/properties/format` | Major version of the theme format. A player rejects a format it does not know. | Required<br>`const` `1` |
 | `#/properties/id` | Reverse-DNS identifier, unique among the themes a player holds. It never changes for the life of a theme. | Required<br>`type` `"string"`<br>`pattern` `"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$"`<br>`maxLength` `128` |
@@ -30,7 +30,7 @@ at the location where they appear.
 | `#/properties/authors/items` |  | `type` `"string"`<br>`minLength` `1`<br>`maxLength` `128` |
 | `#/properties/licence` | SPDX licence expression for the folder's contents. | `type` `"string"`<br>`maxLength` `128` |
 | `#/properties/requires` |  | Required<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["contract"]` |
-| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `1` |
+| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `2` |
 | `#/properties/schemes` | Colour schemes the theme provides. The first is its default. | Required<br>`type` `"array"`<br>`minItems` `1`<br>`maxItems` `2`<br>`uniqueItems` `true` |
 | `#/properties/schemes/items` |  | `enum` `["dark", "light"]` |
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
@@ -56,6 +56,7 @@ at the location where they appear.
 | `#/properties/fonts/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
+| `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
 | `#/properties/animations` | One animation for each slot the theme animates. An absent slot plays nothing. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/animations/properties/controls.show` |  | [`transition`](#definition-transition) |
 | `#/properties/animations/properties/controls.hide` |  | [`transition`](#definition-transition) |
@@ -67,6 +68,10 @@ at the location where they appear.
 | `#/properties/animations/properties/fullscreenToggle` |  | [`transition`](#definition-transition) |
 | `#/properties/animations/properties/seek` |  | [`transition`](#definition-transition) |
 | `#/properties/animations/properties/scrub` |  | [`transition`](#definition-transition) |
+| `#/properties/animations/properties/menu.open` |  | [`menuTransition`](#definition-menutransition) |
+| `#/properties/animations/properties/menu.page` |  | [`menuTransition`](#definition-menutransition) |
+| `#/properties/animations/properties/menu.choice` |  | [`menuTransition`](#definition-menutransition) |
+| `#/properties/animations/properties/menu.close` |  | [`menuTransition`](#definition-menutransition) |
 | `#/properties/animations/properties/error` |  | [`transition`](#definition-transition) |
 | `#/properties/filters` | Named filter stacks. Surfaces and the ambient fill refer to them by name. | `type` `"object"`<br>`maxProperties` `16` |
 | `#/properties/filters/propertyNames` |  | [`name`](#definition-name) |
@@ -85,6 +90,16 @@ at the location where they appear.
 | `#/properties/settings/allOf/0` |  | [`typedSettings`](#definition-typedsettings) |
 | `#/properties/settings/additionalProperties` |  | [`settingValue`](#definition-settingvalue) |
 | `#/properties/preview` |  | [`svgPath`](#definition-svgpath) |
+| `#/anyOf/0` |  |  |
+| `#/anyOf/0/properties/requires` |  |  |
+| `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
+| `#/anyOf/1` |  |  |
+| `#/anyOf/1/properties/settingsMenu` |  | `false` |
+| `#/anyOf/1/properties/animations` |  |  |
+| `#/anyOf/1/properties/animations/patternProperties/^menu\.` |  | `false` |
+| `#/anyOf/1/properties/icons` |  |  |
+| `#/anyOf/1/properties/icons/propertyNames` |  |  |
+| `#/anyOf/1/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
 
 ## Reusable schema definitions
 
@@ -110,7 +125,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["captions", "dot", "error", "fullscreen_enter", "fullscreen_exit", "open_external", "pause", "pip", "play", "seek", "seek_back", "seek_forward", "settings", "skip_ad", "spinner", "volume_low", "volume_off", "volume_on"]` |
+| `#` |  | `enum` `["captions", "dot", "error", "fullscreen_enter", "fullscreen_exit", "open_external", "pause", "pip", "play", "seek", "seek_back", "seek_forward", "settings", "skip_ad", "spinner", "volume_low", "volume_off", "volume_on", "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
 
 ### Definition `memberSetting`
 
@@ -122,7 +137,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.idle", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.knob", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.segments", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -187,6 +202,13 @@ at the location where they appear.
 | Location | Description | Constraints |
 | --- | --- | --- |
 | `#` |  | `type` `"integer"`<br>`minimum` `1`<br>`maximum` `1000` |
+
+### Definition `menuTransition`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` |  | [`transition`](#definition-transition) |
+| `#/properties/reduced` |  | `false` |
 
 ### Definition `transition`
 
@@ -407,6 +429,28 @@ at the location where they appear.
 | Location | Description | Constraints |
 | --- | --- | --- |
 | `#` |  |  |
+| `#/properties/ui.controls.centre_play` |  | `enum` `["none", "bare", "disc", "glass"]` |
+| `#/properties/ui.controls.glass` |  | `enum` `["full", "inset", "awake"]` |
+| `#/properties/ui.controls.shadows` |  | `type` `"boolean"` |
+| `#/properties/ui.controls.spacing.bottom_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.controls.spacing.button_gap_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.controls.spacing.gap_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.controls.spacing.row_gap_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.controls.spacing.side_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.progress.awake_height_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `64` |
+| `#/properties/ui.progress.near_opacity` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.progress.rest_height_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `64` |
+| `#/properties/ui.progress.rest_opacity` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.progress.show_buffered` |  | `type` `"boolean"` |
+| `#/properties/ui.surface.bottom_shade.height` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.surface.bottom_shade.near_strength` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.surface.bottom_shade.rest_strength` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.surface.bottom_shade.smallest_height` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
+| `#/properties/ui.controls.auto_hide_touch_ms` |  | `type` `"integer"`<br>`minimum` `0` |
+| `#/properties/ui.controls.auto_hide_tv_ms` |  | `type` `"integer"`<br>`minimum` `0` |
+| `#/properties/ui.progress.ad_marks` |  | `enum` `["block", "dot"]` |
+| `#/properties/ui.spinner.size_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
+| `#/properties/ui.time.separator` |  | `enum` `["slash", "bar", "dot"]` |
 | `#/properties/ui.size.mode` |  | `$ref` `"#/properties/sizing"` |
 | `#/properties/ui.size.aspect_ratio` |  | [`aspectRatio`](#definition-aspectratio) |
 | `#/properties/ui.size.dynamic.follow_ads` |  | `type` `"boolean"` |
@@ -610,7 +654,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/contract` | `1` |
+| `/contract` | `2` |
 
 ### Contract entry `format`
 
@@ -914,8 +958,19 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | Entry | Value |
 | --- | --- |
 | `/icons/grid` | `24` |
-| `/icons/replaceable` | `"captions"`, `"dot"`, `"error"`, `"fullscreen_enter"`, `"fullscreen_exit"`, `"open_external"`, `"pause"`, `"pip"`, `"play"`, `"seek"`, `"seek_back"`, `"seek_forward"`, `"settings"`, `"skip_ad"`, `"spinner"`, `"volume_low"`, `"volume_off"`, `"volume_on"` |
+| `/icons/replaceable` | `"captions"`, `"dot"`, `"error"`, `"fullscreen_enter"`, `"fullscreen_exit"`, `"open_external"`, `"pause"`, `"pip"`, `"play"`, `"seek"`, `"seek_back"`, `"seek_forward"`, `"settings"`, `"skip_ad"`, `"spinner"`, `"volume_low"`, `"volume_off"`, `"volume_on"`, `"arrow_down"`, `"arrow_left"`, `"arrow_right"`, `"arrow_up"`, `"back"`, `"captions_on"`, `"check"`, `"chevron"`, `"close"`, `"copy"`, `"stats"` |
 | `/icons/route` | `"airplay"`, `"cast"` |
+| `/icons/introduced/arrow_down` | `2` |
+| `/icons/introduced/arrow_left` | `2` |
+| `/icons/introduced/arrow_right` | `2` |
+| `/icons/introduced/arrow_up` | `2` |
+| `/icons/introduced/back` | `2` |
+| `/icons/introduced/captions_on` | `2` |
+| `/icons/introduced/check` | `2` |
+| `/icons/introduced/chevron` | `2` |
+| `/icons/introduced/close` | `2` |
+| `/icons/introduced/copy` | `2` |
+| `/icons/introduced/stats` | `2` |
 
 ### Contract entry `controls`
 
@@ -945,6 +1000,13 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/layout/limits/itemsPerRow` | `8` |
 | `/layout/limits/controlsPerSlot` | `32` |
 
+### Contract entry `settingsMenu`
+
+| Entry | Value |
+| --- | --- |
+| `/settingsMenu/styles` | `"panel"`, `"list"`, `"sheet"`, `"drawer"` |
+| `/settingsMenu/default` | `"panel"` |
+
 ### Contract entry `animations`
 
 | Entry | Value |
@@ -960,7 +1022,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/animations/limits/staggerMs` | `200` |
 | `/animations/properties` | `"opacity"`, `"translate"`, `"scale"`, `"rotate"`, `"path"`, `"trim"`, `"dash_offset"`, `"clip"`, `"fill"`, `"stroke"`, `"stop_color"`, `"stop_offset"` |
 | `/animations/reducedProperties` | `"opacity"`, `"fill"`, `"stroke"`, `"stop_color"` |
-| `/animations/targets` | `"icon"`, `"icon.part"`, `"decoration"`, `"region"`, `"items"`, `"knob"`, `"track"`, `"preview"` |
+| `/animations/targets` | `"icon"`, `"icon.part"`, `"decoration"`, `"region"`, `"items"`, `"knob"`, `"track"`, `"preview"`, `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"`, `"menu.selection"` |
 | `/animations/slots/controls.show/kind` | `"transition"` |
 | `/animations/slots/controls.show/direction` | `"forwards"` |
 | `/animations/slots/controls.show/icons` | `[]` |
@@ -1001,6 +1063,26 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/animations/slots/scrub/direction` | `"reversible"` |
 | `/animations/slots/scrub/icons` | `[]` |
 | `/animations/slots/scrub/targets` | `"knob"`, `"track"`, `"preview"` |
+| `/animations/slots/menu.open/kind` | `"transition"` |
+| `/animations/slots/menu.open/direction` | `"forwards"` |
+| `/animations/slots/menu.open/reduced` | `false` |
+| `/animations/slots/menu.open/icons` | `[]` |
+| `/animations/slots/menu.open/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
+| `/animations/slots/menu.page/kind` | `"transition"` |
+| `/animations/slots/menu.page/direction` | `"forwards"` |
+| `/animations/slots/menu.page/reduced` | `false` |
+| `/animations/slots/menu.page/icons` | `[]` |
+| `/animations/slots/menu.page/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
+| `/animations/slots/menu.choice/kind` | `"transition"` |
+| `/animations/slots/menu.choice/direction` | `"forwards"` |
+| `/animations/slots/menu.choice/reduced` | `false` |
+| `/animations/slots/menu.choice/icons` | `[]` |
+| `/animations/slots/menu.choice/targets` | `"menu.selection"` |
+| `/animations/slots/menu.close/kind` | `"transition"` |
+| `/animations/slots/menu.close/direction` | `"forwards"` |
+| `/animations/slots/menu.close/reduced` | `false` |
+| `/animations/slots/menu.close/icons` | `[]` |
+| `/animations/slots/menu.close/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/error/kind` | `"transition"` |
 | `/animations/slots/error/direction` | `"forwards"` |
 | `/animations/slots/error/icons` | `"error"` |
@@ -1047,21 +1129,43 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | Entry | Value |
 | --- | --- |
 | `/settings/themeable/ui.controls.auto_hide_ms` | `"optional"` |
+| `/settings/themeable/ui.controls.auto_hide_touch_ms` | `"optional"` |
+| `/settings/themeable/ui.controls.auto_hide_tv_ms` | `"optional"` |
+| `/settings/themeable/ui.controls.centre_play` | `"optional"` |
+| `/settings/themeable/ui.controls.glass` | `"optional"` |
 | `/settings/themeable/ui.controls.idle` | `"optional"` |
+| `/settings/themeable/ui.controls.shadows` | `"optional"` |
+| `/settings/themeable/ui.controls.spacing.bottom_px` | `"optional"` |
+| `/settings/themeable/ui.controls.spacing.button_gap_px` | `"optional"` |
+| `/settings/themeable/ui.controls.spacing.gap_px` | `"optional"` |
+| `/settings/themeable/ui.controls.spacing.row_gap_px` | `"optional"` |
+| `/settings/themeable/ui.controls.spacing.side_px` | `"optional"` |
 | `/settings/themeable/ui.layout.desktop` | `"optional"` |
 | `/settings/themeable/ui.layout.mobile` | `"optional"` |
 | `/settings/themeable/ui.layout.tv` | `"optional"` |
+| `/settings/themeable/ui.progress.ad_marks` | `"optional"` |
+| `/settings/themeable/ui.progress.awake_height_px` | `"optional"` |
 | `/settings/themeable/ui.progress.knob` | `"required"` |
+| `/settings/themeable/ui.progress.near_opacity` | `"optional"` |
 | `/settings/themeable/ui.progress.preview` | `"required"` |
 | `/settings/themeable/ui.progress.proximity_px` | `"optional"` |
 | `/settings/themeable/ui.progress.rest` | `"required"` |
+| `/settings/themeable/ui.progress.rest_height_px` | `"optional"` |
+| `/settings/themeable/ui.progress.rest_opacity` | `"optional"` |
 | `/settings/themeable/ui.progress.segments` | `"required"` |
+| `/settings/themeable/ui.progress.show_buffered` | `"optional"` |
 | `/settings/themeable/ui.progress.wake` | `"required"` |
 | `/settings/themeable/ui.size.dynamic.follow_ads` | `"optional"` |
 | `/settings/themeable/ui.size.dynamic.max_aspect_ratio` | `"optional"` |
 | `/settings/themeable/ui.size.dynamic.min_aspect_ratio` | `"optional"` |
+| `/settings/themeable/ui.spinner.size_px` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.height` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.near_strength` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.rest_strength` | `"optional"` |
+| `/settings/themeable/ui.surface.bottom_shade.smallest_height` | `"optional"` |
 | `/settings/themeable/ui.surface.glass.enabled` | `"optional"` |
 | `/settings/themeable/ui.time.mode` | `"required"` |
+| `/settings/themeable/ui.time.separator` | `"optional"` |
 | `/settings/themeable/ui.time.toggle` | `"optional"` |
 | `/settings/themeable/ui.video.fill.color` | `"required"` |
 | `/settings/themeable/ui.video.fill.filter` | `"optional"` |
@@ -1086,8 +1190,9 @@ for when each rule applies.
 | Layout defaults | Give each served class a default. Each default must name an existing layout that serves its class. A class with no layout cannot have a default. |
 | Filters and surfaces | References must name existing stacks. The ambient stack selected by settings or an option overlay, including an effect fallback, must follow the ambient grammar. Blur must come first and use one unit. A registered effect occupies the whole stack and needs a built-in fallback. |
 | Icons and decorations | Use the allowed SVG subset and valid geometry references. A `data-token` paint must name a colour token of the contract. Platform route glyphs cannot be replaced or used as decoration or geometry. Route tint and size tokens must resolve to suitable values. |
-| Missing icons | An omitted replaceable icon uses the embedded glyph and reports a warning. Official themes must supply every replaceable icon. |
+| Missing icons | An omitted replaceable icon uses the embedded glyph. It reports a warning if the icon was part of the declared contract version. Official themes must supply the replaceable icons in their declared version. |
 | Contrast | Check the resolved pairs in every output palette. A ratio below AA rejects the selection. A ratio between AA and AAA produces a warning where the role defines an AAA threshold. The diagnostic names the token pair, backdrop, ratios, palette, options, and contexts. |
+| Settings menus | Use a supported style, or omit the style for the panel. The menu transition slots accept role targets and play no reduced-motion variant. |
 | Animation | Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
 | Fonts | Bundled faces must meet the count, asset, and sanitiser limits. Font family tokens must end with `system`. |
 
