@@ -2182,13 +2182,13 @@ class Painter {
     return std::nullopt;
   }
 
-  [[nodiscard]] float ThemedKnobScale(bool touch_chrome,
-                                      bool touch_dragging) const {
+  [[nodiscard]] float ThemedKnobScale(bool touch_chrome, bool touch_dragging,
+                                      bool edge) const {
     if (touch_dragging) {
-      return kTouchDragKnobScale;
+      return edge ? 1.4F : kTouchDragKnobScale;
     }
     if (track_look_.tv_focus) {
-      return kTvFocusKnobScale;
+      return edge ? 1.15F : kTvFocusKnobScale;
     }
     const auto knob = view_model_->progress.knob;
     if (knob == umbra::ui::ProgressKnob::kNever ||
@@ -2245,9 +2245,12 @@ class Painter {
                 kTrackHeightDurationUs);
     track_look_.rail_opacity = Animate(&ThemedChromeMotion::rail_opacity,
                                        rail_opacity, kRailOpacityDurationUs);
-    track_look_.knob_scale = Animate(
-        &ThemedChromeMotion::knob_scale,
-        ThemedKnobScale(touch_chrome, touch_dragging), kKnobScaleDurationUs);
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    track_look_.knob_scale =
+        Animate(&ThemedChromeMotion::knob_scale,
+                ThemedKnobScale(touch_chrome, touch_dragging,
+                                seek != nullptr && seek->region == "edge"),
+                kKnobScaleDurationUs);
   }
 
   [[nodiscard]] const ButtonColours& ColoursFor(ControlId id,
@@ -2535,7 +2538,8 @@ class Painter {
     const float height = track_look_.height;
     switch (control.growth) {
       case TrackGrowth::kFromCentre:
-        track.y = track.Centre().y - (height / 2);
+        track.y = control.region == "edge" ? track.Bottom() - height
+                                           : track.Centre().y - (height / 2);
         break;
       case TrackGrowth::kUpwards:
         track.y = track.Bottom() - height;
@@ -2570,6 +2574,7 @@ class Painter {
     const double fraction = seek_bar.scrub.has_value()
                                 ? seek_bar.scrub->fraction
                                 : FractionOf(window, Position());
+    const bool edge = control.region == "edge";
     const Rect track = ThemedTrack(control);
     const float alpha = TrackAlpha();
     const float played = track.width * static_cast<float>(fraction);
@@ -2606,17 +2611,48 @@ class Painter {
       }
     });
     if (track_look_.knob_scale > 0 && view.enabled) {
-      PaintSeekKnob(track, control.rtl, played,
-                    kSeekKnobDiameter * track_look_.knob_scale *
-                        (view_model_->modes.layout == umbra::ui::Layout::kTv
-                             ? kTvTrackScale
-                             : 1.0F),
-                    Scaled(style_.played, alpha), track_look_.tv_focus);
+      const Rgba colour = Scaled(style_.played, alpha);
+      const float scale =
+          track_look_.knob_scale *
+          (view_model_->modes.layout == umbra::ui::Layout::kTv ? kTvTrackScale
+                                                               : 1.0F);
+      if (edge) {
+        Rect visible = track;
+        visible.height = track_look_.height;
+        PaintEdgeSeekKnob(visible, control.rtl, played, scale, colour);
+      } else {
+        PaintSeekKnob(track, control.rtl, played, kSeekKnobDiameter * scale,
+                      colour, track_look_.tv_focus);
+      }
     }
     if (Focused(control.id) &&
         view_model_->modes.layout != umbra::ui::Layout::kTv) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
     }
+  }
+
+  void PaintEdgeSeekKnob(const Rect& track, bool rtl, float played, float scale,
+                         const Rgba& colour) {
+    const float width = 26.0F * scale;
+    const float height = 14.0F * scale;
+    const Rect cap{track.FromStart(played, 0, rtl) - width / 2,
+                   track.Bottom() - height, width, height};
+    Moved(KnobPose(), cap, [&] {
+      Occupy(cap, colour.alpha);
+      if (track_look_.tv_focus) {
+        const Rect halo = cap.Inflated(kTvFocusKnobHalo);
+        FillSeekCap(halo, Scaled(kProgressRailColour,
+                                 kTvFocusKnobHaloOpacity * colour.alpha));
+      }
+      FillSeekCap(cap, colour);
+    });
+  }
+
+  void FillSeekCap(const Rect& cap, const Rgba& colour) {
+    list_.PushClip(cap);
+    list_.FillRoundedRect(Rect{cap.x, cap.y, cap.width, cap.height * 2},
+                          cap.width / 2, colour);
+    list_.PopClip();
   }
 
   [[nodiscard]] Pose TrackPose() const {

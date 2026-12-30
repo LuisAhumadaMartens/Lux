@@ -446,6 +446,10 @@ class Packer {
 
   Layout Run() {
     layout_.viewport = input_->viewport;
+    const auto& progress = view_model_->progress;
+    layout_.resting_seek_visible =
+        progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
+        (progress.awake || progress.rest != umbra::ui::ProgressRest::kHidden);
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);

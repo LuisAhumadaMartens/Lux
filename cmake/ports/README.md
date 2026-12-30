@@ -36,7 +36,10 @@ three ports (DXC 2026-05-27, SDL 3.4.18 and SPIRV-Cross 1.4.363.0) are newer tha
 
 ## `openssl`
 
-Copy of the vcpkg OpenSSL 3.5 recipe with its source pin updated to 3.5.10 for security fixes.
+The OpenSSL 3.5 overlay pins a SHA512-verified archive of the maintenance branch at
+[`202b9ba`](https://github.com/openssl/openssl/commit/202b9ba448aa67eb528fc0cdfbf6695cdb0f6d1e).
+It identifies the source as `3.5.11-dev` and includes the upstream fix for CVE-2026-72896.
+Return to the 3.5 release tag once OpenSSL publishes the fix in a release.
 DTLS negotiation and version-specific methods are disabled as a mitigation for CVE-2026-95690; the
 [advisory review](../../docs/native-dependency-advisories.md) records the limits of the verified configuration.
 The pinned baseline carries OpenSSL 3.6.5, whose support ended on 2026-11-01, and [ADR-0026](../../docs/adr/0026-network-stack-and-http-transport.md)

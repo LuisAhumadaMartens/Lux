@@ -58,7 +58,7 @@ internal interface LuxMediaBindings {
     ): Boolean
 
     fun setClientSideAdBreaks(handle: Long, ids: ByteArray, idSizes: IntArray, values: DoubleArray): Boolean
-    fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?)
+    fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?): Boolean
     fun reportClientSideAdBreak(handle: Long, id: ByteArray, time: Double): Boolean
     fun endClientSideAdBreak(handle: Long)
     fun adBreakCount(handle: Long): Int
