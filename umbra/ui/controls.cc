@@ -18,6 +18,8 @@
 namespace umbra::ui {
 namespace {
 
+constexpr double kLowVolume = 0.5;
+
 struct Spec {
   ControlId id;
   std::string_view name;
@@ -25,9 +27,17 @@ struct Spec {
   Slot slot;
 };
 
-constexpr std::array<Spec, 11> kBuiltIn{{
+constexpr std::array<Spec, 13> kBuiltIn{{
     {.id = ControlId::kReplayCentre,
      .name = "replay_centre",
+     .kind = ControlKind::kButton,
+     .slot = Slot::kLeading},
+    {.id = ControlId::kUpNextPlay,
+     .name = "up_next_play",
+     .kind = ControlKind::kButton,
+     .slot = Slot::kLeading},
+    {.id = ControlId::kUpNextCancel,
+     .name = "up_next_cancel",
      .kind = ControlKind::kButton,
      .slot = Slot::kLeading},
     {.id = ControlId::kSeekBar,
@@ -96,7 +106,8 @@ void FillSeekBar(const UiState& state, ControlView& view) {
   const Micros length = media.window_end_us - media.window_start_us;
   view.label_key = "control.seek";
   view.icon_token = "icon.seek";
-  view.visible = !InAdBreak(state) && (!media.live || HasLiveDvr(media));
+  view.visible = !InAdBreak(state) && (!media.live || HasLiveDvr(media)) &&
+                 (!LiveEnded(state) || ReplayAvailable(state));
   view.enabled = CanSeek(state);
   view.value_min = 0;
   view.value_max = 1;
@@ -113,6 +124,20 @@ void FillSeekBar(const UiState& state, ControlView& view) {
         ValueText{.key = "value.time_of_total",
                   .args = {IntArg("elapsed_s", Seconds(sample)),
                            IntArg("total_s", Seconds(media.duration_us))}};
+  }
+}
+
+void FillMute(const Media& media, ControlView& view) {
+  const bool silent = media.muted || media.volume <= 0;
+  view.visible = true;
+  view.enabled = true;
+  view.pressed = silent;
+  view.label_key = "control.mute";
+  if (silent) {
+    view.icon_token = "icon.volume_off";
+  } else {
+    view.icon_token =
+        media.volume < kLowVolume ? "icon.volume_low" : "icon.volume_on";
   }
 }
 
@@ -143,38 +168,54 @@ void FillPictureInPicture(const UiState& state, const UiConfig& config,
   view.icon_token = "icon.pip";
 }
 
+bool IsUpNext(ControlId id) {
+  return id == ControlId::kUpNextPlay || id == ControlId::kUpNextCancel;
+}
+
+void FillPlayPause(const UiState& state, ControlView& view) {
+  const bool in_ad = InAdBreak(state);
+  const bool paused = PlaybackControlPaused(state);
+  view.visible = in_ad || !LiveEnded(state) || ReplayAvailable(state);
+  view.enabled = view.visible && (in_ad || PlaybackAvailable(state));
+  view.label_key = paused ? "control.play" : "control.pause";
+  view.icon_token = paused ? "icon.play" : "icon.pause";
+  if (ReplayAvailable(state)) {
+    view.label_key = "control.replay";
+    view.icon_token = "icon.replay";
+  }
+}
+
+void FillUpNext(const UiState& state, ControlView& view) {
+  const bool cancel = view.id == ControlId::kUpNextCancel;
+  view.visible = !cancel || state.up_next.remaining_seconds > 0;
+  view.enabled = view.visible;
+  view.label_key = cancel ? "control.cancel" : "control.play_now";
+  view.icon_token = "icon.play";
+}
+
 void FillBuiltIn(const UiState& state, const UiConfig& config,
                  ControlView& view) {
   const Media& media = state.media;
   const bool in_ad = InAdBreak(state);
   switch (view.id) {
-    case ControlId::kPlayPause: {
-      const bool paused = PlaybackControlPaused(state);
-      view.visible = true;
-      view.enabled = in_ad || PlaybackAvailable(state);
-      view.label_key = paused ? "control.play" : "control.pause";
-      view.icon_token = paused ? "icon.play" : "icon.pause";
-      if (!in_ad && !media.live && Is<playback::Ended>(state.playback)) {
-        view.label_key = "control.replay";
-        view.icon_token = "icon.replay";
-      }
+    case ControlId::kPlayPause:
+      FillPlayPause(state, view);
       break;
-    }
     case ControlId::kReplayCentre:
       view.visible = state.replay_centre_placed;
       view.enabled = state.replay_centre_placed;
       view.label_key = "control.replay";
       view.icon_token = "icon.replay";
       break;
+    case ControlId::kUpNextPlay:
+    case ControlId::kUpNextCancel:
+      FillUpNext(state, view);
+      break;
     case ControlId::kSeekBar:
       FillSeekBar(state, view);
       break;
     case ControlId::kMute:
-      view.visible = true;
-      view.enabled = true;
-      view.pressed = media.muted;
-      view.label_key = "control.mute";
-      view.icon_token = media.muted ? "icon.volume_off" : "icon.volume_on";
+      FillMute(media, view);
       break;
     case ControlId::kVolume:
       FillVolume(state, view);
@@ -182,7 +223,7 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
           !in_ad || AllowsViewportControl(config.viewport_controls, view.id);
       break;
     case ControlId::kLive:
-      view.visible = media.live && !in_ad;
+      view.visible = media.live && !in_ad && !LiveEnded(state);
       view.enabled = view.visible && PlaybackAvailable(state);
       view.label_key = media.at_live_edge ? "control.live" : "control.go_live";
       view.icon_token = "icon.dot";
@@ -289,6 +330,49 @@ void OrderByLayout(const theme::ThemeLayout& layout,
       });
 }
 
+bool Offered(const UiState& state, ControlId id) {
+  if (id == ControlId::kReplayCentre) {
+    return ReplayAvailable(state);
+  }
+  return !IsUpNext(id) || UpNextShown(state);
+}
+
+bool ViewportFocusable(const UiConfig& config, ControlId id,
+                       bool minimal_replay) {
+  if (IsUpNext(id)) {
+    return true;
+  }
+  if (minimal_replay &&
+      (id == ControlId::kReplayCentre || id == ControlId::kPlayPause)) {
+    return id == ControlId::kReplayCentre;
+  }
+  return AllowsViewportControl(config.viewport_controls, id);
+}
+
+void AppendSideways(const std::vector<ControlId>& row, bool control_bar_rtl,
+                    std::optional<ControlId> above,
+                    std::optional<ControlId> below,
+                    std::vector<FocusEdges>& edges) {
+  for (std::size_t i = 0; i < row.size(); ++i) {
+    FocusEdges edge;
+    edge.id = row[i];
+    if (i > 0) {
+      edge.left = row[i - 1];
+    }
+    if (i + 1 < row.size()) {
+      edge.right = row[i + 1];
+    }
+    if (control_bar_rtl) {
+      std::swap(edge.left, edge.right);
+    }
+    if (row[i] != ControlId::kVolume) {
+      edge.up = above;
+    }
+    edge.down = below;
+    edges.push_back(edge);
+  }
+}
+
 }
 
 std::size_t ControlOrderIndex(const std::vector<std::string>& control_order,
@@ -313,12 +397,8 @@ std::vector<ControlView> DeriveControls(const UiState& state,
                                         const UiConfig& config) {
   std::vector<ControlView> views;
   for (const Spec& spec : kBuiltIn) {
-    if (spec.id == ControlId::kReplayCentre &&
-        (InAdBreak(state) || state.media.live ||
-         !Is<playback::Ended>(state.playback))) {
-      continue;
-    }
-    if (!Contains(config.hidden_controls, spec.name)) {
+    if (Offered(state, spec.id) &&
+        !Contains(config.hidden_controls, spec.name)) {
       views.push_back(BuiltInView(state, config, spec));
     }
   }
@@ -344,12 +424,10 @@ std::vector<ControlView> DeriveControls(const UiState& state,
       config.viewport_controls == ViewportControls::kMinimal &&
       replay != nullptr && replay->enabled;
   for (ControlView& view : views) {
-    view.visible = view.visible && chrome_visible;
+    view.visible = view.visible &&
+                   (chrome_visible || (IsUpNext(view.id) && !InPip(state)));
     const bool viewport_focusable =
-        minimal_replay && (view.id == ControlId::kReplayCentre ||
-                           view.id == ControlId::kPlayPause)
-            ? view.id == ControlId::kReplayCentre
-            : AllowsViewportControl(config.viewport_controls, view.id);
+        ViewportFocusable(config, view.id, minimal_replay);
     view.focusable = view.visible && view.enabled &&
                      (InAdBreak(state) || viewport_focusable);
   }
@@ -359,6 +437,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
 std::vector<FocusEdges> BuildFocusEdges(
     const std::vector<ControlView>& controls, bool control_bar_rtl) {
   std::vector<ControlId> row;
+  std::vector<ControlId> card;
   std::optional<ControlId> centre;
   std::optional<ControlId> seek;
   for (const ControlView& view : controls) {
@@ -369,6 +448,8 @@ std::vector<FocusEdges> BuildFocusEdges(
       seek = view.id;
     } else if (view.id == ControlId::kReplayCentre) {
       centre = view.id;
+    } else if (IsUpNext(view.id)) {
+      card.push_back(view.id);
     } else {
       row.push_back(view.id);
     }
@@ -376,37 +457,26 @@ std::vector<FocusEdges> BuildFocusEdges(
   std::vector<FocusEdges> edges;
   const auto first_in_row =
       row.empty() ? std::nullopt : std::optional{row.front()};
+  const auto first_in_card =
+      card.empty() ? std::nullopt : std::optional{card.front()};
+  const auto below_card = seek ? seek : first_in_row;
   if (centre) {
     FocusEdges edge;
     edge.id = *centre;
-    edge.down = seek ? seek : first_in_row;
+    edge.down = first_in_card ? first_in_card : below_card;
     edges.push_back(edge);
   }
+  AppendSideways(card, control_bar_rtl, centre, below_card, edges);
+  const auto over_seek = first_in_card ? first_in_card : centre;
   if (seek) {
     FocusEdges edge;
     edge.id = *seek;
-    edge.up = centre;
+    edge.up = over_seek;
     edge.down = first_in_row;
     edges.push_back(edge);
   }
-  const auto above_row = seek ? seek : centre;
-  for (std::size_t i = 0; i < row.size(); ++i) {
-    FocusEdges edge;
-    edge.id = row[i];
-    if (i > 0) {
-      edge.left = row[i - 1];
-    }
-    if (i + 1 < row.size()) {
-      edge.right = row[i + 1];
-    }
-    if (control_bar_rtl) {
-      std::swap(edge.left, edge.right);
-    }
-    if (row[i] != ControlId::kVolume) {
-      edge.up = above_row;
-    }
-    edges.push_back(edge);
-  }
+  const auto above_row = seek ? seek : over_seek;
+  AppendSideways(row, control_bar_rtl, above_row, std::nullopt, edges);
   return edges;
 }
 

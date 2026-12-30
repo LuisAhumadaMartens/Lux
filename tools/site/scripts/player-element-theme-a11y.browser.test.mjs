@@ -40,11 +40,16 @@ const routes = [
 ];
 
 const themeIndex = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8"));
-const officialThemes = themeIndex.themes.map(({ id, path }) => ({
-  id,
-  name: path,
-  layouts: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", path, "theme.json"), "utf8")).layouts,
-}));
+const officialThemes = themeIndex.themes.map(({ id, path }) => {
+  const { layouts, settings = {} } = JSON.parse(readFileSync(resolve(repositoryRoot, "themes", path, "theme.json"), "utf8"));
+  return {
+    id,
+    name: path,
+    layouts,
+    buttonGap: settings["ui.controls.spacing.button_gap_px"],
+    rowGap: settings["ui.controls.spacing.row_gap_px"],
+  };
+});
 const contract = JSON.parse(readFileSync(resolve(repositoryRoot, "design/contract/contract.json"), "utf8"));
 const targetRanges = contract.dimensionRanges["target.minimum"];
 const smallestTarget = 24;
@@ -52,6 +57,11 @@ const panelTargets = {
   desktop: { row: 29, header: 32 },
   phone: { row: 42, header: 42 },
   tv: { row: 43.5, header: 48 },
+};
+const buttonAreas = {
+  desktop: { icon: 24, reach: 10, scale: 1 },
+  phone: { icon: 24, reach: 12, scale: 1, bottom: 10, buttonGap: 20, rows: 0.75 },
+  tv: { icon: 36, reach: 18, scale: 1.5 },
 };
 
 const classes = [
@@ -77,6 +87,7 @@ function variants(theme) {
     assert.ok(names.length > 0, `${theme.name} has a ${layoutClass.name} layout`);
     return names.map((layout) => ({
       ...layoutClass,
+      theme,
       layout,
       settings: { ...layoutClass.settings, "ui.theme.id": theme.id, [`ui.layout.${layoutClass.name}`]: layout },
     }));
@@ -182,6 +193,8 @@ function inspectTargets(tab, selector) {
     const shadow = element.shadowRoot;
     const minimum = Number.parseFloat(getComputedStyle(element).getPropertyValue("--lux-target-minimum"));
     const panel = shadow.querySelector('.menu[data-menu-style="panel"]');
+    const spaced = shadow.querySelector(".root[data-control-spacing]:not([data-ad])");
+    const lowest = Number.parseFloat(spaced === null ? 0 : getComputedStyle(spaced).getPropertyValue("--control-button-below"));
     const nodes = [...shadow.querySelectorAll(wanted)]
       .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === "visible"
         && !node.matches("[data-volume-popup]:not([data-volume-open])"));
@@ -196,10 +209,13 @@ function inspectTargets(tab, selector) {
       const owner = node.matches('[data-control="seek_bar"]') ? node.closest(".seekbar") : node;
       const centre = [box.x + box.width / 2, box.y + box.height / 2];
       const styled = panel?.contains(node) === true;
-      const radius = (styled ? Math.min(box.width, box.height) : minimum) / 2 - 0.5;
+      const row = node.matches("button") ? node.closest(".controls .row") : null;
+      const button = spaced !== null && row !== null;
+      const [across, down] = [box.width, box.height].map((side) =>
+        (styled || button ? Math.min(side, minimum) : minimum) / 2 - 0.5);
       const hit = (x, y) => owner.contains(shadow.elementFromPoint(x, y));
-      const targetAt = (x, y) => [-radius, 0, radius].every((dy) =>
-        [-radius, 0, radius].every((dx) => hit(x + dx, y + dy)));
+      const targetAt = (x, y) => [-down, 0, down].every((dy) =>
+        [-across, 0, across].every((dx) => hit(x + dx, y + dy)));
       let reachable = hit(...centre);
       if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
         reachable = [box.top + minimum / 2, centre[1], box.bottom - minimum / 2]
@@ -210,7 +226,10 @@ function inspectTargets(tab, selector) {
       }
       return {
         label: label(node),
-        part: !styled ? null : node.matches(".menu-back") ? "header" : "row",
+        part: button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null : node.matches(".menu-back") ? "header" : "row",
+        below: button ? lowest : 0,
+        stacked: button && (row.hasAttribute("data-wrapped")
+          || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),
         name: (node.getAttribute("aria-label") ?? node.textContent).trim(),
         width: box.width,
         height: box.height,
@@ -230,7 +249,14 @@ function inspectTargets(tab, selector) {
   }, selector);
 }
 
-function assertTargets({ minimum, targets, coveredButtons }, density, where) {
+function buttonArea(theme, density, { stacked, below }) {
+  const { icon, reach, scale, bottom = reach, buttonGap = theme.buttonGap, rows = 1 } = buttonAreas[density];
+  assert.ok(below === reach || below === bottom, `${theme.name}: ${below} px under the icon`);
+  const above = stacked ? Math.min(reach, Math.floor(Math.round(theme.rowGap * rows) * scale / 2)) : reach;
+  return { width: icon + Math.min(reach * 2, buttonGap * scale), height: above + icon + below };
+}
+
+function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
   assert.ok(minimum >= targetRanges[density].minimum, `${where}: target.minimum is ${minimum}`);
   assert.ok(targets.length > 0, `${where}: has targets`);
   assert.deepEqual(targets.filter((target) => target.name === "").map((target) => target.label), [],
@@ -238,7 +264,13 @@ function assertTargets({ minimum, targets, coveredButtons }, density, where) {
   const size = (target) => `${target.label} ${target.width}x${target.height}`;
   assert.deepEqual(targets.filter((target) => target.part === null
     && (target.width < minimum - 0.5 || target.height < minimum - 0.5)).map(size), [], `${where}: targets under ${minimum}`);
-  assert.deepEqual(targets.filter((target) => target.part !== null
+  assert.deepEqual(targets.filter(({ part }) => part === "button" || part === "badge").flatMap((target) => {
+    const { width, height } = buttonArea(theme, density, target);
+    const wrong = target.part === "badge" ? target.width < width - 0.1 : Math.abs(target.width - width) > 0.1;
+    return wrong || Math.abs(target.height - height) > 0.1
+      ? [`${size(target)} instead of ${width}x${height}`] : [];
+  }), [], `${where}: button areas other than those of the theme`);
+  assert.deepEqual(targets.filter((target) => target.part in panelTargets[density]
     && Math.abs(target.height - panelTargets[density][target.part]) > 0.1).map(size), [],
     `${where}: panel sizes other than ${JSON.stringify(panelTargets[density])}`);
   assert.deepEqual(targets.filter((target) => Math.min(target.width, target.height) < smallestTarget).map(size), [],
@@ -332,7 +364,7 @@ async function auditAdBreak(tab, variant, where) {
   await reportAdEvent(tab, { type: "adskippablestatechange", skippable: true });
   await countdown.waitFor({ state: "hidden", ...stateTimeout });
   await skipButton.and(tab.locator("button:enabled")).waitFor({ state: "visible", ...stateTimeout });
-  assertTargets(await inspectTargets(tab, '[data-control="skip_ad"]'), variant.density, `${where} skip ad`);
+  assertTargets(await inspectTargets(tab, '[data-control="skip_ad"]'), variant, `${where} skip ad`);
   await assertNoViolations(tab, `${where} skippable ad`);
 
   await reportAdEvent(tab, { type: "adbreakend" });
@@ -345,7 +377,7 @@ async function auditLive(tab, variant, where) {
   });
   const badge = tab.locator('lux-player [data-control="live"]');
   await badge.waitFor({ state: "visible", ...stateTimeout });
-  assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live`);
+  assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant, `${where} live`);
   await assertNoViolations(tab, `${where} live`);
   if (variant.name === "mobile" && variant.layout === "inline") await auditLiveRewind(tab, variant, where);
 }
@@ -368,7 +400,7 @@ async function auditLiveRewind(tab, variant, where) {
       && controls.every((control) => control.top >= bar.bottom);
   });
   assert.ok(ownRow, `${where}: live progress takes its own row`);
-  assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live rewind`);
+  assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant, `${where} live rewind`);
   await assertNoViolations(tab, `${where} live rewind`);
 }
 
@@ -430,6 +462,23 @@ async function reachedByTab(tab, expected) {
   return { reached: [...reached].sort(), unringed: [...unringed] };
 }
 
+async function leaveTheEnd(tab) {
+  const ended = await tab.evaluate(async () => {
+    const player = globalThis.fixture.element;
+    if (player.shadowRoot.querySelector("#root").getAttribute("data-phase") !== "ended") {
+      return false;
+    }
+    await player.play();
+    player.pause();
+    player.currentTime = 0;
+    return true;
+  });
+  if (ended) {
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("#root")
+      .getAttribute("data-phase") === "paused");
+  }
+}
+
 async function reachedByArrows(tab) {
   const queue = ["play_pause"];
   const seen = new Set(queue);
@@ -437,6 +486,7 @@ async function reachedByArrows(tab) {
   while (queue.length > 0) {
     const from = queue.shift();
     for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
+      await leaveTheEnd(tab);
       await focusNode(tab, from);
       await settled(tab);
       await tab.keyboard.press(key);
@@ -494,7 +544,7 @@ for (const theme of officialThemes) {
 
     test(`${where}: controls are named, large enough and reachable`, { skip }, async () => {
       await withPlayer(variant, "dark", async (tab) => {
-        assertTargets(await inspectTargets(tab, "[data-control]"), variant.density, where);
+        assertTargets(await inspectTargets(tab, "[data-control]"), variant, where);
 
         const expected = await enabledControls(tab);
         assert.ok(expected.includes("play_pause") && expected.includes("settings"), `${where}: ${expected}`);
@@ -515,13 +565,13 @@ for (const theme of officialThemes) {
           await tab.locator('lux-player [data-volume-open]').waitFor({ state: "visible" });
           const openTargets = await inspectTargets(tab, "[data-control]");
           assert.ok(openTargets.targets.some(({ label }) => label === "volume"), `${where}: open volume slider`);
-          assertTargets(openTargets, variant.density, `${where} with open volume`);
+          assertTargets(openTargets, variant, `${where} with open volume`);
         }
 
         await openSettings(tab, where);
-        assertTargets(await inspectTargets(tab, '.menu [role^="menuitem"]'), variant.density, `${where} menu`);
+        assertTargets(await inspectTargets(tab, '.menu [role^="menuitem"]'), variant, `${where} menu`);
         await forEachSubmenu(tab, where, async (index) => {
-          assertTargets(await inspectTargets(tab, '.menu [role^="menuitem"], .menu .menu-back'), variant.density,
+          assertTargets(await inspectTargets(tab, '.menu [role^="menuitem"], .menu .menu-back'), variant,
             `${where} submenu ${index}`);
         });
       });

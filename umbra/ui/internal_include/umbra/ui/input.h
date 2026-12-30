@@ -48,6 +48,7 @@ struct PointerTrackDistance {
   double distance_px = 0;
 };
 struct CycleTimeMode {};
+struct DismissNotice {};
 struct UseInput {
   InputKind kind = InputKind::kPointer;
 };
@@ -97,6 +98,11 @@ struct AppBackgrounded {};
 struct AppForegrounded {};
 struct ToggleCaptions {};
 struct SeekToLive {};
+struct PlayNext {};
+struct CancelUpNext {};
+struct ReportUpNext {
+  bool available = false;
+};
 
 using Intent = std::variant<
     TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
@@ -107,7 +113,7 @@ using Intent = std::variant<
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
     SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode,
-    UseInput>;
+    UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext>;
 
 struct KeyboardInput {
   Intent intent;

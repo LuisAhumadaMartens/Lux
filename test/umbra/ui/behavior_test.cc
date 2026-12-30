@@ -273,6 +273,125 @@ TEST(WarningNotice, TheSameWarningTakenTwiceChangesNothing) {
   EXPECT_EQ(second->modes, first->modes);
 }
 
+PlaybackWarned Warning(base::ErrorCode code, std::uint64_t sequence) {
+  return PlaybackWarned{.code = code,
+                        .severity = base::ErrorSeverity::kDegraded,
+                        .retryable = false,
+                        .sequence = sequence};
+}
+
+TEST(TimedNotice, ShowsOnlyTheWarningsTheViewerCanActOnOrNotice) {
+  const std::vector<std::pair<base::ErrorCode, bool>> cases = {
+      {base::ErrorCode::kLiveBehindWindow, true},
+      {base::ErrorCode::kCapabilityChanged, true},
+      {base::ErrorCode::kMediaCorrupt, true},
+      {base::ErrorCode::kTextInvalid, true},
+      {base::ErrorCode::kDecoderFallback, false},
+      {base::ErrorCode::kTextFeatureUnsupported, false},
+      {base::ErrorCode::kAdsUnavailable, false},
+      {base::ErrorCode::kUrlPlayerApiGap, false}};
+  for (const auto& [code, shown] : cases) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(Warning(code, 1));
+    EXPECT_EQ(harness.Snapshot()->modes.notice.has_value(), shown)
+        << static_cast<int>(code);
+  }
+}
+
+TEST(TimedNotice, ACorruptFileThatCannotPlayOnIsNotAnIncompleteVideo) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
+                              .severity = base::ErrorSeverity::kRecoverable,
+                              .retryable = false,
+                              .sequence = 1});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, LeavesAfterSixSecondsWhileTheWarningStands) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.AdvanceMillis(5999);
+  ASSERT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.AdvanceMillis(1);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  EXPECT_TRUE(snapshot->modes.warning.has_value());
+}
+
+TEST(TimedNotice, ALaterWarningStartsItsOwnSixSeconds) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.AdvanceMillis(4000);
+  harness.Send(Warning(base::ErrorCode::kCapabilityChanged, 2));
+  harness.AdvanceMillis(4000);
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_EQ(snapshot->modes.notice->sequence, 2U);
+}
+
+TEST(TimedNotice, ALoggedWarningLeavesTheNoticeAlone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Warning(base::ErrorCode::kDecoderFallback, 2));
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->sequence, 1U);
+}
+
+TEST(TimedNotice, TheViewerCanDismissItAndTheSameWarningStaysGone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Intent{DismissNotice{}});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, NeverCoversAnAdOrAnError) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(AdBreakStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kMediaCorrupt});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, WaitsBehindSettingsLoadingAndTheEnd) {
+  Harness harness;
+  MenuNode root;
+  root.children.push_back(MenuNode{.id = "speed",
+                                   .label_key = "menu.speed",
+                                   .kind = MenuItemKind::kChoice,
+                                   .selected = true,
+                                   .children = {},
+                                   .label_args = {}});
+  harness.Send(SetMenu{.root = std::make_shared<const MenuNode>(root)});
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Intent{OpenMenu{}});
+  ASSERT_TRUE(harness.Snapshot()->menu.open);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Intent{MenuBack{}});
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(600);
+  ASSERT_TRUE(harness.Snapshot()->modes.spinner);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(PlaybackStarted{});
+  harness.Send(PlaybackEnded{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
 TEST(WarningNotice, ANewLoadOrAClearedSourceEndsTheNotice) {
   Harness harness;
   harness.Prepare(true);
@@ -2093,6 +2212,57 @@ TEST(Keyboard, UnmutingByVolumeUnmutes) {
   harness.Send(SetVolume{.volume = 0.5});
   EXPECT_FALSE(harness.State().media.muted);
   EXPECT_EQ(LastOf<PlayerSetMuted>(harness)->muted, false);
+}
+
+TEST(Volume, TheMuteIconFollowsTheAudibleLevel) {
+  Harness harness;
+  harness.Prepare(true);
+  const auto expect_mute = [&harness](std::string_view icon, bool pressed) {
+    const auto snapshot = harness.Snapshot();
+    const ControlView* mute = Find(*snapshot, ControlId::kMute);
+    ASSERT_NE(mute, nullptr);
+    EXPECT_EQ(mute->icon_token, icon);
+    EXPECT_EQ(mute->pressed, pressed);
+  };
+  expect_mute("icon.volume_on", false);
+  harness.Send(SetVolume{.volume = 0.5});
+  expect_mute("icon.volume_on", false);
+  harness.Send(SetVolume{.volume = 0.499});
+  expect_mute("icon.volume_low", false);
+  harness.Send(SetVolume{.volume = 0});
+  expect_mute("icon.volume_off", true);
+  harness.Send(SetVolume{.volume = 0.8});
+  harness.Send(ToggleMute{});
+  expect_mute("icon.volume_off", true);
+}
+
+TEST(Volume, UnmutingASilentPlayerRestoresHalfVolume) {
+  for (const double silent : {0.0, 0.049}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(SetVolume{.volume = silent});
+    harness.Send(ToggleMute{});
+    if (silent > 0) {
+      EXPECT_TRUE(harness.State().media.muted);
+      harness.Send(ToggleMute{});
+    }
+    EXPECT_FALSE(harness.State().media.muted);
+    EXPECT_EQ(harness.State().media.volume, 0.5);
+    EXPECT_EQ(LastOf<PlayerSetVolume>(harness)->volume, 0.5);
+  }
+}
+
+TEST(Volume, UnmutingAnAudiblePlayerKeepsItsLevel) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(SetVolume{.volume = 0.05});
+  harness.Send(ToggleMute{});
+  harness.ClearEffects();
+  harness.Send(ToggleMute{});
+  EXPECT_FALSE(harness.State().media.muted);
+  EXPECT_EQ(harness.State().media.volume, 0.05);
+  EXPECT_EQ(Count<PlayerSetVolume>(harness), 0U);
+  EXPECT_EQ(Count<PlayerSetMuted>(harness), 1U);
 }
 
 TEST(Presentation, FullscreenIsRequestedAndConfirmedByTheEngine) {

@@ -19,6 +19,7 @@ add_executable(umbra_ui_unittests
   player_menu_test.cc
   progress_test.cc
   sizing_test.cc
+  up_next_test.cc
   view_model_json_test.cc)
 target_link_libraries(umbra_ui_unittests PRIVATE
   umbra::ui_test_support umbra::theme GTest::gtest_main)

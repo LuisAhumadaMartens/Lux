@@ -1058,6 +1058,67 @@ test("the settings menu lists audio and quality, and a choice changes the track 
   }
 });
 
+test("the Up next card counts down, takes focus, cancels and plays the next video", { skip: skipChromium }, async () => {
+  const { page, failures, close } = await openEngine({}, "/hls/master.m3u8", undefined, { width: 720 });
+  let passed = false;
+  try {
+    await ready(page);
+    await fixture(page, ({ element }) => {
+      element.dataset.playNext = "0";
+      element.addEventListener("playnext", (event) => {
+        event.preventDefault();
+        element.dataset.playNext = String(Number(element.dataset.playNext) + 1);
+      });
+      element.nextVideo = { title: "Next film", duration: 754 };
+    });
+    const card = page.locator("lux-player [part=up-next]");
+    const playNow = page.getByRole("button", { name: "Play now", exact: true });
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+    const offers = () => page.locator("lux-player").evaluate((element) => Number(element.dataset.playNext));
+    const finish = () => fixture(page, async ({ element, player }) => {
+      await player.play();
+      element.currentTime = element.duration - 0.2;
+    });
+    assert.equal(await card.isVisible(), false);
+
+    await page.getByRole("button", { name: "Play", exact: true }).focus();
+    await finish();
+    await card.waitFor();
+    assert.match(await card.textContent(), /Up next in [78]Next film12:34/);
+    assert.equal(await page.locator("lux-player").evaluate((element) => element.shadowRoot.activeElement?.dataset.control), "up_next_play");
+    if (process.env.LUX_UP_NEXT_SHOTS) {
+      for (const width of [720, 560, 400, 300, 220]) {
+        await page.locator("lux-player").evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+        await page.waitForTimeout(100);
+        await page.locator("lux-player").screenshot({ path: `${process.env.LUX_UP_NEXT_SHOTS}/up-next-${width}.png` });
+      }
+      await page.locator("lux-player").evaluate((element) => { element.style.width = "720px"; });
+    }
+    await cancel.click();
+    await cancel.waitFor({ state: "hidden" });
+    assert.match(await card.textContent(), /^Up nextNext film/);
+    assert.equal(await page.locator("lux-player").evaluate((element) => element.shadowRoot.activeElement?.dataset.control), "play_pause");
+    assert.equal(await offers(), 0);
+
+    await playNow.click();
+    await card.waitFor({ state: "hidden" });
+    assert.equal(await offers(), 1);
+
+    await fixture(page, ({ element }) => {
+      element.currentTime = 0;
+      element.nextVideo = { title: "Another film" };
+    });
+    await finish();
+    await card.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.dataset.playNext === "2", undefined, { timeout: 15000 });
+    await card.waitFor({ state: "hidden" });
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
+  }
+});
+
 test("the settings panel opens and closes with a short press and gives way to the statistics code after a hold", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
   try {
@@ -1115,6 +1176,22 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === true);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-pressed") === "true");
+    await page.keyboard.press("m");
+    await page.waitForFunction(() => globalThis.fixture.player.muted === false);
+
+    await page.locator("lux-player [part=root]").focus();
+    for (let step = 0; step < 20; ++step) {
+      await page.keyboard.press("ArrowDown");
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.volume === 0);
+    const mute = page.locator("lux-player [data-control=mute]");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-expanded") === "true");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-expanded") === "false");
+    assert.equal(await mute.getAttribute("aria-pressed"), "true");
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("m");
+    await page.waitForFunction(() => globalThis.fixture.player.volume === 0.5);
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
 
     const box = await page.locator("lux-player [part=seekbar]").boundingBox();
     await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
@@ -2291,11 +2368,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
     await volume.tap();
     await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
-    const statistics = page.getByRole("button", { name: "Statistics" });
     const panel = root.locator("[part=stats]");
-    await statistics.tap();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await panel.waitFor();
-    await statistics.tap();
+    await panel.getByRole("button", { name: "Close statistics" }).tap();
     await panel.waitFor({ state: "hidden" });
 
     await settings.tap();
@@ -2664,7 +2740,7 @@ test("a small element shows its size and the cap it puts on the quality in the s
   const { context, page, failures } = await openEngine({}, "/viewport/master.m3u8", undefined, { width: 300 });
   try {
     await ready(page);
-    await page.getByRole("button", { name: "Statistics" }).click();
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
     await startPlayback(page, 2.5);
     await page.waitForFunction(() => /Capped at/.test(globalThis.fixture.element.shadowRoot.querySelector("[part=stats]").innerText), undefined, { timeout: 30000 });
     const stats = await page.locator("lux-player [part=stats]").innerText();

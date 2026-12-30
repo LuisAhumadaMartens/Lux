@@ -192,6 +192,11 @@ bool InputTranslator::ExpireVolume(std::int64_t now_us) {
   return true;
 }
 
+void InputTranslator::RevealVolume(std::int64_t now_us) {
+  volume_hovered_ = true;
+  volume_close_us_ = now_us + kVolumeKeyUs;
+}
+
 void InputTranslator::CloseVolumeAfter(std::int64_t delay_us) {
   volume_close_us_ = now_us_ + delay_us;
 }
@@ -339,6 +344,9 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
   chrome_visible_at_press_ = chrome_visible;
+  if (OnNoticeButton(point, layout, true, out)) {
+    return;
+  }
   if (OnMenuButton(point, layout, true, out)) {
     if (touch && menu_press_ && !menu_press_->header &&
         layout.MenuCoversChrome()) {
@@ -430,7 +438,8 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
     CancelPress(out);
     return;
   }
-  if (drag_ == Drag::kNone && OnMenuButton(point, layout, false, out)) {
+  if (drag_ == Drag::kNone && (OnNoticeButton(point, layout, false, out) ||
+                               OnMenuButton(point, layout, false, out))) {
     return;
   }
   const std::optional<ControlId> hit =
@@ -486,6 +495,7 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   menu_press_.reset();
   menu_touch_y_.reset();
   menu_close_press_ = false;
+  notice_press_.reset();
   menu_dismiss_.reset();
 }
 
@@ -612,6 +622,29 @@ void InputTranslator::ReleaseInMenu(const MenuLayout& menu,
         umbra::ui::MenuPick{.index = static_cast<std::uint32_t>(picked.item),
                             .presented_item = picked.target}});
   }
+}
+
+bool InputTranslator::OnNoticeButton(Point point, const Layout& layout,
+                                     bool pressed, std::vector<Input>& out) {
+  const bool over_close =
+      layout.notice.has_value() && layout.notice->close_hit.Contains(point);
+  if (pressed) {
+    notice_press_.reset();
+    if (over_close ||
+        (layout.notice.has_value() && layout.notice->card.Contains(point))) {
+      notice_press_ = over_close;
+    }
+    return notice_press_.has_value();
+  }
+  const std::optional<bool> started =
+      std::exchange(notice_press_, std::nullopt);
+  if (!started.has_value()) {
+    return false;
+  }
+  if (*started && over_close) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::DismissNotice{}});
+  }
+  return true;
 }
 
 bool InputTranslator::OnMenuButton(Point point, const Layout& layout,

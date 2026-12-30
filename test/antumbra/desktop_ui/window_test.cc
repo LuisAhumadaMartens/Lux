@@ -651,6 +651,10 @@ TEST_F(DesktopWindowLifetimeTest, KeyboardVolumeControlsPlayer) {
   ASSERT_TRUE(window_->PumpEvents());
   EXPECT_LT(player_->volume(), 1.0);
   const double lowered = player_->volume();
+  static_cast<void>(window_->RenderFrame());
+  const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  EXPECT_TRUE(ui->GetLayout().volume_hover.has_value());
 
   event.key.key = SDLK_UP;
   ASSERT_TRUE(SDL_PushEvent(&event));

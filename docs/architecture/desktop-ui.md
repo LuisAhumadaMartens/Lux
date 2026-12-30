@@ -203,10 +203,10 @@ every theme layout:
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
   Chapter segments and thumbnail previews are not drawn yet.
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
-  window: it applies the limits of small windows, portrait, touch and television, and never puts two buttons closer
-  than their targets allow. With touch, buttons above an `edge` row sit at least one target above the lower edge. The
-  icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
-  the button takes the pointer. An `edge` row lies on the lower edge, and its track
+  window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
+  targets reach beyond them, up to `target.minimum`. `ButtonTarget` and `SeekTarget` end a target in the middle of the
+  space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
+  the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
   painter counts a strip of that height along the lower edge as occupied, so the text of a
@@ -256,7 +256,8 @@ every theme layout:
 - The [narrow-player thresholds](theme-bundle.md#narrow-players) apply before packing the remaining controls and
   building their focus order. The clock reserves the width of its widest text. When a row does not fit, the layout
   first narrows an in-row volume slider from three targets to one. A row that holds the progress item and buttons then
-  gives the progress item its own row above them. Next the clock is dropped, and the controls that still do not fit
+  gives the progress item its own row above them, because that item is never narrower than three targets, or one with
+  the `spacing` of a theme. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
   window.
 - The `centre` region stays in the middle only while it clears the `top` rows above it and the band below it. In a
@@ -484,6 +485,7 @@ for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cr
 without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
 outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
 volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
+When the up or down arrow changes the volume with no control focused, the slider shows for 1.2 seconds.
 Desktop uses one configured volume step per SDL wheel event so the popup honours
 [`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
 Touching the volume controls uses the touch popup dimensions and keeps the existing control row density.
@@ -612,8 +614,10 @@ tree on every snapshot and compare it with the last one.
   collapsed state, a choice is a radio item and a toggle is a checkbox item, each with its checked state, its position
   and the size of the level. The header row is a menu item in the expanded state that goes back a level. The
   highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
-- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 256 plus the
-  control identifier for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
+- A playback notice is a status named by its text, with a Dismiss button when the card has one.
+- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 6 and 7 the
+  notice and its button, 256 plus the control identifier for a control, 65536 for the menu header and 65537 plus the
+  item index for a menu item.
 - Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
   politeness, so a bridge posts each one once as a polite or assertive announcement.
 - `IntentForAction` and `IntentForValue` turn a platform action back into a machine intent: press becomes `Activate`,
@@ -668,10 +672,11 @@ and role, and appends the root to the view's own accessibility children.
 ## Strings and pseudo-locales
 
 `StringCatalogue` uses the generated table from the shared [UI string catalogue](../reference/ui-strings.md) (#335).
-English and Russian messages use the ICU MessageFormat subset enforced by the generator; `value.time_of_total` uses
-English and Russian plural selection, and the error message uses a select argument. The two screenshot pseudo-locales
+English, Spanish, Catalan and Russian messages use the ICU MessageFormat subset enforced by the generator;
+`value.time_of_total` uses the plural selection of each language, and the error message uses a select argument. The two screenshot pseudo-locales
 remain accented and expanded (`en-XA`) and right-to-left (`ar-XB`). The clock is built from digits and always runs left
-to right. Non-desktop outputs are catalogue data only; their runtime formatting remains pending as described in the
+to right. A menu label or value too long for its row is drawn up to an ellipsis, while accessibility keeps the
+whole string. Non-desktop outputs are catalogue data only; their runtime formatting remains pending as described in the
 [catalogue reference](../reference/ui-strings.md).
 
 ## Tests

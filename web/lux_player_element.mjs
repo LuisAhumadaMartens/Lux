@@ -21,6 +21,7 @@ import { ThemeStage } from "./theme_stage.mjs";
 import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
+import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
@@ -212,6 +213,7 @@ const VOLUME_HOVER_LEAVE_MS = 220;
 const VOLUME_MOUSE_DRAG_LEAVE_MS = 300;
 const VOLUME_TOUCH_DRAG_LEAVE_MS = 2200;
 const VOLUME_TAP_MS = 2600;
+const VOLUME_KEY_MS = 1200;
 const VOLUME_STYLE = {
   "--volume-track-colour": "rgb(255 255 255 / 30%)",
   "--volume-track-with-knob": "5px",
@@ -459,6 +461,130 @@ const STYLE = `
   .root:not([data-motion]) .replay-overlay > button {
     animation: lux-replay-appear var(--lux-replay-entrance-duration) var(--lux-replay-entrance-easing);
   }
+}
+.up-next {
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  right: var(--lux-up-next-inset);
+  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  box-sizing: border-box;
+  width: var(--lux-up-next-width);
+  display: grid;
+  grid-template-columns: var(--lux-up-next-thumbnail) minmax(0, 1fr);
+  gap: var(--lux-up-next-gap-row) var(--lux-up-next-gap-column);
+  align-items: center;
+  padding: var(--lux-up-next-padding);
+  border-radius: var(--lux-up-next-radius);
+  color: var(--lux-up-next-foreground-colour);
+  background: var(--lux-up-next-surface-colour);
+  box-shadow: 0 var(--lux-up-next-shadow-y) var(--lux-up-next-shadow-blur) var(--lux-up-next-shadow-colour);
+}
+.up-next[hidden], .live-ended[hidden] { display: none; }
+.up-next:dir(rtl) { right: auto; left: var(--lux-up-next-inset); }
+.up-next-art {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--lux-up-next-art-radius);
+  padding: 0;
+  border: 0;
+  background: var(--lux-up-next-art-colour);
+  cursor: pointer;
+}
+.up-next-art img { width: 100%; height: 100%; object-fit: cover; }
+.up-next-art img[hidden] { display: none; }
+.up-next-ring {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--lux-up-next-ring-shade-colour);
+}
+.up-next-ring > * { grid-area: 1 / 1; }
+.up-next-ring > .icon { width: var(--lux-up-next-ring-icon); height: var(--lux-up-next-ring-icon); color: var(--lux-up-next-primary-colour); }
+.up-next-ring > svg:first-child { width: var(--lux-up-next-ring); height: var(--lux-up-next-ring); transform: rotate(-90deg); }
+.up-next-ring circle { fill: none; stroke: var(--lux-up-next-ring-track-colour); stroke-width: 4; }
+.up-next-ring circle + circle {
+  stroke: var(--lux-up-next-primary-colour);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: lux-up-next var(--up-next-duration, 8s) linear forwards;
+}
+.up-next[data-held] .up-next-ring circle + circle { animation-play-state: paused; }
+.up-next[data-stopped] .up-next-ring > svg:first-child { visibility: hidden; }
+@keyframes lux-up-next { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.up-next-text { display: grid; gap: var(--lux-up-next-text-gap); min-width: 0; }
+.up-next-label { margin: 0; font-size: var(--lux-up-next-label-size); opacity: .68; font-variant-numeric: tabular-nums; }
+.up-next-title { overflow: hidden; text-overflow: ellipsis; font-size: var(--lux-up-next-title-size); font-weight: 600; }
+.up-next-duration { font-size: var(--lux-up-next-duration-size); opacity: .72; }
+.up-next-actions { grid-column: 1 / -1; display: flex; gap: var(--lux-up-next-actions-gap); }
+.up-next-actions > button {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: var(--lux-up-next-button-padding-block) var(--lux-up-next-button-padding-inline);
+  border: 0;
+  border-radius: var(--lux-up-next-button-radius);
+  color: var(--lux-up-next-foreground-colour);
+  background: var(--lux-up-next-button-colour);
+  font: inherit;
+  font-size: var(--lux-up-next-button-size);
+  white-space: nowrap;
+}
+.up-next-actions > button[hidden] { display: none; }
+.up-next-actions > button[data-control="up_next_play"] { color: var(--lux-up-next-on-primary-colour); background: var(--lux-up-next-primary-colour); }
+.up-next-actions .icon { display: none; }
+.root[data-touch-input] .up-next-actions > button { min-height: var(--lux-up-next-touch-target); padding: var(--lux-up-next-touch-padding-block) var(--lux-up-next-touch-padding-inline); }
+.live-ended {
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  left: var(--lux-up-next-notice-inset);
+  right: var(--lux-up-next-notice-inset);
+  top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-offset));
+  margin: 0;
+  text-align: center;
+  color: var(--lux-up-next-foreground-colour);
+  font-size: var(--lux-up-next-notice-size);
+  pointer-events: none;
+}
+.live-ended[data-alone] { top: calc(50% - var(--lux-up-next-notice-alone-rise)); }
+.root[data-width-compact] .live-ended { top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-compact-offset)); }
+.root[data-width-compact][data-up-next] .replay-overlay > button[data-control="replay_centre"] { display: none; }
+.root[data-width-small] .up-next {
+  top: 0;
+  right: 0;
+  left: 0;
+  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  width: auto;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: var(--lux-up-next-small-gap);
+  padding: var(--lux-up-next-small-padding-block) var(--lux-up-next-small-padding-inline);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: center;
+}
+.root[data-width-small] .up-next-art { display: none; }
+.root[data-width-small] .up-next-title { font-size: var(--lux-up-next-small-title-size); }
+.root[data-width-small] .up-next-actions { grid-column: auto; }
+.root[data-width-small] .up-next-actions > button { flex: none; }
+.root[data-width-small] .live-ended { font-size: var(--lux-up-next-small-notice-size); }
+.root[data-width-narrow] .up-next { gap: var(--lux-up-next-narrow-gap); bottom: calc(var(--lux-target-minimum) + var(--lux-spacing-large)); }
+.root[data-width-narrow][data-up-next] :is(.progress, .seekbar) { visibility: hidden; }
+.root[data-width-narrow] .up-next:not([data-held]) { z-index: calc(var(--lux-layer-controls) + 1); }
+.root[data-width-narrow] .up-next-duration { display: none; }
+.root[data-width-minimal] .up-next { bottom: var(--lux-up-next-minimal-bottom); padding: var(--lux-up-next-minimal-padding); }
+.root[data-width-minimal] .up-next-label,
+.root[data-width-minimal] .up-next-actions > button[data-control="up_next_cancel"] { display: none; }
+.root[data-width-minimal] .up-next-title { font-size: var(--lux-up-next-minimal-title-size); }
+.root[data-width-minimal] .live-ended { font-size: var(--lux-up-next-minimal-notice-size); }
+@media (orientation: portrait) {
+  .root[data-layout="mobile"] .up-next { left: var(--lux-up-next-small-inset); right: var(--lux-up-next-small-inset); width: auto; }
 }
 @keyframes lux-replay-appear {
   from { opacity: 0; transform: translate(-50%, -50%) scale(var(--lux-replay-entrance-scale)); }
@@ -1071,6 +1197,9 @@ button[data-control="live"]:not(:disabled) {
   padding: 0;
   background: transparent;
 }
+button[data-control="live"] {
+  flex-shrink: 0;
+}
 button[data-control="live"] .icon {
   display: none;
 }
@@ -1216,7 +1345,7 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-progress-states] .track {
   height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
   background: var(--seek-rail-colour);
-  transition: height 160ms, translate 160ms, background-color 200ms;
+  transition: height 160ms, margin-top 160ms, background-color 200ms;
 }
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
   top: auto;
@@ -1435,6 +1564,10 @@ input.volume {
   flex-wrap: wrap;
   row-gap: var(--control-row-gap);
 }
+.root[data-control-spacing]:not([data-ad]) .controls .row:not([data-wrapped]) > .progress.grow {
+  flex-basis: var(--lux-target-minimum);
+  min-width: var(--lux-target-minimum);
+}
 .root[data-control-spacing]:not([data-ad]) .controls .slot {
   display: flex;
   flex: none;
@@ -1454,13 +1587,18 @@ input.volume {
   pointer-events: auto;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button {
+  --control-button-above: var(--control-overhang);
+
   z-index: 1;
-  min-width: var(--lux-target-minimum);
-  margin: calc(var(--control-overhang) * -1);
-  margin-top: calc(var(--control-button-below) - var(--control-overhang) * 2);
-  margin-bottom: calc(var(--control-button-below) * -1);
-  padding: calc((var(--control-overhang) - var(--control-button-below)) * 2) 0 0;
+  box-sizing: border-box;
+  min-width: calc(var(--control-box) + var(--control-button-across) * 2);
+  min-height: calc(var(--control-box) + var(--control-button-above) + var(--control-button-below));
+  margin: calc(var(--control-button-above) * -1) calc(var(--control-button-across) * -1) calc(var(--control-button-below) * -1);
+  padding: var(--control-button-above) 0 var(--control-button-below);
   gap: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls :is(.row:has(> .progress:only-child) + .row, .row[data-wrapped]) button {
+  --control-button-above: var(--control-row-reach);
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
   margin-inline: 0;
@@ -1480,18 +1618,20 @@ input.volume {
   opacity: .75;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .seekbar {
+  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1)) / 2);
+
   z-index: 0;
-  margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
+  margin-block: calc(var(--seek-shift) * -1 - var(--seek-spare)) calc(var(--seek-shift) - var(--seek-spare));
   pointer-events: auto;
 }
-.root[data-control-spacing][data-progress-states] .seekbar {
+.root[data-control-spacing] .seekbar {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
 }
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .seekbar {
+  --seek-shift: calc(var(--control-overhang) - var(--control-button-below));
+}
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
-  --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
-  --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
-  margin-top: calc(var(--seek-spare) * -1 - var(--seek-shift));
-  margin-bottom: calc(var(--seek-shift) - var(--seek-spare));
+  --seek-shift: calc(var(--seek-spare) - var(--control-seek-reach));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
   content: "";
@@ -1499,13 +1639,18 @@ input.volume {
   inset: 100% 0 auto;
   height: var(--seek-shift);
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .ad-dots, .seek-knob) {
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.ad-dots, .seek-knob) {
   translate: 0 var(--seek-shift);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .track {
+  margin-top: calc(var(--seek-shift) * 2);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
   margin-bottom: calc(var(--seek-shift) * -1);
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  --seek-shift: calc(var(--lux-target-minimum) * 0);
+
   margin-block: 0;
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .track {
@@ -1515,8 +1660,11 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seek-knob {
   bottom: 0;
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .ad-dots, .seek-knob) {
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.ad-dots, .seek-knob) {
   translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift));
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child .track {
+  margin-top: calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) + var(--seek-shift) * 2);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
   transition: translate 160ms;
@@ -1756,6 +1904,9 @@ button[data-volume-bridge="sideways"]::after {
   bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
+  max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small) * 3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0;
   padding: var(--lux-spacing-small);
   list-style: none;
@@ -1851,7 +2002,7 @@ button[data-volume-bridge="sideways"]::after {
   background: var(--lux-color-surface-overlay);
   scrollbar-width: thin;
 }
-.root[data-width-compact]:not([data-ad]) .menu[data-more] {
+.root:not([data-ad]) .menu[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
 }
@@ -1951,6 +2102,11 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
   display: none;
 }
+.root[data-width-narrow][data-tight]:not([data-ad], [data-control-spacing]) button[data-control="live"] .label {
+  gap: 0;
+  font-size: 0;
+  letter-spacing: 0;
+}
 .root[data-width-narrow] {
   min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
 }
@@ -2040,7 +2196,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small]:has(.stats:not([hidden])) .seek-feedback {
   display: none;
 }
-${STATISTICS_STYLE}.stats {
+${STATISTICS_STYLE}${NOTICE_STYLE}.stats {
   position: absolute;
   top: var(--lux-spacing-medium);
   left: var(--lux-spacing-medium);
@@ -2135,6 +2291,23 @@ function isShowing(track) {
 
 function clamp(value, low, high) {
   return Math.min(Math.max(value, low), high);
+}
+
+function upNextRing() {
+  const namespace = "http://www.w3.org/2000/svg";
+  const shape = (name, attributes) => {
+    const node = document.createElementNS(namespace, name);
+    for (const [key, value] of Object.entries(attributes)) {
+      node.setAttribute(key, value);
+    }
+    return node;
+  };
+  const track = shape("svg", { viewBox: "0 0 48 48" });
+  track.append(shape("circle", { cx: "24", cy: "24", r: "21" }),
+    shape("circle", { cx: "24", cy: "24", r: "21", pathLength: "1" }));
+  const ring = element("span", { class: "up-next-ring" });
+  ring.append(track, iconNode());
+  return ring;
 }
 
 function tailStart(history) {
@@ -2260,6 +2433,7 @@ export class LuxPlayerElement extends HTMLElement {
   #wheel = null;
   #hiddenSeekInsets = null;
   #wheelFrame = null;
+  #nextVideo = null;
   #volumeHovered = false;
   #volumeTapped = false;
   #volumeMousePressFromTouch = false;
@@ -2329,6 +2503,7 @@ export class LuxPlayerElement extends HTMLElement {
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #errorCopyFeedback;
+  #notice = null;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
     this.#playheadFrame = null;
@@ -3306,6 +3481,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#restoreControls(ui);
     this.#restoreAdBreak(ui);
     this.#reportFullscreenAvailability();
+    if (this.#nextVideo !== null) {
+      this.#reportUpNext();
+    }
     this.#watchEnvironment();
     this.#reportEnvironment();
     this.#applyFrame(ui.takeFrame());
@@ -3470,7 +3648,7 @@ export class LuxPlayerElement extends HTMLElement {
     const publish = (node) => {
       if (visible(node)) addBox(node.getBoundingClientRect());
     };
-    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, parts.menu, parts.rotateHint]) {
+    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, this.#notice.card, parts.menu, parts.rotateHint]) {
       publish(node);
     }
     const placement = this.#captionPlacement();
@@ -3660,6 +3838,18 @@ export class LuxPlayerElement extends HTMLElement {
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
     const replayOverlay = element("div", { class: "replay-overlay", hidden: "" });
+    const upNextImage = element("img", { alt: "", hidden: "" });
+    const upNextArt = element("button", { class: "up-next-art", type: "button", tabindex: "-1", "aria-hidden": "true" },
+      [upNextImage, upNextRing()]);
+    const upNextLabel = element("p", { class: "up-next-label" });
+    const upNextTitle = element("b", { class: "up-next-title", dir: "auto" });
+    const upNextDuration = element("small", { class: "up-next-duration", dir: "ltr" });
+    const upNextActions = element("div", { class: "up-next-actions" });
+    const upNext = element("div", { part: "up-next", class: "up-next", role: "group", hidden: "" },
+      [upNextArt, element("div", { class: "up-next-text" }, [upNextLabel, upNextTitle, upNextDuration]), upNextActions]);
+    const liveEnded = element("p", { part: "live-ended", class: "live-ended", role: "status", hidden: "" });
+    this.#setIcon(upNextArt.querySelector(".icon"), "icon.play");
+    upNextArt.addEventListener("click", () => this.#send("PLAY_NEXT"));
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
     const errorTitle = element("h3", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
@@ -3675,6 +3865,9 @@ export class LuxPlayerElement extends HTMLElement {
     errorCode.addEventListener("click", () => this.#copyErrorCode());
     errorExit.addEventListener("click", () => {
       this.exitFullscreen().catch(() => this.#presentationController.sync(true));
+    });
+    this.#notice = new NoticeCard({
+      element, icon: iconNode(), closeIcon: iconNode(), dismiss: () => this.#send("DISMISS_NOTICE"),
     });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
@@ -3724,7 +3917,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -3745,7 +3938,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon,
+      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
+      spinner: spinnerIcon,
       error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBand, adContainer, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
@@ -3759,6 +3953,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
     this.#setIcon(errorSymbol, "icon.error");
+    this.#setIcon(this.#notice.card.firstChild, "icon.error");
+    this.#setIcon(this.#notice.closeButton.firstChild, "icon.close");
     this.#setIcon(errorExit.firstChild, "icon.fullscreen_exit");
 
     root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
@@ -4088,6 +4284,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("announcements")) {
       this.#renderAnnouncements();
     }
+    if (dirty.has("menu") || dirty.has("seek_bar")) {
+      this.#renderEnding();
+    }
     if (dirty.has("theme_surfaces")) {
       this.#ambient.refresh();
     }
@@ -4145,6 +4344,7 @@ export class LuxPlayerElement extends HTMLElement {
       parts.spinner.hidden = true;
       parts.adBand.hidden = true;
       this.#renderFailure(this.#fault === null ? null : { code: this.#fault.luxCode });
+      this.#renderNotice(null);
       this.#updatePoster();
       this.#ambient.setRequested(false);
       return;
@@ -4166,6 +4366,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
     this.#root.setAttribute("data-phase", modes.phase);
+    this.#renderEnding();
     this.#renderLayout();
     this.#root.setAttribute("data-presentation", modes.presentation);
     this.#root.setAttribute("data-fit", modes.video_fit ?? "contain");
@@ -4184,6 +4385,7 @@ export class LuxPlayerElement extends HTMLElement {
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
     this.#renderFailure(modes.ad.active ? null : modes.error);
+    this.#renderNotice(modes);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
@@ -4276,7 +4478,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
-      ["button-below", sizes.buttonBelow], ["seek-below", sizes.seekBelow], ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
+      ["button-across", sizes.buttonAcross], ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach],
+      ["seek-reach", sizes.seekReach],
+      ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
     if (sizes.text === null) {
@@ -4505,6 +4709,23 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #renderNotice(modes) {
+    const card = this.#notice;
+    const notice = modes?.notice ?? null;
+    const key = card.keyFor(notice);
+    const animate = !this.#reducesMotion();
+    const focused = this.shadowRoot.activeElement === card.closeButton;
+    if (key === undefined) {
+      card.hide(animate && modes !== null && !modes.ad.active && modes.error === null);
+    } else {
+      const duration = (this.#sections.seek_bar?.duration_us ?? 0) / 1e6;
+      card.show(this.#text(key, key === "notice.incomplete" ? { time: formatClock(duration) } : {}), {
+        dismissLabel: this.#text("notice.dismiss"), dismissible: this.#root.dataset.layout !== "tv", animate,
+      });
+    }
+    if (focused && (key === undefined || card.closeButton.hidden)) this.#root.focus({ preventScroll: true });
+  }
+
   #renderAdBand(ad) {
     const band = this.#parts.adBand;
     band.hidden = !ad.active;
@@ -4561,6 +4782,12 @@ export class LuxPlayerElement extends HTMLElement {
       globalThis.cancelAnimationFrame(this.#volumeCloseFrame);
       this.#volumeCloseFrame = null;
     }
+  }
+
+  #revealVolume() {
+    this.#volumeHovered = true;
+    this.#syncVolumePopup();
+    this.#closeVolumeAfter(VOLUME_KEY_MS);
   }
 
   #closeVolumeAfter(delay) {
@@ -4892,6 +5119,13 @@ export class LuxPlayerElement extends HTMLElement {
         this.#controlNodes.set(item.name, entry);
       }
       this.#updateControl(entry, item);
+      if (item.name === "up_next_play" || item.name === "up_next_cancel") {
+        entry.label.textContent = this.#label(item.label_key);
+        if (entry.node.parentNode !== parts.upNextActions) {
+          parts.upNextActions.append(entry.node);
+        }
+        continue;
+      }
       if (item.name === "replay_centre") {
         if (entry.node.parentNode !== parts.replayOverlay) {
           parts.replayOverlay.append(entry.node);
@@ -4915,6 +5149,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     this.#renderReplay();
+    this.#renderEnding();
     if (this.#themeLayout.active) {
       this.#themeLayout.place(this.#sections.layout, controlNodes);
     } else {
@@ -5340,7 +5575,7 @@ export class LuxPlayerElement extends HTMLElement {
       highlighted?.focus({ preventScroll: true });
     }
     const current = this.#root.getRootNode().activeElement;
-    if (list.contains(current) && (this.#layout === "mobile" || this.#layout === "tv" || style !== null || this.#root.hasAttribute("data-width-compact"))) {
+    if (list.contains(current)) {
       const panel = container.getBoundingClientRect();
       const item = current.getBoundingClientRect();
       container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
@@ -5480,6 +5715,8 @@ export class LuxPlayerElement extends HTMLElement {
       this.#requestPresentation(effect.presentation);
     } else if (effect.kind === LuxUiEffect.SET_CAPTION_MIRRORING) {
       this.#setCaptionMirroring(effect.enabled);
+    } else if (effect.kind === LuxUiEffect.PLAY_NEXT) {
+      this.#playNext();
     }
     this.dispatchEvent(new CustomEvent("uieffect", { detail: effect }));
   }
@@ -6458,6 +6695,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (handled) {
       event.preventDefault();
+      if (!tv && (key === "ArrowUp" || key === "ArrowDown") && !this.#sections.menu?.open
+        && !target?.closest?.("[data-control]")) {
+        this.#revealVolume();
+      }
     }
   }
 
@@ -6543,6 +6784,73 @@ export class LuxPlayerElement extends HTMLElement {
   #renderReplay() {
     const button = this.#controlNodes.get("replay_centre")?.node;
     this.#parts.replayOverlay.hidden = !this.controls || button === undefined || button.hidden;
+  }
+
+  #renderEnding() {
+    const parts = this.#parts;
+    const modes = this.#sections.modes;
+    const video = this.#nextVideo;
+    const card = this.controls && modes?.pip.suspended !== true ? modes?.up_next : undefined;
+    const wasHidden = parts.upNext.hidden;
+    parts.upNext.hidden = card === undefined || video === null;
+    this.#root.toggleAttribute("data-up-next", !parts.upNext.hidden);
+    const ended = this.controls ? modes?.live_ended : undefined;
+    parts.liveEnded.hidden = ended === undefined;
+    parts.liveEnded.textContent = ended === undefined ? "" : this.#text(ended);
+    parts.liveEnded.toggleAttribute("data-alone", parts.replayOverlay.hidden);
+    if (parts.upNext.hidden) {
+      return;
+    }
+    const seconds = card.countdown_seconds;
+    parts.upNext.setAttribute("aria-label", this.#text("notice.up_next"));
+    parts.upNext.toggleAttribute("data-stopped", seconds === 0);
+    parts.upNext.toggleAttribute("data-held",
+      this.#sections.menu?.open === true || Boolean(this.#sections.seek_bar?.scrub));
+    if (wasHidden && seconds > 0) {
+      parts.upNext.style.setProperty("--up-next-duration", `${seconds}s`);
+      for (const animation of parts.upNext.getAnimations?.({ subtree: true }) ?? []) {
+        animation.currentTime = 0;
+      }
+    }
+    parts.upNextLabel.textContent = this.#text(card.label_key, seconds > 0 ? { seconds } : {});
+    parts.upNextTitle.textContent = video.title;
+    const duration = Number.isFinite(video.duration) && video.duration > 0
+      ? formatClock(Math.round(video.duration)) : "";
+    parts.upNextDuration.textContent = duration;
+    const poster = typeof video.poster === "string" ? video.poster : "";
+    parts.upNextImage.hidden = poster === "";
+    if (parts.upNextImage.getAttribute("src") !== poster) {
+      parts.upNextImage.setAttribute("src", poster);
+    }
+  }
+
+  #reportUpNext() {
+    this.#ui?.dispatch("REPORT_UP_NEXT", { value: this.#nextVideo === null ? 0 : 1 });
+  }
+
+  #playNext() {
+    const video = this.#nextVideo;
+    if (video === null) {
+      return;
+    }
+    this.nextVideo = null;
+    const event = new CustomEvent("playnext", { detail: video, cancelable: true });
+    if (this.dispatchEvent(event) && typeof video.src === "string" && video.src !== "") {
+      this.src = video.src;
+      const played = this.play();
+      played?.catch?.(() => {});
+    }
+  }
+
+  get nextVideo() {
+    return this.#nextVideo;
+  }
+
+  set nextVideo(value) {
+    const valid = value !== null && typeof value === "object" && typeof value.title === "string" && value.title !== "";
+    this.#nextVideo = valid ? Object.freeze({ ...value }) : null;
+    this.#reportUpNext();
+    this.#renderEnding();
   }
 
   #statisticsAllowed() {

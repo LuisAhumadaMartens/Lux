@@ -113,7 +113,15 @@ export type LuxPlayerCaptionsFactory = (player: LuxPlayer) => LuxCaptionSource |
 
 export type LuxPlayerUiLike = Pick<LuxUi, "dispatch" | "dispatchKey" | "notifyPresentation" | "takeFrame" | "section" | "now" | "dispose" | "addEventListener" | "removeEventListener">;
 
+export interface LuxNextVideo {
+  readonly title: string;
+  readonly src?: string;
+  readonly poster?: string;
+  readonly duration?: number;
+}
+
 export declare class LuxPlayerElement extends HTMLElement {
+  nextVideo: LuxNextVideo | null;
   static readonly observedAttributes: readonly string[];
   player: LuxPlayerLike | null;
   uiFactory: LuxPlayerUiFactory;
@@ -169,6 +177,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   registerControl(control: LuxUiCustomControl): number | null;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
   registerVideoEffect(effect: LuxVideoEffect): LuxVideoEffectStatus;
+  addEventListener(type: "playnext", listener: (event: CustomEvent<LuxNextVideo>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uieffect", listener: (event: CustomEvent<LuxUiEffectDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "presentationresize", listener: (event: CustomEvent<LuxPresentationResizeDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uierror", listener: (event: CustomEvent<{ readonly error: unknown }>) => void, options?: boolean | AddEventListenerOptions): void;

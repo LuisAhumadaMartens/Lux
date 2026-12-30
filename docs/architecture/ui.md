@@ -232,6 +232,8 @@ region, so a timer that was overtaken (a short stall that resolved, an auto-hide
 | `kSpinner` | Entering `Loading` or `Buffering`. | Shows the spinner, so a stall shorter than `spinner_delay_ms` never flickers. |
 | `kValueText` | Playback starts and after each fire. | Samples the seek slider's value text every 5 seconds, so a screen reader does not chatter. |
 | `kLateFrame` | The host reports a late frame (`FrameLate`). Each report re-arms it and takes the newer generation. | Ends the two-second hold during which animations give way. |
+| `kDragFrame` | A scrub position lands while the finger still moves. | Sends the newest position. |
+| `kNotice` | A warning that the viewer should see arrives. A newer one re-arms it. | Takes the notice away after `kNoticeHoldUs` (6 s). |
 
 Tests use `Harness` (`test/umbra/ui/harness.h`), which applies `StartTimer` effects on a `FakeTickClock` and fires
 them in order as the clock advances. Nothing sleeps.
@@ -302,6 +304,7 @@ under #1741.
 `ViewModel` has six core sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
+warning and the notice to show,
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
 Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
@@ -503,9 +506,9 @@ the result to the renderer.
   theme's high contrast tokens, as they do without this styling.
 - `ui.time.separator` is the sign between the two times of a combined clock: `slash`, `bar` or `dot`.
 - A positive `ui.controls.spacing.gap_px` replaces the renderers' own distances in the control bar with those of the
-  theme. They measure from a 24-pixel icon. A renderer keeps every target at `target.minimum` and widens a gap between
-  two buttons where the targets would overlap. It derives the values for small, portrait, touch and television
-  players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
+  theme. They measure from a 24-pixel icon. A renderer never changes a gap for the sake of a target. A target has the size
+  of `target.minimum` where there is room, and neighbours that are closer share the space between them in the middle.
+  The renderer derives the values for small, portrait, touch and television players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
 - `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
   controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,
   portrait, live, touch and television players, and limit the text to 15, 13 and 12 pixels as the player gets smaller.

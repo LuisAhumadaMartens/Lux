@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_touch.h>
 
@@ -33,6 +34,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
@@ -69,6 +71,14 @@ umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
       break;
   }
   return umbra::theme::Palette::kSrgb;
+}
+
+bool ChangesVolume(const SDL_Event& event, const umbra::ui::UiState& state,
+                   std::span<const umbra::ui::Input> inputs) {
+  return !inputs.empty() && event.type == SDL_EVENT_KEY_DOWN &&
+         (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN) &&
+         std::get_if<umbra::ui::focus::On>(&state.focus) == nullptr &&
+         !umbra::ui::MenuIsOpen(state);
 }
 
 std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
@@ -521,10 +531,22 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     UpdateLayout(layout_.viewport);
   }
   const bool handled = !inputs.empty();
+  const bool volume_key = ChangesVolume(event, driver_.State(), inputs);
   for (umbra::ui::Input& input : inputs) {
     driver_.Dispatch(std::move(input));
   }
+  RevealVolume(volume_key, now_us);
   return handled;
+}
+
+void DesktopUi::RevealVolume(bool volume_key, std::int64_t now_us) {
+  if (!volume_key) {
+    return;
+  }
+  translator_.RevealVolume(now_us);
+  if (snapshot_ != nullptr && snapshot_->modes.chrome_visible) {
+    UpdateLayout(layout_.viewport);
+  }
 }
 
 void DesktopUi::HandleErrorInput(const SDL_Event& event,
@@ -709,13 +731,37 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
-      !fade_.Settled() || animator_.Active(now_us) || !volume_fade_.Settled() ||
-      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
-      seek.scrub.has_value() || chrome_motion_.Active() ||
-      now_us < error_copied_until_ ||
+      !fade_.Settled() || !notice_fade_.Settled() || animator_.Active(now_us) ||
+      !volume_fade_.Settled() || !volume_motion_.Settled() ||
+      translator_.VolumeClosePending() || seek.scrub.has_value() ||
+      chrome_motion_.Active() || now_us < error_copied_until_ ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
+}
+
+void DesktopUi::FrameNotice(FrameInput& input) {
+  constexpr CubicBezier kEnterEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+  constexpr CubicBezier kLeaveEase{.x1 = 0.4, .y1 = 0, .x2 = 0.9, .y2 = 0.6};
+  constexpr float kUsPerMs = 1000.0F;
+  const bool noticing = layout_.notice.has_value();
+  if (noticing) {
+    shown_notice_ = layout_.notice;
+  }
+  if (input.reduced_motion || snapshot_->modes.error.has_value() ||
+      snapshot_->modes.ad_active) {
+    notice_fade_.Snap(noticing);
+  }
+  const float ms = noticing ? kNoticeEnterMs : kNoticeLeaveMs;
+  const float alpha = notice_fade_.Advance(
+      noticing, frame_time_us_, static_cast<std::int64_t>(ms * kUsPerMs),
+      noticing ? kEnterEase : kLeaveEase);
+  input.notice_alpha = alpha;
+  input.notice_shift =
+      (alpha - 1) * (noticing ? kNoticeEnterOffset : kNoticeLeaveOffset);
+  if (!noticing && alpha > 0 && shown_notice_.has_value()) {
+    input.leaving_notice = &*shown_notice_;
+  }
 }
 
 float DesktopUi::ChromeAlpha() {
@@ -818,6 +864,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
+  FrameNotice(input);
   const bool volume_open = layout_.volume_hover.has_value();
   if (input.reduced_motion || !layout_.volume_available ||
       !snapshot_->modes.chrome_visible) {

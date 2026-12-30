@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -2083,6 +2084,11 @@ class Painter {
         entry.seen = false;
       }
     }
+    if (layout_->notice.has_value()) {
+      PaintNotice(*layout_->notice);
+    } else if (input_.leaving_notice != nullptr) {
+      PaintNotice(*input_.leaving_notice);
+    }
     return std::move(list_);
   }
 
@@ -2723,6 +2729,23 @@ class Painter {
     return track;
   }
 
+  [[nodiscard]] Rect WholePixels(const ControlLayout& control,
+                                 Rect track) const {
+    const bool moving = input_.chrome_motion != nullptr &&
+                        input_.chrome_motion->track_height.Active();
+    if (moving || control.growth == TrackGrowth::kFromEdge) {
+      return track;
+    }
+    const float density = input_.pixel_density > 0 ? input_.pixel_density : 1;
+    const auto whole = [density](float position) {
+      return std::floor((position * density) + 0.5F) / density;
+    };
+    const float bottom = whole(track.Bottom());
+    track.y = whole(track.y);
+    track.height = bottom - track.y;
+    return track;
+  }
+
   [[nodiscard]] float TrackRise(const Rect& box) const {
     const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
     return seek != nullptr && ThemedProgress() != nullptr &&
@@ -2743,13 +2766,14 @@ class Painter {
     const Window window = WindowOf(seek_bar);
     const double fraction = PlayheadFraction(seek_bar, Position());
     const bool edge = control.region == "edge";
-    const Rect track = ThemedTrack(control);
+    const Rect placed = ThemedTrack(control);
+    const Rect track = WholePixels(control, placed);
     const float alpha = TrackAlpha();
     const float radius = track.height / 2;
     const float played = track.width * static_cast<float>(fraction);
     auto rail = kProgressRailColour;
     rail.alpha = track_look_.rail_opacity * alpha;
-    const float dot = CutTrackForAds(control, track, window);
+    const float dot = CutTrackForAds(control, placed, window);
     Moved(TrackPose(), track, [&] {
       Occupy(track, alpha);
       PaintTrackSegment(track, control.rtl, 0, track.width, rail, radius);
@@ -2790,11 +2814,11 @@ class Painter {
           (view_model_->modes.layout == umbra::ui::Layout::kTv ? kTvTrackScale
                                                                : 1.0F);
       if (edge) {
-        Rect visible = track;
+        Rect visible = placed;
         visible.height = track_look_.height;
         PaintEdgeSeekKnob(visible, control.rtl, played, scale, colour);
       } else {
-        PaintSeekKnob(track, control.rtl, played, kSeekKnobDiameter * scale,
+        PaintSeekKnob(placed, control.rtl, played, kSeekKnobDiameter * scale,
                       colour, track_look_.tv_focus);
       }
     }
@@ -3504,6 +3528,38 @@ class Painter {
           Rect{centre.x - (spinner.dot / 2), centre.y - (spinner.dot / 2),
                spinner.dot, spinner.dot},
           spinner.dot / 2, Scaled(style_.accent, (intensity + 1) / 2));
+    }
+  }
+
+  void PaintNotice(const NoticeLayout& notice) {
+    const float alpha = input_.notice_alpha;
+    const float shift = input_.notice_shift;
+    const auto moved = [shift](const Rect& rect) {
+      return Rect{rect.x, rect.y + shift, rect.width, rect.height};
+    };
+    const Rect card = moved(notice.card);
+    list_.DrawSoftShadow(
+        SoftShadowCommand{.rect = card,
+                          .radius = notice.radius,
+                          .offset = kNoticeShadowOffset,
+                          .sigma = kNoticeShadowBlur / 2,
+                          .alpha = kNoticeShadow.alpha * alpha});
+    list_.FillRoundedRect(card, notice.radius, Scaled(kNoticeSurface, alpha));
+    if (!notice.icon.Empty()) {
+      PaintIcon(moved(notice.icon), IconId::kError, kNoticeText, alpha,
+                std::nullopt);
+    }
+    for (const TextBlock& line : notice.lines) {
+      PaintText(line.shaped, Point{line.origin.x, line.origin.y + shift},
+                line.font_size, Scaled(kNoticeText, alpha));
+    }
+    if (!notice.close.Empty()) {
+      const Point centre = notice.close.Centre();
+      const Rect glyph{centre.x - (kNoticeCloseIconSize / 2),
+                       centre.y - (kNoticeCloseIconSize / 2),
+                       kNoticeCloseIconSize, kNoticeCloseIconSize};
+      PaintIcon(moved(glyph), IconId::kClose, kNoticeText,
+                kNoticeCloseOpacity * alpha, std::nullopt);
     }
   }
 

@@ -1557,6 +1557,9 @@ Asks the ad provider to pause the current creative.
 \def LUX_UI_EFFECT_AD_RESUME
 Asks the ad provider to resume the current creative.
 
+\def LUX_UI_EFFECT_PLAY_NEXT
+Asks the host to play the next video, after the countdown ends or the viewer chooses to play it now.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
@@ -1718,6 +1721,19 @@ setting is empty. It uses no operand.
 \def LUX_UI_INTENT_USE_INPUT
 Reports the kind of input the viewer uses now, which sets the delay before the controls hide. It uses the `argument`
 operand: 0 is a mouse, a pen or a trackpad, 1 is touch and 2 is a remote control. It does not show the controls.
+
+\def LUX_UI_INTENT_DISMISS_NOTICE
+Takes away the notice that `modes.notice` asks for, before its time ends. It does nothing when no notice stands and
+does not show the controls. It uses no operand.
+
+\def LUX_UI_INTENT_PLAY_NEXT
+Asks to play the next video now. It does nothing unless the Up next card is showing. It uses no operand.
+
+\def LUX_UI_INTENT_CANCEL_UP_NEXT
+Stops the Up next countdown and leaves the card. It does nothing unless the countdown is running. It uses no operand.
+
+\def LUX_UI_INTENT_REPORT_UP_NEXT
+Reports whether the host has a next video to offer. A value above zero means it has one.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.

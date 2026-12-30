@@ -241,10 +241,11 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - `ui.controls.spacing.gap_px` opts into explicit spacing for the control bar. It is the gap between the parts of a
   row. `ui.controls.spacing.button_gap_px` is the gap between buttons, `row_gap_px` the one between rows, `side_px`
   the margin at each side and `bottom_px` the one below the controls. They measure from the visible 24-pixel icon, not
-  from its target. The target keeps the size of `target.minimum` and reaches beyond the icon. Two buttons never share a
-  target, so a button gap is never smaller than the target less the icon. The web player moves the targets of the seek
-  bar and the buttons apart without moving what is drawn. The desktop player lets the button win where they overlap.
-  With touch, buttons above a bar at the edge sit at least one target above it. With this spacing the time stays white,
+  from its target. The drawing follows these values exactly, and no target widens a gap or lifts a row. A target reaches
+  beyond the icon to the size of `target.minimum` where there is room. Neighbours that are closer than that meet in the
+  middle of the space between them, and a target ends at the edge of the player. A target can therefore be smaller than
+  `target.minimum`, but in the official themes none is below 24 pixels. The accessibility test of the web player checks
+  the exact size for each theme. With this spacing the time stays white,
   and a bar in the `edge` region lies on the edge of the player with square lower corners.
 - `ui.controls.spacing.captions_px` is the height at which captions rest while the controls show. ADR-0087 says how
   captions reach it. Zero leaves them directly above the controls.

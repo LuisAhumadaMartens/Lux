@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -109,6 +110,7 @@ class DesktopUi {
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
+  void RevealVolume(bool volume_key, std::int64_t now_us);
   void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
   void RunErrorAction(ErrorAction action);
@@ -118,6 +120,7 @@ class DesktopUi {
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();
+  void FrameNotice(FrameInput& input);
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system,
@@ -146,6 +149,8 @@ class DesktopUi {
   ChromeFade fade_;
   ChromeFade volume_fade_;
   ChromeFade volume_motion_;
+  ChromeFade notice_fade_;
+  std::optional<NoticeLayout> shown_notice_;
   ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;

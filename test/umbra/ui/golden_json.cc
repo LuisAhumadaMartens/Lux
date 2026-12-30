@@ -22,8 +22,9 @@ struct Overloaded : Fs... {
 template <class... Fs>
 Overloaded(Fs...) -> Overloaded<Fs...>;
 
-constexpr std::array<std::string_view, 4> kTimers{"auto_hide", "spinner",
-                                                  "value_text", "late_frame"};
+constexpr std::array<std::string_view, 7> kTimers{
+    "auto_hide",  "spinner", "value_text", "late_frame",
+    "drag_frame", "notice",  "up_next"};
 
 void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
   out.Begin('{');
@@ -133,6 +134,10 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                  [&out](const AdResumeRequested&) {
                    out.Key("effect");
                    out.String("ad_resume");
+                 },
+                 [&out](const PlayNextRequested&) {
+                   out.Key("effect");
+                   out.String("play_next");
                  }},
       sequenced.effect);
   out.End('}');
