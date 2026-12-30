@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad_countdown" formatted="false">[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]</string>
+  <string name="ad_countdown_compact" formatted="false">[Skip in {seconds}]</string>
   <string name="ad_pod_position" formatted="false">[Ad {index} of {count}]</string>
+  <string name="ad_pod_position_compact" formatted="false">[Ad {index}/{count}]</string>
   <string name="announce_ad_started" formatted="false">[Advertisement]</string>
   <string name="announce_behind_live_edge" formatted="false">[Behind live]</string>
   <string name="announce_error" formatted="false">[Playback error {code}]</string>
@@ -46,6 +48,7 @@
   <string name="menu_audio" formatted="false">[Audio]</string>
   <string name="menu_captions" formatted="false">[Captions]</string>
   <string name="menu_captions_off" formatted="false">[Off]</string>
+  <string name="menu_close" formatted="false">[Close]</string>
   <string name="menu_literal" formatted="false">[{text}]</string>
   <string name="menu_quality" formatted="false">[Quality]</string>
   <string name="menu_quality_auto" formatted="false">[Auto]</string>

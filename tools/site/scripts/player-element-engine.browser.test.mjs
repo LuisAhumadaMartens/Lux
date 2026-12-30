@@ -95,6 +95,7 @@ const routes = [
   ["/viewport/", resolve(repositoryRoot, "test/fixtures/web/hls_two_heights")],
   ["/mse/", resolve(repositoryRoot, "test/fixtures/web/mse_conformance")],
   ["/rotation/", resolve(repositoryRoot, "test/fixtures/web/rotation")],
+  ["/seek-stamped/", resolve(repositoryRoot, "test/fixtures/web/dash_seek")],
   ["/progressive/", resolve(repositoryRoot, "test/fixtures/web/progressive")],
   ["/av1.mp4", resolve(repositoryRoot, "test/fixtures/decode/av1_main.mp4")],
   [progressiveSource, resolve(repositoryRoot, "test/umbra/demux/fixtures/progressive_faststart.mp4")],
@@ -1086,6 +1087,90 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
+  }
+});
+
+test(`${browserName} shows only the frames at the pointer while the seek bar is dragged`, { skip: skipDesktop }, async (context) => {
+  const { page, failures, close } = await openEngine({ "buffer.back_goal_ms": 60000 }, "/seek-stamped/manifest.mpd");
+  let passed = false;
+  try {
+    if (!(await mediaSourceSupports(page, { mseType: 'video/mp4; codecs="avc1.64000c"' }))) {
+      passed = true;
+      context.skip("MediaSource does not support H.264");
+      return;
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.duration > 11, undefined, { timeout: 30000 });
+    await page.getByRole("button", { name: "Play" }).click();
+    await page.waitForFunction(() => {
+      const { buffered, currentTime } = globalThis.fixture.element.videoElement;
+      return currentTime > 0.4 && buffered.length === 1 && buffered.start(0) < 0.1 && buffered.end(0) > 11.9;
+    }, undefined, { timeout: 30000 });
+    await page.evaluate(async () => {
+      const { createCanvasStampReader } = await import("/web/evidence.mjs");
+      const video = globalThis.fixture.element.videoElement;
+      const read = createCanvasStampReader();
+      const shown = [];
+      const sample = () => {
+        const stamp = read(video);
+        if (stamp !== null && shown.at(-1) !== (stamp & 0xffffff)) shown.push(stamp & 0xffffff);
+      };
+      const loop = () => {
+        sample();
+        requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+      globalThis.fixture.drag = {
+        collect: () => {
+          sample();
+          return shown;
+        },
+      };
+    });
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const y = box.y + box.height / 2;
+    const at = (seconds) => box.x + box.width * seconds / 12;
+    const landed = async (seconds) => {
+      const handle = await page.waitForFunction((target) => {
+        const { element, player, drag } = globalThis.fixture;
+        const video = element.videoElement;
+        if (player.seeking || video.seeking || Math.abs(video.currentTime - target) > 0.025) return false;
+        const frame = Math.floor(video.currentTime * 25 + 0.001);
+        return drag.collect().at(-1) === frame && { frame, time: video.currentTime };
+      }, seconds, { timeout: 30000 });
+      return handle.jsonValue();
+    };
+    await page.mouse.move(at(1), y);
+    await page.mouse.down();
+    const from = await page.evaluate(() => globalThis.fixture.drag.collect().length);
+    const requested = [];
+    for (const seconds of [3.62, 3.9, 4.02, 5.98, 6.02, 9.5, 4.62, 2.1, 10.42]) {
+      await page.mouse.move(at(seconds), y);
+      requested.push((await landed(seconds)).frame);
+    }
+    const held = await page.evaluate(async () => {
+      const { element, drag } = globalThis.fixture;
+      const before = { count: drag.collect().length, time: element.videoElement.currentTime };
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 400));
+      return { before, after: { count: drag.collect().length, time: element.videoElement.currentTime } };
+    });
+    assert.deepEqual(held.after, held.before, "playback ran on during the drag");
+    assert.equal(await fixture(page, ({ player }) => player.paused), false);
+    const during = await page.evaluate((start) => globalThis.fixture.drag.collect().slice(start), from);
+    const first = during.findIndex((frame) => frame === requested[0]);
+    assert.ok(first >= 0, JSON.stringify({ during, requested }));
+    const unrequested = during.slice(first).filter((frame) => !requested.includes(frame));
+    assert.deepEqual(unrequested, [], JSON.stringify({ during, requested }));
+
+    const release = await page.evaluate(() => globalThis.fixture.drag.collect().length);
+    await page.mouse.up();
+    await page.waitForFunction((frame) => globalThis.fixture.element.videoElement.currentTime > (frame + 10) / 25,
+      requested.at(-1), { timeout: 30000 });
+    const after = await page.evaluate((start) => globalThis.fixture.drag.collect().slice(start), release);
+    assert.ok(after.every((frame) => frame >= requested.at(-1)), JSON.stringify({ after, requested }));
+    assert.deepEqual(failures, []);
+    passed = true;
+  } finally {
+    await close(!passed);
   }
 });
 

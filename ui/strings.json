@@ -13,6 +13,17 @@
       }
     },
     {
+      "key": "ad.countdown_compact",
+      "description": "Seconds until Skip is available when the ad band has very little space.",
+      "arguments": {
+        "seconds": "number"
+      },
+      "locales": {
+        "en": "Skip in {seconds}",
+        "ru": "Пропустить через {seconds} с"
+      }
+    },
+    {
       "key": "ad.pod_position",
       "description": "Position of this advertisement in the current advertisement pod.",
       "arguments": {
@@ -22,6 +33,18 @@
       "locales": {
         "en": "Ad {index} of {count}",
         "ru": "Реклама {index} из {count}"
+      }
+    },
+    {
+      "key": "ad.pod_position_compact",
+      "description": "Short advertisement position and pod size for a narrow ad band.",
+      "arguments": {
+        "index": "number",
+        "count": "number"
+      },
+      "locales": {
+        "en": "Ad {index}/{count}",
+        "ru": "Реклама {index}/{count}"
       }
     },
     {
@@ -427,6 +450,15 @@
       "locales": {
         "en": "Off",
         "ru": "Выкл."
+      }
+    },
+    {
+      "key": "menu.close",
+      "description": "Accessible label for the button that closes the settings menu.",
+      "arguments": {},
+      "locales": {
+        "en": "Close",
+        "ru": "Закрыть"
       }
     },
     {

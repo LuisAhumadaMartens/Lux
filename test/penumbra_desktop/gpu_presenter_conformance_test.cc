@@ -64,6 +64,23 @@ std::unique_ptr<PresenterHarness> MakeGpuHarness() {
                                       *std::move(presenter));
 }
 
+using testing::GpuTest;
+
+TEST_F(GpuTest, FirstOffscreenVideoFrameReusesTheConversionPipeline) {
+  auto presenter = CreatePresenter();
+  if (presenter == nullptr) {
+    return;
+  }
+  const auto context = presenter->Context();
+  const auto initial_pipelines = context->counters.pipelines.load();
+  const auto frame = MakeUniformI420Frame(MediaTime::Zero());
+  PresentRequest request;
+  request.frame = &frame;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_GT(initial_pipelines, 0);
+  EXPECT_EQ(context->counters.pipelines.load(), initial_pipelines);
+}
+
 TEST(DisplayStateEventTest, AChangeOfDisplayOrItsModeIsReadAgain) {
   for (const SDL_EventType type :
        {SDL_EVENT_WINDOW_DISPLAY_CHANGED, SDL_EVENT_WINDOW_HDR_STATE_CHANGED,

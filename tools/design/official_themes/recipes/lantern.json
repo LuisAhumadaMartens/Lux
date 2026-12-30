@@ -17,7 +17,9 @@
   },
   "glass": "always",
   "play_button": "glass",
-  "shade_rest_opacity": 0,
+  "shade": {
+    "rest_opacity": 0
+  },
   "settings": "sheet",
   "volume": "upwards",
   "details": true

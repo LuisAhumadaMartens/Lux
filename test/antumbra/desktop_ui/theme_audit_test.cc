@@ -176,23 +176,30 @@ class ThemeAuditTest : public ::testing::Test {
     style_ = *style;
   }
 
-  void Enter(const State& state, Locale locale) {
+  void Enter(const State& state, Locale locale, float width = 640) {
     umbra::ui::UiConfig config;
     config.rtl = locale == Locale::kPseudoMirrored;
     config.theme_layout = theme_.layout;
+    config.viewport_controls = ViewportControlsFor(width);
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     state.enter(*harness_);
     catalogue_ = StringCatalogue(locale);
     snapshot_ = harness_->Snapshot();
   }
 
-  Layout Place(Size window) {
+  Layout Place(Size window, bool follow_focus = true) {
     snapshot_ = harness_->Snapshot();
+    const bool reveal_volume = follow_focus &&
+                               snapshot_->modes.chrome_visible &&
+                               (snapshot_->focus.target == ControlId::kMute ||
+                                snapshot_->focus.target == ControlId::kVolume);
     return ComputeLayout(LayoutInput{.viewport = window,
                                      .view_model = snapshot_.get(),
                                      .style = &style_,
                                      .shaper = shaper_.get(),
-                                     .catalogue = &catalogue_});
+                                     .catalogue = &catalogue_,
+                                     .volume_open = reveal_volume,
+                                     .volume_touch = false});
   }
 
   std::vector<ControlId> Focusable() {
@@ -246,19 +253,33 @@ class ThemeAuditTest : public ::testing::Test {
   }
 
   void ExpectFullSizeTargets(Size window) {
-    const Layout layout = Place(window);
+    const Layout layout = Place(window, false);
+    ExpectNoOverlap(layout);
+    std::optional<Layout> volume_open;
+    if (layout.volume_available) {
+      EXPECT_EQ(layout.Find(ControlId::kVolume), nullptr);
+      harness_->Send(umbra::ui::FocusControl{.id = ControlId::kVolume});
+      volume_open = Place(window);
+      EXPECT_TRUE(volume_open->volume_hover.has_value());
+      for (const ControlLayout& closed : layout.controls) {
+        const ControlLayout* open = volume_open->Find(closed.id);
+        ASSERT_NE(open, nullptr);
+        EXPECT_EQ(open->hit, closed.hit);
+      }
+    }
     const Rect screen{0, 0, window.width, window.height};
     for (const ControlId id : Focusable()) {
       SCOPED_TRACE(static_cast<int>(id));
-      const ControlLayout* control = layout.Find(id);
+      const Layout& active =
+          id == ControlId::kVolume && volume_open ? *volume_open : layout;
+      const ControlLayout* control = active.Find(id);
       ASSERT_NE(control, nullptr);
       EXPECT_GE(control->hit.width, style_.target);
       EXPECT_GE(control->hit.height, style_.target);
       EXPECT_EQ(control->hit.Intersected(screen), control->hit);
-      EXPECT_EQ(layout.HitTest(control->hit.Centre()), id);
-      EXPECT_FALSE(layout.IntersectsProviderReserved(control->hit));
+      EXPECT_EQ(active.HitTest(control->hit.Centre()), id);
+      EXPECT_FALSE(active.IntersectsProviderReserved(control->hit));
     }
-    ExpectNoOverlap(layout);
   }
 
   static void ExpectNoOverlap(const Layout& layout) {
@@ -316,6 +337,16 @@ class ThemeAuditTest : public ::testing::Test {
   }
 
   void ExpectNames(Size window) {
+    const Layout closed = Place(window, false);
+    if (closed.volume_available) {
+      const AccessibilityTree tree = Tree(closed);
+      const AccessibleNode* volume =
+          tree.Find(kAccessibleControlBase +
+                    static_cast<std::uint32_t>(ControlId::kVolume));
+      ASSERT_NE(volume, nullptr);
+      EXPECT_TRUE(volume->offscreen);
+      harness_->Send(umbra::ui::FocusControl{.id = ControlId::kVolume});
+    }
     const Layout layout = Place(window);
     const AccessibilityTree tree = Tree(layout);
     for (const ControlView& control : snapshot_->controls.controls) {
@@ -325,6 +356,12 @@ class ThemeAuditTest : public ::testing::Test {
       SCOPED_TRACE(control.name);
       const AccessibleNode* node = tree.Find(
           kAccessibleControlBase + static_cast<std::uint32_t>(control.id));
+      if (!umbra::ui::AllowsViewportControl(layout.viewport_controls,
+                                            control.id)) {
+        EXPECT_EQ(node, nullptr);
+        EXPECT_FALSE(control.focusable);
+        continue;
+      }
       ASSERT_NE(node, nullptr);
       ASSERT_FALSE(control.label_key.empty());
       EXPECT_EQ(node->name, catalogue_.Resolve(control.label_key, {}));
@@ -444,7 +481,7 @@ TEST_F(ThemeAuditTest, TabReachesEveryControlAndEachOneIsAFullSizeTarget) {
     ASSERT_GT(style_.target, 0.0F);
     for (const auto& [state, locale, window] : Cases()) {
       SCOPED_TRACE(Where(audited, state, window, locale));
-      Enter(state, locale);
+      Enter(state, locale, window.width);
       ExpectTraversalReachesEveryControl();
       ExpectFullSizeTargets(window);
     }
@@ -457,7 +494,7 @@ TEST_F(ThemeAuditTest, ACaptionNeverCoversAControlWhileTheControlsShow) {
     for (const State& state : kStates) {
       for (const Size window : kWindows) {
         SCOPED_TRACE(Where(audited, state, window, Locale::kEnglish));
-        Enter(state, Locale::kEnglish);
+        Enter(state, Locale::kEnglish, window.width);
         ExpectCaptionClearOfControls(window,
                                      "Captions stay on over the picture");
       }
@@ -470,7 +507,7 @@ TEST_F(ThemeAuditTest, EveryControlIsNamedForAssistiveTechnology) {
     Open(audited);
     for (const auto& [state, locale, window] : Cases()) {
       SCOPED_TRACE(Where(audited, state, window, locale));
-      Enter(state, locale);
+      Enter(state, locale, window.width);
       ExpectNames(window);
     }
   }
@@ -482,7 +519,7 @@ TEST_F(ThemeAuditTest, EveryMenuEntryCanBeReachedAndIsAFullSizeNamedTarget) {
     for (const Locale locale : kLocales) {
       for (const Size window : kWindows) {
         SCOPED_TRACE(Where(audited, kStates.front(), window, locale));
-        Enter(kStates.front(), locale);
+        Enter(kStates.front(), locale, window.width);
         ExpectEverySubmenuEntry(window);
       }
     }

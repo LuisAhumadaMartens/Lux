@@ -141,6 +141,7 @@ export interface LuxSettingValues {
   "playback.rate.max": number;
   "playback.rate.min": number;
   "playback.seek.default_mode": "accurate" | "fast";
+  "playback.seek.drag_mode": "accurate" | "fast";
   "playback.seek.fast_mode_snap": "previous" | "nearest";
   "playback.sync.audio_offset_ms": number;
   "playback.sync.frame_drop_lateness_percent": number;
@@ -202,11 +203,16 @@ export interface LuxSettingValues {
   "ui.pip.auto_enter": boolean;
   "ui.pip.enabled": boolean;
   "ui.pip.mirror_captions": boolean;
+  "ui.progress.awake_height_px": number;
   "ui.progress.knob": "always" | "awake" | "never";
+  "ui.progress.near_opacity": number;
   "ui.progress.preview": "none" | "time" | "thumbnail";
   "ui.progress.proximity_px": number;
   "ui.progress.rest": "hidden" | "line" | "buffered";
+  "ui.progress.rest_height_px": number;
+  "ui.progress.rest_opacity": number;
   "ui.progress.segments": "none" | "chapters";
+  "ui.progress.show_buffered": boolean;
   "ui.progress.wake": "always" | "hover" | "proximity";
   "ui.seek_on_horizontal_scroll": boolean;
   "ui.size.aspect_ratio": string;
@@ -216,6 +222,10 @@ export interface LuxSettingValues {
   "ui.size.mode": "fixed" | "dynamic";
   "ui.spatial_navigation": "auto" | "on" | "off";
   "ui.spinner.delay_ms": number;
+  "ui.surface.bottom_shade.height": number;
+  "ui.surface.bottom_shade.near_strength": number;
+  "ui.surface.bottom_shade.rest_strength": number;
+  "ui.surface.bottom_shade.smallest_height": number;
   "ui.surface.glass.enabled": boolean;
   "ui.theme.id": string;
   "ui.theme.options": readonly string[];

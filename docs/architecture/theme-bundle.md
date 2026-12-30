@@ -239,6 +239,23 @@ each layout's classes, slots, rest slot and regions in the contract order `top`,
 and keeps the previous one when it fails. `umbra::ui` places controls in the selected layout; see
 [Theme layouts](ui.md#theme-layouts).
 
+### Narrow players
+
+The desktop and web chrome measure the player itself in logical or CSS pixels. The thresholds are cumulative.
+
+| Player width | Content controls |
+| --- | --- |
+| Under 620 px | Picture-in-picture moves into settings. The live seek bar gets its own row. |
+| Under 480 px | Captions leave the bar, the elapsed clock drops the total, and an open settings menu fills the player. |
+| Under 340 px | The clock and volume controls leave the bar. Mute moves into settings. |
+| Under 240 px | The player keeps centre play, fullscreen and a passive 3 px progress line. |
+
+At the threshold itself the wider layout still applies. Settings use the current theme's menu surface and hold focus
+on resize. A scrollable menu fades over its last 36 px while it has more items below. The shared defaults live in
+`tools/design/generate_theme_ids.py`, which generates the desktop and web width constants. The ad band follows
+[ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md). Below 240 px, Lux hides its
+optional Learn more action. Ad status, available skip and the provider’s input region remain available.
+
 ## Animations
 
 `animations` in `theme.json` follows ADR-0069's "Animation". The validator reads each slot with the bounds of the

@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad_countdown" formatted="false">{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}</string>
+  <string name="ad_countdown_compact" formatted="false">Пропустить через {seconds} с</string>
   <string name="ad_pod_position" formatted="false">Реклама {index} из {count}</string>
+  <string name="ad_pod_position_compact" formatted="false">Реклама {index}/{count}</string>
   <string name="announce_ad_started" formatted="false">Реклама</string>
   <string name="announce_behind_live_edge" formatted="false">Отставание от прямого эфира</string>
   <string name="announce_error" formatted="false">Ошибка воспроизведения {code}</string>
@@ -46,6 +48,7 @@
   <string name="menu_audio" formatted="false">Звук</string>
   <string name="menu_captions" formatted="false">Субтитры</string>
   <string name="menu_captions_off" formatted="false">Выкл.</string>
+  <string name="menu_close" formatted="false">Закрыть</string>
   <string name="menu_literal" formatted="false">{text}</string>
   <string name="menu_quality" formatted="false">Качество</string>
   <string name="menu_quality_auto" formatted="false">Авто</string>

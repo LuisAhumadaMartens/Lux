@@ -20,6 +20,7 @@ add_library(umbra_player STATIC
   ../text/ttml_sample.cc
   text_track_routing.cc
   text_track.cc
+  url_interstitials.cc
   url_text_tracks.cc
   webvtt.cc
   webvtt_cue_style.cc

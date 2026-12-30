@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -35,6 +36,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/volume_popup_style.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -288,6 +290,11 @@ void DesktopUi::ReportAnimatedSlots() {
   umbra::ui::UiConfig config = driver_.Config();
   config.animated_slots = animated_slots_;
   config.reduced_animation_slots = reduced_animation_slots_;
+  if (config.layout == umbra::ui::Layout::kTv &&
+      std::ranges::find(config.hidden_controls, "volume") ==
+          config.hidden_controls.end()) {
+    config.hidden_controls.emplace_back("volume");
+  }
   driver_.SetConfig(std::move(config));
 }
 
@@ -416,6 +423,11 @@ bool DesktopUi::HandleAccessibilityRequest(
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_on_horizontal_scroll) {
+  const bool focus_changed = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
+                             event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
+  if (focus_changed) {
+    window_focused_ = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+  }
   if (layout_.error.has_value()) {
     HandleErrorInput(event, *layout_.error);
     return true;
@@ -428,20 +440,47 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (std::holds_alternative<umbra::ui::ad::Break>(driver_.State().ad)) {
     seek_devices = {};
   }
-  if (translator_.SelectMouseForMotion(event) && ApplyInputDensity() &&
-      snapshot_ != nullptr) {
-    UpdateLayout(layout_.viewport);
+  const bool volume_was_open = translator_.VolumeOpen();
+  const auto now_us = driver_.NowMicros();
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+    if (snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+  if (translator_.SelectMouseForMotion(event)) {
+    const bool density_changed = ApplyInputDensity();
+    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
+      UpdateLayout(layout_.viewport);
+    }
   }
   ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();
-  std::vector<umbra::ui::Input> inputs =
-      translator_.Translate(event, layout_, chrome_visible, fullscreen,
-                            seek_devices, seek_on_horizontal_scroll);
+  const auto* focused =
+      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
+  const bool volume_focused =
+      focused != nullptr && focused->target == umbra::ui::ControlId::kVolume &&
+      !umbra::ui::MenuIsOpen(driver_.State());
+  if (event.type == SDL_EVENT_KEY_DOWN && volume_focused &&
+      layout_.volume_available &&
+      layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
+    UpdateLayout(layout_.viewport);
+  }
+  std::vector<umbra::ui::Input> inputs = translator_.Translate(
+      event, layout_, chrome_visible, fullscreen, seek_devices,
+      seek_on_horizontal_scroll, volume_focused, now_us);
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }
-  if (translator_.UsingTouch() != was_using_touch) {
-    ApplyInputDensity();
+  const bool using_touch = translator_.UsingTouch();
+  const bool update_density =
+      using_touch ? !translator_.VolumeOpen() &&
+                        (event.type == SDL_EVENT_FINGER_UP || volume_was_open)
+                  : was_using_touch;
+  const bool density_changed = update_density && ApplyInputDensity();
+  if (snapshot_ != nullptr && (focus_changed || density_changed ||
+                               translator_.VolumeOpen() != volume_was_open)) {
+    UpdateLayout(layout_.viewport);
   }
   const bool handled = !inputs.empty();
   for (umbra::ui::Input& input : inputs) {
@@ -560,7 +599,12 @@ void DesktopUi::RunErrorAction(ErrorAction action) {
 
 bool DesktopUi::ApplyInputDensity() {
   umbra::theme::Contexts contexts = options_.contexts;
-  contexts.density = translator_.UsingTouch() ? "tablet" : "desktop";
+  const std::string_view density =
+      translator_.UsingTouch() ? "tablet" : "desktop";
+  if (contexts.density == density) {
+    return false;
+  }
+  contexts.density = density;
   return SetTheme(options_.theme, contexts).ok();
 }
 
@@ -578,6 +622,20 @@ void DesktopUi::ExpireScroll() {
 
 bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+  }
+  const PresentationGeometry geometry = Geometry();
+  if (std::isfinite(geometry.density) && geometry.density > 0 &&
+      geometry.target.width > 0) {
+    const umbra::ui::ViewportControls controls = ViewportControlsFor(
+        static_cast<float>(geometry.target.width) / geometry.density);
+    if (driver_.Config().viewport_controls != controls) {
+      umbra::ui::UiConfig config = driver_.Config();
+      config.viewport_controls = controls;
+      driver_.SetConfig(std::move(config));
+    }
+  }
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     const bool opens_error =
@@ -604,7 +662,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
   }
-  if (snapshot_ == nullptr || !ComposeFrame(Geometry())) {
+  if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
   }
   if (accessibility_ != nullptr) {
@@ -613,7 +671,9 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
-      !fade_.Settled() || animator_.Active(now_us) || seek.scrub.has_value() ||
+      !fade_.Settled() || animator_.Active(now_us) || !volume_fade_.Settled() ||
+      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
       now_us < error_copied_until_ ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
@@ -640,6 +700,11 @@ DesktopUi::PresentationGeometry DesktopUi::Geometry() const {
 }
 
 void DesktopUi::UpdateLayout(Size viewport) {
+  using umbra::ui::ControlId;
+  if (!snapshot_->modes.chrome_visible || snapshot_->menu.open ||
+      snapshot_->modes.layout == umbra::ui::Layout::kTv) {
+    translator_.CloseVolume();
+  }
   LayoutInput layout_input;
   layout_input.viewport = viewport;
   layout_input.view_model = snapshot_.get();
@@ -647,7 +712,18 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.shaper = shaper_.get();
   layout_input.catalogue = &catalogue_;
   layout_input.error_code_copied = frame_time_us_ < error_copied_until_;
+  layout_input.volume_touch = translator_.UsingTouch();
+  const auto* focused =
+      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
+  layout_input.volume_open =
+      window_focused_ && snapshot_->modes.chrome_visible &&
+      (translator_.VolumeOpen() ||
+       (focused != nullptr && (focused->target == ControlId::kMute ||
+                               focused->target == ControlId::kVolume)));
   layout_ = ComputeLayout(layout_input);
+  if (!layout_.volume_available) {
+    translator_.CloseVolume();
+  }
   if (layout_.error.has_value()) {
     if (error_focus_ && std::ranges::none_of(
                             layout_.error->buttons, [this](const auto& button) {
@@ -680,8 +756,10 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
+  input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();
-  input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
+  input.high_contrast = Contexts().high_contrast;
+  input.glass_surfaces = glass_surfaces_ && !input.high_contrast;
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,
@@ -692,6 +770,17 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
+  const bool volume_open = layout_.volume_hover.has_value();
+  if (input.reduced_motion || !layout_.volume_available ||
+      !snapshot_->modes.chrome_visible) {
+    volume_fade_.Snap(volume_open);
+    volume_motion_.Snap(volume_open);
+  }
+  input.volume_alpha = volume_fade_.Advance(volume_open, frame_time_us_,
+                                            kVolumeFadeUs, kVolumeFadeEase);
+  input.volume_slide =
+      1 - volume_motion_.Advance(volume_open, frame_time_us_, kVolumeMotionUs,
+                                 kVolumeSlideEase);
   input.caption_tracks = caption_tracks_;
   input.caption_languages = caption_languages_;
   input.captions = &caption_cues_;
