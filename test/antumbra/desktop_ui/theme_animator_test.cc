@@ -251,6 +251,33 @@ TEST(ThemeAnimatorTest, DoesNothingWithoutATheme) {
   EXPECT_FALSE(animator.Seek(kStart).has_value());
 }
 
+TEST(ThemeAnimatorTest, ReplayEntersOnceFor220Milliseconds) {
+  ThemeAnimator animator;
+  const auto theme = Sources();
+  animator.SetTheme(theme);
+  umbra::ui::ViewModel ended;
+  umbra::ui::ControlView replay;
+  replay.id = umbra::ui::ControlId::kReplayCentre;
+  replay.visible = true;
+  ended.controls.controls.push_back(replay);
+  animator.Update(ended, kStart);
+  EXPECT_FLOAT_EQ(animator.Replay(kStart).opacity, 0);
+  EXPECT_FLOAT_EQ(animator.Replay(kStart).scale.x, 0.7F);
+  animator.Update(ended, kStart + Ms(110));
+  EXPECT_GT(animator.Replay(kStart + Ms(110)).opacity, 0.5F);
+  EXPECT_TRUE(animator.Active(kStart + Ms(219)));
+  EXPECT_TRUE(animator.Replay(kStart + Ms(220)).Still());
+  EXPECT_FALSE(animator.Active(kStart + Ms(220)));
+
+  animator.Update({}, kStart + Ms(221));
+  auto reduced_theme = Sources();
+  reduced_theme->reduced_motion = true;
+  animator.SetTheme(std::move(reduced_theme));
+  animator.Update(ended, kStart + Ms(222));
+  EXPECT_TRUE(animator.Replay(kStart + Ms(222)).Still());
+  EXPECT_FALSE(animator.Active(kStart + Ms(222)));
+}
+
 TEST(ThemeAnimatorTest, StaggersItemsAndStopsAfterTheLastOne) {
   ThemeAnimator animator;
   animator.SetTheme(Sources());

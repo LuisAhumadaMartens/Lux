@@ -19,5 +19,6 @@
   "icon.pip": "icon_pip",
   "icon.captions": "icon_captions",
   "icon.spinner": "icon_spinner",
-  "icon.open_external": "icon_open_external"
+  "icon.open_external": "icon_open_external",
+  "icon.replay": "icon_replay"
 }

@@ -182,6 +182,99 @@ const update = (page, patch) => page.evaluate(async (value) => {
 }, patch);
 const text = (page, selector) => page.locator(`lux-player ${selector}`).textContent();
 
+test("a themed Replay disc keeps its smaller glyph across the responsive widths", async () => {
+  const colour = { red: 16 / 255, green: 18 / 255, blue: 30 / 255, alpha: .62 };
+  const surface = { kind: "solid", color: colour };
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", themeSurfaces: { surfaces: { "replay-disc": surface } } },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const centre = player.locator('button[data-control="replay_centre"]');
+    const icon = centre.locator(".icon");
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+      "rgba(16, 18, 30, 0.62)");
+    for (const [width, glyph] of [[640, 36], [620, 36], [619, 30], [560, 30], [400, 30], [300, 30], [200, 30]]) {
+      await player.evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+      assert.equal((await icon.boundingBox()).width, glyph);
+    }
+    await update(page, { theme_surfaces: { surfaces: {} } });
+    assert.equal((await icon.boundingBox()).width, 40);
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)");
+    for (const [kind, border] of [["disc", "0px"], ["glass", "1px"]]) {
+      await update(page, { layout: { active: true, regions: [], centre_play: kind } });
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+        "rgba(16, 18, 30, 0.62)");
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).borderTopWidth), border);
+      assert.equal((await icon.boundingBox()).width, 30);
+    }
+  });
+});
+
+test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
+  await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", fraction: 1, elapsed: 100, position: 100_000_000 },
+  }, async (page) => {
+    const centre = page.locator('lux-player button[data-control="replay_centre"][aria-label="Replay"]');
+    const bar = page.locator('lux-player button[data-control="play_pause"][aria-label="Replay"]');
+    const overlay = page.locator("lux-player .replay-overlay");
+    const root = page.locator("lux-player .root");
+    const bounds = await root.boundingBox();
+    const button = await centre.boundingBox();
+    assert.equal(button.width, 72);
+    assert.equal(button.height, 72);
+    assert.equal(button.x + button.width / 2, bounds.x + bounds.width / 2);
+    assert.equal(button.y + button.height / 2, bounds.y + bounds.height / 2);
+    assert.equal(await overlay.evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(4, 6, 16, 0.56)");
+    assert.equal(await centre.evaluate((node) => getComputedStyle(node).color), "rgb(255, 255, 255)");
+    assert.equal(await page.locator("lux-player .captions").isVisible(), false);
+    assert.equal(await page.locator("lux-player .controls").evaluate((node) => getComputedStyle(node).backgroundColor),
+      "rgba(0, 0, 0, 0)");
+
+    for (const [target, id] of [[centre, 11], [bar, 1]]) {
+      await clearCalls(page);
+      await target.click();
+      await target.tap();
+      await target.press("Enter");
+      assert.deepEqual(await intents(page), Array.from({ length: 3 }, () => ["ACTIVATE", { argument: id }]));
+    }
+
+    for (const [width, target, glyph, position] of [
+      [560, 56, 54, .5], [400, 56, 40, .41], [300, 46, 40, .41], [200, 40, 40, .41],
+    ]) {
+      await page.locator("lux-player").evaluate(async (element, value) => {
+        element.style.width = `${value}px`;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, width);
+      const narrow = await root.boundingBox();
+      const replay = await centre.boundingBox();
+      const minimum = await centre.evaluate((node) => parseFloat(getComputedStyle(node).minWidth));
+      assert.equal(replay.width, Math.max(target, minimum));
+      assert.equal((await centre.locator(".icon").boundingBox()).width, glyph);
+      assert.ok(Math.abs(replay.y + replay.height / 2 - narrow.y - narrow.height * position) < 1);
+      if (width < 240) {
+        assert.equal(await bar.isVisible(), false);
+      }
+    }
+
+    const ad = await fixture(page, ({ ui }) => ui.section("modes").ad);
+    await update(page, {
+      modes: { ad: { ...ad, active: true } },
+      controlsOverrides: { phase: "ended", adActive: true },
+    });
+    assert.equal(await centre.count(), 0);
+    assert.equal(await overlay.isVisible(), false);
+    await update(page, {
+      modes: { phase: "playing", ad },
+      controlsOverrides: { playing: true },
+    });
+    assert.equal(await overlay.isVisible(), false);
+  });
+});
+
 test("the element reflects its attributes and keeps playsinline on the video", async () => {
   await withPlayer({}, {
     settings: defaults,

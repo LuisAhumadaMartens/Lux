@@ -273,10 +273,18 @@ every theme layout:
 
 | State | What is drawn |
 |-------|---------------|
-| Playing, paused, ended | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
+| Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
+| On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
 | Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
+
+Click or tap either Replay button, or activate it from the keyboard.
+Both use the same circular icon and the shared playback action.
+Replay uses built-in theme defaults for the shade, centre placement, and entrance motion.
+A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
+surface named `replay-disc` overrides the disc colour.
+While a post-roll ad is active, the ad overlay takes over from Replay.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
 three `motion.duration.long`. In reduced motion mode those durations are zero, so the chrome appears and disappears
