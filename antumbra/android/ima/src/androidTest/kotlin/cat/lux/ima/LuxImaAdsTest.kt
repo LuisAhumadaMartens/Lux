@@ -1,17 +1,23 @@
 package cat.lux.ima
 
 import android.content.pm.PackageManager
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxUiLayout
+import cat.lux.LuxUiPresentation
 import cat.lux.core.LuxPlayer
 import cat.lux.core.LuxUi
+import cat.lux.settings.LuxSettings
 import cat.lux.testing.LuxMediaServer
 import java.util.concurrent.Callable
 import java.util.concurrent.FutureTask
@@ -19,6 +25,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +36,7 @@ private const val KEY_INTERVAL_MILLIS = 1_000L
 private const val SHORT_AD = "/short.mp4"
 private const val LONG_AD = "/long.mp4"
 private const val CONTENT = "/content.mp4"
+private val SKIP_LABEL = Regex("Skip( Ads?)?", RegexOption.IGNORE_CASE)
 
 private class Recorder : LuxImaAdsListener {
     val events = mutableListOf<LuxImaAdEventType>()
@@ -209,6 +217,143 @@ class LuxImaAdsTest {
             assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
             assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
             assertContentResumes(playback)
+        }
+    }
+
+    @Test
+    fun fullscreenComposeHostKeepsImaVisibleAndRoutesInputToSkip() {
+        val television = instrumentation.context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+        if (television) instrumentation.setInTouchMode(false)
+        val files = mapOf(CONTENT to asset("progressive_faststart.mp4"), LONG_AD to asset("abr_high_320x180.mp4"))
+        LuxMediaServer(files).use { server ->
+            ActivityScenario.launch(ImaFullscreenTestActivity::class.java).use { scenario ->
+                lateinit var activity: ImaFullscreenTestActivity
+                scenario.onActivity { activity = it }
+                val player = onMain { LuxPlayer() }
+                val ui = onMain { LuxUi(player, if (television) LuxUiLayout.Tv else LuxUiLayout.Mobile) }
+                val recorder = Recorder()
+                val ads = onMain {
+                    activity.bind(ui)
+                    player.setSetting(LuxSettings.ADS_IMA_LOCALE, "en")
+                    LuxImaAds(activity, player, activity.adContainer, ui).also { it.listener = recorder }
+                }
+                try {
+                    await({ "The inline player did not lay out" }) {
+                        activity.surface != null && activity.layoutMatches(false)
+                    }
+                    onMain {
+                        player.setVideoSurface(activity.surface)
+                        player.source = server.url(CONTENT)
+                        ads.requestAdsFromResponse(inline(server.url(LONG_AD), 8, "skipoffset=\"00:00:02\""))
+                        player.play()
+                    }
+                    await({ "The ad did not start: $recorder" }) {
+                        assertTrue(recorder.toString(), recorder.errors.isEmpty())
+                        ads.isInAdBreak && LuxImaAdEventType.Started in recorder.events &&
+                            visibleAdView(activity) != null
+                    }
+                    val adView = onMain { checkNotNull(visibleAdView(activity)) }
+                    for (fullscreen in listOf(true, false, true)) {
+                        val presentation = if (fullscreen) LuxUiPresentation.Fullscreen else LuxUiPresentation.Inline
+                        onMain { activity.setFullscreen(fullscreen) }
+                        await({ "The ad container did not follow $presentation: $recorder" }) {
+                            assertTrue("The ad ended during $presentation: $recorder", ads.isInAdBreak)
+                            assertSame("The SDK view left its container", activity.adContainer, adView.parent)
+                            activity.layoutMatches(fullscreen) && ui.modes.value.presentation == presentation
+                        }
+                    }
+                    assertFullscreenSkip(activity, ads, recorder, television)
+                    assertContentResumes(Playback(player, ads, recorder))
+                } finally {
+                    onMain {
+                        ads.close()
+                        ui.close()
+                        player.close()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun visibleAdView(activity: ImaFullscreenTestActivity): View? =
+        (0 until activity.adContainer.childCount)
+            .asSequence()
+            .map(activity.adContainer::getChildAt)
+            .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+
+    private fun assertFullscreenSkip(
+        activity: ImaFullscreenTestActivity,
+        ads: LuxImaAds,
+        recorder: Recorder,
+        television: Boolean,
+    ) {
+        await({ "The SDK did not offer Skip: $recorder" }) {
+            assertTrue("The ad ended before offering Skip: $recorder", ads.isInAdBreak)
+            LuxImaAdEventType.SkippableStateChanged in recorder.events &&
+                (!television || activity.adContainer.hasFocus())
+        }
+        var bounds: Rect? = null
+        await(
+            { "The SDK Skip button was not visible within the fullscreen viewport: $recorder" },
+            between = { bounds = skipBounds(instrumentation.uiAutomation.rootInActiveWindow) },
+        ) {
+            assertTrue("The ad ended before Skip was visible: $recorder", ads.isInAdBreak)
+            bounds?.let { activity.viewportBounds().contains(it) } == true
+        }
+        val target = checkNotNull(bounds)
+        val imaFocus = onMain { activity.adContainer.findFocus() }
+        var intercepted = false
+        val cover = onMain {
+            activity.coverAds { intercepted = true }.also {
+                if (television) assertTrue("The overlay canary could not take focus", it.requestFocus())
+            }
+        }
+        await({ "The overlay canary did not lay out" }) { cover.isLaidOut }
+        activateSkip(target, television)
+        onMain {
+            assertTrue("The overlay canary did not receive the input", intercepted)
+            assertTrue("The input reached IMA through the overlay: $recorder", ads.isInAdBreak)
+            assertEquals(0, recorder.count(LuxImaAdEventType.Skipped))
+            activity.viewport.removeView(cover)
+            if (television) assertTrue("The IMA control could not regain focus", imaFocus?.requestFocus() == true)
+        }
+        activateSkip(target, television)
+        await({ "Skip did not reach the SDK: $recorder" }) {
+            assertTrue(recorder.toString(), recorder.errors.isEmpty())
+            assertEquals(recorder.toString(), 0, recorder.count(LuxImaAdEventType.Completed))
+            recorder.count(LuxImaAdEventType.Skipped) == 1 && !ads.isInAdBreak
+        }
+    }
+
+    private fun skipBounds(node: AccessibilityNodeInfo?): Rect? {
+        if (node == null) return null
+        val matchesSkip = listOf(node.text, node.contentDescription).any {
+            it?.toString()?.trim()?.matches(SKIP_LABEL) == true
+        }
+        if (matchesSkip && node.isVisibleToUser) {
+            val bounds = Rect().also(node::getBoundsInScreen)
+            if (!bounds.isEmpty) return bounds
+        }
+        for (index in 0 until node.childCount) {
+            skipBounds(node.getChild(index))?.let { return it }
+        }
+        return null
+    }
+
+    private fun activateSkip(bounds: Rect, television: Boolean) {
+        if (television) {
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER)
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, now, action, bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                instrumentation.sendPointerSync(event)
+            } finally {
+                event.recycle()
+            }
         }
     }
 

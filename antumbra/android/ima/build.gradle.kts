@@ -60,6 +60,8 @@ dependencies {
     if (imaEmulatorTests) {
         coreLibraryDesugaring(libs.test.desugar.jdk.libs)
     }
+    androidTestImplementation(project(":compose"))
+    androidTestImplementation(libs.androidx.activity.compose)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)

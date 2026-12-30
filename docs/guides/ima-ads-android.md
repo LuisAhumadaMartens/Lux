@@ -50,6 +50,16 @@ ads.addFriendlyObstruction(controls, LuxImaObstructionPurpose.VideoControls, "Pl
 The provider registers the views at the start of each break and unregisters them at its end. A reason has 1 to 50
 letters, digits or spaces.
 
+## Hosting IMA in fullscreen
+
+In a host using `LuxPlayerComposeView`, place the player and the IMA container in a shared parent. Draw the IMA
+container in front of the Compose player within the ad rectangle so the SDK can receive taps there. Keep any host
+controls that need to receive input during the break clear of the SDK controls.
+
+When entering or leaving fullscreen, resize the shared parent in place and report the new presentation with
+`ui.notifyPresentation`. Keep the IMA container attached to that parent throughout the transition. On TV, the
+SDK requests focus when Skip becomes available, so leave focus with it during the break.
+
 ## Settings
 
 | Key | Use |
