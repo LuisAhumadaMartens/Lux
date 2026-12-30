@@ -104,9 +104,11 @@ track, not in it, and cuts the gaps out of the track with a mask, so that the pi
 
 `settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
 shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
-rests above the controls, fills the player below 480 pixels and spans the width of an upright player. The rows keep the
-minimum target. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
-the panels of plug-ins.
+rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
+29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
+The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
+player, except in an upright one. A theme without a style, or with one that the module does not draw, gets the built-in
+menu, and so do the panels of plug-ins.
 
 ## Preferred aspect ratio
 
@@ -846,7 +848,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
   entry has a name, is at least `target.minimum` wide and high for the density, stays inside the player and is
-  not covered. `Tab` reaches every enabled control and
+  not covered. The rows and headers of a panel must have the exact height that its style gives, and nothing may be
+  smaller than 24 pixels. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled

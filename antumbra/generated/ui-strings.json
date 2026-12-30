@@ -577,6 +577,16 @@
         "ru": "Обычная"
       }
     },
+    "menu.subtitles": {
+      "arguments": {},
+      "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
+      "locales": {
+        "ar-XB": "[Subtitles]",
+        "en": "Subtitles",
+        "en-XA": "[Súbtítlés ~~~]",
+        "ru": "Субтитры"
+      }
+    },
     "statistics.close": {
       "arguments": {},
       "description": "Accessible label for the button that closes the statistics panel.",

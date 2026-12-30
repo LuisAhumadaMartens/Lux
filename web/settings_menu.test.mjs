@@ -21,8 +21,10 @@ test("the panel rests above the rows of controls", () => {
   assert.equal(panelSizes({ ...WIDE, tv: true }).rest, 108);
 });
 
-test("touch makes the header taller and a television enlarges every size", () => {
+test("touch makes the rows and the header taller and a television enlarges every size", () => {
+  assert.equal(panelSizes(WIDE).row, 29);
   assert.equal(panelSizes(WIDE).header, 32);
+  assert.equal(panelSizes({ ...WIDE, touch: true }).row, 42);
   assert.equal(panelSizes({ ...WIDE, touch: true }).header, 42);
   const usual = panelSizes(WIDE);
   const television = panelSizes({ ...WIDE, tv: true });

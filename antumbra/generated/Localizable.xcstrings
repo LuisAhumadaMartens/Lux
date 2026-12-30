@@ -1651,6 +1651,36 @@
         }
       }
     },
+    "menu.subtitles": {
+      "comment": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Субтитры"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Súbtítlés ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Subtitles]"
+          }
+        }
+      }
+    },
     "statistics.close": {
       "comment": "Accessible label for the button that closes the statistics panel.",
       "extractionState": "manual",

@@ -143,6 +143,7 @@ const ICON_FILES = Object.freeze({
 const LABEL_OVERRIDES = Object.freeze({
   "control.pip": "pictureInPicture",
   "menu.captions": "captions",
+  "menu.subtitles": "captions",
   "menu.captions.off": "captionsOff",
   "menu.speed": "speed",
 });
@@ -5261,7 +5262,8 @@ export class LuxPlayerElement extends HTMLElement {
         value: chosen === undefined ? undefined : this.#nodeLabel(chosen),
       };
     });
-    if (level.trail.length === 0 && this.#sections.menu.plugin !== true && this.#root.hasAttribute("data-width-compact")) {
+    if (level.trail.length === 0 && this.#sections.menu.plugin !== true && this.#root.hasAttribute("data-width-compact")
+        && !container.hasAttribute("data-portrait")) {
       const controls = this.#sections.controls?.items ?? [];
       for (const name of ["pip", "mute"]) {
         if (name === "mute" && !this.#root.hasAttribute("data-width-narrow")) {

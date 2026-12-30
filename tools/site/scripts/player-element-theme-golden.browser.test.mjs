@@ -53,18 +53,19 @@ const menuTree = {
   id: "", label_key: "", label_args: {}, kind: "submenu", selected: false, children: [
     menuPage("quality", [menuChoice("Auto", true), ...["2160p", "1080p", "720p"].map((text) => menuChoice(text))]),
     menuPage("audio", [menuChoice("English", true), menuChoice("Nederlands")]),
+    menuPage("subtitles", [menuChoice("Off"), menuChoice("English", true)]),
     menuPage("speed", [menuChoice("1\u00d7", true), menuChoice("2\u00d7")]),
   ],
 };
 const menuFrames = [
   { state: "root", frame: "desktop", width: 960, height: 540, path: [],
-    box: { right: 16, bottom: 72, width: 286, padding: 6, corner: "16px", font: "13.5px" } },
+    box: { right: 16, bottom: 72, width: 286, height: 128, close: 0, padding: 6, corner: "16px", font: "13.5px" } },
   { state: "page", frame: "desktop", width: 560, height: 315, path: [0],
-    box: { right: 16, bottom: 10, width: 286, padding: 6, corner: "16px", font: "13.5px" } },
+    box: { right: 16, bottom: 10, width: 286, height: 160, close: 26, padding: 6, corner: "16px", font: "13.5px" } },
   { state: "portrait", frame: "mobile", width: 330, height: 587, path: [],
-    box: { right: 8, bottom: 8, width: 314, padding: 6, corner: "20px", font: "13.5px" } },
+    box: { right: 8, bottom: 8, width: 314, height: 180, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
   { state: "tv", frame: "tv", width: 1920, height: 1080, path: [0],
-    box: { right: 24, bottom: 108, width: 429, padding: 9, corner: "24px", font: "20.25px" } },
+    box: { right: 24, bottom: 108, width: 429, height: 240, close: 0, padding: 9, corner: "24px", font: "20.25px" } },
 ].map(({ state: name, frame, width, height, path, box }) => ({
   theme: themes.find((theme) => theme.path === "dawn"),
   frame: { ...frames.find((entry) => entry.name === frame), width, height },
@@ -349,9 +350,10 @@ async function renderFrame({ theme, frame, scheme, progressState, menu, box }, c
         const style = getComputedStyle(node);
         const area = shadow.querySelector(".root").getBoundingClientRect();
         const rectangle = node.getBoundingClientRect();
+        const close = shadow.querySelector(".menu-close").getBoundingClientRect();
         return {
           right: Math.round(area.right - rectangle.right), bottom: Math.round(area.bottom - rectangle.bottom),
-          width: rectangle.width, padding: Number.parseFloat(style.paddingTop), corner: style.borderRadius,
+          width: rectangle.width, height: rectangle.height, close: close.width, padding: Number.parseFloat(style.paddingTop), corner: style.borderRadius,
           font: style.fontSize,
         };
       }), box);

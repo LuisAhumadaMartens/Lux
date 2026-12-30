@@ -3,13 +3,14 @@ const STYLES = new Set(["panel"]);
 const PANEL = Object.freeze({
   font: 13.5, corner: 16, "portrait-corner": 20, width: 286, end: 16, top: 12, padding: 6, row: 29, "row-y": 4, "row-x": 10, gap: 10, radius: 9,
   icon: 17, "value-gap": 6, header: 32, "header-gap": 8, "header-icon": 18, "break": 13, "break-line": 7,
-  ring: 2, "ring-offset": 3, "back-ring": 5,
+  ring: 2, "ring-offset": 3, "back-ring": 5, "close-reach": 10,
 });
 const PANEL_BOTTOM = Object.freeze({ usual: 72, threeRows: 94, fixedLive: 52 });
-const TOUCH_HEADER = 42;
+const TOUCH = Object.freeze({ row: 42, header: 42 });
 const PORTRAIT_INSET = 8;
 const PORTRAIT_HEIGHT = "84%";
 const COLOURS = Object.freeze({
+  "--menu-small-fill": "color-mix(in srgb, var(--lux-color-surface-overlay) 42%, transparent)",
   "--menu-line": "rgb(255 255 255 / 13%)",
   "--menu-focus-fill": "#fff",
   "--menu-focus-ink": "#0c1020",
@@ -20,8 +21,6 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   font-weight: 500;
   line-height: 1.35;
   scrollbar-width: thin;
-
-  --menu-close-box: max(var(--lux-width-small-menu-close-size), var(--lux-target-minimum));
 }
 .root:not([data-width-compact]) .menu[data-menu-style="panel"] {
   right: var(--menu-end);
@@ -54,7 +53,8 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   gap: var(--menu-gap);
   justify-content: flex-start;
   box-sizing: border-box;
-  min-height: max(var(--menu-row), var(--lux-target-minimum));
+  min-width: 0;
+  min-height: var(--menu-row);
   padding: var(--menu-row-y) var(--menu-row-x);
   border-radius: var(--menu-radius);
   font-weight: inherit;
@@ -100,6 +100,8 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 }
 .menu[data-menu-style="panel"] :is(.menu-back, .menu-title) {
   gap: var(--menu-header-gap);
+  height: var(--menu-header);
+  min-height: 0;
   margin: 0;
   font: inherit;
   font-weight: 600;
@@ -110,7 +112,6 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 }
 .root[data-width-compact] .menu[data-menu-style="panel"] .menu-title {
   display: flex;
-  height: var(--menu-header);
   padding: 0 var(--menu-row-x);
 }
 .menu[data-menu-style="panel"] .menu-back .icon {
@@ -121,19 +122,27 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   transform: scaleX(-1);
 }
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"] .menu-close {
-  --menu-close-shift: calc((var(--lux-width-small-menu-close-size) - var(--menu-close-box)) / 2);
-
   position: absolute;
-  top: calc(var(--menu-close-top) + var(--menu-close-shift));
-  inset-inline-end: calc(var(--menu-close-end) + var(--menu-close-shift));
-  width: var(--menu-close-box);
-  height: var(--menu-close-box);
+  top: var(--menu-close-top);
+  inset-inline-end: var(--menu-close-end);
+  width: var(--lux-width-small-menu-close-size);
+  min-width: 0;
+  height: var(--lux-width-small-menu-close-size);
+  min-height: 0;
   margin: 0;
   padding: 0;
   background: transparent;
 }
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) .menu-back {
-  width: calc(100% - var(--menu-close-box));
+  width: calc(100% - var(--lux-width-small-menu-close-size) - var(--menu-close-reach) * 2);
+}
+.menu[data-menu-style="panel"] .menu-close::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--menu-close-reach) * -1);
+}
+.root[data-width-small] .menu[data-menu-style="panel"]:not([data-portrait]) {
+  background-image: linear-gradient(var(--menu-small-fill), var(--menu-small-fill));
 }
 .root[data-width-compact] .menu[data-menu-style="panel"] .menu-close .icon {
   width: var(--lux-width-small-menu-close-icon-size);
@@ -177,7 +186,7 @@ export function panelSizes({ tv, touch, portrait, rows, fixedLive }) {
   const bottom = rows > 2 ? PANEL_BOTTOM.threeRows
     : rows === 2 && fixedLive ? PANEL_BOTTOM.fixedLive : PANEL_BOTTOM.usual;
   const sizes = { ...PANEL, rest: bottom };
-  if (touch) sizes.header = TOUCH_HEADER;
+  if (touch) Object.assign(sizes, TOUCH);
   if (portrait) sizes["portrait-inset"] = PORTRAIT_INSET;
   return Object.fromEntries(Object.entries(sizes).map(([name, value]) => [name, value * scale]));
 }
