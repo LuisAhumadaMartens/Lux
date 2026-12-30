@@ -5959,6 +5959,21 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   EXPECT_FLOAT_EQ(played_height(compose_at(455'000)), 8);
   model.progress.proximity_px = 10;
   EXPECT_FLOAT_EQ(played_height(compose_at(456'000)), 0);
+
+  themed_seek->region = "edge";
+  themed_seek->track.height = 16;
+  input.chrome_motion = nullptr;
+  model.progress.proximity_px = 1;
+  input.interaction.pointer =
+      Point{track_centre.x, themed_seek->track.Bottom() - 1};
+  const DrawList edge_hover = compose_at(457'000);
+  EXPECT_TRUE(std::ranges::any_of(
+      edge_hover.Commands(), [&](const DrawCommand& command) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        return box != nullptr && box->fill == style_.played &&
+               box->rect.height == 8 &&
+               box->rect.Bottom() == themed_seek->track.Bottom();
+      }));
 }
 
 TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
