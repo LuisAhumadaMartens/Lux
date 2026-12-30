@@ -57,17 +57,16 @@ function showContrast(context, computed, rows) {
   for (const { pair, ratioCell, resultCell } of rows) {
     const minimum = contrastThreshold(pair, value);
     const foreground = colour(pair.foreground);
-    let background = colour(pair.background);
-    if (background[3] < 1) {
-      const backdrop = pair.backdrop === undefined ? null : colour(pair.backdrop);
-      if (backdrop === null || backdrop[3] < 1) {
-        ratioCell.textContent = "—";
-        resultCell.textContent = "Needs an opaque backdrop";
-        continue;
-      }
-      background = compositeOver(background, backdrop);
+    const background = colour(pair.background);
+    if (background[3] < 1 && pair.backdrop === undefined) {
+      ratioCell.textContent = "—";
+      resultCell.textContent = "Needs a backdrop";
+      continue;
     }
-    const ratio = contrastRatio(foreground, background);
+    const ratio = Math.min(...[[0, 0, 0], [1, 1, 1]].map((frame) => {
+      const behind = pair.backdrop === undefined ? frame : compositeOver(colour(pair.backdrop), frame);
+      return contrastRatio(foreground, compositeOver(background, behind));
+    }));
     ratioCell.textContent = `${ratio.toFixed(2)}:1`;
     resultCell.textContent = `${ratio < minimum ? "Below" : "Meets"} ${minimum}:1 in preview`;
   }

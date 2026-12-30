@@ -573,7 +573,7 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
 for (const sideways of [false, true]) {
   const orientation = sideways ? "horizontal" : "vertical";
   test(`the ${orientation} volume popup works with mouse and keyboard without shifting chrome`, async () => {
-    await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
       const mute = page.getByRole("button", { name: "Mute" });
       const volume = page.getByRole("slider", { name: "Volume" });
       const play = page.getByRole("button", { name: "Play", exact: true });
@@ -590,9 +590,22 @@ for (const sideways of [false, true]) {
       assert.equal(await volume.getAttribute("aria-valuetext"), "25%");
       assert.equal(await volume.evaluate((node) => getComputedStyle(node).backgroundImage), "none");
       const popupSize = await volume.boundingBox();
-      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 40] : [38, 126]);
+      const visible = await volume.locator("..").boundingBox();
+      assert.deepEqual([Math.round(visible.width), Math.round(visible.height)], sideways ? [104, 40] : [38, 126]);
+      assert.ok(Math.abs(popupSize.x + popupSize.width / 2 - visible.x - visible.width / 2) < 0.1);
+      assert.ok(Math.abs(popupSize.y + popupSize.height / 2 - visible.y - visible.height / 2) < 0.1);
+      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 44] : [44, 126]);
       assert.deepEqual(await boxes(), closed);
       if (!sideways) {
+        assert.ok(await volume.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const slider = node.getBoundingClientRect();
+          const seek = shadow.querySelector(".seekbar");
+          const track = seek.getBoundingClientRect();
+          const y = (Math.max(track.top, slider.top) + Math.min(track.bottom, slider.bottom)) / 2;
+          return y > track.top && y < slider.bottom
+            && [slider.left + 1, slider.right - 1].every((x) => seek.contains(shadow.elementFromPoint(x, y)));
+        }));
         const anchor = closed[1];
         await page.mouse.move(anchor.x + anchor.width / 2, anchor.y - 5);
         assert.equal(await mute.getAttribute("aria-expanded"), "true");
@@ -612,10 +625,12 @@ for (const sideways of [false, true]) {
       const natural = await page.evaluate(() => globalThis.volumeWheelNatural);
       assert.deepEqual(await intents(page), [["SET_VOLUME", { value: natural ? 0.375 : 0.125 }]]);
       await clearCalls(page);
-      await volume.click();
+      const slider = await volume.boundingBox();
+      await page.mouse.click(sideways ? slider.x + slider.width / 2 : slider.x + 1,
+        sideways ? slider.y + 1 : slider.y + slider.height / 2);
       const change = (await intents(page)).find(([kind]) => kind === "SET_VOLUME");
       assert.ok(change && Math.abs(change[1].value - 0.5) < 0.1);
-      const slider = await volume.boundingBox();
+      await volume.hover();
       await page.mouse.down();
       await page.mouse.move(sideways ? slider.x + slider.width + 20 : slider.x + slider.width / 2,
         sideways ? slider.y + slider.height / 2 : slider.y - 20, { steps: 4 });
@@ -747,8 +762,8 @@ test("volume stays in the control band during an ad break", async () => {
 
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]
-      .filter((node) => !node.hidden).map((node) => node.getAttribute("data-control")));
+    const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading [data-control], .trailing [data-control]")]
+      .filter((node) => !node.closest("[hidden]")).map((node) => node.getAttribute("data-control")));
     assert.deepEqual(await names(), ["play_pause", "mute", "volume", "settings", "pip", "fullscreen"]);
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-haspopup"), "menu");
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-expanded"), "false");

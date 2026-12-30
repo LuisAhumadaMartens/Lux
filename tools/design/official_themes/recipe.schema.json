@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Recipe of an official theme",
+  "description": "What one official theme changes in the shared base. Every trait has its default in base/defaults.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "version", "description"],
+  "properties": {
+    "name": { "description": "Display name. The folder and the identifier use it in lower case.", "type": "string", "pattern": "^[A-Z][a-z]{1,30}$" },
+    "version": { "description": "Version of the theme.", "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "description": { "description": "One sentence for a theme list.", "type": "string", "minLength": 1, "maxLength": 256 },
+    "layout": { "description": "File name under base/layouts without its extension.", "type": "string", "pattern": "^[a-z][a-z_]*$" },
+    "bar": {
+      "description": "The seek bar.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rest_px": { "description": "Height at rest.", "type": "number", "minimum": 1, "maximum": 24 },
+        "awake_px": { "description": "Height under the pointer.", "type": "number", "minimum": 1, "maximum": 24 },
+        "rest_opacity": { "description": "Strength of the unplayed part at rest. With 0 only the played part shows until the pointer is near.", "type": "number", "minimum": 0, "maximum": 1 },
+        "near_opacity": { "description": "Strength of the unplayed part with the pointer near.", "type": "number", "minimum": 0, "maximum": 1 },
+        "knob": { "description": "When the knob shows.", "enum": ["never", "awake", "always"] },
+        "loaded": { "description": "Whether the loaded part shows.", "type": "boolean" },
+        "chapters": { "description": "Whether the bar is cut at chapters.", "type": "boolean" }
+      }
+    },
+    "time": {
+      "description": "The time text.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "description": "Both times together, or one on each side.", "enum": ["combined", "split"] },
+        "separator": { "description": "Sign between the two times when they are together.", "enum": ["/", "|", "·"] },
+        "text_px": { "description": "Size of the time text.", "type": "number", "minimum": 8, "maximum": 32 }
+      }
+    },
+    "spacing": {
+      "description": "Distances in the control region, in logical pixels.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "side_px": { "description": "From the controls to the left and right edges.", "type": "number", "minimum": 0, "maximum": 64 },
+        "bottom_px": { "description": "From the controls to the lower edge.", "type": "number", "minimum": 0, "maximum": 64 },
+        "gap_px": { "description": "Between the parts of a row.", "type": "number", "minimum": 0, "maximum": 64 },
+        "buttons_px": { "description": "Between the buttons on the right.", "type": "number", "minimum": 0, "maximum": 64 }
+      }
+    },
+    "glass": { "description": "Whether the controls sit on glass.", "enum": ["never", "awake", "always"] },
+    "accent": { "description": "Colour of the played part.", "$ref": "#/$defs/colour" },
+    "ad_accent": { "description": "Colour of the played part of an ad.", "$ref": "#/$defs/colour" },
+    "play_button": { "description": "What the big play button sits on.", "enum": ["bare", "disc", "glass"] },
+    "shade_rest_opacity": { "description": "Strength of the bottom shade until the pointer is near.", "type": "number", "minimum": 0, "maximum": 1 },
+    "settings": { "description": "Style of the settings menu.", "enum": ["panel", "list", "sheet", "drawer"] },
+    "skip": { "description": "Look of the skip feedback.", "enum": ["arrow", "number"] },
+    "volume": { "description": "Direction in which the volume slider opens.", "enum": ["sideways", "upwards"] },
+    "details": { "description": "Whether technical facts, such as the HDR pill, show in the controls.", "type": "boolean" }
+  },
+  "$defs": {
+    "colour": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+  }
+}

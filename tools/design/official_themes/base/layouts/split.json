@@ -1,0 +1,48 @@
+{
+  "description": "The times above the bar, the controls below it.",
+  "classes": ["desktop", "mobile", "tv"],
+  "slots": {
+    "leading": ["play_pause", "live"],
+    "trailing": ["mute", "volume", "settings", "pip", "fullscreen"]
+  },
+  "rest": "trailing",
+  "regions": {
+    "bottom": {
+      "surface": "bar",
+      "rows": [
+        [
+          {
+            "item": "time_primary"
+          },
+          {
+            "item": "spacer",
+            "grow": true
+          },
+          {
+            "item": "time_secondary"
+          }
+        ],
+        [
+          {
+            "item": "progress",
+            "grow": true
+          }
+        ],
+        [
+          {
+            "item": "slot",
+            "slot": "leading"
+          },
+          {
+            "item": "spacer",
+            "grow": true
+          },
+          {
+            "item": "slot",
+            "slot": "trailing"
+          }
+        ]
+      ]
+    }
+  }
+}
