@@ -21,6 +21,7 @@ export function controlsSection(overrides = {}) {
       item({
         control_id: 2, name: "seek_bar", kind: "slider", role: "slider", slot: "progress", label_key: "control.seek",
         icon_token: "icon.seek", value_min: 0, value_max: 1, value_now: overrides.fraction ?? 0,
+        visible: overrides.showSeek !== false, enabled: overrides.showSeek !== false, focusable: overrides.showSeek !== false,
         value_text: overrides.seekText ?? { key: "value.time_of_total", args: { elapsed_s: overrides.elapsed ?? 0, total_s: overrides.total ?? 100 } },
       }),
       item({
@@ -82,7 +83,8 @@ export function defaultSections(overrides = {}) {
       duration_known: true,
       live: overrides.live ?? false,
       at_live_edge: overrides.atLiveEdge ?? false,
-      window_us: [0, duration],
+      live_offset_us: overrides.liveOffset,
+      window_us: [overrides.windowStart ?? 0, duration],
       buffered_us: overrides.buffered ?? [],
       scrub: null,
     },

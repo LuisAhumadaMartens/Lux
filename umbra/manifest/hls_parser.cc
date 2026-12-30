@@ -1014,6 +1014,7 @@ class HlsParser {
     result_.type =
         type == "VOD" ? PresentationType::kStatic : PresentationType::kDynamic;
     vod_ = type == "VOD";
+    live_.growing_window = type == "EVENT";
     return absl::OkStatus();
   }
 

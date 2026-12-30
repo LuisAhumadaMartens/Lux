@@ -239,6 +239,7 @@ export interface LuxUiSeekBarSection {
   readonly duration_known: boolean;
   readonly live: boolean;
   readonly at_live_edge: boolean;
+  readonly live_offset_us?: number;
   readonly window_us: readonly [number, number];
   readonly buffered_us: readonly (readonly [number, number])[];
   readonly ad_markers: readonly LuxUiAdMarker[];

@@ -28,6 +28,8 @@ struct Media {
   bool duration_known = false;
   bool live = false;
   bool at_live_edge = false;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
@@ -251,6 +253,7 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool ChromeVisible(const UiState& state);
 [[nodiscard]] bool MenuIsOpen(const UiState& state);
 [[nodiscard]] bool InPip(const UiState& state);
+[[nodiscard]] bool HasLiveDvr(const Media& media);
 [[nodiscard]] bool CanSeek(const UiState& state);
 [[nodiscard]] bool PlaybackAvailable(const UiState& state);
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);

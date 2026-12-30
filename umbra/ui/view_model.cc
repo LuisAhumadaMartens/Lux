@@ -70,7 +70,18 @@ SeekBarSection SeekBarOf(const UiState& state) {
   section.window_start_us = media.window_start_us;
   section.window_end_us = media.window_end_us;
   section.buffered = media.buffered;
-  section.ad_markers = media.ad_markers;
+  if (!media.live) {
+    section.ad_markers = media.ad_markers;
+  }
+  if (HasLiveDvr(media)) {
+    if (!media.at_live_edge) {
+      section.live_offset_us =
+          ClampToWindow(media, media.playhead.position_us) -
+          media.window_end_us;
+    } else if (media.growing_live_window) {
+      section.live_offset_us = media.window_end_us - media.window_start_us;
+    }
+  }
   if (const auto* scrubbing = std::get_if<scrub::Scrubbing>(&state.scrub)) {
     const auto length =
         static_cast<double>(media.window_end_us - media.window_start_us);
@@ -160,8 +171,8 @@ ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
   ProgressSection section;
   const bool present = !InAdBreak(state) && !InPip(state);
   const bool chrome = ChromeVisible(state);
-  section.visible =
-      present && (chrome || config.controls_idle == IdleMode::kProgress);
+  section.visible = present && (!state.media.live || HasLiveDvr(state.media)) &&
+                    (chrome || config.controls_idle == IdleMode::kProgress);
   const bool pointerless = config.layout != Layout::kDesktop;
   bool awake = config.progress_wake == ProgressWake::kAlways ||
                Is<scrub::Scrubbing>(state.scrub) || (pointerless && chrome) ||
@@ -174,7 +185,8 @@ ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
   section.wake = config.progress_wake;
   section.proximity_px = config.progress_proximity_px;
   section.knob = config.progress_knob;
-  section.segments = config.progress_segments;
+  section.segments =
+      state.media.live ? ProgressSegments::kNone : config.progress_segments;
   section.ad_marks = config.ad_marks;
   section.preview = config.progress_preview;
   section.style = config.progress_style;
