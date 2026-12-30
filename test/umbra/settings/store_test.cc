@@ -638,14 +638,14 @@ TEST_F(StoreTest, LiveSettingsValidatePerSourceAndRestoreLowerLayers) {
       store_.Set(Layer::kSource, kLiveCatchupMinRatePercent, 49)));
   EXPECT_EQ(store_.Get(kLiveCatchupMinRatePercent), 98);
   ASSERT_TRUE(store_.Set(Layer::kSource, kLiveCatchupMaxRatePercent, 105).ok());
-  ASSERT_TRUE(store_.Set(Layer::kSource, kLiveLowLatencyEnabled, true).ok());
+  ASSERT_TRUE(store_.Set(Layer::kSource, kLiveLowLatencyEnabled, false).ok());
   store_.Reset(Layer::kSource);
   EXPECT_EQ(store_.Get(kLiveTargetLatencyMs), absl::Milliseconds(4000));
   EXPECT_EQ(store_.Get(kLiveMinLatencyMs), absl::Milliseconds(2000));
   EXPECT_EQ(store_.Get(kLiveMaxLatencyMs), absl::Milliseconds(10000));
   EXPECT_EQ(store_.Get(kLiveCatchupMinRatePercent), 95);
   EXPECT_EQ(store_.Get(kLiveCatchupMaxRatePercent), 103);
-  EXPECT_FALSE(store_.Get(kLiveLowLatencyEnabled));
+  EXPECT_TRUE(store_.Get(kLiveLowLatencyEnabled));
 }
 
 TEST_F(StoreTest, ProtocolSettingsValidateAndRespectPlatformSupport) {

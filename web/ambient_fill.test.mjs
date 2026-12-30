@@ -1176,6 +1176,39 @@ test("an unchanged frame draws nothing and a cross-fade is a single draw", () =>
   assert.equal(draws().length, 1);
 });
 
+test("a cross-fade uploads a staged sample one frame before it filters it", () => {
+  const { canvas, gl, state } = makeEffectGl();
+  const renderer = new AmbientRenderer(canvas);
+  const uploads = [];
+  canvas.ownerDocument = { createElement() {
+    const stage = { getContext: () => ({ canvas: stage, clearRect() {}, drawImage() {} }) };
+    return stage;
+  } };
+  gl.texImage2D = (...args) => {
+    if (args.length === 6) uploads.push(args.at(-1));
+  };
+  const video = { videoWidth: 1920, videoHeight: 1080 };
+  const working = { width: 256, height: 144 };
+  const options = { working, crop: { x: 0, y: 0, width: 1, height: 1 }, radius: { x: 0, y: 0 } };
+  const draws = () => state.calls.splice(0).filter(([name]) => name === "draw").length;
+  assert.equal(renderer.sample(0, video, options), true);
+  assert.equal(renderer.composite({ working, under: null, over: 0, overOpacity: 1 }), true);
+  assert.equal(renderer.sample(1, video, options), true);
+  draws();
+  const plan = { working, under: 0, over: 1, overOpacity: 0 };
+  assert.equal(renderer.composite(plan), true);
+  assert.equal(uploads.length, 1);
+  assert.equal(draws(), 1);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 0.2 }), true);
+  assert.equal(uploads.length, 2);
+  assert.equal(draws(), 0);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 0.4 }), true);
+  assert.equal(uploads.length, 2);
+  assert.ok(draws() > 1);
+  assert.equal(renderer.composite({ ...plan, overOpacity: 0.6 }), true);
+  assert.equal(draws(), 1);
+});
+
 test("a failed upload drops its cached sample and releases a tainted sampling canvas", () => {
   const { canvas, gl } = makeEffectGl();
   const renderer = new AmbientRenderer(canvas);

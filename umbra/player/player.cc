@@ -1033,6 +1033,13 @@ class Player::Impl {
         settings_(std::make_unique<Settings::Impl>(
             CurrentPlatform(),
             options.fast_seek_snap == FastSeekSnap::kNearest)),
+        log_level_(ReadLogLevel(settings_)),
+        log_category_mask_(ReadCategoryMask(settings_,
+                                            "observability.log.categories",
+                                            observability::kAllCategories)),
+        trace_category_mask_(
+            ReadCategoryMask(settings_, "observability.trace.categories", 0)),
+        cue_budget_kb_(options.text_cue_memory_budget_kb),
         control_(control),
         evidence_(MakeEvidenceStream(std::move(options.evidence_sink))),
         machine_(
@@ -1066,13 +1073,6 @@ class Player::Impl {
               };
               return config;
             }()),
-        log_level_(ReadLogLevel(settings_)),
-        log_category_mask_(ReadCategoryMask(settings_,
-                                            "observability.log.categories",
-                                            observability::kAllCategories)),
-        trace_category_mask_(
-            ReadCategoryMask(settings_, "observability.trace.categories", 0)),
-        cue_budget_kb_(options.text_cue_memory_budget_kb),
         log_sink_(std::move(options.log_sink)),
         trace_sink_(std::move(options.trace_sink)) {
     if (options.on_events_available) {
@@ -3556,7 +3556,6 @@ class Player::Impl {
   std::shared_ptr<penumbra::CapabilityProvider> capabilities_;
   std::shared_ptr<penumbra::Port> port_;
   std::optional<observability::ScopedLogOutput> log_output_;
-  bool video_output_attached_ = false;
   std::shared_ptr<const penumbra::SubtitleCharsetConverter> charset_converter_;
   internal::SourceResolver resolve_source_;
   internal::TextTrackUrlLoader load_text_track_;
@@ -3565,7 +3564,20 @@ class Player::Impl {
   observability::StatisticsModel statistics_;
   Settings settings_;
   internal::ThemePaint theme_paint_;
+  bool video_output_attached_ = false;
   bool decoration_reduced_ = false;
+  bool ad_play_denied_ = false;
+  bool src_set_ = false;
+  bool ad_output_is_live_ = false;
+  bool ad_unsupported_fails_ = false;
+  bool platform_requests_captions_ = false;
+  AdOutput ad_output_ = AdOutput::kReady;
+  std::atomic<LogLevel> log_level_;
+  std::atomic<std::uint32_t> log_category_mask_;
+  std::atomic<std::uint32_t> trace_category_mask_;
+  int cue_budget_kb_;
+  std::optional<pipeline::PlaybackPathChoice> load_path_;
+  ads::AdModelSwitches ad_switches_;
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
@@ -3578,12 +3590,6 @@ class Player::Impl {
   std::unique_ptr<pipeline::PlaybackStateMachine> ad_machine_;
   std::unique_ptr<pipeline::PlaybackStateMachine> prepared_ad_;
   std::string prepared_ad_url_;
-  bool ad_play_denied_ = false;
-  std::atomic<LogLevel> log_level_;
-  bool src_set_ = false;
-  std::atomic<std::uint32_t> log_category_mask_;
-  std::atomic<std::uint32_t> trace_category_mask_;
-  int cue_budget_kb_;
   std::shared_ptr<internal::TextLiveLimits> text_limits_ =
       std::make_shared<internal::TextLiveLimits>();
   LogSink log_sink_;
@@ -3606,11 +3612,6 @@ class Player::Impl {
   std::optional<ads::AdModelDecision> ad_decision_;
   PendingAdSignals pending_ad_signals_;
   std::optional<StartupSeek> startup_seek_;
-  std::optional<pipeline::PlaybackPathChoice> load_path_;
-  ads::AdModelSwitches ad_switches_;
-  AdOutput ad_output_ = AdOutput::kReady;
-  bool ad_output_is_live_ = false;
-  bool ad_unsupported_fails_ = false;
   struct Snapback {
     std::vector<ads::TimelineBreak> breaks;
     penumbra::MediaTime resume;
@@ -3636,7 +3637,6 @@ class Player::Impl {
   std::shared_ptr<internal::CaptionFontResources> caption_fonts_;
   std::shared_ptr<internal::CeaCaptionSelection> cea_selection_;
   std::vector<std::string> text_preferred_languages_;
-  bool platform_requests_captions_ = false;
   Subscription text_track_events_;
   std::vector<AudioTrack> audio_tracks_;
   std::vector<VideoTrack> video_tracks_;
