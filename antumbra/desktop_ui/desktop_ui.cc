@@ -3,6 +3,7 @@
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 
 #include <algorithm>
 #include <cmath>
