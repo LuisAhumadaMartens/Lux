@@ -702,6 +702,25 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   out.End(']');
   out.Key("ad_band");
   WriteControlIds(out, controls, layout.ad_band);
+  if (layout.spacing) {
+    out.Key("spacing");
+    out.Begin('{');
+    out.Key("gap_px");
+    out.Int(layout.spacing->gap_px);
+    out.Key("button_gap_px");
+    out.Int(layout.spacing->button_gap_px);
+    out.Key("row_gap_px");
+    out.Int(layout.spacing->row_gap_px);
+    out.Key("side_px");
+    out.Int(layout.spacing->side_px);
+    out.Key("bottom_px");
+    out.Int(layout.spacing->bottom_px);
+    out.End('}');
+  }
+  if (layout.shadows) {
+    out.Key("shadows");
+    out.Bool(true);
+  }
   out.End('}');
 }
 
@@ -759,6 +778,10 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kTimeModes, progress.time_mode));
   out.Key("time_toggle");
   out.Bool(progress.time_toggle);
+  if (progress.time_separator != TimeSeparator::kSlash) {
+    out.Key("time_separator");
+    out.String(progress.time_separator == TimeSeparator::kBar ? "bar" : "dot");
+  }
   if (progress.style) {
     out.Key("rest_height_px");
     out.Int(progress.style->rest_height_px);

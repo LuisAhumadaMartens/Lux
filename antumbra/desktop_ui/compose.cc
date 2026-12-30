@@ -2290,7 +2290,7 @@ class Painter {
                  const std::optional<IconMotion>& motion) {
     if (!motion.has_value()) {
       Occupy(rect, colour.alpha);
-      list_.DrawIcon(rect, icon, colour);
+      list_.DrawIcon(rect, icon, colour, icon_shadow_);
       return;
     }
     const Rgba tint = motion->pose.colour.has_value()
@@ -2303,20 +2303,21 @@ class Painter {
                         decoration.pose.colour.has_value()
                             ? Scaled(*decoration.pose.colour, alpha)
                             : colour,
-                        ShapeCells{.needed = 1, .stands_in = false});
+                        ShapeCells{.needed = 1, .stands_in = false},
+                        icon_shadow_);
       });
     }
     Moved(motion->pose, rect, [&] {
       Occupy(rect, tint.alpha);
       if (motion->layers.empty()) {
-        list_.DrawIcon(rect, icon, tint);
+        list_.DrawIcon(rect, icon, tint, icon_shadow_);
       }
       ShapeCells cells{.needed = motion->layers.size(), .stands_in = true};
       for (const IconLayer& layer : motion->layers) {
         list_.DrawShape(
             rect, icon, layer.shape,
             layer.colour.has_value() ? Scaled(*layer.colour, alpha) : tint,
-            cells);
+            cells, icon_shadow_);
         cells = ShapeCells{.needed = 0, .stands_in = false};
       }
     });
@@ -2360,6 +2361,42 @@ class Painter {
     }
   }
 
+  [[nodiscard]] bool ShowsShadows() const {
+    return view_model_->layout.active && view_model_->layout.shadows &&
+           !view_model_->modes.ad_active && !input_.high_contrast;
+  }
+
+  void PaintTextShadow(const ShapedText& shaped, Point origin, float size,
+                       float alpha) {
+    const float scale = ControlScale();
+    float x = origin.x;
+    for (const ShapedGlyph& glyph : shaped.glyphs) {
+      list_.DrawGlyphShadow(glyph.glyph,
+                            Point{x + (glyph.x_offset * size),
+                                  origin.y - (glyph.y_offset * size) +
+                                      (kControlShadowOffset * scale)},
+                            size, Rgba{0, 0, 0, alpha}, glyph.face_id,
+                            kTimeShadowSigma * scale);
+      x += glyph.x_advance * size;
+    }
+  }
+
+  [[nodiscard]] float ControlScale() const {
+    return view_model_->modes.layout == umbra::ui::Layout::kTv ? kTvControlScale
+                                                               : 1.0F;
+  }
+
+  void PaintBoxShadow(const Rect& box, float offset, float sigma, float alpha) {
+    const float scale = ControlScale();
+    for (const ShadowTap& tap : kShadowTaps) {
+      Rect moved = box;
+      moved.x += tap.x * sigma * scale;
+      moved.y += (offset + (tap.y * sigma)) * scale;
+      list_.FillRoundedRect(moved, box.height / 2,
+                            Rgba{0, 0, 0, ShadowTapAlpha(alpha, tap)});
+    }
+  }
+
   void PaintButton(const ControlLayout& control, const ControlView& view) {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
@@ -2369,6 +2406,11 @@ class Painter {
                           Scaled(colours.background, alpha));
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     const std::optional<IconMotion> motion = ControlMotion(control);
+    if (ShowsShadows()) {
+      icon_shadow_ = IconShadow{.offset = kControlShadowOffset * ControlScale(),
+                                .sigma = kIconShadowSigma * ControlScale(),
+                                .alpha = kIconShadowOpacity * icon_alpha};
+    }
     if (control.label.has_value()) {
       const bool at_edge = view_model_->seek_bar.at_live_edge;
       const Rgba& dot = at_edge ? style_.accent : style_.text_secondary;
@@ -2381,6 +2423,7 @@ class Painter {
       PaintIcon(control.icon, control.icon_id,
                 Scaled(colours.foreground, icon_alpha), icon_alpha, motion);
     }
+    icon_shadow_.reset();
     if (Focused(control.id)) {
       PaintRing(control.hit, style_.button_radius);
     }
@@ -2478,8 +2521,40 @@ class Painter {
                               Scaled(kProgressRailColour,
                                      kTvFocusKnobHaloOpacity * colour.alpha));
       }
+      if (ShowsShadows()) {
+        PaintBoxShadow(knob, kKnobShadowOffset, kKnobShadowSigma,
+                       kKnobShadowOpacity * colour.alpha);
+      }
       list_.FillRoundedRect(knob, diameter / 2, colour);
     });
+  }
+
+  [[nodiscard]] Rect ThemedTrack(const ControlLayout& control) const {
+    Rect track = control.track;
+    const float height = track_look_.height;
+    switch (control.growth) {
+      case TrackGrowth::kFromCentre:
+        track.y = track.Centre().y - (height / 2);
+        break;
+      case TrackGrowth::kUpwards:
+        track.y = track.Bottom() - height;
+        break;
+      case TrackGrowth::kFromEdge:
+        track.y = track.Bottom() - height;
+        track.height = 2 * height;
+        return track;
+    }
+    track.height = height;
+    return track;
+  }
+
+  [[nodiscard]] float TrackRise(const Rect& box) const {
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    return seek != nullptr && ThemedProgress() != nullptr &&
+                   seek->growth == TrackGrowth::kUpwards &&
+                   box.Bottom() <= seek->track.y
+               ? track_look_.height - seek->track.height
+               : 0;
   }
 
   void PaintThemedSeek(const ControlLayout& control, const ControlView& view,
@@ -2494,9 +2569,7 @@ class Painter {
     const double fraction = seek_bar.scrub.has_value()
                                 ? seek_bar.scrub->fraction
                                 : FractionOf(window, Position());
-    Rect track = control.track;
-    track.y = track.Centre().y - (track_look_.height / 2);
-    track.height = track_look_.height;
+    const Rect track = ThemedTrack(control);
     const float alpha = TrackAlpha();
     const float played = track.width * static_cast<float>(fraction);
     auto rail = kProgressRailColour;
@@ -2517,6 +2590,13 @@ class Painter {
         PaintTrackSegment(
             track, control.rtl, 0,
             track.width * static_cast<float>(*track_look_.preview), highlight);
+      }
+      if (ShowsShadows() && control.growth != TrackGrowth::kFromEdge &&
+          played > 0) {
+        PaintBoxShadow(Rect{track.FromStart(0, played, control.rtl), track.y,
+                            played, track.height},
+                       kControlShadowOffset, kPlayedShadowSigma,
+                       kPlayedShadowOpacity * alpha);
       }
       PaintTrackSegment(track, control.rtl, 0, played,
                         Scaled(style_.played, alpha));
@@ -2619,16 +2699,59 @@ class Painter {
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Micros shown =
         seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
-    const std::string text =
-        TimeText(seek_bar, view_model_->progress.time_mode, side,
-                 layout_->combined_time, shown, *input_.catalogue, false);
-    const ShapedText shaped = input_.shaper->ShapeClock(text);
-    PaintText(shaped,
-              Point{box.FromStart(0, shaped.advance * layout_->time_font_size,
-                                  view_model_->modes.control_bar_rtl),
-                    baseline},
-              layout_->time_font_size,
-              Scaled(style_.text_primary, input_.chrome_alpha));
+    const std::string text = TimeText(
+        seek_bar, view_model_->progress.time_mode, side, layout_->combined_time,
+        shown, *input_.catalogue, false, layout_->time_separator);
+    const float size = layout_->time_font_size;
+    const float margin = layout_->time_separator_margin;
+    const std::string_view mark = layout_->time_separator;
+    const std::size_t split = margin > 0 ? text.find(mark) : std::string::npos;
+    struct Part {
+      ShapedText shaped;
+      float opacity = 1;
+      float margin = 0;
+    };
+    std::vector<Part> parts;
+    if (split == std::string::npos) {
+      parts.push_back(Part{.shaped = input_.shaper->ShapeClock(text)});
+    } else {
+      parts.push_back(
+          Part{.shaped = input_.shaper->ShapeClock(text.substr(0, split))});
+      parts.push_back(Part{.shaped = input_.shaper->ShapeClock(mark),
+                           .opacity = kTimeSeparatorOpacity,
+                           .margin = margin});
+      parts.push_back(Part{.shaped = input_.shaper->ShapeClock(
+                               text.substr(split + mark.size()))});
+    }
+    float width = 0;
+    for (const Part& part : parts) {
+      width += (part.shaped.advance * size) + (2 * part.margin);
+    }
+    const float inset = side == TimeSide::kSecondary && margin > 0
+                            ? std::max(box.width - width, 0.0F)
+                            : 0;
+    const float start =
+        box.FromStart(inset, width, view_model_->modes.control_bar_rtl);
+    const float y = baseline - TrackRise(box);
+    const auto paint = [&](const auto& draw) {
+      float x = start;
+      for (const Part& part : parts) {
+        draw(part, Point{x + part.margin, y});
+        x += (part.shaped.advance * size) + (2 * part.margin);
+      }
+    };
+    if (ShowsShadows()) {
+      paint([&](const Part& part, Point origin) {
+        PaintTextShadow(
+            part.shaped, origin, size,
+            kTimeShadowOpacity * part.opacity * input_.chrome_alpha);
+      });
+    }
+    paint([&](const Part& part, Point origin) {
+      PaintText(
+          part.shaped, origin, size,
+          Scaled(style_.text_primary, part.opacity * input_.chrome_alpha));
+    });
   }
 
   static constexpr auto kRegions =
@@ -2924,6 +3047,7 @@ class Painter {
   const Layout* layout_;
   DrawList list_;
   TrackLook track_look_;
+  std::optional<IconShadow> icon_shadow_;
   bool bottom_shade_eligible_ = false;
   std::vector<umbra::text::CaptionRect> occupied_;
   std::array<Rect, kRegions.size()> region_bounds_{};

@@ -83,6 +83,12 @@ for a line of captions between it and the other regions, its controls move to th
 regions are too tall for the player, their padding and gaps shrink. The `edge` seek bar sits just above the bottom of
 the player, so that its thumb is centred on the track and stays inside the player.
 
+When the `layout` section carries `spacing`, `control_spacing.mjs` computes the distances for the size of the player, its
+input and its layout, and the element writes them as CSS lengths. The icons then sit at the margins of the theme, while
+each button keeps a target of the minimum size around its icon. A target may reach over the seek bar and then lies above
+it. An `edge` seek bar covers the lower edge of the player instead of sitting above it, and grows upwards. An ad break
+keeps the standard distances.
+
 The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
 four rows, so captions cover its top row.
 

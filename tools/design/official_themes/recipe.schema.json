@@ -39,10 +39,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "side_px": { "description": "From the controls to the left and right edges.", "type": "number", "minimum": 0, "maximum": 64 },
-        "bottom_px": { "description": "From the controls to the lower edge.", "type": "number", "minimum": 0, "maximum": 64 },
-        "gap_px": { "description": "Between the parts of a row.", "type": "number", "minimum": 0, "maximum": 64 },
-        "buttons_px": { "description": "Between the buttons on the right.", "type": "number", "minimum": 0, "maximum": 64 }
+        "side_px": { "description": "From the controls to the left and right edges.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "bottom_px": { "description": "From the controls to the lower edge.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "gap_px": { "description": "Between the parts of a row.", "type": "integer", "minimum": 1, "maximum": 64 },
+        "buttons_px": { "description": "Between the buttons on the right.", "type": "integer", "minimum": 0, "maximum": 64 },
+        "rows_px": { "description": "Between two rows of controls.", "type": "integer", "minimum": 0, "maximum": 64 }
       }
     },
     "glass": { "description": "Whether the controls sit on glass.", "enum": ["never", "awake", "always"] },

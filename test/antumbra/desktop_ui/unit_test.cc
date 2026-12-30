@@ -5419,6 +5419,88 @@ TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
   EXPECT_TRUE(theme->fell_back);
 }
 
+TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
+  const umbra::ui::ControlSpacing comet{.gap_px = 22,
+                                        .button_gap_px = 26,
+                                        .row_gap_px = 12,
+                                        .side_px = 36,
+                                        .bottom_px = 24};
+  struct Case {
+    BarConditions conditions;
+    std::array<float, 6> sizes;
+    std::optional<float> text;
+  };
+  const std::array<Case, 8> cases{{
+      {{.viewport = {960, 540}, .target = 44}, {24, 22, 26, 12, 36, 24}, {}},
+      {{.viewport = {620, 348}, .target = 44}, {24, 22, 26, 12, 36, 24}, {}},
+      {{.viewport = {619, 348}, .target = 44}, {24, 14, 20, 12, 18, 14}, 13},
+      {{.viewport = {479, 270}, .target = 44}, {24, 11, 20, 9, 12, 10}, 12},
+      {{.viewport = {360, 640}, .target = 44}, {24, 12, 20, 12, 16, 18}, {}},
+      {{.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
+       {24, 22, 26, 18, 36, 56},
+       {}},
+      {{.viewport = {384, 216}, .target = 48, .touch = true},
+       {24, 11, 24, 12, 12, 12},
+       12},
+      {{.viewport = {1920, 1080}, .target = 72, .tv = true},
+       {36, 33, 39, 18, 54, 36},
+       {}},
+  }};
+  for (const Case& item : cases) {
+    SCOPED_TRACE(::testing::Message() << item.conditions.viewport.width << "x"
+                                      << item.conditions.viewport.height);
+    const BarSpacing sizes = BarSpacingFor(comet, item.conditions);
+    EXPECT_EQ((std::array<float, 6>{sizes.box, sizes.gap, sizes.button_gap,
+                                    sizes.row_gap, sizes.side, sizes.bottom}),
+              item.sizes);
+    EXPECT_EQ(sizes.text, item.text);
+  }
+}
+
+TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  const Layout layout = Compute(testing::Playing, Size{960, 540});
+  std::vector<const ControlLayout*> buttons;
+  for (const ControlLayout& control : layout.controls) {
+    if (control.region == "bottom" && !control.slider) {
+      buttons.push_back(&control);
+    }
+  }
+  ASSERT_GT(buttons.size(), 2U);
+  for (const ControlLayout* button : buttons) {
+    EXPECT_FLOAT_EQ(button->icon.Centre().y, 540 - 14 - 12);
+    EXPECT_GE(button->hit.width, style_.target);
+    EXPECT_GE(button->hit.height, style_.target);
+    for (const ControlLayout* other : buttons) {
+      if (other != button) {
+        EXPECT_TRUE(button->hit.Intersected(other->hit).Empty());
+      }
+    }
+  }
+  const auto left = std::ranges::min(
+      buttons, {}, [](const ControlLayout* control) { return control->hit.x; });
+  EXPECT_FLOAT_EQ(left->icon.Centre().x, 20 + 12);
+}
+
+TEST_F(LayoutTest, AButtonTakesAPointItSharesWithTheSeekBar) {
+  Layout layout;
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{0, 0, 200, 44};
+  ControlLayout play;
+  play.hit = Rect{0, 26, 44, 44};
+  layout.controls = {seek, play};
+  EXPECT_EQ(layout.HitTest(Point{20, 30}), umbra::ui::ControlId::kPlayPause);
+  EXPECT_EQ(layout.HitTest(Point{100, 30}), umbra::ui::ControlId::kSeekBar);
+}
+
 TEST(TimeTextTest, EachModeChoosesWhatTheTwoItemsShow) {
   using umbra::ui::TimeMode;
   umbra::ui::SeekBarSection seek_bar;
@@ -5755,6 +5837,49 @@ TEST_F(ProgressTrackTest, TheThemedTrackIsLargerOnATelevision) {
     }
   }
   EXPECT_EQ(heights, (std::vector<float>{6, 21}));
+}
+
+TEST_F(ProgressTrackTest, ShadowsSitBehindIconsTimeAndThePlayedLine) {
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  umbra::ui::ViewModel model = *snapshot_;
+  model.progress.style =
+      umbra::ui::ProgressStyle{.rest_height_px = 4, .awake_height_px = 8};
+  FrameInput input = InputFor(model);
+  const auto shadows = [&] {
+    std::array<std::size_t, 3> count{};
+    const DrawList list = Compose(input);
+    for (const DrawCommand& command : list.Commands()) {
+      const auto black = [](const Rgba& colour) {
+        return colour.red == 0 && colour.green == 0 && colour.blue == 0 &&
+               colour.alpha > 0 && colour.alpha < 0.2F;
+      };
+      if (const auto* icon = std::get_if<IconCommand>(&command)) {
+        count[0] += icon->shadow.has_value() ? 1 : 0;
+      } else if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
+        count[1] += black(glyph->color) ? 1 : 0;
+      } else if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
+        count[2] += black(box->fill) ? 1 : 0;
+      }
+    }
+    return count;
+  };
+  const std::array<std::size_t, 3> none{};
+  EXPECT_EQ(shadows(), none);
+  model.layout.active = true;
+  model.layout.shadows = true;
+  for (const std::size_t count : shadows()) {
+    EXPECT_GT(count, 0U);
+  }
+  input.high_contrast = true;
+  EXPECT_EQ(shadows(), none);
+}
+
+TEST(ShadowTest, TheTapsAddUpToTheShadow) {
+  float clear = 1;
+  for (const ShadowTap& tap : kShadowTaps) {
+    clear *= 1 - ShadowTapAlpha(0.4F, tap);
+  }
+  EXPECT_NEAR(1 - clear, 0.4F, 0.0001F);
 }
 
 TEST_F(ProgressTrackTest, HighContrastKeepsTheThemeTokensForTheTrackAndShade) {

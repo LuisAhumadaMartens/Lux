@@ -394,7 +394,7 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       current = await visual();
       assert.equal(current.shadeHeight, "108px");
       await tab.emulateMedia({ reducedMotion: "no-preference" });
-      assert.deepEqual((await visual()).durations, ["0.16s, 0.2s", "0.15s", "0.25s"]);
+      assert.deepEqual((await visual()).durations, ["0.16s, 0.16s, 0.2s", "0.15s, 0.16s", "0.25s"]);
       await tab.evaluate(() => globalThis.fixture.changeAd(true));
       const player = tab.locator("lux-player");
       const shade = player.locator(".bottom-shade");

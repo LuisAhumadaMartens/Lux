@@ -123,6 +123,18 @@ ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
   return ui::TimeMode::kElapsedTotal;
 }
 
+ui::TimeSeparator ToTimeSeparator(settings::UiTimeSeparator value) {
+  switch (value) {
+    case settings::UiTimeSeparator::kSlash:
+      return ui::TimeSeparator::kSlash;
+    case settings::UiTimeSeparator::kBar:
+      return ui::TimeSeparator::kBar;
+    case settings::UiTimeSeparator::kDot:
+      return ui::TimeSeparator::kDot;
+  }
+  return ui::TimeSeparator::kSlash;
+}
+
 std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
   constexpr std::array<std::pair<std::string_view, ui::TimeMode>, 5> kModes{
       {{"elapsed_total", ui::TimeMode::kElapsedTotal},
@@ -295,6 +307,20 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
             smallest_height > 0 ? smallest_height : shade_height};
   }
   config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
+  config.time_separator =
+      ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
+  config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);
+  if (gap > 0) {
+    const auto button_gap =
+        snapshot.Get(settings::kUiControlsSpacingButtonGapPx);
+    config.control_spacing = ui::ControlSpacing{
+        .gap_px = gap,
+        .button_gap_px = button_gap > 0 ? button_gap : gap,
+        .row_gap_px = snapshot.Get(settings::kUiControlsSpacingRowGapPx),
+        .side_px = snapshot.Get(settings::kUiControlsSpacingSidePx),
+        .bottom_px = snapshot.Get(settings::kUiControlsSpacingBottomPx)};
+  }
   config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
   config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
                                  settings::UiControlsIdle::kProgress

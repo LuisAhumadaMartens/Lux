@@ -202,6 +202,13 @@ every theme layout:
   shared its region with other rows then moves down to where the remaining rows are. The renderer reports
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
   Chapter segments and thumbnail previews are not drawn yet.
+- With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
+  window: it applies the limits of small windows, portrait, touch and television, and never puts two buttons closer
+  than their targets allow. The icons then sit at the margins and their targets reach beyond them. Where a button's
+  target overlaps the seek bar's, the button takes the pointer. An `edge` row lies on the lower edge, and its track
+  grows upwards. An ad break uses the standard distances.
+- With `shadows`, each icon and clock is drawn 13 times at small offsets under the control. The opacities add up to
+  that of one soft shadow, so the shadow needs no blur pass or extra texture.
 - A layout with both `time_primary` and `time_secondary` splits the clock as `ui.time.mode` asks. A layout with only
   one of them shows the whole time text in that item. The `title` item draws nothing yet, because the ViewModel
   carries no title.

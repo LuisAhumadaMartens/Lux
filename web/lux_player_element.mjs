@@ -10,6 +10,7 @@ import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
+import { controlSpacing } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -203,6 +204,12 @@ const VOLUME_STYLE = {
   "--volume-glass-border-colour": "rgb(255 255 255 / 16%)",
   "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
 };
+const CONTROL_SHADOWS = {
+  "--control-icon-shadow": "0 1px 2px rgb(0 0 0 / 40%)",
+  "--control-time-shadow": "0 1px 3px rgb(0 0 0 / 45%)",
+  "--control-played-shadow": "0 1px 4px rgb(0 0 0 / 25%)",
+};
+const TIME_SEPARATORS = Object.freeze({ slash: "/", bar: "|", dot: "\u00b7" });
 const VOLUME_POPUP = {
   mouse: { sideways: [104, 40, 0], up: [38, 126, 11], knob: 13 },
   touch: { sideways: [132, 48, 6], up: [48, 150, 16], knob: 18 },
@@ -885,7 +892,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
 .root[data-progress-states] .track {
   height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
   background: var(--seek-rail-colour);
-  transition: height 160ms, background-color 200ms;
+  transition: height 160ms, translate 160ms, background-color 200ms;
 }
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
   top: calc(100% - var(--lux-spacing-tight) - var(--seek-height) * var(--seek-tv-scale, 1) / 2);
@@ -929,7 +936,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   box-shadow: var(--seek-knob-shadow);
   --seek-knob-offset: -50%;
   transform: translate(var(--seek-knob-offset), -50%) scale(0);
-  transition: transform 150ms;
+  transition: transform 150ms, translate 160ms;
   pointer-events: none;
 }
 .root[data-progress-states] [dir="rtl"] .seek-knob {
@@ -965,6 +972,9 @@ button[data-control="live"][data-live-edge="true"] .icon {
 @media (prefers-reduced-motion: reduce) {
   .root:not([data-motion]) :is(.bottom-shade, .track, .seek-knob) {
     transition: none;
+  }
+  .root:not([data-motion]) .region .row.bar {
+    transition: none !important;
   }
 }
 .marker {
@@ -1051,6 +1061,119 @@ input.volume {
 .region .row[data-wrapped] input.volume {
   flex: 1 1 var(--lux-target-minimum);
   max-width: calc(var(--lux-target-minimum) * 2);
+}
+.root[data-control-spacing]:not([data-ad]) .controls[data-themed] {
+  --control-overhang: calc((var(--lux-target-minimum) - var(--control-box)) / 2);
+}
+.root[data-control-spacing]:not([data-ad]) .region:is([data-region="bottom"], [data-region="edge"]) {
+  gap: var(--control-row-gap);
+  padding: 0 var(--control-side) var(--control-bottom);
+}
+.root[data-control-spacing]:not([data-ad]) .region:is([data-glass], [data-backdrop]):is([data-region="bottom"], [data-region="edge"]) {
+  padding-top: var(--control-glass-top);
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 var(--control-edge-inset);
+}
+:host(:fullscreen) .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"],
+.frame[data-fullscreen] .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
+  padding: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row {
+  gap: var(--control-gap);
+  margin-inline: calc(var(--control-overhang) * -1);
+  padding-inline: var(--control-overhang);
+  pointer-events: none;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="edge"] .row {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] {
+  row-gap: var(--control-row-gap);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .slot {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--control-button-gap);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] .slot {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  row-gap: calc(var(--control-overhang) * 2);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row[data-wrapped] > .trailing {
+  margin-inline-start: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(button, .time, .title) {
+  pointer-events: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row button {
+  z-index: 1;
+  min-width: var(--lux-target-minimum);
+  margin: calc(var(--control-overhang) * -1);
+  padding: 0;
+  gap: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
+  margin-inline: 0;
+  gap: var(--lux-spacing-tight);
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row > .custom > button {
+  margin-inline-end: calc(var(--control-button-gap) - var(--control-gap) - var(--control-overhang));
+}
+.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  color: var(--lux-color-text-primary);
+  font-size: var(--control-text, inherit);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .separator {
+  margin: 0 var(--control-separator-margin);
+  opacity: .75;
+}
+.root[data-control-spacing]:not([data-ad]) .controls .seekbar {
+  z-index: 0;
+  margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
+  pointer-events: auto;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  margin-block: 0;
+}
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .track {
+  bottom: 0;
+  border-radius: var(--lux-radius-pill) var(--lux-radius-pill) 0 0;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .seek-knob) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
+  transition: translate 160ms;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:has(+ .row > .progress:only-child > .seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-awake-height)) * var(--seek-tv-scale, 1));
+}
+.root[data-motion="reduced"] .region[data-region] .row.bar {
+  transition: none !important;
+}
+.root[data-control-shadows]:not([data-ad]) .controls .icon[data-drawn] {
+  filter: drop-shadow(var(--control-icon-shadow));
+}
+.root[data-control-shadows]:not([data-ad]) .controls .time {
+  text-shadow: var(--control-time-shadow);
+}
+.root[data-control-shadows][data-progress-states]:not([data-ad]) .track {
+  overflow: visible;
+}
+.root[data-control-shadows][data-progress-states]:not([data-ad]) .region:not([data-region="edge"]) .played {
+  box-shadow: var(--control-played-shadow);
 }
 .root[data-layout="tv"] input.volume {
   display: none;
@@ -3150,7 +3273,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("menu") || dirty.has("controls")) {
       this.#renderMenu();
     }
-    if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes")) {
+    if (dirty.has("layout") || dirty.has("controls") || dirty.has("modes") || dirty.has("theme_tokens")) {
       this.#fitThemeLayout();
     }
     if (dirty.has("menu") || dirty.has("controls") || dirty.has("modes")) {
@@ -3258,7 +3381,43 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", touch && layout === "desktop" ? "mobile" : layout);
   }
 
+  #applyControlSpacing() {
+    const root = this.#root;
+    const { spacing, shadows } = this.#sections.layout ?? {};
+    const spaced = this.#themeLayout.active && spacing !== undefined;
+    root.toggleAttribute("data-control-spacing", spaced);
+    const shadowed = this.#themeLayout.active && shadows === true && this.#contexts().contrast !== "high";
+    root.toggleAttribute("data-control-shadows", shadowed);
+    if (shadowed) {
+      for (const [property, value] of Object.entries(CONTROL_SHADOWS)) {
+        root.style.setProperty(property, value);
+      }
+    }
+    if (!spaced) {
+      return;
+    }
+    const layout = root.dataset.layout;
+    const width = root.clientWidth;
+    const height = this.#visibleHeight();
+    const sizes = controlSpacing(spacing, {
+      width, height, touch: layout === "mobile", tv: layout === "tv",
+      target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
+      edge: this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null,
+    });
+    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
+      ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
+      ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
+      root.style.setProperty(`--control-${name}`, `${value}px`);
+    }
+    if (sizes.text === null) {
+      root.style.removeProperty("--control-text");
+    } else {
+      root.style.setProperty("--control-text", `min(var(--lux-typography-font_size-body), ${sizes.text}px)`);
+    }
+  }
+
   #fitThemeLayout() {
+    this.#applyControlSpacing();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
@@ -3748,7 +3907,27 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #timeSeparator() {
+    const mark = TIME_SEPARATORS[this.#sections.progress?.time_separator] ?? TIME_SEPARATORS.slash;
+    return this.#sections.layout?.spacing === undefined ? ` ${mark} ` : mark;
+  }
+
   #writeTimecode(target, text) {
+    const mark = this.#themeLayout.active ? this.#timeSeparator() : " / ";
+    const split = mark.length === 1 ? text.indexOf(mark) : -1;
+    if (split < 0) {
+      this.#writeClock(target, text);
+      return;
+    }
+    const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
+      const node = element("span");
+      this.#writeClock(node, clock);
+      return node;
+    });
+    target.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
+  }
+
+  #writeClock(target, text) {
     renderTimecode(target, text, this.#timeCells, (character, cell) => {
       if (cell === null) {
         return document.createTextNode(character);
@@ -3920,6 +4099,7 @@ export class LuxPlayerElement extends HTMLElement {
         position: seconds,
         duration: range.length / 1e6,
         combined: !themed || this.#themeLayout.combinedTime,
+        separator: themed ? this.#timeSeparator() : undefined,
         format: formatClock,
       }));
     } else {

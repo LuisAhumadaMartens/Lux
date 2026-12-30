@@ -495,6 +495,7 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.style = &style_;
   layout_input.shaper = shaper_.get();
   layout_input.catalogue = &catalogue_;
+  layout_input.touch_input = translator_.UsingTouch();
   layout_ = ComputeLayout(layout_input);
 }
 
