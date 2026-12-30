@@ -996,8 +996,8 @@ Linux with libcurl's multi interface, OpenSSL 3 and nghttp2 ([ADR-0026](../adr/0
   self-signed certificate on both platforms; they make no external connection, so Keychain trust of a public root
   is checked by hand rather than in CI. `CurlTransportOptions::ca_bundle_path` replaces the bundle, which tests and
   integrators with a private CA use; on macOS it bypasses SecTrust. System proxy settings stay unused.
-- **OpenSSL series.** The baseline's OpenSSL 3.6 series ended support on 2026-11-01, so `cmake/ports/openssl` overlays
-  OpenSSL 3.5.4, a long-term support series until 2030-04-08.
+- **OpenSSL series.** The baseline's OpenSSL 3.6 series ended support on 2026-11-01, so the [desktop overlay](../../cmake/ports/openssl/portfile.cmake)
+  pins OpenSSL from the 3.5 long-term support series, supported until 2030-04-08.
 - **`Stop`.** Marks the transport stopped, cancels every request and returns `kUnavailable` while a callback is in
   flight. After it succeeds no callback begins.
 
