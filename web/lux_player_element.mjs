@@ -327,7 +327,7 @@ const STYLE = `
 .root[data-bottom-shade] .bottom-shade {
   display: block;
 }
-.root[data-bottom-shade] .controls {
+.root[data-bottom-shade]:not([data-ad], [data-shade-covered]) .controls {
   background: transparent;
 }
 .root[data-bottom-shade][data-progress-near] .bottom-shade,
@@ -1927,6 +1927,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#decorateRegion(node, surface === null ? undefined : surfaces[surface]?.decoration);
       const definition = surface === null ? undefined : surfaces[surface];
       const shaded = this.#root.hasAttribute("data-bottom-shade") && !shadeCovered
+        && !this.#sections.modes?.ad.active
         && (region === "bottom" || region === "edge") && definition?.kind === "scrim";
       let colour = shaded ? null : surfaceColor(definition);
       if (colour !== null && pageTokens) {
@@ -2860,7 +2861,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (progressChanged) {
       this.#applyProgressAppearance();
     }
-    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons")
+    const adChanged = this.#root.hasAttribute("data-bottom-shade") && dirty.has("modes")
+      && this.#root.hasAttribute("data-ad") !== (this.#sections.modes?.ad.active === true);
+    if (dirty.has("layout") || dirty.has("theme_surfaces") || dirty.has("theme_icons") || adChanged
         || previousShade !== this.#root.hasAttribute("data-bottom-shade")) {
       this.#applySurfaces();
     }
@@ -3262,6 +3265,9 @@ export class LuxPlayerElement extends HTMLElement {
     const root = this.#root;
     root.toggleAttribute("data-progress-states", states);
     root.toggleAttribute("data-bottom-shade", shade?.height > 0);
+    if (!states) {
+      seekbar.removeAttribute("data-hover");
+    }
     if (states) {
       const restOpacity = progress.rest_opacity ?? 0;
       const nearOpacity = progress.near_opacity ?? .2;

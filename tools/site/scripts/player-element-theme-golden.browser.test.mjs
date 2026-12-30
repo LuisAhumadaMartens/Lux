@@ -146,6 +146,18 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
       if (progressState !== undefined) {
+        engine.setSetting("ui.progress.rest", "hidden");
+        engine.setSetting("ui.progress.wake", "proximity");
+        engine.setSetting("ui.progress.knob", "awake");
+        engine.setSetting("ui.progress.rest_height_px", 4);
+        engine.setSetting("ui.progress.awake_height_px", 8);
+        engine.setSetting("ui.progress.rest_opacity", 0);
+        engine.setSetting("ui.progress.near_opacity", .2);
+        engine.setSetting("ui.progress.show_buffered", false);
+        engine.setSetting("ui.surface.bottom_shade.height", .42);
+        engine.setSetting("ui.surface.bottom_shade.rest_strength", .85);
+        engine.setSetting("ui.surface.bottom_shade.near_strength", 1);
+        engine.setSetting("ui.surface.bottom_shade.smallest_height", .6);
         fixedSections.seek_bar.ad_markers = [{
           start_us: microseconds(450), duration_us: 0, style: "highlight", occupies: "point", played: false,
         }];
@@ -172,13 +184,6 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
             return super.section(name);
           }
           const section = this.engineUi.section(name);
-          if (name === "progress" && progressState !== undefined) {
-            return {
-              ...section, rest: "hidden", wake: "proximity", knob: "awake",
-              rest_height_px: 4, awake_height_px: 8, rest_opacity: 0, near_opacity: .2, show_buffered: false,
-              bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
-            };
-          }
           if (name === "theme_tokens" && themeId === changedTheme && wantedScheme === "dark") {
             const tokens = structuredClone(section);
             tokens.tokens["player.seekbar.played"].value = { space: "srgb", red: 1, green: 0, blue: 1, alpha: 1 };
@@ -249,13 +254,19 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       element.videoElement.style.backgroundColor = "#5f7385";
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
-      element.uiFactory = (player, options) => new SharedStateUi(player, options);
+      let ui;
+      element.uiFactory = (player, options) => {
+        ui = new SharedStateUi(player, options);
+        return ui;
+      };
       element.captionsFactory = () => ({
         take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
         read: () => captions,
       });
       element.player = media;
-      globalThis.fixture = { element, errors };
+      globalThis.fixture = { element, errors, engine, changeAd(active) {
+        ui.update({ modes: { ad: { ...ui.section("modes").ad, active, owner: active ? "ui" : "none" } } });
+      } };
     }, {
       themeId: theme.id,
       shared: state,
@@ -354,6 +365,28 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       assert.equal(current.shadeHeight, "108px");
       await tab.emulateMedia({ reducedMotion: "no-preference" });
       assert.deepEqual((await visual()).durations, ["0.16s, 0.2s", "0.15s", "0.25s"]);
+      await tab.evaluate(() => globalThis.fixture.changeAd(true));
+      const player = tab.locator("lux-player");
+      const shade = player.locator(".bottom-shade");
+      const band = player.locator('.region[data-region="bottom"]');
+      const bandColour = () => band.evaluate((node) => getComputedStyle(node).backgroundColor);
+      assert.equal(await shade.isVisible(), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await tab.evaluate(() => globalThis.fixture.changeAd(false));
+      assert.equal(await shade.isVisible(), true);
+      assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element, { width, height }) => {
+        element.style.width = `${width}px`;
+        element.style.height = `${height}px`;
+      }, { width: frame.width, height: frame.height });
+      await player.locator(".track").hover();
+      assert.equal(await seekbar.getAttribute("data-hover"), "");
+      await tab.evaluate(() => globalThis.fixture.engine.setSetting("ui.progress.rest_height_px", 0));
+      await tab.waitForFunction(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        return !shadow.querySelector(".root").hasAttribute("data-progress-states")
+          && !shadow.querySelector(".seekbar").hasAttribute("data-hover");
+      });
     }
     return progressImage;
   } finally {
