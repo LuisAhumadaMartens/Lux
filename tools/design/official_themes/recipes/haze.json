@@ -17,7 +17,9 @@
   },
   "glass": "awake",
   "play_button": "glass",
-  "shade_rest_opacity": 0.85,
+  "shade": {
+    "rest_opacity": 0.85
+  },
   "settings": "sheet",
   "volume": "upwards"
 }

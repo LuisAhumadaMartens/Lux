@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -29,6 +30,7 @@ inline constexpr Micros kPlayheadToleranceUs = 150'000;
 inline constexpr Micros kPlayheadCatchUpLimitUs = 1'000'000;
 inline constexpr Micros kPlayheadCatchUpSpanUs = 2'000'000;
 inline constexpr Micros kLateFrameHoldUs = 2'000'000;
+inline constexpr Micros kDragFrameHoldUs = 34'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
 inline constexpr std::size_t kMaxPendingAnimations = 32;
 
@@ -73,6 +75,8 @@ enum class AdSkip { kNotSkippable, kWaiting, kAvailable };
 enum class AdPhase { kLoading, kPlaying, kPaused, kBuffering };
 enum class PresentationMode { kInline, kFullscreen, kPictureInPicture };
 enum class DefaultSeekMode { kAccurate, kFast };
+
+enum class DragSeekMode { kAccurate, kFast };
 enum class ProgressRest { kHidden, kLine, kBuffered };
 enum class ProgressWake { kAlways, kHover, kProximity };
 enum class ProgressKnob { kAlways, kAwake, kNever };
@@ -86,7 +90,13 @@ enum class TimeMode {
   kRemaining
 };
 enum class IdleMode { kHidden, kProgress };
-enum class TimerKind { kAutoHide, kSpinner, kValueText, kLateFrame };
+enum class TimerKind {
+  kAutoHide,
+  kSpinner,
+  kValueText,
+  kLateFrame,
+  kDragFrame
+};
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
 enum class SizeMode { kFixed, kDynamic };
 
@@ -175,10 +185,42 @@ struct MenuNode {
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
+struct ProgressStyle {
+  std::int64_t rest_height_px = 0;
+  std::int64_t awake_height_px = 0;
+  double rest_opacity = 0;
+  double near_opacity = 0.2;
+  bool show_buffered = true;
+  friend bool operator==(const ProgressStyle&, const ProgressStyle&) = default;
+};
+
+struct BottomShade {
+  double height = 0;
+  double rest_strength = 1;
+  double near_strength = 1;
+  double smallest_height = 0;
+  friend bool operator==(const BottomShade&, const BottomShade&) = default;
+};
+
+enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
+
+[[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
+                                                   ControlId id) {
+  if (mode == ViewportControls::kMinimal) {
+    return id == ControlId::kPlayPause || id == ControlId::kFullscreen;
+  }
+  if (mode == ViewportControls::kNarrow &&
+      (id == ControlId::kMute || id == ControlId::kVolume)) {
+    return false;
+  }
+  return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
+}
+
 struct UiConfig {
   std::int64_t auto_hide_ms = 3000;
   std::int64_t seek_step_ms = 5000;
   DefaultSeekMode default_seek_mode = DefaultSeekMode::kAccurate;
+  DragSeekMode drag_seek_mode = DragSeekMode::kAccurate;
   double volume_step = 0.05;
   std::int64_t spinner_delay_ms = 500;
   Layout layout = Layout::kDesktop;
@@ -188,6 +230,7 @@ struct UiConfig {
   VideoFillMode video_fill_mode = VideoFillMode::kSolid;
   std::string video_fill_color;
   std::vector<std::string> hidden_controls;
+  ViewportControls viewport_controls = ViewportControls::kWide;
   std::vector<std::string> control_order;
   std::shared_ptr<const theme::ThemeLayout> theme_layout;
   ProgressRest progress_rest = ProgressRest::kBuffered;
@@ -210,6 +253,8 @@ struct UiConfig {
   AdKeyboardShortcuts ads_keyboard_shortcuts =
       AdKeyboardShortcuts::kMediaKeysOnly;
   SizingConfig size;
+  std::optional<ProgressStyle> progress_style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };

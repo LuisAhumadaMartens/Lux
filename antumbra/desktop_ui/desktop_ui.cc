@@ -445,6 +445,17 @@ void DesktopUi::ExpireScroll() {
 
 bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
+  const PresentationGeometry geometry = Geometry();
+  if (std::isfinite(geometry.density) && geometry.density > 0 &&
+      geometry.target.width > 0) {
+    const umbra::ui::ViewportControls controls = ViewportControlsFor(
+        static_cast<float>(geometry.target.width) / geometry.density);
+    if (driver_.Config().viewport_controls != controls) {
+      umbra::ui::UiConfig config = driver_.Config();
+      config.viewport_controls = controls;
+      driver_.SetConfig(std::move(config));
+    }
+  }
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     snapshot_ = std::move(taken);
@@ -453,7 +464,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
   }
-  if (snapshot_ == nullptr || !ComposeFrame(Geometry())) {
+  if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
   }
   if (accessibility_ != nullptr) {
@@ -463,6 +474,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || animator_.Active(now_us) || seek.scrub.has_value() ||
+      chrome_motion_.Active() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -517,8 +529,10 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
+  input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();
-  input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
+  input.high_contrast = Contexts().high_contrast;
+  input.glass_surfaces = glass_surfaces_ && !input.high_contrast;
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,

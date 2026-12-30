@@ -35,6 +35,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
@@ -1995,6 +1996,16 @@ double FractionOf(const Window& window, Micros position_us) {
                     0.0, 1.0);
 }
 
+struct TrackLook {
+  std::optional<double> preview;
+  float height = 0;
+  float rail_opacity = 0;
+  float knob_scale = 0;
+  bool near = false;
+  bool awake = false;
+  bool tv_focus = false;
+};
+
 class Painter {
  public:
   explicit Painter(const FrameInput& input)
@@ -2007,20 +2018,29 @@ class Painter {
                   : input.caption_fonts->Attachments()) {}
 
   DrawList Run() {
+    const bool menu_covers_chrome = layout_->MenuCoversChrome();
+    const bool minimal =
+        layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
     const bool captions =
+        !menu_covers_chrome && !minimal &&
         input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
           !input_.caption_bitmaps->empty()));
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
+    UpdateThemedTrack();
+    PaintBottomShade();
+    const auto background = list_.Size();
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
     }
     if (layout_->spinner.has_value()) {
       PaintSpinner(*layout_->spinner);
     }
-    PaintSeekFeedback();
+    if (!menu_covers_chrome) {
+      PaintSeekFeedback();
+    }
     if (input_.chrome_alpha > 0) {
       const bool hold_to_band = view_model_->modes.ad_active &&
                                 input_.animator != nullptr &&
@@ -2029,7 +2049,9 @@ class Painter {
         list_.PushClip(layout_->band);
         clip_ = clip_.Intersected(layout_->band);
       }
-      PaintChrome();
+      if (!menu_covers_chrome) {
+        PaintChrome();
+      }
       if (hold_to_band) {
         list_.PopClip();
         clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
@@ -2039,7 +2061,7 @@ class Painter {
         PaintMenu(list_, *layout_->menu, style_, input_.interaction,
                   input_.chrome_alpha);
       }
-    } else {
+    } else if (!menu_covers_chrome) {
       PaintRestingTrack();
     }
     if (input_.caption_motions != nullptr) {
@@ -2049,7 +2071,7 @@ class Painter {
       const auto first = list_.Size();
       PaintBitmapCaptions(&list_, input_, occupied_);
       PaintCaptions(&list_, input_, style_, occupied_);
-      list_.MoveToBack(first);
+      list_.MoveToBack(first, background);
     }
     if (input_.caption_motions != nullptr) {
       auto& entries = input_.caption_motions->entries;
@@ -2101,6 +2123,144 @@ class Painter {
 
   [[nodiscard]] Micros Position() const {
     return ExtrapolatedPosition(view_model_->seek_bar, input_.now_us);
+  }
+
+  [[nodiscard]] const umbra::ui::ProgressStyle* ThemedProgress() const {
+    const auto& theme = view_model_->progress.style;
+    return theme.has_value() && !view_model_->modes.ad_active &&
+                   !input_.high_contrast
+               ? &*theme
+               : nullptr;
+  }
+
+  [[nodiscard]] bool NearControls() const {
+    const auto pointer = input_.interaction.pointer;
+    const auto viewport = input_.viewport;
+    return view_model_->modes.layout != umbra::ui::Layout::kTv &&
+           pointer.has_value() && clip_.Contains(*pointer) &&
+           (viewport.height > viewport.width ||
+            pointer->y > viewport.height * kChromeProximityStart);
+  }
+
+  [[nodiscard]] float Animate(ChromeTransition ThemedChromeMotion::* member,
+                              float value, std::int64_t duration_us) const {
+    return input_.chrome_motion == nullptr
+               ? value
+               : (input_.chrome_motion->*member)
+                     .Advance(value, input_.now_us,
+                              input_.reduced_motion ? 0 : duration_us);
+  }
+
+  [[nodiscard]] bool OverThemedTrack(const ControlLayout& seek, Point pointer,
+                                     float rest_height) const {
+    const auto* view = umbra::ui::FindControl(view_model_->controls.controls,
+                                              ControlId::kSeekBar);
+    if (view == nullptr || !view->enabled || seek.track.Empty() ||
+        (layout_->menu.has_value() && layout_->menu->panel.Contains(pointer))) {
+      return false;
+    }
+    const float height = input_.chrome_motion == nullptr
+                             ? rest_height
+                             : input_.chrome_motion->track_height.Current(
+                                   rest_height, input_.now_us);
+    const float top = seek.region == "edge"
+                          ? seek.track.Bottom() - height
+                          : seek.track.Centre().y - (height / 2);
+    if (view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
+      return std::hypot(std::max({seek.track.x - pointer.x,
+                                  pointer.x - seek.track.Right(), 0.0F}),
+                        std::max({top - pointer.y, pointer.y - (top + height),
+                                  0.0F})) <=
+             static_cast<float>(view_model_->progress.proximity_px);
+    }
+    const Rect hover{seek.track.x - kTrackHoverSide, top - kTrackHoverVertical,
+                     seek.track.width + (2 * kTrackHoverSide),
+                     height + (2 * kTrackHoverVertical)};
+    return hover.Contains(pointer);
+  }
+
+  [[nodiscard]] std::optional<double> TrackPreview(float rest_height) const {
+    if (const auto& scrub = view_model_->seek_bar.scrub; scrub.has_value()) {
+      return scrub->fraction;
+    }
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    const auto pointer = input_.interaction.pointer;
+    if (view_model_->modes.chrome_visible && seek != nullptr &&
+        pointer.has_value() && OverThemedTrack(*seek, *pointer, rest_height)) {
+      return SliderFraction(*seek, pointer->x);
+    }
+    return std::nullopt;
+  }
+
+  [[nodiscard]] float ThemedKnobScale(bool touch_chrome, bool touch_dragging,
+                                      bool edge) const {
+    if (touch_dragging) {
+      return edge ? 1.4F : kTouchDragKnobScale;
+    }
+    if (track_look_.tv_focus) {
+      return edge ? 1.15F : kTvFocusKnobScale;
+    }
+    const auto knob = view_model_->progress.knob;
+    if (knob == umbra::ui::ProgressKnob::kNever ||
+        (knob == umbra::ui::ProgressKnob::kAwake && !track_look_.awake &&
+         !touch_chrome)) {
+      return 0;
+    }
+    return 1.0F;
+  }
+
+  void UpdateThemedTrack() {
+    const auto& progress = view_model_->progress;
+    const auto* themed = ThemedProgress();
+    if (themed == nullptr) {
+      if (input_.chrome_motion != nullptr) {
+        input_.chrome_motion->track_height = {};
+        input_.chrome_motion->rail_opacity = {};
+        input_.chrome_motion->knob_scale = {};
+      }
+      return;
+    }
+    const auto& theme = *themed;
+    const bool dragging = view_model_->seek_bar.scrub.has_value();
+    const bool showing = view_model_->modes.chrome_visible;
+    const bool focused = showing && Focused(ControlId::kSeekBar);
+    track_look_.preview =
+        TrackPreview(static_cast<float>(theme.rest_height_px));
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const bool tv_focus = focused && tv;
+    track_look_.tv_focus = tv_focus;
+    const bool wake_by_setting =
+        showing && progress.wake == umbra::ui::ProgressWake::kAlways;
+    track_look_.awake =
+        track_look_.preview.has_value() || focused || wake_by_setting;
+    track_look_.near = track_look_.awake || (showing && NearControls());
+    const bool touch_chrome = showing && input_.touch_input;
+    const bool touch_dragging = touch_chrome && dragging;
+    const bool enlarged = tv_focus || touch_dragging;
+    const auto height = static_cast<float>(
+        track_look_.awake ? theme.awake_height_px : theme.rest_height_px);
+    const auto theme_opacity = static_cast<float>(
+        track_look_.near ? theme.near_opacity : theme.rest_opacity);
+    float rail_opacity = track_look_.awake ? kAwakeRailOpacity : theme_opacity;
+    if (tv) {
+      rail_opacity = tv_focus
+                         ? kTvFocusRailOpacity
+                         : std::max(kTvRailMinimumOpacity,
+                                    static_cast<float>(theme.near_opacity));
+    }
+    track_look_.height =
+        Animate(&ThemedChromeMotion::track_height,
+                (height + (enlarged ? kFocusTrackGrowth : 0.0F)) *
+                    (tv ? kTvTrackScale : 1.0F),
+                kTrackHeightDurationUs);
+    track_look_.rail_opacity = Animate(&ThemedChromeMotion::rail_opacity,
+                                       rail_opacity, kRailOpacityDurationUs);
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    track_look_.knob_scale =
+        Animate(&ThemedChromeMotion::knob_scale,
+                ThemedKnobScale(touch_chrome, touch_dragging,
+                                seek != nullptr && seek->region == "edge"),
+                kKnobScaleDurationUs);
   }
 
   [[nodiscard]] const ButtonColours& ColoursFor(ControlId id,
@@ -2218,8 +2378,15 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
-    Occupy(control.hit, colours.background.alpha * alpha);
-    list_.FillRoundedRect(control.hit, style_.button_radius,
+    Rect face = control.hit;
+    if (layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal &&
+        control.id == ControlId::kPlayPause) {
+      face = Rect{face.Centre().x - (kMinimalPlaySize / 2.0F),
+                  face.Centre().y - (kMinimalPlaySize / 2.0F), kMinimalPlaySize,
+                  kMinimalPlaySize};
+    }
+    Occupy(face, colours.background.alpha * alpha);
+    list_.FillRoundedRect(face, style_.button_radius,
                           Scaled(colours.background, alpha));
     const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     const std::optional<IconMotion> motion = ControlMotion(control);
@@ -2236,7 +2403,7 @@ class Painter {
                 Scaled(colours.foreground, icon_alpha), icon_alpha, motion);
     }
     if (Focused(control.id)) {
-      PaintRing(control.hit, style_.button_radius);
+      PaintRing(face, style_.button_radius);
     }
   }
 
@@ -2248,74 +2415,197 @@ class Painter {
   }
 
   void PaintRestingTrack() {
-    const ControlLayout* control = layout_->Find(ControlId::kSeekBar);
+    const bool minimal = layout_->minimal_track.has_value();
+    ControlLayout display_only;
+    if (minimal) {
+      display_only.id = ControlId::kSeekBar;
+      display_only.track = *layout_->minimal_track;
+      display_only.rtl = view_model_->modes.control_bar_rtl;
+    }
+    const ControlLayout* control =
+        minimal ? &display_only : layout_->Find(ControlId::kSeekBar);
     const ControlView* view = umbra::ui::FindControl(
         view_model_->controls.controls, ControlId::kSeekBar);
     if (control != nullptr && view != nullptr && TrackAlpha() > 0) {
-      PaintSeek(*control, *view);
+      PaintSeek(*control, *view, minimal);
     }
   }
 
-  void PaintSeek(const ControlLayout& control, const ControlView& view) {
+  void PaintSeek(const ControlLayout& control, const ControlView& view,
+                 bool minimal = false) {
     const umbra::ui::ProgressSection& progress = view_model_->progress;
+    if (const auto* theme = ThemedProgress(); !minimal && theme != nullptr) {
+      PaintThemedSeek(control, view, *theme);
+      return;
+    }
     const bool touch_chrome =
         input_.touch_input && view_model_->modes.chrome_visible;
     const bool resting = progress.visible && !progress.awake && !touch_chrome;
-    if (resting && progress.rest == umbra::ui::ProgressRest::kHidden) {
+    if (!minimal && resting &&
+        progress.rest == umbra::ui::ProgressRest::kHidden) {
       return;
     }
     const float alpha = TrackAlpha();
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Window window = WindowOf(seek_bar);
     const Rect& track = control.track;
-    const float radius = track.height / 2;
+    const float radius = minimal ? 0.0F : track.height / 2;
     const double fraction = seek_bar.scrub.has_value()
                                 ? seek_bar.scrub->fraction
                                 : FractionOf(window, Position());
     const float played_width = track.width * static_cast<float>(fraction);
-    Moved(TrackPose(), track, [&] {
+    Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
       list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
-      const bool buffered =
-          !resting || progress.rest == umbra::ui::ProgressRest::kBuffered;
-      for (const umbra::ui::TimeRange& range :
-           buffered ? std::span(seek_bar.buffered)
-                    : std::span<const umbra::ui::TimeRange>()) {
-        const double from = FractionOf(window, range.start_us);
-        const double to = FractionOf(window, range.end_us);
-        if (to > from) {
-          const float width = track.width * static_cast<float>(to - from);
-          list_.FillRoundedRect(
-              Rect{track.FromStart(track.width * static_cast<float>(from),
-                                   width, control.rtl),
-                   track.y, width, track.height},
-              radius, Scaled(style_.buffered, alpha));
-        }
+      if (!resting || progress.rest == umbra::ui::ProgressRest::kBuffered) {
+        PaintBuffered(seek_bar, window, track, control.rtl,
+                      Scaled(style_.buffered, alpha), radius);
       }
-      if (played_width > 0) {
-        list_.FillRoundedRect(
-            Rect{track.FromStart(0, played_width, control.rtl), track.y,
-                 played_width, track.height},
-            radius, Scaled(style_.played, alpha));
+      PaintTrackSegment(track, control.rtl, 0, played_width,
+                        Scaled(style_.played, alpha), radius);
+      if (!minimal) {
+        PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
-      PaintAdMarkers(seek_bar, window, control, alpha);
     });
+    if (minimal) {
+      return;
+    }
     const bool knob_shown =
         progress.knob == umbra::ui::ProgressKnob::kAlways ||
         (progress.knob == umbra::ui::ProgressKnob::kAwake && !resting);
     if (knob_shown && view.enabled) {
-      const float diameter = style_.medium;
-      const Rect knob{
-          track.FromStart(played_width, 0, control.rtl) - (diameter / 2),
-          track.Centre().y - (diameter / 2), diameter, diameter};
-      Moved(KnobPose(), knob, [&] {
-        Occupy(knob, style_.accent.alpha * alpha);
-        list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.accent, alpha));
-      });
+      PaintSeekKnob(track, control.rtl, played_width, style_.medium,
+                    Scaled(style_.accent, alpha));
     }
     if (Focused(control.id)) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
     }
+  }
+
+  void PaintTrackSegment(const Rect& track, bool rtl, float start, float width,
+                         const Rgba& colour, float radius) {
+    if (width > 0 && colour.alpha > 0) {
+      list_.FillRoundedRect(Rect{track.FromStart(start, width, rtl), track.y,
+                                 width, track.height},
+                            radius, colour);
+    }
+  }
+
+  void PaintBuffered(const umbra::ui::SeekBarSection& seek_bar,
+                     const Window& window, const Rect& track, bool rtl,
+                     const Rgba& colour, float radius) {
+    for (const umbra::ui::TimeRange& range : seek_bar.buffered) {
+      const double from = FractionOf(window, range.start_us);
+      const double to = FractionOf(window, range.end_us);
+      PaintTrackSegment(track, rtl, track.width * static_cast<float>(from),
+                        track.width * static_cast<float>(to - from), colour,
+                        radius);
+    }
+  }
+
+  void PaintSeekKnob(const Rect& track, bool rtl, float played_width,
+                     float diameter, const Rgba& colour, bool halo = false) {
+    const Rect knob{track.FromStart(played_width, 0, rtl) - (diameter / 2),
+                    track.Centre().y - (diameter / 2), diameter, diameter};
+    Moved(KnobPose(), knob, [&] {
+      Occupy(knob, colour.alpha);
+      if (halo) {
+        list_.FillRoundedRect(knob.Inflated(kTvFocusKnobHalo),
+                              (diameter / 2) + kTvFocusKnobHalo,
+                              Scaled(kProgressRailColour,
+                                     kTvFocusKnobHaloOpacity * colour.alpha));
+      }
+      list_.FillRoundedRect(knob, diameter / 2, colour);
+    });
+  }
+
+  void PaintThemedSeek(const ControlLayout& control, const ControlView& view,
+                       const umbra::ui::ProgressStyle& theme) {
+    const auto& progress = view_model_->progress;
+    if (!track_look_.awake &&
+        progress.rest == umbra::ui::ProgressRest::kHidden) {
+      return;
+    }
+    const auto& seek_bar = view_model_->seek_bar;
+    const Window window = WindowOf(seek_bar);
+    const double fraction = seek_bar.scrub.has_value()
+                                ? seek_bar.scrub->fraction
+                                : FractionOf(window, Position());
+    Rect track = control.track;
+    const bool edge = control.region == "edge";
+    track.y = edge ? track.Bottom() - track_look_.height
+                   : track.Centre().y - (track_look_.height / 2);
+    track.height = track_look_.height;
+    const float alpha = TrackAlpha();
+    const float radius = track.height / 2;
+    const float played = track.width * static_cast<float>(fraction);
+    auto rail = kProgressRailColour;
+    rail.alpha = track_look_.rail_opacity * alpha;
+    Moved(TrackPose(), track, [&] {
+      Occupy(track, alpha);
+      PaintTrackSegment(track, control.rtl, 0, track.width, rail, radius);
+      if (theme.show_buffered &&
+          (track_look_.awake ||
+           progress.rest == umbra::ui::ProgressRest::kBuffered)) {
+        auto buffered = rail;
+        buffered.alpha = kSeekBufferOpacity * alpha;
+        PaintBuffered(seek_bar, window, track, control.rtl, buffered, radius);
+      }
+      if (track_look_.preview.has_value()) {
+        auto highlight = rail;
+        highlight.alpha = kSeekPreviewOpacity * alpha;
+        PaintTrackSegment(
+            track, control.rtl, 0,
+            track.width * static_cast<float>(*track_look_.preview), highlight,
+            radius);
+      }
+      PaintTrackSegment(track, control.rtl, 0, played,
+                        Scaled(style_.played, alpha), radius);
+      if (track_look_.near || theme.rest_opacity > 0) {
+        PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
+      }
+    });
+    if (track_look_.knob_scale > 0 && view.enabled) {
+      const Rgba colour = Scaled(style_.played, alpha);
+      const float scale =
+          track_look_.knob_scale *
+          (view_model_->modes.layout == umbra::ui::Layout::kTv ? kTvTrackScale
+                                                               : 1.0F);
+      if (edge) {
+        PaintEdgeSeekKnob(track, control.rtl, played, scale, colour);
+      } else {
+        PaintSeekKnob(track, control.rtl, played, kSeekKnobDiameter * scale,
+                      colour, track_look_.tv_focus);
+      }
+    }
+    if (Focused(control.id) &&
+        view_model_->modes.layout != umbra::ui::Layout::kTv) {
+      PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void PaintEdgeSeekKnob(const Rect& track, bool rtl, float played, float scale,
+                         const Rgba& colour) {
+    const float width = 26.0F * scale;
+    const float height = 14.0F * scale;
+    const Rect cap{track.FromStart(played, 0, rtl) - width / 2,
+                   track.Bottom() - height, width, height};
+    Moved(KnobPose(), cap, [&] {
+      Occupy(cap, colour.alpha);
+      if (track_look_.tv_focus) {
+        const Rect halo = cap.Inflated(kTvFocusKnobHalo);
+        FillSeekCap(halo, Scaled(kProgressRailColour,
+                                 kTvFocusKnobHaloOpacity * colour.alpha));
+      }
+      FillSeekCap(cap, colour);
+    });
+  }
+
+  void FillSeekCap(const Rect& cap, const Rgba& colour) {
+    list_.PushClip(cap);
+    list_.FillRoundedRect(Rect{cap.x, cap.y, cap.width, cap.height * 2},
+                          cap.width / 2, colour);
+    list_.PopClip();
   }
 
   [[nodiscard]] Pose TrackPose() const {
@@ -2329,9 +2619,8 @@ class Painter {
   }
 
   void PaintAdMarkers(const umbra::ui::SeekBarSection& seek_bar,
-                      const Window& window, const ControlLayout& control,
+                      const Window& window, const Rect& track, bool rtl,
                       float alpha) {
-    const Rect& track = control.track;
     for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
       if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
           marker.start_us > window.end ||
@@ -2347,11 +2636,8 @@ class Painter {
           marker.played ? style_.buffered : style_.text_primary;
       const float clipped =
           std::min(width, track.width * static_cast<float>(1 - from));
-      list_.FillRoundedRect(
-          Rect{track.FromStart(track.width * static_cast<float>(from), clipped,
-                               control.rtl),
-               track.y, clipped, track.height},
-          track.height / 2, Scaled(colour, alpha));
+      PaintTrackSegment(track, rtl, track.width * static_cast<float>(from),
+                        clipped, Scaled(colour, alpha), track.height / 2);
     }
   }
 
@@ -2403,9 +2689,9 @@ class Painter {
     const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
     const Micros shown =
         seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
-    const std::string text =
-        TimeText(seek_bar, view_model_->progress.time_mode, side,
-                 layout_->combined_time, shown, *input_.catalogue, false);
+    const std::string text = TimeText(
+        seek_bar, view_model_->progress.time_mode, side, layout_->combined_time,
+        shown, *input_.catalogue, false, layout_->elapsed_time_only);
     const ShapedText shaped = input_.shaper->ShapeClock(text);
     PaintText(shaped,
               Point{box.FromStart(0, shaped.advance * layout_->time_font_size,
@@ -2489,8 +2775,69 @@ class Painter {
     });
   }
 
+  [[nodiscard]] static bool BottomRegion(std::string_view region) {
+    return region == "bottom" || region == "edge";
+  }
+
+  [[nodiscard]] bool BottomShadeEligible() const {
+    return !input_.high_contrast && !view_model_->modes.ad_active &&
+           view_model_->modes.presentation !=
+               umbra::ui::PresentationMode::kPictureInPicture &&
+           std::ranges::none_of(
+               layout_->surfaces, [&](const SurfaceArea& area) {
+                 const auto surface = style_.surfaces.find(area.surface);
+                 return BottomRegion(area.region) &&
+                        surface != style_.surfaces.end() &&
+                        surface->second.kind ==
+                            umbra::theme::SurfaceKind::kGlass;
+               });
+  }
+
+  void PaintBottomShade() {
+    const auto& shade = view_model_->progress.bottom_shade;
+    if (!shade.has_value() || !BottomShadeEligible()) {
+      if (input_.chrome_motion != nullptr) {
+        input_.chrome_motion->shade_strength = {};
+      }
+      return;
+    }
+    bottom_shade_eligible_ = true;
+    const bool visible =
+        view_model_->modes.chrome_visible && !layout_->band.Empty();
+    const bool near = NearControls() || track_look_.preview.has_value() ||
+                      view_model_->seek_bar.scrub.has_value();
+    const auto target =
+        static_cast<float>(near ? shade->near_strength : shade->rest_strength);
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const auto show_duration = tv ? kTvShadeDurationUs : kShadeDurationUs;
+    const auto hide_duration =
+        tv ? kTvShadeHideDurationUs : kShadeHideDurationUs;
+    const float strength =
+        Animate(&ThemedChromeMotion::shade_strength, visible ? target : 0.0F,
+                visible ? show_duration : hide_duration);
+    if (strength > 0) {
+      const auto size = input_.viewport;
+      const bool smallest = size.width < kSmallestChromeWidth &&
+                            size.width >= size.height &&
+                            shade->smallest_height > 0;
+      const float height =
+          size.height *
+          static_cast<float>(smallest ? shade->smallest_height : shade->height);
+      list_.DrawShade(ShadeCommand{
+          .rect = Rect{0, size.height - height, size.width, height},
+          .middle_alpha = kShadeMiddleOpacity * strength,
+          .bottom_alpha = kShadeBottomOpacity * strength});
+    }
+  }
+
   void PaintSurface(const SurfaceArea& surface) {
     const auto found = style_.surfaces.find(surface.surface);
+    if (bottom_shade_eligible_ && BottomRegion(surface.region) &&
+        (found == style_.surfaces.end() ||
+         found->second.kind == umbra::theme::SurfaceKind::kScrim)) {
+      Occupy(surface.area, input_.chrome_alpha);
+      return;
+    }
     if (found == style_.surfaces.end()) {
       FillSurface(surface.area, style_.scrim);
       return;
@@ -2527,6 +2874,9 @@ class Painter {
   void PaintChrome() {
     for (const SurfaceArea& surface : layout_->surfaces) {
       InRegion(surface.region, [&] { PaintSurface(surface); });
+    }
+    if (layout_->minimal_track) {
+      PaintRestingTrack();
     }
     std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
@@ -2575,11 +2925,34 @@ class Painter {
     if (!feedback.has_value()) {
       return;
     }
-    const float side = style_.target;
-    const float middle = input_.viewport.width / 2;
-    const float offset = feedback->backwards ? -middle / 2 : middle / 2;
-    const Rect box{middle + offset - (side / 2),
-                   (input_.viewport.height / 2) - (side / 2), side, side};
+    const auto [width, height] = layout_->viewport;
+    float side = style_.target;
+    float centre_y = height / 2;
+    float from_edge = width / (2 * 2);
+    if (width < kCompactPlayerWidth) {
+      side = kCompactSeekFeedbackSize;
+      from_edge = width * (width < kMinimalPlayerWidth
+                               ? kMinimalSeekFeedbackSideCentreRatio
+                               : kSeekFeedbackSideCentreRatio);
+      if (width < kSmallPlayerWidth) {
+        side = static_cast<float>(width < kNarrowPlayerWidth
+                                      ? kNarrowSeekFeedbackSize
+                                      : kSmallSeekFeedbackSize);
+        centre_y = height * (width < kMinimalPlayerWidth
+                                 ? kMinimalPlayCentreRatio
+                                 : kSmallSeekFeedbackCentreRatio);
+      }
+      if (!layout_->band.Empty()) {
+        side = std::min(side, layout_->band.y);
+        centre_y = std::min(centre_y, layout_->band.y - (side / 2));
+      }
+    }
+    if (side <= 0) {
+      return;
+    }
+    const float centre_x = feedback->backwards ? from_edge : width - from_edge;
+    const Rect box{centre_x - (side / 2), centre_y - (side / 2), side, side};
+    Occupy(box);
     PaintIcon(box, feedback->icon, style_.text_primary, 1, feedback->motion);
   }
 
@@ -2646,6 +3019,8 @@ class Painter {
   const umbra::ui::ViewModel* view_model_;
   const Layout* layout_;
   DrawList list_;
+  TrackLook track_look_;
+  bool bottom_shade_eligible_ = false;
   std::vector<umbra::text::CaptionRect> occupied_;
   std::array<Rect, kRegions.size()> region_bounds_{};
   Rect* group_ = nullptr;

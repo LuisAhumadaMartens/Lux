@@ -360,6 +360,17 @@ export interface LuxUiProgressSection {
   readonly idle: "hidden" | "progress";
   readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   readonly time_toggle: boolean;
+  readonly rest_height_px?: number;
+  readonly awake_height_px?: number;
+  readonly rest_opacity?: number;
+  readonly near_opacity?: number;
+  readonly show_buffered?: boolean;
+  readonly bottom_shade?: {
+    readonly height: number;
+    readonly rest_strength: number;
+    readonly near_strength: number;
+    readonly smallest_height: number;
+  };
 }
 
 export type LuxUiAnimationSlot =

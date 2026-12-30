@@ -147,6 +147,8 @@ struct ProgressSection {
   IdleMode idle = IdleMode::kHidden;
   TimeMode time_mode = TimeMode::kElapsedTotal;
   bool time_toggle = false;
+  std::optional<ProgressStyle> style = std::nullopt;
+  std::optional<BottomShade> bottom_shade = std::nullopt;
   friend bool operator==(const ProgressSection&,
                          const ProgressSection&) = default;
 };

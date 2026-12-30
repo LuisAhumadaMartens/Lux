@@ -65,6 +65,11 @@ struct Describer {
         " tint=", Format(command.tint), " fallback=", Format(command.fallback),
         " opacity=", command.opacity);
   }
+  std::string operator()(const ShadeCommand& command) const {
+    return absl::StrCat("shade ", Format(command.rect),
+                        " middle=", command.middle_alpha,
+                        " bottom=", command.bottom_alpha);
+  }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
   }
@@ -164,13 +169,18 @@ void DrawList::DrawGlass(const GlassCommand& glass) {
   commands_.emplace_back(glass);
 }
 
+void DrawList::DrawShade(const ShadeCommand& shade) {
+  commands_.emplace_back(shade);
+}
+
 void DrawList::PushClip(const Rect& rect) {
   commands_.emplace_back(PushClipCommand{rect});
 }
 
-void DrawList::MoveToBack(std::size_t first) {
-  std::ranges::rotate(commands_,
-                      commands_.begin() + static_cast<std::ptrdiff_t>(first));
+void DrawList::MoveToBack(std::size_t first, std::size_t background) {
+  std::ranges::rotate(
+      commands_.begin() + static_cast<std::ptrdiff_t>(background),
+      commands_.begin() + static_cast<std::ptrdiff_t>(first), commands_.end());
 }
 
 void DrawList::PopClip() { commands_.emplace_back(PopClipCommand{}); }

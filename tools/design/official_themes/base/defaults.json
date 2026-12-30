@@ -15,7 +15,7 @@
   "accent": "#ffffff",
   "ad_accent": "#ffffff",
   "play_button": "bare",
-  "shade_rest_opacity": 1,
+  "shade": { "height": 0.42, "smallest_height": 0.6, "rest_opacity": 1 },
   "settings": "panel",
   "skip": "arrow",
   "volume": "sideways",

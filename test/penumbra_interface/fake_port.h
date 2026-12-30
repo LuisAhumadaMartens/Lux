@@ -62,6 +62,7 @@ struct FakeFaults {
   bool url_presents_after_end = false;
   bool url_stale_ticket_after_seek = false;
   bool url_selects_without_feature = false;
+  bool url_lists_break_only_at_start = false;
 };
 
 class FakePlayer;

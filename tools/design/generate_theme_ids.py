@@ -10,6 +10,49 @@ SWIFT_PATH = "antumbra/generated/ThemeIds.swift"
 KOTLIN_PATH = "antumbra/generated/ThemeIds.kt"
 CPP_PATH = "antumbra/design_tokens/include/lux/design_tokens/theme_ids.h"
 REFERENCE_PATH = "docs/api/cpp/lux/design_tokens/theme_ids.md"
+WEB_WIDTHS_PATH = "web/generated/player_widths.mjs"
+DESKTOP_WIDTHS_PATH = (
+    "antumbra/desktop_ui/internal_include/lux/desktop_ui/player_widths.h")
+PLAYER_WIDTHS = {"compact": 620, "small": 480, "narrow": 340, "minimal": 240}
+PLAYER_WIDTH_METRICS = {
+    "minimalPlaySize": 40,
+    "minimalPlayIconSize": 36,
+    "minimalPlayCentreRatio": 0.46,
+    "minimalTrackHeight": 3,
+    "minimalBarInset": 8,
+    "minimalBarBottom": 10,
+    "smallMenuCloseSize": 26,
+    "smallMenuCloseIconSize": 22,
+    "smallMenuCloseTop": 8,
+    "smallMenuCloseEnd": 10,
+    "compactMenuInset": 10,
+    "compactMenuWidth": 286,
+    "compactMenuEndInset": 16,
+    "compactMenuCloseTop": 14,
+    "compactMenuCloseEnd": 14,
+    "menuFadeHeight": 36,
+    "menuFadeMinimum": 0.2,
+    "compactSeekFeedbackSize": 62,
+    "smallSeekFeedbackSize": 56,
+    "narrowSeekFeedbackSize": 40,
+    "smallSeekFeedbackCentreRatio": 0.41,
+    "seekFeedbackSideCentreRatio": 0.2,
+    "minimalSeekFeedbackSideCentreRatio": 0.17,
+    "compactAdBadgeBlockPadding": 3,
+    "compactAdBadgeInlinePadding": 7,
+    "compactAdBadgeRadius": 7,
+    "compactAdBadgeFontSize": 10.5,
+    "compactAdActionBlockPadding": 6,
+    "compactAdActionInlinePadding": 8,
+    "smallAdGap": 9,
+    "smallAdTrailingGap": 10,
+    "smallAdInset": 10,
+    "smallAdPadding": 5,
+    "smallAdFontSize": 12,
+    "smallAdStatusHeight": 24,
+    "minimalAdPadding": 2,
+    "minimalAdEmptyStatusHeight": 4,
+}
 COMMAND = "python3 tools/design/generate_theme_ids.py"
 TOKEN_TYPES = (
     "color", "dimension", "duration", "number", "fontWeight", "fontFamily",
@@ -251,6 +294,30 @@ def render_reference(families):
     return "\n".join(lines) + "\n"
 
 
+def render_web_widths():
+    lines = []
+    for group, values in (("playerWidthThresholds", PLAYER_WIDTHS),
+                          ("playerWidthMetrics", PLAYER_WIDTH_METRICS)):
+        lines.append(f"export const {group} = Object.freeze({{")
+        lines.extend(f"  {name}: {value}," for name, value in values.items())
+        lines.extend(["});", ""])
+    return "\n".join(lines)
+
+
+def render_desktop_widths():
+    guard = "LUX_DESKTOP_UI_GENERATED_PLAYER_WIDTHS_H_"
+    lines = [f"#ifndef {guard}", f"#define {guard}", "", "namespace lux::desktop_ui {", ""]
+    lines.extend(f"inline constexpr int k{pascal(name)}PlayerWidth = {width};"
+                 for name, width in PLAYER_WIDTHS.items())
+    lines.append("")
+    for name, value in PLAYER_WIDTH_METRICS.items():
+        if isinstance(value, int):
+            lines.append(f"inline constexpr int k{pascal(name)} = {value};")
+        else:
+            lines.append(f"inline constexpr float k{pascal(name)} = {value}F;")
+    return "\n".join([*lines, "", "}", "", "#endif", ""])
+
+
 def render(root):
     families = load(root)
     return {
@@ -259,12 +326,14 @@ def render(root):
         KOTLIN_PATH: render_kotlin(families),
         CPP_PATH: render_cpp(families),
         REFERENCE_PATH: render_reference(families),
+        WEB_WIDTHS_PATH: render_web_widths(),
+        DESKTOP_WIDTHS_PATH: render_desktop_widths(),
     }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Generate TypeScript, Swift, Kotlin and C++ identifiers for the theme contract")
+        description="Generate theme identifiers and shared player widths")
     parser.add_argument("--check", action="store_true",
                         help="fail when a committed output differs from the generated one")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT)
@@ -283,7 +352,7 @@ def main(argv=None):
             path.write_bytes(content.encode("utf-8"))
         if stale:
             raise ValueError(
-                "stale generated theme identifier outputs: " + ", ".join(stale) + f"; run {COMMAND}")
+                "stale generated theme outputs: " + ", ".join(stale) + f"; run {COMMAND}")
     except (ValueError, KeyError, OSError) as error:
         print(error, file=sys.stderr)
         return 1

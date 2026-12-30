@@ -144,6 +144,7 @@ class DesktopUi {
   InputTranslator translator_;
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
+  ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
   DrawList draw_list_;
