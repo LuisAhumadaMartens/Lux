@@ -57,6 +57,18 @@ since = "0.1.0"
 description = "Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supply a different port default."
 
 [[settings]]
+key = "ui.statistics.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["web"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Whether playback statistics can be opened. When off there is no hold on the settings button, no code and no panel, whatever `qoe.enabled` says."
+
+[[settings]]
 key = "ui.seek_on_horizontal_scroll"
 type = "boolean"
 default = false

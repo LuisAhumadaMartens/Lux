@@ -634,9 +634,11 @@ const bodies = {
     await startPreroll(run);
     await assertAdMode(run.page);
     await assertAdKeepsItsSize(run.page);
-    for (const hidden of ["stats", "pip"]) {
-      assert.equal(await run.page.locator(`lux-player [data-chrome=${hidden}]`).isVisible(), false, hidden);
+    await run.page.locator("lux-player").evaluate((element) => { element.statsVisible = true; });
+    for (const hidden of ["[part=stats]", "[data-control=pip]"]) {
+      assert.equal(await run.page.locator(`lux-player ${hidden}`).isVisible(), false, hidden);
     }
+    await run.page.locator("lux-player").evaluate((element) => { element.statsVisible = false; });
     await press(run, control(run.page, "play_pause"));
     await waitForAdEvent(run.page, "adpause");
     await assertContentHeld(run.page);
