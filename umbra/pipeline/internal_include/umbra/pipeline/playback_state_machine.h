@@ -564,7 +564,6 @@ class PlaybackStateMachine {
   uint64_t seek_resolution_ = 0;
   bool paused_ = true;
   bool seeking_ = false;
-  bool scrub_held_ = false;
   bool resolving_seek_ = false;
   bool playback_ended_ = false;
   bool opened_ = false;
@@ -586,6 +585,7 @@ class PlaybackStateMachine {
   bool data_since_progress_ = false;
   bool data_since_stall_check_ = false;
   bool stalled_fired_ = false;
+  bool scrub_held_ = false;
   double playback_rate_ = 1.0;
   std::optional<penumbra::TimeDelta> enqueue_ahead_;
   bool preserves_pitch_ = true;

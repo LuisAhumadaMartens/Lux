@@ -1,25 +1,27 @@
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
-#include <cstdint>
-#include <cstdlib>
 #include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "umbra/base/tick_clock.h"
+#include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player_ui/player_ui_adapter.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/types.h"
 
 namespace umbra::player_ui {
 namespace {
@@ -118,17 +120,21 @@ class DragSeekPlaybackTest : public ::testing::Test {
 
   void Drag(const ui::Intent& intent) { driver_->Dispatch(intent); }
 
-  static int Field(const std::string& line, std::string_view name) {
-    const std::size_t at = line.find("\"" + std::string(name) + "\":");
-    return at == std::string::npos
-               ? -1
-               : std::atoi(line.c_str() + at + name.size() + 3);
+  static int Field(std::string_view line, const std::string& name) {
+    const std::string marker = "\"" + name + "\":";
+    int value = -1;
+    const std::size_t at = line.find(marker);
+    if (at != std::string_view::npos) {
+      const std::string_view text = line.substr(at + marker.size());
+      std::from_chars(text.begin(), text.end(), value);
+    }
+    return value;
   }
 
   int NewestSeekTicket() {
     int ticket = 0;
     for (const std::string& line : Evidence()) {
-      if (line.find("\"kind\":\"seek\"") != std::string::npos) {
+      if (line.find(R"("kind":"seek")") != std::string::npos) {
         ticket = std::max(ticket, Field(line, "ticket"));
       }
     }
@@ -138,7 +144,7 @@ class DragSeekPlaybackTest : public ::testing::Test {
   std::vector<int> Shown(int first_ticket) {
     std::vector<int> frames;
     for (const std::string& line : Evidence()) {
-      if (line.find("\"video_presented\"") != std::string::npos &&
+      if (line.find(R"("video_presented")") != std::string::npos &&
           Field(line, "ticket") >= first_ticket) {
         frames.push_back(Field(line, "frame"));
       }
