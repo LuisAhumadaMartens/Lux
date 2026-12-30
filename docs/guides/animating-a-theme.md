@@ -16,6 +16,10 @@ A slot is a moment the player can animate. The player decides when a slot plays,
 plays. Each entry of the `animations` member names a slot. Give a slot one animation, or leave it out and nothing
 animates there.
 
+The player's reduced-motion preference selects the motion context. Supply reduced alternatives in the theme
+for transitions that need them. See [settings ownership](../architecture/settings-ownership.md) for the boundary
+between that preference and theme presentation.
+
 | Slot | Kind | Direction | Plays when | What you can target |
 |------|------|-----------|------------|---------------------|
 | `controls.show` | transition | forwards | The controls appear | `region.<name>`, `items` |

@@ -130,7 +130,7 @@ class CApiAudioSink final : public penumbra::AudioSink {
     return penumbra::TimeDelta::Zero();
   }
 
-  std::optional<std::uint64_t> GetUnderrunCount() const override {
+  [[nodiscard]] std::optional<std::uint64_t> GetUnderrunCount() const override {
     return consumption_->underruns;
   }
 
