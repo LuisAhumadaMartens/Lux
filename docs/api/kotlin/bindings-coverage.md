@@ -283,6 +283,8 @@ The JNI sources call 125 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
+| `lux_player_get_playback_report` | Excluded until the Compose renderer draws the statistics panel. |
 | `lux_player_poll_entry` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |
+| `lux_player_set_playback_report_enabled` | Excluded until the Compose renderer draws the statistics panel. |

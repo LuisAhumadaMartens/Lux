@@ -36,9 +36,9 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   swipe on the video to enter or leave fullscreen, or choose the orientation for fullscreen on a phone. The
   permalink carries these settings along with the theme selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
   A build without the engine can still record these choices.
-- **Statistics overlay.** Holding the settings button and entering the code shown opens the engine counters, the
-  output path the engine chose for the loaded stream and its reason code, the engine build, and whether the page is
-  cross-origin isolated. Clear **Allow statistics** to remove that way in.
+- **Statistics overlay.** Holding the settings button and entering the code shown opens the numbers and
+  graphs of the loaded stream. Its copy button adds the output path the engine chose with its reason code, the engine
+  build, and whether the page is cross-origin isolated. Clear **Allow statistics** to remove that way in.
 - **Settings.** Every key in the schema appears in the panel. Keys that apply on the next load or on restart are
   held until the engine is restarted.
 

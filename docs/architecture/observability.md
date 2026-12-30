@@ -251,6 +251,17 @@ show unavailable values and gaps on a common time axis. Client-side linear ad
 playback on a separate pipeline leaves a gap in the content history. A fatal
 playback error stops new samples while the existing points age out.
 
+Each point also holds the bit rate of the chosen video rendition, the frames
+dropped since the point before, the delay behind a live broadcast and whether
+playback stalled in that second. While it collects, the player keeps a second
+statistics model that `qoe.enabled` does not reach, so the session totals are
+there when quality reporting is off. `PlayerAccess::ReadPlaybackReport` returns
+the points with those totals, a random session identifier for each load and the
+stream facts of the chosen video and audio. `lux_player_get_playback_report`
+serves the same report as JSON, after
+`lux_player_set_playback_report_enabled` has started it. Nothing leaves the
+device.
+
 ## Playback evidence
 
 The presentation log of [ADR-0052](../adr/0052-record-what-a-player-presents-in-one-log-and-check-it-with-one-tool.md)

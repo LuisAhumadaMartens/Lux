@@ -229,6 +229,9 @@ class PlaybackStateMachine {
   }
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
   [[nodiscard]] std::optional<penumbra::TimeDelta> BufferAhead() const;
+  [[nodiscard]] const penumbra::StreamInfo* SelectedStream(
+      penumbra::StreamType type) const;
+  [[nodiscard]] std::optional<penumbra::FrameCounters> Frames();
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> ProducerLatency(

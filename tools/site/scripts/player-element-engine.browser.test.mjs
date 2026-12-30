@@ -2395,15 +2395,27 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
   }
 });
 
+const captureCopies = (page) => page.evaluate(() => {
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: (text) => { globalThis.copied = text; return Promise.resolve(); } },
+  });
+  globalThis.copiedRows = () => {
+    globalThis.fixture.element.shadowRoot.querySelector("[part~=stats-copy-button]").click();
+    return (globalThis.copied ?? "").split("\n").filter((line) => line.includes(": "))
+      .map((line) => [line.slice(0, line.indexOf(": ")), line.slice(line.indexOf(": ") + 2)]);
+  };
+});
+
 test("the statistics overlay follows the engine's output path and reason", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
   let passed = false;
   try {
-    const showsOutputPath = (expected) => page.waitForFunction((wanted) => {
-      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")];
-      const term = terms.find((candidate) => candidate.textContent === "Output path");
-      return (term?.nextElementSibling.textContent ?? null) === wanted;
-    }, expected, { timeout: 30000 });
+    await captureCopies(page);
+    await captureCopies(page);
+    const showsOutputPath = (expected) => page.waitForFunction((wanted) =>
+      (globalThis.copiedRows().find(([label]) => label === "Output path")?.[1] ?? null) === wanted,
+    expected, { timeout: 30000 });
     const load = (source) => fixture(page, ({ element }, next) => {
       element.setAttribute("src", new URL(next, location.href).href);
     }, source);
@@ -2430,15 +2442,11 @@ test("the statistics overlay shows the decoding probes of the selected rendition
   let passed = false;
   try {
     const answer = /^(supported, (not )?smooth, (not )?power efficient|not supported)$/;
-    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("dt")]
-      .filter((term) => term.textContent.endsWith("decoding"))
-      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
-    const showsRows = (labels) => page.waitForFunction((wanted) => {
-      const terms = [...globalThis.fixture.element.shadowRoot.querySelectorAll("dt")]
-        .map((term) => term.textContent)
-        .filter((text) => text.endsWith("decoding"));
-      return JSON.stringify(terms) === JSON.stringify(wanted);
-    }, labels, { timeout: 30000 });
+    await captureCopies(page);
+    const rows = () => page.evaluate(() => globalThis.copiedRows().filter(([label]) => label.endsWith("decoding")));
+    const showsRows = (labels) => page.waitForFunction((wanted) => JSON.stringify(globalThis.copiedRows()
+      .map(([label]) => label).filter((label) => label.endsWith("decoding"))) === JSON.stringify(wanted),
+    labels, { timeout: 30000 });
     const load = (source) => fixture(page, ({ element }, next) => {
       element.setAttribute("src", new URL(next, location.href).href);
     }, source);
@@ -2736,16 +2744,18 @@ test("an audio language choice while playing is heard within two seconds and the
   }
 });
 
-test("a small element shows its size and the cap it puts on the quality in the statistics panel", { skip: skipChromium }, async () => {
+test("a small element copies its size and the cap it puts on the quality from the statistics panel", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/viewport/master.m3u8", undefined, { width: 300 });
   try {
     await ready(page);
-    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await captureCopies(page);
     await startPlayback(page, 2.5);
-    await page.waitForFunction(() => /Capped at/.test(globalThis.fixture.element.shadowRoot.querySelector("[part=stats]").innerText), undefined, { timeout: 30000 });
-    const stats = await page.locator("lux-player [part=stats]").innerText();
-    assert.match(stats, /Display\s+300×\d+/, stats);
-    assert.match(stats, /Capped at\s+180p \(display\)/, stats);
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await page.waitForFunction(() => globalThis.copiedRows().some(([label]) => label === "Capped at"), undefined,
+      { timeout: 30000 });
+    const stats = new Map(await page.evaluate(() => globalThis.copiedRows()));
+    assert.match(stats.get("Display"), /^300×\d+$/);
+    assert.equal(stats.get("Capped at"), "180p (display)");
     assert.equal(await fixture(page, ({ element }) => element.videoElement.videoWidth), 320);
     assert.deepEqual(failures, []);
   } finally {
