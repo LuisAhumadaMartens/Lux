@@ -77,3 +77,7 @@ The current interface accepts one URL per load. An application that already know
 it to `set_src()`. The proposed ordered-source API lets the app supply several URLs for the same content time
 and read the URL that the engine selects. Its C++ and C signatures, the selection rules and SDK delivery order
 are in [ADR-0108](../adr/0108-select-ordered-content-sources-within-one-load.md).
+
+An ad offer with its own URL uses that URL. If the offered model is unavailable, `ads.unsupported_model` can
+allow a clean fallback through the ordinary sources. An open failure of the offer URL follows media recovery.
+The output and ad decisions become public when the winning source reaches usable metadata.

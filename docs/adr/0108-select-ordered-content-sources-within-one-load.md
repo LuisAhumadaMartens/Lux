@@ -32,9 +32,10 @@ Implement the following contract after this record is accepted.
 
 The existing `set_src` starts a load immediately and `src()` reads the explicit source. With only candidates
 configured, `src()` reads as empty throughout playback. Each load clears `current_src`, then sets it when it
-selects a URL for opening, including a deferred open under `preload=none`. Skipped entries never set it. At
-exhaustion it retains the last attempted URL, or the empty string if every entry was skipped. A client-side
-creative plays on behalf of the content and leaves this value alone.
+selects a URL for opening, including an offer URL or a deferred open under `preload=none`. Skipped entries
+never set it. At exhaustion it retains the last attempted URL, or the empty string if every entry was skipped.
+The value can name an attempt before its metadata is usable. A client-side creative plays on behalf of the
+content and leaves this value alone.
 
 Add three owner-thread calls following the [C ABI](0038-sdk-bindings-through-a-public-c-abi.md):
 
@@ -56,8 +57,9 @@ length query and copy convention of `lux_player_get_source`. Selection failures 
 
 ### Candidate lifetime and errors
 
-1. Start normal resource selection once. Visit each entry at most once. Skip an empty or invalid URL, or a
-   declared type known to be unplayable, before opening a reader, issuing an HTTP request or creating a URL
+1. Start normal resource selection once. Visit each entry at most once within each offer or clean-content pass.
+   Skip an empty or invalid URL, or a declared type known to be unplayable, before opening a reader, issuing
+   an HTTP request or creating a URL
    player. Use the same type and decoder evidence as `CanPlayType`. An unprobed decoder or a failed capability
    query is inconclusive. HLS and DASH MIME types identify manifests whose renditions need inspection. The
    progressive-container table alone cannot decide those cases.
@@ -83,10 +85,47 @@ length query and copy convention of `lux_player_get_source`. Selection failures 
    behaviour for a finite list. HTML can wait for another source child after all its current children fail.
 
 With `preload=none`, type checks and URL resolution can run before opening. The existing play, autoplay and
-preload transitions resume the pending attempt. Apply a pending seek once against the winning content timeline.
-Keep caller-supplied ad offers and startup signals for the load. Discard manifest breaks, output capabilities
-and time mappings derived from a failed candidate. Commit the ad model against the winning output under
-[ADR-0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md). An ad failure uses the ad policy.
+preload transitions resume the pending attempt. Until then, issue no media requests and publish no output or
+ad commitment. Apply a pending seek once against the winning content timeline.
+
+### Ad offers and output selection
+
+The load snapshots its ordinary sources and consumes the offer list under
+[ADR-0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md). Ordinary sources are the explicit `src`,
+when present, or the ordered snapshot otherwise. Offer order takes precedence over ordinary source order.
+
+- A URL-bearing offer tries its own URL and type. If the model is unavailable for that attempt, record the
+  refusal and advance to the next offer. If the URL itself fails to open or its media cannot play, follow the
+  media recovery ladder in [ADR-0018](0018-error-model-and-recovery.md). An exhausted recovery ends the load
+  with that media error under either ad policy. A refused type hint for the offer URL is also a media failure.
+- An offer with an empty URL uses the ordinary sources in order. Advance within that offer after an eligible
+  media failure or a refusal of its model on that candidate. If the sources run out after a media failure,
+  report the last media error. If every candidate was skipped by type or URL, report the ordinary selection
+  error. Advance to the next offer when the eligible candidates all refused the model. Record one abandonment
+  for the offer with the first model refusal in source order. A disabled offer is skipped before source selection.
+- After the last model refusal, `play_content` starts an ordinary-source pass with model `none`. Use the original
+  explicit `src` or list, with ordinary source fallback and with ads suppressed. `fail` ends with
+  `AdModelUnavailable` before opening any clean fallback. Without offers, ordinary resource selection still
+  applies and the first-signal and unsupported-model rules of ADR-0086 govern the attempt's ad choice.
+
+An attempt fixes its playback path and output choice locally. Keep ADR-0086's support check at its original
+point. On the pipeline, decide whether the model is supported after choosing the output mode under
+[ADR-0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md) and before requesting
+the first media segment. On the URL path, decide before creating the URL player and use that choice for
+`present_interstitials`. Keep the URL player paused until source commitment and hold its ad reports within the
+attempt. Those decisions govern the attempted output for its lifetime.
+
+When usable metadata commits the source, install the winning output and any provisional ad choice together
+before publishing their events or `loadedmetadata`. The public output and ad getters, `outputcommitted`, ad
+decision event and statistics describe that winner. A load without offers or a signal still reports the default
+uncommitted ad state. A later first signal follows ADR-0086 on the committed output. Start ad providers and
+activate breaks only after source commitment, with pre-roll still ahead of content playback.
+
+A discarded attempt drops its output, provisional ad choice, manifest breaks, derived mappings and pending
+reports. Keep caller-supplied startup signals in arrival order for the load and evaluate them against the next
+attempt. Any callback from an abandoned source or output must be discarded before it can report a decision
+or start a break. After source commitment, the winner's output stays fixed under ADR-0061 and a failed break
+or media error cannot restart either list.
 
 ### Web and SDK delivery
 
@@ -117,6 +156,19 @@ Verify the first candidate succeeding, a refused AV1 declaration with zero reque
 paths, a late callback from a discarded attempt, a new load during retry, deferred open, initial seek, ad signals
 and a failure after commitment. In the browser, play an H.264 fixture through the real `<lux-player>` with AV1
 denied. Observe the request log, advancing media time, `src`, `currentSrc`, pending play and the error events.
+
+Exercise an explicit HLS `server_guided` offer and ordinary progressive sources, with no explicit `src`:
+
+| Attempt outcome | Expected result |
+|---|---|
+| HLS offer is supported and reaches usable metadata on the URL path | The URL player is created with `present_interstitials` on. `currentSrc` names the HLS URL during the attempt. The winning output and `offered` decision become observable with usable metadata. The progressive URLs receive no requests. |
+| HLS manifest opens on the pipeline, but its output cannot present the offer, under `play_content` | The HLS attempt requests no media segment. Skip a progressive entry by type and play the next one. Only the winning output and one `none` / `unsupported` decision become observable, with the offer's refusal recorded. No abandoned break activates. |
+| The same model refusal under `fail` | Report `AdModelUnavailable`. No progressive request, output event or ad commitment occurs. |
+| The HLS offer URL returns a terminal 404 under `play_content` | Report the media open error with its HTTP status. No progressive request, output event or ad commitment occurs. |
+
+Also test a URL-less offer whose first ordinary source passes the early ad check and fails before metadata.
+The next source uses the same offer. Only that source's output and one ad decision are published. In a separate
+case, deliver a stale output callback from the failed source after the winner commits and verify it is ignored.
 
 Chromium and WebKit both played the H.264 fixture from the first eligible child in a native video element.
 An unsupported declared type produced zero requests for that child. A 404 on the first URL led to a request for
