@@ -177,6 +177,30 @@ constexpr std::array kKnownFonts = std::to_array<KnownFont>({
      .language = FontLanguage::kOther},
 });
 
+struct GenericFont {
+  std::string_view file;
+  GenericFontFamily family;
+};
+
+constexpr std::array kGenericFonts = std::to_array<GenericFont>({
+    {.file = "cour.ttf", .family = GenericFontFamily::kMonospace},
+    {.file = "liberationmono-regular.ttf",
+     .family = GenericFontFamily::kMonospace},
+    {.file = "dejavusansmono.ttf", .family = GenericFontFamily::kMonospace},
+    {.file = "notosansmono-regular.ttf",
+     .family = GenericFontFamily::kMonospace},
+    {.file = "times.ttf", .family = GenericFontFamily::kSerif},
+    {.file = "liberationserif-regular.ttf",
+     .family = GenericFontFamily::kSerif},
+    {.file = "dejavuserif.ttf", .family = GenericFontFamily::kSerif},
+    {.file = "notoserif-regular.ttf", .family = GenericFontFamily::kSerif},
+    {.file = "arial.ttf", .family = GenericFontFamily::kSansSerif},
+    {.file = "liberationsans-regular.ttf",
+     .family = GenericFontFamily::kSansSerif},
+    {.file = "dejavusans.ttf", .family = GenericFontFamily::kSansSerif},
+    {.file = "notosans-regular.ttf", .family = GenericFontFamily::kSansSerif},
+});
+
 int Rank(FontLanguage font, FontLanguage requested) {
   if (font == requested) {
     return font == FontLanguage::kOther ? 0 : -1;
@@ -244,6 +268,27 @@ class DirectoryFontProvider final : public SystemFontProvider {
             {.data = *std::move(data),
              .face_index = 0,
              .postscript_name = std::string(known.postscript_name)});
+      }
+    }
+    return fonts;
+  }
+
+  [[nodiscard]] std::vector<SystemFont> FindGenericFonts(
+      GenericFontFamily family) const override {
+    std::call_once(scanned_, [this] { Scan(); });
+    std::vector<SystemFont> fonts;
+    for (const GenericFont& generic : kGenericFonts) {
+      if (generic.family != family) {
+        continue;
+      }
+      const auto found = paths_.find(generic.file);
+      if (found == paths_.end()) {
+        continue;
+      }
+      auto data = files_.Open(found->second);
+      if (data.has_value()) {
+        fonts.push_back(
+            {.data = *std::move(data), .face_index = 0, .postscript_name = {}});
       }
     }
     return fonts;

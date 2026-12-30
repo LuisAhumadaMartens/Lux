@@ -4,6 +4,7 @@
 #include <fstream>
 #include <ios>
 #include <iterator>
+#include <map>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,8 +32,12 @@ class FakeSystemFonts final : public penumbra::SystemFontProvider {
     std::string language;
   };
 
-  explicit FakeSystemFonts(std::vector<penumbra::SystemFont> fonts)
-      : fonts_(std::move(fonts)) {}
+  using GenericFonts =
+      std::map<penumbra::GenericFontFamily, std::vector<penumbra::SystemFont>>;
+
+  explicit FakeSystemFonts(std::vector<penumbra::SystemFont> fonts,
+                           GenericFonts generics = {})
+      : fonts_(std::move(fonts)), generics_(std::move(generics)) {}
 
   [[nodiscard]] std::vector<penumbra::SystemFont> FindFallbackFonts(
       char32_t code_point, std::string_view language) const override {
@@ -41,13 +46,28 @@ class FakeSystemFonts final : public penumbra::SystemFontProvider {
     return fonts_;
   }
 
+  [[nodiscard]] std::vector<penumbra::SystemFont> FindGenericFonts(
+      penumbra::GenericFontFamily family) const override {
+    generic_requests_.push_back(family);
+    const auto found = generics_.find(family);
+    return found == generics_.end() ? std::vector<penumbra::SystemFont>{}
+                                    : found->second;
+  }
+
   [[nodiscard]] const std::vector<Request>& Requests() const {
     return requests_;
   }
 
+  [[nodiscard]] const std::vector<penumbra::GenericFontFamily>&
+  GenericRequests() const {
+    return generic_requests_;
+  }
+
  private:
   std::vector<penumbra::SystemFont> fonts_;
+  GenericFonts generics_;
   mutable std::vector<Request> requests_;
+  mutable std::vector<penumbra::GenericFontFamily> generic_requests_;
 };
 
 }

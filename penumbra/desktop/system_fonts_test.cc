@@ -99,6 +99,27 @@ TEST_F(DirectoryFontProviderTest, AnEarlierRootWins) {
             (std::vector<std::string>{"user"}));
 }
 
+TEST_F(DirectoryFontProviderTest, ListsGenericFamilyFontsInOrder) {
+  Write("truetype/dejavu/DejaVuSansMono.ttf", "dejavu mono");
+  Write("Fonts/cour.ttf", "courier new");
+  Write("truetype/liberation/LiberationSerif-Regular.ttf", "liberation serif");
+  Write("truetype/dejavu/DejaVuSans.ttf", "dejavu sans");
+  const auto provider = CreateDirectoryFontProvider({root_});
+  EXPECT_EQ(Names(provider->FindGenericFonts(GenericFontFamily::kMonospace)),
+            (std::vector<std::string>{"courier new", "dejavu mono"}));
+  EXPECT_EQ(Names(provider->FindGenericFonts(GenericFontFamily::kSerif)),
+            (std::vector<std::string>{"liberation serif"}));
+  EXPECT_EQ(Names(provider->FindGenericFonts(GenericFontFamily::kSansSerif)),
+            (std::vector<std::string>{"dejavu sans"}));
+}
+
+TEST_F(DirectoryFontProviderTest, ListsNoGenericFamilyFontWithoutOne) {
+  Write("unknown.ttf", "unknown");
+  const auto provider = CreateDirectoryFontProvider({root_});
+  EXPECT_TRUE(
+      provider->FindGenericFonts(GenericFontFamily::kMonospace).empty());
+}
+
 TEST(FontLanguageTest, ReadsBothTagStylesAndScripts) {
   EXPECT_EQ(ClassifyFontLanguage("ja"), FontLanguage::kJapanese);
   EXPECT_EQ(ClassifyFontLanguage("jpn"), FontLanguage::kJapanese);
@@ -125,6 +146,20 @@ TEST(CoreTextFontProviderTest, FindsDrawableFontsForEachChineseJapaneseKorean) {
     for (const SystemFont& font : fonts) {
       EXPECT_FALSE(font.data.empty()) << language;
       EXPECT_FALSE(font.postscript_name.empty()) << language;
+    }
+  }
+}
+
+TEST(CoreTextFontProviderTest, FindsADrawableFaceForEachGenericFamily) {
+  const auto provider = CreateSystemFontProvider();
+  for (const GenericFontFamily family :
+       {GenericFontFamily::kMonospace, GenericFontFamily::kSerif,
+        GenericFontFamily::kSansSerif}) {
+    const auto fonts = provider->FindGenericFonts(family);
+    ASSERT_FALSE(fonts.empty());
+    for (const SystemFont& font : fonts) {
+      EXPECT_FALSE(font.data.empty());
+      EXPECT_FALSE(font.postscript_name.empty());
     }
   }
 }

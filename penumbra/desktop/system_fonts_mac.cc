@@ -133,6 +133,24 @@ std::span<const std::string_view> PreferredNames(FontLanguage language) {
   return {};
 }
 
+std::span<const std::string_view> GenericNames(GenericFontFamily family) {
+  static constexpr std::array<std::string_view, 3> kMonospace{
+      "CourierNewPSMT", "Courier", "Menlo-Regular"};
+  static constexpr std::array<std::string_view, 2> kSerif{"TimesNewRomanPSMT",
+                                                          "Times-Roman"};
+  static constexpr std::array<std::string_view, 2> kSansSerif{"Helvetica",
+                                                              "ArialMT"};
+  switch (family) {
+    case GenericFontFamily::kMonospace:
+      return kMonospace;
+    case GenericFontFamily::kSerif:
+      return kSerif;
+    case GenericFontFamily::kSansSerif:
+      return kSansSerif;
+  }
+  return {};
+}
+
 class CoreTextFontProvider final : public SystemFontProvider {
  public:
   [[nodiscard]] std::vector<SystemFont> FindFallbackFonts(
@@ -160,21 +178,40 @@ class CoreTextFontProvider final : public SystemFontProvider {
     Consider(chosen.get(), encoded, fonts);
     for (const std::string_view name :
          PreferredNames(ClassifyFontLanguage(language))) {
-      const Ref<CFStringRef> wanted = MakeString(name);
-      const Ref<CTFontRef> font(
-          CTFontCreateWithName(wanted.get(), kProbeSize, nullptr));
-      if (font) {
-        const Ref<CFStringRef> actual(CTFontCopyPostScriptName(font.get()));
-        if (ToString(actual.get()) == name) {
-          Consider(font.get(), encoded, fonts);
-        }
+      if (const Ref<CTFontRef> font = Named(name)) {
+        Consider(font.get(), encoded, fonts);
       }
     }
     ConsiderCascade(base.get(), tag.get(), encoded, fonts);
     return fonts;
   }
 
+  [[nodiscard]] std::vector<SystemFont> FindGenericFonts(
+      GenericFontFamily family) const override {
+    const CodePoint probe = Encode(U'a');
+    std::vector<SystemFont> fonts;
+    for (const std::string_view name : GenericNames(family)) {
+      if (const Ref<CTFontRef> font = Named(name)) {
+        Consider(font.get(), probe, fonts);
+      }
+    }
+    return fonts;
+  }
+
  private:
+  [[nodiscard]] static Ref<CTFontRef> Named(std::string_view name) {
+    const Ref<CFStringRef> wanted = MakeString(name);
+    Ref<CTFontRef> font(
+        CTFontCreateWithName(wanted.get(), kProbeSize, nullptr));
+    if (font) {
+      const Ref<CFStringRef> actual(CTFontCopyPostScriptName(font.get()));
+      if (ToString(actual.get()) != name) {
+        font.reset();
+      }
+    }
+    return font;
+  }
+
   void Consider(CTFontRef font, const CodePoint& code_point,
                 std::vector<SystemFont>& fonts) const {
     if (font == nullptr || fonts.size() >= kMaxCandidates ||

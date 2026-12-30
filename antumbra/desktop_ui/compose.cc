@@ -42,6 +42,7 @@
 #include "lux/desktop_ui/theme_animator.h"
 #include "lux/desktop_ui/vector_pose.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/system_fonts.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
 #include "umbra/text/caption_avoidance.h"
@@ -415,11 +416,21 @@ struct StyledSpan {
   GlyphStyle emphasis;
   std::optional<CaptionMark> mark;
   std::string_view language;
+  const SystemFallback* system = nullptr;
+  std::optional<penumbra::GenericFontFamily> generic;
 
   [[nodiscard]] ShapedText Shape(std::string_view text,
                                  TextDirection direction) const {
-    return face == nullptr ? shaper->Shape(text, direction, language)
-                           : face->Shape(text, direction, *shaper, language);
+    if (face != nullptr) {
+      return face->Shape(text, direction, *shaper, language);
+    }
+    if (system != nullptr && generic.has_value()) {
+      if (auto shaped = system->ShapeGeneric(*generic, text, direction,
+                                             language, *shaper)) {
+        return *std::move(shaped);
+      }
+    }
+    return shaper->Shape(text, direction, language);
   }
 };
 
@@ -629,6 +640,35 @@ const CaptionFonts::Face* AttachedFaceForRun(
   return face != nullptr && face->SupportsRun(run.text) ? face : nullptr;
 }
 
+std::optional<penumbra::GenericFontFamily> PreferredGenericFamily(
+    penumbra::CaptionFontFamily preference) {
+  switch (preference) {
+    case penumbra::CaptionFontFamily::kMonospaceSerif:
+    case penumbra::CaptionFontFamily::kMonospaceSans:
+      return penumbra::GenericFontFamily::kMonospace;
+    case penumbra::CaptionFontFamily::kProportionalSerif:
+      return penumbra::GenericFontFamily::kSerif;
+    case penumbra::CaptionFontFamily::kProportionalSans:
+      return penumbra::GenericFontFamily::kSansSerif;
+    case penumbra::CaptionFontFamily::kDefault:
+    case penumbra::CaptionFontFamily::kCasual:
+    case penumbra::CaptionFontFamily::kCursive:
+    case penumbra::CaptionFontFamily::kSmallCaps:
+      break;
+  }
+  return std::nullopt;
+}
+
+std::optional<penumbra::GenericFontFamily> GenericFamilyForRun(
+    const FrameInput& input, const umbra::player::StyledTextRun& run,
+    bool is_ass) {
+  const auto preference = input.caption_preferences.font_family;
+  if (preference.has_value()) {
+    return PreferredGenericFamily(*preference);
+  }
+  return is_ass ? std::nullopt : CssGenericFamily(run.font_family);
+}
+
 float AuthoredLinePitch(const umbra::player::TextCue& cue, double scale) {
   if (cue.ass_placement != umbra::player::AssCuePlacement::kNotAss ||
       !std::isfinite(cue.line_height) || cue.line_height <= 0 ||
@@ -761,7 +801,9 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
                       .italic = run.italic && (face == nullptr ||
                                                !face->rasteriser->Italic())},
          .mark = CaptionMarkOf(run),
-         .language = {}});
+         .language = {},
+         .system = context.input->system_fallback,
+         .generic = GenericFamilyForRun(*context.input, run, is_ass)});
   }
   const std::string_view language =
       cue_language.empty() ? ScriptLanguageOf(caption.text) : cue_language;

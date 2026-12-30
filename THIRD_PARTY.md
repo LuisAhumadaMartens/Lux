@@ -316,6 +316,14 @@ copyright notice and use no Reserved Font Name. The
 [fixture instructions](docs/architecture/text-golden-testing.md#arabic-and-hebrew-test-fonts) record their source and
 checksums. Only the test executable loads the fonts.
 
+### Test font for generic caption families
+
+The desktop caption tests use a [subset of Noto Sans Mono Regular 2.015](test/antumbra/desktop_ui/captions/noto_sans_mono_subset.ttf)
+under OFL-1.1 ([licence](test/antumbra/desktop_ui/captions/noto_sans_mono_OFL.txt)). It retains the Noto Project Authors
+copyright notice and uses no Reserved Font Name. The
+[fixture instructions](docs/architecture/text-golden-testing.md#monospace-test-font) record its source and checksums.
+Only the test executables load the font.
+
 ### Font outlines in the brand artwork
 
 | Field | Record |
