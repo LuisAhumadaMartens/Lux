@@ -22,6 +22,7 @@ const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-relea
 const channelLimit = 24;
 const pixelLimit = 48;
 const meanLimit = 0.5;
+const captionAvoidanceSettlingMs = 160;
 
 const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/themes/golden_state.json"), "utf8"));
 const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
@@ -117,6 +118,7 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
+    await tab.clock.install();
     await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
@@ -272,6 +274,7 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
         wideGamut: matchMedia("(color-gamut: p3)").matches,
       };
     });
+    await tab.clock.runFor(captionAvoidanceSettlingMs);
     const image = await tab.screenshot({ animations: "disabled", caret: "hide" });
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);

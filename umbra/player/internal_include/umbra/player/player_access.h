@@ -64,6 +64,7 @@ class PlayerAccess {
   static penumbra::MediaTime PresentationTime(Player& player);
   static std::optional<pipeline::PictureInfo> Picture(Player& player);
   static std::optional<StandingWarning> Warning(Player& player);
+  static void HoldForScrub(Player& player, bool held);
   static bool RunsOnControlSequence(Player& player);
   static PlaybackPressure ReadPlaybackPressure(Player& player);
   static bool ShowsProtectedContent(Player& player);

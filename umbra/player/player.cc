@@ -3772,6 +3772,10 @@ std::optional<StandingWarning> PlayerAccess::Warning(Player& player) {
   return player.impl_->Warning();
 }
 
+void PlayerAccess::HoldForScrub(Player& player, bool held) {
+  player.impl_->Machine().HoldForScrub(held);
+}
+
 penumbra::MediaTime PlayerAccess::PresentationTime(Player& player) {
   return player.impl_->PresentationTime();
 }
