@@ -427,13 +427,13 @@ The element translates input into intents and keys and does not decide what they
   slider sends `SET_VOLUME`.
 - A touch tap on the surface sends `TOGGLE_CONTROLS`, including on touchscreen laptops. On a desktop layout a
   mouse or pen click sends `TOGGLE_PLAY`. While a menu is open a tap or click sends `BACK` instead.
-- A seek bar click sends `SEEK_TO_FRACTION`. A drag of at least three pixels sends `SCRUB_BEGIN` from where
-  the pointer went down, followed by `SCRUB_MOVE` for each move. On release the element applies the final position
-  before sending `SCRUB_END`, so the playhead jumps to that position. The first pointer
-  keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
-  An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
-  the left edge otherwise.
-- A Mac with a touch screen can send a finger drag as a sideways scroll on the seek bar. See
+- A mouse click on the seek bar sends `SEEK_TO_FRACTION`. A mouse or pen drag of at least three pixels sends
+  `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
+  on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
+  leaves the bar. The first pointer keeps control until release, cancellation, loss of capture or player
+  disconnection. Release applies the final pointer position before sending `SCRUB_END`. An interruption
+  sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
+- A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
@@ -461,36 +461,42 @@ current control.
 
 ## Scrolling on the seek bar
 
-macOS turns a finger drag into scrolling for a browser that has not adopted touch, so `touch-action` and touch pointer
-events do not help there. The element listens for `wheel` on the seek bar.
+macOS can turn a finger drag into scrolling, so touch pointer events are unavailable for that gesture.
+The player listens for `wheel` across its surface and uses the point where the gesture began to route it.
 
 | Input | What happens |
 | --- | --- |
-| A mostly sideways finger drag that starts on the bar | Scrubs from the point touched and prevents page scrolling |
+| A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
 | A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
-| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page, however gently it starts. It never seeks, even if it turns sideways later |
-| A pinch, or momentum left over from a scroll that started elsewhere | Ignored |
+| A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
+| A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
-The element compares the scroll location with the last settled mouse position it observed anywhere in its window. A
-scroll at a different point counts as a finger drag. A scroll at the same point, or before the element has observed
-the mouse at all, counts as a trackpad or tilt-wheel scroll, so it stays with the page unless the setting is on. This
-has these limits:
+For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
+either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
+controls and ads do not start a seek. The finger keeps control as it
+moves outside the grab area. The track grows and the time above it follows the finger while scrubbing.
+The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
+the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
 
-- A finger drag does not seek until the mouse has moved over the window at least once since the player was connected
-  to the page or the page last changed visibility.
-- A finger that touches the point where the cursor already rests is taken for a trackpad.
-- A trackpad scroll is taken for a finger if the window or the surrounding frame moved under a still cursor, or the
-  cursor was moved where the page could not observe it.
+The element compares the scroll location with the latest mouse position it observed more than 8 ms earlier
+anywhere in its window. A scroll more than 4 px away counts as a finger drag. A scroll at the same point or
+before the element has observed the mouse counts as a trackpad or tilt-wheel scroll. The standard `WheelEvent`
+has no device type, and `sourceCapabilities.firesTouchEvents` describes whether the device fires touch events. Neither distinguishes
+a touch screen that reports the contact as scrolling from a trackpad. Cursor history is cleared on a visibility
+change or when the player disconnects. A scroll can be misclassified if the page missed a mouse movement
+or if the window moved under a still cursor.
 
-The drag ends at the first event whose `WheelEvent.momentum` is `true`, so the bar stays where the finger left it.
-Holding still ends it after 420 ms, and moving again carries on from the same place. A press, a key or disconnecting
-the player also ends it; disconnecting cancels it.
+The first event whose `WheelEvent.momentum` is `true` ends the drag at the last contact position. With no momentum
+event, the first frame at or after 420 ms of inactivity ends a finger drag. Further finger movement within
+2 px of the last horizontal location and within 1.5 seconds of the last event resumes from the saved position.
+A press or key ends the drag. Disconnecting cancels it.
 
-Some engines, among them Safari's, have no `momentum` property. There the element recognises the glide by its shape: at
-least eight events in a row that do not speed up and that fall to 85% of the first. The bar then returns to where that
-run began. If the finger speeds up again, nothing was lost and the bar catches up. The limit is that the bar can rest
-short of where the finger left it when the finger was already slowing down, and a short glide of under eight events is
-kept.
+Safari and other engines without `momentum` use the shape of the scroll deltas. Seven successive ratios between
+0.72 and 0.995 in the same direction, each within 0.07 of their average, indicate a glide. The bar returns to
+where this decay started. Changing direction, a new contact position, a gap of at least 120 ms, or a step
+that grows by more than 12% and exceeds 1.5 px restores finger control. At the end of the
+drag the player also checks for a longer decaying tail, accounting for irregular event spacing. This is an
+estimate of the lift point from the input available to the page.
 
 ## Fullscreen and picture-in-picture
 
@@ -550,25 +556,22 @@ Platform limits:
 - **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
   update from the same setting (ADR-0069). tvOS does not rotate.
 
-### Swipe to enter and leave fullscreen
+### Slide to enter and leave fullscreen
 
-`ui.fullscreen.swipe_gesture` is off by default. When it is on, a touch drag on the video surface that moves at least
-64 CSS pixels vertically, at least twice as far vertically as horizontally and finishes within one second sends
-`TOGGLE_FULLSCREEN` on release: an upward swipe while inline enters fullscreen, and a downward swipe while fullscreen
-leaves it. The request runs on `pointerup`, so the browser still sees a user activation. The matching logic is
-`SwipeGesture` in `web/swipe_gesture.mjs`.
+`ui.fullscreen.swipe_gesture` is off by default. Enable it to slide the picture up from inline playback or down from
+page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
+the motion must be at least twice as far vertically as horizontally. Sliding in the opposite direction leaves
+page scrolling available. The seek bar, buttons, settings, statistics, messages and ads keep their own input.
+In fullscreen, the top and bottom 24 CSS pixels are reserved for system gestures. A second finger cancels the slide.
 
-Conflicts and how they are handled:
-
-- **Page scrolling.** A browser cancels the pointer stream as soon as it starts a scroll, so the surface sets
-  `touch-action: pan-x pinch-zoom` while the setting is on. A page therefore cannot scroll vertically by dragging on
-  the video. This is the reason the gesture is opt-in. The controls, the seek bar and the menu keep their own
-  touch actions, and the surface is the only element that changes.
-- **System gestures.** A drag that starts within 24 CSS pixels of the top or bottom of the viewport is ignored, which
-  leaves the home indicator swipe, Control Centre and the notification shade to the system. A second finger, a
-  `pointercancel` or an open menu abandons the gesture.
-- **Taps.** A recognised swipe suppresses the click that follows it, so it does not also toggle the controls or play.
-- **Mouse and pen.** Only touch pointers take part.
+The picture follows the finger inside a fixed black frame and slows as the drag gets longer. The controls fade
+during the slide. At 72 CSS pixels the gesture adds a soft pull and gives brief haptic feedback where available.
+Release there to switch presentation, or move back to 52 CSS pixels to disarm. Releasing an unarmed slide
+returns the picture to rest without overshoot. The fullscreen request runs on release to preserve user activation.
+A slide that opens or closes pseudo-fullscreen animates the player between its inline and fullscreen bounds
+over 280 milliseconds. With reduced motion the picture stays still during the drag and presentation changes
+immediately. System-owned native video fullscreen uses the platform's own gestures.
+See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
@@ -659,7 +662,8 @@ layout, Left and Right include it in the toolbar's focus order, Up moves from it
 activates it. It has its own Lux drawing, which a theme cannot replace.
 
 The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
-the control bar starts on.
+the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
+density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
 
 An application adds its own buttons with `registerControl({name, labelKey, iconToken, slot})`, which returns the
 control identifier, and changes them with `updateControl(name, {visible, enabled, pressed})`. The machine draws each
@@ -785,8 +789,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   [Theme screenshots](#theme-screenshots).
 - `web/timecode.test.mjs` (CTest `web_timecode_test`) covers the digit measurement, the segments and the width of the
   time with and without cells.
-- `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the swipe recogniser: distance, direction,
-  dominance, duration, the edge guard, second fingers and cancellation.
+- `web/swipe_gesture.test.mjs` (CTest `web_swipe_gesture_test`) covers the slide recogniser's distance, direction,
+  arming and cancellation.
 - `web/ui_format.test.mjs` (CTest `web_ui_format_test`) covers the formatter, locale resolution and every catalogue
   message in every locale.
 - `tools/site/scripts/player-element.browser.test.mjs` drives the element in headless Chromium against a fake player

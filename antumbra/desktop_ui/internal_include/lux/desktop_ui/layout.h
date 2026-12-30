@@ -91,6 +91,7 @@ struct Layout {
   std::string_view time_region;
   std::string_view secondary_time_region;
   bool combined_time = true;
+  bool resting_seek_visible = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
   std::optional<TextBlock> live_clock_separator;

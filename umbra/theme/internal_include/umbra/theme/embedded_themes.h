@@ -7,9 +7,16 @@
 
 namespace umbra::theme {
 
+struct SharedThemeData {
+  std::span<const std::uint8_t> fragments;
+  std::span<const std::uint32_t> fragment_ends;
+  std::span<const std::uint8_t> structure;
+};
+
 struct EmbeddedTheme {
   std::string_view id;
   std::span<const std::uint8_t> compiled;
+  SharedThemeData shared = {};
 };
 
 [[nodiscard]] std::span<const EmbeddedTheme> EmbeddedThemes();
