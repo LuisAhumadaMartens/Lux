@@ -38,7 +38,8 @@ constexpr float kLiveBadgeStart = 6 + kLiveBadgeBorder;
 constexpr float kLiveBadgeEnd = 7 + kLiveBadgeBorder;
 constexpr float kLiveBadgeDot = 7;
 constexpr float kLiveBadgeGap = 5;
-constexpr float kLiveBadgeHeight = kLiveBadgeFont + 2 * (4 + kLiveBadgeBorder);
+constexpr float kLiveBadgeHeight =
+    kLiveBadgeFont + (2 * (4 + kLiveBadgeBorder));
 constexpr float kLiveClockFont = 13.5F;
 constexpr float kLiveClockSeparatorMargin = 8;
 
@@ -117,7 +118,7 @@ TextBlock LiveBadgeLabel(const LayoutInput& input) {
 
 float LiveBadgeWidth(const TextBlock& label) {
   return kLiveBadgeStart + kLiveBadgeDot + kLiveBadgeGap +
-         label.shaped.advance * label.font_size + kLiveBadgeEnd;
+         (label.shaped.advance * label.font_size) + kLiveBadgeEnd;
 }
 
 void PlaceLiveBadge(ControlLayout& control, const LayoutInput& input,
@@ -125,12 +126,13 @@ void PlaceLiveBadge(ControlLayout& control, const LayoutInput& input,
   TextBlock label = LiveBadgeLabel(input);
   const float width = LiveBadgeWidth(label);
   const Point centre = control.hit.Centre();
-  control.badge = Rect{centre.x - width / 2, centre.y - kLiveBadgeHeight / 2,
-                       width, kLiveBadgeHeight};
+  control.badge =
+      Rect{centre.x - (width / 2), centre.y - (kLiveBadgeHeight / 2), width,
+           kLiveBadgeHeight};
   const Rect& badge = control.badge;
   control.icon =
       Rect{badge.FromStart(kLiveBadgeStart, kLiveBadgeDot, control.rtl),
-           centre.y - kLiveBadgeDot / 2, kLiveBadgeDot, kLiveBadgeDot};
+           centre.y - (kLiveBadgeDot / 2), kLiveBadgeDot, kLiveBadgeDot};
   label.origin = Point{
       badge.FromStart(kLiveBadgeStart + kLiveBadgeDot + kLiveBadgeGap,
                       label.shaped.advance * label.font_size, control.rtl),
@@ -148,7 +150,7 @@ float ControlWidth(const ControlView& control, const LayoutInput& input,
         *input.shaper, *input.catalogue,
         input.catalogue->Resolve(control.label_key, {}), style.font_body);
     return (2 * style.medium) + style.large + style.small +
-           block.shaped.advance * block.font_size;
+           (block.shaped.advance * block.font_size);
   }
   return control.kind == ControlKind::kSlider
              ? style.target * kVolumeSliderTargets
@@ -335,12 +337,14 @@ std::string LiveClockText(const umbra::ui::SeekBarSection& seek_bar,
   }
   const bool elapsed =
       seek_bar.at_live_edge && seek_bar.live_offset_us.has_value();
-  const std::int64_t span = seek_bar.window_end_us - seek_bar.window_start_us;
-  const std::int64_t clock_us =
-      reserve ? span
-      : elapsed
-          ? *seek_bar.live_offset_us
-          : std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
+  std::int64_t clock_us = 0;
+  if (reserve) {
+    clock_us = seek_bar.window_end_us - seek_bar.window_start_us;
+  } else if (elapsed) {
+    clock_us = *seek_bar.live_offset_us;
+  } else {
+    clock_us = std::max<std::int64_t>(seek_bar.window_end_us - position_us, 0);
+  }
   constexpr std::int64_t kHalfSecondUs = 500'000;
   const auto rounded_us =
       std::min(clock_us,
