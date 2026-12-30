@@ -49,6 +49,7 @@ internal class ImaAdPlayer(
         lastPosition = 0.0
         active = ad
         if (pipeline.start(info.url, breakId(ad.pod))) {
+            pipeline.setPaused(false)
             notifyCallbacks { it.onPlay(info) }
         } else {
             ad.refused = true

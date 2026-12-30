@@ -26,11 +26,13 @@ ads.requestAds(adTagUrl)
 player.play()
 ```
 
-- Set the content's source before you request ads. Request ads again for each new source.
+- Set the content's source before you request ads. A new source drops the ads of the previous one, so request ads
+  again for it.
 - `requestAdsFromResponse` takes a VAST or VMAP document that the application already holds.
 - Do not pause the content for a break. The provider gives the decoder to the ad and returns it afterwards, and the
   content resumes from its position when it was not paused.
-- An ad that fails never becomes an error of the player. `onAdError` reports it and the content plays.
+- An ad that fails never becomes an error of the player. `onAdError` reports it, the content plays and later breaks
+  stay scheduled. A failed request drops the whole response.
 - Call `close` before you close the player.
 
 ## Views over the ad

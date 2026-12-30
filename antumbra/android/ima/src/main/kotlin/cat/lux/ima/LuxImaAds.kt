@@ -40,7 +40,11 @@ public class LuxImaAds
     ) : AutoCloseable {
         private class Obstruction(val view: View, val purpose: LuxImaObstructionPurpose, val reason: String)
 
-        private class Session(val displayContainer: AdDisplayContainer, val loader: AdsLoader) {
+        private class Session(
+            val displayContainer: AdDisplayContainer,
+            val loader: AdsLoader,
+            val source: String,
+        ) {
             var manager: AdsManager? = null
             var contentCompleteSent = false
         }
@@ -69,7 +73,11 @@ public class LuxImaAds
             checkThread()
             scope.launch {
                 player.events.collect {
-                    if (it.event.type == LuxEventType.Ended) completeContent()
+                    when (it.event.type) {
+                        LuxEventType.Ended -> completeContent()
+                        LuxEventType.LoadStart -> dropStaleSession()
+                        else -> Unit
+                    }
                 }
             }
             ui?.let { bound ->
@@ -138,10 +146,13 @@ public class LuxImaAds
             settings.setDebugMode(player.getSetting(LuxSettings.ADS_IMA_DEBUG_ENABLED))
             val displayContainer = ImaSdkFactory.createAdDisplayContainer(container, adPlayer)
             val loader = factory.createAdsLoader(applicationContext, settings, displayContainer)
-            val started = Session(displayContainer, loader)
+            val started = Session(displayContainer, loader, player.source)
             session = started
-            loader.addAdErrorListener { if (session === started) fail(it) }
-            loader.addAdsLoadedListener { if (session === started) manage(started, it.adsManager) }
+            loader.addAdErrorListener { if (session === started) fail(started, it) }
+            loader.addAdsLoadedListener { loaded ->
+                val manager = loaded.adsManager
+                if (session === started && manager != null) manage(started, manager)
+            }
             val request = factory.createAdsRequest()
             describe(request)
             request.setContentProgressProvider(ContentProgressProvider { contentProgress() })
@@ -151,7 +162,7 @@ public class LuxImaAds
 
         private fun manage(current: Session, manager: AdsManager) {
             current.manager = manager
-            manager.addAdErrorListener { if (session === current) fail(it) }
+            manager.addAdErrorListener { if (session === current) fail(current, it) }
             manager.addAdEventListener { if (session === current) handle(current, manager, it) }
             val rendering = ImaSdkFactory.getInstance().createAdsRenderingSettings()
             rendering.setEnablePreloading(player.getSetting(LuxSettings.ADS_PRELOAD_ENABLED))
@@ -199,8 +210,8 @@ public class LuxImaAds
                 AdEvent.AdEventType.SKIPPED -> emit(LuxImaAdEventType.Skipped, facts)
                 AdEvent.AdEventType.COMPLETED -> emit(LuxImaAdEventType.Completed, facts)
                 AdEvent.AdEventType.ALL_ADS_COMPLETED -> {
-                    emit(LuxImaAdEventType.AllAdsCompleted, facts)
                     destroySession()
+                    emit(LuxImaAdEventType.AllAdsCompleted, facts)
                 }
                 else -> Unit
             }
@@ -216,12 +227,20 @@ public class LuxImaAds
         }
 
         private fun endBreak(current: Session) {
+            if (releaseBreak(current)) announceBreakEnd()
+        }
+
+        private fun releaseBreak(current: Session): Boolean {
             adPlayer.endBreak()
-            if (!isInAdBreak) return
+            if (!isInAdBreak) return false
             isInAdBreak = false
             current.displayContainer.unregisterAllFriendlyObstructions()
-            listener?.onObstructionsUnregistered()
+            return true
+        }
+
+        private fun announceBreakEnd() {
             report(LuxUiAdEvent.BreakEnd, ImaAdFacts())
+            listener?.onObstructionsUnregistered()
             emit(LuxImaAdEventType.BreakEnded, ImaAdFacts())
         }
 
@@ -235,35 +254,41 @@ public class LuxImaAds
             current.displayContainer.registerFriendlyObstruction(friendly)
         }
 
-        private fun fail(event: AdErrorEvent) {
+        private fun fail(current: Session, event: AdErrorEvent) {
             val error = event.error
             val code = error.errorCodeNumber
             val message = error.message.orEmpty()
-            destroySession()
+            if (current.manager == null) destroySession() else endBreak(current)
             listener?.onAdError(code, message)
+        }
+
+        private fun dropStaleSession() {
+            val current = session ?: return
+            if (!player.isClosed && current.source.isNotEmpty() && player.source != current.source) destroySession()
         }
 
         private fun destroySession() {
             val current = session ?: return
-            endBreak(current)
             session = null
+            val endedBreak = releaseBreak(current)
             current.manager?.destroy()
             current.loader.release()
             current.displayContainer.destroy()
             adPlayer.release()
             breaks = emptyList()
             if (!player.isClosed) player.setClientSideAdBreaks(breaks)
+            if (endedBreak) announceBreakEnd()
         }
 
         private fun completeContent() {
             val current = session ?: return
-            if (current.contentCompleteSent) return
+            if (current.manager == null || current.contentCompleteSent) return
             current.contentCompleteSent = true
             current.loader.contentComplete()
         }
 
         private fun contentProgress(): VideoProgressUpdate {
-            if (player.isClosed || isInAdBreak) return VideoProgressUpdate.VIDEO_TIME_NOT_READY
+            if (player.isClosed || isInAdBreak || player.seeking) return VideoProgressUpdate.VIDEO_TIME_NOT_READY
             val duration = player.duration
             if (duration.isNaN() || duration <= 0.0) return VideoProgressUpdate.VIDEO_TIME_NOT_READY
             val total = if (duration.isFinite()) millisOf(duration) else UNKNOWN_DURATION

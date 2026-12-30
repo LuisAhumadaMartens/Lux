@@ -155,7 +155,20 @@ class ImaAdPlayerTest {
         player.playAd(first)
 
         assertEquals(listOf("onPlay first.mp4", "onPause first.mp4", "onResume first.mp4"), events)
-        assertEquals(listOf("start first.mp4 break", "paused true", "paused false"), pipeline.calls)
+        assertEquals(
+            listOf("start first.mp4 break", "paused false", "paused true", "paused false"),
+            pipeline.calls,
+        )
+    }
+
+    @Test
+    fun theNextAdOfAPodPlaysWhenThePausedOneWasSkipped() {
+        player.playAd(first)
+        player.pauseAd(first)
+        player.stopAd(first)
+        player.playAd(second)
+
+        assertEquals(listOf("start second.mp4 break", "paused false"), pipeline.calls.takeLast(2))
     }
 
     @Test
