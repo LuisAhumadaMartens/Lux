@@ -332,15 +332,19 @@ test("software add-on respects its configured maximum video height", async () =>
 
 test("a probe records the WebCodecs answer for synchronous lookups", async () => {
   const session = new CapabilitySession(browser({ video: true, audio: false }));
-  assert.equal(session.KnownWebCodecs("video", "avc1.640028"), undefined);
+  const { webcodecs } = session;
+  const video = { codec: "avc1.640028", codedWidth: 1920, codedHeight: 1080 };
+  const audio = { codec: "opus", sampleRate: 48000, numberOfChannels: 2 };
+  assert.equal(webcodecs.of("video", video), undefined);
   await session.Probe(stream("v", "video"));
   await session.Probe(stream("a", "audio", "opus"));
-  assert.equal(session.KnownWebCodecs("video", "avc1.640028"), true);
-  assert.equal(session.KnownWebCodecs("audio", "opus"), false);
-  assert.equal(session.KnownWebCodecs("video", "opus"), undefined);
+  assert.equal(webcodecs.of("video", video), true);
+  assert.equal(webcodecs.of("audio", audio), false);
+  assert.equal(webcodecs.of("video", { ...video, codec: "opus" }), undefined);
+  assert.equal(webcodecs.supportsSome("audio", "opus"), false);
 });
 
-test("a codec supported at one size stays known as supported", async () => {
+test("a probe answer is recorded for the size it described", async () => {
   const supported = new Set(["1920"]);
   const api = {
     ...browser(),
@@ -349,5 +353,9 @@ test("a codec supported at one size stays known as supported", async () => {
   const session = new CapabilitySession(api);
   await session.Probe(stream("big", "video"));
   await session.Probe(stream("small", "video", "avc1.640028", { width: 3840 }));
-  assert.equal(session.KnownWebCodecs("video", "avc1.640028"), true);
+  const config = { codec: "avc1.640028", codedWidth: 1920, codedHeight: 1080 };
+  assert.equal(session.webcodecs.of("video", config), true);
+  assert.equal(session.webcodecs.of("video", { ...config, codedWidth: 3840 }), false);
+  assert.equal(session.webcodecs.of("video", { ...config, codedWidth: 1280 }), undefined);
+  assert.equal(session.webcodecs.supportsSome("video", "avc1.640028"), true);
 });

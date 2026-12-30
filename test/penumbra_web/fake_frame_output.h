@@ -81,8 +81,12 @@ class FakeFrameOutput final : public FrameOutput {
     return audio_;
   }
 
+  [[nodiscard]] const std::vector<CodecConfiguration>& Queries() const {
+    return queries_;
+  }
+
   [[nodiscard]] CodecSupport SupportsCodec(
-      StreamType type, std::string_view codec) const override;
+      const CodecConfiguration& configuration) const override;
   absl::StatusOr<std::unique_ptr<CodecDriver>> CreateCodecDriver(
       StreamType type, std::shared_ptr<CodecDriverSink> sink) override;
   absl::StatusOr<std::unique_ptr<CanvasDriver>> CreateCanvasDriver() override;
@@ -93,6 +97,7 @@ class FakeFrameOutput final : public FrameOutput {
 
  private:
   std::map<std::pair<StreamType, std::string>, CodecSupport> support_;
+  mutable std::vector<CodecConfiguration> queries_;
   std::map<uint32_t, size_t> closes_;
   uint32_t next_frame_ = 1;
   size_t open_frames_ = 0;

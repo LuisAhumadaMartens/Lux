@@ -98,11 +98,16 @@ timing information.
 
 In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
 ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. The frame output
-consults its decoder registry and this session's WebCodecs answers by stream type and codec string. An unprobed
-codec or a rejected probe contributes no answer. The frame output uses an explicit negative answer unless a probe
-or decoder configuration has found support for the same codec. The first synchronous query can run before the background
-probe completes. Subsequent queries, including those for later loads, can use the cached answer to select the
-output path and eligible renditions. The decoder still checks the actual configuration before using it.
+consults its decoder registry and this session's WebCodecs answers. A query names the stream type, the codec string
+and either the coded size or the sample rate and channel count. A refusal denies only the configuration it describes,
+so a browser that refuses one size or channel layout is still asked about the others. A configuration without an
+answer of its own counts as supported when another configuration of the same codec was supported, and as unknown
+otherwise. A probe that fails, rather than answers, records nothing.
+
+The first synchronous query can run before the background probe completes. Subsequent queries, including those for
+later loads, can use the cached answer to select the output path and eligible renditions. The decoder still checks the
+actual configuration before using it, and a refusal it receives under a preference for hardware or software decoding
+is not recorded, because the other preference may still succeed.
 
 Each media element keeps the current load's track descriptions. A period that reuses a track identifier replaces
 the earlier description. `LuxPlayer` clears the record in `load()` and in the `src` setter before calling the engine,

@@ -25,17 +25,43 @@ const safeCall = async (callback, fallback) => {
   }
 };
 
+const configurationKey = (type, config) => stableKey([
+  type, config.codec, config.codedWidth ?? 0, config.codedHeight ?? 0,
+  config.sampleRate ?? 0, config.numberOfChannels ?? 0,
+]);
+
+export class CodecAnswers {
+  #configurations = new Map();
+  #codecs = new Set();
+
+  record(type, config, supported) {
+    const key = configurationKey(type, config);
+    this.#configurations.set(key, this.#configurations.get(key) === true || supported === true);
+    if (supported === true) {
+      this.#codecs.add(`${type}:${config.codec}`);
+    }
+  }
+
+  of(type, config) {
+    return this.#configurations.get(configurationKey(type, config));
+  }
+
+  supportsSome(type, codec) {
+    return this.#codecs.has(`${type}:${codec}`);
+  }
+}
+
 export class CapabilitySession {
   #api;
   #cache = new Map();
-  #webcodecs = new Map();
+  #webcodecs = new CodecAnswers();
 
   constructor(api = globalThis) {
     this.#api = api;
   }
 
-  KnownWebCodecs(type, codec) {
-    return this.#webcodecs.get(`${type}:${codec}`);
+  get webcodecs() {
+    return this.#webcodecs;
   }
 
   async Probe(stream, options = {}) {
@@ -105,8 +131,7 @@ export class CapabilitySession {
       ? await safeCall(() => decoder.isConfigSupported(config), undefined)
       : undefined;
     if (typeof stream.codec === "string" && typeof decoderResult?.supported === "boolean") {
-      const key = `${stream.type}:${stream.codec}`;
-      this.#webcodecs.set(key, this.#webcodecs.get(key) === true || decoderResult.supported === true);
+      this.#webcodecs.record(stream.type, config, decoderResult.supported);
     }
     return Object.freeze({
       mediaSource: mediaSourceName,

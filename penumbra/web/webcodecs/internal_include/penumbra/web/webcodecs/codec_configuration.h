@@ -13,6 +13,9 @@ namespace penumbra::web {
 [[nodiscard]] std::optional<std::string> WebCodecsCodecString(
     const StreamInfo& info);
 
+[[nodiscard]] CodecConfiguration DescribeCodecShape(const StreamInfo& info,
+                                                    std::string codec);
+
 [[nodiscard]] absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
     const StreamInfo& info, HardwareAcceleration acceleration);
 

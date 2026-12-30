@@ -346,6 +346,23 @@ std::optional<std::string> WebCodecsCodecString(const StreamInfo& info) {
   return std::nullopt;
 }
 
+CodecConfiguration DescribeCodecShape(const StreamInfo& info,
+                                      std::string codec) {
+  CodecConfiguration shape;
+  shape.type = info.type();
+  shape.codec = std::move(codec);
+  if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
+    shape.coded_width =
+        video->coded_width > 0 ? video->coded_width : video->display_width;
+    shape.coded_height =
+        video->coded_height > 0 ? video->coded_height : video->display_height;
+  } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
+    shape.sample_rate = audio->sample_rate;
+    shape.channel_count = audio->channel_count;
+  }
+  return shape;
+}
+
 absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
     const StreamInfo& info, HardwareAcceleration acceleration) {
   if (info.type() == StreamType::kText) {
@@ -360,15 +377,10 @@ absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
   if (!description.ok()) {
     return description.status();
   }
-  CodecConfiguration configuration;
-  configuration.type = info.type();
-  configuration.codec = *std::move(codec);
+  CodecConfiguration configuration =
+      DescribeCodecShape(info, *std::move(codec));
   configuration.description = *std::move(description);
   if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-    configuration.coded_width =
-        video->coded_width > 0 ? video->coded_width : video->display_width;
-    configuration.coded_height =
-        video->coded_height > 0 ? video->coded_height : video->display_height;
     configuration.display_width =
         video->display_width > 0 ? video->display_width : video->coded_width;
     configuration.display_height =
@@ -376,13 +388,10 @@ absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
     configuration.hardware_acceleration = acceleration;
     return configuration;
   }
-  const auto& audio = std::get<AudioInfo>(info.format);
-  if (audio.sample_rate <= 0 || audio.channel_count <= 0) {
+  if (configuration.sample_rate <= 0 || configuration.channel_count <= 0) {
     return absl::InvalidArgumentError(
         "an audio stream needs a sample rate and a channel count");
   }
-  configuration.sample_rate = audio.sample_rate;
-  configuration.channel_count = audio.channel_count;
   return configuration;
 }
 

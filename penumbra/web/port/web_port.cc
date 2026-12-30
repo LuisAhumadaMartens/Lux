@@ -631,19 +631,20 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     probe.track_id = source_track_id;
     probe.type = info.type();
     probe.mime_type = Mp4MimeType(info);
-    probe.codec = WebCodecsCodecString(info).value_or(info.codec_string);
+    const CodecConfiguration shape = DescribeCodecShape(
+        info, WebCodecsCodecString(info).value_or(info.codec_string));
+    probe.codec = shape.codec;
     probe.bitrate = request.bitrate;
+    probe.width = shape.coded_width;
+    probe.height = shape.coded_height;
+    probe.channels = shape.channel_count;
+    probe.sample_rate = shape.sample_rate;
     if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-      probe.width = video->coded_width;
-      probe.height = video->coded_height;
       probe.frame_rate =
           video->frame_rate.is_positive()
               ? static_cast<double>(video->frame_rate.numerator()) /
                     static_cast<double>(video->frame_rate.denominator())
               : kNominalProbeFrameRate;
-    } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
-      probe.channels = audio->channel_count;
-      probe.sample_rate = audio->sample_rate;
     }
     return probe;
   }
@@ -664,7 +665,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
     if (!codec.has_value()) {
       return CodecSupport::kUnsupported;
     }
-    return options_.frame_output->SupportsCodec(info.type(), *codec);
+    return options_.frame_output->SupportsCodec(
+        DescribeCodecShape(info, *codec));
   }
 
   [[nodiscard]] bool WebCodecsPlays(const StreamConfig& stream) const {

@@ -434,6 +434,16 @@ TEST(MakeCodecConfigurationTest, RefusesWhatTheBrowserCannotDecode) {
             absl::StatusCode::kInvalidArgument);
 }
 
+TEST(DescribeCodecShapeTest, TakesTheDisplaySizeWhenNoCodedSizeIsKnown) {
+  StreamInfo info = Video(CodecId::kH264, "avc1.640028", kAvcC);
+  EXPECT_EQ(DescribeCodecShape(info, "avc1.640028").coded_height, 1088);
+  std::get<VideoInfo>(info.format).coded_width = 0;
+  std::get<VideoInfo>(info.format).coded_height = 0;
+  const CodecConfiguration shape = DescribeCodecShape(info, "avc1.640028");
+  EXPECT_EQ(shape.coded_width, 1920);
+  EXPECT_EQ(shape.coded_height, 1080);
+}
+
 TEST(MakeCodecConfigurationTest, AudioNeedsARateAndAChannelCount) {
   StreamInfo info = Audio(CodecId::kMp3, "mp3", {});
   std::get<AudioInfo>(info.format).sample_rate = 0;

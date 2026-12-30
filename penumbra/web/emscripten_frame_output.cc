@@ -517,14 +517,19 @@ class Output final : public FrameOutput,
   ~Output() override { Call(Operation::kRelease, output_); }
 
   [[nodiscard]] CodecSupport SupportsCodec(
-      StreamType type, std::string_view codec) const override {
-    if (type == StreamType::kText) {
+      const CodecConfiguration& configuration) const override {
+    if (configuration.type == StreamType::kText) {
       return CodecSupport::kUnsupported;
     }
-    const std::string name(codec);
-    switch (Call(
-        Operation::kSupportsCodec, output_, static_cast<uint32_t>(KindOf(type)),
-        static_cast<uint32_t>(reinterpret_cast<uintptr_t>(name.c_str())))) {
+    const bool video = configuration.type == StreamType::kVideo;
+    switch (Call(Operation::kSupportsCodec, output_,
+                 static_cast<uint32_t>(KindOf(configuration.type)),
+                 static_cast<uint32_t>(
+                     reinterpret_cast<uintptr_t>(configuration.codec.c_str())),
+                 static_cast<uint32_t>(video ? configuration.coded_width
+                                             : configuration.sample_rate),
+                 static_cast<uint32_t>(video ? configuration.coded_height
+                                             : configuration.channel_count))) {
       case 0:
         return CodecSupport::kUnsupported;
       case 1:

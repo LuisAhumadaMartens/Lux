@@ -182,7 +182,7 @@ class FrameOutput {
  public:
   virtual ~FrameOutput() = default;
   [[nodiscard]] virtual CodecSupport SupportsCodec(
-      StreamType type, std::string_view codec) const = 0;
+      const CodecConfiguration& configuration) const = 0;
   virtual absl::StatusOr<std::unique_ptr<CodecDriver>> CreateCodecDriver(
       StreamType type, std::shared_ptr<CodecDriverSink> sink) = 0;
   virtual absl::StatusOr<std::unique_ptr<CanvasDriver>>

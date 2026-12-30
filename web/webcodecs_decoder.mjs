@@ -1,5 +1,6 @@
 import { AudioOutput, audioLatencyHints } from "./audio_output.mjs";
 import { CanvasPresenter, videoFits } from "./canvas_presenter.mjs";
+import { CodecAnswers } from "./capability_probes.mjs";
 import { mediaSourceClaimRefuted } from "./media_source_driver.mjs";
 import { reportOutputCommit } from "./output_commit.mjs";
 
@@ -148,7 +149,7 @@ export class FrameRegistry {
 
 export class CodecSupportRegistry {
   #api;
-  #known = new Map();
+  #known = new CodecAnswers();
   #session = null;
 
   constructor(api = globalThis) {
@@ -159,14 +160,15 @@ export class CodecSupportRegistry {
     this.#session = session;
   }
 
-  record(kind, codec, supported) {
-    const key = `${kind}:${codec}`;
-    const previous = this.#known.get(key);
-    this.#known.set(key, previous === true || supported === true);
+  record(kind, config, supported) {
+    if (supported === true || (config.hardwareAcceleration ?? "no-preference") === "no-preference") {
+      this.#known.record(kind, config, supported);
+    }
   }
 
-  lookup(kind, codec) {
+  lookup(kind, config) {
     const name = kindName(kind);
+    const codec = config?.codec;
     if (name === null || typeof codec !== "string" || codec === "") {
       return CodecSupport.unknown;
     }
@@ -177,12 +179,17 @@ export class CodecSupportRegistry {
     if (typeof decoder?.isConfigSupported !== "function") {
       return CodecSupport.unsupported;
     }
-    const recorded = this.#known.get(`${name}:${codec}`);
-    const cached = this.#session?.KnownWebCodecs?.(name, codec);
-    if (recorded === true || cached === true) {
+    const sources = [this.#known, this.#session?.webcodecs].filter(Boolean);
+    const exact = sources.map((answers) => answers.of(name, config));
+    if (exact.includes(true)) {
       return CodecSupport.supported;
     }
-    return recorded === false || cached === false ? CodecSupport.unsupported : CodecSupport.unknown;
+    if (exact.includes(false)) {
+      return CodecSupport.unsupported;
+    }
+    return sources.some((answers) => answers.supportsSome(name, codec))
+      ? CodecSupport.supported
+      : CodecSupport.unknown;
   }
 }
 
@@ -412,7 +419,7 @@ export class CodecController {
     if (!this.#current(number) || this.#state !== "probing") {
       return;
     }
-    this.#support?.record(kindName(this.#kind), config.codec, result?.supported === true);
+    this.#support?.record(kindName(this.#kind), config, result?.supported === true);
     if (result?.supported !== true) {
       this.#fail(number, CodecFault.notSupported, `${config.codec} is not supported`);
       return;
@@ -718,11 +725,13 @@ export function createFrameOutputs(module, api = globalThis) {
       outputs.get(id)?.frames.closeAll();
       outputs.delete(id);
     },
-    supportsCodec: (id, kind, codec) => {
+    supportsCodec: (id, kind, codec, first = 0, second = 0) => {
       const { canvas } = output(id);
       if (kind === StreamKind.video && !canUseCanvas(canvas)) return CodecSupport.unsupported;
       if (kind === StreamKind.audio && !canUseAudio) return CodecSupport.unsupported;
-      return support.lookup(kind, codec);
+      return support.lookup(kind, kind === StreamKind.video
+        ? { codec, codedWidth: first, codedHeight: second }
+        : { codec, sampleRate: first, numberOfChannels: second });
     },
     closeFrame(id, frame) {
       outputs.get(id)?.frames.close(frame >>> 0);
@@ -845,7 +854,8 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.reset]: (a) => frameOutputs.reset(a),
     [FrameOutputOperation.decodeQueueSize]: (a) => frameOutputs.decodeQueueSize(a),
     [FrameOutputOperation.destroyCodec]: (a) => frameOutputs.destroyCodec(a),
-    [FrameOutputOperation.supportsCodec]: (a, b, c) => frameOutputs.supportsCodec(a, b, module.UTF8ToString(c)),
+    [FrameOutputOperation.supportsCodec]: (a, b, c, d, e) =>
+      frameOutputs.supportsCodec(a, b, module.UTF8ToString(c), d, e),
     [FrameOutputOperation.createCanvas]: (a, b) => frameOutputs.createCanvas(a >>> 0, b >>> 0),
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
     [FrameOutputOperation.drawCanvas]: (a, b, c, d, e) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d, e),

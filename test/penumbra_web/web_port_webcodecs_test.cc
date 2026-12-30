@@ -523,6 +523,23 @@ TEST_F(WebCodecsPortTest, RejectsDuplicateMediaTypesBeforeAllocatingSinks) {
   EXPECT_TRUE(CreatePlayer({Vp8Video(), VorbisAudio()}).ok());
 }
 
+TEST_F(WebCodecsPortTest, AsksAboutTheSizeAndAudioLayoutOfEachStream) {
+  ASSERT_TRUE(port_->QueryDecoding(Request(H264Video())).ok());
+  ASSERT_FALSE(frame_output_->Queries().empty());
+  const CodecConfiguration video = frame_output_->Queries().back();
+  EXPECT_EQ(video.type, StreamType::kVideo);
+  EXPECT_EQ(video.codec, "avc1.640028");
+  EXPECT_EQ(video.coded_width, 1280);
+  EXPECT_EQ(video.coded_height, 720);
+
+  ASSERT_TRUE(port_->QueryDecoding(Request(AacAudio())).ok());
+  const CodecConfiguration audio = frame_output_->Queries().back();
+  EXPECT_EQ(audio.type, StreamType::kAudio);
+  EXPECT_EQ(audio.codec, "mp4a.40.2");
+  EXPECT_EQ(audio.sample_rate, 44100);
+  EXPECT_EQ(audio.channel_count, 2);
+}
+
 TEST_F(WebCodecsPortTest, ReportsTheDecodingPathOfEachStream) {
   frame_output_->SetSupport(StreamType::kVideo, "avc1.640028",
                             CodecSupport::kSupported);
