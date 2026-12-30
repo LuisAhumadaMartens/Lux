@@ -2972,6 +2972,11 @@ player::TextCue MakeCue(const std::string& region, const RunStyle& layout,
   cue.shear_percent = layout.shear_percent.value_or(0.0);
   ApplyCueOrigin(origin, &cue);
   ApplyRegionBox(origin, display_align, extent, padding, &cue);
+  if (!cue.vertical && layout.text_align.has_value() &&
+      cue.alignment != "center" && cue.position_alignment == "center") {
+    cue.position = 0;
+    cue.position_alignment = "line-left";
+  }
   return cue;
 }
 
