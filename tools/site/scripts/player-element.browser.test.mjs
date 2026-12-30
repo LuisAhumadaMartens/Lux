@@ -1899,6 +1899,14 @@ test("compact seek feedback scales on both sides and clears the statistics overl
     await setPlayerWidth(page, 479, "small");
     await page.getByRole("button", { name: "Statistics" }).click();
     assert.equal(await feedback.isHidden(), true);
+    const statistics = page.locator("lux-player [part=stats]");
+    await statistics.focus();
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await statistics.isHidden(), true);
+    assert.equal(await feedback.isVisible(), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.dataset.control), "play_pause");
+    await setPlayerWidth(page, 479, "small");
+    assert.equal(await statistics.isVisible(), true);
   });
 });
 

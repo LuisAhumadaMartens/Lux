@@ -3224,6 +3224,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#renderControls();
     this.#renderMenu();
+    this.#renderStats();
     this.#paintSeek();
     if (active !== null && this.#root.contains(active) && !this.#menuContainsFocus()) {
       const destination = this.#visibleControl(active) ? active : this.#compactFocusTarget();
@@ -4783,8 +4784,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderStats() {
     const stats = this.#parts.stats;
-    stats.hidden = !this.#statsOn;
-    if (!this.#statsOn) {
+    stats.hidden = !this.#statsOn || this.#root.hasAttribute("data-width-minimal");
+    if (stats.hidden) {
       stats.replaceChildren();
       return;
     }
