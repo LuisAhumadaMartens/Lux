@@ -94,6 +94,7 @@ export function defaultSections(overrides = {}) {
       version: 1,
       phase: overrides.phase ?? "paused",
       live_ended: overrides.liveEnded,
+      up_next: overrides.upNext,
       spinner: false,
       error: null,
       chrome_visible: true,

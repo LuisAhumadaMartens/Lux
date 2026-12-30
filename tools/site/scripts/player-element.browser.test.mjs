@@ -229,6 +229,37 @@ test("a finished live stream says so, and only while it is the ended one", async
   });
 });
 
+test("the Up next ring lasts as long as the countdown and stops while it is held", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended" },
+  }, async (page) => {
+    await fixture(page, ({ element }) => { element.nextVideo = { title: "Next film" }; });
+    const patch = (value) => page.evaluate(async (sections) => {
+      const { defaultSections } = await import("/fake-ui.mjs");
+      const base = defaultSections({ phase: "ended", upNext: { countdown_seconds: 5, label_key: "notice.up_next_in" } });
+      globalThis.fixture.ui.update({
+        modes: base.modes,
+        ...(sections.menu === undefined ? {} : { menu: { ...base.menu, open: sections.menu } }),
+        ...(sections.scrub === undefined ? {} : { seek_bar: { ...base.seek_bar, scrub: sections.scrub } }),
+      });
+    }, value);
+    const card = page.locator("lux-player [part=up-next]");
+    const held = () => card.evaluate((node) => node.hasAttribute("data-held"));
+    await patch({});
+    await card.waitFor();
+    assert.equal(await card.evaluate((node) => node.style.getPropertyValue("--up-next-duration")), "5s");
+    assert.equal(await held(), false);
+    await patch({ menu: true });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=up-next][data-held]") !== null);
+    await patch({ menu: false, scrub: { fraction: 0.5, position_us: 50_000_000 } });
+    assert.equal(await held(), true);
+    await patch({ scrub: null });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=up-next][data-held]") === null);
+  });
+});
+
 test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
   await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
     settings: defaults,

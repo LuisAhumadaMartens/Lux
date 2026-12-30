@@ -499,7 +499,8 @@ const STYLE = `
   place-items: center;
   background: var(--lux-up-next-ring-shade-colour);
 }
-.up-next-ring > svg { grid-area: 1 / 1; width: var(--lux-up-next-ring-icon); height: var(--lux-up-next-ring-icon); }
+.up-next-ring > * { grid-area: 1 / 1; }
+.up-next-ring > .icon { width: var(--lux-up-next-ring-icon); height: var(--lux-up-next-ring-icon); color: var(--lux-up-next-primary-colour); }
 .up-next-ring > svg:first-child { width: var(--lux-up-next-ring); height: var(--lux-up-next-ring); transform: rotate(-90deg); }
 .up-next-ring circle { fill: none; stroke: var(--lux-up-next-ring-track-colour); stroke-width: 4; }
 .up-next-ring circle + circle {
@@ -2273,10 +2274,8 @@ function upNextRing() {
   const track = shape("svg", { viewBox: "0 0 48 48" });
   track.append(shape("circle", { cx: "24", cy: "24", r: "21" }),
     shape("circle", { cx: "24", cy: "24", r: "21", pathLength: "1" }));
-  const play = shape("svg", { viewBox: "0 0 24 24" });
-  play.append(shape("path", { d: "M8 5.5v13l10.5-6.5z", fill: "#fff" }));
   const ring = element("span", { class: "up-next-ring" });
-  ring.append(track, play);
+  ring.append(track, iconNode());
   return ring;
 }
 
@@ -3817,6 +3816,7 @@ export class LuxPlayerElement extends HTMLElement {
     const upNext = element("div", { part: "up-next", class: "up-next", role: "group", hidden: "" },
       [upNextArt, element("div", { class: "up-next-text" }, [upNextLabel, upNextTitle, upNextDuration]), upNextActions]);
     const liveEnded = element("p", { part: "live-ended", class: "live-ended", role: "status", hidden: "" });
+    this.#setIcon(upNextArt.querySelector(".icon"), "icon.play");
     upNextArt.addEventListener("click", () => this.#send("PLAY_NEXT"));
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
     const errorTitle = element("h3", { class: "error-title" });
@@ -4246,6 +4246,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (dirty.has("announcements")) {
       this.#renderAnnouncements();
+    }
+    if (dirty.has("menu") || dirty.has("seek_bar")) {
+      this.#renderEnding();
     }
     if (dirty.has("theme_surfaces")) {
       this.#ambient.refresh();
@@ -6743,8 +6746,10 @@ export class LuxPlayerElement extends HTMLElement {
     const seconds = card.countdown_seconds;
     parts.upNext.setAttribute("aria-label", this.#text("notice.up_next"));
     parts.upNext.toggleAttribute("data-stopped", seconds === 0);
-    parts.upNext.toggleAttribute("data-held", this.#sections.menu?.open === true);
-    if (wasHidden) {
+    parts.upNext.toggleAttribute("data-held",
+      this.#sections.menu?.open === true || Boolean(this.#sections.seek_bar?.scrub));
+    if (wasHidden && seconds > 0) {
+      parts.upNext.style.setProperty("--up-next-duration", `${seconds}s`);
       for (const animation of parts.upNext.getAnimations?.({ subtree: true }) ?? []) {
         animation.currentTime = 0;
       }
