@@ -5071,7 +5071,7 @@ test("a notice names the problem, can be dismissed and leaves the fullscreen con
     settings: defaults, state: playing, sections: { phase: "playing", duration: 600_000_000 },
   }, async (page) => {
     const notice = page.locator("lux-player .notice");
-    const announced = page.locator("lux-player .notice-host[role=status]");
+    const announced = page.locator("lux-player .notice-host[aria-live=polite]");
     assert.equal(await notice.isVisible(), false);
     await update(page, { modes: { phase: "playing", notice: { code: 3001, sequence: 1 } } });
     assert.equal(await announced.innerText(), "This video is incomplete. It ends at 10:00.");

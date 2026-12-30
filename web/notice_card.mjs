@@ -125,7 +125,7 @@ export class NoticeCard {
     this.#close = element("button", { type: "button", class: "notice-close", part: "notice-close" }, [closeIcon]);
     this.#close.addEventListener("click", dismiss);
     this.#card = element("div", { class: "notice", part: "notice", hidden: "" }, [this.#icon, this.#text, this.#close]);
-    this.host = element("div", { class: "notice-host", role: "status" }, [this.#card]);
+    this.host = element("div", { class: "notice-host", "aria-live": "polite", "aria-atomic": "true" }, [this.#card]);
   }
 
   get card() {

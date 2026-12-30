@@ -1,4 +1,6 @@
 - group "Media player":
+  - text: This video is incomplete. It ends at 10:00.
+  - button "Dismiss"
   - group "Media player":
     - slider "Seek": "0"
     - button "Pause"
