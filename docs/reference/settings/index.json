@@ -943,6 +943,11 @@
       "type": "enum",
       "url": "reference/settings/playback/#playback.seek.default_mode"
     },
+    "playback.seek.drag_mode": {
+      "default": "accurate",
+      "type": "enum",
+      "url": "reference/settings/playback/#playback.seek.drag_mode"
+    },
     "playback.seek.fast_mode_snap": {
       "default": "previous",
       "type": "enum",

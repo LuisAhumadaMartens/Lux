@@ -27,6 +27,7 @@ public enum UiStringCatalogue {
     "menu.audio": ["en": "Audio", "ru": "Звук", "en-XA": "[Áúdíó ~~~]", "ar-XB": "[Audio]"],
     "menu.captions": ["en": "Captions", "ru": "Субтитры", "en-XA": "[Çáptíóñs ~~~]", "ar-XB": "[Captions]"],
     "menu.captions.off": ["en": "Off", "ru": "Выкл.", "en-XA": "[Óff ~~~]", "ar-XB": "[Off]"],
+    "menu.close": ["en": "Close", "ru": "Закрыть", "en-XA": "[Çlósé ~~~]", "ar-XB": "[Close]"],
     "menu.literal": ["en": "{text}", "ru": "{text}", "en-XA": "[{text} ~~~]", "ar-XB": "[{text}]"],
     "menu.quality": ["en": "Quality", "ru": "Качество", "en-XA": "[Qúálítý ~~~]", "ar-XB": "[Quality]"],
     "menu.quality.auto": ["en": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],

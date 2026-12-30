@@ -72,7 +72,8 @@ grows in height when the wrapped controls need more space. The mobile player lea
 playback surface at least as tall as a control button. Tap it to hide or show the controls. Long settings menus
 scroll within the player on both layouts. As focus moves, the menu scrolls to keep the highlighted entry in view.
 
-A themed row that is too narrow for its items gives way in a fixed order, and no control is removed:
+A row applies the [narrow-player thresholds](theme-bundle.md#narrow-players) before fitting its remaining items.
+When the row still needs more room, it gives way in this order:
 
 1. The volume slider narrows, down to one target, and the time takes only the width of its text.
 2. The progress bar moves to a row of its own above the others. It is never narrower than three targets.
@@ -89,9 +90,6 @@ each button keeps a target of the minimum size around its icon. A target may rea
 it. An `edge` seek bar covers the lower edge of the player instead of sitting above it, and grows upwards. An ad break
 keeps the standard distances.
 
-The rows still overflow a phone player smaller than 384 by 216 pixels. At that size, a live `edge` stream also needs
-four rows, so captions cover its top row.
-
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that
@@ -106,12 +104,13 @@ for `<lux-player>` wins:
 - A page that gives one of them gets the other from the ratio. A height alone therefore sets the width, instead of the
   player filling its container.
 
-Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root, so
-the ratio is kept on the host alone. While the height comes from the ratio, the player still grows to its contents: it
-is never lower than four minimum targets, and on `mobile` and `tv` never lower than its wrapped controls. For that
-growth the host clips with `clip-path` and layout containment while a ratio applies, not with paint containment, under
-which WebKit drops the content minimum. Inside the host, the frame is a flex column at least as high as the host and the
-root stretches in it, because Firefox does not carry a content minimum up through percentage heights.
+Before the UI exists the player is 16:9. Once a ratio applies, the element drops that built-in box from its root and
+keeps the ratio on the host. While the ratio supplies the height, the player grows to fit four minimum targets and
+the wrapped controls on `mobile` and `tv`. Between 240 and 339 CSS pixels, the four-target minimum is capped at the
+height of a 16:9 player so the shorter control bar can fit. Below 240 CSS pixels the passive progress line and
+remaining targets fit in the chosen ratio. The host uses `clip-path` with layout containment to preserve the content
+minimum in WebKit. The frame is a flex column at least as high as the host so the root's minimum height reaches the
+host in Firefox.
 
 A new ratio is one transition of `motion.duration.medium`. It applies at once the first time, on the way back from
 fullscreen or picture-in-picture, and under reduced motion: `ui.motion.reduce` of `always`, or `platform` with
@@ -589,7 +588,9 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 While `modes.ad.active` is true the root carries the input owner in `data-ad`. The element measures how far the control bar reaches up from
 the bottom of the root and publishes it as `--lux-ad-controls-inset`, updated by a `ResizeObserver` on the root and the
 control bar. The ad container then ends above that inset plus one touch target, and the ad band fills that touch-target
-strip between the container and the control bar, as ADR-0042 requires. The band uses the theme's primary text and
+strip between the container and the control bar, as ADR-0042 requires. Below 240 CSS pixels, the bar keeps play,
+mute, fullscreen and the available Skip ad action on one row. Picture-in-picture, the volume slider and Learn more
+return at 240 CSS pixels. The band uses the theme's primary text and
 base surface so that its countdown stays readable in each scheme. Captions are hidden while `data-ad` is set. The
 inset is removed when the break ends.
 

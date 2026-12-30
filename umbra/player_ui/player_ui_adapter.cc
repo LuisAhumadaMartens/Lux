@@ -335,6 +335,10 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.ads_keyboard_shortcuts =
       ToAdShortcuts(snapshot.Get(settings::kAdsUiKeyboardShortcutsDuringAds));
   config.size = SizingFromSettings(snapshot);
+  config.drag_seek_mode = snapshot.Get(settings::kPlaybackSeekDragMode) ==
+                                  settings::PlaybackSeekDragMode::kFast
+                              ? ui::DragSeekMode::kFast
+                              : ui::DragSeekMode::kAccurate;
   config.default_seek_mode = snapshot.Get(settings::kPlaybackSeekDefaultMode) ==
                                      settings::PlaybackSeekDefaultMode::kFast
                                  ? ui::DefaultSeekMode::kFast
@@ -371,7 +375,8 @@ std::optional<bool> UiReducedMotionOverride(const player::Player& player) {
 
 bool IsUiConfigSetting(std::string_view key) {
   return key.starts_with("ui.") || key.starts_with("ads.ui.") ||
-         key == "playback.seek.default_mode";
+         key == "playback.seek.default_mode" ||
+         key == "playback.seek.drag_mode";
 }
 
 player::Subscription WatchUiConfig(player::Player& player, ui::Layout layout,
@@ -439,6 +444,7 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
 }
 
 PlayerUiAdapter::~PlayerUiAdapter() {
+  HoldForScrub(false);
   alive_.reset();
   subscriptions_.clear();
 }
@@ -479,6 +485,14 @@ void PlayerUiAdapter::Seek(ui::Micros position_us, bool precise) {
   } else {
     static_cast<void>(player_.FastSeek(seconds));
   }
+}
+
+void PlayerUiAdapter::HoldForScrub(bool held) {
+  if (held_for_scrub_ == held) {
+    return;
+  }
+  held_for_scrub_ = held;
+  player::internal::PlayerAccess::HoldForScrub(player_, held);
 }
 
 void PlayerUiAdapter::SetVolume(double volume) {

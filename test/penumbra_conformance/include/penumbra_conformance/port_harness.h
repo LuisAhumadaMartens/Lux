@@ -129,6 +129,7 @@ struct UrlPlayerFixture {
   std::string unreachable_url;
   MediaTime duration = MediaTime::Unknown();
   TimeDelta position_tolerance = TimeDelta::FromMilliseconds(100);
+  std::string interstitial_url;
 };
 
 std::string CapabilityName(Capability capability);

@@ -7,6 +7,7 @@ import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSecti
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
+import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_widths.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
@@ -171,6 +172,15 @@ function paintsSurface(style) {
 }
 
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
+
+function setPlayerWidthMetrics(root) {
+  for (const [metric, value] of Object.entries(playerWidthMetrics)) {
+    const name = metric.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+    const css = metric === "menuFadeMinimum" ? `rgba(0, 0, 0, ${value})`
+      : metric.endsWith("Ratio") ? `${value * 100}%` : `${value}px`;
+    root.style.setProperty(`--lux-width-${name}`, css);
+  }
+}
 const SCRUB_THRESHOLD_PX = 3;
 const FINGER_WHEEL_IDLE_MS = 420;
 const TRACKPAD_WHEEL_IDLE_MS = 160;
@@ -475,7 +485,7 @@ video[data-lux-mse-rotation="270"] {
   z-index: var(--lux-layer-controls);
 }
 :host(:not(:fullscreen)) .frame:not([data-fullscreen]) .error:not([hidden])
-  ~ :is(.controls, .region-host, .menu, .stats, .ad-band) {
+  ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band) {
   display: none;
 }
 .error-title {
@@ -1443,6 +1453,175 @@ button[data-volume-bridge="sideways"]::after {
 .menu [aria-haspopup="menu"]::after {
   content: "\\203A";
 }
+.root[data-width-compact]:not([data-ad]) :is([data-control="pip"], [data-control="hdr"]) {
+  display: none;
+}
+.root[data-width-small]:not([data-ad]) :is([data-control="captions"], [data-control="subtitles"]) {
+  display: none;
+}
+.root[data-width-compact]:not([data-ad]) .menu {
+  --menu-bottom: var(--lux-width-compact-menu-inset);
+  --menu-close-top: var(--lux-width-compact-menu-close-top);
+  --menu-close-end: var(--lux-width-compact-menu-close-end);
+  z-index: calc(var(--lux-layer-controls) + 1);
+  max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.root[data-width-compact]:not([data-width-small], [data-ad]) .menu {
+  right: var(--lux-width-compact-menu-end-inset);
+  width: var(--lux-width-compact-menu-width);
+}
+.root[data-width-compact]:not([data-width-small], [data-ad]) .controls[dir="rtl"] + .menu {
+  left: var(--lux-width-compact-menu-end-inset);
+  right: auto;
+}
+.root[data-width-small]:not([data-ad]) .menu {
+  --menu-close-top: var(--lux-width-small-menu-close-top);
+  --menu-close-end: var(--lux-width-small-menu-close-end);
+  inset: 0;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  border-radius: inherit;
+  background: var(--lux-color-surface-overlay);
+  scrollbar-width: thin;
+}
+.root[data-width-compact]:not([data-ad]) .menu[data-more] {
+  mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
+    var(--lux-width-menu-fade-minimum));
+}
+.menu-close {
+  display: none;
+}
+.root[data-width-compact]:not([data-ad]) .menu-close {
+  display: flex;
+  position: sticky;
+  top: calc(var(--menu-close-top) - var(--lux-spacing-small));
+  margin-inline: auto calc(var(--menu-close-end) - var(--lux-spacing-small));
+  margin-block-end: var(--lux-spacing-small);
+  width: var(--lux-width-small-menu-close-size);
+  height: var(--lux-width-small-menu-close-size);
+  font-size: var(--lux-width-small-menu-close-icon-size);
+  z-index: 1;
+}
+.root[data-width-compact]:not([data-ad]):has(.menu:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
+  visibility: hidden;
+}
+.root[data-width-compact]:not([data-ad]) .bar,
+.root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row:has(.progress) {
+  flex-wrap: wrap;
+}
+.root[data-width-minimal][data-ad] .controls {
+  padding-inline: var(--lux-spacing-tight);
+}
+.root[data-width-minimal][data-ad] :is(.bar, .leading, .trailing) {
+  gap: 0;
+}
+.root[data-width-minimal][data-ad] :is(.time, [data-control="skip_ad"] .icon) {
+  display: none;
+}
+.root[data-width-minimal][data-ad] [data-control="skip_ad"] {
+  padding-inline: var(--lux-spacing-tight);
+}
+.root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row > .progress {
+  flex: 1 0 100%;
+  order: -1;
+}
+.root[data-width-small]:not([data-ad]) .time {
+  min-width: 0;
+  flex-basis: auto;
+}
+.root[data-width-narrow]:not([data-ad]) :is(.time, [data-control="mute"], [data-control="volume"]) {
+  display: none;
+}
+.root[data-width-narrow]:not([data-ad]) {
+  min-height: min(calc(var(--lux-target-minimum) * 4), var(--narrow-player-height));
+}
+.root[data-width-minimal]:not([data-ad]) {
+  min-height: 0;
+}
+.minimal-chrome {
+  display: none;
+}
+.root[data-width-minimal]:not([data-ad])[data-controls="visible"] .minimal-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: var(--lux-layer-controls);
+  pointer-events: none;
+  display: block;
+}
+.minimal-chrome button {
+  pointer-events: auto;
+}
+.minimal-play {
+  position: absolute;
+  top: var(--lux-width-minimal-play-centre-ratio);
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.minimal-play button {
+  width: var(--lux-width-minimal-play-size);
+  height: var(--lux-width-minimal-play-size);
+}
+.minimal-play .icon {
+  width: var(--lux-width-minimal-play-icon-size);
+  height: var(--lux-width-minimal-play-icon-size);
+}
+.root[data-width-minimal]:not([data-ad]) :is(.controls, .region-host, .captions) {
+  display: none;
+}
+.minimal-fullscreen {
+  position: absolute;
+  inset-inline-end: var(--lux-width-minimal-bar-inset);
+  bottom: var(--lux-width-minimal-bar-bottom);
+}
+.minimal-progress {
+  position: absolute;
+  inset: auto 0 0;
+}
+.minimal-progress .seekbar {
+  height: var(--lux-width-minimal-track-height);
+  pointer-events: none;
+}
+.minimal-progress .track {
+  inset: 0;
+  height: auto;
+  border-radius: 0;
+}
+.minimal-progress :is(.seekbar input, .markers) {
+  display: none;
+}
+.root[data-width-compact] .seek-feedback {
+  left: var(--lux-width-seek-feedback-side-centre-ratio);
+  width: var(--lux-width-compact-seek-feedback-size);
+  height: var(--lux-width-compact-seek-feedback-size);
+  margin: 0;
+  transform: translate(-50%, -50%);
+}
+.root[data-width-compact] .seek-feedback[data-side="forward"] {
+  left: calc(100% - var(--lux-width-seek-feedback-side-centre-ratio));
+}
+.root[data-width-small] .seek-feedback {
+  top: var(--lux-width-small-seek-feedback-centre-ratio);
+  width: var(--lux-width-small-seek-feedback-size);
+  height: var(--lux-width-small-seek-feedback-size);
+}
+.root[data-width-narrow] .seek-feedback {
+  width: var(--lux-width-narrow-seek-feedback-size);
+  height: var(--lux-width-narrow-seek-feedback-size);
+}
+.root[data-width-minimal] .seek-feedback {
+  left: var(--lux-width-minimal-seek-feedback-side-centre-ratio);
+  top: var(--lux-width-minimal-play-centre-ratio);
+}
+.root[data-width-minimal] .seek-feedback[data-side="forward"] {
+  left: calc(100% - var(--lux-width-minimal-seek-feedback-side-centre-ratio));
+}
+.root[data-width-small]:has(.stats:not([hidden])) .seek-feedback {
+  display: none;
+}
 .stats {
   position: absolute;
   top: var(--lux-spacing-medium);
@@ -1715,6 +1894,11 @@ export class LuxPlayerElement extends HTMLElement {
   #environmentListener = () => {
     this.#reportEnvironment();
     this.#reportFullscreenAvailability();
+    const hadShade = this.#root.hasAttribute("data-bottom-shade");
+    this.#applyProgressAppearance();
+    if (hadShade !== this.#root.hasAttribute("data-bottom-shade")) {
+      this.#applySurfaces();
+    }
     this.#glass?.refresh();
   };
   #frameListener = (event) => this.#applyFrame(event.detail);
@@ -3043,15 +3227,20 @@ export class LuxPlayerElement extends HTMLElement {
     const bar = element("div", { part: "bar", class: "bar" }, [leading, time, spacer, custom, trailing]);
     const controls = element("div", { part: "controls", class: "controls", role: "group", dir: "ltr" }, [progress, bar]);
     const menuList = element("ul", { role: "menu" });
-    const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuList]);
+    const menuClose = element("button", { class: "menu-close", type: "button", text: "×" });
+    const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuClose, menuList]);
     const politeLive = element("div", { class: "sr-only", role: "status", "aria-live": "polite" });
     const assertiveLive = element("div", { class: "sr-only", "aria-live": "assertive", "aria-atomic": "true" });
 
     const rotateHint = element("div", { part: "rotate-hint", class: "rotate-hint", role: "status", hidden: "" });
     const topRegions = element("div", { class: "region-host", dir: "ltr" });
     const centreRegions = element("div", { class: "region-host", dir: "ltr" });
+    const minimalPlay = element("div", { class: "minimal-play" });
+    const minimalFullscreen = element("div", { class: "minimal-fullscreen" });
+    const minimalProgress = element("div", { class: "minimal-progress" });
+    const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, controls, menu,
+      surface, captions, overlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -3060,6 +3249,7 @@ export class LuxPlayerElement extends HTMLElement {
     shadow.append(frame);
     this.#root = root;
     this.#frame = frame;
+    setPlayerWidthMetrics(root);
     this.#adoptStyles();
     this.#timeProbe = element("span", { class: "time-probe", "aria-hidden": "true" },
       [..."0123456789"].map((digit) => element("span", {}, [digit])));
@@ -3072,8 +3262,9 @@ export class LuxPlayerElement extends HTMLElement {
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
-      rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuList, politeLive,
+      rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
+      minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
     };
     this.#themeLayout = new ThemeLayout({
       element,
@@ -3090,7 +3281,7 @@ export class LuxPlayerElement extends HTMLElement {
         this.#updateProgressPointer(event);
       }
     });
-    for (const chrome of [controls, topRegions, centreRegions]) {
+    for (const chrome of [controls, topRegions, centreRegions, minimalChrome]) {
       chrome.addEventListener("pointerenter", (event) => this.#onChromePointerBoundary(event, true), chrome !== controls);
       chrome.addEventListener("pointerleave", (event) => this.#onChromePointerBoundary(event, false), chrome !== controls);
     }
@@ -3254,6 +3445,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#renderChrome();
     });
     menu.addEventListener("click", (event) => this.#onMenuClick(event));
+    menu.addEventListener("scroll", () => this.#syncMenuFade());
     this.#applyLanguage();
     this.#updatePoster();
     this.#renderChrome();
@@ -3359,7 +3551,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("progress")) {
       this.#root.toggleAttribute("data-volume-knobless", this.#sections.progress?.knob === "never");
     }
-    if (dirty.has("controls") || dirty.has("layout")) {
+    if (dirty.has("controls") || dirty.has("layout") || (dirty.has("modes") && this.#root.hasAttribute("data-width-minimal"))) {
       this.#renderControls();
     }
     if (dirty.has("layout") && focused !== null && focused !== undefined && focused.isConnected
@@ -3445,7 +3637,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#ambient.setRequested(false);
       return;
     }
-    for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions]) {
+    for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]) {
       chrome.dir = modes.control_bar_rtl ? "rtl" : "ltr";
     }
     const suspended = modes.pip.suspended;
@@ -3543,12 +3735,64 @@ export class LuxPlayerElement extends HTMLElement {
     return clipped ? Math.min(this.#root.clientHeight, this.clientHeight) : this.#root.clientHeight;
   }
 
+  #applyPlayerWidth(width) {
+    const root = this.#root;
+    const active = root.getRootNode().activeElement;
+    const wasMinimal = root.hasAttribute("data-width-minimal");
+    if (width > 0 && width < playerWidthThresholds.narrow) {
+      root.style.setProperty("--narrow-player-height", `${width * 9 / 16}px`);
+    }
+    let changed = false;
+    for (const [name, threshold] of Object.entries(playerWidthThresholds)) {
+      const attribute = `data-width-${name}`;
+      const applies = width > 0 && width < threshold;
+      changed ||= root.hasAttribute(attribute) !== applies;
+      root.toggleAttribute(attribute, applies);
+    }
+    if (!changed) {
+      return;
+    }
+    if (!wasMinimal && root.hasAttribute("data-width-minimal")) {
+      this.#cancelSeek();
+      this.#cancelWheel();
+    }
+    this.#renderControls();
+    this.#renderMenu();
+    this.#renderStats();
+    this.#paintSeek();
+    if (active !== null && this.#root.contains(active) && !this.#menuContainsFocus()) {
+      const destination = this.#visibleControl(active) ? active : this.#compactFocusTarget();
+      destination.focus({ preventScroll: true });
+    }
+  }
+
+  #visibleControl(node) {
+    return node?.isConnected && !node.disabled
+      && node.checkVisibility?.({ visibilityProperty: true }) !== false
+      && node.getClientRects().length > 0;
+  }
+
+  #compactFocusTarget() {
+    for (const name of ["settings", "play_pause", "fullscreen"]) {
+      const node = this.#controlNodes.get(name)?.node;
+      if (this.#visibleControl(node)) {
+        return node;
+      }
+    }
+    return this.#root;
+  }
+
   #observeLayout() {
     if (typeof globalThis.ResizeObserver !== "function") {
       return;
     }
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = new globalThis.ResizeObserver((entries) => {
+      const player = entries.find(({ target }) => target === this.#root);
+      if (player !== undefined) {
+        this.#applyPlayerWidth(player.contentRect.width);
+      }
+      this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
       this.#scheduleFit();
     });
@@ -3913,13 +4157,16 @@ export class LuxPlayerElement extends HTMLElement {
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
-    node.hidden = !item.visible;
+    const compactAdAction = this.#root.hasAttribute("data-width-minimal") &&
+      (item.name === "ad_learn_more" ||
+        (this.#root.hasAttribute("data-ad") && (item.name === "volume" || item.name === "pip")));
+    node.hidden = !item.visible || compactAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
     labelled.setAttribute("aria-label", label);
     if (entry.kind === "button") {
-      node.disabled = !item.enabled;
+      node.disabled = !item.enabled || compactAdAction;
       const known = this.#setIcon(entry.icon, item.icon_token);
       const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "ad_learn_more";
       entry.label.textContent = known && !showsText ? "" : label;
@@ -3940,7 +4187,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return;
     }
-    entry.input.disabled = !item.enabled;
+    entry.input.disabled = !item.enabled || compactAdAction;
     if (entry.kind === "slider") {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);
@@ -3960,6 +4207,9 @@ export class LuxPlayerElement extends HTMLElement {
     const containers = { progress: parts.progress, leading: parts.leading, trailing: parts.trailing };
     const placed = { progress: [], leading: [], trailing: [] };
     const seen = new Set();
+    const minimal = this.#root.hasAttribute("data-width-minimal") && !this.#sections.modes?.ad.active;
+    const minimalHosts = { play_pause: parts.minimalPlay, fullscreen: parts.minimalFullscreen, seek_bar: parts.minimalProgress };
+    const controlNodes = new Map();
     for (const item of items) {
       seen.add(item.name);
       let entry = this.#controlNodes.get(item.name);
@@ -3968,7 +4218,15 @@ export class LuxPlayerElement extends HTMLElement {
         this.#controlNodes.set(item.name, entry);
       }
       this.#updateControl(entry, item);
-      placed[item.slot]?.push(entry.node);
+      const host = minimal && Object.hasOwn(minimalHosts, item.name) ? minimalHosts[item.name] : undefined;
+      if (host !== undefined) {
+        if (entry.node.parentNode !== host) {
+          host.append(entry.node);
+        }
+      } else {
+        placed[item.slot]?.push(entry.node);
+        controlNodes.set(item.name, entry.node);
+      }
     }
     for (const [name, entry] of this.#controlNodes) {
       if (!seen.has(name)) {
@@ -3977,16 +4235,15 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     if (this.#themeLayout.active) {
-      this.#themeLayout.place(this.#sections.layout,
-        new Map([...this.#controlNodes].map(([name, entry]) => [name, entry.node])));
-      return;
-    }
-    for (const [slot, nodes] of Object.entries(placed)) {
-      nodes.forEach((node, index) => {
-        if (containers[slot].children[index] !== node) {
-          containers[slot].insertBefore(node, containers[slot].children[index] ?? null);
-        }
-      });
+      this.#themeLayout.place(this.#sections.layout, controlNodes);
+    } else {
+      for (const [slot, nodes] of Object.entries(placed)) {
+        nodes.forEach((node, index) => {
+          if (containers[slot].children[index] !== node) {
+            containers[slot].insertBefore(node, containers[slot].children[index] ?? null);
+          }
+        });
+      }
     }
   }
 
@@ -4216,7 +4473,7 @@ export class LuxPlayerElement extends HTMLElement {
     let secondary = "";
     if (bar.live) {
       text = bar.at_live_edge ? "" : this.#text("time.behind_live", { clock: formatClock(Math.max(range.end - position, 0) / 1e6) });
-    } else if (bar.duration_known) {
+    } else if (bar.duration_known && !this.#root.hasAttribute("data-width-small")) {
       const themed = this.#themeLayout.active;
       ({ primary: text, secondary } = clockTexts({
         mode: themed ? this.#sections.progress?.time_mode : "elapsed_total",
@@ -4288,9 +4545,28 @@ export class LuxPlayerElement extends HTMLElement {
     const entries = level.node.children.map((child) => ({
       kind: child.kind, label: this.#nodeLabel(child), selected: child.selected,
     }));
+    if (level.trail.length === 0 && this.#root.hasAttribute("data-width-compact")) {
+      const controls = this.#sections.controls?.items ?? [];
+      for (const name of ["pip", "mute"]) {
+        if (name === "mute" && !this.#root.hasAttribute("data-width-narrow")) {
+          continue;
+        }
+        const item = controls.find((control) => control.name === name && control.visible && control.enabled);
+        if (item !== undefined) {
+          entries.push({ control: item.control_id, kind: "toggle", label: this.#label(item.label_key), selected: item.pressed === true });
+        }
+      }
+    }
     const title = level.trail.length > 0 ? this.#nodeLabel(level.trail.at(-1)) : this.#text("control.settings");
     const key = JSON.stringify([this.#sections.menu.path, title, entries]);
+    const active = this.#root.getRootNode().activeElement;
+    const activeControl = active?.getAttribute("data-menu-control");
+    if (!this.#menuWasOpen) {
+      const inside = active !== null && active !== undefined && active !== this.#root && this.#root.contains(active);
+      this.#menuOpener = inside && !container.contains(active) ? active : null;
+    }
     container.hidden = false;
+    this.#parts.menuClose.setAttribute("aria-label", this.#text("menu.close"));
     list.setAttribute("aria-label", title);
     const rebuilt = key !== this.#menuKey;
     if (rebuilt) {
@@ -4303,7 +4579,12 @@ export class LuxPlayerElement extends HTMLElement {
       }
       list.replaceChildren(...entries.map((entry, index) => {
         const role = entry.kind === "submenu" ? "menuitem" : entry.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio";
-        const properties = { role, tabindex: "-1", "data-index": String(index), text: entry.label };
+        const properties = { role, tabindex: "-1", text: entry.label };
+        if (entry.control === undefined) {
+          properties["data-index"] = String(index);
+        } else {
+          properties["data-menu-control"] = String(entry.control);
+        }
         if (entry.kind === "submenu") {
           properties["aria-haspopup"] = "menu";
         } else {
@@ -4313,46 +4594,51 @@ export class LuxPlayerElement extends HTMLElement {
       }));
     }
     const items = [...list.children];
-    items.forEach((item, index) => {
-      item.toggleAttribute("data-highlighted", index === level.highlighted);
-      item.setAttribute("tabindex", index === level.highlighted ? "0" : "-1");
+    const highlighted = items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
+      ?? items[level.highlighted];
+    items.forEach((item) => {
+      item.toggleAttribute("data-highlighted", item === highlighted);
+      item.setAttribute("tabindex", item === highlighted ? "0" : "-1");
     });
-    if (!this.#menuWasOpen) {
-      const active = this.#root.getRootNode().activeElement;
-      const inside = active !== null && active !== undefined && active !== this.#root && this.#root.contains(active);
-      this.#menuOpener = inside && !container.contains(active) ? active : null;
-    }
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt;
     this.#menuWasOpen = true;
     if (moved || !this.#menuContainsFocus()) {
-      const highlighted = items[level.highlighted];
       highlighted?.focus({ preventScroll: true });
-      if (highlighted !== undefined && (this.#layout === "mobile" || this.#layout === "tv")) {
-        const panel = container.getBoundingClientRect();
-        const item = highlighted.getBoundingClientRect();
-        container.scrollTop += Math.min(0, item.top - panel.top) + Math.max(0, item.bottom - panel.bottom);
-      }
+    }
+    const current = this.#root.getRootNode().activeElement;
+    if (list.contains(current) && (this.#layout === "mobile" || this.#layout === "tv" || this.#root.hasAttribute("data-width-compact"))) {
+      const panel = container.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
+        + Math.ceil(Math.max(0, item.bottom - panel.bottom));
     }
     this.#menuHighlight = level.highlighted;
+    this.#syncMenuFade();
+  }
+
+  #syncMenuFade() {
+    const menu = this.#parts.menu;
+    menu.toggleAttribute("data-more", menu.scrollHeight > menu.scrollTop + menu.clientHeight + 1);
   }
 
   #menuContainsFocus() {
     const active = this.#root.getRootNode().activeElement;
-    return active !== null && active !== undefined && this.#parts.menu.contains(active);
+    return this.#parts.menu.contains(active) && this.#visibleControl(active);
   }
 
   #restoreFocusAfterMenu(opener) {
     const active = this.#root.getRootNode().activeElement;
-    if (active !== null && active !== undefined && active !== this.#root && this.#root.contains(active)) {
+    if (active !== this.#root && this.#root.contains(active) && this.#visibleControl(active)) {
       return;
     }
-    if (opener !== null && opener.isConnected && !opener.disabled && opener.checkVisibility?.() !== false) {
+    if (this.#visibleControl(opener)) {
       opener.focus({ preventScroll: true });
       return;
     }
     const target = this.#sections.focus?.target;
     const entry = target === null || target === undefined ? undefined : this.#controlNodes.get(target);
-    (entry?.input ?? entry?.node ?? this.#root).focus({ preventScroll: true });
+    const focusable = entry?.input ?? entry?.node;
+    (this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget()).focus({ preventScroll: true });
   }
 
   #applyFocus() {
@@ -4361,7 +4647,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const entry = this.#controlNodes.get(target);
-    if (entry === undefined || entry.node.hidden) {
+    if (entry === undefined || !this.#visibleControl(entry.input ?? entry.node)) {
       return;
     }
     const focusable = entry.input ?? entry.node;
@@ -4372,6 +4658,28 @@ export class LuxPlayerElement extends HTMLElement {
     if (active !== focusable && !(this.#canNavigateCustomChrome() && this.#parts.custom.contains(active))) {
       focusable.focus({ preventScroll: true });
     }
+  }
+
+  #moveMenuWidthFocus(target, direction) {
+    const items = [...this.#parts.menuList.children];
+    const index = items.indexOf(target);
+    if (index < 0 || direction > 1) {
+      return target.hasAttribute?.("data-menu-control") === true
+        && direction === (this.#sections.modes?.rtl ? 2 : 3);
+    }
+    const offset = direction === 0 ? -1 : 1;
+    const next = items[(index + offset + items.length) % items.length];
+    const local = next.hasAttribute("data-menu-control")
+      || (target.hasAttribute("data-menu-control") && next === items[this.#menuHighlight]);
+    if (!local) {
+      return false;
+    }
+    target.tabIndex = -1;
+    target.removeAttribute("data-highlighted");
+    next.tabIndex = 0;
+    next.setAttribute("data-highlighted", "");
+    next.focus();
+    return true;
   }
 
   #renderAnnouncements() {
@@ -4476,8 +4784,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #isOverChrome(target) {
-    const { controls, topRegions, centreRegions } = this.#parts;
-    return target instanceof Node && [controls, topRegions, centreRegions].some((chrome) => chrome.contains(target));
+    const { controls, topRegions, centreRegions, minimalChrome } = this.#parts;
+    return target instanceof Node && [controls, topRegions, centreRegions, minimalChrome].some((chrome) => chrome.contains(target));
   }
 
   #onPointerMove(event) {
@@ -4858,7 +5166,13 @@ export class LuxPlayerElement extends HTMLElement {
     this.#pointer = null;
     this.#setSeekContact(null);
     this.#clearProgressPointer();
-    if (pointer !== null && pointer.fraction !== null) {
+    if (pointer === null) {
+      return;
+    }
+    if (this.#parts.seekbar.hasPointerCapture(pointer.id)) {
+      this.#parts.seekbar.releasePointerCapture(pointer.id);
+    }
+    if (pointer.fraction !== null) {
       this.#send("SCRUB_CANCEL");
       this.#endFingerFeedback();
     }
@@ -4894,7 +5208,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSeekWheel(event) {
-    if (event.ctrlKey || this.#ui === null || this.#pointer !== null) {
+    if (event.ctrlKey || this.#ui === null || this.#pointer !== null
+      || this.#root.hasAttribute("data-width-minimal")) {
       return;
     }
     const enabled = this.#setting("ui.seek_on_horizontal_scroll") === true;
@@ -5151,6 +5466,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #canNavigateCustomChrome() {
     return this.#layout === "tv" && this.controls && this.#chromeVisible()
+      && !this.#root.hasAttribute("data-width-minimal")
       && !this.#sections.modes?.ad.active && !this.#sections.menu?.open;
   }
 
@@ -5159,8 +5475,8 @@ export class LuxPlayerElement extends HTMLElement {
     const onCustom = custom.contains(target);
     const horizontal = key === "ArrowLeft" || key === "ArrowRight";
     const row = [...(custom.closest(".bar")?.querySelectorAll("button, input") ?? [])]
-      .filter((control) => control !== seek && !control.hidden && !control.disabled);
-    const hasSeek = seek.isConnected && !seek.disabled && !this.#parts.seekbar.hidden;
+      .filter((control) => control !== seek && this.#visibleControl(control));
+    const hasSeek = this.#visibleControl(seek);
     let next;
     if (horizontal) {
       const index = row.indexOf(target);
@@ -5183,6 +5499,41 @@ export class LuxPlayerElement extends HTMLElement {
     return true;
   }
 
+  #skipHiddenFocus(target, key) {
+    const name = target.getAttribute?.("data-control");
+    const edges = this.#sections.focus?.edges ?? [];
+    const side = key.slice("Arrow".length).toLowerCase();
+    const horizontal = side === "left" || side === "right";
+    const ad = this.#sections.modes?.ad.active;
+    const minimal = this.#root.hasAttribute("data-width-minimal");
+    if (!this.#root.hasAttribute("data-width-compact") || (ad && !minimal) || name == null
+      || (name === "seek_bar" && horizontal) || (name === "volume" && !horizontal)) {
+      return false;
+    }
+    let next = edges.find((edge) => edge.id === name)?.[side];
+    const visited = new Set([name]);
+    while (next != null && !visited.has(next)) {
+      const entry = this.#controlNodes.get(next);
+      if (this.#visibleControl(entry?.input ?? entry?.node)) {
+        if (visited.size === 1) {
+          return false;
+        }
+        (entry.input ?? entry.node).focus({ preventScroll: true });
+        return true;
+      }
+      visited.add(next);
+      next = edges.find((edge) => edge.id === next)?.[side];
+    }
+    if (minimal && !ad) {
+      const alternate = this.#controlNodes.get(name === "play_pause" ? "fullscreen" : "play_pause")?.node;
+      if (this.#visibleControl(alternate)) {
+        alternate.focus({ preventScroll: true });
+        return true;
+      }
+    }
+    return visited.size > 1;
+  }
+
   #onKeyUp(event) {
     if (event.key === " " && this.#swallowSpaceKeyUp) {
       this.#swallowSpaceKeyUp = false;
@@ -5203,7 +5554,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (target?.matches?.("[role^=menuitem]") && this.#parts.menuList.contains(target)) {
-        this.#send("MENU_PICK", { argument: Number(target.getAttribute("data-index")) });
+        this.#activateMenuItem(target);
         this.#swallowSpaceKeyUp = key === " ";
         event.preventDefault();
         return;
@@ -5214,6 +5565,16 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
       if (key === "Tab") {
         const menu = this.#parts.menu;
+        if (this.#root.hasAttribute("data-width-compact")) {
+          const close = this.#parts.menuClose;
+          const back = menu.querySelector(".menu-back");
+          const current = this.#parts.menuList.querySelector('[tabindex="0"]');
+          const stops = [close, back, current].filter((entry) => entry !== null);
+          const next = stops.indexOf(target) + (event.shiftKey ? -1 : 1);
+          stops[(next + stops.length) % stops.length].focus();
+          event.preventDefault();
+          return;
+        }
         menu.inert = true;
         (this.#controlNodes.get("settings")?.node ?? this.#root).focus({ preventScroll: true });
         this.#send("OPEN_MENU");
@@ -5225,7 +5586,9 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (direction !== undefined) {
-        this.#send("MENU_NAVIGATE", { argument: direction });
+        if (!this.#moveMenuWidthFocus(target, direction)) {
+          this.#send("MENU_NAVIGATE", { argument: direction });
+        }
         event.preventDefault();
         return;
       }
@@ -5252,6 +5615,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const shortcuts = this.#shortcutsEnabled();
     if (direction !== undefined && this.#canNavigateCustomChrome() && this.#onTvChromeArrow(target, key)) {
+      event.preventDefault();
+      return;
+    }
+    if (direction !== undefined && (shortcuts || tv) && this.#skipHiddenFocus(target, key)) {
       event.preventDefault();
       return;
     }
@@ -5313,12 +5680,25 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onMenuClick(event) {
     const target = event.target;
+    if (target === this.#parts.menuClose) {
+      this.#send("OPEN_MENU");
+      return;
+    }
     if (target.closest?.(".menu-back") !== null && target.closest?.(".menu-back") !== undefined) {
       this.#send("MENU_BACK");
       return;
     }
-    const item = target.closest?.("[data-index]");
+    const item = target.closest?.("[data-index], [data-menu-control]");
     if (item !== null && item !== undefined) {
+      this.#activateMenuItem(item);
+    }
+  }
+
+  #activateMenuItem(item) {
+    const control = item.getAttribute("data-menu-control");
+    if (control !== null) {
+      this.#send("ACTIVATE", { argument: Number(control) });
+    } else {
       this.#send("MENU_PICK", { argument: Number(item.getAttribute("data-index")) });
     }
   }
@@ -5326,7 +5706,7 @@ export class LuxPlayerElement extends HTMLElement {
   #renderChrome() {
     const parts = this.#parts;
     const player = this.#player;
-    for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions]) {
+    for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]) {
       chrome.hidden = !this.controls;
     }
     parts.controls.setAttribute("aria-label", this.#labels.player);
@@ -5344,8 +5724,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderStats() {
     const stats = this.#parts.stats;
-    stats.hidden = !this.#statsOn;
-    if (!this.#statsOn) {
+    stats.hidden = !this.#statsOn || this.#root.hasAttribute("data-width-minimal");
+    if (stats.hidden) {
       stats.replaceChildren();
       return;
     }

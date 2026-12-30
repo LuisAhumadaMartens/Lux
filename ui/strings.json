@@ -248,6 +248,15 @@
       }
     },
     {
+      "key": "menu.close",
+      "description": "Accessible label for the button that closes the settings menu.",
+      "arguments": {},
+      "locales": {
+        "en": "Close",
+        "ru": "Закрыть"
+      }
+    },
+    {
       "key": "menu.literal",
       "description": "Menu entry whose text comes from the media, such as an audio track name or a quality level. The text is shown as given.",
       "arguments": {
