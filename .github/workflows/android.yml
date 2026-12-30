@@ -728,7 +728,7 @@ jobs:
           adb shell am start -W -n "$activity"
           adb shell uiautomator dump /data/local/tmp/lux-sample.xml
           adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-ui.xml
-          grep -q 'resource-id="[^"]*:id/presets_button" package="cat[.]lux[.]sample[.]tv"[^>]*focused="true"' reports/sample-ui.xml
+          grep -q 'resource-id="[^"]*:id/presets_button"[^>]* package="cat[.]lux[.]sample[.]tv"[^>]* focused="true"' reports/sample-ui.xml
           adb shell input keyevent KEYCODE_DPAD_CENTER
           adb shell uiautomator dump /data/local/tmp/lux-sample.xml
           adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-presets.xml

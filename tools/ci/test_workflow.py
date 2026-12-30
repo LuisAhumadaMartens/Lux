@@ -1358,6 +1358,14 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("android.intent.category.LEANBACK_LAUNCHER", tv["run"])
         self.assertIn("cat.lux.sample.tv/cat.lux.sample.MainActivity", tv["run"])
         self.assertIn("adb shell input keyevent KEYCODE_DPAD_CENTER", tv["run"])
+        focus_check = next(shlex.split(line) for line in tv["run"].splitlines()
+                           if line.startswith("grep ") and "reports/sample-ui.xml" in line)
+        node = ('<node resource-id="cat.lux.sample.tv:id/presets_button" '
+                'class="android.widget.Button" package="cat.lux.sample.tv" '
+                'focusable="true" focused="true" />')
+        self.assertRegex(node, focus_check[2])
+        self.assertNotRegex(node.replace(' focused="true"', ' focused="false"') +
+                            '<node focused="true" />', focus_check[2])
 
     def test_release_aar_is_held_to_its_size_budget(self):
         steps = {step.get("name"): step for step in self.workflow["jobs"]["android-aar"]["steps"]}
