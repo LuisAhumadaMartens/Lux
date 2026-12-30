@@ -46,8 +46,9 @@ export const sectionSchemas = Object.freeze({
     open: boolean,
     path: array(number),
     highlighted: number,
-    root: nullable(menuNode)
-  }),
+    root: nullable(menuNode),
+    plugin: boolean
+  }, ["plugin"]),
   seek_bar: object({
     version: number,
     playhead: object({ position_us: number, rate: number, anchor_us: number }),

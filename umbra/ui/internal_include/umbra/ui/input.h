@@ -225,7 +225,12 @@ struct SetMenu {
   std::shared_ptr<const MenuNode> root;
 };
 
-using CatalogChange = std::variant<RegisterControl, UpdateControl, SetMenu>;
+struct OpenPluginPanel {
+  std::shared_ptr<const MenuNode> root;
+};
+
+using CatalogChange =
+    std::variant<RegisterControl, UpdateControl, SetMenu, OpenPluginPanel>;
 
 struct TimerFired {
   TimerKind kind = TimerKind::kAutoHide;

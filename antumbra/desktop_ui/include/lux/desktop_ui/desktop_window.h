@@ -21,6 +21,16 @@ namespace internal {
 class DesktopWindowAccess;
 }
 
+enum class PanelItemKind : std::uint8_t { kPage, kChoice, kToggle };
+
+struct PanelItem {
+  std::string id;
+  std::string label;
+  PanelItemKind kind = PanelItemKind::kChoice;
+  bool selected = false;
+  std::vector<PanelItem> children;
+};
+
 struct DesktopWindowOptions {
   std::string title = "Lux";
   std::int32_t width = 1280;
@@ -93,6 +103,9 @@ class DesktopWindow {
       std::string_view response,
       std::function<void(std::string_view)> on_error = {});
   void ResumeAd();
+  [[nodiscard]] bool ShowPanel(const PanelItem& page);
+  void SetPanelChoiceHandler(
+      std::function<void(std::string_view, std::string_view)> handler);
   [[nodiscard]] ThemeReport RegisterTheme(
       const ThemeRegistration& registration);
   [[nodiscard]] ThemeReport LatestThemeReport();

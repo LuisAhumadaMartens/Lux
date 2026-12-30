@@ -22,6 +22,45 @@ Initial window height in pixels. Must be positive.
 \var lux::desktop_ui::DesktopWindowOptions::fullscreen
 Whether the newly created window starts in fullscreen mode.
 
+\fn void lux::desktop_ui::DesktopWindow::SetPanelChoiceHandler(std::function<void(std::string_view, std::string_view)> handler)
+Registers a handler for plug-in choices and toggles. An empty handler clears it. The handler receives the panel
+and item identifiers on the control sequence. Both string views are valid for the duration of the call.
+
+\enum lux::desktop_ui::PanelItemKind
+The navigation behaviour of an item in a themed plug-in panel.
+
+\var lux::desktop_ui::PanelItemKind::kPage
+Opens a page with children and a Back button.
+
+\var lux::desktop_ui::PanelItemKind::kChoice
+Reports a selection and closes the panel.
+
+\var lux::desktop_ui::PanelItemKind::kToggle
+Reports activation and keeps the current page open.
+
+\struct lux::desktop_ui::PanelItem
+A localised page, choice or toggle in a plug-in panel.
+
+\var lux::desktop_ui::PanelItem::id
+Non-empty UTF-8 identifier unique within the tree. The root identifies the panel in choice callbacks.
+
+\var lux::desktop_ui::PanelItem::label
+Non-empty plain UTF-8 text in the viewer's language.
+
+\var lux::desktop_ui::PanelItem::kind
+Role of the item. Defaults to a choice.
+
+\var lux::desktop_ui::PanelItem::selected
+Whether a choice or toggle is marked.
+
+\var lux::desktop_ui::PanelItem::children
+Ordered items in a page. A page requires at least one child. Choices and toggles have none.
+
+\fn bool lux::desktop_ui::DesktopWindow::ShowPanel(const PanelItem& page)
+Copies the page and opens its root in the active theme. Replaces any current page. Accepts up to 128 items and
+eight levels including the root. Returns false for an invalid tree, during an ad or picture-in-picture, or when
+called outside the player's control sequence. A rejected request preserves the current page.
+
 \struct lux::desktop_ui::VideoEffectParameter
 One parameter that a registered video effect declares. It is experimental.
 

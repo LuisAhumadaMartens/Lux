@@ -98,6 +98,14 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                    out.Key("item");
                    out.String(choice.item_id);
                  },
+                 [&out](const PluginChoice& choice) {
+                   out.Key("effect");
+                   out.String("plugin_choice");
+                   out.Key("panel");
+                   out.String(choice.panel_id);
+                   out.Key("item");
+                   out.String(choice.item_id);
+                 },
                  [&out](const SkipAdRequested&) {
                    out.Key("effect");
                    out.String("skip_ad");

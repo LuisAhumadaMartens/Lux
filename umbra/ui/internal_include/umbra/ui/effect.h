@@ -38,6 +38,10 @@ struct CustomAction {
 struct MenuChoice {
   std::string item_id;
 };
+struct PluginChoice {
+  std::string panel_id;
+  std::string item_id;
+};
 struct SkipAdRequested {};
 struct AdClickThroughRequested {};
 struct AdPauseRequested {};
@@ -46,12 +50,11 @@ struct SetCaptionMirroring {
   bool enabled = false;
 };
 
-using Effect =
-    std::variant<PlayerPlay, PlayerPause, PlayerSeek, PlayerSetVolume,
-                 PlayerSetMuted, PlayerToggleCaptions, PlayerSeekToLive,
-                 RequestPresentation, StartTimer, BackToApp, CustomAction,
-                 MenuChoice, SkipAdRequested, SetCaptionMirroring,
-                 AdClickThroughRequested, AdPauseRequested, AdResumeRequested>;
+using Effect = std::variant<
+    PlayerPlay, PlayerPause, PlayerSeek, PlayerSetVolume, PlayerSetMuted,
+    PlayerToggleCaptions, PlayerSeekToLive, RequestPresentation, StartTimer,
+    BackToApp, CustomAction, MenuChoice, SkipAdRequested, SetCaptionMirroring,
+    AdClickThroughRequested, AdPauseRequested, AdResumeRequested, PluginChoice>;
 
 struct SequencedEffect {
   std::uint64_t sequence = 0;

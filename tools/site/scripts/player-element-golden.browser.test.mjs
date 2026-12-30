@@ -67,7 +67,7 @@ after(async () => {
   }
 });
 
-async function snapshotOf(viewModel) {
+async function render(viewModel, inspect) {
   const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" });
   try {
     const page = await context.newPage();
@@ -86,10 +86,14 @@ async function snapshotOf(viewModel) {
       };
       element.player = new FakeMediaPlayer({ "ui.pip.enabled": false });
     }, viewModel);
-    return `${await page.locator("lux-player").ariaSnapshot()}\n`;
+    return await inspect(page.locator("lux-player"));
   } finally {
     await context.close();
   }
+}
+
+function snapshotOf(viewModel) {
+  return render(viewModel, async (player) => `${await player.ariaSnapshot()}\n`);
 }
 
 test("every golden scenario has a recorded ARIA snapshot and every snapshot has a scenario", () => {
@@ -113,3 +117,21 @@ for (const name of goldens) {
     assert.equal(actual, readFileSync(file, "utf8"));
   });
 }
+
+test("an ad hides the plug-in panel even if the menu section still contains it", async () => {
+  const panel = JSON.parse(readFileSync(resolve(goldenDirectory, "chapters_panel.json"), "utf8"));
+  const ad = JSON.parse(readFileSync(resolve(goldenDirectory, "ad_break_provider.json"), "utf8"));
+  ad.view_model.menu = panel.view_model.menu;
+  const snapshot = await snapshotOf(ad.view_model);
+  assert.doesNotMatch(snapshot, /Chapters|Opening|Credits|menuitem/);
+});
+
+test("the chapter panel draws the same parts as a settings page", async () => {
+  const { view_model: view } = JSON.parse(readFileSync(resolve(goldenDirectory, "chapters_panel.json"), "utf8"));
+  const panelImage = (player) => player.locator(".menu").screenshot({ animations: "disabled" });
+  const panel = await render(view, panelImage);
+  const page = view.menu.root;
+  view.menu = { ...view.menu, plugin: false, path: [0], root: { ...page, children: [page] } };
+  const settings = await render(view, panelImage);
+  assert.ok(panel.equals(settings), "plug-in and settings pages with the same content must match");
+});

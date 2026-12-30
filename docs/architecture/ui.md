@@ -636,6 +636,12 @@ Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivat
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
 and stays open. An index past the end of the level, or a pick while the menu is closed, changes nothing.
 
+A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
+open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the
+settings menu rules. An activation emits `PluginChoice{panel_id, item_id}` to the host. A track refresh can
+replace the settings catalogue while the viewer stays on the same plug-in page. An ad break or entry into
+picture-in-picture closes that page. [Plug-in panel decision](../adr/0098-render-plug-in-panels-with-the-settings-menu.md).
+
 ## Custom controls and settings
 
 `RegisterControl{name, label_key, icon_token, slot}` adds a control of kind `custom` after the built-in controls of

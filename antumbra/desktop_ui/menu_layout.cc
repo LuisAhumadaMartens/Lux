@@ -228,7 +228,7 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                               static_cast<std::int32_t>(index)));
   }
   std::optional<Draft> header;
-  if (level->parent != nullptr) {
+  if (level->parent != nullptr || view_model.menu.plugin) {
     header = DraftHeader(metrics, *level->node);
   }
 

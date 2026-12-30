@@ -52,6 +52,10 @@ MenuSection MenuOf(const UiState& state) {
   MenuSection section;
   section.root = state.menu_root;
   if (const auto* open = std::get_if<menu::Open>(&state.menu)) {
+    if (open->plugin_root) {
+      section.root = open->plugin_root;
+      section.plugin = true;
+    }
     section.open = true;
     section.path = open->path;
     section.highlighted = open->highlighted;

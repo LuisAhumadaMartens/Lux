@@ -454,6 +454,51 @@ TEST_F(DesktopWindowLifetimeTest, PlayerMayBeDestroyedBeforeWindow) {
   sink.reset();
 }
 
+TEST_F(DesktopWindowLifetimeTest,
+       TheAppCanOpenAChapterPanelAndReceiveItsChoice) {
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view panel, std::string_view item) {
+        choices.emplace_back(panel);
+        choices.emplace_back(item);
+      });
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  PanelItem page{.id = "chapters",
+                 .label = "Chapters",
+                 .kind = PanelItemKind::kPage,
+                 .selected = false,
+                 .children = {{.id = "opening",
+                               .label = "Opening",
+                               .kind = PanelItemKind::kChoice,
+                               .selected = true,
+                               .children = {}}}};
+  ASSERT_TRUE(window_->ShowPanel(page));
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  page.children.push_back(page.children.front());
+  EXPECT_FALSE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(driver.TakeSnapshot()->menu.plugin);
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  const auto& menu = ui->GetLayout().menu;
+  ASSERT_TRUE(menu.has_value());
+  ASSERT_EQ(menu->rows.size(), 2U);
+  EXPECT_TRUE(menu->rows.front().header);
+  EXPECT_EQ(menu->rows.front().label.text, "Chapters");
+  EXPECT_EQ(menu->rows.back().label.text, "Opening");
+  driver.Dispatch(umbra::ui::Intent{umbra::ui::MenuPick{.index = 0}});
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"chapters", "opening"}));
+  EXPECT_FALSE(driver.TakeSnapshot()->menu.open);
+  page.children.pop_back();
+  ASSERT_TRUE(window_->ShowPanel(page));
+  driver.Dispatch(umbra::ui::EngineEvent{umbra::ui::AdBreakStarted{}});
+  EXPECT_FALSE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_FALSE(ui->GetLayout().menu.has_value());
+}
+
 TEST_F(DesktopWindowLifetimeTest, KeyboardMuteControlsPlayer) {
   auto sink = CreateSink();
   if (sink == nullptr) {

@@ -19,6 +19,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -50,6 +51,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "umbra/base/json.h"
 #include "umbra/base/tick_clock.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/caption_fonts.h"
@@ -69,6 +71,7 @@
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
+#include "umbra/ui/input.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
@@ -232,6 +235,48 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
   ui.SetCaptionBitmaps(std::move(bitmaps));
   ui.SetCaptionCues(std::move(cues), ToMicros(media_time), std::move(languages),
                     std::move(caption_tracks));
+}
+
+namespace {
+
+constexpr std::size_t kMaxPanelItems = 128;
+constexpr int kMaxPanelDepth = 8;
+
+bool ReadPanelItem(const PanelItem& item, int depth, std::set<std::string>& ids,
+                   umbra::ui::MenuNode& node) {
+  const bool has_children = !item.children.empty();
+  if (item.id.empty() || item.label.empty() ||
+      !umbra::base::IsValidUtf8(item.id) ||
+      !umbra::base::IsValidUtf8(item.label) || ids.size() >= kMaxPanelItems ||
+      depth > kMaxPanelDepth || !ids.insert(item.id).second ||
+      has_children != (item.kind == PanelItemKind::kPage)) {
+    return false;
+  }
+  switch (item.kind) {
+    case PanelItemKind::kPage:
+      node.kind = umbra::ui::MenuItemKind::kSubmenu;
+      break;
+    case PanelItemKind::kChoice:
+      node.kind = umbra::ui::MenuItemKind::kChoice;
+      break;
+    case PanelItemKind::kToggle:
+      node.kind = umbra::ui::MenuItemKind::kToggle;
+      break;
+    default:
+      return false;
+  }
+  node.id = item.id;
+  node.label_key = "menu.literal";
+  node.label_args.push_back({.name = "text", .value = item.label});
+  node.selected = item.selected && item.kind != PanelItemKind::kPage;
+  for (const PanelItem& child : item.children) {
+    if (!ReadPanelItem(child, depth + 1, ids, node.children.emplace_back())) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }
 
 class DesktopWindow::Impl final
@@ -477,6 +522,31 @@ class DesktopWindow::Impl final
   }
 
   [[nodiscard]] const DesktopUi* Ui() const { return ui_.get(); }
+
+  using PanelChoiceHandler =
+      std::function<void(std::string_view, std::string_view)>;
+
+  void SetPanelChoiceHandler(PanelChoiceHandler handler) {
+    on_panel_choice_ =
+        handler ? std::make_shared<const PanelChoiceHandler>(std::move(handler))
+                : nullptr;
+  }
+
+  bool ShowPanel(const PanelItem& page) {
+    if (!OnControlSequence() || page.kind != PanelItemKind::kPage ||
+        umbra::ui::InAdBreak(driver_->State()) ||
+        umbra::ui::InPip(driver_->State())) {
+      return false;
+    }
+    auto root = std::make_shared<umbra::ui::MenuNode>();
+    std::set<std::string> ids;
+    if (!ReadPanelItem(page, 1, ids, *root)) {
+      return false;
+    }
+    driver_->Dispatch(umbra::ui::CatalogChange{
+        umbra::ui::OpenPluginPanel{.root = std::move(root)}});
+    return true;
+  }
 
   ThemeReport RegisterTheme(const ThemeRegistration& registration) {
     FollowThemeSettings();
@@ -1049,6 +1119,12 @@ class DesktopWindow::Impl final
   }
 
   void ApplyHostEffect(const umbra::ui::Effect& effect) {
+    if (const auto* choice = std::get_if<umbra::ui::PluginChoice>(&effect)) {
+      if (const auto notify = on_panel_choice_) {
+        (*notify)(choice->panel_id, choice->item_id);
+      }
+      return;
+    }
 #ifdef LUX_DESKTOP_ADS
     const HostLifetime alive = lifetime_;
     if (ad_session_) {
@@ -1131,6 +1207,7 @@ class DesktopWindow::Impl final
   PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
+  std::shared_ptr<const PanelChoiceHandler> on_panel_choice_;
   VideoEffectRegistry video_effects_;
   umbra::player_ui::PlayerUiAdapter adapter_;
   WindowAspectKeeper aspect_;
@@ -1215,6 +1292,16 @@ bool DesktopWindow::PlayVast(std::string_view response,
                          [](const std::string& url) {
                            static_cast<void>(SDL_OpenURL(url.c_str()));
                          });
+}
+
+void DesktopWindow::SetPanelChoiceHandler(
+    std::function<void(std::string_view, std::string_view)> handler) {
+  impl_->SetPanelChoiceHandler(std::move(handler));
+}
+
+bool DesktopWindow::ShowPanel(const PanelItem& page) {
+  const std::shared_ptr<Impl> impl = impl_;
+  return impl->ShowPanel(page);
 }
 
 void DesktopWindow::ResumeAd() { impl_->ResumeAd(); }
