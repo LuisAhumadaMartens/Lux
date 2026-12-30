@@ -2827,6 +2827,31 @@ test("a player under 480 wide fills itself with the numbers and drops the graphs
   });
 });
 
+test("the statistics buttons take the size and place the design gives them", async () => {
+  for (const [width, height, expected] of [
+    [960, 540, { close: [22, 22, 8, 8], copy: [22, 22, 8, 42] }],
+    [400, 225, { close: [22, 22, 14, 12], copy: [22, 22, 14, 48] }],
+  ]) {
+    await withReport({ viewport: { width, height } }, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.statsVisible = true;
+      }, [width, height]);
+      await page.waitForFunction((small) => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+        .hasAttribute("data-width-small") === small, width < 480);
+      const placed = await fixture(page, ({ element }) => {
+        const edge = element.shadowRoot.querySelector("[part=stats]").getBoundingClientRect();
+        return Object.fromEntries(["close", "copy"].map((name) => {
+          const box = element.shadowRoot.querySelector(`[part~=stats-${name}-button]`).getBoundingClientRect();
+          return [name, [box.width, box.height, edge.right - box.right, box.top - edge.top].map(Math.round)];
+        }));
+      });
+      assert.deepEqual(placed, expected, `${width}`);
+    });
+  }
+});
+
 test("with statistics turned off the player collects nothing", async () => {
   await withReport({}, async (page) => {
     assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true]);

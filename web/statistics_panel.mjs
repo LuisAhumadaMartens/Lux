@@ -72,10 +72,9 @@ const PANEL_VALUES = Object.freeze({
   "--statistics-axis-font": "10.5px",
   "--statistics-axis-lift": "-4px",
   "--statistics-fade-height": "34px",
-  "--statistics-close-centre": "19px",
-  "--statistics-copy-centre": "53px",
-  "--statistics-small-close-centre": "11px",
-  "--statistics-small-copy-centre": "47px",
+  "--statistics-action-reach": "10px",
+  "--statistics-small-copy-stick": "36px",
+  "--statistics-small-copy-drop": "14px",
 });
 
 export const STATISTICS_PANEL_STYLE = `
@@ -257,20 +256,14 @@ export const STATISTICS_PANEL_STYLE = `
   font-size: var(--statistics-panel-font-tv);
 }
 .stats .stats-action {
-  --statistics-action-half: calc(var(--lux-target-minimum) / 2);
-  top: max(0%, calc(var(--statistics-close-centre) - var(--statistics-action-half)));
-  right: max(0%, calc(var(--statistics-close-centre) - var(--statistics-action-half)));
+  min-width: 0;
+  min-height: 0;
   color: var(--statistics-panel-ink);
 }
-.stats .stats-action .icon {
-  translate: max(0%, calc(var(--statistics-action-half) - var(--statistics-close-centre)))
-    min(0%, calc(var(--statistics-close-centre) - var(--statistics-action-half)));
-}
-.stats .stats-action.copy {
-  top: calc(var(--statistics-copy-centre) - var(--statistics-action-half));
-}
-.stats .stats-action.copy .icon {
-  translate: max(0%, calc(var(--statistics-action-half) - var(--statistics-close-centre))) 0%;
+.stats .stats-action::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--statistics-action-reach) * -1);
 }
 .root[data-layout="tv"] .stats-action {
   border-radius: 50%;
@@ -375,19 +368,14 @@ export const STATISTICS_PANEL_STYLE = `
 }
 .root[data-width-small] .stats .stats-action {
   position: sticky;
-  top: calc(var(--statistics-small-close-centre) - var(--statistics-action-half));
+  top: 0;
   right: auto;
-  margin: calc(var(--statistics-small-close-centre) - var(--statistics-action-half))
-    calc(var(--statistics-small-close-centre) - var(--statistics-action-half))
-    calc((var(--statistics-small-close-centre) + var(--statistics-action-half)) * -1) auto;
+  margin: 0 0 calc(var(--statistics-action-size) * -1) auto;
 }
 .root[data-width-small] .stats .stats-action.copy {
-  top: calc(var(--statistics-small-copy-centre) - var(--statistics-action-half));
-  margin-top: calc(var(--statistics-small-copy-centre) - var(--statistics-action-half));
-  margin-bottom: calc((var(--statistics-small-copy-centre) + var(--statistics-action-half)) * -1);
-}
-.root[data-width-small] .stats .stats-action .icon {
-  translate: none;
+  top: var(--statistics-small-copy-stick);
+  margin-top: var(--statistics-small-copy-drop);
+  margin-bottom: calc((var(--statistics-small-copy-drop) + var(--statistics-action-size)) * -1);
 }
 .root[data-width-small]:has(> .stats:not([hidden])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner) {
   visibility: hidden;
