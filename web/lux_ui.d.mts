@@ -352,6 +352,7 @@ export interface LuxUiLayoutSection {
     readonly row_gap_px: number;
     readonly side_px: number;
     readonly bottom_px: number;
+    readonly captions_px?: number;
   };
   readonly shadows?: boolean;
   readonly glass?: "inset" | "awake";

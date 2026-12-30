@@ -202,6 +202,7 @@ TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
       {"ui.controls.spacing.row_gap_px", "9"},
       {"ui.controls.spacing.side_px", "36"},
       {"ui.controls.spacing.bottom_px", "24"},
+      {"ui.controls.spacing.captions_px", "72"},
       {"ui.controls.shadows", "true"},
       {"ui.controls.glass", "\"awake\""},
       {"ui.controls.auto_hide_touch_ms", "3000"},

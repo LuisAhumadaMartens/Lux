@@ -156,6 +156,65 @@ std::span<const std::uint8_t> RegionPixels(
   return scratch;
 }
 
+struct StripSide {
+  float top = 0;
+  float bottom = 0;
+
+  [[nodiscard]] StripSide Shifted(float distance) const {
+    return {.top = top + distance, .bottom = bottom + distance};
+  }
+};
+
+struct CutStrip {
+  StripSide left;
+  StripSide right;
+  float from = 1;
+  float to = 1;
+};
+
+void AddCutStrips(std::vector<CutStrip>& strips, const CutBarCommand& bar,
+                  float density, float top, float bottom) {
+  constexpr float kHalfFringe = kFringe / 2;
+  const float radius = bar.cut_radius * density;
+  const auto reach = [radius](float down) {
+    return std::sqrt(std::max((radius * radius) - (down * down), 0.0F));
+  };
+  const float start = (bar.rect.x * density) - kFringe;
+  const float end = (bar.rect.Right() * density) + kFringe;
+  StripSide left{.top = start, .bottom = start};
+  for (std::size_t part = 0; part <= bar.cuts.size(); ++part) {
+    const bool cut_before = part > 0;
+    const bool cut_after = part < bar.cuts.size();
+    StripSide right{.top = end, .bottom = end};
+    StripSide next = right;
+    if (cut_after) {
+      const float x = bar.cuts[part].x * density;
+      const float y = bar.cuts[part].y * density;
+      const StripSide half{.top = reach(top - y), .bottom = reach(bottom - y)};
+      right = {.top = x - half.top, .bottom = x - half.bottom};
+      next = {.top = x + half.top, .bottom = x + half.bottom};
+    }
+    if (std::min(right.top - left.top, right.bottom - left.bottom) > kFringe) {
+      const StripSide from = left.Shifted(cut_before ? kHalfFringe : 0);
+      const StripSide to = right.Shifted(cut_after ? -kHalfFringe : 0);
+      if (cut_before) {
+        strips.push_back({.left = left.Shifted(-kHalfFringe),
+                          .right = from,
+                          .from = 0,
+                          .to = 1});
+      }
+      strips.push_back({.left = from, .right = to});
+      if (cut_after) {
+        strips.push_back({.left = to,
+                          .right = right.Shifted(kHalfFringe),
+                          .from = 1,
+                          .to = 0});
+      }
+    }
+    left = next;
+  }
+}
+
 }
 
 absl::StatusOr<std::shared_ptr<UiOverlayBuilder>> UiOverlayBuilder::Create(
@@ -388,7 +447,6 @@ void UiOverlayBuilder::AppendCutBar(const CutBarCommand& bar, float density) {
   if (box.Empty()) {
     return;
   }
-  const float radius = bar.cut_radius * density;
   OverlayVertex prototype;
   prototype.red = bar.fill.red;
   prototype.green = bar.fill.green;
@@ -411,58 +469,20 @@ void UiOverlayBuilder::AppendCutBar(const CutBarCommand& bar, float density) {
     vertex.y = moved.y;
     vertices_.push_back(vertex);
   };
-  struct Side {
-    float top;
-    float bottom;
-  };
   const float row = (box.height + (2 * kFringe)) / kCutRows;
+  std::vector<CutStrip> strips;
   for (std::size_t index = 0; index < kCutRows; ++index) {
     const float top = box.y - kFringe + (row * static_cast<float>(index));
     const float bottom = top + row;
-    const auto strip = [&](Side left, Side right, float from, float to) {
+    strips.clear();
+    AddCutStrips(strips, bar, density, top, bottom);
+    for (const auto& [left, right, from, to] : strips) {
       place(Point{left.top, top}, from);
       place(Point{right.top, top}, to);
       place(Point{left.bottom, bottom}, from);
       place(Point{right.top, top}, to);
       place(Point{right.bottom, bottom}, to);
       place(Point{left.bottom, bottom}, from);
-    };
-    const auto reach = [&](float y, float centre) {
-      const float down = y - (centre * density);
-      return std::sqrt(std::max((radius * radius) - (down * down), 0.0F));
-    };
-    const auto shifted = [](Side side, float distance) {
-      return Side{.top = side.top + distance, .bottom = side.bottom + distance};
-    };
-    Side left{.top = box.x - kFringe, .bottom = box.x - kFringe};
-    bool cut_before = false;
-    for (std::size_t part = 0; part <= bar.cuts.size(); ++part) {
-      const bool cut_after = part < bar.cuts.size();
-      Side right{.top = box.Right() + kFringe, .bottom = box.Right() + kFringe};
-      Side next = right;
-      if (cut_after) {
-        const Point& cut = bar.cuts[part];
-        const float x = cut.x * density;
-        const Side half{.top = reach(top, cut.y),
-                        .bottom = reach(bottom, cut.y)};
-        right = Side{.top = x - half.top, .bottom = x - half.bottom};
-        next = Side{.top = x + half.top, .bottom = x + half.bottom};
-      }
-      const float fringe = kFringe / 2;
-      if (std::min(right.top - left.top, right.bottom - left.bottom) >
-          kFringe) {
-        const Side from = cut_before ? shifted(left, fringe) : left;
-        const Side to = cut_after ? shifted(right, -fringe) : right;
-        if (cut_before) {
-          strip(shifted(left, -fringe), from, 0, 1);
-        }
-        strip(from, to, 1, 1);
-        if (cut_after) {
-          strip(to, shifted(right, fringe), 1, 0);
-        }
-      }
-      left = next;
-      cut_before = true;
     }
   }
 }

@@ -962,6 +962,7 @@
       "ui.controls.idle": "optional",
       "ui.controls.shadows": "optional",
       "ui.controls.spacing.bottom_px": "optional",
+      "ui.controls.spacing.captions_px": "optional",
       "ui.controls.spacing.button_gap_px": "optional",
       "ui.controls.spacing.gap_px": "optional",
       "ui.controls.spacing.row_gap_px": "optional",

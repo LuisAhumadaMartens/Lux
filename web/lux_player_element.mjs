@@ -13,7 +13,7 @@ import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
-import { controlSpacing, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -3462,6 +3462,11 @@ export class LuxPlayerElement extends HTMLElement {
     for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, parts.menu, parts.rotateHint]) {
       publish(node);
     }
+    const placement = this.#captionPlacement();
+    if (placement !== null) {
+      rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
+        width: parts.captions.clientWidth, height: placement.bottom });
+    }
     const publishGroup = (group, selector) => {
       const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
       const include = (node) => {
@@ -3473,9 +3478,11 @@ export class LuxPlayerElement extends HTMLElement {
         bounds.right = Math.max(bounds.right, box.right);
         bounds.bottom = Math.max(bounds.bottom, box.bottom);
       };
-      const shaded = this.#root.hasAttribute("data-bottom-shade")
-        && ["bottom", "edge"].includes(group.dataset.region);
-      if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
+      const low = ["bottom", "edge"].includes(group.dataset.region);
+      const shaded = this.#root.hasAttribute("data-bottom-shade") && low;
+      if (placement !== null && low) {
+        selector = ".glass, .decoration svg, button .icon, .track, .volume:not([data-volume-popup]) .icon, .time";
+      } else if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
       for (const node of group.querySelectorAll(selector)) include(node);
       const backdrop = group.querySelector(".region-backdrop");
       if (backdrop && paintsSurface(view.getComputedStyle(backdrop))) include(backdrop);
@@ -3488,6 +3495,7 @@ export class LuxPlayerElement extends HTMLElement {
       for (const region of this.#root.querySelectorAll(".region")) {
         publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume:not([data-volume-popup]), .time, .title");
       }
+      publish(this.#centrePlay.icon);
     }
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
@@ -4162,6 +4170,37 @@ export class LuxPlayerElement extends HTMLElement {
     spinner.style.setProperty("--spinner-size", `${spinnerSize(size, { width, height, tv })}px`);
   }
 
+  #captionPlacement() {
+    const layout = this.#themeLayout;
+    const { spacing, glass, regions } = this.#sections.layout ?? {};
+    if (!layout.active || !(spacing?.captions_px > 0) || this.#sections.modes?.ad.active) return null;
+    const root = this.#root;
+    const range = this.#seekWindow();
+    return captionPlacement(spacing.captions_px, {
+      width: root.clientWidth, height: this.#visibleHeight(),
+      touch: root.dataset.layout === "mobile", tv: root.dataset.layout === "tv",
+      edge: layout.region("bottom") !== null && layout.region("edge") !== null,
+      rows: regions.find(({ region }) => region === "bottom")?.rows.length ?? 0,
+      glass, live: range === null ? "none" : liveKind({ live: range.bar.live, start: range.start, end: range.end }),
+      shown: this.controls && this.#chromeVisible(),
+    });
+  }
+
+  #applyCaptionSize() {
+    const { captions } = this.#parts;
+    const token = "--lux-player-captions-font_size";
+    const limit = this.#captionPlacement()?.text ?? null;
+    const size = limit === null ? "" : getComputedStyle(this.#root).getPropertyValue(token).trim();
+    const wanted = size === "" ? "" : `min(${size}, ${limit}px)`;
+    if (captions.style.getPropertyValue(token) === wanted) return;
+    if (wanted === "") {
+      captions.style.removeProperty(token);
+    } else {
+      captions.style.setProperty(token, wanted);
+    }
+    this.#captionsResized = true;
+  }
+
   #applyControlSpacing() {
     const root = this.#root;
     const { spacing, shadows, glass } = this.#sections.layout ?? {};
@@ -4213,6 +4252,7 @@ export class LuxPlayerElement extends HTMLElement {
   #fitThemeLayout() {
     this.#applySpinnerSize();
     this.#applyControlSpacing();
+    this.#applyCaptionSize();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());

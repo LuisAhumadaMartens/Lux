@@ -174,6 +174,7 @@ def spacing_settings(spacing):
         "ui.controls.spacing.row_gap_px": spacing["rows_px"],
         "ui.controls.spacing.side_px": spacing["side_px"],
         "ui.controls.spacing.bottom_px": spacing["bottom_px"],
+        "ui.controls.spacing.captions_px": spacing["captions_px"],
         "ui.controls.shadows": True,
     }
 

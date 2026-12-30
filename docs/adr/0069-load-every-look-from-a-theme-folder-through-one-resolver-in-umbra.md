@@ -246,6 +246,8 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   bar and the buttons apart without moving what is drawn. The desktop player lets the button win where they overlap.
   With touch, buttons above a bar at the edge sit at least one target above it. With this spacing the time stays white,
   and a bar in the `edge` region lies on the edge of the player with square lower corners.
+- `ui.controls.spacing.captions_px` is the height at which captions rest while the controls show. ADR-0087 says how
+  captions reach it. Zero leaves them directly above the controls.
 - One set of values serves every size. The renderers derive the rest: smaller limits below 620 and 480 pixels, fixed
   values for a portrait player, more room for touch and 1.5 times each value on a television. A theme that had to state
   them itself would repeat the same numbers.

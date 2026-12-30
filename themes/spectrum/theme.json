@@ -318,6 +318,7 @@
     "ui.controls.spacing.row_gap_px": 12,
     "ui.controls.spacing.side_px": 20,
     "ui.controls.spacing.bottom_px": 14,
+    "ui.controls.spacing.captions_px": 80,
     "ui.controls.shadows": true,
     "ui.time.mode": "elapsed_total",
     "ui.time.toggle": [

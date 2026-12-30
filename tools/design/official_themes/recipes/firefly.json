@@ -14,7 +14,8 @@
     "text_px": 13
   },
   "spacing": {
-    "buttons_px": 18
+    "buttons_px": 18,
+    "captions_px": 88
   },
   "glass": "always",
   "play_button": "glass",
