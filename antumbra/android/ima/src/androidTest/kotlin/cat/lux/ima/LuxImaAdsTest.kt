@@ -189,11 +189,20 @@ class LuxImaAdsTest {
         }
     }
 
-    private fun assertContentResumes(playback: Playback) {
+    private fun assertContentResumes(playback: Playback, heldPosition: Double = 0.0) {
         assertFalse(onMain { playback.ads.isInAdBreak })
         val position = onMain { playback.player.currentTime }
+        assertTrue(
+            "Content returned to $position from $heldPosition",
+            position >= heldPosition - RESUME_TOLERANCE_SECONDS,
+        )
         await({ "The content did not resume after $position: ${playback.recorder}" }) {
-            playback.player.currentTime > position + 0.2 || playback.player.ended
+            val current = playback.player.currentTime
+            assertTrue(
+                "Content jumped back to $current from $heldPosition",
+                current >= heldPosition - RESUME_TOLERANCE_SECONDS,
+            )
+            current > position + 0.2 || playback.player.ended
         }
     }
 
@@ -241,7 +250,10 @@ class LuxImaAdsTest {
             assertEquals(recorder.toString(), if (television) 1 else 0, recorder.count(LuxImaAdEventType.Skipped))
             assertEquals(recorder.toString(), if (television) 0 else 1, recorder.count(LuxImaAdEventType.Completed))
             val heldPosition = checkNotNull(playback.contentPositionDuringAd) { "The mid-roll never played" }
-            assertTrue("The mid-roll started at $heldPosition", heldPosition >= MIDROLL_SECONDS - RESUME_TOLERANCE_SECONDS)
+            assertTrue(
+                "The mid-roll started at $heldPosition",
+                heldPosition >= MIDROLL_SECONDS - RESUME_TOLERANCE_SECONDS,
+            )
             assertEquals(recorder.toString(), 1, recorder.contentPositionsAtBreakEnd.size)
             assertEquals(
                 "Content position when IMA releases the mid-roll",
@@ -249,7 +261,7 @@ class LuxImaAdsTest {
                 recorder.contentPositionsAtBreakEnd.single(),
                 RESUME_TOLERANCE_SECONDS,
             )
-            assertContentResumes(playback)
+            assertContentResumes(playback, heldPosition)
         }
     }
 
