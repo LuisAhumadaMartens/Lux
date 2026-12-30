@@ -10,6 +10,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "umbra/codec/codec_string.h"
 #include "umbra/manifest/presentation.h"
+#include "umbra/pipeline/video_preference.h"
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
 

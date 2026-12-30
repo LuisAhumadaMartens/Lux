@@ -1001,6 +1001,8 @@ TEST(AdaptationLimitsTest, WithoutAProviderEveryRenditionIsEligible) {
 }
 
 }
+namespace {
+
 constexpr const char* kHevcCodec = "hvc1.1.6.L150.90";
 
 AdaptationLimits Preferring(settings::VideoPreferredCodec codec) {
@@ -1011,6 +1013,8 @@ AdaptationLimits Preferring(settings::VideoPreferredCodec codec) {
 
 std::map<std::string, std::string> HevcBelowTheTop() {
   return {{"p360", kHevcCodec}, {"p720", kHevcCodec}, {"p1080", kHevcCodec}};
+}
+
 }
 
 TEST(AdaptationLimitsTest, APreferredCodecKeepsAdaptationAmongItsRenditions) {

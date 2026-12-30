@@ -2837,7 +2837,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     AbrCandidates found = CollectAbrCandidates(*set, nullptr, audio_track_);
     NarrowToPreference(found, limits.video);
     if (found.tracks.empty() ||
-        (found.tracks.size() < 2 && found.tracks.front() == video_track_)) {
+        (found.tracks.size() < 2 && (limits.video == VideoPreference{} ||
+                                     found.tracks.front() == video_track_))) {
       return;
     }
     fixed_policy_->BeginVideoDiscovery();
