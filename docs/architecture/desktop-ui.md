@@ -391,6 +391,7 @@ needs no conversion.
 | Touch on the seek bar | The same scrub intents, with the final finger position applied before `ScrubEnd` |
 | Tap on the video | `ToggleControls` on release, or `SeekSteps` for an enabled double tap |
 | Mouse wheel | `VolumeSteps`, or a menu move while the pointer is over the settings panel |
+| Sideways scroll that starts on the seek bar | `ScrubBegin`, `ScrubMove` and `ScrubEnd`, from the pointer |
 | Left button on a settings row, released over the same row | `MenuPick`, or `MenuBack` for the back row |
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
@@ -405,6 +406,14 @@ ends so the layout stays in place while a finger is on a control.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. It keeps no
 timers and applies no effects.
+
+A Mac with a touch screen sends a finger drag as a scroll. SDL skips direct touches on macOS, so no finger events
+arrive, and it leaves momentum off unless `SDL_MAC_SCROLL_MOMENTUM` is set, so nothing glides after the finger lifts.
+A mostly sideways scroll on the seek bar therefore drags it, starting at the pointer and moving ten points for each
+unit of the wheel event. No event marks the lift, so the drag ends after 420 ms without scrolling, or at once on a
+press or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll still changes
+the volume, and a sideways wobble inside it does not seek. Vertical movement under half a unit over the seek bar is
+ignored, so the start of a drag does not change the volume.
 
 ## Window and driver
 

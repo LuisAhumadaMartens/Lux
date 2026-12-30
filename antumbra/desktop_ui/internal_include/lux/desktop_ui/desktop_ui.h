@@ -106,6 +106,7 @@ class DesktopUi {
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
+  void ExpireScroll();
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
@@ -140,6 +141,7 @@ class DesktopUi {
   std::shared_ptr<TextShaper> shaper_;
   std::shared_ptr<UiOverlayBuilder> overlay_;
   InputTranslator translator_;
+  std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;

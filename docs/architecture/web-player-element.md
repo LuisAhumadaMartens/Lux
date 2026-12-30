@@ -433,6 +433,8 @@ The element translates input into intents and keys and does not decide what they
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
   An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
   the left edge otherwise.
+- A scroll that starts on the seek bar and runs mostly sideways is a drag. A Mac with a touch screen sends a finger
+  drag as scrolling, and this is how the bar follows it. See [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -456,6 +458,31 @@ continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
 the setting says. Arrow navigation follows the shared focus edges. At the end of the row, focus stays on the
 current control.
+
+## Scrolling on the seek bar
+
+macOS turns a finger drag into scrolling for a browser that has not adopted touch, so `touch-action` and touch pointer
+events do not help there. The element listens for `wheel` on the seek bar.
+
+| Input | What happens |
+| --- | --- |
+| A mostly sideways scroll that starts on the bar | `SCRUB_BEGIN`, `SCRUB_MOVE` and `SCRUB_END`, and the page does not scroll |
+| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page. It never seeks, even if it turns sideways later |
+| A pinch, or momentum left over from a scroll that started elsewhere | Ignored |
+
+The element treats a scroll as a finger when it arrives at a point the mouse cursor never travelled to. A finger drag
+starts from the point touched. A trackpad or tilt-wheel scroll starts from the playhead and moves it the way the
+fingers move.
+
+The drag ends at the first event whose `WheelEvent.momentum` is `true`, so the bar stays where the finger left it.
+Holding still ends it after 420 ms, and moving again carries on from the same place. A press, a key or disconnecting
+the player also ends it; disconnecting cancels it.
+
+Some engines, among them Safari's, have no `momentum` property. There the element recognises the glide by its shape: at
+least eight events in a row that do not speed up and that fall to 85% of the first. The bar then returns to where that
+run began. If the finger speeds up again, nothing was lost and the bar catches up. The limit is that the bar can rest
+short of where the finger left it when the finger was already slowing down, and a short glide of under eight events is
+kept.
 
 ## Fullscreen and picture-in-picture
 

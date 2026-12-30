@@ -1543,6 +1543,166 @@ TEST(InputTranslatorTest, EscapeLeavesFullscreenDuringAnAdBreak) {
   EXPECT_TRUE(harness.Snapshot()->modes.ad_active);
 }
 
+class ScrollScrubTest : public LayoutTest {
+ protected:
+  void SetUp() override {
+    layout_ = Compute(testing::Playing, Size{480, 270});
+    const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+    ASSERT_NE(seek, nullptr);
+    seek_ = *seek;
+  }
+
+  SDL_Event Wheel(float x, float y, double fraction, Uint64 time_ms,
+                  SDL_MouseWheelDirection direction = SDL_MOUSEWHEEL_FLIPPED) {
+    SDL_Event event{};
+    event.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    event.wheel.timestamp = time_ms * 1'000'000U;
+    event.wheel.x = x;
+    event.wheel.y = y;
+    event.wheel.direction = direction;
+    event.wheel.mouse_x =
+        seek_.track.x + seek_.track.width * static_cast<float>(fraction);
+    event.wheel.mouse_y = seek_.track.Centre().y;
+    return event;
+  }
+
+  std::vector<umbra::ui::Intent> Send(const SDL_Event& event,
+                                      bool chrome_visible = true) {
+    return Intents(translator_.Translate(event, layout_, chrome_visible));
+  }
+
+  std::vector<umbra::ui::Intent> End() {
+    std::vector<umbra::ui::Input> inputs;
+    translator_.EndScroll(inputs);
+    return Intents(inputs);
+  }
+
+  static std::vector<umbra::ui::Intent> Intents(
+      const std::vector<umbra::ui::Input>& inputs) {
+    std::vector<umbra::ui::Intent> intents;
+    for (const umbra::ui::Input& input : inputs) {
+      if (const auto* intent = std::get_if<umbra::ui::Intent>(&input)) {
+        intents.push_back(*intent);
+      }
+    }
+    return intents;
+  }
+
+  template <typename T>
+  static double Fraction(const std::vector<umbra::ui::Intent>& intents,
+                         std::size_t index) {
+    const T* intent =
+        index < intents.size() ? std::get_if<T>(&intents[index]) : nullptr;
+    if (intent == nullptr) {
+      ADD_FAILURE() << "intent " << index << " is missing or of another kind";
+      return -1;
+    }
+    return intent->fraction;
+  }
+
+  template <typename T>
+  static bool Only(const std::vector<umbra::ui::Intent>& intents) {
+    return intents.size() == 1 && std::holds_alternative<T>(intents.front());
+  }
+
+  double Units(double fraction) const {
+    return fraction * seek_.track.width / 10.0;
+  }
+
+  Layout layout_;
+  ControlLayout seek_;
+  InputTranslator translator_;
+};
+
+TEST_F(ScrollScrubTest, AHorizontalScrollOnTheSeekBarScrubsFromThePointer) {
+  const float step = static_cast<float>(-Units(0.1));
+  const auto begin = Send(Wheel(step, 0.1F, 0.25, 100));
+  ASSERT_EQ(begin.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(begin, 0), 0.25, 1e-4);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.35, 1e-4);
+  const auto move = Send(Wheel(step, -0.2F, 0.25, 116));
+  ASSERT_EQ(move.size(), 1U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(move, 0), 0.45, 1e-4);
+  EXPECT_TRUE(translator_.Scrolling());
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(End()));
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_TRUE(End().empty());
+}
+
+TEST_F(ScrollScrubTest, AnUninvertedScrollMovesTheOtherWayAndStopsAtTheEnds) {
+  const auto begin = Send(Wheel(static_cast<float>(Units(0.2)), 0, 0.5, 100,
+                                SDL_MOUSEWHEEL_NORMAL));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.7, 1e-4);
+  const auto past = Send(
+      Wheel(static_cast<float>(Units(2)), 0, 0.5, 116, SDL_MOUSEWHEEL_NORMAL));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(past, 0), 1.0, 1e-4);
+  const auto back = Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.5, 132,
+                               SDL_MOUSEWHEEL_NORMAL));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(back, 0), 0.9, 1e-4);
+}
+
+TEST_F(ScrollScrubTest, AJitterTooSmallToBeADragDoesNotSeek) {
+  EXPECT_TRUE(Send(Wheel(-0.1F, 0, 0.25, 100)).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_TRUE(End().empty());
+}
+
+TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
+  const float step = static_cast<float>(-Units(0.1));
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
+  const auto later = Send(Wheel(step, 0, 0.6, 600));
+  ASSERT_EQ(later.size(), 3U);
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(later[0]));
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(later, 1), 0.6, 1e-4);
+}
+
+TEST_F(ScrollScrubTest, AVerticalScrollKeepsChangingTheVolumeAndNeverSeeks) {
+  EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(Send(Wheel(0, 1, 0.25, 100))));
+  const float across = static_cast<float>(-Units(0.1));
+  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 116)).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+  EXPECT_EQ(Send(Wheel(across, 0, 0.25, 700)).size(), 2U);
+}
+
+TEST_F(ScrollScrubTest, ASlightVerticalStartOnTheBarLeavesTheVolumeAlone) {
+  EXPECT_TRUE(Send(Wheel(0, 0.2F, 0.25, 100)).empty());
+  EXPECT_EQ(Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.25, 116)).size(),
+            2U);
+}
+
+TEST_F(ScrollScrubTest, AScrollAwayFromAShownSeekBarDoesNotSeek) {
+  const float across = static_cast<float>(-Units(0.1));
+  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 100), false).empty());
+  SDL_Event video = Wheel(across, 0, 0.25, 116);
+  video.wheel.mouse_y = 5;
+  EXPECT_TRUE(Send(video).empty());
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
+TEST_F(ScrollScrubTest, APressOrAKeyEndsTheScrubAndLosingFocusCancelsIt) {
+  const float step = static_cast<float>(-Units(0.1));
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
+  SDL_Event press{};
+  press.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  press.button.button = SDL_BUTTON_RIGHT;
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Send(press)));
+
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 600)).size(), 2U);
+  SDL_Event key{};
+  key.key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_F12;
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(Send(key)));
+
+  ASSERT_EQ(Send(Wheel(step, 0, 0.25, 1100)).size(), 2U);
+  SDL_Event lost{};
+  lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  const auto cancelled = Send(lost);
+  ASSERT_FALSE(cancelled.empty());
+  EXPECT_TRUE(
+      std::holds_alternative<umbra::ui::ScrubCancel>(cancelled.front()));
+  EXPECT_FALSE(translator_.Scrolling());
+}
+
 TEST_F(LayoutTest, ControlsDoNotOverlap) {
   const Layout layout = Compute(testing::Playing, Size{480, 270});
   for (std::size_t first = 0; first < layout.controls.size(); ++first) {
