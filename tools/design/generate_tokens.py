@@ -117,9 +117,9 @@ def render_docs(catalogue):
     return "\n".join(lines) + "\n"
 
 
-def render(catalogue):
+def render(catalogue, fixed_properties=None):
     return {
-        CSS_PATH: CssWriter(catalogue).render(),
+        CSS_PATH: CssWriter(catalogue).render(fixed_properties),
         TS_PATH: render_ts(catalogue),
         SWIFT_PATH: render_swift(catalogue),
         KOTLIN_PATH: render_kotlin(catalogue),
@@ -130,9 +130,8 @@ def render(catalogue):
 
 
 def render_outputs(root):
-    outputs = render(load(root / "themes/classic/tokens"))
     replay = replay_defaults.load(root)
-    outputs[CSS_PATH] += "\n" + replay_defaults.render_css(replay)
+    outputs = render(load(root / "themes/classic/tokens"), replay_defaults.css_properties(replay))
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     return outputs
 

@@ -9,8 +9,8 @@
   "disc_icon": 36,
   "narrow_disc_icon": 30,
   "shade": [4, 6, 16, 0.56],
-  "foreground": "#ffffff",
-  "shadow": "0 3px 10px rgba(0, 0, 0, .35)",
+  "foreground": "#fff",
+  "shadow": "0 3px 10px rgb(0 0 0 / 35%)",
   "entrance_ms": 220,
   "entrance_scale": 0.7,
   "entrance_easing": [0.2, 0.9, 0.25, 1]

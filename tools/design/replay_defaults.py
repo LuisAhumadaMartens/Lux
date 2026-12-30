@@ -14,12 +14,12 @@ def css_properties(values):
         suffix = f'-{size["below"]}' if "below" in size else ""
         for key, unit in (("target", "px"), ("icon", "px"), ("centre", "%")):
             properties[f"--lux-replay-{key}{suffix}"] = f"{size[key]}{unit}"
-    shade = ", ".join(map(str, values["shade"]))
+    red, green, blue, alpha = values["shade"]
     easing = ", ".join(map(str, values["entrance_easing"]))
     properties.update({
         "--lux-replay-disc-icon": f'{values["disc_icon"]}px',
         "--lux-replay-narrow-disc-icon": f'{values["narrow_disc_icon"]}px',
-        "--lux-replay-shade": f"rgba({shade})",
+        "--lux-replay-shade": f"rgb({red} {green} {blue} / {alpha:.0%})",
         "--lux-replay-foreground": values["foreground"],
         "--lux-replay-shadow": values["shadow"],
         "--lux-replay-entrance-duration": f'{values["entrance_ms"]}ms',
@@ -27,11 +27,6 @@ def css_properties(values):
         "--lux-replay-entrance-easing": f"cubic-bezier({easing})",
     })
     return properties
-
-
-def render_css(values):
-    declarations = "".join(f"  {name}: {value};\n" for name, value in css_properties(values).items())
-    return ":root,\n:host {\n" + declarations + "}\n"
 
 
 def render_header(values):
