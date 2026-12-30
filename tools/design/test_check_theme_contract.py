@@ -81,11 +81,14 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual(problems("slate", ("set", path, "region.test_part")), [])
 
     def test_settings_menu_styles_and_slots(self):
+        version_two = ("set", "/requires/contract", 2)
         for style in CONTRACT["settingsMenu"]["styles"]:
             with self.subTest(style=style):
-                self.assertFalse(problems("slate", ("set", "/settingsMenu", style)))
-        self.assertTrue(problems("slate", ("set", "/settingsMenu", "grid")))
-        self.assertTrue(problems("slate", ("set", "/settingsMenu", True)))
+                edit = ("set", "/settingsMenu", style)
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, version_two))
+        self.assertTrue(problems("slate", ("set", "/settingsMenu", "grid"), version_two))
+        self.assertTrue(problems("slate", ("set", "/settingsMenu", True), version_two))
         for slot, target in (("open", "menu.categories"), ("page", "menu.page"),
                              ("choice", "menu.selection"), ("close", "menu")):
             with self.subTest(slot=slot):
@@ -95,13 +98,21 @@ class AcceptanceTest(unittest.TestCase):
                     {"at": 1, "value": 0 if slot == "close" else 1},
                 ]}
                 animation = {"duration_ms": 110, "tracks": [track]}
-                self.assertFalse(problems("slate", ("set", path, animation)))
-                self.assertTrue(problems("slate", ("set", path, animation),
+                self.assertTrue(problems("slate", ("set", path, animation)))
+                self.assertFalse(problems("slate", ("set", path, animation), version_two))
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
                                          ("set", f"{path}/tracks/0/target", "menu.quality")))
-                self.assertTrue(problems("slate", ("set", path, animation),
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
                                          ("set", f"{path}/tracks/0/target", "icon")))
                 self.assertTrue(problems("slate", ("set", path, {
-                    **animation, "reduced": animation})))
+                    **animation, "reduced": animation}), version_two))
+
+    def test_contract_two_icons_need_the_new_contract(self):
+        for name in CONTRACT["icons"]["introduced"]:
+            with self.subTest(name=name):
+                edit = ("set", f"/icons/{name}", "icons/play.svg")
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
 
     def test_identity_members(self):
         self.assertTrue(problems("thread", ("remove", "/id")))

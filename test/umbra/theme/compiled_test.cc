@@ -267,6 +267,7 @@ TEST_F(CompiledThemeTest, AnAmbientEffectSurvivesCompilation) {
 }
 
 TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
   Edit(manifest_, "set", "/settingsMenu", Parse(R"("drawer")"));
   Edit(manifest_, "set", "/animations/menu.open",
        Parse(R"({"duration_ms":220,"tracks":[{"target":"menu",)"

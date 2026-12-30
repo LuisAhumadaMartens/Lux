@@ -176,7 +176,11 @@ def outputs(icons, web_only=(), theme_glyphs=()):
     files[HEADERS / 'icon_ids.h'] = ('#ifndef LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n#define LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n\n#include <cstddef>\n#include <cstdint>\n\nnamespace lux::desktop_ui {\n\nenum class IconId : std::uint8_t {\n' + entries + '\n};\n\ninline constexpr std::size_t kIconCount = ' + str(len(desktop)) + ';\n\n}\n\n#endif\n').encode()
     pairs = [(name, icon['id']) for icon in desktop for name in [icon['name'], *icon.get('aliases', [])]]
     files[DESKTOP / 'icon_tokens.inc'] = (''.join('    {.token = "icon.' + name + '", .icon = IconId::k' + ident + '},\n' for name, ident in pairs)).encode()
-    files[DESKTOP / 'icon_names.inc'] = (''.join('    {.icon = IconId::k' + icon['id'] + ', .name = "' + icon['name'] + '"},\n' for icon in desktop)).encode()
+    files[DESKTOP / 'icon_names.inc'] = (''.join(
+        f'    {{.icon = IconId::k{icon["id"]}, .name = "{icon["name"]}", '
+        f'.has_legacy_fallback = {str("svg" in icon).lower()}}},\n'
+        for icon in desktop
+    )).encode()
     files[APPLE / 'Contents.json'] = b'{"info":{"author":"xcode","version":1}}\n'
     sheet = []
     for index, icon in enumerate(icons):

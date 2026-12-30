@@ -130,6 +130,10 @@ TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
   const auto default_theme = Resolve();
   ASSERT_NE(default_theme, nullptr);
   EXPECT_EQ(default_theme->settings_menu, "panel");
+  Set("/settingsMenu", R"("panel")");
+  EXPECT_NE(Rejected("theme.contract.requires").find("/settingsMenu"),
+            std::string::npos);
+  Set("/requires/contract", "2");
   for (const std::string_view style : {"panel", "list", "sheet", "drawer"}) {
     Set("/settingsMenu", Quote(std::string(style)));
     const auto theme = Resolve();
@@ -154,7 +158,10 @@ TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
         R"(","property":"opacity","keyframes":[{"at":0,"value":)",
         closing ? 1 : 0, R"(},{"at":1,"value":)", closing ? 0 : 1, "}]}");
     Set(path, absl::StrCat(R"({"duration_ms":110,"tracks":[)", track, "]}"));
+    EXPECT_NE(Rejected("theme.contract.requires").find(path),
+              std::string::npos);
   }
+  Set("/requires/contract", "2");
   const auto full = Resolve();
   const auto reduced = Resolve(true);
   ASSERT_NE(full, nullptr);

@@ -413,9 +413,11 @@ rejects a catalogue with a repeated name, path data that is not plain, or a shap
 that the embedded set is exactly the contract's replaceable set and that no route icon (`airplay`, `cast`) has artwork.
 
 `ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
-`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to the embedded
-artwork, and `ValidateTheme` has already reported one `theme.icon.omitted` warning for it. Route icons are never
-resolved: the platform draws them, and `theme.icon.route` rejects a theme that supplies one.
+`icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to embedded
+artwork. `ValidateTheme` reports a `theme.icon.omitted` warning for icons in the theme's declared contract version.
+An icon added by a later contract uses the embedded fallback without a warning. The desktop atlas also fills missing
+version 2 icons in older compiled themes. Route icons belong to the platform, and `theme.icon.route` rejects a theme
+that supplies one.
 
 The strict check for official themes is `ValidateTheme` with `ValidationOptions::official` set: a replaceable icon the
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the

@@ -458,6 +458,15 @@ TEST(ManifestTest, IconsMustBeKnownAndPresent) {
   ExpectRule(Validate(files, contract), "theme.file.missing", "/icons/play");
 }
 
+TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
+  ExpectRule(
+      ValidateEdited("slate", {{"set", "/icons/check", R"("icons/play.svg")"}}),
+      "theme.contract.requires", "/icons/check");
+  EXPECT_FALSE(HasErrors(ValidateEdited(
+      "slate", {{"set", "/requires/contract", "2"},
+                {"set", "/icons/check", R"("icons/play.svg")"}})));
+}
+
 TEST(ManifestTest, SurfacesAreChecked) {
   EXPECT_TRUE(HasRule(
       ValidateEdited("slate", {{"set", "/surfaces/band/kind", R"("fog")"}}),

@@ -90,6 +90,16 @@ at the location where they appear.
 | `#/properties/settings/allOf/0` |  | [`typedSettings`](#definition-typedsettings) |
 | `#/properties/settings/additionalProperties` |  | [`settingValue`](#definition-settingvalue) |
 | `#/properties/preview` |  | [`svgPath`](#definition-svgpath) |
+| `#/anyOf/0` |  |  |
+| `#/anyOf/0/properties/requires` |  |  |
+| `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
+| `#/anyOf/1` |  |  |
+| `#/anyOf/1/properties/settingsMenu` |  | `false` |
+| `#/anyOf/1/properties/animations` |  |  |
+| `#/anyOf/1/properties/animations/patternProperties/^menu\.` |  | `false` |
+| `#/anyOf/1/properties/icons` |  |  |
+| `#/anyOf/1/properties/icons/propertyNames` |  |  |
+| `#/anyOf/1/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
 
 ## Reusable schema definitions
 

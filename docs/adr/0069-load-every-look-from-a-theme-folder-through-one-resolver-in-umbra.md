@@ -589,7 +589,8 @@ The resolved `theme_animations` section carries the style and active tracks in b
 themes. Version 2 also adds `captions_on`, `stats`, `copy`, `arrow_up`, `arrow_down`, `arrow_left`,
 `arrow_right`, `check`, `chevron`, `back` and `close`. The existing `captions` icon represents captions
 off. Older themes keep the panel, and missing icons introduced after a theme's declared contract version
-use their embedded artwork without a diagnostic.
+use their embedded artwork without a diagnostic. A theme that supplies a menu style, a menu transition
+or any of the new icon overrides declares a minimum contract version of 2.
 
 ### Identity, versions and compatibility
 

@@ -587,6 +587,19 @@ TEST_F(IconAtlasTest, RejectsBadScalesAndIncompleteThemes) {
   EXPECT_TRUE(absl::IsNotFound(atlas.status()));
 }
 
+TEST_F(IconAtlasTest, FillsMissingContractTwoIconsInOldCompiledThemes) {
+  IconSet baseline = Defaults();
+  for (const std::string_view name :
+       {"arrow_down", "arrow_left", "arrow_right", "arrow_up", "back",
+        "captions_on", "check", "chevron", "close", "copy", "stats"}) {
+    ASSERT_EQ(baseline.erase(std::string(name)), 1U);
+  }
+  const auto atlas = IconCoverageAtlas::Create(baseline, 2);
+  ASSERT_TRUE(atlas.ok()) << atlas.status();
+  EXPECT_EQ(At(*atlas, IconId::kStats, 5, 17), 255);
+  EXPECT_EQ(At(*atlas, IconId::kArrowUp, 12, 10), 255);
+}
+
 TEST_F(IconAtlasTest, ACurvedStrokedDashedGradientClippedIconIsDrawn) {
   const absl::StatusOr<umbra::theme::SvgIcon> icon = umbra::theme::ReadSvgIcon(
       "<svg viewBox=\"0 0 24 24\"><defs>"
