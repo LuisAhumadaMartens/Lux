@@ -13,7 +13,7 @@ import { themeIcon } from "./theme_icons.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
-  clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, preferredGamut, surfaceColor, themeContexts, tokenProperties,
+  clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
@@ -64,7 +64,7 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.seek_on_horizontal_scroll": false,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
-  "ui.fullscreen.lock_orientation": "landscape",
+  "ui.fullscreen.lock_orientation": "content",
   "ui.fullscreen.swipe_gesture": false,
   "ui.pip.enabled": true,
   "ui.pip.auto_enter": false,
@@ -183,6 +183,29 @@ const GLIDE_EVENTS = 8;
 const GLIDE_DECAY = 0.85;
 const ACTIVITY_INTERVAL_MS = 100;
 const SEEK_PAGE_STEPS = 6;
+const VOLUME_HOVER_LEAVE_MS = 220;
+const VOLUME_MOUSE_DRAG_LEAVE_MS = 300;
+const VOLUME_TOUCH_DRAG_LEAVE_MS = 2200;
+const VOLUME_TAP_MS = 2600;
+const VOLUME_STYLE = {
+  "--volume-track-colour": "rgb(255 255 255 / 30%)",
+  "--volume-track-with-knob": "5px",
+  "--volume-track-without-knob": "8px",
+  "--volume-cap-edge": "0.5px",
+  "--volume-side-inset": "10px",
+  "--volume-side-distance": "12px",
+  "--volume-up-distance": "10px",
+  "--volume-radius": "999px",
+  "--volume-up-colour": "rgb(14 17 30 / 94%)",
+  "--volume-up-shadow": "0 10px 28px rgb(0 0 0 / 42%)",
+  "--volume-glass-fallback": "rgb(16 18 30 / 84%)",
+  "--volume-glass-border": "1px solid rgb(255 255 255 / 16%)",
+  "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
+};
+const VOLUME_POPUP = {
+  mouse: { sideways: [104, 40, 0], up: [38, 126, 11], knob: 13 },
+  touch: { sideways: [132, 48, 6], up: [48, 150, 16], knob: 18 },
+};
 
 const DIALOG_STYLE = `
 dialog[open] {
@@ -698,7 +721,7 @@ button {
   color: var(--lux-player-button-foreground-hover);
   background: var(--lux-player-button-background-hover);
 }
-button:active, button[aria-pressed="true"], button[aria-expanded="true"] {
+button:active, button[aria-pressed="true"], button[aria-expanded="true"]:not([data-control="mute"]) {
   color: var(--lux-player-button-foreground-pressed);
   background: var(--lux-player-button-background-pressed);
 }
@@ -819,6 +842,7 @@ input[type="range"]::-moz-range-track {
   width: calc(var(--lux-target-minimum) * 2);
 }
 input.volume {
+  --lux-volume-level: calc(var(--volume-fraction, 0) * 100%);
   background: linear-gradient(to right, var(--lux-player-seekbar-played) var(--lux-volume-level, 0%), var(--lux-player-seekbar-track) var(--lux-volume-level, 0%)) center / 100% var(--lux-spacing-small) no-repeat;
 }
 :is(.controls, .region-host)[dir="rtl"] input.volume {
@@ -867,6 +891,133 @@ input.volume {
 .region .row[data-wrapped] input.volume {
   flex: 1 1 var(--lux-target-minimum);
   max-width: calc(var(--lux-target-minimum) * 2);
+}
+.root[data-layout="tv"] input.volume {
+  display: none;
+}
+.root input.volume[data-volume-popup] {
+  position: absolute;
+  box-sizing: border-box;
+  max-width: none;
+  min-width: 0;
+  z-index: var(--lux-layer-controls);
+  opacity: 0;
+  pointer-events: none;
+  touch-action: none;
+  background: transparent;
+  --volume-track-size: var(--volume-track-with-knob);
+  --volume-track-paint: linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--lux-volume-level), transparent var(--lux-volume-level)), var(--volume-track-colour);
+  --volume-fill-direction: to right;
+  --volume-cap-origin: left center;
+  --volume-cap-position: var(--volume-cap-offset) center;
+  --volume-cap-size: var(--volume-cap-radius) 100%;
+  --volume-side-motion: var(--volume-side-distance);
+  translate: var(--volume-side-motion) 0;
+  transition: opacity 130ms, translate 170ms cubic-bezier(.2, .9, .25, 1);
+  padding: 0 var(--volume-side-inset);
+}
+.root :is(.controls, .region-host)[dir="rtl"] input.volume[data-volume-popup][aria-orientation="horizontal"] {
+  --volume-side-motion: calc(-1 * var(--volume-side-distance));
+  --volume-fill-direction: to left;
+  --volume-cap-origin: right center;
+  --volume-cap-position: calc(100% - var(--volume-cap-offset)) center;
+}
+.root input.volume[data-volume-open] {
+  opacity: 1;
+  pointer-events: auto;
+  translate: none;
+}
+input.volume[data-volume-popup]::-webkit-slider-runnable-track {
+  block-size: var(--volume-track-size);
+  border-radius: var(--volume-radius);
+  background: var(--volume-track-paint);
+}
+input.volume[data-volume-popup]::-moz-range-track {
+  block-size: var(--volume-track-size);
+  border-radius: var(--volume-radius);
+  background: var(--volume-track-paint);
+}
+input.volume[data-volume-popup]::-webkit-slider-thumb {
+  appearance: none;
+  margin-block-start: calc((var(--volume-track-size) - var(--volume-knob)) / 2);
+  width: var(--volume-knob);
+  height: var(--volume-knob);
+  box-shadow: var(--volume-knob-shadow);
+  border: 0;
+  border-radius: 50%;
+  background: var(--lux-player-seekbar-played);
+}
+input.volume[data-volume-popup]::-moz-range-thumb {
+  width: var(--volume-knob);
+  height: var(--volume-knob);
+  box-shadow: var(--volume-knob-shadow);
+  border: 0;
+  border-radius: 50%;
+  background: var(--lux-player-seekbar-played);
+}
+.root[data-volume-knobless] input.volume[data-volume-popup] {
+  --volume-track-size: var(--volume-track-without-knob);
+}
+.root[data-volume-knobless] input.volume[data-volume-popup][data-volume-partial] {
+  --volume-cap-radius: calc(var(--volume-track-size) / 2);
+  --volume-cap-start: calc(var(--lux-volume-level) - var(--volume-cap-radius));
+  --volume-cap-offset: calc(var(--volume-cap-start) + var(--volume-fraction) * var(--volume-cap-radius));
+  --volume-track-paint:
+    radial-gradient(circle at var(--volume-cap-origin), var(--lux-player-seekbar-played) calc(var(--volume-cap-radius) - var(--volume-cap-edge)), transparent var(--volume-cap-radius)) var(--volume-cap-position) / var(--volume-cap-size) no-repeat,
+    linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--volume-cap-start), transparent var(--volume-cap-start)),
+    var(--volume-track-colour);
+}
+.root[data-volume-knobless] input.volume[data-volume-popup]::-webkit-slider-thumb {
+  opacity: 0;
+}
+.root[data-volume-knobless] input.volume[data-volume-popup]::-moz-range-thumb {
+  opacity: 0;
+}
+.root input.volume[aria-orientation="vertical"] {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  border-radius: var(--volume-radius);
+  padding: var(--volume-track-inset) 0;
+  --volume-fill-direction: to top;
+  --volume-cap-origin: center bottom;
+  --volume-cap-position: center calc(100% - var(--volume-cap-offset));
+  --volume-cap-size: 100% var(--volume-cap-radius);
+  background-color: var(--volume-up-colour);
+  box-shadow: var(--volume-up-shadow);
+}
+.root .region[data-glass] input.volume[aria-orientation="vertical"] {
+  background-color: var(--volume-glass-colour, var(--volume-glass-fallback));
+  border: var(--volume-glass-border);
+}
+.root input.volume[aria-orientation="vertical"]:not([data-volume-open]) {
+  translate: 0 var(--volume-up-distance);
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) input.volume[data-volume-popup] {
+    transition: none;
+  }
+}
+.root[data-motion="reduced"] input.volume[data-volume-popup] {
+  transition: none;
+}
+button[data-volume-bridge]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--volume-gap);
+}
+button[data-volume-bridge="up"]::after {
+  bottom: 100%;
+}
+button[data-volume-bridge="down"]::after {
+  top: 100%;
+}
+button[data-volume-bridge="sideways"]::after {
+  inset-inline: auto 100%;
+  top: 0;
+  width: var(--volume-gap);
+  height: 100%;
 }
 .root[data-tight] .region {
   gap: var(--lux-spacing-tight);
@@ -1042,7 +1193,9 @@ function percent(value, total) {
 
 function showLevel(input) {
   const low = Number(input.min);
-  input.style.setProperty("--lux-volume-level", `${percent(Number(input.value) - low, Number(input.max) - low)}%`);
+  const level = percent(Number(input.value) - low, Number(input.max) - low);
+  input.style.setProperty("--volume-fraction", String(level / 100));
+  input.toggleAttribute("data-volume-partial", level > 0 && level < 100);
 }
 
 function defaultUiFactory(player, options) {
@@ -1091,6 +1244,11 @@ export class LuxPlayerElement extends HTMLElement {
   #pointer = null;
   #wheel = null;
   #wheelFrame = null;
+  #volumeHovered = false;
+  #volumeTapped = false;
+  #volumeMousePressFromTouch = false;
+  #volumeDragPointer = null;
+  #volumeCloseFrame = null;
   #cursorMoves = [];
   #cursorWatch = null;
   #rejectedPointerRelease = null;
@@ -1203,6 +1361,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#themeAnimator?.stop();
     this.#cancelSeek();
     this.#cancelWheel();
+    this.#resetVolumePopup();
     this.#unwatchCursor();
     this.#rejectedPointerRelease = null;
     this.#pinPointer(false);
@@ -1781,8 +1940,9 @@ export class LuxPlayerElement extends HTMLElement {
       if (node === null) {
         continue;
       }
-      this.#decorateRegion(node, surface === null ? undefined : surfaces[surface]?.decoration);
-      let colour = surface === null ? null : surfaceColor(surfaces[surface]);
+      const appearance = surface === null ? undefined : surfaces[surface];
+      this.#decorateRegion(node, appearance?.decoration);
+      let colour = surfaceColor(appearance);
       if (colour !== null && pageTokens) {
         colour = "var(--lux-color-surface-scrim)";
       }
@@ -1793,8 +1953,13 @@ export class LuxPlayerElement extends HTMLElement {
         node.style.setProperty("background-color", colour);
         node.style.setProperty("--region-surface-colour", colour);
       }
-      const recipe = surface === null || pageTokens
-        ? null : glassRecipe(surfaces[surface], this.#sections.theme_surfaces?.filters);
+      const recipe = pageTokens ? null : glassRecipe(appearance, this.#sections.theme_surfaces?.filters);
+      const tint = recipe === null ? undefined : appearance.tint ?? appearance.fallback;
+      if (tint === undefined) {
+        node.style.removeProperty("--volume-glass-colour");
+      } else {
+        node.style.setProperty("--volume-glass-colour", cssColor({ ...tint, alpha: 0.84 }));
+      }
       if (recipe !== null) {
         glass.push({ node, recipe, fallback: colour });
       }
@@ -2256,12 +2421,14 @@ export class LuxPlayerElement extends HTMLElement {
         height: bounds.bottom - bounds.top });
     };
     if (!this.#themeLayout.active) {
-      publishGroup(parts.controls, "button, .seekbar, .volume, .time");
+      publishGroup(parts.controls, "button, .seekbar, .volume:not([data-volume-popup]), .time");
     } else {
       for (const region of this.#root.querySelectorAll(".region")) {
-        publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume, .time, .title");
+        publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume:not([data-volume-popup]), .time, .title");
       }
     }
+    const volumePopup = this.#controlNodes.get("volume")?.input;
+    if (volumePopup?.hasAttribute("data-volume-open")) publish(volumePopup);
     for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
     const publishOverlay = (node) => {
       const css = view.getComputedStyle(node);
@@ -2331,6 +2498,7 @@ export class LuxPlayerElement extends HTMLElement {
       entry.node.remove();
     }
     this.#controlNodes.clear();
+    this.#resetVolumePopup();
     this.#applyThemeLayout();
     this.#loadThemeFonts();
     this.#applySurfaces();
@@ -2478,6 +2646,11 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keydown", (event) => this.#onKeyDown(event));
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
+    root.addEventListener("focusout", (event) => {
+      if (this.#isVolumeControl(event.target) && !this.#isVolumeControl(event.relatedTarget)) {
+        this.#syncVolumePopup(event.relatedTarget);
+      }
+    });
     root.addEventListener("pointerdown", (event) => {
       this.#finishWheel();
       if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
@@ -2492,9 +2665,17 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       this.#releasedPointerType = "";
-      if (event.pointerType === "touch" && event.isPrimary) {
+      const mute = this.#controlNodes.get("mute")?.node;
+      this.#volumeMousePressFromTouch = event.pointerType === "mouse" && event.isPrimary && event.button === 0
+        && mute !== undefined && mute.contains(event.target)
+        && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1));
+      if ((event.pointerType === "touch" && event.isPrimary) || this.#volumeMousePressFromTouch) {
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
+      }
+      if (!this.#isVolumeControl(event.target)) {
+        this.#volumeTapped = false;
+        this.#syncVolumePopup();
       }
       if (!surface.contains(event.target)) {
         this.#surfaceTap = null;
@@ -2506,7 +2687,8 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
-        this.#releasedPointerType = event.pointerType;
+        this.#releasedPointerType = this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
+        this.#volumeMousePressFromTouch = false;
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
@@ -2537,6 +2719,7 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("pointercancel", () => {
       this.#surfaceTap = null;
       this.#releasedPointerType = "";
+      this.#volumeMousePressFromTouch = false;
     });
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
@@ -2707,6 +2890,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#applyMotion();
       this.#renderModes();
     }
+    if (dirty.has("progress")) {
+      this.#root.toggleAttribute("data-volume-knobless", this.#sections.progress?.knob === "never");
+    }
     if (dirty.has("controls") || dirty.has("layout")) {
       this.#renderControls();
     }
@@ -2813,6 +2999,7 @@ export class LuxPlayerElement extends HTMLElement {
     } else {
       this.#root.removeAttribute("data-ad");
     }
+    this.#syncVolumePopup();
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
@@ -2829,14 +3016,14 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #fitThemeLayout() {
-    if (!this.#themeLayout.active) {
-      return;
+    if (this.#themeLayout.active) {
+      const focused = this.#root.getRootNode().activeElement;
+      this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
+      if (focused !== null && focused !== undefined && focused.isConnected && focused !== this.#root.getRootNode().activeElement) {
+        focused.focus({ preventScroll: true });
+      }
     }
-    const focused = this.#root.getRootNode().activeElement;
-    this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
-    if (focused !== null && focused !== undefined && focused.isConnected && focused !== this.#root.getRootNode().activeElement) {
-      focused.focus({ preventScroll: true });
-    }
+    this.#syncVolumePopup();
   }
 
   #visibleHeight() {
@@ -2919,6 +3106,196 @@ export class LuxPlayerElement extends HTMLElement {
     band.replaceChildren(...entries.map((text) => element("span", { text })));
   }
 
+  #isVolumeControl(node) {
+    return node instanceof Element && node.closest('[data-control="mute"], [data-control="volume"]') !== null;
+  }
+
+  #listenVolumeHover(node) {
+    node.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse" && this.#volumeTapped
+        && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1))) {
+        return;
+      }
+      if (event.pointerType === "mouse" || event.pointerType === "pen") {
+        this.#cancelVolumeClose();
+        this.#volumeTapped = false;
+        this.#volumeHovered = true;
+        this.#syncVolumePopup();
+      }
+    });
+    node.addEventListener("pointerleave", (event) => {
+      if (event.pointerType !== "touch" && !this.#isVolumeControl(event.relatedTarget)) {
+        this.#closeVolumeAfter(VOLUME_HOVER_LEAVE_MS);
+      }
+    });
+    node.addEventListener("wheel", (event) => this.#onVolumeWheel(event), { passive: false });
+  }
+
+  #cancelVolumeClose() {
+    if (this.#volumeCloseFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#volumeCloseFrame);
+      this.#volumeCloseFrame = null;
+    }
+  }
+
+  #closeVolumeAfter(delay) {
+    this.#cancelVolumeClose();
+    const deadline = performance.now() + delay;
+    const close = (now) => {
+      this.#volumeCloseFrame = null;
+      if (this.#volumeDragPointer !== null) {
+        return;
+      }
+      if (now < deadline) {
+        this.#volumeCloseFrame = globalThis.requestAnimationFrame(close);
+        return;
+      }
+      this.#volumeTapped = false;
+      this.#volumeHovered = false;
+      this.#syncVolumePopup();
+    };
+    this.#volumeCloseFrame = globalThis.requestAnimationFrame(close);
+  }
+
+  #onVolumeWheel(event) {
+    const input = this.#controlNodes.get("volume")?.input;
+    if (event.ctrlKey || this.#wheel?.state === "drag" || input === undefined || input.disabled) {
+      return;
+    }
+    if (!input.hasAttribute("data-volume-popup")) {
+      if (event.currentTarget === input && event.deltaY !== 0) {
+        event.preventDefault();
+        this.#send("VOLUME_STEPS", { argument: -Math.sign(event.deltaY) });
+      }
+      return;
+    }
+    event.preventDefault();
+    if (event.momentum === true) {
+      return;
+    }
+    const finger = this.#cursorIsElsewhere(event);
+    if (finger) {
+      this.#usePointer("touch");
+    }
+    this.#volumeHovered = true;
+    this.#syncVolumePopup();
+    const natural = finger || (event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform));
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
+    const horizontal = input.getAttribute("aria-orientation") === "horizontal"
+      && Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    const delta = horizontal ? -event.deltaX / 84 : event.deltaY / 96;
+    const value = clamp(Number(input.value) + delta * unit * (natural ? 1 : -1), 0, 1);
+    input.value = String(value);
+    showLevel(input);
+    this.#send("SET_VOLUME", { value });
+    if (finger) {
+      this.#send("POINTER_ACTIVITY");
+      this.#closeVolumeAfter(VOLUME_TOUCH_DRAG_LEAVE_MS);
+    }
+  }
+
+  #resetVolumePopup() {
+    this.#cancelVolumeClose();
+    this.#volumeTapped = false;
+    this.#volumeMousePressFromTouch = false;
+    this.#volumeHovered = false;
+    this.#volumeDragPointer = null;
+    this.#syncVolumePopup(null);
+  }
+
+  #syncVolumePopup(focused = this.shadowRoot.activeElement) {
+    const mute = this.#controlNodes.get("mute")?.node;
+    const input = this.#controlNodes.get("volume")?.input;
+    const tv = this.#root.getAttribute("data-layout") === "tv";
+    const paired = !tv && !this.#sections.modes?.ad.active
+      && input !== undefined && mute !== undefined && !input.hidden && !mute.hidden
+      && mute.isConnected && input.isConnected && !mute.closest(".parked") && !input.closest(".parked");
+    const active = paired && this.#connected && this.controls && this.#chromeVisible() && !this.#sections.menu?.open;
+    if (!active) {
+      this.#cancelVolumeClose();
+      this.#volumeTapped = false;
+      this.#volumeHovered = false;
+      this.#volumeDragPointer = null;
+    }
+    const popupFocused = (focused === mute || focused === input) && focused?.matches(":focus-visible");
+    const open = active && (this.#volumeHovered || this.#volumeTapped || this.#volumeDragPointer !== null || popupFocused);
+    if (!open) {
+      mute?.removeAttribute("data-volume-bridge");
+    }
+    if (paired) {
+      mute.setAttribute("aria-controls", input.id);
+      mute.setAttribute("aria-expanded", String(open));
+    } else {
+      mute?.removeAttribute("aria-controls");
+      mute?.removeAttribute("aria-expanded");
+    }
+    if (input === undefined) {
+      return;
+    }
+    const changed = input.hasAttribute("data-volume-popup") !== paired;
+    const visibilityChanged = input.hasAttribute("data-volume-open") !== open;
+    input.toggleAttribute("data-volume-popup", paired);
+    input.toggleAttribute("data-volume-open", open);
+    if (!paired && changed) {
+      input.removeAttribute("aria-orientation");
+      for (const property of ["left", "top", "width", "height", "--volume-knob", "--volume-track-inset"]) {
+        input.style.removeProperty(property);
+      }
+    } else if (open || changed) {
+      this.#placeVolumePopup(mute, input, open);
+    }
+    if (visibilityChanged) {
+      this.#captionLayer?.relayout();
+    }
+  }
+
+  #placeVolumePopup(mute, input, open) {
+    const parent = input.offsetParent;
+    if (parent === null) {
+      return;
+    }
+    const { sideways, up, knob } = VOLUME_POPUP[this.#root.hasAttribute("data-touch-input") ? "touch" : "mouse"];
+    const rtl = this.#parts.controls.dir === "rtl";
+    const viewport = this.#root.getBoundingClientRect();
+    const anchor = mute.getBoundingClientRect();
+    const [sideWidth, sideHeight, sideGap] = sideways;
+    const sideX = rtl ? anchor.right + sideGap : anchor.left - sideWidth - sideGap;
+    const sideY = anchor.top + (anchor.height - sideHeight) / 2;
+    const canUseSide = sideX >= viewport.left && sideX + sideWidth <= viewport.right
+      && sideY >= viewport.top && sideY + sideHeight <= viewport.bottom
+      && ![...this.#root.querySelectorAll("button, .seekbar, .time, .title")]
+        .some((node) => {
+          if (node === mute || node.hidden || node.getClientRects().length === 0) {
+            return false;
+          }
+          const rect = node.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && sideX < rect.right && sideX + sideWidth > rect.left
+            && sideY < rect.bottom && sideY + sideHeight > rect.top;
+        });
+    const [width, height, gap] = canUseSide ? sideways : up;
+    const left = canUseSide ? sideX
+      : clamp(anchor.left + (anchor.width - width) / 2, viewport.left, Math.max(viewport.left, viewport.right - width));
+    const above = anchor.top - viewport.top - gap;
+    const below = viewport.bottom - anchor.bottom - gap;
+    const goesDown = above < width && below > above;
+    const popupHeight = canUseSide ? height : clamp(goesDown ? below : above, 1, height);
+    const top = canUseSide ? sideY : goesDown ? anchor.bottom + gap : anchor.top - popupHeight - gap;
+    const parentRect = parent.getBoundingClientRect();
+    input.style.left = (left - parentRect.left - parent.clientLeft + parent.scrollLeft) + "px";
+    input.style.top = (top - parentRect.top - parent.clientTop + parent.scrollTop) + "px";
+    input.style.width = width + "px";
+    input.style.height = popupHeight + "px";
+    input.style.setProperty("--volume-knob", knob + "px");
+    input.style.setProperty("--volume-track-inset", Math.min(15, popupHeight / 4) + "px");
+    input.setAttribute("aria-orientation", canUseSide ? "horizontal" : "vertical");
+    if (open && gap > 0) {
+      mute.setAttribute("data-volume-bridge", canUseSide ? "sideways" : goesDown ? "down" : "up");
+      mute.style.setProperty("--volume-gap", gap + "px");
+    } else {
+      mute.removeAttribute("data-volume-bridge");
+    }
+  }
+
   #createControl(item) {
     const partName = PART_NAMES[item.name] ?? (item.kind === "custom" ? "custom-button" : `${item.name.replaceAll("_", "-")}-button`);
     if (item.name === "seek_bar") {
@@ -2927,10 +3304,42 @@ export class LuxPlayerElement extends HTMLElement {
     if (item.kind === "slider") {
       const input = element("input", {
         part: partName, class: "volume", type: "range", min: "0", max: "1", step: "any", "data-control": item.name, tabindex: "0",
+        id: "volume-slider",
       });
+      for (const [property, value] of Object.entries(VOLUME_STYLE)) {
+        input.style.setProperty(property, value);
+      }
       input.addEventListener("input", () => {
         showLevel(input);
         this.#send("SET_VOLUME", { value: clamp(Number(input.value), 0, 1) });
+      });
+      this.#listenVolumeHover(input);
+      input.addEventListener("pointerdown", (event) => {
+        if (event.isTrusted && event.isPrimary && event.button === 0 && input.hasAttribute("data-volume-open")) {
+          this.#cancelVolumeClose();
+          this.#volumeDragPointer = event.pointerId;
+          input.setPointerCapture(event.pointerId);
+          if (event.pointerType === "touch") {
+            this.#send("POINTER_ACTIVITY");
+          }
+        }
+      });
+      input.addEventListener("lostpointercapture", (event) => {
+        if (event.pointerId === this.#volumeDragPointer) {
+          this.#volumeDragPointer = null;
+          const target = this.shadowRoot.elementFromPoint(event.clientX, event.clientY);
+          if (event.pointerType === "touch" || !this.#isVolumeControl(target)) {
+            this.#closeVolumeAfter(event.pointerType === "touch" ? VOLUME_TOUCH_DRAG_LEAVE_MS : VOLUME_MOUSE_DRAG_LEAVE_MS);
+          }
+          this.#syncVolumePopup();
+        }
+      });
+      input.addEventListener("pointermove", (event) => {
+        if (event.pointerType === "touch" && event.pointerId === this.#volumeDragPointer
+          && event.timeStamp - this.#lastActivity >= ACTIVITY_INTERVAL_MS) {
+          this.#lastActivity = event.timeStamp;
+          this.#send("POINTER_ACTIVITY");
+        }
       });
       return { node: input, input, kind: "slider" };
     }
@@ -2947,7 +3356,21 @@ export class LuxPlayerElement extends HTMLElement {
         label.hidden = face.assignedNodes().length > 0;
       });
     }
-    button.addEventListener("click", () => {
+    if (item.name === "mute") {
+      this.#listenVolumeHover(button);
+    }
+    button.addEventListener("click", (event) => {
+      const touch = this.#clickPointerType(event) === "touch";
+      if (item.name === "mute" && touch && !this.#sections.menu?.open
+        && this.#controlNodes.get("volume")?.input.hasAttribute("data-volume-popup")) {
+        this.#closeVolumeAfter(VOLUME_TAP_MS);
+        if (!this.#volumeTapped) {
+          this.#volumeTapped = true;
+          this.#send("POINTER_ACTIVITY");
+          this.#syncVolumePopup();
+          return;
+        }
+      }
       this.#send(item.kind === "custom" ? "ACTIVATE_CUSTOM" : "ACTIVATE", { argument: item.control_id });
     });
     return { node: button, icon, label, kind: "button" };
@@ -3220,6 +3643,7 @@ export class LuxPlayerElement extends HTMLElement {
     const container = this.#parts.menu;
     const list = this.#parts.menuList;
     const level = this.#menuLevel();
+    this.#syncVolumePopup();
     if (level === null) {
       container.hidden = true;
       list.replaceChildren();
@@ -3625,10 +4049,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #cursorIsElsewhere(event) {
-    const settled = this.#cursorMoves.findLast((move) => event.timeStamp - move.time > CURSOR_SETTLE_MS);
-    return settled !== undefined
-      && Math.hypot(settled.x - event.clientX, settled.y - event.clientY) > CURSOR_SLOP_PX;
+  #cursorIsElsewhere(event, cursor = this.#cursorMoves.findLast((move) => event.timeStamp - move.time > CURSOR_SETTLE_MS)) {
+    return cursor !== undefined
+      && Math.hypot(cursor.x - event.clientX, cursor.y - event.clientY) > CURSOR_SLOP_PX;
   }
 
   #onSeekWheel(event) {
@@ -3797,6 +4220,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (name === null || name === undefined || this.#sections.focus === undefined) {
       return;
     }
+    if (this.#isVolumeControl(node)) {
+      this.#syncVolumePopup(node);
+    }
     if (!node.matches(":focus-visible")) {
       return;
     }
@@ -3908,6 +4334,13 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (key === "ArrowUp" && tv && this.#sections.modes?.ad.active
       && !this.dispatchEvent(new CustomEvent("adfocusrequest", { cancelable: true }))) {
+      event.preventDefault();
+      return;
+    }
+    const volumeAxis = target?.hasAttribute?.("data-volume-open") && target.getAttribute("aria-orientation");
+    if ((volumeAxis === "vertical" && (key === "ArrowUp" || key === "ArrowDown"))
+      || (volumeAxis === "horizontal" && (key === "ArrowLeft" || key === "ArrowRight"))) {
+      this.#onSliderKey(event, target, key);
       event.preventDefault();
       return;
     }

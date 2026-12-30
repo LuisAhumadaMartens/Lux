@@ -98,7 +98,7 @@ class Video extends EventTarget {
   }
 }
 
-class Box {
+class Box extends EventTarget {
   parentNode = null;
   children = [];
   style = new Style();
@@ -475,6 +475,54 @@ test("a resize outside fullscreen never locks", () => {
   assert.deepEqual(t.locks, []);
 });
 
+test("content orientation follows dimensions discovered after entering fullscreen", async () => {
+  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  t.video.videoWidth = 0;
+  t.video.videoHeight = 0;
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks, []);
+  t.video.videoWidth = 720;
+  t.video.videoHeight = 1280;
+  t.video.dispatchEvent(new Event("resize"));
+  assert.deepEqual(t.locks, [["lock", "portrait"]]);
+});
+
+test("content orientation follows the canvas picture when video is hidden", async () => {
+  const canvas = new EventTarget();
+  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" }, visible: false, canvas });
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks, []);
+  canvas.luxPicture = { width: 720, height: 1280 };
+  canvas.dispatchEvent(new Event("resize"));
+  assert.deepEqual(t.locks, [["lock", "portrait"]]);
+  await t.controller.exitFullscreen();
+  await t.controller.enterFullscreen();
+  assert.deepEqual(t.locks.slice(-2), [["unlock"], ["lock", "portrait"]]);
+});
+
+test("a superseded lock rejection leaves the latest fullscreen request in place", async () => {
+  const t = setup({ settings: { "ui.fullscreen.lock_orientation": "content" } });
+  const requests = [];
+  t.win.screen.orientation.lock = (wanted) => new Promise((resolve, reject) => {
+    requests.push({ wanted, resolve, reject });
+  });
+  t.controller.attach();
+  await t.controller.enterFullscreen();
+  t.video.dispatchEvent(new Event("resize"));
+  assert.deepEqual(requests.map(({ wanted }) => wanted), ["landscape"]);
+  t.video.videoWidth = 720;
+  t.video.videoHeight = 1280;
+  t.video.dispatchEvent(new Event("resize"));
+  assert.deepEqual(requests.map(({ wanted }) => wanted), ["landscape", "portrait"]);
+  requests[1].resolve();
+  requests[0].reject(new DOMException("Superseded", "AbortError"));
+  await Promise.resolve();
+  t.video.dispatchEvent(new Event("resize"));
+  assert.equal(requests.length, 2);
+});
+
 test("only phones are locked, whatever the setting", async () => {
   for (const preference of ["landscape", "content"]) {
     const t = setup({ settings: { "ui.fullscreen.lock_orientation": preference }, phone: false });
@@ -485,13 +533,18 @@ test("only phones are locked, whatever the setting", async () => {
   }
 });
 
-test("orientationLockFor maps each preference and treats an unknown shape as landscape", () => {
-  assert.equal(orientationLockFor("none", 1920, 1080), null);
+test("orientationLockFor maps wide, square and portrait video for every preference", () => {
+  for (const [width, height, content] of [
+    [1920, 1080, "landscape"],
+    [1080, 1080, "landscape"],
+    [720, 1280, "portrait"],
+  ]) {
+    assert.equal(orientationLockFor("none", width, height), null);
+    assert.equal(orientationLockFor("landscape", width, height), "landscape");
+    assert.equal(orientationLockFor("content", width, height), content);
+  }
   assert.equal(orientationLockFor("unknown", 1920, 1080), null);
-  assert.equal(orientationLockFor("landscape", 720, 1280), "landscape");
-  assert.equal(orientationLockFor("content", 1080, 1080), "landscape");
-  assert.equal(orientationLockFor("content", 720, 1280), "portrait");
-  assert.equal(orientationLockFor("content", 0, 0), "landscape");
+  assert.equal(orientationLockFor("content", 0, 0), null);
 });
 
 test("a phone has a coarse primary pointer and a short side under 600 CSS pixels", () => {
@@ -506,10 +559,14 @@ test("a phone has a coarse primary pointer and a short side under 600 CSS pixels
 });
 
 test("no lock is requested unless the setting asks for one or the platform has none", async () => {
-  const none = setup({ settings: { "ui.fullscreen.lock_orientation": "none" } });
+  const none = setup({
+    settings: { "ui.fullscreen.mode": "pseudo", "ui.fullscreen.lock_orientation": "none" },
+    portrait: true,
+  });
   none.controller.attach();
   await none.controller.enterFullscreen();
   assert.deepEqual(none.locks, []);
+  assert.equal(none.hints.at(-1), false);
   const absent = setup({ settings: { "ui.fullscreen.lock_orientation": "landscape" }, orientation: { absent: true } });
   absent.controller.attach();
   await absent.controller.enterFullscreen();
