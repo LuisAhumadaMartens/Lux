@@ -349,7 +349,7 @@ def using_names(prefix):
     return [piece[-1] for piece in declarators(prefix[1:])]
 
 
-def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible=True):
+def declarations(tokens, closes, start, end, type_definitions, owner=(), kind="namespace", visible=True):
     names = collections.Counter()
     public = visible and kind != "class"
     prefix_start = index = start
@@ -393,7 +393,8 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
             name = is_class_head(compound, token) if token == "{" and compound[0] in CLASS_KEYS else None
             if name is None:
                 raise unsupported(prefix)
-            names.update(declarations(tokens, closes, body_start, body_end, (*owner, name), compound[0], False))
+            names.update(declarations(tokens, closes, body_start, body_end, type_definitions,
+                                      (*owner, name), compound[0], False))
             continue
         if kind == "enum":
             if token == "{" or not is_name(prefix[0]) or prefix[1:2] not in ([], ["="]):
@@ -411,10 +412,10 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
             if token != "{" or not scope or not all(map(is_name, scope)) or not INTERNAL.isdisjoint(inlined):
                 raise unsupported(prefix)
             if INTERNAL.isdisjoint(scope):
-                names.update(declarations(tokens, closes, body_start, body_end, owner + scope))
+                names.update(declarations(tokens, closes, body_start, body_end, type_definitions, owner + scope))
             continue
         if prefix == ["extern", '"C"'] and token == "{":
-            names.update(declarations(tokens, closes, body_start, body_end, owner))
+            names.update(declarations(tokens, closes, body_start, body_end, type_definitions, owner))
             continue
         if prefix[0] == "static_assert" and token == ";":
             continue
@@ -428,11 +429,17 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
             continue
         alias = prefix[0] == "typedef"
         compound = prefix[1:] if alias else prefix
+        if compound[0] == "requires" and not CLASS_KEYS.isdisjoint(compound):
+            raise unsupported(prefix)
         if compound[0] in CLASS_KEYS:
             name = is_class_head(compound, token)
+            specialisation = compound[2:3] == ["<"]
             if name is not None and token == "{":
                 record(name)
-                names.update(declarations(tokens, closes, body_start, body_end, (*owner, name), compound[0]))
+                if not specialisation:
+                    type_definitions["::".join((*owner, name))] = True
+                names.update(declarations(tokens, closes, body_start, body_end, type_definitions,
+                                          (*owner, name), compound[0]))
                 if alias:
                     alias_end = tokens.index(";", index, end)
                     for position, piece in enumerate(declarators(tokens[index:alias_end])):
@@ -443,8 +450,9 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible
                     index = prefix_start = alias_end + 1
                 continue
             if name is not None and not alias:
-                if compound[0] == "enum":
-                    record(name)
+                if specialisation:
+                    raise unsupported(compound)
+                type_definitions.setdefault("::".join((*owner, name)), False)
                 continue
         if token == "{" and "operator" not in prefix and not CLASS_KEYS.isdisjoint(prefix) and parameter_list(
                 prefix) is None:
@@ -527,6 +535,9 @@ def public_declarations(header):
     try:
         macros = macro_names(content)
         tokens = declaration_tokens(content)
-        return declarations(tokens, matching_groups(tokens), 0, len(tokens)) + macros
+        type_definitions = {}
+        names = declarations(tokens, matching_groups(tokens), 0, len(tokens), type_definitions)
+        names.update(name for name, defined in type_definitions.items() if not defined)
+        return names + macros
     except ValueError as error:
         raise ValueError(f"{header}: {error}") from error

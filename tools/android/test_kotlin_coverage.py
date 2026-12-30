@@ -138,6 +138,8 @@ class KotlinCoverageTest(unittest.TestCase):
         for name, declaration, missing in (
             ("umbra/base/url_redactor.h", "int NewDiagnostic();",
              "umbra::base::NewDiagnostic"),
+            ("umbra/base/url_redactor.h", "template<class T> struct CodecTraits; struct Future;",
+             r"umbra::base::CodecTraits, umbra::base::Future"),
             ("umbra/drm/drm.h", "class Monitor { public: void Update(); private: void Hidden(); };",
              "umbra::drm::Monitor::Update"),
             ("umbra/ads/ad_manager.h", "int ResolveOffset(double seconds);",
@@ -287,8 +289,56 @@ class KotlinCoverageTest(unittest.TestCase):
         """))
         self.assertEqual(sorted(names), sorted([
             "kQuote", "kWide", "kScheme", "Open", "Tracks", "Tracks::audio", "Tracks::video", "AudioMask",
-            "VideoMask", "Narrow", "NodeId",
+            "VideoMask", "Narrow", "NodeId", "Forward",
         ]))
+
+    def test_public_declarations_deduplicate_forward_types_in_the_same_scope(self):
+        names = public_declarations(self.write("example.h", """
+            namespace n {
+              template<class T> struct Traits;
+              struct Record;
+              union Payload;
+              enum class Mode : int;
+              struct Outer {
+                class Nested;
+                struct Nested { int value; };
+               protected:
+                struct Protected;
+               private:
+                struct Private;
+              };
+              struct Query;
+              int Query();
+            }
+            namespace n {
+              template<class U> struct Traits {};
+              struct Record { int member; };
+              struct Record;
+              union Payload;
+              enum class Mode : int { Default };
+            }
+            namespace other { struct Record; }
+        """))
+        self.assertEqual(names, {
+            "n::Traits": 1,
+            "n::Record": 1,
+            "n::Record::member": 1,
+            "n::Payload": 1,
+            "n::Mode": 1,
+            "n::Mode::Default": 1,
+            "n::Outer": 1,
+            "n::Outer::Nested": 1,
+            "n::Outer::Nested::value": 1,
+            "n::Query": 2,
+            "other::Record": 1,
+        })
+
+    def test_public_declarations_keep_a_primary_template_with_a_defined_specialisation(self):
+        names = public_declarations(self.write("example.h", """
+            template<class T> struct CodecTraits;
+            template<> struct CodecTraits<int> {};
+        """))
+        self.assertEqual(names, {"CodecTraits": 2})
 
     def test_public_declarations_reject_syntax_they_cannot_inventory(self):
         for source in (
@@ -303,6 +353,9 @@ class KotlinCoverageTest(unittest.TestCase):
             "using namespace umbra;",
             "template <class T> requires Fits<T, sizeof(void*)> struct Box { T get() const; };",
             "template <class T> requires (sizeof(T) > 1) struct Box { T get() const; };",
+            "template <class T> requires Fits<T> struct Box;",
+            "template <class T> struct Box {}; template <> struct Box<int>;",
+            "template <class T> struct Box {}; template <class T> struct Box<T*>;",
             "struct Player::State : std::integral_constant<int, sizeof(int)> { void reset(); };",
             "struct Limits { static constexpr std::size_t (max)() noexcept { return 1; } };",
             "struct Binding { std::string (Widget::*getter)() const; };",

@@ -224,6 +224,10 @@ name its follow-up issue or submit a reason to exclude it. The check rejects new
 entries before report generation. A bound entry names its Kotlin class, and each listed constant must have a member
 of that class in the recorded public API.
 
+Public forward declarations of classes, primary class templates, unions, and opaque enums count towards the
+inventory. Repeated declarations of a type in the same header share a single entry with its definition. The
+scan rejects forward declarations of template specialisations.
+
 The scanner is not a C++ compiler, so it stops on anything it does not recognise instead of leaving it out. It
 accepts one public header install rule, `install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")`,
 and rejects other forms, such as single header files, file sets or header properties. It also rejects installed
