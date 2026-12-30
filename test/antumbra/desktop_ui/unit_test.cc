@@ -3401,17 +3401,15 @@ TEST_F(ComposeTest,
 TEST_F(ComposeTest, DrawsAuthoredGenericFamiliesUnlessTheViewerChooses) {
   using penumbra::CaptionFontFamily;
   using penumbra::GenericFontFamily;
+  const auto fixture = testing::FixtureSystemFont(
+      std::string(LUX_UI_CAPTION_FIXTURE_DIR) + "/noto_sans_mono_subset.ttf",
+      "NotoSansMono-Regular");
   const auto provider = std::make_shared<testing::FakeSystemFonts>(
       std::vector<penumbra::SystemFont>{},
       testing::FakeSystemFonts::GenericFonts{
-          {GenericFontFamily::kMonospace,
-           {testing::FixtureSystemFont(std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
-                                           "/noto_sans_mono_subset.ttf",
-                                       "NotoSansMono-Regular")}},
-          {GenericFontFamily::kSerif,
-           {testing::FixtureSystemFont(std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
-                                           "/noto_sans_hebrew_subset.ttf",
-                                       "NotoSansHebrew-Regular")}}});
+          {GenericFontFamily::kMonospace, {fixture}},
+          {GenericFontFamily::kSerif, {fixture}},
+          {GenericFontFamily::kSansSerif, {fixture}}});
   const SystemFallback fallback(provider);
   system_fallback_ = &fallback;
   auto cue = CaptionCue("ab");
@@ -3429,10 +3427,17 @@ TEST_F(ComposeTest, DrawsAuthoredGenericFamiliesUnlessTheViewerChooses) {
   EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSans), monospace);
   EXPECT_EQ(face_of(CaptionFontFamily::kDefault), 0U);
   EXPECT_EQ(face_of(CaptionFontFamily::kCasual), 0U);
-  EXPECT_EQ(face_of(CaptionFontFamily::kProportionalSans), 0U);
+  EXPECT_GE(face_of(CaptionFontFamily::kProportionalSans),
+            kFirstFallbackFaceId);
 
   cue.runs.front().font_family = "serif";
   EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSerif), monospace);
+  EXPECT_EQ(provider->GenericRequests().size(), 2U);
+  EXPECT_GE(face_of(std::nullopt), kFirstFallbackFaceId);
+  const std::vector expected_requests{GenericFontFamily::kMonospace,
+                                      GenericFontFamily::kSansSerif,
+                                      GenericFontFamily::kSerif};
+  EXPECT_EQ(provider->GenericRequests(), expected_requests);
   cue.ass_placement = umbra::player::AssCuePlacement::kAligned;
   EXPECT_EQ(face_of(std::nullopt), 0U);
   system_fallback_ = nullptr;
