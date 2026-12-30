@@ -1839,7 +1839,8 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then
             sudo apt-get install -y --no-install-recommends ffmpeg
-          elif ! ffprobe -hide_banner -demuxers | grep -E '[[:space:]]dash[[:space:]]' >/dev/null; then
+          elif ! command -v ffmpeg >/dev/null ||
+               ! ffprobe -hide_banner -demuxers | grep -E '[[:space:]]dash[[:space:]]' >/dev/null; then
             brew install ffmpeg-full
             ffmpeg_bin="$(brew --prefix ffmpeg-full)/bin"
             "$ffmpeg_bin/ffprobe" -hide_banner -demuxers | grep -E '[[:space:]]dash[[:space:]]' >/dev/null
