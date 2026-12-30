@@ -1677,6 +1677,63 @@ class Packer {
   Layout layout_;
 };
 
+float RestingCaptionHeight(std::int64_t captions_px,
+                           const CaptionConditions& conditions, float width,
+                           bool portrait) {
+  const bool compact = !portrait && width < kCompactPlayerWidth;
+  const bool in_line = conditions.rows == 1 && !conditions.edge;
+  const bool wraps = in_line && conditions.live == LiveKind::kRewind;
+  const auto height = [&conditions](const CaptionHeights& heights) {
+    return conditions.glass ? heights.glass : heights.plain;
+  };
+  if (!portrait && width < kSmallPlayerWidth) {
+    if (conditions.rows > 2) {
+      return kSmallThreeRowCaptions;
+    }
+    return height(conditions.rows == 2 || wraps ? kSmallTwoRowCaptions
+                                                : kSmallOneRowCaptions);
+  }
+  if (conditions.live == LiveKind::kFixed && !in_line) {
+    return height(kFixedLiveCaptions);
+  }
+  if (wraps && (portrait || compact)) {
+    return height(portrait ? kPortraitRewindCaptions : kCompactRewindCaptions);
+  }
+  if (compact && conditions.rows == 2 && conditions.glass) {
+    return kCompactGlassRowCaptions;
+  }
+  return static_cast<float>(captions_px);
+}
+
+float CaptionLift(const CaptionConditions& conditions, float width,
+                  bool portrait) {
+  const bool live = conditions.live != LiveKind::kNone;
+  float lift = 0;
+  if (conditions.touch && conditions.edge) {
+    lift += kTouchEdgeCaptionLift;
+  }
+  if (conditions.touch && portrait && live && !conditions.edge) {
+    lift += kTouchPortraitLiveCaptionLift;
+  }
+  if (!portrait && width < kNarrowPlayerWidth && live && conditions.rows > 2) {
+    lift += kNarrowLiveCaptionLift;
+  }
+  return lift;
+}
+
+std::optional<float> CaptionTextSize(float width, bool portrait) {
+  if (!portrait && width < kNarrowPlayerWidth) {
+    return kNarrowCaptionText;
+  }
+  if (!portrait && width < kSmallPlayerWidth) {
+    return kSmallCaptionText;
+  }
+  if (portrait || width < kCompactPlayerWidth) {
+    return kCompactCaptionText;
+  }
+  return std::nullopt;
+}
+
 }
 
 const ControlLayout* Layout::Find(ControlId id) const {
@@ -1904,48 +1961,14 @@ CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
   const float width = conditions.viewport.width / scale;
   const bool portrait = conditions.viewport.height > conditions.viewport.width;
   const bool small = !portrait && width < kSmallPlayerWidth;
-  const bool narrow = !portrait && width < kNarrowPlayerWidth;
-  const bool compact = !portrait && width < kCompactPlayerWidth;
-  const bool in_line = conditions.rows == 1 && !conditions.edge;
-  const bool wraps = in_line && conditions.live == LiveKind::kRewind;
-  const auto height = [&conditions](const CaptionHeights& heights) {
-    return conditions.glass ? heights.glass : heights.plain;
-  };
+  const float resting =
+      RestingCaptionHeight(captions_px, conditions, width, portrait);
   CaptionPlacement placement{
-      .shown = static_cast<float>(captions_px),
+      .shown = resting + CaptionLift(conditions, width, portrait),
       .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
-      .text = {}};
-  if (small) {
-    placement.shown =
-        height(conditions.rows == 2 || wraps ? kSmallTwoRowCaptions
-                                             : kSmallOneRowCaptions);
-    if (conditions.rows > 2) {
-      placement.shown = kSmallThreeRowCaptions;
-    }
-  } else if (conditions.live == LiveKind::kFixed && !in_line) {
-    placement.shown = height(kFixedLiveCaptions);
-  } else if (wraps && (portrait || compact)) {
-    placement.shown =
-        height(portrait ? kPortraitRewindCaptions : kCompactRewindCaptions);
-  } else if (compact && conditions.rows == 2 && conditions.glass) {
-    placement.shown = kCompactGlassRowCaptions;
-  }
-  const bool live = conditions.live != LiveKind::kNone;
-  if (conditions.touch && conditions.edge) {
-    placement.shown += kTouchEdgeCaptionLift;
-  }
-  if (conditions.touch && portrait && live && !conditions.edge) {
-    placement.shown += kTouchPortraitLiveCaptionLift;
-  }
-  if (narrow && live && conditions.rows > 2) {
-    placement.shown += kNarrowLiveCaptionLift;
-  }
-  if (narrow) {
-    placement.text = kNarrowCaptionText * scale;
-  } else if (small) {
-    placement.text = kSmallCaptionText * scale;
-  } else if (compact || portrait) {
-    placement.text = kCompactCaptionText * scale;
+      .text = CaptionTextSize(width, portrait)};
+  if (placement.text.has_value()) {
+    *placement.text *= scale;
   }
   placement.shown *= scale;
   placement.hidden *= scale;
