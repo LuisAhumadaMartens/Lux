@@ -307,6 +307,15 @@ def command_convert_web(args, matrix):
     write_json(args.output, [result])
 
 
+def command_convert_android(args, matrix):
+    report = json.loads(pathlib.Path(args.report).read_text(encoding="utf-8"))
+    run = results_module.run_record(args.run_id, args.run_attempt)
+    result = results_module.from_android_report(report, commit=args.commit, created=args.created, run=run,
+                                                job_id=args.job_id, emulator=args.emulator)
+    results_module.validate(result, results_module.platform_names(matrix))
+    write_json(args.output, [result])
+
+
 def archive(previous, current, keep):
     merged = {results_module.result_identity(result): result for result in previous}
     merged.update({results_module.result_identity(result): result for result in current})
@@ -380,6 +389,15 @@ def parser():
     convert.add_argument("--report", required=True)
     convert.add_argument("--created", required=True)
     convert.add_argument("--output", required=True)
+    android = commands.add_parser("convert-android")
+    android.add_argument("--report", required=True)
+    android.add_argument("--commit", required=True)
+    android.add_argument("--created", required=True)
+    android.add_argument("--run-id", required=True)
+    android.add_argument("--run-attempt", required=True)
+    android.add_argument("--job-id", required=True)
+    android.add_argument("--emulator", required=True, choices=results_module.ANDROID_EMULATORS)
+    android.add_argument("--output", required=True)
     build = commands.add_parser("build")
     build.add_argument("--results", required=True)
     build.add_argument("--output", required=True)
@@ -403,6 +421,7 @@ def main(argv=None):
     try:
         matrix = generate.load()
         handler = {"collect": command_collect, "convert-web": command_convert_web,
+                   "convert-android": command_convert_android,
                    "archive": command_archive, "build": command_build, "gate": command_gate,
                    "drift": command_drift}[args.command]
         return handler(args, matrix) or 0

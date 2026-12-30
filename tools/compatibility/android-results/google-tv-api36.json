@@ -1,0 +1,34 @@
+[
+  {
+    "cases": [
+      {
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52684683479/job/163050738930",
+        "feature": "HLS (TS, fMP4/CMAF)",
+        "id": "cat.lux.core.LuxPlayerPlaybackTest.playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd",
+        "status": "passed"
+      },
+      {
+        "evidence": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52684683479/job/163050738930",
+        "feature": "Progressive MP4 / fMP4",
+        "id": "cat.lux.core.LuxPlayerPlaybackTest.seekWhilePlayingReachesTheTargetAndThenTheEnd",
+        "status": "passed"
+      }
+    ],
+    "commit": "13ba08da6479277370a1367434214da1d3c51cb9",
+    "created": "2026-12-30T05:11:10Z",
+    "environment": {
+      "device": "google-tv-api36",
+      "os": "API 36",
+      "output_mode": "emulator"
+    },
+    "platform": "Android / Google TV",
+    "run": {
+      "attempt": "1",
+      "id": "52684683479",
+      "url": "https://github.com/LuisAhumadaMartens/Lux/actions/runs/52684683479/attempts/1"
+    },
+    "schema": 1,
+    "suite": "stream",
+    "versions": {}
+  }
+]

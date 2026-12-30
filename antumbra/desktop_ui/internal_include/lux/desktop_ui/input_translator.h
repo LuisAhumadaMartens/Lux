@@ -6,6 +6,7 @@
 #include <SDL3/SDL_mouse.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <span>
 #include <string>
@@ -20,18 +21,25 @@ namespace lux::desktop_ui {
 [[nodiscard]] std::optional<std::string> KeyName(SDL_Keycode key,
                                                  SDL_Keymod modifiers);
 
+inline constexpr std::int64_t kScrollIdleMicros = 420'000;
+
 class InputTranslator {
  public:
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
-      bool fullscreen = false, std::span<const std::string> seek_devices = {});
+      bool fullscreen = false, std::span<const std::string> seek_devices = {},
+      bool seek_on_horizontal_scroll = false);
   bool SelectMouseForMotion(const SDL_Event& event);
+  void EndScroll(std::vector<umbra::ui::Input>& out);
 
   [[nodiscard]] const Interaction& GetInteraction() const {
     return interaction_;
   }
   [[nodiscard]] bool UsingTouch() const { return using_touch_; }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
+  [[nodiscard]] bool Scrolling() const {
+    return scroll_.has_value() && scroll_->scrubbing;
+  }
 
  private:
   enum class Drag { kNone, kSeek, kVolume };
@@ -43,6 +51,17 @@ class InputTranslator {
     friend bool operator==(const SurfaceClick&, const SurfaceClick&) = default;
   };
 
+  struct Scroll {
+    SDL_MouseID device;
+    float origin;
+    float position;
+    float travel;
+    bool scrubbing;
+    Uint64 time_ns;
+  };
+
+  void MoveScroll(const SDL_MouseWheelEvent& wheel, const ControlLayout& seek,
+                  std::vector<umbra::ui::Input>& out);
   void ReportTrackDistance(Point point, const Layout& layout,
                            std::vector<umbra::ui::Input>& out);
   void Leave(std::vector<umbra::ui::Input>& out);
@@ -69,6 +88,7 @@ class InputTranslator {
 
   void CancelPress(std::vector<umbra::ui::Input>& out);
   void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
+               bool chrome_visible, bool seek_on_horizontal_scroll,
                std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
                     std::vector<umbra::ui::Input>& out);
@@ -78,6 +98,8 @@ class InputTranslator {
   std::optional<SurfaceClick> surface_click_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
+  std::optional<Scroll> scroll_;
+  std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
   bool menu_dismiss_ = false;
   Drag drag_ = Drag::kNone;

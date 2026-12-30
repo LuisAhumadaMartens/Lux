@@ -212,7 +212,12 @@ new setting would otherwise change the dump.
 type and C ABI function is reached from Kotlin, or why it is not. `tools/android/kotlin_coverage.py` generates it
 and checks it against the C++ headers, the JNI sources and the recorded public API. The `kotlin_bindings_coverage_test`
 CTest and the Android tooling tests fail when something new is neither bound nor excluded, when a named Kotlin member
-is missing, or when the report is out of date. After adding the binding or the exclusion, regenerate the report:
+is missing, or when the report is out of date. Each bound player or text track declaration also needs a reference
+to one of its Kotlin entry points in an Android instrumented test. The source check matches the owning type and member
+on explicitly typed local variables and simple parameter declarations. A plain property assignment counts as a write.
+The emulator tests verify behaviour through JNI.
+
+After adding the binding or the exclusion, regenerate the report:
 
 ```sh
 python3 tools/android/kotlin_coverage.py --output

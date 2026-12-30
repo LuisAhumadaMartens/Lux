@@ -15,9 +15,15 @@ PLAYER_HEADER = PLAYER_INCLUDE / "player.h"
 TEXT_TRACK_HEADER = PLAYER_INCLUDE / "text_track.h"
 EVENTS_HEADER = PLAYER_INCLUDE / "events.h"
 C_API_HEADER = ROOT / "umbra/c_api/include/umbra/c_api/c_api.h"
-JNI_DIRECTORY = ROOT / "antumbra/android/core/src/main/cpp"
-KOTLIN_API = ROOT / "antumbra/android/core/api/lux-core.api"
+ANDROID_DIRECTORY = ROOT / "antumbra/android"
+JNI_DIRECTORY = ANDROID_DIRECTORY / "core/src/main/cpp"
+KOTLIN_API = ANDROID_DIRECTORY / "core/api/lux-core.api"
 COVERAGE_REPORT = ROOT / "docs/api/kotlin/bindings-coverage.md"
+
+KOTLIN_COMMENTS_AND_LITERALS = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*'
+)
+KOTLIN_BLOCK_COMMENT_DELIMITER = re.compile(r"/\*|\*/")
 
 PLAYER_BINDINGS = {
     "Create": (["LuxPlayer.<init>"], "Bound through lux_player_create."),
@@ -245,6 +251,85 @@ def check_surfaces(kind, bindings, classes):
         raise RuntimeError(f"{kind} bindings name missing Kotlin API: " + ", ".join(missing))
 
 
+KOTLIN_PARAMETER = r"[a-zA-Z_]\w*(?:\s*:\s*[a-zA-Z_]\w*\??)?"
+KOTLIN_PARAMETERS = rf"{KOTLIN_PARAMETER}(?:\s*,\s*{KOTLIN_PARAMETER})*"
+KOTLIN_RECEIVER_TOKENS = re.compile(
+    rf"\bfun\s+[a-zA-Z_]\w*\s*\(\s*(?P<function_parameters>{KOTLIN_PARAMETERS})\s*,?\s*\)"
+    r"(?:\s*:\s*[a-zA-Z_]\w*\??)?\s*\{"
+    rf"|(?P<scope>\{{)(?:\s*(?P<parameters>{KOTLIN_PARAMETERS})\s*,?\s*->)?"
+    r"|(?P<end>\})"
+    r"|\b(?:val|var)\s+(?P<local>[a-zA-Z_]\w*)(?:\s*:\s*(?P<type>[a-zA-Z_]\w*))?"
+    r"|(?<![.\w])(?P<receiver>[a-zA-Z_]\w*)\s*\??\.\s*(?P<member>[a-zA-Z_]\w*)\b"
+    r"(?P<write>\s*=(?!=))?"
+    r"|\b(?P<constructor>LuxPlayer)\s*(?=\()"
+)
+
+
+def references_in_source(code):
+    scopes = [{}]
+    for token in KOTLIN_RECEIVER_TOKENS.finditer(code):
+        if token["scope"] or token["function_parameters"]:
+            scope = {}
+            parameters = token["parameters"] or token["function_parameters"] or ""
+            for parameter in parameters.split(","):
+                name, _, owner = parameter.partition(":")
+                if name:
+                    scope[name.strip()] = owner.strip().removesuffix("?")
+            scopes.append(scope)
+        elif token["end"]:
+            scopes.pop()
+        elif token["local"]:
+            scopes[-1][token["local"]] = token["type"]
+        elif token["constructor"]:
+            yield f'{token["constructor"]}.<init>'
+        else:
+            for scope in reversed(scopes):
+                if token["receiver"] in scope:
+                    owner = scope[token["receiver"]]
+                    if owner:
+                        suffix = "=" if token["write"] else ""
+                        yield f'{owner}.{token["member"]}{suffix}'
+                    break
+
+
+def strip_comments_and_literals(code):
+    parts = []
+    position = 0
+    while token := KOTLIN_COMMENTS_AND_LITERALS.search(code, position):
+        parts.extend((code[position:token.start()], " "))
+        position = token.end()
+        if token[0] == "/*":
+            depth = 1
+            for delimiter in KOTLIN_BLOCK_COMMENT_DELIMITER.finditer(code, position):
+                depth += 1 if delimiter[0] == "/*" else -1
+                if depth == 0:
+                    position = delimiter.end()
+                    break
+            else:
+                position = len(code)
+    parts.append(code[position:])
+    return "".join(parts)
+
+
+def instrumented_references(directory):
+    references = set()
+    for source in directory.glob("*/src/androidTest/**/*.kt"):
+        code = strip_comments_and_literals(source.read_text(encoding="utf-8"))
+        references.update(references_in_source(code))
+    return references
+
+
+def check_instrumented_bindings(kind, bindings, references):
+    missing = []
+    for declaration, (surfaces, _) in sorted(bindings.items()):
+        if not surfaces:
+            continue
+        if references.isdisjoint(surfaces):
+            missing.append(f"{declaration} ({', '.join(surfaces)})")
+    if missing:
+        raise RuntimeError(f"{kind} bindings missing from instrumented Kotlin tests: " + ", ".join(missing))
+
+
 def jni_identifiers(directory):
     names = set()
     for source in sorted(directory.iterdir()):
@@ -323,6 +408,14 @@ def report():
     return "\n".join(lines)
 
 
+def check_report(result):
+    references = instrumented_references(ANDROID_DIRECTORY)
+    check_instrumented_bindings("Player", PLAYER_BINDINGS, references)
+    check_instrumented_bindings("TextTrack", TEXT_TRACK_BINDINGS, references)
+    if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
+        raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -330,8 +423,7 @@ def main():
     arguments = parser.parse_args()
     result = report()
     if arguments.check:
-        if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
-            raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+        check_report(result)
     elif arguments.output:
         COVERAGE_REPORT.write_text(result, encoding="utf-8")
     else:

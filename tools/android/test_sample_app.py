@@ -5,7 +5,8 @@ import unittest
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-SAMPLE = ROOT / "antumbra/apps/android-sample/src/main"
+SAMPLE = ROOT / "antumbra/apps/android-sample"
+TV_BANNER = SAMPLE / "src/tv/res/drawable/tv_banner.xml"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 LUX_IMPORTS = re.compile(r"^[ \t]*import[ \t]+(cat\.lux\.[\w.*]+)", re.MULTILINE)
@@ -20,9 +21,19 @@ def internal_imports(source):
             yield qualified_name
 
 
+def launcher_categories(manifest):
+    return {
+        category.get(ANDROID + "name")
+        for entry in manifest.findall("application/activity/intent-filter")
+        if any(action.get(ANDROID + "name") == "android.intent.action.MAIN"
+               for action in entry.findall("action"))
+        for category in entry.findall("category")
+    }
+
+
 class SampleAppTest(unittest.TestCase):
     def test_reference_embedder_imports_only_the_public_android_sdk(self):
-        sources = sorted((SAMPLE / "kotlin").rglob("*.kt"))
+        sources = sorted((SAMPLE / "src").rglob("*.kt"))
         self.assertTrue(sources)
         for source in sources:
             with self.subTest(source=source.relative_to(ROOT)):
@@ -36,36 +47,37 @@ class SampleAppTest(unittest.TestCase):
             "import cat.lux.core.*\n"
         )), ["cat.lux.core.LuxNative", "cat.lux.port.AndroidHttpProvider", "cat.lux.core.*"])
 
-    def test_app_can_be_launched_on_phone_and_tv(self):
-        manifest = ET.parse(SAMPLE / "AndroidManifest.xml").getroot()
-        activities = manifest.findall("application/activity")
-        launcher_categories = {
-            category.get(ANDROID + "name")
-            for activity in activities
-            for entry in activity.findall("intent-filter")
-            if any(action.get(ANDROID + "name") == "android.intent.action.MAIN"
-                   for action in entry.findall("action"))
-            for category in entry.findall("category")
-        }
-        self.assertEqual(launcher_categories, {
-            "android.intent.category.LAUNCHER",
-            "android.intent.category.LEANBACK_LAUNCHER",
-        })
-        optional_features = {
-            entry.get(ANDROID + "name")
+    def test_each_apk_declares_only_its_own_launcher(self):
+        for variant, expected_categories in (
+            ("main", set()),
+            ("mobile", {"android.intent.category.LAUNCHER"}),
+            ("tv", {"android.intent.category.LEANBACK_LAUNCHER"}),
+        ):
+            with self.subTest(variant=variant):
+                manifest = ET.parse(SAMPLE / f"src/{variant}/AndroidManifest.xml").getroot()
+                self.assertEqual(launcher_categories(manifest), expected_categories)
+                activity = manifest.find("application/activity")
+                self.assertEqual(activity.get(ANDROID + "name"), "cat.lux.sample.MainActivity")
+                if variant != "tv":
+                    self.assertIsNone(manifest.find("application").get(ANDROID + "banner"))
+
+    def test_tv_apk_requires_leanback_and_supports_remotes_without_touch(self):
+        manifest = ET.parse(SAMPLE / "src/tv/AndroidManifest.xml").getroot()
+        features = {
+            entry.get(ANDROID + "name"): entry.get(ANDROID + "required")
             for entry in manifest.findall("uses-feature")
-            if entry.get(ANDROID + "required") == "false"
         }
-        self.assertIn("android.hardware.touchscreen", optional_features)
+        self.assertEqual(features["android.software.leanback"], "true")
+        self.assertEqual(features["android.hardware.touchscreen"], "false")
         banner = manifest.find("application").get(ANDROID + "banner")
         self.assertEqual(banner, "@drawable/tv_banner")
-        self.assertTrue((SAMPLE / "res/drawable/tv_banner.xml").is_file())
+        self.assertTrue(TV_BANNER.is_file())
 
     def test_tv_banner_draws_the_brand_wordmark(self):
-        layers = ET.parse(SAMPLE / "res/drawable/tv_banner.xml").getroot()
+        layers = ET.parse(TV_BANNER).getroot()
         self.assertIn("@drawable/tv_banner_wordmark",
                       [item.get(ANDROID + "drawable") for item in layers.findall("item")])
-        build = (SAMPLE.parents[1] / "build.gradle.kts").read_text(encoding="utf-8")
+        build = (SAMPLE / "build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('"../../tools/site/branding/wordmark.json"', build)
         self.assertIn('"drawable/tv_banner_wordmark.xml"', build)
         wordmark = json.loads((ROOT / "tools/site/branding/wordmark.json").read_text(encoding="utf-8"))

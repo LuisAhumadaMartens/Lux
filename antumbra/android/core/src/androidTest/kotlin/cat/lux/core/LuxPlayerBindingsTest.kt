@@ -68,7 +68,8 @@ class LuxPlayerBindingsTest {
     @Test
     fun propertiesRoundTrip() {
         onMain {
-            LuxPlayer().use { player ->
+            LuxPlayer().use { player: LuxPlayer ->
+                assertEquals(0, player.networkState)
                 player.autoplay = true
                 assertTrue(player.autoplay)
                 player.loop = true
@@ -100,6 +101,16 @@ class LuxPlayerBindingsTest {
     }
 
     @Test
+    fun canPlayTypeRecognisesAacInMp4AndRejectsUnknownTypes() {
+        onMain {
+            LuxPlayer().use { player: LuxPlayer ->
+                assertEquals(LuxCanPlayType.Probably, player.canPlayType("audio/mp4; codecs=\"mp4a.40.2\""))
+                assertEquals(LuxCanPlayType.None, player.canPlayType("video/x-lux-unknown"))
+            }
+        }
+    }
+
+    @Test
     fun nonAsciiSourcesCrossTheBoundaryAsUtf8() {
         onMain {
             LuxPlayer().use { player ->
@@ -114,7 +125,7 @@ class LuxPlayerBindingsTest {
     @Test
     fun settingsRoundTripAndRejectInvalidValues() {
         onMain {
-            LuxPlayer().use { player ->
+            LuxPlayer().use { player: LuxPlayer ->
                 val key = "player.events.timeupdate_interval_ms"
                 assertEquals("250", player.getSetting(key))
                 player.setSetting(key, "100")
@@ -216,7 +227,7 @@ class LuxPlayerBindingsTest {
         val received = Collections.synchronizedList(mutableListOf<LuxEventType>())
         val loadStarted = CountDownLatch(1)
         val onMainThread = BooleanArray(1) { true }
-        val player = onMain {
+        val player: LuxPlayer = onMain {
             LuxPlayer().also {
                 it.listener = LuxPlayerListener { entry ->
                     if (entry is LuxQueueEntry.Event) {

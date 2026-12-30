@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-48 settings in the `ui` namespace. See the [settings reference index](README.md).
+49 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -535,6 +535,23 @@ What wakes the progress track from its resting look. On touch and television lay
 | `always` | The track is always awake while it is shown. |
 | `hover` | The track wakes while the pointer is over it. |
 | `proximity` | The track wakes while the pointer is within `ui.progress.proximity_px` of it. |
+
+<a id="ui.seek_on_horizontal_scroll"></a>
+
+## `ui.seek_on_horizontal_scroll`
+
+Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
 
 <a id="ui.size.aspect_ratio"></a>
 

@@ -24,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -67,6 +68,24 @@ class LuxPlayerPlaybackTest {
     @Test
     fun playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd() {
         withServedVideo(hlsFiles(), "/$HLS_PLAYLIST", WIDTH, HEIGHT, ::playsTheShortVideoToTheEnd)
+    }
+
+    @Test
+    fun datedHlsMapsMediaTimeToUnixMilliseconds() {
+        val files = hlsFiles().toMutableMap()
+        val path = "/$HLS_PLAYLIST"
+        val playlist = files.getValue(path).decodeToString()
+        files[path] = playlist.replaceFirst(
+            "#EXTINF:",
+            "#EXT-X-PROGRAM-DATE-TIME:2024-01-01T00:00:00.250Z\n#EXTINF:",
+        ).encodeToByteArray()
+        withServedVideo(files, path, WIDTH, HEIGHT) { player, _ ->
+            awaitPlayback(player) { _, timeline -> timeline.duration.isFinite() }
+            onMain {
+                assertEquals(1_704_067_200_250L, player.dateAtMillis(0.0))
+                assertEquals(1_704_067_201_500L, player.dateAtMillis(1.25))
+            }
+        }
     }
 
     @Test
@@ -154,7 +173,7 @@ class LuxPlayerPlaybackTest {
 
     @Test
     fun seekWhilePlayingReachesTheTargetAndThenTheEnd() {
-        withVideo("conformance/frame_numbered.mp4", 640, 360) { player, frames ->
+        withVideo("conformance/frame_numbered.mp4", 640, 360) { player: LuxPlayer, frames: AtomicInteger ->
             val trace = mutableListOf<LuxEvent>()
             var framesAtSeekCompletion = 0
             onMain {
@@ -190,6 +209,37 @@ class LuxPlayerPlaybackTest {
                 )
                 assertEquals(SEEK_TARGET, trace[1].currentTime, TOLERANCE_SECONDS)
                 assertTrue("No frames reached the surface after the seek", frames.get() > framesAtSeekCompletion)
+            }
+        }
+    }
+
+    @Test
+    fun fastSeekMovesPausedOnDemandPlaybackToThePreviousKeyframe() {
+        withVideo("conformance/frame_numbered.mp4", 640, 360) { player: LuxPlayer, _: AtomicInteger ->
+            val seeked = CountDownLatch(1)
+            awaitPlayback(player) { _, timeline -> timeline.currentTime > 0.0 }
+            onMain {
+                player.pause()
+                assertTrue(player.currentTime < FAST_SEEK_KEYFRAME)
+                assertTrue(player.readyState > 0)
+                assertTrue(player.seekable.any { FAST_SEEK_TARGET in it.start..it.end })
+                assertNull(player.targetLatency)
+                assertNull(player.dateAtMillis(FAST_SEEK_TARGET))
+                assertFalse(player.isAtLiveEdge)
+                assertFalse(player.seekToLive())
+                player.listener = LuxPlayerListener { entry ->
+                    if (entry is LuxQueueEntry.Event && entry.event.type == LuxEventType.Seeked) {
+                        seeked.countDown()
+                    }
+                }
+                player.fastSeek(FAST_SEEK_TARGET)
+            }
+            assertTrue("Fast seek did not complete", seeked.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            onMain {
+                assertNull(player.error)
+                assertTrue(player.paused)
+                assertFalse(player.seeking)
+                assertEquals(FAST_SEEK_KEYFRAME, player.currentTime, TOLERANCE_SECONDS)
             }
         }
     }
@@ -232,7 +282,7 @@ class LuxPlayerPlaybackTest {
                     },
                     Handler(thread.looper),
                 )
-                val player = onMain(create)
+                val player: LuxPlayer = onMain(create)
                 try {
                     onMain {
                         player.setVideoSurface(reader.surface)
@@ -488,6 +538,8 @@ class LuxPlayerPlaybackTest {
         const val VIDEO_SECONDS = 2.0
         const val CONFORMANCE_SECONDS = 10.0
         const val SEEK_TARGET = 6.0
+        const val FAST_SEEK_TARGET = 8.625
+        const val FAST_SEEK_KEYFRAME = 8.0
         const val AUDIO_SECONDS = 1.0
         const val TOLERANCE_SECONDS = 0.25
         const val TRANSPORT_ORIGIN = "https://media.lux.test"

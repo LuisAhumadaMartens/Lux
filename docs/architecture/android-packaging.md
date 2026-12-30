@@ -133,7 +133,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | Job | What it checks |
 |-----|----------------|
 | `gate` | Decides from the changed paths whether the Android jobs run; `main`, the schedule and the `full-ci` label always run them |
-| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and the sample APK |
+| `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and both sample APKs |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator, checks the C API version reported by `liblux.so` and looks for the playback and preset controls |
 | `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core`, `:compose` and `:ima`, then uploads them as the emulator inputs |
 | `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails. A tier 3 job: it runs on pushes to `main`, on the schedule and on manual dispatch, never on a pull request |
@@ -252,17 +252,20 @@ The job runs the Kotlin unit tests and the API check before this limit, so an ov
 
 ## Android and Google TV reference sample
 
-The `:sample:assembleRelease` task builds an APK for phones, tablets, and Google TV. Install it and open **Lux sample** from
-the launcher. On Google TV the same activity selects the TV layout, and you can navigate the sample controls with the
-remote. Enter a stream URL or choose **Presets**. The app packages the [web demo catalogue](../apps/web-demo.md) directly,
-including the hosted marker streams.
+The `:sample:assembleRelease` task builds two APKs under `antumbra/apps/android-sample/build/outputs/apk/`.
+`mobile/release/android-sample-mobile-release.apk` is for phones and tablets, with package ID `cat.lux.sample`.
+`tv/release/android-sample-tv-release.apk` is for Google TV, with package ID `cat.lux.sample.tv`.
+Both use the same sample activity and package the [web demo catalogue](../apps/web-demo.md), including the hosted
+marker streams. Open **Lux sample** from the launcher and enter a stream URL or choose **Presets**. On Google TV, use
+the remote to navigate the TV layout.
 
 **Settings** lists the keys from the generated Kotlin settings catalogue. Select a key to see its current value, enter a
 new value, or reset it. **Statistics** reads a snapshot from the player. The host uses the [Compose renderer](android-compose.md)
 and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests
-enforce the sample's SDK import boundary, and the packaging workflow launches the release APK.
+enforce the sample's SDK import boundary. The packaging workflow uploads both APKs, launches the mobile release APK,
+and opens the preset chooser on a Google TV emulator with the TV debug APK.
 
-The Google TV launcher banner in `res/drawable/tv_banner.xml` layers a background and an accent bar around the Lux
+The Google TV launcher banner in `src/tv/res/drawable/tv_banner.xml` layers a background and an accent bar around the Lux
 wordmark. The sample build draws the wordmark from the website's source in `tools/site/branding/wordmark.json`, so
 the sample holds no copy of its outline.
 
