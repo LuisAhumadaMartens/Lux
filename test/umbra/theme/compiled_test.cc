@@ -267,6 +267,11 @@ TEST_F(CompiledThemeTest, AnAmbientEffectSurvivesCompilation) {
 }
 
 TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
+  Edit(manifest_, "set", "/settingsMenu", Parse(R"("drawer")"));
+  Edit(manifest_, "set", "/animations/menu.open",
+       Parse(R"({"duration_ms":220,"tracks":[{"target":"menu",)"
+             R"("property":"translate","keyframes":[{"at":0,"value":[1,0]},)"
+             R"({"at":1,"value":[0,0]}]}]})"));
   const std::string data = Compiled();
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
   ASSERT_NE(resolver, nullptr);
@@ -292,6 +297,13 @@ TEST_F(CompiledThemeTest, EveryContextMatchesTheResolver) {
             feed->Select(selection.palette, selection.contexts, diagnostics_));
         ASSERT_EQ(feed->Bodies(), ProjectTheme(*expected))
             << scheme << " " << density << " " << flags;
+        const base::JsonValue body = Parse(feed->Bodies().at(
+            static_cast<std::size_t>(ThemeSection::kAnimations)));
+        ASSERT_NE(body.Find("settings_menu"), nullptr);
+        EXPECT_EQ(Serialise(*body.Find("settings_menu")), R"("drawer")");
+        ASSERT_NE(body.Find("animations"), nullptr);
+        EXPECT_EQ(body.Find("animations")->Find("menu.open") == nullptr,
+                  selection.contexts.reduced_motion);
       }
     }
   }

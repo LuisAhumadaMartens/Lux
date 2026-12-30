@@ -126,6 +126,61 @@ class AnimationTest : public testing::Test {
   std::map<std::string, std::string> svgs_;
 };
 
+TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
+  const auto default_theme = Resolve();
+  ASSERT_NE(default_theme, nullptr);
+  EXPECT_EQ(default_theme->settings_menu, "panel");
+  for (const std::string_view style : {"panel", "list", "sheet", "drawer"}) {
+    Set("/settingsMenu", Quote(std::string(style)));
+    const auto theme = Resolve();
+    ASSERT_NE(theme, nullptr);
+    EXPECT_EQ(theme->settings_menu, style);
+  }
+  for (const std::string_view style : {R"("grid")", "true", "null"}) {
+    Set("/settingsMenu", std::string(style));
+    EXPECT_NE(Rejected("theme.menu.style").find("/settingsMenu"),
+              std::string::npos);
+  }
+}
+
+TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
+  constexpr std::string_view kSlots[] = {"menu.open", "menu.page",
+                                         "menu.choice", "menu.close"};
+  for (const std::string_view slot : kSlots) {
+    const bool closing = slot == "menu.close";
+    const std::string path = absl::StrCat("/animations/", slot);
+    const std::string track = absl::StrCat(
+        R"({"target":")", slot == "menu.choice" ? "menu.selection" : "menu",
+        R"(","property":"opacity","keyframes":[{"at":0,"value":)",
+        closing ? 1 : 0, R"(},{"at":1,"value":)", closing ? 0 : 1, "}]}");
+    Set(path, absl::StrCat(R"({"duration_ms":110,"tracks":[)", track, "]}"));
+  }
+  const auto full = Resolve();
+  const auto reduced = Resolve(true);
+  ASSERT_NE(full, nullptr);
+  ASSERT_NE(reduced, nullptr);
+  for (const std::string_view slot : kSlots) {
+    const std::string name(slot);
+    EXPECT_TRUE(full->animations.contains(name)) << slot;
+    EXPECT_FALSE(reduced->animations.contains(name)) << slot;
+    EXPECT_EQ(std::ranges::find(full->reduced_animation_slots, slot),
+              full->reduced_animation_slots.end());
+  }
+
+  for (const std::string_view slot : kSlots) {
+    const std::string path = absl::StrCat("/animations/", slot);
+    Set(path + "/reduced", R"({"duration_ms":110,"tracks":[]})");
+    EXPECT_NE(Rejected("theme.animation.reduced").find(path + "/reduced"),
+              std::string::npos);
+    Edit(manifest_, "remove", path + "/reduced", {});
+    Set(path + "/tracks/0/target", R"("menu.quality")");
+    EXPECT_NE(
+        Rejected("theme.animation.target").find(path + "/tracks/0/target"),
+        std::string::npos);
+    Edit(manifest_, "remove", path, {});
+  }
+}
+
 TEST_F(AnimationTest, AcceptsTheExampleAnimations) {
   const std::vector<Diagnostic> diagnostics = Validate();
   EXPECT_FALSE(HasErrors(diagnostics)) << Describe(diagnostics);

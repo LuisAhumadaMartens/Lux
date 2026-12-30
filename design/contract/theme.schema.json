@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
   "title": "Lux theme manifest",
-  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contract 1. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
+  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
@@ -45,7 +45,7 @@
           "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 2
         }
       }
     },
@@ -114,6 +114,12 @@
       "propertyNames": { "$ref": "#/$defs/name", "not": { "enum": ["inherit", "system"] } },
       "additionalProperties": { "$ref": "#/$defs/font" }
     },
+    "settingsMenu": {
+      "description": "Presentation style for settings and other player menu pages.",
+      "type": "string",
+      "enum": ["panel", "list", "sheet", "drawer"],
+      "default": "panel"
+    },
     "animations": {
       "description": "One animation for each slot the theme animates. An absent slot plays nothing.",
       "type": "object",
@@ -129,6 +135,10 @@
         "fullscreenToggle": { "$ref": "#/$defs/transition" },
         "seek": { "$ref": "#/$defs/transition" },
         "scrub": { "$ref": "#/$defs/transition" },
+        "menu.open": { "$ref": "#/$defs/menuTransition" },
+        "menu.page": { "$ref": "#/$defs/menuTransition" },
+        "menu.choice": { "$ref": "#/$defs/menuTransition" },
+        "menu.close": { "$ref": "#/$defs/menuTransition" },
         "error": { "$ref": "#/$defs/transition" }
       }
     },
@@ -206,7 +216,18 @@
         "spinner",
         "volume_low",
         "volume_off",
-        "volume_on"
+        "volume_on",
+        "arrow_down",
+        "arrow_left",
+        "arrow_right",
+        "arrow_up",
+        "back",
+        "captions_on",
+        "check",
+        "chevron",
+        "close",
+        "copy",
+        "stats"
       ]
     },
     "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"] },
@@ -303,6 +324,10 @@
       }
     },
     "fontWeight": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "menuTransition": {
+      "$ref": "#/$defs/transition",
+      "properties": { "reduced": false }
+    },
     "transition": {
       "description": "An animation that plays once between two states. Its delay and duration total at most 2000 ms, which the validator checks.",
       "type": "object",

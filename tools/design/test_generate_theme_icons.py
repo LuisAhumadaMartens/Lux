@@ -22,7 +22,8 @@ class ThemeIconsTest(unittest.TestCase):
         self.assertEqual(generate_theme_icons.stale(REPOSITORY), [])
 
     def test_every_catalogue_entry_has_a_file(self):
-        names = [icon["name"] for icon in generate_theme_icons.load(REPOSITORY)["icons"]]
+        names = [icon["name"] for icon in generate_theme_icons.load(REPOSITORY)["icons"]
+                 if "path" in icon]
         files = sorted(generate_theme_icons.render(generate_theme_icons.load(REPOSITORY)))
         self.assertEqual(files, sorted(f"icons/{name.replace('_', '-')}.svg" for name in names))
 

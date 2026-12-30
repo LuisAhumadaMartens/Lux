@@ -46,7 +46,9 @@ def ambient_filter_errors(manifest, validator):
     return found
 
 
-def animation_target_errors(manifest, targets):
+def animation_target_errors(manifest, animations):
+    targets = set(animations["targets"])
+    slots = animations["slots"]
     found = []
     for slot, animation in sorted(manifest.get("animations", {}).items()):
         location = f"/animations/{slot}"
@@ -57,13 +59,20 @@ def animation_target_errors(manifest, targets):
             for index, track in enumerate(variant["tracks"]):
                 target = track["target"]
                 base = target.partition(".")[0]
+                if base == "menu":
+                    base = target
                 if base not in targets:
                     found.append((
                         f"{path}/tracks/{index}/target",
                         f"animation target {target!r} has unknown contract target {base!r}"))
+                elif ((slot.startswith("menu.") or base.partition(".")[0] == "menu")
+                      and base not in slots[slot]["targets"]):
+                    found.append((
+                        f"{path}/tracks/{index}/target",
+                        f"{slot} cannot animate {target!r}"))
     return found
 
 
-def rule_errors(manifest, validator, targets):
+def rule_errors(manifest, validator, animations):
     return (layout_default_errors(manifest) + ambient_filter_errors(manifest, validator)
-            + animation_target_errors(manifest, targets))
+            + animation_target_errors(manifest, animations))

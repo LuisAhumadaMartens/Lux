@@ -39,7 +39,12 @@ def load(root):
     unknown = sorted(set(tokens.values()) - set(TOKEN_TYPES))
     if unknown:
         raise ValueError(f"token types without a generated identifier type: {', '.join(unknown)}")
-    icons = sorted(set(contract["icons"]["replaceable"]) | set(contract["icons"]["route"]))
+    icon_contract = contract["icons"]
+    introduced = icon_contract.get("introduced", {})
+    icons = sorted(
+        set(icon_contract["replaceable"]) | set(icon_contract["route"]),
+        key=lambda name: (introduced.get(name, 1), name),
+    )
     controls = sorted(set(contract["controls"]["placeable"]) | set(contract["controls"]["unplaceable"]))
     families = {
         "token": {

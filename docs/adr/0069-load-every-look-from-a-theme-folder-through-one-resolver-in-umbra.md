@@ -565,6 +565,32 @@ A character the first font lacks falls to the next, so a title in another script
   `lux-theme` only. A font sanitiser is not something to write internally under ADR-0059: this one guards every
   web font in two browsers and had its latest release in August 2026.
 
+### Settings menus
+
+Contract version 2 adds the optional `settingsMenu` member. `panel` is the default and uses a compact
+two-level menu. `list` uses a full-height menu with categories and choices in two columns. `sheet`
+uses a glass sheet and `drawer` opens from the side. These are theme presentation choices shared by
+settings and other panels that use the menu.
+
+Four forward transition slots cover the lifecycle.
+
+| Slot | Moment | Targets |
+|------|--------|---------|
+| `menu.open` | The menu appears | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.page` | The menu changes page | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.choice` | The selected choice changes | `menu.selection` |
+| `menu.close` | The menu disappears | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+
+Targets name roles shared by menu pages. A menu track can use opacity, translation, scale or rotation.
+Open, page and choice tracks end at rest. Close tracks start at rest. Missing slots and all four slots
+under reduced motion resolve to no animation. A menu slot cannot declare a reduced variant.
+
+The resolved `theme_animations` section carries the style and active tracks in both runtime and compiled
+themes. Version 2 also adds `captions_on`, `stats`, `copy`, `arrow_up`, `arrow_down`, `arrow_left`,
+`arrow_right`, `check`, `chevron`, `back` and `close`. The existing `captions` icon represents captions
+off. Older themes keep the panel, and missing icons introduced after a theme's declared contract version
+use their embedded artwork without a diagnostic.
+
 ### Identity, versions and compatibility
 
 - `format` is the major version of the folder layout; a player rejects a format it does not know.

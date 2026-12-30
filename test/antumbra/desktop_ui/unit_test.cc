@@ -538,6 +538,16 @@ TEST_F(IconAtlasTest, CellsTileTheAtlasWithoutOverlap) {
                   static_cast<float>(atlas->CellSize()) / glyph);
 }
 
+TEST_F(IconAtlasTest, TheFilledCaptionsGlyphHasTransparentTextCutouts) {
+  const auto atlas = IconCoverageAtlas::Create(Defaults(), 4);
+  ASSERT_TRUE(atlas.ok()) << atlas.status();
+  const IconId icon = IconFromToken("icon.captions_on");
+  EXPECT_EQ(icon, IconId::kCaptionsOn);
+  EXPECT_EQ(At(*atlas, icon, 8, 7), 255);
+  EXPECT_EQ(At(*atlas, icon, 8, 10.5), 0);
+  EXPECT_EQ(At(*atlas, icon, 8, 14.75), 0);
+}
+
 TEST_F(IconAtlasTest, ThePlayTriangleIsFilledAndAntiAliasedOnItsEdge) {
   const absl::StatusOr<IconCoverageAtlas> atlas =
       IconCoverageAtlas::Create(Defaults(), 4);

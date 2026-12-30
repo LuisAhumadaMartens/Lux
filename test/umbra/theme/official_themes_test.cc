@@ -25,6 +25,7 @@
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/manifest.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 
@@ -271,16 +272,21 @@ TEST(OfficialThemesTest, EveryThemeServesEveryClassAndSchemeWithEveryIcon) {
       defaulted.insert(layout_class);
     }
     EXPECT_EQ(defaulted, contract.layout_classes) << theme.folder;
-    const base::JsonValue manifest = ParseText(theme.files.at("theme.json"));
-    const base::JsonValue* declared = manifest.Find("icons");
-    ASSERT_NE(declared, nullptr) << theme.folder;
-    std::set<std::string> icons;
+    std::vector<Diagnostic> diagnostics;
+    EXPECT_TRUE(ValidateTheme(theme.files, contract,
+                              ValidationOptions{.official = true}, diagnostics))
+        << theme.folder << "\n"
+        << Describe(diagnostics);
+    const std::shared_ptr<const ResolvedTheme> resolved =
+        resolver->Resolve(Selection{}, diagnostics);
+    ASSERT_NE(resolved, nullptr) << Describe(diagnostics);
+    ASSERT_NE(resolved->icons, nullptr);
+    EXPECT_EQ(resolved->icons->size(), contract.replaceable_icons.size())
+        << theme.folder;
     for (const std::string& icon : contract.replaceable_icons) {
-      if (declared->Find(icon) != nullptr) {
-        icons.insert(icon);
-      }
+      EXPECT_TRUE(resolved->icons->contains(icon))
+          << theme.folder << " " << icon;
     }
-    EXPECT_EQ(icons, contract.replaceable_icons) << theme.folder;
   }
 }
 

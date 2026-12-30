@@ -1,15 +1,11 @@
 #include <cstddef>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 #include <string_view>
-#include <variant>
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
-#include "umbra/base/json.h"
+#include "umbra/theme/default_icons.h"
 #include "umbra/theme/svg_icon.h"
 
 namespace umbra::theme {
@@ -127,23 +123,13 @@ TEST(SvgWriterTest, NormalisingTwiceChangesNothing) {
 }
 
 TEST(SvgWriterTest, EveryDesignIconSurvivesNormalisation) {
-  std::ifstream file(LUX_ICON_CATALOGUE, std::ios::binary);
-  const std::string catalogue_text{std::istreambuf_iterator<char>(file),
-                                   std::istreambuf_iterator<char>()};
-  const auto catalogue = base::ParseJson(catalogue_text, {});
-  ASSERT_TRUE(catalogue.ok()) << catalogue.status();
-  const auto* icons = catalogue->Find("icons");
-  ASSERT_NE(icons, nullptr);
-  const auto* entries = std::get_if<base::JsonValue::Array>(&icons->value);
-  ASSERT_NE(entries, nullptr);
-  ASSERT_FALSE(entries->empty());
-  for (const auto& entry : *entries) {
-    const auto* data = std::get_if<std::string>(&entry.Find("path")->value);
-    ASSERT_NE(data, nullptr);
-    const std::string source = Icon(absl::StrCat("<path d='", *data, "'/>"));
-    const absl::StatusOr<SvgIcon> original = ReadSvgIcon(source);
+  const auto& entries = EmbeddedIcons();
+  ASSERT_FALSE(entries.empty());
+  for (const DefaultIcon& entry : entries) {
+    SCOPED_TRACE(entry.name);
+    const absl::StatusOr<SvgIcon> original = ReadSvgIcon(entry.svg);
     ASSERT_TRUE(original.ok()) << original.status();
-    const std::string text = Normalise(source);
+    const std::string text = Normalise(entry.svg);
     const absl::StatusOr<SvgIcon> reread = ReadSvgIcon(text);
     ASSERT_TRUE(reread.ok()) << reread.status() << text;
     ExpectSameCommands(*original, *reread);

@@ -18,6 +18,16 @@ with a teal accent, a one-row control bar and a rounder play icon.
 You need `lux-theme`, the `lux-theme` target of a desktop build of Lux (see [CONTRIBUTING](../../CONTRIBUTING.md)).
 The commands below assume it is on your `PATH` and that you run them from the root of the repository.
 
+## Settings-menu style
+
+Set `settingsMenu` in `theme.json` to `panel` for the compact two-level menu, `list` for a full-height
+menu with categories and choices in separate columns, `sheet` for the glass sheet, or `drawer` for
+the side drawer. Omit it to use `panel`. Declare `requires.contract` as `2` when using this member.
+The style applies to settings and to other panels that use the same menu roles.
+
+[Menu animation slots](animating-a-theme.md#slots) describe how the theme can animate those roles.
+The menu styles and transitions are available in the theme format while renderer support is being added.
+
 ## Start from a copy
 
 ```sh

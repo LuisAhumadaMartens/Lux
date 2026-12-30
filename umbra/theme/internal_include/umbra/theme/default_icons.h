@@ -15,6 +15,7 @@ namespace umbra::theme {
 struct DefaultIcon {
   std::string name;
   std::string svg;
+  std::string legacy_svg;
 };
 
 struct ResolvedIcon {

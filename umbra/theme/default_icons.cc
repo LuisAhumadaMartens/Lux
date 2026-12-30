@@ -22,6 +22,10 @@ bool PlainPathData(std::string_view data) {
          data.find_first_of("'\"<>&") == std::string_view::npos;
 }
 
+std::string PathSvg(std::string_view path) {
+  return absl::StrCat("<svg viewBox='0 0 24 24'><path d='", path, "'/></svg>");
+}
+
 }
 
 absl::StatusOr<std::vector<DefaultIcon>> ParseDefaultIcons(
@@ -46,22 +50,42 @@ absl::StatusOr<std::vector<DefaultIcon>> ParseDefaultIcons(
         object == nullptr ? nullptr : AsString(Member(*object, "name"));
     const std::string* path =
         object == nullptr ? nullptr : AsString(Member(*object, "path"));
-    if (name == nullptr || name->empty() || path == nullptr ||
-        !PlainPathData(*path)) {
+    const std::string* drawing =
+        object == nullptr ? nullptr : AsString(Member(*object, "svg"));
+    const std::string* legacy =
+        object == nullptr ? nullptr : AsString(Member(*object, "legacyPath"));
+    if (name == nullptr || name->empty() ||
+        (path == nullptr && drawing == nullptr) ||
+        (path != nullptr && (drawing != nullptr || !PlainPathData(*path))) ||
+        (legacy != nullptr &&
+         (drawing == nullptr || !PlainPathData(*legacy)))) {
       return absl::InvalidArgumentError(
-          "an icon in the catalogue needs a name and plain path data");
+          "an icon in the catalogue needs a name and one drawing");
     }
     if (!names.insert(*name).second) {
       return absl::InvalidArgumentError(
           absl::StrCat("the icon catalogue repeats ", *name));
     }
     std::string svg =
-        absl::StrCat("<svg viewBox='0 0 24 24'><path d='", *path, "'/></svg>");
+        drawing == nullptr
+            ? PathSvg(*path)
+            : absl::StrCat("<svg viewBox='0 0 24 24'>", *drawing, "</svg>");
     if (const absl::StatusOr<SvgIcon> icon = ReadSvgIcon(svg); !icon.ok()) {
       return absl::InvalidArgumentError(absl::StrCat(
           "the icon ", *name, " is not valid: ", icon.status().message()));
     }
-    icons.push_back(DefaultIcon{.name = *name, .svg = std::move(svg)});
+    std::string legacy_svg =
+        legacy == nullptr ? std::string() : PathSvg(*legacy);
+    if (!legacy_svg.empty()) {
+      if (const auto icon = ReadSvgIcon(legacy_svg); !icon.ok()) {
+        return absl::InvalidArgumentError(
+            absl::StrCat("the legacy icon ", *name,
+                         " is not valid: ", icon.status().message()));
+      }
+    }
+    icons.push_back(DefaultIcon{.name = *name,
+                                .svg = std::move(svg),
+                                .legacy_svg = std::move(legacy_svg)});
   }
   return icons;
 }

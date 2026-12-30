@@ -11,7 +11,7 @@ files as later issues of #1692 land.
 
 | File | Contents |
 |------|----------|
-| [`contract.json`](contract.json) | The contract: token names and types, icon identifiers, control identifiers, layout vocabulary, animation slots with their targets, animation properties and limits, filter operations and limits, themeable settings |
+| [`contract.json`](contract.json) | The contract: token names and types, icon identifiers, control identifiers, layout vocabulary, settings-menu styles, animation slots with their targets, animation properties and limits, filter operations and limits, themeable settings |
 | [`theme.schema.json`](theme.schema.json) | JSON Schema, draft 2020-12, for `theme.json`, the manifest at the root of a theme folder. It repeats the vocabulary of the contract |
 | [`fixtures/slate.theme.json`](../../tools/design/fixtures/slate.theme.json) | Two rows, a visible track with a buffer bar, elapsed and total time on the left; animations for showing and hiding the controls, a play and pause morph and a spinner, each with a reduced-motion variant where it moves |
 | [`fixtures/thread.theme.json`](../../tools/design/fixtures/thread.theme.json) | One inline row, a track that rests invisible and wakes on proximity, split time, dynamic sizing; no animation and no font, which is the smallest valid theme |
@@ -24,9 +24,8 @@ Example Sans, are placeholders.
 ## Versions
 
 - `format` is the major version of the folder layout and is `1`. A player rejects a format it does not know.
-- The contract version is `contract` in `contract.json` and is `1`. A manifest states the contract it was written
-  for in `requires.contract`; the schema accepts 1 only, and the validator in Umbra rejects a number higher than
-  the player's.
+- The contract version is `contract` in `contract.json` and is `2`. A manifest states its contract version in
+  `requires.contract`. The schema accepts versions 1 and 2, and Umbra rejects versions higher than the player's.
 - The contract only grows within a major Lux release. A new token, control, icon, slot or operation raises the
   version and the schema and contract change together in one pull request.
 

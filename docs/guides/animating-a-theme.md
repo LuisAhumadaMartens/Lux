@@ -28,6 +28,8 @@ animates there.
 | `fullscreenToggle` | transition | reversible | The player enters or leaves full screen | `icon`, `icon.<part>` |
 | `seek` | transition | mirrored | A step seek by key, button or double tap | `icon` (the `seek_back` or `seek_forward` feedback icon), `icon.<part>`, `decoration.<name>` |
 | `scrub` | transition | reversible | Scrubbing starts or ends | `knob`, `track`, `preview` |
+| `menu.open`, `menu.page`, `menu.close` | transition | forwards | A menu opens, changes page or closes | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.choice` | transition | forwards | The selected choice changes | `menu.selection` |
 | `error` | transition | forwards | An error message appears | `icon` (the `error` icon), `icon.<part>`, `region.<name>` |
 
 A **transition** plays once, and a **loop** repeats for as long as its state lasts. The direction says how a
@@ -48,6 +50,11 @@ A **part** is a shape in an icon's SVG file that has an `id`. `icon.arc` targets
 their own connection states. Their glyphs expose no parts to tracks, and `airplay` and `cast` cannot supply path or
 clip geometry.
 
+Menu tracks target the menu container, header, category list, active page, choice rows or selection
+indicator. The role names apply across menu pages. They support opacity, translation, scale and
+rotation. Use contract version 2 for these slots. The theme checker and compiler accept them while
+renderer support is being added.
+
 ### End at rest
 
 A transition must leave behind the same picture as no animation at all, so that a player can skip it. In the state it
@@ -61,7 +68,8 @@ Something that is not on screen in that state, such as the hidden controls, can 
 |-------|-------------------|
 | `playPause`, `fullscreenToggle`, `captionsToggle` | First and last, because they also play backwards |
 | `scrub` | First and last, except the first of a `preview` track |
-| `controls.show`, `volume`, `error` | Last |
+| `controls.show`, `volume`, `error`, `menu.open`, `menu.page`, `menu.choice` | Last |
+| `menu.close` | First |
 | `controls.hide`, `seek` | None, because the target is gone afterwards |
 
 The check does not cover everything. Make these come to rest yourself: colour tracks, `stop_offset` and `clip` tracks,
@@ -341,6 +349,8 @@ grey.
 An easing between two colours that bends so sharply that samples cannot follow it is rejected.
 
 ## Reduced motion
+
+The four menu slots play no animation under reduced motion. Leave out `reduced` on all menu slots.
 
 When a person asks their device for less motion, a slot plays its `reduced` variant if you wrote one, and
 nothing otherwise: a transition jumps to its end, and a loop shows the still icon. You cannot switch this off.

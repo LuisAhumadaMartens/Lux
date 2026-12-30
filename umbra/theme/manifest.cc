@@ -25,32 +25,14 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 26> kKnownMembers = {"$schema",
-                                                            "format",
-                                                            "id",
-                                                            "name",
-                                                            "version",
-                                                            "description",
-                                                            "authors",
-                                                            "licence",
-                                                            "requires",
-                                                            "schemes",
-                                                            "fit",
-                                                            "sizing",
-                                                            "aspectRatio",
-                                                            "tokens",
-                                                            "options",
-                                                            "icons",
-                                                            "routeControls",
-                                                            "decorations",
-                                                            "fonts",
-                                                            "animations",
-                                                            "filters",
-                                                            "surfaces",
-                                                            "layoutDefaults",
-                                                            "layouts",
-                                                            "settings",
-                                                            "preview"};
+constexpr std::array<std::string_view, 27> kKnownMembers = {
+    "$schema",       "format",      "id",       "name",
+    "version",       "description", "authors",  "licence",
+    "requires",      "schemes",     "fit",      "sizing",
+    "aspectRatio",   "tokens",      "options",  "icons",
+    "routeControls", "decorations", "fonts",    "settingsMenu",
+    "animations",    "filters",     "surfaces", "layoutDefaults",
+    "layouts",       "settings",    "preview"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -321,15 +303,19 @@ void CheckMembers(ManifestContext& context,
   }
 }
 
+std::optional<int64_t> RequiredContract(
+    const base::JsonValue::Object& manifest) {
+  const auto* object = AsObject(Member(manifest, "requires"));
+  return object == nullptr ? std::nullopt
+                           : AsInteger(Member(*object, "contract"));
+}
+
 void CheckRequires(ManifestContext& context,
                    const base::JsonValue::Object& manifest) {
-  const base::JsonValue* requires_member = Member(manifest, "requires");
-  if (requires_member == nullptr) {
+  if (Member(manifest, "requires") == nullptr) {
     return;
   }
-  const base::JsonValue::Object* object = AsObject(requires_member);
-  const std::optional<int64_t> required =
-      object == nullptr ? std::nullopt : AsInteger(Member(*object, "contract"));
+  const std::optional<int64_t> required = RequiredContract(manifest);
   if (!required.has_value() || *required < 1) {
     context.Error("theme.contract.requires", "/requires/contract",
                   "requires.contract is an integer of at least 1");
@@ -451,11 +437,18 @@ void CheckIcons(ManifestContext& context,
       CheckFileReference(context, member, &icon.value, ".svg");
     }
   }
+  const int64_t required_contract = RequiredContract(manifest).value_or(1);
   for (const std::string& name : contract.replaceable_icons) {
-    if (!present.contains(name) && context.official) {
+    const auto introduction = contract.icon_introduction.find(name);
+    if (present.contains(name) ||
+        (introduction != contract.icon_introduction.end() &&
+         introduction->second > required_contract)) {
+      continue;
+    }
+    if (context.official) {
       context.Error("theme.icon.required", Child("/icons", name),
                     absl::StrCat("an official theme provides ", name));
-    } else if (!present.contains(name)) {
+    } else {
       context.Warning("theme.icon.omitted", Child("/icons", name),
                       absl::StrCat("the theme omits ", name,
                                    "; the embedded artwork draws it"));
@@ -816,6 +809,13 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckSurfaces(context, *manifest);
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);
+  if (const base::JsonValue* menu = Member(*manifest, "settingsMenu")) {
+    const std::string* style = AsString(menu);
+    if (style == nullptr || !contract.settings_menu_styles.contains(*style)) {
+      context.Error("theme.menu.style", "/settingsMenu",
+                    "the settings menu style is panel, list, sheet or drawer");
+    }
+  }
   CheckAnimationAssets(context, *manifest, ReadAnimations(context, *manifest));
   return context.errors == 0;
 }
