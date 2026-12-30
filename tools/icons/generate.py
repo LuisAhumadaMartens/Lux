@@ -27,8 +27,10 @@ def load(root):
     if not icons or len(icons) > MAX_ICONS:
         raise ValueError('icon count exceeds capacity')
     for icon in icons:
-        if set(icon) - {'name', 'id', 'path', 'aliases'}:
+        if set(icon) - {'name', 'id', 'path', 'aliases', 'fixed'}:
             raise ValueError('unknown icon fields')
+        if 'fixed' in icon and icon['fixed'] is not True:
+            raise ValueError('fixed must be true when present')
         if not NAME.fullmatch(icon['name']) or not IDENTIFIER.fullmatch(icon['id']):
             raise ValueError('invalid icon name or identifier')
         if icon['id'] in ids:

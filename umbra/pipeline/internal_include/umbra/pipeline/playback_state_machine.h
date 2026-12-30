@@ -224,6 +224,7 @@ class PlaybackStateMachine {
   [[nodiscard]] penumbra::MediaTime GetDuration() const { return duration_; }
   [[nodiscard]] std::optional<SeekableRange> GetSeekableRange() const;
   [[nodiscard]] bool IsAtLiveEdge() const { return at_live_edge_; }
+  [[nodiscard]] std::optional<penumbra::TimeDelta> BufferAhead() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> LiveLatency();
   [[nodiscard]] std::optional<penumbra::TimeDelta> TargetLatency() const;
   [[nodiscard]] std::optional<penumbra::TimeDelta> ProducerLatency(

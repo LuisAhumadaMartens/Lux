@@ -107,6 +107,21 @@ absl::StatusOr<IconCoverageAtlas> IconCoverageAtlas::Create(
   IconCoverageAtlas atlas(pixels_per_unit, spare_cells);
   for (const NameEntry& entry : kNames) {
     const auto found = icons.find(std::string(entry.name));
+    if (entry.icon == IconId::kReplay && found == icons.end()) {
+      const umbra::theme::DefaultIcon* fallback =
+          umbra::theme::FindDefaultIcon(entry.name);
+      if (fallback != nullptr) {
+        auto replay = umbra::theme::ReadSvgIcon(fallback->svg);
+        if (!replay.ok()) {
+          return replay.status();
+        }
+        if (absl::Status status = atlas.Redraw(entry.icon, *replay);
+            !status.ok()) {
+          return status;
+        }
+        continue;
+      }
+    }
     if (found == icons.end()) {
       return absl::NotFoundError(
           absl::StrCat("theme has no icon ", entry.name));

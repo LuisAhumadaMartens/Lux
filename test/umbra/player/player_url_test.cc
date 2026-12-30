@@ -132,6 +132,28 @@ TEST_F(PlayerUrlTest, AutoKeepsTheSamplePipelineForAnHlsSource) {
   EXPECT_EQ(resolved_.front(), std::string(kHlsUrl));
 }
 
+TEST_F(PlayerUrlTest, PlaybackHistoryUsesTheUrlPlayersBufferedRange) {
+  if (!kHonoured) {
+    GTEST_SKIP() << "playback.path is an Apple setting";
+  }
+  Create();
+  Prefer("avplayer");
+  Load(std::string(kHlsUrl));
+  Do([this] {
+    auto* latest = port_.UrlPlayers().Latest();
+    ASSERT_NE(latest, nullptr);
+    ASSERT_TRUE(latest->Advance(absl::ZeroDuration()).ok());
+  });
+  Do([this] {
+    bandwidth_estimate_ = {.bits_per_second = 3'000'000, .measured = true};
+    internal::PlayerAccess::EnablePlaybackHistory(*player_, true);
+    const auto history = internal::PlayerAccess::ReadPlaybackHistory(*player_);
+    ASSERT_EQ(history.size(), 1U);
+    EXPECT_EQ(history.front().sample.buffer_ahead_ms, 4000);
+    EXPECT_FALSE(history.front().sample.bandwidth_bps.has_value());
+  });
+}
+
 TEST_F(PlayerUrlTest, RequestingAvplayerPlaysTheUrlThroughTheUrlPlayer) {
   if (!kHonoured) {
     GTEST_SKIP() << "playback.path is an Apple setting";

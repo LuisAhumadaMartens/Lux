@@ -19,6 +19,11 @@ export const MINIMAL_DISC = Object.freeze({
   "--minimal-play-disc-icon": "28px",
 });
 
+export const CENTRE_GLASS = Object.freeze({
+  "--replay-disc-border": APPEARANCE["--centre-play-border"],
+  "--replay-disc-filter": `blur(${BLUR_PX}px)`,
+});
+
 export const CENTRE_PLAY_STYLE = `.centre-play {
   position: absolute;
   top: var(--centre-play-top);

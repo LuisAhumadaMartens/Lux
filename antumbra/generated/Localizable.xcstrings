@@ -571,6 +571,36 @@
         }
       }
     },
+    "control.replay": {
+      "comment": "Accessible label for restarting a finished video.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Воспроизвести снова"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Répláý ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Replay]"
+          }
+        }
+      }
+    },
     "control.seek": {
       "comment": "Accessible label for the seek control.",
       "extractionState": "manual",

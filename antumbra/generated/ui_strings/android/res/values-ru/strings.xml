@@ -19,6 +19,7 @@
   <string name="control_pause" formatted="false">Пауза</string>
   <string name="control_pip" formatted="false">Картинка в картинке</string>
   <string name="control_play" formatted="false">Воспроизвести</string>
+  <string name="control_replay" formatted="false">Воспроизвести снова</string>
   <string name="control_seek" formatted="false">Перемотка</string>
   <string name="control_settings" formatted="false">Настройки</string>
   <string name="control_skip_ad" formatted="false">Пропустить рекламу</string>
