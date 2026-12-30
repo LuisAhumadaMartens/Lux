@@ -446,6 +446,10 @@ class FrameQueue final : public VideoFrameSource {
       selection.dropped_frames = *first;
     } else {
       selection = selector_.Select({selection_frames_.data(), count}, time);
+      if (!presented_ && selection.dropped_frames == count) {
+        selection.frame_index = count - 1;
+        selection.dropped_frames = count - 1;
+      }
     }
     std::optional<DecodedVideoFrame> result;
     size_t leaving = selection.dropped_frames;
@@ -459,6 +463,7 @@ class FrameQueue final : public VideoFrameSource {
       const SeekTicket ticket = selection_tickets_[selected];
       first_position_ = MediaTime::Unknown();
       first_queued_us_.reset();
+      presented_ = true;
       taken_ticket_.store(ticket, std::memory_order_relaxed);
       RecordTaken(*result);
       RecordPassedOver(selected);
@@ -622,6 +627,7 @@ class FrameQueue final : public VideoFrameSource {
   size_t tail_ = 0;
   MediaTime first_position_ = MediaTime::Unknown();
   std::optional<int64_t> first_queued_us_;
+  bool presented_ = false;
   VideoFrameSelector selector_;
   int32_t lateness_percent_;
   Recording recording_;

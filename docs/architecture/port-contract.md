@@ -198,6 +198,11 @@ clock has passed its interval. During sink silence, the reference player exempts
 for two seconds after it enters the queue. A slow fetch or decode therefore leaves the sink the same time to take
 the frame.
 
+Until the sink has taken its first frame, a poll that finds every queued frame late receives the newest of them
+instead of dropping it, because nothing else would be on the screen. A decoder that falls behind the clock, or a short
+clip that plays out before the sink reads it, therefore still shows a picture. Once a frame has been taken, the
+ordinary late rule applies.
+
 `NeedsData{track_id,max_samples}` grants **one** write or EOS for that stream and ticket. The maximum is positive;
 there may be only one outstanding grant per stream. An accepted write of 1..max samples consumes the whole grant,
 even if smaller than the maximum. Invalid writes do not consume it. Reject unsolicited writes with
