@@ -5,6 +5,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
 #include "player_fixture.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/observability/metrics.h"

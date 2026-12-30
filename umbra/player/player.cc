@@ -32,7 +32,6 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/decoder_types.h"
@@ -42,6 +41,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
@@ -74,6 +74,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_path.h"
+#include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/url_player_emulation.h"
@@ -3675,8 +3676,8 @@ class Player::Impl {
     history_dropped_frames_ = 0;
     history_stalls_ = 0;
     std::random_device random;
-    history_session_id_ =
-        absl::StrFormat("%08x", static_cast<std::uint32_t>(random()));
+    history_session_id_ = absl::StrCat(
+        absl::Hex(static_cast<std::uint32_t>(random()), absl::kZeroPad8));
   }
 
   void SchedulePlaybackHistory() {

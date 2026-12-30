@@ -72,8 +72,10 @@ const PANEL_VALUES = Object.freeze({
   "--statistics-axis-font": "10.5px",
   "--statistics-axis-lift": "-4px",
   "--statistics-fade-height": "34px",
-  "--statistics-small-second": "36px",
-  "--statistics-small-second-gap": "14px",
+  "--statistics-close-centre": "19px",
+  "--statistics-copy-centre": "53px",
+  "--statistics-small-close-centre": "11px",
+  "--statistics-small-copy-centre": "47px",
 });
 
 export const STATISTICS_PANEL_STYLE = `
@@ -254,6 +256,22 @@ export const STATISTICS_PANEL_STYLE = `
 .root[data-layout="tv"]:not([data-width-compact]) .stats:not([data-portrait]) {
   font-size: var(--statistics-panel-font-tv);
 }
+.stats .stats-action {
+  --statistics-action-half: calc(var(--lux-target-minimum) / 2);
+  top: max(0%, calc(var(--statistics-close-centre) - var(--statistics-action-half)));
+  right: max(0%, calc(var(--statistics-close-centre) - var(--statistics-action-half)));
+  color: var(--statistics-panel-ink);
+}
+.stats .stats-action .icon {
+  translate: max(0%, calc(var(--statistics-action-half) - var(--statistics-close-centre)))
+    min(0%, calc(var(--statistics-close-centre) - var(--statistics-action-half)));
+}
+.stats .stats-action.copy {
+  top: calc(var(--statistics-copy-centre) - var(--statistics-action-half));
+}
+.stats .stats-action.copy .icon {
+  translate: max(0%, calc(var(--statistics-action-half) - var(--statistics-close-centre))) 0%;
+}
 .root[data-layout="tv"] .stats-action {
   border-radius: 50%;
 }
@@ -265,7 +283,7 @@ export const STATISTICS_PANEL_STYLE = `
 .stats[data-slim] .stats-action.copy {
   display: none;
 }
-.root[data-width-compact] .stats:not([data-portrait]) {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) {
   top: var(--statistics-panel-inset-compact);
   left: var(--statistics-panel-inset-compact);
   grid-template-columns: auto var(--statistics-graph-width-compact);
@@ -276,23 +294,23 @@ export const STATISTICS_PANEL_STYLE = `
   font-size: var(--statistics-panel-font-compact);
   line-height: 1.24;
 }
-.root[data-width-compact] .stats:not([data-portrait]) dl {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) dl {
   gap: var(--statistics-group-gap-compact);
 }
-.root[data-width-compact] .stats:not([data-portrait]) .stats-group {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-group {
   gap: 0;
 }
-.root[data-width-compact] .stats:not([data-portrait]) .stats-row {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-row {
   grid-template-columns: var(--statistics-term-width-compact) minmax(0, var(--statistics-value-width-compact));
   column-gap: var(--statistics-term-gap-small);
 }
-.root[data-width-compact] .stats:not([data-portrait]) .stats-plot {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-plot {
   height: var(--statistics-plot-height-compact);
 }
-.root[data-width-compact] .stats:not([data-portrait]) .stats-graphs {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-graphs {
   gap: var(--statistics-graph-gap-compact);
 }
-.root[data-width-compact] .stats:not([data-portrait]) .stats-label {
+.root[data-width-compact]:not([data-width-small]) .stats:not([data-portrait]) .stats-label {
   gap: var(--statistics-label-gap-compact);
   font-size: var(--statistics-panel-font-compact);
   letter-spacing: var(--statistics-label-tracking);
@@ -300,10 +318,10 @@ export const STATISTICS_PANEL_STYLE = `
 .root[data-width-compact] .stats-label .stats-unit {
   display: none;
 }
-.root[data-width-compact][data-touch-input] .stats:not([data-portrait]) {
+.root[data-width-compact]:not([data-width-small])[data-touch-input] .stats:not([data-portrait]) {
   line-height: 1.16;
 }
-.root[data-width-compact][data-touch-input] .stats:not([data-portrait]) dl {
+.root[data-width-compact]:not([data-width-small])[data-touch-input] .stats:not([data-portrait]) dl {
   gap: var(--statistics-group-gap-touch);
 }
 .stats[data-portrait] {
@@ -357,13 +375,19 @@ export const STATISTICS_PANEL_STYLE = `
 }
 .root[data-width-small] .stats .stats-action {
   position: sticky;
-  top: 0;
+  top: calc(var(--statistics-small-close-centre) - var(--statistics-action-half));
   right: auto;
-  margin: 0 0 calc(var(--statistics-action-size) * -1) auto;
+  margin: calc(var(--statistics-small-close-centre) - var(--statistics-action-half))
+    calc(var(--statistics-small-close-centre) - var(--statistics-action-half))
+    calc((var(--statistics-small-close-centre) + var(--statistics-action-half)) * -1) auto;
 }
 .root[data-width-small] .stats .stats-action.copy {
-  top: var(--statistics-small-second);
-  margin: var(--statistics-small-second-gap) 0 calc(var(--statistics-small-second) * -1) auto;
+  top: calc(var(--statistics-small-copy-centre) - var(--statistics-action-half));
+  margin-top: calc(var(--statistics-small-copy-centre) - var(--statistics-action-half));
+  margin-bottom: calc((var(--statistics-small-copy-centre) + var(--statistics-action-half)) * -1);
+}
+.root[data-width-small] .stats .stats-action .icon {
+  translate: none;
 }
 .root[data-width-small]:has(> .stats:not([hidden])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner) {
   visibility: hidden;

@@ -12,8 +12,11 @@
 #include "absl/time/time.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/json.h"
+#include "umbra/c_api/abi.h"
 #include "umbra/c_api/c_api.h"
 #include "umbra/c_api/player_bridge.h"
+#include "umbra/observability/playback_history.h"
+#include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 
 namespace {
@@ -57,9 +60,11 @@ void AddCodec(JsonValue::Object& object, const penumbra::StreamInfo& stream) {
 }
 
 JsonValue Video(const std::optional<penumbra::StreamInfo>& stream) {
+  if (!stream.has_value()) {
+    return {nullptr};
+  }
   const penumbra::VideoInfo* info =
-      stream.has_value() ? std::get_if<penumbra::VideoInfo>(&stream->format)
-                         : nullptr;
+      std::get_if<penumbra::VideoInfo>(&stream->format);
   if (info == nullptr) {
     return {nullptr};
   }

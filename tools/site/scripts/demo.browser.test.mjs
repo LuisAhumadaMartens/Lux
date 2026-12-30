@@ -669,16 +669,23 @@ test("the WebCodecs preset forces its output path for its own load and the next 
   });
 });
 
-test("the statistics overlay takes the output path from the engine alone", async () => {
+test("the statistics overlay copies the output path from the engine alone", async () => {
   await withDemo("", {}, async ({ page }) => {
-    const rows = () => page.evaluate(() => {
-      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt");
-      return [...stats].filter((term) => term.textContent.startsWith("Output path"))
-        .map((term) => [term.textContent, term.nextElementSibling.textContent]);
+    const copied = async () => {
+      await page.evaluate(() => { globalThis.copied = undefined; });
+      await page.locator("#player [part~=stats-copy-button]").click();
+      await page.waitForFunction(() => globalThis.copied !== undefined);
+      return page.evaluate(() => globalThis.copied.split("\n").filter((line) => line.startsWith("Output path")));
+    };
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: (text) => { globalThis.copied = text; return Promise.resolve(); } },
+      });
+      document.getElementById("player").statsVisible = true;
     });
-    await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await copied(), []);
     await page.locator('button[data-preset="flower-progressive"]').click();
     await page.evaluate(() => {
       const { player } = globalThis.fixture;
@@ -686,7 +693,7 @@ test("the statistics overlay takes the output path from the engine alone", async
       player.committedOutputReason = "only_path_that_plays";
       player.dispatchEvent(new CustomEvent("outputcommitted"));
     });
-    assert.deepEqual(await rows(), [["Output path", "webcodecs (only_path_that_plays)"]]);
+    assert.deepEqual(await copied(), ["Output path: webcodecs (only_path_that_plays)"]);
   });
 });
 
