@@ -12,10 +12,10 @@
       "captions": {
         "$type": "dimension",
         "$value": {
-          "value": 15,
+          "value": 18,
           "unit": "px"
         },
-        "$description": "Size of the subtitles on a phone."
+        "$description": "Size of the subtitles on a phone. The player limits it to its own width."
       }
     }
   },

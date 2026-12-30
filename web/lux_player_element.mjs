@@ -3325,7 +3325,7 @@ export class LuxPlayerElement extends HTMLElement {
       for (const region of this.#root.querySelectorAll(".region")) {
         publishGroup(region, ".glass, .decoration svg, button, .seekbar, .volume:not([data-volume-popup]), .time, .title");
       }
-      publish(this.#centrePlay.node);
+      publish(this.#centrePlay.icon);
     }
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);

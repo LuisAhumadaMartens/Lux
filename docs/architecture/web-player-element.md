@@ -94,7 +94,7 @@ of the player instead of sitting above it, and grows upwards. An ad break keeps 
 
 When `spacing` has `captions_px`, `captionPlacement` gives the height of the captions and the largest size of their text.
 The element adds a strip of that height along the lower edge to the rectangles that captions avoid. The targets of the
-bottom controls no longer count then, only what they draw. The centre play button counts like any other visible control.
+bottom controls no longer count then, only what they draw. The icon of the centre play button counts too.
 
 `centre_play.mjs` draws the centre play button inside the picture surface, so a swipe that starts on it still reaches the
 gestures of the picture. It is hidden from assistive technology and takes no focus, because the bar has the same button.

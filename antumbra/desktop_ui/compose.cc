@@ -2053,10 +2053,12 @@ class Painter {
       input_.caption_motions->active = false;
     }
     if (captions) {
-      OccupyBelowCaptions();
       const auto first = list_.Size();
-      PaintBitmapCaptions(&list_, input_, occupied_);
-      PaintCaptions(&list_, input_, style_, occupied_);
+      AboveCaptionStrip(
+          0, [&] { PaintBitmapCaptions(&list_, input_, occupied_); });
+      AboveCaptionStrip(style_.small, [&] {
+        PaintCaptions(&list_, input_, style_, occupied_);
+      });
       list_.MoveToBack(first, background);
     }
     if (input_.caption_motions != nullptr) {
@@ -2117,14 +2119,20 @@ class Painter {
     AddOccupied(clipped);
   }
 
-  void OccupyBelowCaptions() {
-    if (!collect_occupied_ || !layout_->captions.has_value()) {
+  template <typename Paint>
+  void AboveCaptionStrip(float padding, Paint paint) {
+    const auto& placement = layout_->captions;
+    if (!collect_occupied_ || !placement.has_value()) {
+      paint();
       return;
     }
-    const float height = input_.chrome_alpha > 0 ? layout_->captions->shown
-                                                 : layout_->captions->hidden;
-    AddOccupied(Rect{0, input_.viewport.height - height, input_.viewport.width,
-                     height});
+    const auto [width, height] = input_.viewport;
+    const float top =
+        height + padding -
+        (input_.chrome_alpha > 0 ? placement->shown : placement->hidden);
+    occupied_.push_back(AsCaptionRect(Rect{0, top, width, height - top}));
+    paint();
+    occupied_.pop_back();
   }
 
   void AddOccupied(const Rect& rect) {
@@ -3122,6 +3130,7 @@ class Painter {
         list_.StrokeRoundedRect(button->box, radius, 1,
                                 Scaled(kCentrePlayBorder, alpha));
       }
+      Occupy(button->icon, alpha);
       list_.DrawIcon(button->icon, button->icon_id, Rgba{1, 1, 1, alpha},
                      shadow);
     });
