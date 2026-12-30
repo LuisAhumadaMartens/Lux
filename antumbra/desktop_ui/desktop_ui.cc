@@ -526,6 +526,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
                           static_cast<float>(video.height) / density};
   input.pixel_density = density;
   input.caption_fonts = caption_fonts_.get();
+  input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
   input.caption_tracks = caption_tracks_;

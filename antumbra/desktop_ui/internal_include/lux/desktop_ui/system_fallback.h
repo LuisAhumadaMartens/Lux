@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,6 +28,9 @@ struct FallbackCharacter {
 
 [[nodiscard]] std::string_view ScriptLanguageOf(std::string_view utf8);
 
+[[nodiscard]] std::optional<penumbra::GenericFontFamily> CssGenericFamily(
+    std::string_view list);
+
 class SystemFallback {
  public:
   explicit SystemFallback(
@@ -38,6 +42,10 @@ class SystemFallback {
   [[nodiscard]] ShapedText Shape(std::string_view utf8, TextDirection direction,
                                  std::string_view language,
                                  const TextShaper& missing) const;
+  [[nodiscard]] std::optional<ShapedText> ShapeGeneric(
+      penumbra::GenericFontFamily family, std::string_view utf8,
+      TextDirection direction, std::string_view language,
+      const TextShaper& missing) const;
   [[nodiscard]] const FontFace* Find(std::size_t face_id) const;
 
  private:
@@ -48,6 +56,8 @@ class SystemFallback {
   };
   using FaceKey = std::tuple<const std::uint8_t*, std::uint32_t, std::string>;
 
+  [[nodiscard]] const Face* GenericFace(
+      penumbra::GenericFontFamily family) const;
   [[nodiscard]] const Face* FaceFor(char32_t code_point,
                                     const std::string& language) const;
   [[nodiscard]] const Face* Open(const penumbra::SystemFont& font) const;
@@ -60,6 +70,7 @@ class SystemFallback {
   mutable std::map<FaceKey, const Face*> opened_;
   mutable std::map<std::string, std::vector<const Face*>> selected_;
   mutable std::map<std::pair<char32_t, std::string>, const Face*> matches_;
+  mutable std::map<penumbra::GenericFontFamily, const Face*> generics_;
   mutable std::size_t queries_ = 0;
 };
 

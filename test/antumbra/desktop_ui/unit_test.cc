@@ -2232,6 +2232,7 @@ class ComposeTest : public LayoutTest {
     input.viewport = viewport;
     input.video_rect = video_rect;
     input.caption_fonts = fonts;
+    input.system_fallback = system_fallback_;
     input.captions = &cues;
     input.media_time_us = media_time_us;
     input.caption_preferences = preferences;
@@ -2263,6 +2264,7 @@ class ComposeTest : public LayoutTest {
   }
 
   const ThemeAnimator* animator_ = nullptr;
+  const SystemFallback* system_fallback_ = nullptr;
   bool glass_surfaces_ = false;
   Layout layout_;
 };
@@ -3188,6 +3190,46 @@ TEST_F(ComposeTest,
   ASSERT_NE(std::get<GlyphCommand>(original.Commands().back()).face_id, 0U);
   EXPECT_NE(original, next);
   EXPECT_EQ(next, frame(replacement));
+}
+
+TEST_F(ComposeTest, DrawsAuthoredGenericFamiliesUnlessTheViewerChooses) {
+  using penumbra::CaptionFontFamily;
+  using penumbra::GenericFontFamily;
+  const auto provider = std::make_shared<testing::FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{},
+      testing::FakeSystemFonts::GenericFonts{
+          {GenericFontFamily::kMonospace,
+           {testing::FixtureSystemFont(std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
+                                           "/noto_sans_mono_subset.ttf",
+                                       "NotoSansMono-Regular")}},
+          {GenericFontFamily::kSerif,
+           {testing::FixtureSystemFont(std::string(LUX_UI_CAPTION_FIXTURE_DIR) +
+                                           "/noto_sans_hebrew_subset.ttf",
+                                       "NotoSansHebrew-Regular")}}});
+  const SystemFallback fallback(provider);
+  system_fallback_ = &fallback;
+  auto cue = CaptionCue("ab");
+  cue.runs.front().font_family = "\"Courier New\", monospace";
+  const auto face_of = [this, &cue](std::optional<CaptionFontFamily> family) {
+    penumbra::CaptionPreferences preferences;
+    preferences.font_family = family;
+    const auto glyphs =
+        GlyphCommands(RunCaptions({cue}, 500000, Size{480, 270}, preferences));
+    return glyphs.empty() ? std::size_t{1} : glyphs.back().face_id;
+  };
+
+  const std::size_t monospace = face_of(std::nullopt);
+  EXPECT_GE(monospace, kFirstFallbackFaceId);
+  EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSans), monospace);
+  EXPECT_EQ(face_of(CaptionFontFamily::kDefault), 0U);
+  EXPECT_EQ(face_of(CaptionFontFamily::kCasual), 0U);
+  EXPECT_EQ(face_of(CaptionFontFamily::kProportionalSans), 0U);
+
+  cue.runs.front().font_family = "serif";
+  EXPECT_EQ(face_of(CaptionFontFamily::kMonospaceSerif), monospace);
+  cue.ass_placement = umbra::player::AssCuePlacement::kAligned;
+  EXPECT_EQ(face_of(std::nullopt), 0U);
+  system_fallback_ = nullptr;
 }
 
 TEST_F(ComposeTest, ChecksAttachedRunLengthBeforeSplittingCaptionLines) {
