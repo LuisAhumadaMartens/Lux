@@ -24,6 +24,7 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/overlay_builder.h"
@@ -392,7 +393,8 @@ bool DesktopUi::HandleAccessibilityRequest(
 }
 
 bool DesktopUi::HandleEvent(const SDL_Event& event,
-                            std::span<const std::string> seek_devices) {
+                            std::span<const std::string> seek_devices,
+                            bool seek_on_horizontal_scroll) {
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
   const bool fullscreen =
@@ -405,9 +407,14 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
       snapshot_ != nullptr) {
     UpdateLayout(layout_.viewport);
   }
+  ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();
-  std::vector<umbra::ui::Input> inputs = translator_.Translate(
-      event, layout_, chrome_visible, fullscreen, seek_devices);
+  std::vector<umbra::ui::Input> inputs =
+      translator_.Translate(event, layout_, chrome_visible, fullscreen,
+                            seek_devices, seek_on_horizontal_scroll);
+  if (event.type == SDL_EVENT_MOUSE_WHEEL) {
+    scroll_time_us_ = driver_.NowMicros();
+  }
   if (translator_.UsingTouch() != was_using_touch) {
     ApplyInputDensity();
   }
@@ -424,7 +431,20 @@ bool DesktopUi::ApplyInputDensity() {
   return SetTheme(options_.theme, contexts).ok();
 }
 
+void DesktopUi::ExpireScroll() {
+  if (!translator_.Scrolling() ||
+      driver_.NowMicros() - scroll_time_us_ < kScrollIdleMicros) {
+    return;
+  }
+  std::vector<umbra::ui::Input> inputs;
+  translator_.EndScroll(inputs);
+  for (umbra::ui::Input& input : inputs) {
+    driver_.Dispatch(std::move(input));
+  }
+}
+
 bool DesktopUi::Frame(std::int64_t now_us) {
+  ExpireScroll();
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     snapshot_ = std::move(taken);

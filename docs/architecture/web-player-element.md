@@ -433,6 +433,8 @@ The element translates input into intents and keys and does not decide what they
   keeps control of the gesture until release, cancellation, loss of capture, or player disconnection.
   An interrupted drag sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at
   the left edge otherwise.
+- A Mac with a touch screen can send a finger drag as a sideways scroll on the seek bar. See
+  [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - Pointer movement sends `POINTER_ACTIVITY` at most every 100 ms. A mouse entering or leaving the control bar sends
   `POINTER_ENTERED` and `POINTER_LEFT`. Touch pointers send neither.
 - Clicking a menu row or pressing Space or Enter on it sends `MENU_PICK` with its index. The back button sends
@@ -456,6 +458,39 @@ continue in the browser's tab order from the settings control.
 On the `tv` layout the arrow keys and Enter still send `NAVIGATE` and `ACTIVATE_FOCUSED`, so a remote works whatever
 the setting says. Arrow navigation follows the shared focus edges. At the end of the row, focus stays on the
 current control.
+
+## Scrolling on the seek bar
+
+macOS turns a finger drag into scrolling for a browser that has not adopted touch, so `touch-action` and touch pointer
+events do not help there. The element listens for `wheel` on the seek bar.
+
+| Input | What happens |
+| --- | --- |
+| A mostly sideways finger drag that starts on the bar | Scrubs from the point touched and prevents page scrolling |
+| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
+| A vertical scroll, from a wheel, a trackpad or a finger | Left to the page, however gently it starts. It never seeks, even if it turns sideways later |
+| A pinch, or momentum left over from a scroll that started elsewhere | Ignored |
+
+The element compares the scroll location with the last settled mouse position it observed anywhere in its window. A
+scroll at a different point counts as a finger drag. A scroll at the same point, or before the element has observed
+the mouse at all, counts as a trackpad or tilt-wheel scroll, so it stays with the page unless the setting is on. This
+has these limits:
+
+- A finger drag does not seek until the mouse has moved over the window at least once since the player was connected
+  to the page or the page last changed visibility.
+- A finger that touches the point where the cursor already rests is taken for a trackpad.
+- A trackpad scroll is taken for a finger if the window or the surrounding frame moved under a still cursor, or the
+  cursor was moved where the page could not observe it.
+
+The drag ends at the first event whose `WheelEvent.momentum` is `true`, so the bar stays where the finger left it.
+Holding still ends it after 420 ms, and moving again carries on from the same place. A press, a key or disconnecting
+the player also ends it; disconnecting cancels it.
+
+Some engines, among them Safari's, have no `momentum` property. There the element recognises the glide by its shape: at
+least eight events in a row that do not speed up and that fall to 85% of the first. The bar then returns to where that
+run began. If the finger speeds up again, nothing was lost and the bar catches up. The limit is that the bar can rest
+short of where the finger left it when the finger was already slowing down, and a short glide of under eight events is
+kept.
 
 ## Fullscreen and picture-in-picture
 
