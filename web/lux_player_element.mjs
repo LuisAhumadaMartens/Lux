@@ -3993,8 +3993,11 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #canSlide() {
+    const modes = this.#sections.modes;
+    const playbackVisible = modes?.phase === "playing" || modes?.phase === "paused"
+      || (modes?.phase === "buffering" && !modes.spinner);
     return this.#slideScrollEnabled && this.#pointer === null && this.#adBreak === null
-      && !this.#sections.modes?.ad.active && this.#parts.error.hidden
+      && playbackVisible && !modes.ad.active && this.#parts.error.hidden
       && !this.#sections.menu?.open && this.#parts.menu.hidden
       && this.#presentationController.presentation !== "picture_in_picture";
   }
@@ -4130,12 +4133,13 @@ export class LuxPlayerElement extends HTMLElement {
     change();
     const after = this.#root.getBoundingClientRect();
     if (!after.width || !after.height || this.#reducesMotion()) return;
-    const x = before.left + (before.width - after.width) / 2 - after.left;
-    const y = before.top + (before.height - after.height) / 2 - after.top;
-    const scale = before.width / after.width;
     this.#slideTransition = this.#root.animate([
-      { transform: `translate(${x}px, ${y}px) scale(${scale})` },
-      { transform: "none" },
+      {
+        width: `${before.width}px`,
+        height: `${before.height}px`,
+        transform: `translate(${before.left - after.left}px, ${before.top - after.top}px)`,
+      },
+      { width: `${after.width}px`, height: `${after.height}px`, transform: "none" },
     ], { duration: 280, easing: "cubic-bezier(.25,.9,.3,1)" });
   }
 

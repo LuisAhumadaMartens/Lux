@@ -65,8 +65,10 @@ export class SwipeGesture {
   end(event) {
     const contact = this.#contact;
     if (contact === null || contact.id !== event.pointerId) return null;
+    const { distance } = this.#delta(event);
     this.cancel();
-    return contact.sliding ? contact.armed : null;
+    if (!contact.sliding) return null;
+    return contact.armed ? distance > RELEASE_PX : distance >= ARM_PX;
   }
 
   cancel() {

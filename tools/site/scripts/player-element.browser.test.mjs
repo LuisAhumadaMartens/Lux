@@ -3127,23 +3127,27 @@ test("fullscreen slide animates the pseudo-fullscreen transition in both directi
       const animation = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ transform }) => transform));
       if (!animation) return null;
       const { duration, easing } = animation.effect.getTiming();
-      const frames = animation.effect.getKeyframes();
+      animation.pause();
+      animation.currentTime = 0;
+      const initial = root.getBoundingClientRect().toJSON();
       animation.finish();
-      return { duration, easing, frames };
+      const final = root.getBoundingClientRect().toJSON();
+      return { duration, easing, initial, final };
     });
     await slideOnPicture(page);
     const enter = await transition(page);
     assert.equal(enter?.duration, 280);
     assert.equal(enter.easing, "cubic-bezier(0.25, 0.9, 0.3, 1)");
-    assert.match(enter.frames[0].transform, /scale\(/);
-    assert.equal(enter.frames[1].transform, "none");
+    assert.ok(enter.initial.height < enter.final.height);
     assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), true);
     await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
     const leave = await transition(page);
     assert.equal(leave?.duration, 280);
     assert.equal(leave.easing, enter.easing);
-    assert.match(leave.frames[0].transform, /scale\(/);
-    assert.equal(leave.frames[1].transform, "none");
+    for (const key of ["x", "y", "width", "height"]) {
+      assert.ok(Math.abs(leave.initial[key] - enter.final[key]) < 1, `fullscreen ${key}`);
+      assert.ok(Math.abs(leave.final[key] - enter.initial[key]) < 1, `inline ${key}`);
+    }
     assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), false);
   });
 });
@@ -3171,6 +3175,11 @@ test("fullscreen slide leaves overlays and playback controls alone", async () =>
     await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
     await slideOnPicture(page);
     assert.deepEqual(await fullscreenIntents(page), []);
+    for (const phase of ["idle", "loading", "ended"]) {
+      await update(page, { modes: { phase, error: null } });
+      await slideOnPicture(page);
+      assert.deepEqual(await fullscreenIntents(page), [], phase);
+    }
     await update(page, { modes: { phase: "playing", error: null, ad: { active: true, owner: "ui", skip: "not_skippable", phase: "playing",
       provider_owns_skip: false, show_countdown: false, show_pod_position: false, countdown_seconds: 0, pod_index: 0, pod_size: 0 } } });
     await slideOnPicture(page);

@@ -33,6 +33,16 @@ test("a slide can leave fullscreen, while an inline downwards move scrolls", () 
   assert.equal(gesture.end(down), true);
 });
 
+test("release uses the final position when the last move was coalesced", () => {
+  const gesture = new SwipeGesture();
+  gesture.begin(touch(), false);
+  gesture.move(touch({ clientY: 320 }));
+  assert.equal(gesture.end(touch({ clientY: 348 })), false);
+  gesture.begin(touch(), false);
+  gesture.move(touch({ clientY: 350 }));
+  assert.equal(gesture.end(touch({ clientY: 328 })), true);
+});
+
 test("an ambiguous or sideways start rejects the rest of the contact", () => {
   const gesture = new SwipeGesture();
   gesture.begin(touch(), false);
