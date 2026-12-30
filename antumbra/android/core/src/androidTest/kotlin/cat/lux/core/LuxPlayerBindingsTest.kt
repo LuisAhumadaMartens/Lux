@@ -168,7 +168,7 @@ class LuxPlayerBindingsTest {
     fun videoSurfaceBindingRejectsWrongThreadAndDestroyedHandle() {
         ImageReader.newInstance(16, 16, ImageFormat.PRIVATE, 2).use { reader ->
             val surface = reader.surface
-            val handle = onMain { LuxNative.create({}, false, null) }
+            val handle = onMain { LuxNative.create({}, false, null, null) }
             try {
                 expectStatus(LuxStatus.WrongThread) { LuxNative.setVideoSurface(handle, surface) }
             } finally {
