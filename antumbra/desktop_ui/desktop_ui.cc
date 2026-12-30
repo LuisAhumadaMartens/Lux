@@ -418,8 +418,11 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     window_focused_ = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
   }
   const auto now_us = driver_.NowMicros();
-  if (translator_.ExpireVolume(now_us) && snapshot_ != nullptr) {
-    UpdateLayout(layout_.viewport);
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+    if (snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
   }
   if (translator_.SelectMouseForMotion(event)) {
     const bool density_changed = ApplyInputDensity();
@@ -432,7 +435,8 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   const bool volume_focused =
-      focused != nullptr && focused->target == umbra::ui::ControlId::kVolume;
+      focused != nullptr && focused->target == umbra::ui::ControlId::kVolume &&
+      !umbra::ui::MenuIsOpen(driver_.State());
   if (event.type == SDL_EVENT_KEY_DOWN && volume_focused &&
       layout_.volume_available &&
       layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
@@ -445,9 +449,10 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     scroll_time_us_ = driver_.NowMicros();
   }
   const bool using_touch = translator_.UsingTouch();
-  const bool update_density = using_touch ? event.type == SDL_EVENT_FINGER_UP &&
-                                                !translator_.VolumeOpen()
-                                          : was_using_touch;
+  const bool update_density =
+      using_touch ? !translator_.VolumeOpen() &&
+                        (event.type == SDL_EVENT_FINGER_UP || volume_was_open)
+                  : was_using_touch;
   const bool density_changed = update_density && ApplyInputDensity();
   if (snapshot_ != nullptr && (focus_changed || density_changed ||
                                translator_.VolumeOpen() != volume_was_open)) {
@@ -485,7 +490,20 @@ void DesktopUi::ExpireScroll() {
 
 bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
-  translator_.ExpireVolume(now_us);
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+  }
+  const PresentationGeometry geometry = Geometry();
+  if (std::isfinite(geometry.density) && geometry.density > 0 &&
+      geometry.target.width > 0) {
+    const umbra::ui::ViewportControls controls = ViewportControlsFor(
+        static_cast<float>(geometry.target.width) / geometry.density);
+    if (driver_.Config().viewport_controls != controls) {
+      umbra::ui::UiConfig config = driver_.Config();
+      config.viewport_controls = controls;
+      driver_.SetConfig(std::move(config));
+    }
+  }
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     snapshot_ = std::move(taken);
@@ -494,7 +512,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
   }
-  if (snapshot_ == nullptr || !ComposeFrame(Geometry())) {
+  if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
   }
   if (accessibility_ != nullptr) {
@@ -505,7 +523,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || animator_.Active(now_us) || !volume_fade_.Settled() ||
       !volume_motion_.Settled() || translator_.VolumeClosePending() ||
-      seek.scrub.has_value() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -576,8 +594,10 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
   input.animator = &animator_;
+  input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();
-  input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
+  input.high_contrast = Contexts().high_contrast;
+  input.glass_surfaces = glass_surfaces_ && !input.high_contrast;
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,

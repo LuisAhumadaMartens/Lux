@@ -25,17 +25,57 @@ const safeCall = async (callback, fallback) => {
   }
 };
 
+const descriptionKey = (description) => {
+  if (!(description?.byteLength > 0)) {
+    return "";
+  }
+  const bytes = ArrayBuffer.isView(description)
+    ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
+    : new Uint8Array(description);
+  return bytes.join(",");
+};
+
+const configurationKey = (type, config) => stableKey([
+  type, config.codec, config.codedWidth ?? 0, config.codedHeight ?? 0,
+  config.sampleRate ?? 0, config.numberOfChannels ?? 0, descriptionKey(config.description),
+  config.displayAspectWidth ?? 0, config.displayAspectHeight ?? 0,
+  config.hardwareAcceleration ?? "no-preference",
+]);
+
+export class CodecAnswers {
+  #configurations = new Map();
+  #codecs = new Set();
+
+  record(type, config, supported) {
+    const key = configurationKey(type, config);
+    this.#configurations.set(key, this.#configurations.get(key) === true || supported === true);
+    if (supported === true) {
+      this.#codecs.add(`${type}:${config.codec}`);
+    }
+  }
+
+  of(type, config) {
+    return config.description === null
+      ? undefined
+      : this.#configurations.get(configurationKey(type, config));
+  }
+
+  supportsSome(type, codec) {
+    return this.#codecs.has(`${type}:${codec}`);
+  }
+}
+
 export class CapabilitySession {
   #api;
   #cache = new Map();
-  #webcodecs = new Map();
+  #webcodecs = new CodecAnswers();
 
   constructor(api = globalThis) {
     this.#api = api;
   }
 
-  KnownWebCodecs(type, codec) {
-    return this.#webcodecs.get(`${type}:${codec}`);
+  get webcodecs() {
+    return this.#webcodecs;
   }
 
   async Probe(stream, options = {}) {
@@ -95,13 +135,17 @@ export class CapabilitySession {
     const decoder = stream.type === "audio" ? this.#api.AudioDecoder : this.#api.VideoDecoder;
     const config = stream.type === "audio"
       ? { codec: stream.codec, sampleRate: stream.sampleRate ?? 48000, numberOfChannels: stream.channels ?? 2 }
-      : { codec: stream.codec, codedWidth: stream.width, codedHeight: stream.height };
+      : {
+        codec: stream.codec,
+        ...(stream.width > 0 && stream.height > 0 && {
+          codedWidth: stream.width, codedHeight: stream.height,
+        }),
+      };
     const decoderResult = typeof decoder?.isConfigSupported === "function"
-      ? await safeCall(() => decoder.isConfigSupported(config), { supported: false })
-      : { supported: false };
-    if (typeof stream.codec === "string" && typeof decoder?.isConfigSupported === "function") {
-      const key = `${stream.type}:${stream.codec}`;
-      this.#webcodecs.set(key, this.#webcodecs.get(key) === true || decoderResult.supported === true);
+      ? await safeCall(() => decoder.isConfigSupported(config), undefined)
+      : undefined;
+    if (typeof stream.codec === "string" && typeof decoderResult?.supported === "boolean") {
+      this.#webcodecs.record(stream.type, config, decoderResult.supported);
     }
     return Object.freeze({
       mediaSource: mediaSourceName,
@@ -111,7 +155,7 @@ export class CapabilitySession {
         powerEfficient: decodingInfo.powerEfficient === true,
       }),
       webcodecs: Object.freeze({
-        supported: decoderResult.supported === true,
+        supported: decoderResult?.supported === true,
         smooth: fileDecodingInfo.smooth === true,
         powerEfficient: fileDecodingInfo.powerEfficient === true,
       }),

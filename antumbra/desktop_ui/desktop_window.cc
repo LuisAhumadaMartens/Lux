@@ -274,6 +274,7 @@ class DesktopWindow::Impl final
         player, umbra::ui::Layout::kDesktop, rtl,
         [this](umbra::ui::UiConfig updated) {
           updated.theme_layout = theme_.layout;
+          updated.viewport_controls = driver_->Config().viewport_controls;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
@@ -643,9 +644,16 @@ class DesktopWindow::Impl final
                           platform_preferences_);
     }
     RefreshAppearance();
+    const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
-    if (alive.Expired()) {
+    if (alive.Expired() || ui_generation_ != generation || ui_ == nullptr) {
       return std::nullopt;
+    }
+    if (ui_->Contexts().density != density) {
+      ShareTheme();
+      if (alive.Expired()) {
+        return std::nullopt;
+      }
     }
     DrainHostEffects();
     if (alive.Expired()) {
@@ -847,6 +855,7 @@ class DesktopWindow::Impl final
     umbra::ui::UiConfig config = umbra::player_ui::UiConfigFromSettings(
         player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
     config.theme_layout = theme_.layout;
+    config.viewport_controls = driver_->Config().viewport_controls;
     driver_->SetConfig(std::move(config));
   }
 

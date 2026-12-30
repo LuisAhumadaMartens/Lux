@@ -147,6 +147,7 @@ class DesktopUi {
   ChromeFade volume_fade_;
   bool window_focused_ = true;
   ChromeFade volume_motion_;
+  ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
   DrawList draw_list_;

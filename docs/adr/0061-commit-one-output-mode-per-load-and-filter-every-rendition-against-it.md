@@ -61,6 +61,9 @@ Chosen option: **Umbra commits one output mode per load and the port honours it.
 
 ### The commitment
 
+[ADR-0108](0108-select-ordered-content-sources-within-one-load.md) applies the early output choice to each source
+attempt. The load publishes the winning mode when the source reaches usable metadata.
+
 `umbra::abr::ChooseOutputMode` takes the answers for the streams every rendition plays with (the selected audio) and
 the answers for the video switching set:
 

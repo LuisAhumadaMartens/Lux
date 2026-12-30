@@ -290,7 +290,9 @@ async function auditAdBreak(tab, variant, where) {
   await reportAdEvent(tab, { type: "adbreakstart" });
   await reportAdEvent(tab, { type: "adstart", podPosition: 1, podSize: 2, skipOffset: 5 });
   await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
-  await band.getByText("Ad 2 of 2", { exact: true }).waitFor({ state: "visible", ...stateTimeout });
+  const compact = await tab.locator("lux-player [part=root]").getAttribute("data-width-compact");
+  await band.getByText(compact === null ? "Ad 2 of 2" : "Ad 2/2", { exact: true })
+    .waitFor({ state: "visible", ...stateTimeout });
   await countdown.waitFor({ state: "visible", ...stateTimeout });
   assert.ok(await countdown.evaluate((label) => {
     const player = globalThis.fixture.element.getBoundingClientRect();
@@ -317,6 +319,18 @@ async function auditLive(tab, variant, where) {
   });
   const badge = tab.locator('lux-player [data-control="live"]');
   await badge.waitFor({ state: "visible", ...stateTimeout });
+  if (variant.name === "mobile" && variant.layout === "inline") {
+    const ownRow = await tab.evaluate(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+      const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
+      const controls = [...shadow.querySelectorAll(barControls)]
+        .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+      return progress.width > 0 && progress.height > 0 && controls.length > 0
+        && controls.every((control) => control.top >= progress.bottom);
+    });
+    assert.ok(ownRow, `${where}: live progress takes its own row`);
+  }
   assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live`);
   await assertNoViolations(tab, `${where} live`);
 }
@@ -414,6 +428,26 @@ test("axe inspects the playback controls projected into the modal dialog", { ski
       const { violations } = await globalThis.axe.run(document, { resultTypes: ["violations"], elementRef: true });
       return violations.some(({ id, nodes }) => id === "button-name" && nodes.some(({ element }) => element === button));
     }), "axe reports the unnamed play button inside the open dialog");
+  });
+});
+
+test("Dawn keeps Skip ad reachable at the minimal width boundary", { skip }, async () => {
+  const theme = officialThemes.find(({ name }) => name === "dawn");
+  const variant = variants(theme).find(({ screen }) => screen === "desktop");
+  await withPlayer(variant, "dark", async (tab) => {
+    await reportAdEvent(tab, { type: "adbreakstart" });
+    await reportAdEvent(tab, { type: "adstart", podPosition: 0, podSize: 2, skipOffset: 5 });
+    await reportAdEvent(tab, { type: "adskippablestatechange", skippable: true });
+    const skipButton = tab.getByRole("button", { name: "Skip ad", exact: true });
+    for (const width of [240, 239, 200]) {
+      await tab.locator("lux-player").evaluate((element, value) => {
+        element.style.width = `${value}px`;
+        element.style.height = `${Math.round(value * 9 / 16)}px`;
+      }, width);
+      await skipButton.click({ trial: true, ...stateTimeout });
+      const creative = await tab.locator("lux-player [part=ad-container]").boundingBox();
+      assert.ok(creative?.height > 0, `the creative at ${width} CSS px has room to render`);
+    }
   });
 });
 

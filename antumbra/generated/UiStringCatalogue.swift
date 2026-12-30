@@ -2,7 +2,9 @@ public enum UiStringCatalogue {
   public static let localeDirections: [String: String] = ["en": "ltr", "ru": "ltr", "en-XA": "ltr", "ar-XB": "rtl"]
   public static let messages: [String: [String: String]] = [
     "ad.countdown": ["en": "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}", "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}", "en-XA": "[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]", "ar-XB": "[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]"],
+    "ad.countdown_compact": ["en": "Skip in {seconds}", "ru": "Пропустить через {seconds} с", "en-XA": "[Skíp íñ {seconds} ~~~]", "ar-XB": "[Skip in {seconds}]"],
     "ad.pod_position": ["en": "Ad {index} of {count}", "ru": "Реклама {index} из {count}", "en-XA": "[Ád {index} óf {count} ~~~]", "ar-XB": "[Ad {index} of {count}]"],
+    "ad.pod_position_compact": ["en": "Ad {index}/{count}", "ru": "Реклама {index}/{count}", "en-XA": "[Ád {index}/{count} ~~~]", "ar-XB": "[Ad {index}/{count}]"],
     "announce.ad_started": ["en": "Advertisement", "ru": "Реклама", "en-XA": "[Ádvértíséméñt ~~~]", "ar-XB": "[Advertisement]"],
     "announce.behind_live_edge": ["en": "Behind live", "ru": "Отставание от прямого эфира", "en-XA": "[Béhíñd lívé ~~~]", "ar-XB": "[Behind live]"],
     "announce.error": ["en": "Playback error {code}", "ru": "Ошибка воспроизведения {code}", "en-XA": "[Pláýbáçk érrór {code} ~~~]", "ar-XB": "[Playback error {code}]"],
@@ -27,6 +29,7 @@ public enum UiStringCatalogue {
     "menu.audio": ["en": "Audio", "ru": "Звук", "en-XA": "[Áúdíó ~~~]", "ar-XB": "[Audio]"],
     "menu.captions": ["en": "Captions", "ru": "Субтитры", "en-XA": "[Çáptíóñs ~~~]", "ar-XB": "[Captions]"],
     "menu.captions.off": ["en": "Off", "ru": "Выкл.", "en-XA": "[Óff ~~~]", "ar-XB": "[Off]"],
+    "menu.close": ["en": "Close", "ru": "Закрыть", "en-XA": "[Çlósé ~~~]", "ar-XB": "[Close]"],
     "menu.literal": ["en": "{text}", "ru": "{text}", "en-XA": "[{text} ~~~]", "ar-XB": "[{text}]"],
     "menu.quality": ["en": "Quality", "ru": "Качество", "en-XA": "[Qúálítý ~~~]", "ar-XB": "[Quality]"],
     "menu.quality.auto": ["en": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],

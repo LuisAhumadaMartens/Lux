@@ -209,7 +209,6 @@
     }
   },
   "settings": {
-    "ui.progress.proximity_px": 130,
     "ui.progress.preview": "thumbnail",
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.idle": "hidden",

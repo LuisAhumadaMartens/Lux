@@ -4,7 +4,9 @@ internal object UiStringCatalogue {
   val localeDirections: Map<String, String> = mapOf("en" to "ltr", "ru" to "ltr", "en-XA" to "ltr", "ar-XB" to "rtl")
   val messages: Map<String, Map<String, String>> = mapOf(
     "ad.countdown" to mapOf("en" to "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}", "ru" to "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}", "en-XA" to "[{seconds, plural, one {Skíp íñ # séçóñd} other {Skíp íñ # séçóñds}} ~~~]", "ar-XB" to "[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]"),
+    "ad.countdown_compact" to mapOf("en" to "Skip in {seconds}", "ru" to "Пропустить через {seconds} с", "en-XA" to "[Skíp íñ {seconds} ~~~]", "ar-XB" to "[Skip in {seconds}]"),
     "ad.pod_position" to mapOf("en" to "Ad {index} of {count}", "ru" to "Реклама {index} из {count}", "en-XA" to "[Ád {index} óf {count} ~~~]", "ar-XB" to "[Ad {index} of {count}]"),
+    "ad.pod_position_compact" to mapOf("en" to "Ad {index}/{count}", "ru" to "Реклама {index}/{count}", "en-XA" to "[Ád {index}/{count} ~~~]", "ar-XB" to "[Ad {index}/{count}]"),
     "announce.ad_started" to mapOf("en" to "Advertisement", "ru" to "Реклама", "en-XA" to "[Ádvértíséméñt ~~~]", "ar-XB" to "[Advertisement]"),
     "announce.behind_live_edge" to mapOf("en" to "Behind live", "ru" to "Отставание от прямого эфира", "en-XA" to "[Béhíñd lívé ~~~]", "ar-XB" to "[Behind live]"),
     "announce.error" to mapOf("en" to "Playback error {code}", "ru" to "Ошибка воспроизведения {code}", "en-XA" to "[Pláýbáçk érrór {code} ~~~]", "ar-XB" to "[Playback error {code}]"),
@@ -29,6 +31,7 @@ internal object UiStringCatalogue {
     "menu.audio" to mapOf("en" to "Audio", "ru" to "Звук", "en-XA" to "[Áúdíó ~~~]", "ar-XB" to "[Audio]"),
     "menu.captions" to mapOf("en" to "Captions", "ru" to "Субтитры", "en-XA" to "[Çáptíóñs ~~~]", "ar-XB" to "[Captions]"),
     "menu.captions.off" to mapOf("en" to "Off", "ru" to "Выкл.", "en-XA" to "[Óff ~~~]", "ar-XB" to "[Off]"),
+    "menu.close" to mapOf("en" to "Close", "ru" to "Закрыть", "en-XA" to "[Çlósé ~~~]", "ar-XB" to "[Close]"),
     "menu.literal" to mapOf("en" to "{text}", "ru" to "{text}", "en-XA" to "[{text} ~~~]", "ar-XB" to "[{text}]"),
     "menu.quality" to mapOf("en" to "Quality", "ru" to "Качество", "en-XA" to "[Qúálítý ~~~]", "ar-XB" to "[Quality]"),
     "menu.quality.auto" to mapOf("en" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),

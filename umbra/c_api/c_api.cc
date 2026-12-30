@@ -1804,25 +1804,27 @@ lux_status lux_player_end_client_side_ad_break(lux_handle player) {
 }
 
 lux_status lux_player_set_ad_time_mapping(lux_handle player,
-                                          const lux_ad_time_mapping* mapping) {
+                                          const lux_ad_time_mapping* mapping,
+                                          uint8_t* accepted) {
   const auto context = FindPlayer(player);
   if (context == nullptr) {
     return LUX_STATUS_INVALID_HANDLE;
   }
-  if (mapping != nullptr &&
-      (mapping->struct_size < sizeof(lux_ad_time_mapping) ||
-       mapping->has_mapping == nullptr ||
-       mapping->content_time_for_stream_time == nullptr ||
-       mapping->stream_time_for_content_time == nullptr ||
-       mapping->previous_break_for_stream_time == nullptr)) {
+  if (accepted == nullptr ||
+      (mapping != nullptr &&
+       (mapping->struct_size < sizeof(lux_ad_time_mapping) ||
+        mapping->has_mapping == nullptr ||
+        mapping->content_time_for_stream_time == nullptr ||
+        mapping->stream_time_for_content_time == nullptr ||
+        mapping->previous_break_for_stream_time == nullptr))) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {
     return status;
   }
-  context->player->SetAdTimeMapping(
-      mapping == nullptr ? nullptr
-                         : std::make_shared<CAdTimeMapping>(*mapping));
+  auto adapter =
+      mapping == nullptr ? nullptr : std::make_shared<CAdTimeMapping>(*mapping);
+  *accepted = context->player->SetAdTimeMapping(std::move(adapter)) ? 1 : 0;
   return LUX_STATUS_OK;
 }
 

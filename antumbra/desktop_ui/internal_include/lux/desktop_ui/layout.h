@@ -65,9 +65,18 @@ struct MenuRowLayout {
   bool highlighted = false;
 };
 
+struct MenuCloseLayout {
+  Rect hit;
+  TextBlock glyph;
+};
+
 struct MenuLayout {
   Rect panel;
   std::vector<MenuRowLayout> rows;
+  bool full_player = false;
+  bool more_below = false;
+  std::optional<TextBlock> title;
+  std::optional<MenuCloseLayout> close;
 
   [[nodiscard]] std::optional<std::size_t> HitRow(Point point) const;
 };
@@ -82,6 +91,8 @@ struct SurfaceArea {
 
 struct Layout {
   Size viewport;
+  umbra::ui::ViewportControls viewport_controls =
+      umbra::ui::ViewportControls::kWide;
   Rect band;
   Rect provider_reserved;
   std::vector<SurfaceArea> surfaces;
@@ -93,6 +104,8 @@ struct Layout {
   std::string_view secondary_time_region;
   bool combined_time = true;
   bool volume_available = false;
+  bool elapsed_time_only = false;
+  std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
@@ -108,6 +121,7 @@ struct Layout {
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
+  [[nodiscard]] bool MenuCoversChrome() const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };
@@ -123,6 +137,7 @@ struct LayoutInput {
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
+[[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(float width);
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
@@ -133,7 +148,7 @@ enum class TimeSide { kPrimary, kSecondary };
                                    umbra::ui::TimeMode mode, TimeSide side,
                                    bool combined, std::int64_t position_us,
                                    const StringCatalogue& catalogue,
-                                   bool reserve);
+                                   bool reserve, bool elapsed_only = false);
 
 [[nodiscard]] double SliderFraction(const ControlLayout& control, float x);
 [[nodiscard]] double SliderFraction(const ControlLayout& control, Point point);
