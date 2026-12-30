@@ -142,6 +142,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   for (const MenuRowLayout& row : layout.menu->rows) {
     AccessibleNode node;
     node.bounds = row.hit;
+    node.menu_target = row.target;
     node.name = row.label.text;
     node.focusable = true;
     node.focused = row.highlighted;
@@ -296,7 +297,8 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
   }
   if (id == kAccessibleMenuHeaderId) {
     return action == AccessibleAction::kPress
-               ? std::optional<umbra::ui::Intent>(umbra::ui::MenuBack{})
+               ? std::optional<umbra::ui::Intent>(
+                     umbra::ui::MenuBack{.presented_page = node->menu_target})
                : std::nullopt;
   }
   if (id >= kAccessibleMenuItemBase) {
@@ -304,7 +306,8 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
       return std::nullopt;
     }
     return umbra::ui::Intent{
-        umbra::ui::MenuPick{.index = id - kAccessibleMenuItemBase}};
+        umbra::ui::MenuPick{.index = id - kAccessibleMenuItemBase,
+                            .presented_item = node->menu_target}};
   }
   const std::optional<ControlId> control = ControlOf(id);
   if (!control.has_value()) {

@@ -327,6 +327,8 @@ const bool shown = window.ShowPanel(chapters);
 Register a handler with `DesktopWindow::SetPanelChoiceHandler`. Choosing Credits calls the handler with
 `"chapters"` and `"credits"`. The app can then seek to the corresponding chapter. The callback receives each
 selection on the player's control sequence. A toggle stays open so the app can show its updated state.
+If the app replaces the panel while a viewer is pressing a row, the viewer must press the row again.
+A screen-reader action from the previous panel is also discarded, even if a new choice occupies the same row.
 The app supplies labels in the viewer's language. An ad break dismisses the panel.
 
 ## Styling and the literal lint

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -266,6 +267,12 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   menu.panel = Rect{x, std::max(0.0F, bottom - height), width, height};
   float top = menu.panel.y + style.small;
   const auto place = [&](Draft& draft) {
+    const MenuNode* target =
+        draft.row.header
+            ? level->node
+            : &level->node->children[static_cast<std::size_t>(draft.row.item)];
+    draft.row.target =
+        std::shared_ptr<const MenuNode>(view_model.menu.root, target);
     draft.row.hit = Rect{menu.panel.x, top, width, style.target};
     PlaceRow(metrics, draft.row);
     top += style.target;

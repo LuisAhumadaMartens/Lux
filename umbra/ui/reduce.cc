@@ -999,10 +999,13 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
   if (open == nullptr) {
     return region;
   }
-  if (As<MenuBack>(input) != nullptr) {
+  const std::vector<MenuNode>* items = MenuItems(*view.next, *open);
+  if (const auto* back = As<MenuBack>(input)) {
+    if (back->presented_page && &back->presented_page->children != items) {
+      return region;
+    }
     return CloseOrPop(*open);
   }
-  const std::vector<MenuNode>* items = MenuItems(*view.next, *open);
   if (items == nullptr || open->highlighted >= items->size()) {
     return menu::Closed{};
   }
@@ -1013,7 +1016,9 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     return ActivateMenuItem(*open, (*items)[open->highlighted], fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    if (pick->index >= items->size()) {
+    if (pick->index >= items->size() ||
+        (pick->presented_item &&
+         pick->presented_item.get() != &(*items)[pick->index])) {
       return region;
     }
     menu::Open picked = *open;

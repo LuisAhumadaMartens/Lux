@@ -2,6 +2,7 @@
 #define LUX_DESKTOP_UI_ACCESSIBILITY_TREE_H_
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -67,6 +68,7 @@ struct AccessibleNode {
   std::optional<std::uint32_t> set_size;
   std::uint8_t actions = 0;
   std::vector<std::uint32_t> children;
+  std::shared_ptr<const umbra::ui::MenuNode> menu_target;
 
   [[nodiscard]] bool Supports(AccessibleAction action) const {
     return (actions & static_cast<std::uint8_t>(action)) != 0;

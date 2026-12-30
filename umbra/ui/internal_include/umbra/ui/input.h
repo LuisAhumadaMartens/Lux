@@ -70,10 +70,13 @@ struct OpenMenu {};
 struct MenuNavigate {
   Direction direction = Direction::kDown;
 };
-struct MenuBack {};
+struct MenuBack {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuActivate {};
 struct MenuPick {
   std::uint32_t index = 0;
+  std::shared_ptr<const MenuNode> presented_item = nullptr;
 };
 struct SkipAd {};
 struct OpenAdClickThrough {};

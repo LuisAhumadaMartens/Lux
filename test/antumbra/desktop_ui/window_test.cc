@@ -33,6 +33,8 @@
 #include "fake_sample_source.h"
 #include "fixture_source.h"
 #include "gpu_test_environment.h"
+#include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/accessibility_update.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window.h"
@@ -40,6 +42,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/playback_pressure.h"
+#include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "penumbra/desktop/caption_preferences.h"
 #include "penumbra/desktop/desktop_port.h"
@@ -982,6 +985,85 @@ SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   SDL_Event event{};
   std::memcpy(&event, &button, sizeof(button));
   return event;
+}
+
+TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view, std::string_view item) {
+        choices.emplace_back(item);
+      });
+  PanelItem page;
+  page.id = "chapters";
+  page.label = "Chapters";
+  page.kind = PanelItemKind::kPage;
+  for (const std::string_view id : {"opening", "credits"}) {
+    auto& choice = page.children.emplace_back();
+    choice.id = id;
+    choice.label = id;
+  }
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  ASSERT_EQ(ui->GetLayout().menu->rows.size(), 3U);
+  const Point point = ui->GetLayout().menu->rows[1].hit.Centre();
+  const auto send = [&](SDL_EventType type) {
+    SDL_Event event = MouseButton(type, point.x, point.y);
+    ASSERT_TRUE(SDL_PushEvent(&event));
+    ASSERT_TRUE(window_->PumpEvents());
+  };
+  const StringCatalogue catalogue;
+  const auto published_tree = [&] {
+    const auto snapshot = driver.TakeSnapshot();
+    return BuildAccessibilityTree({.view_model = snapshot.get(),
+                                   .layout = &ui->GetLayout(),
+                                   .catalogue = &catalogue,
+                                   .announced_through = 0});
+  };
+  const AccessibilityTree original = published_tree();
+  const auto press = IntentForAction(original, kAccessibleMenuItemBase,
+                                     AccessibleAction::kPress);
+  ASSERT_TRUE(press.has_value());
+  const auto back = IntentForAction(original, kAccessibleMenuHeaderId,
+                                    AccessibleAction::kPress);
+  ASSERT_TRUE(back.has_value());
+  for (const bool render_before_release : {false, true}) {
+    send(SDL_EVENT_MOUSE_BUTTON_DOWN);
+    std::swap(page.children[0], page.children[1]);
+    ASSERT_TRUE(window_->ShowPanel(page));
+    if (render_before_release) {
+      static_cast<void>(window_->RenderFrame());
+    }
+    send(SDL_EVENT_MOUSE_BUTTON_UP);
+    driver.Dispatch(*press);
+    driver.Dispatch(*back);
+    static_cast<void>(window_->RenderFrame());
+    EXPECT_TRUE(choices.empty());
+    ASSERT_TRUE(ui->GetLayout().menu.has_value());
+  }
+  const AccessibilityUpdate update =
+      DiffAccessibilityTrees(&original, published_tree());
+  EXPECT_NE(std::ranges::find(update.removed, kAccessibleMenuItemBase),
+            update.removed.end());
+  EXPECT_NE(std::ranges::find(update.added, kAccessibleMenuItemBase),
+            update.added.end());
+  send(SDL_EVENT_MOUSE_BUTTON_DOWN);
+  send(SDL_EVENT_MOUSE_BUTTON_UP);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"opening"}));
+  ASSERT_TRUE(window_->ShowPanel(page));
+  static_cast<void>(window_->RenderFrame());
+  const auto fresh = IntentForAction(
+      published_tree(), kAccessibleMenuItemBase + 1, AccessibleAction::kPress);
+  ASSERT_TRUE(fresh.has_value());
+  driver.Dispatch(*fresh);
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"opening", "credits"}));
 }
 
 SDL_Event MouseMotion(float x, float y) {

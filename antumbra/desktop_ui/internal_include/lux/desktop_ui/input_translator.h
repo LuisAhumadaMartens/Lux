@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -43,6 +44,11 @@ class InputTranslator {
 
  private:
   enum class Drag { kNone, kSeek, kVolume };
+
+  struct MenuPress {
+    std::shared_ptr<const umbra::ui::MenuNode> target;
+    bool header;
+  };
 
   struct SurfaceClick {
     SDL_MouseID device;
@@ -94,7 +100,7 @@ class InputTranslator {
                     std::vector<umbra::ui::Input>& out);
 
   Interaction interaction_;
-  std::optional<std::size_t> menu_press_;
+  std::optional<MenuPress> menu_press_;
   std::optional<SurfaceClick> surface_click_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;

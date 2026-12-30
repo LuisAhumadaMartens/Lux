@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -52,6 +53,7 @@ struct SpinnerLayout {
 };
 
 struct MenuRowLayout {
+  std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
   TextBlock label;
   std::optional<TextBlock> value;

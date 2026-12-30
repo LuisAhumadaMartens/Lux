@@ -314,7 +314,7 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
   surface_click_.reset();
-  menu_press_ = std::nullopt;
+  menu_press_.reset();
   menu_dismiss_ = false;
 }
 
@@ -415,7 +415,7 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
                                    bool pressed, std::vector<Input>& out) {
   if (!layout.menu.has_value()) {
     interaction_.menu_row = std::nullopt;
-    menu_press_ = std::nullopt;
+    menu_press_.reset();
     menu_dismiss_ = false;
     return false;
   }
@@ -423,32 +423,42 @@ bool InputTranslator::OnMenuButton(Point point, const Layout& layout,
   if (menu.panel.Contains(point)) {
     const std::optional<std::size_t> row = menu.HitRow(point);
     if (pressed) {
-      menu_press_ = row;
+      menu_press_.reset();
+      if (row) {
+        const auto& picked = menu.rows[*row];
+        menu_press_ =
+            MenuPress{.target = picked.target, .header = picked.header};
+      }
       menu_dismiss_ = false;
       return true;
     }
-    const std::optional<std::size_t> started = menu_press_;
-    menu_press_ = std::nullopt;
-    if (row.has_value() && started == row) {
+    const auto started = std::exchange(menu_press_, std::nullopt);
+    if (started && row) {
       const MenuRowLayout& picked = menu.rows[*row];
+      if (picked.target != started->target ||
+          picked.header != started->header) {
+        return true;
+      }
       if (picked.header) {
-        out.emplace_back(umbra::ui::Intent{umbra::ui::MenuBack{}});
+        out.emplace_back(umbra::ui::Intent{
+            umbra::ui::MenuBack{.presented_page = picked.target}});
       } else {
         out.emplace_back(umbra::ui::Intent{umbra::ui::MenuPick{
-            .index = static_cast<std::uint32_t>(picked.item)}});
+            .index = static_cast<std::uint32_t>(picked.item),
+            .presented_item = picked.target}});
       }
     }
     return true;
   }
   if (pressed) {
     const std::optional<ControlId> hit = layout.HitTest(point);
-    menu_press_ = std::nullopt;
+    menu_press_.reset();
     menu_dismiss_ = !hit.has_value();
     return menu_dismiss_;
   }
   const bool dismiss = menu_dismiss_;
   menu_dismiss_ = false;
-  menu_press_ = std::nullopt;
+  menu_press_.reset();
   if (dismiss && !layout.HitTest(point).has_value()) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::OpenMenu{}});
     return true;
