@@ -46,6 +46,18 @@ TEST(CaptionAvoidanceTest, LayoutGoldens) {
   }
 }
 
+TEST(CaptionAvoidanceTest, WithoutAFreePlaceItCoversAsLittleAsItCan) {
+  const std::array bar{
+      CaptionRect{.x = 0, .y = 12, .width = 100, .height = 88}};
+  EXPECT_EQ(AvoidCaptionUi(kHome, kSafe, bar),
+            (CaptionRect{.x = 40, .y = 0, .width = 20, .height = 20}));
+  const std::array gap{
+      CaptionRect{.x = 0, .y = 0, .width = 100, .height = 60},
+      CaptionRect{.x = 0, .y = 75, .width = 100, .height = 25}};
+  EXPECT_EQ(AvoidCaptionUi(kHome, kSafe, gap),
+            (CaptionRect{.x = 40, .y = 55, .width = 20, .height = 20}));
+}
+
 TEST(CaptionAvoidanceTest, FindsClosestFeasiblePointInSmallViewports) {
   constexpr CaptionRect safe{.x = 1, .y = 2, .width = 8, .height = 9};
   constexpr CaptionRect home{.x = 4, .y = 6, .width = 3, .height = 2};

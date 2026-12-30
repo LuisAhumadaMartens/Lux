@@ -3044,68 +3044,221 @@ test("a phone is left alone under the none setting and a desktop is never locked
   });
 });
 
-async function swipeOnSurface(page, { from, to, steps = 8 }) {
-  await page.evaluate(([start, end, count]) => {
-    const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
-    const fire = (type, x, y) => surface.dispatchEvent(new PointerEvent(type, {
-      pointerId: 7, pointerType: "touch", isPrimary: true, clientX: x, clientY: y, bubbles: true, composed: true,
+const fullscreenSlides = {
+  ...defaults,
+  "ui.fullscreen.mode": "pseudo",
+  "ui.fullscreen.lock_orientation": "none",
+  "ui.fullscreen.swipe_gesture": true,
+};
+
+const fullscreenIntents = async (page) => (await intents(page)).filter(([kind]) => kind === "TOGGLE_FULLSCREEN");
+
+async function slideOnPicture(page, {
+  start = [140, 110], moves = [[0, -3], [0, -18], [0, -55], [0, -96]],
+  selector = ".surface", cancel = false, secondFinger = false, sampleFrames = false,
+} = {}) {
+  return fixture(page, async ({ element }, options) => {
+    const shadow = element.shadowRoot;
+    const picture = shadow.querySelector(".picture");
+    const target = shadow.querySelector(options.selector);
+    const root = shadow.querySelector(".root");
+    const [x, y] = options.start;
+    const fire = (type, dx, dy, pointerId = 7) => target.dispatchEvent(new PointerEvent(type, {
+      pointerId, pointerType: "touch", isPrimary: pointerId === 7, clientX: x + dx, clientY: y + dy,
+      bubbles: true, composed: true,
     }));
-    fire("pointerdown", start[0], start[1]);
-    for (let step = 1; step <= count; step += 1) {
-      fire("pointermove", start[0] + ((end[0] - start[0]) * step) / count, start[1] + ((end[1] - start[1]) * step) / count);
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const sample = () => ({
+      y: new DOMMatrixReadOnly(getComputedStyle(picture).transform).m42,
+      height: picture.getBoundingClientRect().height,
+      frame: root.getBoundingClientRect().toJSON(),
+    });
+    const baseline = options.sampleFrames ? sample() : null;
+    const frames = [];
+    fire("pointerdown", 0, 0);
+    for (const [dx, dy] of options.moves) {
+      fire("pointermove", dx, dy);
+      if (options.sampleFrames) {
+        await frame();
+        frames.push(sample());
+      }
     }
-    fire("pointerup", end[0], end[1]);
-  }, [from, to, steps]);
+    if (options.secondFinger) {
+      fire("pointerdown", 0, 0, 8);
+    }
+    fire(options.cancel ? "pointercancel" : "pointerup", ...options.moves.at(-1));
+    return { baseline, frames };
+  }, { start, moves, selector, cancel, secondFinger, sampleFrames });
 }
 
-test("a swipe up enters fullscreen and a swipe down leaves it when the gesture is on", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
-  await withPlayer(iphone, config, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-swipe")), true);
-    assert.equal(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".surface")).touchAction), "pan-x pinch-zoom");
+test("fullscreen slide enters on release going up and leaves on release going down", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
     await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
-    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await slideOnPicture(page);
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
     await emitPresentation(page, 1, 1);
-    await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
     await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
-    assert.deepEqual(await intents(page), []);
-    await swipeOnSurface(page, { from: [200, 300], to: [195, 440] });
-    assert.deepEqual(await intents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    const start = [140, 300];
+    await slideOnPicture(page, { start });
+    await slideOnPicture(page, { start: [140, 12], moves: [[0, 30], [0, 100]] });
+    await slideOnPicture(page, { start: [140, 832], moves: [[0, 30], [0, 100]] });
+    assert.deepEqual(await fullscreenIntents(page), []);
+    await slideOnPicture(page, { start, moves: [[0, 20], [0, 72], [0, 54]] });
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
   });
 });
 
-test("the swipe leaves scrolling, edge gestures and taps alone", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.swipe_gesture": true }, state: playing, init: orientationLock };
-  await withPlayer(iphone, config, async (page) => {
-    await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [200, 270] });
-    await swipeOnSurface(page, { from: [200, 300], to: [320, 190] });
-    await swipeOnSurface(page, { from: [200, 835], to: [200, 600] });
-    await swipeOnSurface(page, { from: [200, 8], to: [200, 300] });
-    assert.deepEqual(await intents(page), []);
-    await page.evaluate(() => {
-      const surface = globalThis.fixture.element.shadowRoot.querySelector(".surface");
-      const fire = (type, id, y, primary) => surface.dispatchEvent(new PointerEvent(type, {
-        pointerId: id, pointerType: "touch", isPrimary: primary, clientX: 200, clientY: y, bubbles: true, composed: true,
-      }));
-      fire("pointerdown", 1, 300, true);
-      fire("pointerdown", 2, 300, false);
-      fire("pointerup", 1, 100, true);
+test("fullscreen slide animates the pseudo-fullscreen transition in both directions", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await fixture(page, ({ ui }) => {
+      const dispatch = ui.dispatch.bind(ui);
+      let sequence = 0;
+      ui.dispatch = (kind, options) => {
+        dispatch(kind, options);
+        if (kind === "TOGGLE_FULLSCREEN") {
+          sequence += 1;
+          ui.emitEffect({ kind: 0, sequence, presentation: sequence % 2, enabled: false, text: "" });
+        }
+      };
     });
-    assert.deepEqual(await intents(page), []);
+    const transition = (page) => fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const animation = root.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ transform }) => transform));
+      if (!animation) return null;
+      const { duration, easing } = animation.effect.getTiming();
+      animation.pause();
+      animation.currentTime = 0;
+      const initial = root.getBoundingClientRect().toJSON();
+      animation.finish();
+      const final = root.getBoundingClientRect().toJSON();
+      return { duration, easing, initial, final };
+    });
+    await slideOnPicture(page);
+    const enter = await transition(page);
+    assert.equal(enter?.duration, 280);
+    assert.equal(enter.easing, "cubic-bezier(0.25, 0.9, 0.3, 1)");
+    assert.ok(enter.initial.height < enter.final.height);
+    assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), true);
+    await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
+    const leave = await transition(page);
+    assert.equal(leave?.duration, 280);
+    assert.equal(leave.easing, enter.easing);
+    for (const key of ["x", "y", "width", "height"]) {
+      assert.ok(Math.abs(leave.initial[key] - enter.final[key]) < 1, `fullscreen ${key}`);
+      assert.ok(Math.abs(leave.final[key] - enter.initial[key]) < 1, `inline ${key}`);
+    }
+    assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), false);
   });
 });
 
-test("without the gesture setting a swipe does nothing and the surface keeps page scrolling", async () => {
-  await withPlayer(iphone, { settings: defaults, state: playing, init: orientationLock }, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector(".root").hasAttribute("data-swipe")), false);
-    assert.notEqual(await fixture(page, ({ element }) => getComputedStyle(element.shadowRoot.querySelector(".surface")).touchAction), "pan-x pinch-zoom");
+test("fullscreen slide rejects short, sideways, reversed, cancelled and multitouch gestures", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
     await clearCalls(page);
-    await swipeOnSurface(page, { from: [200, 300], to: [205, 160] });
-    assert.deepEqual(await intents(page), []);
+    await slideOnPicture(page, { moves: [[0, -10], [0, -71]] });
+    await slideOnPicture(page, { moves: [[20, -8], [20, -120]] });
+    await slideOnPicture(page, { moves: [[0, -20], [0, -80], [0, -51]] });
+    await slideOnPicture(page, { cancel: true });
+    await slideOnPicture(page, { secondFinger: true });
+    assert.deepEqual(await fullscreenIntents(page), []);
   });
+});
+
+test("fullscreen slide leaves overlays and playback controls alone", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await clearCalls(page);
+    for (const selector of [".seekbar", ".controls button", ".menu", ".stats", ".error", ".ad-container"]) {
+      const preview = await slideOnPicture(page, { selector, sampleFrames: true });
+      assert.ok(preview.frames.every(({ y }) => y === 0), selector);
+      assert.deepEqual(await fullscreenIntents(page), [], selector);
+    }
+    await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
+    await slideOnPicture(page);
+    assert.deepEqual(await fullscreenIntents(page), []);
+    for (const phase of ["idle", "loading", "ended"]) {
+      await update(page, { modes: { phase, error: null } });
+      await slideOnPicture(page);
+      assert.deepEqual(await fullscreenIntents(page), [], phase);
+    }
+    await update(page, { modes: { phase: "playing", error: null, ad: { active: true, owner: "ui", skip: "not_skippable", phase: "playing",
+      provider_owns_skip: false, show_countdown: false, show_pod_position: false, countdown_seconds: 0, pod_index: 0, pod_size: 0 } } });
+    await slideOnPicture(page);
+    assert.deepEqual(await fullscreenIntents(page), []);
+  });
+});
+
+test("fullscreen slide follows a steady finger smoothly inside the frame and springs back", async () => {
+  await withPlayer(iphone, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await clearCalls(page);
+    const moves = Array.from({ length: 26 }, (_, index) => [0, -index * 4]);
+    const preview = await slideOnPicture(page, { moves, cancel: true, sampleFrames: true });
+    assert.equal(preview.baseline.y, 0);
+    assert.ok(preview.frames.slice(0, 4).every(({ y }) => y === 0));
+    assert.ok(preview.frames.at(-1).y < -30);
+    let previous = 0;
+    for (const { y, height, frame } of preview.frames) {
+      assert.ok(y <= previous + 0.01 && previous - y <= 8, `${previous} to ${y}`);
+      assert.equal(height, preview.baseline.height);
+      assert.deepEqual(frame, preview.baseline.frame);
+      previous = y;
+    }
+    await page.waitForFunction(() => {
+      const picture = globalThis.fixture.element.shadowRoot.querySelector(".picture");
+      return new DOMMatrixReadOnly(getComputedStyle(picture).transform).m42 === 0;
+    });
+    assert.deepEqual(await fullscreenIntents(page), []);
+  });
+});
+
+test("fullscreen slide enters and leaves with a stationary picture under reduced motion", async () => {
+  const device = { ...iphone, reducedMotion: "reduce" };
+  await withPlayer(device, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await clearCalls(page);
+    const enter = await slideOnPicture(page, { sampleFrames: true });
+    assert.ok(enter.frames.every(({ y }) => y === 0));
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    await clearCalls(page);
+    const leave = await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]], sampleFrames: true });
+    assert.ok(leave.frames.every(({ y }) => y === 0));
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+  });
+});
+
+test("fullscreen slide preserves page scrolling when disabled or moving the other way", { skip: browserName !== "chromium" }, async () => {
+  for (const [settings, sign, scrolls] of [
+    [defaults, -1, true],
+    [fullscreenSlides, 1, true],
+    [fullscreenSlides, -1, false],
+  ]) {
+    await withPlayer(iphone, { settings, state: playing }, async (page) => {
+      await update(page, { modes: { chrome_visible: false } });
+      await page.addStyleTag({ content: "body { min-height: 2000px; padding-top: 160px; }" });
+      await page.evaluate(() => scrollTo(0, 100));
+      const surface = page.locator("lux-player .surface");
+      const box = await surface.boundingBox();
+      const x = Math.round(box.x + box.width * 0.25);
+      const y = Math.round(box.y + box.height * 0.20);
+      const session = await page.context().newCDPSession(page);
+      const touch = (type, offset) => session.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x, y: y + offset, id: 0 }],
+      });
+      await clearCalls(page);
+      await touch("touchStart", 0);
+      for (const distance of [5, 12, 20, 32, 50, 72, 96]) {
+        await touch("touchMove", sign * distance);
+      }
+      await touch("touchEnd", 0);
+      if (scrolls) {
+        await page.waitForFunction((direction) => (scrollY - 100) * direction > 20, -sign, { timeout: 3000 });
+        assert.deepEqual(await fullscreenIntents(page), []);
+      } else {
+        assert.equal(await page.evaluate(() => scrollY), 100);
+        assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+      }
+    });
+  }
 });
 
 const streamVideo = () => {
