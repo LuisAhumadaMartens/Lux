@@ -1250,6 +1250,34 @@ test("a finger can start within the seek track margins on all four sides", async
   });
 });
 
+test("a finger wheel scrub wakes a themed track immediately and clears parked mouse hover on lift", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = {
+        rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake",
+      };
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await restCursorOnSeekBar(page, 0.5);
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const track = page.locator("lux-player [part=seekbar-track]");
+    assert.notEqual(await seekbar.getAttribute("data-hover"), null);
+    assert.equal((await track.boundingBox()).height, 8);
+    assert.deepEqual(await scrollSeekBar(page, [{}]), [true]);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
+    assert.equal((await track.boundingBox()).height, 11);
+    assert.equal(await text(page, ".scrub-time"), "0:25");
+    await restCursorOnSeekBar(page, 0.6);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
+    assert.deepEqual(await scrollSeekBar(page, [{ momentum: true }]), [true]);
+    assert.equal((await track.boundingBox()).height, 4);
+    assert.equal(await page.locator("lux-player .scrub-time").isVisible(), false);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
+  });
+});
+
 test("a scroll before the mouse has been seen stays with the page unless the setting is on", async () => {
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: -0.1 }]), [false, false]);
