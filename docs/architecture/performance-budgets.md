@@ -149,7 +149,7 @@ The limit was then raised to 5,000,000 bytes: `main` measured 3,484,010 bytes on
 themes and the Android UI bindings landed, and the Android Penumbra port
 ([#2055](https://github.com/LuisAhumadaMartens/Lux/pull/2055)) measured 4,881,789 bytes.
 Later builds with that port measured
-[5,073,959 bytes](https://github.com/LuisAhumadaMartens/Lux/actions/jobs/162812625605), so the limit is now
+[5,073,959 bytes](https://github.com/LuisAhumadaMartens/Lux/actions/runs/52611777298/job/162812625605), so the limit is now
 temporarily 6,000,000 bytes. [#2797](https://github.com/LuisAhumadaMartens/Lux/issues/2797) tracks measuring and
 shrinking the library before 1.0.
 

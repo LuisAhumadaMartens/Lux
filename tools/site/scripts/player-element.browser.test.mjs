@@ -2494,6 +2494,13 @@ const noFullscreen = () => {
   delete HTMLVideoElement.prototype.webkitEnterFullscreen;
 };
 
+const setVideoDimensions = (page, width, height) => fixture(page, ({ element }, size) => {
+  const video = element.videoElement;
+  Object.defineProperty(video, "videoWidth", { get: () => size.width, configurable: true });
+  Object.defineProperty(video, "videoHeight", { get: () => size.height, configurable: true });
+  video.dispatchEvent(new Event("resize"));
+}, { width, height });
+
 const orientationLock = () => {
   window.orientationCalls = [];
   Object.defineProperty(screen.orientation, "lock", {
@@ -2638,6 +2645,7 @@ test("closing pseudo-fullscreen returns focus to a host overlay button", async (
 test("a playback error keeps the exit control reachable in pseudo-fullscreen", async () => {
   const config = { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing };
   await withPlayer({ viewport: { width: 402, height: 874 } }, config, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
     await emitPresentation(page, 1, 1);
     await fullscreenDialog(page).waitFor({ state: "visible" });
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
@@ -2677,6 +2685,8 @@ test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async (
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
+    assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
+    await setVideoDimensions(page, 1280, 720);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
     assert.match(await page.locator("lux-player [part=rotate-hint]").textContent(), /Rotate your device/);
     await page.setViewportSize({ width: 844, height: 390 });
@@ -2693,6 +2703,7 @@ test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async (
 test("the rotate hint text can be replaced", async () => {
   await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     await fixture(page, ({ element }) => { element.labels = { rotateHint: "Turn the phone" }; });
+    await setVideoDimensions(page, 1280, 720);
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.equal(await page.locator("lux-player [part=rotate-hint]").textContent(), "Turn the phone");
@@ -2814,17 +2825,18 @@ async function enterAndLeaveFullscreen(page, expectedCalls) {
   return entered;
 }
 
-test("a phone locks landscape in element fullscreen by default and unlocks on exit", async () => {
+test("a phone locks a wide video to landscape by default and unlocks on exit", async () => {
   const config = { settings: defaults, state: playing, init: orientationLock };
   await withPlayer(iphone, config, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
     assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "landscape"]]);
     await page.waitForFunction(() => globalThis.orientationCalls.length === 2);
     assert.deepEqual(await page.evaluate(() => globalThis.orientationCalls), [["lock", "landscape"], ["unlock"]]);
   });
 });
 
-test("a phone follows the video shape under the content setting", async () => {
-  const config = { settings: { ...defaults, "ui.fullscreen.lock_orientation": "content" }, state: playing, init: portraitOrientationLock };
+test("a phone locks a portrait video upright by default", async () => {
+  const config = { settings: defaults, state: playing, init: portraitOrientationLock };
   await withPlayer(iphone, config, async (page) => {
     assert.deepEqual(await enterAndLeaveFullscreen(page, 1), [["lock", "portrait"]]);
   });
