@@ -340,6 +340,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SKIP_AD` | — | — |
 | `POINTER_TRACK_DISTANCE` | — | Distance from the pointer to the progress track in logical pixels; zero or less means over the track |
 | `CYCLE_TIME_MODE` | — | — |
+| `DISMISS_NOTICE` | — | — |
 | `USE_INPUT` | The last input: 0 mouse, pen or trackpad, 1 touch, 2 remote control | — |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 

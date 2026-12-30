@@ -273,6 +273,125 @@ TEST(WarningNotice, TheSameWarningTakenTwiceChangesNothing) {
   EXPECT_EQ(second->modes, first->modes);
 }
 
+PlaybackWarned Warning(base::ErrorCode code, std::uint64_t sequence) {
+  return PlaybackWarned{.code = code,
+                        .severity = base::ErrorSeverity::kDegraded,
+                        .retryable = false,
+                        .sequence = sequence};
+}
+
+TEST(TimedNotice, ShowsOnlyTheWarningsTheViewerCanActOnOrNotice) {
+  const std::vector<std::pair<base::ErrorCode, bool>> cases = {
+      {base::ErrorCode::kLiveBehindWindow, true},
+      {base::ErrorCode::kCapabilityChanged, true},
+      {base::ErrorCode::kMediaCorrupt, true},
+      {base::ErrorCode::kTextInvalid, true},
+      {base::ErrorCode::kDecoderFallback, false},
+      {base::ErrorCode::kTextFeatureUnsupported, false},
+      {base::ErrorCode::kAdsUnavailable, false},
+      {base::ErrorCode::kUrlPlayerApiGap, false}};
+  for (const auto& [code, shown] : cases) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(Warning(code, 1));
+    EXPECT_EQ(harness.Snapshot()->modes.notice.has_value(), shown)
+        << static_cast<int>(code);
+  }
+}
+
+TEST(TimedNotice, ACorruptFileThatCannotPlayOnIsNotAnIncompleteVideo) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kMediaCorrupt,
+                              .severity = base::ErrorSeverity::kRecoverable,
+                              .retryable = false,
+                              .sequence = 1});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, LeavesAfterSixSecondsWhileTheWarningStands) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.AdvanceMillis(5999);
+  ASSERT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.AdvanceMillis(1);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  EXPECT_TRUE(snapshot->modes.warning.has_value());
+}
+
+TEST(TimedNotice, ALaterWarningStartsItsOwnSixSeconds) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.AdvanceMillis(4000);
+  harness.Send(Warning(base::ErrorCode::kCapabilityChanged, 2));
+  harness.AdvanceMillis(4000);
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->code, base::ErrorCode::kCapabilityChanged);
+  EXPECT_EQ(snapshot->modes.notice->sequence, 2U);
+}
+
+TEST(TimedNotice, ALoggedWarningLeavesTheNoticeAlone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Warning(base::ErrorCode::kDecoderFallback, 2));
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->sequence, 1U);
+}
+
+TEST(TimedNotice, TheViewerCanDismissItAndTheSameWarningStaysGone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Intent{DismissNotice{}});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, NeverCoversAnAdOrAnError) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(AdBreakStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kMediaCorrupt});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(TimedNotice, WaitsBehindSettingsLoadingAndTheEnd) {
+  Harness harness;
+  MenuNode root;
+  root.children.push_back(MenuNode{.id = "speed",
+                                   .label_key = "menu.speed",
+                                   .kind = MenuItemKind::kChoice,
+                                   .selected = true,
+                                   .children = {},
+                                   .label_args = {}});
+  harness.Send(SetMenu{.root = std::make_shared<const MenuNode>(root)});
+  harness.Prepare(true);
+  harness.Send(Warning(base::ErrorCode::kTextInvalid, 1));
+  harness.Send(Intent{OpenMenu{}});
+  ASSERT_TRUE(harness.Snapshot()->menu.open);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Intent{MenuBack{}});
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(600);
+  ASSERT_TRUE(harness.Snapshot()->modes.spinner);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  harness.Send(PlaybackStarted{});
+  harness.Send(PlaybackEnded{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
 TEST(WarningNotice, ANewLoadOrAClearedSourceEndsTheNotice) {
   Harness harness;
   harness.Prepare(true);

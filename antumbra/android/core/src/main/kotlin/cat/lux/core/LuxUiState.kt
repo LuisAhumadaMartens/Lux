@@ -214,6 +214,11 @@ public data class LuxUiWarning(
     val sequence: Long,
 )
 
+public data class LuxUiNotice(
+    val code: Int,
+    val sequence: Long,
+)
+
 public data class LuxUiAd(
     val active: Boolean,
     val owner: LuxUiAdOwner,
@@ -256,4 +261,5 @@ public data class LuxUiModes(
     val videoFillColor: String = "",
     val warning: LuxUiWarning? = null,
     val pictureAspectRatio: LuxUiAspectRatio? = null,
+    val notice: LuxUiNotice? = null,
 )

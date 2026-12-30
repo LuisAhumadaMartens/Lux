@@ -143,6 +143,7 @@ export declare const LuxUiIntent: Readonly<{
   POINTER_TRACK_DISTANCE: 44;
   CYCLE_TIME_MODE: 45;
   USE_INPUT: 46;
+  DISMISS_NOTICE: 47;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -294,12 +295,18 @@ export interface LuxUiWarning {
   readonly sequence: number;
 }
 
+export interface LuxUiNotice {
+  readonly code: number;
+  readonly sequence: number;
+}
+
 export interface LuxUiModesSection {
   readonly version: number;
   readonly phase: LuxUiPhase;
   readonly spinner: boolean;
   readonly error: { readonly code: number; readonly retryable: boolean } | null;
   readonly warning?: LuxUiWarning | null;
+  readonly notice?: LuxUiNotice | null;
   readonly chrome_visible: boolean;
   readonly ad: {
     readonly active: boolean;

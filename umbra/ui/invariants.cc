@@ -74,6 +74,12 @@ void CheckAnimations(const UiState& state,
   if (state.late_frame_timer >= state.next_timer) {
     violations.emplace_back("the late frame timer was never armed");
   }
+  if (state.notice_timer >= state.next_timer) {
+    violations.emplace_back("the notice timer was never armed");
+  }
+  if (state.notice.has_value() != (state.notice_timer != 0)) {
+    violations.emplace_back("a notice and its timer do not match");
+  }
 }
 
 void CheckPip(const UiState& state, const UiConfig& config,

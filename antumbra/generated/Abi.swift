@@ -359,6 +359,7 @@ public enum LuxUiIntent: UInt32 {
   case pointerTrackDistance = 44
   case cycleTimeMode = 45
   case useInput = 46
+  case dismissNotice = 47
 }
 
 public enum LuxEvent {
