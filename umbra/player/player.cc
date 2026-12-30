@@ -1071,6 +1071,10 @@ class Player::Impl {
               config.on_url_seek = [this] {
                 url_interstitials_.CancelActive();
               };
+              config.redirect_initial_url_seek =
+                  [this](penumbra::MediaTime from, penumbra::MediaTime target) {
+                    return CrossedUrlBreaks(from, target);
+                  };
               config.on_output_selection =
                   [this](bool selected, penumbra::MediaTime duration) {
                     OnAdOutputSelection(selected, duration);
@@ -1846,10 +1850,7 @@ class Player::Impl {
     snapback_.reset();
     RecordFinishedObservedBreak();
     if (machine_.IsUrlPlayback()) {
-      const auto policy =
-          settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
-      const auto first = url_interstitials_.CrossedBySeek(
-          machine_.CurrentTime(), target, policy);
+      const auto first = CrossedUrlBreaks(machine_.CurrentTime(), target);
       if (first) {
         return SeekTo(ToSeconds(*first));
       }
@@ -1865,6 +1866,13 @@ class Player::Impl {
     snapback_ = Snapback{.breaks = std::move(crossed), .resume = resume};
     Trace(TraceCategory::kPlayer, "player.ad_snapback");
     return SeekTo(first);
+  }
+
+  std::optional<penumbra::MediaTime> CrossedUrlBreaks(
+      penumbra::MediaTime from, penumbra::MediaTime target) {
+    const auto policy =
+        settings_.impl_->Store().Get(settings::kAdsSeekPlaySkippedBreaks);
+    return url_interstitials_.CrossedBySeek(from, target, policy);
   }
 
   std::vector<ads::TimelineBreak> CrossedBreaks(penumbra::MediaTime from,

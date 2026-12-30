@@ -1505,13 +1505,23 @@ void PlaybackStateMachine::ClearDefaultStartPosition() {
   default_start_mode_ = SeekMode::kAccurate;
 }
 
-void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode) {
+void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode,
+                                   bool initial_url_seek) {
   target = std::max(target, penumbra::MediaTime::Zero());
-  if (const std::optional<SeekableRange> range = GetSeekableRange();
-      range.has_value()) {
+  const auto range = GetSeekableRange();
+  if (range.has_value()) {
     target = std::clamp(target, range->start, range->end);
   } else if (duration_.is_finite()) {
     target = std::min(target, duration_);
+  }
+  if (initial_url_seek && UrlInterstitialsRequested() &&
+      config_.redirect_initial_url_seek) {
+    const auto from =
+        range ? std::clamp(position_, range->start, range->end) : position_;
+    if (const auto redirect = config_.redirect_initial_url_seek(from, target)) {
+      target = *redirect;
+      mode = SeekMode::kAccurate;
+    }
   }
   live_join_unstarted_ = false;
   const bool was_seeking = seeking_;
@@ -2543,7 +2553,7 @@ void PlaybackStateMachine::ApplyUrlDescription(
       default_start_position_.reset();
       default_start_position_seconds_.reset();
       default_start_mode_ = SeekMode::kAccurate;
-      RunSeek(start, mode);
+      RunSeek(start, mode, true);
       CheckUrlLoadComplete();
       return;
     }
@@ -2933,6 +2943,7 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   config.on_output_selection = {};
   config.on_url_interstitials = {};
   config.on_url_seek = {};
+  config.redirect_initial_url_seek = {};
   config.on_frames_dropped = {};
   config.on_audio_underruns = {};
   config.on_metric = {};

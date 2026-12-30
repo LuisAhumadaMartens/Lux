@@ -172,7 +172,7 @@ TEST_F(PlayerUrlTest, RequestingAvplayerPlaysTheUrlThroughTheUrlPlayer) {
   });
 }
 
-TEST_F(PlayerUrlTest, BackwardSeekLeavesAnInterruptedMandatoryBreakUnplayed) {
+TEST_F(PlayerUrlTest, SeeksLeaveAnInterruptedMandatoryBreakUnplayed) {
   using penumbra::MediaTime;
   using penumbra::TimeDelta;
   penumbra::test::FakeUrlMedia media;
@@ -192,15 +192,31 @@ TEST_F(PlayerUrlTest, BackwardSeekLeavesAnInterruptedMandatoryBreakUnplayed) {
   auto* fake = port_.UrlPlayers().Latest();
   ASSERT_NE(fake, nullptr);
   ASSERT_TRUE(fake->Config().present_interstitials);
+  Do([this] { ASSERT_TRUE(player_->set_current_time(7.0)); });
+  EXPECT_TRUE(fake->Seeks().empty());
   Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
   Dispatch();
+  EXPECT_EQ(fake->Seeks(), (std::vector{MediaTime::FromSeconds(2)}));
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
   StartPlayback();
-  Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(3)).ok()); });
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(1)).ok()); });
   Dispatch();
   Do([this] {
     ASSERT_TRUE(player_->current_ad_break());
     EXPECT_EQ(player_->current_ad_break()->id, "midroll");
     EXPECT_DOUBLE_EQ(player_->current_ad_break_time(), 1.0);
+    ASSERT_TRUE(player_->set_current_time(2.0));
+    ASSERT_TRUE(player_->set_current_time(7.0));
+  });
+  EXPECT_EQ(fake->Seeks(),
+            (std::vector{MediaTime::FromSeconds(2), MediaTime::FromSeconds(2),
+                         MediaTime::FromSeconds(2)}));
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
+  Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(1)).ok()); });
+  Dispatch();
+  Do([this] {
+    ASSERT_TRUE(player_->current_ad_break());
+    EXPECT_EQ(player_->current_ad_break()->id, "midroll");
     ASSERT_TRUE(player_->set_current_time(1.0));
   });
   Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
@@ -209,8 +225,10 @@ TEST_F(PlayerUrlTest, BackwardSeekLeavesAnInterruptedMandatoryBreakUnplayed) {
     EXPECT_FALSE(player_->current_ad_break());
     ASSERT_TRUE(player_->set_current_time(7.0));
   });
-  EXPECT_EQ(fake->Seeks(), (std::vector{MediaTime::FromSeconds(1),
-                                        MediaTime::FromSeconds(2)}));
+  EXPECT_EQ(fake->Seeks(),
+            (std::vector{MediaTime::FromSeconds(2), MediaTime::FromSeconds(2),
+                         MediaTime::FromSeconds(2), MediaTime::FromSeconds(1),
+                         MediaTime::FromSeconds(2)}));
   Do([fake] { ASSERT_TRUE(fake->Advance(absl::ZeroDuration()).ok()); });
   Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(1)).ok()); });
   Dispatch();
@@ -221,9 +239,11 @@ TEST_F(PlayerUrlTest, BackwardSeekLeavesAnInterruptedMandatoryBreakUnplayed) {
   });
   Do([fake] { ASSERT_TRUE(fake->Advance(absl::Seconds(2)).ok()); });
   Dispatch();
-  EXPECT_EQ(fake->Seeks(),
-            (std::vector{MediaTime::FromSeconds(1), MediaTime::FromSeconds(2),
-                         MediaTime::FromSeconds(7)}));
+  EXPECT_EQ(
+      fake->Seeks(),
+      (std::vector{MediaTime::FromSeconds(2), MediaTime::FromSeconds(2),
+                   MediaTime::FromSeconds(2), MediaTime::FromSeconds(1),
+                   MediaTime::FromSeconds(2), MediaTime::FromSeconds(7)}));
 }
 
 TEST_F(PlayerUrlTest, ASourceTypeHintMakesAnExtensionlessUrlHls) {

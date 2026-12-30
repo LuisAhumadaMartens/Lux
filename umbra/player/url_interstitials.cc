@@ -52,6 +52,13 @@ void UrlInterstitials::Interrupt() {
 }
 
 void UrlInterstitials::CancelActive() {
+  if (active_) {
+    const auto* marker = Find(*active_);
+    if (marker != nullptr && marker->restrict_jump &&
+        std::ranges::find(pending_, *active_) == pending_.end()) {
+      pending_.push_back(*active_);
+    }
+  }
   active_.reset();
   elapsed_ = penumbra::MediaTime::Unknown();
 }
@@ -105,7 +112,10 @@ std::optional<penumbra::MediaTime> UrlInterstitials::CrossedBySeek(
     const bool awaiting_mandatory_break =
         marker.restrict_jump &&
         std::ranges::find(pending_, marker.id) != pending_.end();
-    if ((marker.start > from || awaiting_mandatory_break) &&
+    const bool starting_mandatory_break =
+        marker.restrict_jump && marker.start == from && target > from;
+    if ((marker.start > from || starting_mandatory_break ||
+         awaiting_mandatory_break) &&
         marker.start <= target && !played_.contains(marker.id) &&
         marker.id != active_) {
       crossed.push_back(&marker);

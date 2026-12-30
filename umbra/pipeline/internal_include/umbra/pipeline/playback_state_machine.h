@@ -95,6 +95,9 @@ class PlaybackStateMachine {
     std::function<void(const penumbra::UrlMediaDescription*)>
         on_url_interstitials;
     std::function<void()> on_url_seek;
+    std::function<std::optional<penumbra::MediaTime>(
+        penumbra::MediaTime from, penumbra::MediaTime target)>
+        redirect_initial_url_seek;
     std::function<void(bool selected, penumbra::MediaTime duration)>
         on_output_selection;
     std::function<void(const observability::MetricsEvent&)> on_metric;
@@ -350,7 +353,8 @@ class PlaybackStateMachine {
   absl::Status SeekInternal(penumbra::MediaTime position,
                             std::optional<double> requested_seconds,
                             SeekMode mode);
-  void RunSeek(penumbra::MediaTime target, SeekMode mode = SeekMode::kAccurate);
+  void RunSeek(penumbra::MediaTime target, SeekMode mode = SeekMode::kAccurate,
+               bool initial_url_seek = false);
   void CompleteSeek();
   void HandleEndOfPlayback();
 
