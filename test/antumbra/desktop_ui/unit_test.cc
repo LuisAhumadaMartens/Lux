@@ -2587,9 +2587,8 @@ TEST_F(LayoutTest, ErrorPanelIsCentredInBothReadingDirections) {
 
 TEST_F(LayoutTest, ErrorTextWrapsToStayInsideThePanelAtNarrowViewports) {
   const std::vector<Locale> locales = {
-      Locale::kEnglish,        Locale::kSpanish,       Locale::kCatalan,
-      Locale::kRussian,        Locale::kPseudoAccented,
-      Locale::kPseudoMirrored};
+      Locale::kEnglish, Locale::kSpanish,        Locale::kCatalan,
+      Locale::kRussian, Locale::kPseudoAccented, Locale::kPseudoMirrored};
   for (const Locale locale : locales) {
     for (const float width : {400.0F, 320.0F, 200.0F, 120.0F}) {
       for (auto* scenario : {&testing::Failed<umbra::ui::Harness>,

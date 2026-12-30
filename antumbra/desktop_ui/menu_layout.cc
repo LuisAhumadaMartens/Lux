@@ -218,8 +218,8 @@ void PlaceRow(const Metrics& metrics, MenuRowLayout& row) {
   }
   if (row.marker.has_value()) {
     const float width = WidthOf(*row.marker);
-    row.marker->origin = Point{
-        EndX(metrics, row.hit, style.medium, width), baseline};
+    row.marker->origin =
+        Point{EndX(metrics, row.hit, style.medium, width), baseline};
   }
   if (row.value.has_value()) {
     const float width = WidthOf(*row.value);
