@@ -503,6 +503,7 @@ TEST(Chapters, DropEmptyEntriesTrimOverlapsAndAreBounded) {
   ASSERT_EQ(Chapters(harness).size(), 2U);
   EXPECT_EQ(Chapters(harness).front().end_us, 10 * kSecond);
   std::vector<Chapter> many;
+  many.reserve(300);
   for (Micros index = 0; index < 300; ++index) {
     many.push_back({.start_us = index, .end_us = index + 1, .title = ""});
   }
