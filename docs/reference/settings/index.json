@@ -1228,7 +1228,7 @@
       "url": "reference/settings/ui/#ui.double_tap_seek.enabled"
     },
     "ui.fullscreen.lock_orientation": {
-      "default": "landscape",
+      "default": "content",
       "type": "enum",
       "url": "reference/settings/ui/#ui.fullscreen.lock_orientation"
     },
