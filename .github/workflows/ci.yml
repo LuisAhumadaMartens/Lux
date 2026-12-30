@@ -83,7 +83,8 @@ jobs:
         run: |
           status=0
           cases='^conformance\.evidence\.(stamped-h264-aac-(mp4|ts)|stamped-vp9-opus-webm)\.(play_through|seek_random_accurate_audio)$'
-          for mode in baseline activity; do
+          clang++ -std=c++20 probe-timers.cc -o "$RUNNER_TEMP/timer-probe"
+          for mode in baseline activity interactive; do
             if [ "$mode" = activity ]; then
               player=$(find build/debug -type f -name lux-cli-capture)
               clang -fobjc-arc -dynamiclib -framework Foundation probe-activity.m -o "$RUNNER_TEMP/activity.dylib"
@@ -95,7 +96,14 @@ jobs:
           WRAPPER
               chmod +x "$player"
             fi
-            ctest --preset debug -R "$cases" --no-tests=error --output-junit "$RUNNER_TEMP/reports/junit/$mode.xml" || status=$?
+            if [ "$mode" = interactive ]; then
+              mv -f "$player.real" "$player"
+              prefix=(python3 probe-launch.py)
+            else
+              prefix=()
+            fi
+            "${prefix[@]}" /usr/sbin/taskpolicy -a -l 0 -t 0 "$RUNNER_TEMP/timer-probe" > "$RUNNER_TEMP/reports/timers-$mode.txt"
+            "${prefix[@]}" ctest --preset debug -R "$cases" --no-tests=error --output-junit "$RUNNER_TEMP/reports/junit/$mode.xml" || status=$?
             cp -R build/debug/test/conformance/evidence-runs "$RUNNER_TEMP/reports/$mode"
           done
           exit "$status"
