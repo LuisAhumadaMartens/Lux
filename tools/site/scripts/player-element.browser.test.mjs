@@ -212,6 +212,23 @@ test("a themed Replay disc keeps its smaller glyph across the responsive widths"
   });
 });
 
+test("a finished live stream says so, and only while it is the ended one", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", liveEnded: "notice.live_ended" },
+  }, async (page) => {
+    const notice = page.locator("lux-player [part=live-ended]");
+    await notice.waitFor();
+    assert.equal(await notice.textContent(), "This live stream has ended");
+    await page.evaluate(async () => {
+      const { defaultSections } = await import("/fake-ui.mjs");
+      globalThis.fixture.ui.update({ modes: defaultSections({ phase: "playing" }).modes });
+    });
+    await notice.waitFor({ state: "hidden" });
+  });
+});
+
 test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
   await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
     settings: defaults,

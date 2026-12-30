@@ -169,7 +169,7 @@ loading until its `canplay` or `playing` event arrives.
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested`, `PlayNextRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -341,6 +341,8 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `POINTER_TRACK_DISTANCE` | — | Distance from the pointer to the progress track in logical pixels; zero or less means over the track |
 | `CYCLE_TIME_MODE` | — | — |
 | `USE_INPUT` | The last input: 0 mouse, pen or trackpad, 1 touch, 2 remote control | — |
+| `PLAY_NEXT`, `CANCEL_UP_NEXT` | — | — |
+| `REPORT_UP_NEXT` | — | Above zero when the host has a next video |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
@@ -351,6 +353,20 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `ArrowRight`, `ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`, `Shift+Tab`, `MediaPlayPause`, `MediaPlay` and
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
+
+### Up next and finished live streams
+
+A host that has a next video sends `REPORT_UP_NEXT`. While it does, a video that has ended outside an ad break
+adds `up_next_play` and `up_next_cancel` to the controls section, and the modes section carries
+`up_next.countdown_seconds` with the `label_key` of its heading. The countdown runs for eight seconds and holds
+while a menu is open or the viewer is scrubbing. When it ends, or on `PLAY_NEXT`, the machine emits
+`PlayNextRequested` once. `CANCEL_UP_NEXT` and Back stop the countdown, leave `up_next_play` and return focus to
+the bar. Focus that was in the player moves to `up_next_play` when the card appears.
+
+The machine remembers that a load was live. When such a stream ends, the modes section carries `live_ended` and
+no next video is offered. Replay is offered only if the stream could rewind.
+
+A seek by the viewer after the end resumes playback, unless the target is the end itself.
 
 ### Replay controls
 

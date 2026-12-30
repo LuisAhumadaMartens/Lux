@@ -360,6 +360,9 @@ export class LuxUi extends EventTarget {
       if (frame.changed !== 0) {
         this.dispatchEvent(new CustomEvent("frame", { detail: frame }));
       }
+      if (!this.released) {
+        this.drainEffects();
+      }
     };
     try {
       this.intentPointer = allocate(module, intentSize);

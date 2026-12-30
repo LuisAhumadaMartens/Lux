@@ -129,6 +129,33 @@ TEST(UpNext, ReplayRestartsTheCountdownAtTheNextEnd) {
   EXPECT_EQ(Countdown(harness), kUpNextCountdownSeconds);
 }
 
+TEST(UpNext, ASeekBackResumesPlaybackAndRemovesTheCard) {
+  Harness harness;
+  Finish(harness, true);
+  harness.Send(SeekToFraction{.fraction = 0.5});
+  EXPECT_EQ(Countdown(harness), std::nullopt);
+  EXPECT_FALSE(Shows(harness, ControlId::kReplayCentre));
+  EXPECT_EQ(std::ranges::count_if(
+                harness.Effects(),
+                [](const SequencedEffect& sequenced) {
+                  return std::holds_alternative<PlayerPlay>(sequenced.effect);
+                }),
+            1);
+  harness.AdvanceMillis(10'000);
+  EXPECT_EQ(PlayNextEffects(harness), 0);
+}
+
+TEST(UpNext, ASeekToTheEndDoesNotRestartTheVideo) {
+  Harness harness;
+  Finish(harness, true);
+  harness.Send(SeekToFraction{.fraction = 1.0});
+  EXPECT_EQ(Countdown(harness), kUpNextCountdownSeconds);
+  EXPECT_TRUE(std::ranges::none_of(
+      harness.Effects(), [](const SequencedEffect& sequenced) {
+        return std::holds_alternative<PlayerPlay>(sequenced.effect);
+      }));
+}
+
 TEST(UpNext, IsNeverOverAnAd) {
   Harness harness;
   Finish(harness, true);
@@ -151,6 +178,17 @@ TEST(UpNext, FocusLandsOnPlayNowAndReturnsToTheBarOnCancel) {
   harness.Send(MoveFocus{.direction = Direction::kRight});
   EXPECT_EQ(Focused(harness), ControlId::kUpNextCancel);
   harness.Send(ActivateFocused{});
+  EXPECT_EQ(Focused(harness), ControlId::kPlayPause);
+}
+
+TEST(UpNext, CancelByPointerAlsoReturnsFocusToTheBar) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ReportUpNext{.available = true});
+  harness.Send(FocusControl{.id = ControlId::kPlayPause});
+  harness.Send(PlaybackEnded{});
+  ASSERT_EQ(Focused(harness), ControlId::kUpNextPlay);
+  harness.Send(Activate{.id = ControlId::kUpNextCancel});
   EXPECT_EQ(Focused(harness), ControlId::kPlayPause);
 }
 

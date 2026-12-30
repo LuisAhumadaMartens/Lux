@@ -548,6 +548,19 @@ void ReducePlayIntent(Media& media, const View& view, const Input& input,
   }
 }
 
+void ResumeAfterSeek(Media& media, const View& view, const Input& input,
+                     Fx& fx) {
+  const bool sought = As<SeekSteps>(input) != nullptr ||
+                      As<SeekToFraction>(input) != nullptr ||
+                      As<ScrubEnd>(input) != nullptr;
+  if (sought && media.paused && Is<playback::Ended>(view.prev->playback) &&
+      !InAdBreak(*view.prev) &&
+      media.playhead.position_us < media.window_end_us) {
+    media.paused = false;
+    fx.Emit(PlayerPlay{});
+  }
+}
+
 void ReduceMediaIntent(Media& media, const View& view, const Input& input,
                        Fx& fx) {
   const Micros now = view.now_us;
@@ -582,6 +595,7 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
   } else if (As<SeekToLive>(input) != nullptr) {
     fx.Emit(PlayerSeekToLive{});
   }
+  ResumeAfterSeek(media, view, input, fx);
 }
 
 Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
@@ -1394,6 +1408,11 @@ std::optional<ControlId> FocusTargetFor(const View& view, const Input& input,
       Focusable(controls, ControlId::kSkipAd)) {
     return ControlId::kSkipAd;
   }
+  if (As<CancelUpNext>(input) != nullptr &&
+      (target == ControlId::kUpNextPlay ||
+       target == ControlId::kUpNextCancel)) {
+    return Primary(controls);
+  }
   if (target && !UpNextShown(*view.prev) && UpNextShown(*view.next) &&
       Focusable(controls, ControlId::kUpNextPlay)) {
     return ControlId::kUpNextPlay;
@@ -1626,7 +1645,7 @@ void ReduceUpNext(UiState& next, const UiState& prev, const Input& input,
     up_next.timer = fx.Arm(TimerKind::kUpNext, kUpNextStepUs);
   } else if (timer != nullptr && timer->kind == TimerKind::kUpNext &&
              timer->generation == up_next.timer) {
-    if (!MenuIsOpen(next)) {
+    if (!MenuIsOpen(next) && !Is<scrub::Scrubbing>(next.scrub)) {
       --up_next.remaining_seconds;
     }
     if (up_next.remaining_seconds > 0) {

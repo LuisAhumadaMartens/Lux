@@ -393,6 +393,23 @@ async function reachedByTab(tab, expected) {
   return { reached: [...reached].sort(), unringed: [...unringed] };
 }
 
+async function leaveTheEnd(tab) {
+  const ended = await tab.evaluate(async () => {
+    const player = globalThis.fixture.element;
+    if (player.shadowRoot.querySelector("#root").getAttribute("data-phase") !== "ended") {
+      return false;
+    }
+    await player.play();
+    player.pause();
+    player.currentTime = 0;
+    return true;
+  });
+  if (ended) {
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("#root")
+      .getAttribute("data-phase") === "paused");
+  }
+}
+
 async function reachedByArrows(tab) {
   const queue = ["play_pause"];
   const seen = new Set(queue);
@@ -400,6 +417,7 @@ async function reachedByArrows(tab) {
   while (queue.length > 0) {
     const from = queue.shift();
     for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]) {
+      await leaveTheEnd(tab);
       await focusNode(tab, from);
       await settled(tab);
       await tab.keyboard.press(key);
