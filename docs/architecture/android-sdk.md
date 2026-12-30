@@ -122,6 +122,26 @@ The media session, audio focus and picture-in-picture are in the optional `:sess
 typed `LuxSettingKey` for every Android and Google TV key. Enumerated settings have their own Kotlin enumeration.
 `getSetting`, `setSetting`, `setAppSetting` and `resetUserSetting` accept either a typed key or the key name.
 
+## Logs and traces
+
+`LuxPlayer` takes an optional `LuxLogSink` and an optional `LuxTraceSink` when it is created. They receive the
+records that `PlayerOptions::log_sink` and `PlayerOptions::trace_sink` receive in C++, which are the records of the
+player itself. Records that other parts of the engine write through `umbra::observability` go to the port's log output
+and do not reach these sinks.
+
+```kotlin
+val player = LuxPlayer(
+    logSink = { record -> Log.i("Lux", "${record.category} ${record.message} ${record.fields}") },
+    traceSink = { record -> Log.d("Lux", "${record.phase} ${record.name} ${record.value}") },
+)
+player.setSetting(LuxSettings.OBSERVABILITY_TRACE_CATEGORIES, listOf("player"))
+```
+
+`observability.log.level` and `observability.log.categories` filter the log records. No trace record is produced until
+`observability.trace.categories` names a category. The native callback runs inside a call into the engine, so the SDK
+copies each record and posts it to the looper of the player. A sink may therefore call the player, and a record that
+was already posted is still delivered after `close`.
+
 ## UI projection
 
 `LuxUi(player, layout, rightToLeft)` attaches the [headless UI state machine](ui.md) to a player through the C ABI

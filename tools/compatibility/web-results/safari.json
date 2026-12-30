@@ -3,8 +3,8 @@
   "browser": "safari",
   "version": "27.2",
   "platform": "darwin",
-  "commit": "c63af152f0c244898e4bfa19d88a292df391d40a",
-  "runId": "52569317361",
+  "commit": "ad4a056cda64ba970358aff30b307fdf089bb2e7",
+  "runId": "52631837301",
   "runAttempt": "1",
   "fixtures": [
     {
@@ -52,9 +52,11 @@
     {
       "source": "/progressive/stamped_av1_opus.webm",
       "format": "AV1 and Opus in WebM",
-      "status": "failed",
-      "outputPath": "mse",
-      "unsupportedCodecs": []
+      "status": "unsupported",
+      "outputPath": null,
+      "unsupportedCodecs": [
+        "av01.0.00M.08"
+      ]
     },
     {
       "source": "/progressive/stamped_vp9_opus.mkv",

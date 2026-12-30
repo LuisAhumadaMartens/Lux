@@ -4082,4 +4082,169 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
 }
 #endif
 
+struct Diagnostics {
+  struct Log {
+    uint32_t category;
+    uint32_t level;
+    std::string message;
+    std::map<std::string, std::string> fields;
+  };
+  struct Trace {
+    uint32_t category;
+    uint32_t phase;
+    std::string name;
+  };
+
+  [[nodiscard]] bool Logged(std::string_view message) const {
+    return std::ranges::any_of(logs, [message](const Log& record) {
+      return record.message == message;
+    });
+  }
+
+  std::vector<Log> logs;
+  std::vector<Trace> traces;
+};
+
+void RecordLog(void* user_data, const lux_log_record* record) {
+  EXPECT_EQ(record->struct_size, sizeof(lux_log_record));
+  Diagnostics::Log log{
+      .category = record->category,
+      .level = record->level,
+      .message = std::string(record->message, record->message_size),
+      .fields = {}};
+  for (const lux_log_field& field :
+       std::span(record->fields, record->field_count)) {
+    log.fields.emplace(std::string(field.name, field.name_size),
+                       std::string(field.value, field.value_size));
+  }
+  static_cast<Diagnostics*>(user_data)->logs.push_back(std::move(log));
+}
+
+void RecordTrace(void* user_data, const lux_trace_record* record) {
+  EXPECT_EQ(record->struct_size, sizeof(lux_trace_record));
+  static_cast<Diagnostics*>(user_data)->traces.push_back(
+      {.category = record->category,
+       .phase = record->phase,
+       .name = std::string(record->name, record->name_size)});
+}
+
+class CApiDiagnosticsTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    umbra::c_api::testing::SetPlayerCreator(
+        [this](umbra::player::PlayerOptions options) {
+          auto control = std::make_shared<lux::test::OptionsRunner>(options);
+          port_ = std::make_shared<penumbra::test::FakePort>(control);
+          umbra::player::internal::PlayerDependencies dependencies;
+          dependencies.factory = lux::test::BorrowFactory(*port_);
+          dependencies.capabilities = lux::test::BorrowCapabilities(*port_);
+          dependencies.resolve_source =
+              [](std::string_view, umbra::player::TextTrackList*,
+                 const umbra::player::internal::TextTrackRoutingOptions&,
+                 const std::vector<std::string>&, bool,
+                 const umbra::pipeline::CmcdOptions&, std::size_t,
+                 const std::optional<umbra::settings::Snapshot>&)
+              -> std::unique_ptr<umbra::pipeline::SampleSource> {
+            return std::make_unique<FakeSource>();
+          };
+          return umbra::player::internal::PlayerAccess::Create(
+              std::move(options), control, std::move(dependencies));
+        });
+    config_.struct_size = sizeof(config_);
+    config_.user_data = &diagnostics_;
+    config_.log = &RecordLog;
+    config_.trace = &RecordTrace;
+  }
+
+  void TearDown() override {
+    if (handle_ != 0) {
+      EXPECT_EQ(lux_player_destroy(handle_), LUX_STATUS_OK);
+    }
+    umbra::c_api::testing::SetPlayerCreator({});
+  }
+
+  void Create() {
+    ASSERT_EQ(lux_player_create(&config_, &handle_), LUX_STATUS_OK);
+  }
+
+  void Set(std::string_view key, std::string_view value) const {
+    ASSERT_EQ(lux_settings_set(handle_, key.data(), key.size(), value.data(),
+                               value.size()),
+              LUX_STATUS_OK);
+  }
+
+  std::shared_ptr<penumbra::test::FakePort> port_;
+  Diagnostics diagnostics_;
+  lux_player_config config_{};
+  lux_handle handle_ = 0;
+};
+
+TEST_F(CApiDiagnosticsTest, DeliversLogRecordsToTheHost) {
+  Create();
+  ASSERT_EQ(lux_player_play(handle_), LUX_STATUS_OK);
+
+  const auto found = std::ranges::find_if(
+      diagnostics_.logs, [](const Diagnostics::Log& record) {
+        return record.message == "play requested";
+      });
+  ASSERT_NE(found, diagnostics_.logs.end());
+  EXPECT_EQ(found->category, LUX_DIAGNOSTIC_CATEGORY_PLAYER);
+  EXPECT_EQ(found->level, LUX_LOG_LEVEL_INFO);
+  EXPECT_TRUE(found->fields.empty());
+}
+
+TEST_F(CApiDiagnosticsTest, CarriesTheFieldsOfALogRecord) {
+  Create();
+  ASSERT_EQ(lux_player_set_source(handle_, "https://example.test/a.mp4", 26),
+            LUX_STATUS_OK);
+  ASSERT_EQ(lux_player_load(handle_), LUX_STATUS_OK);
+  lux_queue_entry entry{};
+  entry.struct_size = sizeof(entry);
+  uint8_t available = 0;
+  do {
+    ASSERT_EQ(lux_player_poll_entry(handle_, &entry, &available),
+              LUX_STATUS_OK);
+  } while (available != 0);
+
+  const auto found = std::ranges::find_if(
+      diagnostics_.logs, [](const Diagnostics::Log& record) {
+        return record.message == "playback path selected";
+      });
+  ASSERT_NE(found, diagnostics_.logs.end());
+  EXPECT_TRUE(found->fields.contains("path"));
+  EXPECT_TRUE(found->fields.contains("reason"));
+}
+
+TEST_F(CApiDiagnosticsTest, AppliesTheLogLevelSetting) {
+  Create();
+  Set("observability.log.level", "error");
+  ASSERT_EQ(lux_player_play(handle_), LUX_STATUS_OK);
+
+  EXPECT_FALSE(diagnostics_.Logged("play requested"));
+}
+
+TEST_F(CApiDiagnosticsTest, DeliversTraceRecordsOfEnabledCategories) {
+  Create();
+  ASSERT_EQ(lux_player_pause(handle_), LUX_STATUS_OK);
+  EXPECT_TRUE(diagnostics_.traces.empty());
+
+  Set("observability.trace.categories", "player");
+  ASSERT_EQ(lux_player_pause(handle_), LUX_STATUS_OK);
+
+  ASSERT_EQ(diagnostics_.traces.size(), 1U);
+  EXPECT_EQ(diagnostics_.traces[0].category, LUX_DIAGNOSTIC_CATEGORY_PLAYER);
+  EXPECT_EQ(diagnostics_.traces[0].phase, LUX_TRACE_PHASE_INSTANT);
+  EXPECT_EQ(diagnostics_.traces[0].name, "player.pause");
+}
+
+TEST_F(CApiDiagnosticsTest, IgnoresCallbacksPastTheDeclaredSize) {
+  config_.struct_size = offsetof(lux_player_config, log);
+  Create();
+  Set("observability.trace.categories", "player");
+  ASSERT_EQ(lux_player_play(handle_), LUX_STATUS_OK);
+
+  EXPECT_TRUE(diagnostics_.logs.empty());
+  EXPECT_TRUE(diagnostics_.traces.empty());
+}
+
 }

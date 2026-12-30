@@ -1734,6 +1734,76 @@ text_golden_cases:
     source: sidecar
     golden: caption_w3c_imsc_text_region_padding.png
     style_keys: []
+  - id: text-golden-w3c-imsc-text-color
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_color.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-background-color
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_background_color.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-align
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_align.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-direction
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_direction.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-display
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_display.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-visibility
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_visibility.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-opacity
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_opacity.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-family
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_family.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-size
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_size.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-style
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_style.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-font-weight
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_font_weight.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-cell-resolution
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_cell_resolution.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-extent
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_extent.png
+    style_keys: []
+  - id: text-golden-w3c-imsc-text-root-relative-extent
+    format: imsc-text
+    source: sidecar
+    golden: caption_w3c_imsc_text_root_relative_extent.png
+    style_keys: []
   - id: text-golden-w3c-imsc-text-emphasis-001
     format: imsc-text
     source: sidecar

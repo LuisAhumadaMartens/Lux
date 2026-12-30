@@ -44,6 +44,7 @@ on:
       - tools/ci/require_android_jobs.py
       - tools/layering/**
       - tools/perf/budgets.py
+      - tools/site/branding/wordmark.json
       - tools/site/demo/presets.json
       - umbra/**
       - vcpkg.json
