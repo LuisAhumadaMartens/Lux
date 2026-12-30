@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 private const val MOVE_MILLIS = 135
 private const val RELAX_MILLIS = 100L
@@ -119,7 +120,31 @@ internal fun captionTarget(home: Rect, safe: Rect, occupied: List<Rect>): Offset
         }
         if (low <= bottom) consider(x, top.coerceIn(low, bottom))
     }
-    return best
+    return if (distance.isFinite()) best else leastCoveringOffset(home, base, safe, obstacles)
+}
+
+private fun coveredArea(rect: Rect, obstacles: List<Rect>): Double = obstacles.sumOf {
+    val width = maxOf(0f, minOf(rect.right, it.right) - maxOf(rect.left, it.left))
+    val height = maxOf(0f, minOf(rect.bottom, it.bottom) - maxOf(rect.top, it.top))
+    width.toDouble() * height
+}
+
+private fun leastCoveringOffset(home: Rect, base: Offset, safe: Rect, obstacles: List<Rect>): Offset {
+    val start = home.translate(base)
+    val bottom = safe.bottom - home.height
+    val rows = listOf(safe.top, bottom) + obstacles.flatMap { listOf(it.top - home.height, it.bottom) }
+    var best = start.top
+    var covered = coveredArea(start, obstacles)
+    for (row in rows) {
+        val top = row.coerceIn(safe.top, bottom)
+        val area = coveredArea(Rect(start.left, top, start.right, top + home.height), obstacles)
+        val further = abs(top - start.top) - abs(best - start.top)
+        if (area < covered || (area == covered && (further < 0f || (further == 0f && top < best)))) {
+            best = top
+            covered = area
+        }
+    }
+    return Offset(base.x, best - home.top)
 }
 
 @Composable

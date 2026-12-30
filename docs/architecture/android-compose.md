@@ -83,7 +83,8 @@ cue or region identifiers and the safe rectangle. All rectangles use pixels rela
 Apply each returned pixel offset when drawing its group. Supply the
 caption document’s avoidance preference and the view’s reduced-motion preference. The chrome measures each
 visible surface, including individual items in the transparent ad band, and drops it when it leaves the view.
-A group whose home rectangle touches no visible UI keeps a zero offset. A collision moves a group at once, and
+A group whose home rectangle touches no visible UI keeps a zero offset. When no position in the safe rectangle is
+clear, the group moves up or down to where it covers the least UI. A collision moves a group at once, and
 any other move waits 100 ms, as [ADR-0087](../adr/0087-move-captions-around-visible-ui.md) specifies.
 
 With standalone `LuxPlayerChrome`, create a `LuxCaptionLayoutState` per view and pass it as `captionLayout`.

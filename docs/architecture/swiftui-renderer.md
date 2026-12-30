@@ -288,7 +288,7 @@ draw something, and the ad band, `bottom` and `edge` regions count together.
 Apply `luxCaptionObstacle()` to the painted surface of an app badge or decoration in the player's overlay slot.
 The sample app marks the statistics panel and the report label this way. A standalone SwiftUI video view takes
 view-local rectangles with `avoidingCaptionObstacles(_:)` and a UIKit host sets `LuxVideoUIView.captionObstacles`. A cue or region moves only as far as needed
-to clear those rectangles. The display link eases the displacement over 135 ms. A move that no collision forces
+to clear those rectangles. When no position is clear, it moves up or down to where it covers the least of them. The display link eases the displacement over 135 ms. A move that no collision forces
 waits 100 ms, so the caption holds its place through a brief dismissal.
 Reduce Motion applies each displacement immediately. The [placement rules](../adr/0087-move-captions-around-visible-ui.md)
 also apply while playback is paused.
