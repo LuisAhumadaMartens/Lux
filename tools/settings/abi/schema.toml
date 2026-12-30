@@ -258,6 +258,7 @@ values = [
   { name = "RenditionCapReason", c_name = "RENDITION_CAP_REASON", value = 14 },
   { name = "PlaybackPath", c_name = "PLAYBACK_PATH", value = 15 },
   { name = "PlaybackPathReason", c_name = "PLAYBACK_PATH_REASON", value = 16 },
+  { name = "AudioUnderruns", c_name = "AUDIO_UNDERRUNS", value = 17 },
 ]
 
 [[enums]]

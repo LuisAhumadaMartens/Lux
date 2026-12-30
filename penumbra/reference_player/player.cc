@@ -2625,6 +2625,13 @@ absl::StatusOr<PlaybackSnapshot> PlayerCore::GetSnapshot() const {
         result.output.display_height = box.height;
       }
     }
+    if (track.audio_sink != nullptr) {
+      if (const auto underruns = track.audio_sink->GetUnderrunCount();
+          underruns.has_value()) {
+        result.audio_underruns =
+            result.audio_underruns.value_or(0) + *underruns;
+      }
+    }
     if (track.audio_sink != nullptr && !found_audio_sink) {
       found_audio_sink = true;
       auto latency = track.audio_sink->GetOutputLatency();

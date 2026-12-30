@@ -800,7 +800,7 @@ public class LuxPlayer internal constructor(
         private const val DEFAULT_PUMP_INTERVAL_MILLIS = 16L
         private const val ENTRY_LONG_COUNT = 6
         private const val ENTRY_DOUBLE_COUNT = 2
-        private const val STATISTICS_LONG_COUNT = 11
+        private const val STATISTICS_LONG_COUNT = 12
         private const val STATISTICS_DOUBLE_COUNT = 7
         private const val TIME_RANGES_BUFFERED = 0
         private const val TIME_RANGES_SEEKABLE = 1

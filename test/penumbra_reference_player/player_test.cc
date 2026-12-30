@@ -123,8 +123,12 @@ class TestAudioSink final : public AudioSink {
  public:
   explicit TestAudioSink(std::shared_ptr<AudioSource>* source = nullptr,
                          TimeDelta* latency = nullptr,
-                         const absl::Status* stop = nullptr)
-      : source_(source), latency_(latency), stop_(stop) {}
+                         const absl::Status* stop = nullptr,
+                         const std::optional<uint64_t>* underruns = nullptr)
+      : source_(source),
+        latency_(latency),
+        stop_(stop),
+        underruns_(underruns) {}
   absl::Status Start(AudioInfo format,
                      std::shared_ptr<AudioSource> audio) override {
     static_cast<void>(format);
@@ -139,6 +143,9 @@ class TestAudioSink final : public AudioSink {
   absl::StatusOr<TimeDelta> GetOutputLatency() const override {
     return latency_ != nullptr ? *latency_ : TimeDelta::FromMilliseconds(25);
   }
+  std::optional<uint64_t> GetUnderrunCount() const override {
+    return underruns_ != nullptr ? *underruns_ : std::nullopt;
+  }
   absl::Status Stop() override {
     return stop_ != nullptr ? *stop_ : absl::OkStatus();
   }
@@ -147,6 +154,7 @@ class TestAudioSink final : public AudioSink {
   std::shared_ptr<AudioSource>* source_;
   TimeDelta* latency_;
   const absl::Status* stop_;
+  const std::optional<uint64_t>* underruns_;
 };
 
 struct LiveFrames {
@@ -464,8 +472,8 @@ class SyntheticPort final : public Port,
   absl::StatusOr<std::unique_ptr<AudioSink>> CreateAudioSink() override {
     auto* const slot =
         audio_sinks_created_++ == 0 ? &audio : &extra_audio.emplace_back();
-    return std::unique_ptr<AudioSink>(
-        std::make_unique<TestAudioSink>(slot, &latency, &audio_stop));
+    return std::unique_ptr<AudioSink>(std::make_unique<TestAudioSink>(
+        slot, &latency, &audio_stop, &audio_underruns));
   }
   absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
@@ -586,6 +594,7 @@ class SyntheticPort final : public Port,
   bool can_change_type = false;
   std::shared_ptr<AudioSource> audio;
   std::deque<std::shared_ptr<AudioSource>> extra_audio;
+  std::optional<uint64_t> audio_underruns;
   bool stamped_frames = false;
   std::shared_ptr<LiveFrames> live_frames;
   TimeDelta video_frame_duration = TimeDelta::FromMilliseconds(33);
@@ -2302,6 +2311,27 @@ TEST_F(ReferenceVideoSinkSettingsTest,
   for (const VideoInfo& info : port_.video_sink.infos) {
     EXPECT_EQ(info.frame_rate, Rational::Of(24, 1));
   }
+  Stop();
+}
+
+TEST_F(ReferenceOutputConditionsTest, TheSnapshotSumsWhatItsAudioSinksCount) {
+  constexpr uint32_t kSecondAudioTrack = 9;
+  streams_ = {AudioConfig(), AudioConfig(kSecondAudioTrack)};
+  Create();
+  const auto underruns = [this] {
+    std::optional<uint64_t> result;
+    Run([&] {
+      auto snapshot = player_->GetSnapshot();
+      ASSERT_TRUE(snapshot.ok()) << snapshot.status();
+      result = snapshot->audio_underruns;
+    });
+    return result;
+  };
+  EXPECT_EQ(underruns(), std::nullopt);
+  port_.audio_underruns = 0;
+  EXPECT_EQ(underruns(), std::optional<uint64_t>(0));
+  port_.audio_underruns = 3;
+  EXPECT_EQ(underruns(), std::optional<uint64_t>(6));
   Stop();
 }
 

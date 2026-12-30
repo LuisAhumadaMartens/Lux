@@ -1055,6 +1055,9 @@ class Player::Impl {
               config.on_frames_dropped = [this](std::uint64_t count) {
                 ReportMetric(observability::FramesDropped{count});
               };
+              config.on_audio_underruns = [this](std::uint64_t count) {
+                ReportMetric(observability::AudioUnderruns{count});
+              };
               config.on_output_selection =
                   [this](bool selected, penumbra::MediaTime duration) {
                     OnAdOutputSelection(selected, duration);

@@ -162,7 +162,7 @@ immediately. Destruction also finishes streams. Player operations are confined t
 | `TextTrackMode` | Bound | Bound as LuxTextTrackMode. |
 | `TimeRange` | Bound | Bound as LuxTimeRange. |
 | `TimeRanges` | Bound | Bound as arrays of LuxTimeRange values. |
-| `UnstableDebugStatistics` | Bound | Bound as LuxDebugStatistics with the members the C ABI carries: display, caps and playback path. |
+| `UnstableDebugStatistics` | Bound | Bound as LuxDebugStatistics with the members the C ABI carries: display, caps, playback path and audio underruns. |
 
 Event payload members other than sequence, current time and duration are excluded because the current C
 event struct does not carry them. This includes `ErrorEvent.error` and `WarningEvent.detail`.

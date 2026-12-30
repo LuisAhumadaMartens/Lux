@@ -2079,6 +2079,8 @@ lux_status lux_player_get_statistics(lux_handle player,
       result.playback_path_reason =
           PlaybackPathReasonValue(*debug.playback_path_reason.value);
     }
+    set_integer(LUX_STATISTIC_AUDIO_UNDERRUNS, debug.audio_underruns.value,
+                result.audio_underruns);
   }
   const uint32_t written = std::min<uint32_t>(
       statistics->struct_size, static_cast<uint32_t>(sizeof(lux_statistics)));

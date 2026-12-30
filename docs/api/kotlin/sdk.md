@@ -798,6 +798,10 @@ Number of the `LuxPlaybackPath` that the last load took. An unstable diagnostic 
 
 Number of the `LuxPlaybackPathReason` for `playbackPath`. An unstable diagnostic value.
 
+## `core.LuxStatistics.audioUnderruns`
+
+Number of times the audio output ran out of samples. An unstable diagnostic value.
+
 ## `core.LuxStatistics.isPresent`
 
 Whether the snapshot has a value for `statistic`.

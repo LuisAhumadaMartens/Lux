@@ -173,6 +173,7 @@ public enum class LuxStatistic(public val value: UInt) {
   RenditionCapReason(14u),
   PlaybackPath(15u),
   PlaybackPathReason(16u),
+  AudioUnderruns(17u),
 }
 
 public enum class LuxRenditionCapReason(public val value: UInt) {

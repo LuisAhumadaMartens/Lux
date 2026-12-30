@@ -171,6 +171,7 @@ public enum LuxStatistic: UInt32 {
   case renditionCapReason = 14
   case playbackPath = 15
   case playbackPathReason = 16
+  case audioUnderruns = 17
 }
 
 public enum LuxRenditionCapReason: UInt32 {

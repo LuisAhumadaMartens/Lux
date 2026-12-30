@@ -80,6 +80,7 @@ namespace {
 struct PlaybackConsumption {
   std::atomic<std::size_t> audio_bytes = 0;
   std::atomic<std::size_t> non_silent_samples = 0;
+  std::optional<std::uint64_t> underruns;
 };
 
 class CApiAudioSink final : public penumbra::AudioSink {
@@ -127,6 +128,10 @@ class CApiAudioSink final : public penumbra::AudioSink {
 
   absl::StatusOr<penumbra::TimeDelta> GetOutputLatency() const override {
     return penumbra::TimeDelta::Zero();
+  }
+
+  std::optional<std::uint64_t> GetUnderrunCount() const override {
+    return consumption_->underruns;
   }
 
   absl::Status Stop() override {
@@ -3748,6 +3753,7 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
   const auto runner = environment.CreateSequencedTaskRunner(
       umbra::base::TaskPriority::kControl);
   const auto consumption = std::make_shared<PlaybackConsumption>();
+  consumption->underruns = 3;
   const DesktopAudioSinkFactoryReset reset_sink;
   penumbra::desktop::SetDefaultAudioSinkFactoryForTesting([consumption] {
     return absl::StatusOr<std::unique_ptr<penumbra::AudioSink>>(
@@ -3813,6 +3819,12 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
     }
     std::this_thread::yield();
   }
+  lux_statistics statistics{};
+  statistics.struct_size = sizeof(statistics);
+  lux_status statistics_status = LUX_STATUS_INVALID_HANDLE;
+  run_on_sequence([&] {
+    statistics_status = lux_player_get_statistics(player, &statistics);
+  });
   int finish_status = 1;
   run_on_sequence([&] { finish_status = RunCPlaybackFinish(player); });
 
@@ -3826,6 +3838,11 @@ TEST(CApiConsumerTest, ReadsNonSilentPcmFromProgressiveFileAtEos) {
   EXPECT_GT(current_time, 0.0);
   EXPECT_GT(consumption->audio_bytes.load(), 0U);
   EXPECT_GT(consumption->non_silent_samples.load(), 0U);
+  EXPECT_EQ(statistics_status, LUX_STATUS_OK);
+  EXPECT_NE(
+      statistics.present_mask & (uint64_t{1} << LUX_STATISTIC_AUDIO_UNDERRUNS),
+      0U);
+  EXPECT_EQ(statistics.audio_underruns, 3U);
 }
 #endif
 
