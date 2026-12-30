@@ -1,7 +1,5 @@
 #include "penumbra/desktop/av_sync_capture.h"
 
-#include <SDL3/SDL_timer.h>
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -20,14 +18,6 @@
 #include "penumbra/interface/media_time.h"
 
 namespace penumbra::desktop {
-
-void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
-  const auto remaining = std::chrono::ceil<std::chrono::nanoseconds>(
-      deadline - std::chrono::steady_clock::now());
-  if (remaining.count() > 0) {
-    SDL_DelayPrecise(static_cast<uint64_t>(remaining.count()));
-  }
-}
 
 AvSyncCapture::AvSyncCapture(double playback_rate, bool measure_audio_probe)
     : start_(std::chrono::steady_clock::now()),

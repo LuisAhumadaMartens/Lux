@@ -95,6 +95,15 @@
 #include "penumbra/subtitle_charset/platform_converter.h"
 
 namespace penumbra::desktop {
+
+void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
+  const auto remaining = std::chrono::ceil<std::chrono::nanoseconds>(
+      deadline - std::chrono::steady_clock::now());
+  if (remaining.count() > 0) {
+    SDL_DelayPrecise(static_cast<uint64_t>(remaining.count()));
+  }
+}
+
 namespace {
 
 struct PlayerClockProbe {
