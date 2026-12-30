@@ -1,4 +1,4 @@
-# 0098 — Project live rewind in the shared controls
+# 0100 — Project live rewind in the shared controls
 
 - **Status:** Accepted
 - **Date:** 2026-12-30
