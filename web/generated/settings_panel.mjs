@@ -4516,7 +4516,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video.",
+    "description": "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. Off by default. Other directions leave page scrolling available.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
