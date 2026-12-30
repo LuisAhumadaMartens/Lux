@@ -3202,7 +3202,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (this.#pointer === null || this.#pointer.id === event.pointerId) {
-        this.#releasedPointerType = this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
+        this.#releasedPointerType = this.#pointer?.finger || this.#volumeMousePressFromTouch ? "touch" : event.pointerType;
         this.#volumeMousePressFromTouch = false;
       }
     }, { capture: true });
@@ -4907,15 +4907,19 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
       return;
     }
-    const finger = event.pointerType === "touch";
-    if (finger && !event.isPrimary) {
+    if (event.pointerType === "touch" && !event.isPrimary) {
       return;
     }
+    const finger = event.pointerType === "touch"
+      || (event.pointerType === "mouse" && event.isPrimary && this.#cursorIsElsewhere(event)
+        && this.#cursorIsElsewhere(event, this.#cursorMoves.at(-1)));
     this.#finishWheel();
     const fraction = finger ? this.#fractionAt(event.clientX) : null;
     this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
-    this.#setSeekContact(event.pointerType);
+    this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
+      this.#root.setAttribute("data-touch-input", "");
+      this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
       this.#paintSeek();
     }
@@ -4949,7 +4953,11 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#pointer = null;
     this.#setSeekContact(null);
-    this.#updateProgressPointer(event);
+    if (pointer.finger) {
+      this.#clearProgressPointer();
+    } else {
+      this.#updateProgressPointer(event);
+    }
     if (this.#parts.seekbar.hasPointerCapture(event.pointerId)) {
       this.#parts.seekbar.releasePointerCapture(event.pointerId);
     }
@@ -4962,7 +4970,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#send("SCRUB_END");
     }
-    this.#usePointer(event.pointerType);
+    this.#usePointer(pointer.finger ? "touch" : event.pointerType);
     this.#endFingerFeedback();
   }
 
