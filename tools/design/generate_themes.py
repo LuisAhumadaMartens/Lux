@@ -27,7 +27,6 @@ SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
 
 PENDING = {
     "ad_accent": 2941,
-    "settings": 2875,
     "skip": 2875,
     "volume": 2875,
     "details": 1686,
@@ -35,6 +34,7 @@ PENDING = {
 
 PARTLY_DRAWN = {
     "bar.chapters": 2941,
+    "settings": 2875,
 }
 
 
@@ -218,6 +218,7 @@ def manifest_of(template, recipe, layout):
     if "filters" in surface:
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
+    document["settingsMenu"] = recipe["settings"]
     document["layoutDefaults"] = {kind: name for kind in layout["classes"]}
     document["layouts"] = {name: layout}
     document["settings"] = {

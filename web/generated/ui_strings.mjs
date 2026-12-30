@@ -341,6 +341,12 @@ export const uiStrings = {
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
   },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "ru": "Субтитры"
+  },
   "notice.live_ended": {
     "ar-XB": "[This live stream has ended]",
     "en": "This live stream has ended",

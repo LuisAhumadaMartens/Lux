@@ -56,6 +56,7 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.speed"
   | "menu.speed.normal"
+  | "menu.subtitles"
   | "notice.live_ended"
   | "notice.up_next"
   | "notice.up_next_in"
@@ -413,6 +414,12 @@ export const uiStrings = {
     "en": "Normal",
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
+  },
+  "menu.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "ru": "Субтитры"
   },
   "notice.live_ended": {
     "ar-XB": "[This live stream has ended]",

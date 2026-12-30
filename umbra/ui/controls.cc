@@ -18,6 +18,8 @@
 namespace umbra::ui {
 namespace {
 
+constexpr double kLowVolume = 0.5;
+
 struct Spec {
   ControlId id;
   std::string_view name;
@@ -125,6 +127,20 @@ void FillSeekBar(const UiState& state, ControlView& view) {
   }
 }
 
+void FillMute(const Media& media, ControlView& view) {
+  const bool silent = media.muted || media.volume <= 0;
+  view.visible = true;
+  view.enabled = true;
+  view.pressed = silent;
+  view.label_key = "control.mute";
+  if (silent) {
+    view.icon_token = "icon.volume_off";
+  } else {
+    view.icon_token =
+        media.volume < kLowVolume ? "icon.volume_low" : "icon.volume_on";
+  }
+}
+
 void FillVolume(const UiState& state, ControlView& view) {
   const Media& media = state.media;
   view.label_key = "control.volume";
@@ -199,11 +215,7 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       FillSeekBar(state, view);
       break;
     case ControlId::kMute:
-      view.visible = true;
-      view.enabled = true;
-      view.pressed = media.muted;
-      view.label_key = "control.mute";
-      view.icon_token = media.muted ? "icon.volume_off" : "icon.volume_on";
+      FillMute(media, view);
       break;
     case ControlId::kVolume:
       FillVolume(state, view);

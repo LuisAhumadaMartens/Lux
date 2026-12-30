@@ -102,6 +102,14 @@ gestures of the picture. It is hidden from assistive technology and takes no foc
 `ad_dots.mjs` draws the round ad marks of a theme with `ui.progress.ad_marks` set to `dot`. It puts them beside the
 track, not in it, and cuts the gaps out of the track with a mask, so that the picture shows through them.
 
+`settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
+shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
+rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
+29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
+The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
+player, except in an upright one. A theme without a style, or with one that the module does not draw, gets the built-in
+menu, and so do the panels of plug-ins.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that
@@ -723,6 +731,11 @@ is present. The shared keyboard map handles `c`, so turning captions back on res
 The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
 the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
 density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
+When the up or down arrow changes the volume with no control focused, the popover shows for 1.2 seconds.
+
+The mute button shows `volume_off` when the player is muted or its volume is zero, `volume_low` below half
+volume and `volume_on` from half volume up. Unmuting a player whose volume is below 0.05 sets it to 0.5, so
+the button never leaves the viewer in silence.
 
 An application adds its own buttons with `registerControl({name, labelKey, iconToken, slot})`, which returns the
 control identifier, and changes them with `updateControl(name, {visible, enabled, pressed})`. The machine draws each
@@ -858,7 +871,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   settings menu and its submenus, statistics, pseudo-fullscreen and the return to inline, a load error, live HLS,
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
   entry has a name, is at least `target.minimum` wide and high for the density, stays inside the player and is
-  not covered. `Tab` reaches every enabled control and
+  not covered. The rows and headers of a panel must have the exact height that its style gives, and nothing may be
+  smaller than 24 pixels. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled

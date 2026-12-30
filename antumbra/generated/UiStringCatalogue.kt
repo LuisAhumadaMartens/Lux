@@ -60,6 +60,7 @@ internal object UiStringCatalogue {
     "menu.quality.auto" to mapOf("en" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),
     "menu.speed" to mapOf("en" to "Speed", "ru" to "Скорость", "en-XA" to "[Spééd ~~~]", "ar-XB" to "[Speed]"),
     "menu.speed.normal" to mapOf("en" to "Normal", "ru" to "Обычная", "en-XA" to "[Ñórmál ~~~]", "ar-XB" to "[Normal]"),
+    "menu.subtitles" to mapOf("en" to "Subtitles", "ru" to "Субтитры", "en-XA" to "[Súbtítlés ~~~]", "ar-XB" to "[Subtitles]"),
     "notice.live_ended" to mapOf("en" to "This live stream has ended", "ru" to "Прямая трансляция завершена", "en-XA" to "[Thís lívé stréám hás éñdéd ~~~]", "ar-XB" to "[This live stream has ended]"),
     "notice.up_next" to mapOf("en" to "Up next", "ru" to "Далее", "en-XA" to "[Úp ñéxt ~~~]", "ar-XB" to "[Up next]"),
     "notice.up_next_in" to mapOf("en" to "Up next in {seconds}", "ru" to "Далее через {seconds}", "en-XA" to "[Úp ñéxt íñ {seconds} ~~~]", "ar-XB" to "[Up next in {seconds}]"),
