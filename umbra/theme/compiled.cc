@@ -326,19 +326,20 @@ class CompiledFeed final : public ThemeFeed {
         ProjectPaletteSection(theme_.id, palette, shown, Chosen());
     const auto& variant = theme_.variants.at(*index);
     for (size_t stored = 0; stored < kCompiledSectionCount; ++stored) {
+      if (selected_ &&
+          theme_.variants.at(*selected_).at(stored) == variant.at(stored)) {
+        continue;
+      }
       std::string& body = bodies_.at(stored + 1);
       body = Assemble(variant.at(stored));
     }
+    selected_ = index;
     const std::optional<size_t> srgb =
         CompiledVariantIndex(theme_, chosen_, Palette::kSrgb, contexts);
-    colours_ = srgb.has_value()
-                   ? ReadColours(Assemble(theme_.variants.at(*srgb).at(
-                         static_cast<size_t>(ThemeSection::kTokens) - 1)))
-                   : ThemeColours{};
-    filters_ = srgb.has_value()
-                   ? ReadAmbientFilters(Assemble(theme_.variants.at(*srgb).at(
-                         static_cast<size_t>(ThemeSection::kSurfaces) - 1)))
-                   : ThemeAmbientFilters{};
+    UpdateSrgbSection(ThemeSection::kTokens, srgb, ReadColours, colours_);
+    UpdateSrgbSection(ThemeSection::kSurfaces, srgb, ReadAmbientFilters,
+                      filters_);
+    selected_srgb_ = srgb;
     return true;
   }
 
@@ -370,6 +371,26 @@ class CompiledFeed final : public ThemeFeed {
   }
 
  private:
+  template <typename Read, typename Result>
+  void UpdateSrgbSection(ThemeSection section, std::optional<size_t> srgb,
+                         Read read, Result& result) {
+    if (!srgb) {
+      result = {};
+      return;
+    }
+    const size_t offset = static_cast<size_t>(section);
+    const auto id = theme_.variants.at(*srgb).at(offset - 1);
+    if (selected_srgb_ &&
+        theme_.variants.at(*selected_srgb_).at(offset - 1) == id) {
+      return;
+    }
+    if (theme_.variants.at(*selected_).at(offset - 1) == id) {
+      result = read(bodies_.at(offset));
+    } else {
+      result = read(Assemble(id));
+    }
+  }
+
   [[nodiscard]] std::string Assemble(std::uint32_t body) const {
     std::string text;
     for (const std::uint32_t chunk : theme_.bodies.at(body)) {
@@ -395,6 +416,8 @@ class CompiledFeed final : public ThemeFeed {
   LayoutSelector layouts_;
   Contexts defaults_;
   SectionBodies bodies_;
+  std::optional<size_t> selected_;
+  std::optional<size_t> selected_srgb_;
   ThemeColours colours_;
   ThemeAmbientFilters filters_;
 };

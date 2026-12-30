@@ -87,19 +87,13 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   if (slots == 0) {
     return std::shared_ptr<const ThemeSources>();
   }
-  absl::StatusOr<umbra::theme::IconMap> drawings =
-      umbra::theme::DecodeIconsSection(icons);
+  auto drawings = umbra::theme::DecodeDrawingsSection(icons);
   if (!drawings.ok()) {
     return drawings.status();
   }
-  absl::StatusOr<umbra::theme::IconMap> decorations =
-      umbra::theme::DecodeDecorationsSection(icons);
-  if (!decorations.ok()) {
-    return decorations.status();
-  }
   auto sources = std::make_shared<ThemeSources>();
-  sources->icons = *std::move(drawings);
-  sources->decorations = *std::move(decorations);
+  sources->icons = std::move(drawings->icons);
+  sources->decorations = std::move(drawings->decorations);
   for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
     const auto slot = static_cast<umbra::ui::AnimationSlot>(index);
     if ((slots & umbra::ui::AnimationSlotBit(slot)) != 0) {
@@ -217,12 +211,17 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return sources.status();
   }
   if (icons != icons_body_) {
-    const absl::StatusOr<umbra::theme::IconMap> decoded =
-        umbra::theme::DecodeIconsSection(icons);
-    if (!decoded.ok()) {
-      return decoded.status();
+    umbra::theme::IconMap decoded;
+    if (!*sources) {
+      auto drawings = umbra::theme::DecodeIconsSection(icons);
+      if (!drawings.ok()) {
+        return drawings.status();
+      }
+      decoded = *std::move(drawings);
     }
-    if (absl::Status drawn = overlay_->SetIcons(*decoded); !drawn.ok()) {
+    if (absl::Status drawn =
+            overlay_->SetIcons(*sources ? (*sources)->icons : decoded);
+        !drawn.ok()) {
       return drawn;
     }
     icons_body_ = icons;
