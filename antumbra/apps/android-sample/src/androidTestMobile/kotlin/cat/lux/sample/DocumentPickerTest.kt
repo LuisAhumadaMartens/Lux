@@ -69,7 +69,7 @@ class DocumentPickerTest {
             awaitSource(first, retained)
             val retainedCopy = requireNotNull(cachedCopy(retained))
 
-            launch().use { second ->
+            launch(Intent.FLAG_ACTIVITY_MULTIPLE_TASK).use { second ->
                 val pending = document("media", "pending.mp4")
                 val pendingCopy = startHeldCopy(second, R.id.open_file_button, pending)
                 val destroyedCache = pendingCopy.parentFile?.parentFile ?: error("Missing activity cache")
@@ -115,8 +115,11 @@ class DocumentPickerTest {
         }
     }
 
-    private fun launch(): ActivityScenario<MainActivity> =
-        ActivityScenario.launch(Intent(context, MainActivity::class.java).setData(Uri.parse("lux-test:${UUID.randomUUID()}")))
+    private fun launch(flags: Int = 0): ActivityScenario<MainActivity> = ActivityScenario.launch(
+        Intent(context, MainActivity::class.java)
+            .setData(Uri.parse("lux-test:${UUID.randomUUID()}"))
+            .addFlags(flags),
+    )
 
     private fun document(kind: String, name: String): Uri = Uri.Builder()
         .scheme("content")
