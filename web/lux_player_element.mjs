@@ -3184,7 +3184,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
-    this.#renderFailure(modes.error);
+    this.#renderFailure(modes.ad.active ? null : modes.error);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");

@@ -186,8 +186,9 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
   const TextShaper& shaper = *input.shaper;
   const FontMetrics metrics = shaper.Metrics();
   const float width = input.viewport.width;
-  const ErrorMetrics size = DefaultErrorMetrics(width);
-  const bool compact = width < kErrorCompactWidth;
+  const float fit = std::min(width, 2 * input.viewport.height);
+  const ErrorMetrics size = DefaultErrorMetrics(fit);
+  const bool compact = fit < kErrorCompactWidth;
   const bool narrow = size.icon_size == 0;
   const float max_width =
       std::clamp(width - (2 * size.padding), 0.0F, kErrorContentWidth);

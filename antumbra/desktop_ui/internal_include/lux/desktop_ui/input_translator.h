@@ -31,6 +31,7 @@ class InputTranslator {
       bool seek_on_horizontal_scroll = false);
   bool SelectMouseForMotion(const SDL_Event& event);
   void EndScroll(std::vector<umbra::ui::Input>& out);
+  void CancelInteraction(std::vector<umbra::ui::Input>& out);
 
   [[nodiscard]] const Interaction& GetInteraction() const {
     return interaction_;

@@ -580,6 +580,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
+    const bool opens_error =
+        taken->modes.error.has_value() && !taken->modes.ad_active &&
+        (snapshot_ == nullptr || !snapshot_->modes.error.has_value() ||
+         snapshot_->modes.ad_active);
     if (snapshot_ == nullptr || snapshot_->modes.error != taken->modes.error ||
         taken->modes.ad_active) {
       error_focus_.reset();
@@ -588,6 +592,13 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       error_copied_until_ = 0;
     }
     snapshot_ = std::move(taken);
+    if (opens_error) {
+      std::vector<umbra::ui::Input> inputs;
+      translator_.CancelInteraction(inputs);
+      for (umbra::ui::Input& input : inputs) {
+        driver_.Dispatch(std::move(input));
+      }
+    }
   }
   frame_time_us_ = now_us;
   if (snapshot_ != nullptr) {
@@ -638,6 +649,12 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.error_code_copied = frame_time_us_ < error_copied_until_;
   layout_ = ComputeLayout(layout_input);
   if (layout_.error.has_value()) {
+    if (error_focus_ && std::ranges::none_of(
+                            layout_.error->buttons, [this](const auto& button) {
+                              return button.action == error_focus_;
+                            })) {
+      StepErrorFocus(layout_.error->buttons, false);
+    }
     layout_.error->focus = error_focus_;
     layout_.error->hover = error_hover_;
   }

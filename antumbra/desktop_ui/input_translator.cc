@@ -512,12 +512,7 @@ std::vector<Input> InputTranslator::Translate(
       }
       [[fallthrough]];
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-      interaction_.hover.reset();
-      interaction_.menu_row.reset();
-      held_touch_release_.reset();
-      press_device_.reset();
-      CancelPress(out);
-      Leave(out);
+      CancelInteraction(out);
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       interaction_.hover = std::nullopt;
@@ -544,6 +539,15 @@ std::vector<Input> InputTranslator::Translate(
       break;
   }
   return out;
+}
+
+void InputTranslator::CancelInteraction(std::vector<Input>& out) {
+  interaction_.hover.reset();
+  interaction_.menu_row.reset();
+  held_touch_release_.reset();
+  press_device_.reset();
+  CancelPress(out);
+  Leave(out);
 }
 
 }

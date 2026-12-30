@@ -2187,6 +2187,27 @@ test("loading and buffering are spoken the same with reduced motion", async () =
   });
 });
 
+test("the error panel defers until the ad controls leave", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const panel = page.locator("lux-player [part=error]");
+    const skip = page.locator("lux-player [data-control=skip_ad]");
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      const skipControl = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skipControl, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, owner: "ui", active: true, skip: "available" } } });
+    });
+    await skip.waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error } });
+    assert.equal(await panel.isVisible(), false);
+    assert.equal(await skip.isVisible(), true);
+    await update(page, { modes: { phase: "error", error, ad: { active: false } } });
+    assert.equal(await panel.isVisible(), true);
+  });
+});
+
 test("the spinner and the error panel come from the modes section", async () => {
   await withPlayer({ viewport: { width: 402, height: 874 }, reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");

@@ -241,7 +241,8 @@ every theme layout:
   Every settings entry can be reached, and the dark-scheme ring stands out at least 3:1 from the bar over a black
   picture. Smaller windows are not covered.
 - The error panel is centred over the picture. Its heading, advice and copyable error code stay within the
-  viewport. The retry button appears when the projection marks the error as retryable. The fullscreen exit
+  viewport and use a compact layout in short windows. The retry button appears when the projection marks
+  the error as retryable. The fullscreen exit
   remains reachable by pointer, keyboard and the accessibility tree.
 - The spinner is eight dots on a circle at the centre of the window.
 

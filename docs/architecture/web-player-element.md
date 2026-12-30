@@ -136,6 +136,7 @@ It also reads the theme sections that the next part describes, and the `layout` 
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice
 come from the UI catalogue. The panel replaces the control rows, menus, captions and statistics.
+During an ad break, the ad controls stay visible and the panel waits until the break ends.
 The retry button reloads and plays the current source if the projection marks the error as retryable.
 It resumes from the previous position on seekable media and uses the default start for live streams with rewind disabled.
 Clicking the code copies the code to the clipboard. In the TV layout the code is read-only and

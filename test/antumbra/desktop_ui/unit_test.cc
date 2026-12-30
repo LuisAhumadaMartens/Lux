@@ -1985,6 +1985,19 @@ TEST_F(LayoutTest, FatalErrorCodeIsSeparateFromItsLocalisedAdvice) {
   EXPECT_EQ(other.error->buttons.front().action, ErrorAction::kCopy);
 }
 
+TEST_F(LayoutTest, FatalErrorActionsFitAShortViewport) {
+  const Size viewport{640, 110};
+  const Layout layout = Compute(testing::Failed, viewport);
+  ASSERT_TRUE(layout.error.has_value());
+  const auto& error = *layout.error;
+  ASSERT_EQ(error.buttons.size(), 2U);
+  EXPECT_LE(error.panel.Bottom(), viewport.height);
+  for (const ErrorButton& button : error.buttons) {
+    EXPECT_GE(button.hit.y, 0);
+    EXPECT_LE(button.hit.Bottom(), viewport.height);
+  }
+}
+
 TEST(TextWrapTest, KeepsShortTextOnOneLineAndWrapsAtSpaces) {
   const TextShaper& shaper = Shaper();
   const std::string text = "Playback stopped. Error 2001.";
