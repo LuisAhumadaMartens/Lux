@@ -265,7 +265,7 @@ const layouts = [
       top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute volume pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute pip fullscreen)"],
       ],
     },
   },
@@ -731,7 +731,7 @@ function geometry(tab) {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const host = element.getBoundingClientRect();
-    const shown = [...shadow.querySelectorAll("button, input.volume, .time, .seekbar")]
+    const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
       .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
         && getComputedStyle(node).visibility !== "hidden")
       .map((node) => ({ name: node.dataset.control ?? node.dataset.chrome ?? node.className, box: node.getBoundingClientRect() }));
@@ -829,24 +829,24 @@ test("folds the centre controls of a short player into the bottom row and restor
   });
 });
 
-test("moves the progress bar to its own row when the other controls leave it no room", { skip }, async () => {
+test("keeps VOD progress beside Play while it fits and wraps when the controls crowd it", { skip }, async () => {
   const [desktop] = frames;
-  const narrow = {
-    ...inFrame(desktop, INLINE),
-    size: { width: 480, height: 270 },
-    context: { viewport: { width: 480, height: 270 } },
-  };
-  await withPlayer(narrow, async (tab) => {
-    const measured = await geometry(tab);
-    assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
-    assert.equal(measured.seekWidth, 448);
-    const above = await tab.evaluate(() => {
-      const shadow = globalThis.fixture.element.shadowRoot;
-      return shadow.querySelector(".seekbar").getBoundingClientRect().bottom
-        <= shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect().top;
+  for (const [width, separate] of [[480, false], [340, true]]) {
+    const size = { width, height: 270 };
+    const narrow = { ...inFrame(desktop, INLINE), size, context: { viewport: size } };
+    await withPlayer(narrow, async (tab) => {
+      const measured = await geometry(tab);
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide at ${width}px`);
+      const differentRow = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+        const play = shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect();
+        return progress.bottom <= play.top || progress.top >= play.bottom;
+      });
+      assert.equal(differentRow, separate, `the progress row at ${width}px`);
     });
-    assert.ok(above);
-  });
+  }
 });
 
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
@@ -1027,6 +1027,72 @@ async function assertGlassDock(tab, message) {
     layers: ["glass-noise", "glass-tint"],
     background: "rgba(0, 0, 0, 0)",
   }, message);
+}
+
+for (const knob of ["always", "never"]) {
+  const glass = knob === "never";
+  test(`renders the vertical volume rail with ${glass ? "a glass surface and no knob" : "a solid surface and a knob"}`, { skip }, async () => {
+    await withPlayer({
+      settings: { "ui.theme.id": EDGE, "ui.surface.glass.enabled": glass, "ui.progress.knob": knob },
+      context: { reducedMotion: "reduce" },
+    }, async (tab) => {
+      if (glass) await assertGlassDock(tab, "volume");
+      else await assertSolidDock(tab, "volume");
+      await tab.evaluate(() => { globalThis.fixture.player.volume = 0.5; });
+      const mute = tab.getByRole("button", { name: "Mute", exact: true });
+      const slider = tab.getByRole("slider", { name: "Volume", exact: true });
+      await mute.hover();
+      assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
+      assert.equal(await slider.getAttribute("aria-valuetext"), "50%");
+      const panel = slider.locator("..");
+      const appearance = await panel.evaluate((node) => {
+        const computed = getComputedStyle(node);
+        const tint = document.createElement("div");
+        tint.style.backgroundColor = computed.getPropertyValue("--volume-glass-colour");
+        document.body.append(tint);
+        const glassColour = getComputedStyle(tint).backgroundColor;
+        tint.remove();
+        return { background: computed.backgroundColor, border: computed.borderTop, glassColour };
+      });
+      if (glass) {
+        assert.equal(appearance.background, appearance.glassColour);
+        assert.equal(appearance.border, "1px solid rgba(255, 255, 255, 0.16)");
+      } else {
+        assert.equal(appearance.background, "rgba(14, 17, 30, 0.94)");
+      }
+      const image = decodePng(await panel.screenshot({ scale: "css" }));
+      const centreX = Math.floor(image.width / 2);
+      const centreY = Math.floor(image.height / 2);
+      const railWidth = (y) => {
+        const background = image.pixel(centreX - 12, y);
+        return Array.from({ length: 21 }, (_, x) => image.pixel(centreX + x - 10, y))
+          .filter((pixel) => pixel.some((channel, index) => Math.abs(channel - background[index]) > 24)).length;
+      };
+      assert.equal(railWidth(centreY + 20), glass ? 8 : 5);
+      const widestAtValue = Math.max(...Array.from({ length: 11 }, (_, y) => railWidth(centreY + y - 5)));
+      assert.equal(widestAtValue, glass ? 8 : 13);
+      if (glass) {
+        const played = image.pixel(centreX, centreY + 20);
+        const capWidths = Array.from({ length: 6 }, (_, row) => {
+          return Array.from({ length: 8 }, (_, column) => image.pixel(centreX + column - 4, centreY + row - 1))
+            .filter((pixel) => pixel.every((channel, index) => Math.abs(channel - played[index]) < 24)).length;
+        });
+        assert.ok(capWidths.some((width) => width > 0 && width <= 4), `the fill has a rounded cap: ${capWidths}`);
+        const unplayed = image.pixel(centreX, centreY - 20);
+        for (const [level, colour] of [[0, unplayed], [1, played]]) {
+          await tab.evaluate((value) => { globalThis.fixture.player.volume = value; }, level);
+          await tab.waitForFunction((value) => globalThis.fixture.element.shadowRoot
+            .querySelector("#volume-slider").getAttribute("aria-valuetext") === `${value * 100}%`, level);
+          const endpoint = decodePng(await slider.screenshot({ scale: "css" }));
+          for (const y of [centreY - 40, centreY + 40]) {
+            const pixel = endpoint.pixel(centreX, y);
+            assert.ok(pixel.every((channel, index) => Math.abs(channel - colour[index]) <= 2),
+              `volume ${level * 100}% paints ${colour} throughout the rail, got ${pixel}`);
+          }
+        }
+      }
+    });
+  });
 }
 
 async function stripeContrast(tab) {

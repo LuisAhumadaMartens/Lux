@@ -1,0 +1,32 @@
+export const playerWidthThresholds = Object.freeze({
+  compact: 620,
+  small: 480,
+  narrow: 340,
+  minimal: 240,
+});
+
+export const playerWidthMetrics = Object.freeze({
+  minimalPlaySize: 40,
+  minimalPlayIconSize: 36,
+  minimalPlayCentreRatio: 0.46,
+  minimalTrackHeight: 3,
+  minimalBarInset: 8,
+  minimalBarBottom: 10,
+  smallMenuCloseSize: 26,
+  smallMenuCloseIconSize: 22,
+  smallMenuCloseTop: 8,
+  smallMenuCloseEnd: 10,
+  compactMenuInset: 10,
+  compactMenuWidth: 286,
+  compactMenuEndInset: 16,
+  compactMenuCloseTop: 14,
+  compactMenuCloseEnd: 14,
+  menuFadeHeight: 36,
+  menuFadeMinimum: 0.2,
+  compactSeekFeedbackSize: 62,
+  smallSeekFeedbackSize: 56,
+  narrowSeekFeedbackSize: 40,
+  smallSeekFeedbackCentreRatio: 0.41,
+  seekFeedbackSideCentreRatio: 0.2,
+  minimalSeekFeedbackSideCentreRatio: 0.17,
+});

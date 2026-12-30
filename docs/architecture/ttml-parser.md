@@ -105,7 +105,9 @@ families as imscJS does: `monospaceSerif` and `default` to Courier New, Liberati
 listed names (a generic expands to up to four), drops entries that are empty, longer than 512 bytes or contain
 control characters, and ignores a value whose list is empty or longer than 512 bytes, so the inherited family stays in
 effect. A run with no authored family leaves `font_family` empty, so the player's caption font applies. Viewer
-preferences override the authored family. The desktop caption renderer does not yet apply run families.
+preferences override the authored family. The desktop caption renderer applies the first generic keyword in the list,
+`monospace`, `serif` or `sans-serif`, with [a face from the operating system](port-contract.md#generic-font-families).
+It uses the configured font stack for a list containing only named families.
 [`tts:backgroundColor`](https://www.w3.org/TR/ttml1/#style-attribute-backgroundColor) is not inherited, so each content element
 paints its own background, and the parser flattens the chain into one colour per run. A run's `background_argb` is the
 background of its span, composited source-over on the backgrounds of its enclosing spans, paragraph, division and body, using

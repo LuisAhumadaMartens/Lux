@@ -6,6 +6,12 @@ modes. This page describes the generator that turns the schema into typed C++ an
 non-installed target, `umbra::settings`: its headers use Abseil `Status` and Lux task runners, so they follow the
 same internal-header rule as `umbra/base/internal_include`. A public settings surface belongs to the SDK work.
 
+## Settings ownership
+
+Use player settings for playback policies, feature availability, and host preferences. See the
+[ownership inventory](settings-ownership.md) for the distinction between player settings, theme presentation
+and choices declared by individual themes, including which presentation values still use the settings registry.
+
 ## Generator
 
 ```sh

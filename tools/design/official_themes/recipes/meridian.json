@@ -1,0 +1,25 @@
+{
+  "name": "Meridian",
+  "version": "0.1.0",
+  "description": "One row with the bar between the two times, and settings as a quiet list.",
+  "layout": "inline",
+  "bar": {
+    "rest_px": 6,
+    "awake_px": 10,
+    "near_opacity": 0.18
+  },
+  "time": {
+    "mode": "split",
+    "text_px": 14
+  },
+  "spacing": {
+    "side_px": 30,
+    "bottom_px": 22,
+    "gap_px": 18,
+    "buttons_px": 24
+  },
+  "shade_rest_opacity": 0.85,
+  "settings": "list",
+  "skip": "number",
+  "volume": "upwards"
+}

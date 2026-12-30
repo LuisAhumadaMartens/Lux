@@ -165,7 +165,9 @@ function inspectTargets(tab, selector) {
     const shadow = element.shadowRoot;
     const minimum = Number.parseFloat(getComputedStyle(element).getPropertyValue("--lux-target-minimum"));
     const nodes = [...shadow.querySelectorAll(wanted)]
-      .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === "visible");
+      .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === "visible"
+        && !node.matches("[data-volume-popup]:not([data-volume-open])"));
+    const openVolume = shadow.querySelector("[data-volume-open]");
     const label = (node) => node.getAttribute("data-control") ?? node.getAttribute("part") ?? node.textContent.trim();
     const targets = nodes.map((node) => {
       if (node.closest(".menu") !== null) {
@@ -174,7 +176,19 @@ function inspectTargets(tab, selector) {
       const bounds = element.getBoundingClientRect();
       const box = node.getBoundingClientRect();
       const owner = node.matches('[data-control="seek_bar"]') ? node.closest(".seekbar") : node;
-      const hit = shadow.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      const centre = [box.x + box.width / 2, box.y + box.height / 2];
+      const radius = minimum / 2 - 0.5;
+      const hit = (x, y) => owner.contains(shadow.elementFromPoint(x, y));
+      const targetAt = (x, y) => [-radius, 0, radius].every((dy) =>
+        [-radius, 0, radius].every((dx) => hit(x + dx, y + dy)));
+      let reachable = hit(...centre);
+      if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
+        reachable = [box.top + minimum / 2, centre[1], box.bottom - minimum / 2]
+          .some((y) => targetAt(centre[0], y));
+      } else if (node === openVolume || (owner !== node && openVolume !== null)) {
+        reachable = [box.left + minimum / 2, centre[0], box.right - minimum / 2]
+          .some((x) => targetAt(x, centre[1]));
+      }
       return {
         label: label(node),
         name: (node.getAttribute("aria-label") ?? node.textContent).trim(),
@@ -182,14 +196,21 @@ function inspectTargets(tab, selector) {
         height: box.height,
         inside: box.left >= bounds.left - 0.5 && box.right <= bounds.right + 0.5
           && box.top >= bounds.top - 0.5 && box.bottom <= bounds.bottom + 0.5,
-        reachable: hit !== null && owner.contains(hit),
+        reachable,
       };
     });
-    return { minimum, targets };
+    const popup = openVolume?.getBoundingClientRect();
+    const coveredButtons = popup === undefined ? [] : nodes.filter((node) => {
+      if (!node.matches("button")) return false;
+      const box = node.getBoundingClientRect();
+      return popup.left < box.right - 0.5 && popup.right > box.left + 0.5
+        && popup.top < box.bottom - 0.5 && popup.bottom > box.top + 0.5;
+    }).map(label);
+    return { minimum, targets, coveredButtons };
   }, selector);
 }
 
-function assertTargets({ minimum, targets }, density, where) {
+function assertTargets({ minimum, targets, coveredButtons }, density, where) {
   assert.ok(minimum >= targetRanges[density].minimum, `${where}: target.minimum is ${minimum}`);
   assert.ok(targets.length > 0, `${where}: has targets`);
   assert.deepEqual(targets.filter((target) => target.name === "").map((target) => target.label), [],
@@ -200,6 +221,7 @@ function assertTargets({ minimum, targets }, density, where) {
     `${where}: controls outside the player`);
   assert.deepEqual(targets.filter((target) => !target.reachable).map((target) => target.label), [],
     `${where}: covered controls`);
+  assert.deepEqual(coveredButtons, [], `${where}: buttons overlapped by the volume slider`);
 }
 
 async function openSettings(tab, where) {
@@ -295,6 +317,18 @@ async function auditLive(tab, variant, where) {
   });
   const badge = tab.locator('lux-player [data-control="live"]');
   await badge.waitFor({ state: "visible", ...stateTimeout });
+  if (variant.name === "mobile" && variant.layout === "inline") {
+    const ownRow = await tab.evaluate(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+      const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
+      const controls = [...shadow.querySelectorAll(barControls)]
+        .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+      return progress.width > 0 && progress.height > 0 && controls.length > 0
+        && controls.every((control) => control.top >= progress.bottom);
+    });
+    assert.ok(ownRow, `${where}: live progress takes its own row`);
+  }
   assertTargets(await inspectTargets(tab, '[data-control="live"]'), variant.density, `${where} live`);
   await assertNoViolations(tab, `${where} live`);
 }
@@ -330,7 +364,8 @@ function focusNode(tab, name) {
 function focused(tab) {
   return tab.evaluate(() => {
     const node = globalThis.fixture.element.shadowRoot.activeElement;
-    const style = node === null ? null : getComputedStyle(node);
+    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement : node;
+    const style = ring === null ? null : getComputedStyle(ring);
     return {
       control: node?.dataset.control ?? null,
       node: node?.dataset.control ?? node?.getAttribute("aria-label") ?? null,
@@ -408,7 +443,20 @@ for (const theme of officialThemes) {
         assert.deepEqual(byTab.reached, expected, `${where}: Tab order`);
         assert.deepEqual(byTab.unringed, [], `${where}: focus indicator`);
         if (variant.name === "tv") {
+          assert.ok(!expected.includes("volume"), `${where}: TV omits the volume slider`);
           assert.deepEqual(await reachedByArrows(tab), expected, `${where}: D-pad reach`);
+        } else if (expected.includes("volume")) {
+          await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector('[part="root"]').focus());
+          const mute = tab.locator('lux-player [data-control="mute"]');
+          if (variant.name === "mobile") {
+            await mute.tap();
+          } else {
+            await mute.hover();
+          }
+          await tab.locator('lux-player [data-volume-open]').waitFor({ state: "visible" });
+          const openTargets = await inspectTargets(tab, "[data-control]");
+          assert.ok(openTargets.targets.some(({ label }) => label === "volume"), `${where}: open volume slider`);
+          assertTargets(openTargets, variant.density, `${where} with open volume`);
         }
 
         await openSettings(tab, where);

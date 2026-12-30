@@ -1,17 +1,19 @@
 #include "umbra/theme/embedded_themes.h"
 
+#include <cstdint>
 #include <fstream>
 #include <ios>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/compiled.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/library.h"
@@ -82,15 +84,36 @@ TEST(EmbeddedThemesTest, ACorruptBundleIsNotLoadedAtRunTime) {
   EXPECT_TRUE(HasErrors(diagnostics));
 }
 
-TEST(EmbeddedThemesTest, TheEmbeddedBytesAreTheCommittedCompiledTheme) {
+TEST(EmbeddedThemesTest, TheEmbeddedThemeReadsAsTheCommittedCompiledTheme) {
   const std::string compiled =
       ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/classic.luxc");
   const std::span<const EmbeddedTheme> themes = EmbeddedThemes();
   ASSERT_FALSE(themes.empty());
-  EXPECT_EQ(
-      std::string_view(reinterpret_cast<const char*>(themes[0].compiled.data()),
-                       themes[0].compiled.size()),
-      compiled);
+  const std::optional<CompiledTheme> committed = ReadCompiledTheme(std::span(
+      reinterpret_cast<const std::uint8_t*>(compiled.data()), compiled.size()));
+  const std::optional<CompiledTheme> embedded =
+      ReadCompiledTheme(themes[0].compiled, themes[0].shared);
+  ASSERT_TRUE(committed.has_value());
+  ASSERT_TRUE(embedded.has_value());
+  EXPECT_EQ(embedded->id, committed->id);
+  EXPECT_EQ(embedded->settings, committed->settings);
+  EXPECT_EQ(embedded->fragments, committed->fragments);
+  EXPECT_EQ(embedded->chunks, committed->chunks);
+  EXPECT_EQ(embedded->bodies, committed->bodies);
+  EXPECT_EQ(embedded->variants, committed->variants);
+  EXPECT_EQ(embedded->fonts, committed->fonts);
+}
+
+TEST(EmbeddedThemesTest, DataThatTwoThemesHaveInCommonIsStoredOnce) {
+  const std::span<const EmbeddedTheme> themes = EmbeddedThemes();
+  ASSERT_EQ(themes.size(), 2U);
+  const SharedThemeData& first = themes[0].shared;
+  const SharedThemeData& second = themes[1].shared;
+  EXPECT_FALSE(first.fragment_ends.empty());
+  EXPECT_EQ(first.fragments.data(), second.fragments.data());
+  EXPECT_EQ(first.structure.data(), second.structure.data());
+  EXPECT_LT(themes[0].compiled.size(), first.fragments.size() / 4);
+  EXPECT_LT(themes[1].compiled.size(), first.fragments.size() / 4);
 }
 
 }

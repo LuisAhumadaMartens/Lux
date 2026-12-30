@@ -3290,6 +3290,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "playback.seek.drag_mode",
+    "group": "playback",
+    "kind": "enum",
+    "control": "select",
+    "default": "accurate",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "accurate",
+        "description": "Show the exact frame at the pointer and hold playback until the drag ends."
+      },
+      {
+        "value": "fast",
+        "description": "Show a nearby keyframe while dragging and seek to the exact frame on release."
+      }
+    ],
+    "description": "Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "playback.seek.fast_mode_snap",
     "group": "playback",
     "kind": "enum",
@@ -4439,7 +4468,7 @@ export const settingsPanelDescriptors = [
     "group": "ui",
     "kind": "enum",
     "control": "select",
-    "default": "landscape",
+    "default": "content",
     "minimum": null,
     "maximum": null,
     "rangeMessage": "",
@@ -4448,7 +4477,7 @@ export const settingsPanelDescriptors = [
     "values": [
       {
         "value": "none",
-        "description": "Leave orientation unchanged."
+        "description": "Turn off the player orientation lock and leave rotation to the device and its rotation lock."
       },
       {
         "value": "landscape",
@@ -4459,7 +4488,7 @@ export const settingsPanelDescriptors = [
         "description": "Lock landscape for a landscape or square video and portrait for a portrait video, on phones."
       }
     ],
-    "description": "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.",
+    "description": "Orientation lock requested in fullscreen on phones. The default follows the video shape. Set to none to leave orientation to the device and its rotation lock. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4516,7 +4545,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets a vertical swipe on the video enter fullscreen (swipe up) or leave it (swipe down) on touch screens. Off by default because it takes vertical panning away from the player surface while inline, so a page can no longer scroll by dragging on the video.",
+    "description": "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. Off by default. Other directions leave page scrolling available.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
