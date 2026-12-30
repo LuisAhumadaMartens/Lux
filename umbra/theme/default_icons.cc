@@ -26,6 +26,44 @@ std::string PathSvg(std::string_view path) {
   return absl::StrCat("<svg viewBox='0 0 24 24'><path d='", path, "'/></svg>");
 }
 
+absl::StatusOr<DefaultIcon> ReadDefaultIcon(const base::JsonValue& entry) {
+  const base::JsonValue::Object* object = AsObject(&entry);
+  const std::string* name =
+      object == nullptr ? nullptr : AsString(Member(*object, "name"));
+  const std::string* path =
+      object == nullptr ? nullptr : AsString(Member(*object, "path"));
+  const std::string* drawing =
+      object == nullptr ? nullptr : AsString(Member(*object, "svg"));
+  const std::string* legacy =
+      object == nullptr ? nullptr : AsString(Member(*object, "legacyPath"));
+  if (name == nullptr || name->empty() ||
+      (path == nullptr && drawing == nullptr) ||
+      (path != nullptr && (drawing != nullptr || !PlainPathData(*path))) ||
+      (legacy != nullptr && (drawing == nullptr || !PlainPathData(*legacy)))) {
+    return absl::InvalidArgumentError(
+        "an icon in the catalogue needs a name and one drawing");
+  }
+  std::string svg =
+      drawing == nullptr
+          ? PathSvg(*path)
+          : absl::StrCat("<svg viewBox='0 0 24 24'>", *drawing, "</svg>");
+  if (const absl::StatusOr<SvgIcon> icon = ReadSvgIcon(svg); !icon.ok()) {
+    return absl::InvalidArgumentError(absl::StrCat(
+        "the icon ", *name, " is not valid: ", icon.status().message()));
+  }
+  std::string legacy_svg = legacy == nullptr ? std::string() : PathSvg(*legacy);
+  if (!legacy_svg.empty()) {
+    if (const auto icon = ReadSvgIcon(legacy_svg); !icon.ok()) {
+      return absl::InvalidArgumentError(
+          absl::StrCat("the legacy icon ", *name,
+                       " is not valid: ", icon.status().message()));
+    }
+  }
+  return DefaultIcon{.name = *name,
+                     .svg = std::move(svg),
+                     .legacy_svg = std::move(legacy_svg)};
+}
+
 }
 
 absl::StatusOr<std::vector<DefaultIcon>> ParseDefaultIcons(
@@ -45,47 +83,15 @@ absl::StatusOr<std::vector<DefaultIcon>> ParseDefaultIcons(
   std::vector<DefaultIcon> icons;
   std::set<std::string> names;
   for (const base::JsonValue& entry : *entries) {
-    const base::JsonValue::Object* object = AsObject(&entry);
-    const std::string* name =
-        object == nullptr ? nullptr : AsString(Member(*object, "name"));
-    const std::string* path =
-        object == nullptr ? nullptr : AsString(Member(*object, "path"));
-    const std::string* drawing =
-        object == nullptr ? nullptr : AsString(Member(*object, "svg"));
-    const std::string* legacy =
-        object == nullptr ? nullptr : AsString(Member(*object, "legacyPath"));
-    if (name == nullptr || name->empty() ||
-        (path == nullptr && drawing == nullptr) ||
-        (path != nullptr && (drawing != nullptr || !PlainPathData(*path))) ||
-        (legacy != nullptr &&
-         (drawing == nullptr || !PlainPathData(*legacy)))) {
+    absl::StatusOr<DefaultIcon> icon = ReadDefaultIcon(entry);
+    if (!icon.ok()) {
+      return icon.status();
+    }
+    if (!names.insert(icon->name).second) {
       return absl::InvalidArgumentError(
-          "an icon in the catalogue needs a name and one drawing");
+          absl::StrCat("the icon catalogue repeats ", icon->name));
     }
-    if (!names.insert(*name).second) {
-      return absl::InvalidArgumentError(
-          absl::StrCat("the icon catalogue repeats ", *name));
-    }
-    std::string svg =
-        drawing == nullptr
-            ? PathSvg(*path)
-            : absl::StrCat("<svg viewBox='0 0 24 24'>", *drawing, "</svg>");
-    if (const absl::StatusOr<SvgIcon> icon = ReadSvgIcon(svg); !icon.ok()) {
-      return absl::InvalidArgumentError(absl::StrCat(
-          "the icon ", *name, " is not valid: ", icon.status().message()));
-    }
-    std::string legacy_svg =
-        legacy == nullptr ? std::string() : PathSvg(*legacy);
-    if (!legacy_svg.empty()) {
-      if (const auto icon = ReadSvgIcon(legacy_svg); !icon.ok()) {
-        return absl::InvalidArgumentError(
-            absl::StrCat("the legacy icon ", *name,
-                         " is not valid: ", icon.status().message()));
-      }
-    }
-    icons.push_back(DefaultIcon{.name = *name,
-                                .svg = std::move(svg),
-                                .legacy_svg = std::move(legacy_svg)});
+    icons.push_back(*std::move(icon));
   }
   return icons;
 }
