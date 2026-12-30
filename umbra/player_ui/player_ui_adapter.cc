@@ -247,7 +247,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.mirror_control_bar = snapshot.Get(settings::kUiControlsRtlLayout) ==
                               settings::UiControlsRtlLayout::kMirror;
   config.hidden_controls = snapshot.Get(settings::kUiControlsHidden);
-#if defined(__EMSCRIPTEN__)
+#ifdef __EMSCRIPTEN__
   if (layout == ui::Layout::kTv) {
     config.hidden_controls.emplace_back("volume");
   }

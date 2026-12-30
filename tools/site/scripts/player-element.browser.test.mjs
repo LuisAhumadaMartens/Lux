@@ -647,6 +647,33 @@ for (const sideways of [false, true]) {
   });
 }
 
+test("touch reported as mouse away from a parked cursor opens volume before muting", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const tap = (button, time) => {
+      const bounds = button.getBoundingClientRect();
+      const send = (target, type, timeStamp, options) => {
+        const event = new PointerEvent(type, {
+          bubbles: true, composed: true, pointerId: 1, pointerType: "mouse", isPrimary: true, ...options,
+        });
+        Object.defineProperty(event, "timeStamp", { value: timeStamp });
+        target.dispatchEvent(event);
+      };
+      const atButton = { clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2 };
+      send(window, "pointermove", time - 20, { clientX: 0, clientY: 0 });
+      send(button, "pointerenter", time, { ...atButton, bubbles: false });
+      send(button, "pointerdown", time + 1, { ...atButton, buttons: 1 });
+      send(button, "pointerup", time + 50, atButton);
+      send(button, "click", time + 51, { ...atButton, detail: 1 });
+    };
+    await mute.evaluate(tap, 100);
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    assert.deepEqual(await intents(page), []);
+    await mute.evaluate(tap, 200);
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+  });
+});
+
 test("TV retains mute and omits the volume slider", async () => {
   await withPlayer({}, { settings: defaults, sections: { layout: "tv" } }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });
