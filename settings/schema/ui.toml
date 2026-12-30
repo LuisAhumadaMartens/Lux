@@ -29,6 +29,18 @@ since = "0.1.0"
 description = "Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supply a different port default."
 
 [[settings]]
+key = "ui.seek_on_horizontal_scroll"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default."
+
+[[settings]]
 key = "ui.tv.seek_step_ms"
 type = "duration"
 default = 10000
@@ -159,9 +171,9 @@ description = "Fullscreen presentation preference. Auto prefers element fullscre
 [[settings]]
 key = "ui.fullscreen.lock_orientation"
 type = "enum"
-default = "landscape"
+default = "content"
 values = [
-  { value = "none", description = "Leave orientation unchanged." },
+  { value = "none", description = "Turn off the player orientation lock and leave rotation to the device and its rotation lock." },
   { value = "landscape", description = "Lock landscape in fullscreen on phones, whatever the video shape." },
   { value = "content", description = "Lock landscape for a landscape or square video and portrait for a portrait video, on phones." },
 ]
@@ -171,7 +183,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone."
+description = "Orientation lock requested in fullscreen on phones. The default follows the video shape. Set to none to leave orientation to the device and its rotation lock. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone."
 
 [[settings]]
 key = "ui.fullscreen.swipe_gesture"

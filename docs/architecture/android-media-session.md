@@ -120,11 +120,10 @@ request. Turning off automatic entry still allows a manual request.
 
 `isActive` reports the mode. The Compose player view
 [reports it to the headless UI](android-compose.md#picture-in-picture) by itself. Any other renderer hides its controls
-and caption overlay while it is true.
+while it is true, and hides its caption overlay unless the UI's `pictureInPicture.captionsMirrored` is true.
 
 ## Not here yet
 
-- Captions inside the picture-in-picture window (`ui.pip.mirror_captions`).
 - A check of the module's public API against a committed baseline, as `:core` has.
 
 ## Tests
