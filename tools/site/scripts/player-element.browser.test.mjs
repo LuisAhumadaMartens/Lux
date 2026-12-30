@@ -207,6 +207,26 @@ test("the element reflects its attributes and keeps playsinline on the video", a
   });
 });
 
+test("the element returns the player's ad time mapping result", async () => {
+  await withPlayer({}, {}, async (page) => {
+    const results = await fixture(page, ({ element, player }) => {
+      const mapping = {
+        contentTimeForStreamTime: (time) => time,
+        streamTimeForContentTime: (time) => time,
+        previousBreakForStreamTime: () => null
+      };
+      player.setAdTimeMapping = (value) => value === mapping;
+      const accepted = element.setAdTimeMapping(mapping);
+      player.setAdTimeMapping = (value) => value === null;
+      const refused = element.setAdTimeMapping(mapping);
+      const cleared = element.setAdTimeMapping(null);
+      element.detachPlayer();
+      return { accepted, refused, cleared, detached: element.setAdTimeMapping(null) };
+    });
+    assert.deepEqual(results, { accepted: true, refused: false, cleared: true, detached: false });
+  });
+});
+
 test("the ad container sits above the controls and takes pointer events only during a break", async () => {
   await withPlayer({}, {
     settings: defaults,

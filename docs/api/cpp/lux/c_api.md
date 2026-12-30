@@ -1912,7 +1912,7 @@ Reports that the client-side break has finished, so lux_player_get_current_ad_br
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 
-\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping)
+\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping, uint8_t* accepted)
 Sets the time mapping of an ad provider that maps the stream itself, such as the IMA DAI stream manager, or removes
 it when `mapping` is null.
 
@@ -1924,11 +1924,11 @@ ends its use, and the player then calls `release`, when it is set, once.
 
 Passing a mapping signals the stitched ad model. When the load has committed to another model, the player keeps
 that model's timeline and calls only the mapping's optional `release` callback, once, before the setter returns.
-The call returns `LUX_STATUS_OK` for both an accepted and a refused mapping. Passing null clears the mapping
-under every model.
+On `LUX_STATUS_OK`, the call writes 1 to `accepted` when the player accepts the mapping and 0 when it refuses it.
+Passing null clears the mapping under every model and writes 1.
 
-Returns `LUX_STATUS_INVALID_ARGUMENT` for an undersized record or a missing function other than `release`, without
-calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null `accepted` pointer, an undersized record or a missing function other
+than `release`, without calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
 `LUX_STATUS_WRONG_THREAD` off the owner thread.
 
 \fn lux_status lux_player_set_timed_metadata_enabled(lux_handle player, uint8_t enabled)
