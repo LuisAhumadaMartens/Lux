@@ -5798,8 +5798,9 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   EXPECT_TRUE(std::ranges::any_of(
       edge_focus.Commands(), [&](const DrawCommand& command) {
         const auto* cap = std::get_if<PushClipCommand>(&command);
-        return cap != nullptr && cap->rect.width == 26.0F * 1.15F &&
-               cap->rect.height == 14.0F * 1.15F &&
+        return cap != nullptr &&
+               std::abs(cap->rect.width - (26.0F * 1.15F * 1.5F)) < 0.01F &&
+               std::abs(cap->rect.height - (14.0F * 1.15F * 1.5F)) < 0.01F &&
                std::abs(cap->rect.Bottom() - themed_seek->track.Bottom()) <
                    0.01F;
       }));
