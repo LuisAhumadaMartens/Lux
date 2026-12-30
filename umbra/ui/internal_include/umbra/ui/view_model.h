@@ -73,6 +73,12 @@ struct ScrubPreview {
   friend bool operator==(const ScrubPreview&, const ScrubPreview&) = default;
 };
 
+struct AdPlayback {
+  Playhead playhead;
+  std::optional<Micros> duration_us;
+  friend bool operator==(const AdPlayback&, const AdPlayback&) = default;
+};
+
 struct SeekBarSection {
   std::uint64_t version = 0;
   Playhead playhead;
@@ -86,6 +92,8 @@ struct SeekBarSection {
   std::vector<AdTimelineMarker> ad_markers;
   std::optional<ScrubPreview> scrub;
   std::optional<Micros> live_offset_us = std::nullopt;
+  std::vector<Chapter> chapters;
+  std::optional<AdPlayback> ad = std::nullopt;
   friend bool operator==(const SeekBarSection&,
                          const SeekBarSection&) = default;
 };

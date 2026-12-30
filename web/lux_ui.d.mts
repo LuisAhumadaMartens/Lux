@@ -75,6 +75,7 @@ export interface LuxUiAdReport {
     | "adbreakend" | "alladscompleted";
   readonly currentTime?: number;
   readonly skipOffset?: number;
+  readonly duration?: number;
   readonly podPosition?: number;
   readonly podSize?: number;
   readonly skippable?: boolean;

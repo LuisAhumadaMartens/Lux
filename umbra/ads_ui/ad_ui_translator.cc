@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 #include "penumbra/interface/media_time.h"
@@ -34,6 +35,13 @@ std::int64_t SecondsUntil(penumbra::TimeDelta skip_offset,
   const std::int64_t remaining_us = offset_us - elapsed_us;
   return (remaining_us / kMicrosPerSecond) +
          (remaining_us % kMicrosPerSecond == 0 ? 0 : 1);
+}
+
+std::optional<ui::Micros> DurationOf(penumbra::TimeDelta duration) {
+  if (!duration.is_finite() || duration <= penumbra::TimeDelta::Zero()) {
+    return std::nullopt;
+  }
+  return duration.InMicroseconds();
 }
 
 std::uint32_t Saturate(std::size_t value) {
@@ -110,6 +118,7 @@ void AdUiTranslator::LeaveAdMode() {
   skip_available_ = false;
   countdown_seconds_ = 0;
   skip_offset_ = penumbra::TimeDelta::Unknown();
+  duration_us_.reset();
   dispatch_ui_(ui::AdBreakEnded{});
 }
 
@@ -131,6 +140,11 @@ void AdUiTranslator::EnterAd(const ads::AdProviderEvent& event,
       .pod_size = Saturate(event.pod_size),
       .click_through =
           started && !capabilities.renders_own_ui && offers_click_through});
+  duration_us_ = started ? DurationOf(event.duration) : std::nullopt;
+  if (duration_us_) {
+    dispatch_ui_(
+        ui::AdProgressChanged{.position_us = 0, .duration_us = duration_us_});
+  }
 }
 
 void AdUiTranslator::OnProgress(const ads::AdProviderEvent& event) {
@@ -140,6 +154,15 @@ void AdUiTranslator::OnProgress(const ads::AdProviderEvent& event) {
   if (awaiting_first_progress_) {
     awaiting_first_progress_ = false;
     dispatch_ui_(ui::AdPlaybackStarted{});
+  }
+  if (const std::optional<ui::Micros> duration = DurationOf(event.duration)) {
+    duration_us_ = duration;
+  }
+  if (event.current_time.is_finite() &&
+      event.current_time >= penumbra::TimeDelta::Zero()) {
+    dispatch_ui_(ui::AdProgressChanged{
+        .position_us = event.current_time.InMicroseconds(),
+        .duration_us = duration_us_});
   }
   const std::int64_t remaining = SecondsUntil(skip_offset_, event.current_time);
   if (remaining != countdown_seconds_) {

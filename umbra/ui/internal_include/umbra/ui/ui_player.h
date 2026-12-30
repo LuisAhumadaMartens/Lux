@@ -91,6 +91,7 @@ struct TrackCatalogue {
   std::vector<QualityOption> quality;
   std::vector<TextOption> text;
   double rate = 1;
+  std::vector<Chapter> chapters;
   friend bool operator==(const TrackCatalogue&,
                          const TrackCatalogue&) = default;
 };

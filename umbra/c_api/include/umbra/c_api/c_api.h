@@ -415,6 +415,7 @@ typedef struct lux_ui_ad_event {
   uint32_t reserved;
   double position_seconds;
   double skip_offset_seconds;
+  double duration_seconds;
 } lux_ui_ad_event;
 
 typedef struct lux_ui_frame {

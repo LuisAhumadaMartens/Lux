@@ -90,6 +90,7 @@ class UiDriver final : private UiPlayer::Observer {
   std::string manual_quality_id_;
   std::string last_text_id_;
   bool captions_sent_ = false;
+  std::vector<Chapter> chapters_sent_;
   std::shared_ptr<int> alive_ = std::make_shared<int>(0);
 };
 

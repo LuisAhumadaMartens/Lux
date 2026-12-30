@@ -1314,6 +1314,58 @@ button[data-control="live"][data-live-edge="true"] .label::before {
     transition: none !important;
   }
 }
+.chapter-cut {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 4px;
+  margin-inline-start: -2px;
+  background: rgb(10 12 22 / .92);
+}
+.ad-progress {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--control-gap, var(--lux-spacing-medium));
+  min-width: 20px;
+  color: var(--lux-color-text-primary);
+}
+.ad-remaining {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ad-remaining:empty {
+  display: none;
+}
+.ad-rail {
+  flex: 1;
+  height: var(--seek-rest-height, var(--lux-spacing-tight));
+  overflow: hidden;
+  border-radius: var(--lux-radius-pill);
+  background: rgb(255 255 255 / .22);
+}
+.ad-fill {
+  width: 0;
+  height: 100%;
+  background: var(--lux-color-seekbar-ad, #fff);
+}
+.ad-fill:dir(rtl) {
+  margin-inline-start: auto;
+}
+:is(.row, .bar):has(> .ad-progress) > .spacer {
+  display: none;
+}
+.root[data-control-glass][data-ad] .region[data-region="bottom"] {
+  border: 1px solid rgb(255 255 255 / .12);
+  border-radius: var(--control-glass-radius);
+  background: #1a1f35;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.root[data-control-glass][data-ad] .region[data-region="bottom"] > .glass {
+  display: none;
+}
 .marker {
   width: var(--lux-spacing-tight);
   background: var(--lux-color-text-primary);
@@ -3704,6 +3756,12 @@ export class LuxPlayerElement extends HTMLElement {
     this.#adDots = new AdDots({ document: this.ownerDocument, seekbar });
     track.after(this.#adDots.node);
 
+    const adRemaining = element("span", { class: "ad-remaining", dir: "ltr", "aria-hidden": "true" });
+    const adFill = element("div", { part: "ad-progress-fill", class: "ad-fill" });
+    const adProgress = element("div", { part: "ad-progress", class: "ad-progress", role: "progressbar", "aria-valuemin": "0" }, [
+      adRemaining, element("div", { class: "ad-rail" }, [adFill]),
+    ]);
+
     const progress = element("div", { class: "progress" });
     const leading = element("div", { class: "leading" });
     const trailing = element("div", { class: "trailing" });
@@ -3747,7 +3805,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts = {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon,
       error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
-      adBand, adContainer, stats, statsRows, statsClose, statsCopy,
+      adBand, adContainer, adProgress, adRemaining, adFill, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
@@ -5063,7 +5121,54 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #renderAdProgress() {
+    const { adProgress, adRemaining, adFill } = this.#parts;
+    const ad = this.#sections.seek_bar?.ad;
+    const slot = this.#controlNodes.get("play_pause")?.node.parentElement;
+    if (!ad || !slot?.closest(".row, .bar")) {
+      adProgress.remove();
+      return;
+    }
+    if (adProgress.previousElementSibling !== slot) {
+      slot.after(adProgress);
+    }
+    adProgress.setAttribute("aria-label", this.#text("announce.ad_started"));
+    const known = ad.duration_us !== null;
+    const position = Math.max(ad.position_us
+      + (ad.rate === 0 ? 0 : ((this.#ui?.now() ?? ad.anchor_us) - ad.anchor_us) * ad.rate), 0);
+    const shown = known ? Math.min(position, ad.duration_us) : 0;
+    const remaining = known ? formatClock(Math.ceil((ad.duration_us - shown) / 1e6)) : "";
+    adFill.style.width = `${known ? percent(shown, ad.duration_us) : 0}%`;
+    if (adRemaining.textContent !== remaining) {
+      adRemaining.textContent = remaining;
+    }
+    if (known) {
+      adProgress.setAttribute("aria-valuemax", String(Math.round(ad.duration_us / 1e6)));
+      adProgress.setAttribute("aria-valuenow", String(Math.round(shown / 1e6)));
+      adProgress.setAttribute("aria-valuetext", remaining);
+    } else {
+      adProgress.removeAttribute("aria-valuemax");
+      adProgress.removeAttribute("aria-valuenow");
+      adProgress.removeAttribute("aria-valuetext");
+    }
+  }
+
+  #chapterCuts(range) {
+    if (this.#sections.progress?.segments !== "chapters") {
+      return [];
+    }
+    const edges = new Set((range.bar.chapters ?? []).flatMap((chapter) => [chapter.start_us, chapter.end_us]));
+    return [...edges]
+      .filter((time) => time > range.start && time < range.end)
+      .map((time) => {
+        const node = element("div", { part: "seekbar-chapter", class: "chapter-cut" });
+        node.style.insetInlineStart = `${percent(time - range.start, range.length)}%`;
+        return node;
+      });
+  }
+
   #renderSeek() {
+    this.#renderAdProgress();
     const range = this.#seekWindow();
     const parts = this.#parts;
     if (range?.bar.live) {
@@ -5121,7 +5226,7 @@ export class LuxPlayerElement extends HTMLElement {
         }
         return node;
       });
-    this.#parts.markers.replaceChildren(...adMarkers, ...this.#cueMarkers
+    this.#parts.markers.replaceChildren(...this.#chapterCuts(range), ...adMarkers, ...this.#cueMarkers
       .filter((time) => time >= startSeconds && time <= range.end / 1e6)
       .map((time) => {
         const node = element("div", { part: "seekbar-marker", class: "marker" });
@@ -5131,6 +5236,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #paintSeek() {
+    this.#renderAdProgress();
     const range = this.#seekWindow();
     const ui = this.#ui;
     if (range === null || ui === null) {
@@ -5204,7 +5310,8 @@ export class LuxPlayerElement extends HTMLElement {
     const bar = this.#sections.seek_bar;
     const visible = this.#root.getAttribute("data-controls") !== "hidden";
     const wanted = this.#ui !== null && this.#connected && visible && bar !== undefined
-      && bar.scrub === null && bar.playhead.rate !== 0 && typeof globalThis.requestAnimationFrame === "function";
+      && bar.scrub === null && (bar.playhead.rate !== 0 || (bar.ad?.rate ?? 0) !== 0)
+      && typeof globalThis.requestAnimationFrame === "function";
     if (wanted && this.#playheadFrame === null) {
       this.#playheadFrame = globalThis.requestAnimationFrame(this.#tick);
     } else if (!wanted && this.#playheadFrame !== null) {

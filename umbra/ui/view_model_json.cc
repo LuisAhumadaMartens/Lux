@@ -337,6 +337,38 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
     out.End('}');
   }
   out.End(']');
+  out.Key("chapters");
+  out.Begin('[');
+  for (const Chapter& chapter : seek.chapters) {
+    out.Begin('{');
+    out.Key("start_us");
+    out.Int(chapter.start_us);
+    out.Key("end_us");
+    out.Int(chapter.end_us);
+    out.Key("title");
+    out.String(chapter.title);
+    out.End('}');
+  }
+  out.End(']');
+  out.Key("ad");
+  if (seek.ad) {
+    out.Begin('{');
+    out.Key("position_us");
+    out.Int(seek.ad->playhead.position_us);
+    out.Key("rate");
+    out.Double(seek.ad->playhead.rate);
+    out.Key("anchor_us");
+    out.Int(seek.ad->playhead.anchor_us);
+    out.Key("duration_us");
+    if (seek.ad->duration_us) {
+      out.Int(*seek.ad->duration_us);
+    } else {
+      out.Null();
+    }
+    out.End('}');
+  } else {
+    out.Null();
+  }
   out.Key("scrub");
   if (seek.scrub) {
     out.Begin('{');

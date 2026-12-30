@@ -262,6 +262,20 @@ ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
   return ui::MotionPreference::kPlatform;
 }
 
+std::vector<ui::Chapter> ChaptersOf(const player::TextTrack& track) {
+  std::vector<ui::Chapter> chapters;
+  for (const player::TextCue& cue : track.cues()) {
+    ui::Chapter chapter{.start_us = SecondsToMicros(cue.start_time),
+                        .end_us = SecondsToMicros(cue.end_time),
+                        .title = {}};
+    for (const player::StyledTextRun& run : cue.runs) {
+      chapter.title += run.text;
+    }
+    chapters.push_back(std::move(chapter));
+  }
+  return chapters;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -674,6 +688,11 @@ ui::TrackCatalogue PlayerUiAdapter::Tracks() const {
   const player::TextTrackList& list = player_.text_tracks();
   for (std::size_t index = 0; index < list.length(); ++index) {
     const std::shared_ptr<player::TextTrack> track = list.item(index);
+    if (track != nullptr && tracks.chapters.empty() &&
+        track->kind() == player::TextTrackKind::kChapters &&
+        track->mode() != player::TextTrackMode::kDisabled) {
+      tracks.chapters = ChaptersOf(*track);
+    }
     if (track == nullptr || !IsMenuTrack(*track)) {
       continue;
     }
