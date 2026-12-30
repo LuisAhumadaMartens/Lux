@@ -56,6 +56,7 @@ struct UrlPlayerConfig {
   bool allow_external_playback = false;
   bool preserves_pitch = true;
   double playback_rate = 1.0;
+  bool present_interstitials = false;
 };
 
 struct UrlTrack {
@@ -68,6 +69,18 @@ struct UrlTrack {
   friend bool operator==(const UrlTrack&, const UrlTrack&) = default;
 };
 
+struct UrlInterstitial {
+  std::string id;
+  MediaTime start = MediaTime::Unknown();
+  TimeDelta duration = TimeDelta::Unknown();
+  TimeDelta resume_offset = TimeDelta::Unknown();
+  bool restrict_skip = false;
+  bool restrict_jump = false;
+
+  friend bool operator==(const UrlInterstitial&,
+                         const UrlInterstitial&) = default;
+};
+
 struct UrlMediaDescription {
   Timeline timeline;
   bool live = false;
@@ -78,6 +91,9 @@ struct UrlMediaDescription {
   int32_t video_height = 0;
   std::optional<int64_t> zero_date_unix_micros;
   bool external_playback_active = false;
+  std::vector<UrlInterstitial> interstitials;
+  std::optional<std::string> active_interstitial_id = std::nullopt;
+  MediaTime interstitial_time = MediaTime::Unknown();
 
   friend bool operator==(const UrlMediaDescription&,
                          const UrlMediaDescription&) = default;

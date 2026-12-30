@@ -2624,8 +2624,9 @@ class Painter {
                                ? kMinimalSeekFeedbackSideCentreRatio
                                : kSeekFeedbackSideCentreRatio);
       if (width < kSmallPlayerWidth) {
-        side = width < kNarrowPlayerWidth ? kNarrowSeekFeedbackSize
-                                          : kSmallSeekFeedbackSize;
+        side = static_cast<float>(width < kNarrowPlayerWidth
+                                      ? kNarrowSeekFeedbackSize
+                                      : kSmallSeekFeedbackSize);
         centre_y = height * (width < kMinimalPlayerWidth
                                  ? kMinimalPlayCentreRatio
                                  : kSmallSeekFeedbackCentreRatio);
