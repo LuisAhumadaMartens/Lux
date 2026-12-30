@@ -69,6 +69,7 @@ class LuxPlayerBindingsTest {
     fun propertiesRoundTrip() {
         onMain {
             LuxPlayer().use { player ->
+                assertEquals(0, player.networkState)
                 player.autoplay = true
                 assertTrue(player.autoplay)
                 player.loop = true
@@ -95,6 +96,16 @@ class LuxPlayerBindingsTest {
                 assertNull(player.startDateMillis)
                 assertNull(player.liveLatency)
                 assertNotNull(player.statistics)
+            }
+        }
+    }
+
+    @Test
+    fun canPlayTypeRecognisesAacInMp4AndRejectsUnknownTypes() {
+        onMain {
+            LuxPlayer().use { player ->
+                assertEquals(LuxCanPlayType.Probably, player.canPlayType("audio/mp4; codecs=\"mp4a.40.2\""))
+                assertEquals(LuxCanPlayType.None, player.canPlayType("video/x-lux-unknown"))
             }
         }
     }

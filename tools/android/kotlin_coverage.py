@@ -15,9 +15,14 @@ PLAYER_HEADER = PLAYER_INCLUDE / "player.h"
 TEXT_TRACK_HEADER = PLAYER_INCLUDE / "text_track.h"
 EVENTS_HEADER = PLAYER_INCLUDE / "events.h"
 C_API_HEADER = ROOT / "umbra/c_api/include/umbra/c_api/c_api.h"
-JNI_DIRECTORY = ROOT / "antumbra/android/core/src/main/cpp"
-KOTLIN_API = ROOT / "antumbra/android/core/api/lux-core.api"
+ANDROID_DIRECTORY = ROOT / "antumbra/android"
+JNI_DIRECTORY = ANDROID_DIRECTORY / "core/src/main/cpp"
+KOTLIN_API = ANDROID_DIRECTORY / "core/api/lux-core.api"
 COVERAGE_REPORT = ROOT / "docs/api/kotlin/bindings-coverage.md"
+
+KOTLIN_COMMENTS_AND_LITERALS = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*[\s\S]*?\*/'
+)
 
 PLAYER_BINDINGS = {
     "Create": (["LuxPlayer.<init>"], "Bound through lux_player_create."),
@@ -245,6 +250,31 @@ def check_surfaces(kind, bindings, classes):
         raise RuntimeError(f"{kind} bindings name missing Kotlin API: " + ", ".join(missing))
 
 
+def instrumented_references(directory):
+    references = set()
+    for source in directory.glob("*/src/androidTest/**/*.kt"):
+        code = KOTLIN_COMMENTS_AND_LITERALS.sub(" ", source.read_text(encoding="utf-8"))
+        references.update(
+            f"{member}=" if assignment else member
+            for member, assignment in re.findall(r"\.\s*([a-zA-Z_]\w*)\b\s*(=(?!=))?", code)
+        )
+        references.update(f"{owner}.<init>" for owner in re.findall(r"\b(Lux\w+)\s*\(", code))
+    return references
+
+
+def check_instrumented_bindings(kind, bindings, references):
+    missing = []
+    for declaration, (surfaces, _) in sorted(bindings.items()):
+        if not surfaces:
+            continue
+        members = {surface if surface.endswith(".<init>") else surface.split(".")[1]
+                   for surface in surfaces}
+        if members.isdisjoint(references):
+            missing.append(f"{declaration} ({', '.join(surfaces)})")
+    if missing:
+        raise RuntimeError(f"{kind} bindings missing from instrumented Kotlin tests: " + ", ".join(missing))
+
+
 def jni_identifiers(directory):
     names = set()
     for source in sorted(directory.iterdir()):
@@ -323,6 +353,14 @@ def report():
     return "\n".join(lines)
 
 
+def check_report(result):
+    references = instrumented_references(ANDROID_DIRECTORY)
+    check_instrumented_bindings("Player", PLAYER_BINDINGS, references)
+    check_instrumented_bindings("TextTrack", TEXT_TRACK_BINDINGS, references)
+    if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
+        raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
@@ -330,8 +368,7 @@ def main():
     arguments = parser.parse_args()
     result = report()
     if arguments.check:
-        if COVERAGE_REPORT.read_text(encoding="utf-8") != result:
-            raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
+        check_report(result)
     elif arguments.output:
         COVERAGE_REPORT.write_text(result, encoding="utf-8")
     else:

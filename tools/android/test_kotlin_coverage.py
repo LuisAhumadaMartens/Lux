@@ -23,8 +23,42 @@ class KotlinCoverageTest(unittest.TestCase):
                 kotlin_coverage.report()
 
     def test_committed_report_is_current(self):
-        self.assertEqual(kotlin_coverage.COVERAGE_REPORT.read_text(encoding="utf-8"),
-                         kotlin_coverage.report())
+        kotlin_coverage.check_report(kotlin_coverage.report())
+
+    def test_check_rejects_a_bound_member_missing_from_instrumented_tests(self):
+        references = kotlin_coverage.instrumented_references(kotlin_coverage.ANDROID_DIRECTORY)
+        for member, message in (
+            ("canPlayType", r"Player bindings missing from instrumented Kotlin tests: CanPlayType \(LuxPlayer\.canPlayType\)"),
+            ("label", r"TextTrack bindings missing from instrumented Kotlin tests: label \(LuxTextTrack\.label\)"),
+        ):
+            with self.subTest(member=member), mock.patch.object(
+                kotlin_coverage, "instrumented_references", return_value=references - {member}
+            ), mock.patch("sys.argv", ["kotlin_coverage.py", "--check"]):
+                with self.assertRaisesRegex(RuntimeError, message):
+                    kotlin_coverage.main()
+
+    def test_instrumented_references_ignore_unit_tests_comments_and_strings(self):
+        for path, source in (
+            ("core/src/androidTest/kotlin/Example.kt", '''
+                val player = LuxPlayer(context)
+                player.volume = 0.5
+                assertTrue(player.paused == false)
+                player.fastSeek(4.0)
+                // player.seekToLive()
+                /* player.play() */
+                val diagnostic = "player.targetLatency"
+                val playlist = """player.dateAtMillis(1.0)"""
+            '''),
+            ("core/src/test/kotlin/Example.kt", "player.canPlayType(type)"),
+        ):
+            target = self.directory / path
+            target.parent.mkdir(parents=True)
+            target.write_text(source, encoding="utf-8")
+
+        self.assertEqual(
+            kotlin_coverage.instrumented_references(self.directory),
+            {"LuxPlayer.<init>", "volume=", "paused", "fastSeek"},
+        )
 
     def test_an_unclassified_player_declaration_fails(self):
         header = kotlin_coverage.PLAYER_HEADER.read_text(encoding="utf-8").replace(
