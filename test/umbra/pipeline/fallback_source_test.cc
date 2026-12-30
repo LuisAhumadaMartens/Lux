@@ -219,11 +219,10 @@ class FallbackSourceTest : public ::testing::Test {
   }
 
   void Open(OpenRejectionHandler on_rejected = {},
-            std::shared_ptr<const penumbra::CapabilityProvider> capabilities =
-                nullptr) {
-    const std::shared_ptr<FallbackSlot> slot =
-        CreateFallbackSlot(std::make_shared<FakeProvider>(state_), runner_,
-                           std::move(capabilities));
+            const std::shared_ptr<const penumbra::CapabilityProvider>&
+                capabilities = nullptr) {
+    const std::shared_ptr<FallbackSlot> slot = CreateFallbackSlot(
+        std::make_shared<FakeProvider>(state_), runner_, capabilities);
     ASSERT_NE(slot, nullptr);
     source_ = slot->CreateSource(data_, nullptr, "source.ogg",
                                  std::move(on_rejected));
