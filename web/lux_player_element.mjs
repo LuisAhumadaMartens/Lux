@@ -64,7 +64,7 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.seek_on_horizontal_scroll": false,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
-  "ui.fullscreen.lock_orientation": "landscape",
+  "ui.fullscreen.lock_orientation": "content",
   "ui.fullscreen.swipe_gesture": false,
   "ui.pip.enabled": true,
   "ui.pip.auto_enter": false,
