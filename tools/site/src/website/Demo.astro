@@ -26,12 +26,23 @@ const root = localeRoot(lang);
       </div>
       <div class="readout">
         <span id="engine-status" role="status" data-state="loading">{t("Loading the playback engine…")}</span>
-        <label>{t("Theme")} <select id="theme-select"></select></label>
         <input id="permalink" type="text" readonly aria-label={t("Demo link")} hidden/>
         <button type="button" id="copy-link" title={t("Includes the stream and subtitle addresses and your settings")}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-6 1-3 3a4 4 0 0 0 6 6l3-3m2-4 3-3a4 4 0 0 0-6-6l-3 3"/></svg>
           <span>{t("Copy link")}</span>
         </button>
+      </div>
+      <div id="theme-picker" class="theme-picker" role="group" aria-label={t("Theme preview")}>
+        <div class="theme-picker-row">
+          <label for="theme-select">{t("Theme")}</label>
+          <button type="button" id="theme-previous" aria-label={t("Previous theme")}>{t("Previous")}</button>
+          <select id="theme-select"></select>
+          <button type="button" id="theme-next" aria-label={t("Next theme")}>{t("Next")}</button>
+          <span id="theme-announcement" class="theme-announcement" role="status"></span>
+        </div>
+        <div id="theme-options" class="theme-picker-row" hidden></div>
+        <div id="theme-settings" class="theme-picker-row"></div>
+        <button type="button" id="theme-reset">{t("Reset preview settings")}</button>
       </div>
       <p id="message" role="alert" hidden></p>
       <form id="source-form" novalidate>

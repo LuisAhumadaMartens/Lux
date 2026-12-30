@@ -6,7 +6,7 @@ import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
-import { SwipeGesture } from "./swipe_gesture.mjs";
+import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
@@ -71,7 +71,7 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.motion.reduce": "platform",
 });
 
-const SWIPE_CLICK_GUARD_MS = 50;
+const SWIPE_CLICK_GUARD_MS = 80;
 
 const SIZE_TRANSITION = "aspect-ratio var(--lux-motion-duration-medium) var(--lux-motion-easing-standard)";
 const SECTION_INDICES = Object.freeze([
@@ -337,8 +337,25 @@ const STYLE = `
   inset: 0;
   z-index: var(--lux-layer-video_surface);
 }
-.root[data-swipe] .surface {
-  touch-action: pan-x pinch-zoom;
+.picture {
+  position: absolute;
+  inset: 0;
+}
+.root[data-slide-motion] {
+  background: var(--lux-color-neutral-1000);
+}
+.root[data-slide-motion] .surface {
+  overflow: clip;
+}
+.root[data-slide-motion] .picture {
+  will-change: transform;
+}
+.root[data-slide-motion] [part="ambient"] {
+  visibility: hidden;
+}
+.root[data-sliding] :is(.controls, .region-host, .captions) {
+  opacity: 0;
+  transition: opacity var(--lux-motion-time-short);
 }
 video, canvas, .poster {
   position: absolute;
@@ -673,7 +690,7 @@ ${GLASS_STYLE}
   grid-area: 2 / 1;
   margin-block-start: var(--lux-target-minimum);
 }
-.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] :is(video:where(:not([data-lux-mse-rotation])), canvas, .poster, .surface) {
+.root:is([data-layout="mobile"], [data-layout="tv"])[data-presentation="inline"][data-ad] .surface {
   height: calc(100% - var(--lux-ad-reserved));
 }
 .ad-band {
@@ -1338,6 +1355,16 @@ export class LuxPlayerElement extends HTMLElement {
   #releasedPointerType = "";
   #pointerOverChrome = false;
   #swipe = new SwipeGesture();
+  #slide = null;
+  #slideMotion = null;
+  #slideFrame = null;
+  #slideDirection = -1;
+  #slideTime = 0;
+  #slideHeight = 0;
+  #slideContact = null;
+  #slideScrollEnabled = false;
+  #fullscreenFromSlide = false;
+  #slideTransition = null;
   #swipedAt = Number.NEGATIVE_INFINITY;
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
@@ -1395,6 +1422,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   connectedCallback() {
     this.#connected = true;
+    this.#syncSlideScroll();
     this.#watchCursor();
     if (this.#ui !== null) {
       this.#watchEnvironment();
@@ -1443,6 +1471,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#themeAnimator?.stop();
     this.#cancelSeek();
     this.#cancelWheel();
+    this.#syncSlideScroll();
+    this.#resetSlide();
     this.#resetVolumePopup();
     this.#unwatchCursor();
     this.#rejectedPointerRelease = null;
@@ -2537,6 +2567,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #disposeUi() {
+    this.#resetSlide();
     this.#rejectedPointerRelease = null;
     this.#surfaceTap = null;
     this.#releasedPointerType = "";
@@ -2545,6 +2576,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#ui = null;
+    this.#syncSlideScroll();
     this.#mirrorWanted = false;
     this.#unwatchEnvironment();
     this.#themeAnimator?.reset();
@@ -2643,7 +2675,8 @@ export class LuxPlayerElement extends HTMLElement {
     video.controls = false;
     const canvas = element("canvas", { part: "canvas", hidden: "" });
     const poster = element("img", { part: "poster", class: "poster", alt: "", hidden: "" });
-    const surface = element("div", { part: "surface", class: "surface" }, [video, canvas, poster]);
+    const picture = element("div", { class: "picture" }, [video, canvas, poster]);
+    const surface = element("div", { part: "surface", class: "surface" }, [picture]);
     const captions = element("div", { part: "captions", class: "captions" }, [element("slot", { name: "captions" })]);
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
@@ -2707,7 +2740,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
+      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, spinner: spinnerIcon, error, errorTitle, errorMessage, adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, custom, spacer, topRegions, centreRegions,
     };
@@ -2807,8 +2840,15 @@ export class LuxPlayerElement extends HTMLElement {
     });
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
+    surface.addEventListener("pointermove", (event) => this.#onSlideMove(event));
     surface.addEventListener("pointerup", (event) => this.#onSurfacePointerUp(event));
-    surface.addEventListener("pointercancel", () => this.#swipe.cancel());
+    for (const type of ["pointercancel", "lostpointercapture"]) {
+      surface.addEventListener(type, (event) => {
+        if (this.#slideContact?.id === event.pointerId && (type === "pointercancel" || event.target === surface)) {
+          this.#cancelSlide(event.timeStamp);
+        }
+      });
+    }
     seekbar.addEventListener("pointerdown", (event) => this.#onSeekPointerDown(event));
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
@@ -3087,7 +3127,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (fill === null) this.#root.style.removeProperty("--lux-video-fill");
     else this.#root.style.setProperty("--lux-video-fill", fill);
     this.#root.toggleAttribute("data-pip-suspended", suspended);
-    this.#root.toggleAttribute("data-swipe", this.#setting("ui.fullscreen.swipe_gesture") === true);
+    this.#syncSlideScroll();
     if (modes.ad.active) {
       this.#root.setAttribute("data-ad", modes.ad.owner);
     } else {
@@ -3882,12 +3922,15 @@ export class LuxPlayerElement extends HTMLElement {
   #requestPresentation(mode) {
     const controller = this.#presentationController;
     let request;
+    const transition = this.#fullscreenFromSlide && !this.#reducesMotion()
+      ? (change) => this.#animateSlideFullscreen(change) : undefined;
     if (mode === 2) {
       request = controller.enterPictureInPicture();
     } else if (mode === 1) {
-      request = this.requestFullscreen();
+      request = transition === undefined ? this.requestFullscreen() : controller.enterFullscreen(undefined, transition);
     } else {
-      request = controller.exitPictureInPicture().then(() => this.exitFullscreen());
+      request = controller.exitPictureInPicture().then(() => transition === undefined
+        ? this.exitFullscreen() : controller.exitFullscreen(transition));
     }
     request.then(
       () => controller.sync(false),
@@ -4047,26 +4090,167 @@ export class LuxPlayerElement extends HTMLElement {
     this.#send(isTouch || this.#layout === "mobile" ? "TOGGLE_CONTROLS" : "TOGGLE_PLAY");
   }
 
+  #syncSlideScroll() {
+    const enabled = this.#connected && this.#ui !== null && this.#setting("ui.fullscreen.swipe_gesture") === true;
+    if (enabled === this.#slideScrollEnabled) return;
+    this.#slideScrollEnabled = enabled;
+    if (enabled) {
+      this.#parts.surface.addEventListener("touchmove", this.#onSlideTouchMove, { passive: false });
+    } else {
+      this.#parts.surface.removeEventListener("touchmove", this.#onSlideTouchMove);
+      this.#resetSlide();
+    }
+  }
+
+  #canSlide() {
+    const modes = this.#sections.modes;
+    const playbackVisible = modes?.phase === "playing" || modes?.phase === "paused"
+      || (modes?.phase === "buffering" && !modes.spinner);
+    return this.#slideScrollEnabled && this.#pointer === null && this.#adBreak === null
+      && playbackVisible && !modes.ad.active && this.#parts.error.hidden
+      && !this.#sections.menu?.open && this.#parts.menu.hidden
+      && this.#presentationController.presentation !== "picture_in_picture";
+  }
+
   #onSurfacePointerDown(event) {
-    if (this.#pointer !== null || this.#setting("ui.fullscreen.swipe_gesture") !== true
-        || this.#sections.menu?.open === true) {
-      this.#swipe.cancel();
+    if (!this.#canSlide()) return;
+    const fullscreen = this.#presentationController.presentation === "fullscreen";
+    const bounds = fullscreen ? this.#root.getBoundingClientRect() : null;
+    if (!this.#swipe.begin(event, fullscreen, bounds)) return;
+    const abort = new AbortController();
+    this.#slideContact = { id: event.pointerId, controller: abort };
+    this.ownerDocument.addEventListener("pointerdown", (next) => {
+      if (next.pointerType === "touch" && next.pointerId !== event.pointerId) {
+        this.#cancelSlide(next.timeStamp);
+      }
+    }, { capture: true, signal: abort.signal });
+  }
+
+  #clearSlideContact() {
+    this.#slideContact?.controller.abort();
+    this.#slideContact = null;
+  }
+
+  #onSlideTouchMove = (event) => {
+    if (this.#slideContact === null) return;
+    if (event.touches.length > 1) {
+      this.#cancelSlide(event.timeStamp);
+    } else if (event.cancelable && event.touches.length === 1 && this.#swipe.blocksScroll(event.touches[0])) {
+      event.preventDefault();
+    }
+  };
+
+  #onSlideMove(event) {
+    if (this.#slideContact?.id !== event.pointerId) return;
+    if (!this.#canSlide()) {
+      this.#cancelSlide(event.timeStamp);
       return;
     }
-    this.#swipe.begin(event, globalThis.innerHeight ?? Number.POSITIVE_INFINITY);
+    const slide = this.#swipe.move(event);
+    if (slide === null) {
+      if (!this.#swipe.tracking) this.#clearSlideContact();
+      return;
+    }
+    if (this.#slide === null && event.isTrusted) {
+      this.#parts.surface.setPointerCapture(event.pointerId);
+    }
+    this.#slide = slide;
+    if (slide.snapped) globalThis.navigator.vibrate?.(8);
+    if (this.#reducesMotion()) return;
+    this.#root.setAttribute("data-sliding", "");
+    this.#root.setAttribute("data-slide-motion", "");
+    this.#slideDirection = slide.direction;
+    if (this.#slideFrame === null) {
+      this.#slideMotion = new SlideMotion();
+      this.#slideHeight = this.#root.clientHeight;
+      this.#slideTime = globalThis.performance.now();
+      this.#slideFrame = globalThis.requestAnimationFrame(this.#stepSlide);
+    }
+  }
+
+  #stepSlide = (now) => {
+    if (this.#slide !== null && !this.#canSlide()) this.#cancelSlide(now);
+    const offset = this.#slideMotion.step(now - this.#slideTime, this.#slideHeight, this.#slide);
+    this.#slideTime = now;
+    this.#parts.picture.style.transform = offset ? `translate3d(0, ${(this.#slideDirection * offset).toFixed(2)}px, 0)` : "";
+    if (offset || this.#slide !== null) {
+      this.#slideFrame = globalThis.requestAnimationFrame(this.#stepSlide);
+    } else {
+      this.#slideFrame = null;
+      this.#root.removeAttribute("data-slide-motion");
+    }
+  };
+
+  #finishSlide() {
+    this.#slide = null;
+    this.#clearSlideContact();
+    this.#root.removeAttribute("data-sliding");
+  }
+
+  #cancelSlide(timeStamp) {
+    const wasSliding = this.#slide !== null;
+    if (wasSliding) {
+      this.#swipedAt = timeStamp;
+      this.#surfaceTap = null;
+    }
+    this.#swipe.cancel();
+    this.#finishSlide();
+    if (wasSliding) this.#send("SHOW_CONTROLS");
+  }
+
+  #resetSlide() {
+    this.#swipe.cancel();
+    this.#finishSlide();
+    if (this.#slideFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#slideFrame);
+      this.#slideFrame = null;
+    }
+    this.#root.removeAttribute("data-slide-motion");
+    this.#parts.picture.style.transform = "";
+    this.#slideTransition?.cancel();
+    this.#slideTransition = null;
   }
 
   #onSurfacePointerUp(event) {
-    const direction = this.#swipe.end(event);
-    if (direction === null || this.#ui === null || this.#pointer !== null) {
+    if (this.#slideContact?.id !== event.pointerId) return;
+    const armed = this.#swipe.end(event);
+    const fullscreen = this.#slide?.direction === 1;
+    if (armed === null) {
+      this.#clearSlideContact();
       return;
     }
-    const presentation = this.#presentationController.presentation;
+    this.#finishSlide();
+    this.#surfaceTap = null;
     this.#swipedAt = event.timeStamp;
-    if ((direction === "up" && presentation === "inline") || (direction === "down" && presentation === "fullscreen")) {
-      this.#send("TOGGLE_FULLSCREEN");
-      this.#usePointer(event.pointerType);
+    this.#usePointer(event.pointerType);
+    if (!armed || !this.#canSlide() || fullscreen !== (this.#presentationController.presentation === "fullscreen")) {
+      this.#send("SHOW_CONTROLS");
+      return;
     }
+    this.#resetSlide();
+    this.#fullscreenFromSlide = true;
+    try {
+      this.#send("TOGGLE_FULLSCREEN");
+    } finally {
+      this.#fullscreenFromSlide = false;
+    }
+    this.#send("SHOW_CONTROLS");
+  }
+
+  #animateSlideFullscreen(change) {
+    this.#slideTransition?.cancel();
+    const before = this.#root.getBoundingClientRect();
+    change();
+    const after = this.#root.getBoundingClientRect();
+    if (!after.width || !after.height || this.#reducesMotion()) return;
+    this.#slideTransition = this.#root.animate([
+      {
+        width: `${before.width}px`,
+        height: `${before.height}px`,
+        transform: `translate(${before.left - after.left}px, ${before.top - after.top}px)`,
+      },
+      { width: `${after.width}px`, height: `${after.height}px`, transform: "none" },
+    ], { duration: 280, easing: "cubic-bezier(.25,.9,.3,1)" });
   }
 
   #fractionAt(clientX, rect = this.#parts.seekbar.getBoundingClientRect()) {

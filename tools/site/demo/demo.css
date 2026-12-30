@@ -43,11 +43,42 @@ lux-player {
 
 .theme-picker {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--lux-spacing-small);
+  margin-block-start: var(--lux-spacing-small);
 }
 
-.theme-picker select {
+.theme-picker .row,
+.theme-field {
+  align-items: center;
+}
+
+.theme-picker [hidden] {
+  display: none;
+}
+
+.theme-picker .row > button {
+  flex: 0 0 auto;
+}
+
+.theme-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.theme-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--lux-spacing-tight);
+}
+
+.theme-picker select,
+.theme-picker input[type="number"] {
   min-height: var(--lux-target-minimum);
   padding: 0 var(--lux-spacing-small);
   border: 1px solid var(--lux-color-border-subtle);
@@ -55,6 +86,16 @@ lux-player {
   background: var(--lux-color-surface-elevated);
   color: inherit;
   font: inherit;
+}
+
+.theme-picker input[type="number"] {
+  width: 5em;
+}
+
+.theme-field:has(input[type="checkbox"]) label {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--lux-target-minimum);
 }
 
 .row {
