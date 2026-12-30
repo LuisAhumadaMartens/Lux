@@ -1,0 +1,89 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "typography": {
+    "scale": {
+      "caption": {
+        "$type": "dimension",
+        "$value": {
+          "value": 18,
+          "unit": "px"
+        },
+        "$description": "Small text across a room."
+      },
+      "body": {
+        "$type": "dimension",
+        "$value": "{typography.theme.text_tv}",
+        "$description": "Text of the times and the menus across a room."
+      },
+      "title": {
+        "$type": "dimension",
+        "$value": {
+          "value": 27,
+          "unit": "px"
+        },
+        "$description": "Title of a message across a room."
+      },
+      "display": {
+        "$type": "dimension",
+        "$value": {
+          "value": 36,
+          "unit": "px"
+        },
+        "$description": "Largest text across a room."
+      },
+      "captions": {
+        "$type": "dimension",
+        "$value": {
+          "value": 27,
+          "unit": "px"
+        },
+        "$description": "Size of the subtitles across a room."
+      }
+    }
+  },
+  "space": {
+    "1": {
+      "$type": "dimension",
+      "$value": "{space.theme.bar_rest_tv}",
+      "$description": "The bar at rest across a room."
+    },
+    "2": {
+      "$type": "dimension",
+      "$value": "{space.theme.bar_awake_tv}",
+      "$description": "The focused bar across a room."
+    },
+    "4": {
+      "$type": "dimension",
+      "$value": "{space.theme.side_tv}",
+      "$description": "From a control's target to the edge of the player across a room."
+    },
+    "6": {
+      "$type": "dimension",
+      "$value": {
+        "value": 33,
+        "unit": "px"
+      },
+      "$description": "Side of an icon across a room."
+    },
+    "8": {
+      "$type": "dimension",
+      "$value": {
+        "value": 66,
+        "unit": "px"
+      },
+      "$description": "Side of the loading ring across a room."
+    }
+  },
+  "target": {
+    "size": {
+      "minimum": {
+        "$type": "dimension",
+        "$value": {
+          "value": 72,
+          "unit": "px"
+        },
+        "$description": "Smallest side of a control that a remote focuses."
+      }
+    }
+  }
+}

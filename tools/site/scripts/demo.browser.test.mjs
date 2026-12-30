@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { after, before, test } from "node:test";
@@ -376,6 +376,76 @@ test("a permalink with a theme selects it in the switcher", async () => {
   });
 });
 
+test("theme options and preview settings round-trip and reset without changing the stream", async () => {
+  const edge = themes.find(({ id }) => id === "cat.lux.theme.edge");
+  let link;
+  await withDemo("", { options: contextOptions("iphone") }, async ({ page }) => {
+    await page.locator('button[data-preset="av-markers"]').click();
+    const select = page.getByLabel("Theme", { exact: true });
+    const previous = page.getByRole("button", { name: "Previous theme" });
+    const next = page.getByRole("button", { name: "Next theme" });
+    await previous.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await next.evaluate((button) => button === document.activeElement), true);
+    await page.keyboard.press("Enter");
+    assert.equal(await select.inputValue(), themes[1].id);
+    await previous.click();
+    await previous.click();
+    assert.equal(await select.inputValue(), themes.at(-1).id);
+    await select.selectOption(edge.id);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "blue");
+    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "floating");
+    await page.getByLabel("Accent", { exact: true }).selectOption("amber");
+    await page.getByLabel("Dock", { exact: true }).selectOption("bare");
+    await select.selectOption(themes[0].id);
+    assert.equal(await page.locator("#theme-options").isHidden(), true);
+    await select.selectOption(edge.id);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
+    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+
+    const skip = page.getByLabel("Skip seconds");
+    await skip.fill("12.5");
+    await skip.press("ArrowLeft");
+    await skip.press("Shift+ArrowLeft");
+    assert.equal(await skip.evaluate((input) => input === document.activeElement), true);
+    await skip.press("Tab");
+    await page.getByLabel("Slide to fullscreen").check();
+    await page.getByLabel("Phone fullscreen orientation").selectOption("none");
+    await page.waitForFunction(() => globalThis.location.hash.includes("lock_orientation=none"));
+    const url = new URL(await page.locator("#permalink").inputValue());
+    link = url.search + url.hash;
+    assert.equal(url.searchParams.get("preset"), "av-markers");
+    const applied = new Map((await calls(page)).filter(([name]) => name === "setSetting")
+      .map(([, key, value]) => [key, value]));
+    assert.equal(applied.get("ui.controls.seek_step_ms"), 12500);
+    assert.equal(applied.get("ui.fullscreen.swipe_gesture"), true);
+    assert.equal(applied.get("ui.fullscreen.lock_orientation"), "none");
+    assert.deepEqual(applied.get("ui.theme.options"), ["accent=amber", "dock=bare"]);
+
+    await page.getByRole("button", { name: "Reset preview settings" }).click();
+    await page.waitForFunction(() => globalThis.location.hash === "");
+    assert.equal(await select.inputValue(), themes[0].id);
+    assert.equal(await skip.inputValue(), "5");
+    assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), false);
+    assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "content");
+    assert.equal(await page.evaluate(() => globalThis.fixture.player.currentTime), 1);
+    assert.equal((await calls(page)).filter(([name]) => name === "play").length, 1);
+    assert.equal((await calls(page)).filter(([name]) => name === "src").length, 1);
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    assert.deepEqual((await calls(page)).filter(([, key]) => key === "engine.output_path")
+      .map(([, , value]) => value), ["mse", "auto"]);
+  });
+  await withDemo(link, {}, async ({ page }) => {
+    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), edge.id);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
+    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+    assert.equal(await page.getByLabel("Skip seconds").inputValue(), "12.5");
+    assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), true);
+    assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "none");
+  });
+});
+
 test("changing the theme keeps a preset's output path from outliving the preset", async () => {
   await withDemo("", {}, async ({ page }) => {
     await page.locator('button[data-preset="av-markers"]').click();
@@ -387,18 +457,18 @@ test("changing the theme keeps a preset's output path from outliving the preset"
   });
 });
 
-const themeRows = {
-  "cat.lux.theme.classic": { bottom: 2 },
-  "cat.lux.theme.inline": { bottom: 1 },
-  "cat.lux.theme.edge": { bottom: 1, edge: 1 },
-};
+const readTheme = (...parts) => JSON.parse(readFileSync(join(repositoryRoot, "themes", ...parts), "utf8"));
+const themeRows = Object.fromEntries(readTheme("index.json").themes.map(({ id, path }) => {
+  const { layoutDefaults, layouts } = readTheme(path, "theme.json");
+  return [id, Object.fromEntries(Object.entries(layouts[layoutDefaults.desktop].regions)
+    .map(([region, { rows }]) => [region, rows.length]))];
+}));
 
 const drawnRows = (page) => page.evaluate(() => Object.fromEntries(
   [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".region")]
     .map((region) => [region.dataset.region, region.querySelectorAll(":scope > .row").length])));
 
 test("every official theme renders through the switcher while playback carries on", { skip: !withWasm }, async () => {
-  assert.deepEqual(Object.keys(themeRows), themes.map(({ id }) => id));
   await withDemo("", { engine: "real", options: { viewport: { width: 1280, height: 800 } } }, async ({ page }) => {
     await page.locator("#source-input").fill(`${origin}/media/clip.webm`);
     await page.locator("button[type=submit]").click();
@@ -407,12 +477,16 @@ test("every official theme renders through the switcher while playback carries o
       const element = document.querySelector("lux-player");
       globalThis.disturbances = [];
       element.player.loop = true;
-      for (const type of ["emptied", "loadstart", "pause", "error"]) {
+      for (const type of ["emptied", "loadstart", "pause", "error", "seeking"]) {
         element.player.addEventListener(type, () => globalThis.disturbances.push(type));
       }
       element.addEventListener("uierror", (event) => globalThis.disturbances.push(String(event.detail.error)));
       globalThis.keptControl = element.shadowRoot.querySelector('[data-control="play_pause"]');
     });
+    await page.locator('[data-control="settings"]').click();
+    await page.getByRole("menuitem", { name: "Speed" }).click();
+    const speed = page.getByRole("menu", { name: "Speed" });
+    await speed.waitFor();
     const select = page.getByLabel("Theme", { exact: true });
     for (const id of [...themes.slice(1).map((theme) => theme.id), themes[0].id]) {
       await select.selectOption(id);
@@ -423,6 +497,17 @@ test("every official theme renders through the switcher while playback carries o
         ]))) === expected;
       }, { expected: JSON.stringify(themeRows[id]) });
       assert.deepEqual(await drawnRows(page), themeRows[id], id);
+      if (id === "cat.lux.theme.edge") {
+        const previousColour = await page.locator("lux-player").evaluate((element) =>
+          getComputedStyle(element).getPropertyValue("--lux-color-accent-played"));
+        assert.ok(previousColour);
+        await page.getByLabel("Accent", { exact: true }).selectOption("amber");
+        await page.waitForFunction(() => globalThis.location.hash.includes("accent%3Damber"));
+        await page.waitForFunction((colour) =>
+          getComputedStyle(document.querySelector("lux-player")).getPropertyValue("--lux-color-accent-played") !== colour,
+        previousColour);
+      }
+      assert.equal(await speed.isVisible(), true);
       await page.waitForFunction(() => [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".row > .time")]
         .some((node) => /\d:\d\d/.test(node.textContent) && node.getBoundingClientRect().width > 0));
       const before = await page.evaluate(() => document.querySelector("lux-player").player.currentTime);
