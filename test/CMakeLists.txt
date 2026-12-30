@@ -266,6 +266,7 @@ add_test(NAME lux_installed_consumer
   COMMAND ${_installed_consumer_command}
     "-DLUX_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/installed-consumer"
     "-DLUX_INCLUDEDIR=${CMAKE_INSTALL_INCLUDEDIR}"
+    "-DLUX_PYTHON=${Python3_EXECUTABLE}"
     "-DLUX_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     "-DLUX_REFERENCE_DOXYFILE=${PROJECT_SOURCE_DIR}/tools/cpp-reference/Doxyfile"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/installed_consumer.cmake")

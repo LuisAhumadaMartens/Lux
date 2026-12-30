@@ -511,11 +511,24 @@ def check_report(result):
         raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
 
 
+def check_installed_headers(directory):
+    installed = sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*") if not path.is_dir())
+    if not installed:
+        raise RuntimeError(f"No installed headers in {directory}")
+    missed = set(installed) - {name for name, _ in installed_headers(ROOT)}
+    if missed:
+        raise RuntimeError("CMake installed headers that the coverage scan did not find: " + ", ".join(sorted(missed)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--output", action="store_true")
+    parser.add_argument("--installed-headers", type=pathlib.Path)
     arguments = parser.parse_args()
+    if arguments.installed_headers:
+        check_installed_headers(arguments.installed_headers)
+        return
     result = report()
     if arguments.check:
         check_report(result)

@@ -9,7 +9,8 @@ HEADER_DIRECTORY_RULE = ["DIRECTORY", "include/", "DESTINATION", "${CMAKE_INSTAL
 CMAKE_SKIPPED = {"node_modules", "vcpkg_installed"}
 CMAKE_COMMENTS_AND_STRINGS = re.compile(r'"(?:\\.|[^"\\])*"|#\[(=*)\[[\s\S]*?\]\1\]|#[^\n]*')
 CMAKE_COMMAND = re.compile(r'"(?:\\.|[^"\\])*"|\b(install|file|cmake_language)\s*\(', re.I)
-CMAKE_INSTALL_WORD = re.compile(r"\binstall\b", re.I)
+CMAKE_COMMAND_NAME = re.compile(r"[A-Za-z_]\w*")
+CMAKE_UNFOLLOWED_TARGETS = {"cmake_language", "install"}
 CMAKE_ARGUMENT = re.compile(r'"((?:\\.|[^"\\])*)"|([()])|((?:\\.|[^\s"()\\])+)')
 CMAKE_HEADER_PROPERTIES = re.compile(r"\b(?:PUBLIC_HEADER|PRIVATE_HEADER)\b")
 PACKAGE_CONFIG_SOURCE = re.compile(r"(?:\$\{CMAKE_CURRENT_(?:BINARY|SOURCE)_DIR\}/)?[\w+./-]+\.cmake")
@@ -80,6 +81,13 @@ def cmake_commands(content):
         yield command[1].lower(), arguments
 
 
+def calls_a_followed_command(arguments):
+    if arguments[:1] not in (["CALL"], ["DEFER"]) or "CALL" not in arguments[:-1]:
+        return False
+    target = arguments[arguments.index("CALL") + 1]
+    return bool(CMAKE_COMMAND_NAME.fullmatch(target)) and target.lower() not in CMAKE_UNFOLLOWED_TARGETS
+
+
 def installs_headers(path):
     content = path.read_text(encoding="utf-8")
     if CMAKE_HEADER_PROPERTIES.search(content):
@@ -90,7 +98,7 @@ def installs_headers(path):
         if command == "file":
             supported = keyword.upper() != "INSTALL"
         elif command == "cmake_language":
-            supported = not any(CMAKE_INSTALL_WORD.search(argument) for argument in arguments)
+            supported = calls_a_followed_command(arguments)
         elif keyword == "DIRECTORY":
             supported = arguments == HEADER_DIRECTORY_RULE and path.name == "CMakeLists.txt"
             found = found or supported
@@ -292,9 +300,9 @@ def using_names(prefix):
     return [piece[-1] for piece in declarators(prefix[1:])]
 
 
-def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
+def declarations(tokens, closes, start, end, owner=(), kind="namespace", visible=True):
     names = collections.Counter()
-    public = kind != "class"
+    public = visible and kind != "class"
     prefix_start = index = start
 
     def record(name):
@@ -303,7 +311,7 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
     while index < end:
         token = tokens[index]
         if token in ACCESS and tokens[index + 1] == ":":
-            public = token == "public"
+            public = visible and token == "public"
             index += 2
             prefix_start = index
             continue
@@ -322,8 +330,16 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
         if token == "{" and constructor and index < end and tokens[index] in {",", "{"}:
             continue
         prefix_start = index
-        hidden_friend = "friend" in prefix and "(" in prefix and (token == "{" or prefix[-2:] == ["=", "default"])
-        if not prefix or not (public or hidden_friend):
+        if not prefix:
+            continue
+        if not public and not ("friend" in prefix and "(" in prefix):
+            if "friend" not in tokens[declaration_start:index] or (prefix[0] == "friend" and token == ";"):
+                continue
+            compound = prefix[1:] if prefix[0] == "typedef" else prefix
+            name = is_class_head(compound, token) if token == "{" and compound[0] in CLASS_KEYS else None
+            if name is None:
+                raise unsupported(prefix)
+            names.update(declarations(tokens, closes, body_start, body_end, (*owner, name), compound[0], False))
             continue
         if kind == "enum":
             if token == "{" or not is_name(prefix[0]) or prefix[1:2] not in ([], ["="]):
@@ -373,6 +389,8 @@ def declarations(tokens, closes, start, end, owner=(), kind="namespace"):
             if name is not None and not alias:
                 continue
         if token == "{" and "(" not in prefix and "operator" not in prefix and not CLASS_KEYS.isdisjoint(prefix):
+            raise unsupported(prefix)
+        if token == "{" and "friend" in tokens[body_start:body_end]:
             raise unsupported(prefix)
         for position, piece in enumerate(declarators(compound)):
             if not piece:

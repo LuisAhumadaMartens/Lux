@@ -256,7 +256,7 @@ class KotlinCoverageTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "annot inventory"):
                     public_declarations(self.write("example.h", source))
 
-    def test_public_declarations_see_friends_defined_in_private_sections(self):
+    def test_public_declarations_see_friend_functions_in_every_section(self):
         names = public_declarations(self.write("example.h", """
             class S {
               friend int Extension(const S&) { return 1; }
@@ -266,7 +266,49 @@ class KotlinCoverageTest(unittest.TestCase):
               void Hidden() {}
             };
         """))
-        self.assertEqual(dict(names), {"S": 1, "S::Extension": 1, "S::operator==": 1})
+        self.assertEqual(dict(names), {"S": 1, "S::Extension": 1, "S::operator==": 1, "S::Declared": 1})
+
+    def test_public_declarations_see_friend_functions_declared_without_a_body(self):
+        names = public_declarations(self.write("example.h", """
+            class Token {
+              friend void consume(Token);
+             protected:
+              template <typename T>
+              friend void convert(Token, T);
+            };
+        """))
+        self.assertEqual(dict(names), {"Token": 1, "Token::consume": 1, "Token::convert": 1})
+
+    def test_public_declarations_see_friend_functions_of_private_nested_classes(self):
+        names = public_declarations(self.write("example.h", """
+            class S {
+             public:
+              auto Make();
+             private:
+              class Token {
+               public:
+                void Hidden();
+                friend void consume(Token) {}
+                struct Inner {
+                  friend void inspect(Inner);
+                  int value;
+                };
+              };
+              struct Plain { int value; };
+            };
+        """))
+        self.assertEqual(dict(names),
+                         {"S": 1, "S::Make": 1, "S::Token::consume": 1, "S::Token::Inner::inspect": 1})
+
+    def test_public_declarations_reject_friends_they_cannot_attribute(self):
+        for source in (
+            "class S {\n struct { friend void f(int) {} } member_;\n};",
+            "class S {\n void Run() { struct L { friend void f(L) {} }; }\n};",
+            "inline auto Make() { struct L { friend void f(L) {} }; return L{}; }",
+        ):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(ValueError, "annot inventory"):
+                    public_declarations(self.write("example.h", source))
 
     def test_public_declarations_reject_configuration_dependent_forms(self):
         for source in (
@@ -334,6 +376,8 @@ class KotlinCoverageTest(unittest.TestCase):
             install(EXPORT LuxTargets DESTINATION "${_package}")
             install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LuxConfig.cmake" DESTINATION "${_package}")
             message(STATUS "install(FILES quoted.h)")
+            cmake_language(DEFER DIRECTORY "${PROJECT_SOURCE_DIR}" CALL lux_write_link_graph "${_graph}")
+            cmake_language(CALL lux_write_link_graph "${_graph}")
         """), ["umbra/example/example.h"])
 
     def test_an_unsupported_public_header_install_rule_fails(self):
@@ -353,6 +397,11 @@ class KotlinCoverageTest(unittest.TestCase):
             'install(FILES ${headers}.cmake DESTINATION include/lux)',
             'cmake_language(CALL install FILES api.h DESTINATION include/lux)',
             'cmake_language(EVAL CODE "install(FILES api.h DESTINATION include/lux)")',
+            'set(rule install)\ncmake_language(CALL ${rule} FILES demo.h DESTINATION include/lux)',
+            'cmake_language(EVAL CODE "${rule}(FILES demo.h DESTINATION include/lux)")',
+            'cmake_language(DEFER CALL ${rule} FILES demo.h DESTINATION include/lux)',
+            'cmake_language(CALL cmake_language CALL ${rule} FILES demo.h DESTINATION include/lux)',
+            'cmake_language(${mode} ${rule} FILES demo.h DESTINATION include/lux)',
         ):
             with self.subTest(rule=rule):
                 with self.assertRaisesRegex(ValueError, "unsupported"):
@@ -371,6 +420,21 @@ class KotlinCoverageTest(unittest.TestCase):
             if marker:
                 (checkout / marker).write_text("", encoding="utf-8")
         self.assertEqual(list(installed_headers(self.directory)), [])
+
+    def test_an_installed_header_that_the_scan_missed_fails(self):
+        for name, _ in installed_headers(kotlin_coverage.ROOT):
+            header = self.directory / name
+            header.parent.mkdir(parents=True, exist_ok=True)
+            header.write_text("", encoding="utf-8")
+        kotlin_coverage.check_installed_headers(self.directory)
+        (self.directory / "lux").mkdir(exist_ok=True)
+        self.write("lux/demo.h", "")
+        with self.assertRaisesRegex(RuntimeError, "coverage scan did not find: lux/demo.h"):
+            kotlin_coverage.check_installed_headers(self.directory)
+
+    def test_a_missing_installed_header_directory_fails(self):
+        with self.assertRaisesRegex(RuntimeError, "No installed headers"):
+            kotlin_coverage.check_installed_headers(self.directory / "include")
 
     def test_a_bound_error_missing_from_the_kotlin_baseline_fails(self):
         api = kotlin_coverage.KOTLIN_API.read_text(encoding="utf-8")

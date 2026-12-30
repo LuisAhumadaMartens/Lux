@@ -228,7 +228,15 @@ The scanner is not a C++ compiler, so it stops on anything it does not recognise
 accepts one public header install rule, `install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")`,
 and rejects other forms, such as single header files, file sets or header properties. It also rejects installed
 files without a header suffix and declarations it cannot name, such as those written through a function-like
-macro. The only single files it accepts are `.cmake` package files, installed under their own names.
+macro. The only single files it accepts are `.cmake` package files, installed under their own names. A
+`cmake_language` call has to name the command it runs, so that the command is never `install` or a variable.
+
+Reading the CMake files cannot follow every way a build can reach `install`, such as generated code. The
+`lux_installed_consumer` CTest therefore also installs the build and fails on any installed header that the scan did
+not find.
+
+Friend functions are part of the API in any section, including those of private nested classes, because
+argument-dependent lookup finds them. The scan counts them all and rejects a `friend` it cannot attribute to a class.
 
 The scanner reads every branch of a preprocessor conditional. Each branch has to hold whole declarations, with
 balanced brackets and no access label of its own, apart from the `extern "C"` wrapper under `#ifdef __cplusplus`.
