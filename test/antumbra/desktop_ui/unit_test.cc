@@ -6018,23 +6018,35 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
     std::optional<float> text;
   };
   const std::array<Case, 9> cases{{
-      {{.viewport = {960, 540}, .target = 44}, {24, 22, 26, 12, 36, 24}, {}},
-      {{.viewport = {620, 348}, .target = 44}, {24, 22, 26, 12, 36, 24}, {}},
-      {{.viewport = {619, 348}, .target = 44}, {24, 14, 20, 12, 18, 14}, 13},
-      {{.viewport = {479, 270}, .target = 44}, {24, 11, 20, 9, 12, 10}, 12},
-      {{.viewport = {360, 640}, .target = 44}, {24, 12, 20, 12, 16, 18}, {}},
-      {{.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
-       {24, 22, 26, 18, 36, 56},
-       {}},
-      {{.viewport = {384, 216}, .target = 48, .touch = true},
-       {24, 11, 24, 12, 12, 12},
-       12},
-      {{.viewport = {384, 216}, .target = 48, .touch = true, .edge = true},
-       {24, 11, 24, 12, 12, 48},
-       12},
-      {{.viewport = {1920, 1080}, .target = 72, .tv = true},
-       {36, 33, 39, 18, 54, 36},
-       {}},
+      {.conditions = {.viewport = {960, 540}, .target = 44},
+       .sizes = {24, 22, 26, 12, 36, 24},
+       .text = {}},
+      {.conditions = {.viewport = {620, 348}, .target = 44},
+       .sizes = {24, 22, 26, 12, 36, 24},
+       .text = {}},
+      {.conditions = {.viewport = {619, 348}, .target = 44},
+       .sizes = {24, 14, 20, 12, 18, 14},
+       .text = 13},
+      {.conditions = {.viewport = {479, 270}, .target = 44},
+       .sizes = {24, 11, 20, 9, 12, 10},
+       .text = 12},
+      {.conditions = {.viewport = {360, 640}, .target = 44},
+       .sizes = {24, 12, 20, 12, 16, 18},
+       .text = {}},
+      {.conditions =
+           {.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
+       .sizes = {24, 22, 26, 18, 36, 56},
+       .text = {}},
+      {.conditions = {.viewport = {384, 216}, .target = 48, .touch = true},
+       .sizes = {24, 11, 24, 12, 12, 12},
+       .text = 12},
+      {.conditions =
+           {.viewport = {384, 216}, .target = 48, .touch = true, .edge = true},
+       .sizes = {24, 11, 24, 12, 12, 48},
+       .text = 12},
+      {.conditions = {.viewport = {1920, 1080}, .target = 72, .tv = true},
+       .sizes = {36, 33, 39, 18, 54, 36},
+       .text = {}},
   }};
   for (const Case& item : cases) {
     SCOPED_TRACE(::testing::Message() << item.conditions.viewport.width << "x"
@@ -6074,7 +6086,7 @@ TEST_F(LayoutTest, ThemedSpacingPlacesIconsAtTheMarginsWithWholeTargets) {
       }
     }
   }
-  const auto left = std::ranges::min(
+  const auto* const left = std::ranges::min(
       buttons, {}, [](const ControlLayout* control) { return control->hit.x; });
   EXPECT_FLOAT_EQ(left->icon.Centre().x, 20 + 12);
 }

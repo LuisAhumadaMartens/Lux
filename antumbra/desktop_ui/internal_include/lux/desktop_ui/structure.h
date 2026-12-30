@@ -100,6 +100,7 @@ inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
 inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
 inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
+inline constexpr Rgba kControlShadowColour{0, 0, 0, 1};
 
 inline constexpr float kControlBox = 24.0F;
 inline constexpr float kTvControlScale = 1.5F;
@@ -128,6 +129,21 @@ inline constexpr float kKnobShadowSigma = 3.0F;
 inline constexpr float kKnobShadowOpacity = 0.5F;
 
 inline constexpr float kPi = std::numbers::pi_v<float>;
+
+struct BarLimits {
+  float gap = 0;
+  float button_gap = 0;
+  float side = 0;
+  float bottom = 0;
+  float text = 0;
+};
+
+inline constexpr BarLimits kPortraitBar{
+    .gap = 12, .button_gap = 16, .side = 16, .bottom = 18, .text = 0};
+inline constexpr BarLimits kCompactBar{
+    .gap = 14, .button_gap = 16, .side = 18, .bottom = 14, .text = 13};
+inline constexpr BarLimits kSmallBar{
+    .gap = 11, .button_gap = 14, .side = 12, .bottom = 10, .text = 12};
 
 }
 
