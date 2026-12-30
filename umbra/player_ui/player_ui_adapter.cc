@@ -333,7 +333,8 @@ player::Subscription WatchUiConfig(player::Player& player, ui::Layout layout,
 
 bool IsThemeSelectionSetting(std::string_view key) {
   return key == "ui.theme.id" || key == "ui.theme.options" ||
-         key == "ui.theme.signature";
+         key == "ui.theme.signature" || key == "ui.theme.publishers" ||
+         key == "ui.theme.trust.max_age_days";
 }
 
 player::Subscription WatchThemeSelection(player::Player& player,

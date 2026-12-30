@@ -123,6 +123,12 @@ never parsed. It then applies these rules:
 | `ui.theme.signature` is `required` | Only `embedded`, `lux_official` and `verified` themes register and open. `ui.theme.publishers`, when not empty, narrows `verified` to the listed identities; `lux_official` is not narrowed |
 | `ui.theme.signature` is `required` in a build that does not verify | `theme.signature.unavailable`, an error: no bundle can register, and the themes of the build still open |
 
+The three policy settings apply live. When `ui.theme.signature`, `ui.theme.publishers` or
+`ui.theme.trust.max_age_days` changes, a UI selects its theme again under the new policy. If the store refuses the
+selection and the theme the UI draws is no longer admitted either, because its publisher left the list or the snapshot
+became too old, the UI returns to the default theme of the build and the report names `theme.registry.signature`. A
+theme that the new policy still admits stays. The age is compared when a setting changes, not while a theme is drawn.
+
 Persisting the highest version across launches, the revocation list and snapshot updates belong to #1772.
 
 `ThemeStore::Themes` lists every theme with its `Publisher`: the state, the identity, the name to show and the

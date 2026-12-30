@@ -53,6 +53,9 @@ class EmbeddedThemeStore final : public ThemeStore {
       diagnostics.insert(diagnostics.end(), problems_.begin(), problems_.end());
       return nullptr;
     }
+    if (selection.require_signature) {
+      ReportSignaturesUnavailable(diagnostics);
+    }
     return library_.Open(selection.id, selection.options, selection.palette,
                          diagnostics);
   }
@@ -63,6 +66,12 @@ class EmbeddedThemeStore final : public ThemeStore {
   bool usable_;
 };
 
+}
+
+void ReportSignaturesUnavailable(std::vector<Diagnostic>& diagnostics) {
+  Report(diagnostics, Severity::kError, "theme.signature.unavailable", "", "",
+         "a signature is required, and this build does not verify signatures, "
+         "so only the themes of the build load");
 }
 
 std::unique_ptr<ThemeStore> MakeEmbeddedThemeStore(

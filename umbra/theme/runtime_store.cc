@@ -78,10 +78,7 @@ class RuntimeThemeStore final : public ThemeStore {
     }
     const std::string wanted = Resolve(selection);
     if (!registry_.VerifiesSignatures()) {
-      Report(diagnostics, Severity::kError, "theme.signature.unavailable", "",
-             "",
-             "a signature is required, and this build does not verify "
-             "signatures, so only the themes of the build load");
+      ReportSignaturesUnavailable(diagnostics);
     }
     if (registry_.Admits(wanted, selection.trust)) {
       return registry_.Open(wanted, selection.options, selection.palette,

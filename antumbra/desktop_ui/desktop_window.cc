@@ -514,7 +514,6 @@ class DesktopWindow::Impl final
 
   void InstallThemeStore(std::unique_ptr<umbra::theme::ThemeStore> store) {
     themes_ = std::move(store);
-    draws_unverified_theme_ = false;
   }
 
   [[nodiscard]] internal::ActiveTheme Theme() const {
@@ -768,7 +767,7 @@ class DesktopWindow::Impl final
   bool SelectTheme(std::string& id,
                    std::vector<umbra::theme::Diagnostic>& diagnostics) {
     return umbra::theme::SelectUnderSignaturePolicy(
-        *themes_, DesktopSelection(theme_request_), draws_unverified_theme_, id,
+        *themes_, DesktopSelection(theme_request_), theme_.id, id,
         [this, &diagnostics](const umbra::theme::ThemeSelection& selection) {
           return AdoptTheme(selection, diagnostics);
         });
@@ -1140,7 +1139,6 @@ class DesktopWindow::Impl final
   ThemeRequest theme_request_;
   DesktopTheme theme_;
   ThemeReport theme_report_;
-  bool draws_unverified_theme_ = false;
   umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
 #ifdef LUX_DESKTOP_ADS
   std::shared_ptr<umbra::ads::BeaconDispatcher> ad_beacons_;

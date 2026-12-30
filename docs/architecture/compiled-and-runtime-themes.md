@@ -114,8 +114,9 @@ allowed publishers, the greatest age of the trust snapshot and the time now. An 
 theme. When a signature is required, the runtime store opens the themes of the build and the registered bundles that
 are verified, official or, under `ui.theme.publishers`, from a listed publisher. Any other registered bundle is refused
 with `theme.registry.signature`, and an identifier that such a bundle replaced opens the theme the build embeds.
-`NeedsSignature` tells a UI whether the theme it draws is such a bundle, so that it can leave it when the policy
-changes.
+`NeedsSignature` tells a UI whether the theme it draws is such a bundle under a given policy, so that it can leave it
+when the requirement, the publisher list or the greatest age changes. The store of a build without the runtime loader
+opens its themes under a required signature too and reports `theme.signature.unavailable`.
 
 The C ABI keeps one store for each player and links the form that matches `LUX_THEME_RUNTIME_LOADER`. A UI that cannot
 draw the selected theme because it has no layout for the UI's class reports `theme.selection.layout`.

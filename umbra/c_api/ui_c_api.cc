@@ -145,7 +145,7 @@ struct UiContext {
   umbra::player::Subscription config_watch;
   std::shared_ptr<PlayerThemes> themes;
   ThemeRequest theme_request;
-  bool theme_needs_signature = false;
+  std::string theme_id;
   umbra::player::Subscription theme_watch;
 };
 
@@ -953,11 +953,14 @@ bool SelectTheme(UiContext* context, ThemeRequest request, std::string& id,
   const theme::Palette palette =
       ToPalette(context->gamut).value_or(theme::Palette::kSrgb);
   const bool applied = theme::SelectUnderSignaturePolicy(
-      store, SelectionOf(request, palette), context->theme_needs_signature, id,
+      store, SelectionOf(request, palette), context->theme_id, id,
       [context, &diagnostics](const theme::ThemeSelection& selection) {
         return OpenAndAttach(context, selection, diagnostics);
       });
   context->theme_request = std::move(request);
+  if (applied) {
+    context->theme_id = id;
+  }
   if (applied && context->notify) {
     context->notify();
   }
@@ -1097,9 +1100,7 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       [driver = context->driver.get()](umbra::ui::EngineEvent event) {
         driver->Dispatch(std::move(event));
       });
-  context->theme_needs_signature =
-      !request.require_signature &&
-      themes->store->NeedsSignature(selection.trust, selected.id);
+  context->theme_id = selected.id;
   context->theme_request = std::move(request);
   problems.insert(problems.end(), diagnostics.begin(), diagnostics.end());
   themes->report =

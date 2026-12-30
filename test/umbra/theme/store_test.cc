@@ -56,6 +56,18 @@ class ThemeStoreTest : public testing::Test {
   std::vector<Diagnostic> diagnostics_;
 };
 
+TEST_F(ThemeStoreTest, AnEmbeddedStoreReportsThatItVerifiesNoSignature) {
+  const std::unique_ptr<ThemeStore> store = MakeEmbeddedThemeStore(built_in_);
+
+  EXPECT_NE(store->Open(Selection(kEdge), diagnostics_), nullptr);
+  EXPECT_TRUE(diagnostics_.empty()) << Describe(diagnostics_);
+
+  EXPECT_NE(store->Open(Selection(kEdge, true), diagnostics_), nullptr);
+  ASSERT_EQ(diagnostics_.size(), 1U) << Describe(diagnostics_);
+  EXPECT_EQ(diagnostics_.front().rule, "theme.signature.unavailable");
+  EXPECT_EQ(diagnostics_.front().severity, Severity::kError);
+}
+
 TEST_F(ThemeStoreTest, AnEmbeddedStoreOpensTheThemesOfTheBuild) {
   const std::unique_ptr<ThemeStore> store = MakeEmbeddedThemeStore(built_in_);
 

@@ -590,6 +590,67 @@ TEST_F(ThemeStoreSignatureTest,
       << Describe(diagnostics_);
 }
 
+TEST_F(ThemeStoreSignatureTest,
+       ANarrowedPolicyReplacesTheThemeThatWasAttachedUnderTheOldOne) {
+  const std::vector<std::string> others = {std::string(kBorealis)};
+  const TrustPolicy narrowed{
+      .publishers = others, .max_age_days = 0, .now = {}};
+  const TrustPolicy stale{
+      .publishers = {}, .max_age_days = 1, .now = kIssued + 2 * kDay};
+
+  for (const TrustPolicy& policy : {narrowed, stale}) {
+    const std::unique_ptr<ThemeStore> store = Store();
+    const std::string bundle = Bundle(kDusk, "1.0.0");
+    ASSERT_TRUE(
+        Register(*store, bundle, authority_.Sign(bundle, SignRequest{})))
+        << Describe(diagnostics_);
+    std::string attached;
+    const auto attach = [&](const ThemeSelection& selection) {
+      if (store->Open(selection, diagnostics_) == nullptr) {
+        return false;
+      }
+      attached = store->Resolve(selection);
+      return true;
+    };
+    std::string id;
+    diagnostics_.clear();
+    ASSERT_TRUE(SelectUnderSignaturePolicy(*store, Required(kDusk), attached,
+                                           id, attach))
+        << Describe(diagnostics_);
+    ASSERT_EQ(attached, kDusk);
+
+    EXPECT_TRUE(SelectUnderSignaturePolicy(*store, Required(kDusk, policy),
+                                           attached, id, attach));
+    EXPECT_EQ(attached, kClassic);
+    EXPECT_EQ(id, kClassic);
+    EXPECT_TRUE(HasRule(diagnostics_, "theme.registry.signature"))
+        << Describe(diagnostics_);
+  }
+}
+
+TEST_F(ThemeStoreSignatureTest,
+       APolicyThatStillAdmitsTheAttachedThemeKeepsItWhenAnotherIsRefused) {
+  const std::unique_ptr<ThemeStore> store = Store();
+  const std::string signed_bundle = Bundle(kDusk, "1.0.0");
+  ASSERT_TRUE(Register(*store, signed_bundle,
+                       authority_.Sign(signed_bundle, SignRequest{})))
+      << Describe(diagnostics_);
+  constexpr std::string_view kDawn = "cat.example.theme.dawn";
+  ASSERT_TRUE(Register(*store, Bundle(kDawn, "1.0.0"), {}))
+      << Describe(diagnostics_);
+  int attempts = 0;
+  const auto attach = [&](const ThemeSelection& selection) {
+    ++attempts;
+    return store->Open(selection, diagnostics_) != nullptr;
+  };
+  std::string id;
+
+  EXPECT_FALSE(
+      SelectUnderSignaturePolicy(*store, Required(kDawn), kDusk, id, attach));
+  EXPECT_EQ(attempts, 1);
+  EXPECT_EQ(id, kDawn);
+}
+
 TEST_F(ThemeStoreSignatureTest, ARequirementWithoutVerificationIsReported) {
   const std::unique_ptr<ThemeStore> store = Store(false);
   const std::string bundle = Bundle(kDusk, "1.0.0");

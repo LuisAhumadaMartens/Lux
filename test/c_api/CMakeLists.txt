@@ -45,7 +45,8 @@ if(TARGET umbra::player_ui)
   target_compile_definitions(lux_c_api_consumer PRIVATE
     LUX_THEME_FIXTURES="${PROJECT_SOURCE_DIR}/tools/design/fixtures"
     LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes"
-    LUX_TEST_THEME_RUNTIME_LOADER=$<BOOL:${LUX_THEME_RUNTIME_LOADER}>)
+    LUX_TEST_THEME_RUNTIME_LOADER=$<BOOL:${LUX_THEME_RUNTIME_LOADER}>
+    LUX_TEST_THEME_SIGNATURES=$<BOOL:${LUX_THEME_SIGNATURES}>)
   if(LUX_THEME_FONTS)
     target_link_libraries(lux_c_api_consumer PRIVATE umbra::theme_font_sanitiser)
     target_compile_definitions(lux_c_api_consumer PRIVATE

@@ -77,14 +77,18 @@ class ThemeStore {
       std::vector<Diagnostic>& diagnostics) const = 0;
 };
 
+void ReportSignaturesUnavailable(std::vector<Diagnostic>& diagnostics);
+
 template <typename Attach>
 bool SelectUnderSignaturePolicy(const ThemeStore& store,
                                 ThemeSelection selection,
-                                bool& draws_unverified, std::string& id,
+                                std::string_view attached, std::string& id,
                                 Attach attach) {
+  const std::string drawn(attached);
   id = store.Resolve(selection);
   bool applied = attach(selection);
-  if (!applied && selection.require_signature && draws_unverified) {
+  if (!applied && selection.require_signature &&
+      store.NeedsSignature(selection.trust, drawn)) {
     selection.id = {};
     id = store.Resolve(selection);
     applied = attach(selection);
@@ -92,10 +96,6 @@ bool SelectUnderSignaturePolicy(const ThemeStore& store,
       selection.options = {};
       applied = attach(selection);
     }
-  }
-  if (applied) {
-    draws_unverified = !selection.require_signature &&
-                       store.NeedsSignature(selection.trust, id);
   }
   return applied;
 }
