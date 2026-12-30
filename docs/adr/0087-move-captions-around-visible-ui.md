@@ -41,8 +41,9 @@ as its home. Keep lines in a region and rows of a caption window together. If th
 find the smallest translation inside the safe area that clears all obstacles. Touching edges are clear. Candidate
 coordinates are the home, safe edges and the near and far edges of each obstacle offset by the cue's extent.
 Minimise squared distance, then choose the highest candidate, then the leftmost. If no translation can clear the
-UI, keep the caption inside the safe area and preserve its content. A home that intersects nothing stays where the
-layout put it. Disabling avoidance restores normal layout.
+UI, keep the caption inside the safe area, preserve its content and move it up or down to where it covers the
+least UI. A home that intersects nothing stays where the layout put it. Disabling avoidance restores normal
+layout.
 
 Reserve the homes of groups that already clear the UI first. Preserve intentional overlaps between authored
 groups. For groups that were apart, include each settled target when placing the next group.

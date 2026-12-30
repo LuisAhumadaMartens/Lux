@@ -484,6 +484,8 @@ test("a texture upload error refuses the frame and later draws can recover", () 
 for (const webgl of [true, false]) {
   test(`the canvas records the upright size of the picture it drew with ${webgl ? "WebGL" : "a 2D context"}`, () => {
     const { presenter, canvas, registry } = makeHarness({ webgl });
+    const sizes = [];
+    canvas.addEventListener("resize", () => sizes.push(canvas.luxPicture));
     presenter.start();
     const frame = registry.add({ close() {} });
     assert.equal(presenter.draw(frame, 160, 90), true);
@@ -492,5 +494,9 @@ for (const webgl of [true, false]) {
     assert.deepEqual(canvas.luxPicture, { width: 90, height: 160 });
     assert.equal(presenter.draw(frame, 160, 90, 180), true);
     assert.deepEqual(canvas.luxPicture, { width: 160, height: 90 });
+    assert.equal(presenter.draw(frame, 160, 90), true);
+    assert.deepEqual(sizes, [{ width: 160, height: 90 }, { width: 90, height: 160 }, { width: 160, height: 90 }]);
+    presenter.stop();
+    assert.equal(canvas.luxPicture, undefined);
   });
 }

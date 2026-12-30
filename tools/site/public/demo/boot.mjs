@@ -30,7 +30,7 @@ async function boot() {
   const local = presets.find(p => p.id === "webcodecs-vp8-vorbis");
   local.url = new URL("./media/vp8-vorbis.webm", import.meta.url).href;
   const { engine, selection } = await startDemo({
-    document, location, history, storage: storage(), presets, themes, loadEngine,
+    document, location, history, storage: storage(), presets, themes, loadEngine, translate: window.luxText,
   });
   let initialTitle;
   for (const button of get("preset-list").querySelectorAll("button")) {

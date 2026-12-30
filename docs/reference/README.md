@@ -11,6 +11,7 @@ never edit it by hand ([ADR-0022](../adr/0022-documentation-site-and-api-referen
 | [HTMLMediaElement conformance](html-media-element-conformance.md) | `umbra/player/conformance.toml`, through `tools/api_conformance/generate.py` | Published |
 | [URL-player emulation](url-player-emulation.md) | `umbra/player/url_player_emulation.toml`, through `tools/url_player_emulation/generate.py` | Published |
 | [Settings reference](settings/README.md) | The settings schema ([ADR-0017](../adr/0017-settings-schema-and-configuration.md)), through `tools/settings/generate.py` | Published |
+| [Settings ownership](../architecture/settings-ownership.md) | The player settings schema and theme manifest, classified under [ADR-0106](../adr/0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Migration inventory |
 | [Theme format](theme-format.md) | The schema and contract in `design/contract/`, through `tools/design/generate_theme_reference.py` | Contract reference |
 | [Caption styles](caption-styles.md) | The schema, the bundled style and the cases in `captions/`, checked by `tools/design/check_caption_styles.py` | Format and resolution; registration functions and renderers pending |
 | C++ API reference: Umbra and the C ABI | Installed public headers and the sidecars in `docs/api/cpp/`, through Doxygen | Published at `/api/cpp/` on the site by #63 |

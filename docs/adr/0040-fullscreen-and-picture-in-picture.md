@@ -68,8 +68,9 @@ the browser supports it.
 
 - PiP is entered from Lux's PiP button, and automatically when the app or tab goes to the background, where the
   platform allows automatic entry. Per-platform support for automatic entry is unverified and #155 confirms it.
-- **While in PiP, Lux's controls and caption overlay are suspended.** Captions are mirrored to native text tracks
-  so they show in the PiP window.
+- **While in PiP, Lux's controls are suspended.** When `ui.pip.mirror_captions` is enabled, Android keeps the
+  Compose caption layer visible in the activity's PiP window. Renderers that suspend their overlay mirror captions
+  to native text tracks.
 - Everything returns when PiP ends: controls, the caption overlay, and the previous presentation mode, including
   fullscreen.
 - **During ad breaks, PiP waits until the break finishes.** A request made during a break is held, then entered when
@@ -93,7 +94,8 @@ the browser supports it.
 
 **Negative / costs**
 - iPhone gives up the system player's native controls and its fullscreen PiP integration in the default mode.
-- Mirroring captions to native tracks adds a second caption path to keep in step with the overlay (D-15, #15). Styling there is limited to what the platform allows.
+- Where native tracks provide PiP captions, mirroring adds a second caption path to keep in step with the overlay
+  (D-15, #15). Styling there is limited to what the platform allows.
 - Automatic PiP entry differs between browsers and operating systems, so behaviour will not be identical.
 - A deferred PiP during ads can surprise a user who tapped the button.
 

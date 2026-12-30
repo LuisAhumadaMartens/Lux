@@ -39,8 +39,9 @@ bool ThemeLibrary::AddEmbedded(std::span<const EmbeddedTheme> themes,
       accepted = false;
       continue;
     }
-    entries_.push_back(
-        Entry{.id = std::string(theme.id), .compiled = theme.compiled});
+    entries_.push_back(Entry{.id = std::string(theme.id),
+                             .compiled = theme.compiled,
+                             .shared = theme.shared});
   }
   return accepted;
 }
@@ -68,7 +69,8 @@ std::unique_ptr<ThemeFeed> ThemeLibrary::Open(
     if (entry.id != wanted) {
       continue;
     }
-    std::optional<CompiledTheme> theme = ReadCompiledTheme(entry.compiled);
+    std::optional<CompiledTheme> theme =
+        ReadCompiledTheme(entry.compiled, entry.shared);
     if (!theme.has_value() || theme->id != entry.id) {
       Report(diagnostics, Severity::kError, "theme.library.compiled",
              std::string(kManifest), "",

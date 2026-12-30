@@ -350,6 +350,7 @@ final class LuxThemeGoldenTests: XCTestCase {
         struct Theme: Decodable {
             let id: String
             let path: String
+            let schemes: [String]
         }
 
         let themes: [Theme]
@@ -476,7 +477,7 @@ final class LuxThemeGoldenTests: XCTestCase {
                 let context = LuxUITheme.context(
                     colorScheme: scheme, contrast: .standard, reduceMotion: false, density: density)
                 let subtitles = caption(state.caption, size: size, context: context)
-                for entry in index.themes {
+                for entry in index.themes where entry.schemes.contains(schemeName) {
                     let key = "theme_\(entry.path)_\(name)_\(schemeName)"
                     let player = try LuxPlayer()
                     try player.setSetting(entry.id, for: "ui.theme.id")

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -268,6 +269,28 @@ TEST(SystemFallbackTest, ThePlatformDrawsChineseJapaneseAndKorean) {
     }
   }
 }
+
+TEST(SystemFallbackTest, ThePlatformDrawsEveryGenericFamily) {
+  const auto fallback = std::make_shared<const SystemFallback>(
+      penumbra::desktop::CreateSystemFontProvider());
+  const auto fonts = BuildInterfaceFonts(nullptr, nullptr, fallback);
+  ASSERT_TRUE(fonts.ok());
+  for (const penumbra::GenericFontFamily family :
+       {penumbra::GenericFontFamily::kMonospace,
+        penumbra::GenericFontFamily::kSerif,
+        penumbra::GenericFontFamily::kSansSerif}) {
+    const auto shaped = fallback->ShapeGeneric(
+        family, "Caption", TextDirection::kLeftToRight, {}, *fonts->shaper);
+    ASSERT_TRUE(shaped.has_value());
+    for (const ShapedGlyph& glyph : shaped->glyphs) {
+      const FontFace* face = fallback->Find(glyph.face_id);
+      ASSERT_NE(face, nullptr);
+      const auto bitmap = face->Rasterise(glyph.glyph, 32.0F);
+      ASSERT_TRUE(bitmap.has_value());
+      EXPECT_GT(bitmap->width, 0);
+    }
+  }
+}
 #endif
 
 TEST(SystemFallbackTest, AnInheritedFontFallsThroughToTheProvider) {
@@ -307,5 +330,110 @@ TEST(SystemFallbackTest, TheOverlayDrawsProviderGlyphsAndSkipsStaleOnes) {
   EXPECT_EQ(builder->AtlasGlyphCount(), 1U);
 }
 
+penumbra::SystemFont Monospace() {
+  return FixtureSystemFont(
+      std::string(LUX_UI_CAPTION_FIXTURE_DIR) + "/noto_sans_mono_subset.ttf",
+      "NotoSansMono-Regular");
+}
+
+TEST(CssGenericFamilyTest, ReadsTheFirstUnquotedGenericKeyword) {
+  using penumbra::GenericFontFamily;
+  EXPECT_EQ(CssGenericFamily("monospace"), GenericFontFamily::kMonospace);
+  EXPECT_EQ(CssGenericFamily("serif"), GenericFontFamily::kSerif);
+  EXPECT_EQ(CssGenericFamily("Sans-Serif"), GenericFontFamily::kSansSerif);
+  EXPECT_EQ(CssGenericFamily(
+                R"("Courier New", "Liberation Mono", "Courier", monospace)"),
+            GenericFontFamily::kMonospace);
+  EXPECT_EQ(CssGenericFamily(R"("a, serif", sans-serif)"),
+            GenericFontFamily::kSansSerif);
+  EXPECT_EQ(CssGenericFamily(R"('a, serif', monospace, serif)"),
+            GenericFontFamily::kMonospace);
+}
+
+TEST(CssGenericFamilyTest, IgnoresNamesAndMalformedLists) {
+  EXPECT_FALSE(CssGenericFamily("").has_value());
+  EXPECT_FALSE(CssGenericFamily("Arial").has_value());
+  EXPECT_FALSE(CssGenericFamily(R"("monospace")").has_value());
+  EXPECT_FALSE(CssGenericFamily(R"("unterminated, serif)").has_value());
+  EXPECT_FALSE(CssGenericFamily(R"("escaped\", serif")").has_value());
+  EXPECT_FALSE(CssGenericFamily(R"("trailing\)").has_value());
+}
+
+struct GenericChain {
+  std::shared_ptr<FakeSystemFonts> provider;
+  std::shared_ptr<const SystemFallback> fallback;
+  InterfaceFonts bundled;
+
+  [[nodiscard]] std::optional<ShapedText> Shape(
+      std::string_view text,
+      penumbra::GenericFontFamily family =
+          penumbra::GenericFontFamily::kMonospace) const {
+    return fallback->ShapeGeneric(family, text, TextDirection::kLeftToRight, {},
+                                  *bundled.shaper);
+  }
+};
+
+GenericChain MakeGenericChain(FakeSystemFonts::GenericFonts generics) {
+  GenericChain chain;
+  chain.provider = std::make_shared<FakeSystemFonts>(
+      std::vector<penumbra::SystemFont>{}, std::move(generics));
+  chain.fallback = std::make_shared<const SystemFallback>(chain.provider);
+  chain.bundled = *BuildInterfaceFonts(nullptr, nullptr, chain.fallback);
+  return chain;
+}
+
+TEST(GenericFontTest, ShapesWithTheProviderFaceAndAsksOnce) {
+  const GenericChain chain = MakeGenericChain(
+      {{penumbra::GenericFontFamily::kMonospace, {Monospace()}}});
+  const auto narrow = chain.Shape("il");
+  const auto wide = chain.Shape("MW");
+  ASSERT_TRUE(narrow.has_value());
+  ASSERT_TRUE(wide.has_value());
+  EXPECT_EQ(narrow->advance, wide->advance);
+  EXPECT_NE(
+      chain.bundled.shaper->Shape("il", TextDirection::kLeftToRight).advance,
+      chain.bundled.shaper->Shape("MW", TextDirection::kLeftToRight).advance);
+  for (const ShapedGlyph& glyph : narrow->glyphs) {
+    EXPECT_GE(glyph.face_id, kFirstFallbackFaceId);
+    EXPECT_NE(chain.fallback->Find(glyph.face_id), nullptr);
+  }
+  EXPECT_EQ(chain.provider->GenericRequests().size(), 1U);
+}
+
+TEST(GenericFontTest, UsesTheBundledFaceForAMissingCharacter) {
+  const GenericChain chain = MakeGenericChain(
+      {{penumbra::GenericFontFamily::kMonospace, {Monospace()}}});
+  const auto shaped = chain.Shape("a\u00E9b");
+  ASSERT_TRUE(shaped.has_value());
+  ASSERT_EQ(shaped->glyphs.size(), 3U);
+  EXPECT_GE(shaped->glyphs.at(0).face_id, kFirstFallbackFaceId);
+  EXPECT_EQ(shaped->glyphs.at(1).face_id, 0U);
+  EXPECT_NE(shaped->glyphs.at(1).glyph, 0U);
+  EXPECT_EQ(shaped->glyphs.at(1).cluster, 1U);
+  EXPECT_GE(shaped->glyphs.at(2).face_id, kFirstFallbackFaceId);
+}
+
+TEST(GenericFontTest, ReportsNoShapingWithoutAUsableFace) {
+  const GenericChain chain = MakeGenericChain(
+      {{penumbra::GenericFontFamily::kSerif,
+        {{.data = penumbra::SharedBytes::Copy(std::vector<std::uint8_t>{1, 2}),
+          .face_index = 0,
+          .postscript_name = "Broken"}}}});
+  EXPECT_FALSE(chain.Shape("a").has_value());
+  EXPECT_FALSE(chain.Shape("a").has_value());
+  EXPECT_FALSE(
+      chain.Shape("a", penumbra::GenericFontFamily::kSerif).has_value());
+  EXPECT_EQ(chain.provider->GenericRequests().size(), 2U);
+}
+
+TEST(GenericFontTest, SkipsAFaceThatCannotBeOpened) {
+  const GenericChain chain = MakeGenericChain(
+      {{penumbra::GenericFontFamily::kMonospace,
+        {{.data = penumbra::SharedBytes::Copy(std::vector<std::uint8_t>{1, 2}),
+          .face_index = 0,
+          .postscript_name = "Broken"},
+         Monospace()}}});
+  EXPECT_TRUE(chain.Shape("a").has_value());
+}
 }
 }

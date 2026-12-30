@@ -37,6 +37,7 @@
 #include "umbra/player/text_track.h"
 #include "umbra/settings/store.h"
 #include "umbra/theme/bundle.h"
+#include "umbra/theme/compiled.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
@@ -125,8 +126,27 @@ penumbra::StreamConfig VideoStreamConfig() {
   return stream;
 }
 
-constexpr std::array<std::string_view, 3> kOfficialThemes = {
-    kClassic, kEdge, "cat.lux.theme.inline"};
+std::vector<std::string_view> OfficialThemes() {
+  std::vector<std::string_view> ids;
+  for (const umbra::theme::EmbeddedTheme& theme :
+       umbra::theme::EmbeddedThemes()) {
+    ids.push_back(theme.id);
+  }
+  return ids;
+}
+
+bool HasOneScheme(std::string_view id) {
+  for (const umbra::theme::EmbeddedTheme& theme :
+       umbra::theme::EmbeddedThemes()) {
+    if (theme.id == id) {
+      const std::optional<umbra::theme::CompiledTheme> read =
+          umbra::theme::ReadCompiledTheme(theme.compiled, theme.shared);
+      return read.has_value() && read->schemes.size() == 1;
+    }
+  }
+  ADD_FAILURE() << id << " is not embedded";
+  return false;
+}
 
 std::string_view TypeName(lux::design_tokens::TokenType type) {
   using lux::design_tokens::TokenType;
@@ -1008,7 +1028,7 @@ TEST_F(CApiThemeTest,
   const lux_handle plain = CreatePlayer();
   const lux_ui_handle ui = CreateUiFor(plain);
   std::size_t checked = 0;
-  for (const std::string_view theme : kOfficialThemes) {
+  for (const std::string_view theme : OfficialThemes()) {
     SelectOn(plain, theme);
     for (const lux_ui_contexts& contexts : EveryContext()) {
       const std::map<std::string, std::string> values =
@@ -1018,7 +1038,7 @@ TEST_F(CApiThemeTest,
       checked += values.size();
     }
   }
-  EXPECT_EQ(checked, kOfficialThemes.size() * EveryContext().size() *
+  EXPECT_EQ(checked, OfficialThemes().size() * EveryContext().size() *
                          lux::design_tokens::kTokenIds.size());
   EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
   EXPECT_EQ(lux_player_destroy(plain), LUX_STATUS_OK);
@@ -1028,7 +1048,7 @@ TEST_F(CApiThemeTest, TheBuildsThemesGiveTheTokensTheRuntimeResolverGives) {
   const lux_handle plain = CreatePlayer();
   const lux_ui_handle built = CreateUiFor(plain);
   const lux_ui_handle resolved = CreateUi();
-  for (const std::string_view theme : kOfficialThemes) {
+  for (const std::string_view theme : OfficialThemes()) {
     SelectOn(plain, theme);
     Select(theme);
     for (const lux_ui_contexts& contexts : EveryContext()) {
@@ -1050,14 +1070,15 @@ TEST_F(CApiThemeTest, TheTokensFollowTheReportedSchemeByIdentifier) {
   light.scheme = LUX_UI_SCHEME_LIGHT;
   const std::string name(lux::design_tokens::TokenName(
       lux::design_tokens::TokenId::kColorTextPrimary));
-  for (const std::string_view theme : kOfficialThemes) {
+  for (const std::string_view theme : OfficialThemes()) {
     SelectOn(plain, theme);
     const auto dark_tokens = TokensIn(ui, theme, dark);
     const auto light_tokens = TokensIn(ui, theme, light);
     const auto dark_token = dark_tokens.find(name);
     const auto light_token = light_tokens.find(name);
     if (dark_token != dark_tokens.end() && light_token != light_tokens.end()) {
-      EXPECT_NE(dark_token->second, light_token->second) << theme;
+      EXPECT_EQ(dark_token->second == light_token->second, HasOneScheme(theme))
+          << theme;
     }
   }
   EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);

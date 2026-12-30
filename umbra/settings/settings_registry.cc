@@ -8839,7 +8839,7 @@ constexpr std::array<SettingInfo, 287> kSettings{
             .default_boolean = false,
             .default_integer = 0,
             .default_double = 0.0,
-            .default_string = "landscape",
+            .default_string = "content",
             .default_list = "",
         },
         SettingInfo{
