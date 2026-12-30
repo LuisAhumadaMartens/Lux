@@ -1452,7 +1452,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   setAdTimeMapping(mapping) {
-    this.#player?.setAdTimeMapping?.(mapping);
+    return this.#player?.setAdTimeMapping?.(mapping) === true;
   }
 
   setTimedMetadataListener(listener) {

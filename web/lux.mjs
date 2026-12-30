@@ -1188,7 +1188,8 @@ export class LuxPlayer extends EventTarget {
           writeMappedBreak(module, userData, seconds, record, id, Math.min(capacity, mappedBreakIdCapacity)), "iidiii")
       ];
     }
-    withScratch(this.module, (take) => {
+    return withScratch(this.module, (take) => {
+      const acceptedPointer = take(1);
       let pointer = 0;
       if (mapping !== null) {
         pointer = take(adTimeMappingSize);
@@ -1203,7 +1204,12 @@ export class LuxPlayer extends EventTarget {
       const previous = this.adTimeMapping;
       this.adTimeMapping = mapping;
       try {
-        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer), "set ad time mapping");
+        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer, acceptedPointer), "set ad time mapping");
+        const accepted = this.module.HEAPU8[acceptedPointer] !== 0;
+        if (!accepted) {
+          this.adTimeMapping = previous;
+        }
+        return accepted;
       } catch (error) {
         this.adTimeMapping = previous;
         throw error;

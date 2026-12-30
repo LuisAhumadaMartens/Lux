@@ -31,7 +31,7 @@ export interface LuxPlayerLike extends EventTarget {
   setClientSideAdBreaks?(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak?(id: string, time: number): boolean;
   endClientSideAdBreak?(): void;
-  setAdTimeMapping?(mapping: LuxAdTimeMapping | null): void;
+  setAdTimeMapping?(mapping: LuxAdTimeMapping | null): boolean;
   setTimedMetadataListener?(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak?(): boolean;
   skipAdBreak?(): boolean;
@@ -153,7 +153,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;
-  setAdTimeMapping(mapping: LuxAdTimeMapping | null): void;
+  setAdTimeMapping(mapping: LuxAdTimeMapping | null): boolean;
   setTimedMetadataListener(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak(): boolean;
   skipAdBreak(): boolean;
