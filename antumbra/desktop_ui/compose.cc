@@ -2025,6 +2025,7 @@ class Painter {
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
     UpdateThemedTrack();
+    bottom_shade_eligible_ = BottomShadeEligible();
     PaintBottomShade();
     const auto background = list_.Size();
     if (layout_->error.has_value()) {
@@ -2146,6 +2147,14 @@ class Painter {
                              ? rest_height
                              : input_.chrome_motion->track_height.Current(
                                    rest_height, input_.now_us);
+    if (view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
+      const float vertical = seek.track.Centre().y - height / 2;
+      return std::hypot(std::max({seek.track.x - pointer.x,
+                                  pointer.x - seek.track.Right(), 0.0F}),
+                        std::max({vertical - pointer.y,
+                                  pointer.y - (vertical + height), 0.0F})) <=
+             static_cast<float>(view_model_->progress.proximity_px);
+    }
     const Rect hover{seek.track.x - kTrackHoverSide,
                      seek.track.Centre().y - height / 2 - kTrackHoverVertical,
                      seek.track.width + 2 * kTrackHoverSide,
@@ -2451,6 +2460,10 @@ class Painter {
   void PaintThemedSeek(const ControlLayout& control, const ControlView& view,
                        const umbra::ui::ProgressStyle& theme) {
     const auto& progress = view_model_->progress;
+    if (!track_look_.awake &&
+        progress.rest == umbra::ui::ProgressRest::kHidden) {
+      return;
+    }
     const auto& seek_bar = view_model_->seek_bar;
     const Window window = WindowOf(seek_bar);
     const double fraction = seek_bar.scrub.has_value()
@@ -2668,29 +2681,36 @@ class Painter {
     return region == "bottom" || region == "edge";
   }
 
+  [[nodiscard]] bool BottomShadeEligible() const {
+    return view_model_->progress.bottom_shade.has_value() &&
+           !view_model_->modes.ad_active &&
+           view_model_->modes.presentation !=
+               umbra::ui::PresentationMode::kPictureInPicture &&
+           std::ranges::none_of(
+               layout_->surfaces, [&](const SurfaceArea& area) {
+                 const auto surface = style_.surfaces.find(area.surface);
+                 return BottomRegion(area.region) &&
+                        surface != style_.surfaces.end() &&
+                        surface->second.kind ==
+                            umbra::theme::SurfaceKind::kGlass;
+               });
+  }
+
   void PaintBottomShade() {
-    const auto& shade = view_model_->progress.bottom_shade;
-    if (!shade.has_value() || view_model_->modes.ad_active ||
-        view_model_->modes.presentation ==
-            umbra::ui::PresentationMode::kPictureInPicture ||
-        std::ranges::any_of(layout_->surfaces, [&](const SurfaceArea& area) {
-          const auto surface = style_.surfaces.find(area.surface);
-          return BottomRegion(area.region) &&
-                 surface != style_.surfaces.end() &&
-                 surface->second.kind == umbra::theme::SurfaceKind::kGlass;
-        })) {
+    if (!bottom_shade_eligible_) {
       if (input_.chrome_motion != nullptr) {
         input_.chrome_motion->shade_strength = {};
       }
       return;
     }
+    const auto& shade = *view_model_->progress.bottom_shade;
     const bool visible =
         view_model_->modes.chrome_visible && !layout_->band.Empty();
     const bool near = NearControls() || track_look_.preview.has_value() ||
                       view_model_->seek_bar.scrub.has_value();
     const float target = visible
-                             ? static_cast<float>(near ? shade->near_strength
-                                                       : shade->rest_strength)
+                             ? static_cast<float>(near ? shade.near_strength
+                                                       : shade.rest_strength)
                              : 0.0F;
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
     const auto duration_us =
@@ -2702,10 +2722,10 @@ class Painter {
       const auto size = input_.viewport;
       const bool smallest = size.width < kSmallestChromeWidth &&
                             size.width >= size.height &&
-                            shade->smallest_height > 0;
+                            shade.smallest_height > 0;
       const float height =
           size.height *
-          static_cast<float>(smallest ? shade->smallest_height : shade->height);
+          static_cast<float>(smallest ? shade.smallest_height : shade.height);
       list_.DrawShade(ShadeCommand{
           .rect = Rect{0, size.height - height, size.width, height},
           .middle_alpha = kShadeMiddleOpacity * strength,
@@ -2715,8 +2735,7 @@ class Painter {
 
   void PaintSurface(const SurfaceArea& surface) {
     const auto found = style_.surfaces.find(surface.surface);
-    if (view_model_->progress.bottom_shade.has_value() &&
-        !view_model_->modes.ad_active && BottomRegion(surface.region) &&
+    if (bottom_shade_eligible_ && BottomRegion(surface.region) &&
         (found == style_.surfaces.end() ||
          found->second.kind == umbra::theme::SurfaceKind::kScrim)) {
       return;
@@ -2877,6 +2896,7 @@ class Painter {
   const Layout* layout_;
   DrawList list_;
   TrackLook track_look_;
+  bool bottom_shade_eligible_ = false;
   std::vector<umbra::text::CaptionRect> occupied_;
   std::array<Rect, kRegions.size()> region_bounds_{};
   Rect* group_ = nullptr;

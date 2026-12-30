@@ -146,8 +146,8 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
       if (progressState !== undefined) {
-        engine.setSetting("ui.progress.rest", "hidden");
-        engine.setSetting("ui.progress.wake", "proximity");
+        engine.setSetting("ui.progress.rest", "line");
+        engine.setSetting("ui.progress.wake", "hover");
         engine.setSetting("ui.progress.knob", "awake");
         engine.setSetting("ui.progress.rest_height_px", 4);
         engine.setSetting("ui.progress.awake_height_px", 8);
@@ -340,6 +340,24 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
     assert.ok(Math.abs(parseFloat(current.shadeHeight) - frame.height * .42) < .02);
     assert.deepEqual(current.durations, ["0s", "0s", "0s"]);
     const progressImage = await tab.screenshot({ animations: "disabled", caret: "hide" });
+    if (progressState === "near") {
+      const seekbar = tab.locator("lux-player .seekbar");
+      const rail = seekbar.locator(".track");
+      await tab.evaluate(() => {
+        const { engine } = globalThis.fixture;
+        engine.setSetting("ui.progress.rest", "hidden");
+        engine.setSetting("ui.progress.wake", "proximity");
+        engine.setSetting("ui.progress.proximity_px", 24);
+      });
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".seekbar").dataset.progressRest === "hidden");
+      await tab.mouse.move(track.x + track.width / 2, track.y - 18);
+      assert.equal(await rail.isVisible(), true);
+      assert.equal((await visual()).height, "8px");
+      await tab.mouse.move(track.x + track.width / 2, track.y - 32);
+      assert.equal(await rail.isVisible(), false);
+      assert.equal(await seekbar.locator("input").isVisible(), true);
+    }
     if (awake) {
       await tab.mouse.down();
       await tab.mouse.move(track.x + track.width * .7, frame.height * .25);

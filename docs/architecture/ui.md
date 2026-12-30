@@ -491,10 +491,11 @@ the result to the renderer.
   wakes the track.
 - The original track wakes with the controls on mobile and television layouts where there is no hover pointer.
 - A positive `ui.progress.rest_height_px` selects the three-state track styling. The pointer entering the lower
-  third selects the near opacity and keeps the resting height. The track wakes under the pointer, during a drag
-  or when it has keyboard or remote focus. `ui.progress.wake = always` also selects the awake styling while the
-  controls are visible. An awake track uses the awake height and 0.3 unplayed opacity, with a 0.25 fill up to the
-  pointer during preview. The played line remains visible at zero unplayed opacity. `ui.progress.show_buffered`
+  third selects the near opacity and keeps the resting height. The track wakes on hover or within
+  `ui.progress.proximity_px` when wake is set to `proximity`. A drag or keyboard or remote focus also wakes it.
+  `ui.progress.wake = always` selects the awake styling while the controls are visible. An awake track uses the
+  awake height and 0.3 unplayed opacity, with a 0.25 fill up to the pointer during preview. With
+  `ui.progress.rest = line`, the played line stays visible at zero unplayed opacity. `ui.progress.show_buffered`
   can suppress the buffered range in every state. The height changes over 160 ms, the unplayed opacity over
   200 ms and the knob over 150 ms. Reduced motion makes these changes immediate.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps

@@ -873,7 +873,8 @@ button[data-control="live"][data-live-edge="true"] .icon {
 .root[data-progress-states]:not([data-progress-near]):not([data-rest-markers])
   .seekbar:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .ad-marker,
 .root[data-progress-states] .seekbar[data-hide-buffered] .buffers,
-.root[data-progress-states] .seekbar:is([data-progress-rest="line"], [data-progress-rest="hidden"]):not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .buffers {
+.root[data-progress-states] .seekbar[data-progress-rest="line"]:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .buffers,
+.root[data-progress-states] .seekbar[data-progress-rest="hidden"]:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) :is(.track, .seek-knob) {
   visibility: hidden;
 }
 .root[data-progress-states] .seek-hover {
@@ -4205,8 +4206,13 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const { track, seek, seekbar } = this.#parts;
     const bar = track.getBoundingClientRect();
+    const progress = this.#sections.progress;
+    const withinWakeArea = progress.wake === "proximity"
+      ? Math.hypot(Math.max(bar.left - x, x - bar.right, 0),
+          Math.max(bar.top - y, y - bar.bottom, 0)) <= progress.proximity_px
+      : x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
     const over = this.#chromeVisible() && !seek.disabled && bar.width > 0
-      && x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14
+      && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
     seekbar.toggleAttribute("data-hover", over);
     if (over) {

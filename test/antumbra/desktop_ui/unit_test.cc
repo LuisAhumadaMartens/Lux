@@ -5602,9 +5602,8 @@ class ProgressTrackTest : public ComposeTest {
 };
 
 TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
-  Configure(umbra::ui::ProgressRest::kHidden, umbra::ui::ProgressKnob::kAwake,
-            umbra::ui::ProgressWake::kProximity,
-            umbra::ui::IdleMode::kProgress);
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
   layout_ = Compute(testing::Playing, Size{480, 270});
   const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
   ASSERT_NE(seek, nullptr);
@@ -5700,6 +5699,16 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
                box->rect.height > 11 && box->rect.width == box->rect.height &&
                box->rect.Centre().y == seek->track.Centre().y;
       }));
+
+  model.seek_bar.scrub.reset();
+  input.touch_input = false;
+  model.progress.rest = umbra::ui::ProgressRest::kHidden;
+  model.progress.wake = umbra::ui::ProgressWake::kProximity;
+  model.progress.proximity_px = 24;
+  input.interaction.pointer = Point{track_centre.x, track_centre.y + 20};
+  EXPECT_FLOAT_EQ(played_height(compose_at(455'000)), 8);
+  model.progress.proximity_px = 10;
+  EXPECT_FLOAT_EQ(played_height(compose_at(456'000)), 0);
 }
 
 TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
@@ -5742,6 +5751,13 @@ TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {
   style_.surfaces[surface->surface] = Glass();
   EXPECT_FLOAT_EQ(shade_height(), 0);
   style_.surfaces.erase(surface->surface);
+  const auto bottom = *surface;
+  layout_.surfaces.push_back(SurfaceArea{
+      .area = bottom.area, .surface = "edge-glass", .region = "edge"});
+  style_.surfaces["edge-glass"] = Glass();
+  EXPECT_FLOAT_EQ(shade_height(), 0);
+  EXPECT_GT(Fills(Compose(input), style_.scrim), 0U);
+  layout_.surfaces.pop_back();
   EXPECT_GT(shade_height(), 0);
   model.modes.ad_active = true;
   EXPECT_FLOAT_EQ(shade_height(), 0);

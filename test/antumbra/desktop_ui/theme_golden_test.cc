@@ -283,8 +283,8 @@ TEST_P(ThemeMatrixTest, ProgressStatesAndBottomShade) {
   RigOptions options;
   options.width = 960;
   options.height = 540;
-  options.config.progress_rest = umbra::ui::ProgressRest::kHidden;
-  options.config.progress_wake = umbra::ui::ProgressWake::kProximity;
+  options.config.progress_rest = umbra::ui::ProgressRest::kLine;
+  options.config.progress_wake = umbra::ui::ProgressWake::kHover;
   options.config.progress_style =
       umbra::ui::ProgressStyle{.rest_height_px = 4,
                                .awake_height_px = 8,
