@@ -4866,7 +4866,7 @@ export class LuxPlayerElement extends HTMLElement {
   #updateProgressPointer(event) {
     const root = this.#root;
     if ((!root.hasAttribute("data-progress-states") && !root.hasAttribute("data-bottom-shade"))
-        || this.#pointer !== null) {
+        || this.#pointer !== null || (this.#wheel?.finger && this.#wheel.state === "drag")) {
       return;
     }
     if (this.#layout === "tv" || root.hasAttribute("data-ad")
@@ -4918,6 +4918,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
     this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
+      this.#clearProgressPointer();
       this.#root.setAttribute("data-touch-input", "");
       this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
@@ -5112,6 +5113,8 @@ export class LuxPlayerElement extends HTMLElement {
         this.#wheel = wheel;
       }
       if (finger) {
+        this.#clearProgressPointer();
+        this.#setSeekContact("touch");
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
         wheel.fraction = this.#fractionAt(wheel.x, rect);
@@ -5245,6 +5248,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#send("SCRUB_END");
     }
     if (wheel.finger) {
+      this.#setSeekContact(null);
       this.#endFingerFeedback();
     }
   }
@@ -5255,6 +5259,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#wheel = null;
     if (wheel?.state === "drag" && wheel.fraction !== null) {
       this.#send("SCRUB_CANCEL");
+      if (wheel.finger) {
+        this.#setSeekContact(null);
+      }
       this.#endFingerFeedback();
     }
   }
