@@ -612,8 +612,10 @@ tree on every snapshot and compare it with the last one.
   collapsed state, a choice is a radio item and a toggle is a checkbox item, each with its checked state, its position
   and the size of the level. The header row is a menu item in the expanded state that goes back a level. The
   highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
-- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 256 plus the
-  control identifier for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
+- A playback notice is a status named by its text, with a Dismiss button when the card has one.
+- Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 6 and 7 the
+  notice and its button, 256 plus the control identifier for a control, 65536 for the menu header and 65537 plus the
+  item index for a menu item.
 - Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
   politeness, so a bridge posts each one once as a polite or assertive announcement.
 - `IntentForAction` and `IntentForValue` turn a platform action back into a machine intent: press becomes `Activate`,

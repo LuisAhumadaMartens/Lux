@@ -513,6 +513,7 @@ elapsed duration of a growing event. Other live states omit the field.
 
 `phase` (`idle`, `loading`, `playing`, `paused`, `buffering`, `ended` or `error`), `spinner`, `error` (`null` or
 `{code, retryable}` with the catalogue code), `warning` (`null` or `{code, severity, retryable, sequence}`),
+`notice` (`null` or `{code, sequence}`),
 `chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
@@ -530,7 +531,8 @@ created again during the same load, reports the notice with its original sequenc
 notice stands only while a source is loaded and playback has not failed. A new load, a
 cleared source or a fatal error sets it back to `null`, and a warning that arrives without a source or after the
 failure is dropped. The section carries no message: a renderer writes one from the code, as it does for `error`.
-Whether and how a warning is shown is left to the renderer and its theme (#2322). `warning` is absent from sections
+`notice` names the warning to show now, or is `null`; [ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md)
+gives the rules. How it looks is left to the renderer and its theme. `warning` is absent from sections
 written before the member existed, and a renderer then takes `null`. `golden/warning.json` records a standing notice.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 `video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and

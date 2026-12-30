@@ -105,6 +105,7 @@ Settled decisions. Open questions live in
 | [0098](0098-render-plug-in-panels-with-the-settings-menu.md) | Render plug-in panels with the settings menu | Accepted on merge |
 | [0099](0099-project-replay-as-a-built-in-centre-control.md) | Project Replay as a built-in centre control | Accepted on merge |
 | [0100](0100-project-live-rewind-in-the-shared-controls.md) | Project live rewind in the shared controls | Accepted |
+| [0103](0103-time-playback-notices-in-the-shared-ui.md) | Time playback notices in the shared UI | Accepted on merge |
 | [0104](0104-open-statistics-with-a-hidden-hold-and-code.md) | Open statistics with a hidden hold and code | Accepted on merge |
 | [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Keep player policy in settings and presentation in the theme | Accepted on merge |
 | [0107](0107-slide-the-picture-to-change-fullscreen.md) | Slide the picture to enter and leave fullscreen | Accepted on merge |
