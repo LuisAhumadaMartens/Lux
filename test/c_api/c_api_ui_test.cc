@@ -2560,8 +2560,8 @@ TEST_F(CApiUiThemeTest, AnOmittedCycleDoesNotUseLegacyToggleValues) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
-      "\n  \"settings\": {",
-      "\n  \"clock\": {\"mode\": \"split_total\"},\n  \"settings\": {");
+      "\"contract\": 1\n  },",
+      "\"contract\": 2\n  },\n  \"clock\": {\"mode\": \"split_total\"},");
   ASSERT_NE(feed, nullptr);
   ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
             LUX_STATUS_OK);
