@@ -184,12 +184,12 @@ Whether a double tap on the left or right half of a touch screen seeks by the se
 
 ## `ui.fullscreen.lock_orientation`
 
-Orientation lock requested in fullscreen on phones, following the maintainer decision recorded for #1811. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.
+Orientation lock requested in fullscreen on phones. The default follows the video shape. Set to none to leave orientation to the device and its rotation lock. A phone is a device whose primary pointer is coarse and whose shorter screen side is under 600 CSS pixels. Tablets, desktops and televisions are never locked. Where the platform has no lock or refuses it, the orientation is left alone.
 
 | Field | Value |
 |-------|-------|
 | Type | `enum` |
-| Default | `"landscape"` |
+| Default | `"content"` |
 | Platforms | Web |
 | Mutability | Live |
 | Audience | Integrator |
@@ -199,7 +199,7 @@ Orientation lock requested in fullscreen on phones, following the maintainer dec
 
 | Value | Meaning |
 |-------|---------|
-| `none` | Leave orientation unchanged. |
+| `none` | Turn off the player orientation lock and leave rotation to the device and its rotation lock. |
 | `landscape` | Lock landscape in fullscreen on phones, whatever the video shape. |
 | `content` | Lock landscape for a landscape or square video and portrait for a portrait video, on phones. |
 
