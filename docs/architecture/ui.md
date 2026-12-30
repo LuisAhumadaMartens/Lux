@@ -418,6 +418,7 @@ With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.de
   [the Compose renderer](android-compose.md#double-tap-seek) describes, and honour
   `ui.double_tap_seek.enabled`.
 
+Renderers send `UseInput` when the viewer changes between a mouse, touch and a remote control. The hide delay follows it.
 Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
 is over the controls.
 
@@ -684,6 +685,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 | Field | Key | Default |
 |-------|-------------|---------|
 | `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts | 3000 |
+| `hide_delays` | The same three keys, for a pointer, touch and a remote control | none |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |

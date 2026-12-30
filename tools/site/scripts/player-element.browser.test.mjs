@@ -168,7 +168,7 @@ const fixture = async (page, inspect, argument) => {
   }
 };
 const rawIntents = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "dispatch").map((call) => [call[1], call[2]]));
-const intents = async (page) => (await rawIntents(page)).filter(([kind]) => !kind.startsWith("POINTER_"));
+const intents = async (page) => (await rawIntents(page)).filter(([kind]) => !kind.startsWith("POINTER_") && kind !== "USE_INPUT");
 const keys = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "key").map((call) => call[1]));
 const clearCalls = (page) => fixture(page, ({ ui }) => { ui.calls.length = 0; });
 const update = (page, patch) => page.evaluate(async (value) => {
@@ -1746,7 +1746,7 @@ test("touch and fine pointers switch laptop chrome and clear stale hover", async
       ["TOGGLE_CONTROLS", {}], ["ACTIVATE", { argument: 1 }],
       ["TOGGLE_PLAY", {}], ["ACTIVATE", { argument: 1 }],
     ]);
-    assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY"), [
+    assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY" && kind !== "USE_INPUT"), [
       "POINTER_ENTERED", "POINTER_LEFT", "TOGGLE_CONTROLS",
       "ACTIVATE", "POINTER_ENTERED", "TOGGLE_PLAY", "POINTER_LEFT", "ACTIVATE",
     ]);
@@ -3062,6 +3062,24 @@ test("no timer is created for any interface behaviour", async () => {
     await update(page, { modes: { chrome_visible: true, spinner: true } });
     await fixture(page, ({ player }) => { player.emit("timeupdate"); player.emit("pause"); });
     assert.deepEqual(await page.evaluate(() => globalThis.timers), []);
+  });
+});
+
+test("the shared UI hears about each change of the input", async () => {
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const used = async () => (await rawIntents(page)).filter(([kind]) => kind === "USE_INPUT").map(([, { argument }]) => argument);
+    const surface = page.locator("lux-player [part=surface]");
+    await surface.hover({ position: { x: 20, y: 20 } });
+    await surface.hover({ position: { x: 40, y: 30 } });
+    assert.deepEqual(await used(), [0]);
+    await clearCalls(page);
+    await surface.tap({ position: { x: 60, y: 40 } });
+    const kinds = (await rawIntents(page)).map(([kind]) => kind);
+    assert.ok(kinds.indexOf("USE_INPUT") < kinds.indexOf("TOGGLE_CONTROLS"), JSON.stringify(kinds));
+    assert.deepEqual(await used(), [1]);
+    await page.waitForTimeout(100);
+    await surface.hover({ position: { x: 90, y: 50 } });
+    assert.deepEqual(await used(), [1, 0]);
   });
 });
 

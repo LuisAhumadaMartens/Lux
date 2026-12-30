@@ -258,8 +258,9 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
 - `ui.progress.ad_marks` (`block` or `dot`) picks the mark of an ad break on the track. A `dot` sits in a gap of the
   track and leaves with the gap once the break has passed. `ui.spinner.size_px` sizes the spinner.
-- `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give the mobile and television layouts their own
-  delay before the controls hide. They only refine a theme's defaults: when the integrator or the viewer sets
+- `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give touch and a remote control their own delay
+  before the controls hide. The last input decides, so a finger on the screen of a computer gets the touch delay. The
+  layout decides only until the first input. They only refine a theme's defaults: when the integrator or the viewer sets
   `ui.controls.auto_hide_ms`, that value counts in every layout.
 - `ui.controls.glass` shapes a `glass` surface behind the bottom controls. `full` fills the width of the player.
   `inset` is a rounded panel with a margin around it. `awake` is the same panel, clear at rest, lighter when the

@@ -358,6 +358,7 @@ export enum LuxUiIntent {
   AdClickThrough = 43,
   PointerTrackDistance = 44,
   CycleTimeMode = 45,
+  UseInput = 46,
 }
 
 export interface LuxLoadStartEvent {
