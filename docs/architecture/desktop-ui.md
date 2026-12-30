@@ -669,10 +669,11 @@ and role, and appends the root to the view's own accessibility children.
 ## Strings and pseudo-locales
 
 `StringCatalogue` uses the generated table from the shared [UI string catalogue](../reference/ui-strings.md) (#335).
-English and Russian messages use the ICU MessageFormat subset enforced by the generator; `value.time_of_total` uses
-English and Russian plural selection, and the error message uses a select argument. The two screenshot pseudo-locales
+English, Spanish, Catalan and Russian messages use the ICU MessageFormat subset enforced by the generator;
+`value.time_of_total` uses the plural selection of each language, and the error message uses a select argument. The two screenshot pseudo-locales
 remain accented and expanded (`en-XA`) and right-to-left (`ar-XB`). The clock is built from digits and always runs left
-to right. Non-desktop outputs are catalogue data only; their runtime formatting remains pending as described in the
+to right. A menu label or value too long for its row is drawn up to an ellipsis, while accessibility keeps the
+whole string. Non-desktop outputs are catalogue data only; their runtime formatting remains pending as described in the
 [catalogue reference](../reference/ui-strings.md).
 
 ## Tests
