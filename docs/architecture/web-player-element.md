@@ -128,12 +128,18 @@ Each frame the UI reports which sections changed. The element reads only those a
 | `seek_bar` | Buffered ranges, cue markers, the played fraction and the time text, from the playhead. While the playhead's rate is not zero, the element repaints from `requestAnimationFrame` using the machine clock and does not read a section; it stops when the rate is zero or the controls are hidden. A scrub shows the scrub position. |
 | `focus` | DOM focus follows `focus.target` when the section changes. On the TV layout, focus stays on Statistics or Picture-in-Picture while toolbar navigation is active. |
 | `announcements` | New sequence numbers are written to a polite or an assertive live region. |
-| `modes` | The spinner, the error panel (`error.title` and `error.message` with the category from the catalogue code), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
+| `modes` | The spinner, the [playback error panel](#playback-errors), chrome visibility, the ad band (`ad.pod_position` and `ad.countdown`), the poster and the layout and phase attributes on the root. While picture-in-picture suspends the interface, the controls and the caption overlay are hidden. |
 
 It also reads the theme sections that the next part describes, and the `layout` and `progress` sections.
 
-The playback error panel uses the selected scheme's primary text and opaque overlay surface.
-In inline playback, the panel hides the control rows, menus, and statistics while it displays an error.
+### Playback errors
+
+The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice
+come from the UI catalogue. The panel replaces the control rows, menus, captions and statistics.
+The retry button reloads and plays the current source if the projection marks the error as retryable.
+Clicking the code copies the code to the clipboard. In the TV layout the code is read-only and
+directional navigation reaches Retry and Leave full screen. The exit button works in native element
+fullscreen and pseudo-fullscreen.
 
 ## Themes
 

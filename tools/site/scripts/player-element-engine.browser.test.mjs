@@ -2243,7 +2243,7 @@ test("a decode failure shows the error panel with the catalogue string", { skip:
   try {
     const panel = page.locator("lux-player [part=error]");
     await panel.waitFor({ state: "visible", timeout: 30000 });
-    assert.match(await panel.innerText(), /Playback error\s+(Network error|Decoder error|Playback stopped\.) (Error )?\d{4}\./);
+    assert.match(await panel.getByRole("button", { name: /LUX-\d{4}, copy/ }).textContent(), /^LUX-\d{4}$/);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
     assert.deepEqual(failures, []);
   } finally {

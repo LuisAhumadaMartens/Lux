@@ -38,11 +38,26 @@ struct ControlLayout {
   std::string_view region;
 };
 
+enum class ErrorAction : std::uint8_t { kRetry, kCopy, kLeaveFullscreen };
+
+struct ErrorButton {
+  ErrorAction action = ErrorAction::kCopy;
+  Rect hit;
+  std::optional<TextBlock> text;
+};
+
 struct ErrorLayout {
   Rect panel;
   Rect icon;
   std::vector<TextBlock> title;
   std::vector<TextBlock> message;
+  std::string heading;
+  std::string advice;
+  std::string code;
+  std::vector<ErrorButton> buttons;
+  bool compact = false;
+  std::optional<ErrorAction> focus;
+  std::optional<ErrorAction> hover;
 };
 
 struct SpinnerLayout {
@@ -111,6 +126,7 @@ struct LayoutInput {
   const Style* style = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
+  bool error_code_copied = false;
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);

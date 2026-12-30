@@ -420,6 +420,19 @@ The strict check for official themes is `ValidateTheme` with `ValidationOptions:
 theme omits is then a `theme.icon.required` error instead of a `theme.icon.omitted` warning. The `--strict` mode of the
 future `lux-theme check` command sets that option.
 
+## Playback error presentation
+
+Web and desktop use a centred blocking panel as the default error presentation. The playback projection
+supplies the catalogue code and retry flag. The UI catalogue supplies a heading and advice for codes
+1001, 1002, 1006, 1010, 3001, 4001 and 5001, with generic wording for other codes. The panel uses its
+own contrast-safe shade and text colours. The token generator writes the default panel metrics and
+colours for both renderers. Theme icons remain available through the existing icon inventory.
+
+The only clipboard data in this panel is the displayed `LUX-xxxx` code. Retry appears for retryable
+errors, and fullscreen adds an exit. Theme-defined error, notice and reconnecting presentations
+will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
+Diagnostic details and timed notices follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
+
 ## Official themes
 
 Official themes live in `themes/<name>/`, and `themes/index.json` lists them in order. The file holds `format`, which

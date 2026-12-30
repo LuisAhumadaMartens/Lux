@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 
+import error_defaults
 from token_languages import override_chain
 from token_model import CSS_FAMILIES
 from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
@@ -435,6 +436,11 @@ def environments(catalogue, index):
 
 def check_css(catalogue, text):
     problems = []
+    fixed = error_defaults.CSS_BASE + error_defaults.render_css()
+    if text.startswith(fixed):
+        text = error_defaults.CSS_BASE + text.removeprefix(fixed)
+    else:
+        problems.append("fixed playback error defaults differ from their generator")
     rules = parse_css(text)
     expected_names = {
         token.css: token for token in catalogue.tokens if token.replacement is None

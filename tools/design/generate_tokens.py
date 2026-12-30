@@ -2,6 +2,7 @@ import argparse
 import pathlib
 import sys
 
+import error_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -117,8 +118,11 @@ def render_docs(catalogue):
 
 
 def render(catalogue):
+    css = CssWriter(catalogue).render()
+    defaults = error_defaults.CSS_BASE + error_defaults.render_css()
     return {
-        CSS_PATH: CssWriter(catalogue).render(),
+        CSS_PATH: css.replace(error_defaults.CSS_BASE, defaults, 1),
+        error_defaults.HEADER_PATH: error_defaults.render_header(),
         TS_PATH: render_ts(catalogue),
         SWIFT_PATH: render_swift(catalogue),
         KOTLIN_PATH: render_kotlin(catalogue),

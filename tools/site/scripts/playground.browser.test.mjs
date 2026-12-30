@@ -354,7 +354,7 @@ test("packaged Wasm preview plays captions, opens settings and renders a playbac
     await page.getByRole("button", { name: "Preview playback error" }).click();
     const error = page.locator("lux-player [part=error]");
     await error.waitFor({ timeout: 5000 });
-    assert.match(await error.innerText(), /Playback error/);
+    assert.match(await error.innerText(), /LUX-\d{4}/);
     await page.getByRole("button", { name: "Play sample with captions" }).click();
     await error.waitFor({ state: "hidden", timeout: 5000 });
     await page.getByText("Caption preview", { exact: true }).waitFor({ timeout: 5000 });

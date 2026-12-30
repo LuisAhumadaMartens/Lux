@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/layout.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <initializer_list>
 #include <optional>
@@ -10,6 +11,7 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/strings.h"
@@ -85,14 +87,6 @@ std::vector<TextBlock> MakeWrappedBlocks(const TextShaper& shaper,
   return blocks;
 }
 
-float WidestLine(const std::vector<TextBlock>& blocks) {
-  float widest = 0;
-  for (const TextBlock& block : blocks) {
-    widest = std::max(widest, block.shaped.advance * block.font_size);
-  }
-  return widest;
-}
-
 bool ShowsLabel(ControlId id) {
   return id == ControlId::kLive || id == ControlId::kAdLearnMore;
 }
@@ -144,80 +138,157 @@ ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
   return placed;
 }
 
-std::string ErrorCategoryName(umbra::base::ErrorCode code) {
-  const umbra::base::ErrorCatalogueEntry* entry = umbra::base::FindError(code);
-  if (entry == nullptr) {
-    return "other";
-  }
-  if (entry->category == umbra::base::ErrorCategory::kNetwork) {
-    return "network";
-  }
-  if (entry->category == umbra::base::ErrorCategory::kDecode) {
-    return "decode";
-  }
-  return "other";
+struct ErrorTextKeys {
+  umbra::base::ErrorCode code;
+  std::string_view title;
+  std::string_view advice;
+};
+
+ErrorTextKeys ErrorText(umbra::base::ErrorCode code) {
+  using umbra::base::ErrorCode;
+  constexpr std::array kKeys{
+      ErrorTextKeys{.code = ErrorCode::kNetworkTimeout,
+                    .title = "error.code_1001.title",
+                    .advice = "error.code_1001.advice"},
+      ErrorTextKeys{.code = ErrorCode::kNetworkServerError,
+                    .title = "error.code_1010.title",
+                    .advice = "error.code_1010.advice"},
+      ErrorTextKeys{.code = ErrorCode::kSourceNotFound,
+                    .title = "error.code_1006.title",
+                    .advice = "error.code_1006.advice"},
+      ErrorTextKeys{.code = ErrorCode::kNetworkAccessDenied,
+                    .title = "error.code_1002.title",
+                    .advice = "error.code_1002.advice"},
+      ErrorTextKeys{.code = ErrorCode::kDrmLicenseDenied,
+                    .title = "error.code_5001.title",
+                    .advice = "error.code_5001.advice"},
+      ErrorTextKeys{.code = ErrorCode::kCodecUnsupported,
+                    .title = "error.code_4001.title",
+                    .advice = "error.code_4001.advice"},
+      ErrorTextKeys{.code = ErrorCode::kMediaCorrupt,
+                    .title = "error.code_3001.title",
+                    .advice = "error.code_3001.advice"},
+  };
+  const auto* const found =
+      std::ranges::find(kKeys, code, &ErrorTextKeys::code);
+  return found != kKeys.end() ? *found
+                              : ErrorTextKeys{.code = code,
+                                              .title = "error.generic.title",
+                                              .advice = "error.generic.advice"};
 }
 
-std::optional<ErrorLayout> PlaceError(const LayoutInput& input,
-                                      const Style& style,
-                                      float layout_band_height) {
+std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.error.has_value()) {
     return std::nullopt;
   }
-  const FontMetrics metrics = input.shaper->Metrics();
-  const float max_content_width =
-      input.viewport.width - (2 * style.medium) - (2 * style.large);
+  const StringCatalogue& catalogue = *input.catalogue;
+  const TextShaper& shaper = *input.shaper;
+  const FontMetrics metrics = shaper.Metrics();
+  const float width = input.viewport.width;
+  const ErrorMetrics size = DefaultErrorMetrics(width);
+  const bool compact = width < kErrorCompactWidth;
+  const bool narrow = size.icon_size == 0;
+  const float max_width =
+      std::clamp(width - (2 * size.padding), 0.0F, kErrorContentWidth);
+  const auto number = static_cast<std::int64_t>(modes.error->code);
+  const ErrorTextKeys text = ErrorText(modes.error->code);
   ErrorLayout error;
-  error.title = MakeWrappedBlocks(*input.shaper, *input.catalogue,
-                                  input.catalogue->Resolve("error.title", {}),
-                                  style.font_title, max_content_width);
-  error.message = MakeWrappedBlocks(
-      *input.shaper, *input.catalogue,
-      input.catalogue->Resolve(
-          "error.message",
-          {umbra::ui::TextArg{.name = "category",
-                              .value = ErrorCategoryName(modes.error->code)},
-           umbra::ui::TextArg{
-               .name = "code",
-               .value = static_cast<std::int64_t>(modes.error->code)}}),
-      style.font_body, max_content_width);
-  const float content_width =
-      std::max(WidestLine(error.title), WidestLine(error.message));
-  const float panel_width =
-      std::max(0.0F, std::min(content_width + (2 * style.large),
-                              input.viewport.width - (2 * style.medium)));
-  const float title_line = LineHeight(metrics, style.font_title);
-  const float message_line = LineHeight(metrics, style.font_body);
+  error.compact = compact;
+  error.code = absl::StrCat("LUX-", number);
+  error.heading = catalogue.Resolve(text.title, {});
+  error.advice = catalogue.Resolve(text.advice, {});
+  error.title = MakeWrappedBlocks(shaper, catalogue, error.heading,
+                                  size.title_size, max_width);
+  if (!narrow) {
+    const float advice_width =
+        MakeBlock(shaper, catalogue, "0", size.advice_size).shaped.advance *
+        size.advice_size * kErrorAdviceColumns;
+    error.message =
+        MakeWrappedBlocks(shaper, catalogue, error.advice, size.advice_size,
+                          std::min(max_width, advice_width));
+  }
+  const auto centre_x = [width](float item_width) {
+    return (width - item_width) / 2;
+  };
+  const auto place_lines = [&](std::vector<TextBlock>& lines, float line_height,
+                               float top) {
+    for (TextBlock& line : lines) {
+      line.origin =
+          Point{centre_x(line.shaped.advance * line.font_size),
+                BaselineIn(metrics, line.font_size, top, line_height)};
+      top += line_height;
+    }
+    return top;
+  };
+  const float title_line = size.title_size * kErrorTitleLeading;
+  const float advice_line = LineHeight(metrics, size.advice_size);
   const float title_height =
       title_line * static_cast<float>(error.title.size());
-  const float message_height =
-      message_line * static_cast<float>(error.message.size());
-  const float panel_height = style.large + style.target + style.medium +
-                             title_height + style.small + message_height +
-                             style.large;
-  const float free_height = input.viewport.height - layout_band_height;
-  error.panel = Rect{(input.viewport.width - panel_width) / 2,
-                     std::max(0.0F, (free_height - panel_height) / 2),
-                     panel_width, panel_height};
-  const bool mirrored = modes.rtl;
-  const auto start_x = [&](float width) {
-    return mirrored ? error.panel.Right() - style.large - width
-                    : error.panel.x + style.large;
-  };
-  error.icon = Rect{start_x(style.target), error.panel.y + style.large,
-                    style.target, style.target};
-  float top = error.icon.Bottom() + style.medium;
-  for (TextBlock& line : error.title) {
-    line.origin = Point{start_x(line.shaped.advance * line.font_size),
-                        top + (metrics.ascent * style.font_title)};
-    top += title_line;
+  const float advice_height =
+      advice_line * static_cast<float>(error.message.size());
+  TextBlock code =
+      MakeBlock(shaper, catalogue,
+                input.error_code_copied ? catalogue.Resolve("error.copied", {})
+                                        : error.code,
+                size.code_size);
+  const float code_height = LineHeight(metrics, size.code_size);
+  const float code_gap = size.gap + size.code_margin;
+  const float retry_height =
+      LineHeight(metrics, size.retry_size) + (2 * size.retry_padding_y);
+  const float retry_gap = size.gap + size.retry_margin;
+  const float height =
+      (narrow ? 0.0F : size.icon_size + size.gap + 2) + title_height +
+      (narrow ? 0.0F : size.gap + advice_height) +
+      (modes.error->retryable ? retry_gap + retry_height : 0.0F) + code_gap +
+      code_height;
+  float top = std::max(0.0F, (input.viewport.height - height) / 2);
+  error.panel = Rect{centre_x(max_width), top, max_width, height};
+  if (!narrow) {
+    error.icon =
+        Rect{centre_x(size.icon_size), top, size.icon_size, size.icon_size};
+    top += size.icon_size + size.gap + 2;
   }
-  top += style.small;
-  for (TextBlock& line : error.message) {
-    line.origin = Point{start_x(line.shaped.advance * line.font_size),
-                        top + (metrics.ascent * style.font_body)};
-    top += message_line;
+  top = place_lines(error.title, title_line, top);
+  if (!narrow) {
+    top = place_lines(error.message, advice_line, top + size.gap);
+  }
+  if (modes.error->retryable) {
+    TextBlock label =
+        MakeBlock(shaper, catalogue, catalogue.Resolve("error.retry", {}),
+                  size.retry_size);
+    const float label_width = label.shaped.advance * size.retry_size;
+    const float button_width = label_width + (2 * size.retry_padding_x);
+    top += retry_gap;
+    label.origin = {centre_x(label_width),
+                    BaselineIn(metrics, size.retry_size, top, retry_height)};
+    error.buttons.push_back(ErrorButton{
+        .action = ErrorAction::kRetry,
+        .hit = Rect{centre_x(button_width), top, button_width, retry_height},
+        .text = std::move(label)});
+    top += retry_height;
+  }
+  const float code_width = code.shaped.advance * size.code_size;
+  top += code_gap;
+  code.origin = {centre_x(code_width),
+                 BaselineIn(metrics, size.code_size, top, code_height)};
+  const float code_top = std::max(top - kErrorCopyInsetY, top - code_gap);
+  error.buttons.push_back(
+      ErrorButton{.action = ErrorAction::kCopy,
+                  .hit = Rect{centre_x(code_width + (2 * kErrorCopyInsetX)),
+                              code_top, code_width + (2 * kErrorCopyInsetX),
+                              top + code_height + kErrorCopyInsetY - code_top},
+                  .text = std::move(code)});
+  if (modes.presentation == umbra::ui::PresentationMode::kFullscreen) {
+    error.buttons.push_back(ErrorButton{
+        .action = ErrorAction::kLeaveFullscreen,
+        .hit = Rect{std::max(0.0F, width - kErrorExitRight - kErrorExitSize -
+                                       kErrorExitInsetX),
+                    std::max(0.0F, input.viewport.height - kErrorExitBottom -
+                                       kErrorExitSize - kErrorExitInsetY),
+                    kErrorExitSize + (2 * kErrorExitInsetX),
+                    kErrorExitSize + (2 * kErrorExitInsetY)},
+        .text = std::nullopt});
   }
   return error;
 }
@@ -267,12 +338,12 @@ void PlaceAdElements(Layout& layout, const LayoutInput& input,
 }
 
 void PlaceContentElements(Layout& layout, const LayoutInput& input,
-                          const Style& style, float band_height) {
+                          const Style& style) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (modes.ad_active) {
     return;
   }
-  layout.error = PlaceError(input, style, band_height);
+  layout.error = PlaceError(input);
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};
@@ -421,7 +492,7 @@ class Packer {
       FoldIntoBottom(centre, bottom);
     }
     PlaceRegions(top, centre, bottom, edge);
-    PlaceContentElements(layout_, *input_, *style_, layout_.band.height);
+    PlaceContentElements(layout_, *input_, *style_);
     layout_.menu = PlaceMenu(*input_, layout_);
     return std::move(layout_);
   }

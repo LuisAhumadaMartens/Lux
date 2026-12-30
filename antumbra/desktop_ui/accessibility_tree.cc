@@ -57,20 +57,6 @@ AccessibleRole RoleOf(const ControlView& control) {
                                      : AccessibleRole::kButton;
 }
 
-std::string Joined(const std::vector<TextBlock>& lines) {
-  std::string text;
-  for (const TextBlock& line : lines) {
-    if (line.text.empty()) {
-      continue;
-    }
-    if (!text.empty()) {
-      text += ' ';
-    }
-    text += line.text;
-  }
-  return text;
-}
-
 const MenuNode* MenuLevel(const umbra::ui::MenuSection& menu) {
   if (!menu.open || menu.root == nullptr) {
     return nullptr;
@@ -192,6 +178,73 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   }
 }
 
+void AddError(const Layout& layout, const StringCatalogue& catalogue,
+              AccessibilityTree& tree) {
+  AccessibleNode error;
+  error.id = kAccessibleErrorId;
+  error.role = AccessibleRole::kAlert;
+  if (layout.error.has_value()) {
+    error.name = layout.error->heading;
+    error.description = layout.error->advice;
+    error.bounds = layout.error->panel;
+  } else {
+    error.name = catalogue.Resolve("error.title", {});
+  }
+  tree.nodes.front().children.push_back(error.id);
+  tree.nodes.push_back(std::move(error));
+  if (layout.error.has_value()) {
+    for (const ErrorButton& button : layout.error->buttons) {
+      AccessibleNode action;
+      action.id = kAccessibleErrorActionBase +
+                  static_cast<std::uint32_t>(button.action);
+      action.role = AccessibleRole::kButton;
+      action.bounds = button.hit;
+      action.focusable = true;
+      action.actions = ActionBits(AccessibleAction::kFocus) |
+                       ActionBits(AccessibleAction::kPress);
+      switch (button.action) {
+        case ErrorAction::kRetry:
+          action.name = catalogue.Resolve("error.retry", {});
+          break;
+        case ErrorAction::kCopy:
+          action.name = catalogue.Resolve(
+              "error.copy_code",
+              {umbra::ui::TextArg{.name = "code",
+                                  .value = layout.error->code}});
+          break;
+        case ErrorAction::kLeaveFullscreen:
+          action.name = catalogue.Resolve("error.leave_fullscreen", {});
+          break;
+      }
+      if (layout.error->focus == button.action) {
+        tree.focus = action.id;
+      }
+      tree.nodes.front().children.push_back(action.id);
+      tree.nodes.push_back(std::move(action));
+    }
+  }
+}
+
+void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,
+                 const StringCatalogue& catalogue, AccessibilityTree& tree) {
+  const bool hidden = !view_model.modes.chrome_visible;
+  const std::optional<ControlId> target = view_model.focus.target;
+  for (const ControlView& control : view_model.controls.controls) {
+    if (!control.visible) {
+      continue;
+    }
+    AccessibleNode node = ControlNode(control, layout, catalogue, hidden);
+    if (target.has_value() && *target == control.id && node.focusable) {
+      node.focused = true;
+      tree.focus = node.id;
+    }
+    tree.nodes.front().children.push_back(node.id);
+    tree.nodes.push_back(std::move(node));
+  }
+
+  AddMenu(view_model.menu, layout, catalogue, tree);
+}
+
 const AccessibleNode* Pressable(const AccessibilityTree& tree, std::uint32_t id,
                                 AccessibleAction action) {
   const AccessibleNode* node = tree.Find(id);
@@ -223,18 +276,7 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
   tree.nodes.push_back(std::move(root));
 
   if (modes.error.has_value()) {
-    AccessibleNode error;
-    error.id = kAccessibleErrorId;
-    error.role = AccessibleRole::kAlert;
-    if (layout.error.has_value()) {
-      error.name = Joined(layout.error->title);
-      error.description = Joined(layout.error->message);
-      error.bounds = layout.error->panel;
-    } else {
-      error.name = catalogue.Resolve("error.title", {});
-    }
-    tree.nodes.front().children.push_back(error.id);
-    tree.nodes.push_back(std::move(error));
+    AddError(layout, catalogue, tree);
   }
 
   if (modes.ad_active &&
@@ -252,22 +294,10 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     tree.nodes.push_back(std::move(status));
   }
 
-  const bool hidden = !modes.chrome_visible;
-  const std::optional<ControlId> target = view_model.focus.target;
-  for (const ControlView& control : view_model.controls.controls) {
-    if (!control.visible) {
-      continue;
-    }
-    AccessibleNode node = ControlNode(control, layout, catalogue, hidden);
-    if (target.has_value() && *target == control.id && node.focusable) {
-      node.focused = true;
-      tree.focus = node.id;
-    }
-    tree.nodes.front().children.push_back(node.id);
-    tree.nodes.push_back(std::move(node));
+  if (!layout.error.has_value()) {
+    AddControls(view_model, layout, catalogue, tree);
   }
 
-  AddMenu(view_model.menu, layout, catalogue, tree);
   if (tree.focus.has_value()) {
     for (AccessibleNode& node : tree.nodes) {
       node.focused = node.id == *tree.focus;
@@ -281,7 +311,9 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     }
     tree.announcements.push_back(AccessibleAnnouncement{
         .sequence = announcement.sequence,
-        .text = catalogue.Resolve(announcement.key, announcement.args),
+        .text = announcement.key == "announce.error" && layout.error.has_value()
+                    ? layout.error->heading
+                    : catalogue.Resolve(announcement.key, announcement.args),
         .politeness = announcement.politeness});
   }
   return tree;

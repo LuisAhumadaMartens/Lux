@@ -125,11 +125,131 @@ export const uiStrings = {
     "en-XA": "[Vólúmé ~~~]",
     "ru": "Громкость"
   },
+  "error.code_1001.advice": {
+    "ar-XB": "[Check your connection, then try again.]",
+    "en": "Check your connection, then try again.",
+    "en-XA": "[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]",
+    "ru": "Проверьте подключение и попробуйте ещё раз."
+  },
+  "error.code_1001.title": {
+    "ar-XB": "[Can’t connect]",
+    "en": "Can’t connect",
+    "en-XA": "[Çáñ’t çóññéçt ~~~]",
+    "ru": "Не удалось подключиться"
+  },
+  "error.code_1002.advice": {
+    "ar-XB": "[Your account or region may not include it.]",
+    "en": "Your account or region may not include it.",
+    "en-XA": "[Yóúr áççóúñt ór régíóñ máý ñót íñçlúdé ít. ~~~]",
+    "ru": "Возможно, оно недоступно для вашей учётной записи или в вашем регионе."
+  },
+  "error.code_1002.title": {
+    "ar-XB": "[You can’t watch this video]",
+    "en": "You can’t watch this video",
+    "en-XA": "[Yóú çáñ’t wátçh thís vídéó ~~~]",
+    "ru": "Вы не можете посмотреть это видео"
+  },
+  "error.code_1006.advice": {
+    "ar-XB": "[It may have been moved or removed.]",
+    "en": "It may have been moved or removed.",
+    "en-XA": "[Ít máý hávé bééñ móvéd ór rémóvéd. ~~~]",
+    "ru": "Возможно, его переместили или удалили."
+  },
+  "error.code_1006.title": {
+    "ar-XB": "[This video isn’t available]",
+    "en": "This video isn’t available",
+    "en-XA": "[Thís vídéó ísñ’t áváíláblé ~~~]",
+    "ru": "Видео недоступно"
+  },
+  "error.code_1010.advice": {
+    "ar-XB": "[Try again in a moment.]",
+    "en": "Try again in a moment.",
+    "en-XA": "[Trý ágáíñ íñ á móméñt. ~~~]",
+    "ru": "Попробуйте ещё раз через минуту."
+  },
+  "error.code_1010.title": {
+    "ar-XB": "[The service is busy]",
+    "en": "The service is busy",
+    "en-XA": "[Thé sérvíçé ís búsý ~~~]",
+    "ru": "Сервис занят"
+  },
+  "error.code_3001.advice": {
+    "ar-XB": "[The file can’t be read.]",
+    "en": "The file can’t be read.",
+    "en-XA": "[Thé fílé çáñ’t bé réád. ~~~]",
+    "ru": "Не удалось прочитать файл."
+  },
+  "error.code_3001.title": {
+    "ar-XB": "[This video is damaged]",
+    "en": "This video is damaged",
+    "en-XA": "[Thís vídéó ís dámágéd ~~~]",
+    "ru": "Видео повреждено"
+  },
+  "error.code_4001.advice": {
+    "ar-XB": "[Try another browser or device.]",
+    "en": "Try another browser or device.",
+    "en-XA": "[Trý áñóthér brówsér ór dévíçé. ~~~]",
+    "ru": "Попробуйте другой браузер или устройство."
+  },
+  "error.code_4001.title": {
+    "ar-XB": "[This device can’t play this video]",
+    "en": "This device can’t play this video",
+    "en-XA": "[Thís dévíçé çáñ’t pláý thís vídéó ~~~]",
+    "ru": "Устройство не может воспроизвести это видео"
+  },
+  "error.code_5001.advice": {
+    "ar-XB": "[It can’t be unlocked on this device or account.]",
+    "en": "It can’t be unlocked on this device or account.",
+    "en-XA": "[Ít çáñ’t bé úñlóçkéd óñ thís dévíçé ór áççóúñt. ~~~]",
+    "ru": "Его нельзя разблокировать на этом устройстве или с этой учётной записью."
+  },
+  "error.code_5001.title": {
+    "ar-XB": "[This video is protected]",
+    "en": "This video is protected",
+    "en-XA": "[Thís vídéó ís prótéçtéd ~~~]",
+    "ru": "Видео защищено"
+  },
+  "error.copied": {
+    "ar-XB": "[Copied]",
+    "en": "Copied",
+    "en-XA": "[Çópíéd ~~~]",
+    "ru": "Скопировано"
+  },
+  "error.copy_code": {
+    "ar-XB": "[{code}, copy]",
+    "en": "{code}, copy",
+    "en-XA": "[{code}, çópý ~~~]",
+    "ru": "{code}, скопировать"
+  },
+  "error.generic.advice": {
+    "ar-XB": "[Close the video and open it again.]",
+    "en": "Close the video and open it again.",
+    "en-XA": "[Çlósé thé vídéó áñd ópéñ ít ágáíñ. ~~~]",
+    "ru": "Закройте видео и откройте его снова."
+  },
+  "error.generic.title": {
+    "ar-XB": "[Something went wrong]",
+    "en": "Something went wrong",
+    "en-XA": "[Sóméthíñg wéñt wróñg ~~~]",
+    "ru": "Что-то пошло не так"
+  },
+  "error.leave_fullscreen": {
+    "ar-XB": "[Leave full screen]",
+    "en": "Leave full screen",
+    "en-XA": "[Léávé fúll sçrééñ ~~~]",
+    "ru": "Выйти из полноэкранного режима"
+  },
   "error.message": {
     "ar-XB": "[{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}]",
     "en": "{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}",
     "en-XA": "[{category, select, network {Ñétwórk érrór {code}.} decode {Déçódér érrór {code}.} other {Pláýbáçk stóppéd. Érrór {code}.}} ~~~]",
     "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}"
+  },
+  "error.retry": {
+    "ar-XB": "[Try again]",
+    "en": "Try again",
+    "en-XA": "[Trý ágáíñ ~~~]",
+    "ru": "Попробовать ещё раз"
   },
   "error.title": {
     "ar-XB": "[Playback error]",

@@ -1302,6 +1302,36 @@ TEST_P(DesktopUiInputTest, SpaceTogglesPlayback) {
   EXPECT_EQ(CountCalls(Calls(), "play"), 1U);
 }
 
+TEST_P(DesktopUiInputTest, ErrorActionsRetryAndLeaveFullscreen) {
+  int retried = 0;
+  RigOptions options = Options();
+  options.ui.retry_playback = [&retried] { ++retried; };
+  rig_ = MakeRig(options);
+  if (rig_ == nullptr) {
+    return;
+  }
+  testing::Failed(rig_->harness);
+  rig_->harness.Driver().NotifyPresentation(
+      umbra::ui::PresentationMode::kFullscreen);
+  static_cast<void>(rig_->Render());
+
+  const auto& error = rig_->ui->GetLayout().error;
+  ASSERT_TRUE(error.has_value());
+  ASSERT_EQ(error->buttons.size(), 3U);
+  ASSERT_EQ(error->buttons.front().action, ErrorAction::kRetry);
+  ASSERT_EQ(error->buttons.back().action, ErrorAction::kLeaveFullscreen);
+  const Point exit = error->buttons.back().hit.Centre();
+
+  Send(Key(SDLK_TAB));
+  Send(Key(SDLK_RETURN));
+  EXPECT_EQ(retried, 1);
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, exit.x, exit.y));
+  Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, exit.x, exit.y));
+  const auto requests = PresentationRequests();
+  ASSERT_EQ(requests.size(), 1U);
+  EXPECT_EQ(requests.front(), umbra::ui::PresentationMode::kInline);
+}
+
 TEST_P(DesktopUiInputTest, EscapeUsesLatestFullscreenStateBeforeNextFrame) {
   SetUpRig();
   if (rig_ == nullptr) {

@@ -1015,8 +1015,17 @@ class DesktopWindow::Impl final
   void InitialiseUi() {
     absl::StatusOr<std::unique_ptr<DesktopUi>> created = DesktopUi::Create(
         *presenter_, *driver_,
-        DesktopUiOptions{
-            .theme = theme_.feed, .contexts = {}, .locale = Locale::kEnglish});
+        DesktopUiOptions{.theme = theme_.feed,
+                         .contexts = {},
+                         .locale = Locale::kEnglish,
+                         .retry_playback = [this] {
+                           const HostLifetime alive = lifetime_;
+                           const std::string source = player_.src();
+                           player_.Load();
+                           if (!alive.Expired() && player_.src() == source) {
+                             player_.Play({});
+                           }
+                         }});
     if (!created.ok()) {
       return;
     }
