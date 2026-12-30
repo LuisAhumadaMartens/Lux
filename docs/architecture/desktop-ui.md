@@ -414,6 +414,7 @@ for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cr
 without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
 outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
 volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
+Touching the volume controls uses the touch popup dimensions and keeps the existing control row density.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
 renderer tracks scroll and volume popup deadlines against the same clock as the driver.
