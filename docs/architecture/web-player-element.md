@@ -656,7 +656,8 @@ layout, Left and Right include it in the toolbar's focus order, Up moves from it
 activates it. It has its own Lux drawing, which a theme cannot replace.
 
 The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
-the control bar starts on.
+the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
+density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
 
 An application adds its own buttons with `registerControl({name, labelKey, iconToken, slot})`, which returns the
 control identifier, and changes them with `updateControl(name, {visible, enabled, pressed})`. The machine draws each
