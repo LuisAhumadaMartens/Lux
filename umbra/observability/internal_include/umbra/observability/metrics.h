@@ -30,6 +30,10 @@ struct FramesDropped {
   std::uint64_t count;
 };
 
+struct AudioUnderruns {
+  std::uint64_t count;
+};
+
 struct PlaybackFailed {
   std::int32_t error_code;
   bool during_startup;
@@ -86,7 +90,8 @@ using MetricsEvent =
                  PlaybackFailed, BitrateSample, LiveLatencySample,
                  PlaybackSessionEnded, BandwidthEstimateMetric,
                  OutputConditionsUpdate, RenditionCapUpdate, LiveLatencyBounds,
-                 PlaybackPathDecided, TransportStatisticsSample>;
+                 PlaybackPathDecided, TransportStatisticsSample,
+                 AudioUnderruns>;
 
 struct MetricsRecord {
   MetricsEvent event;

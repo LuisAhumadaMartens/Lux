@@ -33,6 +33,7 @@ add_executable(umbra_pipeline_unittests
   stream_output_mode_test.cc
   track_switch_test.cc
   url_player_emulation_test.cc
+  "${PROJECT_SOURCE_DIR}/test/umbra/demux/flv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mkv_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/mp4_builder.cc"
   "${PROJECT_SOURCE_DIR}/test/umbra/demux/ts_builder.cc"
