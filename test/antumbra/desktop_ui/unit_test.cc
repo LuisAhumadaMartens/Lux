@@ -1305,7 +1305,7 @@ class LayoutTest : public ::testing::Test {
     return Relayout(viewport);
   }
 
-  Layout Relayout(Size viewport) const {
+  [[nodiscard]] Layout Relayout(Size viewport) const {
     LayoutInput input;
     input.viewport = viewport;
     input.view_model = snapshot_.get();
@@ -5658,7 +5658,7 @@ TEST_F(LayoutTest, ControlsAndMenusFitFrom200To700LogicalPixels) {
     static_cast<void>(Compute(MenuInQuality, Size{700, 395}, {}, locale));
     for (int pixels = 200; pixels <= 700; ++pixels) {
       SCOPED_TRACE(pixels);
-      const float width = static_cast<float>(pixels);
+      const auto width = static_cast<float>(pixels);
       const float height = std::ceil(width * 9 / 16) + 1;
       const Layout layout = Relayout(Size{width, height});
       for (const ControlLayout& control : layout.controls) {
