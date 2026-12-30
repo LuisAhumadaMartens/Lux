@@ -208,6 +208,11 @@ every theme layout:
   icons then sit at the margins and their targets reach beyond them. Where a button's target overlaps the seek bar's,
   the button takes the pointer. An `edge` row lies on the lower edge, and its track
   grows upwards. An ad break uses the standard distances.
+- `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
+  painter counts a strip of that height along the lower edge as occupied, so the text of a
+  caption rests on top of it and its background box reaches a little below
+  ([ADR-0087](../adr/0087-move-captions-around-visible-ui.md)). The targets of the bottom controls no longer count then,
+  only what they draw.
 - `Layout::centre_play` holds the centre play button for the size of the window. It is not among the controls, so hit
   testing for hover, keyboard traversal and the accessibility tree never return it. `InputTranslator` toggles playback
   when a press on the picture ends inside it.

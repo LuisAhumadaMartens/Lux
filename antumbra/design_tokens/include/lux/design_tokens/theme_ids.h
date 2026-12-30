@@ -458,9 +458,20 @@ enum class IconId : std::uint16_t {
   kVolume_low,
   kVolume_off,
   kVolume_on,
+  kArrow_down,
+  kArrow_left,
+  kArrow_right,
+  kArrow_up,
+  kBack,
+  kCaptions_on,
+  kCheck,
+  kChevron,
+  kClose,
+  kCopy,
+  kStats,
 };
 
-inline constexpr std::array<IconId, 20> kIconIds = {{
+inline constexpr std::array<IconId, 31> kIconIds = {{
     IconId::kAirplay,
     IconId::kCaptions,
     IconId::kCast,
@@ -481,6 +492,17 @@ inline constexpr std::array<IconId, 20> kIconIds = {{
     IconId::kVolume_low,
     IconId::kVolume_off,
     IconId::kVolume_on,
+    IconId::kArrow_down,
+    IconId::kArrow_left,
+    IconId::kArrow_right,
+    IconId::kArrow_up,
+    IconId::kBack,
+    IconId::kCaptions_on,
+    IconId::kCheck,
+    IconId::kChevron,
+    IconId::kClose,
+    IconId::kCopy,
+    IconId::kStats,
 }};
 
 [[nodiscard]] constexpr std::string_view IconName(IconId id) {
@@ -525,6 +547,28 @@ inline constexpr std::array<IconId, 20> kIconIds = {{
       return "volume_off";
     case IconId::kVolume_on:
       return "volume_on";
+    case IconId::kArrow_down:
+      return "arrow_down";
+    case IconId::kArrow_left:
+      return "arrow_left";
+    case IconId::kArrow_right:
+      return "arrow_right";
+    case IconId::kArrow_up:
+      return "arrow_up";
+    case IconId::kBack:
+      return "back";
+    case IconId::kCaptions_on:
+      return "captions_on";
+    case IconId::kCheck:
+      return "check";
+    case IconId::kChevron:
+      return "chevron";
+    case IconId::kClose:
+      return "close";
+    case IconId::kCopy:
+      return "copy";
+    case IconId::kStats:
+      return "stats";
   }
   return {};
 }

@@ -143,6 +143,14 @@ double RunSizeFactor(const umbra::player::TextCue& cue, const Rect& ass_area) {
   return 1.0;
 }
 
+float CaptionFontSize(const FrameInput& input, const Style& style) {
+  const auto& placement = input.layout->captions;
+  return placement.has_value()
+             ? std::min(style.font_caption,
+                        placement->text.value_or(style.font_caption))
+             : style.font_caption;
+}
+
 double LargestCaptionSize(
     const std::vector<const umbra::player::TextCue*>& active_cues,
     const Style& style, double max_size, const Rect& ass_area) {
@@ -336,6 +344,7 @@ struct CaptionPaintContext {
   const Style* style;
   float scale;
   double max_size;
+  float font;
 };
 
 struct CaptionRun {
@@ -741,7 +750,7 @@ void MeasureMarks(CaptionLine& line, std::size_t line_index,
 
 void MeasureCaption(CaptionPaint& paint, const CaptionPaintContext& context,
                     float authored_pitch) {
-  const float minimum_height = context.style->font_caption * context.scale;
+  const float minimum_height = context.font * context.scale;
   const FontMetrics metrics = context.input->shaper->Metrics();
   for (std::size_t index = 0; index < paint.lines.size(); ++index) {
     CaptionLine& line = paint.lines[index];
@@ -778,8 +787,7 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
   CaptionText caption;
   for (const umbra::player::StyledTextRun& run : cue.runs) {
     const double requested_size =
-        (run.font_size > 0 ? run.font_size * run_size_factor
-                           : context.style->font_caption) *
+        (run.font_size > 0 ? run.font_size * run_size_factor : context.font) *
         context.scale;
     if (!std::isfinite(requested_size) || requested_size <= 0 ||
         requested_size > context.max_size) {
@@ -884,7 +892,7 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
   const float padding = context.style->small * context.scale;
   const bool ass = cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
   umbra::text::CaptionCueLayout layout;
-  layout.line_height = context.style->font_caption * context.scale;
+  layout.line_height = context.font * context.scale;
   layout.size_percent = CuePercent(cue.size, std::centi::den);
   layout.line_alignment = CaptionAlignmentOf(cue.line_alignment, false);
   if (ass) {
@@ -916,8 +924,7 @@ umbra::text::CaptionCueLayout CaptionLayoutOf(
       !cue.vertical) {
     layout.region_extent_percent = layout.size_percent;
   }
-  layout.line_height =
-      (context.style->font_caption * context.scale) + (2 * padding);
+  layout.line_height = (context.font * context.scale) + (2 * padding);
   if (cue.snap_to_lines) {
     layout.snap_line = CueSnapLine(cue);
   } else {
@@ -1839,8 +1846,11 @@ void PaintCaptions(DrawList* list, const FrameInput& input, const Style& style,
   const float scale = CaptionScale(
       preferences, LargestCaptionSize(active_cues, style, max_size, ass_area),
       max_size);
-  const CaptionPaintContext context{
-      .input = &input, .style = &style, .scale = scale, .max_size = max_size};
+  const CaptionPaintContext context{.input = &input,
+                                    .style = &style,
+                                    .scale = scale,
+                                    .max_size = max_size,
+                                    .font = CaptionFontSize(input, style)};
   const double media_time = static_cast<double>(input.media_time_us) / 1.0e6;
   const float padding = style.small * scale;
   const Rect safe_area = SafeCaptionArea(input, viewport);
@@ -2058,8 +2068,11 @@ class Painter {
     }
     if (captions) {
       const auto first = list_.Size();
-      PaintBitmapCaptions(&list_, input_, occupied_);
-      PaintCaptions(&list_, input_, style_, occupied_);
+      AboveCaptionStrip(
+          0, [&] { PaintBitmapCaptions(&list_, input_, occupied_); });
+      AboveCaptionStrip(style_.small, [&] {
+        PaintCaptions(&list_, input_, style_, occupied_);
+      });
       list_.MoveToBack(first, background);
     }
     if (input_.caption_motions != nullptr) {
@@ -2118,6 +2131,22 @@ class Painter {
       return;
     }
     AddOccupied(clipped);
+  }
+
+  template <typename Paint>
+  void AboveCaptionStrip(float padding, Paint paint) {
+    const auto& placement = layout_->captions;
+    if (!collect_occupied_ || !placement.has_value()) {
+      paint();
+      return;
+    }
+    const auto [width, height] = input_.viewport;
+    const float top =
+        height + padding -
+        (input_.chrome_alpha > 0 ? placement->shown : placement->hidden);
+    occupied_.push_back(AsCaptionRect(Rect{0, top, width, height - top}));
+    paint();
+    occupied_.pop_back();
   }
 
   void AddOccupied(const Rect& rect) {
@@ -2805,11 +2834,10 @@ class Painter {
           !marker.played && marker.start_us > position &&
           marker.start_us <= window.end) {
         const auto at = static_cast<float>(FractionOf(window, marker.start_us));
-        track_cuts_.push_back(
-            Point{track.FromStart(track.width * at, 0, control.rtl),
-                  control.growth == TrackGrowth::kFromEdge || !edge
-                      ? track.Centre().y
-                      : track.Bottom()});
+        track_cuts_.emplace_back(
+            track.FromStart(track.width * at, 0, control.rtl),
+            control.growth == TrackGrowth::kFromEdge || !edge ? track.Centre().y
+                                                              : track.Bottom());
       }
     }
     std::ranges::sort(track_cuts_, {}, &Point::x);
@@ -3107,7 +3135,9 @@ class Painter {
                             ? Pose{}
                             : input_.animator->Items(index, input_.now_us);
       Moved(pose, box, [&] {
-        Occupy(box, input_.chrome_alpha);
+        if (!layout_->captions.has_value() || !BottomRegion(region)) {
+          Occupy(box, input_.chrome_alpha);
+        }
         paint();
       });
     });
@@ -3181,6 +3211,7 @@ class Painter {
       } else {
         PaintCentreDisc(button->box, glass, alpha);
       }
+      Occupy(button->icon, alpha);
       list_.DrawIcon(button->icon, button->icon_id, ControlInk(alpha), shadow);
     });
   }
@@ -3227,7 +3258,9 @@ class Painter {
     if (bottom_shade_eligible_ && BottomRegion(surface.region) &&
         (found == style_.surfaces.end() ||
          found->second.kind == umbra::theme::SurfaceKind::kScrim)) {
-      Occupy(surface.area, input_.chrome_alpha);
+      if (!layout_->captions.has_value()) {
+        Occupy(surface.area, input_.chrome_alpha);
+      }
       return;
     }
     if (found == style_.surfaces.end()) {

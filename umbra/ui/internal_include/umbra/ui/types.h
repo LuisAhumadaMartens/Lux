@@ -213,6 +213,7 @@ struct ControlSpacing {
   std::int64_t row_gap_px = 0;
   std::int64_t side_px = 0;
   std::int64_t bottom_px = 0;
+  std::int64_t captions_px = 0;
   friend bool operator==(const ControlSpacing&,
                          const ControlSpacing&) = default;
 };

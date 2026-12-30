@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-72 settings in the `ui` namespace. See the [settings reference index](README.md).
+73 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -246,6 +246,25 @@ Distance in logical pixels from the bottom of the player to the controls.
 ## `ui.controls.spacing.button_gap_px`
 
 Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. The gap never becomes so small that the pointer targets of two buttons overlap.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+<a id="ui.controls.spacing.captions_px"></a>
+
+## `ui.controls.spacing.captions_px`
+
+Distance in logical pixels from the bottom of the player to the captions while the controls show. Zero keeps captions directly above the controls.
 
 | Field | Value |
 |-------|-------|

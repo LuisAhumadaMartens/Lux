@@ -4578,6 +4578,27 @@ export const settingsPanelDescriptors = [
     "themeable": "optional"
   },
   {
+    "key": "ui.controls.spacing.captions_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.captions_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the bottom of the player to the captions while the controls show. Zero keeps captions directly above the controls.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.controls.spacing.gap_px",
     "group": "ui",
     "kind": "integer",

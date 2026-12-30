@@ -1257,6 +1257,12 @@
       "type": "integer",
       "url": "reference/settings/ui/#ui.controls.spacing.button_gap_px"
     },
+    "ui.controls.spacing.captions_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.captions_px"
+    },
     "ui.controls.spacing.gap_px": {
       "default": 0,
       "themeable": "optional",

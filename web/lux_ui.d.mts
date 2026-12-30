@@ -352,6 +352,7 @@ export interface LuxUiLayoutSection {
     readonly row_gap_px: number;
     readonly side_px: number;
     readonly bottom_px: number;
+    readonly captions_px?: number;
   };
   readonly shadows?: boolean;
   readonly glass?: "inset" | "awake";
@@ -458,6 +459,7 @@ export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
 }
 
 export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
+  readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
   readonly palette: LuxUiThemeColour["space"];
   readonly animations: Readonly<Record<string, unknown>>;
 }
