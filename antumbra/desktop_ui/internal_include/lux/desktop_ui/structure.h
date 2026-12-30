@@ -195,6 +195,18 @@ inline constexpr auto kNarrowCentrePlay = std::to_array<CentrePlayTier>({
 });
 inline constexpr float kEdgeCentrePlayIcon = 60.0F;
 inline constexpr float kMinimalDiscIcon = 28.0F;
+inline constexpr float kSmallSpinnerWidth = 480.0F;
+inline constexpr float kSmallestSpinnerWidth = 240.0F;
+inline constexpr float kSmallSpinner = 40.0F;
+inline constexpr float kSmallestSpinner = 28.0F;
+inline constexpr Rgba kAdDotColour{1.0F, 200.0F / 255, 61.0F / 255, 1.0F};
+inline constexpr float kAdDotRest = 8.0F;
+inline constexpr float kAdDotAwake = 9.0F;
+inline constexpr float kAdDotGrowth = 1.0F;
+inline constexpr float kAdDotGap = 2.5F;
+inline constexpr float kEdgeAdDotWidth = 1.5F;
+inline constexpr float kEdgeAdDotHeight = 0.75F;
+inline constexpr std::int64_t kAdDotDurationUs = 160'000;
 inline constexpr float kCentrePlayHiddenScale = 0.85F;
 inline constexpr std::int64_t kCentrePlayDurationUs = 200'000;
 inline constexpr float kCentrePlayShadowOffset = 3.0F;

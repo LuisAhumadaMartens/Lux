@@ -78,6 +78,12 @@ struct Describer {
                         " radius=", command.radius, " offset=", command.offset,
                         " sigma=", command.sigma, " alpha=", command.alpha);
   }
+  std::string operator()(const CutBarCommand& command) const {
+    return absl::StrCat(
+        "cut bar ", Format(command.rect), " radius=", command.radius,
+        " fill=", Format(command.fill), " cuts=", command.cuts.size(),
+        " cut_radius=", command.cut_radius);
+  }
   std::string operator()(const PushClipCommand& command) const {
     return absl::StrCat("clip ", Format(command.rect));
   }
@@ -203,6 +209,10 @@ void DrawList::DrawShade(const ShadeCommand& shade) {
 
 void DrawList::DrawSoftShadow(const SoftShadowCommand& shadow) {
   commands_.emplace_back(shadow);
+}
+
+void DrawList::DrawCutBar(CutBarCommand bar) {
+  commands_.emplace_back(std::move(bar));
 }
 
 void DrawList::PushClip(const Rect& rect) {

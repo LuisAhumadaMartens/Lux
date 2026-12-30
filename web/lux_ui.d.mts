@@ -356,6 +356,7 @@ export interface LuxUiLayoutSection {
   readonly shadows?: boolean;
   readonly glass?: "inset" | "awake";
   readonly centre_play?: "bare" | "disc" | "glass";
+  readonly spinner_size_px?: number;
 }
 
 export interface LuxUiProgressSection {
@@ -367,6 +368,7 @@ export interface LuxUiProgressSection {
   readonly proximity_px: number;
   readonly knob: "always" | "awake" | "never";
   readonly segments: "none" | "chapters";
+  readonly ad_marks?: "dot";
   readonly preview: "none" | "time" | "thumbnail";
   readonly idle: "hidden" | "progress";
   readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";

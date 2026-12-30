@@ -11,8 +11,9 @@ import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_wi
 import { ThemeFonts } from "./theme_fonts.mjs";
 import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
+import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
-import { controlSpacing } from "./control_spacing.mjs";
+import { controlSpacing, spinnerSize } from "./control_spacing.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -470,9 +471,9 @@ video[data-lux-mse-rotation="270"] {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: var(--lux-spacing-extra_large);
-  height: var(--lux-spacing-extra_large);
-  margin: calc(var(--lux-spacing-large) * -1) 0 0 calc(var(--lux-spacing-large) * -1);
+  width: var(--spinner-size, var(--lux-spacing-extra_large));
+  height: var(--spinner-size, var(--lux-spacing-extra_large));
+  margin: calc(var(--spinner-size, calc(var(--lux-spacing-large) * 2)) / -2) 0 0 calc(var(--spinner-size, calc(var(--lux-spacing-large) * 2)) / -2);
   background: var(--lux-player-button-foreground);
   mask: var(--lux-icon) center / contain no-repeat;
   z-index: var(--lux-layer-controls);
@@ -753,6 +754,7 @@ button.error-exit {
 }
 ${GLASS_STYLE}
 ${CENTRE_PLAY_STYLE}
+${AD_DOTS_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -1384,6 +1386,9 @@ input.volume {
   margin-block: calc((var(--seek-rest-height, var(--lux-spacing-small)) * var(--seek-tv-scale, 1) - var(--lux-target-minimum)) / 2);
   pointer-events: auto;
 }
+.root[data-control-spacing][data-progress-states] .seekbar {
+  --seek-shift: calc(var(--lux-target-minimum) * 0);
+}
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
   --seek-spare: calc((var(--lux-target-minimum) - var(--seek-rest-height) * var(--seek-tv-scale, 1)) / 2);
   --seek-shift: calc(var(--seek-spare) - var(--control-seek-below));
@@ -1394,13 +1399,13 @@ input.volume {
   content: "";
   position: absolute;
   inset: 100% 0 auto;
-  height: var(--seek-shift, 0px);
+  height: var(--seek-shift);
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .seek-knob) {
-  translate: 0 var(--seek-shift, 0px);
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.track, .ad-dots, .seek-knob) {
+  translate: 0 var(--seek-shift);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
-  margin-bottom: calc(var(--seek-shift, 0px) * -1);
+  margin-bottom: calc(var(--seek-shift) * -1);
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
   margin-block: 0;
@@ -1412,8 +1417,8 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seek-knob {
   bottom: 0;
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .seek-knob) {
-  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift, 0px));
+.root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child :is(.track, .ad-dots, .seek-knob) {
+  translate: 0 calc((var(--seek-rest-height) - var(--seek-height)) * var(--seek-tv-scale, 1) / 2 + var(--seek-shift));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
   transition: translate 160ms;
@@ -2178,6 +2183,8 @@ export class LuxPlayerElement extends HTMLElement {
   #swallowSpaceKeyUp = false;
   #menuWasOpen = false;
   #menuOpener = null;
+  #adDots = null;
+  #dotted = false;
   #centrePlay = null;
   #timeText = null;
   #timeCells = null;
@@ -3544,6 +3551,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const scrubTime = element("span", { class: "scrub-time", dir: "ltr", "aria-hidden": "true", hidden: "" });
     const seekbar = element("div", { part: "seekbar", class: "seekbar" }, [track, seek, knob, scrubTime]);
+    this.#adDots = new AdDots({ document: this.ownerDocument, seekbar });
+    track.after(this.#adDots.node);
 
     const progress = element("div", { class: "progress" });
     const leading = element("div", { class: "leading" });
@@ -4014,6 +4023,18 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", touch && layout === "desktop" ? "mobile" : layout);
   }
 
+  #applySpinnerSize() {
+    const size = this.#themeLayout.active ? this.#sections.layout?.spinner_size_px ?? 0 : 0;
+    const { spinner } = this.#parts;
+    if (size === 0) {
+      spinner.style.removeProperty("--spinner-size");
+      return;
+    }
+    const tv = this.#root.dataset.layout === "tv";
+    const { clientWidth: width, clientHeight: height } = this.#root;
+    spinner.style.setProperty("--spinner-size", `${spinnerSize(size, { width, height, tv })}px`);
+  }
+
   #applyControlSpacing() {
     const root = this.#root;
     const { spacing, shadows, glass } = this.#sections.layout ?? {};
@@ -4063,6 +4084,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #fitThemeLayout() {
+    this.#applySpinnerSize();
     this.#applyControlSpacing();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
@@ -4819,6 +4841,12 @@ export class LuxPlayerElement extends HTMLElement {
         root.style.removeProperty("--bottom-shade-smallest-height");
       }
     }
+    const dotted = states && progress.ad_marks === "dot";
+    if (dotted !== this.#dotted) {
+      this.#dotted = dotted;
+      this.#renderMarkers();
+      this.#paintSeek();
+    }
   }
 
   #renderSeek() {
@@ -4853,12 +4881,16 @@ export class LuxPlayerElement extends HTMLElement {
   #renderMarkers() {
     const range = this.#seekWindow();
     if (range === null || range.bar.live) {
+      this.#adDots.render([], { document: this.ownerDocument, start: 0, end: 0 });
       this.#parts.markers.replaceChildren();
       return;
     }
     const startSeconds = range.start / 1e6;
     const lengthSeconds = range.length / 1e6;
-    const adMarkers = (range.bar.ad_markers ?? [])
+    this.#adDots.render(this.#dotted ? range.bar.ad_markers ?? [] : [], {
+      document: this.ownerDocument, start: range.start, end: range.end,
+    });
+    const adMarkers = (this.#dotted ? [] : range.bar.ad_markers ?? [])
       .filter((marker) => marker.style === "highlight" && marker.start_us <= range.end
         && marker.start_us + marker.duration_us >= range.start)
       .map((marker) => {
@@ -4906,6 +4938,9 @@ export class LuxPlayerElement extends HTMLElement {
     const atLiveEnd = bar.live && bar.at_live_edge && bar.scrub === null && fingerFraction == null;
     const fraction = range.length > 0 ? ((atLiveEnd ? range.end : seekPosition) - range.start) / range.length : 0;
     const parts = this.#parts;
+    this.#adDots.paint(seekPosition, {
+      rtl: parts.controls.dir === "rtl", edge: parts.seekbar.closest('[data-region="edge"]') !== null,
+    });
     parts.played.style.width = `${fraction * 100}%`;
     if (this.#root.hasAttribute("data-progress-states")) {
       parts.seekbar.style.setProperty("--seek-position", `${fraction * 100}%`);

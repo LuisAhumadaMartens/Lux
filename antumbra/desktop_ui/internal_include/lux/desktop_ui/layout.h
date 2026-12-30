@@ -70,6 +70,8 @@ struct SpinnerLayout {
   Point centre;
   float radius = 0;
   float dot = 0;
+  float side = 0;
+  bool themed = false;
 };
 
 struct MenuRowLayout {

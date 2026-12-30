@@ -53,6 +53,7 @@ constexpr std::size_t kShadowCornerSegments = 6;
 constexpr std::size_t kShadowEdgeSteps = 5;
 constexpr float kShadowStep = 0.4F;
 constexpr float kShadowReach = 2.5F;
+constexpr std::size_t kCutRows = 8;
 constexpr float kKindBox = 0.0F;
 constexpr float kKindGlyph = 1.0F;
 constexpr float kKindIcon = 2.0F;
@@ -379,6 +380,91 @@ void UiOverlayBuilder::AppendShade(const ShadeCommand& shade, float density) {
   };
   strip(top, middle, 0, shade.middle_alpha);
   strip(middle, bottom, shade.middle_alpha, shade.bottom_alpha);
+}
+
+void UiOverlayBuilder::AppendCutBar(const CutBarCommand& bar, float density) {
+  const Rect box{bar.rect.x * density, bar.rect.y * density,
+                 bar.rect.width * density, bar.rect.height * density};
+  if (box.Empty()) {
+    return;
+  }
+  const float radius = bar.cut_radius * density;
+  OverlayVertex prototype;
+  prototype.red = bar.fill.red;
+  prototype.green = bar.fill.green;
+  prototype.blue = bar.fill.blue;
+  prototype.alpha = bar.fill.alpha;
+  prototype.half_width = box.width / 2;
+  prototype.half_height = box.height / 2;
+  prototype.radius =
+      std::min(bar.radius * density, std::min(box.width, box.height) / 2);
+  prototype.kind = kKindBox;
+  const float opacity = motions_.empty() ? 1.0F : motions_.back().opacity;
+  const auto place = [&](Point at, float alpha) {
+    OverlayVertex vertex = prototype;
+    vertex.alpha *= alpha * opacity;
+    vertex.local_x = at.x - box.Centre().x;
+    vertex.local_y = at.y - box.Centre().y;
+    const Point moved =
+        motions_.empty() ? at : motions_.back().transform.Apply(at);
+    vertex.x = moved.x;
+    vertex.y = moved.y;
+    vertices_.push_back(vertex);
+  };
+  struct Side {
+    float top;
+    float bottom;
+  };
+  const float row = (box.height + (2 * kFringe)) / kCutRows;
+  for (std::size_t index = 0; index < kCutRows; ++index) {
+    const float top = box.y - kFringe + (row * static_cast<float>(index));
+    const float bottom = top + row;
+    const auto strip = [&](Side left, Side right, float from, float to) {
+      place(Point{left.top, top}, from);
+      place(Point{right.top, top}, to);
+      place(Point{left.bottom, bottom}, from);
+      place(Point{right.top, top}, to);
+      place(Point{right.bottom, bottom}, to);
+      place(Point{left.bottom, bottom}, from);
+    };
+    const auto reach = [&](float y, float centre) {
+      const float down = y - (centre * density);
+      return std::sqrt(std::max((radius * radius) - (down * down), 0.0F));
+    };
+    const auto shifted = [](Side side, float distance) {
+      return Side{.top = side.top + distance, .bottom = side.bottom + distance};
+    };
+    Side left{.top = box.x - kFringe, .bottom = box.x - kFringe};
+    bool cut_before = false;
+    for (std::size_t part = 0; part <= bar.cuts.size(); ++part) {
+      const bool cut_after = part < bar.cuts.size();
+      Side right{.top = box.Right() + kFringe, .bottom = box.Right() + kFringe};
+      Side next = right;
+      if (cut_after) {
+        const Point& cut = bar.cuts[part];
+        const float x = cut.x * density;
+        const Side half{.top = reach(top, cut.y),
+                        .bottom = reach(bottom, cut.y)};
+        right = Side{.top = x - half.top, .bottom = x - half.bottom};
+        next = Side{.top = x + half.top, .bottom = x + half.bottom};
+      }
+      const float fringe = kFringe / 2;
+      if (std::min(right.top - left.top, right.bottom - left.bottom) >
+          kFringe) {
+        const Side from = cut_before ? shifted(left, fringe) : left;
+        const Side to = cut_after ? shifted(right, -fringe) : right;
+        if (cut_before) {
+          strip(shifted(left, -fringe), from, 0, 1);
+        }
+        strip(from, to, 1, 1);
+        if (cut_after) {
+          strip(to, shifted(right, fringe), 1, 0);
+        }
+      }
+      left = next;
+      cut_before = true;
+    }
+  }
 }
 
 void UiOverlayBuilder::AppendSoftShadow(const SoftShadowCommand& shadow,
@@ -833,6 +919,8 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
     if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
       SelectImage(0, current());
       AppendBox(*box, density);
+    } else if (const auto* bar = std::get_if<CutBarCommand>(&command)) {
+      AppendCutBar(*bar, density);
     } else if (const auto* shadow = std::get_if<SoftShadowCommand>(&command)) {
       AppendSoftShadow(*shadow, density);
     } else if (const auto* shade = std::get_if<ShadeCommand>(&command)) {

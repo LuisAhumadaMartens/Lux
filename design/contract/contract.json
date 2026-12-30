@@ -893,6 +893,8 @@
   "settings": {
     "themeable": {
       "ui.controls.auto_hide_ms": "optional",
+      "ui.controls.auto_hide_touch_ms": "optional",
+      "ui.controls.auto_hide_tv_ms": "optional",
       "ui.controls.centre_play": "optional",
       "ui.controls.glass": "optional",
       "ui.controls.idle": "optional",
@@ -905,6 +907,7 @@
       "ui.layout.desktop": "optional",
       "ui.layout.mobile": "optional",
       "ui.layout.tv": "optional",
+      "ui.progress.ad_marks": "optional",
       "ui.progress.awake_height_px": "optional",
       "ui.progress.knob": "required",
       "ui.progress.near_opacity": "optional",
@@ -919,6 +922,7 @@
       "ui.size.dynamic.follow_ads": "optional",
       "ui.size.dynamic.max_aspect_ratio": "optional",
       "ui.size.dynamic.min_aspect_ratio": "optional",
+      "ui.spinner.size_px": "optional",
       "ui.surface.bottom_shade.height": "optional",
       "ui.surface.bottom_shade.near_strength": "optional",
       "ui.surface.bottom_shade.rest_strength": "optional",

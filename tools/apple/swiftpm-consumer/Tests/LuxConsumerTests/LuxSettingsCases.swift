@@ -196,6 +196,8 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.tracksAudioPreferDescriptions)
     try visitor.visit(LuxSettings.tracksAudioPreferredLanguages)
     try visitor.visit(LuxSettings.uiControlsAutoHideMs)
+    try visitor.visit(LuxSettings.uiControlsAutoHideTouchMs)
+    try visitor.visit(LuxSettings.uiControlsAutoHideTvMs)
     try visitor.visit(LuxSettings.uiControlsHidden)
     try visitor.visit(LuxSettings.uiControlsIdle)
     try visitor.visit(LuxSettings.uiControlsOrder)
@@ -242,4 +244,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 233
+let luxSettingCount = 235
