@@ -12,6 +12,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -31,33 +32,6 @@ constexpr float kMinimumPanelTargets = 3;
 constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
-constexpr float kTelevisionScale = 1.5F;
-constexpr float kPanelWidth = 286;
-constexpr float kPanelEnd = 16;
-constexpr float kPanelTop = 12;
-constexpr float kPanelBottom = 72;
-constexpr float kPanelThreeRowBottom = 94;
-constexpr float kPanelFixedLiveBottom = 52;
-constexpr float kPanelPadding = 6;
-constexpr float kPanelRow = 29;
-constexpr float kPanelTouchRow = 42;
-constexpr float kPanelRowPadding = 10;
-constexpr float kPanelGap = 10;
-constexpr float kPanelText = 13.5F;
-constexpr float kPanelIcon = 17;
-constexpr float kPanelValueGap = 6;
-constexpr float kPanelHeader = 32;
-constexpr float kPanelTouchHeader = 42;
-constexpr float kPanelHeaderGap = 8;
-constexpr float kPanelHeaderIcon = 18;
-constexpr float kPanelBreak = 13;
-constexpr float kPanelBreakLine = 7;
-constexpr float kPanelCorner = 16;
-constexpr float kPanelCloseReach = 10;
-constexpr float kPanelSmallOpacity = 0.42F;
-constexpr float kPortraitInset = 8;
-constexpr float kPortraitCorner = 20;
-constexpr float kPortraitHeight = 0.84F;
 
 struct Metrics {
   const LayoutInput* input = nullptr;
@@ -357,7 +331,7 @@ class SettingsPanel {
         level_(&level),
         view_model_(metrics.input->view_model),
         television_(view_model_->modes.layout == umbra::ui::Layout::kTv),
-        scale_(television_ ? kTelevisionScale : 1.0F) {}
+        scale_(television_ ? kPanelTelevisionScale : 1.0F) {}
 
   std::optional<MenuLayout> Place() {
     const auto [width, height] = metrics_->input->viewport;
@@ -457,12 +431,12 @@ class SettingsPanel {
       return {.x = 0, .width = width, .bottom = height, .available = height};
     }
     if (portrait_) {
-      const float inset = kPortraitInset * scale_;
+      const float inset = kPanelPortraitInset * scale_;
       return {.x = inset,
               .width = width - (2 * inset),
               .bottom = height - inset,
-              .available = height * kPortraitHeight,
-              .corner = kPortraitCorner * scale_};
+              .available = height * kPanelPortraitHeight,
+              .corner = kPanelPortraitCorner * scale_};
     }
     const float end = kPanelEnd * scale_;
     const float rest = compact_ ? static_cast<float>(kCompactMenuInset)
