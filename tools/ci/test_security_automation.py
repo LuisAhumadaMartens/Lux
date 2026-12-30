@@ -343,7 +343,8 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
                 "github.repository, github.ref)))",
             ("dependency-scan.yml", "ghsa-audit"): "github.event_name != 'pull_request'",
             ("ci.yml", "conformance-dashboard"):
-                "always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && "
+                "always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
+                "github.event_name == 'push' && github.ref == 'refs/heads/main' && "
                 "needs.build.result != 'skipped'",
             ("pages.yml", "dashboard"): "inputs.include-dashboard",
             ("fuzz-continuous.yml", "report"):
@@ -358,7 +359,8 @@ class WorkflowTrustBoundaryTest(unittest.TestCase):
         }
         secret_jobs = {
             ("ci.yml", "coverage"):
-                "always() && needs.build.result != 'skipped' && "
+                "always() && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && "
+                "needs.build.result != 'skipped' && "
                 "needs.build.result != 'cancelled' && "
                 "github.event.pull_request.head.repo.fork != true",
             REPORT_JOB: "github.ref == 'refs/heads/main'",

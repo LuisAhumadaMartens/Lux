@@ -69,6 +69,18 @@ class MainFailuresTest(unittest.TestCase):
         with self.assertRaisesRegex(EvidenceError, "Other"):
             shared_failures(WORKFLOW, shared, pr)
 
+    def test_ignored_label_name_prefix_preserves_shared_failure_matching(self):
+        prefix = main_failures.IGNORED_LABEL_NAME_PREFIX
+        workflow = re.sub(r"(?m)^    name: ", "    name: " + prefix, WORKFLOW)
+        shared = [self.job("WebAssembly builds and loader smoke"),
+                  self.job("Linux x64 GCC 15"),
+                  self.job("Documentation site / Test site")]
+        skipped = ("${{ (((github.event.action == 'labeled') && (github.event.label.name != 'full-ci') "
+                   "&& 'Ignored label / ') || '') }}")
+        pr = shared + [self.job(skipped + "Check C++ lint and feature policy (${{ matrix.shard }})",
+                                "skipped"), self.job(skipped + "${{ matrix.name }}", "skipped")]
+        self.assertEqual(shared_failures(workflow, shared, pr), ["build", "site", "wasm"])
+
     def test_skipped_matrices_can_share_an_unexpanded_name(self):
         workflow = WORKFLOW.replace("  ci-ok:",
                                     "  other:\n    name: ${{ matrix.name }}\n  ci-ok:")
