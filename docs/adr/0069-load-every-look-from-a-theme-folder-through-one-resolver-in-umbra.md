@@ -234,6 +234,9 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   of zero inherits it. The optional `ui.surface.bottom_shade.rest_strength` and
   `ui.surface.bottom_shade.near_strength` multiply the opacity of the gradient and default to 1.
   The shade changes strength over 250 ms. An always-visible glass control surface takes its place.
+- Settings do not vary with the token contexts, so the renderers cover two of them for the track and the shade. High
+  contrast ignores both settings groups and draws the theme's high contrast tokens. A television multiplies the track
+  heights and the knob by 1.5.
 - The shared progress projection carries these optional settings. The compiled theme stores them with its
   other settings. A zero resting track or shade height keeps the existing rendering for that part.
 - Three choices of [ADR-0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md)

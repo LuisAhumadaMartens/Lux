@@ -5576,6 +5576,18 @@ class ProgressTrackTest : public ComposeTest {
     };
   }
 
+  [[nodiscard]] FrameInput InputFor(const umbra::ui::ViewModel& model) {
+    FrameInput input;
+    input.view_model = &model;
+    input.layout = &layout_;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.chrome_alpha = 1;
+    input.viewport = layout_.viewport;
+    return input;
+  }
+
   [[nodiscard]] TrackParts Parts(const DrawList& list) const {
     TrackParts parts;
     const ControlLayout* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
@@ -5709,6 +5721,48 @@ TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {
   EXPECT_FLOAT_EQ(played_height(compose_at(455'000)), 8);
   model.progress.proximity_px = 10;
   EXPECT_FLOAT_EQ(played_height(compose_at(456'000)), 0);
+}
+
+TEST_F(ProgressTrackTest, TheThemedTrackIsLargerOnATelevision) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAlways,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{960, 540});
+  umbra::ui::ViewModel model = *snapshot_;
+  model.modes.layout = umbra::ui::Layout::kTv;
+  model.progress.style = umbra::ui::ProgressStyle{
+      .rest_height_px = 4, .awake_height_px = 8, .near_opacity = 0.2};
+  FrameInput input = InputFor(model);
+  const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  std::vector<float> heights;
+  for (const DrawCommand& command : Compose(input).Commands()) {
+    if (const auto* box = std::get_if<RoundedRectCommand>(&command);
+        box != nullptr && box->fill == style_.played &&
+        box->rect.Centre().y == seek->track.Centre().y) {
+      heights.push_back(box->rect.height);
+    }
+  }
+  EXPECT_EQ(heights, (std::vector<float>{6, 21}));
+}
+
+TEST_F(ProgressTrackTest, HighContrastKeepsTheThemeTokensForTheTrackAndShade) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{480, 270});
+  umbra::ui::ViewModel model = *snapshot_;
+  FrameInput input = InputFor(model);
+  input.high_contrast = true;
+  const DrawList plain = Compose(input);
+  model.progress.style = umbra::ui::ProgressStyle{.rest_height_px = 4,
+                                                  .awake_height_px = 8,
+                                                  .rest_opacity = 0,
+                                                  .near_opacity = 0};
+  model.progress.bottom_shade = umbra::ui::BottomShade{.height = 0.42};
+  EXPECT_TRUE(Compose(input).Commands() == plain.Commands());
+  EXPECT_GT(Fills(plain, style_.track), 0U);
+  EXPECT_GT(Fills(plain, style_.scrim), 0U);
+  input.high_contrast = false;
+  EXPECT_FALSE(Compose(input).Commands() == plain.Commands());
 }
 
 TEST_F(ComposeTest, TheShadeUsesPlayerWidthAndGivesWayToGlassAndAds) {

@@ -874,6 +874,7 @@ button[data-control="live"][data-live-edge="true"] .icon {
   --seek-rail-colour: var(--seek-near-colour);
 }
 .root[data-progress-states][data-layout="tv"] {
+  --seek-tv-scale: 1.5;
   --seek-rail-colour: var(--seek-tv-rest-colour);
 }
 .root[data-progress-states] .seekbar:where([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) {
@@ -881,12 +882,12 @@ button[data-control="live"][data-live-edge="true"] .icon {
   --seek-rail-colour: var(--seek-awake-colour);
 }
 .root[data-progress-states] .track {
-  height: var(--seek-height);
+  height: calc(var(--seek-height) * var(--seek-tv-scale, 1));
   background: var(--seek-rail-colour);
   transition: height 160ms, background-color 200ms;
 }
 .root[data-progress-states] .region[data-region="edge"] .seek-knob {
-  top: calc(100% - var(--lux-spacing-tight) - var(--seek-height) / 2);
+  top: calc(100% - var(--lux-spacing-tight) - var(--seek-height) * var(--seek-tv-scale, 1) / 2);
 }
 .root[data-progress-states]:not([data-progress-near]):not([data-rest-markers])
   .seekbar:not([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .ad-marker,
@@ -920,8 +921,8 @@ button[data-control="live"][data-live-edge="true"] .icon {
   position: absolute;
   inset-inline-start: var(--seek-position, 0%);
   top: 50%;
-  width: var(--seek-knob-diameter);
-  height: var(--seek-knob-diameter);
+  width: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
+  height: calc(var(--seek-knob-diameter) * var(--seek-tv-scale, 1));
   border-radius: 50%;
   background: var(--lux-player-seekbar-played);
   box-shadow: var(--seek-knob-shadow);
@@ -2589,7 +2590,9 @@ export class LuxPlayerElement extends HTMLElement {
         bounds.right = Math.max(bounds.right, box.right);
         bounds.bottom = Math.max(bounds.bottom, box.bottom);
       };
-      if (paintsSurface(view.getComputedStyle(group))) include(group);
+      const shaded = this.#root.hasAttribute("data-bottom-shade")
+        && ["bottom", "edge"].includes(group.dataset.region);
+      if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
       for (const node of group.querySelectorAll(selector)) include(node);
       const backdrop = group.querySelector(".region-backdrop");
       if (backdrop && paintsSurface(view.getComputedStyle(backdrop))) include(backdrop);
@@ -3078,7 +3081,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("layout")) {
       this.#applyThemeLayout();
     }
-    const progressChanged = dirty.has("progress");
+    const progressChanged = dirty.has("progress") || dirty.has("theme_tokens");
     const previousShade = this.#root.hasAttribute("data-bottom-shade");
     if (progressChanged) {
       this.#applyProgressAppearance();
@@ -3722,8 +3725,9 @@ export class LuxPlayerElement extends HTMLElement {
   #applyProgressAppearance() {
     const progress = this.#sections.progress;
     const seekbar = this.#parts.seekbar;
-    const states = progress?.rest_height_px > 0;
-    const shade = progress?.bottom_shade;
+    const highContrast = this.#contexts().contrast === "high";
+    const states = !highContrast && progress?.rest_height_px > 0;
+    const shade = highContrast ? undefined : progress?.bottom_shade;
     const root = this.#root;
     root.toggleAttribute("data-progress-states", states);
     root.toggleAttribute("data-bottom-shade", shade?.height > 0);

@@ -410,6 +410,16 @@ async function renderFrame({ theme, frame, scheme, progressState }, changedTheme
       }, { width: frame.width, height: frame.height });
       await player.locator(".track").hover();
       assert.equal(await seekbar.getAttribute("data-hover"), "");
+      const rootHas = (name) => tab.evaluate((attribute) =>
+        globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
+      await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
+      await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot
+        .querySelector(".root").hasAttribute("data-progress-states"));
+      assert.equal(await rootHas("data-bottom-shade"), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".root").hasAttribute("data-bottom-shade"));
       await tab.evaluate(() => globalThis.fixture.engine.setSetting("ui.progress.rest_height_px", 0));
       await tab.waitForFunction(() => {
         const shadow = globalThis.fixture.element.shadowRoot;

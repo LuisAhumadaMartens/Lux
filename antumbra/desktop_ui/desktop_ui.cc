@@ -520,7 +520,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.animator = &animator_;
   input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();
-  input.glass_surfaces = glass_surfaces_ && !Contexts().high_contrast;
+  input.high_contrast = Contexts().high_contrast;
+  input.glass_surfaces = glass_surfaces_ && !input.high_contrast;
   input.viewport = logical;
   input.video_rect = Rect{static_cast<float>(video.x) / density,
                           static_cast<float>(video.y) / density,
