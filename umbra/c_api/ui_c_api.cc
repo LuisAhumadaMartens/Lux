@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_CYCLE_TIME_MODE + 1);
+              LUX_UI_INTENT_REPORT_UP_NEXT + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -407,6 +407,12 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerTrackDistance{.distance_px = intent.value};
     case LUX_UI_INTENT_CYCLE_TIME_MODE:
       return ui::CycleTimeMode{};
+    case LUX_UI_INTENT_PLAY_NEXT:
+      return ui::PlayNext{};
+    case LUX_UI_INTENT_CANCEL_UP_NEXT:
+      return ui::CancelUpNext{};
+    case LUX_UI_INTENT_REPORT_UP_NEXT:
+      return ui::ReportUpNext{.available = intent.value > 0};
     case LUX_UI_INTENT_NAVIGATE:
       return Directed<ui::Navigate>(intent.argument);
     case LUX_UI_INTENT_BACK:
@@ -528,6 +534,8 @@ EffectView Describe(const umbra::ui::SequencedEffect& sequenced) {
     view.text = choice->item_id;
   } else if (std::holds_alternative<ui::SkipAdRequested>(sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_SKIP_AD;
+  } else if (std::holds_alternative<ui::PlayNextRequested>(sequenced.effect)) {
+    view.effect.kind = LUX_UI_EFFECT_PLAY_NEXT;
   } else if (std::holds_alternative<ui::AdClickThroughRequested>(
                  sequenced.effect)) {
     view.effect.kind = LUX_UI_EFFECT_AD_CLICK_THROUGH;

@@ -31,6 +31,8 @@ inline constexpr Micros kPlayheadCatchUpLimitUs = 1'000'000;
 inline constexpr Micros kPlayheadCatchUpSpanUs = 2'000'000;
 inline constexpr Micros kLateFrameHoldUs = 2'000'000;
 inline constexpr Micros kDragFrameHoldUs = 34'000;
+inline constexpr std::int64_t kUpNextCountdownSeconds = 8;
+inline constexpr Micros kUpNextStepUs = 1'000'000;
 inline constexpr std::size_t kMaxCustomControls = 64;
 inline constexpr std::size_t kMaxPendingAnimations = 32;
 
@@ -46,6 +48,8 @@ enum class ControlId : std::uint16_t {
   kAdLearnMore = 9,
   kPictureInPicture = 10,
   kReplayCentre = 11,
+  kUpNextPlay = 12,
+  kUpNextCancel = 13,
   kFirstCustom = 64,
 };
 
@@ -100,7 +104,8 @@ enum class TimerKind {
   kSpinner,
   kValueText,
   kLateFrame,
-  kDragFrame
+  kDragFrame,
+  kUpNext
 };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
 enum class SizeMode { kFixed, kDynamic };

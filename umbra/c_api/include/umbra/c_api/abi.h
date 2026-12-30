@@ -245,6 +245,7 @@ typedef int32_t lux_status;
 #define LUX_UI_EFFECT_AD_CLICK_THROUGH 6
 #define LUX_UI_EFFECT_AD_PAUSE 7
 #define LUX_UI_EFFECT_AD_RESUME 8
+#define LUX_UI_EFFECT_PLAY_NEXT 9
 
 #define LUX_UI_INTENT_TOGGLE_PLAY 0
 #define LUX_UI_INTENT_PLAY 1
@@ -292,6 +293,9 @@ typedef int32_t lux_status;
 #define LUX_UI_INTENT_AD_CLICK_THROUGH 43
 #define LUX_UI_INTENT_POINTER_TRACK_DISTANCE 44
 #define LUX_UI_INTENT_CYCLE_TIME_MODE 45
+#define LUX_UI_INTENT_PLAY_NEXT 46
+#define LUX_UI_INTENT_CANCEL_UP_NEXT 47
+#define LUX_UI_INTENT_REPORT_UP_NEXT 48
 
 typedef struct lux_event {
   uint32_t struct_size;

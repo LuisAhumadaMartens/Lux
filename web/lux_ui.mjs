@@ -68,7 +68,8 @@ export const LuxUiEffect = Object.freeze({
   SET_CAPTION_MIRRORING: 5,
   AD_CLICK_THROUGH: 6,
   AD_PAUSE: 7,
-  AD_RESUME: 8
+  AD_RESUME: 8,
+  PLAY_NEXT: 9
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -117,7 +118,10 @@ export const LuxUiIntent = Object.freeze({
   SEEK_TO_LIVE: 42,
   AD_CLICK_THROUGH: 43,
   POINTER_TRACK_DISTANCE: 44,
-  CYCLE_TIME_MODE: 45
+  CYCLE_TIME_MODE: 45,
+  PLAY_NEXT: 46,
+  CANCEL_UP_NEXT: 47,
+  REPORT_UP_NEXT: 48
 });
 
 export const luxUiSectionNames = Object.freeze([

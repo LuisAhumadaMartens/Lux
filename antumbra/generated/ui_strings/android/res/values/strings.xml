@@ -12,6 +12,7 @@
   <string name="announce_play" formatted="false">Playing</string>
   <string name="announce_seeked" formatted="false">Playback position changed to {position_s, plural, one {# second} other {# seconds}}</string>
   <string name="control_ad_learn_more" formatted="false">Learn more</string>
+  <string name="control_cancel" formatted="false">Cancel</string>
   <string name="control_fullscreen" formatted="false">Full screen</string>
   <string name="control_go_live" formatted="false">Go to live</string>
   <string name="control_live" formatted="false">LIVE</string>
@@ -19,6 +20,7 @@
   <string name="control_pause" formatted="false">Pause</string>
   <string name="control_pip" formatted="false">Picture in picture</string>
   <string name="control_play" formatted="false">Play</string>
+  <string name="control_play_now" formatted="false">Play now</string>
   <string name="control_replay" formatted="false">Replay</string>
   <string name="control_seek" formatted="false">Seek</string>
   <string name="control_settings" formatted="false">Settings</string>
@@ -55,6 +57,9 @@
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_speed" formatted="false">Speed</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
+  <string name="notice_live_ended" formatted="false">This live stream has ended</string>
+  <string name="notice_up_next" formatted="false">Up next</string>
+  <string name="notice_up_next_in" formatted="false">Up next in {seconds}</string>
   <string name="time_behind_live" formatted="false">-{clock}</string>
   <string name="value_live" formatted="false">Live, {behind_s, plural, one {# second} other {# seconds}} behind</string>
   <string name="value_muted" formatted="false">Muted</string>

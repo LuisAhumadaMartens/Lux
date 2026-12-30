@@ -361,6 +361,36 @@
         }
       }
     },
+    "control.cancel": {
+      "comment": "Button that stops the countdown to the next video.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çáñçél ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Cancel]"
+          }
+        }
+      }
+    },
     "control.fullscreen": {
       "comment": "Accessible label for the full-screen control.",
       "extractionState": "manual",
@@ -567,6 +597,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Play]"
+          }
+        }
+      }
+    },
+    "control.play_now": {
+      "comment": "Button that plays the next video at once.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотреть сейчас"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Pláý ñów ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Play now]"
           }
         }
       }
@@ -1647,6 +1707,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Normal]"
+          }
+        }
+      }
+    },
+    "notice.live_ended": {
+      "comment": "Shown when a live stream has finished.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This live stream has ended"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прямая трансляция завершена"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Thís lívé stréám hás éñdéd ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[This live stream has ended]"
+          }
+        }
+      }
+    },
+    "notice.up_next": {
+      "comment": "Heading over the next video when no countdown runs.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up next"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Úp ñéxt ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Up next]"
+          }
+        }
+      }
+    },
+    "notice.up_next_in": {
+      "comment": "Heading over the next video with the seconds left before it plays.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up next in {seconds}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее через {seconds}"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Úp ñéxt íñ {seconds} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Up next in {seconds}]"
           }
         }
       }

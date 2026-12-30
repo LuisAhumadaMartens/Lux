@@ -30,6 +30,8 @@ struct Media {
   bool at_live_edge = false;
   bool growing_live_window = false;
   bool dvr_enabled = true;
+  bool was_live = false;
+  bool rewindable = false;
   Micros window_start_us = 0;
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
@@ -212,6 +214,14 @@ struct AnimationStart {
                          const AnimationStart&) = default;
 };
 
+struct UpNext {
+  bool available = false;
+  bool cancelled = false;
+  std::int64_t remaining_seconds = 0;
+  std::uint64_t timer = 0;
+  friend bool operator==(const UpNext&, const UpNext&) = default;
+};
+
 struct UiState {
   Media media;
   Picture picture;
@@ -234,6 +244,7 @@ struct UiState {
   bool fullscreen_available = true;
   bool pip_available = false;
   bool replay_centre_placed = true;
+  UpNext up_next;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;
@@ -256,6 +267,9 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool InPip(const UiState& state);
 [[nodiscard]] bool HasLiveDvr(const Media& media);
 [[nodiscard]] bool CanSeek(const UiState& state);
+[[nodiscard]] bool LiveEnded(const UiState& state);
+[[nodiscard]] bool ReplayAvailable(const UiState& state);
+[[nodiscard]] bool UpNextShown(const UiState& state);
 [[nodiscard]] bool PlaybackAvailable(const UiState& state);
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);
 [[nodiscard]] TimeMode EffectiveTimeMode(const UiState& state,

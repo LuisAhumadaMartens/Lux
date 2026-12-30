@@ -39,6 +39,26 @@ bool HasLiveDvr(const Media& media) {
          media.window_end_us - media.window_start_us >= kMinimumDvrWindowUs;
 }
 
+bool LiveEnded(const UiState& state) {
+  return Is<playback::Ended>(state.playback) && !InAdBreak(state) &&
+         (state.media.live || state.media.was_live);
+}
+
+bool ReplayAvailable(const UiState& state) {
+  if (!Is<playback::Ended>(state.playback) || InAdBreak(state)) {
+    return false;
+  }
+  if (state.media.live) {
+    return HasLiveDvr(state.media);
+  }
+  return !state.media.was_live || state.media.rewindable;
+}
+
+bool UpNextShown(const UiState& state) {
+  return state.up_next.available && Is<playback::Ended>(state.playback) &&
+         !InAdBreak(state) && !LiveEnded(state);
+}
+
 bool CanSeek(const UiState& state) {
   const bool ready = Is<playback::Paused>(state.playback) ||
                      Is<playback::Playing>(state.playback) ||

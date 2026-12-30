@@ -459,6 +459,127 @@ const STYLE = `
     animation: lux-replay-appear var(--lux-replay-entrance-duration) var(--lux-replay-entrance-easing);
   }
 }
+.up-next {
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  right: 16px;
+  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  box-sizing: border-box;
+  width: 300px;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: center;
+  padding: 10px;
+  border-radius: 16px;
+  color: #fff;
+  background: rgba(14, 17, 30, .95);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, .5);
+}
+.up-next[hidden], .live-ended[hidden] { display: none; }
+.up-next:dir(rtl) { right: auto; left: 16px; }
+.up-next-art {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  padding: 0;
+  border: 0;
+  background: #05060c;
+  cursor: pointer;
+}
+.up-next-art img { width: 100%; height: 100%; object-fit: cover; }
+.up-next-art img[hidden] { display: none; }
+.up-next-ring {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(4, 6, 16, .35);
+}
+.up-next-ring > svg { grid-area: 1 / 1; width: 16px; height: 16px; }
+.up-next-ring > svg:first-child { width: 36px; height: 36px; transform: rotate(-90deg); }
+.up-next-ring circle { fill: none; stroke: rgba(255, 255, 255, .3); stroke-width: 4; }
+.up-next-ring circle + circle {
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: lux-up-next var(--up-next-duration, 8s) linear forwards;
+}
+.up-next[data-held] .up-next-ring circle + circle { animation-play-state: paused; }
+.up-next[data-stopped] .up-next-ring > svg:first-child { visibility: hidden; }
+@keyframes lux-up-next { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.up-next-text { display: grid; gap: 1px; min-width: 0; }
+.up-next-label { margin: 0; font-size: 11.5px; opacity: .68; font-variant-numeric: tabular-nums; }
+.up-next-title { overflow: hidden; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+.up-next-duration { font-size: 12px; opacity: .72; }
+.up-next-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+.up-next-actions > button {
+  flex: 1;
+  justify-content: center;
+  min-width: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  padding: 7px 11px;
+  border: 0;
+  border-radius: 99px;
+  color: #fff;
+  background: rgba(255, 255, 255, .14);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.up-next-actions > button[hidden] { display: none; }
+.up-next-actions > button[data-control="up_next_play"] { color: #0c1020; background: #fff; }
+.up-next-actions .icon { display: none; }
+.root[data-touch-input] .up-next-actions > button { min-height: 44px; padding: 11px 14px; }
+.live-ended {
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  left: 20px;
+  right: 20px;
+  top: calc(var(--replay-centre, var(--lux-replay-centre, 50%)) + 50px);
+  margin: 0;
+  text-align: center;
+  color: #fff;
+  font-size: 16px;
+  pointer-events: none;
+}
+.live-ended[data-alone] { top: calc(50% - 12px); }
+.root[data-width-compact] .live-ended { top: calc(var(--replay-centre, var(--lux-replay-centre, 50%)) + 34px); }
+.root[data-width-compact][data-up-next] .replay-overlay > button[data-control="replay_centre"] { display: none; }
+.root[data-width-narrow] .up-next {
+  top: 0;
+  right: 0;
+  left: 0;
+  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  width: auto;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-content: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  text-align: center;
+}
+.root[data-width-narrow] .up-next-art { display: none; }
+.root[data-width-narrow] .up-next-title { font-size: 17px; }
+.root[data-width-narrow] .up-next-actions { grid-column: auto; }
+.root[data-width-narrow] .up-next-actions > button { flex: none; }
+.root[data-width-narrow] .live-ended { font-size: 14px; }
+.root[data-width-small] .up-next { gap: 6px; }
+.root[data-width-small] .up-next-duration { display: none; }
+.root[data-width-minimal] .up-next { bottom: 14px; padding: 6px; }
+.root[data-width-minimal] .up-next-label,
+.root[data-width-minimal] .up-next-actions > button[data-control="up_next_cancel"] { display: none; }
+.root[data-width-minimal] .up-next-title { font-size: 13px; }
+.root[data-width-minimal] .live-ended { font-size: 11.5px; }
+@media (orientation: portrait) {
+  .root[data-layout="mobile"] .up-next { left: 8px; right: 8px; width: auto; }
+}
 @keyframes lux-replay-appear {
   from { opacity: 0; transform: translate(-50%, -50%) scale(var(--lux-replay-entrance-scale)); }
 }
@@ -2132,6 +2253,25 @@ function clamp(value, low, high) {
   return Math.min(Math.max(value, low), high);
 }
 
+function upNextRing() {
+  const namespace = "http://www.w3.org/2000/svg";
+  const shape = (name, attributes) => {
+    const node = document.createElementNS(namespace, name);
+    for (const [key, value] of Object.entries(attributes)) {
+      node.setAttribute(key, value);
+    }
+    return node;
+  };
+  const track = shape("svg", { viewBox: "0 0 48 48" });
+  track.append(shape("circle", { cx: "24", cy: "24", r: "21" }),
+    shape("circle", { cx: "24", cy: "24", r: "21", pathLength: "1" }));
+  const play = shape("svg", { viewBox: "0 0 24 24" });
+  play.append(shape("path", { d: "M8 5.5v13l10.5-6.5z", fill: "#fff" }));
+  const ring = element("span", { class: "up-next-ring" });
+  ring.append(track, play);
+  return ring;
+}
+
 function tailStart(history) {
   const count = history.length;
   if (count < 12) {
@@ -2253,6 +2393,7 @@ export class LuxPlayerElement extends HTMLElement {
   #wheel = null;
   #hiddenSeekInsets = null;
   #wheelFrame = null;
+  #nextVideo = null;
   #volumeHovered = false;
   #volumeTapped = false;
   #volumeMousePressFromTouch = false;
@@ -3298,6 +3439,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#restoreControls(ui);
     this.#restoreAdBreak(ui);
     this.#reportFullscreenAvailability();
+    this.#reportUpNext();
     this.#watchEnvironment();
     this.#reportEnvironment();
     this.#applyFrame(ui.takeFrame());
@@ -3651,6 +3793,17 @@ export class LuxPlayerElement extends HTMLElement {
     const overlaySlot = element("slot", { name: "overlay" });
     const overlay = element("div", { part: "overlay", class: "overlay" }, [overlaySlot]);
     const replayOverlay = element("div", { class: "replay-overlay", hidden: "" });
+    const upNextImage = element("img", { alt: "", hidden: "" });
+    const upNextArt = element("button", { class: "up-next-art", type: "button", tabindex: "-1", "aria-hidden": "true" },
+      [upNextImage, upNextRing()]);
+    const upNextLabel = element("p", { class: "up-next-label" });
+    const upNextTitle = element("b", { class: "up-next-title", dir: "auto" });
+    const upNextDuration = element("small", { class: "up-next-duration", dir: "ltr" });
+    const upNextActions = element("div", { class: "up-next-actions" });
+    const upNext = element("div", { part: "up-next", class: "up-next", role: "group", hidden: "" },
+      [upNextArt, element("div", { class: "up-next-text" }, [upNextLabel, upNextTitle, upNextDuration]), upNextActions]);
+    const liveEnded = element("p", { part: "live-ended", class: "live-ended", role: "status", hidden: "" });
+    upNextArt.addEventListener("click", () => this.#send("PLAY_NEXT"));
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
     const errorTitle = element("h3", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
@@ -3712,7 +3865,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -3733,7 +3886,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, spinner: spinnerIcon,
+      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
+      spinner: spinnerIcon,
       error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBand, adContainer, stats, statsButton,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
@@ -4132,6 +4286,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
     this.#root.setAttribute("data-phase", modes.phase);
+    this.#renderEnding();
     this.#renderLayout();
     this.#root.setAttribute("data-presentation", modes.presentation);
     this.#root.setAttribute("data-fit", modes.video_fit ?? "contain");
@@ -4855,6 +5010,13 @@ export class LuxPlayerElement extends HTMLElement {
         this.#controlNodes.set(item.name, entry);
       }
       this.#updateControl(entry, item);
+      if (item.name === "up_next_play" || item.name === "up_next_cancel") {
+        entry.label.textContent = this.#label(item.label_key);
+        if (entry.node.parentNode !== parts.upNextActions) {
+          parts.upNextActions.append(entry.node);
+        }
+        continue;
+      }
       if (item.name === "replay_centre") {
         if (entry.node.parentNode !== parts.replayOverlay) {
           parts.replayOverlay.append(entry.node);
@@ -4878,6 +5040,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }
     this.#renderReplay();
+    this.#renderEnding();
     if (this.#themeLayout.active) {
       this.#themeLayout.place(this.#sections.layout, controlNodes);
     } else {
@@ -5378,6 +5541,8 @@ export class LuxPlayerElement extends HTMLElement {
       this.#requestPresentation(effect.presentation);
     } else if (effect.kind === LuxUiEffect.SET_CAPTION_MIRRORING) {
       this.#setCaptionMirroring(effect.enabled);
+    } else if (effect.kind === LuxUiEffect.PLAY_NEXT) {
+      this.#playNext();
     }
     this.dispatchEvent(new CustomEvent("uieffect", { detail: effect }));
   }
@@ -6470,6 +6635,71 @@ export class LuxPlayerElement extends HTMLElement {
   #renderReplay() {
     const button = this.#controlNodes.get("replay_centre")?.node;
     this.#parts.replayOverlay.hidden = !this.controls || button === undefined || button.hidden;
+  }
+
+  #renderEnding() {
+    const parts = this.#parts;
+    const modes = this.#sections.modes;
+    const video = this.#nextVideo;
+    const card = this.controls && modes?.pip.suspended !== true ? modes?.up_next : undefined;
+    const wasHidden = parts.upNext.hidden;
+    parts.upNext.hidden = card === undefined || video === null;
+    this.#root.toggleAttribute("data-up-next", !parts.upNext.hidden);
+    const ended = this.controls ? modes?.live_ended : undefined;
+    parts.liveEnded.hidden = ended === undefined;
+    parts.liveEnded.textContent = ended === undefined ? "" : this.#text(ended);
+    parts.liveEnded.toggleAttribute("data-alone", parts.replayOverlay.hidden);
+    if (parts.upNext.hidden) {
+      return;
+    }
+    const seconds = card.countdown_seconds;
+    parts.upNext.setAttribute("aria-label", this.#text("notice.up_next"));
+    parts.upNext.toggleAttribute("data-stopped", seconds === 0);
+    parts.upNext.toggleAttribute("data-held", this.#sections.menu?.open === true);
+    if (wasHidden) {
+      for (const animation of parts.upNext.getAnimations?.({ subtree: true }) ?? []) {
+        animation.currentTime = 0;
+      }
+    }
+    parts.upNextLabel.textContent = this.#text(card.label_key, seconds > 0 ? { seconds } : {});
+    parts.upNextTitle.textContent = video.title;
+    const duration = Number.isFinite(video.duration) && video.duration > 0
+      ? formatClock(Math.round(video.duration)) : "";
+    parts.upNextDuration.textContent = duration;
+    const poster = typeof video.poster === "string" ? video.poster : "";
+    parts.upNextImage.hidden = poster === "";
+    if (parts.upNextImage.getAttribute("src") !== poster) {
+      parts.upNextImage.setAttribute("src", poster);
+    }
+  }
+
+  #reportUpNext() {
+    this.#ui?.dispatch("REPORT_UP_NEXT", { value: this.#nextVideo === null ? 0 : 1 });
+  }
+
+  #playNext() {
+    const video = this.#nextVideo;
+    if (video === null) {
+      return;
+    }
+    this.nextVideo = null;
+    const event = new CustomEvent("playnext", { detail: video, cancelable: true });
+    if (this.dispatchEvent(event) && typeof video.src === "string" && video.src !== "") {
+      this.src = video.src;
+      const played = this.play();
+      played?.catch?.(() => {});
+    }
+  }
+
+  get nextVideo() {
+    return this.#nextVideo;
+  }
+
+  set nextVideo(value) {
+    const valid = value !== null && typeof value === "object" && typeof value.title === "string" && value.title !== "";
+    this.#nextVideo = valid ? Object.freeze({ ...value }) : null;
+    this.#reportUpNext();
+    this.#renderEnding();
   }
 
   #renderStats() {

@@ -311,6 +311,7 @@ public enum class LuxUiEffect(public val value: UInt) {
   AdClickThrough(6u),
   AdPause(7u),
   AdResume(8u),
+  PlayNext(9u),
 }
 
 public enum class LuxUiIntent(public val value: UInt) {
@@ -360,6 +361,9 @@ public enum class LuxUiIntent(public val value: UInt) {
   AdClickThrough(43u),
   PointerTrackDistance(44u),
   CycleTimeMode(45u),
+  PlayNext(46u),
+  CancelUpNext(47u),
+  ReportUpNext(48u),
 }
 
 public sealed interface LuxEvent {

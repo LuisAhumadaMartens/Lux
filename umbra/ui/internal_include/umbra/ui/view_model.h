@@ -209,6 +209,8 @@ struct ModesSection {
   std::optional<ErrorPanel> error;
   std::optional<WarningNotice> warning;
   bool chrome_visible = false;
+  bool live_ended = false;
+  std::optional<std::int64_t> up_next_seconds;
   bool ad_active = false;
   AdInputOwner ad_owner = AdInputOwner::kUi;
   AdSkip ad_skip = AdSkip::kNotSkippable;

@@ -1557,6 +1557,9 @@ Asks the ad provider to pause the current creative.
 \def LUX_UI_EFFECT_AD_RESUME
 Asks the ad provider to resume the current creative.
 
+\def LUX_UI_EFFECT_PLAY_NEXT
+Asks the host to play the next video, after the countdown ends or the viewer chooses to play it now.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
@@ -1714,6 +1717,15 @@ intent clears it. The value must be finite.
 \def LUX_UI_INTENT_CYCLE_TIME_MODE
 Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
 setting is empty. It uses no operand.
+
+\def LUX_UI_INTENT_PLAY_NEXT
+Asks to play the next video now. It does nothing unless the Up next card is showing. It uses no operand.
+
+\def LUX_UI_INTENT_CANCEL_UP_NEXT
+Stops the Up next countdown and leaves the card. It does nothing unless the countdown is running. It uses no operand.
+
+\def LUX_UI_INTENT_REPORT_UP_NEXT
+Reports whether the host has a next video to offer. A value above zero means it has one.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.

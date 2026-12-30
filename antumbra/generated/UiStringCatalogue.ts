@@ -11,6 +11,7 @@ export type UiStringKey =
   | "announce.play"
   | "announce.seeked"
   | "control.ad_learn_more"
+  | "control.cancel"
   | "control.fullscreen"
   | "control.go_live"
   | "control.live"
@@ -18,6 +19,7 @@ export type UiStringKey =
   | "control.pause"
   | "control.pip"
   | "control.play"
+  | "control.play_now"
   | "control.replay"
   | "control.seek"
   | "control.settings"
@@ -54,6 +56,9 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.speed"
   | "menu.speed.normal"
+  | "notice.live_ended"
+  | "notice.up_next"
+  | "notice.up_next_in"
   | "time.behind_live"
   | "value.live"
   | "value.muted"
@@ -133,6 +138,12 @@ export const uiStrings = {
     "en-XA": "[Léárñ móré ~~~]",
     "ru": "Подробнее"
   },
+  "control.cancel": {
+    "ar-XB": "[Cancel]",
+    "en": "Cancel",
+    "en-XA": "[Çáñçél ~~~]",
+    "ru": "Отмена"
+  },
   "control.fullscreen": {
     "ar-XB": "[Full screen]",
     "en": "Full screen",
@@ -174,6 +185,12 @@ export const uiStrings = {
     "en": "Play",
     "en-XA": "[Pláý ~~~]",
     "ru": "Воспроизвести"
+  },
+  "control.play_now": {
+    "ar-XB": "[Play now]",
+    "en": "Play now",
+    "en-XA": "[Pláý ñów ~~~]",
+    "ru": "Смотреть сейчас"
   },
   "control.replay": {
     "ar-XB": "[Replay]",
@@ -390,6 +407,24 @@ export const uiStrings = {
     "en": "Normal",
     "en-XA": "[Ñórmál ~~~]",
     "ru": "Обычная"
+  },
+  "notice.live_ended": {
+    "ar-XB": "[This live stream has ended]",
+    "en": "This live stream has ended",
+    "en-XA": "[Thís lívé stréám hás éñdéd ~~~]",
+    "ru": "Прямая трансляция завершена"
+  },
+  "notice.up_next": {
+    "ar-XB": "[Up next]",
+    "en": "Up next",
+    "en-XA": "[Úp ñéxt ~~~]",
+    "ru": "Далее"
+  },
+  "notice.up_next_in": {
+    "ar-XB": "[Up next in {seconds}]",
+    "en": "Up next in {seconds}",
+    "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
+    "ru": "Далее через {seconds}"
   },
   "time.behind_live": {
     "ar-XB": "[-{clock}]",

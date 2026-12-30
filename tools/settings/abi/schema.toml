@@ -491,6 +491,7 @@ values = [
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 6 },
   { name = "AdPause", c_name = "AD_PAUSE", value = 7 },
   { name = "AdResume", c_name = "AD_RESUME", value = 8 },
+  { name = "PlayNext", c_name = "PLAY_NEXT", value = 9 },
 ]
 
 [[enums]]
@@ -545,6 +546,9 @@ values = [
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 43 },
   { name = "PointerTrackDistance", c_name = "POINTER_TRACK_DISTANCE", value = 44 },
   { name = "CycleTimeMode", c_name = "CYCLE_TIME_MODE", value = 45 },
+  { name = "PlayNext", c_name = "PLAY_NEXT", value = 46 },
+  { name = "CancelUpNext", c_name = "CANCEL_UP_NEXT", value = 47 },
+  { name = "ReportUpNext", c_name = "REPORT_UP_NEXT", value = 48 },
 ]
 
 [event_struct]
