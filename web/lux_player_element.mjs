@@ -189,12 +189,17 @@ const VOLUME_TOUCH_DRAG_LEAVE_MS = 2200;
 const VOLUME_TAP_MS = 2600;
 const VOLUME_STYLE = {
   "--volume-track-colour": "rgb(255 255 255 / 30%)",
+  "--volume-track-with-knob": "5px",
+  "--volume-track-without-knob": "8px",
+  "--volume-cap-edge": "0.5px",
   "--volume-side-inset": "10px",
   "--volume-side-distance": "12px",
   "--volume-up-distance": "10px",
   "--volume-radius": "999px",
   "--volume-up-colour": "rgb(14 17 30 / 94%)",
   "--volume-up-shadow": "0 10px 28px rgb(0 0 0 / 42%)",
+  "--volume-glass-fallback": "rgb(16 18 30 / 84%)",
+  "--volume-glass-border": "1px solid rgb(255 255 255 / 16%)",
   "--volume-knob-shadow": "0 1px 5px rgb(0 0 0 / 50%)",
 };
 const VOLUME_POPUP = {
@@ -900,7 +905,7 @@ input.volume {
   pointer-events: none;
   touch-action: none;
   background: transparent;
-  --volume-track-size: 5px;
+  --volume-track-size: var(--volume-track-with-knob);
   --volume-track-paint: linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--lux-volume-level), transparent var(--lux-volume-level)), var(--volume-track-colour);
   --volume-fill-direction: to right;
   --volume-cap-origin: left center;
@@ -951,14 +956,14 @@ input.volume[data-volume-popup]::-moz-range-thumb {
   background: var(--lux-player-seekbar-played);
 }
 .root[data-volume-knobless] input.volume[data-volume-popup] {
-  --volume-track-size: 8px;
+  --volume-track-size: var(--volume-track-without-knob);
 }
 .root[data-volume-knobless] input.volume[data-volume-popup][data-volume-partial] {
   --volume-cap-radius: calc(var(--volume-track-size) / 2);
   --volume-cap-start: calc(var(--lux-volume-level) - var(--volume-cap-radius));
   --volume-cap-offset: calc(var(--volume-cap-start) + var(--volume-fraction) * var(--volume-cap-radius));
   --volume-track-paint:
-    radial-gradient(circle at var(--volume-cap-origin), var(--lux-player-seekbar-played) calc(var(--volume-cap-radius) - 0.5px), transparent var(--volume-cap-radius)) var(--volume-cap-position) / var(--volume-cap-size) no-repeat,
+    radial-gradient(circle at var(--volume-cap-origin), var(--lux-player-seekbar-played) calc(var(--volume-cap-radius) - var(--volume-cap-edge)), transparent var(--volume-cap-radius)) var(--volume-cap-position) / var(--volume-cap-size) no-repeat,
     linear-gradient(var(--volume-fill-direction), var(--lux-player-seekbar-played) var(--volume-cap-start), transparent var(--volume-cap-start)),
     var(--volume-track-colour);
 }
@@ -981,8 +986,8 @@ input.volume[data-volume-popup]::-moz-range-thumb {
   box-shadow: var(--volume-up-shadow);
 }
 .root .region[data-glass] input.volume[aria-orientation="vertical"] {
-  background-color: var(--volume-glass-colour, rgb(16 18 30 / 84%));
-  border: 1px solid rgb(255 255 255 / 16%);
+  background-color: var(--volume-glass-colour, var(--volume-glass-fallback));
+  border: var(--volume-glass-border);
 }
 .root input.volume[aria-orientation="vertical"]:not([data-volume-open]) {
   translate: 0 var(--volume-up-distance);
