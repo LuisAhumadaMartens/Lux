@@ -619,7 +619,17 @@ penumbra::MediaTime PlaybackStateMachine::PresentationTime() const {
 std::optional<PlaybackStateMachine::BufferedRange>
 PlaybackStateMachine::GetBufferedRange() const {
   if (opened_ && url_source_.has_value()) {
-    return GetUrlBufferedRange(position_);
+    if (!url_description_.has_value()) {
+      return std::nullopt;
+    }
+    for (const penumbra::TimeRange& range : url_description_->buffered) {
+      if (range.start.is_finite() && range.end.is_finite() &&
+          range.end > range.start && position_ >= range.start &&
+          position_ <= range.end) {
+        return BufferedRange{.start = range.start, .end = range.end};
+      }
+    }
+    return std::nullopt;
   }
   if (!opened_ || tracks_.empty()) {
     return std::nullopt;
@@ -630,21 +640,6 @@ PlaybackStateMachine::GetBufferedRange() const {
     return std::nullopt;
   }
   return BufferedRange{.start = range->start, .end = range->end};
-}
-
-std::optional<PlaybackStateMachine::BufferedRange>
-PlaybackStateMachine::GetUrlBufferedRange(penumbra::MediaTime position) const {
-  if (!url_description_.has_value()) {
-    return std::nullopt;
-  }
-  for (const penumbra::TimeRange& range : url_description_->buffered) {
-    if (range.start.is_finite() && range.end.is_finite() &&
-        range.end > range.start && position >= range.start &&
-        position <= range.end) {
-      return BufferedRange{.start = range.start, .end = range.end};
-    }
-  }
-  return std::nullopt;
 }
 
 std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
@@ -662,11 +657,17 @@ std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
     const auto ahead = store_.ContiguousAhead(position);
     return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
   }
-  const auto range = GetUrlBufferedRange(position);
-  if (!range.has_value() || position < range->start || position >= range->end) {
-    return penumbra::TimeDelta::Zero();
+  auto end = position;
+  for (const penumbra::TimeRange& range : url_description_->buffered) {
+    if (!range.start.is_finite() || !range.end.is_finite()) {
+      continue;
+    }
+    if (range.start > end) {
+      break;
+    }
+    end = std::max(end, range.end);
   }
-  const auto ahead = range->end - position;
+  const auto ahead = end - position;
   return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
 }
 

@@ -257,9 +257,6 @@ class PlaybackStateMachine {
   EventQueue& Events() { return events_; }
 
  private:
-  [[nodiscard]] std::optional<BufferedRange> GetUrlBufferedRange(
-      penumbra::MediaTime position) const;
-
   enum class PortState : uint8_t {
     kNone,
     kReady,

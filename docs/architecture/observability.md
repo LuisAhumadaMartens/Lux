@@ -236,9 +236,9 @@ only while collection is active.
 
 The player samples once per second and keeps a rolling 60-second window. It reads
 contiguous buffer ahead from the sample store or the URL player's buffered
-range containing the playhead. The sample pipeline reports bandwidth once its
-adaptive bitrate estimator has measured a transfer. The estimator can retain its
-estimate across source changes.
+ranges, including ranges that touch without a gap. The sample pipeline reports
+bandwidth once its adaptive bitrate estimator has measured a transfer. The
+estimator can retain its estimate across source changes.
 
 Sample coverage follows presentation timestamps on each track. Adjacent
 samples join across up to one microsecond of timestamp rounding. An ended

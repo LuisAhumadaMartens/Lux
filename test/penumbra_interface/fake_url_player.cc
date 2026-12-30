@@ -343,7 +343,9 @@ absl::StatusOr<UrlMediaDescription> FakeUrlPlayer::GetMediaDescription() const {
   description.timeline.duration = media_->live ? MediaTime::Infinite() : end;
   description.timeline.seekable =
       TimeRange{.start = MediaTime::Zero(), .end = end};
-  if (buffered_end_micros_ > buffered_start_micros_) {
+  if (reported_buffered_ranges_.has_value()) {
+    description.buffered = *reported_buffered_ranges_;
+  } else if (buffered_end_micros_ > buffered_start_micros_) {
     description.buffered.push_back(
         {.start = MediaTime::FromMicroseconds(buffered_start_micros_),
          .end = MediaTime::FromMicroseconds(buffered_end_micros_)});
@@ -448,6 +450,16 @@ absl::Status FakeUrlPlayer::SetExternalPlaybackActive(bool active) {
     return absl::OkStatus();
   }
   external_active_ = active;
+  return described_ ? EmitMediaChanged() : absl::OkStatus();
+}
+
+absl::Status FakeUrlPlayer::SetReportedBufferedRanges(
+    std::vector<TimeRange> ranges) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  reported_buffered_ranges_ = std::move(ranges);
   return described_ ? EmitMediaChanged() : absl::OkStatus();
 }
 

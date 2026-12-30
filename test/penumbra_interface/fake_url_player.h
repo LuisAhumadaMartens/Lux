@@ -78,6 +78,7 @@ class FakeUrlPlayer final : public UrlPlayer {
   absl::Status Advance(absl::Duration elapsed);
   absl::Status ReportError(PortError error);
   absl::Status SetExternalPlaybackActive(bool active);
+  absl::Status SetReportedBufferedRanges(std::vector<TimeRange> ranges);
   void StallLoading(bool stalled) { stalled_ = stalled; }
   void FailNextSeek(absl::Status status) {
     seek_failures_.push_back(std::move(status));
@@ -149,6 +150,7 @@ class FakeUrlPlayer final : public UrlPlayer {
   bool position_known_ = false;
   int64_t buffered_start_micros_ = 0;
   int64_t buffered_end_micros_ = 0;
+  std::optional<std::vector<TimeRange>> reported_buffered_ranges_;
   std::vector<UrlTrack> audio_tracks_;
   std::vector<UrlTrack> text_tracks_;
   std::vector<OutputBounds> bounds_;
