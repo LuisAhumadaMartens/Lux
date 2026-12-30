@@ -1409,6 +1409,41 @@ TEST_F(CApiUiTest, ABreakStartOffersNoSkipUntilTheCreativeStarts) {
   EXPECT_TRUE(Has(modes, R"("phase":"loading")")) << modes;
 }
 
+TEST_F(CApiUiTest, AnAdWithAClickThroughOffersLearnMoreAndAsksTheHostToOpenIt) {
+  const lux_ui_handle ui = CreateUi();
+  const auto start =
+      AdEvent(LUX_UI_AD_EVENT_AD_START, LUX_UI_AD_FLAG_CLICK_THROUGH);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+  Take(ui);
+  const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
+  EXPECT_TRUE(Has(controls, R"("name":"ad_learn_more")")) << controls;
+
+  while (Poll(ui).available != 0U) {
+  }
+  const auto learn_more = Intent(LUX_UI_INTENT_AD_CLICK_THROUGH);
+  ASSERT_EQ(lux_ui_dispatch(ui, &learn_more), LUX_STATUS_OK);
+  const Polled polled = Poll(ui);
+  ASSERT_TRUE(polled.available);
+  EXPECT_EQ(polled.effect.kind,
+            static_cast<uint32_t>(LUX_UI_EFFECT_AD_CLICK_THROUGH));
+}
+
+TEST_F(CApiUiTest, LearnMoreStaysHiddenWithoutAFlagOrBesideAProviderUi) {
+  const lux_ui_handle ui = CreateUi();
+  for (const uint32_t flags :
+       {uint32_t{0}, uint32_t{LUX_UI_AD_FLAG_CLICK_THROUGH |
+                              LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI}}) {
+    const auto start = AdEvent(LUX_UI_AD_EVENT_AD_START, flags);
+    ASSERT_EQ(lux_ui_report_ad_event(ui, &start), LUX_STATUS_OK);
+    Take(ui);
+    while (Poll(ui).available != 0U) {
+    }
+    const auto learn_more = Intent(LUX_UI_INTENT_AD_CLICK_THROUGH);
+    ASSERT_EQ(lux_ui_dispatch(ui, &learn_more), LUX_STATUS_OK);
+    EXPECT_FALSE(Poll(ui).available) << flags;
+  }
+}
+
 TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
@@ -1418,7 +1453,7 @@ TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_END + 1);
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
-  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START, 8);
+  event = AdEvent(LUX_UI_AD_EVENT_BREAK_START, 16);
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(Take(ui).changed_sections, 0U);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);

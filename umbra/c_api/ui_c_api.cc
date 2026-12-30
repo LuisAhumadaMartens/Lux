@@ -468,9 +468,9 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
   }
 }
 
-constexpr uint32_t kAdFlags = LUX_UI_AD_FLAG_SKIPPABLE |
-                              LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI |
-                              LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP;
+constexpr uint32_t kAdFlags =
+    LUX_UI_AD_FLAG_SKIPPABLE | LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI |
+    LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP | LUX_UI_AD_FLAG_CLICK_THROUGH;
 constexpr double kMaximumAdSeconds = 1e9;
 
 std::optional<umbra::ads::AdProviderEvent::Type> ToAdEventType(uint32_t type) {
@@ -1274,7 +1274,9 @@ lux_status lux_ui_report_ad_event(lux_ui_handle ui,
       (event->flags & LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI) != 0U;
   capabilities.owns_skip_control =
       (event->flags & LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP) != 0U;
-  resolved.ui->ads->Translate(translated, capabilities);
+  resolved.ui->ads->Translate(
+      translated, capabilities,
+      (event->flags & LUX_UI_AD_FLAG_CLICK_THROUGH) != 0U);
   return umbra::c_api::internal::PumpPlayer(resolved.ui->player);
 }
 
