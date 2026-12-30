@@ -280,7 +280,8 @@ every theme layout:
 Click or tap either Replay button, or activate it from the keyboard.
 Both use the same circular icon and the shared playback action.
 Replay uses built-in theme defaults for the shade, centre placement, and entrance motion.
-A solid theme surface named `replay-disc` supplies the centre disc colour and selects the smaller glyph.
+A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
+surface named `replay-disc` overrides the disc colour.
 While a post-roll ad is active, the ad overlay takes over from Replay.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every

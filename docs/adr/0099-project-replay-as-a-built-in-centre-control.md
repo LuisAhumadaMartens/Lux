@@ -22,10 +22,10 @@ Renderers place the centre button independently of the theme layout. Web and des
 The Replay icon is a fixed glyph in the shared icon catalogue. Existing theme bundles keep resolving without
 an additional required icon.
 
-A theme can supply a solid surface named `replay-disc` for the centre button. Web and desktop then use its colour
-and the smaller glyph. The glyph measures 36 px at 620 px and above, and 30 px below 620 px. Themes without a solid
-`replay-disc` use the plain button. The shared centre play treatment in #2900 will provide the appearance for both
-Play and Replay.
+Replay takes the theme's centre play treatment. In a theme with a disc or glass centre button, Replay sits on the
+same disc, and a glass theme adds its border and blur. A solid theme surface named `replay-disc` overrides the disc
+colour. With a disc, the glyph measures 36 px at 620 px and above, and 30 px below 620 px. Other themes use the
+plain button.
 
 ## Consequences
 

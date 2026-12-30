@@ -156,8 +156,8 @@ fullscreen and pseudo-fullscreen.
 When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
 `replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
-Both buttons use the shared circular Replay glyph. A solid theme surface named `replay-disc` supplies the disc colour
-and selects the smaller centre glyph.
+Both buttons use the shared circular Replay glyph. A theme with a disc or glass centre play button puts Replay on the
+same disc, with the smaller glyph. A solid theme surface named `replay-disc` overrides the disc colour.
 
 ## Themes
 
