@@ -493,6 +493,17 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   } else {
     out.Null();
   }
+  out.Key("notice");
+  if (modes.notice) {
+    out.Begin('{');
+    out.Key("code");
+    out.Int(static_cast<std::int64_t>(modes.notice->code));
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(modes.notice->sequence));
+    out.End('}');
+  } else {
+    out.Null();
+  }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);
   out.Key("ad");

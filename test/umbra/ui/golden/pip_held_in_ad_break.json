@@ -275,6 +275,7 @@
       "spinner": false,
       "error": null,
       "warning": null,
+      "notice": null,
       "chrome_visible": true,
       "ad": {
         "active": true,

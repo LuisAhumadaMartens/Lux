@@ -21,6 +21,7 @@ import { ThemeStage } from "./theme_stage.mjs";
 import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
+import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
@@ -2063,7 +2064,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small]:has(.stats:not([hidden])) .seek-feedback {
   display: none;
 }
-${STATISTICS_STYLE}.stats {
+${STATISTICS_STYLE}${NOTICE_STYLE}.stats {
   position: absolute;
   top: var(--lux-spacing-medium);
   left: var(--lux-spacing-medium);
@@ -2352,6 +2353,7 @@ export class LuxPlayerElement extends HTMLElement {
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #errorCopyFeedback;
+  #notice = null;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
     this.#playheadFrame = null;
@@ -3493,7 +3495,7 @@ export class LuxPlayerElement extends HTMLElement {
     const publish = (node) => {
       if (visible(node)) addBox(node.getBoundingClientRect());
     };
-    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, parts.menu, parts.rotateHint]) {
+    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, this.#notice.card, parts.menu, parts.rotateHint]) {
       publish(node);
     }
     const placement = this.#captionPlacement();
@@ -3699,6 +3701,9 @@ export class LuxPlayerElement extends HTMLElement {
     errorExit.addEventListener("click", () => {
       this.exitFullscreen().catch(() => this.#presentationController.sync(true));
     });
+    this.#notice = new NoticeCard({
+      element, icon: iconNode(), closeIcon: iconNode(), dismiss: () => this.#send("DISMISS_NOTICE"),
+    });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
     const statsRows = element("dl");
@@ -3747,7 +3752,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, spinnerIcon, error, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, spinnerIcon, error, this.#notice.host, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -3782,6 +3787,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     this.#setIcon(spinnerIcon, "icon.spinner");
     this.#setIcon(errorSymbol, "icon.error");
+    this.#setIcon(this.#notice.card.firstChild, "icon.error");
+    this.#setIcon(this.#notice.closeButton.firstChild, "icon.close");
     this.#setIcon(errorExit.firstChild, "icon.fullscreen_exit");
 
     root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
@@ -4168,6 +4175,7 @@ export class LuxPlayerElement extends HTMLElement {
       parts.spinner.hidden = true;
       parts.adBand.hidden = true;
       this.#renderFailure(this.#fault === null ? null : { code: this.#fault.luxCode });
+      this.#renderNotice(null);
       this.#updatePoster();
       this.#ambient.setRequested(false);
       return;
@@ -4207,6 +4215,7 @@ export class LuxPlayerElement extends HTMLElement {
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
     this.#renderFailure(modes.ad.active ? null : modes.error);
+    this.#renderNotice(modes);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
@@ -4527,6 +4536,23 @@ export class LuxPlayerElement extends HTMLElement {
       this.#errorCopyFeedback = undefined;
       if (button.dataset.code === code) button.textContent = code;
     }
+  }
+
+  #renderNotice(modes) {
+    const card = this.#notice;
+    const notice = modes?.notice ?? null;
+    const key = card.keyFor(notice);
+    const animate = !this.#reducesMotion();
+    const focused = this.shadowRoot.activeElement === card.closeButton;
+    if (key === undefined) {
+      card.hide(animate && modes !== null && !modes.ad.active && modes.error === null);
+    } else {
+      const duration = (this.#sections.seek_bar?.duration_us ?? 0) / 1e6;
+      card.show(this.#text(key, key === "notice.incomplete" ? { time: formatClock(duration) } : {}), {
+        dismissLabel: this.#text("notice.dismiss"), dismissible: this.#root.dataset.layout !== "tv", animate,
+      });
+    }
+    if (focused && (key === undefined || card.closeButton.hidden)) this.#root.focus({ preventScroll: true });
   }
 
   #renderAdBand(ad) {

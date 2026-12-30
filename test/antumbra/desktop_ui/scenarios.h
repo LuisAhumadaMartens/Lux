@@ -51,6 +51,16 @@ inline void Failed(Harness& harness) {
 }
 
 template <typename Harness>
+inline void Noticed(Harness& harness) {
+  Start(harness);
+  harness.Send(umbra::ui::PlaybackWarned{
+      .code = umbra::base::ErrorCode::kMediaCorrupt,
+      .severity = umbra::base::ErrorSeverity::kDegraded,
+      .retryable = false,
+      .sequence = 1});
+}
+
+template <typename Harness>
 inline void FailedOther(Harness& harness) {
   Start(harness);
   harness.Send(umbra::ui::PlaybackFailed{

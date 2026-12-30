@@ -12,6 +12,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -98,6 +99,7 @@ bool IsActivity(const Input& input) {
            std::holds_alternative<PointerLeft>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
            std::holds_alternative<UseInput>(*intent) ||
+           std::holds_alternative<DismissNotice>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -1572,15 +1574,51 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
   }
 }
 
-void ReduceWarning(UiState& next, const Input& input) {
+bool WarrantsNotice(const PlaybackWarned& warned) {
+  switch (warned.code) {
+    case base::ErrorCode::kLiveBehindWindow:
+    case base::ErrorCode::kCapabilityChanged:
+    case base::ErrorCode::kTextInvalid:
+      return true;
+    case base::ErrorCode::kMediaCorrupt:
+      return warned.severity == base::ErrorSeverity::kDegraded;
+    default:
+      return false;
+  }
+}
+
+void DropNotice(UiState& next) {
+  next.notice.reset();
+  next.notice_timer = 0;
+}
+
+bool EndsNotice(const UiState& state, const Input& input) {
+  if (As<DismissNotice>(input) != nullptr) {
+    return true;
+  }
+  const auto* timer = As<TimerFired>(input);
+  return timer != nullptr && timer->kind == TimerKind::kNotice &&
+         timer->generation == state.notice_timer;
+}
+
+void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
   if (As<LoadStarted>(input) != nullptr ||
       As<SourceCleared>(input) != nullptr ||
       As<PlaybackFailed>(input) != nullptr) {
     next.warning.reset();
+    DropNotice(next);
   } else if (const auto* warned = As<PlaybackWarned>(input);
              warned != nullptr && !Is<playback::Idle>(next.playback) &&
              !Is<playback::Error>(next.playback)) {
+    const bool repeated =
+        next.warning && next.warning->sequence == warned->sequence;
     next.warning = *warned;
+    if (!repeated && WarrantsNotice(*warned)) {
+      next.notice = *warned;
+      next.notice_timer = fx.Arm(TimerKind::kNotice, kNoticeHoldUs);
+    }
+  } else if (EndsNotice(next, input)) {
+    DropNotice(next);
   }
 }
 
@@ -1650,7 +1688,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.playback = ReducePlayback(previous.playback, view, in, fx);
   next.ad = ReduceAd(previous.ad, in);
   ReducePicture(next, in);
-  ReduceWarning(next, in);
+  ReduceWarning(next, in, fx);
   ReducePresentationAvailability(next, in);
   if (const auto* placement = As<ReplayCentrePlacementChanged>(in)) {
     next.replay_centre_placed = placement->placed;

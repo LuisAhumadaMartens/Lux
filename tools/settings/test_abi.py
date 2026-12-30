@@ -130,7 +130,7 @@ class AbiGeneratorTest(unittest.TestCase):
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
                 "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE "
-                "USE_INPUT")),
+                "USE_INPUT DISMISS_NOTICE")),
             ("LUX_UI_AD_EVENT_", (
                 "BREAK_START AD_START PROGRESS SKIPPABLE_STATE_CHANGE PAUSE "
                 "RESUME BREAK_END")),
