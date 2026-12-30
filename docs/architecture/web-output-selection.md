@@ -98,11 +98,17 @@ timing information.
 
 In the page, `createMediaOutputs` keeps one `CapabilitySession` for the Wasm module, which is the session of
 ADR-0036. It probes each distinct stream once, however many tracks, loads or players describe it. The frame output
-consults its decoder registry and this session's WebCodecs answers. A query names the stream type, the codec string
-and either the coded size or the sample rate and channel count. A refusal denies only the configuration it describes,
-so a browser that refuses one size or channel layout is still asked about the others. A configuration without an
-answer of its own counts as supported when another configuration of the same codec was supported, and as unknown
-otherwise. A probe that fails, rather than answers, records nothing.
+consults its decoder registry and this session's WebCodecs answers. A query names the stream type, the codec string,
+either the coded size or the sample rate and channel count, and the decoder description. A refusal denies only the
+configuration it describes, so a browser that refuses one size, channel layout or description is still asked about the
+others. A configuration without an answer of its own counts as supported when another configuration of the same codec
+was supported, and as unknown otherwise. A probe that fails, rather than answers, records nothing.
+
+The background probe asks without a decoder description, so its refusal is tentative for a stream that has one or may
+have one. It denies only a stream that is known to take none, such as VP9, H.264 in Annex B form or AAC in ADTS
+frames. A query for a rendition that a manifest announces, or for `canPlayType`, comes before the description is
+known, and no refusal denies it. WebKit, for example, refuses FLAC without its STREAMINFO block and supports the same
+stream with it.
 
 The first synchronous query can run before the background probe completes. Subsequent queries, including those for
 later loads, can use the cached answer to select the output path and eligible renditions. The decoder still checks the

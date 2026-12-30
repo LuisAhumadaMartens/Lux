@@ -444,6 +444,39 @@ TEST(DescribeCodecShapeTest, TakesTheDisplaySizeWhenNoCodedSizeIsKnown) {
   EXPECT_EQ(shape.coded_height, 1080);
 }
 
+TEST(DescribeCodecQueryTest, CarriesTheDescriptionTheDecoderWouldGet) {
+  const CodecConfiguration query = DescribeCodecQuery(
+      Video(CodecId::kH264, "avc1.640028", kAvcC), "avc1.640028");
+  EXPECT_TRUE(query.description_known);
+  EXPECT_EQ(query.description, kAvcC);
+}
+
+TEST(DescribeCodecQueryTest, KnowsWhenTheStreamTakesNoDescription) {
+  StreamInfo annex_b = Video(CodecId::kH264, "avc1.640028", {});
+  annex_b.nal_unit_framing = NalUnitFraming::kAnnexB;
+  const CodecConfiguration h264 = DescribeCodecQuery(annex_b, "avc1.640028");
+  EXPECT_TRUE(h264.description_known);
+  EXPECT_TRUE(h264.description.empty());
+
+  StreamInfo adts = Audio(CodecId::kAac, "mp4a.40.2", {});
+  adts.aac_framing = AacFraming::kAdts;
+  EXPECT_TRUE(DescribeCodecQuery(adts, "mp4a.40.2").description_known);
+
+  EXPECT_TRUE(DescribeCodecQuery(Video(CodecId::kVp9, "vp09.00.10.08", {}),
+                                 "vp09.00.10.08")
+                  .description_known);
+}
+
+TEST(DescribeCodecQueryTest, LeavesAMissingDescriptionUnknown) {
+  StreamInfo manifest = Video(CodecId::kH264, "avc1.640028", {});
+  manifest.nal_unit_framing = NalUnitFraming::kUnspecified;
+  EXPECT_FALSE(DescribeCodecQuery(manifest, "avc1.640028").description_known);
+  EXPECT_FALSE(DescribeCodecQuery(Audio(CodecId::kFlac, "flac", {}), "flac")
+                   .description_known);
+  EXPECT_FALSE(DescribeCodecQuery(Audio(CodecId::kOpus, "opus", {}), "opus")
+                   .description_known);
+}
+
 TEST(MakeCodecConfigurationTest, AudioNeedsARateAndAChannelCount) {
   StreamInfo info = Audio(CodecId::kMp3, "mp3", {});
   std::get<AudioInfo>(info.format).sample_rate = 0;

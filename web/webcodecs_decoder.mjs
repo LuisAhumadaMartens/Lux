@@ -27,7 +27,6 @@ export const FrameOutputOperation = Object.freeze({
   reset: 6,
   decodeQueueSize: 7,
   destroyCodec: 8,
-  supportsCodec: 9,
   createCanvas: 10,
   startCanvas: 11,
   drawCanvas: 12,
@@ -725,13 +724,13 @@ export function createFrameOutputs(module, api = globalThis) {
       outputs.get(id)?.frames.closeAll();
       outputs.delete(id);
     },
-    supportsCodec: (id, kind, codec, first = 0, second = 0) => {
+    supportsCodec: (id, kind, codec, first = 0, second = 0, description = undefined) => {
       const { canvas } = output(id);
       if (kind === StreamKind.video && !canUseCanvas(canvas)) return CodecSupport.unsupported;
       if (kind === StreamKind.audio && !canUseAudio) return CodecSupport.unsupported;
       return support.lookup(kind, kind === StreamKind.video
-        ? { codec, codedWidth: first, codedHeight: second }
-        : { codec, sampleRate: first, numberOfChannels: second });
+        ? { codec, description, codedWidth: first, codedHeight: second }
+        : { codec, description, sampleRate: first, numberOfChannels: second });
     },
     closeFrame(id, frame) {
       outputs.get(id)?.frames.close(frame >>> 0);
@@ -751,6 +750,9 @@ export function createFrameOutputs(module, api = globalThis) {
     configure(core, configuration) {
       return controller(core).configure(configuration);
     },
+    supportsCodecRaw: (id, kind, codec, first, second, description, descriptionSize) => frameOutputs
+      .supportsCodec(id, kind, module.UTF8ToString(codec), first, second,
+        descriptionSize < 0 ? null : module.HEAPU8.slice(description, description + descriptionSize)),
     configureRaw: (core, codec, description, descriptionSize, codedWidth, codedHeight,
       displayWidth, displayHeight, sampleRate, channelCount, hardwareAcceleration) => controller(core)
       .configure({
@@ -854,8 +856,6 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.reset]: (a) => frameOutputs.reset(a),
     [FrameOutputOperation.decodeQueueSize]: (a) => frameOutputs.decodeQueueSize(a),
     [FrameOutputOperation.destroyCodec]: (a) => frameOutputs.destroyCodec(a),
-    [FrameOutputOperation.supportsCodec]: (a, b, c, d, e) =>
-      frameOutputs.supportsCodec(a, b, module.UTF8ToString(c), d, e),
     [FrameOutputOperation.createCanvas]: (a, b) => frameOutputs.createCanvas(a >>> 0, b >>> 0),
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
     [FrameOutputOperation.drawCanvas]: (a, b, c, d, e) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d, e),

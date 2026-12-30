@@ -16,6 +16,9 @@ namespace penumbra::web {
 [[nodiscard]] CodecConfiguration DescribeCodecShape(const StreamInfo& info,
                                                     std::string codec);
 
+[[nodiscard]] CodecConfiguration DescribeCodecQuery(const StreamInfo& info,
+                                                    std::string codec);
+
 [[nodiscard]] absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
     const StreamInfo& info, HardwareAcceleration acceleration);
 

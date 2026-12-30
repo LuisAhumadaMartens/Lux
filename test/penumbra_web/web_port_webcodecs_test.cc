@@ -531,6 +531,15 @@ TEST_F(WebCodecsPortTest, AsksAboutTheSizeAndAudioLayoutOfEachStream) {
   EXPECT_EQ(video.codec, "avc1.640028");
   EXPECT_EQ(video.coded_width, 1280);
   EXPECT_EQ(video.coded_height, 720);
+  EXPECT_TRUE(video.description_known);
+  EXPECT_FALSE(video.description.empty());
+
+  StreamConfig announced = H264Video();
+  announced.info.codec_config = SharedBytes();
+  announced.info.nal_unit_framing = NalUnitFraming::kUnspecified;
+  ASSERT_TRUE(port_->QueryDecoding(Request(announced)).ok());
+  EXPECT_FALSE(frame_output_->Queries().back().description_known);
+  EXPECT_TRUE(frame_output_->Queries().back().description.empty());
 
   ASSERT_TRUE(port_->QueryDecoding(Request(AacAudio())).ok());
   const CodecConfiguration audio = frame_output_->Queries().back();

@@ -666,7 +666,7 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       return CodecSupport::kUnsupported;
     }
     return options_.frame_output->SupportsCodec(
-        DescribeCodecShape(info, *codec));
+        DescribeCodecQuery(info, *codec));
   }
 
   [[nodiscard]] bool WebCodecsPlays(const StreamConfig& stream) const {

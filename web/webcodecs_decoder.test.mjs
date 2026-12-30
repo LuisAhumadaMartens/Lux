@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CodecAnswers } from "./capability_probes.mjs";
+import { CapabilitySession, CodecAnswers } from "./capability_probes.mjs";
 import { checkMediaSourceClaims } from "./media_source_driver.mjs";
 import { offerMediaOutput } from "./media_output.mjs";
 import { committedOutputFor } from "./output_commit.mjs";
@@ -963,10 +963,13 @@ test("a refused size or audio layout does not deny the codec on the next load", 
   assert.equal(audio(48000, 2), CodecSupport.unknown);
   assert.equal(audio(44100, 6), CodecSupport.unknown);
   const name = place(module, Buffer.from(avc));
-  const throughBridge = (width, height) => module.LuxFrameOutputs.invoke(
-    FrameOutputOperation.supportsCodec, frame, StreamKind.video, name, width, height);
+  const record = place(module, new Uint8Array([1, 100, 0, 51]));
+  const throughBridge = (width, height, size = 0) => module.LuxFrameOutputs.supportsCodecRaw(
+    frame, StreamKind.video, name, width, height, record, size);
   assert.equal(throughBridge(3840, 2160), CodecSupport.unsupported);
   assert.equal(throughBridge(1920, 1080), CodecSupport.unknown);
+  assert.equal(throughBridge(3840, 2160, -1), CodecSupport.unknown);
+  assert.equal(throughBridge(3840, 2160, 4), CodecSupport.unknown);
 
   probeVideo(1920, 1080);
   probeAudio(2);
@@ -975,6 +978,45 @@ test("a refused size or audio layout does not deny the codec on the next load", 
   assert.equal(video(3840, 2160), CodecSupport.unsupported);
   assert.equal(audio(48000, 2), CodecSupport.supported);
   assert.equal(audio(48000, 6), CodecSupport.unsupported);
+});
+
+test("a probe refusal without a description denies only a configuration that has none", async () => {
+  const { api } = fakeCodec(StreamKind.audio);
+  api.AudioDecoder.isConfigSupported = async (config) => ({ supported: config.description !== undefined });
+  const session = new CapabilitySession(api);
+  const support = new CodecSupportRegistry(api);
+  support.attachSession(session);
+  const stream = {
+    type: "audio", codec: "flac", mimeType: 'audio/mp4; codecs="flac"', channels: 2, sampleRate: 48000,
+  };
+  await session.Probe(stream);
+
+  const shape = { codec: "flac", sampleRate: 48000, numberOfChannels: 2 };
+  const streamInfo = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x80]);
+  assert.equal(support.lookup(StreamKind.audio, shape), CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: new Uint8Array() }),
+    CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: null }), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: streamInfo }), CodecSupport.unknown);
+
+  support.record("audio", { ...shape, description: streamInfo }, true);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: streamInfo }), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.audio, { ...shape, description: null }), CodecSupport.supported);
+  assert.equal(support.lookup(StreamKind.audio, shape), CodecSupport.unsupported);
+});
+
+test("a decoder refusal denies only the description it was given", () => {
+  const { api } = fakeCodec(StreamKind.video);
+  const support = new CodecSupportRegistry(api);
+  const shape = { codec: "avc1.64001f", codedWidth: 1920, codedHeight: 1080 };
+  const first = new Uint8Array([1, 100, 0, 31]);
+  const second = new Uint8Array([1, 100, 0, 40]);
+  support.record("video", { ...shape, description: first }, false);
+  assert.equal(support.lookup(StreamKind.video, { ...shape, description: first.slice().buffer }),
+    CodecSupport.unsupported);
+  assert.equal(support.lookup(StreamKind.video, { ...shape, description: second }), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.video, shape), CodecSupport.unknown);
+  assert.equal(support.lookup(StreamKind.video, { ...shape, description: null }), CodecSupport.unknown);
 });
 
 test("later media offers use the module's background WebCodecs answers", async () => {
@@ -1232,7 +1274,7 @@ test("the trampoline reaches every operation the module bridge uses", async () =
   assert.ok(output > 0);
   const name = place(module, Buffer.from("avc1.64001f"));
   assert.equal(
-    outputs.invoke(FrameOutputOperation.supportsCodec, output, StreamKind.video, name),
+    outputs.supportsCodecRaw(output, StreamKind.video, name, 0, 0, 0, 0),
     CodecSupport.unknown);
   assert.equal(outputs.invoke(FrameOutputOperation.createCodec, output, StreamKind.video, 72), 0);
   const description = place(module, new Uint8Array([9, 8, 7]));
@@ -1240,7 +1282,7 @@ test("the trampoline reaches every operation the module bridge uses", async () =
   await settle();
   assert.deepEqual(Array.from(codec.probes[0].description), [9, 8, 7]);
   assert.equal(
-    outputs.invoke(FrameOutputOperation.supportsCodec, output, StreamKind.video, name),
+    outputs.supportsCodecRaw(output, StreamKind.video, name, 0, 0, 0, 0),
     CodecSupport.supported);
   const payload = place(module, new Uint8Array([1, 2, 3]));
   assert.equal(outputs.decodeRaw(72, 1000, 33333, 1, payload, 3), DecodeStatus.ok);

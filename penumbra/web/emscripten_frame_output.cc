@@ -34,7 +34,6 @@ enum class Operation : int {
   kReset = 6,
   kQueueSize = 7,
   kDestroyCodec = 8,
-  kSupportsCodec = 9,
   kCreateCanvas = 10,
   kStartCanvas = 11,
   kDrawCanvas = 12,
@@ -63,6 +62,16 @@ int Call(Operation operation, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
          uint32_t d = 0, uint32_t e = 0) {
   return FrameCall(static_cast<int>(operation), a, b, c, d, e);
 }
+
+EM_JS(int, QueryCodec,
+      (uint32_t output, uint32_t kind, const char* codec, int first, int second,
+       const uint8_t* description, int size),
+      {
+        const r = Module.LuxFrameOutputs;
+        return r ? r.supportsCodecRaw(output, kind, codec, first, second,
+                                      description, size)
+                 : 0;
+      });
 
 EM_JS(double, ConfigureCodec,
       (uint32_t core, const char* codec, const uint8_t* description,
@@ -522,14 +531,16 @@ class Output final : public FrameOutput,
       return CodecSupport::kUnsupported;
     }
     const bool video = configuration.type == StreamType::kVideo;
-    switch (Call(Operation::kSupportsCodec, output_,
-                 static_cast<uint32_t>(KindOf(configuration.type)),
-                 static_cast<uint32_t>(
-                     reinterpret_cast<uintptr_t>(configuration.codec.c_str())),
-                 static_cast<uint32_t>(video ? configuration.coded_width
-                                             : configuration.sample_rate),
-                 static_cast<uint32_t>(video ? configuration.coded_height
-                                             : configuration.channel_count))) {
+    const int description_size =
+        configuration.description_known
+            ? static_cast<int>(configuration.description.size())
+            : -1;
+    switch (QueryCodec(
+        output_, static_cast<uint32_t>(KindOf(configuration.type)),
+        configuration.codec.c_str(),
+        video ? configuration.coded_width : configuration.sample_rate,
+        video ? configuration.coded_height : configuration.channel_count,
+        configuration.description.data(), description_size)) {
       case 0:
         return CodecSupport::kUnsupported;
       case 1:

@@ -25,9 +25,19 @@ const safeCall = async (callback, fallback) => {
   }
 };
 
+const descriptionKey = (description) => {
+  if (!(description?.byteLength > 0)) {
+    return "";
+  }
+  const bytes = ArrayBuffer.isView(description)
+    ? new Uint8Array(description.buffer, description.byteOffset, description.byteLength)
+    : new Uint8Array(description);
+  return bytes.join(",");
+};
+
 const configurationKey = (type, config) => stableKey([
   type, config.codec, config.codedWidth ?? 0, config.codedHeight ?? 0,
-  config.sampleRate ?? 0, config.numberOfChannels ?? 0,
+  config.sampleRate ?? 0, config.numberOfChannels ?? 0, descriptionKey(config.description),
 ]);
 
 export class CodecAnswers {
@@ -43,7 +53,9 @@ export class CodecAnswers {
   }
 
   of(type, config) {
-    return this.#configurations.get(configurationKey(type, config));
+    return config.description === null
+      ? undefined
+      : this.#configurations.get(configurationKey(type, config));
   }
 
   supportsSome(type, codec) {

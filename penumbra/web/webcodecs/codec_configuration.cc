@@ -288,6 +288,22 @@ absl::StatusOr<std::vector<uint8_t>> DescriptionFor(
   }
 }
 
+bool TakesNoDescription(const StreamInfo& info) {
+  switch (info.codec) {
+    case CodecId::kH264:
+    case CodecId::kHevc:
+      return info.nal_unit_framing == NalUnitFraming::kAnnexB;
+    case CodecId::kAac:
+      return info.aac_framing == AacFraming::kAdts;
+    case CodecId::kOpus:
+    case CodecId::kFlac:
+    case CodecId::kVorbis:
+      return false;
+    default:
+      return true;
+  }
+}
+
 }
 
 std::optional<std::string> WebCodecsCodecString(const StreamInfo& info) {
@@ -361,6 +377,18 @@ CodecConfiguration DescribeCodecShape(const StreamInfo& info,
     shape.channel_count = audio->channel_count;
   }
   return shape;
+}
+
+CodecConfiguration DescribeCodecQuery(const StreamInfo& info,
+                                      std::string codec) {
+  CodecConfiguration query = DescribeCodecShape(info, std::move(codec));
+  if (auto description = DescriptionFor(info, info.codec_config.span());
+      description.ok()) {
+    query.description = *std::move(description);
+  }
+  query.description_known =
+      !query.description.empty() || TakesNoDescription(info);
+  return query;
 }
 
 absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
