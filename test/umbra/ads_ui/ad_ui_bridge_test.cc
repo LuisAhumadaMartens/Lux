@@ -484,5 +484,21 @@ TEST_F(AdUiBridgeTest, CountdownRoundsUpAndStopsAtZero) {
   EXPECT_EQ(Modes().ad_countdown_seconds, 0);
 }
 
+TEST_F(AdUiBridgeTest, TheViewModelCarriesTheAdPositionAndDuration) {
+  ads::BuiltInAdProvider provider(NoBreaks());
+  Wire(provider, Options());
+  ASSERT_TRUE(provider
+                  .StartAd(MakeAd("ad", TimeDelta::FromSeconds(5),
+                                  std::string(kLanding)))
+                  .ok);
+  provider.ReportProgress(TimeDelta::FromSeconds(2));
+  const std::optional<ui::AdPlayback> ad = harness_.Snapshot()->seek_bar.ad;
+  ASSERT_TRUE(ad.has_value());
+  EXPECT_EQ(ad->playhead.position_us, 2'000'000);
+  EXPECT_TRUE(ad->duration_us.has_value());
+  bridge_->LeaveAdMode();
+  EXPECT_FALSE(harness_.Snapshot()->seek_bar.ad.has_value());
+}
+
 }
 }

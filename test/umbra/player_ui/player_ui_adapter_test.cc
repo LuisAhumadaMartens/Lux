@@ -2149,5 +2149,29 @@ TEST_F(PlayerUiDriverTest, DestroyingDriverThenAdapterThenPlayerIsClean) {
   EXPECT_EQ(player_, nullptr);
 }
 
+TEST_F(PlayerUiAdapterTest, ChaptersComeFromAnEnabledChaptersTrack) {
+  Attach();
+  ToTracks();
+  Do([this] {
+    const std::shared_ptr<player::TextTrack> track = player_->AddTextTrack(
+        player::TextTrackKind::kChapters, "Chapters", "en");
+    player::TextCue cue;
+    cue.start_time = 1.0;
+    cue.end_time = 4.0;
+    cue.runs.resize(2);
+    cue.runs.front().text = "The ";
+    cue.runs.back().text = "start";
+    ASSERT_TRUE(track->AddCue(cue));
+  });
+  EXPECT_TRUE(adapter_->Tracks().chapters.empty());
+  Do([this] {
+    player_->text_tracks().item(0)->set_mode(player::TextTrackMode::kHidden);
+  });
+  const std::vector<ui::Chapter> expected{
+      {.start_us = 1'000'000, .end_us = 4'000'000, .title = "The start"}};
+  EXPECT_EQ(adapter_->Tracks().chapters, expected);
+  EXPECT_TRUE(adapter_->Tracks().text.empty());
+}
+
 }
 }

@@ -5140,7 +5140,7 @@ export class LuxPlayerElement extends HTMLElement {
       slot.after(adProgress);
     }
     adProgress.setAttribute("aria-label", this.#text("announce.ad_started"));
-    const known = ad.duration_us !== null;
+    const known = ad.duration_us != null;
     const position = Math.max(ad.position_us
       + (ad.rate === 0 ? 0 : ((this.#ui?.now() ?? ad.anchor_us) - ad.anchor_us) * ad.rate), 0);
     const shown = known ? Math.min(position, ad.duration_us) : 0;

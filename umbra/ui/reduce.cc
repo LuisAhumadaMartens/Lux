@@ -847,7 +847,9 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input, Micros now_us) {
         .countdown_seconds = started->countdown_seconds,
         .pod_index = started->pod_index,
         .pod_size = started->pod_size,
-        .click_through = started->click_through};
+        .click_through = started->click_through,
+        .playhead = {},
+        .duration_us = std::nullopt};
   }
   if (As<AdBreakEnded>(input) != nullptr) {
     return ad::Content{};
