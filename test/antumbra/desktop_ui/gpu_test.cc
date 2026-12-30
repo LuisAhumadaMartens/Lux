@@ -206,6 +206,34 @@ TEST_P(DesktopUiGoldenTest,
   EXPECT_EQ(rig->ui->GetDrawList(), bundled);
 }
 
+TEST_P(DesktopUiGoldenTest, AFadingNoticeKeepsAskingForFrames) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  const auto frame = [&rig] {
+    return rig->ui->Frame(rig->harness.NowMicros());
+  };
+  testing::Paused(rig->harness);
+  frame();
+  rig->harness.AdvanceMillis(1000);
+  ASSERT_FALSE(frame());
+
+  rig->harness.Send(umbra::ui::PlaybackWarned{
+      .code = umbra::base::ErrorCode::kCapabilityChanged,
+      .severity = umbra::base::ErrorSeverity::kDegraded,
+      .retryable = false,
+      .sequence = 1});
+  EXPECT_TRUE(frame());
+  rig->harness.AdvanceMillis(1000);
+  EXPECT_FALSE(frame());
+
+  rig->harness.Send(umbra::ui::DismissNotice{});
+  EXPECT_TRUE(frame());
+  rig->harness.AdvanceMillis(1000);
+  EXPECT_FALSE(frame());
+}
+
 TEST_P(DesktopUiGoldenTest, AnUnreadableInterfaceFontKeepsTheCurrentFonts) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
   if (rig == nullptr) {

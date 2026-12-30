@@ -731,10 +731,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
-      !fade_.Settled() || animator_.Active(now_us) || !volume_fade_.Settled() ||
-      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
-      seek.scrub.has_value() || chrome_motion_.Active() ||
-      now_us < error_copied_until_ ||
+      !fade_.Settled() || !notice_fade_.Settled() || animator_.Active(now_us) ||
+      !volume_fade_.Settled() || !volume_motion_.Settled() ||
+      translator_.VolumeClosePending() || seek.scrub.has_value() ||
+      chrome_motion_.Active() || now_us < error_copied_until_ ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
