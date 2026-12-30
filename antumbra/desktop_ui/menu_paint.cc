@@ -99,11 +99,20 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
   const bool hovering = interaction.menu_row.has_value();
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     const MenuRowLayout& row = menu.rows[index];
+    const bool cut =
+        row.label.origin.y - row.label.font_size < look.list_top && !row.header;
+    if (cut) {
+      list.PushClip(Rect{menu.panel.x, look.list_top, menu.panel.width,
+                         menu.panel.Bottom() - look.list_top});
+    }
     PaintPanelRow(list, row, look, style,
                   hovering && *interaction.menu_row == index,
                   !hovering && row.highlighted &&
                       (look.television || interaction.keyboard),
                   alpha);
+    if (cut) {
+      list.PopClip();
+    }
   }
   if (menu.more_below) {
     PaintFade(list, menu.panel, style.overlay, alpha);

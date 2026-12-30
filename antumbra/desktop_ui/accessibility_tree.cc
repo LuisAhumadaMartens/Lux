@@ -165,6 +165,10 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
           node.checked = item.selected;
           break;
       }
+      if (row.command) {
+        node.role = AccessibleRole::kMenuItem;
+        node.checked.reset();
+      }
     }
     if (node.focused) {
       tree.focus = node.id;

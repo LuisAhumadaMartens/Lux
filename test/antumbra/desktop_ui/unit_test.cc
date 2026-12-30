@@ -6978,6 +6978,27 @@ TEST_F(LayoutTest, TheSettingsPanelKeepsTheHighlightedRowInAShortPlayer) {
   }
 }
 
+TEST_F(LayoutTest, AShortSettingsPanelEndsWithItsLastRow) {
+  settings_menu_ = "panel";
+  const auto last_choice = [](umbra::ui::Harness& harness) {
+    MenuInQuality(harness);
+    harness.Send(umbra::ui::MenuNavigate{umbra::ui::Direction::kUp});
+  };
+  for (const Size viewport : {Size{400, 145}, Size{640, 200}}) {
+    const Layout layout = Compute(last_choice, viewport);
+    ASSERT_TRUE(layout.menu.has_value());
+    const MenuLayout& menu = *layout.menu;
+    EXPECT_FALSE(menu.more_below);
+    ASSERT_GE(menu.rows.size(), 3U);
+    EXPECT_TRUE(menu.rows.back().highlighted);
+    EXPECT_FLOAT_EQ(menu.rows.back().hit.Bottom(), menu.panel.Bottom() - 6);
+    EXPECT_FLOAT_EQ(menu.rows[1].hit.y, menu.rows[0].hit.Bottom());
+    EXPECT_LT(menu.rows[1].hit.height, 29);
+    EXPECT_FLOAT_EQ(menu.rows[2].hit.y, menu.rows[1].hit.Bottom());
+    EXPECT_FLOAT_EQ(menu.look->list_top, menu.rows[0].hit.Bottom());
+  }
+}
+
 TEST_F(LayoutTest, TheSettingsPanelHasTallerRowsForTouchAndTelevision) {
   settings_menu_ = "panel";
   volume_touch_ = true;

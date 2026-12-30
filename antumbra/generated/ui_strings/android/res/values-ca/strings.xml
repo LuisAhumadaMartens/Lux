@@ -25,6 +25,7 @@
   <string name="control_seek" formatted="false">Posició</string>
   <string name="control_settings" formatted="false">Configuració</string>
   <string name="control_skip_ad" formatted="false">Omet l’anunci</string>
+  <string name="control_unmute" formatted="false">Activa el so</string>
   <string name="control_volume" formatted="false">Volum</string>
   <string name="error_code_1001_advice" formatted="false">Comprova la connexió i torna-ho a provar.</string>
   <string name="error_code_1001_title" formatted="false">No hi ha connexió</string>
