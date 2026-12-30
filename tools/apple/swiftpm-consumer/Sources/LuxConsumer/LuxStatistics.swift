@@ -60,6 +60,7 @@ public struct LuxDebugStatistics: Sendable, Equatable {
     public let renditionCapReason: LuxRenditionCapReason?
     public let playbackPath: LuxPlaybackPath?
     public let playbackPathReason: LuxPlaybackPathReason?
+    public let audioUnderruns: UInt64?
 }
 
 public struct LuxStatistics: Sendable, Equatable {
@@ -92,7 +93,8 @@ extension LuxPlayer {
                 renditionCapHeight: present(LUX_STATISTIC_RENDITION_CAP_HEIGHT, record.rendition_cap_height),
                 renditionCapReason: present(LUX_STATISTIC_RENDITION_CAP_REASON, LuxRenditionCapReason(rawValue: record.rendition_cap_reason)),
                 playbackPath: present(LUX_STATISTIC_PLAYBACK_PATH, LuxPlaybackPath(rawValue: record.playback_path)),
-                playbackPathReason: present(LUX_STATISTIC_PLAYBACK_PATH_REASON, LuxPlaybackPathReason(rawValue: record.playback_path_reason))
+                playbackPathReason: present(LUX_STATISTIC_PLAYBACK_PATH_REASON, LuxPlaybackPathReason(rawValue: record.playback_path_reason)),
+                audioUnderruns: present(LUX_STATISTIC_AUDIO_UNDERRUNS, record.audio_underruns)
             )
             return LuxStatistics(
                 averageInitialStartupTime: present(LUX_STATISTIC_AVERAGE_INITIAL_STARTUP_TIME, record.average_initial_startup_time_s),

@@ -617,6 +617,21 @@ TEST(FfmpegFallbackOpenTest, ReportsACodecWithoutAnIdAsUnknown) {
   ExpectSkippedTrack(*log, 0, "video", "mpeg4", "unsupported codec");
 }
 
+TEST(FfmpegFallbackOpenTest, LeavesOutACoverPictureStoredAsAVideoTrack) {
+  auto opened = Open(std::make_shared<MemorySource>(Fixture("opus_cover.mkv")));
+  ASSERT_NE(opened.demuxer, nullptr);
+  ASSERT_THAT(opened.info.streams, SizeIs(1));
+  EXPECT_EQ(opened.info.streams[0].type(), StreamType::kAudio);
+}
+
+TEST(FfmpegFallbackOpenTest, KeepsMotionJpegVideo) {
+  auto opened = Open(std::make_shared<MemorySource>(Fixture("mjpeg_mp3.avi")));
+  ASSERT_NE(opened.demuxer, nullptr);
+  ASSERT_THAT(opened.info.streams, SizeIs(2));
+  EXPECT_EQ(opened.info.streams[0].type(), StreamType::kVideo);
+  EXPECT_EQ(opened.info.streams[0].codec, CodecId::kUnknown);
+}
+
 TEST(FfmpegFallbackOpenTest, CanonicalisesEachPackedPcmLayoutFromMov) {
   struct PcmCase {
     SampleFormat format;

@@ -115,6 +115,9 @@ class FakePlayer final : public Player {
                          std::optional<uint32_t> track_id = std::nullopt);
   void SetMediaTime(MediaTime time) { snapshot_.media_time = time; }
   void SetDroppedFrames(uint64_t count) { snapshot_.frames.dropped = count; }
+  void SetAudioUnderruns(std::optional<uint64_t> count) {
+    snapshot_.audio_underruns = count;
+  }
   void SetOutputConditions(OutputConditions conditions) {
     snapshot_.output = conditions;
   }

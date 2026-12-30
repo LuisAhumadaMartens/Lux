@@ -84,6 +84,7 @@ class TsDemuxer final : public Demuxer {
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;
   [[nodiscard]] uint64_t NextOffset() const override;
+  [[nodiscard]] bool LeftOutVideo() const override { return left_out_video_; }
   [[nodiscard]] absl::Status Append(uint64_t offset,
                                     penumbra::SharedBytes bytes) override;
   void EndOfInput() override;
@@ -173,6 +174,7 @@ class TsDemuxer final : public Demuxer {
 
   void OnPat(const ts::Pat& pat);
   void OnPmt(const ts::Pmt& pmt);
+  [[nodiscard]] static bool IsVideoStreamType(const ts::PmtStream& stream);
   [[nodiscard]] static std::optional<ts::EsKind> Classify(
       const ts::PmtStream& stream);
   [[nodiscard]] int StreamIndex(uint16_t pid) const;
@@ -236,6 +238,7 @@ class TsDemuxer final : public Demuxer {
   DemuxerOutput& output_;
   TsDemuxerOptions options_;
   TsDemuxerStats stats_;
+  bool left_out_video_ = false;
   std::shared_ptr<const PesDecryptor> pes_decryptor_;
   ByteQueue queue_;
   std::optional<uint64_t> source_size_;

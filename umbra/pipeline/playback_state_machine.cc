@@ -1832,6 +1832,7 @@ void PlaybackStateMachine::RefreshPosition() {
     return;
   }
   AccountDroppedFrames(*snapshot);
+  AccountAudioUnderruns(*snapshot);
   if (std::exchange(traced_frames_decoded_, snapshot->frames.decoded) !=
       snapshot->frames.decoded) {
     LUX_TRACE_COUNTER(kDecode, "frames_decoded", snapshot->frames.decoded);
@@ -1985,6 +1986,24 @@ void PlaybackStateMachine::AccountDroppedFrames(
   }
 }
 
+void PlaybackStateMachine::AccountAudioUnderruns(
+    const penumbra::PlaybackSnapshot& snapshot) {
+  if (!snapshot.audio_underruns.has_value()) {
+    return;
+  }
+  const std::optional<uint64_t> previous =
+      std::exchange(port_audio_underruns_, snapshot.audio_underruns);
+  const uint64_t baseline = previous.value_or(0);
+  const uint64_t total = *snapshot.audio_underruns;
+  const uint64_t added = total > baseline ? total - baseline : 0;
+  if (added > 0) {
+    LUX_TRACE_COUNTER(kAudio, "audio_underruns", total);
+  }
+  if ((added > 0 || !previous.has_value()) && config_.on_audio_underruns) {
+    config_.on_audio_underruns(added);
+  }
+}
+
 AdaptationLimits PlaybackStateMachine::CurrentAdaptationLimits() {
   if (player_ != nullptr) {
     const auto snapshot = player_->GetSnapshot();
@@ -2007,6 +2026,7 @@ void PlaybackStateMachine::FlushDroppedFrames() {
   const auto snapshot = Control()->GetSnapshot();
   if (snapshot.ok()) {
     AccountDroppedFrames(*snapshot);
+    AccountAudioUnderruns(*snapshot);
   }
 }
 
@@ -2199,6 +2219,7 @@ absl::Status PlaybackStateMachine::CreatePort() {
   ticket_ = initial;
   store_.ResetDeliveredConfigurations(description_.streams);
   port_dropped_frames_ = 0;
+  port_audio_underruns_.reset();
   applied_rate_ = 0.0;
   const auto limits = factory_.GetLimits();
   port_may_refuse_start_ = limits.ok() && limits->may_refuse_start;
@@ -2892,6 +2913,7 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   config.on_transition = {};
   config.on_output_selection = {};
   config.on_frames_dropped = {};
+  config.on_audio_underruns = {};
   config.on_metric = {};
   config.evidence.reset();
   auto ad = std::make_unique<PlaybackStateMachine>(factory_, control_,

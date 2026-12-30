@@ -90,6 +90,7 @@ class PlaybackStateMachine {
     std::function<bool()> allow_playback;
     StateTracker::Observer on_transition;
     std::function<void(uint64_t)> on_frames_dropped;
+    std::function<void(uint64_t)> on_audio_underruns;
     std::function<void()> on_late_video;
     std::function<void(bool selected, penumbra::MediaTime duration)>
         on_output_selection;
@@ -367,6 +368,7 @@ class PlaybackStateMachine {
   void SetPicture(std::int32_t width, std::int32_t height,
                   std::uint64_t period);
   void AccountDroppedFrames(const penumbra::PlaybackSnapshot& snapshot);
+  void AccountAudioUnderruns(const penumbra::PlaybackSnapshot& snapshot);
   void FlushDroppedFrames();
   [[nodiscard]] AdaptationLimits CurrentAdaptationLimits();
   void UpdateState();
@@ -514,6 +516,7 @@ class PlaybackStateMachine {
   std::shared_ptr<penumbra::CallbackDispatcher> dispatcher_;
   uint64_t port_generation_ = 0;
   uint64_t port_dropped_frames_ = 0;
+  std::optional<uint64_t> port_audio_underruns_;
   uint64_t traced_frames_decoded_ = 0;
   int64_t traced_buffer_ahead_ms_ = -1;
   OutputConditionsTracker output_conditions_;

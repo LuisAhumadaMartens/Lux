@@ -893,6 +893,9 @@ The `LUX_PLAYBACK_PATH_*` value of the path that the last load took. Unstable di
 \var lux_statistics::playback_path_reason
 The `LUX_PLAYBACK_PATH_REASON_*` value that explains `playback_path`. Unstable diagnostic value, present with it.
 
+\var lux_statistics::audio_underruns
+Times the audio output ran out of samples. Unstable diagnostic value, absent on a port that cannot count them.
+
 \struct lux_ui_config
 UI creation options.
 
@@ -1284,6 +1287,9 @@ Select playback path in the statistics presence mask.
 
 \def LUX_STATISTIC_PLAYBACK_PATH_REASON
 Select playback path reason in the statistics presence mask.
+
+\def LUX_STATISTIC_AUDIO_UNDERRUNS
+Select audio underruns in the statistics presence mask.
 
 \def LUX_PLAYBACK_PATH_PIPELINE
 The sample-buffer pipeline took the load.

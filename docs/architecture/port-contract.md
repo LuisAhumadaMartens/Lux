@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **48**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **50**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -106,6 +106,10 @@ the structure has defaults and no setter, so a port whose output takes neither n
 Version 49 (#2457, ADR-0092) changes what `kStarved` may mean: a port whose platform player waits for every stream,
 as a Media Source output does, may report it when a stream that is not the clock master runs out of media
 ([presentation states](#presentation-states)). No type or call changes, and a port that owns its clock needs no code.
+
+Version 50 (#186) adds `AudioSink::GetUnderrunCount` and `PlaybackSnapshot::audio_underruns`, the number of times the
+audio output ran out of samples. The call reports nothing by default, so a port whose output cannot count underruns
+needs no code, and the statistic is then absent instead of zero.
 
 ## Common call contract
 
@@ -657,7 +661,7 @@ grants. The port must pace grants to prevent duplicate multiplexed appends; Umbr
 | `Player::SetPlaybackRate` | Control; finite nonnegative multiplier (0 pauses), no borrowed data. Negative/nonfinite gives `kInvalidArgument`; unsupported positive rate gives `kUnimplemented`; platform failure is non-OK. |
 | `Player::SetVolume` | Control; finite normalised linear gain in [0,1], no borrowed data. Out of range gives `kInvalidArgument`; platform failure is non-OK. |
 | `Player::SetBounds` | Control; video track in punch-out mode, value bounds/z-order, nonnegative extent (zero hides). Updates may arrive every display frame, not capped at 60 Hz. Apply at next presentation and keep UI composition ordered on that sequence. Wrong track/mode/extent gives `kInvalidArgument`. |
-| `Player::GetSnapshot` | Control; returns media clock, decoded/dropped/corrupted counters, audio-output latency and the [output conditions](#output-conditions) by value. Unknown time/latency uses #51 sentinels, not guessed zero. The port answers from cached values and does not query layout. Platform failures are non-OK. |
+| `Player::GetSnapshot` | Control; returns media clock, decoded/dropped/corrupted counters, the audio underrun count where a sink reports one (a seek does not reset it), audio-output latency and the [output conditions](#output-conditions) by value. Unknown time/latency uses #51 sentinels, not guessed zero. The port answers from cached values and does not query layout. Platform failures are non-OK. |
 | `Player::GetCurrentFrame` | Control; texture video track only. Returns optional descriptor; empty means no presentable frame yet. Port-owned storage remains alive through copies, even after Stop. Punch-out/wrong track gives `kInvalidArgument`; no pixel copy. |
 | `Player::Stop` | Control; common terminal barrier. Releases retained inputs/callbacks, but previously returned output owners remain valid. Idempotent success; failed quiescence is non-OK and keeps lifetime responsibilities active. |
 | `Player` destruction | Owning control sequence, after successful Stop; releases exclusive instance/slot. No callback or failure return. |
@@ -785,6 +789,7 @@ presentation. Direct players are allowed to return `kUnimplemented` from all com
 | `AudioSource::Read` | Real-time audio thread; `noexcept`, nonblocking, allocation/lock/task-free. Borrowed writable span is a whole number of interleaved frames in Start's format; returns bytes actually read, at most span size and whole frames. Sink fills any shortfall with silence. No ownership escapes the call. Planar formats need an adapter before this sink. |
 | `AudioSink::GetOutputLatency` | Control; returns current local/remote output latency by value, unknown sentinel if unavailable, non-OK on query failure. Latency is distinct from queued media duration. |
 | `AudioSink::OutputLatencyIncludesQueue` | Control. True when the latest reported latency accounts for the output queue at the time of the corresponding read, including a queue that has drained. The reference player can then compare successive audible predictions at constant latency. The default is false for device-only or unmeasured latency. The web sink reports false for its silent drain. |
+| `AudioSink::GetUnderrunCount` | Optional, defaulted to nothing. Control; answered from a cached value and never blocks on the device. The times the output ran out of samples since `Start`, cumulative across device reopens and never decreasing. Silence that a sink writes because the source returned nothing, as it does while paused, is not an underrun. |
 | `AudioSink::Stop` | Control; common terminal source-invocation barrier; guarantees the real-time thread can no longer read the source before releasing it. |
 | Sink/source destruction | Sink on control after successful Stop. Source may be released on control only after the sink barrier; no allocations, locks or final-owner destruction on the audio callback. |
 

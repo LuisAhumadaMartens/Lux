@@ -74,6 +74,8 @@ struct UnstableDebugStatistics {
       .value = std::nullopt, .stability = MetricStability::kUnstable};
   Statistic<std::uint64_t> transport_packets_dropped{
       .value = std::nullopt, .stability = MetricStability::kUnstable};
+  Statistic<std::uint64_t> audio_underruns{
+      .value = std::nullopt, .stability = MetricStability::kUnstable};
 };
 
 struct StatisticsSnapshot {
