@@ -1974,6 +1974,35 @@ test("player width removes controls at each strict threshold and keeps a thin pr
   });
 });
 
+test("entering the minimal width cancels a finger scrub before hiding the seek control", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const { x, y, width, height } = await seekbar.boundingBox();
+    const pointer = {
+      pointerId: 7, pointerType: "touch", isPrimary: true, button: 0,
+      clientX: x + width * 0.25, clientY: y + height / 2,
+    };
+    await seekbar.dispatchEvent("pointerdown", pointer);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+    await setPlayerWidth(page, 239, "minimal");
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_CANCEL"]);
+    assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);
+    await seekbar.dispatchEvent("pointerup", pointer);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_CANCEL"]);
+  });
+});
+
+test("the minimal width cancels wheel scrubbing and leaves the progress strip passive", async () => {
+  await withTouchedSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [true]);
+    await setPlayerWidth(page, 239, "minimal");
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_CANCEL"]);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { momentum: true }]), [false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
 test("compact TV arrows skip hidden picture-in-picture from the statistics button", async () => {
   await withPlayer({}, { settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing }, async (page) => {
     await page.evaluate(async () => {

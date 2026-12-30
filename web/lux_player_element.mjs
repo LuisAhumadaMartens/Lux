@@ -3390,6 +3390,7 @@ export class LuxPlayerElement extends HTMLElement {
   #applyPlayerWidth(width) {
     const root = this.#root;
     const active = root.getRootNode().activeElement;
+    const wasMinimal = root.hasAttribute("data-width-minimal");
     if (width > 0 && width < playerWidthThresholds.narrow) {
       root.style.setProperty("--narrow-player-height", `${width * 9 / 16}px`);
     }
@@ -3402,6 +3403,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (!changed) {
       return;
+    }
+    if (!wasMinimal && root.hasAttribute("data-width-minimal")) {
+      this.#cancelSeek();
+      this.#cancelWheel();
     }
     this.#renderControls();
     this.#renderMenu();
@@ -4687,7 +4692,13 @@ export class LuxPlayerElement extends HTMLElement {
   #cancelSeek() {
     const pointer = this.#pointer;
     this.#pointer = null;
-    if (pointer !== null && pointer.fraction !== null) {
+    if (pointer === null) {
+      return;
+    }
+    if (this.#parts.seekbar.hasPointerCapture(pointer.id)) {
+      this.#parts.seekbar.releasePointerCapture(pointer.id);
+    }
+    if (pointer.fraction !== null) {
       this.#send("SCRUB_CANCEL");
       this.#endFingerFeedback();
     }
@@ -4723,7 +4734,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSeekWheel(event) {
-    if (event.ctrlKey || this.#ui === null || this.#pointer !== null) {
+    if (event.ctrlKey || this.#ui === null || this.#pointer !== null
+      || this.#root.hasAttribute("data-width-minimal")) {
       return;
     }
     const enabled = this.#setting("ui.seek_on_horizontal_scroll") === true;
