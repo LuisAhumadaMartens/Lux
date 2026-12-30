@@ -83,7 +83,7 @@ after(async () => {
   }
 });
 
-async function scan(profile, viewModel, sabotage = null) {
+async function scan(profile, viewModel, prepare = null) {
   const context = await browser.newContext(profile.context);
   try {
     const page = await context.newPage();
@@ -103,8 +103,8 @@ async function scan(profile, viewModel, sabotage = null) {
       };
       element.player = new FakeMediaPlayer({ "ui.pip.enabled": false, "ui.keyboard_shortcuts.enabled": true, ...settings });
     }, { sections: viewModel, settings: profile.settings });
-    if (sabotage !== null) {
-      await page.locator("lux-player").evaluate(sabotage);
+    if (prepare !== null) {
+      await page.locator("lux-player").evaluate(prepare);
     }
     const analysed = await page.evaluate(() => globalThis.axe.run(document, { resultTypes: ["violations"] }));
     const rendered = await page.locator("lux-player").evaluate((element) => element.shadowRoot.querySelectorAll("[part]").length);
@@ -128,6 +128,18 @@ for (const profile of profiles) {
     });
   }
 }
+
+test("axe finds no serious or critical violation in the open volume popup", async () => {
+  const scenario = JSON.parse(readFileSync(resolve(goldenDirectory, "paused.json"), "utf8"));
+  const { violations } = await scan(profiles[0], scenario.view_model, (element) => {
+    const volume = element.shadowRoot.querySelector("[data-control=volume]");
+    volume.focus();
+    if (!volume.hasAttribute("data-volume-open")) {
+      throw new Error("The focused volume popup did not open");
+    }
+  });
+  assert.deepEqual(describe(violations.filter((violation) => blocking.has(violation.impact))), []);
+});
 
 test("the scan reaches the shadow tree and fails when a control loses its accessible name", async () => {
   const scenario = JSON.parse(readFileSync(resolve(goldenDirectory, "playing.json"), "utf8"));
