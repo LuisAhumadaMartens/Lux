@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
-#include <string>
 #include <variant>
 
 #include "gtest/gtest.h"
@@ -10,7 +9,6 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
-#include "umbra/ui/view_model_json.h"
 
 namespace umbra::ui {
 namespace {
@@ -135,11 +133,11 @@ TEST(UpNext, ASeekBackResumesPlaybackAndRemovesTheCard) {
   harness.Send(SeekToFraction{.fraction = 0.5});
   EXPECT_EQ(Countdown(harness), std::nullopt);
   EXPECT_FALSE(Shows(harness, ControlId::kReplayCentre));
-  EXPECT_EQ(std::ranges::count_if(
-                harness.Effects(),
-                [](const SequencedEffect& sequenced) {
-                  return std::holds_alternative<PlayerPlay>(sequenced.effect);
-                }),
+  EXPECT_EQ(std::ranges::count_if(harness.Effects(),
+                                  [](const SequencedEffect& sequenced) {
+                                    return std::holds_alternative<PlayerPlay>(
+                                        sequenced.effect);
+                                  }),
             1);
   harness.AdvanceMillis(10'000);
   EXPECT_EQ(PlayNextEffects(harness), 0);
@@ -219,6 +217,7 @@ TEST(LiveEnd, AStreamThatCouldNotRewindOffersNoReplay) {
   EXPECT_TRUE(harness.Snapshot()->modes.live_ended);
   EXPECT_FALSE(Shows(harness, ControlId::kReplayCentre));
   EXPECT_FALSE(Shows(harness, ControlId::kPlayPause));
+  EXPECT_FALSE(Shows(harness, ControlId::kSeekBar));
   harness.ClearEffects();
   harness.Send(TogglePlay{});
   EXPECT_TRUE(std::ranges::none_of(

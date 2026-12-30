@@ -65,6 +65,7 @@ bool CanSeek(const UiState& state) {
                      Is<playback::Buffering>(state.playback) ||
                      Is<playback::Ended>(state.playback);
   return ready && !InAdBreak(state) &&
+         (!LiveEnded(state) || ReplayAvailable(state)) &&
          state.media.window_end_us > state.media.window_start_us &&
          (!state.media.live || HasLiveDvr(state.media));
 }

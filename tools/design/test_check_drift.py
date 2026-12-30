@@ -7,6 +7,7 @@ import unittest
 import check_drift
 import generate_tokens
 import replay_defaults
+import up_next_defaults
 import token_fixture
 import token_model
 
@@ -22,6 +23,8 @@ class DriftCheckTest(unittest.TestCase):
         source = self.root / replay_defaults.SOURCE_PATH
         source.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPOSITORY / replay_defaults.SOURCE_PATH, source)
+        shutil.copy2(REPOSITORY / up_next_defaults.SOURCE_PATH,
+                     self.root / up_next_defaults.SOURCE_PATH)
         rendered = generate_tokens.render_outputs(self.root)
         self.outputs = sorted(rendered)
         for relative, content in rendered.items():

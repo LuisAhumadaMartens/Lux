@@ -249,6 +249,19 @@ std::optional<Input> ResolveActivate(const View& view, ControlId id) {
   return ActivateControl(*control);
 }
 
+std::optional<Input> ResolveBack(const UiState& prev) {
+  if (MenuIsOpen(prev)) {
+    return Input{Intent{MenuBack{}}};
+  }
+  if (UpNextShown(prev) && prev.up_next.remaining_seconds > 0) {
+    return Input{Intent{CancelUpNext{}}};
+  }
+  if (ChromeVisible(prev)) {
+    return Input{Intent{HideControls{}}};
+  }
+  return Input{Intent{PassBack{}}};
+}
+
 std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
   const UiState& prev = *view.prev;
   const Input same{intent};
@@ -260,8 +273,8 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
     return control != nullptr && control->enabled;
   };
   const bool can_play_pause =
-      InAdBreak(prev) || (PlaybackAvailable(prev) &&
-                          (!LiveEnded(prev) || ReplayAvailable(prev)));
+      InAdBreak(prev) ||
+      (PlaybackAvailable(prev) && (!LiveEnded(prev) || ReplayAvailable(prev)));
   return std::visit(
       Overloaded{
           [&](const TogglePlay&) { return allow(can_play_pause); },
@@ -311,18 +324,7 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           [&](const Navigate& navigate) {
             return ResolveNavigate(view, navigate.direction);
           },
-          [&](const Back&) {
-            if (MenuIsOpen(prev)) {
-              return std::optional<Input>(Input{Intent{MenuBack{}}});
-            }
-            if (UpNextShown(prev) && prev.up_next.remaining_seconds > 0) {
-              return std::optional<Input>(Input{Intent{CancelUpNext{}}});
-            }
-            if (ChromeVisible(prev)) {
-              return std::optional<Input>(Input{Intent{HideControls{}}});
-            }
-            return std::optional<Input>(Input{Intent{PassBack{}}});
-          },
+          [&](const Back&) { return ResolveBack(prev); },
           [&](const ActivateFocused&) {
             if (MenuIsOpen(prev)) {
               return std::optional<Input>(Input{Intent{MenuActivate{}}});
@@ -1625,8 +1627,8 @@ void ReduceUpNext(UiState& next, const UiState& prev, const Input& input,
   if (const auto* report = As<ReportUpNext>(input)) {
     up_next.available = report->available;
   }
-  const bool reloaded = As<LoadStarted>(input) != nullptr ||
-                        As<SourceCleared>(input) != nullptr;
+  const bool reloaded =
+      As<LoadStarted>(input) != nullptr || As<SourceCleared>(input) != nullptr;
   if (reloaded || !UpNextShown(next)) {
     up_next.timer = 0;
     up_next.remaining_seconds = 0;

@@ -4,6 +4,7 @@ import sys
 
 import error_defaults
 import replay_defaults
+import up_next_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -135,7 +136,9 @@ def render(catalogue, fixed_properties=None):
 
 def render_outputs(root):
     replay = replay_defaults.load(root)
-    outputs = render(load(root / "themes/classic/tokens"), replay_defaults.css_properties(replay))
+    properties = replay_defaults.css_properties(replay)
+    properties.update(up_next_defaults.css_properties(up_next_defaults.load(root)))
+    outputs = render(load(root / "themes/classic/tokens"), properties)
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     return outputs
 

@@ -82,7 +82,7 @@ def is_docs_only(path):
 
 
 def needs_tokens(path):
-    if path in TOKEN_DOCS or path == "ui/replay.json":
+    if path in TOKEN_DOCS or path in ("ui/replay.json", "ui/up_next.json"):
         return True
     return not is_docs_only(path) and path.startswith(TOKEN_PREFIXES)
 

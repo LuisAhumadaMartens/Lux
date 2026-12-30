@@ -1,6 +1,7 @@
 #include "umbra/theme/layout.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <iterator>
 #include <optional>
