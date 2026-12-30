@@ -86,6 +86,7 @@ const types = new Map([
   [".ttml", "application/ttml+xml"],
 ]);
 const routes = [
+  ["/seek-stamped/", resolve(repositoryRoot, "test/fixtures/web/dash_seek")],
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/single/", bindingsDirectory],
   ["/engine/threaded/", threadedBindingsDirectory],
@@ -3854,3 +3855,44 @@ for (const mode of audioWasmModes) {
     skip: skipChromium,
   }, (t) => checkWebCodecsSync(t, mode));
 }
+
+test(`${browserName} shows the destination frame after a paused backward seek to unbuffered DASH media`, {
+  skip: skipDesktop,
+}, async (context) => {
+  const { page, failures, close } = await openEngine({}, "/seek-stamped/manifest.mpd");
+  try {
+    if (!(await mediaSourceSupports(page, { mseType: 'video/mp4; codecs="avc1.64000c"' }))) {
+      context.skip("MediaSource does not support H.264");
+      return;
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.duration === 12);
+    const seeks = [[3.62, 90], [2.1, 52], [5.98, 149], [9.5, 237], [7.3, 182]];
+    const shown = await fixture(page, async ({ element, player }, targets) => {
+      const { createCanvasStampReader } = await import("/web/evidence.mjs");
+      const read = createCanvasStampReader();
+      const video = element.videoElement;
+      const stamps = [];
+      for (const [target, expected] of targets) {
+        player.currentTime = target;
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        const deadline = performance.now() + 10000;
+        let held = null;
+        let stamp = null;
+        while (performance.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          const picture = read(video);
+          stamp = picture === null ? null : picture & 0xffffff;
+          if (video.seeking || stamp !== expected) held = null;
+          else held ??= performance.now();
+          if (held !== null && performance.now() - held >= 1000) break;
+        }
+        stamps.push(stamp);
+      }
+      return { stamps, time: video.currentTime, paused: video.paused };
+    }, seeks);
+    assert.deepEqual(shown, { stamps: seeks.map(([, frame]) => frame), time: 7.3, paused: true });
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});

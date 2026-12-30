@@ -45,6 +45,11 @@ const maximumRate = 16;
 const infinitePosition = Number.POSITIVE_INFINITY;
 const bufferedMarginSeconds = 0.5;
 const maximumSeekRetries = 4;
+const presentedAheadSeconds = 0.05;
+const repaintStepSeconds = 0.1;
+const repaintConfirmationTicks = 2;
+const repaintPatienceTicks = 10;
+const positionToleranceSeconds = 0.01;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
 
 export function selectMediaSourceClass(api, preference) {
@@ -312,6 +317,9 @@ export class MediaSourceController {
   #pendingSeek = null;
   #seekRetries = 0;
   #seekAnnounced = null;
+  #watchedPicture = null;
+  #frameRequest = null;
+  #repaint = null;
   #timestampOffset = 0;
   #timer = null;
   #closed = false;
@@ -415,6 +423,9 @@ export class MediaSourceController {
   reset(epoch, position) {
     const reset = { epoch, position, types: new Map(this.#desiredTypes) };
     this.#abandonSeekAhead();
+    this.#stopWatchingPicture();
+    if (position == null) this.#abandonRepaint();
+    this.#repaint = null;
     this.#reset = reset;
     this.#rotations = [];
     this.#pendingSeek = null;
@@ -435,6 +446,8 @@ export class MediaSourceController {
   }
 
   setCurrentTime(position) {
+    this.#stopWatchingPicture();
+    this.#repaint = null;
     if (this.#pendingSeek !== null) {
       this.#pendingSeek = position;
       this.#seekRetries = 0;
@@ -450,6 +463,8 @@ export class MediaSourceController {
       this.#scheduleSnapshot();
       return;
     }
+    this.#stopWatchingPicture();
+    this.#abandonRepaint();
     this.#element.playbackRate = clampRate(rate);
     const started = this.#element.play();
     if (started && typeof started.catch === "function") {
@@ -487,6 +502,8 @@ export class MediaSourceController {
     this.#rotations = [];
     this.#publishRotation(0);
     this.#abandonSeekAhead();
+    this.#stopWatchingPicture();
+    this.#repaint = null;
     this.#stopTimer();
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
@@ -925,6 +942,90 @@ export class MediaSourceController {
     this.#emitSnapshot();
     this.#runPending();
     this.#settle();
+    if (reset.position != null) this.#watchPicture();
+  }
+
+  #watchPicture() {
+    this.#watchedPicture = { mediaTime: null, ticksAhead: 0 };
+    this.#requestPresentedFrame();
+  }
+
+  #requestPresentedFrame() {
+    if (this.#frameRequest !== null ||
+        typeof this.#element.requestVideoFrameCallback !== "function") {
+      return;
+    }
+    this.#frameRequest = this.#element.requestVideoFrameCallback((_, { mediaTime }) => {
+      this.#frameRequest = null;
+      if (this.#watchedPicture === null) return;
+      this.#watchedPicture.mediaTime = mediaTime;
+      this.#requestPresentedFrame();
+    });
+  }
+
+  #stopWatchingPicture() {
+    this.#watchedPicture = null;
+    if (this.#frameRequest !== null) {
+      this.#element.cancelVideoFrameCallback?.(this.#frameRequest);
+      this.#frameRequest = null;
+    }
+  }
+
+  #checkPicture() {
+    const picture = this.#watchedPicture;
+    if (picture === null) return;
+    const element = this.#element;
+    if (!element.paused) {
+      this.#stopWatchingPicture();
+      return;
+    }
+    const ahead = this.#reset === null && this.#pendingSeek === null &&
+      !element.seeking && picture.mediaTime !== null &&
+      picture.mediaTime - element.currentTime > presentedAheadSeconds;
+    picture.ticksAhead = ahead ? picture.ticksAhead + 1 : 0;
+    if (picture.ticksAhead === repaintConfirmationTicks) {
+      this.#startRepaint(element.currentTime);
+    }
+  }
+
+  #bufferedTogether(first, second) {
+    return this.#tracks.size > 0 && [...this.#tracks.values()].every(({ queue }) =>
+      rangesOf(queue.sourceBuffer).some(([start, end]) =>
+        Math.min(first, second) >= start && Math.max(first, second) < end));
+  }
+
+  #startRepaint(position) {
+    this.#stopWatchingPicture();
+    const away = [position - repaintStepSeconds, position + repaintStepSeconds]
+      .find((candidate) => this.#bufferedTogether(position, candidate));
+    if (away === undefined) return;
+    this.#repaint = { position, away, returning: false, ticks: 0 };
+    this.#element.currentTime = away;
+  }
+
+  #advanceRepaint(tick = false) {
+    const repaint = this.#repaint;
+    if (repaint === null) return;
+    const element = this.#element;
+    if (element.seeking && !(tick && ++repaint.ticks >= repaintPatienceTicks)) return;
+    const expected = repaint.returning ? repaint.position : repaint.away;
+    if (repaint.returning ||
+        Math.abs(element.currentTime - expected) > positionToleranceSeconds) {
+      this.#repaint = null;
+      return;
+    }
+    repaint.returning = true;
+    repaint.ticks = 0;
+    element.currentTime = repaint.position;
+  }
+
+  #abandonRepaint() {
+    const repaint = this.#repaint;
+    this.#repaint = null;
+    if (repaint !== null && !repaint.returning &&
+        Math.abs(this.#element.currentTime - repaint.away) <= positionToleranceSeconds) {
+      this.#element.currentTime = repaint.position;
+    }
   }
 
   #buffersIdle() {
@@ -1102,6 +1203,11 @@ export class MediaSourceController {
       this.#fail(kind, message);
       return;
     }
+    if (event.type === "playing") {
+      this.#stopWatchingPicture();
+      this.#abandonRepaint();
+    }
+    this.#advanceRepaint();
     this.#emitSnapshot();
     this.#settleSeekAhead(event);
     this.#retrySeek();
@@ -1163,7 +1269,7 @@ export class MediaSourceController {
   }
 
   #emitSnapshot() {
-    if (this.#closed) {
+    if (this.#closed || this.#repaint !== null) {
       return;
     }
     const element = this.#element;
@@ -1204,7 +1310,12 @@ export class MediaSourceController {
     this.#timer = this.#api.setInterval(() => {
       this.#settleSeekAhead();
       this.#retrySeek();
-      if (!this.#element.paused && !this.#element.seeking) {
+      const repainting = this.#repaint !== null;
+      this.#advanceRepaint(true);
+      this.#checkPicture();
+      if (repainting && this.#repaint === null) {
+        this.#emitSnapshot();
+      } else if (!this.#element.paused && !this.#element.seeking) {
         this.#emitSnapshot();
       }
     }, this.#options.snapshotIntervalMs);
