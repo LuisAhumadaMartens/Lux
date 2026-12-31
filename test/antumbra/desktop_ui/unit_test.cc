@@ -7062,8 +7062,9 @@ TEST_F(AdSoundTest, TheSpeakerLeadsTheAdButtonsAndLeavesThemInPlace) {
       ASSERT_NE(speaker, nullptr);
       ASSERT_NE(skip, nullptr);
       EXPECT_EQ(more != nullptr, item.viewport.width >= 240);
-      const ControlLayout& next = more == nullptr ? *skip : *more;
-      EXPECT_NEAR(next.pill->box.x - speaker->icon.Centre().x - 12, item.gap,
+      const ControlLayout* const next = more == nullptr ? skip : more;
+      ASSERT_TRUE(next != nullptr && next->pill.has_value());
+      EXPECT_NEAR(next->pill->box.x - speaker->icon.Centre().x - 12, item.gap,
                   0.01F);
       EXPECT_NEAR(speaker->hit.width, item.target.width, 0.01F);
       EXPECT_NEAR(speaker->hit.height, item.target.height, 0.01F);
@@ -7151,8 +7152,9 @@ TEST_F(AdSoundTest, GivesWayInOneOrder) {
   using umbra::ui::ControlId;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   int steps = 0;
-  for (float width = 470; width >= 340; width -= 5) {
-    SCOPED_TRACE(width);
+  for (int pixels = 470; pixels >= 340; pixels -= 5) {
+    SCOPED_TRACE(pixels);
+    const auto width = static_cast<float>(pixels);
     volume_touch_ = true;
     const Layout layout = Compute(MutedAdWithoutRoom, Size{width, width / 2});
     EXPECT_GE(layout.ad_bar->steps, steps);
@@ -7663,6 +7665,110 @@ TEST_F(LayoutTest, ASettingsPanelPageHasABackArrowAndACheckAtTheChoice) {
   EXPECT_FALSE(menu.rows[2].leading.has_value());
   EXPECT_FLOAT_EQ(menu.rows[1].label.origin.x, menu.rows[2].label.origin.x);
   EXPECT_EQ(menu.page, menu.rows[0].target);
+}
+
+umbra::ui::TrackCatalogue VideoTracks() {
+  using umbra::ui::QualityRange;
+  umbra::ui::TrackCatalogue tracks;
+  tracks.quality = {
+      {.id = "v0", .label = "", .height = 720, .bitrate_bps = 2'500'000},
+      {.id = "v1", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "v2",
+       .label = "",
+       .height = 2160,
+       .bitrate_bps = 9'000'000,
+       .range = QualityRange::kPq}};
+  tracks.quality[2].current = true;
+  return tracks;
+}
+
+void VideoMenu(umbra::ui::Harness& harness, std::string_view chosen) {
+  testing::Playing(harness);
+  harness.Send(umbra::ui::SetMenu{
+      .root = umbra::ui::BuildPlayerMenu(VideoTracks(), chosen)});
+  harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+}
+
+const MenuRowLayout& RowNamed(const MenuLayout& menu, std::string_view label) {
+  for (const MenuRowLayout& row : menu.rows) {
+    if (row.label.text == label) {
+      return row;
+    }
+  }
+  ADD_FAILURE() << label;
+  return menu.rows.front();
+}
+
+TEST_F(LayoutTest, TheQualityAndPictureRowsNameWhatPlays) {
+  settings_menu_ = "panel";
+  const Layout automatic =
+      Compute([](umbra::ui::Harness& harness) { VideoMenu(harness, ""); },
+              Size{960, 540});
+  ASSERT_TRUE(automatic.menu.has_value());
+  const MenuRowLayout& quality = RowNamed(*automatic.menu, "Quality");
+  ASSERT_TRUE(quality.value.has_value() && quality.tag.has_value());
+  EXPECT_EQ(quality.value->text, "Auto, 2160p");
+  EXPECT_EQ(quality.tag->text.text, "HDR");
+  EXPECT_FLOAT_EQ(quality.tag->box.height, 15);
+  EXPECT_FLOAT_EQ(quality.trailing->box.x - quality.tag->box.Right(), 6);
+  EXPECT_NEAR(quality.tag->box.x - quality.value->origin.x -
+                  (quality.value->shaped.advance * quality.value->font_size),
+              6, 0.01F);
+  const MenuRowLayout& picture = RowNamed(*automatic.menu, "Picture");
+  ASSERT_TRUE(picture.value.has_value());
+  EXPECT_EQ(picture.value->text, "Auto, HDR");
+  EXPECT_FALSE(picture.tag.has_value());
+  const MenuRowLayout& speed = RowNamed(*automatic.menu, "Speed");
+  ASSERT_TRUE(speed.value.has_value());
+  EXPECT_EQ(speed.value->text, "Normal");
+  const AccessibilityTree tree =
+      BuildAccessibilityTree({.view_model = snapshot_.get(),
+                              .layout = &automatic,
+                              .catalogue = &catalogue_});
+  const auto spoken = std::ranges::find(tree.nodes, std::string("Quality"),
+                                        &AccessibleNode::name);
+  ASSERT_NE(spoken, tree.nodes.end());
+  EXPECT_EQ(spoken->value_text, "Auto, 2160p HDR");
+  const Layout manual =
+      Compute([](umbra::ui::Harness& harness) { VideoMenu(harness, "v1"); },
+              Size{960, 540});
+  const MenuRowLayout& chosen = RowNamed(*manual.menu, "Quality");
+  EXPECT_EQ(chosen.value->text, "1080p");
+  EXPECT_FALSE(chosen.tag.has_value());
+  EXPECT_EQ(RowNamed(*manual.menu, "Picture").value->text, "Auto, SDR");
+}
+
+TEST_F(LayoutTest, TheQualityPageHasTagsAndTheResolutionThatPlays) {
+  settings_menu_ = "panel";
+  for (const bool mirrored : {false, true}) {
+    const Layout layout = Compute(
+        [](umbra::ui::Harness& harness) {
+          VideoMenu(harness, "");
+          harness.Send(umbra::ui::MenuPick{.index = 0});
+        },
+        Size{960, 540}, {},
+        mirrored ? Locale::kPseudoMirrored : Locale::kEnglish);
+    ASSERT_TRUE(layout.menu.has_value());
+    const auto named = [&](const std::string& label) -> const MenuRowLayout& {
+      return RowNamed(*layout.menu, mirrored ? "[" + label + "]" : label);
+    };
+    const MenuRowLayout& automatic = named("Auto");
+    ASSERT_TRUE(automatic.value.has_value());
+    EXPECT_EQ(automatic.value->text, "2160p");
+    EXPECT_FALSE(automatic.tag.has_value());
+    EXPECT_FALSE(named("720p").tag.has_value());
+    for (const auto& [label, tag] :
+         {std::pair{"2160p", "4K"}, std::pair{"1080p", "HD"}}) {
+      const MenuRowLayout& row = named(label);
+      ASSERT_TRUE(row.tag.has_value());
+      EXPECT_EQ(row.tag->text.text, tag);
+      const float width = row.label.shaped.advance * row.label.font_size;
+      const float gap = mirrored ? row.label.origin.x - row.tag->box.Right()
+                                 : row.tag->box.x - row.label.origin.x - width;
+      EXPECT_NEAR(gap, 10, 0.01F);
+      EXPECT_NEAR(row.tag->box.Centre().y, row.hit.Centre().y, 0.01F);
+    }
+  }
 }
 
 TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {

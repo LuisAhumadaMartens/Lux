@@ -41,6 +41,12 @@ void PaintFade(DrawList& list, const Rect& panel, const Rgba& colour,
   }
 }
 
+void PaintTag(DrawList& list, const MenuTagLayout& tag, float scale,
+              const Rgba& fill, const Rgba& ink) {
+  list.FillRoundedRect(tag.box, kPanelTagCorner * scale, fill);
+  PaintBlock(list, tag.text, ink);
+}
+
 void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
                    const MenuPanelLook& look, const Style& style, bool hovered,
                    bool current, float alpha) {
@@ -69,6 +75,14 @@ void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
   PaintBlock(list, row.label, Scaled(ink, alpha));
   if (row.value.has_value()) {
     PaintBlock(list, *row.value, Scaled(ink, alpha * value_alpha));
+  }
+  if (row.tag.has_value()) {
+    const float tag_alpha =
+        row.trailing.has_value() ? alpha * value_alpha : alpha;
+    const float fill =
+        current && look.television ? kPanelFocusTagOpacity : kPanelTagOpacity;
+    PaintTag(list, *row.tag, look.scale, Scaled(ink, tag_alpha * fill),
+             Scaled(ink, tag_alpha));
   }
   if (row.trailing.has_value()) {
     list.DrawIcon(row.trailing->box, row.trailing->icon,

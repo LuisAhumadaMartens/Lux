@@ -70,6 +70,7 @@ export type UiStringKey =
   | "menu.picture"
   | "menu.quality"
   | "menu.quality.auto"
+  | "menu.quality.auto_now"
   | "menu.speed"
   | "menu.speed.normal"
   | "menu.subtitles"
@@ -689,6 +690,14 @@ export const uiStrings = {
     "en-XA": "[Áútó ~~~]",
     "es": "Auto",
     "ru": "Авто"
+  },
+  "menu.quality.auto_now": {
+    "ar-XB": "[Auto, {value}]",
+    "ca": "Auto, {value}",
+    "en": "Auto, {value}",
+    "en-XA": "[Áútó, {value} ~~~]",
+    "es": "Auto, {value}",
+    "ru": "Авто, {value}"
   },
   "menu.speed": {
     "ar-XB": "[Speed]",

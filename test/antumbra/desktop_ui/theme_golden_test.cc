@@ -354,7 +354,13 @@ umbra::ui::TrackCatalogue PanelTracks() {
   tracks.quality = {
       {.id = "v0", .label = "", .height = 360, .bitrate_bps = 800'000},
       {.id = "v1", .label = "", .height = 720, .bitrate_bps = 2'500'000},
-      {.id = "v2", .label = "", .height = 1080, .bitrate_bps = 5'000'000}};
+      {.id = "v2", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "v3",
+       .label = "",
+       .height = 2160,
+       .bitrate_bps = 9'000'000,
+       .range = umbra::ui::QualityRange::kPq}};
+  tracks.quality.back().current = true;
   tracks.text = {
       {.id = "t-en", .label = "English", .language = "en", .showing = true}};
   return tracks;
@@ -371,7 +377,7 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   ASSERT_TRUE(opened.ok()) << opened.status();
   const auto open = [](testing::DriverHarness& harness) {
     harness.Send(umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(
-                                        PanelTracks(), "v1", {}, false, true)});
+                                        PanelTracks(), "", {}, false, true)});
     harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
   };
   const auto open_quality = [&open](testing::DriverHarness& harness) {

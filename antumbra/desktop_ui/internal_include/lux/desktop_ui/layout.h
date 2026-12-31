@@ -151,11 +151,17 @@ struct MenuGlyph {
   IconId icon = IconId::kChevron;
 };
 
+struct MenuTagLayout {
+  Rect box;
+  TextBlock text;
+};
+
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
   TextBlock label;
   std::optional<TextBlock> value;
+  std::optional<MenuTagLayout> tag;
   std::optional<TextBlock> marker;
   std::optional<Rect> check;
   std::optional<MenuGlyph> leading;

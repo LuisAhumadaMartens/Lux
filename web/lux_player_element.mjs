@@ -21,7 +21,7 @@ import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
-import { applyMenuStyle, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { applyMenuStyle, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -1607,6 +1607,9 @@ input.volume {
 .region .row[data-wrapped] input.volume {
   flex: 1 1 var(--lux-target-minimum);
   max-width: calc(var(--lux-target-minimum) * 2);
+}
+.root[data-control-spacing] {
+  -webkit-font-smoothing: antialiased;
 }
 .root[data-control-spacing]:not([data-ad]) .controls[data-themed] {
   --control-overhang: calc((var(--lux-target-minimum) - var(--control-box)) / 2);
@@ -5992,13 +5995,14 @@ export class LuxPlayerElement extends HTMLElement {
     }
     container.inert = false;
     const style = this.#applyMenuStyle();
-    const entries = level.node.children.map((child) => {
-      const chosen = style === null ? undefined : child.children?.find((option) => option.kind === "choice" && option.selected);
-      return {
-        kind: child.kind, label: this.#nodeLabel(child), selected: child.selected,
-        value: chosen === undefined ? undefined : this.#nodeLabel(chosen),
-      };
-    });
+    const texts = {
+      label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
+      usualSpeed: () => this.#text("menu.speed.normal"),
+    };
+    const entries = level.node.children.map((child) => ({
+      kind: child.kind, selected: child.selected,
+      ...(style === null ? { label: this.#nodeLabel(child) } : menuRowText(child, level.node, texts)),
+    }));
     if (level.trail.length === 0 && this.#sections.menu.plugin !== true && this.#root.hasAttribute("data-width-compact")
         && !container.hasAttribute("data-portrait")) {
       const controls = this.#sections.controls?.items ?? [];
@@ -6124,19 +6128,17 @@ export class LuxPlayerElement extends HTMLElement {
 
   #fillMenuRow(item, entry, previous) {
     const label = element("span", { class: "menu-label", text: entry.label });
+    const text = entry.value === undefined ? [] : [element("span", { class: "menu-label", text: entry.value })];
+    const tag = entry.tag === undefined ? [] : [element("span", { class: "menu-tag", text: entry.tag })];
     if (entry.kind === "submenu") {
-      const value = element("span", { class: "menu-value" }, [
-        ...(entry.value === undefined ? [] : [element("span", { class: "menu-label", text: entry.value })]),
-        this.#menuIcon("icon.chevron"),
-      ]);
-      item.replaceChildren(label, value);
+      item.replaceChildren(label, element("span", { class: "menu-value" }, [...text, ...tag, this.#menuIcon("icon.chevron")]));
       return;
     }
     const icon = entry.icon === undefined && !entry.selected ? iconNode() : this.#menuIcon(entry.icon ?? "icon.check");
     if (entry.icon === undefined && !entry.selected) {
       icon.setAttribute("data-drawn", "");
     }
-    item.replaceChildren(icon, label);
+    item.replaceChildren(icon, label, ...tag, ...(text.length === 0 ? [] : [element("span", { class: "menu-value" }, text)]));
     item.toggleAttribute("data-break", previous?.kind === "submenu");
   }
 

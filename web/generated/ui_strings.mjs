@@ -567,6 +567,14 @@ export const uiStrings = {
     "es": "Auto",
     "ru": "Авто"
   },
+  "menu.quality.auto_now": {
+    "ar-XB": "[Auto, {value}]",
+    "ca": "Auto, {value}",
+    "en": "Auto, {value}",
+    "en-XA": "[Áútó, {value} ~~~]",
+    "es": "Auto, {value}",
+    "ru": "Авто, {value}"
+  },
   "menu.speed": {
     "ar-XB": "[Speed]",
     "ca": "Velocitat",

@@ -2983,6 +2983,48 @@
         }
       }
     },
+    "menu.quality.auto_now": {
+      "comment": "Value beside Quality or Picture in the settings menu while the player chooses. It names what plays now, for example 1080p or HDR.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, {value}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, {value}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto, {value}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Авто, {value}"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áútó, {value} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Auto, {value}]"
+          }
+        }
+      }
+    },
     "menu.speed": {
       "comment": "Settings menu entry that opens the list of playback speeds.",
       "extractionState": "manual",
