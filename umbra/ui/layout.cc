@@ -35,7 +35,7 @@ class Placer {
     }
   }
 
-  LayoutSection Run(bool ads_beside_play) {
+  LayoutSection Run(bool ads_beside_play, bool volume_beside_play) {
     LayoutSection section;
     section.active = true;
     section.name = layout_->name;
@@ -55,6 +55,9 @@ class Placer {
             control.id);
       }
     }
+    if (volume_beside_play) {
+      MoveVolumeBesidePlay(section);
+    }
     if (ads_beside_play) {
       MoveAdsBesidePlay(section);
     }
@@ -62,6 +65,42 @@ class Placer {
   }
 
  private:
+  static LayoutItemView* SlotWithPlay(LayoutSection& section) {
+    for (LayoutRegionView& region : section.regions) {
+      for (LayoutRowView& row : region.rows) {
+        for (LayoutItemView& item : row.items) {
+          if (item.kind == theme::LayoutItemKind::kSlot &&
+              std::ranges::find(item.controls, ControlId::kPlayPause) !=
+                  item.controls.end()) {
+            return &item;
+          }
+        }
+      }
+    }
+    return nullptr;
+  }
+
+  static void MoveVolumeBesidePlay(LayoutSection& section) {
+    LayoutItemView* const play = SlotWithPlay(section);
+    if (play == nullptr) {
+      return;
+    }
+    std::vector<ControlId> moved;
+    for (LayoutRegionView& region : section.regions) {
+      for (LayoutRowView& row : region.rows) {
+        for (LayoutItemView& item : row.items) {
+          for (const ControlId id : {ControlId::kMute, ControlId::kVolume}) {
+            if (std::erase(item.controls, id) > 0) {
+              moved.push_back(id);
+            }
+          }
+        }
+      }
+    }
+    const auto after = std::next(
+        std::ranges::find(play->controls, ControlId::kPlayPause));
+    play->controls.insert(after, moved.begin(), moved.end());
+  }
   static void MoveAdsBesidePlay(LayoutSection& section) {
     for (LayoutRegionView& region : section.regions) {
       for (LayoutRowView& row : region.rows) {
@@ -81,7 +120,11 @@ class Placer {
           continue;
         }
         const auto at =
-            last == play ? last->controls.end() : last->controls.begin();
+            last == play
+                ? last->controls.end()
+                : std::ranges::find_if_not(last->controls, [](ControlId id) {
+                    return id == ControlId::kMute || id == ControlId::kVolume;
+                  });
         last->controls.insert(at, section.ad_band.begin(),
                               section.ad_band.end());
         section.ad_band.clear();
@@ -274,8 +317,9 @@ FocusEdges HorizontalEdges(const Row& row, std::size_t index, bool has_seek) {
 LayoutSection PlaceLayout(const theme::ThemeLayout& layout,
                           const std::vector<ControlView>& controls,
                           const std::vector<std::string>& control_order,
-                          bool ads_beside_play) {
-  return Placer(layout, controls, control_order).Run(ads_beside_play);
+                          bool ads_beside_play, bool volume_beside_play) {
+  return Placer(layout, controls, control_order)
+      .Run(ads_beside_play, volume_beside_play);
 }
 
 std::vector<FocusEdges> BuildLayoutFocusEdges(
@@ -311,7 +355,8 @@ std::vector<FocusEdges> BuildFocusEdges(
   }
   return BuildLayoutFocusEdges(
       PlaceLayout(*config.theme_layout, controls, config.control_order,
-                  config.control_spacing.has_value()),
+                  config.control_spacing.has_value(),
+                  config.volume_beside_play),
       controls, config.ControlBarRtl());
 }
 }

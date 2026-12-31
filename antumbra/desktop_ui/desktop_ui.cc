@@ -44,7 +44,7 @@
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
 #include "lux/desktop_ui/up_next_style.h"
-#include "lux/desktop_ui/volume_popup_style.h"
+#include "lux/desktop_ui/volume_slider.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -986,6 +986,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       animator_.Active(now_us) || ad_motion_.Active(now_us) ||
       menu_motion_.Active(now_us) || skip_motion_.Active(now_us) ||
       !volume_fade_.Settled() || !volume_motion_.Settled() ||
+      !volume_thicken_.Settled() ||
       translator_.VolumeClosePending() || seek.scrub.has_value() ||
       chrome_motion_.Active() || now_us < error_copied_until_ ||
       EndingMoving() || StatisticsMoving() ||
@@ -1115,6 +1116,22 @@ void DesktopUi::UpdateLayout(Size viewport) {
       (translator_.VolumeOpen() ||
        (focused != nullptr && (focused->target == ControlId::kMute ||
                                focused->target == ControlId::kVolume)));
+  layout_input.volume_pointed =
+      translator_.VolumePointed() ||
+      (focused != nullptr && focused->target == ControlId::kVolume);
+  const bool volume_thick =
+      layout_input.volume_pointed || translator_.UsingTouch();
+  if (options_.contexts.reduced_motion || !layout_.volume_available ||
+      !snapshot_->modes.chrome_visible) {
+    volume_fade_.Snap(layout_input.volume_open);
+    volume_motion_.Snap(layout_input.volume_open);
+    volume_thicken_.Snap(volume_thick);
+  }
+  layout_input.volume_openness = volume_motion_.Advance(
+      layout_input.volume_open, frame_time_us_, kVolumeMotionUs, kVolumeEase);
+  layout_input.volume_thickening = volume_thicken_.Advance(
+      volume_thick, frame_time_us_, kVolumeThickenUs, kVolumeEase);
+  volume_shown_ = layout_input.volume_open;
   ad_motion_.Follow(*snapshot_, layout_, viewport, frame_time_us_);
   layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
   layout_input.ad_steps = ad_motion_.HeldSteps();
@@ -1205,17 +1222,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.skip_shapes = &skip_shapes_;
   FrameNotice(input);
   FrameError(input);
-  const bool volume_open = layout_.volume_hover.has_value();
-  if (input.reduced_motion || !layout_.volume_available ||
-      !snapshot_->modes.chrome_visible) {
-    volume_fade_.Snap(volume_open);
-    volume_motion_.Snap(volume_open);
-  }
-  input.volume_alpha = volume_fade_.Advance(volume_open, frame_time_us_,
-                                            kVolumeFadeUs, kVolumeFadeEase);
-  input.volume_slide =
-      1 - volume_motion_.Advance(volume_open, frame_time_us_, kVolumeMotionUs,
-                                 kVolumeSlideEase);
+  input.volume_alpha = volume_fade_.Advance(volume_shown_, frame_time_us_,
+                                            kVolumeFadeUs, kVolumeEase);
   input.caption_tracks = caption_tracks_;
   input.caption_languages = caption_languages_;
   input.captions = &caption_cues_;

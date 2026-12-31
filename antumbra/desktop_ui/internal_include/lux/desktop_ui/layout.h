@@ -51,6 +51,7 @@ struct ControlLayout {
   std::optional<TextBlock> label;
   std::optional<PillFace> pill;
   std::string_view region;
+  std::optional<Rect> drawn = std::nullopt;
 };
 
 enum class ErrorAction : std::uint8_t {
@@ -385,6 +386,7 @@ struct Layout {
   std::string_view secondary_time_region;
   bool combined_time = true;
   bool volume_available = false;
+  bool volume_right_group = false;
   bool elapsed_time_only = false;
   bool statistics_holding = false;
   bool seek_hidden = false;
@@ -436,6 +438,9 @@ struct LayoutInput {
   bool error_code_copied = false;
   bool volume_open = false;
   bool volume_touch = false;
+  std::optional<float> volume_openness = std::nullopt;
+  bool volume_pointed = false;
+  std::optional<float> volume_thickening = std::nullopt;
   const StatisticsReadings* statistics_readings = nullptr;
   std::optional<int> statistics_seconds_back = std::nullopt;
   std::optional<int> statistics_last_code = std::nullopt;

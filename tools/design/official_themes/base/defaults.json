@@ -19,5 +19,6 @@
   "settings": "panel",
   "skip": "arrow",
   "volume": "sideways",
+  "volume_side": "layout",
   "details": false
 }

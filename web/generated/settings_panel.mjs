@@ -4745,14 +4745,45 @@ export const settingsPanelDescriptors = [
     "values": [
       {
         "value": "sideways",
-        "description": "Beside the mute button where there is free room, and upwards otherwise."
+        "description": "To the right of the mute button, or to its left in a mirrored bar. What is in the way slides over."
       },
       {
         "value": "upwards",
-        "description": "Always above the mute button, or below it where only that side has room."
+        "description": "Above the mute button. Small players, ads, a bar with a live seek line on its own row, and players without the height open it sideways instead."
       }
     ],
     "description": "The direction in which the volume slider opens.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.volume_side",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "layout",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "layout",
+        "description": "The mute button stays where the theme's layout puts it, which in the official themes is the right group of the bar."
+      },
+      {
+        "value": "beside_play",
+        "description": "The mute button and its slider sit in the left group, straight after play and pause."
+      }
+    ],
+    "description": "The side of the control bar that holds the volume.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

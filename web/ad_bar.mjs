@@ -128,7 +128,7 @@ export function adBarSpacing(spacing, player) {
     "icon-pill-height": iconPillHeight, "icon-pill-inline": iconShape.inline,
     "icon-pill-over": iconPill.over, "icon-pill-under": iconPill.under,
     "pill-gap": 6, "status-gap": 9, "status-text": 13, "badge-text": 10.5, "badge-block": 3, "badge-inline": 7,
-    "badge-radius": 7, "track-minimum": narrow ? TRACK_MINIMUM.narrow : TRACK_MINIMUM.usual, volume: CONTROL_BOX * 3,
+    "badge-radius": 7, "track-minimum": narrow ? TRACK_MINIMUM.narrow : TRACK_MINIMUM.usual,
     "glass-side": floating ? FLOATING.side : 0, "glass-bottom": floating ? FLOATING.bottom : 0,
     "glass-top": floating ? usual.glassTop / scale : 0, "glass-radius": (usual.glass?.radius ?? 0) / scale,
   };
@@ -333,28 +333,15 @@ export const AD_BAR_STYLE = `.ad-status {
 .root[data-ad-bar] .controls .row :is([data-control="ad_learn_more"], [data-control="skip_ad"]) {
   order: -2;
 }
-.root[data-ad-bar] .controls .volume-frame:not([hidden]):has(> [data-volume-beside]) {
-  display: block;
-  position: relative;
-  order: -1;
-  width: var(--ad-bar-volume);
-  height: var(--ad-bar-box);
+.root[data-ad-bar] .controls .volume-frame[data-volume-mode]:not([hidden]) {
+  --volume-gap-before: var(--ad-bar-button-gap);
+  --volume-rest: calc(var(--seek-rest-height, var(--lux-spacing-tight)) * var(--ad-bar-scale));
 }
-.root[data-ad-bar] .controls .volume-frame:has(> [data-volume-beside]:not([data-volume-open])) {
-  width: 0;
-  margin-inline-end: calc(var(--ad-bar-button-gap) * -1);
-  opacity: 0;
-  pointer-events: none;
+.root[data-ad-bar] .controls .trailing > [data-control="mute"] {
+  order: -4;
 }
-.root[data-ad-bar] .controls .row input.volume {
-  position: absolute;
-  inset: calc(var(--ad-bar-button-over) * -1) 0 auto;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  height: calc(var(--ad-bar-box) + var(--ad-bar-button-over) + var(--ad-bar-button-under));
-  padding: var(--ad-bar-button-over) 0 var(--ad-bar-button-under);
+.root[data-ad-bar] .controls .trailing > .volume-frame[data-volume-mode]:not([hidden]) {
+  order: -3;
 }
 .root[data-ad-fit~="track"] .ad-progress,
 .root[data-ad-fit~="time"] .ad-remaining {

@@ -2,6 +2,7 @@
   "name": "Lumen",
   "version": "0.1.0",
   "description": "One row with a bar that always shows what is loaded, and a compact settings panel.",
+  "volume": "upwards",
   "layout": "inline",
   "bar": {
     "rest_px": 6,
@@ -21,6 +22,5 @@
     "buttons_px": 24,
     "captions_px": 72
   },
-  "volume": "upwards",
   "details": true
 }

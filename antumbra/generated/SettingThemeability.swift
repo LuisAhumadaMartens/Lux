@@ -19,6 +19,7 @@ enum SettingThemeability {
         case "ui.controls.spacing.row_gap_px": .optional
         case "ui.controls.spacing.side_px": .optional
         case "ui.controls.volume_direction": .optional
+        case "ui.controls.volume_side": .optional
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional

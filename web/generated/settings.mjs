@@ -204,6 +204,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.spacing.row_gap_px": "integer",
   "ui.controls.spacing.side_px": "integer",
   "ui.controls.volume_direction": "enum",
+  "ui.controls.volume_side": "enum",
   "ui.controls.volume_step": "double",
   "ui.double_tap_seek.devices": "string_list",
   "ui.error.details": "boolean",

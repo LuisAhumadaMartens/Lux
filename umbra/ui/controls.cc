@@ -239,6 +239,9 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       break;
     case ControlId::kMute:
       FillMute(media, view);
+      if (config.theme_layout != nullptr && config.layout == Layout::kTv) {
+        view.visible = false;
+      }
       view.leads_ads = in_ad && !AdVolumeFits(state, config);
       if (view.leads_ads) {
         view.visible = view.pressed == true && config.layout != Layout::kTv;
@@ -249,8 +252,9 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
     case ControlId::kVolume:
       FillVolume(state, view);
       view.visible =
-          !in_ad || (AdVolumeFits(state, config) &&
-                     AllowsViewportControl(config.viewport_controls, view.id));
+          (config.theme_layout == nullptr || config.layout != Layout::kTv) &&
+          (!in_ad || (AdVolumeFits(state, config) &&
+                      AllowsViewportControl(config.viewport_controls, view.id)));
       break;
     case ControlId::kLive:
       view.visible = media.live && !in_ad && !LiveEnded(state);
@@ -351,9 +355,10 @@ bool Contains(const std::vector<std::string>& names, std::string_view name) {
 
 void OrderByLayout(const theme::ThemeLayout& layout,
                    const std::vector<std::string>& control_order,
-                   bool ads_beside_play, std::vector<ControlView>& views) {
-  const LayoutSection section =
-      PlaceLayout(layout, views, control_order, ads_beside_play);
+                   bool ads_beside_play, bool volume_beside_play,
+                   std::vector<ControlView>& views) {
+  const LayoutSection section = PlaceLayout(
+      layout, views, control_order, ads_beside_play, volume_beside_play);
   std::vector<ControlId> order;
   for (const LayoutRegionView& region : section.regions) {
     for (const LayoutRowView& row : region.rows) {
@@ -459,7 +464,8 @@ std::vector<ControlView> DeriveControls(const UiState& state,
       });
   if (config.theme_layout != nullptr) {
     OrderByLayout(*config.theme_layout, config.control_order,
-                  config.control_spacing.has_value(), views);
+                  config.control_spacing.has_value(),
+                  config.volume_beside_play, views);
   }
   const bool chrome_visible = ChromeVisible(state);
   const ControlView* replay = FindControl(views, ControlId::kReplayCentre);

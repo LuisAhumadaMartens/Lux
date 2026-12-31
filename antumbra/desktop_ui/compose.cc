@@ -56,7 +56,7 @@
 #include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/vector_pose.h"
-#include "lux/desktop_ui/volume_popup_style.h"
+#include "lux/desktop_ui/volume_slider.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/observability/log.h"
@@ -3429,27 +3429,58 @@ class Painter {
     }
   }
 
-  void PaintVolume(const ControlLayout& control, const ControlView& view,
-                   bool themed = false) {
+  void PaintVolumeShadow(const Rect& rect, float radius,
+                         const VolumeShadow& shadow) {
+    list_.DrawSoftShadow(
+        SoftShadowCommand{.rect = rect,
+                          .radius = radius,
+                          .offset = shadow.offset,
+                          .sigma = shadow.sigma,
+                          .alpha = shadow.alpha * input_.chrome_alpha});
+  }
+
+  void PaintVolumeGround(const ControlLayout& control, const Rect& track) {
     const float alpha = input_.chrome_alpha;
-    const Rect& track = control.track;
     const float radius = (control.vertical ? track.width : track.height) / 2;
+    Occupy(track, alpha);
+    if (control.vertical && layout_->volume_body.has_value()) {
+      list_.FillRoundedRect(track, radius, Scaled(kVolumeTrackColour, alpha));
+      return;
+    }
+    if (control.vertical) {
+      PaintVolumeShadow(track, radius, kVolumeLineShadow);
+      PaintVolumeShadow(track, radius, kVolumeLineGlow);
+      list_.FillRoundedRect(track, radius, Scaled(kVolumeBareBase, alpha));
+      list_.FillRoundedRect(track, radius, Scaled(kVolumeBareWash, alpha));
+      return;
+    }
+    list_.FillRoundedRect(track, radius, Scaled(kVolumeTrackColour, alpha));
+  }
+
+  void PaintVolume(const ControlLayout& control, const ControlView& view) {
+    const float alpha = input_.chrome_alpha;
+    const bool popup = control.drawn.has_value();
+    const Rect shown = control.drawn.value_or(control.track);
+    const Rect& track = control.vertical ? control.track : shown;
+    const float radius = (control.vertical ? shown.width : shown.height) / 2;
+    if (shown.Empty()) {
+      return;
+    }
     if (control.vertical && layout_->volume_body.has_value()) {
       const Rect& body = *layout_->volume_body;
       const Rgba surface =
           input_.glass_surfaces ? kVolumeGlass : kVolumeSurface;
       Occupy(body, surface.alpha * alpha);
-      if (input_.glass_surfaces) {
-        list_.FillAndStrokeRoundedRect(body, body.width / 2,
-                                       Scaled(surface, alpha), 1,
-                                       Scaled(kVolumeGlassEdge, alpha));
-      } else {
-        list_.FillRoundedRect(body, body.width / 2, Scaled(surface, alpha));
-      }
+      list_.FillAndStrokeRoundedRect(body, body.width / 2,
+                                     Scaled(surface, alpha), 1,
+                                     Scaled(kVolumeGlassEdge, alpha));
     }
-    const Rgba& track_colour = themed ? kVolumeTrackColour : style_.track;
-    Occupy(track, alpha);
-    list_.FillRoundedRect(track, radius, Scaled(track_colour, alpha));
+    if (popup) {
+      PaintVolumeGround(control, shown);
+    } else {
+      Occupy(shown, alpha);
+      list_.FillRoundedRect(shown, radius, Scaled(style_.track, alpha));
+    }
     const double span = view.value_max - view.value_min;
     const double fraction =
         span > 0
@@ -3465,20 +3496,23 @@ class Painter {
     if (filled > 0) {
       const Rect fill = control.vertical
                             ? Rect{track.x, end_y, track.width, filled}
+                                  .Intersected(shown)
                             : Rect{track.FromStart(0, filled, control.rtl),
                                    track.y, filled, track.height};
-      list_.FillRoundedRect(
-          fill, radius, Scaled(themed ? style_.accent : style_.played, alpha));
+      if (!fill.Empty()) {
+        list_.FillRoundedRect(fill, radius, Scaled(style_.played, alpha));
+      }
     }
     const float diameter = control.knob_diameter;
-    if (diameter > 0) {
+    if (diameter > 0 && (!control.vertical || end_y >= shown.y)) {
       const Rect knob{end_x - (diameter / 2), end_y - (diameter / 2), diameter,
                       diameter};
-      Occupy(knob, style_.accent.alpha * alpha);
-      list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.accent, alpha));
+      Occupy(knob, style_.played.alpha * alpha);
+      PaintVolumeShadow(knob, diameter / 2, kVolumeDotShadow);
+      list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.played, alpha));
     }
     if (Focused(control.id)) {
-      PaintRing(track.Inflated(style_.small), style_.radius_pill);
+      PaintRing(shown.Inflated(style_.small), style_.radius_pill);
     }
   }
 
@@ -3863,14 +3897,9 @@ class Painter {
     if (volume == nullptr || view == nullptr) {
       return;
     }
-    const float sideways = volume->rtl ? -kVolumeSlideSide : kVolumeSlideSide;
-    const float x = volume->vertical ? 0 : sideways;
-    const float y = volume->vertical ? kVolumeSlideUp : 0;
     Pose pose;
     pose.opacity = alpha;
-    pose.translate = Point{x * input_.volume_slide / volume->hit.width,
-                           y * input_.volume_slide / volume->hit.height};
-    Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view, true); });
+    Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view); });
   }
 
   void PaintAdBar(const AdBarLayout& bar) {
@@ -3941,8 +3970,7 @@ class Painter {
     }
     std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
-      if (control.id == ControlId::kVolume &&
-          layout_->volume_hover.has_value() && !layout_->ad_bar.has_value()) {
+      if (control.id == ControlId::kVolume && control.drawn.has_value()) {
         continue;
       }
       const ControlView* view =
@@ -3967,7 +3995,7 @@ class Painter {
         } else if (control.pill.has_value()) {
           PaintPill(control, *control.pill);
         } else if (control.slider) {
-          PaintVolume(control, *view, layout_->ad_bar.has_value());
+          PaintVolume(control, *view);
         } else {
           PaintButton(control, *view);
         }
@@ -3977,9 +4005,7 @@ class Painter {
     PaintClock(item);
     PaintAdTrack();
     PaintAdSpeaker();
-    if (!layout_->ad_bar.has_value()) {
-      PaintVolumePopup();
-    }
+    PaintVolumePopup();
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
     }

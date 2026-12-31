@@ -174,6 +174,8 @@ class DesktopUi {
   ChromeFade fade_;
   ChromeFade volume_fade_;
   ChromeFade volume_motion_;
+  ChromeFade volume_thicken_;
+  bool volume_shown_ = false;
   ChromeFade notice_fade_;
   std::optional<std::int64_t> error_since_us_;
   bool error_arriving_ = false;
