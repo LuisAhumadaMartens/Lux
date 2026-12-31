@@ -484,8 +484,8 @@ the unit mapping and colour handling, and lists the commands.
 
 Official themes are folders under `themes/`, listed in order in `themes/index.json`; the first entry is the default
 look. Each folder holds `theme.json`, `tokens/`, `icons/`, `preview.svg` and `LICENCE`, and every file in it must
-pass `lux-theme check --strict`. The icons of a theme come from `design/icons/icons.json`: after changing that file,
-run `python3 tools/design/generate_theme_icons.py`, and `--check` fails on any difference. `python3
+pass `lux-theme check --strict`. The folders are written from `tools/design/official_themes/` with
+`python3 tools/design/generate_themes.py`, and `--check` fails on any difference. `python3
 tools/design/check_themes.py` checks the index against the folders; with `--tool <path to lux-theme>` it also runs
 the strict check on every listed theme and compares each committed bundle, `themes/<name>.lux`, and compiled
 theme, `themes/<name>.luxc`, with a fresh `lux-theme pack` and `lux-theme compile`; add `--update` to rewrite both after

@@ -425,7 +425,7 @@ follow the same settings, and `lux_ui_destroy` removes it. The playback clock fo
 The fill keys `ui.video.fill.mode` and `ui.video.fill.color` are `required`, so `ReplaceTheme` rejects a theme that omits
 either, and `ui.video.fill.filter` is optional. The colour is a token reference or a literal colour. The component token
 `player.video.backdrop` is the reference the registry defaults to; it aliases the semantic token
-`color.surface.backdrop`, and the classic theme sets that to black, because no layer below the theme has a black of
+`color.surface.backdrop`, and the official themes set that to black, because no layer below the theme has a black of
 its own. Umbra resolves a reference against the tokens of the active selection and the palette in force, and
 hands the player an 8-bit sRGB colour for each colour token, so a palette change updates the fill at once. The C ABI and
 the desktop window share these colours, the theme's filter stacks and the request for reduced decoration with the
@@ -520,27 +520,11 @@ writes. `check_themes.py` fails when a listed theme has no such file or a file h
 it packs and compiles every folder again and fails when the committed bytes differ, as the generated settings and
 tokens do. `python3 tools/design/check_themes.py --tool <lux-theme> --update` rewrites both after an edit to a theme.
 
-The first official theme is `themes/classic/`. It holds the look that Lux shipped before themes, with no visual
-change: the primitive, semantic and component tokens and their five contexts in `tokens/`, one icon file for each
-replaceable icon in `icons/`, a two-row layout for desktop and mobile and a TV variant, and the settings that the
-contract marks as required. `python3 tools/design/generate_theme_icons.py` writes the icon files from
-`design/icons/icons.json`, so the embedded fallback artwork and the theme's own icons cannot differ.
-
-Two more folders carry the other layouts of the prototype. Both began as the example manifests in
-`tools/design/fixtures/` and are starting points whose looks are free to change. Their token files and icons began as
-copies of those in `themes/classic/`; the icon generator does not rewrite them.
-
-| Folder | Layouts | Look |
-|--------|---------|------|
-| `themes/inline/` | `inline` on every layout class | One row with the track between the two times. The track is hidden until the pointer comes near, and the frame follows the picture's aspect ratio |
-| `themes/edge/` | `edge` on every class and `hybrid`, the mobile default | A track flush with the bottom edge under a glass dock, chapter segments, remaining time, a 21:9 frame that the picture covers, an ambient filter, and the `accent` and `dock` options |
-
-The official icons have no named parts and the volume icons differ in shape, so `themes/edge/` animates neither the
-parts of the error icon nor a morph between volume icons, unlike the example manifest it began from. It also bundles no
-font. `official_themes_test.cc` holds the rows and items of every layout.
-
-The other official themes are generated. [Official themes from one base](official-themes.md) explains how to change
-what they share and how to add one. Their folders are never edited by hand.
+Every official theme is generated. [Official themes from one base](official-themes.md) explains how to change what
+they share and how to add one; their folders are never edited by hand. The first folder of `themes/index.json`,
+`themes/dawn/`, is the default theme. When a player's `ui.theme.id` names a theme that no build or application holds,
+such as an identifier an application saved before that theme was removed, the player draws the default theme and the
+selection report says that the request was not applied.
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
 the build input `tools/design/tokens.resolver.json`, because a theme folder holds only token files.
@@ -660,7 +644,7 @@ the [fuzz README](../../test/fuzz/README.md).
 
 The library tests in `umbra_theme_unittests` cover default selection, identifiers, rejected entries and corrupt data,
 and the compiled theme tests check every option value and palette against the resolver, the refusals and the format.
-`umbra_embedded_themes_unittests` links a library built from the classic theme and a copy of it with another
+`umbra_embedded_themes_unittests` links a library built from the Daylight theme and a copy of it with another
 identifier. It checks the order, that the second theme is selectable, that the embedded bytes are the committed compiled
 theme, and that the embedded theme and the committed bundle loaded with `LoadThemeBundle` give equal section bodies.
 The `lux_themes_selection.*` CTest cases run `test/build/themes/select_themes.cmake` for the default list, an explicit

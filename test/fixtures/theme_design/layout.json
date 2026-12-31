@@ -13,7 +13,7 @@
       "rest": "trailing",
       "regions": {
         "bottom": {
-          "surface": "band",
+          "surface": "bar",
           "rows": [
             [
               { "item": "slot", "slot": "leading" },

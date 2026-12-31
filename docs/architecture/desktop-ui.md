@@ -164,7 +164,7 @@ atlas holds coverage only, so a `stop_color` track changes the stop's opacity an
 [performance budgets](performance-budgets.md#theme-animation).
 
 The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
-with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
+with every entry. They also put that section into the `laser` theme and, for every slot, draw it playing, skipped,
 giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
 `captionsToggle`, because the default controls have none. They also publish loading, playing and buffering to a
 recording accessibility bridge, and check that the accessibility tree and announcements are the same with and without
@@ -520,8 +520,8 @@ stays in Display P3 ([palette and gamut](#palette-and-gamut)).
 
 The window differs from the C ABI in three ways:
 
-- A window cannot refuse to exist, so at creation an unknown or unusable theme falls back to the default theme, with
-  `applied` false in the report and a logged warning.
+- A window cannot refuse to exist, so at creation an unusable theme falls back to the default theme as an unknown one
+  does, with `applied` false in the report and a logged warning.
 - `RegisterTheme` takes the themes into the window, not into the player.
 - The call returns the report as a `ThemeReport` value.
 

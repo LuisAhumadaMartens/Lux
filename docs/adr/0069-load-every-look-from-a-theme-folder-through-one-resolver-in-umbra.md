@@ -4,6 +4,7 @@
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
+- **Amended:** 2026-12-31, the classic, inline and edge themes are removed and Dawn is the default (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -929,6 +930,19 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
   inherited font in the font order above.
 - Theme output follows the colour rules above. The generated-token proposal in #1682 can share mapping test
   vectors with the resolver independently of its rules for generated style sheets.
+
+### Amendment, 2026-12-31: the official set replaces the first three themes
+
+The `classic`, `inline` and `edge` themes are removed, and their identifiers are not reused. Daylight, Comet and Laser
+serve their purposes. `dawn` is first in `themes/index.json`, so an empty `ui.theme.id` selects it on every platform.
+The token sources that `classic` held move to `tools/design/tokens/`; they feed the generated token outputs and are not
+a theme.
+
+An identifier that no theme of the build or the application holds, such as one that an application saved before this
+change, draws the default theme when a UI is created, and the selection report says that the request was not applied.
+No code names a removed identifier. The other refusals are unchanged: a signature that is required and missing, or a
+theme that cannot be resolved, still fails the call in the C ABI. The drawing code that works without a theme remains
+only as the fallback for a theme that cannot be loaded.
 
 ## Consequences
 

@@ -68,8 +68,7 @@ The page runs the break with the public player element, as
   iPhone Safari ignores writes to `volume`. A break that started muted and that nobody changed gives the earlier
   mute state back.
 
-The official themes show an Unmute button on a muted ad. `classic`, `inline` and `edge` show their usual mute
-button, pressed. The constants of the `uieffect` kinds come from the `lux/ui-binding` entry of the demo's import
+The official themes show an Unmute button on a muted ad. The constants of the `uieffect` kinds come from the `lux/ui-binding` entry of the demo's import
 map, which is `lux_ui.mjs`.
 
 ## The homepage player
@@ -182,7 +181,7 @@ The URL fragment stores the preview's CSS values.
 ### Export
 
 After editing a token, choose **Download theme folder (ZIP)** in the **Export** section. Extract the ZIP to get
-the edited tokens, the other Classic assets and a manifest with a fresh theme identifier. Select the extracted
+the edited tokens, the other assets of the Daylight theme and a manifest with a fresh theme identifier. Select the extracted
 folder in **Check a theme**, or run `lux-theme check playground-theme` and
 `lux-theme pack playground-theme -o playground-theme.lux` to check and package it.
 

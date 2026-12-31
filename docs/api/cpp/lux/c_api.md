@@ -2299,7 +2299,9 @@ Attaches a UI to a player and writes its handle.
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
 from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode`. The UI starts with the theme that
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
-resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
+resolved with the entries of `ui.theme.options`. When `ui.theme.id` names a theme that the player does not hold, the UI
+starts with the build's first theme, and the theme report says that the selection was not applied. `ui` receives the
+handle, and is set to zero when the call fails.
 
 The call installs the theme's settings in the player's theme layer, so `lux_settings_get` returns them until the UI is
 destroyed. A value that the application or the user set still wins. A theme with a setting value that the player rejects
@@ -2308,8 +2310,7 @@ leaves no theme layer, and the call still succeeds.
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
 not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
-the player already has a UI, or when the build embeds no theme with the identifier in `ui.theme.id` or the theme cannot be
-resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+the player already has a UI, or when the selected theme cannot be resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.

@@ -108,7 +108,7 @@ class AnimationGuideTest : public testing::Test {
   fs::path folder_;
 };
 
-TEST_F(AnimationGuideTest, EveryExampleIsAcceptedOnTheClassicTheme) {
+TEST_F(AnimationGuideTest, EveryExampleIsAcceptedOnTheDaylightTheme) {
   std::vector<fs::path> examples;
   for (const auto& entry : fs::directory_iterator(LUX_THEME_GUIDE_EXAMPLES)) {
     if (entry.path().extension() == ".json") {
