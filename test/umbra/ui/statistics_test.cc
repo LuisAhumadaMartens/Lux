@@ -1,15 +1,12 @@
 #include "umbra/ui/statistics.h"
 
 #include <algorithm>
-#include <array>
+#include <memory>
 #include <optional>
 #include <string>
-#include <variant>
 
 #include "gtest/gtest.h"
 #include "harness.h"
-#include "umbra/base/error_catalogue.h"
-#include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
@@ -27,7 +24,17 @@ UiConfig Offered() {
 
 class Statistics : public ::testing::Test {
  protected:
-  explicit Statistics() : harness_(Offered()) { harness_.Prepare(true); }
+  explicit Statistics() : harness_(Offered()) {
+    MenuNode root;
+    root.children.push_back(MenuNode{.id = "speed",
+                                     .label_key = "menu.speed",
+                                     .kind = MenuItemKind::kChoice,
+                                     .selected = true,
+                                     .children = {},
+                                     .label_args = {}});
+    harness_.Send(SetMenu{.root = std::make_shared<const MenuNode>(root)});
+    harness_.Prepare(true);
+  }
 
   std::optional<StatisticsView> View() {
     return harness_.Snapshot()->modes.statistics;
@@ -233,6 +240,7 @@ TEST_F(Statistics, TurningTheSettingOffRemovesEveryWayIn) {
   Enter(Direction::kUp);
   harness_.Send(ShowStatisticsCode{.touch = false});
   EXPECT_FALSE(CodeShown());
+  harness_.Send(PointerActivity{});
   harness_.Send(BeginStatisticsHold{.touch = false, .key = true});
   EXPECT_TRUE(MenuOpen());
   harness_.SetConfig(Offered());
