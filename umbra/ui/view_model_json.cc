@@ -600,6 +600,22 @@ void WriteLayoutRegion(JsonWriter& out,
   out.End('}');
 }
 
+void WriteNotice(JsonWriter& out, const Notice& notice) {
+  out.Begin('{');
+  const bool warned = notice.kind == NoticeKind::kWarning;
+  out.Key("code");
+  out.Int(warned ? static_cast<std::int64_t>(notice.code) : 0);
+  out.Key("sequence");
+  out.Int(static_cast<std::int64_t>(notice.sequence));
+  if (!warned) {
+    out.Key("kind");
+    out.String(notice.kind == NoticeKind::kConnectionLost
+                   ? "connection_lost"
+                   : "connection_restored");
+  }
+  out.End('}');
+}
+
 void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   const ModesSection& modes = vm.modes;
   out.Begin('{');
@@ -641,19 +657,7 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   }
   out.Key("notice");
   if (modes.notice) {
-    out.Begin('{');
-    const bool warned = modes.notice->kind == NoticeKind::kWarning;
-    out.Key("code");
-    out.Int(warned ? static_cast<std::int64_t>(modes.notice->code) : 0);
-    out.Key("sequence");
-    out.Int(static_cast<std::int64_t>(modes.notice->sequence));
-    if (!warned) {
-      out.Key("kind");
-      out.String(modes.notice->kind == NoticeKind::kConnectionLost
-                     ? "connection_lost"
-                     : "connection_restored");
-    }
-    out.End('}');
+    WriteNotice(out, *modes.notice);
   } else {
     out.Null();
   }
