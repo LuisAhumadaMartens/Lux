@@ -1843,34 +1843,37 @@ class Packer {
                             .pressable = shown && !tv && modes.chrome_visible};
   }
 
-  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& viewport,
-                                      bool touch) const {
-    return popup.x >= viewport.x && popup.Right() <= viewport.Right() &&
-           popup.y >= viewport.y && popup.Bottom() <= viewport.Bottom() &&
+  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& rail,
+                                      const Rect& viewport) const {
+    return rail.x >= viewport.x && rail.Right() <= viewport.Right() &&
+           rail.y >= viewport.y && rail.Bottom() <= viewport.Bottom() &&
            !layout_.IntersectsProviderReserved(popup) &&
            (!layout_.time_box.has_value() ||
             layout_.time_box->Intersected(popup).Empty()) &&
            (!layout_.secondary_time_box.has_value() ||
             layout_.secondary_time_box->Intersected(popup).Empty()) &&
            std::ranges::none_of(
-               layout_.controls, [&popup, touch](const ControlLayout& control) {
-                 const Rect& covered =
-                     !touch && control.id == ControlId::kSeekBar &&
-                             !control.track.Empty()
-                         ? control.track
-                         : control.hit;
-                 return !covered.Intersected(popup).Empty();
+               layout_.controls, [&popup, &rail](const ControlLayout& control) {
+                 if (control.id == ControlId::kMute) {
+                   return false;
+                 }
+                 if (control.id == ControlId::kSeekBar &&
+                     !control.track.Empty()) {
+                   return !control.track.Intersected(rail).Empty();
+                 }
+                 return !control.hit.Intersected(popup).Empty();
                });
   }
 
   [[nodiscard]] Rect VerticalVolumeTarget(const Rect& button,
+                                          const Rect& anchor,
                                           const Rect& viewport,
                                           const VolumeGeometry& geometry,
                                           float target_width) const {
-    const float left = std::clamp(button.Centre().x - (target_width / 2), 0.0F,
+    const float left = std::clamp(anchor.Centre().x - (target_width / 2), 0.0F,
                                   viewport.width - target_width);
-    const float above = button.y - geometry.up_gap;
-    const float below = button.Bottom() + geometry.up_gap;
+    const float above = anchor.y - geometry.up_gap;
+    const float below = anchor.Bottom() + geometry.up_gap;
     float top = viewport.y;
     float bottom = viewport.Bottom();
     for (const ControlLayout& control : layout_.controls) {
@@ -1900,27 +1903,30 @@ class Packer {
     bool vertical = false;
   };
 
-  [[nodiscard]] VolumePlacement MeasureVolume(const Rect& button,
-                                              const VolumeGeometry& geometry,
-                                              bool touch) const {
+  [[nodiscard]] VolumePlacement MeasureVolume(
+      const Rect& button, const Rect& anchor,
+      const VolumeGeometry& geometry) const {
     const Rect viewport{0, 0, input_->viewport.width, input_->viewport.height};
-    const Point centre = button.Centre();
-    const Rect side{rtl_ ? button.Right() + geometry.side_gap
-                         : button.x - geometry.side_gap - geometry.side_length,
+    const Point centre = anchor.Centre();
+    const Rect side{rtl_ ? anchor.Right() + geometry.side_gap
+                         : anchor.x - geometry.side_gap - geometry.side_length,
                     centre.y - (geometry.side_height / 2), geometry.side_length,
                     geometry.side_height};
     const float side_target_height =
         std::max(side.height, std::min(style_->target, viewport.height));
-    const Rect side_target{side.x, centre.y - (side_target_height / 2),
-                           side.width, side_target_height};
+    const Rect side_target = Rect{side.x, centre.y - (side_target_height / 2),
+                                  side.width, side_target_height}
+                                 .Intersected(viewport);
+    const Rect rail{side.x, centre.y - (geometry.knob / 2), side.width,
+                    geometry.knob};
     const bool vertical = view_model_->layout.volume_direction ==
                               umbra::ui::VolumeDirection::kUpwards ||
-                          !VolumeFitsBeside(side_target, viewport, touch);
+                          !VolumeFitsBeside(side_target, rail, viewport);
     const float width = std::min(geometry.up_width, viewport.width);
     const float target_width =
         std::max(width, std::min(style_->target, viewport.width));
-    const Rect hit = vertical ? VerticalVolumeTarget(button, viewport, geometry,
-                                                     target_width)
+    const Rect hit = vertical ? VerticalVolumeTarget(button, anchor, viewport,
+                                                     geometry, target_width)
                               : side_target;
     const Rect body = vertical ? Rect{std::clamp(centre.x - (width / 2), 0.0F,
                                                  viewport.width - width),
@@ -1944,8 +1950,10 @@ class Packer {
     const VolumeGeometry& geometry =
         input_->volume_touch ? kTouchVolume : kMouseVolume;
     const Rect button = mute->hit;
-    const VolumePlacement mouse = MeasureVolume(button, kMouseVolume, false);
-    const VolumePlacement touch = MeasureVolume(button, kTouchVolume, true);
+    const Rect anchor =
+        mute->icon.Empty() ? button : mute->icon.Inflated(kVolumeAnchorMargin);
+    const VolumePlacement mouse = MeasureVolume(button, anchor, kMouseVolume);
+    const VolumePlacement touch = MeasureVolume(button, anchor, kTouchVolume);
     if (!UsableVolumeTarget(mouse.hit) || !UsableVolumeTarget(touch.hit)) {
       return false;
     }
@@ -2547,7 +2555,7 @@ class Packer {
   [[nodiscard]] Rect ButtonTarget(const Rect& place) const {
     const BarSpacing bar = Bar();
     const float across = place.width > bar.box ? 0 : bar.button_across;
-    const float above = below_progress_ ? bar.row_reach : bar.reach;
+    const float above = below_progress_ ? bar.row_reach : bar.button_above;
     return Rect{place.x - across, place.y - above, place.width + (2 * across),
                 above + place.height + bar.button_below};
   }
@@ -2555,7 +2563,8 @@ class Packer {
   [[nodiscard]] Rect SeekTarget(const Rect& place, bool flush) const {
     const float height = std::max(style_->target, place.height);
     const float centred = place.Centre().y - (height / 2);
-    const float below = above_row_ ? Bar().seek_reach : Bar().button_below;
+    const float below = above_row_ ? Bar().seek_reach
+                                   : std::min(Bar().button_below, Bar().reach);
     return Rect{place.x,
                 flush ? place.Bottom() - height
                       : std::min(centred, place.Bottom() + below - height),
@@ -2997,6 +3006,23 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
   return text;
 }
 
+namespace {
+
+ButtonReach ButtonReachFor(float reach, const BarConditions& conditions) {
+  if (conditions.tv) {
+    return ButtonReach{.above = reach, .across = reach, .below = reach};
+  }
+  const float base =
+      conditions.touch ? std::max(reach, kTouchButtonReach) : reach;
+  const ButtonReach& trim =
+      conditions.touch ? kTouchReachTrim : kPointerReachTrim;
+  return ButtonReach{.above = std::max(base - trim.above, 0.0F),
+                     .across = std::max(base - trim.across, 0.0F),
+                     .below = std::max(base - trim.below, 0.0F)};
+}
+
+}  // namespace
+
 BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
                          const BarConditions& conditions) {
   const auto pixels = [](std::int64_t value) {
@@ -3065,10 +3091,13 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   sizes.edge_inset = conditions.fullscreen ? 0 : sizes.edge_inset * scale;
   sizes.reach = (conditions.target - sizes.box) / 2;
-  sizes.button_across = std::min(sizes.button_gap / 2, sizes.reach);
-  sizes.button_below = std::min(sizes.bottom, sizes.reach);
+  const ButtonReach button = ButtonReachFor(sizes.reach, conditions);
+  sizes.button_above = button.above;
+  sizes.button_across = std::min(sizes.button_gap / 2, button.across);
+  sizes.button_below = std::min(sizes.bottom, button.below);
   const float half_row = std::floor(sizes.row_gap / 2);
-  sizes.row_reach = std::min(half_row, sizes.reach);
+  sizes.row_reach =
+      conditions.tv ? std::min(half_row, sizes.reach) : button.above;
   sizes.seek_reach = std::min(sizes.row_gap - half_row, sizes.reach);
   sizes.scale = scale;
   return sizes;

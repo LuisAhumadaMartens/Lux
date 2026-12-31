@@ -18,7 +18,7 @@ installed header. The layering allowlist now checks the installed and internal d
 internal directory permits only standard headers, Abseil and Penumbra interface headers. Abseil links and
 internal include paths are build-only, never exported to installed consumers.
 
-`penumbra::kApiVersion` is **52**. Version 1 was the player, component and platform-hook contract. Version 2
+`penumbra::kApiVersion` is **53**. Version 1 was the player, component and platform-hook contract. Version 2
 (#84, #73, ADR-0026 and ADR-0027) replaced `ComponentFactory::CreateVideoDecoder` and `CreateAudioDecoder` with
 `GetDecoderCandidates` and `CreateDecoder`, added `PlayerConfig.decoder`, and added the HTTP transport and
 stream-provider interfaces below, whose new pure virtual methods on `Port` are source-incompatible.
@@ -117,6 +117,15 @@ one needs no code.
 
 Version 52 (#2302, ADR-0086) adds a per-load request for native URL-player interstitials and includes their
 schedule and active clock in the media description.
+
+Version 53 lets the WebAssembly builds compile without run-time type information, so no code that they link may use
+`dynamic_cast` or `typeid`. A caller that needs an optional interface asks for it: `PlayerFactory::AsPort` and
+`PlayerFactory::AsUrlPlayerProvider` return `Port` and `UrlPlayerProvider`, or null from a factory that is
+neither, and `Port` answers both itself. `Player::TestHooks` returns the `PlayerTestHooks` through which a
+conformance harness injects a platform error, or null; a player that wraps another forwards it. The reference
+player no longer looks for `ReferenceAudioConverterProvider` on its port: a port that converts audio passes
+itself as `ReferencePlayerOptions::audio_converter`, and without it the player neither converts rates nor keeps
+the pitch.
 
 ## Common call contract
 

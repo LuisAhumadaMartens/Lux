@@ -204,8 +204,8 @@ every theme layout:
   Chapter segments and thumbnail previews are not drawn yet.
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
   window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
-  targets reach beyond them, up to `target.minimum`. `ButtonTarget` and `SeekTarget` end a target in the middle of the
-  space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
+  targets reach beyond them by the distances in [the shared interface](ui.md). `ButtonTarget` and `SeekTarget` end a
+  target in the middle of the space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
   the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
   grows upwards. During an ad break `AdBarSizesFor` derives the distances of the ad bar from them.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The

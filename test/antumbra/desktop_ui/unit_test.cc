@@ -2606,7 +2606,8 @@ TEST_F(LayoutTest, VolumeChoosesAFreeDirectionWithoutMovingControls) {
       EXPECT_FLOAT_EQ(open.volume_body->width, 104.0F);
       EXPECT_FLOAT_EQ(open.volume_body->height, 40.0F);
       EXPECT_GE(volume->hit.height, open.volume_body->height);
-      EXPECT_FLOAT_EQ(volume->hit.Right(), mute->hit.x);
+      EXPECT_FLOAT_EQ(volume->hit.Right(), mute->icon.x - 1);
+      EXPECT_FLOAT_EQ(open.volume_body->Centre().y, mute->icon.Centre().y);
       EXPECT_FLOAT_EQ(volume->track.width, 84.0F);
     }
   }
@@ -2638,7 +2639,9 @@ TEST_F(LayoutTest, AThemeCanKeepTheVolumeSliderFromOpeningSideways) {
     ASSERT_TRUE(upwards.volume_body.has_value());
     EXPECT_FLOAT_EQ(upwards.volume_body->width, touch ? 48.0F : 38.0F);
     EXPECT_FLOAT_EQ(upwards.volume_body->height, touch ? 150.0F : 126.0F);
-    EXPECT_LE(upwards.volume_body->Bottom(), mute->hit.y);
+    EXPECT_FLOAT_EQ(upwards.volume_body->Centre().x, mute->icon.Centre().x);
+    EXPECT_FLOAT_EQ(upwards.volume_body->Bottom(),
+                    mute->icon.y - 1 - (touch ? 16.0F : 11.0F));
   }
 }
 
@@ -7495,18 +7498,22 @@ TEST(BarSpacingTest, NeighbouringTargetsMeetInTheMiddle) {
                                        .bottom_px = 14};
   const auto areas = [&dawn](const BarConditions& conditions) {
     const BarSpacing sizes = BarSpacingFor(dawn, conditions);
-    return std::array<float, 5>{sizes.reach, sizes.button_across,
+    return std::array<float, 6>{sizes.button_above, sizes.button_across,
                                 sizes.button_below, sizes.row_reach,
-                                sizes.seek_reach};
+                                sizes.seek_reach,   sizes.reach};
   };
   EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44}),
-            (std::array<float, 5>{10, 10, 10, 6, 6}));
+            (std::array<float, 6>{10, 8, 10, 10, 6, 10}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 44}),
-            (std::array<float, 5>{10, 7, 10, 4, 5}));
+            (std::array<float, 6>{10, 7, 10, 10, 5, 10}));
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 48, .touch = true}),
+            (std::array<float, 6>{10, 11, 14, 10, 9, 12}));
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44, .touch = true}),
+            (std::array<float, 6>{10, 11, 14, 10, 9, 10}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 48, .touch = true}),
-            (std::array<float, 5>{12, 10, 10, 4, 5}));
+            (std::array<float, 6>{10, 10, 10, 10, 5, 12}));
   EXPECT_EQ(areas({.viewport = {1920, 1080}, .target = 72, .tv = true}),
-            (std::array<float, 5>{18, 15, 18, 9, 9}));
+            (std::array<float, 6>{18, 15, 18, 9, 9, 18}));
 }
 
 TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
@@ -7528,7 +7535,7 @@ TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
   ASSERT_GT(buttons.size(), 2U);
   for (const ControlLayout* button : buttons) {
     EXPECT_FLOAT_EQ(button->icon.Centre().y, 540 - 14 - 12);
-    EXPECT_FLOAT_EQ(button->hit.width, 24 + 20);
+    EXPECT_FLOAT_EQ(button->hit.width, 24 + 16);
     EXPECT_FLOAT_EQ(button->hit.height, 10 + 24 + 10);
     for (const ControlLayout* other : buttons) {
       if (other != button) {
