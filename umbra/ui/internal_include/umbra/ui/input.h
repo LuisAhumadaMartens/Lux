@@ -138,8 +138,7 @@ using Intent = std::variant<
     UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext,
     BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
     CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
-    CloseStatistics, ReportAdVolume,
-    ToggleErrorDetails>;
+    CloseStatistics, ReportAdVolume, ToggleErrorDetails>;
 
 struct KeyboardInput {
   Intent intent;
