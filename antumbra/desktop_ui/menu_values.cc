@@ -91,14 +91,15 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
   } else if (chosen->id == kAutomaticPicture) {
     now = range;
   }
-  const std::string choice = chosen->id == kUsualSpeed
-                                 ? catalogue.Resolve("menu.speed.normal", {})
-                                 : label(*chosen);
-  text.value = now.empty()
-                   ? choice
-                   : catalogue.Resolve(
-                         "menu.quality.auto_now",
-                         {umbra::ui::TextArg{.name = "value", .value = now}});
+  if (!now.empty()) {
+    text.value =
+        catalogue.Resolve("menu.quality.auto_now",
+                          {umbra::ui::TextArg{.name = "value", .value = now}});
+  } else if (chosen->id == kUsualSpeed) {
+    text.value = catalogue.Resolve("menu.speed.normal", {});
+  } else {
+    text.value = label(*chosen);
+  }
   if (item.id == kQuality && range == "HDR") {
     text.tag = range;
   }
