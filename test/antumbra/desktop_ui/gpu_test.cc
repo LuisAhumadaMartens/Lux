@@ -40,7 +40,6 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
-#include "lux/desktop_ui/up_next.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/video/overlay_frame.h"

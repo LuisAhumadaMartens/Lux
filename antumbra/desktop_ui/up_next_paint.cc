@@ -183,9 +183,9 @@ void PaintSurface(DrawList& list, const UpNextLayout& card,
   list.FillRoundedRect(card.card, card.radius, kUpNextSurfaceColour);
 }
 
-void PaintFocusedPill(DrawList& list, const ControlLayout& control,
-                      float radius) {
-  const Point centre = control.hit.Centre();
+void PaintFocusedPill(DrawList& list, const Rect& pill, float radius,
+                      const TextBlock& label, bool bold) {
+  const Point centre = pill.Centre();
   list.PushMotion(Affine{.a = kUpNextFocusScale,
                          .b = 0,
                          .c = 0,
@@ -194,15 +194,26 @@ void PaintFocusedPill(DrawList& list, const ControlLayout& control,
                          .f = centre.y * (1 - kUpNextFocusScale)},
                   1.0F);
   list.DrawSoftShadow(
-      SoftShadowCommand{.rect = control.hit,
+      SoftShadowCommand{.rect = pill,
                         .radius = radius,
                         .offset = kUpNextFocusShadowY,
                         .sigma = kUpNextFocusShadowBlur / 2,
                         .alpha = kUpNextFocusShadowColour.alpha});
-  list.FillRoundedRect(control.hit, radius, kUpNextPrimaryColour);
-  PaintLine(list, *control.label, kUpNextOnPrimaryColour,
-            control.id == ControlId::kUpNextPlay);
+  list.FillRoundedRect(pill, radius, kUpNextPrimaryColour);
+  PaintLine(list, label, kUpNextOnPrimaryColour, bold);
   list.PopMotion();
+}
+
+void PaintPill(DrawList& list, const Rect& pill, float radius,
+               const TextBlock& label, bool play, bool television) {
+  const bool solid = play && !television;
+  Rgba fill = solid ? kUpNextPrimaryColour : kUpNextButtonColour;
+  if (play && television) {
+    fill = kUpNextTelevisionPrimaryColour;
+  }
+  list.FillRoundedRect(pill, radius, fill);
+  PaintLine(list, label,
+            solid ? kUpNextOnPrimaryColour : kUpNextForegroundColour, false);
 }
 
 void PaintButtons(DrawList& list, const Layout& layout,
@@ -216,7 +227,8 @@ void PaintButtons(DrawList& list, const Layout& layout,
     const float radius = std::min(kUpNextButtonRadius, control.hit.height / 2);
     const bool focused = paint.focus == control.id;
     if (focused && paint.television) {
-      PaintFocusedPill(list, control, radius);
+      PaintFocusedPill(list, control.hit, radius, *control.label,
+                       play && card.text_buttons);
       continue;
     }
     if (card.text_buttons) {
@@ -225,15 +237,8 @@ void PaintButtons(DrawList& list, const Layout& layout,
           Faded(kUpNextForegroundColour, play ? 1.0F : kUpNextListOtherOpacity),
           play);
     } else {
-      const bool solid = play && !paint.television;
-      Rgba fill = solid ? kUpNextPrimaryColour : kUpNextButtonColour;
-      if (play && paint.television) {
-        fill = kUpNextTelevisionPrimaryColour;
-      }
-      list.FillRoundedRect(control.hit, radius, fill);
-      PaintLine(list, *control.label,
-                solid ? kUpNextOnPrimaryColour : kUpNextForegroundColour,
-                false);
+      PaintPill(list, control.hit, radius, *control.label, play,
+                paint.television);
     }
     if (focused) {
       const float gap = style.tight / 2;
