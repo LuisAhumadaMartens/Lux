@@ -953,15 +953,37 @@ TEST_F(PlayerUiAdapterTest, TracksMapTheAudioTracks) {
 TEST_F(PlayerUiAdapterTest, TracksMapTheVideoTracks) {
   Attach();
   ToTracks();
-  const std::vector<ui::QualityOption> expected = {{.id = "video-low",
-                                                    .label = "360p",
-                                                    .height = 360,
-                                                    .bitrate_bps = 500000},
-                                                   {.id = "video-high",
-                                                    .label = "720p",
-                                                    .height = 720,
-                                                    .bitrate_bps = 1500000}};
+  const std::vector<ui::QualityOption> expected = {
+      {.id = "video-low",
+       .label = "360p",
+       .height = 360,
+       .bitrate_bps = 500000,
+       .width = 640,
+       .frame_rate = 30,
+       .codec = ui::QualityCodec::kH264,
+       .current = true},
+      {.id = "video-high",
+       .label = "720p",
+       .height = 720,
+       .bitrate_bps = 1500000,
+       .width = 1280,
+       .frame_rate = 30,
+       .codec = ui::QualityCodec::kH264}};
   EXPECT_EQ(adapter_->Tracks().quality, expected);
+}
+
+TEST_F(PlayerUiAdapterTest, TheVideoChoiceIsKeptInTheSettings) {
+  Attach();
+  ToTracks();
+  const ui::VideoChoice chosen = {.range = ui::RangePreference::kSdr,
+                                  .codec = ui::QualityCodec::kAv1};
+  Do([this, &chosen] { EXPECT_TRUE(adapter_->SetVideoChoice(chosen)); });
+  EXPECT_EQ(adapter_->Tracks().video, chosen);
+  EXPECT_EQ(player_->settings().Get("video.preferred_range"),
+            std::optional<player::SettingValue>(std::string("sdr")));
+  EXPECT_EQ(player_->settings().Get("video.preferred_codec"),
+            std::optional<player::SettingValue>(std::string("av1")));
+  EXPECT_TRUE(adapter_->Tracks().hdr_output_allowed);
 }
 
 TEST_F(PlayerUiAdapterTest, TracksFollowTheEnabledAudioTrack) {
@@ -2147,6 +2169,30 @@ TEST_F(PlayerUiDriverTest, DestroyingDriverThenAdapterThenPlayerIsClean) {
   }
   EXPECT_EQ(frames_requested_, frames);
   EXPECT_EQ(player_, nullptr);
+}
+
+TEST_F(PlayerUiAdapterTest, ChaptersComeFromAnEnabledChaptersTrack) {
+  Attach();
+  ToTracks();
+  Do([this] {
+    const std::shared_ptr<player::TextTrack> track = player_->AddTextTrack(
+        player::TextTrackKind::kChapters, "Chapters", "en");
+    player::TextCue cue;
+    cue.start_time = 1.0;
+    cue.end_time = 4.0;
+    cue.runs.resize(2);
+    cue.runs.front().text = "The ";
+    cue.runs.back().text = "start";
+    ASSERT_TRUE(track->AddCue(cue));
+  });
+  EXPECT_TRUE(adapter_->Tracks().chapters.empty());
+  Do([this] {
+    player_->text_tracks().item(0)->set_mode(player::TextTrackMode::kHidden);
+  });
+  const std::vector<ui::Chapter> expected{
+      {.start_us = 1'000'000, .end_us = 4'000'000, .title = "The start"}};
+  EXPECT_EQ(adapter_->Tracks().chapters, expected);
+  EXPECT_TRUE(adapter_->Tracks().text.empty());
 }
 
 }

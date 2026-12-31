@@ -21,6 +21,7 @@
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
+#include "umbra/pipeline/video_preference.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
 
@@ -52,6 +53,7 @@ struct AdaptationLimits {
   bool cap_to_display = true;
   penumbra::OutputConditions output;
   int32_t memory_max_height = 0;
+  VideoPreference video = {};
 
   friend constexpr bool operator==(const AdaptationLimits&,
                                    const AdaptationLimits&) = default;

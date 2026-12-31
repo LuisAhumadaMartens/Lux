@@ -85,6 +85,11 @@ struct SpinnerLayout {
   bool themed = false;
 };
 
+struct MenuGlyph {
+  Rect box;
+  IconId icon = IconId::kChevron;
+};
+
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
@@ -92,6 +97,9 @@ struct MenuRowLayout {
   std::optional<TextBlock> value;
   std::optional<TextBlock> marker;
   std::optional<Rect> check;
+  std::optional<MenuGlyph> leading;
+  std::optional<MenuGlyph> trailing;
+  std::optional<Rect> divider;
   std::int32_t item = -1;
   bool header = false;
   bool selected = false;
@@ -101,6 +109,15 @@ struct MenuRowLayout {
 struct MenuCloseLayout {
   Rect hit;
   TextBlock glyph;
+  std::optional<Rect> icon;
+};
+
+struct MenuPanelLook {
+  float scale = 1;
+  float corner = 0;
+  float opacity = 0;
+  bool television = false;
+  bool over_controls = false;
 };
 
 struct MenuLayout {
@@ -111,6 +128,7 @@ struct MenuLayout {
   bool more_below = false;
   std::optional<TextBlock> title;
   std::optional<MenuCloseLayout> close;
+  std::optional<MenuPanelLook> look;
 
   [[nodiscard]] std::optional<std::size_t> HitRow(Point point) const;
 };
@@ -196,6 +214,16 @@ struct CaptionPlacement {
 [[nodiscard]] CaptionPlacement CaptionPlacementFor(
     std::int64_t captions_px, const CaptionConditions& conditions);
 
+enum class TimeSide { kPrimary, kSecondary };
+
+struct AdTrackLayout {
+  Rect track;
+  Rect clock;
+  float font_size = 0;
+  float baseline = 0;
+  bool rtl = false;
+};
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -214,8 +242,10 @@ struct Layout {
   bool elapsed_time_only = false;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
+  bool clock_cycle = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
+  std::optional<AdTrackLayout> ad_track;
   std::optional<TextBlock> live_clock_separator;
   float time_baseline = 0;
   float secondary_time_baseline = 0;
@@ -235,6 +265,7 @@ struct Layout {
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
+  [[nodiscard]] std::optional<TimeSide> HitClock(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };
@@ -255,8 +286,6 @@ struct LayoutInput {
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
-
-enum class TimeSide { kPrimary, kSecondary };
 
 [[nodiscard]] std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
                                    umbra::ui::TimeMode mode, TimeSide side,

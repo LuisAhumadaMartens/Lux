@@ -6,6 +6,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
+  "allOf": [{ "anyOf": [{ "required": ["clock"] }, { "$ref": "#/$defs/legacyClockSettings" }] }],
   "properties": {
     "$schema": { "type": "string" },
     "format": {
@@ -170,6 +171,10 @@
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/layout" }
     },
+    "clock": {
+      "description": "Initial playback clock mode and the modes the viewer can cycle through.",
+      "$ref": "#/$defs/clock"
+    },
     "settings": {
       "description": "Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys.",
       "type": "object",
@@ -180,7 +185,6 @@
         "ui.progress.knob",
         "ui.progress.segments",
         "ui.progress.preview",
-        "ui.time.mode",
         "ui.video.fill.mode",
         "ui.video.fill.color"
       ],
@@ -195,6 +199,8 @@
     {
       "properties": {
         "settingsMenu": false,
+        "clock": false,
+        "options": { "additionalProperties": { "properties": { "clock": false } } },
         "animations": { "patternProperties": { "^menu\\.": false } },
         "icons": { "propertyNames": { "not": { "enum": [
           "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on",
@@ -204,6 +210,22 @@
     }
   ],
   "$defs": {
+    "legacyClockSettings": { "properties": { "settings": { "required": ["ui.time.mode"] } } },
+    "timeMode": { "enum": ["elapsed_total", "elapsed_remaining", "split_total", "split_remaining", "remaining"] },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "$ref": "#/$defs/timeMode" },
+        "cycle": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/timeMode" }
+        }
+      }
+    },
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
     "aspectRatio": {
       "type": "string",
@@ -638,6 +660,12 @@
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "$ref": "#/$defs/tokenPathList" }
+        },
+        "clock": {
+          "description": "Replacement clocks applied while the option has the given value.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/clock" }
         },
         "settings": {
           "description": "Theme-layer settings applied while the option has the given value.",

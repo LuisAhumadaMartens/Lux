@@ -7,6 +7,10 @@ import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSecti
 import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { STATISTICS_STYLE, StatisticsEntry } from "./statistics_entry.mjs";
+import {
+  STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, readStatistics, statisticsDiagnostics,
+  statisticsRows, statisticsText,
+} from "./statistics_panel.mjs";
 import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
 import { playerWidthMetrics, playerWidthThresholds } from "./generated/player_widths.mjs";
 import { ThemeFonts } from "./theme_fonts.mjs";
@@ -63,6 +67,11 @@ export const DEFAULT_LABELS = Object.freeze({
   player: "Media player",
   pictureInPicture: "Picture in picture",
   rotateHint: "Rotate your device to landscape for the full picture",
+});
+
+const AD_CLOCK_SIZE = "13px";
+const CHAPTER_CUT = Object.freeze({
+  top: "-1px", bottom: "-1px", width: "4px", marginInlineStart: "-2px", background: "rgb(10 12 22 / .92)",
 });
 
 const SETTING_DEFAULTS = Object.freeze({
@@ -1182,7 +1191,7 @@ button:disabled {
   opacity: var(--lux-opacity-disabled);
   cursor: default;
 }
-button:focus-visible, input:focus-visible {
+button:focus-visible, input:focus-visible, .time[role="button"]:focus-visible {
   outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
   outline-offset: var(--lux-spacing-tight);
 }
@@ -1255,6 +1264,9 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   content: "/" / "";
   color: var(--lux-player-live-clock-separator);
   margin: 0 var(--lux-player-live-clock-separator_margin);
+}
+.time[role="button"] {
+  cursor: pointer;
 }
 .time .digit {
   display: inline-block;
@@ -1442,6 +1454,50 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   .root:not([data-motion]) .region .row.bar {
     transition: none !important;
   }
+}
+.ad-progress {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--lux-spacing-medium);
+  min-width: var(--lux-spacing-large);
+  color: var(--lux-color-text-primary);
+}
+.ad-remaining {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ad-remaining:empty {
+  display: none;
+}
+.ad-rail {
+  flex: 1;
+  height: var(--seek-rest-height, var(--lux-spacing-tight));
+  overflow: hidden;
+  border-radius: var(--lux-radius-pill);
+}
+.ad-fill {
+  width: 0;
+  height: 100%;
+}
+.ad-fill:dir(rtl) {
+  margin-inline-start: auto;
+}
+:is(.row, .bar):has(> .ad-progress) > .spacer {
+  display: none;
+}
+.root[data-control-glass][data-ad] .region[data-region="bottom"] {
+  border: var(--control-glass-border-width) solid var(--ad-glass-line);
+  border-radius: var(--control-glass-radius);
+  background: var(--ad-glass-surface);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+.root[data-control-glass][data-ad] .region[data-region="bottom"] > .glass {
+  display: none;
+}
+.chapter-cut {
+  position: absolute;
 }
 .marker {
   width: var(--lux-spacing-tight);
@@ -2196,40 +2252,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small]:has(.stats:not([hidden])) .seek-feedback {
   display: none;
 }
-${STATISTICS_STYLE}${NOTICE_STYLE}.stats {
-  position: absolute;
-  top: var(--lux-spacing-medium);
-  left: var(--lux-spacing-medium);
-  box-sizing: border-box;
-  max-width: calc(100% - var(--lux-spacing-medium) * 2);
-  max-height: calc(100% - var(--lux-spacing-medium) * 2 - var(--lux-target-minimum) * 2);
-  overflow: auto;
-  overflow-wrap: anywhere;
-  overscroll-behavior: contain;
-  z-index: var(--lux-layer-controls);
-  margin: 0;
-  padding: var(--lux-spacing-small) var(--statistics-action-space) var(--lux-spacing-small) var(--lux-spacing-medium);
-  border-radius: var(--lux-radius-medium);
-  background: var(--lux-color-surface-scrim);
-  font-size: var(--lux-typography-font_size-caption);
-}
-.stats[hidden] {
-  display: none;
-}
-.stats dl {
-  margin: 0;
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: var(--lux-spacing-tight) var(--lux-spacing-medium);
-}
-.stats dt {
-  color: var(--lux-color-text-secondary);
-}
-.stats dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.sr-only {
+${STATISTICS_STYLE}${NOTICE_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2427,6 +2450,9 @@ export class LuxPlayerElement extends HTMLElement {
   #reportedPresentationAvailability = new Map();
   #statsOn = false;
   #statisticsEntry = null;
+  #statisticsPanel = null;
+  #collecting = false;
+  #lastErrorCode = "";
   #announced = 0;
   #playheadFrame = null;
   #pointer = null;
@@ -2560,6 +2586,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   disconnectedCallback() {
     this.#connected = false;
+    this.#statisticsPanel?.stop();
     this.#timeObserver?.disconnect();
     this.#timeObserver = null;
     if (this.#timeFrame !== null) {
@@ -2962,6 +2989,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#player = player;
+    this.#collecting = false;
+    this.#lastErrorCode = "";
     for (const type of FORWARDED_EVENTS) {
       const listener = (event) => {
         this.dispatchEvent(new CustomEvent(type, { detail: event.detail }));
@@ -2977,6 +3006,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#applyFlag("muted", true);
     }
     this.#createUi();
+    this.#collectStatistics();
     this.#applySource();
     this.#render();
   }
@@ -2987,6 +3017,10 @@ export class LuxPlayerElement extends HTMLElement {
         this.#player.removeEventListener(type, listener);
       }
     }
+    if (this.#collecting) {
+      this.#setCollecting(false);
+    }
+    this.#statisticsPanel?.stop();
     this.#disposeUi();
     this.#adBreak = null;
     this.#adFocusReturn = null;
@@ -3871,7 +3905,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const adBand = element("div", { part: "ad-band", class: "ad-band", hidden: "" });
     const adContainer = element("div", { part: "ad-container", class: "ad-container" });
-    const statsRows = element("dl");
+    const statsRows = element("div", { class: "stats-list" });
     const statsClose = element("button", { part: "button stats-close-button", type: "button", class: "stats-action close" });
     const statsCopy = element("button", { part: "button stats-copy-button", type: "button", class: "stats-action copy" });
     statsClose.append(iconNode());
@@ -3896,6 +3930,16 @@ export class LuxPlayerElement extends HTMLElement {
     const seekbar = element("div", { part: "seekbar", class: "seekbar" }, [track, seek, knob, scrubTime]);
     this.#adDots = new AdDots({ document: this.ownerDocument, seekbar });
     track.after(this.#adDots.node);
+
+    const adRemaining = element("span", { class: "ad-remaining", dir: "ltr", "aria-hidden": "true" });
+    adRemaining.style.fontSize = AD_CLOCK_SIZE;
+    const adFill = element("div", { part: "ad-progress-fill", class: "ad-fill" });
+    adFill.style.background = "var(--lux-color-seekbar-ad, #fff)";
+    const adRail = element("div", { class: "ad-rail" }, [adFill]);
+    adRail.style.background = "rgb(255 255 255 / .22)";
+    const adProgress = element("div", { part: "ad-progress", class: "ad-progress", role: "progressbar", "aria-valuemin": "0" }, [
+      adRemaining, adRail,
+    ]);
 
     const progress = element("div", { class: "progress" });
     const leading = element("div", { class: "leading" });
@@ -3941,7 +3985,7 @@ export class LuxPlayerElement extends HTMLElement {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
       error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
-      adBand, adContainer, stats, statsRows, statsClose, statsCopy,
+      adBand, adContainer, adProgress, adRemaining, adFill, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
@@ -4048,6 +4092,17 @@ export class LuxPlayerElement extends HTMLElement {
       this.#releasedPointerType = "";
       this.#volumeMousePressFromTouch = false;
     });
+    for (const label of [time, timeSecondary]) {
+      label.addEventListener("click", () => {
+        if (label.hasAttribute("role")) this.#send("CYCLE_TIME_MODE");
+      });
+      label.addEventListener("keydown", (event) => {
+        if (!label.hasAttribute("role") || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) this.#send("CYCLE_TIME_MODE");
+      });
+    }
     surface.addEventListener("click", (event) => this.#onSurfaceClick(event));
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
     surface.addEventListener("pointermove", (event) => this.#onSlideMove(event));
@@ -4124,6 +4179,8 @@ export class LuxPlayerElement extends HTMLElement {
       setting: (key) => this.#setting(key),
       highContrast: () => this.#contexts().contrast === "high",
     });
+    applyStatisticsPanelValues(root);
+    this.#statisticsPanel = new StatisticsPanel({ document: this.ownerDocument, panel: stats, list: statsRows });
     statsClose.addEventListener("click", () => this.#showStatistics(false));
     statsCopy.addEventListener("click", () => this.#copyStatistics());
     this.#statisticsEntry = new StatisticsEntry({
@@ -4165,9 +4222,6 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (type === "timeupdate" || type === "progress") {
-      if (this.#statsOn) {
-        this.#renderStats();
-      }
       return;
     }
     if (type === "loadstart" || type === "emptied") {
@@ -4640,6 +4694,7 @@ export class LuxPlayerElement extends HTMLElement {
       const advice = this.#text(errorTextKey(failure.code, "advice"));
       if (errorTitle.textContent !== title) errorTitle.textContent = title;
       if (errorMessage.textContent !== advice) errorMessage.textContent = advice;
+      this.#lastErrorCode = code;
       if (errorCode.dataset.code !== code) {
         errorCode.dataset.code = code;
         errorCode.textContent = code;
@@ -5180,6 +5235,20 @@ export class LuxPlayerElement extends HTMLElement {
     const [primaryNode, secondaryNode] = this.#themeLayout.timeInSecondary
       ? [timeSecondary, time]
       : [time, timeSecondary];
+    const seek = this.#sections.seek_bar;
+    const canCycle = this.#themeLayout.active && this.#sections.progress?.time_toggle === true
+      && seek?.duration_known && !seek.live && !this.#root.hasAttribute("data-width-small");
+    for (const [label, value] of [[primaryNode, text], [secondaryNode, secondary]]) {
+      const enabled = Boolean(canCycle && value);
+      if (label.hasAttribute("role") === enabled) continue;
+      if (enabled) {
+        label.setAttribute("role", "button");
+        label.tabIndex = 0;
+      } else {
+        label.removeAttribute("role");
+        label.removeAttribute("tabindex");
+      }
+    }
     if (text !== this.#timeText) {
       this.#timeText = text;
       this.#writeTimecode(primaryNode, text);
@@ -5298,7 +5367,57 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #renderAdProgress() {
+    this.#root.style.setProperty("--ad-glass-surface", "#1a1f35");
+    this.#root.style.setProperty("--ad-glass-line", "rgb(255 255 255 / .12)");
+    const { adProgress, adRemaining, adFill } = this.#parts;
+    const ad = this.#sections.seek_bar?.ad;
+    const slot = this.#controlNodes.get("play_pause")?.node.parentElement;
+    if (!ad || !slot?.closest(".row, .bar")) {
+      adProgress.remove();
+      return;
+    }
+    if (adProgress.previousElementSibling !== slot) {
+      slot.after(adProgress);
+    }
+    adProgress.setAttribute("aria-label", this.#text("announce.ad_started"));
+    const known = ad.duration_us != null;
+    const position = Math.max(ad.position_us
+      + (ad.rate === 0 ? 0 : ((this.#ui?.now() ?? ad.anchor_us) - ad.anchor_us) * ad.rate), 0);
+    const shown = known ? Math.min(position, ad.duration_us) : 0;
+    const remaining = known ? formatClock(Math.ceil((ad.duration_us - shown) / 1e6)) : "";
+    adFill.style.width = `${known ? percent(shown, ad.duration_us) : 0}%`;
+    if (adRemaining.textContent !== remaining) {
+      adRemaining.textContent = remaining;
+    }
+    if (known) {
+      adProgress.setAttribute("aria-valuemax", String(Math.round(ad.duration_us / 1e6)));
+      adProgress.setAttribute("aria-valuenow", String(Math.round(shown / 1e6)));
+      adProgress.setAttribute("aria-valuetext", remaining);
+    } else {
+      adProgress.removeAttribute("aria-valuemax");
+      adProgress.removeAttribute("aria-valuenow");
+      adProgress.removeAttribute("aria-valuetext");
+    }
+  }
+
+  #chapterCuts(range) {
+    if (this.#sections.progress?.segments !== "chapters") {
+      return [];
+    }
+    const edges = new Set((range.bar.chapters ?? []).flatMap((chapter) => [chapter.start_us, chapter.end_us]));
+    return [...edges]
+      .filter((time) => time > range.start && time < range.end)
+      .map((time) => {
+        const node = element("div", { part: "seekbar-chapter", class: "chapter-cut" });
+        Object.assign(node.style, CHAPTER_CUT);
+        node.style.insetInlineStart = `${percent(time - range.start, range.length)}%`;
+        return node;
+      });
+  }
+
   #renderSeek() {
+    this.#renderAdProgress();
     const range = this.#seekWindow();
     const parts = this.#parts;
     if (range?.bar.live) {
@@ -5356,7 +5475,7 @@ export class LuxPlayerElement extends HTMLElement {
         }
         return node;
       });
-    this.#parts.markers.replaceChildren(...adMarkers, ...this.#cueMarkers
+    this.#parts.markers.replaceChildren(...this.#chapterCuts(range), ...adMarkers, ...this.#cueMarkers
       .filter((time) => time >= startSeconds && time <= range.end / 1e6)
       .map((time) => {
         const node = element("div", { part: "seekbar-marker", class: "marker" });
@@ -5366,6 +5485,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #paintSeek() {
+    this.#renderAdProgress();
     const range = this.#seekWindow();
     const ui = this.#ui;
     if (range === null || ui === null) {
@@ -5439,7 +5559,8 @@ export class LuxPlayerElement extends HTMLElement {
     const bar = this.#sections.seek_bar;
     const visible = this.#root.getAttribute("data-controls") !== "hidden";
     const wanted = this.#ui !== null && this.#connected && visible && bar !== undefined
-      && bar.scrub === null && bar.playhead.rate !== 0 && typeof globalThis.requestAnimationFrame === "function";
+      && bar.scrub === null && (bar.playhead.rate !== 0 || (bar.ad?.rate ?? 0) !== 0)
+      && typeof globalThis.requestAnimationFrame === "function";
     if (wanted && this.#playheadFrame === null) {
       this.#playheadFrame = globalThis.requestAnimationFrame(this.#tick);
     } else if (!wanted && this.#playheadFrame !== null) {
@@ -6878,9 +6999,10 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #copyStatistics() {
-    const { statsRows, statsCopy } = this.#parts;
-    const text = [...statsRows.querySelectorAll("dt")]
-      .map((term) => `${term.textContent}: ${term.nextElementSibling.textContent}`).join("\n");
+    const { statsCopy } = this.#parts;
+    const model = this.#statisticsModel();
+    const text = statisticsText(statisticsRows({ ...model, all: true }),
+      [...statisticsDiagnostics(model, this.#labels), ...this.#statisticsExtraRows()]);
     globalThis.navigator?.clipboard?.writeText(text).then(() => {
       statsCopy.setAttribute("data-copied", "");
       statsCopy.setAttribute("aria-label", this.#text("statistics.copied"));
@@ -6896,15 +7018,61 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #collectStatistics() {
+    const player = this.#player;
+    if (player === null || typeof player.setPlaybackReportEnabled !== "function") {
+      return;
+    }
+    const enabled = this.#setting("ui.statistics.enabled") !== false;
+    if (enabled !== this.#collecting) {
+      this.#setCollecting(enabled);
+    }
+  }
+
+  #setCollecting(enabled) {
+    try {
+      this.#player.setPlaybackReportEnabled(enabled);
+      this.#collecting = enabled;
+    } catch {
+      this.#collecting = false;
+    }
+  }
+
+  #statisticsModel() {
+    const video = this.#parts.video;
+    return {
+      ...readStatistics(this.#player),
+      lastCode: this.#lastErrorCode,
+      pictureSize: video === undefined ? null : { width: video.videoWidth, height: video.videoHeight },
+      locale: this.#locale(),
+      text: (key, args) => this.#text(key, args),
+      label: (override, key) => (override !== undefined && this.#labels[override] !== DEFAULT_LABELS[override]
+        ? this.#labels[override] : this.#text(key)),
+      all: this.#root.hasAttribute("data-width-small"),
+    };
+  }
+
+  #statisticsExtraRows() {
+    return Object.entries(this.#statsExtras)
+      .map(([label, value]) => ({ id: `extra:${label}`, label, value: String(value) }));
+  }
+
   #renderStats() {
     this.#statisticsEntry.sync();
-    const { stats, statsRows, statsClose, statsCopy } = this.#parts;
-    stats.hidden = !this.#statsOn || !this.#statisticsAllowed();
+    this.#collectStatistics();
+    const { stats, statsClose, statsCopy } = this.#parts;
+    const root = this.#root;
+    const menuOpen = this.#sections.menu?.open === true;
+    const portrait = root.clientHeight > root.clientWidth;
+    stats.hidden = !this.#statsOn || !this.#statisticsAllowed()
+      || (menuOpen && (portrait || root.hasAttribute("data-width-compact")));
     if (stats.hidden) {
-      statsRows.replaceChildren();
+      this.#statisticsPanel.clear();
       this.#resetStatisticsCopy();
       return;
     }
+    stats.toggleAttribute("data-slim", menuOpen);
+    stats.toggleAttribute("data-portrait", portrait);
     stats.setAttribute("aria-label", this.#labels.stats);
     statsClose.setAttribute("aria-label", this.#text("statistics.close"));
     if (!statsCopy.hasAttribute("data-copied")) {
@@ -6913,60 +7081,24 @@ export class LuxPlayerElement extends HTMLElement {
     statsCopy.hidden = this.#layout === "tv";
     this.#setIcon(statsClose.firstChild, "icon.close");
     this.#setIcon(statsCopy.firstChild, statsCopy.hasAttribute("data-copied") ? "icon.check" : "icon.copy");
-    const rows = [];
-    const player = this.#player;
-    let snapshot = null;
-    if (player !== null && typeof player.getStatistics === "function") {
-      try {
-        snapshot = player.getStatistics();
-      } catch {
-        snapshot = null;
-      }
+    this.#refreshStatistics();
+    this.#statisticsPanel.follow(() => this.#refreshStatistics());
+  }
+
+  #refreshStatistics() {
+    if (this.#root === null || this.#parts.stats.hidden) {
+      return;
     }
-    const value = (number) => (number === null || number === undefined ? "–" : String(Math.round(Number(number) * 100) / 100));
-    rows.push([this.#labels.position, formatClock(player?.currentTime ?? 0)]);
-    rows.push([this.#labels.droppedFrames, value(snapshot?.droppedFrames)]);
-    rows.push([this.#labels.bitrate, value(snapshot?.averagePlaybackBitrateKbps)]);
-    rows.push([this.#labels.switches, value(snapshot?.renditionSwitchCount)]);
-    const displayWidth = snapshot?.displayWidth ?? null;
-    const displayHeight = snapshot?.displayHeight ?? null;
-    if (displayWidth !== null && displayHeight !== null) {
-      rows.push([this.#labels.display, `${displayWidth}×${displayHeight}`]);
-    }
-    const capHeight = snapshot?.renditionCapHeight ?? null;
-    if (capHeight !== null) {
-      const reason = { display: this.#labels.capDisplay, decode: this.#labels.capDecode, setting: this.#labels.capSetting }[snapshot.renditionCapReason];
-      rows.push([this.#labels.cappedAt, reason === undefined ? `${capHeight}p` : `${capHeight}p (${reason})`]);
-    }
-    const outputPath = player?.committedOutput ?? null;
-    if (outputPath !== null) {
-      const reason = player.committedOutputReason ?? null;
-      rows.push([this.#labels.outputPath, reason === null ? outputPath : `${outputPath} (${reason})`]);
-    }
-    let probes = [];
-    try {
-      probes = [...(player?.decodingProbes ?? [])];
-    } catch {
-      probes = [];
-    }
-    for (const probe of probes) {
-      const answer = probe.supported
-        ? [
-          this.#labels.decodingSupported,
-          probe.smooth ? this.#labels.decodingSmooth : this.#labels.decodingNotSmooth,
-          probe.powerEfficient ? this.#labels.decodingPowerEfficient : this.#labels.decodingNotPowerEfficient,
-        ].join(", ")
-        : this.#labels.decodingNotSupported;
-      const several = probes.filter((other) => other.type === probe.type).length > 1;
-      rows.push([
-        probe.type === "audio" ? this.#labels.audioDecoding : this.#labels.videoDecoding,
-        several ? `${probe.contentType}: ${answer}` : answer,
-      ]);
-    }
-    for (const [label, extra] of Object.entries(this.#statsExtras)) {
-      rows.push([label, String(extra)]);
-    }
-    statsRows.replaceChildren(...rows.flatMap(([label, text]) => [element("dt", { text: label }), element("dd", { text })]));
+    const model = this.#statisticsModel();
+    const motion = this.#root.getAttribute("data-motion");
+    this.#statisticsPanel.update({
+      groups: statisticsRows(model),
+      points: model.report?.points ?? [],
+      live: model.live,
+      text: model.text,
+      still: motion === "reduced"
+        || (motion === null && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true),
+    });
   }
 
   #render() {

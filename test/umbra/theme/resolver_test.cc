@@ -344,6 +344,31 @@ TEST_F(ResolverTest, OptionValuesOverlayTheThemeSettings) {
   EXPECT_EQ(Serialise(Setting(*theme, "ui.video.fit")), R"("cover")");
 }
 
+TEST_F(ResolverTest, AnOptionReplacesTheEntireClock) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
+  Edit(
+      manifest_, "set", "/clock",
+      Parse(
+          R"({"mode":"split_total","cycle":["split_total","split_remaining"]})"));
+  Edit(manifest_, "set", "/options/dock/clock",
+       Parse(R"({"bare":{"mode":"remaining"}})"));
+  const std::unique_ptr<ThemeResolver> resolver = Create();
+  ASSERT_NE(resolver, nullptr);
+  std::vector<Diagnostic> diagnostics;
+  const auto initial = resolver->Resolve(Defaults(), diagnostics);
+  ASSERT_NE(initial, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Setting(*initial, "ui.time.mode")), R"("split_total")");
+  EXPECT_EQ(Serialise(Setting(*initial, "ui.time.toggle")),
+            R"(["split_total","split_remaining"])");
+
+  Selection bare = Defaults();
+  bare.options = {"dock=bare"};
+  const auto selected = resolver->Resolve(bare, diagnostics);
+  ASSERT_NE(selected, nullptr) << Describe(diagnostics);
+  EXPECT_EQ(Serialise(Setting(*selected, "ui.time.mode")), R"("remaining")");
+  EXPECT_EQ(Serialise(Setting(*selected, "ui.time.toggle")), "[]");
+}
+
 TEST_F(ResolverTest, EmitsOnlyTheSelectedPalette) {
   const std::unique_ptr<ThemeResolver> resolver = Create();
   ASSERT_NE(resolver, nullptr);

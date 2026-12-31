@@ -122,7 +122,7 @@ Accessibility announcements follow the view model's announcement queue in either
 | Surfaces | A solid or scrim surface fills its region and a glass surface uses its fallback colour. A decoration is stretched along the top of its region. |
 | Title | The `title` item shows the `title` string the host passes to `LuxPlayerControls`. |
 
-The time display follows `ui.time.mode`, and a tap cycles through `ui.time.toggle`. Each digit sits in a cell as wide
+The time display starts in the active theme’s clock mode, and a tap advances through its cycle. Each digit sits in a cell as wide
 as the widest digit, and the readout reserves the width of its longest text, so it does not move while it counts.
 The readout sits on the theme's button background, which the contract checks for contrast, because nothing checks
 text against a scrim.

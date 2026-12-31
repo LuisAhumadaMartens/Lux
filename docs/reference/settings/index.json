@@ -1601,6 +1601,16 @@
       "type": "enum",
       "url": "reference/settings/video/#video.hdr.mode"
     },
+    "video.preferred_codec": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/video/#video.preferred_codec"
+    },
+    "video.preferred_range": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/video/#video.preferred_range"
+    },
     "video.tone_mapping.algorithm": {
       "default": "bt2390",
       "type": "enum",

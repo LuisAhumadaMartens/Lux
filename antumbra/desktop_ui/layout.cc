@@ -786,6 +786,9 @@ class Packer {
     layout_.resting_seek_visible =
         progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
         (progress.awake || progress.rest != umbra::ui::ProgressRest::kHidden);
+    layout_.clock_cycle =
+        !layout_.elapsed_time_only && view_model_->progress.time_toggle &&
+        view_model_->seek_bar.duration_known && !view_model_->seek_bar.live;
     const std::vector<umbra::ui::LayoutRegionView> regions =
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);
@@ -1812,6 +1815,50 @@ class Packer {
       }
     }
     PlaceSide(end, row, right - end_width, styled);
+    if (!plan.flex.has_value() && HoldsPlay(start)) {
+      PlaceAdTrack(Rect{pad + start_width + gap, row.y,
+                        right - end_width - (end.empty() ? 0.0F : gap) - pad -
+                            start_width - gap,
+                        row.height});
+    }
+  }
+
+  [[nodiscard]] static bool HoldsPlay(const std::vector<Element>& elements) {
+    return std::ranges::any_of(elements, [](const Element& element) {
+      return element.control != nullptr &&
+             element.control->id == ControlId::kPlayPause;
+    });
+  }
+
+  void PlaceAdTrack(const Rect& space) {
+    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
+    if (!view_model_->modes.ad_active || !ad.has_value()) {
+      return;
+    }
+    const float font = TimeFont();
+    const float clock =
+        ad->duration_us.has_value()
+            ? input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
+                      .advance *
+                  font
+            : 0.0F;
+    const float taken = clock > 0 ? clock + Bar().gap : 0.0F;
+    const float width = space.width - taken;
+    if (width < kMinimumAdTrackWidth) {
+      return;
+    }
+    const float height =
+        view_model_->progress.style.has_value()
+            ? static_cast<float>(view_model_->progress.style->rest_height_px)
+            : style_->tight;
+    layout_.ad_track = AdTrackLayout{
+        .track = Rect{space.FromStart(taken, width, rtl_),
+                      space.y + ((space.height - height) / 2), width, height},
+        .clock =
+            Rect{space.FromStart(0, clock, rtl_), space.y, clock, space.height},
+        .font_size = font,
+        .baseline = BaselineIn(metrics_, font, space.y, space.height),
+        .rtl = rtl_};
   }
 
   const LayoutInput* input_;
@@ -1922,7 +1969,21 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
 }
 
 bool Layout::MenuCoversChrome() const {
-  return menu.has_value() && viewport_controls != ViewportControls::kWide;
+  return menu.has_value() && viewport_controls != ViewportControls::kWide &&
+         !(menu->look.has_value() && menu->look->over_controls);
+}
+
+std::optional<TimeSide> Layout::HitClock(Point point) const {
+  if (!clock_cycle) {
+    return std::nullopt;
+  }
+  if (time_box && time_box->Contains(point)) {
+    return TimeSide::kPrimary;
+  }
+  if (secondary_time_box && secondary_time_box->Contains(point)) {
+    return TimeSide::kSecondary;
+  }
+  return std::nullopt;
 }
 
 bool Layout::IntersectsProviderReserved(const Rect& view) const {

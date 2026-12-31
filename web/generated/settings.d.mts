@@ -254,6 +254,8 @@ export interface LuxSettingValues {
   "ui.video.fill.filter": string;
   "ui.video.fill.mode": "solid" | "ambient";
   "ui.video.fit": "contain" | "cover" | "stretch";
+  "video.preferred_codec": "auto" | "h264" | "hevc" | "av1" | "vp9";
+  "video.preferred_range": "auto" | "hdr" | "sdr";
 }
 
 export type LuxSettingKey = keyof LuxSettingValues;

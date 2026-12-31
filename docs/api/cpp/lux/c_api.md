@@ -971,7 +971,8 @@ One event that the host's ad provider observed, reported so that the UI enters, 
 The UI ad event structure.
 
 \var lux_ui_ad_event::struct_size
-The caller-supplied size, at least `sizeof(lux_ui_ad_event)`.
+The caller-supplied size, `sizeof(lux_ui_ad_event)`. The smaller size from before
+`duration_seconds` was added is still accepted.
 
 \var lux_ui_ad_event::type
 The event, as a `LUX_UI_AD_EVENT_*` value.
@@ -995,6 +996,10 @@ The position in the creative, read for `LUX_UI_AD_EVENT_PROGRESS`. A negative or
 \var lux_ui_ad_event::skip_offset_seconds
 The position from which the creative can be skipped, read for `LUX_UI_AD_EVENT_AD_START`. A negative or non-finite value
 means that it cannot be skipped.
+
+\var lux_ui_ad_event::duration_seconds
+The length of the running advertisement, or a negative or not-a-number value when
+it is not known. It is read only when `struct_size` covers it.
 
 \struct lux_theme_registration
 One theme bundle to register with a player, and what the app allows it to replace.
@@ -1715,7 +1720,7 @@ Reports the distance in logical pixels from the pointer to the progress track, f
 intent clears it. The value must be finite.
 
 \def LUX_UI_INTENT_CYCLE_TIME_MODE
-Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
+Asks to advance the time display to the next mode in the active theme’s clock cycle, wrapping at the end. It does nothing when that
 setting is empty. It uses no operand.
 
 \def LUX_UI_INTENT_USE_INPUT
@@ -2159,6 +2164,21 @@ Reads the HTML network state value from zero to three.
 
 \fn lux_status lux_player_get_statistics(lux_handle player, lux_statistics* statistics)
 Reads the statistics snapshot and identifies populated values in its presence mask. A caller built against an earlier header may pass a smaller `struct_size`, and only the fields that fit are written.
+
+\fn lux_status lux_player_set_playback_report_enabled(lux_handle player, uint8_t enabled)
+Starts or stops collecting the playback report for this player, with `enabled` one or zero. Collection starts off, and it
+does not depend on `qoe.enabled`. Turning it off discards what was collected.
+
+\fn lux_status lux_player_get_playback_report(lux_handle player, char* report, size_t* report_size)
+Copies the report as UTF-8 JSON without a terminator into a caller-supplied buffer. With a buffer that is too small, or
+none, it returns `LUX_STATUS_BUFFER_TOO_SMALL` and writes the size needed to `report_size`. Each call writes the report
+as it is at that moment, and ages and counts change, so the size needed can grow between two calls. Offer more room than
+the last size and call again while the result is `LUX_STATUS_BUFFER_TOO_SMALL`.
+
+The object holds the `session` identifier and Lux `version`, the `startup` time, the `stalls` count and `stalledTime`,
+quality `switches`, `dropped` and `presented` frames, whether the viewer `chosen` the video track, the `video` and `audio`
+facts, and one entry in `points` for each second of the last minute. Times are in seconds and rates in bits per second.
+A value that is not known is null.
 
 \fn lux_status lux_player_get_error(lux_handle player, lux_error_info* error, char* message, size_t* message_size)
 Reads the current media error and copies its message when a buffer is supplied.
@@ -2626,6 +2646,39 @@ Sign-language video track kind.
 \def LUX_VIDEO_TRACK_METADATA
 Metadata video track kind.
 
+\def LUX_VIDEO_CODEC_UNKNOWN
+The video codec family is not known.
+
+\def LUX_VIDEO_CODEC_H264
+The video codec family is H.264.
+
+\def LUX_VIDEO_CODEC_HEVC
+The video codec family is HEVC.
+
+\def LUX_VIDEO_CODEC_AV1
+The video codec family is AV1.
+
+\def LUX_VIDEO_CODEC_VP9
+The video codec family is VP9.
+
+\def LUX_VIDEO_CODEC_VP8
+The video codec family is VP8.
+
+\def LUX_VIDEO_CODEC_THEORA
+The video codec family is Theora.
+
+\def LUX_VIDEO_RANGE_SDR
+Standard dynamic range.
+
+\def LUX_VIDEO_RANGE_PQ
+HDR with the PQ transfer.
+
+\def LUX_VIDEO_RANGE_HLG
+HDR with the hybrid log-gamma transfer.
+
+\def LUX_VIDEO_RANGE_DOLBY_VISION
+Dolby Vision.
+
 \def LUX_STYLED_CUE_SNAP_TO_LINES
 Styled cue flag: the line value counts lines instead of a percentage.
 
@@ -2748,7 +2801,7 @@ Caller-owned description of one video rendition.
 The video track record structure.
 
 \var lux_video_track::struct_size
-The caller-supplied structure size in bytes, at least `sizeof(lux_video_track)`.
+The caller-supplied structure size in bytes, at least up to and including `codec_size`.
 
 \var lux_video_track::kind
 The track's kind, one of the `LUX_VIDEO_TRACK_` values.
@@ -2773,6 +2826,21 @@ The language tag's size in bytes.
 
 \var lux_video_track::codec_size
 The codec string's size in bytes.
+
+\var lux_video_track::width
+Width in pixels, or zero when unknown. Written only when `struct_size` covers it, as are the four fields below.
+
+\var lux_video_track::codec_family
+One of the `LUX_VIDEO_CODEC_` values.
+
+\var lux_video_track::frame_rate
+Frames per second, or zero when unknown.
+
+\var lux_video_track::dynamic_range
+One of the `LUX_VIDEO_RANGE_` values.
+
+\var lux_video_track::playable
+One when the platform can play the rendition.
 
 \struct lux_stitched_ad_break
 Caller-owned description of one server-stitched ad break. Its identifier is stored in a separate byte buffer.

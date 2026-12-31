@@ -1255,7 +1255,7 @@ Location for trust snapshot updates. An empty value leaves fetching off.
 
 ## `ui.time.mode`
 
-How the time display reads before the viewer cycles it.
+Legacy clock mode for older theme manifests. The active theme supplies its own clock mode and can offer alternatives through its declared options.
 
 | Field | Value |
 |-------|-------|
@@ -1303,7 +1303,7 @@ The mark between the two times when the time display shows both.
 
 ## `ui.time.toggle`
 
-The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.
+Legacy clock cycle for older theme manifests. The active theme declares the cycle, and an empty cycle makes its time display inert.
 
 | Field | Value |
 |-------|-------|

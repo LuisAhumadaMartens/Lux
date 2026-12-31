@@ -237,6 +237,8 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.uiTvSeekStepMs)
     try visitor.visit(LuxSettings.uiVideoFillColor)
     try visitor.visit(LuxSettings.uiVideoFit)
+    try visitor.visit(LuxSettings.videoPreferredCodec)
+    try visitor.visit(LuxSettings.videoPreferredRange)
 }
 
 @MainActor
@@ -244,4 +246,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 235
+let luxSettingCount = 237

@@ -20,6 +20,9 @@ at the location where they appear.
 | Location | Description | Constraints |
 | --- | --- | --- |
 | `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
+| `#/allOf/0` |  |  |
+| `#/allOf/0/anyOf/0` |  | `required` `["clock"]` |
+| `#/allOf/0/anyOf/1` |  | [`legacyClockSettings`](#definition-legacyclocksettings) |
 | `#/properties/$schema` |  | `type` `"string"` |
 | `#/properties/format` | Major version of the theme format. A player rejects a format it does not know. | Required<br>`const` `1` |
 | `#/properties/id` | Reverse-DNS identifier, unique among the themes a player holds. It never changes for the life of a theme. | Required<br>`type` `"string"`<br>`pattern` `"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$"`<br>`maxLength` `128` |
@@ -85,7 +88,8 @@ at the location where they appear.
 | `#/properties/layouts` | Named layouts. The ui.layout.* settings choose one for each layout class. | Required<br>`type` `"object"`<br>`minProperties` `1`<br>`maxProperties` `12` |
 | `#/properties/layouts/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/layouts/additionalProperties` |  | [`layout`](#definition-layout) |
-| `#/properties/settings` | Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys. | Required<br>`type` `"object"`<br>`maxProperties` `128`<br>`required` `["ui.progress.rest", "ui.progress.wake", "ui.progress.knob", "ui.progress.segments", "ui.progress.preview", "ui.time.mode", "ui.video.fill.mode", "ui.video.fill.color"]` |
+| `#/properties/clock` | Initial playback clock mode and the modes the viewer can cycle through. | [`clock`](#definition-clock) |
+| `#/properties/settings` | Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys. | Required<br>`type` `"object"`<br>`maxProperties` `128`<br>`required` `["ui.progress.rest", "ui.progress.wake", "ui.progress.knob", "ui.progress.segments", "ui.progress.preview", "ui.video.fill.mode", "ui.video.fill.color"]` |
 | `#/properties/settings/propertyNames` |  | [`themeableSetting`](#definition-themeablesetting) |
 | `#/properties/settings/allOf/0` |  | [`typedSettings`](#definition-typedsettings) |
 | `#/properties/settings/additionalProperties` |  | [`settingValue`](#definition-settingvalue) |
@@ -95,6 +99,10 @@ at the location where they appear.
 | `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
 | `#/anyOf/1` |  |  |
 | `#/anyOf/1/properties/settingsMenu` |  | `false` |
+| `#/anyOf/1/properties/clock` |  | `false` |
+| `#/anyOf/1/properties/options` |  |  |
+| `#/anyOf/1/properties/options/additionalProperties` |  |  |
+| `#/anyOf/1/properties/options/additionalProperties/properties/clock` |  | `false` |
 | `#/anyOf/1/properties/animations` |  |  |
 | `#/anyOf/1/properties/animations/patternProperties/^menu\.` |  | `false` |
 | `#/anyOf/1/properties/icons` |  |  |
@@ -102,6 +110,28 @@ at the location where they appear.
 | `#/anyOf/1/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
 
 ## Reusable schema definitions
+
+### Definition `legacyClockSettings`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` |  |  |
+| `#/properties/settings` |  | `required` `["ui.time.mode"]` |
+
+### Definition `timeMode`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` |  | `enum` `["elapsed_total", "elapsed_remaining", "split_total", "split_remaining", "remaining"]` |
+
+### Definition `clock`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` |  | `type` `"object"`<br>`additionalProperties` `false`<br>`required` `["mode"]` |
+| `#/properties/mode` |  | Required<br>[`timeMode`](#definition-timemode) |
+| `#/properties/cycle` |  | `type` `"array"`<br>`maxItems` `5`<br>`uniqueItems` `true` |
+| `#/properties/cycle/items` |  | [`timeMode`](#definition-timemode) |
 
 ### Definition `name`
 
@@ -415,6 +445,9 @@ at the location where they appear.
 | `#/properties/tokens` | Token files applied over the base while the option has the given value. | `type` `"object"` |
 | `#/properties/tokens/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/tokens/additionalProperties` |  | [`tokenPathList`](#definition-tokenpathlist) |
+| `#/properties/clock` | Replacement clocks applied while the option has the given value. | `type` `"object"` |
+| `#/properties/clock/propertyNames` |  | [`name`](#definition-name) |
+| `#/properties/clock/additionalProperties` |  | [`clock`](#definition-clock) |
 | `#/properties/settings` | Theme-layer settings applied while the option has the given value. | `type` `"object"` |
 | `#/properties/settings/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/settings/additionalProperties` |  | `type` `"object"` |

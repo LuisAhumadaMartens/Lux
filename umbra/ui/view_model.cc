@@ -89,6 +89,11 @@ SeekBarSection SeekBarOf(const UiState& state) {
   section.buffered = media.buffered;
   if (!media.live) {
     section.ad_markers = media.ad_markers;
+    section.chapters = media.chapters;
+  }
+  if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
+    section.ad = AdPlayback{.playhead = adbreak->playhead,
+                            .duration_us = adbreak->duration_us};
   }
   if (HasLiveDvr(media)) {
     if (!media.at_live_edge) {

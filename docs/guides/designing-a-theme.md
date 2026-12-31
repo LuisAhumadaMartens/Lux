@@ -233,14 +233,15 @@ To animate icons and controls, see [Animating a theme](animating-a-theme.md).
 
 ## Offer options
 
-Set the clock, control placement and appearance for your theme's default look. Declare an option when you
+Set the [clock](../architecture/theme-bundle.md#playback-clock), control placement and appearance for your
+theme's default look. Declare an option when you
 want an app to offer another choice within that look. A switch can use two named values such as `on` and `off`.
 Playback policy and accessibility preferences belong to the player. The
 [settings ownership inventory](../architecture/settings-ownership.md) lists the presentation values that
 still use the shared settings registry.
 
 An option lets an app choose between variants of your theme through `ui.theme.options`. Each value can bring token
-files and settings of its own. This one offers the accent in a second colour. Save the colour as
+files, a clock and theme-layer settings of its own. This one offers the accent in a second colour. Save the colour as
 `dusk/tokens/accent-amber.tokens.json`:
 
 ```json title="test/fixtures/theme_design/accent-amber.tokens.json"

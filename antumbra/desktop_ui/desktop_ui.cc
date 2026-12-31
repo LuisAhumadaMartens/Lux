@@ -304,6 +304,7 @@ void DesktopUi::ReportAnimatedSlots() {
   umbra::ui::UiConfig config = driver_.Config();
   config.animated_slots = animated_slots_;
   config.reduced_animation_slots = reduced_animation_slots_;
+  config.themed_menu = !style_.settings_menu.empty();
   if (config.layout == umbra::ui::Layout::kTv &&
       std::ranges::find(config.hidden_controls, "volume") ==
           config.hidden_controls.end()) {
@@ -690,9 +691,13 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       geometry.target.width > 0) {
     const umbra::ui::ViewportControls controls = ViewportControlsFor(
         static_cast<float>(geometry.target.width) / geometry.density);
-    if (driver_.Config().viewport_controls != controls) {
+    const bool menu_controls = !driver_.Config().themed_menu ||
+                               geometry.target.height <= geometry.target.width;
+    if (driver_.Config().viewport_controls != controls ||
+        driver_.Config().menu_controls != menu_controls) {
       umbra::ui::UiConfig config = driver_.Config();
       config.viewport_controls = controls;
+      config.menu_controls = menu_controls;
       driver_.SetConfig(std::move(config));
     }
   }

@@ -43,6 +43,13 @@ const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
   name: `progress_${progressState}`,
   progressState,
 }));
+const contentFrames = ["chapters", "ad_bar"].flatMap((content) => ["spectrum", "lantern"].map((path) => ({
+  theme: themes.find((theme) => theme.path === path),
+  frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
+  scheme: "dark",
+  name: `${content}_${path}`,
+  content,
+})));
 const menuChoice = (text, selected = false) => ({
   id: text, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
 });
@@ -142,7 +149,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, menu, box, edges }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -157,7 +164,7 @@ async function renderFrame({ theme, frame, scheme, progressState, menu, box, edg
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
     await tab.clock.install();
-    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, menu }) => {
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { LuxUi } = await import("/web/lux_ui.mjs");
@@ -200,6 +207,22 @@ async function renderFrame({ theme, frame, scheme, progressState, menu, box, edg
         fixedSections.seek_bar.ad_markers = [{
           start_us: microseconds(450), duration_us: 0, style: "highlight", occupies: "point", played: false,
         }];
+      }
+
+      if (content === "chapters") {
+        const cuts = [0, .24, .49, .76, 1].map((at) => microseconds(at * shared.duration_seconds));
+        fixedSections.seek_bar.chapters = cuts.slice(1).map((end, index) => ({
+          start_us: cuts[index], end_us: end, title: "",
+        }));
+      }
+      if (content === "ad_bar") {
+        fixedSections.seek_bar.ad = { position_us: microseconds(6), rate: 0, anchor_us: 0, duration_us: microseconds(15) };
+        fixedSections.modes.ad = { ...fixedSections.modes.ad, active: true, owner: "ui", phase: "playing" };
+        for (const item of fixedSections.controls.items) {
+          if (["seek_bar", "settings", "captions"].includes(item.name)) {
+            item.visible = false;
+          }
+        }
       }
 
       class SharedStateUi extends FakeLuxUi {
@@ -315,6 +338,7 @@ async function renderFrame({ theme, frame, scheme, progressState, menu, box, edg
       wantedScheme: scheme,
       changedTheme,
       progressState,
+      content,
       menu,
     });
     await tab.waitForFunction(() => {
@@ -602,7 +626,7 @@ function within({ pixels, mean }) {
 }
 
 test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
-  const wanted = [...matrix, ...progressFrames, ...menuFrames].map((entry) => `${entry.name}.png`).sort();
+  const wanted = [...matrix, ...progressFrames, ...contentFrames, ...menuFrames].map((entry) => `${entry.name}.png`).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
     await Promise.all(recorded.filter((name) => !wanted.includes(name))
@@ -612,7 +636,7 @@ test("the recorded frames cover every official theme and each progress state", {
   assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
 });
 
-for (const entry of [...matrix, ...progressFrames, ...menuFrames]) {
+for (const entry of [...matrix, ...progressFrames, ...contentFrames, ...menuFrames]) {
   test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
     const actual = await renderFrame(entry);
     const golden = resolve(goldenDirectory, `${entry.name}.png`);

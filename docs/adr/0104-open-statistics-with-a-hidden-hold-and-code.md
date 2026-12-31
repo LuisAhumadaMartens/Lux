@@ -32,3 +32,12 @@ first. The desktop, native and television renderers follow with their statistics
 Viewers who do not know the gesture cannot find statistics, so documentation and support instructions have to state
 it. Applications that relied on the button use `statsVisible`, or add their own control with `registerControl`. Physical
 touch and remote input need checking on devices.
+
+## Amendment, 2026-12-30: one report behind every panel
+
+Every theme shows the same rows and graphs, so their numbers come from the engine and not from a renderer. While a
+player collects its playback history it also keeps session totals that `qoe.enabled` does not reach, and the facts of the
+chosen streams. The C ABI gains `lux_player_set_playback_report_enabled` and `lux_player_get_playback_report`, which
+returns that report as JSON. JSON keeps the set of rows free to grow without a new struct in the ABI. The report stays on
+the device.
+

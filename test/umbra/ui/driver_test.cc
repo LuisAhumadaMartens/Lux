@@ -868,6 +868,19 @@ TEST_F(UiDriverTest, TheMenuListsAudioAndQualityFromThePlayer) {
   EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
 }
 
+TEST_F(UiDriverTest, ARefreshedTrackCatalogueReachesTheViewModelChapters) {
+  Create();
+  Load();
+  player_.tracks.chapters = {
+      {.start_us = 0, .end_us = 10'000'000, .title = "Intro"}};
+  player_.Emit(PlayerSignal::kTracksChanged);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.chapters.size(), 1U);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.chapters.front().title, "Intro");
+  player_.tracks.chapters.clear();
+  player_.Emit(PlayerSignal::kTracksChanged);
+  EXPECT_TRUE(driver_->TakeSnapshot()->seek_bar.chapters.empty());
+}
+
 TEST_F(UiDriverTest, AThemeWithItsOwnMenuNamesAndOrdersTheRows) {
   Create();
   Load();
@@ -902,6 +915,20 @@ TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   EXPECT_EQ(std::get<RequestPresentation>(effects.front()).mode,
             PresentationMode::kPictureInPicture);
   EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
+}
+
+TEST_F(UiDriverTest, TheMenuCanLeaveOutTheControlsThatTheBarHasNoRoomFor) {
+  Create();
+  Load();
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+  narrow.menu_controls = false;
+  driver_->SetConfig(std::move(narrow));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
 }
 
 TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
@@ -1114,6 +1141,60 @@ TEST_F(UiDriverTest, AQualityChoiceStaysManualUntilAutomaticOrANewLoad) {
   player_.Emit(PlayerSignal::kLoadStart);
   EXPECT_TRUE(
       driver_->TakeSnapshot()->menu.root->children[1].children[0].selected);
+}
+
+TEST_F(UiDriverTest, APictureChoiceMovesAPinnedResolutionToTheChosenRange) {
+  player_.tracks.quality = {
+      {.id = "low", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  PickMenuItem(0, 2);
+  ASSERT_EQ(player_.calls.back(), "quality:sdr");
+  PickMenuItem(1, 1);
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kHdr);
+  EXPECT_EQ(player_.calls.back(), "quality:hdr");
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children[0].children[2].selected);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[1].selected);
+}
+
+TEST_F(UiDriverTest, APictureChoiceUnderAutomaticQualityPinsNothing) {
+  player_.tracks.quality = {
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  PickMenuItem(0, 2);
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kSdr);
+  EXPECT_EQ(player_.calls.back(), "video:2,0");
+}
+
+TEST_F(UiDriverTest, AnHdrDisplayShowsTheHdrVariantOfARow) {
+  player_.tracks.quality = {
+      {.id = "low", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].children[2].id,
+            "quality:track:sdr");
+  driver_->SetDisplayHdr(true);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].children[2].id,
+            "quality:track:hdr");
 }
 
 TEST_F(UiDriverTest, ARefusedQualityChoiceLeavesAutomaticSelected) {

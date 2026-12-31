@@ -87,6 +87,21 @@ public struct LuxUIControls: Sendable, Equatable, Decodable {
     }
 }
 
+public struct LuxUIMenuVideo: Sendable, Equatable, Decodable {
+    public let width: Int
+    public let height: Int
+    public let frameRate: Double
+    public let codec: String
+    public let range: String
+    public let bitrateBitsPerSecond: Int64
+
+    private enum CodingKeys: String, CodingKey {
+        case width, height, codec, range
+        case frameRate = "frame_rate"
+        case bitrateBitsPerSecond = "bitrate_bps"
+    }
+}
+
 public struct LuxUIMenuNode: Sendable, Equatable, Decodable, Identifiable {
     public let id: String
     public let labelKey: String
@@ -94,9 +109,10 @@ public struct LuxUIMenuNode: Sendable, Equatable, Decodable, Identifiable {
     public let selected: Bool
     public let labelArgs: [String: LuxUITextArgument]
     public let children: [LuxUIMenuNode]
+    public let video: LuxUIMenuVideo?
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, selected, children
+        case id, kind, selected, children, video
         case labelKey = "label_key"
         case labelArgs = "label_args"
     }
@@ -109,6 +125,7 @@ public struct LuxUIMenuNode: Sendable, Equatable, Decodable, Identifiable {
         selected = try container.decode(Bool.self, forKey: .selected)
         labelArgs = try container.decodeIfPresent([String: LuxUITextArgument].self, forKey: .labelArgs) ?? [:]
         children = try container.decode([LuxUIMenuNode].self, forKey: .children)
+        video = try container.decodeIfPresent(LuxUIMenuVideo.self, forKey: .video)
     }
 }
 

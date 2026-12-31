@@ -5,13 +5,17 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "umbra/ui/types.h"
@@ -26,6 +30,8 @@ using umbra::ui::MenuNode;
 
 constexpr float kMinimumPanelTargets = 3;
 constexpr float kFitTolerance = 0.5F;
+
+constexpr std::string_view kPanelStyle = "panel";
 
 struct Metrics {
   const LayoutInput* input = nullptr;
@@ -264,7 +270,8 @@ MenuCloseLayout CloseButton(const Metrics& metrics, const Rect& panel,
       visual.Centre().x - (WidthOf(glyph) / 2),
       visual.Centre().y - (line / 2) + (metrics.font.ascent * glyph.font_size)};
   return MenuCloseLayout{.hit = Rect{x, y, target, target},
-                         .glyph = std::move(glyph)};
+                         .glyph = std::move(glyph),
+                         .icon = std::nullopt};
 }
 
 struct PanelPlan {
@@ -317,6 +324,307 @@ PanelPlan PlanPanel(const Metrics& metrics, const Layout& layout, float needed,
       .full_player = full_player};
 }
 
+class SettingsPanel {
+ public:
+  SettingsPanel(const Metrics& metrics, const Level& level)
+      : metrics_(&metrics),
+        level_(&level),
+        view_model_(metrics.input->view_model),
+        television_(view_model_->modes.layout == umbra::ui::Layout::kTv),
+        scale_(television_ ? kPanelTelevisionScale : 1.0F) {}
+
+  std::optional<MenuLayout> Place() {
+    const auto [width, height] = metrics_->input->viewport;
+    portrait_ = height > width;
+    full_player_ = !portrait_ && width < kSmallPlayerWidth;
+    compact_ = !portrait_ && width < kCompactPlayerWidth;
+    touch_ = metrics_->input->volume_touch ||
+             view_model_->modes.layout == umbra::ui::Layout::kMobile;
+    const bool page = level_->parent != nullptr;
+    const float header =
+        page || compact_ ? (touch_ ? kPanelTouchHeader : kPanelHeader) * scale_
+                         : 0.0F;
+    const float row = (touch_ ? kPanelTouchRow : kPanelRow) * scale_;
+    const std::vector<MenuNode>& items = level_->node->children;
+    const bool divided = HasDivider(items);
+    const Frame frame = PlaceFrame();
+    const float chrome = (2 * kPanelPadding * scale_) + header +
+                         (divided ? kPanelBreak * scale_ : 0.0F);
+    const auto capacity = static_cast<std::size_t>(
+        std::max(1.0F, std::floor((frame.available - chrome) / row)));
+    const auto [first, last] =
+        VisibleItems(items.size(), capacity, view_model_->menu.highlighted);
+
+    menu_.page = Shared(*level_->node);
+    menu_.full_player = full_player_;
+    menu_.more_below = last < items.size();
+    menu_.look =
+        MenuPanelLook{.scale = scale_,
+                      .corner = frame.corner,
+                      .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
+                      .television = television_,
+                      .over_controls = portrait_};
+    const float used = (static_cast<float>(last - first) * row) + header +
+                       (2 * kPanelPadding * scale_) +
+                       DividerSpace(items, first, last);
+    const float wanted =
+        menu_.more_below ? std::max(used, frame.available) : used;
+    menu_.panel = full_player_
+                      ? Rect{0, 0, width, height}
+                      : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
+                             frame.width, wanted};
+    top_ = menu_.panel.y + (kPanelPadding * scale_);
+    if (compact_) {
+      PlaceClose();
+    }
+    if (page) {
+      PlaceHeader(header);
+    } else if (compact_) {
+      PlaceTitle(header);
+    }
+    for (std::size_t index = first; index < last; ++index) {
+      PlaceItem(items, index, index > first, row);
+    }
+    if (menu_.more_below && top_ + kPanelRowPadding < menu_.panel.Bottom()) {
+      PlaceItem(items, last, true, row);
+      Rect& cut = menu_.rows.back().hit;
+      cut.height = menu_.panel.Bottom() - cut.y;
+      if (cut.height <= 0) {
+        menu_.rows.pop_back();
+      }
+    }
+    return std::move(menu_);
+  }
+
+ private:
+  struct Frame {
+    float x = 0;
+    float width = 0;
+    float bottom = 0;
+    float available = 0;
+    float corner = 0;
+  };
+
+  [[nodiscard]] std::shared_ptr<const MenuNode> Shared(
+      const MenuNode& node) const {
+    return {view_model_->menu.root, &node};
+  }
+
+  [[nodiscard]] float RestingHeight() const {
+    const auto& regions = view_model_->layout.regions;
+    const auto bottom = std::ranges::find(regions, "bottom",
+                                          &umbra::ui::LayoutRegionView::name);
+    const std::size_t rows = bottom == regions.end() ? 0 : bottom->rows.size();
+    if (rows > 2) {
+      return kPanelThreeRowBottom;
+    }
+    const auto& seek_bar = view_model_->seek_bar;
+    const bool fixed_live =
+        seek_bar.live &&
+        seek_bar.window_end_us - seek_bar.window_start_us < kRewindWindowUs;
+    return rows == 2 && fixed_live ? kPanelFixedLiveBottom : kPanelBottom;
+  }
+
+  [[nodiscard]] Frame PlaceFrame() const {
+    const auto [width, height] = metrics_->input->viewport;
+    if (full_player_) {
+      return {.x = 0, .width = width, .bottom = height, .available = height};
+    }
+    if (portrait_) {
+      const float inset = kPanelPortraitInset * scale_;
+      return {.x = inset,
+              .width = width - (2 * inset),
+              .bottom = height - inset,
+              .available = height * kPanelPortraitHeight,
+              .corner = kPanelPortraitCorner * scale_};
+    }
+    const float end = kPanelEnd * scale_;
+    const float rest = compact_ ? static_cast<float>(kCompactMenuInset)
+                                : RestingHeight() * scale_;
+    const float top =
+        compact_ ? static_cast<float>(kCompactMenuInset) : kPanelTop * scale_;
+    const float panel = std::min(kPanelWidth * scale_, width - (2 * end));
+    return {.x = metrics_->mirrored ? end : width - end - panel,
+            .width = panel,
+            .bottom = height - rest,
+            .available = height - rest - top,
+            .corner = kPanelCorner * scale_};
+  }
+
+  static bool Divides(const std::vector<MenuNode>& items, std::size_t index) {
+    return index > 0 && items[index].kind != MenuItemKind::kSubmenu &&
+           items[index - 1].kind == MenuItemKind::kSubmenu;
+  }
+
+  static bool HasDivider(const std::vector<MenuNode>& items) {
+    for (std::size_t index = 0; index < items.size(); ++index) {
+      if (Divides(items, index)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  [[nodiscard]] float DividerSpace(const std::vector<MenuNode>& items,
+                                   std::size_t first, std::size_t last) const {
+    for (std::size_t index = first + 1; index < last; ++index) {
+      if (Divides(items, index)) {
+        return kPanelBreak * scale_;
+      }
+    }
+    return 0;
+  }
+
+  [[nodiscard]] Rect RowRect(float height) const {
+    const float padding = kPanelPadding * scale_;
+    return {menu_.panel.x + padding, top_, menu_.panel.width - (2 * padding),
+            height};
+  }
+
+  [[nodiscard]] TextBlock Text(std::string text) const {
+    return BlockOf(*metrics_, std::move(text), kPanelText * scale_);
+  }
+
+  void Align(TextBlock& block, const Rect& row, float x) const {
+    const float line =
+        (metrics_->font.ascent + metrics_->font.descent) * block.font_size;
+    block.origin = Point{x, row.y + ((row.height - line) / 2) +
+                                (metrics_->font.ascent * block.font_size)};
+  }
+
+  [[nodiscard]] Rect StartBox(const Rect& row, float side) const {
+    return {StartX(*metrics_, row, kPanelRowPadding * scale_, side),
+            row.Centre().y - (side / 2), side, side};
+  }
+
+  void PlaceClose() {
+    const float size = kSmallMenuCloseSize;
+    const auto end = static_cast<float>(full_player_ ? kSmallMenuCloseEnd
+                                                     : kCompactMenuCloseEnd);
+    const auto top = static_cast<float>(full_player_ ? kSmallMenuCloseTop
+                                                     : kCompactMenuCloseTop);
+    const Rect box{EndX(*metrics_, menu_.panel, end, size), menu_.panel.y + top,
+                   size, size};
+    menu_.close = MenuCloseLayout{
+        .hit = box.Inflated(kPanelCloseReach),
+        .glyph = {},
+        .icon = box.Inflated(-(size - kSmallMenuCloseIconSize) / 2)};
+  }
+
+  void PlaceTitle(float header) {
+    TextBlock title =
+        Text(metrics_->input->catalogue->Resolve("control.settings", {}));
+    const Rect row = RowRect(header);
+    Align(title, row,
+          StartX(*metrics_, row, kPanelRowPadding * scale_, WidthOf(title)));
+    menu_.title = std::move(title);
+    top_ += header;
+  }
+
+  void PlaceHeader(float header) {
+    MenuRowLayout row;
+    row.header = true;
+    row.target = Shared(*level_->node);
+    row.hit = RowRect(header);
+    if (menu_.close.has_value()) {
+      const float close = menu_.close->hit.width;
+      row.hit.width -= close;
+      row.hit.x += metrics_->mirrored ? close : 0.0F;
+    }
+    const float side = kPanelHeaderIcon * scale_;
+    row.leading = MenuGlyph{
+        .box = StartBox(row.hit, side),
+        .icon = metrics_->mirrored ? IconId::kChevron : IconId::kBack};
+    row.label = Text(LabelOf(*metrics_, *level_->node));
+    const float label = ((kPanelRowPadding + kPanelHeaderGap) * scale_) + side;
+    FitBlock(
+        *metrics_, row.label,
+        std::max(0.0F, row.hit.width - label - (kPanelRowPadding * scale_)));
+    Align(row.label, row.hit,
+          StartX(*metrics_, row.hit, label, WidthOf(row.label)));
+    top_ += header;
+    menu_.rows.push_back(std::move(row));
+  }
+
+  static std::optional<IconId> ItemIcon(const MenuNode& item) {
+    if (item.id == "control:pip") {
+      return IconId::kPip;
+    }
+    if (item.id == "control:mute") {
+      return item.selected ? IconId::kVolumeOff : IconId::kVolumeOn;
+    }
+    return item.selected ? std::optional(IconId::kCheck) : std::nullopt;
+  }
+
+  void PlaceItem(const std::vector<MenuNode>& items, std::size_t index,
+                 bool follows, float height) {
+    const MenuNode& item = items[index];
+    if (follows && Divides(items, index)) {
+      top_ += kPanelBreak * scale_;
+    }
+    MenuRowLayout row;
+    row.item = static_cast<std::int32_t>(index);
+    row.target = Shared(item);
+    row.selected = item.selected;
+    row.highlighted = index == view_model_->menu.highlighted;
+    row.hit = RowRect(height);
+    const float padding = kPanelRowPadding * scale_;
+    if (follows && Divides(items, index)) {
+      row.divider =
+          Rect{row.hit.x + padding, row.hit.y - (kPanelBreakLine * scale_),
+               row.hit.width - (2 * padding), 1};
+    }
+    row.label = Text(LabelOf(*metrics_, item));
+    const float side = kPanelIcon * scale_;
+    float label = padding;
+    if (item.kind == MenuItemKind::kSubmenu) {
+      row.trailing = MenuGlyph{
+          .box = Rect{EndX(*metrics_, row.hit, padding, side),
+                      row.hit.Centre().y - (side / 2), side, side},
+          .icon = metrics_->mirrored ? IconId::kBack : IconId::kChevron};
+      PlaceValue(row, item, padding + side + (kPanelValueGap * scale_));
+    } else {
+      if (const std::optional<IconId> icon = ItemIcon(item)) {
+        row.leading = MenuGlyph{.box = StartBox(row.hit, side), .icon = *icon};
+      }
+      label += side + (kPanelGap * scale_);
+      FitBlock(*metrics_, row.label,
+               std::max(0.0F, row.hit.width - label - padding));
+    }
+    Align(row.label, row.hit,
+          StartX(*metrics_, row.hit, label, WidthOf(row.label)));
+    top_ += height;
+    menu_.rows.push_back(std::move(row));
+  }
+
+  void PlaceValue(MenuRowLayout& row, const MenuNode& item, float end) const {
+    std::string text = ValueOf(*metrics_, item);
+    const float room = std::max(
+        0.0F, row.hit.width - end - ((kPanelRowPadding + kPanelGap) * scale_));
+    if (text.empty()) {
+      FitBlock(*metrics_, row.label, room);
+      return;
+    }
+    TextBlock value = Text(std::move(text));
+    FitBlock(*metrics_, value, std::max(room - WidthOf(row.label), room / 2));
+    FitBlock(*metrics_, row.label, room - WidthOf(value));
+    Align(value, row.hit, EndX(*metrics_, row.hit, end, WidthOf(value)));
+    row.value = std::move(value);
+  }
+
+  const Metrics* metrics_;
+  const Level* level_;
+  const umbra::ui::ViewModel* view_model_;
+  bool television_;
+  float scale_;
+  bool portrait_ = false;
+  bool full_player_ = false;
+  bool compact_ = false;
+  bool touch_ = false;
+  float top_ = 0;
+  MenuLayout menu_;
+};
+
 }
 
 std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
@@ -344,6 +652,9 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   metrics.style = &style;
   metrics.font = input.shaper->Metrics();
   metrics.mirrored = view_model.modes.rtl;
+  if (style.settings_menu == kPanelStyle && !view_model.menu.plugin) {
+    return SettingsPanel(metrics, *level).Place();
+  }
 
   std::vector<Draft> items;
   items.reserve(level->node->children.size());

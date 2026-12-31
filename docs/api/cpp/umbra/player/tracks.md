@@ -68,6 +68,45 @@ Sign-language video.
 \var umbra::player::VideoTrackKind::kMetadata
 Metadata video.
 
+\enum umbra::player::VideoCodecFamily
+The family of a video codec.
+
+\var umbra::player::VideoCodecFamily::kUnknown
+The codec is not known.
+
+\var umbra::player::VideoCodecFamily::kH264
+H.264.
+
+\var umbra::player::VideoCodecFamily::kHevc
+H.265, or HEVC.
+
+\var umbra::player::VideoCodecFamily::kAv1
+AV1.
+
+\var umbra::player::VideoCodecFamily::kVp9
+VP9.
+
+\var umbra::player::VideoCodecFamily::kVp8
+VP8.
+
+\var umbra::player::VideoCodecFamily::kTheora
+Theora.
+
+\enum umbra::player::VideoDynamicRange
+The dynamic range of a video rendition.
+
+\var umbra::player::VideoDynamicRange::kSdr
+Standard dynamic range, and streams that declare no range.
+
+\var umbra::player::VideoDynamicRange::kPq
+HDR with the PQ transfer, as in HDR10.
+
+\var umbra::player::VideoDynamicRange::kHlg
+HDR with the hybrid log-gamma transfer.
+
+\var umbra::player::VideoDynamicRange::kDolbyVision
+Dolby Vision.
+
 \struct umbra::player::AudioTrack
 Describes one audio track and whether it is enabled.
 
@@ -112,3 +151,18 @@ Nominal bandwidth in bits per second, or zero when it is unknown.
 
 \var umbra::player::VideoTrack::codec
 RFC 6381 codec string, or empty when it is unknown.
+
+\var umbra::player::VideoTrack::width
+Width in pixels, or zero when unknown.
+
+\var umbra::player::VideoTrack::frame_rate
+Frames per second, or zero when unknown.
+
+\var umbra::player::VideoTrack::codec_family
+The family of `codec`, for tags and grouping.
+
+\var umbra::player::VideoTrack::dynamic_range
+The dynamic range that the manifest or the stream declares.
+
+\var umbra::player::VideoTrack::playable
+Whether the platform reports that it can play the rendition. True when the platform was not asked.

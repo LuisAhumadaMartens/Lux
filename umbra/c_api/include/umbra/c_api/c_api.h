@@ -122,6 +122,11 @@ typedef struct lux_video_track {
   uint32_t label_size;
   uint32_t language_size;
   uint32_t codec_size;
+  int32_t width;
+  uint32_t codec_family;
+  double frame_rate;
+  uint32_t dynamic_range;
+  uint32_t playable;
 } lux_video_track;
 
 typedef struct lux_stitched_ad_break {
@@ -415,6 +420,7 @@ typedef struct lux_ui_ad_event {
   uint32_t reserved;
   double position_seconds;
   double skip_offset_seconds;
+  double duration_seconds;
 } lux_ui_ad_event;
 
 typedef struct lux_ui_frame {
@@ -567,6 +573,10 @@ lux_status lux_player_get_ready_state(lux_handle player, uint32_t* state);
 lux_status lux_player_get_network_state(lux_handle player, uint32_t* state);
 lux_status lux_player_get_statistics(lux_handle player,
                                      lux_statistics* statistics);
+lux_status lux_player_set_playback_report_enabled(lux_handle player,
+                                                  uint8_t enabled);
+lux_status lux_player_get_playback_report(lux_handle player, char* report,
+                                          size_t* report_size);
 lux_status lux_player_get_error(lux_handle player, lux_error_info* error,
                                 char* message, size_t* message_size);
 lux_status lux_player_poll_event(lux_handle player, lux_event* event,

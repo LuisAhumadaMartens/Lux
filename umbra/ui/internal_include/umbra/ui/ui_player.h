@@ -72,6 +72,12 @@ struct QualityOption {
   std::string label;
   std::int32_t height = 0;
   std::int64_t bitrate_bps = 0;
+  std::int32_t width = 0;
+  double frame_rate = 0;
+  QualityCodec codec = QualityCodec::kUnknown;
+  QualityRange range = QualityRange::kSdr;
+  bool playable = true;
+  bool current = false;
   friend bool operator==(const QualityOption&, const QualityOption&) = default;
 };
 
@@ -91,6 +97,9 @@ struct TrackCatalogue {
   std::vector<QualityOption> quality;
   std::vector<TextOption> text;
   double rate = 1;
+  std::vector<Chapter> chapters;
+  VideoChoice video = {};
+  bool hdr_output_allowed = true;
   friend bool operator==(const TrackCatalogue&,
                          const TrackCatalogue&) = default;
 };
@@ -120,6 +129,7 @@ class UiPlayer {
   [[nodiscard]] virtual bool SelectAudio(std::string_view id) = 0;
   [[nodiscard]] virtual bool SelectQuality(std::string_view id) = 0;
   [[nodiscard]] virtual bool SelectAutomaticQuality() = 0;
+  [[nodiscard]] virtual bool SetVideoChoice(const VideoChoice& choice) = 0;
   [[nodiscard]] virtual bool SelectText(std::string_view id) = 0;
   virtual void HideText() = 0;
   virtual void SetRate(double rate) = 0;

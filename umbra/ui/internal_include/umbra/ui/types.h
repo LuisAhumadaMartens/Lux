@@ -169,6 +169,13 @@ struct TimeRange {
   friend bool operator==(const TimeRange&, const TimeRange&) = default;
 };
 
+struct Chapter {
+  Micros start_us = 0;
+  Micros end_us = 0;
+  std::string title;
+  friend bool operator==(const Chapter&, const Chapter&) = default;
+};
+
 enum class AdMarkerStyle : std::uint8_t { kHighlight, kPrimary };
 
 struct AdTimelineMarker {
@@ -187,6 +194,36 @@ struct TextArg {
   friend bool operator==(const TextArg&, const TextArg&) = default;
 };
 
+enum class QualityCodec : std::uint8_t {
+  kUnknown,
+  kH264,
+  kHevc,
+  kAv1,
+  kVp9,
+  kVp8,
+  kTheora
+};
+
+enum class QualityRange : std::uint8_t { kSdr, kPq, kHlg, kDolbyVision };
+
+enum class RangePreference : std::uint8_t { kAuto, kHdr, kSdr };
+
+struct VideoChoice {
+  RangePreference range = RangePreference::kAuto;
+  QualityCodec codec = QualityCodec::kUnknown;
+  friend bool operator==(const VideoChoice&, const VideoChoice&) = default;
+};
+
+struct MenuVideo {
+  std::int32_t width = 0;
+  std::int32_t height = 0;
+  double frame_rate = 0;
+  QualityCodec codec = QualityCodec::kUnknown;
+  QualityRange range = QualityRange::kSdr;
+  std::int64_t bitrate_bps = 0;
+  friend bool operator==(const MenuVideo&, const MenuVideo&) = default;
+};
+
 struct MenuNode {
   std::string id;
   std::string label_key;
@@ -194,6 +231,7 @@ struct MenuNode {
   bool selected = false;
   std::vector<MenuNode> children;
   std::vector<TextArg> label_args;
+  std::optional<MenuVideo> video = std::nullopt;
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
@@ -275,10 +313,12 @@ struct UiConfig {
   TimeMode time_mode = TimeMode::kElapsedTotal;
   TimeSeparator time_separator = TimeSeparator::kSlash;
   std::vector<TimeMode> time_toggle;
+  std::uint64_t clock_theme_generation = 0;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
   std::uint16_t reduced_animation_slots = 0;
   bool themed_menu = false;
+  bool menu_controls = true;
   MotionPreference motion = MotionPreference::kPlatform;
   bool pip_enabled = true;
   bool pip_auto_enter = false;

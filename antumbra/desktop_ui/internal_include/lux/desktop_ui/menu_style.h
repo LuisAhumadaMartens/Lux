@@ -1,0 +1,50 @@
+#ifndef LUX_DESKTOP_UI_MENU_STYLE_H_
+#define LUX_DESKTOP_UI_MENU_STYLE_H_
+
+#include "lux/desktop_ui/geometry.h"
+
+namespace lux::desktop_ui {
+
+inline constexpr float kPanelTelevisionScale = 1.5F;
+inline constexpr float kPanelWidth = 286;
+inline constexpr float kPanelEnd = 16;
+inline constexpr float kPanelTop = 12;
+inline constexpr float kPanelBottom = 72;
+inline constexpr float kPanelThreeRowBottom = 94;
+inline constexpr float kPanelFixedLiveBottom = 52;
+inline constexpr float kPanelPadding = 6;
+inline constexpr float kPanelRow = 29;
+inline constexpr float kPanelTouchRow = 42;
+inline constexpr float kPanelRowPadding = 10;
+inline constexpr float kPanelGap = 10;
+inline constexpr float kPanelText = 13.5F;
+inline constexpr float kPanelIcon = 17;
+inline constexpr float kPanelValueGap = 6;
+inline constexpr float kPanelHeader = 32;
+inline constexpr float kPanelTouchHeader = 42;
+inline constexpr float kPanelHeaderGap = 8;
+inline constexpr float kPanelHeaderIcon = 18;
+inline constexpr float kPanelBreak = 13;
+inline constexpr float kPanelBreakLine = 7;
+inline constexpr float kPanelCorner = 16;
+inline constexpr float kPanelCloseReach = 10;
+inline constexpr float kPanelSmallOpacity = 0.42F;
+inline constexpr float kPanelPortraitInset = 8;
+inline constexpr float kPanelPortraitCorner = 20;
+inline constexpr float kPanelPortraitHeight = 0.84F;
+inline constexpr float kPanelRowCorner = 9;
+inline constexpr float kPanelRing = 2;
+inline constexpr float kPanelRingOffset = 3;
+inline constexpr float kPanelLineOpacity = 0.13F;
+inline constexpr float kPanelValueOpacity = 0.72F;
+inline constexpr float kPanelFocusValueOpacity = 0.8F;
+inline constexpr float kPanelShadowOffset = 14;
+inline constexpr float kPanelShadowSigma = 20;
+inline constexpr float kPanelShadowOpacity = 0.5F;
+
+inline constexpr Rgba kPanelFocusFill{1, 1, 1, 1};
+inline constexpr Rgba kPanelFocusInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
+
+}
+
+#endif

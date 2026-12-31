@@ -869,6 +869,37 @@ TEST_F(CApiTextCueTest, StatisticsReportThePlaybackPathOfTheLoad) {
             uint32_t{LUX_PLAYBACK_PATH_REASON_DEFAULT});
 }
 
+TEST_F(CApiTextCueTest, PlaybackReportCopiesTheSessionAsJson) {
+  size_t size = 0;
+  EXPECT_EQ(lux_player_get_playback_report(0, nullptr, &size),
+            LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_get_playback_report(handle_, nullptr, nullptr),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_player_set_playback_report_enabled(handle_, 2),
+            LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_player_set_playback_report_enabled(handle_, 1), LUX_STATUS_OK);
+  const std::string url = "https://example.test/a.mp4";
+  ASSERT_EQ(lux_player_set_source(handle_, url.data(), url.size()),
+            LUX_STATUS_OK);
+
+  ASSERT_EQ(lux_player_get_playback_report(handle_, nullptr, &size),
+            LUX_STATUS_BUFFER_TOO_SMALL);
+  std::string report(size, '\0');
+  ASSERT_EQ(lux_player_get_playback_report(handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  EXPECT_NE(report.find("\"startup\":null"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"stalls\":0"), std::string::npos) << report;
+  EXPECT_NE(report.find("\"points\":["), std::string::npos) << report;
+  EXPECT_EQ(report.find("\"session\":\"\""), std::string::npos) << report;
+
+  ASSERT_EQ(lux_player_set_playback_report_enabled(handle_, 0), LUX_STATUS_OK);
+  size = report.size();
+  ASSERT_EQ(lux_player_get_playback_report(handle_, report.data(), &size),
+            LUX_STATUS_OK);
+  report.resize(size);
+  EXPECT_NE(report.find("\"session\":\"\""), std::string::npos) << report;
+}
+
 TEST_F(CApiTextCueTest, LiveAttributesFollowALiveSource) {
   DescribeLiveSource(*source_);
   const std::string url = "https://example.test/live.m3u8";
@@ -2674,7 +2705,12 @@ void DescribeTwoRenditions(umbra::pipeline::test::SourceControl& source) {
        .selected = false,
        .height = 720,
        .bitrate_bps = 5000000000,
-       .codec = "avc1.64001f"}};
+       .codec = "avc1.64001f",
+       .width = 1280,
+       .frame_rate = 30,
+       .codec_family = umbra::player::VideoCodecFamily::kH264,
+       .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+       .playable = true}};
 }
 
 void OpenTwoRenditions(lux_handle player,
@@ -2931,11 +2967,25 @@ TEST_F(CApiTextCueTest, EnumeratesAudioAndVideoTracksWithTheirStrings) {
   EXPECT_EQ(video.label_size, 2U);
   EXPECT_EQ(video.language_size, 2U);
   EXPECT_EQ(video.codec_size, 11U);
+  EXPECT_EQ(video.width, 1280);
+  EXPECT_EQ(video.codec_family, uint32_t{LUX_VIDEO_CODEC_H264});
+  EXPECT_EQ(video.dynamic_range, uint32_t{LUX_VIDEO_RANGE_SDR});
+  EXPECT_EQ(video.playable, 1U);
   size = 0;
   ASSERT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
             LUX_STATUS_BUFFER_TOO_SMALL);
   EXPECT_EQ(video.selected, 1U);
   EXPECT_EQ(video.label_size, 0U);
+
+  lux_video_track first_layout{};
+  first_layout.struct_size = offsetof(lux_video_track, width);
+  first_layout.width = 11;
+  size = 0;
+  ASSERT_EQ(
+      lux_player_video_track_at(handle_, 0, &first_layout, nullptr, &size),
+      LUX_STATUS_BUFFER_TOO_SMALL);
+  EXPECT_EQ(first_layout.selected, 1U);
+  EXPECT_EQ(first_layout.width, 11);
 }
 
 TEST_F(CApiTextCueTest, SelectsAudioAndVideoTracksAndClearsThePin) {
@@ -3030,7 +3080,7 @@ TEST_F(CApiTextCueTest, TrackEntryPointsRejectInvalidArgumentsAndThreads) {
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, nullptr),
             LUX_STATUS_INVALID_ARGUMENT);
-  video.struct_size = sizeof(video) - 1;
+  video.struct_size = offsetof(lux_video_track, width) - 1;
   EXPECT_EQ(lux_player_video_track_at(handle_, 0, &video, nullptr, &size),
             LUX_STATUS_INVALID_ARGUMENT);
   EXPECT_EQ(lux_player_select_audio_track(0, "audio-es", 8, &result),

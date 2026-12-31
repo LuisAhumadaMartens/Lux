@@ -5807,7 +5807,7 @@ export const settingsPanelDescriptors = [
         "description": "Time remaining only."
       }
     ],
-    "description": "How the time display reads before the viewer cycles it.",
+    "description": "Legacy clock mode for older theme manifests. The active theme supplies its own clock mode and can offer alternatives through its declared options.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -5862,7 +5862,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.",
+    "description": "Legacy clock cycle for older theme manifests. The active theme declares the cycle, and an empty cycle makes its time display inert.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -5976,5 +5976,79 @@ export const settingsPanelDescriptors = [
     "deprecated": false,
     "replacement": "",
     "themeable": "optional"
+  },
+  {
+    "key": "video.preferred_codec",
+    "group": "video",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "No preference."
+      },
+      {
+        "value": "h264",
+        "description": "Prefer H.264 renditions."
+      },
+      {
+        "value": "hevc",
+        "description": "Prefer HEVC renditions."
+      },
+      {
+        "value": "av1",
+        "description": "Prefer AV1 renditions."
+      },
+      {
+        "value": "vp9",
+        "description": "Prefer VP9 renditions."
+      }
+    ],
+    "description": "The video codec a viewer asks for when a stream offers several. Adaptive selection stays among renditions of that codec and uses the others only when none of them can be played.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "video.preferred_range",
+    "group": "video",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "No preference."
+      },
+      {
+        "value": "hdr",
+        "description": "Prefer PQ, HLG and Dolby Vision renditions."
+      },
+      {
+        "value": "sdr",
+        "description": "Prefer SDR renditions."
+      }
+    ],
+    "description": "The dynamic range a viewer asks for when a stream offers both. Adaptive selection stays among renditions of that range and uses the others only when none of them can be played. It does not tone-map: see `video.hdr.mode` for that.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
   }
 ];

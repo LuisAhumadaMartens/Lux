@@ -41,6 +41,7 @@
 #include "penumbra/interface/player.h"
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
+#include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/subtitle_charset.h"
 #include "penumbra/interface/task_runner.h"
 #include "penumbra/interface/url_player.h"
@@ -73,6 +74,7 @@
 #include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/pipeline/playback_path.h"
+#include "umbra/pipeline/playback_state.h"
 #include "umbra/pipeline/playback_state_machine.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/url_player_emulation.h"
@@ -1094,7 +1096,11 @@ class Player::Impl {
                 return pipeline::AdaptationLimits{
                     .automatic = store.Get(settings::kAbrEnabled),
                     .cap_to_display = store.Get(settings::kAbrCapToViewport),
-                    .output = penumbra::OutputConditions{}};
+                    .output = penumbra::OutputConditions{},
+                    .memory_max_height = 0,
+                    .video = {
+                        .range = store.Get(settings::kVideoPreferredRange),
+                        .codec = store.Get(settings::kVideoPreferredCodec)}};
               };
               return config;
             }()),
@@ -1175,8 +1181,10 @@ class Player::Impl {
 
   void LoadContent(bool present_interstitials) {
     const auto generation = ++load_generation_;
+    video_track_chosen_ = false;
     if (playback_history_) {
       playback_history_->Clear();
+      RestartPlaybackReport();
       SchedulePlaybackHistory();
     }
     const std::weak_ptr<int> alive = alive_;
@@ -2598,11 +2606,14 @@ class Player::Impl {
       return false;
     }
     if (selected->selected) {
-      return machine_.SelectVideoTrack(id);
+      const bool kept = machine_.SelectVideoTrack(id);
+      video_track_chosen_ = video_track_chosen_ || kept;
+      return kept;
     }
     if (!machine_.SelectVideoTrack(id)) {
       return false;
     }
+    video_track_chosen_ = true;
     for (VideoTrack& track : video_tracks_) {
       track.selected = track.id == id;
     }
@@ -2614,6 +2625,7 @@ class Player::Impl {
     if (ad_machine_ || !machine_.ClearVideoTrackSelection()) {
       return false;
     }
+    video_track_chosen_ = false;
     const std::string automatic_id = machine_.SelectedVideoTrackId();
     if (automatic_id.empty()) {
       return true;
@@ -2691,6 +2703,10 @@ class Player::Impl {
                         &warnings, parse, std::move(converter))) {
                   tracks_.Remove(track->id());
                   return;
+                }
+                if (track->kind() == TextTrackKind::kChapters &&
+                    track->mode() == TextTrackMode::kDisabled) {
+                  track->set_mode(TextTrackMode::kHidden);
                 }
                 for (base::ErrorDetail& detail :
                      internal::TextTrackWarningDetails(*track, warnings)) {
@@ -3124,11 +3140,43 @@ class Player::Impl {
     }
     if (enabled) {
       playback_history_ = std::make_unique<observability::PlaybackHistory>();
+      RestartPlaybackReport();
       SamplePlaybackHistory();
       SchedulePlaybackHistory();
     } else {
       playback_history_.reset();
+      history_statistics_.reset();
     }
+  }
+
+  internal::PlaybackReport ReadPlaybackReport() {
+    assert(RunsOnControlSequence());
+    internal::PlaybackReport report;
+    if (!playback_history_) {
+      return report;
+    }
+    report.points = ReadPlaybackHistory();
+    report.session_id = history_session_id_;
+    report.video_track_chosen = video_track_chosen_;
+    const StatisticsSnapshot session = history_statistics_->GetSnapshot();
+    if (const auto startup = session.average_initial_startup_time_s.value) {
+      report.startup_ms = std::llround(*startup * 1000.0);
+    }
+    report.stalls = history_statistics_->Stalls();
+    report.quality_changes = session.rendition_switch_count.value.value_or(0);
+    report.dropped_frames = session.dropped_frames.value.value_or(0);
+    if (const auto frames = machine_.Frames()) {
+      report.presented_frames = frames->decoded;
+    }
+    if (const auto* video =
+            machine_.SelectedStream(penumbra::StreamType::kVideo)) {
+      report.video = *video;
+    }
+    if (const auto* audio =
+            machine_.SelectedStream(penumbra::StreamType::kAudio)) {
+      report.audio = *audio;
+    }
+    return report;
   }
 
   std::vector<observability::PlaybackHistoryPoint> ReadPlaybackHistory() const {
@@ -3288,6 +3336,9 @@ class Player::Impl {
   void ReportMetric(const observability::MetricsEvent& event) {
     UpdateQoeEnabled();
     observability::ReportMetric(statistics_, event);
+    if (history_statistics_) {
+      observability::ReportMetric(*history_statistics_, event);
+    }
   }
 
   static pipeline::PlaybackStateMachine::Config MakeConfig(
@@ -3627,6 +3678,16 @@ class Player::Impl {
     url_text_tracks_.Sync(machine_.UrlTextTracks(), CueMemoryBudgetBytes());
   }
 
+  void RestartPlaybackReport() {
+    history_statistics_ =
+        std::make_unique<observability::StatisticsModel>(true);
+    history_dropped_frames_ = 0;
+    history_stalls_ = 0;
+    std::random_device random;
+    history_session_id_ = absl::StrCat(
+        absl::Hex(static_cast<std::uint32_t>(random()), absl::kZeroPad8));
+  }
+
   void SchedulePlaybackHistory() {
     if (playback_history_armed_ || !src_set_ || src_.empty()) {
       return;
@@ -3652,6 +3713,24 @@ class Player::Impl {
       return;
     }
     observability::PlaybackHistorySample sample;
+    const StatisticsSnapshot session = history_statistics_->GetSnapshot();
+    const std::uint64_t dropped = session.dropped_frames.value.value_or(0);
+    sample.dropped_frames = dropped - history_dropped_frames_;
+    history_dropped_frames_ = dropped;
+    const std::uint64_t stalls = history_statistics_->Stalls().count;
+    sample.stalled =
+        stalls > history_stalls_ ||
+        (session.average_initial_startup_time_s.value.has_value() &&
+         machine_.GetState() == pipeline::PlaybackState::kBuffering);
+    history_stalls_ = stalls;
+    const std::vector<VideoTrack> tracks = VideoTracks();
+    const auto selected = std::ranges::find_if(tracks, &VideoTrack::selected);
+    if (selected != tracks.end() && selected->bitrate_bps > 0) {
+      sample.quality_bps = static_cast<std::uint64_t>(selected->bitrate_bps);
+    }
+    if (const auto latency = machine_.LiveLatency()) {
+      sample.live_latency_ms = latency->InMicroseconds() / 1000;
+    }
     if (const auto buffer = machine_.BufferAhead()) {
       sample.buffer_ahead_ms = buffer->InMicroseconds() / 1000;
     }
@@ -3662,10 +3741,7 @@ class Player::Impl {
         sample.bandwidth_bps = estimate.bits_per_second;
       }
     }
-    if (sample.buffer_ahead_ms.has_value() ||
-        sample.bandwidth_bps.has_value()) {
-      playback_history_->Add(playback_history_clock_.NowTicks(), sample);
-    }
+    playback_history_->Add(playback_history_clock_.NowTicks(), sample);
   }
 
   void UpdateQoeEnabled() {
@@ -3686,6 +3762,11 @@ class Player::Impl {
   observability::StatisticsModel statistics_;
   const base::TickClock& playback_history_clock_;
   std::unique_ptr<observability::PlaybackHistory> playback_history_;
+  std::unique_ptr<observability::StatisticsModel> history_statistics_;
+  std::string history_session_id_;
+  std::uint64_t history_dropped_frames_ = 0;
+  std::uint64_t history_stalls_ = 0;
+  bool video_track_chosen_ = false;
   bool playback_history_armed_ = false;
   Settings settings_;
   internal::ThemePaint theme_paint_;
@@ -3799,6 +3880,60 @@ void PlayerAccess::EnablePlaybackHistory(Player& player, bool enabled) {
 std::vector<observability::PlaybackHistoryPoint>
 PlayerAccess::ReadPlaybackHistory(Player& player) {
   return player.impl_->ReadPlaybackHistory();
+}
+
+std::string_view CodecLabel(penumbra::CodecId codec) {
+  switch (codec) {
+    case penumbra::CodecId::kUnknown:
+      return "";
+    case penumbra::CodecId::kH264:
+      return "H.264";
+    case penumbra::CodecId::kHevc:
+      return "HEVC";
+    case penumbra::CodecId::kVp8:
+      return "VP8";
+    case penumbra::CodecId::kVp9:
+      return "VP9";
+    case penumbra::CodecId::kAv1:
+      return "AV1";
+    case penumbra::CodecId::kTheora:
+      return "Theora";
+    case penumbra::CodecId::kAac:
+      return "AAC";
+    case penumbra::CodecId::kOpus:
+      return "Opus";
+    case penumbra::CodecId::kAc3:
+      return "AC-3";
+    case penumbra::CodecId::kEac3:
+      return "E-AC-3";
+    case penumbra::CodecId::kFlac:
+      return "FLAC";
+    case penumbra::CodecId::kMp3:
+      return "MP3";
+    case penumbra::CodecId::kVorbis:
+      return "Vorbis";
+    case penumbra::CodecId::kPcm:
+      return "PCM";
+    case penumbra::CodecId::kAlac:
+      return "ALAC";
+  }
+  return "";
+}
+
+std::string_view VideoRangeLabel(const penumbra::VideoInfo& info) {
+  constexpr std::uint8_t kPerceptualQuantiser = 16;
+  constexpr std::uint8_t kHybridLogGamma = 18;
+  if (info.dolby_vision.has_value()) {
+    return "Dolby Vision";
+  }
+  if (info.color.transfer == kPerceptualQuantiser) {
+    return "HDR10";
+  }
+  return info.color.transfer == kHybridLogGamma ? "HLG" : "SDR";
+}
+
+PlaybackReport PlayerAccess::ReadPlaybackReport(Player& player) {
+  return player.impl_->ReadPlaybackReport();
 }
 
 void PlayerAccess::SetSrcWithUrlInterstitials(Player& player, std::string url) {

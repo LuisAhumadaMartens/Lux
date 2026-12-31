@@ -1142,6 +1142,42 @@ TEST(InputTranslatorTest, TouchSeekMarginsLeaveOtherControlsInCharge) {
       translator.Translate(mouse, layout, true)));
 }
 
+TEST(InputTranslatorTest, EitherClockLabelCanCycleOnRelease) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.band = Rect{0.0F, 300.0F, 640.0F, 60.0F};
+  layout.time_box = Rect{20.0F, 310.0F, 55.0F, 30.0F};
+  layout.secondary_time_box = Rect{540.0F, 310.0F, 55.0F, 30.0F};
+  layout.clock_cycle = true;
+  InputTranslator translator;
+  SDL_Event button{};
+  button.button.button = SDL_BUTTON_LEFT;
+  button.button.which = 1;
+  button.button.y = 320.0F;
+  const auto click = [&](float start, float end) {
+    button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    button.button.x = start;
+    EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(
+        translator.Translate(button, layout, true)));
+    button.button.x = end;
+    return Release(translator, button, layout, true, {});
+  };
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 560.0F)));
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(560.0F, 500.0F)));
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 560.0F)));
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(500.0F, 560.0F)));
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{80.0F, 300.0F, 450.0F, 56.0F};
+  seek.track = Rect{80.0F, 318.0F, 450.0F, 4.0F};
+  layout.controls = {seek};
+  button.button.which = SDL_TOUCH_MOUSEID;
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(73.0F, 73.0F)));
+  layout.clock_cycle = false;
+  EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
+}
+
 TEST(InputTranslatorTest, MouseHoverAndTouchActivationCanAlternate) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
@@ -1670,6 +1706,7 @@ class LayoutTest : public ::testing::Test {
     if (replay_disc_.has_value()) {
       style_.surfaces["replay-disc"] = *replay_disc_;
     }
+    style_.settings_menu = settings_menu_;
     catalogue_ = StringCatalogue(locale);
     return Relayout(viewport);
   }
@@ -1696,6 +1733,7 @@ class LayoutTest : public ::testing::Test {
   bool volume_touch_ = false;
   Style style_;
   std::optional<SurfaceStyle> replay_disc_;
+  std::string settings_menu_;
   StringCatalogue catalogue_;
 };
 
@@ -1840,6 +1878,45 @@ TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   EXPECT_EQ(layout.ad_countdown->text, "Skip in 7 seconds");
   for (const ControlLayout& control : layout.controls) {
     EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
+  }
+}
+
+TEST_F(LayoutTest, TheAdTrackSitsBesidePlayAndClearOfTheCreative) {
+  for (const std::optional<std::int64_t> duration :
+       {std::optional<std::int64_t>(15'000'000),
+        std::optional<std::int64_t>()}) {
+    harness_ = std::make_unique<umbra::ui::Harness>();
+    harness_->Prepare(true);
+    harness_->Send(
+        umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                  .skippable = false,
+                                  .countdown_seconds = 0,
+                                  .pod_index = 1,
+                                  .pod_size = 1});
+    harness_->Send(umbra::ui::AdProgressChanged{.position_us = 3'000'000,
+                                                .duration_us = duration});
+    snapshot_ = harness_->Snapshot();
+    style_ = testing::ThemeStyle();
+    catalogue_ = StringCatalogue{};
+    LayoutInput input;
+    input.viewport = Size{640, 360};
+    input.view_model = snapshot_.get();
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    const Layout layout = ComputeLayout(input);
+    ASSERT_TRUE(layout.ad_track.has_value());
+    EXPECT_EQ(layout.ad_track->clock.width > 0, duration.has_value());
+    EXPECT_FALSE(layout.IntersectsProviderReserved(layout.ad_track->track));
+    const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+    ASSERT_NE(play, nullptr);
+    EXPECT_GE(layout.ad_track->track.x, play->hit.Right());
+    for (const ControlLayout& control : layout.controls) {
+      const Rect& track = layout.ad_track->track;
+      EXPECT_TRUE(
+          control.hit.x >= track.Right() || control.hit.Right() <= track.x ||
+          control.hit.y >= track.Bottom() || control.hit.Bottom() <= track.y);
+    }
   }
 }
 
@@ -6262,7 +6339,7 @@ umbra::ui::TrackCatalogue MenuTracks() {
   tracks.quality = {
       {.id = "v0", .label = "", .height = 360, .bitrate_bps = 800'000},
       {.id = "v1", .label = "", .height = 720, .bitrate_bps = 2'500'000},
-      {.id = "v2", .label = "", .height = 720, .bitrate_bps = 4'000'000}};
+      {.id = "v2", .label = "", .height = 1080, .bitrate_bps = 4'000'000}};
   return tracks;
 }
 
@@ -6844,6 +6921,156 @@ TEST_F(LayoutTest, TheMenuPanelSitsAboveTheBandAlignedToTheSettingsButton) {
   EXPECT_EQ(menu.rows[1].value->text, "Auto");
 }
 
+TEST_F(LayoutTest, TheSettingsPanelHasTheSameWidthAndMarginInEveryWidePlayer) {
+  settings_menu_ = "panel";
+  for (const float width : {620.0F, 960.0F, 1600.0F}) {
+    const Size viewport{width, width * 9 / 16};
+    const Layout layout = Compute(MenuOpen, viewport);
+    ASSERT_TRUE(layout.menu.has_value());
+    const MenuLayout& menu = *layout.menu;
+    ASSERT_TRUE(menu.look.has_value());
+    EXPECT_FLOAT_EQ(menu.look->corner, 16);
+    EXPECT_FLOAT_EQ(menu.panel.width, 286);
+    EXPECT_FLOAT_EQ(menu.panel.Right(), width - 16);
+    EXPECT_FLOAT_EQ(menu.panel.Bottom(), viewport.height - 72);
+    EXPECT_FALSE(menu.close.has_value());
+    EXPECT_FALSE(menu.title.has_value());
+    ASSERT_EQ(menu.rows.size(), 3U);
+    for (const MenuRowLayout& row : menu.rows) {
+      EXPECT_FLOAT_EQ(row.hit.x, menu.panel.x + 6);
+      EXPECT_FLOAT_EQ(row.hit.width, 274);
+      EXPECT_FLOAT_EQ(row.hit.height, 29);
+      EXPECT_FLOAT_EQ(row.label.font_size, 13.5F);
+      ASSERT_TRUE(row.trailing.has_value());
+      EXPECT_EQ(row.trailing->icon, IconId::kChevron);
+      EXPECT_FLOAT_EQ(row.trailing->box.Right(), row.hit.Right() - 10);
+      EXPECT_FLOAT_EQ(row.trailing->box.width, 17);
+    }
+    EXPECT_EQ(menu.rows[1].value->text, "Auto");
+  }
+}
+
+TEST_F(LayoutTest, ASettingsPanelPageHasABackArrowAndACheckAtTheChoice) {
+  settings_menu_ = "panel";
+  const Layout layout = Compute(MenuInQuality, Size{960, 540});
+  ASSERT_TRUE(layout.menu.has_value());
+  const MenuLayout& menu = *layout.menu;
+  ASSERT_EQ(menu.rows.size(), 5U);
+  EXPECT_TRUE(menu.rows[0].header);
+  ASSERT_TRUE(menu.rows[0].leading.has_value());
+  EXPECT_EQ(menu.rows[0].leading->icon, IconId::kBack);
+  EXPECT_FLOAT_EQ(menu.rows[0].leading->box.width, 18);
+  EXPECT_FLOAT_EQ(menu.rows[0].hit.height, 32);
+  EXPECT_EQ(menu.rows[0].label.text, "Quality");
+  ASSERT_TRUE(menu.rows[1].leading.has_value());
+  EXPECT_EQ(menu.rows[1].leading->icon, IconId::kCheck);
+  EXPECT_FALSE(menu.rows[2].leading.has_value());
+  EXPECT_FLOAT_EQ(menu.rows[1].label.origin.x, menu.rows[2].label.origin.x);
+  EXPECT_EQ(menu.page, menu.rows[0].target);
+}
+
+TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
+  settings_menu_ = "panel";
+  const Layout compact = Compute(MenuInQuality, Size{560, 315});
+  ASSERT_TRUE(compact.menu.has_value());
+  EXPECT_FLOAT_EQ(compact.menu->panel.Right(), 544);
+  EXPECT_FLOAT_EQ(compact.menu->panel.Bottom(), 305);
+  EXPECT_GE(compact.menu->panel.y, 10.0F);
+  ASSERT_TRUE(compact.menu->close.has_value());
+  ASSERT_TRUE(compact.menu->close->icon.has_value());
+  EXPECT_FLOAT_EQ(compact.menu->close->icon->Right(), 528);
+  EXPECT_FLOAT_EQ(compact.menu->close->hit.width, 46);
+  EXPECT_FLOAT_EQ(compact.menu->close->hit.height, 46);
+  EXPECT_LE(compact.menu->rows[0].hit.Right(), compact.menu->close->hit.x);
+  const Layout small = Compute(MenuOpen, Size{400, 225});
+  ASSERT_TRUE(small.menu.has_value());
+  EXPECT_TRUE(small.menu->full_player);
+  EXPECT_EQ(small.menu->panel, (Rect{0, 0, 400, 225}));
+  EXPECT_TRUE(small.menu->title.has_value());
+  const Layout portrait = Compute(MenuOpen, Size{330, 587});
+  ASSERT_TRUE(portrait.menu.has_value());
+  EXPECT_FALSE(portrait.menu->full_player);
+  EXPECT_FALSE(portrait.menu->close.has_value());
+  EXPECT_FLOAT_EQ(portrait.menu->panel.x, 8);
+  EXPECT_FLOAT_EQ(portrait.menu->panel.width, 314);
+  EXPECT_FLOAT_EQ(portrait.menu->panel.Bottom(), 579);
+  EXPECT_FLOAT_EQ(portrait.menu->look->corner, 20);
+  EXPECT_FALSE(portrait.MenuCoversChrome());
+  EXPECT_TRUE(small.MenuCoversChrome());
+}
+
+TEST_F(LayoutTest, TheSettingsPanelKeepsTheHighlightedRowInAShortPlayer) {
+  settings_menu_ = "panel";
+  for (const float height : {135.0F, 160.0F, 225.0F}) {
+    const Layout layout = Compute(MenuInQuality, Size{400, height});
+    ASSERT_TRUE(layout.menu.has_value());
+    const auto current =
+        std::ranges::find(layout.menu->rows, true, &MenuRowLayout::highlighted);
+    ASSERT_NE(current, layout.menu->rows.end());
+    EXPECT_LE(current->hit.Bottom(), layout.menu->panel.Bottom());
+    EXPECT_FLOAT_EQ(current->hit.height, 29);
+    if (layout.menu->more_below) {
+      EXPECT_LE(layout.menu->rows.back().hit.Bottom(),
+                layout.menu->panel.Bottom());
+      EXPECT_FLOAT_EQ(layout.menu->panel.Bottom(), height);
+    }
+  }
+}
+
+TEST_F(LayoutTest, TheSettingsPanelHasTallerRowsForTouchAndTelevision) {
+  settings_menu_ = "panel";
+  volume_touch_ = true;
+  const Layout touch = Compute(MenuInQuality, Size{960, 540});
+  ASSERT_TRUE(touch.menu.has_value());
+  EXPECT_FLOAT_EQ(touch.menu->rows[0].hit.height, 42);
+  EXPECT_FLOAT_EQ(touch.menu->rows[1].hit.height, 42);
+  volume_touch_ = false;
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.layout = umbra::ui::Layout::kTv;
+  };
+  const Layout television = Compute(MenuInQuality, Size{1920, 1080});
+  ASSERT_TRUE(television.menu.has_value());
+  EXPECT_FLOAT_EQ(television.menu->rows[0].hit.height, 48);
+  EXPECT_FLOAT_EQ(television.menu->rows[1].hit.height, 43.5F);
+  EXPECT_FLOAT_EQ(television.menu->panel.width, 429);
+}
+
+TEST_F(LayoutTest, TheSettingsPanelShortensTextThatDoesNotFit) {
+  settings_menu_ = "panel";
+  const auto open = [](umbra::ui::Harness& harness) {
+    umbra::ui::TrackCatalogue tracks = MenuTracks();
+    tracks.audio[0].label =
+        "English with a description of every scene for blind viewers";
+    testing::Playing(harness);
+    harness.Send(
+        umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(tracks, "")});
+    harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  };
+  const Layout layout = Compute(open, Size{960, 540});
+  ASSERT_TRUE(layout.menu.has_value());
+  const MenuRowLayout& row = layout.menu->rows[0];
+  ASSERT_TRUE(row.value.has_value());
+  const float label_end =
+      row.label.origin.x + (row.label.shaped.advance * row.label.font_size);
+  EXPECT_GE(row.value->origin.x, label_end + 9.5F);
+  EXPECT_LE(
+      row.value->origin.x + (row.value->shaped.advance * row.value->font_size),
+      row.trailing->box.x);
+}
+
+TEST_F(LayoutTest, ASettingsPanelMirrorsForRightToLeftText) {
+  settings_menu_ = "panel";
+  const Layout layout =
+      Compute(MenuOpen, Size{960, 540}, {}, Locale::kPseudoMirrored);
+  ASSERT_TRUE(layout.menu.has_value());
+  const MenuLayout& menu = *layout.menu;
+  EXPECT_FLOAT_EQ(menu.panel.x, 16);
+  const MenuRowLayout& row = menu.rows[0];
+  EXPECT_EQ(row.trailing->icon, IconId::kBack);
+  EXPECT_FLOAT_EQ(row.trailing->box.x, row.hit.x + 10);
+  EXPECT_LT(row.value->origin.x, row.label.origin.x);
+}
+
 TEST_F(LayoutTest, ASubmenuHasAPinnedBackRowAndMarksTheSelectedChoice) {
   const Layout layout = Compute(MenuInQuality, Size{480, 480});
   ASSERT_TRUE(layout.menu.has_value());
@@ -6857,7 +7084,7 @@ TEST_F(LayoutTest, ASubmenuHasAPinnedBackRowAndMarksTheSelectedChoice) {
   EXPECT_EQ(menu.rows[1].label.text, "Auto");
   EXPECT_FALSE(menu.rows[2].selected);
   EXPECT_FALSE(menu.rows[2].check.has_value());
-  EXPECT_EQ(menu.rows[3].label.text, "720p (2.5 Mbps)");
+  EXPECT_EQ(menu.rows[3].label.text, "720p");
   for (std::size_t index = 1; index < menu.rows.size(); ++index) {
     EXPECT_FALSE(menu.rows[index].marker.has_value());
     EXPECT_LT(menu.rows[index - 1].hit.y, menu.rows[index].hit.y);
@@ -7744,6 +7971,29 @@ TEST_F(MenuInputTest, ClickingAControlWithTheMenuOpenStillActivatesTheControl) {
   ASSERT_NE(activate, nullptr);
   EXPECT_EQ(activate->id, umbra::ui::ControlId::kMute);
   EXPECT_EQ(Count<umbra::ui::OpenMenu>(inputs), 0U);
+}
+
+TEST_F(MenuInputTest, ThePanelShowsTheFocusRingOnlyAfterAKeyPress) {
+  settings_menu_ = "panel";
+  layout_ = Compute(MenuOpen, Size{960, 540});
+  InputTranslator translator;
+  const auto rings = [this, &translator] {
+    DrawList list;
+    PaintMenu(list, *layout_.menu, style_, translator.GetInteraction(), 1);
+    return std::ranges::count_if(
+        list.Commands(), [this](const DrawCommand& command) {
+          const auto* box = std::get_if<RoundedRectCommand>(&command);
+          return box != nullptr && box->border_width > 0 &&
+                 box->border == style_.focus_ring;
+        });
+  };
+  static_cast<void>(Click(Point{5, 5}, translator));
+  EXPECT_EQ(rings(), 0);
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_DOWN;
+  static_cast<void>(translator.Translate(key, layout_, true));
+  EXPECT_EQ(rings(), 1);
 }
 
 TEST_F(MenuInputTest, HoveringARowTracksItAndLeavingClearsIt) {

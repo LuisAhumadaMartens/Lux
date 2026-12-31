@@ -502,6 +502,19 @@ TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
                 {"set", "/icons/check", R"("icons/play.svg")"}})));
 }
 
+TEST(ManifestTest, ClocksNeedContractTwo) {
+  ExpectRule(ValidateEdited(
+                 "slate", {{"set", "/clock", R"({"mode": "elapsed_total"})"}}),
+             "theme.contract.requires", "/clock");
+  ExpectRule(
+      ValidateEdited("harbour", {{"set", "/options/dock/clock",
+                                  R"({"bare": {"mode": "remaining"}})"}}),
+      "theme.contract.requires", "/options/dock/clock");
+  EXPECT_FALSE(HasErrors(ValidateEdited(
+      "slate", {{"set", "/requires/contract", "2"},
+                {"set", "/clock", R"({"mode": "elapsed_total"})"}})));
+}
+
 TEST(ManifestTest, SurfacesAreChecked) {
   EXPECT_TRUE(HasRule(
       ValidateEdited("slate", {{"set", "/surfaces/band/kind", R"("fog")"}}),
@@ -891,6 +904,8 @@ TEST_F(CaseTest, SchemaCasesAboutTheCheckedRulesAreRejected) {
       "missing id",
       "version with build metadata",
       "missing required setting",
+      "clock rejects unknown mode",
+      "clock rejects a repeated mode",
       "ambient filter naming an unknown stack",
       "layout default naming a layout that omits the class",
       "layout with an unknown rest slot",
