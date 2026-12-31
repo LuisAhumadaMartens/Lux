@@ -50,7 +50,7 @@ struct SkipSurroundings {
   bool disc = false;
   float play_size = 0;
   float play_centre = 0.5F;
-  float control_height = 0;
+  float caption_rest = 0;
   float clear_bottom = 0;
   bool statistics = false;
 };

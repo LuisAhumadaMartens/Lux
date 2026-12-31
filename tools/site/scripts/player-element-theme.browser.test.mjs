@@ -1315,6 +1315,111 @@ for (const theme of [CLASSIC, INLINE, EDGE, "cat.lux.theme.dawn"]) {
   });
 }
 
+function skipMisfits(tab, width, height, side, sequence) {
+  return tab.evaluate(async (wanted) => {
+    const element = globalThis.fixture.element;
+    element.style.width = `${wanted.width}px`;
+    element.style.height = `${wanted.height}px`;
+    const settle = async () => {
+      for (let frame = 0; frame < 6; frame += 1) {
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+    };
+    await settle();
+    globalThis.fixture.ui.update({ modes: {
+      chrome_visible: true, skip: { side: wanted.side, seconds: 10, sequence: wanted.sequence },
+    } });
+    await settle();
+    const shadow = element.shadowRoot;
+    const face = shadow.querySelector(".skip-face");
+    if (face === null || face.getClientRects().length === 0) return ["missing"];
+    await Promise.all(face.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    await settle();
+    const host = element.getBoundingClientRect();
+    const parts = [...face.querySelectorAll("b, svg > path")].map((node) => node.getBoundingClientRect());
+    const skip = {
+      left: Math.min(...parts.map(({ left }) => left)), right: Math.max(...parts.map(({ right }) => right)),
+      top: Math.min(...parts.map(({ top }) => top)), bottom: Math.max(...parts.map(({ bottom }) => bottom)),
+    };
+    const found = skip.left < host.left - 0.5 || skip.right > host.right + 0.5
+      || skip.top < host.top - 0.5 || skip.bottom > host.bottom + 0.5 ? ["clipped"] : [];
+    const cue = shadow.querySelector("[data-caption-cue]");
+    if (cue === null) found.push("no caption to clear");
+    const others = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar, [data-caption-cue]")]
+      .filter((node) => node.getClientRects().length > 0
+        && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    for (const node of others) {
+      const painted = node.matches(".seekbar") ? node.querySelector(".track")
+        : node.matches("button") ? node.querySelector("svg, .label:not(:empty)") : node;
+      const box = (painted ?? node).getBoundingClientRect();
+      const across = node === cue || Math.min(box.right, skip.right) - Math.max(box.left, skip.left) > 0.5;
+      if (box.width > 1 && across
+        && Math.min(box.bottom, skip.bottom) - Math.max(box.top, skip.top) > 0.5) {
+        found.push(`over ${node.dataset.control ?? (node.matches("[data-caption-cue]") ? "caption" : node.className)}`);
+      }
+    }
+    return found.map((problem) => `${wanted.width}x${wanted.height} ${wanted.side}: ${problem}`);
+  }, { width, height, side, sequence });
+}
+
+const captionCue = {
+  version: 1, showing: 1, safe_area: { inset_percent: 0 }, avoid_controls: true,
+  preferences: {
+    enabled: null, font_family: null, font_size_scale: null, text_color: null, text_opacity: null,
+    background_color: null, background_opacity: null, window_color: null, window_opacity: null,
+    edge_style: null, position_offset_percent: null,
+  },
+  cues: [{
+    id: "1", start_us: 0, end_us: 600_000_000, region: null, writing_mode: "horizontal", direction: "ltr",
+    text_align: "centre", placement: "flow",
+    box: {
+      horizontal: { from: "start", anchor: "centre", unit: "percent", offset: 50, extent: 100 },
+      vertical: { from: "end", anchor: "end", unit: "lines", offset: 0, extent: null },
+    },
+    fade_in_us: 0, fade_out_us: 0, font_size_basis_height: 0, ruby: null,
+    runs: [{
+      text: "One line", voice: "", language: "", classes: [],
+      bold: false, italic: false, underline: false, font_family: null, font_size: 0, colour: null,
+    }],
+  }],
+  bitmap_cues: [],
+};
+
+for (const [theme, look] of [["cat.lux.theme.comet", "number"], ["cat.lux.theme.dawn", "arrow"]]) {
+  test(`keeps the ${look} skip feedback clear of the controls and above a one-line caption at each width`, { skip }, async () => {
+    const [desktop, mobile] = frames;
+    for (const frame of [desktop, mobile]) {
+      const size = { width: 700, height: 394 };
+      const context = { ...frame.context, viewport: { width: 800, height: 1400 } };
+      await withPlayer({ ...inFrame(frame, theme), size, context }, async (tab) => {
+        await tab.evaluate((document) => {
+          const { element } = globalThis.fixture;
+          element.captionsFactory = () => ({
+            take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+            read: () => document,
+          });
+          element.player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+          element.player.emit("loadedmetadata");
+        }, captionCue);
+        await tab.locator("lux-player [data-caption-cue]").waitFor({ state: "attached" });
+        const found = [];
+        let sequence = 0;
+        for (const width of SWEPT_WIDTHS) {
+          const heights = [Math.round(width * 9 / 16), ...(width <= 480 ? [Math.round(width * 16 / 9)] : [])];
+          for (const height of heights) {
+            for (const side of ["back", "forward"]) {
+              sequence += 1;
+              found.push(...await skipMisfits(tab, width, height, side, sequence));
+            }
+          }
+        }
+        assert.equal(await tab.locator("lux-player .skip-feedback").getAttribute("data-look"), look);
+        assert.deepEqual(found, [], frame.name);
+      });
+    }
+  });
+}
+
 test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
   const [desktop] = frames;
   const size = { width: 640, height: 274 };

@@ -118,7 +118,7 @@ export function skipText(look, side, seconds) {
 }
 
 export function skipPlace({
-  side, width, height, upright, edge, material, playSize, playTop, controlHeight, clearBottom, statistics,
+  side, width, height, upright, edge, material, playSize, playTop, captionRest, clearBottom, statistics,
 }) {
   const tier = upright ? undefined : TIERS.find(({ below }) => width < below);
   const sideRatio = upright ? SKIP.uprightSide : tier?.side ?? .2;
@@ -127,14 +127,14 @@ export function skipPlace({
   if (material !== "bare" && playSize > 0) size = playSize;
   const x = width * (side === "back" ? sideRatio : 1 - sideRatio);
   let y = height * (playSize > 0 ? playTop : .5);
-  if (width < 240) y = height * MINIMAL_CENTRE;
-  else if (width < 340) y = (height - controlHeight - SKIP.narrowClearance) / 2;
+  if (!upright && width < 240) y = height * MINIMAL_CENTRE;
+  else if (!upright && width < 340) y = (height - captionRest - SKIP.narrowClearance) / 2;
   else if (width < 480 && playSize <= 0 && !upright) y = height * SMALL_CENTRE;
   if (statistics) {
     if (width < 480 && !upright) return null;
     size = SKIP.statistics;
     const top = height * (upright ? SKIP.uprightStatisticsTop : SKIP.statisticsTop);
-    y = (top + height - controlHeight + SKIP.statisticsOverlap) / 2;
+    y = (top + height - captionRest + SKIP.statisticsOverlap) / 2;
   }
   if (clearBottom < y + size / 2) {
     size = Math.min(size, clearBottom);

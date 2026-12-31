@@ -12,11 +12,11 @@
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/generated/stroked_drawings.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/skip_style.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -32,7 +32,7 @@ float Ratio(std::int64_t elapsed_us, std::int64_t span_us) {
 std::size_t RingIndex(float bar_height) {
   std::size_t index = 0;
   while (index + 1 < kSkipStrokes.size() &&
-         bar_height > kSkipStrokes[index].bar_up_to) {
+         bar_height > kSkipStrokes.at(index).bar_up_to) {
     ++index;
   }
   return index;
@@ -40,10 +40,9 @@ std::size_t RingIndex(float bar_height) {
 
 std::string Document(std::string_view body, float bleed) {
   const float side = kSkipRingBox + (2 * bleed);
-  return absl::StrFormat(
-      "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"%g %g %g "
-      "%g\">%s</svg>",
-      -bleed, -bleed, side, side, body);
+  return absl::StrCat(R"(<svg xmlns="http://www.w3.org/2000/svg" viewBox=")",
+                      -bleed, " ", -bleed, " ", side, " ", side, R"(">)", body,
+                      "</svg>");
 }
 
 std::shared_ptr<const umbra::theme::SvgIcon> Read(std::string_view body,
@@ -60,21 +59,20 @@ SkipRing Ring(const StrokedDrawing& path, float width) {
   std::string halo;
   for (int layer = 0; layer < kSkipLayers; ++layer) {
     const auto step = static_cast<float>(layer);
-    absl::StrAppend(
-        &halo, absl::StrFormat(
-                   "<path d=\"%s%s\" fill=\"none\" stroke=\"currentColor\" "
-                   "stroke-linecap=\"round\" stroke-linejoin=\"round\" "
-                   "stroke-width=\"%.2f\" opacity=\"%.4f\"/>",
-                   path.arc, path.tip,
-                   width + kSkipHaloWidening - (step * kSkipHaloStep),
-                   kSkipHaloOpacity + (step * kSkipHaloOpacityStep)));
+    absl::StrAppend(&halo, R"(<path d=")", path.arc, path.tip,
+                    R"(" fill="none" stroke="currentColor")",
+                    R"( stroke-linecap="round" stroke-linejoin="round")",
+                    R"( stroke-width=")",
+                    width + kSkipHaloWidening - (step * kSkipHaloStep),
+                    R"(" opacity=")",
+                    kSkipHaloOpacity + (step * kSkipHaloOpacityStep), R"("/>)");
   }
-  const std::string ring = absl::StrFormat(
-      "<path d=\"%s\" fill=\"none\" stroke=\"currentColor\" "
-      "stroke-width=\"%.2f\" stroke-linecap=\"round\"/>"
-      "<path d=\"%s\" fill=\"currentColor\" stroke=\"currentColor\" "
-      "stroke-width=\"%.4f\" stroke-linejoin=\"round\"/>",
-      path.arc, width, path.tip, width * 0.65F);
+  const std::string ring = absl::StrCat(
+      R"(<path d=")", path.arc, R"(" fill="none" stroke="currentColor")",
+      R"( stroke-width=")", width, R"(" stroke-linecap="round"/>)",
+      R"(<path d=")", path.tip,
+      R"(" fill="currentColor" stroke="currentColor" stroke-width=")",
+      width * 0.65F, R"(" stroke-linejoin="round"/>)");
   return SkipRing{.halo = Read(halo, kSkipHaloBleed), .ring = Read(ring, 0)};
 }
 
@@ -149,9 +147,10 @@ std::optional<SkipFrame> SkipFeedbackMotion::At(std::int64_t now_us,
 
 std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
   const auto [width, height] = around.viewport;
-  const bool minimal = width < kMinimalPlayerWidth;
+  const bool minimal = !around.upright && width < kMinimalPlayerWidth;
+  const bool narrow = !around.upright && width < kNarrowPlayerWidth;
   float size = around.edge ? kSkipEdgeSize : kSkipWideSize;
-  if (width < kNarrowPlayerWidth) {
+  if (narrow) {
     size = kNarrowSeekFeedbackSize;
   } else if (!around.upright && width < kSmallPlayerWidth) {
     size = kSmallSeekFeedbackSize;
@@ -171,8 +170,8 @@ std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
   float y = height * (around.play_size > 0 ? around.play_centre : 0.5F);
   if (minimal) {
     y = height * kMinimalPlayCentreRatio;
-  } else if (width < kNarrowPlayerWidth) {
-    y = (height - around.control_height - kSkipNarrowClearance) / 2;
+  } else if (narrow) {
+    y = (height - around.caption_rest - kSkipNarrowClearance) / 2;
   } else if (!around.upright && width < kSmallPlayerWidth &&
              around.play_size <= 0) {
     y = height * kSmallSeekFeedbackCentreRatio;
@@ -184,7 +183,7 @@ std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
     size = kSkipStatisticsSize;
     const float top = height * (around.upright ? kSkipUprightStatisticsTop
                                                : kSkipStatisticsTop);
-    y = (top + height - around.control_height + kSkipStatisticsOverlap) / 2;
+    y = (top + height - around.caption_rest + kSkipStatisticsOverlap) / 2;
   }
   if (around.clear_bottom < y + (size / 2)) {
     size = std::min(size, around.clear_bottom);
@@ -197,19 +196,19 @@ std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
 }
 
 SkipStroke StrokeForBar(float bar_height) {
-  return kSkipStrokes[RingIndex(bar_height)];
+  return kSkipStrokes.at(RingIndex(bar_height));
 }
 
 const SkipRing& SkipShapes::For(float bar_height, bool backwards) const {
-  return rings[RingIndex(bar_height)][backwards ? 1 : 0];
+  return rings.at(RingIndex(bar_height)).at(backwards ? 1 : 0);
 }
 
 SkipShapes BuildSkipShapes() {
   SkipShapes shapes;
   for (std::size_t index = 0; index < kSkipStrokes.size(); ++index) {
-    const float width = kSkipStrokes[index].ring;
-    shapes.rings[index] = {Ring(kSkipRingForward, width),
-                           Ring(kSkipRingBack, width)};
+    const float width = kSkipStrokes.at(index).ring;
+    shapes.rings.at(index) = {Ring(kSkipRingForward, width),
+                              Ring(kSkipRingBack, width)};
   }
   return shapes;
 }

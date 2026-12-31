@@ -5,7 +5,7 @@ import { skipPlace, skipStroke, skipText } from "./skip_feedback.mjs";
 
 const WIDE = {
   side: "forward", width: 1000, height: 562, upright: false, edge: false, material: "bare",
-  playSize: 72, playTop: .5, controlHeight: 80, clearBottom: 482, statistics: false,
+  playSize: 72, playTop: .5, captionRest: 80, clearBottom: 482, statistics: false,
 };
 
 test("the ring and the number follow the thickness of the seek bar", () => {
@@ -29,7 +29,7 @@ test("the size and the side follow the width of the player", () => {
   assert.equal(skipPlace({ ...WIDE, width: 619 }).size, 62);
   assert.equal(skipPlace({ ...WIDE, width: 479, playSize: 56, playTop: .41 }).size, 56);
   assert.equal(skipPlace({ ...WIDE, width: 339, playSize: 0 }).size, 40);
-  const smallest = skipPlace({ ...WIDE, width: 239, height: 134, playSize: 0, controlHeight: 20, clearBottom: 134 });
+  const smallest = skipPlace({ ...WIDE, width: 239, height: 134, playSize: 0, captionRest: 20, clearBottom: 134 });
   assert.equal(smallest.size, 40);
   assert.ok(Math.abs(smallest.x - 239 * .83) < 1e-9);
   assert.ok(Math.abs(smallest.y - 134 * .46) < 1e-9);
@@ -42,10 +42,18 @@ test("a disc takes the size of the big play button", () => {
 });
 
 test("an upright player brings both sides a little inwards", () => {
-  const upright = { ...WIDE, width: 390, height: 693, upright: true, controlHeight: 90, clearBottom: 603 };
+  const upright = { ...WIDE, width: 390, height: 693, upright: true, captionRest: 90, clearBottom: 603 };
   assert.ok(Math.abs(skipPlace(upright).x - 390 * .81) < 1e-9);
   assert.equal(skipPlace(upright).size, 72);
   assert.equal(skipPlace(upright).y, 346.5);
+});
+
+test("a narrow landscape player centres it above the captions, an upright one keeps the middle", () => {
+  const narrow = { ...WIDE, width: 260, height: 146, playSize: 0, captionRest: 58, clearBottom: 99 };
+  assert.deepEqual(skipPlace(narrow), { x: 208, y: 37, size: 40 });
+  const tall = skipPlace({ ...narrow, height: 462, upright: true, clearBottom: 400 });
+  assert.equal(tall.size, 72);
+  assert.equal(tall.y, 231);
 });
 
 test("the look stays above the controls, and leaves when there is no room", () => {

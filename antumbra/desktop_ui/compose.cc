@@ -42,6 +42,8 @@
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/skip_feedback.h"
+#include "lux/desktop_ui/skip_style.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/statistics_style.h"
 #include "lux/desktop_ui/strings.h"
@@ -3983,7 +3985,7 @@ class Painter {
             view_model_->layout.centre_play == umbra::ui::CentrePlay::kGlass,
         .play_size = 0,
         .play_centre = 0.5F,
-        .control_height = 0,
+        .caption_rest = 0,
         .clear_bottom = height,
         .statistics = layout_->statistics_panel.has_value()};
     if (layout_->centre_play.has_value()) {
@@ -3996,7 +3998,8 @@ class Painter {
         top = std::min(top, control.hit.y);
       }
     }
-    around.control_height = height - top;
+    around.caption_rest =
+        layout_->captions.has_value() ? layout_->captions->shown : height - top;
     if (view_model_->modes.chrome_visible) {
       around.clear_bottom = top;
     }

@@ -4551,7 +4551,7 @@ export class LuxPlayerElement extends HTMLElement {
     spinner.style.setProperty("--spinner-size", `${spinnerSize(size, { width, height, tv })}px`);
   }
 
-  #captionPlacement() {
+  #captionPlacement(shown = this.controls && this.#chromeVisible()) {
     const layout = this.#themeLayout;
     const { spacing, glass, regions } = this.#sections.layout ?? {};
     if (!layout.active || !(spacing?.captions_px > 0) || this.#sections.modes?.ad.active) return null;
@@ -4563,7 +4563,7 @@ export class LuxPlayerElement extends HTMLElement {
       edge: layout.region("bottom") !== null && layout.region("edge") !== null,
       rows: regions.find(({ region }) => region === "bottom")?.rows.length ?? 0,
       glass, live: range === null ? "none" : liveKind({ live: range.bar.live, start: range.start, end: range.end }),
-      shown: this.controls && this.#chromeVisible(),
+      shown,
     });
   }
 
@@ -6553,9 +6553,12 @@ export class LuxPlayerElement extends HTMLElement {
         tv: root.dataset.layout === "tv",
         upright: root.hasAttribute("data-upright"),
         edge: layout?.regions.some(({ region }) => region === "edge") === true,
-        upright: root.hasAttribute("data-upright"),
       },
     });
+    if (this.#menuToggled && wasShown === node.hidden) {
+      this.#menuMotion.centre(node, wasShown === false);
+    }
+    this.#menuToggled = false;
     this.#renderSkipFeedback();
   }
 
@@ -6569,10 +6572,11 @@ export class LuxPlayerElement extends HTMLElement {
     this.#skipFeedback ??= new SkipFeedback({ document: this.ownerDocument, root: this.#root });
     if (modes.skip === undefined && this.#skipFeedback.node === null) return;
     const root = this.#root;
-    const bounds = root.getBoundingClientRect();
+    const height = this.#visibleHeight();
+    const { top } = root.getBoundingClientRect();
     const bar = layout.regions.length === 0 ? null : root.querySelector('.region[data-region="bottom"]');
     const barTop = bar === null ? 0 : bar.getBoundingClientRect().top;
-    const controlHeight = barTop > bounds.top ? bounds.bottom - barTop : 0;
+    const controlHeight = barTop > top ? Math.max(0, top + height - barTop) : 0;
     const shown = this.controls && this.#chromeVisible();
     const play = layout.centre_play === undefined ? null : centrePlaySizes(layout.centre_play, {
       width: root.clientWidth, tv: false, edge: false, upright: root.hasAttribute("data-upright"),
@@ -6586,20 +6590,16 @@ export class LuxPlayerElement extends HTMLElement {
       barHeight: progress?.awake_height_px || progress?.rest_height_px || 4,
       player: {
         width: root.clientWidth,
-        height: root.clientHeight,
+        height,
         upright: root.hasAttribute("data-upright"),
         edge: layout.regions.some(({ region }) => region === "edge"),
         playSize: play?.box ?? 0,
         playTop: play === null ? .5 : parseFloat(play.top) / 100,
-        controlHeight,
-        clearBottom: root.clientHeight - (shown ? controlHeight : 0),
+        captionRest: this.#captionPlacement(true)?.bottom ?? controlHeight,
+        clearBottom: height - (shown ? controlHeight : 0),
         statistics: !this.#parts.stats.hidden,
       },
     });
-    if (this.#menuToggled && wasShown === node.hidden) {
-      this.#menuMotion.centre(node, wasShown === false);
-    }
-    this.#menuToggled = false;
   }
 
   #onSurfaceClick(event) {
