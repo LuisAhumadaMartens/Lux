@@ -1635,7 +1635,7 @@ TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
   EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
 }
 
-MenuNode FlatSection(std::string id, std::vector<std::string> choices,
+MenuNode FlatSection(const std::string& id, std::vector<std::string> choices,
                      std::size_t chosen) {
   MenuNode node{.id = id,
                 .label_key = "menu.literal",
