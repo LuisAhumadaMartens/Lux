@@ -73,7 +73,7 @@ struct Rig {
                const umbra::ui::UiConfig& config)
       : backdrop(std::move(backdrop_frame)), harness(config) {}
 
-  std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
+  std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
   penumbra::desktop::testing::TestFrame backdrop;
   testing::DriverHarness harness;
   std::unique_ptr<DesktopUi> ui;
@@ -119,7 +119,10 @@ class UiGpuTest : public ::testing::TestWithParam<
 
   static void Unavailable() { GTEST_SKIP() << "No presenter for the backend"; }
 
-  static std::unique_ptr<Rig> MakeRig(const RigOptions& options) {
+  static std::unique_ptr<Rig> MakeRig(
+      const RigOptions& options,
+      std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>
+          presenter = nullptr) {
     penumbra::desktop::testing::OffscreenOptions presenter_options;
     presenter_options.logical_size = penumbra::desktop::PixelSize{
         .width = options.width, .height = options.height};
@@ -131,7 +134,8 @@ class UiGpuTest : public ::testing::TestWithParam<
     }
     auto rig = std::make_unique<Rig>(
         MakeBackdrop(options.width, options.height), config);
-    rig->presenter = CreatePresenter(presenter_options);
+    rig->presenter = presenter != nullptr ? std::move(presenter)
+                                          : CreatePresenter(presenter_options);
     if (rig->presenter == nullptr) {
       return nullptr;
     }
