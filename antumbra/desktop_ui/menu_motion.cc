@@ -69,6 +69,10 @@ std::optional<std::size_t> Chosen(const MenuLayout& menu) {
   return std::nullopt;
 }
 
+float ListScale(const std::optional<MenuLayout>& menu) {
+  return menu.has_value() && menu->look.has_value() ? menu->look->scale : 1.0F;
+}
+
 bool IsList(const std::optional<MenuLayout>& menu) {
   return menu.has_value() && menu->look.has_value() &&
          menu->look->kind == MenuLookKind::kList;
@@ -135,7 +139,7 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
     }
     return;
   }
-  if (IsList(menu_)) {
+  if (menu_.has_value() && IsList(menu_)) {
     const std::uint32_t shown = ShownCategory(view_model.menu);
     if (shown != category_) {
       past_ = menu_;
@@ -252,7 +256,7 @@ void MenuMotion::PosePage(std::int64_t now_us, MenuPageMotion& page) const {
     if (turned_us_.has_value() && past_.has_value()) {
       page.past = &*past_;
       page.turn_way = direction_;
-      PoseListTurn(Since(*turned_us_, now_us), menu_->look->scale, page);
+      PoseListTurn(Since(*turned_us_, now_us), ListScale(menu_), page);
     }
     return;
   }
@@ -288,10 +292,7 @@ MenuPose MenuMotion::PoseAt(std::int64_t now_us) const {
   MenuPose pose;
   pose.origin = origin_;
   const float side = mirrored_ ? -1.0F : 1.0F;
-  const float way =
-      menu_.has_value() && menu_->look.has_value() && IsList(menu_)
-          ? side * menu_->look->scale
-          : 0.0F;
+  const float way = IsList(menu_) ? side * ListScale(menu_) : 0.0F;
   if (opened_us_.has_value()) {
     PoseOpening(Since(*opened_us_, now_us), pose);
     if (IsList(menu_)) {

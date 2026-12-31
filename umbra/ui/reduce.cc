@@ -1318,9 +1318,9 @@ MenuRegion ToggledMenu(const MenuRegion& region, const menu::Open* open,
   return menu::Open{};
 }
 
-MenuRegion PickedMenu(const MenuRegion& region, const menu::Open& open,
-                      const View& view, const std::vector<MenuNode>* items,
-                      const MenuPick& pick, Fx& fx) {
+MenuRegion PickMenuItem(const MenuRegion& region, const menu::Open& open,
+                        const View& view, const std::vector<MenuNode>* items,
+                        const MenuPick& pick, Fx& fx) {
   menu::Open picked = open;
   if (OnFirstFlatPage(view, picked)) {
     const std::optional<menu::Open> placed =
@@ -1381,7 +1381,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                             fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    return PickedMenu(region, *open, view, items, *pick, fx);
+    return PickMenuItem(region, *open, view, items, *pick, fx);
   }
   return region;
 }

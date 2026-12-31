@@ -394,6 +394,16 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
 
+A theme whose `settingsMenu` is `list` gets the two columns of the
+[web player](web-player-element.md) from `PlaceListMenu` (`menu_list.cc`), with the same sizes, motion and navigation:
+
+- The panel is the whole viewport, so the controls and the captions that it covers leave. A click beside the two
+  columns does nothing, and the close button, Back or the settings shortcut closes the menu.
+- Category rows and choice rows have their own accessibility identifiers, `kAccessibleMenuCategoryBase` and
+  `kAccessibleMenuItemBase`, so that a screen reader can tell the columns apart. The shown category reports itself as
+  expanded.
+- The desktop player ships one weight of its font, so it does not draw the chosen rows bolder as the web player does.
+
 A theme whose `settingsMenu` is `sheet` or `drawer` shows every section at once (`menu_sheet.cc`), with the sizes
 and the motion of the [web player](web-player-element.md). The sheet is blurred glass above the bar where the renderer
 draws glass surfaces, and the drawer covers the whole height of the end side. Each choice is one node of the
