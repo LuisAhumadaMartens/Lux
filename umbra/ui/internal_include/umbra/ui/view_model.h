@@ -64,6 +64,7 @@ struct MenuSection {
   bool plugin = false;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
+  std::uint32_t category = 0;
   std::shared_ptr<const MenuNode> root;
   friend bool operator==(const MenuSection&, const MenuSection&) = default;
 };

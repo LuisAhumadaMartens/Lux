@@ -352,6 +352,10 @@ void WriteMenuSection(JsonWriter& out, const ViewModel& vm) {
   out.End(']');
   out.Key("highlighted");
   out.Int(vm.menu.highlighted);
+  if (vm.menu.category != 0) {
+    out.Key("category");
+    out.Int(vm.menu.category);
+  }
   out.Key("root");
   if (vm.menu.root) {
     WriteMenuNode(out, *vm.menu.root);
