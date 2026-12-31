@@ -123,6 +123,15 @@ While the sound is off, the Mute row says "Unmute", so it is a plain menu item w
 a style, or with one that the player does not draw, gets the built-in menu. Under `panel` the panels of plug-ins keep the
 built-in menu too.
 
+`menu_sheet.mjs` draws the `sheet` and `drawer` styles. Both show every section at once: each section is an ARIA group
+with its name, and each choice a `menuitemradio`, so a screen reader reads the section with the choice. The sheet is a
+glass card above the bar at the end side. The drawer covers the whole height of that side and has a header with a close
+button. Below 620 pixels both get the header, below 480 they fill the player, and in an upright player they lie along
+the bottom in one column. A television keeps these sizes, fills the focused choice with white and moves the sheet 1.5 times as far from the edges, clear of its larger bar. The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
+with the section above the low 16 bits of its argument. Audio or subtitles with more than two choices open a page.
+Panels of plug-ins use the same card with one page at a time. With more contrast or less transparency the sheet is
+nearly opaque.
+
 A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
 pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. Its progress
 bar and bottom shade look as they do with the pointer near the bar, whether or not there is a pointer. A bar
@@ -137,6 +146,9 @@ width.
 - Controls and captions that it covers fade with it.
 - A page slides in from its side in 200 ms while the old one fades and the height follows.
 - A new check mark grows in place.
+
+The sheet rises into place in 180 ms. The drawer comes from the side that it sits on in 220 ms, and its height stays
+the same between pages.
 
 `ui.motion.reduce` and the reduced-motion preference turn all of it off.
 

@@ -3,6 +3,11 @@ const LEAVE_EASING = "cubic-bezier(.4,0,.9,.6)";
 const STYLES = Object.freeze({
   panel: Object.freeze({ from: { opacity: 0, scale: ".9" }, enter: 180, to: { opacity: 0, scale: ".94" } }),
   list: Object.freeze({ from: { opacity: 0 }, enter: 130, to: { opacity: 0, translate: "18px 0" }, slides: true }),
+  sheet: Object.freeze({
+    from: { opacity: 0, scale: ".96", translate: "0 14px" }, enter: 180,
+    to: { opacity: 0, scale: ".97", translate: "0 8px" },
+  }),
+  drawer: Object.freeze({ from: { translate: "100% 0" }, enter: 220, to: { translate: "100% 0" }, slides: true, edge: true }),
 });
 const LEAVE_MS = 110;
 const GEAR = Object.freeze({ turn: 45, ms: 220 });
@@ -43,10 +48,10 @@ export class MenuMotion {
     return this.#leaving;
   }
 
-  open({ menu, style, gear, vanished }) {
-    const { from, enter } = STYLES[style];
+  open({ menu, style, gear, vanished, mirrored = false }) {
+    const { from, enter, edge } = STYLES[style];
     this.#pivot(menu, gear);
-    this.#enter(menu, from, enter);
+    this.#enter(menu, edge && mirrored ? { translate: `-${from.translate}` } : from, enter);
     this.#turnGear(gear, -GEAR.turn);
     for (const node of vanished) {
       this.#hide(node);

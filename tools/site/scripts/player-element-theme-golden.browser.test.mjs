@@ -388,7 +388,15 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     assert.deepEqual(problems, []);
     if (volume) {
       await tab.getByRole("button", { name: "Mute" }).hover();
-      return await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
+      return await tab.getByRole("slider", { name: "Volume" }).evaluate((node) => {
+        const centre = (element) => {
+          const box = element.getBoundingClientRect();
+          return [box.left + box.width / 2, box.top + box.height / 2];
+        };
+        const icon = centre(node.getRootNode().querySelector('[data-control="mute"] svg'));
+        const popup = centre(node.parentElement);
+        return [node.getAttribute("aria-orientation"), ...popup.map((value, axis) => Math.round(value - icon[axis]))];
+      });
     }
     if (menu !== undefined) {
       assert.deepEqual(await tab.evaluate(() => {
@@ -701,7 +709,7 @@ test("a change to one theme colour only fails that scheme's frames", { skip: ski
   }
 });
 
-test("each official theme opens its volume slider the way it picks", { skip }, async () => {
+test("each official theme opens its volume slider beside or above its icon", { skip }, async () => {
   const picking = themes.filter(({ volumeDirection }) => volumeDirection !== undefined);
   assert.ok(picking.length >= 17);
   const frame = { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 };
@@ -710,5 +718,5 @@ test("each official theme opens its volume slider the way it picks", { skip }, a
     opened[theme.path] = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
   }
   assert.deepEqual(opened, Object.fromEntries(picking.map(({ path, volumeDirection }) =>
-    [path, volumeDirection === "upwards" ? "vertical" : "horizontal"])));
+    [path, volumeDirection === "upwards" ? ["vertical", 0, -86] : ["horizontal", -64, 0]])));
 });

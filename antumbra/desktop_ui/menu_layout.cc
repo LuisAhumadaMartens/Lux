@@ -13,6 +13,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_sheet.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -36,6 +37,8 @@ constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
 constexpr std::string_view kListStyle = "list";
+constexpr std::string_view kSheetStyle = "sheet";
+constexpr std::string_view kDrawerStyle = "drawer";
 constexpr std::string_view kMuteItem = "control:mute";
 constexpr std::string_view kStatisticsItem = "control:statistics";
 
@@ -703,14 +706,32 @@ std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
   return std::nullopt;
 }
 
+namespace {
+
+float NeededWidth(const std::vector<Draft>& items,
+                  const std::optional<Draft>& header, float floor) {
+  float needed = header.has_value() ? std::max(floor, header->needed) : floor;
+  for (const Draft& draft : items) {
+    needed = std::max(needed, draft.needed);
+  }
+  return needed;
+}
+
+bool DrawsOwnMenu(std::string_view style) {
+  return style == kListStyle || style == kSheetStyle || style == kDrawerStyle;
+}
+
+}
+
 std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                     const Layout& layout) {
   const umbra::ui::ViewModel& view_model = *input.view_model;
   if (view_model.modes.ad_active) {
     return std::nullopt;
   }
-  if (input.style->settings_menu == kListStyle) {
-    return PlaceListMenu(input);
+  if (DrawsOwnMenu(input.style->settings_menu)) {
+    return input.style->settings_menu == kListStyle ? PlaceListMenu(input)
+                                                    : PlaceSheetMenu(input);
   }
   const std::optional<Level> level = LevelOf(view_model.menu);
   if (!level.has_value()) {
@@ -737,13 +758,8 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
     header = DraftHeader(metrics, *level->node);
   }
 
-  float needed = style.target * kMinimumPanelTargets;
-  for (const Draft& draft : items) {
-    needed = std::max(needed, draft.needed);
-  }
-  if (header.has_value()) {
-    needed = std::max(needed, header->needed);
-  }
+  const float needed =
+      NeededWidth(items, header, style.target * kMinimumPanelTargets);
   const PanelPlan plan = PlanPanel(metrics, layout, needed, header.has_value());
   const float available =
       plan.bottom - plan.margin - (2 * style.small) - plan.header_height;

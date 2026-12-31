@@ -66,6 +66,14 @@
 namespace lux::desktop_ui {
 namespace {
 
+umbra::ui::FlatMenu FlatMenuOf(std::string_view style) {
+  if (style == "sheet") {
+    return umbra::ui::FlatMenu::kSheet;
+  }
+  return style == "drawer" ? umbra::ui::FlatMenu::kDrawer
+                           : umbra::ui::FlatMenu::kNone;
+}
+
 umbra::theme::Palette PaletteFor(penumbra::desktop::OverlayGamut gamut) {
   switch (gamut) {
     case penumbra::desktop::OverlayGamut::kDisplayP3:
@@ -331,6 +339,7 @@ void DesktopUi::ReportAnimatedSlots() {
   config.reduced_animation_slots = reduced_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
   config.list_menu = style_.settings_menu == "list";
+  config.flat_menu = FlatMenuOf(style_.settings_menu);
   config.statistics_in_menu = style_.statistics.in_settings;
   if (config.layout == umbra::ui::Layout::kTv &&
       std::ranges::find(config.hidden_controls, "volume") ==
