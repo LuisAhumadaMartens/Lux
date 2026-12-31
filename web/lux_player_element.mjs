@@ -5267,6 +5267,12 @@ export class LuxPlayerElement extends HTMLElement {
     const visibilityChanged = input.hasAttribute("data-volume-open") !== open;
     input.toggleAttribute("data-volume-popup", popup);
     input.toggleAttribute("data-volume-open", open);
+    frame.setAttribute("data-volume-knob", this.#sections.progress?.knob ?? "awake");
+    if (before !== mode) {
+      frame.removeAttribute("data-volume-motion");
+    } else if (visibilityChanged) {
+      frame.setAttribute("data-volume-motion", "");
+    }
     frame.toggleAttribute("data-volume-drag", this.#volumeDrag !== null);
     if (popup) {
       input.setAttribute("aria-orientation", mode === "up" ? "vertical" : "horizontal");

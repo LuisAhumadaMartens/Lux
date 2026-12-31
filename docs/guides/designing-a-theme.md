@@ -206,16 +206,12 @@ The rules that `lux-theme check` enforces:
 Keyboard and D-pad focus follow the rows you write, as [theme layouts](../architecture/ui.md#theme-layouts) describes,
 so there is no focus order to maintain.
 
-On the web, the volume slider opens beside the mute button when there is room on its inline-start side.
-It otherwise opens vertically, with the space over the button as the first choice. The popover takes up
-no space in the control row. Hover, keyboard focus or a wheel gesture over either volume control opens it.
-On a touchscreen, tap once to open the slider. Tap again to toggle mute. When the up or down arrow changes
-the volume with no control focused, the slider shows for 1.2 seconds. Television layouts keep the mute
-button and omit the slider. The slider stays in the control row if the layout omits mute or an ad is playing.
-
-A theme picks the direction with `ui.controls.volume_direction` in its `settings`. `sideways` is the default and
-behaves as described above. `upwards` always opens the slider vertically, on the web and on desktop, even where there
-is room beside the button. It suits a bar whose mute button has other parts beside it.
+A theme picks where the volume is with two entries in its `settings`. `ui.controls.volume_side` chooses the side of the
+bar: `layout`, the default, keeps mute where your layout lists it, and `beside_play` puts it after play.
+`ui.controls.volume_direction` chooses how the slider opens: `sideways`, the default, or `upwards`. Together they give
+four positions. Leave room in your design for the sideways ones: the time and the seek line, or the mute button itself,
+slide over while the slider is open. [Volume](../architecture/ui.md#volume) gives the sizes, the timings and what phones,
+tablets and televisions show instead. Upward sliders open sideways in small players and adverts.
 
 A theme picks the answer to a skip with `ui.controls.skip_feedback` in its `settings`. `icon` is the default and plays
 the theme's `seek` animation. `number` shows the seconds with their sign, such as +10, and `arrow` shows them inside a

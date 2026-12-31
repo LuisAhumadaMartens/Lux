@@ -21,7 +21,7 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   display: block;
   flex: none;
   opacity: 0;
-  visibility: hidden;
+  pointer-events: none;
 }
 .root .volume-frame[data-volume-mode="off"]:not([hidden]) {
   display: none;
@@ -33,14 +33,16 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   height: 24px;
   margin: 0;
   margin-inline-start: calc(var(--volume-gap-before) * -1);
-  transition: width .2s cubic-bezier(.4, 0, .2, 1), margin .2s cubic-bezier(.4, 0, .2, 1), opacity .1s, visibility 0s .2s;
+}
+.root .volume-frame[data-volume-mode="side"][data-volume-motion]:not([hidden]) {
+  transition: width .2s cubic-bezier(.4, 0, .2, 1), margin .2s cubic-bezier(.4, 0, .2, 1), opacity .1s;
 }
 .root .volume-frame[data-volume-mode="side"]:has(> [data-volume-open]) {
   width: var(--volume-length);
   margin-inline: calc(13px - var(--volume-gap-before)) 5px;
   opacity: 1;
-  visibility: visible;
-  transition-delay: 0s, 0s, .05s, 0s;
+  pointer-events: auto;
+  transition-delay: 0s, 0s, .05s;
 }
 .root .volume-frame[data-volume-mode="up"]:not([hidden]) {
   position: absolute;
@@ -48,11 +50,13 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   width: 44px;
   height: 124px;
   clip-path: inset(100% 0 0 0);
-  transition: clip-path .2s cubic-bezier(.4, 0, .2, 1), opacity .1s, visibility 0s .2s;
+}
+.root .volume-frame[data-volume-mode="up"][data-volume-motion]:not([hidden]) {
+  transition: clip-path .2s cubic-bezier(.4, 0, .2, 1), opacity .1s;
 }
 .root .volume-frame[data-volume-mode="up"]:has(> [data-volume-open]) {
   opacity: 1;
-  visibility: visible;
+  pointer-events: auto;
   clip-path: inset(0 -8px);
   transition-delay: 0s;
 }
@@ -204,11 +208,11 @@ button[data-volume-bridge="sideways"]::after {
   height: 100%;
 }
 @media (prefers-reduced-motion: reduce) {
-  .root:not([data-motion]) .volume-frame[data-volume-mode], .root:not([data-motion]) .volume-frame > * {
+  .root:not([data-motion]) .volume-frame[data-volume-mode], .root:not([data-motion]) .volume-frame * {
     transition: none !important;
   }
 }
-.root[data-motion="reduced"] .volume-frame[data-volume-mode], .root[data-motion="reduced"] .volume-frame > * {
+.root[data-motion="reduced"] .volume-frame[data-volume-mode], .root[data-motion="reduced"] .volume-frame * {
   transition: none !important;
 }
 `;
@@ -243,7 +247,8 @@ function pixels(text) {
 
 function taken(node) {
   const style = getComputedStyle(node);
-  return node.getBoundingClientRect().width + pixels(style.marginLeft) + pixels(style.marginRight);
+  const pushed = node.classList.contains("trailing") ? pixels(style.marginInlineStart) : 0;
+  return node.getBoundingClientRect().width + pixels(style.marginLeft) + pixels(style.marginRight) - pushed;
 }
 
 function items(node) {
@@ -258,13 +263,13 @@ export function volumeRoom({ row, frame, mute, ad }) {
   const gap = pixels(style.columnGap);
   const framed = frame.getAttribute("data-volume-mode") === "side";
   const own = framed ? taken(frame) + pixels(getComputedStyle(frame.parentElement).columnGap) : 0;
-  const line = row.querySelector(":scope > .progress");
+  const line = [...row.querySelectorAll(":scope > .progress, :scope > .ad-progress")]
+    .find((node) => node.getBoundingClientRect().width > 0) ?? null;
   const middle = (node) => {
     const rect = node.getBoundingClientRect();
     return rect.top + rect.height / 2;
   };
-  const shared = line !== null && line.getBoundingClientRect().width > 0
-    && Math.abs(middle(line) - middle(mute)) < 8;
+  const shared = line !== null && Math.abs(middle(line) - middle(mute)) < 8;
   const grows = shared ? line : row.querySelector(":scope > .spacer");
   if (grows !== null && grows.getBoundingClientRect().width > 0) {
     const least = shared ? (ad ? LINE_KEPT.ad : LINE_KEPT.usual) : 0;

@@ -40,6 +40,7 @@ ALTERNATIVES = {
     "settings": "list",
     "skip": "number",
     "volume": "upwards",
+    "volume_side": "beside_play",
     "details": True,
 }
 

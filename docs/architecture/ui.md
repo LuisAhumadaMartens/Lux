@@ -529,10 +529,8 @@ the result to the renderer.
 - `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
   for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
   shows, after the end and after an error.
-- `ui.controls.volume_direction` says where the volume slider opens. With `sideways` it opens beside the mute button
-  where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
-  track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
-  mute button with room only below it.
+- `ui.controls.volume_side` and `ui.controls.volume_direction` say where the volume is and how its slider opens, as
+  [Volume](#volume) describes.
 - `ui.controls.skip_feedback` says what answers a skip with a key or a double tap. `icon`, the default, is
   the seek animation of the theme. `number` writes the seconds with their sign and `arrow` draws them inside a round
   arrow that turns, both on the side the skip went towards. Skips in one direction add up while they follow each other
@@ -552,6 +550,41 @@ the result to the renderer.
   wraps at the end and starts at the first entry if the current mode is absent. An empty cycle makes the intent
   a no-op. A successful theme selection resets the viewer's choice. Changes to palette, density and layout
   preserve it.
+
+### Volume
+
+A theme puts the volume in one of four places with two settings. `ui.controls.volume_side` is `layout` by default, which
+keeps mute where the layout lists it, or `beside_play`, which puts mute and the slider after play.
+`ui.controls.volume_direction` is `sideways` by default, or `upwards`.
+
+- **Sideways**, the slider opens 13 pixels after the mute button and keeps 5 pixels after itself. Beside play, the time
+  and the seek line make room. In the group at the end of the bar, the mute button slides towards the start and the slider
+  opens where it was, so the buttons after it never move.
+- **Upwards**, nothing moves. The slider stands centred on the mute button, 96 pixels long. A theme with a glass panel
+  gets a capsule of the same glass, 38 pixels wide or 48 by touch, 8 pixels above the bar. Other themes get the bare line,
+  14 pixels above the icon, with a tight shadow. Captions step 12 pixels aside. A player under 480 pixels wide or under
+  200 high, an advert, a top region, and a live stream whose seek line has its own row open it sideways instead.
+
+The sideways slider is 96 pixels long, 84 where it shares the row with the seek line, 72 in a player under 620 pixels and
+58 under 480. Where that does not fit, it shortens in steps of 4 pixels down to 44, while the seek line keeps at least 44
+pixels, or 30 in an advert. Where even that does not fit, the mute button only mutes.
+
+The slider is a short piece of the theme's seek line: as thick as the line at rest, growing to its awake height with the
+pointer on it, in the same colour, with round ends and an empty part of white at 30 per cent. Its 14 pixel dot follows
+`ui.progress.knob`. The area that takes the pointer is 40 pixels across and reaches 10 pixels past each end.
+
+- A mouse opens it by resting on the mute button for 80 ms, or 120 ms in the end group, and a click mutes. It closes
+  220 ms after the pointer leaves and never during a drag. Opening, closing and making room take 200 ms with
+  `cubic-bezier(.4,0,.2,1)`; reduced motion moves nothing.
+- Pressing the mute button and moving 6 pixels towards the line starts a drag. The volume stays until the pointer reaches
+  the line, and letting go does not mute.
+- Where the mute button slid away from under the pointer, a click in the same place still mutes. The volume changes only
+  once the pointer has moved more than 5 pixels, or 12 by finger. The level comes from the final place of the slider,
+  so an early press lands where it was aimed.
+- On a touch screen the first tap opens the slider and the second mutes. In a player under 480 pixels a tap mutes.
+- A phone or tablet shows no slider: the mute button only mutes, and on the web this covers every device without a mouse
+  pointer and every page that cannot set the volume.
+- A television layout of a theme shows neither the mute button nor the slider.
 
 ### Animation slots
 

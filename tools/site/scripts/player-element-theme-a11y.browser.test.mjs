@@ -665,8 +665,26 @@ test("the ad bar keeps clear of the ad and follows the size of the player", { sk
         if (width === 960) {
           await tab.locator('lux-player [data-control="mute"]').hover();
           await tab.locator("lux-player input[data-volume-open]").waitFor({ state: "visible", ...stateTimeout });
+          await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".volume-frame")
+            .getAnimations().some((animation) => animation.playState === "running"));
           const open = await inspectAdBar(tab);
           assertAdBar(open, `${where} with the volume open`);
+          const slider = await tab.locator("lux-player .volume-frame").evaluate((frame) => {
+            const root = globalThis.fixture.element.shadowRoot;
+            const box = (selector) => root.querySelector(selector).getBoundingClientRect();
+            const speaker = box('[data-control="mute"]');
+            return {
+              width: frame.getBoundingClientRect().width,
+              gap: frame.getBoundingClientRect().left - (speaker.left + speaker.width / 2 + 12),
+              afterPlay: speaker.left < box('[part="ad-badge"]').left,
+              sharesLine: [...root.querySelectorAll(".ad-progress")].some((line) => line.getBoundingClientRect().width > 0
+                && Math.abs(line.getBoundingClientRect().top + line.getBoundingClientRect().height / 2
+                  - speaker.top - speaker.height / 2) < 8),
+            };
+          });
+          assert.equal(slider.width, slider.sharesLine ? 84 : 96, `${where}: the slider's length`);
+          assert.equal(slider.afterPlay, name !== "laser", `${where}: the speaker's side`);
+          assert.equal(slider.gap, 13, `${where}: the slider's distance from the speaker`);
           await tab.mouse.move(1, 1);
         }
       }
