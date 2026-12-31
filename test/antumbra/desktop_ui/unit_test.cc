@@ -7312,7 +7312,7 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
                                         .bottom_px = 24};
   struct Case {
     BarConditions conditions;
-    std::array<float, 6> sizes;
+    std::array<float, 6> sizes{};
     std::optional<float> text;
   };
   const std::array<Case, 9> cases{{
@@ -9499,6 +9499,48 @@ TEST_F(OverlayBuilderTest, AFadeKeepsItsColourUntilTheRampAndEndsClear) {
   EXPECT_FLOAT_EQ(least.alpha, 0.0F);
   EXPECT_FLOAT_EQ(most.alpha, 0.8F);
   EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, AHaloFadesFromItsCoreAndBlendsEachPixelOnce) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawHalo(HaloCommand{.rect = Rect{20.0F, 10.0F, 160.0F, 80.0F},
+                            .core = 0.4F,
+                            .colour = Rgba{0.0F, 0.0F, 0.0F, 0.72F}});
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok()) << frame.status();
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+  const auto drawn_at = [&](float x, float y) {
+    std::vector<float> alphas;
+    for (std::size_t first = 0; first + 2 < frame->vertices.size();
+         first += 3) {
+      const auto& a = frame->vertices[first];
+      const auto& b = frame->vertices[first + 1];
+      const auto& c = frame->vertices[first + 2];
+      const float area =
+          ((b.y - c.y) * (a.x - c.x)) + ((c.x - b.x) * (a.y - c.y));
+      if (area == 0) {
+        continue;
+      }
+      const float u =
+          (((b.y - c.y) * (x - c.x)) + ((c.x - b.x) * (y - c.y))) / area;
+      const float v =
+          (((c.y - a.y) * (x - c.x)) + ((a.x - c.x) * (y - c.y))) / area;
+      const float w = 1 - u - v;
+      if (u >= 0 && v >= 0 && w >= 0) {
+        alphas.push_back((u * a.alpha) + (v * b.alpha) + (w * c.alpha));
+      }
+    }
+    return alphas;
+  };
+  const std::vector<float> core = drawn_at(101.3F, 58.0F);
+  ASSERT_EQ(core.size(), 1U);
+  EXPECT_NEAR(core.front(), 0.72F, 0.001F);
+  const std::vector<float> halfway = drawn_at(101.3F, 78.0F);
+  ASSERT_EQ(halfway.size(), 1U);
+  EXPECT_NEAR(halfway.front(), 0.36F, 0.001F);
+  EXPECT_TRUE(drawn_at(101.3F, 91.0F).empty());
 }
 
 TEST_F(OverlayBuilderTest, BuildsOneTrianglePairPerShape) {
