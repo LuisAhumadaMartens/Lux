@@ -42,7 +42,7 @@ private const val CUSTOM = "bookmark"
 private const val TIMEOUT_MILLIS = 10_000L
 private const val ROW_PRESSES = 8
 private const val SEEK_TOLERANCE_SECONDS = 0.15
-private const val LIVE_PERIODS = 15
+private const val LIVE_PERIODS = 20
 private const val BEHIND_LIVE_SECONDS = 5.0
 private const val LIVE_EDGE_FRACTION = 0.7
 
