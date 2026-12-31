@@ -1914,9 +1914,8 @@ class Packer {
                     geometry.side_height};
     const float side_target_height =
         std::max(side.height, std::min(style_->target, viewport.height));
-    const Rect side_target = Rect{side.x, centre.y - (side_target_height / 2),
-                                  side.width, side_target_height}
-                                 .Intersected(viewport);
+    const Rect side_target{side.x, centre.y - (side_target_height / 2),
+                           side.width, side_target_height};
     const Rect rail{side.x, centre.y - (geometry.knob / 2), side.width,
                     geometry.knob};
     const bool vertical = view_model_->layout.volume_direction ==
@@ -1963,7 +1962,11 @@ class Packer {
     const auto& [body, hit, vertical] = input_->volume_touch ? touch : mouse;
     layout_.volume_available = true;
     layout_.volume_body = body;
-    ControlLayout placed = PlaceControl(*volume, hit, *style_, rtl_);
+    ControlLayout placed =
+        PlaceControl(*volume,
+                     hit.Intersected(Rect{0, 0, input_->viewport.width,
+                                          input_->viewport.height}),
+                     *style_, rtl_);
     placed.vertical = vertical;
     const bool knobless =
         view_model_->progress.knob == umbra::ui::ProgressKnob::kNever;
