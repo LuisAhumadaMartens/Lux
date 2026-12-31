@@ -249,7 +249,9 @@ every theme layout:
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
 - The volume slider opens beside the mute button without taking up space in the control row. It opens towards
-  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  inline start if there is room and otherwise opens upwards. With a mouse, the slider may lie over the area around
+  the painted seek track while it is open; with touch, the whole touch area of the seek bar stays clear. A theme that sets `ui.controls.volume_direction` to
+  `upwards` never opens it sideways. A mute button in the top region can open the slider
   below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
   when the mute button is hidden or when there is too little room to open without covering another button.
   TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
@@ -372,6 +374,8 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
 - The speeds are 0.5×, 1×, 1.25×, 1.5× and 2×. Another speed that an app has set, such as 0.75×, has a row of its own
   while it is in use. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked
   state. Both apply to every theme with a menu style, on the web too.
+- `MenuRowTextOf` (`menu_values.cc`) gives each row its text, as on the web: "Auto, 1080p" with an HDR tag for Quality,
+  "Auto, HDR" for Picture, and the tags 4K and HD on the quality page.
 - When the rows do not fit, the panel takes all the room that it may, and the row after the last whole one shows as far
   as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.

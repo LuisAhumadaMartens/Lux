@@ -1700,6 +1700,7 @@ TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
   EXPECT_FALSE(Config().control_shadows);
   EXPECT_EQ(Config().centre_play, ui::CentrePlay::kNone);
   EXPECT_EQ(Config().control_glass, ui::ControlGlass::kFull);
+  EXPECT_EQ(Config().volume_direction, ui::VolumeDirection::kSideways);
   EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kSlash);
 
   SetUser("ui.controls.spacing.side_px", "36");
@@ -1724,6 +1725,8 @@ TEST_F(PlayerUiAdapterTest, ControlSpacingNeedsAGap) {
   SetUser("ui.controls.glass", "awake");
   SetUser("ui.progress.ad_marks", "dot");
   SetUser("ui.spinner.size_px", "56");
+  SetUser("ui.controls.volume_direction", "upwards");
+  EXPECT_EQ(Config().volume_direction, ui::VolumeDirection::kUpwards);
   EXPECT_EQ(Config().control_spacing->button_gap_px, 26);
   EXPECT_TRUE(Config().control_shadows);
   EXPECT_EQ(Config().time_separator, ui::TimeSeparator::kBar);

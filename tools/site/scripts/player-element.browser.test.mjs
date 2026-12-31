@@ -932,6 +932,23 @@ test("TV retains mute and omits the volume slider", async () => {
   });
 });
 
+test("a theme can keep the volume popup from opening sideways", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+    await mute.hover();
+    assert.equal(await volume.getAttribute("aria-orientation"), "horizontal");
+    await page.mouse.move(0, 0);
+    await update(page, { layout: { active: false, regions: [], volume_direction: "upwards" } });
+    await mute.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    assert.equal(await volume.getAttribute("aria-orientation"), "vertical");
+  });
+});
+
 test("a volume popup near the top edge opens below its anchor", async () => {
   await withPlayer({}, { settings: defaults }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });
