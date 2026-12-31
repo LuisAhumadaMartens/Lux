@@ -18,6 +18,7 @@ import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 import { AD_BAR_FIT, AD_BAR_STYLE, adBarContent, adBarSpacing, applyAdBar } from "./ad_bar.mjs";
 import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
+import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
@@ -2487,6 +2488,10 @@ export class LuxPlayerElement extends HTMLElement {
   #volumeHovered = false;
   #volumeTapped = false;
   #adBar = null;
+  #adSound = new AdSound();
+  #adVolumeFits = null;
+  #adText = { badge: "", long: "", short: "", clock: 0 };
+  #fittingAd = false;
   #volumeMousePressFromTouch = false;
   #volumeDragPointer = null;
   #volumeCloseFrame = null;
@@ -2627,6 +2632,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncSlideScroll();
     this.#resetSlide();
     this.#resetVolumePopup();
+    this.#adSound.cancel();
     this.#unwatchCursor();
     this.#rejectedPointerRelease = null;
     this.#pinPointer(false);
@@ -3530,6 +3536,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#sections = {};
     this.#hiddenSeekInsets = null;
     this.#announced = 0;
+    this.#adVolumeFits = null;
     ui.addEventListener("frame", this.#frameListener);
     ui.addEventListener("effect", this.#effectListener);
     ui.addEventListener("fullscreenmodechange", this.#fullscreenModeListener);
@@ -4906,25 +4913,95 @@ export class LuxPlayerElement extends HTMLElement {
     adBadge.hidden = !shown;
     if (shown) {
       const short = bar.shortBadge || bar.fit.includes("short");
-      const text = this.#text(short ? "ad.pod_position_compact" : "ad.pod_position",
-        { index: ad.pod_index, count: ad.pod_size });
-      if (adBadge.textContent !== text) {
+      const position = { index: ad.pod_index, count: ad.pod_size };
+      const texts = { long: this.#text("ad.pod_position", position), short: this.#text("ad.pod_position_compact", position) };
+      const text = short ? texts.short : texts.long;
+      Object.assign(this.#adText, texts);
+      if (this.#adText.badge !== text) {
+        this.#adText.badge = text;
+        this.#adSound.closeLabel();
         adBadge.textContent = text;
       }
     }
   }
 
-  #syncAdBar() {
+  #reportAdVolume(fits) {
+    if (this.#ui !== null && this.#adVolumeFits !== fits) {
+      this.#adVolumeFits = fits;
+      this.#send("REPORT_AD_VOLUME", { value: fits ? 1 : 0 });
+    }
+  }
+
+  #adShows() {
+    const { adProgress, adRemaining, adBadge } = this.#parts;
+    const [line, time, label] = [adProgress, adRemaining, adBadge].map((node) => node.getClientRects().length > 0);
+    return { line, time, label, short: label && this.#adText.badge === this.#adText.short };
+  }
+
+  #turnAdSoundOn(mute) {
+    const bar = this.#adBar;
+    const icons = this.#sections.theme_icons?.icons ?? {};
+    const drawing = (token) => icons[ICON_FILES[token].slice(0, -".svg".length)];
+    const given = bar.fit.length > adBarContent(bar.shape).fit.length;
+    const before = this.#adShows();
+    mute.node.after(this.#adSound.start(this.ownerDocument, {
+      icons: { on: drawing(mute.icon.getAttribute("data-icon")), off: drawing("icon.volume_off") },
+      step: bar.step, still: this.#reducesMotion(), shrunk: given,
+      done: () => this.#syncAdBar(given ? before : null),
+    }));
+  }
+
+  #moveAdContent(before, early) {
+    const { adProgress, adRemaining, adBadge } = this.#parts;
+    const now = this.#adShows();
+    if (this.#reducesMotion()) {
+      return;
+    }
+    if (early && now.line && !before.line && this.#adBar.inLine) {
+      this.#adSound.growLine(adProgress);
+    }
+    if (early && now.time && !before.time) {
+      this.#adSound.fadeIn(adRemaining);
+    }
+    if (early && now.label && !before.label) {
+      this.#adSound.fadeIn(adBadge);
+    }
+    if (before.short && now.label && !now.short) {
+      this.#adSound.openLabel(adBadge, before.time ? adRemaining : null, {
+        long: this.#adText.long, short: this.#adText.short, early,
+        radius: Number.parseFloat(getComputedStyle(adBadge).borderTopLeftRadius) || 0,
+      });
+    }
+  }
+
+  #syncAdBar(shown = null) {
+    if (this.#fittingAd) {
+      return;
+    }
+    this.#fittingAd = true;
+    try {
+      this.#fitAdBar(shown);
+    } finally {
+      this.#fittingAd = false;
+    }
+  }
+
+  #fitAdBar(shown) {
     const root = this.#root;
     const layout = this.#sections.layout;
     const controls = this.#sections.controls?.items ?? [];
     const player = this.#adPlayer();
-    const suits = this.#sections.modes?.ad.active === true && this.#themeLayout.active && layout?.spacing !== undefined
-      && this.#themeLayout.holdsAdControls(layout) && !root.hasAttribute("data-width-minimal") && player.width > 0;
+    const spaced = this.#themeLayout.active && layout?.spacing !== undefined && player.width > 0;
+    if (spaced) {
+      this.#reportAdVolume(adBarContent(player).volume);
+    }
+    const suits = spaced && this.#sections.modes?.ad.active === true && this.#themeLayout.holdsAdControls(layout);
     if (!suits) {
       if (this.#adBar !== null) {
         this.#adBar = null;
+        this.#adSound.cancel();
         root.removeAttribute("data-ad-bar");
+        root.removeAttribute("data-ad-sound");
         root.removeAttribute("data-ad-fit");
         root.style.removeProperty("--ad-bar-spare");
         this.#parts.adRemaining.setAttribute("aria-hidden", "true");
@@ -4936,6 +5013,14 @@ export class LuxPlayerElement extends HTMLElement {
     const rows = layout.regions.find(({ region }) => region === "bottom")?.rows.length ?? 0;
     const restHeight = this.#contexts().contrast === "high" ? 0 : this.#sections.progress?.rest_height_px;
     const shape = { ...player, edge, rows };
+    const ad = this.#sections.modes.ad;
+    const context = [player.width, player.height, root.dataset.layout, layout.glass, edge, rows, ad.owner, ad.pod_index, ad.pod_size,
+      this.#text("ad.pod_position", { index: 1, count: 1 })].join();
+    const previous = this.#adBar?.context === context ? this.#adBar : null;
+    if (previous === null) {
+      this.#adSound.cancel();
+    }
+    const before = shown ?? (previous === null ? null : this.#adShows());
     const sizes = adBarSpacing(layout.spacing, {
       ...shape, glass: layout.glass,
       target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
@@ -4943,19 +5028,27 @@ export class LuxPlayerElement extends HTMLElement {
       pills: controls.some(({ name, visible }) => visible && (name === "ad_learn_more" || name === "skip_ad")),
     });
     applyAdBar(root, sizes, player);
-    root.setAttribute("data-ad-bar", edge ? "edge" : rows > 1 ? "rows" : "line");
-    this.#adBar = { ...adBarContent(shape), band: sizes.band };
+    const content = adBarContent(shape);
+    root.setAttribute("data-ad-bar", content.thin ? "thin" : edge ? "edge" : rows > 1 ? "rows" : "line");
+    root.toggleAttribute("data-ad-sound", !content.volume);
+    const held = previous !== null && this.#adSound.active;
+    this.#adBar = {
+      ...content, shape, context, band: sizes.band, step: sizes.box + sizes["button-gap"], fit: held ? previous.fit : content.fit,
+    };
     this.#applyAdFit();
     this.#renderAdContent();
     for (const step of AD_BAR_FIT) {
-      if (!this.#adBarOverflows()) {
+      if (held || content.thin || !this.#adBarOverflows()) {
         break;
       }
-      if (!this.#adBar.fit.includes(step)) {
+      if ((step !== "track" || content.inLine) && !this.#adBar.fit.includes(step)) {
         this.#adBar.fit.push(step);
         this.#applyAdFit();
         this.#renderAdBadge(this.#sections.modes.ad);
       }
+    }
+    if (before !== null && !held) {
+      this.#moveAdContent(before, shown !== null);
     }
     this.#syncAdInset();
   }
@@ -5111,7 +5204,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { node: frame, input } = this.#controlNodes.get("volume") ?? {};
     const tv = this.#root.getAttribute("data-layout") === "tv";
     const ad = this.#sections.modes?.ad.active === true;
-    const paired = !tv && (!ad || this.#adBar !== null)
+    const paired = !tv && (!ad || this.#adBar?.volume === true)
       && input !== undefined && mute !== undefined && !frame.hidden && !mute.hidden
       && mute.isConnected && input.isConnected && !mute.closest(".parked") && !input.closest(".parked");
     const active = paired && this.#connected && this.controls && this.#chromeVisible() && !this.#sections.menu?.open;
@@ -5333,7 +5426,7 @@ export class LuxPlayerElement extends HTMLElement {
     const pipDuringAd = ad && item.name === "pip";
     const narrowAdVolume = this.#adBar === null
       ? ad && item.name === "volume" && this.#root.hasAttribute("data-width-narrow")
-      : !this.#adBar.volume && (item.name === "mute" || item.name === "volume");
+      : !this.#adBar.volume && (item.name === "volume" || (item.name === "mute" && item.label_key !== "control.unmute"));
     const minimalAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
     const available = item.enabled && !pipDuringAd && !narrowAdVolume && !minimalAdAction;
     node.hidden = !item.visible || pipDuringAd || narrowAdVolume || minimalAdAction;
@@ -5394,6 +5487,8 @@ export class LuxPlayerElement extends HTMLElement {
     const minimal = this.#root.hasAttribute("data-width-minimal") && !this.#sections.modes?.ad.active;
     const minimalHosts = { play_pause: parts.minimalPlay, fullscreen: parts.minimalFullscreen, seek_bar: parts.minimalProgress };
     const controlNodes = new Map();
+    const speaker = this.#controlNodes.get("mute");
+    const spoke = this.#adBar?.volume === false && speaker?.node.hidden === false;
     for (const item of items) {
       seen.add(item.name);
       let entry = this.#controlNodes.get(item.name);
@@ -5443,6 +5538,22 @@ export class LuxPlayerElement extends HTMLElement {
           }
         });
       }
+    }
+    this.#followAdSound(speaker, spoke);
+  }
+
+  #followAdSound(speaker, spoke) {
+    if (speaker === undefined || this.#adBar === null || this.#adBar.volume || !this.#sections.modes?.ad.active) {
+      return;
+    }
+    if (!speaker.node.hidden) {
+      if (this.#adSound.active) {
+        this.#adSound.cancel();
+      }
+    } else if (spoke && speaker.icon.getAttribute("data-icon") !== "icon.volume_off") {
+      this.#turnAdSoundOn(speaker);
+    } else if (this.#adSound.active && speaker.node.nextElementSibling !== this.#adSound.node) {
+      speaker.node.after(this.#adSound.node);
     }
   }
 
@@ -5621,7 +5732,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       adRemaining.style.fontSize = AD_CLOCK_SIZE;
     } else {
-      const track = this.#themeLayout.progress ?? adStatus;
+      const track = this.#adBar.thin ? adStatus : this.#themeLayout.progress ?? adStatus;
       if (adProgress.previousElementSibling !== track) {
         track.after(adProgress);
       }
@@ -5639,6 +5750,10 @@ export class LuxPlayerElement extends HTMLElement {
     adFill.style.width = `${known ? percent(shown, ad.duration_us) : 0}%`;
     if (adRemaining.textContent !== remaining) {
       adRemaining.textContent = remaining;
+    }
+    if (this.#adBar !== null && this.#adText.clock !== remaining.length) {
+      this.#adText.clock = remaining.length;
+      this.#syncAdBar();
     }
     if (known) {
       adProgress.setAttribute("aria-valuemax", String(Math.round(ad.duration_us / 1e6)));

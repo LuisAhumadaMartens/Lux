@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/accessibility_tree.h"
 #include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -42,6 +43,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -127,8 +129,7 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
 }
 
 std::optional<umbra::ui::UiConfig> FittedConfig(
-    const umbra::ui::UiConfig& current, Size pixels, float density,
-    bool touch) {
+    const umbra::ui::UiConfig& current, Size pixels, float density) {
   if (!std::isfinite(density) || density <= 0 || pixels.width <= 0) {
     return std::nullopt;
   }
@@ -136,32 +137,28 @@ std::optional<umbra::ui::UiConfig> FittedConfig(
   const umbra::ui::ViewportControls controls = ViewportControlsFor(size.width);
   const bool menu_controls =
       !current.themed_menu || pixels.height <= pixels.width;
-  const bool ad_volume =
-      !current.control_spacing.has_value() ||
-      controls == umbra::ui::ViewportControls::kMinimal ||
-      ShowsAdVolume(size, touch || current.layout == umbra::ui::Layout::kMobile,
-                    current.layout == umbra::ui::Layout::kTv);
   if (current.viewport_controls == controls &&
-      current.menu_controls == menu_controls &&
-      current.ad_volume == ad_volume) {
+      current.menu_controls == menu_controls) {
     return std::nullopt;
   }
   umbra::ui::UiConfig config = current;
   config.viewport_controls = controls;
   config.menu_controls = menu_controls;
-  config.ad_volume = ad_volume;
   return config;
 }
 
 absl::Status InstallThemeIcons(UiOverlayBuilder& overlay, std::string_view body,
-                               const ThemeSources* sources) {
+                               const ThemeSources* sources,
+                               AdSoundShapes& shapes) {
   if (sources != nullptr) {
+    shapes = SplitSoundIcons(sources->icons);
     return overlay.SetIcons(sources->icons);
   }
   const auto drawings = umbra::theme::DecodeIconsSection(body);
   if (!drawings.ok()) {
     return drawings.status();
   }
+  shapes = SplitSoundIcons(*drawings);
   return overlay.SetIcons(*drawings);
 }
 
@@ -270,8 +267,8 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return sources.status();
   }
   if (icons != icons_body_) {
-    if (absl::Status drawn =
-            InstallThemeIcons(*overlay_, icons, sources->get());
+    if (absl::Status drawn = InstallThemeIcons(*overlay_, icons, sources->get(),
+                                               ad_sound_shapes_);
         !drawn.ok()) {
       return drawn;
     }
@@ -682,6 +679,10 @@ bool DesktopUi::TakenByStatistics(const SDL_Event& event) {
   return true;
 }
 
+void DesktopUi::SetNextVideo(std::optional<NextVideoCard> next) {
+  next_video_ = std::move(next);
+}
+
 bool DesktopUi::WantsStatistics() const {
   return snapshot_ != nullptr && snapshot_->modes.statistics.has_value() &&
          snapshot_->modes.statistics->panel;
@@ -886,6 +887,23 @@ void DesktopUi::ExpireScroll() {
   }
 }
 
+void DesktopUi::ReportAdVolume(const PresentationGeometry& geometry) {
+  const auto& [pixels, video, density] = geometry;
+  if (!std::isfinite(density) || density <= 0 || pixels.width <= 0) {
+    return;
+  }
+  const umbra::ui::Layout layout = driver_.Config().layout;
+  const bool fits = ShowsAdVolume(
+      Size{static_cast<float>(pixels.width) / density,
+           static_cast<float>(pixels.height) / density},
+      translator_.UsingTouch() || layout == umbra::ui::Layout::kMobile,
+      layout == umbra::ui::Layout::kTv);
+  if (fits != driver_.State().ad_volume_fits) {
+    driver_.Dispatch(
+        umbra::ui::Intent{umbra::ui::ReportAdVolume{.fits = fits}});
+  }
+}
+
 bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
   if (translator_.ExpireVolume(now_us)) {
@@ -896,9 +914,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
           FittedConfig(driver_.Config(),
                        Size{static_cast<float>(geometry.target.width),
                             static_cast<float>(geometry.target.height)},
-                       geometry.density, translator_.UsingTouch())) {
+                       geometry.density)) {
     driver_.SetConfig(*std::move(fitted));
   }
+  ReportAdVolume(geometry);
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     const bool opens_error =
@@ -926,6 +945,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   frame_time_us_ = now_us;
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
+    UpdateUpNextClock(now_us);
   }
   if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
@@ -937,13 +957,37 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
-      animator_.Active(now_us) || !volume_fade_.Settled() ||
-      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
-      seek.scrub.has_value() || chrome_motion_.Active() ||
-      now_us < error_copied_until_ || StatisticsMoving() ||
+      animator_.Active(now_us) || ad_motion_.Active(now_us) ||
+      !volume_fade_.Settled() || !volume_motion_.Settled() ||
+      translator_.VolumeClosePending() || seek.scrub.has_value() ||
+      chrome_motion_.Active() || now_us < error_copied_until_ ||
+      EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
+}
+
+void DesktopUi::UpdateUpNextClock(std::int64_t now_us) {
+  up_next_clock_.Update(
+      snapshot_->modes.up_next_seconds,
+      snapshot_->menu.open || snapshot_->seek_bar.scrub.has_value(), now_us);
+}
+
+bool DesktopUi::EndingMoving() const {
+  return (up_next_clock_.Running() && layout_.up_next.has_value()) ||
+         !ending_fade_.Settled();
+}
+
+float DesktopUi::EndingEntrance(bool reduced_motion) {
+  constexpr CubicBezier kEnterEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+  const bool shown =
+      layout_.up_next.has_value() || layout_.live_ended.has_value();
+  if (reduced_motion || !shown) {
+    ending_fade_.Snap(shown);
+  }
+  return ending_fade_.Advance(
+      shown, frame_time_us_,
+      static_cast<std::int64_t>(kUpNextEnterMs * 1000.0F), kEnterEase);
 }
 
 void DesktopUi::FrameNotice(FrameInput& input) {
@@ -1036,6 +1080,7 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.statistics_last_code = statistics_last_code_;
   layout_input.statistics_scroll = statistics_scroll_;
   layout_input.statistics_copied = frame_time_us_ < statistics_copied_until_;
+  layout_input.next_video = next_video_ ? &*next_video_ : nullptr;
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   layout_input.volume_open =
@@ -1043,7 +1088,11 @@ void DesktopUi::UpdateLayout(Size viewport) {
       (translator_.VolumeOpen() ||
        (focused != nullptr && (focused->target == ControlId::kMute ||
                                focused->target == ControlId::kVolume)));
+  ad_motion_.Follow(*snapshot_, layout_, viewport, frame_time_us_);
+  layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
+  layout_input.ad_steps = ad_motion_.HeldSteps();
   layout_ = ComputeLayout(layout_input);
+  ad_motion_.Settle(layout_, frame_time_us_, options_.contexts.reduced_motion);
   if (!layout_.volume_available) {
     translator_.CloseVolume();
   }
@@ -1084,6 +1133,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.layout = &layout_;
   input.style = &style_;
   input.statistics_readings_us = statistics_readings_us_;
+  input.up_next_progress = up_next_clock_.Progress();
+  input.ending_alpha = EndingEntrance(input.reduced_motion);
   input.shaper = shaper_.get();
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;
@@ -1104,6 +1155,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
+  input.ad_pose = ad_motion_.PoseAt(frame_time_us_, input.reduced_motion);
+  input.ad_sound_shapes = &ad_sound_shapes_;
   FrameNotice(input);
   FrameError(input);
   const bool volume_open = layout_.volume_hover.has_value();

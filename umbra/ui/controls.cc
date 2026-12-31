@@ -127,6 +127,10 @@ void FillSeekBar(const UiState& state, ControlView& view) {
   }
 }
 
+bool AdVolumeFits(const UiState& state, const UiConfig& config) {
+  return state.ad_volume_fits || !config.control_spacing.has_value();
+}
+
 void FillMute(const Media& media, ControlView& view) {
   const bool silent = media.muted || media.volume <= 0;
   view.visible = true;
@@ -216,12 +220,17 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       break;
     case ControlId::kMute:
       FillMute(media, view);
-      view.visible = !in_ad || config.ad_volume;
+      view.leads_ads = in_ad && !AdVolumeFits(state, config);
+      if (view.leads_ads) {
+        view.visible = view.pressed == true && config.layout != Layout::kTv;
+        view.label_key = "control.unmute";
+        view.pressed.reset();
+      }
       break;
     case ControlId::kVolume:
       FillVolume(state, view);
       view.visible =
-          !in_ad || (config.ad_volume &&
+          !in_ad || (AdVolumeFits(state, config) &&
                      AllowsViewportControl(config.viewport_controls, view.id));
       break;
     case ControlId::kLive:

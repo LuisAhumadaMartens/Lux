@@ -144,6 +144,7 @@ def render_outputs(root):
     outputs = render(load(root / "themes/classic/tokens"), properties)
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     outputs[up_next_defaults.HEADER_PATH] = up_next_defaults.render_header(up_next)
+    outputs[up_next_defaults.CARD_HEADER_PATH] = up_next_defaults.render_card_header(up_next)
     return outputs
 
 

@@ -28,6 +28,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
+#include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
@@ -816,6 +817,12 @@ float LiveEndedTop(Size viewport, bool under_replay) {
                       : (height / 2) - kLiveEndedAloneRise;
 }
 
+void DropEmptyBar(Layout& layout) {
+  if (layout.live_ended.has_value() && layout.controls.empty()) {
+    layout.surfaces.clear();
+  }
+}
+
 std::optional<LiveEndedLayout> PlaceLiveEnded(const Layout& layout,
                                               const LayoutInput& input) {
   if (!input.view_model->modes.live_ended || layout.error.has_value()) {
@@ -863,6 +870,7 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
   layout.error = PlaceError(input);
   layout.notice = PlaceNotice(input);
   layout.live_ended = PlaceLiveEnded(layout, input);
+  DropEmptyBar(layout);
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};
@@ -1088,13 +1096,13 @@ class Packer {
     layout_.viewport = input_->viewport;
     const float width = ContentWidth();
     layout_.viewport_controls = ViewportControlsFor(width);
+    if (PlaceAdBar()) {
+      return std::move(layout_);
+    }
     if (layout_.viewport_controls == ViewportControls::kMinimal) {
       PlaceMinimal();
       PlaceContentElements(layout_, *input_, *style_);
       layout_.menu = PlaceMenu(*input_, layout_);
-      return std::move(layout_);
-    }
-    if (PlaceAdBar()) {
       return std::move(layout_);
     }
     layout_.elapsed_time_only = width < kSmallPlayerWidth;
@@ -1168,7 +1176,10 @@ class Packer {
       for (const ControlId id : item.controls) {
         found.holds_play = found.holds_play || id == ControlId::kPlayPause;
         found.holds_skip = found.holds_skip || id == ControlId::kSkipAd;
-        const ControlView* control = Visible(id);
+        const ControlView* control =
+            id == ControlId::kMute && input_->ad_speaker
+                ? umbra::ui::FindControl(view_model_->controls.controls, id)
+                : Visible(id);
         if (control != nullptr && id != ControlId::kPictureInPicture &&
             item.kind == umbra::theme::LayoutItemKind::kSlot) {
           side.push_back(control);
@@ -1217,13 +1228,14 @@ class Packer {
       return item;
     }
     if (control.id == ControlId::kSkipAd) {
-      const bool waits = ShowsAdCountdown(modes);
-      text =
-          waits ? input_->catalogue->Resolve(
-                      "ad.countdown_compact",
-                      {umbra::ui::TextArg{.name = "seconds",
-                                          .value = modes.ad_countdown_seconds}})
-                : input_->catalogue->Resolve("ad.skip", {});
+      if (ShowsAdCountdown(modes)) {
+        text = input_->catalogue->Resolve(
+            "ad.countdown_compact",
+            {umbra::ui::TextArg{.name = "seconds",
+                                .value = modes.ad_countdown_seconds}});
+      } else {
+        text = input_->catalogue->Resolve("ad.skip", {});
+      }
       item.icon = control.enabled && sizes.skip_icon;
     } else if (control.id != ControlId::kAdLearnMore) {
       return item;
@@ -1262,8 +1274,8 @@ class Packer {
     const float under = item.pill ? pill.under : sizes.under;
     const Rect box{line.FromStart(x, item.width, rtl_), centre - (height / 2),
                    item.width, height};
-    const Rect hit{box.x - sizes.across, box.y - over,
-                   box.width + (2 * sizes.across), over + height + under};
+    Rect hit{box.x - sizes.across, box.y - over, box.width + (2 * sizes.across),
+             over + height + under};
     if (item.control->kind == ControlKind::kSlider) {
       ControlLayout slider = PlaceControl(*item.control, box, *style_, rtl_);
       slider.hit = Rect{box.x, hit.y, box.width, hit.height};
@@ -1280,6 +1292,23 @@ class Packer {
       return;
     }
     ControlLayout placed = PlaceControl(*item.control, box, *style_, rtl_);
+    if (item.control->leads_ads) {
+      if (!item.control->visible) {
+        if (layout_.ad_bar.has_value()) {
+          layout_.ad_bar->speaker =
+              AdSpeaker{.icon = placed.icon, .icon_id = placed.icon_id};
+        }
+        return;
+      }
+      const AdSoundSize& sound = sizes.sound;
+      const float reach = sound.before + box.width + sound.after;
+      hit = Rect{line.FromStart(x - sound.before, reach, rtl_),
+                 box.y - sound.over, reach, sound.over + height + sound.under};
+    } else if (item.control->id == ControlId::kFullscreen) {
+      const float reach = sizes.sound.screen_before + box.width + sizes.across;
+      hit.x = line.FromStart(x - sizes.sound.screen_before, reach, rtl_);
+      hit.width = reach;
+    }
     placed.hit = hit;
     placed.region = "bottom";
     if (item.pill) {
@@ -1313,24 +1342,35 @@ class Packer {
     }
   }
 
-  [[nodiscard]] std::optional<TextBlock> AdBadge(const AdBarSizes& sizes,
-                                                 bool shortened) const {
+  [[nodiscard]] std::optional<AdLabels> ReadAdLabels(
+      const AdBarSizes& sizes) const {
     const umbra::ui::ModesSection& modes = view_model_->modes;
     if (!sizes.shows_badge || !modes.ad_show_pod_position ||
         modes.ad_pod_size <= 0) {
       return std::nullopt;
     }
-    return MakeBlock(
-        *input_->shaper, *input_->catalogue,
-        input_->catalogue->Resolve(
-            shortened ? "ad.pod_position_compact" : "ad.pod_position",
-            {umbra::ui::TextArg{
-                 .name = "index",
-                 .value = static_cast<std::int64_t>(modes.ad_pod_index)},
-             umbra::ui::TextArg{
-                 .name = "count",
-                 .value = static_cast<std::int64_t>(modes.ad_pod_size)}}),
-        sizes.badge_text);
+    const std::vector<umbra::ui::TextArg> position = {
+        umbra::ui::TextArg{
+            .name = "index",
+            .value = static_cast<std::int64_t>(modes.ad_pod_index)},
+        umbra::ui::TextArg{
+            .name = "count",
+            .value = static_cast<std::int64_t>(modes.ad_pod_size)}};
+    return AdLabels{
+        .full = input_->catalogue->Resolve("ad.pod_position", position),
+        .brief =
+            input_->catalogue->Resolve("ad.pod_position_compact", position),
+        .shortened = sizes.short_badge};
+  }
+
+  [[nodiscard]] std::optional<TextBlock> AdBadge(
+      const std::optional<AdLabels>& labels, const AdBarSizes& sizes) const {
+    if (!labels.has_value()) {
+      return std::nullopt;
+    }
+    return MakeBlock(*input_->shaper, *input_->catalogue,
+                     labels->shortened ? labels->brief : labels->full,
+                     sizes.badge_text);
   }
 
   [[nodiscard]] std::vector<AdItem> MeasureAdItems(
@@ -1341,7 +1381,8 @@ class Packer {
     std::vector<AdItem> items;
     for (const ControlView* control : controls) {
       if (control->id == ControlId::kVolume ||
-          (control->id == ControlId::kMute && !volume)) {
+          (control->id == ControlId::kAdLearnMore && sizes.thin) ||
+          (control->id == ControlId::kMute && !volume && !control->leads_ads)) {
         continue;
       }
       items.push_back(MeasureAdItem(*control, sizes));
@@ -1369,7 +1410,7 @@ class Packer {
     const auto& spacing = view_model_->layout.spacing;
     const auto [width, height] = input_->viewport;
     if (!view_model_->modes.ad_active || !view_model_->layout.active ||
-        !spacing.has_value() || width < kMinimalPlayerWidth) {
+        !spacing.has_value() || width <= 0) {
       return false;
     }
     const std::optional<AdRow> row = FindAdRow();
@@ -1398,7 +1439,8 @@ class Packer {
                    .tv = conditions.tv,
                    .edge = edge,
                    .glass = conditions.glass != umbra::ui::ControlGlass::kFull,
-                   .pills = std::ranges::any_of(row->end, is_pill)});
+                   .pills = std::ranges::any_of(row->start, is_pill) ||
+                            std::ranges::any_of(row->end, is_pill)});
     PlaceAdSurfaces(sizes);
     PlaceAdRow(*row, sizes, track, edge);
     return true;
@@ -1432,6 +1474,7 @@ class Packer {
     std::vector<AdItem> start;
     std::vector<AdItem> end;
     std::optional<TextBlock> badge;
+    std::optional<AdLabels> labels;
     float clock = 0;
     bool in_line = false;
     bool shows_track = false;
@@ -1469,21 +1512,40 @@ class Packer {
            AdWidth(content.end, sizes.button_gap);
   }
 
-  void FitAdContent(AdContent& content, const AdBarSizes& sizes) const {
-    if (content.badge.has_value() && SpareAdWidth(content, sizes) < 0) {
-      content.badge = AdBadge(sizes, true);
+  void GiveWay(AdBarStep step, AdContent& content,
+               const AdBarSizes& sizes) const {
+    switch (step) {
+      case AdBarStep::kLine:
+        content.shows_track = content.shows_track && !content.in_line;
+        break;
+      case AdBarStep::kShortLabel:
+        if (content.labels.has_value()) {
+          content.labels->shortened = true;
+          content.badge = AdBadge(content.labels, sizes);
+        }
+        break;
+      case AdBarStep::kTime:
+        content.clock = 0;
+        break;
+      case AdBarStep::kLabel:
+        content.labels.reset();
+        content.badge.reset();
+        break;
     }
-    if (SpareAdWidth(content, sizes) < 0) {
-      content.badge.reset();
+  }
+
+  [[nodiscard]] int FitAdContent(AdContent& content,
+                                 const AdBarSizes& sizes) const {
+    int steps = 0;
+    const auto more = [&] {
+      return input_->ad_steps.has_value() ? steps < *input_->ad_steps
+                                          : SpareAdWidth(content, sizes) < 0;
+    };
+    while (!sizes.thin && steps < kAdBarSteps && more()) {
+      ++steps;
+      GiveWay(static_cast<AdBarStep>(steps), content, sizes);
     }
-    if (content.in_line && SpareAdWidth(content, sizes) < 0) {
-      content.shows_track = false;
-    }
-    if (SpareAdWidth(content, sizes) < 0) {
-      std::erase_if(content.end, [](const AdItem& item) {
-        return item.control->id == ControlId::kAdLearnMore;
-      });
-    }
+    return steps;
   }
 
   void PlaceAdBadge(TextBlock badge, float x, float centre,
@@ -1517,6 +1579,9 @@ class Packer {
                   centre - (sizes.row / 2) - sizes.row_gap - thickness,
                   width - (2 * sizes.side), thickness};
     }
+    if (sizes.thin) {
+      return Rect{0, height - kThinAdLine, width, kThinAdLine};
+    }
     if (!content.in_line) {
       return Rect{sizes.edge_inset, height - thickness,
                   width - (2 * sizes.edge_inset), thickness};
@@ -1538,11 +1603,21 @@ class Packer {
     AdContent content;
     content.start = MeasureAdItems(row.start, sizes);
     content.end = MeasureAdItems(row.end, sizes);
-    content.badge = AdBadge(sizes, sizes.short_badge);
-    content.clock = AdClockWidth(sizes);
-    content.in_line = !sizes.stacked && !edge;
+    content.labels = ReadAdLabels(sizes);
+    content.badge = AdBadge(content.labels, sizes);
+    content.clock = sizes.thin ? 0.0F : AdClockWidth(sizes);
+    content.in_line = !sizes.stacked && !edge && !sizes.thin;
     content.shows_track = plays && sizes.shows_track;
-    FitAdContent(content, sizes);
+    const bool line = content.shows_track;
+    const int steps = FitAdContent(content, sizes);
+    AdBarLayout& bar =
+        layout_.ad_bar.has_value() ? *layout_.ad_bar : layout_.ad_bar.emplace();
+    bar.labels = content.labels;
+    bar.steps = steps;
+    bar.gave_way = steps > 1 || line != content.shows_track;
+    bar.speaker_room = content.in_line && content.shows_track
+                           ? sizes.box + sizes.button_gap
+                           : 0.0F;
     const float spare = SpareAdWidth(content, sizes);
     OpenAdVolume(content.start, sizes, spare);
     OpenAdVolume(content.end, sizes, spare);
@@ -1570,7 +1645,8 @@ class Packer {
                       row_top, content.clock, sizes.row},
         .font_size = sizes.status_text,
         .baseline = BaselineIn(metrics_, sizes.status_text, row_top, sizes.row),
-        .rtl = rtl_};
+        .rtl = rtl_,
+        .square = sizes.thin};
   }
 
   void PlaceMinimal() {
@@ -1645,6 +1721,9 @@ class Packer {
       return;
     }
     const auto [width, height] = input_->viewport;
+    if (width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
+      return;
+    }
     const umbra::theme::ReplaySize& size = ReplaySizeFor(width);
     const bool narrow =
         width < umbra::theme::kNarrowReplaySizes.back().below_width;
@@ -2706,6 +2785,39 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
   return behind;
 }
 
+bool Layout::OnUpNext(Point point) const {
+  if (!up_next.has_value() || MenuCoversChrome() ||
+      !up_next->card.Contains(point)) {
+    return false;
+  }
+  if (up_next->panel || HitUpNext(point).has_value()) {
+    return true;
+  }
+  if (volume_hover.has_value() && volume_hover->Contains(point)) {
+    return false;
+  }
+  return std::ranges::none_of(controls, [point](const ControlLayout& control) {
+    return control.hit.Contains(point);
+  });
+}
+
+std::optional<ControlId> Layout::HitUpNext(Point point) const {
+  if (!up_next.has_value() || MenuCoversChrome()) {
+    return std::nullopt;
+  }
+  for (const ControlLayout& control : controls) {
+    if ((control.id == ControlId::kUpNextPlay ||
+         control.id == ControlId::kUpNextCancel) &&
+        control.hit.Contains(point)) {
+      return control.id;
+    }
+  }
+  if (up_next->panel && up_next->art.Contains(point)) {
+    return ControlId::kUpNextPlay;
+  }
+  return std::nullopt;
+}
+
 bool Layout::MenuCoversChrome() const {
   return menu.has_value() && viewport_controls != ViewportControls::kWide &&
          !(menu->look.has_value() && menu->look->over_controls);
@@ -2976,6 +3088,7 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
 Layout ComputeLayout(const LayoutInput& input) {
   Layout layout = Packer(input).Run();
   PlaceStatistics(layout, input);
+  PlaceUpNext(layout, input);
   return layout;
 }
 

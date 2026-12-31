@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
@@ -93,10 +94,14 @@ struct FrameInput {
   float error_alpha = 1.0F;
   float error_arrival = 1.0F;
   std::int64_t statistics_readings_us = 0;
+  float up_next_progress = 0;
+  float ending_alpha = 1.0F;
   std::optional<float> volume_alpha;
   float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
+  AdBarPose ad_pose;
+  const AdSoundShapes* ad_sound_shapes = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);
