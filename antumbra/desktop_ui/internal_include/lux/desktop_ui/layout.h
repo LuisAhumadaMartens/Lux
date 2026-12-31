@@ -174,6 +174,7 @@ struct MenuPanelLook {
   float corner = 0;
   float opacity = 0;
   float list_top = 0;
+  float captions_aside = 0;
   bool television = false;
 };
 

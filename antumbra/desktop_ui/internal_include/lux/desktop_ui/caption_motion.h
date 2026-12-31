@@ -4,8 +4,10 @@
 #include <compare>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 
+#include "lux/desktop_ui/geometry.h"
 #include "umbra/text/caption_avoidance.h"
 
 namespace lux::desktop_ui {
@@ -22,6 +24,10 @@ struct CaptionMotions {
   struct Entry {
     umbra::text::CaptionMotion motion;
     bool seen = false;
+    bool beside_menu = false;
+    std::optional<Point> middle;
+    Point slide;
+    std::int64_t slide_us = 0;
   };
   std::map<Key, Entry> entries;
   bool active = false;
