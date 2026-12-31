@@ -654,7 +654,8 @@ void ResponsivePlayback(testing::DriverHarness& harness) {
                 .language = "en",
                 .kind = umbra::ui::TextOptionKind::kSubtitles,
                 .showing = false}},
-      .rate = 1};
+      .rate = 1,
+      .chapters = {}};
   harness.Player().Emit(umbra::ui::PlayerSignal::kTracksChanged);
   harness.Send(umbra::ui::PresentationAvailabilityChanged{
       .mode = umbra::ui::PresentationMode::kPictureInPicture,

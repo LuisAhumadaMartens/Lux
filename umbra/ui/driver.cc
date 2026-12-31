@@ -125,6 +125,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
+      chapters_sent_.clear();
       has_sent_ = false;
       Dispatch(EngineEvent{LoadStarted{.paused = player_.Sample().paused}});
       const PlayerSample sample = player_.Sample();
@@ -509,6 +510,10 @@ void UiDriver::RefreshMenu(bool animate_captions) {
     captions_sent_ = captions;
     Dispatch(EngineEvent{
         CaptionsChanged{.showing = captions, .animate = animate_captions}});
+  }
+  if (tracks.chapters != chapters_sent_) {
+    chapters_sent_ = tracks.chapters;
+    Dispatch(EngineEvent{ChaptersChanged{.chapters = tracks.chapters}});
   }
   const ViewportControls viewport = Config().viewport_controls;
   const auto& hidden = Config().hidden_controls;
