@@ -39,6 +39,22 @@ final class LuxUIMessagesTests: XCTestCase {
         XCTAssertEqual(messages("ca").string(for: "ad.countdown", args: ["seconds": .integer(5)]), "Omet en 5 segons")
     }
 
+    func testSeekBarCarriesChaptersAndTheAdClock() throws {
+        let json = """
+            {"version":1,"playhead":{"position_us":0,"rate":0,"anchor_us":0},"duration_us":10,"duration_known":true,
+             "live":false,"at_live_edge":false,"window_us":[0,10],"buffered_us":[],"ad_markers":[],
+             "chapters":[{"start_us":0,"end_us":5,"title":"Opening"}],
+             "ad":{"position_us":1,"rate":1,"anchor_us":2,"duration_us":null},"scrub":null}
+            """
+        let seek = try JSONDecoder().decode(LuxUISeekBar.self, from: Data(json.utf8))
+        XCTAssertEqual(seek.chapters?.map(\.title), ["Opening"])
+        XCTAssertEqual(seek.chapters?.first?.endMicroseconds, 5)
+        XCTAssertEqual(seek.ad?.anchorMicroseconds, 2)
+        XCTAssertNil(seek.ad?.durationMicroseconds)
+        XCTAssertNil(LuxUISeekBar.empty.chapters)
+        XCTAssertNil(LuxUISeekBar.empty.ad)
+    }
+
     func testRussianPluralUsesFourCategories() {
         let russian = messages("ru")
         XCTAssertEqual(

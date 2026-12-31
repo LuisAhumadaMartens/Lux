@@ -2244,6 +2244,23 @@ public final class cat/lux/core/LuxUiAdOwner : java/lang/Enum {
 	public static fun values ()[Lcat/lux/core/LuxUiAdOwner;
 }
 
+public final class cat/lux/core/LuxUiAdPlayback {
+	public fun <init> (JDJLjava/lang/Long;)V
+	public final fun component1 ()J
+	public final fun component2 ()D
+	public final fun component3 ()J
+	public final fun component4 ()Ljava/lang/Long;
+	public final fun copy (JDJLjava/lang/Long;)Lcat/lux/core/LuxUiAdPlayback;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiAdPlayback;JDJLjava/lang/Long;ILjava/lang/Object;)Lcat/lux/core/LuxUiAdPlayback;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnchorUs ()J
+	public final fun getDurationUs ()Ljava/lang/Long;
+	public final fun getPositionUs ()J
+	public final fun getRate ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cat/lux/core/LuxUiAdState : java/lang/Enum {
 	public static final field Buffering Lcat/lux/core/LuxUiAdState;
 	public static final field Loading Lcat/lux/core/LuxUiAdState;
@@ -2293,6 +2310,21 @@ public final class cat/lux/core/LuxUiAspectRatio {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeight ()J
 	public final fun getWidth ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cat/lux/core/LuxUiChapter {
+	public fun <init> (JJLjava/lang/String;)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (JJLjava/lang/String;)Lcat/lux/core/LuxUiChapter;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiChapter;JJLjava/lang/String;ILjava/lang/Object;)Lcat/lux/core/LuxUiChapter;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEndUs ()J
+	public final fun getStartUs ()J
+	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2729,8 +2761,11 @@ public final class cat/lux/core/LuxUiScrub {
 
 public final class cat/lux/core/LuxUiSeekBar {
 	public fun <init> (JLcat/lux/core/LuxUiPlayhead;JZZZLcat/lux/core/LuxUiSpan;Ljava/util/List;Ljava/util/List;Lcat/lux/core/LuxUiScrub;)V
+	public fun <init> (JLcat/lux/core/LuxUiPlayhead;JZZZLcat/lux/core/LuxUiSpan;Ljava/util/List;Ljava/util/List;Lcat/lux/core/LuxUiScrub;Ljava/util/List;Lcat/lux/core/LuxUiAdPlayback;)V
 	public final fun component1 ()J
 	public final fun component10 ()Lcat/lux/core/LuxUiScrub;
+	public final fun component11 ()Ljava/util/List;
+	public final fun component12 ()Lcat/lux/core/LuxUiAdPlayback;
 	public final fun component2 ()Lcat/lux/core/LuxUiPlayhead;
 	public final fun component3 ()J
 	public final fun component4 ()Z
@@ -2740,11 +2775,15 @@ public final class cat/lux/core/LuxUiSeekBar {
 	public final fun component8 ()Ljava/util/List;
 	public final fun component9 ()Ljava/util/List;
 	public final fun copy (JLcat/lux/core/LuxUiPlayhead;JZZZLcat/lux/core/LuxUiSpan;Ljava/util/List;Ljava/util/List;Lcat/lux/core/LuxUiScrub;)Lcat/lux/core/LuxUiSeekBar;
+	public final fun copy (JLcat/lux/core/LuxUiPlayhead;JZZZLcat/lux/core/LuxUiSpan;Ljava/util/List;Ljava/util/List;Lcat/lux/core/LuxUiScrub;Ljava/util/List;Lcat/lux/core/LuxUiAdPlayback;)Lcat/lux/core/LuxUiSeekBar;
 	public static synthetic fun copy$default (Lcat/lux/core/LuxUiSeekBar;JLcat/lux/core/LuxUiPlayhead;JZZZLcat/lux/core/LuxUiSpan;Ljava/util/List;Ljava/util/List;Lcat/lux/core/LuxUiScrub;ILjava/lang/Object;)Lcat/lux/core/LuxUiSeekBar;
+	public static synthetic fun copy$default (Lcat/lux/core/LuxUiSeekBar;JLcat/lux/core/LuxUiPlayhead;JZZZLcat/lux/core/LuxUiSpan;Ljava/util/List;Ljava/util/List;Lcat/lux/core/LuxUiScrub;Ljava/util/List;Lcat/lux/core/LuxUiAdPlayback;ILjava/lang/Object;)Lcat/lux/core/LuxUiSeekBar;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAd ()Lcat/lux/core/LuxUiAdPlayback;
 	public final fun getAdMarkers ()Ljava/util/List;
 	public final fun getAtLiveEdge ()Z
 	public final fun getBuffered ()Ljava/util/List;
+	public final fun getChapters ()Ljava/util/List;
 	public final fun getDurationKnown ()Z
 	public final fun getDurationUs ()J
 	public final fun getLive ()Z

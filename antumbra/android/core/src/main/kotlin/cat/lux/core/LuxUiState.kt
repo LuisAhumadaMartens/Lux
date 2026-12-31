@@ -170,6 +170,10 @@ public data class LuxUiAdMarker(
 
 public data class LuxUiScrub(val fraction: Double, val positionUs: Long)
 
+public data class LuxUiChapter(val startUs: Long, val endUs: Long, val title: String)
+
+public data class LuxUiAdPlayback(val positionUs: Long, val rate: Double, val anchorUs: Long, val durationUs: Long?)
+
 public data class LuxUiSeekBar(
     val version: Long,
     val playhead: LuxUiPlayhead,
@@ -181,8 +185,63 @@ public data class LuxUiSeekBar(
     val buffered: List<LuxUiSpan>,
     val adMarkers: List<LuxUiAdMarker>,
     val scrub: LuxUiScrub?,
+    val chapters: List<LuxUiChapter>,
+    val ad: LuxUiAdPlayback?,
 ) {
     internal var liveOffsetUs: Long? = null
+
+    public constructor(
+        version: Long,
+        playhead: LuxUiPlayhead,
+        durationUs: Long,
+        durationKnown: Boolean,
+        live: Boolean,
+        atLiveEdge: Boolean,
+        window: LuxUiSpan,
+        buffered: List<LuxUiSpan>,
+        adMarkers: List<LuxUiAdMarker>,
+        scrub: LuxUiScrub?,
+    ) : this(
+        version,
+        playhead,
+        durationUs,
+        durationKnown,
+        live,
+        atLiveEdge,
+        window,
+        buffered,
+        adMarkers,
+        scrub,
+        chapters = emptyList(),
+        ad = null,
+    )
+
+    public fun copy(
+        version: Long = this.version,
+        playhead: LuxUiPlayhead = this.playhead,
+        durationUs: Long = this.durationUs,
+        durationKnown: Boolean = this.durationKnown,
+        live: Boolean = this.live,
+        atLiveEdge: Boolean = this.atLiveEdge,
+        window: LuxUiSpan = this.window,
+        buffered: List<LuxUiSpan> = this.buffered,
+        adMarkers: List<LuxUiAdMarker> = this.adMarkers,
+        scrub: LuxUiScrub? = this.scrub,
+    ): LuxUiSeekBar =
+        LuxUiSeekBar(
+            version,
+            playhead,
+            durationUs,
+            durationKnown,
+            live,
+            atLiveEdge,
+            window,
+            buffered,
+            adMarkers,
+            scrub,
+            chapters,
+            ad,
+        )
 
     public fun positionUsAt(nowUs: Long): Long {
         val elapsed = (nowUs - playhead.anchorUs) * playhead.rate

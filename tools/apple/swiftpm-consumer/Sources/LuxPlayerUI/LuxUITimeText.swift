@@ -71,10 +71,13 @@ enum LuxUIClock {
 
 extension LuxUISeekBar {
     func treatedAsBehindLive() -> LuxUISeekBar {
-        LuxUISeekBar(
+        var behind = LuxUISeekBar(
             version: version, playhead: playhead, durationMicroseconds: durationMicroseconds,
             durationKnown: durationKnown, live: live, atLiveEdge: false, windowMicroseconds: windowMicroseconds,
             bufferedMicroseconds: bufferedMicroseconds, adMarkers: adMarkers, scrub: scrub)
+        behind.chapters = chapters
+        behind.ad = ad
+        return behind
     }
 }
 
