@@ -215,6 +215,25 @@ void AddCutStrips(std::vector<CutStrip>& strips, const CutBarCommand& bar,
   }
 }
 
+constexpr std::size_t kCornerPoints = kCornerSegments + 1;
+using Rim = std::array<Point, 4 * kCornerPoints>;
+
+Rim RoundedRim(float left, float top, float right, float bottom, float reach) {
+  Rim rim;
+  for (std::size_t index = 0; index < rim.size(); ++index) {
+    const std::size_t corner = index / kCornerPoints;
+    const float x = corner == 0 || corner == 3 ? right - reach : left + reach;
+    const float y = corner < 2 ? bottom - reach : top + reach;
+    const float angle = (static_cast<float>(corner) +
+                         (static_cast<float>(index % kCornerPoints) /
+                          static_cast<float>(kCornerSegments))) *
+                        kPi / 2;
+    rim.at(index) =
+        Point{x + (reach * std::cos(angle)), y + (reach * std::sin(angle))};
+  }
+  return rim;
+}
+
 }
 
 absl::StatusOr<std::shared_ptr<UiOverlayBuilder>> UiOverlayBuilder::Create(
@@ -340,20 +359,8 @@ void UiOverlayBuilder::AppendRounded(const Quad& quad, float radius,
     vertex.local_y = y - quad.centre_y;
     vertices_.push_back(vertex);
   };
-  constexpr std::size_t kCorner = kCornerSegments + 1;
-  std::array<Point, 4 * kCorner> rim;
-  for (std::size_t index = 0; index < rim.size(); ++index) {
-    const std::size_t corner = index / kCorner;
-    const float x =
-        corner == 0 || corner == 3 ? quad.right - reach : quad.left + reach;
-    const float y = corner < 2 ? quad.bottom - reach : quad.top + reach;
-    const float angle =
-        (static_cast<float>(corner) + (static_cast<float>(index % kCorner) /
-                                       static_cast<float>(kCornerSegments))) *
-        kPi / 2;
-    rim.at(index) =
-        Point{x + (reach * std::cos(angle)), y + (reach * std::sin(angle))};
-  }
+  const Rim rim =
+      RoundedRim(quad.left, quad.top, quad.right, quad.bottom, reach);
   for (std::size_t index = 0; index < rim.size(); ++index) {
     const Point& from = rim.at(index);
     const Point& to = rim.at((index + 1) % rim.size());
@@ -549,6 +556,55 @@ void UiOverlayBuilder::AppendCutBar(const CutBarCommand& bar, float density) {
       place(Point{right.bottom, bottom}, to);
       place(Point{left.bottom, bottom}, from);
     }
+  }
+}
+
+void UiOverlayBuilder::AppendHalo(const HaloCommand& halo, float density) {
+  if (halo.rect.Empty()) {
+    return;
+  }
+  const float left = halo.rect.x * density;
+  const float top = halo.rect.y * density;
+  const float right = (halo.rect.x + halo.rect.width) * density;
+  const float bottom = (halo.rect.y + halo.rect.height) * density;
+  const Point centre{(left + right) / 2, (top + bottom) / 2};
+  const Rim outer = RoundedRim(left, top, right, bottom,
+                               std::min(right - left, bottom - top) / 2);
+  OverlayVertex prototype;
+  prototype.red = halo.colour.red;
+  prototype.green = halo.colour.green;
+  prototype.blue = halo.colour.blue;
+  prototype.half_width = ((right - left) / 2) + kFringe;
+  prototype.half_height = ((bottom - top) / 2) + kFringe;
+  prototype.kind = kKindBox;
+  const auto place = [&](const Point& rim, float scale, float alpha) {
+    const Point local{(rim.x - centre.x) * scale, (rim.y - centre.y) * scale};
+    Point at{centre.x + local.x, centre.y + local.y};
+    OverlayVertex vertex = prototype;
+    vertex.alpha = alpha;
+    if (!motions_.empty()) {
+      at = motions_.back().transform.Apply(at);
+      vertex.alpha *= motions_.back().opacity;
+    }
+    vertex.x = at.x;
+    vertex.y = at.y;
+    vertex.local_x = local.x;
+    vertex.local_y = local.y;
+    vertices_.push_back(vertex);
+  };
+  const float peak = halo.colour.alpha;
+  for (std::size_t index = 0; index < outer.size(); ++index) {
+    const Point& from = outer.at(index);
+    const Point& to = outer.at((index + 1) % outer.size());
+    place(centre, 1, peak);
+    place(from, halo.core, peak);
+    place(to, halo.core, peak);
+    place(from, halo.core, peak);
+    place(from, 1, 0);
+    place(to, halo.core, peak);
+    place(to, halo.core, peak);
+    place(from, 1, 0);
+    place(to, 1, 0);
   }
 }
 
@@ -1014,6 +1070,9 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
     } else if (const auto* fade = std::get_if<FadeCommand>(&command)) {
       SelectImage(0, current());
       AppendFade(*fade, density);
+    } else if (const auto* halo = std::get_if<HaloCommand>(&command)) {
+      SelectImage(0, current());
+      AppendHalo(*halo, density);
     } else if (const auto* icon = std::get_if<IconCommand>(&command)) {
       SelectImage(0, current());
       AppendIcon(*icon, density);
