@@ -4593,8 +4593,11 @@ export class LuxPlayerElement extends HTMLElement {
     const root = this.#root;
     const active = root.getRootNode().activeElement;
     const wasMinimal = root.hasAttribute("data-width-minimal");
+    let resized = false;
     if (width > 0 && width < playerWidthThresholds.narrow) {
-      root.style.setProperty("--narrow-player-height", `${width * 9 / 16}px`);
+      const height = `${width * 9 / 16}px`;
+      resized = root.style.getPropertyValue("--narrow-player-height") !== height;
+      root.style.setProperty("--narrow-player-height", height);
     }
     let changed = false;
     for (const [name, threshold] of Object.entries(playerWidthThresholds)) {
@@ -4607,7 +4610,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (this.#menuWasOpen) {
         this.#applyMenuStyle();
       }
-      return;
+      return resized;
     }
     if (!wasMinimal && root.hasAttribute("data-width-minimal")) {
       this.#cancelSeek();
@@ -4625,6 +4628,19 @@ export class LuxPlayerElement extends HTMLElement {
       const destination = this.#visibleControl(active) ? active : this.#compactFocusTarget();
       destination.focus({ preventScroll: true });
     }
+    return true;
+  }
+
+  #observePlayerAgain() {
+    const observer = this.#layoutObserver;
+    observer.unobserve(this);
+    observer.unobserve(this.#root);
+    globalThis.requestAnimationFrame(() => {
+      if (this.#layoutObserver === observer) {
+        observer.observe(this);
+        observer.observe(this.#root);
+      }
+    });
   }
 
   #visibleControl(node) {
@@ -4650,8 +4666,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#layoutObserver?.disconnect();
     this.#layoutObserver = new globalThis.ResizeObserver((entries) => {
       const player = entries.find(({ target }) => target === this.#root);
-      if (player !== undefined) {
-        this.#applyPlayerWidth(player.contentRect.width);
+      if (player !== undefined && this.#applyPlayerWidth(player.contentRect.width)) {
+        this.#observePlayerAgain();
       }
       this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
