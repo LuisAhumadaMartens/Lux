@@ -73,6 +73,7 @@
   <string name="menu_quality" formatted="false">Qualitat</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>
+  <string name="menu_quality_now" formatted="false">Qualitat, ara {value}</string>
   <string name="menu_quality_playing_now" formatted="false">Ara: {value}</string>
   <string name="menu_speed" formatted="false">Velocitat</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
@@ -113,6 +114,7 @@
   <string name="statistics_quality_auto_size" formatted="false">Auto, segons la mida</string>
   <string name="statistics_quality_changes" formatted="false">Canvis</string>
   <string name="statistics_quality_chosen" formatted="false">Triada per l’espectador</string>
+  <string name="statistics_short" formatted="false">Dades</string>
   <string name="statistics_software" formatted="false">Per programari</string>
   <string name="statistics_stall" formatted="false">Tall</string>
   <string name="statistics_stalls" formatted="false">Talls</string>

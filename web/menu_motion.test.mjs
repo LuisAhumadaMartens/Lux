@@ -39,7 +39,8 @@ function motion() {
 const starts = ({ animations }) => animations.map(({ keyframes, timing }) => [keyframes[0], timing.duration, timing.delay ?? 0]);
 
 test("only a drawn style has a motion", () => {
-  assert.deepEqual(["panel", "list", undefined, null, "toString"].map(menuMoves), [true, true, false, false, false]);
+  assert.deepEqual(["panel", "list", "sheet", "drawer", undefined, null, "toString"].map(menuMoves),
+    [true, true, true, true, false, false, false]);
 });
 
 test("the panel opens from the gear and the covered controls leave", () => {
@@ -54,6 +55,24 @@ test("the panel opens from the gear and the covered controls leave", () => {
   assert.deepEqual(controls.animations[0].keyframes.at(-1),
     { visibility: "visible", pointerEvents: "none", opacity: 0, translate: "0 8px" });
   assert.equal(controls.animations[0].timing.duration, 110);
+});
+
+test("the sheet rises and the drawer comes from the edge that it sits on", () => {
+  for (const [style, mirrored, from, duration, to] of [
+    ["sheet", false, { opacity: 0, scale: ".96", translate: "0 14px" }, 180, { opacity: 0, scale: ".97", translate: "0 8px" }],
+    ["sheet", true, { opacity: 0, scale: ".96", translate: "0 14px" }, 180, { opacity: 0, scale: ".97", translate: "0 8px" }],
+    ["drawer", false, { translate: "100% 0" }, 220, { translate: "100% 0" }],
+    ["drawer", true, { translate: "-100% 0" }, 220, { translate: "-100% 0" }],
+  ]) {
+    const { moves } = motion();
+    const menu = node();
+    moves.open({ menu, style, gear: null, vanished: [], mirrored });
+    assert.deepEqual(starts(menu), [[from, duration, 0]]);
+    moves.stop();
+    moves.close({ menu, style, gear: null, appeared: [], done: () => {}, mirrored });
+    assert.deepEqual(menu.animations.at(-1).keyframes.at(-1), to);
+    assert.equal(menu.animations.at(-1).timing.duration, 110);
+  }
 });
 
 test("without a visible gear the panel opens from its middle", () => {

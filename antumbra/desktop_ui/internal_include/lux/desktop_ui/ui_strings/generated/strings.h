@@ -16,7 +16,7 @@ struct Message {
   std::string_view pseudo_mirrored;
 };
 
-inline constexpr std::array<Message, 128> kMessages{{
+inline constexpr std::array<Message, 130> kMessages{{
     {.key = "ad.countdown",
      .english = "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
      .russian = "{seconds, plural, one {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u0443} few {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b} many {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434} other {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b}}",
@@ -528,6 +528,13 @@ inline constexpr std::array<Message, 128> kMessages{{
      .catalan = "Auto, {value}",
      .pseudo_accented = "[\u00c1\u00fat\u00f3, {value} ~~~]",
      .pseudo_mirrored = "[Auto, {value}]"},
+    {.key = "menu.quality.now",
+     .english = "Quality, now {value}",
+     .russian = "\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e, \u0441\u0435\u0439\u0447\u0430\u0441 {value}",
+     .spanish = "Calidad, ahora {value}",
+     .catalan = "Qualitat, ara {value}",
+     .pseudo_accented = "[Q\u00fa\u00e1l\u00edt\u00fd, \u00f1\u00f3w {value} ~~~]",
+     .pseudo_mirrored = "[Quality, now {value}]"},
     {.key = "menu.quality.playing_now",
      .english = "Now: {value}",
      .russian = "\u0421\u0435\u0439\u0447\u0430\u0441: {value}",
@@ -808,6 +815,13 @@ inline constexpr std::array<Message, 128> kMessages{{
      .catalan = "Triada per l\u2019espectador",
      .pseudo_accented = "[\u00c7h\u00f3s\u00e9\u00f1 b\u00fd th\u00e9 v\u00ed\u00e9w\u00e9r ~~~]",
      .pseudo_mirrored = "[Chosen by the viewer]"},
+    {.key = "statistics.short",
+     .english = "Stats",
+     .russian = "\u0414\u0430\u043d\u043d\u044b\u0435",
+     .spanish = "Datos",
+     .catalan = "Dades",
+     .pseudo_accented = "[St\u00e1ts ~~~]",
+     .pseudo_mirrored = "[Stats]"},
     {.key = "statistics.software",
      .english = "Software",
      .russian = "\u041f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u043d\u044b\u0439",

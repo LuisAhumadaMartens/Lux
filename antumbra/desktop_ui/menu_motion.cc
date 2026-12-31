@@ -10,6 +10,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_sheet.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -122,6 +123,22 @@ void MenuMotion::Close(const Layout& layout, std::int64_t now_us) {
 void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
                         const MenuLayout& menu, std::int64_t now_us) {
   const auto& path = view_model.menu.path;
+  if (menu_.has_value() && IsSheetMenu(menu_) && menu_->page != nullptr &&
+      menu.page != nullptr) {
+    if (menu_->page->id != menu.page->id) {
+      past_ = menu_;
+      turned_us_ = now_us;
+      chosen_us_.reset();
+      const bool forwards = !menu.rows.empty() && menu.rows.front().header;
+      direction_ = forwards == view_model.modes.rtl ? -1.0F : 1.0F;
+      return;
+    }
+    if (Chosen(*menu_) != Chosen(menu) && !menu.rows.empty() &&
+        menu.rows.front().header) {
+      chosen_us_ = now_us;
+    }
+    return;
+  }
   if (menu_.has_value() && IsList(menu_)) {
     const std::uint32_t shown = ShownCategory(view_model.menu);
     if (shown != category_) {
@@ -264,7 +281,9 @@ void MenuMotion::PosePage(std::int64_t now_us, MenuPageMotion& page) const {
   }
   const float before = past_->panel.height;
   const float after = menu_->panel.height;
-  if (ms < kHeightMs && std::abs(after - before) > kHeightChange) {
+  const bool drawer =
+      menu_->look.has_value() && menu_->look->kind == MenuLookKind::kDrawer;
+  if (!drawer && ms < kHeightMs && std::abs(after - before) > kHeightChange) {
     page.height = Between(before, after, Enter(ms, kHeightMs));
   }
 }
@@ -272,17 +291,22 @@ void MenuMotion::PosePage(std::int64_t now_us, MenuPageMotion& page) const {
 MenuPose MenuMotion::PoseAt(std::int64_t now_us) const {
   MenuPose pose;
   pose.origin = origin_;
-  const float way =
-      IsList(menu_) ? (mirrored_ ? -1.0F : 1.0F) * ListScale(menu_) : 0.0F;
+  const float side = mirrored_ ? -1.0F : 1.0F;
+  const float way = IsList(menu_) ? side * ListScale(menu_) : 0.0F;
   if (opened_us_.has_value()) {
     PoseOpening(Since(*opened_us_, now_us), pose);
     if (IsList(menu_)) {
       PoseListOpening(Since(*opened_us_, now_us), way, pose);
+    } else if (menu_.has_value() && IsSheetMenu(menu_)) {
+      PoseSheetOpening(Since(*opened_us_, now_us), *menu_, side, pose);
     }
   } else if (closed_us_.has_value()) {
     PoseClosing(Since(*closed_us_, now_us), pose);
     if (IsList(menu_) && pose.leaving != nullptr) {
       PoseListClosing(Since(*closed_us_, now_us), way, pose);
+    } else if (menu_.has_value() && IsSheetMenu(menu_) &&
+               pose.leaving != nullptr) {
+      PoseSheetClosing(Since(*closed_us_, now_us), *menu_, side, pose);
     }
   }
   PosePage(now_us, pose.page);

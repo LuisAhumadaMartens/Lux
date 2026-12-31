@@ -172,7 +172,14 @@ struct MenuTagLayout {
   TextBlock text;
 };
 
-enum class MenuRowShape : std::uint8_t { kRow, kSegment, kBar, kPill };
+enum class MenuRowShape : std::uint8_t {
+  kRow,
+  kChip,
+  kSegment,
+  kPill,
+  kOpener,
+  kBar
+};
 
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
@@ -186,12 +193,13 @@ struct MenuRowLayout {
   std::optional<MenuGlyph> trailing;
   std::optional<Rect> divider;
   std::int32_t item = -1;
+  std::int32_t section = -1;
+  MenuRowShape shape = MenuRowShape::kRow;
   bool command = false;
   bool header = false;
   bool category = false;
   bool selected = false;
   bool highlighted = false;
-  MenuRowShape shape = MenuRowShape::kRow;
   std::optional<Rect> well = std::nullopt;
   std::optional<TextBlock> caption = std::nullopt;
   std::optional<Rect> bar = std::nullopt;
@@ -205,7 +213,18 @@ struct MenuCloseLayout {
   std::optional<Rect> icon;
 };
 
-enum class MenuLookKind : std::uint8_t { kPanel, kList };
+enum class MenuLookKind : std::uint8_t { kPanel, kList, kSheet, kDrawer };
+
+struct MenuPlate {
+  Rect box;
+  float radius = 0;
+  float alpha = 0;
+};
+
+struct MenuText {
+  TextBlock text;
+  float alpha = 1;
+};
 
 struct MenuPanelLook {
   MenuLookKind kind = MenuLookKind::kPanel;
@@ -221,6 +240,8 @@ struct MenuLayout {
   std::shared_ptr<const umbra::ui::MenuNode> page;
   Rect panel;
   std::vector<MenuRowLayout> rows;
+  std::vector<MenuPlate> plates;
+  std::vector<MenuText> texts;
   bool full_player = false;
   bool more_below = false;
   std::optional<TextBlock> title;

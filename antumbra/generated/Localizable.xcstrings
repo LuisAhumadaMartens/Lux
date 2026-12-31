@@ -3067,6 +3067,48 @@
         }
       }
     },
+    "menu.quality.now": {
+      "comment": "Heading over the video quality choices in a settings menu that shows every section at once. It names what plays now, for example 1080p HDR.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality, now {value}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad, ahora {value}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualitat, ara {value}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Качество, сейчас {value}"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Qúálítý, ñów {value} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Quality, now {value}]"
+          }
+        }
+      }
+    },
     "menu.quality.playing_now": {
       "comment": "Line in the quality page of the settings menu that names what plays now, for example 1440p HDR, AV1, 3.9 Mbit/s.",
       "extractionState": "manual",
@@ -4743,6 +4785,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "[Chosen by the viewer]"
+          }
+        }
+      }
+    },
+    "statistics.short": {
+      "comment": "Short name of the playback statistics on the button that opens them from a sheet of settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stats"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datos"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dades"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Státs ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Stats]"
           }
         }
       }

@@ -820,6 +820,19 @@
       }
     },
     {
+      "key": "menu.quality.now",
+      "description": "Heading over the video quality choices in a settings menu that shows every section at once. It names what plays now, for example 1080p HDR.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Quality, now {value}",
+        "ru": "Качество, сейчас {value}",
+        "es": "Calidad, ahora {value}",
+        "ca": "Qualitat, ara {value}"
+      }
+    },
+    {
       "key": "menu.quality.playing_now",
       "description": "Line in the quality page of the settings menu that names what plays now, for example 1440p HDR, AV1, 3.9 Mbit/s.",
       "arguments": {
@@ -1374,6 +1387,17 @@
         "es": "Estadísticas",
         "ca": "Estadístiques",
         "ru": "Статистика"
+      }
+    },
+    {
+      "key": "statistics.short",
+      "description": "Short name of the playback statistics on the button that opens them from a sheet of settings.",
+      "arguments": {},
+      "locales": {
+        "en": "Stats",
+        "es": "Datos",
+        "ca": "Dades",
+        "ru": "Данные"
       }
     },
     {

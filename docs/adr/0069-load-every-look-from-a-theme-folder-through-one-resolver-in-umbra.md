@@ -675,6 +675,14 @@ sizes that may be smaller than `target.minimum`, but no smaller than 24 pixels: 
 and a header 32, both 42 with touch, and a television draws them 1.5 times as high. A theme on contract version 1 keeps
 the built-in menu, whose rows are at least `target.minimum` high.
 
+`sheet` and `drawer` show every section on one page instead of a list of submenus. Up and Down move between the
+sections, and Left and Right move across the choices of one and on into the next. Audio and subtitles with more than two
+choices are a single button that opens a page. A pick leaves the menu open. Their choices are about 25 pixels high with
+a pointer and at least 42 with touch. Two are lower with a pointer: the segmented buttons of a drawer are 22.9 and the
+speeds of an upright sheet 23.5. A television does not enlarge them: it fills the focused one with white. Panels of
+plug-ins keep their pages in the look of the theme. The UI machine only takes this shape for a view that says it draws
+the theme layout, which the web player and the desktop interface do. The other views keep the paged menu.
+
 Four forward transition slots cover the lifecycle.
 
 | Slot | Moment | Targets |

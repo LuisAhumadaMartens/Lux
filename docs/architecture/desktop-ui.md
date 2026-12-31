@@ -406,7 +406,13 @@ A theme whose `settingsMenu` is `list` gets the two columns of the
 - The desktop player ships one weight of its font, so it thickens the chosen rows synthetically. The other rows keep
   the regular weight, where the web player uses a medium one.
 
-The other styles and themes without a style get the built-in menu, as do the panels of plug-ins under `panel`. For that `PlaceMenu`
+A theme whose `settingsMenu` is `sheet` or `drawer` shows every section at once (`menu_sheet.cc`), with the sizes
+and the motion of the [web player](web-player-element.md). The sheet is blurred glass above the bar where the renderer
+draws glass surfaces, and the drawer covers the whole height of the end side. Each choice is one node of the
+accessibility tree, named by its section and its label.
+
+Themes without a style get the built-in menu, and so do the panels of plug-ins under a `panel` theme. For that
+`PlaceMenu`
 (`menu_layout.cc`) places the panel in logical pixels from the style alone:
 
 - The panel's trailing edge lines up with the settings button and its bottom edge sits `spacing.small` above the band.

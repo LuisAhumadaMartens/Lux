@@ -72,6 +72,7 @@ export type UiStringKey =
   | "menu.quality"
   | "menu.quality.auto"
   | "menu.quality.auto_now"
+  | "menu.quality.now"
   | "menu.quality.playing_now"
   | "menu.speed"
   | "menu.speed.normal"
@@ -112,6 +113,7 @@ export type UiStringKey =
   | "statistics.quality_auto_size"
   | "statistics.quality_changes"
   | "statistics.quality_chosen"
+  | "statistics.short"
   | "statistics.software"
   | "statistics.stall"
   | "statistics.stalls"
@@ -713,6 +715,14 @@ export const uiStrings = {
     "es": "Auto, {value}",
     "ru": "Авто, {value}"
   },
+  "menu.quality.now": {
+    "ar-XB": "[Quality, now {value}]",
+    "ca": "Qualitat, ara {value}",
+    "en": "Quality, now {value}",
+    "en-XA": "[Qúálítý, ñów {value} ~~~]",
+    "es": "Calidad, ahora {value}",
+    "ru": "Качество, сейчас {value}"
+  },
   "menu.quality.playing_now": {
     "ar-XB": "[Now: {value}]",
     "ca": "Ara: {value}",
@@ -1032,6 +1042,14 @@ export const uiStrings = {
     "en-XA": "[Çhóséñ bý thé víéwér ~~~]",
     "es": "Elegida por el espectador",
     "ru": "Выбрано зрителем"
+  },
+  "statistics.short": {
+    "ar-XB": "[Stats]",
+    "ca": "Dades",
+    "en": "Stats",
+    "en-XA": "[Státs ~~~]",
+    "es": "Datos",
+    "ru": "Данные"
   },
   "statistics.software": {
     "ar-XB": "[Software]",

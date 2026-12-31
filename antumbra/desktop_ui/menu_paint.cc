@@ -9,6 +9,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_sheet.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/style.h"
@@ -327,24 +328,9 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
   list.PopClip();
 }
 
-}
-
-void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
-               const Interaction& interaction, float alpha,
-               const MenuPageMotion& motion) {
-  if (menu.look.has_value() && menu.look->kind == MenuLookKind::kList) {
-    PaintListMenu(list, menu, style, interaction, alpha, motion);
-    return;
-  }
-  if (menu.look.has_value()) {
-    PaintPanel(list, menu,
-               PanelPaint{.look = &*menu.look,
-                          .style = &style,
-                          .interaction = &interaction,
-                          .motion = &motion,
-                          .alpha = alpha});
-    return;
-  }
+void PaintBuiltInMenu(DrawList& list, const MenuLayout& menu,
+                      const Style& style, const Interaction& interaction,
+                      float alpha) {
   if (menu.full_player) {
     list.FillRoundedRect(menu.panel, 0, Scaled(style.elevated, alpha));
   } else {
@@ -393,6 +379,31 @@ void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     PaintBlock(list, menu.close->glyph, Scaled(style.text_primary, alpha));
   }
   list.PopClip();
+}
+
+}
+
+void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
+               const Interaction& interaction, float alpha,
+               const MenuPageMotion& motion, bool glass) {
+  if (IsSheetMenu(menu)) {
+    PaintSheetMenu(list, menu, style, interaction, alpha, motion, glass);
+    return;
+  }
+  if (menu.look.has_value() && menu.look->kind == MenuLookKind::kList) {
+    PaintListMenu(list, menu, style, interaction, alpha, motion);
+    return;
+  }
+  if (menu.look.has_value()) {
+    PaintPanel(list, menu,
+               PanelPaint{.look = &*menu.look,
+                          .style = &style,
+                          .interaction = &interaction,
+                          .motion = &motion,
+                          .alpha = alpha});
+    return;
+  }
+  PaintBuiltInMenu(list, menu, style, interaction, alpha);
 }
 
 }

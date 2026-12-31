@@ -288,6 +288,7 @@ void KeepThemeMenu(const umbra::ui::UiConfig& current,
                    umbra::ui::UiConfig& updated) {
   updated.themed_menu = current.themed_menu;
   updated.list_menu = current.list_menu;
+  updated.flat_menu = current.flat_menu;
   updated.panel_menu = current.panel_menu;
   updated.detailed_menu = current.detailed_menu;
 }

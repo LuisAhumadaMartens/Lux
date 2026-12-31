@@ -330,6 +330,8 @@ enum class ViewportControls {
   return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
 }
 
+enum class FlatMenu : std::uint8_t { kNone, kSheet, kDrawer };
+
 struct UiConfig {
   std::int64_t auto_hide_ms = 3000;
   std::optional<HideDelays> hide_delays = std::nullopt;
@@ -367,6 +369,7 @@ struct UiConfig {
   bool panel_menu = false;
   bool detailed_menu = false;
   bool quality_bars = false;
+  FlatMenu flat_menu = FlatMenu::kNone;
   bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;

@@ -545,6 +545,81 @@ TEST_P(ThemeMatrixTest, TheSettingsListFillsThePlayer) {
          });
 }
 
+TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const std::vector<std::pair<std::string, std::string>> kinds = {
+      {"sheet", "cat.lux.theme.lantern"}, {"drawer", "cat.lux.theme.beam"}};
+  for (const auto& [kind, theme] : kinds) {
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+        ThemeRequest{.id = theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    const auto expect =
+        [&](const std::string& name, std::int32_t width, std::int32_t height,
+            umbra::ui::Layout layout,
+            const std::function<void(testing::DriverHarness&)>& prepare) {
+          std::vector<umbra::theme::Diagnostic> diagnostics;
+          RigOptions options;
+          options.width = width;
+          options.height = height;
+          options.config =
+              ThemeSettingsPlayer().Config(opened->feed->Settings(), layout);
+          options.config.theme_layout = opened->feed->SelectLayout(
+              layout == umbra::ui::Layout::kTv ? "tv" : "desktop", {},
+              diagnostics);
+          options.ui.theme = opened->feed;
+          const std::unique_ptr<Rig> rig = MakeRig(options);
+          if (rig == nullptr) {
+            return;
+          }
+          testing::Paused(rig->harness);
+          static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+          const bool upright = height > width;
+          rig->harness.Send(umbra::ui::SetMenu{
+              .root = umbra::ui::BuildPlayerMenu(
+                  PanelTracks(), "",
+                  {.picture_in_picture = !upright && width < 620,
+                   .mute = upright,
+                   .muted = false,
+                   .statistics = width >= 960 || upright},
+                  false, true)});
+          rig->harness.Send(
+              umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+          prepare(rig->harness);
+          static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+          rig->harness.AdvanceMillis(400);
+          const RgbaImage image = rig->Render();
+          testing::ExpectGolden("menu_" + kind + "_" + name, image, suffix,
+                                ToleranceFor(image));
+        };
+    const auto opened_menu = [](testing::DriverHarness&) {};
+    expect("960x540", 960, 540, umbra::ui::Layout::kDesktop, opened_menu);
+    expect("600x338", 600, 338, umbra::ui::Layout::kDesktop, opened_menu);
+    expect("400x225", 400, 225, umbra::ui::Layout::kDesktop, opened_menu);
+    expect("390x693", 390, 693, umbra::ui::Layout::kDesktop, opened_menu);
+    expect("tv", 1920, 1080, umbra::ui::Layout::kTv,
+           [](testing::DriverHarness& harness) {
+             harness.Send(umbra::ui::MenuNavigate{
+                 .direction = umbra::ui::Direction::kRight});
+           });
+    expect(
+        "page", 960, 540, umbra::ui::Layout::kDesktop,
+        [](testing::DriverHarness& harness) {
+          umbra::ui::TrackCatalogue tracks = PanelTracks();
+          tracks.text.push_back({.id = "t-es",
+                                 .label = "Español",
+                                 .language = "es",
+                                 .showing = false});
+          harness.Send(umbra::ui::SetMenu{
+              .root = umbra::ui::BuildPlayerMenu(tracks, "", {}, false, true)});
+          harness.Send(umbra::ui::MenuPick{
+              .index = 3, .presented_item = nullptr, .section = std::nullopt});
+        });
+  }
+}
+
 TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   const SharedState state = ReadSharedState();
   const std::string suffix =

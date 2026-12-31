@@ -73,6 +73,7 @@
   <string name="menu_quality" formatted="false">Calidad</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>
+  <string name="menu_quality_now" formatted="false">Calidad, ahora {value}</string>
   <string name="menu_quality_playing_now" formatted="false">Ahora: {value}</string>
   <string name="menu_speed" formatted="false">Velocidad</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
@@ -113,6 +114,7 @@
   <string name="statistics_quality_auto_size" formatted="false">Auto, según el tamaño</string>
   <string name="statistics_quality_changes" formatted="false">Cambios</string>
   <string name="statistics_quality_chosen" formatted="false">Elegida por el espectador</string>
+  <string name="statistics_short" formatted="false">Datos</string>
   <string name="statistics_software" formatted="false">Por software</string>
   <string name="statistics_stall" formatted="false">Corte</string>
   <string name="statistics_stalls" formatted="false">Cortes</string>
