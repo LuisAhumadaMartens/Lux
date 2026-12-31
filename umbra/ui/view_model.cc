@@ -183,6 +183,12 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
     section.up_next_seconds = state.up_next.remaining_seconds;
   }
   section.statistics = StatisticsOf(state, config);
+  if (state.skip) {
+    section.skip = SkipView{
+        .backwards = state.skip->backwards,
+        .seconds = (state.skip->moved_us + kSkipSmallestMoveUs) / kSkipSecondUs,
+        .sequence = state.skip->timer};
+  }
   section.chrome_visible = ChromeVisible(state);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;
@@ -306,6 +312,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
     next.layout.glass = config.control_glass;
     next.layout.centre_play = config.centre_play;
     next.layout.volume_direction = config.volume_direction;
+    next.layout.skip_feedback = config.skip_feedback;
     next.layout.spinner_size_px = config.spinner_size_px;
   }
   next.focus = FocusOf(state, next.controls.controls, config);

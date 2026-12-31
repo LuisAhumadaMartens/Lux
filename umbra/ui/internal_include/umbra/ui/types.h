@@ -55,6 +55,9 @@ inline constexpr Micros kNoticeHoldUs = 6'000'000;
 inline constexpr int kLostAfterAttempts = 2;
 inline constexpr std::int64_t kUpNextCountdownSeconds = 8;
 inline constexpr Micros kUpNextStepUs = 1'000'000;
+inline constexpr Micros kSkipFeedbackHoldUs = 720'000;
+inline constexpr Micros kSkipSecondUs = 1'000'000;
+inline constexpr Micros kSkipSmallestMoveUs = kSkipSecondUs / 2;
 inline constexpr std::size_t kMaxCustomControls = 64;
 inline constexpr std::size_t kMaxPendingAnimations = 32;
 
@@ -122,6 +125,7 @@ enum class ControlGlass { kFull, kInset, kAwake };
 enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
 enum class VolumeDirection { kSideways, kUpwards };
+enum class SkipFeedback { kIcon, kNumber, kArrow };
 enum class TimerKind {
   kAutoHide,
   kSpinner,
@@ -132,7 +136,8 @@ enum class TimerKind {
   kUpNext,
   kStatisticsReveal,
   kStatisticsHold,
-  kStatisticsCode
+  kStatisticsCode,
+  kSkipFeedback
 };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
 enum class SizeMode { kFixed, kDynamic };
@@ -364,6 +369,7 @@ struct UiConfig {
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
+  SkipFeedback skip_feedback = SkipFeedback::kIcon;
   AdMarks ad_marks = AdMarks::kBlock;
   std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }

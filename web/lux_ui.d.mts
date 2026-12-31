@@ -347,6 +347,11 @@ export interface LuxUiModesSection {
   readonly warning?: LuxUiWarning | null;
   readonly notice?: LuxUiNotice | null;
   readonly reconnecting?: { readonly attempt: number; readonly attempts: number };
+  readonly skip?: {
+    readonly side: "back" | "forward";
+    readonly seconds: number;
+    readonly sequence: number;
+  };
   readonly chrome_visible: boolean;
   readonly ad: {
     readonly active: boolean;
@@ -407,6 +412,7 @@ export interface LuxUiLayoutSection {
   readonly glass?: "inset" | "awake";
   readonly centre_play?: "bare" | "disc" | "glass";
   readonly volume_direction?: "upwards";
+  readonly skip_feedback?: "number" | "arrow";
   readonly spinner_size_px?: number;
 }
 
