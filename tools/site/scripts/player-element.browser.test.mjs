@@ -5328,6 +5328,38 @@ test("the code squares stay inside a narrow and a portrait player", async () => 
   }
 });
 
+test("the code squares shrink with a small player and keep their size upright", async () => {
+  const sizes = [
+    [960, 540, 58, 10, 32],
+    [400, 225, 38, 6, 22],
+    [300, 169, 32, 6, 22],
+    [360, 640, 50, 10, 32],
+  ];
+  for (const [width, height, side, gap, arrow] of sizes) {
+    await withStatistics({}, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.style.aspectRatio = "auto";
+      }, [width, height]);
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      const squares = page.locator("lux-player .statistics-square");
+      const measured = await squares.nth(1).evaluate((second) => {
+        const first = second.previousElementSibling;
+        const size = (node) => ({ left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth });
+        return { first: size(first), second: size(second), arrow: parseFloat(getComputedStyle(second.querySelector(".icon")).width) };
+      });
+      const upright = height > width;
+      const between = upright
+        ? measured.second.top - measured.first.top - measured.first.width
+        : measured.second.left - measured.first.left - measured.first.width;
+      assert.deepEqual([measured.first.width, between, Math.round(measured.arrow)], [side, gap, arrow], `${width}x${height}`);
+    });
+  }
+});
+
 test("a notice names the problem, can be dismissed and leaves the fullscreen controls alone", async () => {
   await withPlayer({ reducedMotion: "reduce" }, {
     settings: defaults, state: playing, sections: { phase: "playing", duration: 600_000_000 },
