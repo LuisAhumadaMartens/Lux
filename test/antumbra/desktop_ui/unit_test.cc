@@ -7762,6 +7762,42 @@ TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
   }
 }
 
+void PluginPanelOpen(umbra::ui::Harness& harness) {
+  testing::Playing(harness);
+  auto root = std::make_shared<umbra::ui::MenuNode>();
+  root->id = "quiz";
+  root->label_key = "menu.literal";
+  root->label_args = {{.name = "text", .value = std::string("Quiz")}};
+  root->kind = umbra::ui::MenuItemKind::kSubmenu;
+  for (const std::string_view name : {"Yes", "No"}) {
+    umbra::ui::MenuNode choice;
+    choice.id = std::string(name);
+    choice.label_key = "menu.literal";
+    choice.label_args = {{.name = "text", .value = std::string(name)}};
+    choice.kind = umbra::ui::MenuItemKind::kChoice;
+    root->children.push_back(std::move(choice));
+  }
+  harness.Send(umbra::ui::OpenPluginPanel{.root = std::move(root)});
+}
+
+TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(PluginPanelOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  EXPECT_TRUE(layout.menu->full_player);
+  ASSERT_TRUE(layout.menu->title.has_value());
+  EXPECT_EQ(layout.menu->title->text, "Quiz");
+  EXPECT_LT(layout.menu->title->origin.x, 686.0F);
+  ASSERT_EQ(layout.menu->rows.size(), 2U);
+  for (const MenuRowLayout& row : layout.menu->rows) {
+    EXPECT_FALSE(row.category);
+    EXPECT_EQ(row.hit.x, 720.0F);
+    EXPECT_EQ(row.hit.width, 200.0F);
+  }
+  EXPECT_TRUE(layout.menu->rows.front().highlighted);
+}
+
 TEST_F(MenuMotionTest, AListComesFromTheSideOfItsChoicesAndLeavesInOneStep) {
   settings_menu_ = "list";
   for (const bool mirrored : {false, true}) {

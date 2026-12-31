@@ -425,13 +425,14 @@ void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
 struct RowPaint {
   MenuPanelLook look;
   Rgba focus_ring;
+  Rgba accent;
   float alpha = 1;
   bool focus = false;
   float dot_travel = 0;
 };
 
 void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
-  const auto& [look, focus_ring, alpha, focus, dot_travel] = paint;
+  const auto& [look, focus_ring, accent, alpha, focus, dot_travel] = paint;
   const float corner = kRadius * look.scale;
   Rgba ink = kInk;
   float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
@@ -452,7 +453,9 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;
     dot.y += dot_travel;
-    list.FillRoundedRect(dot, dot.width / 2, Scaled(ink, alpha));
+    list.FillRoundedRect(
+        dot, dot.width / 2,
+        Scaled(look.television && focus ? ink : accent, alpha));
   }
   PaintBlock(list, row.label, Scaled(ink, alpha * opacity));
 }
@@ -461,6 +464,7 @@ struct ColumnPaint {
   const MenuLayout* menu = nullptr;
   MenuPanelLook look;
   Rgba focus_ring;
+  Rgba accent;
   const Interaction* interaction = nullptr;
   float alpha = 1;
 };
@@ -487,6 +491,7 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
       PaintRow(list, menu.rows[index],
                RowPaint{.look = paint.look,
                         .focus_ring = paint.focus_ring,
+                        .accent = paint.accent,
                         .alpha = paint.alpha,
                         .focus = Focused(paint, index)});
     }
@@ -531,6 +536,7 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
         list, row,
         RowPaint{.look = paint.look,
                  .focus_ring = paint.focus_ring,
+                 .accent = paint.accent,
                  .alpha = paint.alpha * BelowFade(menu, paint.look.scale, row),
                  .focus = Focused(paint, index),
                  .dot_travel = motion.dot_travel});
@@ -603,6 +609,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
   const ColumnPaint paint{.menu = &menu,
                           .look = menu.look.value_or(MenuPanelLook{}),
                           .focus_ring = style.focus_ring,
+                          .accent = style.accent,
                           .interaction = &interaction,
                           .alpha = alpha};
   list.PushMotion(Affine::Translation(motion.categories_shift, 0),
@@ -618,6 +625,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                  ColumnPaint{.menu = motion.past,
                              .look = *motion.past->look,
                              .focus_ring = style.focus_ring,
+                             .accent = style.accent,
                              .interaction = &calm,
                              .alpha = alpha},
                  MenuPageMotion{});

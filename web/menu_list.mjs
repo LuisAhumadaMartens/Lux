@@ -132,7 +132,7 @@ ${SELECTOR} .menu-dot {
   border-radius: 50%;
 }
 ${SELECTOR} [aria-checked="true"] .menu-dot {
-  background: var(--menu-list-ink);
+  background: var(--lux-player-seekbar-played);
 }
 ${SELECTOR} .menu-label {
   overflow: hidden;
