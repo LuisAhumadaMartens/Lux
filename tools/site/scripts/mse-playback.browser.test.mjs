@@ -966,12 +966,10 @@ test("the engine is told the element's size and the height of the decoded video"
 });
 
 async function addElementModules(files) {
-  for (const directory of ["web", "web/generated"]) {
-    for (const name of await readdir(resolve(repositoryRoot, directory))) {
-      if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
-        const path = directory === "web" ? `/${name}` : `/generated/${name}`;
-        files.set(path, { body: await readFile(resolve(repositoryRoot, directory, name)), type: "text/javascript" });
-      }
+  const directory = resolve(repositoryRoot, "web");
+  for (const name of await readdir(directory, { recursive: true })) {
+    if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
+      files.set(`/${name}`, { body: await readFile(resolve(directory, name)), type: "text/javascript" });
     }
   }
   files.set("/media/clip.webm", files.get("/clip.webm"));
