@@ -12,7 +12,7 @@ const SEPARATOR_MARGIN = 6;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
 export const SEEK_AREA = Object.freeze({
-  pointer: 14, "touch-above": 26, "touch-below": 14, "split-above": 12, "split-below": 16, edge: 42,
+  pointer: 14, "touch-above": 26, "touch-below": 14, "split-above": 12, "split-below": 16, edge: 46,
 });
 const INSET_GLASS = Object.freeze({ side: 20, bottom: 16, block: 12, inline: 18, radius: 18 });
 const PORTRAIT_GLASS = Object.freeze({ side: 12, bottom: 12, block: 12, inline: 14, radius: 18 });

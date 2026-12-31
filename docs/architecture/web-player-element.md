@@ -97,7 +97,7 @@ it, and grows upwards. An ad break keeps the standard distances.
 
 With `spacing`, the pointer area of the seek bar is measured from the drawn track and not from the control's box. It
 reaches 14 px above and below the track for a pointer, and 26 px above and 14 px below by touch. A bar between two
-rows reaches 12 px above and 16 px below by touch. An `edge` bar reaches 14 px above by pointer, 42 px above by touch,
+rows reaches 12 px above and 16 px below by touch. An `edge` bar reaches 14 px above by pointer, 46 px above by touch,
 and ends at the lower edge. A button keeps any part of its own area that the bar's area overlaps. Television and ad
 breaks keep the control's box. A finger on the picture beside the bar has its own, larger grab area, described below.
 

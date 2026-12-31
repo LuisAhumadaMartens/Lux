@@ -911,7 +911,7 @@ test("gives the seek bar the design's area above and below its track", { skip },
     ["comet", [14, 14], [26, 14]],
     ["dawn", [14, 14], [26, 14]],
     ["horizon", [14, 14], [12, 16]],
-    ["laser", [14, 0], [42, 0]],
+    ["laser", [14, 0], [46, 0]],
   ]) {
     for (const [frame, [above, below]] of [[desktop, pointer], [mobile, touch]]) {
       const context = { ...frame.context, viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" };

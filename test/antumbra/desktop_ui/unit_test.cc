@@ -7583,7 +7583,7 @@ TEST_F(LayoutTest, TheSeekBarAreaFollowsTheTrackAndTheInput) {
        {.layout = testing::ExampleLayout("harbour", "edge"),
         .pointer_above = 14,
         .pointer_below = 0,
-        .touch_above = 42,
+        .touch_above = 46,
         .touch_below = 0}}};
   configure_ = [](umbra::ui::UiConfig& config) {
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,

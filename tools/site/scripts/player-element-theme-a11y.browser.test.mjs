@@ -238,7 +238,7 @@ function inspectTargets(tab, selector) {
           && holder.nextElementSibling?.matches(".row") === true;
         let [above, below] = finger ? [26, 14] : [14, 14];
         if (edge) {
-          [above, below] = [finger ? 42 : 14, 0];
+          [above, below] = [finger ? 46 : 14, 0];
         } else if (finger && between) {
           [above, below] = [12, 16];
         }
