@@ -4802,6 +4802,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
+      if (this.#adBar !== null) {
+        this.#fitThemeLayout();
+        this.#syncAdInset();
+      }
       this.#scheduleFit();
     });
     this.#fitFrame = globalThis.requestAnimationFrame(() => {
