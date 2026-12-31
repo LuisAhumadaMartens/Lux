@@ -461,7 +461,7 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelMoves) {
   testing::Paused(rig->harness);
   rig->harness.Send(umbra::ui::SetMenu{
       .root = umbra::ui::BuildPlayerMenu(PanelTracks(), "", {}, false, true)});
-  const auto expect = [&](const std::string& name, std::int64_t after_ms) {
+  const auto expect = [&](const std::string& name, int after_ms) {
     static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
     rig->harness.AdvanceMillis(after_ms);
     const RgbaImage image = rig->Render();

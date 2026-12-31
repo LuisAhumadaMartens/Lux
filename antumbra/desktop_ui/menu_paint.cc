@@ -16,6 +16,8 @@
 namespace lux::desktop_ui {
 namespace {
 
+constexpr MenuPageMotion kStill{};
+
 void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
   float x = block.origin.x;
   for (const ShapedGlyph& glyph : block.shaped.glyphs) {
@@ -50,12 +52,12 @@ void PaintTag(DrawList& list, const MenuTagLayout& tag, float scale,
 
 Affine Shifted(float x, float y) { return Affine::Translation(x, y); }
 
-void PaintLeading(DrawList& list, const MenuRowLayout& row,
+void PaintLeading(DrawList& list, const MenuGlyph& leading,
                   const MenuPageMotion& motion, const Rgba& ink) {
-  const bool grows = row.selected && !row.command && motion.check_scale != 1;
+  const float scale = motion.check_scale;
+  const bool grows = scale != 1;
   if (grows) {
-    const Point centre = row.leading->box.Centre();
-    const float scale = motion.check_scale;
+    const Point centre = leading.box.Centre();
     list.PushMotion(Affine{.a = scale,
                            .b = 0,
                            .c = 0,
@@ -64,23 +66,25 @@ void PaintLeading(DrawList& list, const MenuRowLayout& row,
                            .f = centre.y * (1 - scale)},
                     motion.check_opacity);
   }
-  list.DrawIcon(row.leading->box, row.leading->icon, ink);
+  list.DrawIcon(leading.box, leading.icon, ink);
   if (grows) {
     list.PopMotion();
   }
 }
 
 struct PanelPaint {
-  const MenuPanelLook& look;
-  const Style& style;
-  const Interaction& interaction;
-  const MenuPageMotion& motion;
+  const MenuPanelLook* look = nullptr;
+  const Style* style = nullptr;
+  const Interaction* interaction = nullptr;
+  const MenuPageMotion* motion = nullptr;
   float alpha = 1;
 };
 
 void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
                    const PanelPaint& paint, bool hovered, bool current) {
-  const auto& [look, style, interaction, motion, alpha] = paint;
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const float alpha = paint.alpha;
   const float corner = kPanelRowCorner * look.scale;
   Rgba ink = style.text_primary;
   float value_alpha = kPanelValueOpacity;
@@ -101,7 +105,9 @@ void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
                          Scaled(style.text_primary, alpha * kPanelLineOpacity));
   }
   if (row.leading.has_value()) {
-    PaintLeading(list, row, motion, Scaled(ink, alpha));
+    PaintLeading(list, *row.leading,
+                 row.selected && !row.command ? *paint.motion : kStill,
+                 Scaled(ink, alpha));
   }
   PaintBlock(list, row.label, Scaled(ink, alpha));
   if (row.value.has_value()) {
@@ -123,7 +129,10 @@ void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
 
 void PaintPage(DrawList& list, const MenuLayout& menu,
                const PanelPaint& paint) {
-  const auto& [look, style, interaction, motion, alpha] = paint;
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const Interaction& interaction = *paint.interaction;
+  const float alpha = paint.alpha;
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(style.text_primary, alpha));
   }
@@ -147,7 +156,11 @@ void PaintPage(DrawList& list, const MenuLayout& menu,
 
 void PaintPanel(DrawList& list, const MenuLayout& menu,
                 const PanelPaint& paint) {
-  const auto& [look, style, interaction, motion, alpha] = paint;
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const Interaction& interaction = *paint.interaction;
+  const MenuPageMotion& motion = *paint.motion;
+  const float alpha = paint.alpha;
   Rect panel = menu.panel;
   if (motion.height.has_value()) {
     panel.y = panel.Bottom() - *motion.height;
@@ -171,14 +184,13 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
   if (motion.past != nullptr && motion.past->look.has_value()) {
     Interaction calm = interaction;
     calm.menu_row.reset();
-    const MenuPageMotion still;
     list.PushMotion(Shifted(motion.past_shift, panel.y - motion.past->panel.y),
                     motion.past_opacity);
     PaintPage(list, *motion.past,
-              PanelPaint{.look = *motion.past->look,
-                         .style = style,
-                         .interaction = calm,
-                         .motion = still,
+              PanelPaint{.look = &*motion.past->look,
+                         .style = &style,
+                         .interaction = &calm,
+                         .motion = &kStill,
                          .alpha = alpha});
     list.PopMotion();
   }
@@ -208,10 +220,10 @@ void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                const MenuPageMotion& motion) {
   if (menu.look.has_value()) {
     PaintPanel(list, menu,
-               PanelPaint{.look = *menu.look,
-                          .style = style,
-                          .interaction = interaction,
-                          .motion = motion,
+               PanelPaint{.look = &*menu.look,
+                          .style = &style,
+                          .interaction = &interaction,
+                          .motion = &motion,
                           .alpha = alpha});
     return;
   }
