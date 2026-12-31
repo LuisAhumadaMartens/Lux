@@ -344,7 +344,7 @@ Every official theme offers two options, so an app can ask the same of any of th
 
 | Option | Values, default first | What the other value does |
 |--------|-----------------------|---------------------------|
-| `controls` | `theme`, `always` | Sets the three `ui.controls.auto_hide_*` delays to 0, which keeps the controls on screen |
+| `controls` | `theme`, `always` | Sets the three `ui.controls.auto_hide_*` delays to 0, so the controls never hide on their own |
 | `fill` | `theme`, `ambient` | Sets `ui.video.fill.mode` to `ambient` |
 
 The theme decides the hide delays, the fill mode and the fill colour, so these options are how an app changes the

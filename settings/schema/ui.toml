@@ -14,7 +14,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97."
+description = "Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97."
 
 [[settings]]
 key = "ui.controls.auto_hide_touch_ms"
