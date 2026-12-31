@@ -6515,6 +6515,7 @@ export class LuxPlayerElement extends HTMLElement {
       player: {
         width: root.clientWidth,
         tv: root.dataset.layout === "tv",
+        upright: root.hasAttribute("data-upright"),
         edge: layout?.regions.some(({ region }) => region === "edge") === true,
       },
     });

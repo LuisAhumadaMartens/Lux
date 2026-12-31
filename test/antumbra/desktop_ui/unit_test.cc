@@ -2810,6 +2810,7 @@ TEST_F(LayoutTest, Under480KeepsElapsedTimeAndUnder340RemovesIt) {
 TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
   using umbra::ui::ControlId;
   configure_ = [](umbra::ui::UiConfig& config) {
+    config.centre_play = umbra::ui::CentrePlay::kBare;
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
                                                        .button_gap_px = 20,
                                                        .row_gap_px = 12,
@@ -2829,6 +2830,9 @@ TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
                 umbra::ui::ViewportControls::kUpright);
       EXPECT_TRUE(upright.time_box.has_value());
       EXPECT_EQ(upright.elapsed_time_only, one_row);
+      ASSERT_TRUE(upright.centre_play.has_value());
+      EXPECT_FLOAT_EQ(upright.centre_play->box.width, 72);
+      EXPECT_FLOAT_EQ(upright.centre_play->box.Centre().y, size.height / 2);
       for (const ControlId id : {ControlId::kMute, ControlId::kVolume,
                                  ControlId::kPictureInPicture}) {
         EXPECT_EQ(upright.Find(id), nullptr);

@@ -119,7 +119,18 @@ a style, or with one that the module does not draw, gets the built-in menu, and 
 A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
 pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar
 of one row shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge.
-While the settings are open, the controls and the captions are hidden.
+While the settings are open, the controls and the captions are hidden. The centre play button has its full size at every
+width.
+
+`menu_motion.mjs` plays the motion of that panel:
+
+- It grows out of the settings button in 180 ms while the button's icon turns, and shrinks back in 110 ms. While it
+  shrinks, the menu is inert and already counts as closed.
+- Controls and captions that it covers fade with it.
+- A page slides in from its side in 200 ms while the old one fades and the height follows.
+- A new check mark grows in place.
+
+`ui.motion.reduce` and the reduced-motion preference turn all of it off.
 
 ## Preferred aspect ratio
 
