@@ -34,6 +34,15 @@ TIMES_MS = {"arrive": 160, "fade": 200, "turn": 420, "nudge": 340, "leave": 220}
 EASINGS = {"arrive": (0.2, 0.9, 0.25, 1), "beat": (0.3, 0, 0.2, 1), "fade": (0.25, 0.1, 0.25, 1)}
 BEAT_PEAK = 0.4
 SHADOW = {"offset": 3, "blur": 10, "alpha": 0.4}
+CSS = {
+    "color": "rgb(255 255 255)",
+    "halo-color": "rgb(0 0 0)",
+    "disc-color": "rgb(16 18 30 / 62%)",
+    "glass-border": "1px solid rgb(255 255 255 / 16%)",
+    "glass-blur": "16px",
+    "tracking": "-0.02em",
+    "edge-shadow": "0 0 1px rgb(0 0 0 / 25%)",
+}
 DESKTOP = {"shadow_sigma": 2.5, "heavy_strike": 0.020833, "heavy_weight": 800}
 
 
@@ -46,6 +55,19 @@ def pascal(name):
     return "".join(word.title() for word in name.split("_"))
 
 
+def render_css():
+    properties = dict(CSS)
+    properties.update({
+        "shadow": f"0 {SHADOW['offset']}px {SHADOW['blur']}px rgb(0 0 0 / {SHADOW['alpha']:.0%})",
+        "list-arrival": f"{MOTION['list_arrival']}px",
+        "list-arrival-back": f"-{MOTION['list_arrival']}px",
+        "drawer-arrival": f"{MOTION['drawer_arrival']}px",
+        "drawer-arrival-back": f"-{MOTION['drawer_arrival']}px",
+        "long-number-size": f"{TYPE['long_number']}em",
+    })
+    return "".join(f"  --lux-skip-{name}: {value};\n" for name, value in properties.items())
+
+
 def web_values():
     groups = {**SIZES, **PLACES, **TYPE, **RING, **MOTION}
     values = {camel(name): value for name, value in groups.items()}
@@ -54,7 +76,6 @@ def web_values():
     values["times"] = TIMES_MS
     values["easings"] = {name: list(curve) for name, curve in EASINGS.items()}
     values["beatPeak"] = BEAT_PEAK
-    values["shadow"] = SHADOW
     return values
 
 
