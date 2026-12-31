@@ -1843,8 +1843,8 @@ class Packer {
                             .pressable = shown && !tv && modes.chrome_visible};
   }
 
-  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& viewport,
-                                      bool touch) const {
+  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& drawn,
+                                      const Rect& viewport, bool touch) const {
     return popup.x >= viewport.x && popup.Right() <= viewport.Right() &&
            popup.y >= viewport.y && popup.Bottom() <= viewport.Bottom() &&
            !layout_.IntersectsProviderReserved(popup) &&
@@ -1853,13 +1853,13 @@ class Packer {
            (!layout_.secondary_time_box.has_value() ||
             layout_.secondary_time_box->Intersected(popup).Empty()) &&
            std::ranges::none_of(
-               layout_.controls, [&popup, touch](const ControlLayout& control) {
-                 const Rect& covered =
-                     !touch && control.id == ControlId::kSeekBar &&
-                             !control.track.Empty()
-                         ? control.track
-                         : control.hit;
-                 return !covered.Intersected(popup).Empty();
+               layout_.controls,
+               [&popup, &drawn, touch](const ControlLayout& control) {
+                 if (!touch && control.id == ControlId::kSeekBar &&
+                     !control.track.Empty()) {
+                   return !control.track.Intersected(drawn).Empty();
+                 }
+                 return !control.hit.Intersected(popup).Empty();
                });
   }
 
@@ -1915,7 +1915,7 @@ class Packer {
                            side.width, side_target_height};
     const bool vertical = view_model_->layout.volume_direction ==
                               umbra::ui::VolumeDirection::kUpwards ||
-                          !VolumeFitsBeside(side_target, viewport, touch);
+                          !VolumeFitsBeside(side_target, side, viewport, touch);
     const float width = std::min(geometry.up_width, viewport.width);
     const float target_width =
         std::max(width, std::min(style_->target, viewport.width));
@@ -2547,7 +2547,7 @@ class Packer {
   [[nodiscard]] Rect ButtonTarget(const Rect& place) const {
     const BarSpacing bar = Bar();
     const float across = place.width > bar.box ? 0 : bar.button_across;
-    const float above = below_progress_ ? bar.row_reach : bar.reach;
+    const float above = below_progress_ ? bar.row_reach : bar.button_above;
     return Rect{place.x - across, place.y - above, place.width + (2 * across),
                 above + place.height + bar.button_below};
   }
@@ -2555,7 +2555,8 @@ class Packer {
   [[nodiscard]] Rect SeekTarget(const Rect& place, bool flush) const {
     const float height = std::max(style_->target, place.height);
     const float centred = place.Centre().y - (height / 2);
-    const float below = above_row_ ? Bar().seek_reach : Bar().button_below;
+    const float below = above_row_ ? Bar().seek_reach
+                                   : std::min(Bar().button_below, Bar().reach);
     return Rect{place.x,
                 flush ? place.Bottom() - height
                       : std::min(centred, place.Bottom() + below - height),
@@ -2997,6 +2998,23 @@ std::string TimeText(const umbra::ui::SeekBarSection& seek_bar,
   return text;
 }
 
+namespace {
+
+ButtonReach ButtonReachFor(float reach, const BarConditions& conditions) {
+  if (conditions.tv) {
+    return ButtonReach{.above = reach, .across = reach, .below = reach};
+  }
+  const float base =
+      conditions.touch ? std::max(reach, kTouchButtonReach) : reach;
+  const ButtonReach& trim =
+      conditions.touch ? kTouchReachTrim : kPointerReachTrim;
+  return ButtonReach{.above = std::max(base - trim.above, 0.0F),
+                     .across = std::max(base - trim.across, 0.0F),
+                     .below = std::max(base - trim.below, 0.0F)};
+}
+
+}  // namespace
+
 BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
                          const BarConditions& conditions) {
   const auto pixels = [](std::int64_t value) {
@@ -3065,10 +3083,13 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   sizes.edge_inset = conditions.fullscreen ? 0 : sizes.edge_inset * scale;
   sizes.reach = (conditions.target - sizes.box) / 2;
-  sizes.button_across = std::min(sizes.button_gap / 2, sizes.reach);
-  sizes.button_below = std::min(sizes.bottom, sizes.reach);
+  const ButtonReach button = ButtonReachFor(sizes.reach, conditions);
+  sizes.button_above = button.above;
+  sizes.button_across = std::min(sizes.button_gap / 2, button.across);
+  sizes.button_below = std::min(sizes.bottom, button.below);
   const float half_row = std::floor(sizes.row_gap / 2);
-  sizes.row_reach = std::min(half_row, sizes.reach);
+  sizes.row_reach =
+      conditions.tv ? std::min(half_row, sizes.reach) : button.above;
   sizes.seek_reach = std::min(sizes.row_gap - half_row, sizes.reach);
   sizes.scale = scale;
   return sizes;

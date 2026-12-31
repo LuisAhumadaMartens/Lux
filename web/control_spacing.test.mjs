@@ -10,7 +10,7 @@ const WIDE = { width: 960, height: 540, touch: false, tv: false, target: 44, edg
 test("a wide player uses the theme's distances", () => {
   assert.deepEqual(controlSpacing(COMET, WIDE),
     {
-      box: 24, gap: 22, buttonGap: 26, rowGap: 12, side: 36, bottom: 24, buttonAcross: 10, buttonBelow: 10, rowReach: 6, seekReach: 6,
+      box: 24, gap: 22, buttonGap: 26, rowGap: 12, side: 36, bottom: 24, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: null,
     });
 });
@@ -18,12 +18,12 @@ test("a wide player uses the theme's distances", () => {
 test("a narrow player limits the distances and the text", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 619, height: 348 }),
     {
-      box: 24, gap: 14, buttonGap: 16, rowGap: 12, side: 18, bottom: 14, buttonAcross: 8, buttonBelow: 10, rowReach: 6, seekReach: 6,
+      box: 24, gap: 14, buttonGap: 16, rowGap: 12, side: 18, bottom: 14, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 13,
     });
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 479, height: 270 }),
     {
-      box: 24, gap: 11, buttonGap: 14, rowGap: 9, side: 12, bottom: 10, buttonAcross: 7, buttonBelow: 10, rowReach: 4, seekReach: 5,
+      box: 24, gap: 11, buttonGap: 14, rowGap: 9, side: 12, bottom: 10, buttonAbove: 10, buttonAcross: 7, buttonBelow: 10, rowReach: 10, seekReach: 5,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 12,
     });
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 620, height: 348 }).side, 36);
@@ -32,7 +32,7 @@ test("a narrow player limits the distances and the text", () => {
 test("an upright player has its own distances", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 360, height: 640 }),
     {
-      box: 24, gap: 12, buttonGap: 16, rowGap: 12, side: 16, bottom: 18, buttonAcross: 8, buttonBelow: 10, rowReach: 6, seekReach: 6,
+      box: 24, gap: 12, buttonGap: 16, rowGap: 12, side: 16, bottom: 18, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 23, separatorMargin: 6, glass: null, text: null,
     });
 });
@@ -49,7 +49,7 @@ test("touch spreads the buttons and the rows, and lifts them off a bar at the ed
 test("a television scales the distances by one and a half", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 1920, height: 1080, tv: true, target: 72 }),
     {
-      box: 36, gap: 33, buttonGap: 39, rowGap: 18, side: 54, bottom: 36, buttonAcross: 18, buttonBelow: 18, rowReach: 9, seekReach: 9,
+      box: 36, gap: 33, buttonGap: 39, rowGap: 18, side: 54, bottom: 36, buttonAbove: 18, buttonAcross: 18, buttonBelow: 18, rowReach: 9, seekReach: 9,
       glassTop: 18, edgeInset: 25.5, separatorMargin: 9, glass: null, text: null,
     });
 });
@@ -58,13 +58,25 @@ test("neighbouring pointer targets meet in the middle of the space between them"
   for (const [tv, target] of [[false, 44], [false, 48], [true, 72]]) {
     for (const [gap, row] of [[4, 6], [20, 12], [20, 10], [40, 30]]) {
       const spacing = { ...DAWN, button_gap_px: gap, row_gap_px: row };
-      const { box, buttonGap, buttonAcross, rowGap, rowReach, seekReach } = controlSpacing(spacing, { ...WIDE, tv, target });
+      const { box, buttonGap, buttonAbove, buttonAcross, rowGap, rowReach, seekReach } = controlSpacing(spacing, { ...WIDE, tv, target });
       const reach = (target - box) / 2;
-      assert.equal(buttonAcross, Math.min(buttonGap / 2, reach));
-      assert.equal(rowReach, Math.min(Math.floor(rowGap / 2), reach));
+      assert.equal(buttonAcross, Math.min(buttonGap / 2, tv ? reach : reach - 2));
+      assert.equal(buttonAbove, reach);
+      assert.equal(rowReach, tv ? Math.min(Math.floor(rowGap / 2), reach) : reach);
       assert.equal(seekReach, Math.min(Math.ceil(rowGap / 2), reach));
     }
   }
+});
+
+test("touch buttons have the design's area around their icon", () => {
+  const sides = ({ buttonAbove, buttonAcross, buttonBelow }) => [buttonAbove, buttonAcross, buttonBelow];
+  for (const target of [44, 48]) {
+    const touch = { ...WIDE, touch: true, target };
+    assert.deepEqual(sides(controlSpacing(DAWN, touch)), [10, 11, 14]);
+    assert.deepEqual(sides(controlSpacing(DAWN, { ...touch, width: 360, height: 640 })), [10, 11, 14]);
+    assert.deepEqual(sides(controlSpacing(DAWN, { ...touch, width: 400, height: 225 })), [10, 10, 10]);
+  }
+  assert.deepEqual(sides(controlSpacing(DAWN, { ...WIDE, touch: true, target: 56 })), [14, 11.5, 14]);
 });
 
 test("the targets on a small phone stay inside the player and off the middle of the bar", () => {
@@ -72,7 +84,7 @@ test("the targets on a small phone stay inside the player and off the middle of 
   const { side, bottom, rowGap, buttonAcross, buttonBelow } = controlSpacing(DAWN, phone);
   assert.deepEqual([side, bottom, rowGap], [12, 10, 9]);
   assert.deepEqual([buttonAcross, buttonBelow], [10, 10]);
-  assert.equal(controlSpacing(DAWN, { ...phone, glass: "inset" }).buttonBelow, 12);
+  assert.equal(controlSpacing(DAWN, { ...phone, glass: "inset" }).buttonBelow, 14);
 });
 
 test("a glass panel stands off the edges and holds the controls", () => {
