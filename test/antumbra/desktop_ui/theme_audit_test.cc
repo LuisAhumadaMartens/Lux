@@ -182,7 +182,7 @@ class ThemeAuditTest : public ::testing::Test {
     umbra::ui::UiConfig config;
     config.rtl = locale == Locale::kPseudoMirrored;
     config.theme_layout = theme_.layout;
-    config.viewport_controls = ViewportControlsFor(width);
+    config.viewport_controls = ViewportControlsFor(Size{width, 0}, false);
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     state.enter(*harness_);
     catalogue_ = StringCatalogue(locale);
