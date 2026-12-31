@@ -8,6 +8,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_sheet.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -218,7 +219,11 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
 
 void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                const Interaction& interaction, float alpha,
-               const MenuPageMotion& motion) {
+               const MenuPageMotion& motion, bool glass) {
+  if (IsSheetMenu(menu)) {
+    PaintSheetMenu(list, menu, style, interaction, alpha, motion, glass);
+    return;
+  }
   if (menu.look.has_value() && menu.look->kind == MenuLookKind::kList) {
     PaintListMenu(list, menu, style, interaction, alpha, motion);
     return;

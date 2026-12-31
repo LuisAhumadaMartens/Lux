@@ -23,6 +23,7 @@
 #include "lux/desktop_ui/embedded_font.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -35,6 +36,7 @@
 #include "umbra/theme/layout.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/ui/flat_menu.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/player_menu.h"
 #include "umbra/ui/types.h"
@@ -183,6 +185,12 @@ class ThemeAuditTest : public ::testing::Test {
     config.rtl = locale == Locale::kPseudoMirrored;
     config.theme_layout = theme_.layout;
     config.viewport_controls = ViewportControlsFor(Size{width, 0}, false);
+    if (style_.settings_menu == "sheet" || style_.settings_menu == "drawer") {
+      config.themed_menu = true;
+      config.flat_menu = style_.settings_menu == "sheet"
+                             ? umbra::ui::FlatMenu::kSheet
+                             : umbra::ui::FlatMenu::kDrawer;
+    }
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     state.enter(*harness_);
     catalogue_ = StringCatalogue(locale);
@@ -389,13 +397,60 @@ class ThemeAuditTest : public ::testing::Test {
     return touch ? 39.6F : 29.6F;
   }
 
-  void ExpectMenuRows(Size window, std::set<std::int32_t>& reached) {
+  [[nodiscard]] float SheetRow(const MenuRowLayout& row, MenuLookKind kind,
+                               Size window) const {
+    const umbra::ui::Layout mode = snapshot_->modes.layout;
+    const float scale = mode == umbra::ui::Layout::kTv ? 1.5F : 1.0F;
+    const bool touch = mode == umbra::ui::Layout::kMobile;
+    const bool drawer = kind == MenuLookKind::kDrawer;
+    const bool upright = window.height > window.width;
+    if (row.header) {
+      return (touch ? 42.0F : 32.0F) * scale;
+    }
+    switch (row.shape) {
+      case MenuRowShape::kRow:
+        return (touch ? 42.0F : drawer ? 26.0F : kPanelRow) * scale;
+      case MenuRowShape::kPill:
+        return (touch ? 44.0F : 26.875F) * scale;
+      case MenuRowShape::kChip:
+        if (touch) {
+          return 42.875F * scale;
+        }
+        return (upright && row.label.font_size < 12.5F * scale ? 23.525F
+                                                               : 24.875F) *
+               scale;
+      case MenuRowShape::kSegment:
+      case MenuRowShape::kOpener:
+        break;
+    }
+    return (touch ? 42.875F : drawer ? 22.875F : 24.875F) * scale;
+  }
+
+  void ExpectMenuRows(Size window, std::set<std::int32_t>& reached,
+                      std::int32_t section = -1) {
     const Layout layout = Place(window);
     ASSERT_TRUE(layout.menu.has_value());
     const Rect screen{0, 0, window.width, window.height};
     for (const MenuRowLayout& row : layout.menu->rows) {
-      EXPECT_GE(row.hit.width, style_.target);
-      if (!layout.menu->look.has_value()) {
+      const bool sheet =
+          layout.menu->look.has_value() &&
+          (layout.menu->look->kind == MenuLookKind::kSheet ||
+           layout.menu->look->kind == MenuLookKind::kDrawer);
+      if (!sheet) {
+        EXPECT_GE(row.hit.width, style_.target);
+      }
+      if (sheet) {
+        const float height =
+            SheetRow(row, layout.menu->look->kind, window);
+        if (row.hit.height > 0 &&
+            row.hit.Bottom() < layout.menu->panel.Bottom() &&
+            row.hit.y > layout.menu->panel.y) {
+          EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
+        }
+        if (row.highlighted) {
+          EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
+        }
+      } else if (!layout.menu->look.has_value()) {
         EXPECT_GE(row.hit.height, style_.target);
       } else if (layout.menu->look->kind == MenuLookKind::kList) {
         EXPECT_NEAR(row.hit.height, ListRow(window), 1.0F / 64);
@@ -411,7 +466,7 @@ class ThemeAuditTest : public ::testing::Test {
       }
       EXPECT_EQ(row.hit.Intersected(screen), row.hit);
       EXPECT_FALSE(row.label.text.empty());
-      if (row.highlighted) {
+      if (row.highlighted && (!sheet || row.section == section)) {
         reached.insert(row.item);
       }
     }
@@ -426,17 +481,37 @@ class ThemeAuditTest : public ::testing::Test {
     harness_->Send(umbra::ui::Activate{.id = ControlId::kSettings});
     const auto root = harness_->Snapshot()->menu.root;
     ASSERT_NE(root, nullptr);
+    const bool sheet =
+        style_.settings_menu == "sheet" || style_.settings_menu == "drawer";
     std::uint32_t section = 0;
     for (const umbra::ui::MenuNode& submenu : root->children) {
-      harness_->Send(umbra::ui::MenuPick{.index = section++});
+      const std::uint32_t at = section++;
+      harness_->Send(umbra::ui::MenuPick{.index = at});
+      const bool shown = sheet && umbra::ui::ShownInline(submenu);
+      const bool across = shown && !(style_.settings_menu == "drawer" &&
+                                     submenu.id == "quality");
+      const bool rtl = snapshot_->modes.rtl;
+      const umbra::ui::Direction onward =
+          rtl ? umbra::ui::Direction::kLeft : umbra::ui::Direction::kRight;
+      if (across) {
+        const std::uint32_t start = harness_->Snapshot()->menu.highlighted;
+        for (std::uint32_t step = 0; step < start; ++step) {
+          harness_->Send(umbra::ui::MenuNavigate{
+              .direction = rtl ? umbra::ui::Direction::kRight
+                               : umbra::ui::Direction::kLeft});
+        }
+      }
       std::set<std::int32_t> reached;
       for (std::size_t step = 0; step < submenu.children.size(); ++step) {
-        ExpectMenuRows(window, reached);
-        harness_->Send(
-            umbra::ui::MenuNavigate{.direction = umbra::ui::Direction::kDown});
+        ExpectMenuRows(window, reached,
+                       shown ? static_cast<std::int32_t>(at) : -1);
+        harness_->Send(umbra::ui::MenuNavigate{
+            .direction = across ? onward : umbra::ui::Direction::kDown});
       }
-      EXPECT_EQ(reached.size(), submenu.children.size());
-      harness_->Send(umbra::ui::MenuBack{});
+      EXPECT_EQ(reached.size(), submenu.children.size()) << submenu.id;
+      if (!shown) {
+        harness_->Send(umbra::ui::MenuBack{});
+      }
     }
   }
 
@@ -554,6 +629,75 @@ TEST_F(ThemeAuditTest, EveryMenuEntryCanBeReachedAndIsAFullSizeNamedTarget) {
         ExpectEverySubmenuEntry(window);
       }
     }
+  }
+}
+
+TEST_F(ThemeAuditTest, ASheetNamesEveryChoiceByItsSectionAndTakesAPressThere) {
+  Open({.theme = "cat.lux.theme.lantern", .layout = "inline"});
+  Enter(kStates.front(), Locale::kEnglish);
+  harness_->Send(umbra::ui::Activate{.id = ControlId::kSettings});
+  const Layout layout = Place({960, 540});
+  ASSERT_TRUE(layout.menu.has_value());
+  EXPECT_EQ(layout.menu->panel.width, 424);
+  EXPECT_EQ(layout.menu->panel.Right(), 940);
+  EXPECT_EQ(layout.menu->panel.Bottom(), 456);
+  EXPECT_FALSE(layout.menu->close.has_value());
+  std::set<std::uint32_t> ids;
+  std::optional<std::uint32_t> second_language;
+  for (const AccessibleNode& node : Tree(layout).nodes) {
+    if (node.id < kAccessibleMenuItemBase) {
+      continue;
+    }
+    EXPECT_TRUE(ids.insert(node.id).second) << node.name;
+    EXPECT_FALSE(node.description.empty()) << node.name;
+    if (node.menu_target->id == "audio:a-es") {
+      second_language = node.id;
+    }
+  }
+  ASSERT_TRUE(second_language.has_value());
+  const std::optional<umbra::ui::Intent> press = IntentForAction(
+      Tree(layout), *second_language, AccessibleAction::kPress);
+  ASSERT_TRUE(press.has_value());
+  harness_->Send(*press);
+  const auto chosen = harness_->Snapshot();
+  EXPECT_TRUE(chosen->menu.open);
+  ASSERT_EQ(chosen->menu.path.size(), 1U);
+  EXPECT_EQ(chosen->menu.root->children[chosen->menu.path.front()].id, "audio");
+  EXPECT_EQ(chosen->menu.highlighted, 1U);
+}
+
+TEST_F(ThemeAuditTest, ASheetRisesAndADrawerComesFromTheEdge) {
+  for (const Audited& audited :
+       {Audited{.theme = "cat.lux.theme.lantern", .layout = "inline"},
+        Audited{.theme = "cat.lux.theme.beam", .layout = "edge"}}) {
+    SCOPED_TRACE(audited.theme);
+    const bool drawer = audited.layout == "edge";
+    Open(audited);
+    Enter(kStates.front(), Locale::kEnglish);
+    MenuMotion motion;
+    motion.Follow(*harness_->Snapshot(), Place({960, 540}), 0, false);
+    harness_->Send(umbra::ui::Activate{.id = ControlId::kSettings});
+    const Layout open = Place({960, 540});
+    motion.Follow(*snapshot_, open, 1'000, false);
+    const MenuPose first = motion.PoseAt(1'000);
+    EXPECT_NEAR(first.shift_y, drawer ? 0.0F : 14.0F, 0.05F);
+    EXPECT_NEAR(first.shift_x, drawer ? 304.0F : 0.0F, 0.05F);
+    EXPECT_NEAR(first.scale, drawer ? 1.0F : 0.96F, 0.001F);
+    EXPECT_NEAR(first.opacity, drawer ? 1.0F : 0.0F, 0.001F);
+    const MenuPose settled = motion.PoseAt(1'000'000);
+    EXPECT_FLOAT_EQ(settled.shift_x, 0.0F);
+    EXPECT_FLOAT_EQ(settled.shift_y, 0.0F);
+    harness_->Send(umbra::ui::MenuBack{});
+    motion.Follow(*harness_->Snapshot(), Place({960, 540}), 2'000'000, false);
+    const MenuPose leaving = motion.PoseAt(2'109'000);
+    ASSERT_NE(leaving.leaving, nullptr);
+    if (drawer) {
+      EXPECT_GT(leaving.shift_x, 280.0F);
+    } else {
+      EXPECT_LT(leaving.opacity, 0.1F);
+      EXPECT_GT(leaving.shift_y, 7.0F);
+    }
+    EXPECT_EQ(motion.PoseAt(2'300'000).leaving, nullptr);
   }
 }
 

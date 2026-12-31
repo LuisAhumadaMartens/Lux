@@ -3025,6 +3025,48 @@
         }
       }
     },
+    "menu.quality.now": {
+      "comment": "Heading over the video quality choices in a settings menu that shows every section at once. It names what plays now, for example 1080p HDR.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality, now {value}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calidad, ahora {value}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualitat, ara {value}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Качество, сейчас {value}"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Qúálítý, ñów {value} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Quality, now {value}]"
+          }
+        }
+      }
+    },
     "menu.speed": {
       "comment": "Settings menu entry that opens the list of playback speeds.",
       "extractionState": "manual",

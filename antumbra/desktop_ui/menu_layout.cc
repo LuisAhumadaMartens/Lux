@@ -13,6 +13,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_sheet.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -36,6 +37,8 @@ constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
 constexpr std::string_view kListStyle = "list";
+constexpr std::string_view kSheetStyle = "sheet";
+constexpr std::string_view kDrawerStyle = "drawer";
 constexpr std::string_view kMuteItem = "control:mute";
 
 struct Metrics {
@@ -706,6 +709,10 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   }
   if (input.style->settings_menu == kListStyle) {
     return PlaceListMenu(input);
+  }
+  if (input.style->settings_menu == kSheetStyle ||
+      input.style->settings_menu == kDrawerStyle) {
+    return PlaceSheetMenu(input);
   }
   const std::optional<Level> level = LevelOf(view_model.menu);
   if (!level.has_value()) {

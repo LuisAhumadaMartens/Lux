@@ -73,6 +73,7 @@ public enum UiStringCatalogue {
     "menu.quality": ["en": "Quality", "es": "Calidad", "ca": "Qualitat", "ru": "Качество", "en-XA": "[Qúálítý ~~~]", "ar-XB": "[Quality]"],
     "menu.quality.auto": ["en": "Auto", "es": "Auto", "ca": "Auto", "ru": "Авто", "en-XA": "[Áútó ~~~]", "ar-XB": "[Auto]"],
     "menu.quality.auto_now": ["en": "Auto, {value}", "es": "Auto, {value}", "ca": "Auto, {value}", "ru": "Авто, {value}", "en-XA": "[Áútó, {value} ~~~]", "ar-XB": "[Auto, {value}]"],
+    "menu.quality.now": ["en": "Quality, now {value}", "es": "Calidad, ahora {value}", "ca": "Qualitat, ara {value}", "ru": "Качество, сейчас {value}", "en-XA": "[Qúálítý, ñów {value} ~~~]", "ar-XB": "[Quality, now {value}]"],
     "menu.speed": ["en": "Speed", "es": "Velocidad", "ca": "Velocitat", "ru": "Скорость", "en-XA": "[Spééd ~~~]", "ar-XB": "[Speed]"],
     "menu.speed.normal": ["en": "Normal", "es": "Normal", "ca": "Normal", "ru": "Обычная", "en-XA": "[Ñórmál ~~~]", "ar-XB": "[Normal]"],
     "menu.subtitles": ["en": "Subtitles", "es": "Subtítulos", "ca": "Subtítols", "ru": "Субтитры", "en-XA": "[Súbtítlés ~~~]", "ar-XB": "[Subtitles]"],

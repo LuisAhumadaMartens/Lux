@@ -809,6 +809,19 @@
       }
     },
     {
+      "key": "menu.quality.now",
+      "description": "Heading over the video quality choices in a settings menu that shows every section at once. It names what plays now, for example 1080p HDR.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Quality, now {value}",
+        "ru": "Качество, сейчас {value}",
+        "es": "Calidad, ahora {value}",
+        "ca": "Qualitat, ara {value}"
+      }
+    },
+    {
       "key": "menu.quality.auto_now",
       "description": "Value beside Quality or Picture in the settings menu while the player chooses. It names what plays now, for example 1080p or HDR.",
       "arguments": {

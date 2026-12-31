@@ -110,7 +110,7 @@ struct FrameInput {
 
 void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                const Interaction& interaction, float alpha,
-               const MenuPageMotion& motion = {});
+               const MenuPageMotion& motion = {}, bool glass = false);
 
 [[nodiscard]] std::int64_t AdElapsed(const umbra::ui::AdPlayback& ad,
                                      std::int64_t now_us);

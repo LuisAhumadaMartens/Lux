@@ -134,7 +134,6 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   container.role = AccessibleRole::kMenu;
   container.bounds = layout.menu->panel;
   container.name = catalogue.Resolve("control.settings", {});
-  const auto set_size = static_cast<std::uint32_t>(level->children.size());
   std::vector<AccessibleNode> rows;
   for (const MenuRowLayout& row : layout.menu->rows) {
     AccessibleNode node;
@@ -150,15 +149,28 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       node.role = AccessibleRole::kMenuItem;
       node.expanded = true;
     } else {
+      const MenuNode* parent = level;
+      if (row.section >= 0 &&
+          static_cast<std::size_t>(row.section) < menu.root->children.size()) {
+        parent = &menu.root->children[static_cast<std::size_t>(row.section)];
+        node.description = catalogue.Resolve(parent->label_key,
+                                             parent->label_args);
+      } else if (row.category || (layout.menu->page != nullptr &&
+                                  layout.menu->page->id == menu.root->id)) {
+        parent = menu.root.get();
+      }
       if (row.item < 0 ||
-          static_cast<std::size_t>(row.item) >= level->children.size()) {
+          static_cast<std::size_t>(row.item) >= parent->children.size()) {
         continue;
       }
       const auto index = static_cast<std::uint32_t>(row.item);
-      const MenuNode& item = level->children[index];
-      node.id = kAccessibleMenuItemBase + index;
+      const MenuNode& item = parent->children[index];
+      const auto section =
+          row.section < 0 ? 0U : static_cast<std::uint32_t>(row.section) + 1;
+      node.id = kAccessibleMenuItemBase + (section * kMenuSectionStride) + index;
       node.position = index + 1;
-      node.set_size = set_size;
+      node.set_size = static_cast<std::uint32_t>(parent->children.size());
+      node.offscreen = row.hit.Empty();
       node.value_text = MenuValue(row);
       switch (item.kind) {
         case MenuItemKind::kSubmenu:
@@ -494,9 +506,14 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
     if (action != AccessibleAction::kPress) {
       return std::nullopt;
     }
-    return umbra::ui::Intent{
-        umbra::ui::MenuPick{.index = id - kAccessibleMenuItemBase,
-                            .presented_item = node->menu_target}};
+    const std::uint32_t offset = id - kAccessibleMenuItemBase;
+    umbra::ui::MenuPick pick{.index = offset % kMenuSectionStride,
+                             .presented_item = node->menu_target,
+                             .section = std::nullopt};
+    if (offset >= kMenuSectionStride) {
+      pick.section = (offset / kMenuSectionStride) - 1;
+    }
+    return umbra::ui::Intent{std::move(pick)};
   }
   const std::optional<ControlId> control = ControlOf(id);
   if (!control.has_value()) {

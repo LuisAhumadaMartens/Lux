@@ -54,6 +54,7 @@ inline constexpr std::uint32_t kAccessibleStatisticsCodeId = 18;
 inline constexpr std::uint32_t kAccessibleControlBase = 0x100;
 inline constexpr std::uint32_t kAccessibleMenuHeaderId = 0x10000;
 inline constexpr std::uint32_t kAccessibleMenuItemBase = 0x10001;
+inline constexpr std::uint32_t kMenuSectionStride = 0x1000;
 
 struct AccessibleNode {
   std::uint32_t id = 0;

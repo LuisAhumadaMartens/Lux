@@ -206,6 +206,11 @@ class ListMenu {
         PlaceChoices(category, choices_x,
                      inside ? menu.highlighted : SelectedChild(category),
                      inside);
+        for (MenuRowLayout& row : menu_.rows) {
+          if (!row.category) {
+            row.section = static_cast<std::int32_t>(shown);
+          }
+        }
       }
     }
     PlaceClose();

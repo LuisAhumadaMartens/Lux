@@ -2301,7 +2301,7 @@ class Painter {
     pose.translate = {motion.shift_x, motion.shift_y};
     Moved(pose, menu.panel, [&] {
       PaintMenu(list_, menu, style_, input_.interaction, input_.chrome_alpha,
-                motion.page);
+                motion.page, input_.glass_surfaces);
     });
   }
 
