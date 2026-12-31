@@ -655,9 +655,12 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::TextTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTrackRemoveEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTracksChangeEvent>(ui::PlayerSignal::kTracksChanged);
-  subscriptions_.push_back(
-      player::internal::PlayerAccess::AddConnectionListener(
-          player_, [this] { Signal(ui::PlayerSignal::kConnection); }));
+  subscriptions_.push_back(player::internal::PlayerAccess::AddSettingsListener(
+      player_, [this](std::string_view key) {
+        if (key == player::internal::kConnectionChangedKey) {
+          Signal(ui::PlayerSignal::kConnection);
+        }
+      }));
 }
 
 PlayerUiAdapter::~PlayerUiAdapter() {

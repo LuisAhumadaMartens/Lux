@@ -1522,7 +1522,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     hls_playlist_recovery_.erase(update.playlist_uri);
-    lost_playlists_.clear();
+    lost_playlist_attempts_ = 0;
     ReportConnection();
     for (const auto& target : update.targets) {
       HlsFailedPathways(target.video).clear();
@@ -1612,7 +1612,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     if (update.http_status < 300 && (absl::IsUnavailable(update.status) ||
                                      absl::IsDeadlineExceeded(update.status))) {
-      lost_playlists_[update.playlist_uri] = recovery->Attempts();
+      lost_playlist_attempts_ = recovery->Attempts();
       ReportConnection();
     }
     if (hls_refresher_ != nullptr) {
@@ -6728,17 +6728,14 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
 
   void ForgetConnectionLoss(fetch::StreamKind kind) {
     lost_streams_.at(static_cast<size_t>(kind)) = 0;
-    lost_playlists_.clear();
+    lost_playlist_attempts_ = 0;
     ReportConnection();
   }
 
   void ReportConnection() {
-    int attempt = 0;
+    int attempt = lost_playlist_attempts_;
     for (const int stream_attempt : lost_streams_) {
       attempt = std::max(attempt, stream_attempt);
-    }
-    for (const auto& [uri, playlist_attempt] : lost_playlists_) {
-      attempt = std::max(attempt, playlist_attempt);
     }
     std::optional<ConnectionLoss> loss;
     if (attempt > 0) {
@@ -6785,7 +6782,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::unique_ptr<manifest::HlsMediaPlaylistRefresher> hls_refresher_;
   std::map<std::string, std::unique_ptr<fetch::ManifestLoadRecovery>>
       hls_playlist_recovery_;
-  std::map<std::string, int> lost_playlists_;
+  int lost_playlist_attempts_ = 0;
   std::array<int, fetch::kStreamKindCount> lost_streams_{};
   std::optional<ConnectionLoss> reported_loss_;
   std::set<std::string> hls_failed_video_pathways_;
