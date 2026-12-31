@@ -9,6 +9,7 @@ import sys
 
 import error_defaults
 import notice_defaults
+import skip_defaults
 import replay_defaults
 import up_next_defaults
 from token_languages import override_chain
@@ -451,7 +452,9 @@ def environments(catalogue, index):
 
 def check_css(catalogue, text, fixed_properties=None):
     problems = []
-    fixed = error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
+    fixed = (
+        error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
+        + skip_defaults.render_css())
     if text.startswith(fixed):
         text = error_defaults.CSS_BASE + text.removeprefix(fixed)
     else:

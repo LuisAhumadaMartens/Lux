@@ -1708,38 +1708,6 @@ penumbra::VideoColour TokenColour(const umbra::theme::ThemeFeed& feed,
           .alpha = channel(found->second.alpha)};
 }
 
-TEST_F(DesktopWindowSeekTest, TheLetterboxTakesTheColourOfAThemeToken) {
-  Do([this] {
-    ASSERT_FALSE(player_->settings().Set(
-        "ui.video.fill.color", std::string("{color.control.foreground}")));
-  });
-  Prepare();
-
-  const penumbra::VideoColour expected =
-      TokenColour(*testing::DefaultTheme().feed, "color.control.foreground");
-  ASSERT_NE(expected, penumbra::VideoColour{});
-  EXPECT_EQ(SinkFill().colour, expected);
-
-  Do([this] {
-    ASSERT_FALSE(player_->settings().Set("ui.theme.id",
-                                         std::string("cat.lux.theme.edge")));
-    ASSERT_FALSE(player_->settings().Set(
-        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
-    ASSERT_FALSE(player_->settings().Set("ui.video.fill.color",
-                                         std::string("{color.accent.played}")));
-  });
-  Dispatch();
-  Frame();
-
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(ThemeRequest{
-      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
-  ASSERT_TRUE(edge.ok()) << edge.status();
-  const penumbra::VideoColour amber =
-      TokenColour(*edge->feed, "color.accent.played");
-  ASSERT_NE(amber, expected);
-  EXPECT_EQ(SinkFill().colour, amber);
-}
-
 TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Prepare();
   Do([this] {
@@ -1780,9 +1748,10 @@ void ReplaceFirst(std::string& text, std::string_view from, std::string_view to,
   text.replace(found, from.size(), to);
 }
 
-umbra::theme::ThemeFiles DuskFiles(std::string_view version) {
-  std::ifstream file(std::string(LUX_UI_THEME_DIR) + "/classic.lux",
-                     std::ios::binary);
+umbra::theme::ThemeFiles OfficialAsDusk(std::string_view name) {
+  std::ifstream file(
+      std::string(LUX_UI_THEME_DIR) + "/" + std::string(name) + ".lux",
+      std::ios::binary);
   EXPECT_TRUE(file.good());
   const std::string official{std::istreambuf_iterator<char>(file),
                              std::istreambuf_iterator<char>()};
@@ -1790,7 +1759,13 @@ umbra::theme::ThemeFiles DuskFiles(std::string_view version) {
   umbra::theme::ThemeFiles files =
       umbra::theme::UnpackBundle(official, diagnostics)
           .value_or(umbra::theme::ThemeFiles{});
-  ReplaceFirst(files["theme.json"], kClassicTheme, kDuskTheme);
+  ReplaceFirst(files["theme.json"], "cat.lux.theme." + std::string(name),
+               kDuskTheme);
+  return files;
+}
+
+umbra::theme::ThemeFiles DuskFiles(std::string_view version) {
+  umbra::theme::ThemeFiles files = OfficialAsDusk("classic");
   ReplaceFirst(files["theme.json"], R"("version":"1.0.0")",
                R"("version":")" + std::string(version) + "\"");
   return files;
@@ -1860,6 +1835,43 @@ class DesktopWindowThemeTest : public DesktopWindowSeekTest {
     return ui->ThemeId();
   }
 };
+
+TEST_F(DesktopWindowThemeTest, TheLetterboxTakesTheColourOfAThemeToken) {
+  Prepare();
+  UseRuntimeThemes();
+  umbra::theme::ThemeFiles files = OfficialAsDusk("edge");
+  ReplaceFirst(files["theme.json"],
+               R"("ui.video.fill.color":"{player.video.backdrop}")",
+               R"("ui.video.fill.color":"{color.accent.played}")");
+  const ThemeReport registered = Register(Packed(files));
+  ASSERT_TRUE(registered.registered);
+  Choose("ui.theme.id", kDuskTheme);
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> blue = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+  ASSERT_TRUE(blue.ok()) << blue.status();
+  const penumbra::VideoColour expected =
+      TokenColour(*blue->feed, "color.accent.played");
+  ASSERT_NE(expected, penumbra::VideoColour{});
+  EXPECT_EQ(SinkFill().colour, expected);
+
+  Do([this] {
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"accent=amber"}));
+  });
+  Dispatch();
+  Frame();
+
+  const absl::StatusOr<DesktopTheme> amber = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+  ASSERT_TRUE(amber.ok()) << amber.status();
+  const penumbra::VideoColour changed =
+      TokenColour(*amber->feed, "color.accent.played");
+  ASSERT_NE(changed, expected);
+  EXPECT_EQ(SinkFill().colour, changed);
+}
 
 TEST_F(DesktopWindowThemeTest, TheStartOfTheWindowIsReported) {
   const ThemeReport report = Report();
@@ -2089,8 +2101,8 @@ TEST_F(DesktopWindowSeekTest, ReducedMotionMakesAmbientFillSolid) {
   Do([this] {
     ASSERT_FALSE(
         player_->settings().Set("ui.motion.reduce", std::string("never")));
-    ASSERT_FALSE(
-        player_->settings().Set("ui.video.fill.mode", std::string("ambient")));
+    ASSERT_FALSE(player_->settings().Set(
+        "ui.theme.options", std::vector<std::string>{"fill=ambient"}));
   });
   Frame();
   EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);

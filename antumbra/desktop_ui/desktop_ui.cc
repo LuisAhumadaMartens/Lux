@@ -837,7 +837,8 @@ void DesktopUi::RememberStatisticsCode() {
     statistics_last_code_ = static_cast<int>(modes.error->code);
   } else if (modes.warning.has_value()) {
     statistics_last_code_ = static_cast<int>(modes.warning->code);
-  } else if (modes.notice.has_value()) {
+  } else if (modes.notice.has_value() &&
+             modes.notice->kind == umbra::ui::NoticeKind::kWarning) {
     statistics_last_code_ = static_cast<int>(modes.notice->code);
   }
 }

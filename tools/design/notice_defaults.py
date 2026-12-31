@@ -13,8 +13,20 @@ LENGTHS = {
     "list-portrait-inset": 18, "list-halo-start": 36, "list-halo-end": 120,
     "list-halo-top": 24, "list-halo-bottom": 50,
     "list-shadow-offset": 1, "list-shadow-blur": 3, "list-glow-blur": 16,
+    "code-font-size": 11.5,
 }
-NUMBERS = {"leading": 1.35, "close-opacity": 0.7, "sheet-saturation": 1.65}
+NUMBERS = {"leading": 1.35, "close-opacity": 0.7, "sheet-saturation": 1.65, "code-opacity": 0.62}
+RECONNECT_LENGTHS = {
+    "inset": 16, "offset": 38, "font-size": 14, "detail-font-size": 12,
+    "compact-offset": 14, "compact-font-size": 12.5, "short-offset": 24, "tiny-font-size": 11,
+    "tiny-spinner-size": 28, "shadow-offset": 1, "shadow-blur": 4, "statistics-width": 620,
+}
+RECONNECT_NUMBERS = {
+    "leading": 1.35, "detail-opacity": 0.75, "brightness": 0.62, "short-spinner-centre": 0.32,
+    "statistics-spinner-centre": 0.83, "statistics-text-centre": 0.68,
+    "television-scale": 1.5,
+}
+RECONNECT_COLOURS = {"shadow": (0, 0, 0, 0.7), "picture-shade": (0, 0, 0, 0.38)}
 HALO = {"list-halo-core": 0.4}
 MOTION = {"enter-ms": 200, "enter-offset": 10, "leave-ms": 120, "leave-offset": 6}
 COLOURS = {
@@ -31,18 +43,33 @@ COLOURS = {
 HEADER_PATH = "antumbra/desktop_ui/internal_include/lux/desktop_ui/notice_style.h"
 
 
-def render_css():
-    properties = {name: f"{size}px" for name, size in LENGTHS.items()}
-    properties.update(NUMBERS)
+def css_block(prefix, lengths, numbers, colours):
+    properties = {name: f"{size}px" for name, size in lengths.items()}
+    properties.update(numbers)
     properties.update({
         name: f"rgb({red} {green} {blue} / {alpha:.0%})"
-        for name, (red, green, blue, alpha) in COLOURS.items()
+        for name, (red, green, blue, alpha) in colours.items()
     })
-    return "".join(f"  --lux-notice-{name}: {value};\n" for name, value in properties.items())
+    return "".join(f"  --lux-{prefix}-{name}: {value};\n" for name, value in properties.items())
 
 
-def cpp_name(name):
-    return "kNotice" + "".join(word.title() for word in name.split("-"))
+def render_css():
+    return (css_block("notice", LENGTHS, NUMBERS, COLOURS)
+            + css_block("reconnect", RECONNECT_LENGTHS, RECONNECT_NUMBERS, RECONNECT_COLOURS))
+
+
+def cpp_name(name, prefix="kNotice"):
+    return prefix + "".join(word.title() for word in name.split("-"))
+
+
+def cpp_colour(name, colour):
+    red, green, blue, alpha = colour
+    channels = ", ".join(map(cpp_channel, (red, green, blue)))
+    prefix = f"inline constexpr Rgba {name}{{"
+    value = f"{prefix}{channels}, {cpp_number(alpha)}}};"
+    if len(value) <= 80:
+        return [value]
+    return [f"{prefix}{channels},", " " * len(prefix) + f"{cpp_number(alpha)}}};"]
 
 
 def render_header():
@@ -58,14 +85,13 @@ def render_header():
     for name, value in {"compact-width": 480, "short-width": 340, "tiny-width": 240,
                         **LENGTHS, **NUMBERS, **HALO, **MOTION}.items():
         lines.append(f"inline constexpr float {cpp_name(name)} = {cpp_number(value)};")
+    for name, value in {**RECONNECT_LENGTHS, **RECONNECT_NUMBERS}.items():
+        lines.append(
+            f"inline constexpr float {cpp_name(name, 'kReconnect')} = {cpp_number(value)};")
     lines.append("")
-    for name, (red, green, blue, alpha) in COLOURS.items():
-        channels = ", ".join(map(cpp_channel, (red, green, blue)))
-        prefix = f"inline constexpr Rgba {cpp_name(name)}{{"
-        value = f"{prefix}{channels}, {cpp_number(alpha)}}};"
-        if len(value) > 80:
-            lines.extend([f"{prefix}{channels},", " " * len(prefix) + f"{cpp_number(alpha)}}};"])
-        else:
-            lines.append(value)
+    for name, colour in COLOURS.items():
+        lines.extend(cpp_colour(cpp_name(name), colour))
+    for name, colour in RECONNECT_COLOURS.items():
+        lines.extend(cpp_colour(cpp_name(name, "kReconnect"), colour))
     lines.extend(["", "}", "", "#endif", ""])
     return "\n".join(lines)

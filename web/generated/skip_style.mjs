@@ -79,10 +79,5 @@ export const SKIP_STYLE = {
       1
     ]
   },
-  "beatPeak": 0.4,
-  "shadow": {
-    "offset": 3,
-    "blur": 10,
-    "alpha": 0.4
-  }
+  "beatPeak": 0.4
 };

@@ -600,15 +600,7 @@ void WriteLayoutRegion(JsonWriter& out,
   out.End('}');
 }
 
-void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
-  const ModesSection& modes = vm.modes;
-  out.Begin('{');
-  out.Key("version");
-  out.Int(static_cast<std::int64_t>(modes.version));
-  out.Key("phase");
-  out.String(Name(kPhases, modes.phase));
-  out.Key("spinner");
-  out.Bool(modes.spinner);
+void WriteModesFailures(JsonWriter& out, const ModesSection& modes) {
   out.Key("error");
   if (modes.error) {
     out.Begin('{');
@@ -639,16 +631,44 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   } else {
     out.Null();
   }
+}
+
+void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
+  const ModesSection& modes = vm.modes;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(modes.version));
+  out.Key("phase");
+  out.String(Name(kPhases, modes.phase));
+  out.Key("spinner");
+  out.Bool(modes.spinner);
+  WriteModesFailures(out, modes);
   out.Key("notice");
   if (modes.notice) {
     out.Begin('{');
+    const bool warned = modes.notice->kind == NoticeKind::kWarning;
     out.Key("code");
-    out.Int(static_cast<std::int64_t>(modes.notice->code));
+    out.Int(warned ? static_cast<std::int64_t>(modes.notice->code) : 0);
     out.Key("sequence");
     out.Int(static_cast<std::int64_t>(modes.notice->sequence));
+    if (!warned) {
+      out.Key("kind");
+      out.String(modes.notice->kind == NoticeKind::kConnectionLost
+                     ? "connection_lost"
+                     : "connection_restored");
+    }
     out.End('}');
   } else {
     out.Null();
+  }
+  if (modes.reconnecting) {
+    out.Key("reconnecting");
+    out.Begin('{');
+    out.Key("attempt");
+    out.Int(modes.reconnecting->attempt);
+    out.Key("attempts");
+    out.Int(modes.reconnecting->attempt_limit);
+    out.End('}');
   }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);

@@ -61,6 +61,20 @@ inline void Noticed(Harness& harness) {
 }
 
 template <typename Harness>
+inline void LostConnection(Harness& harness) {
+  Start(harness);
+  harness.Send(umbra::ui::ConnectionChanged{
+      .loss = umbra::ui::ConnectionLoss{.attempt = 2, .attempt_limit = 3}});
+}
+
+template <typename Harness>
+inline void Reconnecting(Harness& harness) {
+  LostConnection(harness);
+  harness.Send(umbra::ui::Waiting{});
+  harness.AdvanceMillis(1000);
+}
+
+template <typename Harness>
 inline void FailedOther(Harness& harness) {
   Start(harness);
   harness.Send(umbra::ui::PlaybackFailed{

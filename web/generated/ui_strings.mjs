@@ -607,6 +607,14 @@ export const uiStrings = {
     "es": "Subtítulos",
     "ru": "Субтитры"
   },
+  "notice.attempt": {
+    "ar-XB": "[Attempt {attempt} of {attempts}]",
+    "ca": "Intent {attempt} de {attempts}",
+    "en": "Attempt {attempt} of {attempts}",
+    "en-XA": "[Áttémpt {attempt} óf {attempts} ~~~]",
+    "es": "Intento {attempt} de {attempts}",
+    "ru": "Попытка {attempt} из {attempts}"
+  },
   "notice.behind_live": {
     "ar-XB": "[That part is no longer available. Playing the oldest one.]",
     "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
@@ -614,6 +622,22 @@ export const uiStrings = {
     "en-XA": "[Thát párt ís ñó lóñgér áváíláblé. Pláýíñg thé óldést óñé. ~~~]",
     "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
     "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+  },
+  "notice.connection_lost": {
+    "ar-XB": "[Connection lost. Playing what is already loaded.]",
+    "ca": "S’ha perdut la connexió. Es reprodueix el que ja està carregat.",
+    "en": "Connection lost. Playing what is already loaded.",
+    "en-XA": "[Çóññéçtíóñ lóst. Pláýíñg whát ís álréádý lóádéd. ~~~]",
+    "es": "Se perdió la conexión. Se reproduce lo que ya está cargado.",
+    "ru": "Соединение потеряно. Воспроизводится то, что уже загружено."
+  },
+  "notice.connection_restored": {
+    "ar-XB": "[Connected again.]",
+    "ca": "Connexió recuperada.",
+    "en": "Connected again.",
+    "en-XA": "[Çóññéçtéd ágáíñ. ~~~]",
+    "es": "Conexión recuperada.",
+    "ru": "Соединение восстановлено."
   },
   "notice.dismiss": {
     "ar-XB": "[Dismiss]",
@@ -646,6 +670,14 @@ export const uiStrings = {
     "en-XA": "[Thís lívé stréám hás éñdéd ~~~]",
     "es": "La transmisión en vivo terminó",
     "ru": "Прямая трансляция завершена"
+  },
+  "notice.reconnecting": {
+    "ar-XB": "[Reconnecting…]",
+    "ca": "S’està reconnectant…",
+    "en": "Reconnecting…",
+    "en-XA": "[Réçóññéçtíñg… ~~~]",
+    "es": "Reconectando…",
+    "ru": "Переподключение…"
   },
   "notice.subtitles": {
     "ar-XB": "[Subtitles can’t be shown.]",

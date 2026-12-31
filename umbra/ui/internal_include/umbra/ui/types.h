@@ -25,6 +25,26 @@ struct PlaybackWarned {
                          const PlaybackWarned&) = default;
 };
 
+struct ConnectionLoss {
+  int attempt = 0;
+  int attempt_limit = 0;
+  friend bool operator==(const ConnectionLoss&,
+                         const ConnectionLoss&) = default;
+};
+
+enum class NoticeKind : std::uint8_t {
+  kWarning,
+  kConnectionLost,
+  kConnectionRestored
+};
+
+struct Notice {
+  NoticeKind kind = NoticeKind::kWarning;
+  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  std::uint64_t sequence = 0;
+  friend bool operator==(const Notice&, const Notice&) = default;
+};
+
 inline constexpr Micros kValueTextIntervalUs = 5'000'000;
 inline constexpr Micros kPlayheadToleranceUs = 150'000;
 inline constexpr Micros kPlayheadCatchUpLimitUs = 1'000'000;
@@ -32,6 +52,7 @@ inline constexpr Micros kPlayheadCatchUpSpanUs = 2'000'000;
 inline constexpr Micros kLateFrameHoldUs = 2'000'000;
 inline constexpr Micros kDragFrameHoldUs = 34'000;
 inline constexpr Micros kNoticeHoldUs = 6'000'000;
+inline constexpr int kLostAfterAttempts = 2;
 inline constexpr std::int64_t kUpNextCountdownSeconds = 8;
 inline constexpr Micros kUpNextStepUs = 1'000'000;
 inline constexpr Micros kSkipFeedbackHoldUs = 720'000;

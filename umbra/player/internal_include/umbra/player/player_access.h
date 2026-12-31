@@ -30,6 +30,8 @@
 
 namespace umbra::player::internal {
 
+inline constexpr std::string_view kConnectionChangedKey = "player.connection";
+
 using SourceResolver = SourceResolverCallback;
 
 struct PlayerBandwidthEstimate {
@@ -88,6 +90,7 @@ class PlayerAccess {
   static bool LiveDvrEnabled(Player& player);
   static bool HasGrowingLiveWindow(Player& player);
   static std::optional<StandingWarning> Warning(Player& player);
+  static std::optional<pipeline::ConnectionLoss> Connection(Player& player);
   static void HoldForScrub(Player& player, bool held);
   static bool RunsOnControlSequence(Player& player);
   static PlaybackPressure ReadPlaybackPressure(Player& player);

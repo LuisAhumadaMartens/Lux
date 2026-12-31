@@ -497,6 +497,13 @@ logical pixels wide and on a television, and its icon under 240. It arrives over
 moves at once when reduced motion is on. The token generator writes its default sizes and colours for both renderers.
 [ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md) records which warnings it shows and for how long.
 
+A dropped connection has two notices of its own, one while the loaded part still plays and one when the connection is
+back. When the buffer runs out first, the picture dims and "Reconnecting…" stands under the spinner until data
+arrives or the error card takes over.
+
+A theme with `"detailed": true` adds the code to a notice about a warning and the number of the running attempt under
+"Reconnecting…". Declare `requires.contract` as `2` when using this member.
+
 ## Official themes
 
 Official themes live in `themes/<name>/`, and `themes/index.json` lists them in order. The file holds `format`, which

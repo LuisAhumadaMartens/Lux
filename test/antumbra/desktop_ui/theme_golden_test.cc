@@ -863,6 +863,58 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
   }
 }
 
+TEST_P(ThemeMatrixTest, ALostConnectionFollowsTheMenuStyle) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Picture {
+    std::string theme;
+    int width = 0;
+    int height = 0;
+  };
+  const std::array<Picture, 6> pictures = {
+      {{.theme = "lumen", .width = 960, .height = 540},
+       {.theme = "lumen", .width = 390, .height = 693},
+       {.theme = "lantern", .width = 600, .height = 338},
+       {.theme = "lantern", .width = 400, .height = 225},
+       {.theme = "comet", .width = 960, .height = 540},
+       {.theme = "beam", .width = 330, .height = 186}}};
+  for (const Picture& picture : pictures) {
+    for (const bool waiting : {true, false}) {
+      const std::string name =
+          std::string(waiting ? "reconnecting_" : "connection_lost_") +
+          picture.theme + "_" + std::to_string(picture.width);
+      SCOPED_TRACE(name);
+      const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+          .id = "cat.lux.theme." + picture.theme, .options = {}, .layout = {}});
+      ASSERT_TRUE(opened.ok()) << opened.status();
+      std::vector<umbra::theme::Diagnostic> diagnostics;
+      RigOptions options;
+      options.width = picture.width;
+      options.height = picture.height;
+      options.config = ThemeSettingsPlayer().Config(
+          opened->feed->Settings(), umbra::ui::Layout::kDesktop);
+      options.config.theme_layout =
+          opened->feed->SelectLayout("desktop", {}, diagnostics);
+      options.ui.theme = opened->feed;
+      const std::unique_ptr<Rig> rig = MakeRig(options);
+      if (rig == nullptr) {
+        return;
+      }
+      if (waiting) {
+        testing::Reconnecting(rig->harness);
+      } else {
+        testing::LostConnection(rig->harness);
+      }
+      static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+      rig->harness.AdvanceMillis(250);
+      const RgbaImage image = rig->Render();
+      testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+    }
+  }
+}
+
 void ExpectDetailsFit(const ErrorLayout& error, Size viewport) {
   ASSERT_TRUE(error.details.has_value());
   EXPECT_FALSE(error.details->labels.empty());
