@@ -31,6 +31,10 @@ import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import {
   applyListMenu, chosenDot, LIST_MENU_STYLE, listChoiceLabel, listColumns, moveDot, openList, takeOptions, turnList,
 } from "./menu_list.mjs";
+import {
+  applySheetMenu, clearSheetMenu, isSheetStyle, SHEET_MENU_STYLE, sheetCommandStep, sheetContent, sheetHighlight,
+  sheetPageContent, sheetView,
+} from "./menu_sheet.mjs";
 import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
 import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
 import {
@@ -205,6 +209,7 @@ function paintsSurface(style) {
       Number.parseFloat(style[`border${side}Width`]) > 0 && visibleColour(style[`border${side}Color`]));
 }
 
+const PICK_SECTION = 0x10000;
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 
 function setPlayerWidthMetrics(root) {
@@ -2301,6 +2306,7 @@ ${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${STATISTICS_PANEL_STYLE
 }
 ${SETTINGS_MENU_STYLE}
 ${LIST_MENU_STYLE}
+${SHEET_MENU_STYLE}
 ${MENU_MOTION_STYLE}
 ${AD_BAR_STYLE}
 `;
@@ -6038,6 +6044,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     container.inert = false;
     const style = this.#applyMenuStyle();
+    if (isSheetStyle(style)) {
+      this.#renderSheetMenu(style);
+      return;
+    }
     const columns = style === "list" && this.#sections.menu.plugin !== true
       ? listColumns(this.#sections.menu, level) : null;
     const texts = {
@@ -6053,18 +6063,7 @@ export class LuxPlayerElement extends HTMLElement {
       kind: child.kind, selected: child.selected, label: listChoiceLabel(child, texts.label),
     }));
     if ((columns !== null || level.trail.length === 0) && this.#sections.menu.plugin !== true) {
-      const controls = this.#sections.controls?.items ?? [];
-      for (const name of this.#menuControls()) {
-        const item = controls.find((control) => control.name === name && control.visible && control.enabled);
-        if (item !== undefined) {
-          const command = name === "mute" && this.#sections.theme_animations?.settings_menu !== undefined;
-          entries.push({
-            control: item.control_id, kind: command ? "command" : "toggle", icon: item.icon_token,
-            label: command && item.pressed === true ? this.#text("control.unmute") : this.#label(item.label_key),
-            selected: !command && item.pressed === true,
-          });
-        }
-      }
+      entries.push(...this.#menuCommands());
     }
     const menu = this.#sections.menu;
     const showBack = columns === null && (level.trail.length > 0 || menu.plugin === true);
@@ -6074,10 +6073,7 @@ export class LuxPlayerElement extends HTMLElement {
     container.toggleAttribute("data-plugin", menu.plugin === true);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");
-    if (!this.#menuWasOpen) {
-      const inside = active !== null && active !== undefined && active !== this.#root && this.#root.contains(active);
-      this.#menuOpener = inside && !container.contains(active) ? active : null;
-    }
+    this.#rememberMenuOpener(active);
     container.hidden = false;
     this.#parts.menuClose.setAttribute("aria-label", this.#text("menu.close"));
     list.setAttribute("aria-label", title);
@@ -6178,6 +6174,114 @@ export class LuxPlayerElement extends HTMLElement {
       if (dot !== null && rebuilt) moveDot(this.#menuMotion, options, dot);
     } else if (moves && (opening || rebuilt)) {
       this.#moveMenu(opening, turn, shown);
+    }
+    this.#menuShown = shown;
+    this.#captionLayer?.setAside(captionsBeside(style, {
+      tv: this.#layout === "tv", rtl: this.#sections.modes?.rtl === true,
+    }));
+  }
+
+  #menuCommands() {
+    const controls = this.#sections.controls?.items ?? [];
+    return this.#menuControls().flatMap((name) => {
+      const item = controls.find((control) => control.name === name && control.visible && control.enabled);
+      if (item === undefined) return [];
+      const command = name === "mute" && this.#sections.theme_animations?.settings_menu !== undefined;
+      return [{
+        control: item.control_id, kind: command ? "command" : "toggle", icon: item.icon_token,
+        label: command && item.pressed === true ? this.#text("control.unmute") : this.#label(item.label_key),
+        selected: !command && item.pressed === true,
+      }];
+    });
+  }
+
+  #rememberMenuOpener(active) {
+    if (this.#menuWasOpen) return;
+    const inside = active !== null && active !== undefined && active !== this.#root && this.#root.contains(active);
+    this.#menuOpener = inside && !this.#parts.menu.contains(active) ? active : null;
+  }
+
+  #renderSheetMenu(style) {
+    const { menu: container, menuList: list, menuOptions, menuClose } = this.#parts;
+    const menu = this.#sections.menu;
+    const view = sheetView(menu);
+    if (view === null) return;
+    const commands = view.paged ? [] : this.#menuCommands();
+    const title = view.paged ? this.#nodeLabel(view.node) : this.#text("control.settings");
+    const key = JSON.stringify([style, view.paged, title, view.node, commands]);
+    container.toggleAttribute("data-plugin", menu.plugin === true);
+    const active = this.#root.getRootNode().activeElement;
+    const activeControl = active?.getAttribute("data-menu-control");
+    this.#rememberMenuOpener(active);
+    container.hidden = false;
+    menuClose.setAttribute("aria-label", this.#text("menu.close"));
+    list.setAttribute("aria-label", title);
+    const rebuilt = key !== this.#menuKey;
+    const chosen = view.paged ? view.node.children.findIndex((node) => node.kind === "choice" && node.selected) : -1;
+    const shown = { path: menu.path, paged: view.paged, chosen };
+    const opening = !this.#menuWasOpen;
+    const moves = this.#menuMoves(style);
+    const turns = !opening && (this.#menuShown?.paged !== view.paged);
+    if (opening || turns) {
+      this.#menuMotion.stop();
+    }
+    const turn = moves && turns ? { ...this.#takeMenuPage(shown.path), forwards: view.paged } : null;
+    if (rebuilt) {
+      this.#menuKey = key;
+      const scrolled = turns || opening ? 0 : container.scrollTop;
+      this.#removeMenuHeader();
+      menuOptions.remove();
+      const icon = (token) => this.#menuIcon(token);
+      const tools = {
+        style, element, icon, label: (node) => this.#nodeLabel(node), text: (name, args) => this.#text(name, args),
+      };
+      if (view.paged) {
+        const back = element("button", { part: "button menu-back", class: "menu-back", type: "button", "aria-label": title }, [
+          this.#menuIcon("icon.back"), element("span", { class: "menu-label", text: title }),
+        ]);
+        back.firstChild.classList.add("icon-mirrors");
+        container.insertBefore(back, list);
+      } else {
+        container.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
+      }
+      this.#renderMenuClose(style);
+      list.classList.toggle("menu-blocks", !view.paged);
+      list.replaceChildren(...(view.paged ? sheetPageContent(view.node, tools) : sheetContent(view.node, commands, tools)));
+      container.scrollTop = scrolled;
+    }
+    const items = [...list.querySelectorAll('[role^="menuitem"]')];
+    const spot = `${menu.path.join()}:${menu.highlighted}`;
+    const kept = this.#menuHighlight === spot
+      ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
+      : undefined;
+    const highlighted = kept ?? sheetHighlight(list, menu, view) ?? items[0];
+    items.forEach((item) => {
+      item.toggleAttribute("data-highlighted", item === highlighted);
+      item.setAttribute("tabindex", item === highlighted ? "0" : "-1");
+    });
+    const moved = opening || this.#menuHighlight !== spot || rebuilt;
+    this.#menuWasOpen = true;
+    if (moved || !this.#menuContainsFocus()) {
+      highlighted?.focus({ preventScroll: true });
+    }
+    if (highlighted !== undefined && moved) {
+      const panel = container.getBoundingClientRect();
+      const item = highlighted.getBoundingClientRect();
+      container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
+        + Math.ceil(Math.max(0, item.bottom - panel.bottom));
+    }
+    this.#menuHighlight = spot;
+    this.#syncMenuFade();
+    if (moves && opening) {
+      this.#menuToggled = true;
+      this.#menuMotion.open({
+        menu: container, style, gear: this.#menuGear(), vanished: this.#menuCovers(),
+        mirrored: this.#sections.modes?.rtl === true,
+      });
+    } else if (moves && turn !== null) {
+      this.#moveMenu(false, turn, shown);
+    } else if (moves && rebuilt && chosen >= 0 && chosen !== this.#menuShown?.chosen) {
+      this.#menuMotion.choose(list.querySelector(`[data-index="${chosen}"] .icon`));
     }
     this.#menuShown = shown;
     this.#captionLayer?.setAside(captionsBeside(style, {
@@ -6324,8 +6428,21 @@ export class LuxPlayerElement extends HTMLElement {
   #applyMenuStyle() {
     const root = this.#root;
     const themed = menuStyle(this.#sections.theme_animations?.settings_menu);
-    const style = this.#sections.menu.plugin === true && themed !== "list" ? null : themed;
+    const style = this.#sections.menu.plugin === true && themed === "panel" ? null : themed;
     const menu = this.#parts.menu;
+    if (isSheetStyle(style)) {
+      menu.removeAttribute("data-more");
+      applySheetMenu(menu, style, {
+        tv: this.#layout === "tv", touch: this.#layout === "mobile",
+        portrait: this.#visibleHeight() > root.clientWidth,
+        small: root.hasAttribute("data-width-small"), compact: root.hasAttribute("data-width-compact"),
+        narrow: root.hasAttribute("data-width-narrow"), mirrored: this.#sections.modes?.rtl === true,
+        rows: this.#bottomRows(), fixedLive: this.#fixedLive(),
+      });
+      return style;
+    }
+    clearSheetMenu(menu);
+    this.#parts.menuList.classList.remove("menu-blocks");
     if (style === "list") {
       const portrait = this.#visibleHeight() > root.clientWidth;
       menu.setAttribute("data-menu-style", style);
@@ -6336,15 +6453,21 @@ export class LuxPlayerElement extends HTMLElement {
       });
       return style;
     }
-    const range = this.#seekWindow();
     applyMenuStyle(menu, style, {
       tv: this.#layout === "tv", touch: this.#layout === "mobile",
       portrait: this.#visibleHeight() > root.clientWidth,
-      rows: this.#sections.layout?.regions.find(({ region }) => region === "bottom")?.rows.length ?? 0,
-      fixedLive: range !== null
-        && liveKind({ live: range.bar.live, start: range.start, end: range.end }) === "fixed",
+      rows: this.#bottomRows(), fixedLive: this.#fixedLive(),
     });
     return style;
+  }
+
+  #bottomRows() {
+    return this.#sections.layout?.regions.find(({ region }) => region === "bottom")?.rows.length ?? 0;
+  }
+
+  #fixedLive() {
+    const range = this.#seekWindow();
+    return range !== null && liveKind({ live: range.bar.live, start: range.start, end: range.end }) === "fixed";
   }
 
   #menuIcon(token) {
@@ -6427,6 +6550,10 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #moveMenuWidthFocus(target, direction) {
+    const style = this.#parts.menu.getAttribute("data-menu-style");
+    if (isSheetStyle(style)) {
+      return this.#moveSheetCommandFocus(target, direction, style);
+    }
     const items = [...this.#parts.menuList.children];
     const index = items.indexOf(target);
     if (direction > 1 && this.#showsColumns()) {
@@ -6443,12 +6570,29 @@ export class LuxPlayerElement extends HTMLElement {
     if (!local) {
       return false;
     }
-    target.tabIndex = -1;
-    target.removeAttribute("data-highlighted");
-    next.tabIndex = 0;
-    next.setAttribute("data-highlighted", "");
-    next.focus();
+    this.#moveHighlight(target, next);
     return true;
+  }
+
+  #moveSheetCommandFocus(target, direction, style) {
+    const { menuList } = this.#parts;
+    const menu = this.#sections.menu;
+    const step = sheetCommandStep(menuList, menu, target, {
+      direction, style, mirrored: this.#sections.modes?.rtl === true,
+    });
+    if (step === null) return false;
+    const view = step === "engine" ? sheetView(menu) : null;
+    const next = step === "engine" ? sheetHighlight(menuList, menu, view) : step;
+    if (next !== null) this.#moveHighlight(target, next);
+    return true;
+  }
+
+  #moveHighlight(from, to) {
+    from.tabIndex = -1;
+    from.removeAttribute("data-highlighted");
+    to.tabIndex = 0;
+    to.setAttribute("data-highlighted", "");
+    to.focus();
   }
 
   #renderAnnouncements() {
@@ -7570,6 +7714,11 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const category = item.getAttribute("data-category");
     const index = Number(category ?? item.getAttribute("data-index"));
+    const section = item.getAttribute("data-section");
+    if (section !== null) {
+      this.#send("MENU_PICK", { argument: (Number(section) + 1) * PICK_SECTION + index });
+      return;
+    }
     const inside = (this.#sections.menu?.path.length ?? 0) > 0;
     if (this.#showsColumns() && inside === (category !== null)) {
       const towards = this.#sections.modes?.rtl === true ? "ArrowLeft" : "ArrowRight";

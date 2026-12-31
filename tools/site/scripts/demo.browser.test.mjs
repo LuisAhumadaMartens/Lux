@@ -499,7 +499,7 @@ test("every official theme renders through the switcher while playback carries o
     });
     await page.locator('[data-control="settings"]').click();
     await page.getByRole("menuitem", { name: "Speed" }).click();
-    const speed = page.getByRole("menu", { name: "Speed" });
+    const speed = page.getByRole("menu", { name: "Speed" }).or(page.getByRole("group", { name: "Speed" }));
     await speed.waitFor();
     const select = page.getByLabel("Theme", { exact: true });
     for (const id of [...themes.slice(1).map((theme) => theme.id), themes[0].id]) {
