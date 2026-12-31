@@ -60,7 +60,14 @@ struct ErrorButton {
   std::optional<TextBlock> text;
 };
 
+enum class CardStyle { kPanel, kSheet, kDrawer, kList };
+
 struct ErrorLayout {
+  CardStyle style = CardStyle::kPanel;
+  Rect surface;
+  float surface_radius = 0;
+  bool plain_retry = false;
+  bool rtl = false;
   Rect panel;
   Rect icon;
   std::vector<TextBlock> title;
@@ -75,6 +82,9 @@ struct ErrorLayout {
 };
 
 struct NoticeLayout {
+  CardStyle style = CardStyle::kPanel;
+  bool full = false;
+  Rect surface;
   Rect card;
   Rect icon;
   std::vector<TextBlock> lines;
