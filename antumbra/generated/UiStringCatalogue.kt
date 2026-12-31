@@ -29,6 +29,7 @@ internal object UiStringCatalogue {
     "control.seek" to mapOf("en" to "Seek", "es" to "Posición", "ca" to "Posició", "ru" to "Перемотка", "en-XA" to "[Séék ~~~]", "ar-XB" to "[Seek]"),
     "control.settings" to mapOf("en" to "Settings", "es" to "Configuración", "ca" to "Configuració", "ru" to "Настройки", "en-XA" to "[Séttíñgs ~~~]", "ar-XB" to "[Settings]"),
     "control.skip_ad" to mapOf("en" to "Skip ad", "es" to "Omitir anuncio", "ca" to "Omet l’anunci", "ru" to "Пропустить рекламу", "en-XA" to "[Skíp ád ~~~]", "ar-XB" to "[Skip ad]"),
+    "control.subtitles" to mapOf("en" to "Subtitles", "es" to "Subtítulos", "ca" to "Subtítols", "ru" to "Субтитры", "en-XA" to "[Súbtítlés ~~~]", "ar-XB" to "[Subtitles]"),
     "control.unmute" to mapOf("en" to "Unmute", "es" to "Activar sonido", "ca" to "Activa el so", "ru" to "Включить звук", "en-XA" to "[Úñmúté ~~~]", "ar-XB" to "[Unmute]"),
     "control.volume" to mapOf("en" to "Volume", "es" to "Volumen", "ca" to "Volum", "ru" to "Громкость", "en-XA" to "[Vólúmé ~~~]", "ar-XB" to "[Volume]"),
     "error.back" to mapOf("en" to "Back", "es" to "Atrás", "ca" to "Enrere", "ru" to "Назад", "en-XA" to "[Báçk ~~~]", "ar-XB" to "[Back]"),

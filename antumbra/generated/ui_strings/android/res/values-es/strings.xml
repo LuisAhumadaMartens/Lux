@@ -26,6 +26,7 @@
   <string name="control_seek" formatted="false">Posición</string>
   <string name="control_settings" formatted="false">Configuración</string>
   <string name="control_skip_ad" formatted="false">Omitir anuncio</string>
+  <string name="control_subtitles" formatted="false">Subtítulos</string>
   <string name="control_unmute" formatted="false">Activar sonido</string>
   <string name="control_volume" formatted="false">Volumen</string>
   <string name="error_back" formatted="false">Atrás</string>

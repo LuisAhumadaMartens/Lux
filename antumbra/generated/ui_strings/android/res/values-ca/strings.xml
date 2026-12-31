@@ -26,6 +26,7 @@
   <string name="control_seek" formatted="false">Posició</string>
   <string name="control_settings" formatted="false">Configuració</string>
   <string name="control_skip_ad" formatted="false">Omet l’anunci</string>
+  <string name="control_subtitles" formatted="false">Subtítols</string>
   <string name="control_unmute" formatted="false">Activa el so</string>
   <string name="control_volume" formatted="false">Volum</string>
   <string name="error_back" formatted="false">Enrere</string>

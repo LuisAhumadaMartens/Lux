@@ -2421,6 +2421,22 @@ class Painter {
                               input_.reduced_motion ? 0 : duration_us);
   }
 
+  [[nodiscard]] float CaptionsPopScale(const ControlView& view) const {
+    ThemedChromeMotion* motion = input_.chrome_motion;
+    if (motion == nullptr || input_.reduced_motion) {
+      return 1;
+    }
+    const bool on = view.pressed == true;
+    if (motion->captions_on.value_or(on) != on) {
+      motion->captions_pop = {};
+      static_cast<void>(motion->captions_pop.Advance(
+          kCaptionsPopScale, input_.now_us, kCaptionsPopDurationUs));
+    }
+    motion->captions_on = on;
+    return motion->captions_pop.Advance(1, input_.now_us,
+                                        kCaptionsPopDurationUs);
+  }
+
   [[nodiscard]] bool OverThemedTrack(const ControlLayout& seek, Point pointer,
                                      float rest_height) const {
     const auto* view = umbra::ui::FindControl(view_model_->controls.controls,
@@ -2763,8 +2779,17 @@ class Painter {
       if (control.id == ControlId::kSettings) {
         turned.rotate = input_.menu_pose.gear_turn;
       }
+      float ink_alpha = icon_alpha;
+      if (control.id == ControlId::kCaptions) {
+        const float side = icon.width * CaptionsPopScale(view);
+        icon = Rect{icon.Centre().x - (side / 2), icon.Centre().y - (side / 2),
+                    side, side};
+        if (view.pressed != true && !Focused(control.id)) {
+          ink_alpha *= kCaptionsOffOpacity;
+        }
+      }
       Moved(turned, icon, [&] {
-        PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
+        PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, ink_alpha),
                         icon_alpha, motion);
       });
     }

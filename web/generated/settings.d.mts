@@ -187,6 +187,7 @@ export interface LuxSettingValues {
   "ui.controls.auto_hide_ms": number;
   "ui.controls.auto_hide_touch_ms": number;
   "ui.controls.auto_hide_tv_ms": number;
+  "ui.controls.captions_button": boolean;
   "ui.controls.centre_play": "none" | "bare" | "disc" | "glass";
   "ui.controls.glass": "full" | "inset" | "awake";
   "ui.controls.hidden": readonly string[];

@@ -298,7 +298,7 @@ TEST_P(DesktopUiAnimationTest, AThemeWithSpacingUsesTheUprightBar) {
     static_cast<void>(rig->Render());
     EXPECT_EQ(rig->harness.Driver().Config().viewport_controls,
               spaced ? umbra::ui::ViewportControls::kUpright
-                     : umbra::ui::ViewportControls::kCompact);
+                     : umbra::ui::ViewportControls::kSmall);
   }
 }
 

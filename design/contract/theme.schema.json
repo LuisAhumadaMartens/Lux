@@ -290,6 +290,7 @@
         "ui.controls.auto_hide_ms",
         "ui.controls.auto_hide_touch_ms",
         "ui.controls.auto_hide_tv_ms",
+        "ui.controls.captions_button",
         "ui.controls.centre_play",
         "ui.controls.glass",
         "ui.controls.idle",
@@ -705,6 +706,7 @@
     },
     "typedSettings": {
       "properties": {
+        "ui.controls.captions_button": { "type": "boolean" },
         "ui.controls.centre_play": { "enum": ["none", "bare", "disc", "glass"] },
         "ui.controls.glass": { "enum": ["full", "inset", "awake"] },
         "ui.controls.shadows": { "type": "boolean" },
@@ -981,7 +983,7 @@
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/controlName" }
     },
-    "controlName": { "enum": ["play_pause", "mute", "volume", "settings", "pip", "fullscreen", "live"] },
+    "controlName": { "enum": ["play_pause", "mute", "volume", "captions", "settings", "pip", "fullscreen", "live"] },
     "region": {
       "type": "object",
       "additionalProperties": false,

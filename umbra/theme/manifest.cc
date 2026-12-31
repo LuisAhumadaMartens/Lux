@@ -274,10 +274,12 @@ std::optional<std::string> ControlAppearanceSettingProblem(
       return NameProblem(named, value);
     }
   }
-  if ((key == "ui.progress.show_buffered" || key == "ui.controls.shadows") &&
+  if ((key == "ui.progress.show_buffered" || key == "ui.controls.shadows" ||
+       key == "ui.controls.captions_button") &&
       !AsBool(value).has_value()) {
     return std::string(
-        "showing the buffered range or the control shadows is a boolean");
+        "showing the buffered range, the control shadows or the captions "
+        "button is a boolean");
   }
   if (std::ranges::find(kFractionSettings, key) == kFractionSettings.end()) {
     return std::nullopt;

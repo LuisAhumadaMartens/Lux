@@ -26,6 +26,7 @@
   <string name="control_seek" formatted="false">Перемотка</string>
   <string name="control_settings" formatted="false">Настройки</string>
   <string name="control_skip_ad" formatted="false">Пропустить рекламу</string>
+  <string name="control_subtitles" formatted="false">Субтитры</string>
   <string name="control_unmute" formatted="false">Включить звук</string>
   <string name="control_volume" formatted="false">Громкость</string>
   <string name="error_back" formatted="false">Назад</string>

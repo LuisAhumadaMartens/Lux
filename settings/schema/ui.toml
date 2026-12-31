@@ -109,6 +109,20 @@ since = "0.1.0"
 description = "Seek step for one left or right press on a television remote while the scrubber is focused. Holding the button repeats the step before the seek commits. Shared with the Google TV D-pad."
 
 [[settings]]
+key = "ui.controls.captions_button"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "A subtitles button in the control bar, filled while subtitles show. It appears when the video has a subtitle or caption track."
+
+[[settings]]
 key = "ui.controls.volume_direction"
 type = "enum"
 default = "sideways"
