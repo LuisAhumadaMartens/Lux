@@ -130,6 +130,10 @@ constexpr std::array<std::string_view, 7> kPhases{
     "idle", "loading", "playing", "paused", "buffering", "ended", "error"};
 constexpr std::array<std::string_view, 3> kMenuKinds{"submenu", "choice",
                                                      "toggle"};
+constexpr std::array<std::string_view, 7> kVideoCodecs{
+    "unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"};
+constexpr std::array<std::string_view, 4> kVideoRanges{"sdr", "pq", "hlg",
+                                                       "dolby-vision"};
 
 std::string ControlName(const std::vector<ControlView>& controls,
                         ControlId id) {
@@ -265,6 +269,23 @@ void WriteControl(JsonWriter& out, const ControlView& control) {
   out.End('}');
 }
 
+void WriteMenuVideo(JsonWriter& out, const MenuVideo& video) {
+  out.Begin('{');
+  out.Key("width");
+  out.Int(video.width);
+  out.Key("height");
+  out.Int(video.height);
+  out.Key("frame_rate");
+  out.Double(video.frame_rate);
+  out.Key("codec");
+  out.String(Name(kVideoCodecs, video.codec));
+  out.Key("range");
+  out.String(Name(kVideoRanges, video.range));
+  out.Key("bitrate_bps");
+  out.Int(video.bitrate_bps);
+  out.End('}');
+}
+
 void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
   out.Begin('{');
   out.Key("id");
@@ -278,6 +299,10 @@ void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
   if (!node.label_args.empty()) {
     out.Key("label_args");
     WriteArgs(out, node.label_args);
+  }
+  if (node.video.has_value()) {
+    out.Key("video");
+    WriteMenuVideo(out, *node.video);
   }
   out.Key("children");
   out.Begin('[');
@@ -329,6 +354,40 @@ void WriteMenuSection(JsonWriter& out, const ViewModel& vm) {
   out.Key("root");
   if (vm.menu.root) {
     WriteMenuNode(out, *vm.menu.root);
+  } else {
+    out.Null();
+  }
+  out.End('}');
+}
+
+void WriteChapters(JsonWriter& out, const std::vector<Chapter>& chapters) {
+  out.Key("chapters");
+  out.Begin('[');
+  for (const Chapter& chapter : chapters) {
+    out.Begin('{');
+    out.Key("start_us");
+    out.Int(chapter.start_us);
+    out.Key("end_us");
+    out.Int(chapter.end_us);
+    out.Key("title");
+    out.String(chapter.title);
+    out.End('}');
+  }
+  out.End(']');
+}
+
+void WriteAdPlayback(JsonWriter& out, const AdPlayback& ad) {
+  out.Key("ad");
+  out.Begin('{');
+  out.Key("position_us");
+  out.Int(ad.playhead.position_us);
+  out.Key("rate");
+  out.Double(ad.playhead.rate);
+  out.Key("anchor_us");
+  out.Int(ad.playhead.anchor_us);
+  out.Key("duration_us");
+  if (ad.duration_us) {
+    out.Int(*ad.duration_us);
   } else {
     out.Null();
   }
@@ -388,6 +447,12 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
     out.End('}');
   }
   out.End(']');
+  if (!seek.chapters.empty()) {
+    WriteChapters(out, seek.chapters);
+  }
+  if (seek.ad) {
+    WriteAdPlayback(out, *seek.ad);
+  }
   out.Key("scrub");
   if (seek.scrub) {
     out.Begin('{');

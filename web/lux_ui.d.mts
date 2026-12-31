@@ -75,6 +75,7 @@ export interface LuxUiAdReport {
     | "adbreakend" | "alladscompleted";
   readonly currentTime?: number;
   readonly skipOffset?: number;
+  readonly duration?: number;
   readonly podPosition?: number;
   readonly podSize?: number;
   readonly skippable?: boolean;
@@ -258,6 +259,13 @@ export interface LuxUiSeekBarSection {
   readonly buffered_us: readonly (readonly [number, number])[];
   readonly ad_markers: readonly LuxUiAdMarker[];
   readonly scrub: { readonly fraction: number; readonly position_us: number } | null;
+  readonly chapters?: readonly { readonly start_us: number; readonly end_us: number; readonly title: string }[];
+  readonly ad?: {
+    readonly position_us: number;
+    readonly rate: number;
+    readonly anchor_us: number;
+    readonly duration_us: number | null;
+  };
 }
 
 export interface LuxUiAdMarker {

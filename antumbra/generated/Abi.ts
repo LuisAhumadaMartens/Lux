@@ -85,6 +85,23 @@ export enum LuxVideoTrackKind {
   Metadata = 8,
 }
 
+export enum LuxVideoCodecFamily {
+  Unknown = 0,
+  H264 = 1,
+  Hevc = 2,
+  Av1 = 3,
+  Vp9 = 4,
+  Vp8 = 5,
+  Theora = 6,
+}
+
+export enum LuxVideoDynamicRange {
+  Sdr = 0,
+  Pq = 1,
+  Hlg = 2,
+  DolbyVision = 3,
+}
+
 export enum LuxStyledCueFlag {
   SnapToLines = 1,
   LineAuto = 2,

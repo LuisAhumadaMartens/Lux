@@ -8,6 +8,7 @@ lux_disable_exceptions(umbra_pipeline_test_support)
 
 add_executable(umbra_pipeline_unittests
   adaptation_limits_test.cc
+  video_variants_test.cc
   buffer_manager_test.cc
   dash_index_resolver_test.cc
   elementary_stream_source_test.cc

@@ -1816,6 +1816,50 @@ class Packer {
       }
     }
     PlaceSide(end, row, right - end_width, styled);
+    if (!plan.flex.has_value() && HoldsPlay(start)) {
+      PlaceAdTrack(Rect{pad + start_width + gap, row.y,
+                        right - end_width - (end.empty() ? 0.0F : gap) - pad -
+                            start_width - gap,
+                        row.height});
+    }
+  }
+
+  [[nodiscard]] static bool HoldsPlay(const std::vector<Element>& elements) {
+    return std::ranges::any_of(elements, [](const Element& element) {
+      return element.control != nullptr &&
+             element.control->id == ControlId::kPlayPause;
+    });
+  }
+
+  void PlaceAdTrack(const Rect& space) {
+    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
+    if (!view_model_->modes.ad_active || !ad.has_value()) {
+      return;
+    }
+    const float font = TimeFont();
+    const float clock =
+        ad->duration_us.has_value()
+            ? input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
+                      .advance *
+                  font
+            : 0.0F;
+    const float taken = clock > 0 ? clock + Bar().gap : 0.0F;
+    const float width = space.width - taken;
+    if (width < kMinimumAdTrackWidth) {
+      return;
+    }
+    const float height =
+        view_model_->progress.style.has_value()
+            ? static_cast<float>(view_model_->progress.style->rest_height_px)
+            : style_->tight;
+    layout_.ad_track = AdTrackLayout{
+        .track = Rect{space.FromStart(taken, width, rtl_),
+                      space.y + ((space.height - height) / 2), width, height},
+        .clock =
+            Rect{space.FromStart(0, clock, rtl_), space.y, clock, space.height},
+        .font_size = font,
+        .baseline = BaselineIn(metrics_, font, space.y, space.height),
+        .rtl = rtl_};
   }
 
   const LayoutInput* input_;

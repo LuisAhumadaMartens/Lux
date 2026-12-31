@@ -1001,4 +1001,85 @@ TEST(AdaptationLimitsTest, WithoutAProviderEveryRenditionIsEligible) {
 }
 
 }
+namespace {
+
+constexpr const char* kHevcCodec = "hvc1.1.6.L150.90";
+
+AdaptationLimits Preferring(settings::VideoPreferredCodec codec) {
+  AdaptationLimits limits;
+  limits.video.codec = codec;
+  return limits;
+}
+
+std::map<std::string, std::string> HevcBelowTheTop() {
+  return {{"p360", kHevcCodec}, {"p720", kHevcCodec}, {"p1080", kHevcCodec}};
+}
+
+}
+
+TEST(AdaptationLimitsTest, APreferredCodecKeepsAdaptationAmongItsRenditions) {
+  LadderHarness harness(HarnessOptions{.snapshot = std::nullopt,
+                                       .forward_goal_ms = 60'000,
+                                       .capabilities = nullptr,
+                                       .codecs = HevcBelowTheTop(),
+                                       .presentation = nullptr});
+  harness.Sink().limits = Preferring(settings::VideoPreferredCodec::kHevc);
+  harness.Start();
+  harness.Steps(8);
+  ExpectSettledOn(harness, "p1080");
+  EXPECT_FALSE(Requested(harness.Renditions(), "p2160"));
+}
+
+TEST(AdaptationLimitsTest, APreferredCodecAppliesToAPlayingStream) {
+  LadderHarness harness(HarnessOptions{.snapshot = std::nullopt,
+                                       .forward_goal_ms = 60'000,
+                                       .capabilities = nullptr,
+                                       .codecs = HevcBelowTheTop(),
+                                       .presentation = nullptr});
+  harness.Start();
+  harness.Steps(4);
+  ASSERT_EQ(harness.Source().SelectedVideoTrackId(), "p2160");
+  harness.Sink().limits = Preferring(settings::VideoPreferredCodec::kHevc);
+  harness.Steps(4);
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p1080");
+}
+
+TEST(AdaptationLimitsTest, APreferenceNothingOffersChangesNothing) {
+  LadderHarness harness;
+  harness.Sink().limits = Preferring(settings::VideoPreferredCodec::kVp9);
+  harness.Start();
+  harness.Steps(6);
+  ExpectSettledOn(harness, "p2160");
+}
+
+TEST(AdaptationLimitsTest, APreferredCodecIsFoundInAnotherSwitchingSet) {
+  const std::shared_ptr<const manifest::Presentation> ladder =
+      MakeLadderPresentation(false, HevcBelowTheTop());
+  manifest::Presentation presentation = *ladder;
+  const auto& tracks =
+      presentation.periods.front()->switching_sets.front()->tracks;
+  manifest::Period period = *presentation.periods.front();
+  manifest::SwitchingSet advanced = *period.switching_sets.front();
+  manifest::SwitchingSet efficient = advanced;
+  advanced.tracks = {tracks[3]};
+  efficient.id = manifest::SwitchingSetId("efficient");
+  efficient.tracks = {tracks[0], tracks[1], tracks[2]};
+  period.switching_sets.clear();
+  period.switching_sets.push_back(manifest::Freeze(std::move(advanced)));
+  period.switching_sets.push_back(manifest::Freeze(std::move(efficient)));
+  presentation.periods.clear();
+  presentation.periods.push_back(manifest::Freeze(std::move(period)));
+  LadderHarness harness(HarnessOptions{
+      .snapshot = std::nullopt,
+      .forward_goal_ms = 60'000,
+      .capabilities = nullptr,
+      .codecs = {},
+      .presentation = std::make_shared<const manifest::Presentation>(
+          std::move(presentation))});
+  harness.Sink().limits = Preferring(settings::VideoPreferredCodec::kHevc);
+  harness.Start();
+  harness.Steps(8);
+  EXPECT_EQ(harness.Source().SelectedVideoTrackId(), "p1080");
+}
+
 }

@@ -52,7 +52,9 @@
   <string name="menu_captions" formatted="false">Subtítols</string>
   <string name="menu_captions_off" formatted="false">Desactivats</string>
   <string name="menu_close" formatted="false">Tanca</string>
+  <string name="menu_codec" formatted="false">Còdec</string>
   <string name="menu_literal" formatted="false">{text}</string>
+  <string name="menu_picture" formatted="false">Imatge</string>
   <string name="menu_quality" formatted="false">Qualitat</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_speed" formatted="false">Velocitat</string>

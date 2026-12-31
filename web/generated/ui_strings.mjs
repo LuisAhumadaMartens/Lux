@@ -415,6 +415,14 @@ export const uiStrings = {
     "es": "Cerrar",
     "ru": "Закрыть"
   },
+  "menu.codec": {
+    "ar-XB": "[Codec]",
+    "ca": "Còdec",
+    "en": "Codec",
+    "en-XA": "[Çódéç ~~~]",
+    "es": "Códec",
+    "ru": "Кодек"
+  },
   "menu.literal": {
     "ar-XB": "[{text}]",
     "ca": "{text}",
@@ -422,6 +430,14 @@ export const uiStrings = {
     "en-XA": "[{text} ~~~]",
     "es": "{text}",
     "ru": "{text}"
+  },
+  "menu.picture": {
+    "ar-XB": "[Picture]",
+    "ca": "Imatge",
+    "en": "Picture",
+    "en-XA": "[Píçtúré ~~~]",
+    "es": "Imagen",
+    "ru": "Изображение"
   },
   "menu.quality": {
     "ar-XB": "[Quality]",

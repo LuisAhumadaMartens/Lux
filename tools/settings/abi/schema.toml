@@ -118,6 +118,33 @@ values = [
 ]
 
 [[enums]]
+name = "LuxVideoCodecFamily"
+c_prefix = "LUX_VIDEO_CODEC_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Unknown", c_name = "UNKNOWN", value = 0 },
+  { name = "H264", c_name = "H264", value = 1 },
+  { name = "Hevc", c_name = "HEVC", value = 2 },
+  { name = "Av1", c_name = "AV1", value = 3 },
+  { name = "Vp9", c_name = "VP9", value = 4 },
+  { name = "Vp8", c_name = "VP8", value = 5 },
+  { name = "Theora", c_name = "THEORA", value = 6 },
+]
+
+[[enums]]
+name = "LuxVideoDynamicRange"
+c_prefix = "LUX_VIDEO_RANGE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Sdr", c_name = "SDR", value = 0 },
+  { name = "Pq", c_name = "PQ", value = 1 },
+  { name = "Hlg", c_name = "HLG", value = 2 },
+  { name = "DolbyVision", c_name = "DOLBY_VISION", value = 3 },
+]
+
+[[enums]]
 name = "LuxStyledCueFlag"
 c_prefix = "LUX_STYLED_CUE_"
 c_type = ""

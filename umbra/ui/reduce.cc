@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -732,6 +733,41 @@ std::vector<AdTimelineMarker> NormaliseAdMarkers(
   return markers;
 }
 
+constexpr std::size_t kMaximumChapters = 256;
+
+std::vector<Chapter> NormaliseChapters(std::vector<Chapter> chapters) {
+  const auto empty = [](const Chapter& chapter) {
+    return chapter.start_us < 0 || chapter.end_us <= chapter.start_us;
+  };
+  std::erase_if(chapters, empty);
+  std::ranges::stable_sort(chapters, {}, &Chapter::start_us);
+  for (std::size_t index = 1; index < chapters.size(); ++index) {
+    chapters[index - 1].end_us =
+        std::min(chapters[index - 1].end_us, chapters[index].start_us);
+  }
+  std::erase_if(chapters, empty);
+  if (chapters.size() > kMaximumChapters) {
+    chapters.resize(kMaximumChapters);
+  }
+  return chapters;
+}
+
+Micros AdPosition(const ad::Break& adbreak, Micros now_us) {
+  const Playhead& head = adbreak.playhead;
+  const auto elapsed = static_cast<double>(now_us - head.anchor_us);
+  const Micros position =
+      head.position_us + static_cast<Micros>(std::llround(head.rate * elapsed));
+  return std::clamp<Micros>(
+      position, 0,
+      adbreak.duration_us.value_or(std::numeric_limits<Micros>::max()));
+}
+
+void AnchorAd(ad::Break& adbreak, Micros position_us, Micros now_us) {
+  adbreak.playhead = {.position_us = position_us,
+                      .rate = adbreak.phase == AdPhase::kPlaying ? 1.0 : 0.0,
+                      .anchor_us = now_us};
+}
+
 void ReduceDuration(Media& media, const DurationChanged& changed) {
   media.duration_us = std::max<Micros>(changed.duration_us, 0);
   media.duration_known = true;
@@ -785,6 +821,8 @@ void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
     media.buffered = buffered->ranges;
   } else if (const auto* markers = As<AdMarkersChanged>(input)) {
     media.ad_markers = NormaliseAdMarkers(markers->markers);
+  } else if (const auto* chapters = As<ChaptersChanged>(input)) {
+    media.chapters = NormaliseChapters(chapters->chapters);
   } else if (const auto* volume = As<VolumeChanged>(input)) {
     media.volume = std::clamp(volume->volume, 0.0, 1.0);
     media.muted = volume->muted;
@@ -890,7 +928,7 @@ PlaybackRegion ReducePlayback(const PlaybackRegion& region, const View& view,
   return next;
 }
 
-AdRegion ReduceAd(const AdRegion& region, const Input& input) {
+AdRegion ReduceAd(const AdRegion& region, const Input& input, Micros now_us) {
   if (const auto* started = As<AdBreakStarted>(input)) {
     return ad::Break{
         .owner = started->owner,
@@ -900,7 +938,9 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
         .countdown_seconds = started->countdown_seconds,
         .pod_index = started->pod_index,
         .pod_size = started->pod_size,
-        .click_through = started->click_through};
+        .click_through = started->click_through,
+        .playhead = {},
+        .duration_us = std::nullopt};
   }
   if (As<AdBreakEnded>(input) != nullptr) {
     return ad::Content{};
@@ -910,7 +950,12 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
     return region;
   }
   ad::Break next = *adbreak;
-  if (As<AdSkipAvailable>(input) != nullptr) {
+  if (const auto* progress = As<AdProgressChanged>(input)) {
+    next.duration_us = progress->duration_us;
+    next.playhead.rate = 0;
+    next.playhead.position_us = progress->position_us;
+    AnchorAd(next, AdPosition(next, now_us), now_us);
+  } else if (As<AdSkipAvailable>(input) != nullptr) {
     if (next.skip == AdSkip::kWaiting) {
       next.skip = AdSkip::kAvailable;
     }
@@ -925,6 +970,9 @@ AdRegion ReduceAd(const AdRegion& region, const Input& input) {
     next.phase = AdPhase::kPaused;
   } else if (As<AdBufferingStarted>(input) != nullptr) {
     next.phase = AdPhase::kBuffering;
+  }
+  if (next.phase != adbreak->phase) {
+    AnchorAd(next, AdPosition(*adbreak, now_us), now_us);
   }
   return next;
 }
@@ -1852,7 +1900,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   ReduceTimeChoice(next, previous, config, in);
   next.media = ReduceMedia(previous.media, in, view, fx);
   next.playback = ReducePlayback(previous.playback, view, in, fx);
-  next.ad = ReduceAd(previous.ad, in);
+  next.ad = ReduceAd(previous.ad, in, view.now_us);
   ReducePicture(next, in);
   ReduceWarning(next, in, fx);
   ReducePresentationAvailability(next, in);

@@ -1066,6 +1066,26 @@ Declared bitrate, or 0 when unknown.
 
 Codec string, possibly empty.
 
+## `core.LuxVideoTrack.width`
+
+Width in pixels, or 0 when unknown.
+
+## `core.LuxVideoTrack.codecFamily`
+
+Family of the video codec, for tags.
+
+## `core.LuxVideoTrack.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `core.LuxVideoTrack.dynamicRange`
+
+Dynamic range the manifest or stream declares.
+
+## `core.LuxVideoTrack.playable`
+
+Whether the platform reports that it can play the rendition.
+
 ## `core.LuxTextTrack`
 
 A text track.
@@ -2139,6 +2159,38 @@ Whether it is chosen or on.
 ## `core.LuxUiMenuNode.children`
 
 Nodes below it.
+
+## `core.LuxUiMenuNode.video`
+
+Attributes of the rendition a quality row stands for, or null.
+
+## `core.LuxUiMenuVideo`
+
+Video attributes of a quality menu row.
+
+## `core.LuxUiMenuVideo.width`
+
+Width in pixels, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.height`
+
+Height in pixels, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.frameRate`
+
+Frames per second, or 0 when unknown.
+
+## `core.LuxUiMenuVideo.codec`
+
+Codec family: `unknown`, `h264`, `hevc`, `av1`, `vp9`, `vp8` or `theora`.
+
+## `core.LuxUiMenuVideo.range`
+
+Dynamic range: `sdr`, `pq`, `hlg` or `dolby-vision`.
+
+## `core.LuxUiMenuVideo.bitrateBitsPerSecond`
+
+Declared bit rate, or 0 when unknown.
 
 ## `core.LuxUiMenu`
 

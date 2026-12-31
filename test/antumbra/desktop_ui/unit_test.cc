@@ -1881,6 +1881,45 @@ TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   }
 }
 
+TEST_F(LayoutTest, TheAdTrackSitsBesidePlayAndClearOfTheCreative) {
+  for (const std::optional<std::int64_t> duration :
+       {std::optional<std::int64_t>(15'000'000),
+        std::optional<std::int64_t>()}) {
+    harness_ = std::make_unique<umbra::ui::Harness>();
+    harness_->Prepare(true);
+    harness_->Send(
+        umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                  .skippable = false,
+                                  .countdown_seconds = 0,
+                                  .pod_index = 1,
+                                  .pod_size = 1});
+    harness_->Send(umbra::ui::AdProgressChanged{.position_us = 3'000'000,
+                                                .duration_us = duration});
+    snapshot_ = harness_->Snapshot();
+    style_ = testing::ThemeStyle();
+    catalogue_ = StringCatalogue{};
+    LayoutInput input;
+    input.viewport = Size{640, 360};
+    input.view_model = snapshot_.get();
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    const Layout layout = ComputeLayout(input);
+    ASSERT_TRUE(layout.ad_track.has_value());
+    EXPECT_EQ(layout.ad_track->clock.width > 0, duration.has_value());
+    EXPECT_FALSE(layout.IntersectsProviderReserved(layout.ad_track->track));
+    const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+    ASSERT_NE(play, nullptr);
+    EXPECT_GE(layout.ad_track->track.x, play->hit.Right());
+    for (const ControlLayout& control : layout.controls) {
+      const Rect& track = layout.ad_track->track;
+      EXPECT_TRUE(
+          control.hit.x >= track.Right() || control.hit.Right() <= track.x ||
+          control.hit.y >= track.Bottom() || control.hit.Bottom() <= track.y);
+    }
+  }
+}
+
 TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);
@@ -6300,7 +6339,7 @@ umbra::ui::TrackCatalogue MenuTracks() {
   tracks.quality = {
       {.id = "v0", .label = "", .height = 360, .bitrate_bps = 800'000},
       {.id = "v1", .label = "", .height = 720, .bitrate_bps = 2'500'000},
-      {.id = "v2", .label = "", .height = 720, .bitrate_bps = 4'000'000}};
+      {.id = "v2", .label = "", .height = 1080, .bitrate_bps = 4'000'000}};
   return tracks;
 }
 
@@ -7045,7 +7084,7 @@ TEST_F(LayoutTest, ASubmenuHasAPinnedBackRowAndMarksTheSelectedChoice) {
   EXPECT_EQ(menu.rows[1].label.text, "Auto");
   EXPECT_FALSE(menu.rows[2].selected);
   EXPECT_FALSE(menu.rows[2].check.has_value());
-  EXPECT_EQ(menu.rows[3].label.text, "720p (2.5 Mbps)");
+  EXPECT_EQ(menu.rows[3].label.text, "720p");
   for (std::size_t index = 1; index < menu.rows.size(); ++index) {
     EXPECT_FALSE(menu.rows[index].marker.has_value());
     EXPECT_LT(menu.rows[index - 1].hit.y, menu.rows[index].hit.y);

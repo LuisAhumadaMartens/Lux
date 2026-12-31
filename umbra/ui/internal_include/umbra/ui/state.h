@@ -37,6 +37,7 @@ struct Media {
   Micros window_end_us = 0;
   std::vector<TimeRange> buffered;
   std::vector<AdTimelineMarker> ad_markers;
+  std::vector<Chapter> chapters;
   double rate = 1;
   double resample_ratio = 1;
   bool seeking = false;
@@ -99,6 +100,8 @@ struct Break {
   std::uint32_t pod_index = 0;
   std::uint32_t pod_size = 0;
   bool click_through = false;
+  Playhead playhead;
+  std::optional<Micros> duration_us;
 };
 }
 

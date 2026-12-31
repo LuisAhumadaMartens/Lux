@@ -88,6 +88,8 @@
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
+#include "umbra/pipeline/video_preference.h"
+#include "umbra/pipeline/video_variants.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
@@ -2633,6 +2635,84 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                          .SinceOrigin());
   }
 
+  std::vector<bool> PlayableRenditions(
+      const std::vector<std::shared_ptr<const manifest::Track>>& tracks) {
+    std::vector<bool> playable(tracks.size(), true);
+    const std::vector<abr::RenditionCapability> answers =
+        RenditionCapabilitiesFor(tracks);
+    for (std::size_t index = 0; index < answers.size(); ++index) {
+      playable[index] = answers[index].supported &&
+                        abr::PlaysInOutputMode(answers[index], output_mode_);
+    }
+    return playable;
+  }
+
+  std::vector<VideoVariantTraits> TraitsOfRenditions(
+      const std::vector<std::shared_ptr<const manifest::Track>>& tracks) {
+    const std::vector<bool> playable = PlayableRenditions(tracks);
+    std::vector<VideoVariantTraits> traits;
+    traits.reserve(tracks.size());
+    for (std::size_t index = 0; index < tracks.size(); ++index) {
+      traits.push_back(TraitsOf(*tracks[index], playable[index]));
+    }
+    return traits;
+  }
+
+  const manifest::SwitchingSet* PreferredVideoSet(
+      const manifest::SwitchingSet* current,
+      const VideoPreference& preference) {
+    if (current == nullptr || preference == VideoPreference{}) {
+      return current;
+    }
+    const auto offers = [this, &preference](const manifest::SwitchingSet& set) {
+      const AbrCandidates found =
+          CollectAbrCandidates(set, nullptr, audio_track_);
+      return OffersPreference(TraitsOfRenditions(found.tracks), preference);
+    };
+    if (offers(*current)) {
+      return current;
+    }
+    for (const auto& period : config_.presentation->periods) {
+      const bool holds_current = std::ranges::any_of(
+          period->switching_sets,
+          [current](const auto& set) { return set.get() == current; });
+      if (!holds_current) {
+        continue;
+      }
+      for (const auto& set : period->switching_sets) {
+        if (set->type == penumbra::StreamType::kVideo && offers(*set)) {
+          return set.get();
+        }
+      }
+    }
+    return current;
+  }
+
+  void NarrowToPreference(AbrCandidates& found,
+                          const VideoPreference& preference) {
+    if (preference == VideoPreference{}) {
+      return;
+    }
+    const std::vector<std::size_t> kept =
+        PreferredVariants(TraitsOfRenditions(found.tracks), preference);
+    if (kept.size() == found.tracks.size()) {
+      return;
+    }
+    AbrCandidates narrowed;
+    for (const std::size_t index : kept) {
+      const auto id = static_cast<std::uint64_t>(narrowed.tracks.size()) + 1;
+      abr::Rendition rendition = std::move(found.renditions[index]);
+      rendition.id = id;
+      narrowed.renditions.push_back(std::move(rendition));
+      narrowed.shapes.push_back(found.shapes[index]);
+      narrowed.tracks.push_back(std::move(found.tracks[index]));
+      if (found.current_id == index + 1) {
+        narrowed.current_id = id;
+      }
+    }
+    found = std::move(narrowed);
+  }
+
   std::vector<abr::RenditionCapability> AudioCapabilitiesFor(
       const std::shared_ptr<const manifest::Track>& audio) const {
     if (config_.capabilities == nullptr || audio == nullptr ||
@@ -2746,12 +2826,20 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
          !config_.settings->Get(settings::kAbrEnabled))) {
       return;
     }
-    const manifest::SwitchingSet* set = OwningSet(video_track_);
-    if (set == nullptr || set->tracks.size() < 2) {
+    const AdaptationLimits limits =
+        sink_ == nullptr
+            ? AdaptationLimits{}
+            : sink_->StartupAdaptationLimits().value_or(AdaptationLimits{});
+    const manifest::SwitchingSet* owner = OwningSet(video_track_);
+    const manifest::SwitchingSet* set = PreferredVideoSet(owner, limits.video);
+    if (set == nullptr || (set == owner && set->tracks.size() < 2)) {
       return;
     }
     AbrCandidates found = CollectAbrCandidates(*set, nullptr, audio_track_);
-    if (found.tracks.size() < 2) {
+    NarrowToPreference(found, limits.video);
+    if (found.tracks.empty() ||
+        (found.tracks.size() < 2 && (limits.video == VideoPreference{} ||
+                                     found.tracks.front() == video_track_))) {
       return;
     }
     fixed_policy_->BeginVideoDiscovery();
@@ -2765,10 +2853,6 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     snapshot.current_rendition_id = 0;
     snapshot.candidates = std::move(found.renditions);
     snapshot.rendition_capabilities = RenditionCapabilitiesFor(found.tracks);
-    const AdaptationLimits limits =
-        sink_ == nullptr
-            ? AdaptationLimits{}
-            : sink_->StartupAdaptationLimits().value_or(AdaptationLimits{});
     ApplyFilterPolicy(snapshot, limits, found.shapes);
     const abr::AbrDecision decision = abr_policy_->Decide(snapshot);
     if (decision.rendition_id == 0 ||
@@ -2799,9 +2883,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (pending_seek_.has_value() || dash_at_end_) {
       return {.kind = ChoiceKind::kUndecided, .track = nullptr, .now_ms = 0};
     }
-    const manifest::SwitchingSet* active_set =
-        ActiveSwitchingSet(*video_track_);
-    if (active_set == nullptr || active_set->tracks.size() < 2) {
+    const manifest::SwitchingSet* owner = ActiveSwitchingSet(*video_track_);
+    if (owner == nullptr) {
       return {};
     }
     const AdaptationLimits limits =
@@ -2809,6 +2892,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             ? *opening_limits
             : sink_->AdaptationLimitsFor(*ticket_).value_or(AdaptationLimits{});
     if (!limits.automatic) {
+      return {};
+    }
+    const manifest::SwitchingSet* active_set =
+        PreferredVideoSet(owner, limits.video);
+    if (active_set == owner && active_set->tracks.size() < 2) {
       return {};
     }
     abr::AbrSnapshot snapshot;
@@ -2827,6 +2915,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
     AbrCandidates found =
         CollectAbrCandidates(*active_set, video_track_.get(), audio_track_);
+    NarrowToPreference(found, limits.video);
     const std::uint64_t current_id = found.current_id;
     const std::vector<std::shared_ptr<const manifest::Track>>& candidates =
         found.tracks;
@@ -6203,7 +6292,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }
   }
 
-  void AppendPublishedTracks(SourceDescription& description) const {
+  void AppendPublishedTracks(SourceDescription& description) {
     VisitListedSets([&](const manifest::SwitchingSet& set) {
       if (set.type == penumbra::StreamType::kAudio) {
         AppendAudioTracks(set, description);
@@ -6425,13 +6514,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   void AppendVideoTracks(const manifest::SwitchingSet& set,
-                         SourceDescription& description) const {
+                         SourceDescription& description) {
     const umbra::player::VideoTrackKind kind = VideoKindFor(set);
     const std::string selected = SelectedVideoTrackId();
-    for (const auto& track : set.tracks) {
-      if (track == nullptr) {
-        continue;
-      }
+    std::vector<std::shared_ptr<const manifest::Track>> listed;
+    std::ranges::copy_if(set.tracks, std::back_inserter(listed),
+                         [](const auto& track) { return track != nullptr; });
+    const std::vector<bool> playable = PlayableRenditions(listed);
+    for (std::size_t index = 0; index < listed.size(); ++index) {
+      const std::shared_ptr<const manifest::Track>& track = listed[index];
       const auto* format =
           std::get_if<manifest::VideoTrackFormat>(&track->format);
       description.video_tracks.push_back(
@@ -6444,7 +6535,13 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
            .bitrate_bps = track->bandwidth_bps.value_or(0),
            .codec = track->codecs.empty()
                         ? std::string{}
-                        : codec::FormatCodecString(track->codecs.front())});
+                        : codec::FormatCodecString(track->codecs.front()),
+           .width = 0,
+           .frame_rate = 0,
+           .codec_family = umbra::player::VideoCodecFamily::kUnknown,
+           .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+           .playable = playable[index]});
+      DescribeManifestVideo(*track, description.video_tracks.back());
     }
   }
 

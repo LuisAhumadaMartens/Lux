@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -16,7 +17,7 @@ namespace antumbra::android {
 namespace {
 
 constexpr jsize kAudioTrackIntCount = 5;
-constexpr jsize kVideoTrackLongCount = 8;
+constexpr jsize kVideoTrackLongCount = 13;
 constexpr jsize kTextTrackIntCount = 2;
 constexpr jsize kActiveCueLongCount = 1;
 constexpr jsize kActiveCueDoubleCount = 2;
@@ -148,7 +149,12 @@ jbyteArray VideoTrack(JNIEnv* env, jclass, jlong handle, jint index,
       static_cast<jlong>(track.id_size),
       static_cast<jlong>(track.label_size),
       static_cast<jlong>(track.language_size),
-      static_cast<jlong>(track.codec_size)};
+      static_cast<jlong>(track.codec_size),
+      static_cast<jlong>(track.width),
+      static_cast<jlong>(track.codec_family),
+      std::bit_cast<jlong>(track.frame_rate),
+      static_cast<jlong>(track.dynamic_range),
+      static_cast<jlong>(track.playable)};
   env->SetLongArrayRegion(longs, 0, kVideoTrackLongCount, values.data());
   return strings;
 }

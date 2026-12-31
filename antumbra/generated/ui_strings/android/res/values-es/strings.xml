@@ -52,7 +52,9 @@
   <string name="menu_captions" formatted="false">Subtítulos</string>
   <string name="menu_captions_off" formatted="false">Desactivados</string>
   <string name="menu_close" formatted="false">Cerrar</string>
+  <string name="menu_codec" formatted="false">Códec</string>
   <string name="menu_literal" formatted="false">{text}</string>
+  <string name="menu_picture" formatted="false">Imagen</string>
   <string name="menu_quality" formatted="false">Calidad</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_speed" formatted="false">Velocidad</string>

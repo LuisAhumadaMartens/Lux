@@ -140,6 +140,11 @@ class AbiGeneratorTest(unittest.TestCase):
         for prefix, names in groups:
             expected.update({prefix + name: str(index)
                              for index, name in enumerate(names.split())})
+        for prefix, names in (
+                ("LUX_VIDEO_CODEC_", "UNKNOWN H264 HEVC AV1 VP9 VP8 THEORA"),
+                ("LUX_VIDEO_RANGE_", "SDR PQ HLG DOLBY_VISION")):
+            expected.update({prefix + name: str(index)
+                             for index, name in enumerate(names.split())})
         flag_groups = [
             ("LUX_STYLED_CUE_", (
                 "SNAP_TO_LINES LINE_AUTO VERTICAL SIZE_IS_REGION_EXTENT "

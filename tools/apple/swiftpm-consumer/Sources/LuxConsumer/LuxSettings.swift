@@ -265,6 +265,20 @@ public enum LuxSettings {
         case stretch
     }
 
+    public enum VideoPreferredCodec: String, Sendable, CaseIterable {
+        case auto
+        case h264
+        case hevc
+        case av1
+        case vp9
+    }
+
+    public enum VideoPreferredRange: String, Sendable, CaseIterable {
+        case auto
+        case hdr
+        case sdr
+    }
+
     public static let abrBandwidthMinSampleBytes = LuxSettingKey<Int>.integer(
         "abr.bandwidth.min_sample_bytes",
         allowedValues: "a byte count from 1024 to 1048576"
@@ -1204,5 +1218,13 @@ public enum LuxSettings {
     public static let uiVideoFit = LuxSettingKey<LuxSettings.UiVideoFit>.enumeration(
         "ui.video.fit",
         allowedValues: "one of: contain, cover, stretch"
+    )
+    public static let videoPreferredCodec = LuxSettingKey<LuxSettings.VideoPreferredCodec>.enumeration(
+        "video.preferred_codec",
+        allowedValues: "one of: auto, h264, hevc, av1, vp9"
+    )
+    public static let videoPreferredRange = LuxSettingKey<LuxSettings.VideoPreferredRange>.enumeration(
+        "video.preferred_range",
+        allowedValues: "one of: auto, hdr, sdr"
     )
 }

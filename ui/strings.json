@@ -593,6 +593,17 @@
       }
     },
     {
+      "key": "menu.codec",
+      "description": "Settings menu entry that opens the list of video codecs.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "ru": "Кодек",
+        "es": "Códec",
+        "ca": "Còdec"
+      }
+    },
+    {
       "key": "menu.literal",
       "description": "Menu entry whose text comes from the media, such as an audio track name or a quality level. The text is shown as given.",
       "arguments": {
@@ -603,6 +614,17 @@
         "ru": "{text}",
         "es": "{text}",
         "ca": "{text}"
+      }
+    },
+    {
+      "key": "menu.picture",
+      "description": "Settings menu entry that opens the choice between HDR and standard dynamic range video.",
+      "arguments": {},
+      "locales": {
+        "en": "Picture",
+        "ru": "Изображение",
+        "es": "Imagen",
+        "ca": "Imatge"
       }
     },
     {
