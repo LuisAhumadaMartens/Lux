@@ -439,6 +439,54 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   expect("menu_panel_tv", kTv, open_quality);
 }
 
+TEST_P(ThemeMatrixTest, TheSettingsPanelMoves) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  RigOptions options;
+  options.width = 400;
+  options.height = 640;
+  options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                umbra::ui::Layout::kDesktop);
+  options.config.theme_layout =
+      opened->feed->SelectLayout("desktop", {}, diagnostics);
+  options.ui.theme = opened->feed;
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Paused(rig->harness);
+  rig->harness.Send(umbra::ui::SetMenu{
+      .root = umbra::ui::BuildPlayerMenu(PanelTracks(), "", {}, false, true)});
+  const auto expect = [&](const std::string& name, int after_ms) {
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(after_ms);
+    const RgbaImage image = rig->Render();
+    testing::ExpectGolden("menu_motion_" + name, image, suffix,
+                          ToleranceFor(image));
+    rig->harness.AdvanceMillis(400);
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  };
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.AdvanceMillis(400);
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  const auto toggle =
+      umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings};
+  rig->harness.Send(toggle);
+  expect("open", 40);
+  rig->harness.Send(umbra::ui::MenuPick{.index = 0});
+  expect("page", 30);
+  rig->harness.Send(umbra::ui::MenuBack{});
+  expect("back", 60);
+  rig->harness.Send(toggle);
+  expect("close", 60);
+}
+
 TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
   const SharedState state = ReadSharedState();
   const std::vector<std::pair<FrameClass, penumbra::desktop::PixelSize>>

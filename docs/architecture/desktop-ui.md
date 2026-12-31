@@ -382,6 +382,10 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   state. Both apply to every theme with a menu style, on the web too.
 - `MenuRowTextOf` (`menu_values.cc`) gives each row its text, as on the web: "Auto, 1080p" with an HDR tag for Quality,
   "Auto, HDR" for Picture, and the tags 4K and HD on the quality page.
+- `MenuMotion` (`menu_motion.cc`) compares the layout of each frame with the last one and gives the painter a `MenuPose`.
+  The motion has the times and distances of `web/menu_motion.mjs`: the panel grows out of the settings button, pages
+  slide in from their side, a new check mark grows, and controls and captions that the panel covers fade with it. It
+  does not run with reduced motion, during an ad or beside an error.
 - When the rows do not fit, the panel takes all the room that it may, and the row after the last whole one shows as far
   as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
