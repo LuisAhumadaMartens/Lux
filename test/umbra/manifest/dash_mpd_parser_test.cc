@@ -770,7 +770,7 @@ void AppendIndexSummary(std::ostringstream& summary, const Track& track) {
   summary << "track bandwidth=" << track.bandwidth_bps.value_or(0)
           << " segments=" << (index == nullptr ? 0 : index->size()) << '\n';
   if (const auto* template_index =
-          dynamic_cast<const TemplateSegmentIndex*>(index)) {
+          index == nullptr ? nullptr : index->AsTemplate()) {
     summary << "runs=";
     bool first = true;
     for (const TimelineRun& run : template_index->Runs()) {
@@ -783,7 +783,7 @@ void AppendIndexSummary(std::ostringstream& summary, const Track& track) {
     }
     summary << '\n';
   } else if (const auto* explicit_index =
-                 dynamic_cast<const ExplicitSegmentIndex*>(index)) {
+                 index == nullptr ? nullptr : index->AsExplicit()) {
     AppendExplicitSegments(summary, *explicit_index);
   } else if (track.segments.Location().has_value()) {
     AppendDeferredIndex(summary, *track.segments.Location());

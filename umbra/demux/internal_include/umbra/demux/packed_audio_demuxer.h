@@ -119,24 +119,36 @@ class AdtsDemuxer final : public PackedAudioDemuxer {
  public:
   explicit AdtsDemuxer(DemuxerOutput& output)
       : PackedAudioDemuxer(output, PackedAudioKind::kAdts) {}
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kAdts;
+  }
 };
 
 class Mp3Demuxer final : public PackedAudioDemuxer {
  public:
   explicit Mp3Demuxer(DemuxerOutput& output)
       : PackedAudioDemuxer(output, PackedAudioKind::kMp3) {}
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kMp3;
+  }
 };
 
 class Ac3Demuxer final : public PackedAudioDemuxer {
  public:
   explicit Ac3Demuxer(DemuxerOutput& output)
       : PackedAudioDemuxer(output, PackedAudioKind::kAc3) {}
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kAc3;
+  }
 };
 
 class Eac3Demuxer final : public PackedAudioDemuxer {
  public:
   explicit Eac3Demuxer(DemuxerOutput& output)
       : PackedAudioDemuxer(output, PackedAudioKind::kEac3) {}
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kEac3;
+  }
 };
 
 }
