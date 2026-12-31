@@ -1354,8 +1354,8 @@ std::shared_ptr<const MenuNode> ColumnMenu(std::string_view first) {
                   .selected = false,
                   .children = {},
                   .label_args = {}};
-    for (const std::string_view name : {std::string_view{"a"},
-                                        std::string_view{"b"}}) {
+    for (const std::string_view name :
+         {std::string_view{"a"}, std::string_view{"b"}}) {
       node.children.push_back(MenuNode{.id = id + "." + std::string(name),
                                        .label_key = "menu.literal",
                                        .kind = MenuItemKind::kChoice,
@@ -1439,8 +1439,7 @@ TEST(Menu, APickInEitherColumnOfAListIsTakenFromThatColumn) {
     return std::shared_ptr<const MenuNode>(root, &node);
   };
   harness.Send(MenuPick{
-      .index = 0,
-      .presented_item = presented(root->children[0].children[0])});
+      .index = 0, .presented_item = presented(root->children[0].children[0])});
   EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.a");
   EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{0});
   harness.Send(
@@ -1592,13 +1591,11 @@ TEST(Menu, ASheetTakesAPickFromAnySectionAndStaysOpen) {
   const auto presented = [&root](const MenuNode& node) {
     return std::shared_ptr<const MenuNode>(root, &node);
   };
-  harness.Send(
-      MenuPick{.index = 1, .presented_item = nullptr, .section = 1U});
+  harness.Send(MenuPick{.index = 1, .presented_item = nullptr, .section = 1U});
   EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.b");
   ExpectAt(harness, {1}, 1);
   harness.Send(MenuPick{
-      .index = 2,
-      .presented_item = presented(root->children[0].children[2])});
+      .index = 2, .presented_item = presented(root->children[0].children[2])});
   EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.low");
   ExpectAt(harness, {0}, 2);
   harness.Send(MenuBack{});

@@ -432,16 +432,14 @@ class ThemeAuditTest : public ::testing::Test {
     ASSERT_TRUE(layout.menu.has_value());
     const Rect screen{0, 0, window.width, window.height};
     for (const MenuRowLayout& row : layout.menu->rows) {
-      const bool sheet =
-          layout.menu->look.has_value() &&
-          (layout.menu->look->kind == MenuLookKind::kSheet ||
-           layout.menu->look->kind == MenuLookKind::kDrawer);
+      const bool sheet = layout.menu->look.has_value() &&
+                         (layout.menu->look->kind == MenuLookKind::kSheet ||
+                          layout.menu->look->kind == MenuLookKind::kDrawer);
       if (!sheet) {
         EXPECT_GE(row.hit.width, style_.target);
       }
       if (sheet) {
-        const float height =
-            SheetRow(row, layout.menu->look->kind, window);
+        const float height = SheetRow(row, layout.menu->look->kind, window);
         if (row.hit.height > 0 &&
             row.hit.Bottom() < layout.menu->panel.Bottom() &&
             row.hit.y > layout.menu->panel.y) {
@@ -655,8 +653,8 @@ TEST_F(ThemeAuditTest, ASheetNamesEveryChoiceByItsSectionAndTakesAPressThere) {
     }
   }
   ASSERT_TRUE(second_language.has_value());
-  const std::optional<umbra::ui::Intent> press = IntentForAction(
-      Tree(layout), *second_language, AccessibleAction::kPress);
+  const std::optional<umbra::ui::Intent> press =
+      IntentForAction(Tree(layout), *second_language, AccessibleAction::kPress);
   ASSERT_TRUE(press.has_value());
   harness_->Send(*press);
   const auto chosen = harness_->Snapshot();

@@ -1107,7 +1107,8 @@ bool ShowsColumns(const UiConfig& config, const menu::Open& open) {
 }
 
 std::uint32_t SelectedChild(const MenuNode& node) {
-  const auto found = std::ranges::find(node.children, true, &MenuNode::selected);
+  const auto found =
+      std::ranges::find(node.children, true, &MenuNode::selected);
   return found == node.children.end()
              ? 0
              : static_cast<std::uint32_t>(found - node.children.begin());
@@ -1159,8 +1160,7 @@ menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
                          const MenuPick& pick) {
   menu::Open column = open;
   const MenuNode* const item = pick.presented_item.get();
-  if (pick.index < root.children.size() &&
-      &root.children[pick.index] == item) {
+  if (pick.index < root.children.size() && &root.children[pick.index] == item) {
     column.path.clear();
   } else if (open.category < root.children.size()) {
     const std::vector<MenuNode>& choices =
@@ -1251,8 +1251,8 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
       next.menu_root == nullptr) {
     return region;
   }
-  MenuRegion followed = FollowMenuItems(*open, previous.menu_root.get(),
-                                        next.menu_root.get());
+  MenuRegion followed =
+      FollowMenuItems(*open, previous.menu_root.get(), next.menu_root.get());
   auto* page = std::get_if<menu::Open>(&followed);
   const std::vector<MenuNode>& before = previous.menu_root->children;
   if (page != nullptr && page->path.empty() && open->category < before.size()) {
@@ -2069,7 +2069,8 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   }
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =
-      ReduceMenu(FollowMenuItems(previous.menu, previous, next, *view.config), view, in, fx);
+      ReduceMenu(FollowMenuItems(previous.menu, previous, next, *view.config),
+                 view, in, fx);
   next.presentation = ReducePresentationMode(view, in, fx);
   next.pip_request = ReducePipRequest(view, in, fx);
   ApplyPipRules(next, previous);

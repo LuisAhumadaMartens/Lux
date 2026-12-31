@@ -153,8 +153,8 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       if (row.section >= 0 &&
           static_cast<std::size_t>(row.section) < menu.root->children.size()) {
         parent = &menu.root->children[static_cast<std::size_t>(row.section)];
-        node.description = catalogue.Resolve(parent->label_key,
-                                             parent->label_args);
+        node.description =
+            catalogue.Resolve(parent->label_key, parent->label_args);
       } else if (row.category || (layout.menu->page != nullptr &&
                                   layout.menu->page->id == menu.root->id)) {
         parent = menu.root.get();
@@ -167,7 +167,8 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       const MenuNode& item = parent->children[index];
       const auto section =
           row.section < 0 ? 0U : static_cast<std::uint32_t>(row.section) + 1;
-      node.id = kAccessibleMenuItemBase + (section * kMenuSectionStride) + index;
+      node.id =
+          kAccessibleMenuItemBase + (section * kMenuSectionStride) + index;
       node.position = index + 1;
       node.set_size = static_cast<std::uint32_t>(parent->children.size());
       node.offscreen = row.hit.Empty();

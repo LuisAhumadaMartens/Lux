@@ -72,8 +72,8 @@ menu::Open MovedAcross(const menu::Open& open, const MenuNode& root,
     if (Stacked(config, node)) {
       return open;
     }
-    const bool inside = forwards ? *place.choice + 1 < node.children.size()
-                                 : *place.choice > 0;
+    const bool inside =
+        forwards ? *place.choice + 1 < node.children.size() : *place.choice > 0;
     if (inside) {
       menu::Open moved = open;
       moved.highlighted = forwards ? *place.choice + 1 : *place.choice - 1;
@@ -94,8 +94,8 @@ menu::Open MovedAlong(const menu::Open& open, const MenuNode& root,
   const Place place = PlaceOf(open);
   const MenuNode& node = root.children[place.item];
   if (place.choice.has_value() && Stacked(config, node)) {
-    const bool inside = down ? *place.choice + 1 < node.children.size()
-                             : *place.choice > 0;
+    const bool inside =
+        down ? *place.choice + 1 < node.children.size() : *place.choice > 0;
     if (inside) {
       menu::Open moved = open;
       moved.highlighted = down ? *place.choice + 1 : *place.choice - 1;

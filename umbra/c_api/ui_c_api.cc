@@ -819,10 +819,9 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
         SlotBits(animations->Find("reduced_slots"));
     const umbra::base::JsonValue* menu = animations->Find("settings_menu");
     config.themed_menu = menu != nullptr;
-    const std::string* style =
-        menu == nullptr || !context.draws_theme_layout
-            ? nullptr
-            : std::get_if<std::string>(&menu->value);
+    const std::string* style = menu == nullptr || !context.draws_theme_layout
+                                   ? nullptr
+                                   : std::get_if<std::string>(&menu->value);
     config.list_menu = style != nullptr && *style == "list";
     config.flat_menu = FlatMenuOf(style);
   }

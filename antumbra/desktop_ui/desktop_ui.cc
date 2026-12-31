@@ -331,10 +331,10 @@ void DesktopUi::ReportAnimatedSlots() {
   config.reduced_animation_slots = reduced_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
   config.list_menu = style_.settings_menu == "list";
-  config.flat_menu = style_.settings_menu == "sheet" ? umbra::ui::FlatMenu::kSheet
-                     : style_.settings_menu == "drawer"
-                         ? umbra::ui::FlatMenu::kDrawer
-                         : umbra::ui::FlatMenu::kNone;
+  config.flat_menu =
+      style_.settings_menu == "sheet"    ? umbra::ui::FlatMenu::kSheet
+      : style_.settings_menu == "drawer" ? umbra::ui::FlatMenu::kDrawer
+                                         : umbra::ui::FlatMenu::kNone;
   if (config.layout == umbra::ui::Layout::kTv &&
       std::ranges::find(config.hidden_controls, "volume") ==
           config.hidden_controls.end()) {

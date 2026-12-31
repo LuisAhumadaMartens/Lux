@@ -276,8 +276,8 @@ void MenuMotion::PosePage(std::int64_t now_us, MenuPageMotion& page) const {
   }
   const float before = past_->panel.height;
   const float after = menu_->panel.height;
-  const bool drawer = menu_->look.has_value() &&
-                      menu_->look->kind == MenuLookKind::kDrawer;
+  const bool drawer =
+      menu_->look.has_value() && menu_->look->kind == MenuLookKind::kDrawer;
   if (!drawer && ms < kHeightMs && std::abs(after - before) > kHeightChange) {
     page.height = Between(before, after, Enter(ms, kHeightMs));
   }

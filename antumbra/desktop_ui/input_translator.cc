@@ -676,10 +676,9 @@ void InputTranslator::ReleaseInMenu(const MenuLayout& menu,
     out.emplace_back(umbra::ui::Intent{
         umbra::ui::MenuBack{.presented_page = picked.target}});
   } else {
-    umbra::ui::MenuPick pick{
-        .index = static_cast<std::uint32_t>(picked.item),
-        .presented_item = picked.target,
-        .section = std::nullopt};
+    umbra::ui::MenuPick pick{.index = static_cast<std::uint32_t>(picked.item),
+                             .presented_item = picked.target,
+                             .section = std::nullopt};
     if (picked.section >= 0) {
       pick.section = static_cast<std::uint32_t>(picked.section);
     }
