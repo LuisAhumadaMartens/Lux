@@ -82,6 +82,7 @@
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/player_menu.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"
@@ -3023,6 +3024,204 @@ TEST_F(LayoutTest, BothReplayButtonsActivateThroughDesktopInput) {
   }
 }
 
+void EndedBroadcast(umbra::ui::Harness& harness, std::int64_t window_us) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::DurationChanged{.duration_us = 0, .live = true});
+  harness.Send(umbra::ui::SeekableChanged{.start_us = 0, .end_us = window_us});
+  harness.Send(umbra::ui::PlaybackStarted{});
+  harness.Send(umbra::ui::DurationChanged{.duration_us = window_us});
+  harness.Send(umbra::ui::PlaybackEnded{});
+}
+
+void EndedRewindableBroadcast(umbra::ui::Harness& harness) {
+  EndedBroadcast(harness, 60'000'000);
+}
+
+void EndedBroadcastWithoutRewind(umbra::ui::Harness& harness) {
+  EndedBroadcast(harness, 10'000'000);
+}
+
+TEST_F(LayoutTest, AFinishedBroadcastSaysSoWhereTheDesignPutsIt) {
+  struct Case {
+    Size viewport;
+    float under_replay = 0;
+    float alone = 0;
+    float font = 0;
+  };
+  constexpr std::array<Case, 4> kCases{
+      {{.viewport = {960, 540}, .under_replay = 320, .alone = 258, .font = 16},
+       {.viewport = {560, 315},
+        .under_replay = 191.5F,
+        .alone = 191.5F,
+        .font = 16},
+       {.viewport = {400, 225},
+        .under_replay = 124.25F,
+        .alone = 102.5F,
+        .font = 14},
+       {.viewport = {220, 124},
+        .under_replay = 82.84F,
+        .alone = 54,
+        .font = 11.5F}}};
+  for (const Case& expected : kCases) {
+    const float width = expected.viewport.width;
+    const Layout replayable =
+        Compute(EndedRewindableBroadcast, expected.viewport);
+    EXPECT_NE(replayable.Find(umbra::ui::ControlId::kReplayCentre), nullptr)
+        << width;
+    ASSERT_TRUE(replayable.live_ended.has_value()) << width;
+    EXPECT_EQ(replayable.live_ended->message, "This live stream has ended");
+    EXPECT_NEAR(replayable.live_ended->box.y, expected.under_replay, 0.01F)
+        << width;
+    ASSERT_FALSE(replayable.live_ended->lines.empty()) << width;
+    for (const TextBlock& line : replayable.live_ended->lines) {
+      EXPECT_FLOAT_EQ(line.font_size, expected.font) << width;
+      EXPECT_NEAR(line.origin.x + (line.shaped.advance * line.font_size / 2),
+                  width / 2, 0.01F)
+          << width;
+    }
+    const Layout alone =
+        Compute(EndedBroadcastWithoutRewind, expected.viewport);
+    EXPECT_EQ(alone.Find(umbra::ui::ControlId::kReplayCentre), nullptr)
+        << width;
+    ASSERT_TRUE(alone.live_ended.has_value()) << width;
+    EXPECT_NEAR(alone.live_ended->box.y, expected.alone, 0.01F) << width;
+    EXPECT_EQ(alone.Find(umbra::ui::ControlId::kSeekBar), nullptr) << width;
+    EXPECT_EQ(alone.Find(umbra::ui::ControlId::kSettings), nullptr) << width;
+    EXPECT_FALSE(alone.time_box.has_value()) << width;
+  }
+}
+
+TEST_F(LayoutTest, TheEndedBroadcastLineStaysClearOfFullScreenWhenTiny) {
+  const Layout layout = Compute(EndedRewindableBroadcast, Size{220, 124});
+  const ControlLayout* way_out = layout.Find(umbra::ui::ControlId::kFullscreen);
+  ASSERT_NE(way_out, nullptr);
+  ASSERT_TRUE(layout.live_ended.has_value());
+  EXPECT_TRUE(layout.live_ended->box.Intersected(way_out->hit).Empty());
+  EXPECT_LE(layout.live_ended->box.Bottom(), 124.0F);
+}
+
+TEST_F(LayoutTest, AFinishedBroadcastWithoutRewindHasNoBar) {
+  for (const Size size : {Size{220, 124}, Size{400, 225}, Size{960, 540}}) {
+    const Layout layout = Compute(EndedBroadcastWithoutRewind, size);
+    EXPECT_TRUE(layout.controls.empty()) << size.width;
+    ASSERT_TRUE(layout.live_ended.has_value());
+    EXPECT_EQ(layout.live_ended->lines.size(), 1U) << size.width;
+  }
+}
+
+TEST_F(LayoutTest, OnlyAFinishedBroadcastSaysThatItEnded) {
+  constexpr Size kViewport{640, 360};
+  EXPECT_FALSE(Compute(testing::LiveBehind, kViewport).live_ended.has_value());
+  EXPECT_FALSE(Compute(testing::Playing, kViewport).live_ended.has_value());
+  EXPECT_FALSE(Compute(EndedVideo, kViewport).live_ended.has_value());
+}
+
+TEST_F(LayoutTest, ScreenReadersHearThatTheBroadcastEnded) {
+  const Layout layout = Compute(EndedRewindableBroadcast, Size{640, 360});
+  ASSERT_TRUE(layout.live_ended.has_value());
+  AccessibilityInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout;
+  input.catalogue = &catalogue_;
+  const AccessibilityTree tree = BuildAccessibilityTree(input);
+  const AccessibleNode* status = tree.Find(kAccessibleLiveEndedId);
+  ASSERT_NE(status, nullptr);
+  EXPECT_EQ(status->role, AccessibleRole::kStatus);
+  EXPECT_EQ(status->name, "This live stream has ended");
+}
+
+void EndedBroadcastUnderStatistics(umbra::ui::Harness& harness) {
+  EndedRewindableBroadcast(harness);
+  harness.Send(umbra::ui::ShowStatisticsCode{});
+  for (const umbra::ui::Direction direction : umbra::ui::kStatisticsCode) {
+    harness.Send(umbra::ui::EnterStatisticsCode{.direction = direction});
+  }
+  harness.AdvanceMillis(560);
+}
+
+TEST_F(LayoutTest, ScreenReadersSkipTheEndedBroadcastBehindSmallStatistics) {
+  configure_ = [](umbra::ui::UiConfig& config) { config.statistics = true; };
+  Compute(EndedBroadcastUnderStatistics, Size{400, 225});
+  const StatisticsReadings readings;
+  LayoutInput placement;
+  placement.viewport = Size{400, 225};
+  placement.view_model = snapshot_.get();
+  placement.style = &style_;
+  placement.shaper = &Shaper();
+  placement.catalogue = &catalogue_;
+  placement.statistics_readings = &readings;
+  const Layout layout = ComputeLayout(placement);
+  ASSERT_TRUE(layout.statistics_panel.has_value());
+  ASSERT_TRUE(layout.statistics_panel->small);
+  AccessibilityInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout;
+  input.catalogue = &catalogue_;
+  EXPECT_EQ(BuildAccessibilityTree(input).Find(kAccessibleLiveEndedId),
+            nullptr);
+}
+
+TEST_F(LayoutTest, TheLiveBadgeReturnsToLiveByMouseFingerAndKeyboard) {
+  using umbra::ui::ControlId;
+  const auto dispatch = [this](const std::vector<umbra::ui::Input>& inputs) {
+    for (const auto& input : inputs) {
+      harness_->Send(input);
+    }
+  };
+  const auto returns = [this] {
+    return std::ranges::count_if(
+        harness_->Effects(), [](const umbra::ui::SequencedEffect& effect) {
+          return std::holds_alternative<umbra::ui::PlayerSeekToLive>(
+              effect.effect);
+        });
+  };
+  for (const SDL_MouseID device : {SDL_MouseID{1}, SDL_TOUCH_MOUSEID}) {
+    const Layout layout = Compute(testing::LiveBehind, Size{640, 360});
+    harness_->ClearEffects();
+    const ControlLayout* badge = layout.Find(ControlId::kLive);
+    ASSERT_NE(badge, nullptr);
+    const Point point = badge->hit.Centre();
+    SDL_Event button{};
+    button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    button.button.button = SDL_BUTTON_LEFT;
+    button.button.which = device;
+    button.button.x = point.x;
+    button.button.y = point.y;
+    InputTranslator translator;
+    dispatch(translator.Translate(button, layout, true));
+    dispatch(Release(translator, button, layout, true, {}));
+    EXPECT_EQ(returns(), 1) << device;
+  }
+  const Layout layout = Compute(testing::LiveBehind, Size{640, 360});
+  harness_->ClearEffects();
+  harness_->Send(umbra::ui::FocusControl{.id = ControlId::kLive});
+  ASSERT_EQ(harness_->Snapshot()->focus.target, ControlId::kLive);
+  SDL_Event enter{};
+  enter.type = SDL_EVENT_KEY_DOWN;
+  enter.key.key = SDLK_RETURN;
+  InputTranslator translator;
+  dispatch(translator.Translate(enter, layout, true));
+  EXPECT_EQ(returns(), 1);
+}
+
+TEST_F(LayoutTest, TheLiveBadgeIsNamedAtTheEdgeAndBehindIt) {
+  const auto name = [this](void (*scenario)(umbra::ui::Harness&)) {
+    const Layout layout = Compute(scenario, Size{640, 360});
+    AccessibilityInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout;
+    input.catalogue = &catalogue_;
+    const AccessibilityTree tree = BuildAccessibilityTree(input);
+    const auto badge =
+        std::ranges::find_if(tree.nodes, [](const AccessibleNode& node) {
+          return node.name == "LIVE" || node.name == "Go to live";
+        });
+    return badge == tree.nodes.end() ? std::string() : badge->name;
+  };
+  EXPECT_EQ(name(testing::LiveAtEdge), "LIVE");
+  EXPECT_EQ(name(testing::LiveBehind), "Go to live");
+}
+
 class ComposeTest : public LayoutTest {
  protected:
   DrawList Run(void (*scenario)(umbra::ui::Harness&), float chrome_alpha,
@@ -3162,6 +3361,21 @@ class ComposeTest : public LayoutTest {
   bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, PaintsTheFinishedBroadcastInBoldEvenWithoutChrome) {
+  for (const float chrome_alpha : {1.0F, 0.0F}) {
+    const DrawList list = Run(EndedRewindableBroadcast, chrome_alpha);
+    ASSERT_TRUE(layout_.live_ended.has_value());
+    const Rect box = layout_.live_ended->box;
+    const auto painted = std::ranges::count_if(
+        list.Commands(), [&box](const DrawCommand& command) {
+          const auto* glyph = std::get_if<GlyphCommand>(&command);
+          return glyph != nullptr && glyph->style.bold &&
+                 glyph->origin.y >= box.y && glyph->origin.y <= box.Bottom();
+        });
+    EXPECT_GT(painted, 0) << chrome_alpha;
+  }
+}
 
 TEST_F(ComposeTest, ShadesTheWholeVideoAtEndUntilAnAdTakesOver) {
   const Rgba shade{4.0F / 255, 6.0F / 255, 16.0F / 255, 0.56F};

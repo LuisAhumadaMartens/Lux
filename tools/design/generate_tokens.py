@@ -138,10 +138,12 @@ def render(catalogue, fixed_properties=None):
 
 def render_outputs(root):
     replay = replay_defaults.load(root)
+    up_next = up_next_defaults.load(root)
     properties = replay_defaults.css_properties(replay)
-    properties.update(up_next_defaults.css_properties(up_next_defaults.load(root)))
+    properties.update(up_next_defaults.css_properties(up_next))
     outputs = render(load(root / "themes/classic/tokens"), properties)
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
+    outputs[up_next_defaults.HEADER_PATH] = up_next_defaults.render_header(up_next)
     return outputs
 
 
