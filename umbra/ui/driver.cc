@@ -126,6 +126,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
+      captions_available_sent_ = false;
       chapters_sent_.clear();
       has_sent_ = false;
       Dispatch(EngineEvent{LoadStarted{.paused = player_.Sample().paused}});
@@ -141,6 +142,7 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       manual_quality_id_.clear();
       last_text_id_.clear();
       captions_sent_ = false;
+      captions_available_sent_ = false;
       has_sent_ = false;
       Dispatch(EngineEvent{SourceCleared{.paused = player_.Sample().paused}});
       RefreshMenu();
@@ -521,10 +523,13 @@ void UiDriver::RefreshMenu(bool animate_captions) {
       captions = true;
     }
   }
-  if (captions != captions_sent_) {
+  const bool available = !tracks.text.empty();
+  if (captions != captions_sent_ || available != captions_available_sent_) {
     captions_sent_ = captions;
-    Dispatch(EngineEvent{
-        CaptionsChanged{.showing = captions, .animate = animate_captions}});
+    captions_available_sent_ = available;
+    Dispatch(EngineEvent{CaptionsChanged{.showing = captions,
+                                         .animate = animate_captions,
+                                         .available = available}});
   }
   if (tracks.chapters != chapters_sent_) {
     chapters_sent_ = tracks.chapters;

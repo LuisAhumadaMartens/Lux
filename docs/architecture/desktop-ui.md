@@ -380,7 +380,8 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   Mute follows them, because the bar has no volume button there.
 - An official theme has the bar of `ViewportControls::kUpright` in a window that is higher than wide, from 240 pixels.
   It leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar of one row
-  shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge.
+  shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge. Its progress
+  bar and bottom shade look as they do with the pointer near the bar, whether or not there is a pointer.
 - The speeds are 0.5×, 1×, 1.25×, 1.5× and 2×. Another speed that an app has set, such as 0.75×, has a row of its own
   while it is in use. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked
   state. Both apply to every theme with a menu style, on the web too.
@@ -402,7 +403,8 @@ A theme whose `settingsMenu` is `list` gets the two columns of the
 - Category rows and choice rows have their own accessibility identifiers, `kAccessibleMenuCategoryBase` and
   `kAccessibleMenuItemBase`, so that a screen reader can tell the columns apart. The shown category reports itself as
   expanded.
-- The desktop player ships one weight of its font, so it does not draw the chosen rows bolder as the web player does.
+- The desktop player ships one weight of its font, so it thickens the chosen rows synthetically. The other rows keep
+  the regular weight, where the web player uses a medium one.
 
 A theme whose `settingsMenu` is `sheet` or `drawer` shows every section at once (`menu_sheet.cc`), with the sizes
 and the motion of the [web player](web-player-element.md). The sheet is blurred glass above the bar where the renderer

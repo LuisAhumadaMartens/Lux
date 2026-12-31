@@ -25,6 +25,7 @@ export type UiStringKey =
   | "control.seek"
   | "control.settings"
   | "control.skip_ad"
+  | "control.subtitles"
   | "control.unmute"
   | "control.volume"
   | "error.back"
@@ -336,6 +337,14 @@ export const uiStrings = {
     "en-XA": "[Skíp ád ~~~]",
     "es": "Omitir anuncio",
     "ru": "Пропустить рекламу"
+  },
+  "control.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "ca": "Subtítols",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "es": "Subtítulos",
+    "ru": "Субтитры"
   },
   "control.unmute": {
     "ar-XB": "[Unmute]",

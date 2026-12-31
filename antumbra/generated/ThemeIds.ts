@@ -204,6 +204,7 @@ export type IconId = (typeof iconIds)[number];
 
 export const controlIds = [
   "ad_learn_more",
+  "captions",
   "fullscreen",
   "live",
   "mute",

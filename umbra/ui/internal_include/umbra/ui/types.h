@@ -75,6 +75,7 @@ enum class ControlId : std::uint16_t {
   kReplayCentre = 11,
   kUpNextPlay = 12,
   kUpNextCancel = 13,
+  kCaptions = 14,
   kFirstCustom = 64,
 };
 
@@ -302,7 +303,14 @@ struct ControlSpacing {
                          const ControlSpacing&) = default;
 };
 
-enum class ViewportControls { kWide, kCompact, kNarrow, kUpright, kMinimal };
+enum class ViewportControls {
+  kWide,
+  kCompact,
+  kSmall,
+  kNarrow,
+  kUpright,
+  kMinimal
+};
 
 [[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
                                                    ControlId id) {
@@ -312,6 +320,10 @@ enum class ViewportControls { kWide, kCompact, kNarrow, kUpright, kMinimal };
   if ((mode == ViewportControls::kNarrow ||
        mode == ViewportControls::kUpright) &&
       (id == ControlId::kMute || id == ControlId::kVolume)) {
+    return false;
+  }
+  if (mode != ViewportControls::kWide && mode != ViewportControls::kCompact &&
+      id == ControlId::kCaptions) {
     return false;
   }
   return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
@@ -351,6 +363,7 @@ struct UiConfig {
   std::uint16_t animated_slots = 0;
   std::uint16_t reduced_animation_slots = 0;
   bool themed_menu = false;
+  bool captions_button = false;
   bool list_menu = false;
   FlatMenu flat_menu = FlatMenu::kNone;
   bool statistics_in_menu = false;
