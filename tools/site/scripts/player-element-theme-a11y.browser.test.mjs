@@ -56,7 +56,7 @@ const smallestTarget = 24;
 const panelTargets = {
   desktop: { row: 29, header: 32, list: 29.6 },
   phone: { row: 42, header: 42, list: 34.9 },
-  tv: { row: 43.5, header: 48, list: 47.4 },
+  tv: { row: 43.5, header: 48, list: 31.6 },
 };
 const buttonAreas = {
   desktop: { icon: 24, reach: 10, scale: 1 },

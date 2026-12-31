@@ -4686,6 +4686,7 @@ export class LuxPlayerElement extends HTMLElement {
       return false;
     }
     root.toggleAttribute("data-upright", upright);
+    this.#markProgressNear(false);
     return true;
   }
 
@@ -6223,17 +6224,16 @@ export class LuxPlayerElement extends HTMLElement {
   #moveColumns(opening, turn, shown) {
     const { menu, menuList, menuOptions } = this.#parts;
     const motion = this.#menuMotion;
-    const scale = this.#layout === "tv" ? MENU_TV_SCALE : 1;
     if (opening) {
       this.#menuToggled = true;
       motion.open({ menu, style: "list", gear: null, vanished: this.#menuCovers() });
       openList(motion, {
-        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true, scale,
+        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true,
       });
     } else if (turn !== null) {
       turnList(motion, {
         menu, categories: menuList, options: menuOptions, past: turn.past,
-        down: shown.category > this.#menuShown.category, from: this.#menuShown.category, scale,
+        down: shown.category > this.#menuShown.category, from: this.#menuShown.category,
       });
     }
   }
@@ -6932,8 +6932,12 @@ export class LuxPlayerElement extends HTMLElement {
     return rect.width > 0 ? clamp(offset / rect.width, 0, 1) : 0;
   }
 
+  #markProgressNear(pointerNear) {
+    this.#root.toggleAttribute("data-progress-near", pointerNear || this.#root.hasAttribute("data-upright"));
+  }
+
   #clearProgressPointer() {
-    this.#root.removeAttribute("data-progress-near");
+    this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
   }
 
@@ -6952,7 +6956,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     const nearTop = player.height > player.width ? player.top : player.top + player.height * .66;
     const near = x >= player.left && x <= player.right && y > nearTop && y <= player.bottom;
-    root.toggleAttribute("data-progress-near", near);
+    this.#markProgressNear(near);
     if (!root.hasAttribute("data-progress-states")) {
       return;
     }

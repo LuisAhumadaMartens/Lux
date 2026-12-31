@@ -118,7 +118,8 @@ a style, or with one that the player does not draw, gets the built-in menu. Unde
 built-in menu too.
 
 A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
-pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar
+pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. Its progress
+bar and bottom shade look as they do with the pointer near the bar, whether or not there is a pointer. A bar
 of one row shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge.
 While the settings are open, the controls and the captions are hidden. The centre play button has its full size at every
 width.
@@ -142,9 +143,10 @@ close. Captions in a region, vertical captions and image captions only move when
 it hides the controls and the captions. The categories stand right-aligned beside a column of choices 200 pixels wide,
 140 in a small or an upright player, and a dot marks the chosen one. A right-to-left layout mirrors both columns. A
 plug-in panel has its title in place of the categories. Both columns slide in from the side of the choices and leave in
-one step, a change of category moves only the choices, and the dot travels to a new choice. A television fills the
-focused row in white and draws every size 1.5 times as large. Choosing a category keeps the focus on it, the arrows move
-between the columns, and Back closes the menu. The
+one step, a change of category moves only the choices, and the dot travels to a new choice. A television keeps the same
+text and columns, fills the focused row in white, pads the rows at their sides, brings the columns closer and tints the
+shown category. Choosing a category keeps the focus on it, the arrows move between the columns, and Back closes the menu.
+The
 [headless UI](ui.md#menu-tree-and-pointer-selection) holds the shown category, so the desktop player behaves the same.
 
 ## Preferred aspect ratio
