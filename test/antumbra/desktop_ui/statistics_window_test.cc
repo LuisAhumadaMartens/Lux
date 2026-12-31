@@ -512,7 +512,7 @@ TEST_P(DesktopUiStatisticsTest, TheSquaresShrinkWithThePlayer) {
 }
 
 TEST_P(DesktopUiStatisticsTest, AWidePlayerHasTheGraphsBesideTheRows) {
-  if (!SetUpPlayer(960, 540)) {
+  if (!SetUpThemed("daylight", 960, 540)) {
     return;
   }
   OpenPanel();
@@ -527,7 +527,7 @@ TEST_P(DesktopUiStatisticsTest, AWidePlayerHasTheGraphsBesideTheRows) {
 }
 
 TEST_P(DesktopUiStatisticsTest, ACompactPlayerHasTheNarrowerColumns) {
-  if (!SetUpPlayer(600, 338)) {
+  if (!SetUpThemed("daylight", 600, 338)) {
     return;
   }
   OpenPanel();
@@ -553,7 +553,7 @@ TEST_P(DesktopUiStatisticsTest, ASmallPlayerShowsOnlyTheNumbers) {
 }
 
 TEST_P(DesktopUiStatisticsTest, AnUprightPlayerKeepsTheGraphsBelowTheRows) {
-  if (!SetUpPlayer(390, 693)) {
+  if (!SetUpThemed("daylight", 390, 693)) {
     return;
   }
   OpenPanel();

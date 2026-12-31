@@ -1276,7 +1276,9 @@ class DesktopUiInputTest : public UiGpuTest {
     RigOptions options = Options();
     options.width = width;
     options.height = height;
-    if (!vertical) {
+    if (vertical) {
+      options.config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+    } else {
       auto theme = std::make_shared<umbra::theme::ThemeLayout>(
           *testing::DefaultTheme().layout);
       auto& leading = theme->slots.at(0).controls;
