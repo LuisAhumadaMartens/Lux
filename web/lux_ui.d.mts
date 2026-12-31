@@ -149,6 +149,13 @@ export declare const LuxUiIntent: Readonly<{
   PLAY_NEXT: 48;
   CANCEL_UP_NEXT: 49;
   REPORT_UP_NEXT: 50;
+  STATISTICS_HOLD_BEGIN: 51;
+  STATISTICS_HOLD_MOVE: 52;
+  STATISTICS_HOLD_END: 53;
+  STATISTICS_HOLD_CANCEL: 54;
+  STATISTICS_SHOW_CODE: 55;
+  STATISTICS_ENTER_CODE: 56;
+  STATISTICS_CLOSE: 57;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

@@ -20,6 +20,10 @@ The optional `LuxSettingDescriptor.themeable` field tells a theme reader whether
 (`optional`) or must supply it (`required`). A value of `no` or an absent field means that the theme cannot set
 the key. Existing applications can continue to supply descriptors that omit the field.
 
+A descriptor with `themeOwned` names a
+[setting that the theme owns](settings-ownership.md#what-the-registry-enforces). The panel says under it that the
+active theme decides the value.
+
 | Schema type | Control |
 | --- | --- |
 | `boolean` | switch |

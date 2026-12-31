@@ -30,7 +30,7 @@ class InputTranslator {
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
       bool fullscreen = false, std::span<const std::string> seek_devices = {},
       bool seek_on_horizontal_scroll = false, bool volume_focused = false,
-      std::int64_t now_us = 0);
+      std::int64_t now_us = 0, bool settings_focused = false);
   bool SelectMouseForMotion(const SDL_Event& event);
   void EndScroll(std::vector<umbra::ui::Input>& out);
   void CancelInteraction(std::vector<umbra::ui::Input>& out);
@@ -73,6 +73,25 @@ class InputTranslator {
     int step;
 
     friend bool operator==(const SurfaceClick&, const SurfaceClick&) = default;
+  };
+
+  struct Swipe {
+    Point start;
+    bool touch;
+  };
+
+  struct Hold {
+    SDL_MouseID device;
+    Point start;
+    bool touch;
+  };
+
+  struct WheelSwipe {
+    float x = 0;
+    float y = 0;
+    float size = 0;
+    Uint64 time_ns = 0;
+    bool done = false;
   };
 
   struct Scroll {
@@ -126,6 +145,24 @@ class InputTranslator {
   void OnKeyDown(const SDL_KeyboardEvent& key, const Layout& layout,
                  bool fullscreen, bool volume_focused,
                  std::vector<umbra::ui::Input>& out);
+  void PressStatistics(const SDL_MouseButtonEvent& button, Point point,
+                       std::vector<umbra::ui::Input>& out);
+  void EndStatisticsPress(std::vector<umbra::ui::Input>& out);
+  void MoveStatisticsPress(const SDL_MouseMotionEvent& motion,
+                           std::vector<umbra::ui::Input>& out);
+  void EndMouseStatisticsPress(std::vector<umbra::ui::Input>& out);
+  void EndStatisticsKey(const SDL_KeyboardEvent& key,
+                        std::vector<umbra::ui::Input>& out);
+  void OnScroll(const SDL_MouseWheelEvent& wheel, const Layout& layout,
+                bool chrome_visible, bool seek_on_horizontal_scroll,
+                std::vector<umbra::ui::Input>& out);
+  bool ReleaseStatistics(Point point, const Layout& layout,
+                         std::vector<umbra::ui::Input>& out);
+  void SwipeByWheel(const SDL_MouseWheelEvent& wheel, bool touch,
+                    std::vector<umbra::ui::Input>& out);
+  bool OnStatisticsKey(const SDL_KeyboardEvent& key, const std::string& name,
+                       const Layout& layout, bool settings_focused,
+                       std::vector<umbra::ui::Input>& out);
   bool OnNoticeButton(Point point, const Layout& layout, bool pressed,
                       std::vector<umbra::ui::Input>& out);
   bool OnMenuButton(Point point, const Layout& layout, bool pressed,
@@ -146,6 +183,11 @@ class InputTranslator {
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;
+  std::optional<Swipe> swipe_;
+  std::optional<Hold> hold_;
+  std::optional<WheelSwipe> wheel_swipe_;
+  bool key_hold_ = false;
+  bool settings_focused_ = false;
   std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
   std::optional<std::int64_t> volume_close_us_;

@@ -2060,6 +2060,33 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
   }
 });
 
+test(`${browserName} resizes across every width tier without a page error`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8",
+    undefined, { width: 500 });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "tv"; });
+    await ready(page);
+    const player = page.locator("lux-player");
+    const narrow = () => player.locator("[part=root]").evaluate((node) => node.hasAttribute("data-width-narrow"));
+    const sweep = async () => {
+      for (const width of [700, 520, 440, 380, 330, 290, 250, 210, 170, 140, 100, 180, 320, 700, 140, 500]) {
+        await player.evaluate((node, value) => new Promise((resolveFrames) => {
+          node.style.width = `${value}px`;
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolveFrames)));
+        }), width);
+        assert.equal(await narrow(), width < 340, `The width tier did not follow ${width}px`);
+      }
+    };
+    await sweep();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("menu", { name: "Settings" }).waitFor({ timeout: 3000 });
+    await sweep();
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 for (const input of ["TV remote", "phone touch"]) {
   const remote = input === "TV remote";
   test(`${browserName} selects Audio and Quality by ${input} in a compact player`, {

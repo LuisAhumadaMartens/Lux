@@ -1067,9 +1067,10 @@ async function assertGlassDock(tab, message) {
 
 for (const knob of ["always", "never"]) {
   const glass = knob === "never";
+  const theme = glass ? EDGE : "cat.lux.theme.classic";
   test(`renders the vertical volume rail with ${glass ? "a glass surface and no knob" : "a solid surface and a knob"}`, { skip }, async () => {
     await withPlayer({
-      settings: { "ui.theme.id": EDGE, "ui.surface.glass.enabled": glass, "ui.progress.knob": knob },
+      settings: { "ui.theme.id": theme, "ui.surface.glass.enabled": glass },
       context: { reducedMotion: "reduce" },
     }, async (tab) => {
       if (glass) await assertGlassDock(tab, "volume");

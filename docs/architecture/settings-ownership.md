@@ -40,6 +40,22 @@ Theme presentation consumes facts that the player reports for a particular insta
 position, duration, seekable range, live edge, buffering, and control visibility. For example, the player can report
 a live edge and a delay behind it, and the theme can choose which labels to show for those values.
 
+## What the registry enforces
+
+The [settings reference](../reference/settings/ui.md) marks a key as owned by the theme once its migration is done.
+While a theme is attached, an app value for such a key is stored and not applied. These keys are owned by the theme:
+
+- the seek bar: every `ui.progress.*` key;
+- the bottom shade: every `ui.surface.bottom_shade.*` key;
+- the control appearance: `ui.controls.centre_play`, `ui.controls.glass`, `ui.controls.shadows` and every
+  `ui.controls.spacing.*` key;
+- `ui.controls.idle` and `ui.spinner.size_px`;
+- the clock: `ui.time.mode`, `ui.time.toggle` and `ui.time.separator`.
+
+The other presentation keys in the table above still accept an app value over the theme. `ui.surface.glass.enabled`
+is also how an app turns off a costly effect, and layout, control visibility, picture, preferred box, hide delays and
+the spinner delay wait for their theme options or format members.
+
 ## Manifest fields and declared options
 
 | Group | Manifest fields | Role |

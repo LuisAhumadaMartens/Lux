@@ -21,6 +21,7 @@
 #include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -2249,7 +2250,56 @@ CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
   return placement;
 }
 
-Layout ComputeLayout(const LayoutInput& input) { return Packer(input).Run(); }
+namespace {
+
+void MoveNotice(NoticeLayout& notice, float amount) {
+  notice.card.y += amount;
+  notice.icon.y += amount;
+  notice.close.y += amount;
+  notice.close_hit.y += amount;
+  for (TextBlock& line : notice.lines) {
+    line.origin.y += amount;
+  }
+}
+
+void PlaceStatistics(Layout& layout, const LayoutInput& input) {
+  if (layout.error.has_value()) {
+    return;
+  }
+  const auto& statistics = input.view_model->modes.statistics;
+  layout.statistics_holding = statistics.has_value() && statistics->holding;
+  const StatisticsInput placement{.viewport = input.viewport,
+                                  .band = layout.band,
+                                  .view_model = input.view_model,
+                                  .shaper = input.shaper,
+                                  .catalogue = input.catalogue,
+                                  .readings = input.statistics_readings,
+                                  .seconds_back = input.statistics_seconds_back,
+                                  .last_code = input.statistics_last_code,
+                                  .scroll = input.statistics_scroll,
+                                  .copied = input.statistics_copied,
+                                  .touch = input.volume_touch};
+  layout.statistics_code = PlaceStatisticsCode(placement);
+  layout.statistics_panel = PlaceStatisticsPanel(placement);
+  if (!layout.statistics_panel.has_value() || !layout.notice.has_value()) {
+    return;
+  }
+  const Rect& panel = layout.statistics_panel->panel;
+  if (layout.statistics_panel->small) {
+    layout.notice.reset();
+  } else if (!layout.notice->card.Intersected(panel).Empty()) {
+    MoveNotice(*layout.notice,
+               panel.Bottom() + kNoticeGap - layout.notice->card.y);
+  }
+}
+
+}
+
+Layout ComputeLayout(const LayoutInput& input) {
+  Layout layout = Packer(input).Run();
+  PlaceStatistics(layout, input);
+  return layout;
+}
 
 ViewportControls ViewportControlsFor(float width) {
   if (width < kMinimalPlayerWidth) {

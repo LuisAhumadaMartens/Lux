@@ -82,6 +82,7 @@
 #include "umbra/ui/keyboard_map.h"
 #include "umbra/ui/player_menu.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"
@@ -3122,6 +3123,37 @@ TEST_F(LayoutTest, ScreenReadersHearThatTheBroadcastEnded) {
   ASSERT_NE(status, nullptr);
   EXPECT_EQ(status->role, AccessibleRole::kStatus);
   EXPECT_EQ(status->name, "This live stream has ended");
+}
+
+void EndedBroadcastUnderStatistics(umbra::ui::Harness& harness) {
+  EndedRewindableBroadcast(harness);
+  harness.Send(umbra::ui::ShowStatisticsCode{});
+  for (const umbra::ui::Direction direction : umbra::ui::kStatisticsCode) {
+    harness.Send(umbra::ui::EnterStatisticsCode{.direction = direction});
+  }
+  harness.AdvanceMillis(560);
+}
+
+TEST_F(LayoutTest, ScreenReadersSkipTheEndedBroadcastBehindSmallStatistics) {
+  configure_ = [](umbra::ui::UiConfig& config) { config.statistics = true; };
+  Compute(EndedBroadcastUnderStatistics, Size{400, 225});
+  const StatisticsReadings readings;
+  LayoutInput placement;
+  placement.viewport = Size{400, 225};
+  placement.view_model = snapshot_.get();
+  placement.style = &style_;
+  placement.shaper = &Shaper();
+  placement.catalogue = &catalogue_;
+  placement.statistics_readings = &readings;
+  const Layout layout = ComputeLayout(placement);
+  ASSERT_TRUE(layout.statistics_panel.has_value());
+  ASSERT_TRUE(layout.statistics_panel->small);
+  AccessibilityInput input;
+  input.view_model = snapshot_.get();
+  input.layout = &layout;
+  input.catalogue = &catalogue_;
+  EXPECT_EQ(BuildAccessibilityTree(input).Find(kAccessibleLiveEndedId),
+            nullptr);
 }
 
 TEST_F(LayoutTest, TheLiveBadgeReturnsToLiveByMouseFingerAndKeyboard) {
