@@ -166,6 +166,7 @@ function intersects(a, b) {
 
 const origin = Object.freeze({ x: 0, y: 0 });
 const avoidanceDuration = 135;
+const asideMotion = Object.freeze({ duration: 200, easing: "cubic-bezier(.2,.9,.25,1)", composite: "add" });
 const relaxDelay = 100;
 
 function clipped(rect, bounds) {
@@ -224,12 +225,13 @@ function leastCoveringOffset(home, bottom, obstacles) {
   return best;
 }
 
-function nearestOffset(home, area, obstacles) {
+function nearestOffset(home, area, obstacles, lane = { x: 0, width: area.width }) {
   if (!obstacles.some((other) => intersects(home, other))) return origin;
-  const right = area.width - home.width;
+  const left = lane.x;
+  const right = lane.x + lane.width - home.width;
   const bottom = area.height - home.height;
-  if (right < 0 || bottom < 0) return origin;
-  const columns = new Set([home.x, 0, right]);
+  if (right < left || bottom < 0) return origin;
+  const columns = new Set([home.x, left, right]);
   for (const rect of obstacles) {
     columns.add(rect.x - home.width).add(rect.x + rect.width);
   }
@@ -246,7 +248,7 @@ function nearestOffset(home, area, obstacles) {
     }
   };
   for (const x of columns) {
-    if (x < 0 || x > right) continue;
+    if (x < left || x > right) continue;
     let low = 0;
     for (const rect of byTop) {
       if (x <= rect.x - home.width || x >= rect.x + rect.width) continue;
@@ -258,6 +260,11 @@ function nearestOffset(home, area, obstacles) {
     if (low <= bottom) consider(x, Math.max(low, Math.min(home.y, bottom)));
   }
   return distance === Infinity ? leastCoveringOffset(home, bottom, obstacles) : best;
+}
+
+function middleOf(node) {
+  const { left, top, width, height } = node.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2 };
 }
 
 function displayedOffset(motion, now) {
@@ -397,6 +404,7 @@ export class CaptionLayer {
     this.painted = null;
     this.paintedVersion = null;
     this.controlsTop = null;
+    this.aside = null;
     this.occupiedRects = options.occupiedRects ?? (() => []);
     this.reduceMotion = options.reduceMotion ??
       (() => this.document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
@@ -481,6 +489,28 @@ export class CaptionLayer {
     const snapshot = rectangles.map(({ x, y, width, height }) => ({ x, y, width, height }));
     this.occupiedRects = () => snapshot;
     this.updateAvoidance();
+  }
+
+  setAside(aside) {
+    if (this.disposed || (this.aside?.left === aside?.left && this.aside?.right === aside?.right)) return;
+    this.aside = aside;
+    const moves = !this.reduceMotion() && this.painted?.avoid_controls === true;
+    const before = new Map();
+    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(node));
+    this.relayout();
+    for (const [node, from] of before) {
+      const to = middleOf(node);
+      const x = from.x - to.x;
+      const y = from.y - to.y;
+      if (Math.abs(x) + Math.abs(y) > 1) node.animate?.([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], asideMotion);
+    }
+  }
+
+  laneBeside(cue, start, fullWidth) {
+    if (this.aside === null || !this.painted.avoid_controls || cue.placement !== "flow" ||
+        cue.region !== null || isVertical(cue)) return null;
+    const { left, right } = this.aside;
+    return { x: left - start, width: Math.max(0, fullWidth - left - right) };
   }
 
   setControlsTop(top) {
@@ -778,7 +808,7 @@ export class CaptionLayer {
     if (existing === undefined && cue.fade_in_us > 0 && typeof node.animate === "function") {
       node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: cue.fade_in_us / 1000 });
     }
-    return { node, signature, lines, cue, flow };
+    return { node, signature, lines, cue, flow, beside: false };
   }
 
   buildLine(parts, preferences, appearance, runBackground, ruby, basis, pitch, writingMode, lineIndex) {
@@ -891,6 +921,13 @@ export class CaptionLayer {
     const stacks = new Map();
     for (const entry of this.cues.values()) {
       const cue = entry.cue;
+      const beside = this.laneBeside(cue, fullWidth * inset, fullWidth);
+      const lane = beside ?? { x: 0, width: area.width };
+      if (beside !== null || entry.beside) {
+        const extent = cue.box.horizontal.extent ?? 100;
+        entry.node.style.setProperty("max-width", beside === null ? `${extent}%` : `${beside.width * extent / 100}px`);
+        entry.beside = beside !== null;
+      }
       const size = this.measure(entry.node);
       if (entry.flow !== null) {
         const item = {
@@ -908,14 +945,14 @@ export class CaptionLayer {
         continue;
       }
       const rect = {
-        x: this.axisStart(cue.box.horizontal, area.width, size.width, lineHeight),
+        x: lane.x + this.axisStart(cue.box.horizontal, lane.width, size.width, lineHeight),
         y: this.axisStart(cue.box.vertical, area.height, size.height, lineHeight),
         width: size.width,
         height: size.height,
       };
-      rect.x = Math.min(Math.max(rect.x, 0), Math.max(0, area.width - rect.width));
+      rect.x = Math.min(Math.max(rect.x, lane.x), lane.x + Math.max(0, lane.width - rect.width));
       rect.y = Math.min(Math.max(rect.y, 0), Math.max(0, area.height - rect.height));
-      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null };
+      const item = { entry, cue, rect, home: { x: rect.x, y: rect.y }, clip: null, lane };
       if (cue.placement === "flow") {
         if (limit !== null && rect.y + rect.height > limit) {
           rect.y = Math.max(0, limit - rect.height);
@@ -965,6 +1002,7 @@ export class CaptionLayer {
         ? `flow:${cue.track}:${cue.writing_mode}:${JSON.stringify(cue.box.horizontal)}`
         : `cue:${cueKey(cue)}`;
       const group = groupFor(cue.region === null ? identity : `region:${key}`);
+      group.lane = item.lane;
       const painted = { ...rect, y };
       addBounds(group, item.clip === null ? painted : clipped(painted, { ...item.clip, y: item.clip.y + delta }));
       group.nodes.push(entry.node);
@@ -1029,15 +1067,15 @@ export class CaptionLayer {
         if (!intersects(earlier.home, group.home)) blockers.push(translated(earlier.home, earlier.motion.target));
       }
       if (!this.painted.avoid_controls) group.motion = null;
-      const target = this.painted.avoid_controls ? nearestOffset(group.home, area, blockers) : origin;
+      const target = this.painted.avoid_controls ? nearestOffset(group.home, area, blockers, group.lane) : origin;
       const offset = updateMotion(group, target, area, blockers, now, instant);
       placed.push(group);
       const motion = group.motion;
       this.moving ||= offset.x !== motion.target.x || offset.y !== motion.target.y ||
         (motion.relaxingSince !== null && now - motion.relaxingSince < relaxDelay);
-      const { home } = group;
+      const { home, lane = { x: 0, width: area.width } } = group;
       const x = offset.x === 0 ? 0 :
-        Math.max(-home.x, Math.min(offset.x, Math.max(0, area.width - home.width) - home.x));
+        Math.max(lane.x - home.x, Math.min(offset.x, lane.x + Math.max(0, lane.width - home.width) - home.x));
       const y = offset.y === 0 ? 0 :
         Math.max(-home.y, Math.min(offset.y, Math.max(0, area.height - home.height) - home.y));
       const value = x === 0 && y === 0 ? "" : `${x}px ${y}px`;

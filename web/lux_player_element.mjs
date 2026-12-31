@@ -21,7 +21,7 @@ import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
-import { applyMenuStyle, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -3730,7 +3730,8 @@ export class LuxPlayerElement extends HTMLElement {
     const publish = (node) => {
       if (visible(node)) addBox(node.getBoundingClientRect());
     };
-    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, this.#notice.card, parts.menu, parts.rotateHint]) {
+    for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, this.#notice.card, parts.rotateHint,
+      ...(this.#menuMotion.leaving ? [] : [parts.menu])]) {
       publish(node);
     }
     const placement = this.#captionPlacement();
@@ -6139,6 +6140,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#moveMenu(opening, turn, shown);
     }
     this.#menuShown = shown;
+    this.#captionLayer?.setAside(captionsBeside(style, {
+      tv: this.#layout === "tv", rtl: this.#sections.modes?.rtl === true,
+    }));
   }
 
   #menuMoves(style) {
@@ -6163,6 +6167,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#menuKey = "";
     this.#menuHighlight = -1;
     this.#menuShown = null;
+    this.#captionLayer?.setAside(null);
     if (moves) {
       this.#menuMotion.stop();
     }
