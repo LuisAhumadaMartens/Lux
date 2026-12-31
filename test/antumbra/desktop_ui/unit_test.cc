@@ -7062,8 +7062,9 @@ TEST_F(AdSoundTest, TheSpeakerLeadsTheAdButtonsAndLeavesThemInPlace) {
       ASSERT_NE(speaker, nullptr);
       ASSERT_NE(skip, nullptr);
       EXPECT_EQ(more != nullptr, item.viewport.width >= 240);
-      const ControlLayout& next = more == nullptr ? *skip : *more;
-      EXPECT_NEAR(next.pill->box.x - speaker->icon.Centre().x - 12, item.gap,
+      const ControlLayout* const next = more == nullptr ? skip : more;
+      ASSERT_TRUE(next != nullptr && next->pill.has_value());
+      EXPECT_NEAR(next->pill->box.x - speaker->icon.Centre().x - 12, item.gap,
                   0.01F);
       EXPECT_NEAR(speaker->hit.width, item.target.width, 0.01F);
       EXPECT_NEAR(speaker->hit.height, item.target.height, 0.01F);
@@ -7151,8 +7152,9 @@ TEST_F(AdSoundTest, GivesWayInOneOrder) {
   using umbra::ui::ControlId;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   int steps = 0;
-  for (float width = 470; width >= 340; width -= 5) {
-    SCOPED_TRACE(width);
+  for (int pixels = 470; pixels >= 340; pixels -= 5) {
+    SCOPED_TRACE(pixels);
+    const auto width = static_cast<float>(pixels);
     volume_touch_ = true;
     const Layout layout = Compute(MutedAdWithoutRoom, Size{width, width / 2});
     EXPECT_GE(layout.ad_bar->steps, steps);
