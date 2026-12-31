@@ -7,6 +7,7 @@
 
 #include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/statistics.h"
@@ -30,14 +31,22 @@ bool SpinnerVisible(const PlaybackRegion& region) {
   return false;
 }
 
-std::optional<ErrorPanel> ErrorOf(const PlaybackRegion& region) {
+std::optional<ErrorPanel> ErrorOf(const PlaybackRegion& region,
+                                  const UiConfig& config) {
   const auto* error = std::get_if<playback::Error>(&region);
   if (error == nullptr) {
     return std::nullopt;
   }
   const base::ErrorCatalogueEntry* entry = base::FindError(error->code);
-  return ErrorPanel{.code = error->code,
-                    .retryable = entry != nullptr && entry->retryable};
+  ErrorPanel panel{.code = error->code,
+                   .retryable = entry != nullptr && entry->retryable,
+                   .details = std::nullopt};
+  if (config.error_details && !error->facts.empty()) {
+    panel.details =
+        ErrorDetails{.open = error->details_open,
+                     .rows = ErrorRowsOf(error->code, error->facts)};
+  }
+  return panel;
 }
 
 std::optional<WarningNotice> WarningOf(const UiState& state) {
@@ -155,7 +164,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   ModesSection section;
   section.phase = PhaseOf(state.playback);
   section.spinner = SpinnerVisible(state.playback);
-  section.error = ErrorOf(state.playback);
+  section.error = ErrorOf(state.playback, config);
   section.warning = WarningOf(state);
   section.notice = NoticeOf(state);
   section.live_ended = LiveEnded(state);

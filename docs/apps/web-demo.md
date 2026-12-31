@@ -36,6 +36,10 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   swipe on the video to enter or leave fullscreen, or choose the orientation for fullscreen on a phone. The
   permalink carries these settings along with the theme selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
   A build without the engine can still record these choices.
+- **Sample ad.** **Play a sample ad** starts a short ad break in the player and returns to the video afterwards,
+  at the position it left. The choices beside the button decide whether the break starts muted (on by default),
+  holds one or two ads, can be skipped after five seconds and has a link. The permalink carries the choices that
+  differ from the defaults. See [the sample ad](#the-sample-ad).
 - **Statistics overlay.** Holding the settings button and entering the code shown opens the numbers and
   graphs of the loaded stream. Its copy button adds the output path the engine chose with its reason code, the engine
   build, and whether the page is cross-origin isolated. Clear **Allow statistics** to remove that way in.
@@ -44,6 +48,29 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
 
 The page is responsive and uses native form controls. On television browsers, use Up and Down to move between
 presets and Left and Right to move between the theme preview controls.
+
+## The sample ad
+
+The sample ad lets anyone try the ad controls by hand. It loads no ad SDK and asks no ad server for anything. The
+two ads are the first ten seconds of each [sample film](../guides/sample-films.md) on `media.lux.cat`, which
+allows that origin only on `lux.cat`, so a copy of the demo served elsewhere cannot play them.
+
+The page runs the break with the public player element, as
+[a page with its own ad provider](../architecture/web-player-element.md) does:
+
+- It plays the ad in a second `LuxPlayer`, on a `<video>` inside the element's `adContainer`, capped at 720p. The
+  video's player is only paused, so it keeps its position, buffer and tracks. A player with no stream chosen loads
+  the first preset.
+- It reports the break with `reportAdEvent`, so the element draws the ad controls of the selected theme, and it
+  answers the `uieffect` requests to pause, resume, skip and follow the link. A theme changed during the break
+  keeps the ad. A new stream ends it.
+- The ad follows the player's volume and mute. It sets the `muted` property of its `<video>` as well, because
+  iPhone Safari ignores writes to `volume`. A break that started muted and that nobody changed gives the earlier
+  mute state back.
+
+The official themes show an Unmute button on a muted ad. `classic`, `inline` and `edge` show their usual mute
+button, pressed. The constants of the `uieffect` kinds come from the `lux/ui-binding` entry of the demo's import
+map, which is `lux_ui.mjs`.
 
 ## The homepage player
 
@@ -100,15 +127,15 @@ presets depend on this.
 ## Import rule
 
 The demo is a thin embedder. It imports only the specifiers in the import map of `index.html`
-(`lux`, `lux/player-element`, `lux/settings-panel`, `lux/output-selection`, `lux/wasm-loader` and
-`lux/fetch-transport`) and its own modules. A unit test fails on any other import, so behaviour the demo needs
+(`lux`, `lux/player-element`, `lux/ui-binding`, `lux/settings-panel`, `lux/output-selection`, `lux/wasm-loader`
+and `lux/fetch-transport`) and its own modules. A unit test fails on any other import, so behaviour the demo needs
 belongs in the SDK.
 
 ## Checks
 
 | Check | Where it runs | What it covers |
 | --- | --- | --- |
-| `tools/site/scripts/demo.test.mjs` | Pages workflow, `pnpm test` | Permalinks, address validation, preset schema, build output, theme list, import rule, preset probe |
+| `tools/site/scripts/demo.test.mjs` | Pages workflow, `pnpm test` | Permalinks, sample ad choices, address validation, preset schema, build output, theme list, import rule, preset probe |
 | `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings, including every official theme through the switcher during playback |
 | `tools/site/scripts/website-policy.browser.test.mjs` | Pages workflow, on the assembled site | Every policed page loads without a policy violation; documentation search, the playground's engine and theme checker, the compressed font and the guide search field |
 | `tools/site/demo/check-presets.mjs` | Daily `demo-smoke.yml` schedule | Every preset answers a ranged cross-origin request with the expected kind of content |

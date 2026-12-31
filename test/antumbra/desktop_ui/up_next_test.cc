@@ -143,8 +143,10 @@ class UpNextTest : public ::testing::Test {
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Style style_ = testing::ThemeStyle();
   StringCatalogue catalogue_{Locale::kEnglish};
-  std::optional<NextVideoCard> next_ = NextVideoCard{
-      .title = "Chile", .duration_us = 754'000'000, .poster = nullptr};
+  std::optional<NextVideoCard> next_ = NextVideoCard{.title = "Chile",
+                                                     .duration_us = 754'000'000,
+                                                     .poster = nullptr,
+                                                     .drawer_poster = nullptr};
   bool touch_ = false;
   Layout layout_;
 };
@@ -266,7 +268,10 @@ TEST_F(UpNextTest, ThereIsNoCardWithoutANextVideoOrOverAnAd) {
   next_.reset();
   EXPECT_FALSE(Compute(Size{960, 540}).up_next.has_value());
   EXPECT_EQ(Compute(Size{960, 540}).Find(ControlId::kUpNextPlay), nullptr);
-  next_ = NextVideoCard{.title = "Chile", .duration_us = 0, .poster = nullptr};
+  next_ = NextVideoCard{.title = "Chile",
+                        .duration_us = 0,
+                        .poster = nullptr,
+                        .drawer_poster = nullptr};
   Start();
   Finish();
   harness_->Send(umbra::ui::AdBreakStarted{});
@@ -361,6 +366,164 @@ TEST_F(UpNextTest, AStackedCardLetsOtherControlsKeepTheirClicks) {
   ASSERT_TRUE(layout_.up_next.has_value());
   layout_.volume_hover = layout_.up_next->card;
   EXPECT_TRUE(layout_.OnUpNext(layout_.up_next->card.Centre()));
+}
+
+TEST_F(UpNextTest, ASheetIsWiderAndKeepsItsBorderInside) {
+  style_.settings_menu = "sheet";
+  Finish();
+  const Layout& layout = Compute(Size{960, 540});
+  ASSERT_TRUE(layout.up_next.has_value());
+  const UpNextLayout& card = *layout.up_next;
+  EXPECT_EQ(card.style, CardStyle::kSheet);
+  EXPECT_FLOAT_EQ(card.card.width, 330);
+  EXPECT_FLOAT_EQ(card.card.Right(), 940);
+  EXPECT_FLOAT_EQ(card.radius, 20);
+  EXPECT_FLOAT_EQ(card.art.x - card.card.x, 15);
+}
+
+TEST_F(UpNextTest, ADrawerTakesTheHeightAndNarrowsBelowTheCompactWidth) {
+  style_.settings_menu = "drawer";
+  Finish();
+  const Layout& wide = Compute(Size{960, 540});
+  ASSERT_TRUE(wide.up_next.has_value());
+  EXPECT_TRUE(wide.up_next->full_height);
+  EXPECT_FLOAT_EQ(wide.up_next->card.width, 304);
+  EXPECT_FLOAT_EQ(wide.up_next->card.height, 540);
+  EXPECT_FLOAT_EQ(wide.up_next->art.width, 260);
+  EXPECT_FLOAT_EQ(wide.up_next->ring, 52);
+  EXPECT_FLOAT_EQ(wide.up_next->ring_icon, 24);
+  const ControlLayout* play = wide.Find(ControlId::kUpNextPlay);
+  ASSERT_NE(play, nullptr);
+  EXPECT_GT(play->hit.y, wide.up_next->art.Bottom());
+  const Layout& compact = Compute(Size{600, 338});
+  ASSERT_TRUE(compact.up_next.has_value());
+  EXPECT_FLOAT_EQ(compact.up_next->card.width, 236);
+}
+
+TEST_F(UpNextTest, ADrawerTooShortForItsPictureKeepsTheTextAndButtons) {
+  style_.settings_menu = "drawer";
+  Finish();
+  const Layout& layout = Compute(Size{700, 140});
+  ASSERT_TRUE(layout.up_next.has_value());
+  EXPECT_TRUE(layout.up_next->art.Empty());
+  EXPECT_NE(layout.Find(ControlId::kUpNextPlay), nullptr);
+}
+
+TEST_F(UpNextTest, AListIsTextAgainstTheEndEdge) {
+  style_.settings_menu = "list";
+  Finish();
+  const Layout& layout = Compute(Size{960, 540});
+  ASSERT_TRUE(layout.up_next.has_value());
+  const UpNextLayout& card = *layout.up_next;
+  EXPECT_TRUE(card.full_height);
+  EXPECT_TRUE(card.text_buttons);
+  EXPECT_TRUE(card.art.Empty());
+  EXPECT_FLOAT_EQ(card.card.width, 442);
+  EXPECT_FLOAT_EQ(card.title.font_size, 24);
+  EXPECT_NEAR(
+      card.title.origin.x + (card.title.shaped.advance * card.title.font_size),
+      920, 0.5);
+  const ControlLayout* play = layout.Find(ControlId::kUpNextPlay);
+  const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(cancel, nullptr);
+  EXPECT_FLOAT_EQ(cancel->hit.Right(), 920);
+  EXPECT_FLOAT_EQ(cancel->hit.x - play->hit.Right(), 20);
+  EXPECT_FLOAT_EQ(play->label->font_size, 16);
+}
+
+TEST_F(UpNextTest, AFullHeightCardLeavesTheBarItsClicks) {
+  for (const std::string style : {"drawer", "list"}) {
+    style_.settings_menu = style;
+    Start();
+    Finish();
+    const Layout& layout = Compute(Size{960, 540});
+    ASSERT_TRUE(layout.up_next.has_value()) << style;
+    const ControlLayout* fullscreen = layout.Find(ControlId::kFullscreen);
+    ASSERT_NE(fullscreen, nullptr) << style;
+    EXPECT_TRUE(layout.up_next->card.Contains(fullscreen->hit.Centre()));
+    EXPECT_FALSE(layout.OnUpNext(fullscreen->hit.Centre())) << style;
+    EXPECT_TRUE(layout.OnUpNext(Point{layout.up_next->card.Right() - 5, 5}))
+        << style;
+  }
+}
+
+TEST_F(UpNextTest, AnUprightThemedPlayerPutsTheCardAlongTheBottom) {
+  for (const std::string style : {"panel", "sheet", "drawer", "list"}) {
+    style_.settings_menu = style;
+    Start();
+    Finish();
+    const Layout& layout = Compute(Size{600, 900});
+    ASSERT_TRUE(layout.up_next.has_value()) << style;
+    const UpNextLayout& card = *layout.up_next;
+    EXPECT_FALSE(card.full_height) << style;
+    EXPECT_FLOAT_EQ(card.card.x, 8) << style;
+    EXPECT_FLOAT_EQ(card.card.width, 584) << style;
+    EXPECT_FLOAT_EQ(card.card.Bottom(),
+                    900 - (2 * style_.target) - style_.large - 6)
+        << style;
+    EXPECT_EQ(card.art.Empty(), style == "list") << style;
+    const ControlLayout* replay = layout.Find(ControlId::kReplayCentre);
+    if (replay != nullptr) {
+      EXPECT_NEAR(replay->hit.Centre().y, 900 * 0.38F, 1) << style;
+    }
+  }
+}
+
+TEST_F(UpNextTest, ASmallListKeepsTextButtons) {
+  style_.settings_menu = "list";
+  Finish();
+  const Layout& layout = Compute(Size{400, 225});
+  ASSERT_TRUE(layout.up_next.has_value());
+  EXPECT_FALSE(layout.up_next->panel);
+  EXPECT_TRUE(layout.up_next->text_buttons);
+  const ControlLayout* play = layout.Find(ControlId::kUpNextPlay);
+  const ControlLayout* cancel = layout.Find(ControlId::kUpNextCancel);
+  ASSERT_NE(play, nullptr);
+  ASSERT_NE(cancel, nullptr);
+  EXPECT_FLOAT_EQ(cancel->hit.x - play->hit.Right(), 20);
+  EXPECT_NEAR((play->hit.x + cancel->hit.Right()) / 2, 200, 0.5);
+}
+
+TEST_F(UpNextTest, ATelevisionDimsPlayNowUntilItHasFocus) {
+  for (const std::string style : {"panel", "list"}) {
+    style_.settings_menu = style;
+    umbra::ui::UiConfig config;
+    config.layout = umbra::ui::Layout::kTv;
+    Start(config);
+    Finish();
+    Compute(Size{960, 540});
+    const auto fills = [this](std::optional<ControlId> focus, Rgba colour) {
+      FrameInput input;
+      input.view_model = snapshot_.get();
+      input.layout = &layout_;
+      input.style = &style_;
+      input.shaper = &Shaper();
+      input.catalogue = &catalogue_;
+      input.viewport = layout_.viewport;
+      DrawList list;
+      PaintUpNextCard(list, layout_, style_,
+                      UpNextPaint{.progress = 0,
+                                  .counting = false,
+                                  .focus = focus,
+                                  .entered = 1.0F,
+                                  .glass = false,
+                                  .television = true});
+      const ControlLayout* play = layout_.Find(ControlId::kUpNextPlay);
+      return std::ranges::any_of(
+          list.Commands(), [&](const DrawCommand& command) {
+            const auto* fill = std::get_if<RoundedRectCommand>(&command);
+            return fill != nullptr && play != nullptr &&
+                   fill->rect == play->hit && fill->fill == colour;
+          });
+    };
+    const Rgba dimmed{1, 1, 1, 0.26F};
+    const Rgba white{1, 1, 1, 1};
+    EXPECT_TRUE(fills(ControlId::kUpNextPlay, white)) << style;
+    EXPECT_EQ(fills(ControlId::kUpNextCancel, dimmed), style == "panel")
+        << style;
+    EXPECT_FALSE(fills(ControlId::kUpNextCancel, white)) << style;
+  }
 }
 
 TEST_F(UpNextTest, AccessibilityNamesTheCardAndItsActions) {

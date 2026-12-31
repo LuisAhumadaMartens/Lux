@@ -1,4 +1,5 @@
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -31,6 +32,7 @@
 #include "player_fixture.h"
 #include "scenarios.h"
 #include "ui_rig.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/json.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
@@ -437,6 +439,54 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   expect("menu_panel_tv", kTv, open_quality);
 }
 
+TEST_P(ThemeMatrixTest, TheSettingsPanelMoves) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  RigOptions options;
+  options.width = 400;
+  options.height = 640;
+  options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                umbra::ui::Layout::kDesktop);
+  options.config.theme_layout =
+      opened->feed->SelectLayout("desktop", {}, diagnostics);
+  options.ui.theme = opened->feed;
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Paused(rig->harness);
+  rig->harness.Send(umbra::ui::SetMenu{
+      .root = umbra::ui::BuildPlayerMenu(PanelTracks(), "", {}, false, true)});
+  const auto expect = [&](const std::string& name, int after_ms) {
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(after_ms);
+    const RgbaImage image = rig->Render();
+    testing::ExpectGolden("menu_motion_" + name, image, suffix,
+                          ToleranceFor(image));
+    rig->harness.AdvanceMillis(400);
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  };
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.AdvanceMillis(400);
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  const auto toggle =
+      umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings};
+  rig->harness.Send(toggle);
+  expect("open", 40);
+  rig->harness.Send(umbra::ui::MenuPick{.index = 0});
+  expect("page", 30);
+  rig->harness.Send(umbra::ui::MenuBack{});
+  expect("back", 60);
+  rig->harness.Send(toggle);
+  expect("close", 60);
+}
+
 TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
   const SharedState state = ReadSharedState();
   const std::vector<std::pair<FrameClass, penumbra::desktop::PixelSize>>
@@ -673,6 +723,163 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
       const RgbaImage image = rig->Render();
       testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
     }
+  }
+}
+
+void ExpectDetailsFit(const ErrorLayout& error, Size viewport) {
+  ASSERT_TRUE(error.details.has_value());
+  EXPECT_FALSE(error.details->labels.empty());
+  for (const std::vector<TextBlock>* texts :
+       {&error.details->labels, &error.details->values}) {
+    for (const TextBlock& text : *texts) {
+      const float right =
+          text.origin.x + (text.shaped.advance * text.font_size);
+      EXPECT_GE(text.origin.x, 0) << text.text;
+      EXPECT_LE(right, viewport.width + 0.5F) << text.text;
+      EXPECT_GE(text.origin.y - text.font_size, 0) << text.text;
+      EXPECT_LE(text.origin.y, viewport.height) << text.text;
+      for (const ErrorButton& button : error.buttons) {
+        const bool across =
+            text.origin.x < button.hit.Right() && right > button.hit.x;
+        const bool down =
+            text.origin.y - (text.font_size / 2) > button.hit.y &&
+            text.origin.y - (text.font_size / 2) < button.hit.Bottom();
+        EXPECT_FALSE(across && down) << text.text;
+      }
+    }
+  }
+}
+
+TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Picture {
+    std::string theme;
+    int width = 0;
+    int height = 0;
+  };
+  const std::array<Picture, 8> pictures = {
+      {{.theme = "lumen", .width = 960, .height = 540},
+       {.theme = "lantern", .width = 960, .height = 540},
+       {.theme = "beam", .width = 960, .height = 540},
+       {.theme = "comet", .width = 960, .height = 540},
+       {.theme = "lumen", .width = 600, .height = 338},
+       {.theme = "comet", .width = 600, .height = 338},
+       {.theme = "lantern", .width = 400, .height = 225},
+       {.theme = "beam", .width = 390, .height = 693}}};
+  for (const Picture& picture : pictures) {
+    const std::string name =
+        "error_details_" + picture.theme + "_" + std::to_string(picture.width);
+    SCOPED_TRACE(name);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + picture.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = picture.width;
+    options.height = picture.height;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  umbra::ui::Layout::kDesktop);
+    options.config.theme_layout =
+        opened->feed->SelectLayout("desktop", {}, diagnostics);
+    options.config.error_details = true;
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->harness.Send(umbra::ui::PlaybackFailed{
+        .code = umbra::base::ErrorCode::kNetworkServerError,
+        .facts = {.server_reply = 503,
+                  .server = "cdn.example.com",
+                  .attempts = 3,
+                  .attempt_limit = 3,
+                  .codec = {}}});
+    static_cast<void>(rig->Render());
+    const Size viewport{static_cast<float>(picture.width),
+                        static_cast<float>(picture.height)};
+    ASSERT_TRUE(rig->ui->GetLayout().error.has_value());
+    EXPECT_EQ(rig->ui->GetLayout().error->copy_text, "LUX-1010");
+    rig->harness.Send(umbra::ui::Intent{umbra::ui::ToggleErrorDetails{}});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(250);
+    const RgbaImage image = rig->Render();
+    const ErrorLayout& error = *rig->ui->GetLayout().error;
+    ExpectDetailsFit(error, viewport);
+    EXPECT_TRUE(error.copy_text.starts_with("LUX-1010\nError: "))
+        << error.copy_text;
+    EXPECT_NE(error.copy_text.find("\nServer: cdn.example.com"),
+              std::string::npos);
+    EXPECT_NE(error.copy_text.find("\nAttempts: 3 of 3"), std::string::npos);
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+
+    SDL_Event escape{};
+    escape.type = SDL_EVENT_KEY_DOWN;
+    escape.key.key = SDLK_ESCAPE;
+    rig->ui->HandleEvent(escape);
+    static_cast<void>(rig->Render());
+    ASSERT_TRUE(rig->ui->GetLayout().error->details.has_value());
+    EXPECT_FALSE(rig->ui->GetLayout().error->details->open);
+  }
+}
+
+TEST_P(ThemeMatrixTest, TheUpNextCardFollowsTheMenuStyle) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Picture {
+    std::string theme;
+    int width = 0;
+    int height = 0;
+    FrameClass frame;
+  };
+  const std::array<Picture, 11> pictures = {
+      {{.theme = "lantern", .width = 960, .height = 540, .frame = kDesktop},
+       {.theme = "beam", .width = 960, .height = 540, .frame = kDesktop},
+       {.theme = "comet", .width = 960, .height = 540, .frame = kDesktop},
+       {.theme = "beam", .width = 600, .height = 338, .frame = kDesktop},
+       {.theme = "comet", .width = 600, .height = 338, .frame = kDesktop},
+       {.theme = "comet", .width = 400, .height = 225, .frame = kDesktop},
+       {.theme = "comet", .width = 390, .height = 693, .frame = kMobile},
+       {.theme = "lantern", .width = 600, .height = 900, .frame = kDesktop},
+       {.theme = "beam", .width = 600, .height = 900, .frame = kDesktop},
+       {.theme = "lantern", .width = 960, .height = 540, .frame = kTv},
+       {.theme = "comet", .width = 960, .height = 540, .frame = kTv}}};
+  for (const Picture& picture : pictures) {
+    const std::string name = "up_next_" + picture.theme + "_" +
+                             std::string(picture.frame.name) + "_" +
+                             std::to_string(picture.width) + "x" +
+                             std::to_string(picture.height);
+    SCOPED_TRACE(name);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + picture.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = picture.width;
+    options.height = picture.height;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  picture.frame.layout);
+    options.config.theme_layout = opened->feed->SelectLayout(
+        std::string(picture.frame.name), {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->ui->SetNextVideo(testing::NextCard());
+    rig->harness.Send(umbra::ui::ReportUpNext{.available = true});
+    rig->harness.Send(umbra::ui::PlaybackEnded{});
+    static_cast<void>(rig->Render());
+    rig->harness.AdvanceMillis(3000);
+    const RgbaImage image = rig->Render();
+    ASSERT_TRUE(rig->ui->GetLayout().up_next.has_value());
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
   }
 }
 

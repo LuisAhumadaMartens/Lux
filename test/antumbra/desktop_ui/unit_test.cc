@@ -47,6 +47,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/statistics.h"
@@ -2840,6 +2841,7 @@ TEST_F(LayoutTest, Under480KeepsElapsedTimeAndUnder340RemovesIt) {
 TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
   using umbra::ui::ControlId;
   configure_ = [](umbra::ui::UiConfig& config) {
+    config.centre_play = umbra::ui::CentrePlay::kBare;
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
                                                        .button_gap_px = 20,
                                                        .row_gap_px = 12,
@@ -2859,6 +2861,9 @@ TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
                 umbra::ui::ViewportControls::kUpright);
       EXPECT_TRUE(upright.time_box.has_value());
       EXPECT_EQ(upright.elapsed_time_only, one_row);
+      ASSERT_TRUE(upright.centre_play.has_value());
+      EXPECT_FLOAT_EQ(upright.centre_play->box.width, 72);
+      EXPECT_FLOAT_EQ(upright.centre_play->box.Centre().y, size.height / 2);
       for (const ControlId id : {ControlId::kMute, ControlId::kVolume,
                                  ControlId::kPictureInPicture}) {
         EXPECT_EQ(upright.Find(id), nullptr);
@@ -7650,6 +7655,158 @@ TEST(TimeTextTest, EachModeChoosesWhatTheTwoItemsShow) {
   EXPECT_EQ(text(TimeMode::kSplitRemaining, TimeSide::kSecondary, false),
             "-1:15");
   EXPECT_EQ(text(TimeMode::kRemaining, TimeSide::kPrimary, false), "-1:15");
+}
+
+class MenuMotionTest : public LayoutTest {
+ protected:
+  MenuMotionTest() { settings_menu_ = "panel"; }
+
+  void Start(void (*scenario)(umbra::ui::Harness&), Size viewport) {
+    viewport_ = viewport;
+    static_cast<void>(Compute(scenario, viewport));
+    Follow(0);
+  }
+
+  void Follow(std::int64_t now_us, bool reduced = false) {
+    snapshot_ = harness_->Snapshot();
+    layout_ = Relayout(viewport_);
+    motion_.Follow(*snapshot_, layout_, now_us, reduced);
+  }
+
+  void Toggle(std::int64_t now_us, bool reduced = false) {
+    harness_->Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+    Follow(now_us, reduced);
+  }
+
+  static void WithMenu(umbra::ui::Harness& harness) {
+    MenuOpen(harness);
+    harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  }
+
+  Size viewport_;
+  Layout layout_;
+  MenuMotion motion_;
+};
+
+TEST_F(MenuMotionTest, ThePanelGrowsOutOfTheGearAndShrinksBack) {
+  Start(WithMenu, Size{960, 540});
+  ASSERT_FALSE(layout_.menu.has_value());
+  Toggle(0);
+  ASSERT_TRUE(layout_.menu.has_value());
+  const Rect panel = layout_.menu->panel;
+  const auto* gear = layout_.Find(umbra::ui::ControlId::kSettings);
+  ASSERT_NE(gear, nullptr);
+  const MenuPose first = motion_.PoseAt(0);
+  EXPECT_NEAR(first.scale, 0.9F, 0.01F);
+  EXPECT_NEAR(first.opacity, 0, 0.01F);
+  EXPECT_NEAR(first.gear_turn, -45, 0.01F);
+  EXPECT_NEAR(panel.x + (first.origin * panel.width), gear->icon.Centre().x,
+              0.01F);
+  EXPECT_FALSE(first.shows_covered);
+  EXPECT_TRUE(motion_.Active(219'000));
+  EXPECT_FALSE(motion_.Active(220'000));
+  const MenuPose open = motion_.PoseAt(220'000);
+  EXPECT_NEAR(open.scale, 1, 0.01F);
+  EXPECT_NEAR(open.opacity, 1, 0.01F);
+  EXPECT_NEAR(open.gear_turn, 0, 0.01F);
+  Follow(300'000);
+  Toggle(400'000);
+  ASSERT_FALSE(layout_.menu.has_value());
+  const MenuPose closing = motion_.PoseAt(400'000);
+  ASSERT_NE(closing.leaving, nullptr);
+  EXPECT_EQ(closing.leaving->panel, panel);
+  EXPECT_NEAR(closing.opacity, 1, 0.01F);
+  EXPECT_NEAR(closing.gear_turn, 45, 0.01F);
+  const MenuPose late = motion_.PoseAt(509'000);
+  EXPECT_LT(late.opacity, 0.1F);
+  EXPECT_NEAR(late.scale, 0.94F, 0.01F);
+  EXPECT_EQ(motion_.PoseAt(510'000).leaving, nullptr);
+}
+
+TEST_F(MenuMotionTest, CoveredControlsLeaveAndComeBack) {
+  Start(WithMenu, Size{400, 225});
+  Toggle(0);
+  const MenuPose first = motion_.PoseAt(0);
+  EXPECT_TRUE(first.shows_covered);
+  EXPECT_NEAR(first.covered_opacity, 1, 0.01F);
+  EXPECT_NEAR(first.origin, 0.5F, 0.01F);
+  EXPECT_NEAR(first.gear_turn, 0, 0.01F);
+  const MenuPose gone = motion_.PoseAt(109'999);
+  EXPECT_NEAR(gone.covered_opacity, 0, 0.01F);
+  EXPECT_NEAR(gone.covered_drop, 8, 0.05F);
+  EXPECT_FALSE(motion_.PoseAt(110'000).shows_covered);
+  Follow(300'000);
+  Toggle(400'000);
+  const MenuPose back = motion_.PoseAt(400'000);
+  EXPECT_NEAR(back.covered_opacity, 0, 0.01F);
+  EXPECT_NEAR(back.covered_drop, 8, 0.01F);
+  EXPECT_NEAR(motion_.PoseAt(560'000).covered_opacity, 1, 0.01F);
+}
+
+TEST_F(MenuMotionTest, APageComesFromItsSideWhileTheHeightFollows) {
+  for (const bool mirrored : {false, true}) {
+    SCOPED_TRACE(mirrored);
+    configure_ = [mirrored](umbra::ui::UiConfig& config) {
+      config.rtl = mirrored;
+    };
+    motion_ = {};
+    Start(MenuOpen, Size{960, 540});
+    const float before = layout_.menu->panel.height;
+    harness_->Send(umbra::ui::MenuPick{.index = 1});
+    Follow(100'000);
+    const float after = layout_.menu->panel.height;
+    ASSERT_GT(std::abs(after - before), 1);
+    const float side = mirrored ? -1 : 1;
+    const MenuPageMotion first = motion_.PoseAt(100'000).page;
+    EXPECT_NEAR(first.shift, side * 32, 0.01F);
+    EXPECT_NEAR(first.opacity, 0, 0.01F);
+    ASSERT_NE(first.past, nullptr);
+    EXPECT_NEAR(first.past_opacity, 1, 0.01F);
+    ASSERT_TRUE(first.height.has_value());
+    EXPECT_NEAR(*first.height, before, 0.01F);
+    EXPECT_NEAR(motion_.PoseAt(145'000).page.opacity, 0, 0.01F);
+    EXPECT_EQ(motion_.PoseAt(150'000).page.past, nullptr);
+    EXPECT_FALSE(motion_.PoseAt(290'000).page.height.has_value());
+    EXPECT_NEAR(motion_.PoseAt(300'000).page.shift, 0, 0.01F);
+    harness_->Send(umbra::ui::MenuBack{});
+    Follow(400'000);
+    EXPECT_NEAR(motion_.PoseAt(400'000).page.shift, side * -32, 0.01F);
+  }
+}
+
+TEST_F(MenuMotionTest, ANewCheckMarkGrows) {
+  Start(MenuInQuality, Size{960, 540});
+  ASSERT_GT(layout_.menu->rows.size(), 2U);
+  for (MenuRowLayout& row : layout_.menu->rows) {
+    row.selected = false;
+  }
+  layout_.menu->rows.back().selected = true;
+  motion_.Follow(*snapshot_, layout_, 100'000, false);
+  const MenuPageMotion first = motion_.PoseAt(100'000).page;
+  EXPECT_NEAR(first.check_scale, 0.4F, 0.01F);
+  EXPECT_NEAR(first.check_opacity, 0, 0.01F);
+  EXPECT_EQ(first.past, nullptr);
+  EXPECT_NEAR(motion_.PoseAt(270'000).page.check_scale, 1, 0.01F);
+}
+
+TEST_F(MenuMotionTest, NothingMovesWhenReducedOrWithoutAStyle) {
+  Start(WithMenu, Size{960, 540});
+  Toggle(0, true);
+  EXPECT_FALSE(motion_.Active(0));
+  EXPECT_NEAR(motion_.PoseAt(0).opacity, 1, 0.01F);
+  Toggle(100'000, true);
+  EXPECT_EQ(motion_.PoseAt(100'000).leaving, nullptr);
+  settings_menu_.clear();
+  motion_ = {};
+  Start(WithMenu, Size{960, 540});
+  Toggle(200'000);
+  EXPECT_FALSE(motion_.Active(200'000));
+}
+
+TEST_F(MenuMotionTest, AMenuThatIsOpenInTheFirstFrameStandsStill) {
+  Start(MenuOpen, Size{960, 540});
+  EXPECT_FALSE(motion_.Active(0));
+  EXPECT_NEAR(motion_.PoseAt(0).opacity, 1, 0.01F);
 }
 
 TEST_F(LayoutTest, NoMenuPanelIsPlacedWhileTheMenuIsClosed) {
