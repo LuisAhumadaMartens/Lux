@@ -325,9 +325,16 @@
   --lux-up-next-notice-offset: 50px;
   --lux-up-next-notice-compact-offset: 34px;
   --lux-up-next-notice-alone-rise: 12px;
+  --lux-up-next-notice-small-offset: 32px;
+  --lux-up-next-notice-small-alone-rise: 10px;
+  --lux-up-next-notice-minimal-offset: 18px;
+  --lux-up-next-notice-minimal-alone-rise: 8px;
   --lux-up-next-notice-size: 16px;
   --lux-up-next-small-notice-size: 14px;
   --lux-up-next-minimal-notice-size: 11.5px;
+  --lux-up-next-enter-ms: 240px;
+  --lux-up-next-enter-slide: 26px;
+  --lux-up-next-notice-enter-rise: 8px;
   --lux-up-next-foreground-colour: #fff;
   --lux-up-next-surface-colour: rgb(14 17 30 / 95%);
   --lux-up-next-shadow-colour: rgb(0 0 0 / 50%);

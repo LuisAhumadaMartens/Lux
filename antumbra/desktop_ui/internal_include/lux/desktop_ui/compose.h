@@ -90,6 +90,8 @@ struct FrameInput {
   float notice_alpha = 1.0F;
   float notice_shift = 0;
   std::int64_t statistics_readings_us = 0;
+  float up_next_progress = 0;
+  float ending_alpha = 1.0F;
   std::optional<float> volume_alpha;
   float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;

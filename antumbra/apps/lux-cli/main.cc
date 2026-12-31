@@ -257,6 +257,13 @@ std::vector<std::string> SplitCategories(std::string_view categories) {
 }
 
 #ifdef LUX_CLI_DESKTOP_UI
+std::string SourceName(std::string_view source) {
+  const std::string_view path = source.substr(0, source.find_first_of("?#"));
+  const std::size_t separator = path.find_last_of('/');
+  const std::string_view name =
+      separator == std::string_view::npos ? path : path.substr(separator + 1);
+  return std::string(name.empty() ? source : name);
+}
 #endif
 
 using PlayerScenarioRunner = lux::cli::ScenarioRunner<umbra::player::Player>;
@@ -357,9 +364,9 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
                                      pump_window, std::cerr,
                                      lux::cli::Interrupted);
   }
-  return lux::cli::RunPlaybackLoop(player, queue, options.start_seconds,
-                                   windowed, pump_window, std::cerr,
-                                   lux::cli::Interrupted);
+  return lux::cli::RunPlaybackLoop(
+      player, queue, options.start_seconds, windowed, pump_window, std::cerr,
+      lux::cli::Interrupted, options.next_source.has_value());
 }
 
 int Run(const lux::cli::Options& options) {
@@ -464,6 +471,16 @@ int Run(const lux::cli::Options& options) {
     if (desktop_window == nullptr) {
       std::cerr << "could not create the desktop window\n";
       return 1;
+    }
+    if (options.next_source.has_value()) {
+      const std::string next_url = ResolveSource(*options.next_source);
+      desktop_window->SetNextVideo(lux::desktop_ui::NextVideo{
+          .title = options.next_title.value_or(SourceName(next_url)),
+          .source = next_url,
+          .duration_seconds = 0.0,
+          .poster_rgba = {},
+          .poster_width = 0,
+          .poster_height = 0});
     }
     theme_evidence.Record(*desktop_window);
   }

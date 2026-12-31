@@ -27,6 +27,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
+#include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
@@ -909,6 +910,9 @@ class Packer {
       return;
     }
     const auto [width, height] = input_->viewport;
+    if (width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
+      return;
+    }
     const auto& sizes = umbra::theme::kNarrowReplaySizes;
     const auto narrow_index = static_cast<std::size_t>(std::ranges::distance(
         sizes.begin(),
@@ -1969,6 +1973,39 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
   return behind;
 }
 
+bool Layout::OnUpNext(Point point) const {
+  if (!up_next.has_value() || MenuCoversChrome() ||
+      !up_next->card.Contains(point)) {
+    return false;
+  }
+  if (up_next->panel || HitUpNext(point).has_value()) {
+    return true;
+  }
+  if (volume_hover.has_value() && volume_hover->Contains(point)) {
+    return false;
+  }
+  return std::ranges::none_of(controls, [point](const ControlLayout& control) {
+    return control.hit.Contains(point);
+  });
+}
+
+std::optional<ControlId> Layout::HitUpNext(Point point) const {
+  if (!up_next.has_value() || MenuCoversChrome()) {
+    return std::nullopt;
+  }
+  for (const ControlLayout& control : controls) {
+    if ((control.id == ControlId::kUpNextPlay ||
+         control.id == ControlId::kUpNextCancel) &&
+        control.hit.Contains(point)) {
+      return control.id;
+    }
+  }
+  if (up_next->panel && up_next->art.Contains(point)) {
+    return ControlId::kUpNextPlay;
+  }
+  return std::nullopt;
+}
+
 bool Layout::MenuCoversChrome() const {
   return menu.has_value() && viewport_controls != ViewportControls::kWide &&
          !(menu->look.has_value() && menu->look->over_controls);
@@ -2238,6 +2275,7 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
 Layout ComputeLayout(const LayoutInput& input) {
   Layout layout = Packer(input).Run();
   PlaceStatistics(layout, input);
+  PlaceEnding(layout, input);
   return layout;
 }
 

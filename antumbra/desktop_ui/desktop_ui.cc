@@ -40,6 +40,7 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -653,6 +654,10 @@ bool DesktopUi::TakenByStatistics(const SDL_Event& event) {
   return true;
 }
 
+void DesktopUi::SetNextVideo(std::optional<NextVideoCard> next) {
+  next_video_ = std::move(next);
+}
+
 bool DesktopUi::WantsStatistics() const {
   return snapshot_ != nullptr && snapshot_->modes.statistics.has_value() &&
          snapshot_->modes.statistics->panel;
@@ -904,6 +909,9 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   frame_time_us_ = now_us;
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
+    up_next_clock_.Update(
+        snapshot_->modes.up_next_seconds,
+        snapshot_->menu.open || snapshot_->seek_bar.scrub.has_value(), now_us);
   }
   if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
@@ -918,10 +926,23 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       !volume_fade_.Settled() || !volume_motion_.Settled() ||
       translator_.VolumeClosePending() || seek.scrub.has_value() ||
       chrome_motion_.Active() || now_us < error_copied_until_ ||
-      StatisticsMoving() ||
+      (up_next_clock_.Running() && layout_.up_next.has_value()) ||
+      !ending_fade_.Settled() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
+}
+
+float DesktopUi::EndingEntrance(bool reduced_motion) {
+  constexpr CubicBezier kEnterEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+  const bool shown =
+      layout_.up_next.has_value() || layout_.live_ended.has_value();
+  if (reduced_motion || !shown) {
+    ending_fade_.Snap(shown);
+  }
+  return ending_fade_.Advance(
+      shown, frame_time_us_,
+      static_cast<std::int64_t>(kUpNextEnterMs * 1000.0F), kEnterEase);
 }
 
 void DesktopUi::FrameNotice(FrameInput& input) {
@@ -987,6 +1008,7 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.statistics_last_code = statistics_last_code_;
   layout_input.statistics_scroll = statistics_scroll_;
   layout_input.statistics_copied = frame_time_us_ < statistics_copied_until_;
+  layout_input.next_video = next_video_ ? &*next_video_ : nullptr;
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   layout_input.volume_open =
@@ -1035,6 +1057,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.layout = &layout_;
   input.style = &style_;
   input.statistics_readings_us = statistics_readings_us_;
+  input.up_next_progress = up_next_clock_.Progress();
+  input.ending_alpha = EndingEntrance(input.reduced_motion);
   input.shaper = shaper_.get();
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;

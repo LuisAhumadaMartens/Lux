@@ -282,6 +282,8 @@ every theme layout:
 |-------|---------------|
 | Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
 | On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
+| Ended with a next video | The above and the "Up next" card |
+| Live stream finished | The full-window shade and "This live stream has ended", with Replay only if the stream could rewind |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
 | Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
@@ -292,6 +294,26 @@ Replay uses built-in theme defaults for the shade, centre placement, and entranc
 A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
 surface named `replay-disc` overrides the disc colour.
 While a post-roll ad is active, the ad overlay takes over from Replay.
+
+### Up next
+
+The application names the next video with `DesktopWindow::SetNextVideo`. The shared UI owns the eight-second
+countdown, its cancellation and the focus moves; the window keeps the title, duration and picture, and on
+`PlayNextRequested` offers the video to the handler of `SetPlayNextHandler` before loading the source itself. The
+countdown holds while a menu is open or during a scrub. The card uses the values of `ui/up_next.json`, the same ones
+as the web element:
+
+| Window width | Card |
+|--------------|------|
+| 620 and wider | Panel with thumbnail and countdown ring, above the bar at its end side, with the centre Replay button |
+| Under 620 | The same panel without the centre Replay button |
+| Under 480 | Centred text and buttons, no thumbnail |
+| Under 340 | Also no duration and no seek bar |
+| Under 240 | The title and Play now |
+
+The card slides in and the line of a finished live stream rises, unless motion is reduced. The card stays when the
+rest of the chrome is hidden, and clicks on it never reach the video. `lux-cli` offers a next video with `--next` and
+`--next-title`.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
 three `motion.duration.long`. In reduced motion mode those durations are zero, so the chrome appears and disappears
@@ -635,8 +657,8 @@ tree on every snapshot and compare it with the last one.
   highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
 - A playback notice is a status named by its text, with a Dismiss button when the card has one.
 - Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 6 and 7 the
-  notice and its button, 256 plus the control identifier for a control, 65536 for the menu header and 65537 plus the
-  item index for a menu item.
+  notice and its button, 8 the "Up next" card, 9 the line of a finished live stream, 256 plus the control identifier
+  for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
 - Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
   politeness, so a bridge posts each one once as a polite or assertive announcement.
 - `IntentForAction` and `IntentForValue` turn a platform action back into a machine intent: press becomes `Activate`,

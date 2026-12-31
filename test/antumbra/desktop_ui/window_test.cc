@@ -2271,6 +2271,96 @@ TEST_F(DesktopWindowSeekTest, LeavingFullscreenRestoresTheWindowSize) {
   EXPECT_EQ(height, 180);
 }
 
+class DesktopWindowNextVideoTest : public DesktopWindowSeekTest {
+ protected:
+  static constexpr const char* kFirst = "https://example.test/a.mp4";
+  static constexpr const char* kSecond = "https://example.test/b.mp4";
+
+  void SetNext() {
+    Do([this] {
+      window_->SetNextVideo(NextVideo{.title = "Chile",
+                                      .source = kSecond,
+                                      .duration_seconds = 754.0,
+                                      .poster_rgba = {},
+                                      .poster_width = 0,
+                                      .poster_height = 0});
+    });
+  }
+
+  void PlayToTheEnd() {
+    SetSrc(kFirst, 600);
+    Open();
+    Preroll();
+    StartPlayback();
+    PortState(penumbra::PlayerState::kPresenting);
+    Grant(umbra::player::test::kVideoTrack);
+    Grant(umbra::player::test::kAudioTrack);
+    ASSERT_TRUE(player_->ended());
+    Dispatch();
+    Frame();
+  }
+
+  void Wait(int seconds) {
+    for (int second = 0; second < seconds; ++second) {
+      env_.FastForwardBy(absl::Seconds(1));
+      Frame();
+    }
+  }
+
+  [[nodiscard]] const Layout& Drawn() const {
+    return internal::DesktopWindowAccess::Ui(*window_)->GetLayout();
+  }
+
+  [[nodiscard]] std::string Source() {
+    std::string source;
+    Do([this, &source] { source = player_->src(); });
+    return source;
+  }
+};
+
+TEST_F(DesktopWindowNextVideoTest, TheCountdownPlaysTheNextVideo) {
+  SetNext();
+  PlayToTheEnd();
+  ASSERT_TRUE(Drawn().up_next.has_value());
+  EXPECT_EQ(Drawn().up_next->title.text, "Chile");
+  Wait(7);
+  EXPECT_EQ(Source(), kFirst);
+  Wait(1);
+  EXPECT_EQ(Source(), kSecond);
+  Frame();
+  EXPECT_FALSE(Drawn().up_next.has_value());
+}
+
+TEST_F(DesktopWindowNextVideoTest, TheHandlerCanTakeOverTheNextVideo) {
+  std::vector<std::string> offered;
+  Do([this, &offered] {
+    window_->SetPlayNextHandler([&offered](const NextVideo& next) {
+      offered.push_back(next.title);
+      return true;
+    });
+  });
+  SetNext();
+  PlayToTheEnd();
+  Do([this] { Driver().Dispatch(umbra::ui::Intent{umbra::ui::PlayNext{}}); });
+  Frame();
+  Wait(9);
+  EXPECT_EQ(offered, (std::vector<std::string>{"Chile"}));
+  EXPECT_EQ(Source(), kFirst);
+}
+
+TEST_F(DesktopWindowNextVideoTest, CancelAndAClearedNextVideoPlayNothing) {
+  SetNext();
+  PlayToTheEnd();
+  Do([this] {
+    Driver().Dispatch(umbra::ui::Intent{umbra::ui::CancelUpNext{}});
+  });
+  Wait(9);
+  EXPECT_EQ(Source(), kFirst);
+  Do([this] { window_->SetNextVideo(std::nullopt); });
+  Frame();
+  EXPECT_FALSE(Drawn().up_next.has_value());
+}
+
 TEST_F(DesktopWindowSeekTest, ChoosingAnAudioTrackFromTheMenuSwitchesIt) {
   Prepare();
   Do([this] {

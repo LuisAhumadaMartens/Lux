@@ -44,6 +44,8 @@ add_library(antumbra_desktop_ui STATIC
   text_wrap.cc
   theme_animator.cc
   theme_font_stack.cc
+  up_next_layout.cc
+  up_next_paint.cc
   vector_pose.cc
   video_effects.cc
   window_sizing.cc
