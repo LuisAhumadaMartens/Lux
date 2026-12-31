@@ -309,13 +309,15 @@ TEST_F(StoreTest, TheFillColourTakesATokenReferenceOrAHexColour) {
   EXPECT_EQ(store_.Get(kUiVideoFillColor), "#11223344");
 }
 
-TEST_F(StoreTest, AUserFillColourWinsOverTheTheme) {
+TEST_F(StoreTest, AnActiveThemeDecidesTheFillColour) {
   const auto theme = ThemeWithRequired(
       {Store::ThemeSetting{"ui.video.fill.mode", std::string("solid")},
        Store::ThemeSetting{"ui.video.fill.color", std::string("#102030")}});
   ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
   EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
   ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFillColor, "#abcdef").ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+  store_.ClearTheme();
   EXPECT_EQ(store_.Get(kUiVideoFillColor), "#abcdef");
 }
 

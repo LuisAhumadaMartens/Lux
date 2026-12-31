@@ -336,8 +336,9 @@ are.
 
 ## Ambient fill
 
-With `ui.video.fill.mode` set to `ambient`, the element draws a copy of the picture that covers the box, behind the
-picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+With `ui.video.fill.mode` set to `ambient` by the theme or its `fill` option, the element draws a copy of the picture
+that covers the box, behind the picture
+([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
 "Fill"). `web/ambient_fill.mjs` owns it. The default mode is `solid`, and then nothing is created and nothing runs.
 
 - The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.

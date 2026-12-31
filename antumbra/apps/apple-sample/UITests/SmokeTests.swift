@@ -131,7 +131,7 @@ final class SmokeTests: XCTestCase {
 
     func testCatalogueToPlaybackAndBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-setting", "ui.controls.auto_hide_ms=60000"], catalogueFixture: stream)
+        let app = launch(["-lux-setting", "ui.theme.options=controls=always"], catalogueFixture: stream)
 
         let fixture = element(app, "sample.entry.ui-smoke-fixture")
         XCTAssertTrue(fixture.waitForExistence(timeout: 10))
@@ -222,7 +222,7 @@ final class SmokeTests: XCTestCase {
         device.orientation = .portrait
         addTeardownBlock { @MainActor in device.orientation = .portrait }
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.controls.auto_hide_ms=300000"])
+        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.theme.options=controls=always"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         choose(app, submenu: "audio", itemPrefix: "audio:", label: "Espanol")
         closeMenu(app)
@@ -301,7 +301,7 @@ final class SmokeTests: XCTestCase {
 
     func testATapBringsHiddenControlsBack() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-loop", "-lux-setting", "ui.controls.auto_hide_ms=5000"])
+        let app = launch(["-lux-url", stream, "-lux-loop"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         tap(app, "lux.control.play_pause")
         waitForPlayback(app, "playback") { $0.state == "playing" }
@@ -336,7 +336,7 @@ final class SmokeTests: XCTestCase {
     #if os(tvOS)
     func testRemoteAdjustsVolumeMutesAndEntersFullscreen() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always",
                           "-lux-setting", "ui.controls.volume_step=0.1"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
 
@@ -400,7 +400,7 @@ final class SmokeTests: XCTestCase {
 
     func testRemoteChangesAudioAndCaptionsOnLoadedMedia() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000"])
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always"])
         waitForPlayback(app, "default tracks") {
             $0.state == "paused" && $0.duration > 29 && $0.audio == "en" && $0.captions.isEmpty
         }
@@ -420,7 +420,7 @@ final class SmokeTests: XCTestCase {
 
     func testRemoteSeeksForwardAndBackwardOnLoadedMedia() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.controls.auto_hide_ms=60000",
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always",
                           "-lux-setting", "ui.tv.seek_step_ms=2000"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
         let start = try XCTUnwrap(report(in: app)?.position)

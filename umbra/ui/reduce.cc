@@ -1496,23 +1496,6 @@ std::optional<ChromeRegion> ReduceAutoHideTimer(const ChromeRegion& region,
   return region;
 }
 
-std::int64_t HideDelayMs(const View& view) {
-  const UiConfig& config = *view.config;
-  const std::optional<InputKind> input = view.next->input;
-  if (!input.has_value() || !config.hide_delays.has_value()) {
-    return config.auto_hide_ms;
-  }
-  switch (*input) {
-    case InputKind::kPointer:
-      return config.hide_delays->pointer_ms;
-    case InputKind::kTouch:
-      return config.hide_delays->touch_ms;
-    case InputKind::kRemote:
-      return config.hide_delays->remote_ms;
-  }
-  return config.auto_hide_ms;
-}
-
 bool HoldsChrome(const StatisticsState& statistics) {
   return statistics.code.has_value() ||
          (statistics.hold.has_value() && !statistics.hold->completed);
@@ -1530,6 +1513,8 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   }
   const UiState& prev = *view.prev;
   const UiState& next = *view.next;
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  const bool stays = hide_delay_ms == 0;
   const chrome::Pinned before = PinsOf(region);
   chrome::Pinned pins{.menu = MenuIsOpen(next),
                       .pointer = before.pointer,
@@ -1540,7 +1525,8 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   } else if (As<PointerLeft>(input) != nullptr) {
     pins.pointer = false;
   }
-  if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
+  if (As<HideControls>(input) != nullptr && !stays && !pins.menu &&
+      !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);
@@ -1550,19 +1536,19 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                             pins.statistics != before.statistics;
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!activity && !pins_changed && !playing_changed) {
+  if (!stays && !activity && !pins_changed && !playing_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
     return pins;
   }
-  if (!playing) {
+  if (stays || !playing) {
     return chrome::Shown{};
   }
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const Micros delay = MillisToMicros(HideDelayMs(view));
+  const Micros delay = MillisToMicros(hide_delay_ms);
   const Micros deadline = view.now_us + delay;
   if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
     return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};

@@ -4,20 +4,22 @@ release = "0.1.0"
 [[settings]]
 key = "ui.controls.auto_hide_ms"
 themeable = "optional"
+theme_owned = true
 type = "duration"
 default = 3000
-range = { min = 1, max = 9223372036854775807 }
+range = { min = 0, max = 9223372036854775807 }
 unit = "ms"
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide. The default of 3000 ms follows #97."
+description = "Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97."
 
 [[settings]]
 key = "ui.controls.auto_hide_touch_ms"
 themeable = "optional"
+theme_owned = true
 type = "duration"
 default = 0
 range = { min = 0, max = 9223372036854775807 }
@@ -27,11 +29,12 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+description = "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`."
 
 [[settings]]
 key = "ui.controls.auto_hide_tv_ms"
 themeable = "optional"
+theme_owned = true
 type = "duration"
 default = 0
 range = { min = 0, max = 9223372036854775807 }
@@ -41,7 +44,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key."
+description = "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`."
 
 [[settings]]
 key = "ui.controls.seek_step_ms"
@@ -971,6 +974,7 @@ platforms = ["linux", "macos", "windows", "web"]
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient."
@@ -985,6 +989,7 @@ platforms = ["linux", "macos", "windows", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it."
