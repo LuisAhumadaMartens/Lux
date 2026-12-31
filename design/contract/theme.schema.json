@@ -121,6 +121,11 @@
       "enum": ["panel", "list", "sheet", "drawer"],
       "default": "panel"
     },
+    "detailed": {
+      "description": "Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect.",
+      "type": "boolean",
+      "default": false
+    },
     "statistics": {
       "description": "How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button.",
       "type": "object",
@@ -218,6 +223,7 @@
       "properties": {
         "settingsMenu": false,
         "statistics": false,
+        "detailed": false,
         "clock": false,
         "options": { "additionalProperties": { "properties": { "clock": false } } },
         "animations": { "patternProperties": { "^menu\\.": false } },

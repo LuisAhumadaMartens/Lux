@@ -1803,6 +1803,46 @@ void DropNotice(UiState& next) {
   next.notice_timer = 0;
 }
 
+void ShowNotice(UiState& next, const Notice& notice, Fx& fx) {
+  next.notice = notice;
+  next.notice_timer = fx.Arm(TimerKind::kNotice, kNoticeHoldUs);
+}
+
+bool ConnectionIsLost(const ConnectionLoss& loss) {
+  return loss.attempt >= std::clamp(loss.attempt_limit, 1, kLostAfterAttempts);
+}
+
+void ShowConnectionNotice(UiState& next, NoticeKind kind, Fx& fx) {
+  ShowNotice(
+      next,
+      Notice{.kind = kind, .code = {}, .sequence = ++next.connection_notices},
+      fx);
+}
+
+void ReduceConnection(UiState& next, const ConnectionChanged& changed, Fx& fx) {
+  if (Is<playback::Idle>(next.playback) || Is<playback::Error>(next.playback)) {
+    return;
+  }
+  next.connection = changed.loss;
+  if (!changed.loss) {
+    if (next.connection_announced) {
+      next.connection_announced = false;
+      ShowConnectionNotice(next, NoticeKind::kConnectionRestored, fx);
+    }
+    return;
+  }
+  if (next.connection_announced || !ConnectionIsLost(*changed.loss)) {
+    return;
+  }
+  next.connection_announced = true;
+  if (Is<playback::Playing>(next.playback) ||
+      Is<playback::Paused>(next.playback)) {
+    ShowConnectionNotice(next, NoticeKind::kConnectionLost, fx);
+  } else {
+    DropNotice(next);
+  }
+}
+
 bool EndsNotice(const UiState& state, const Input& input) {
   if (As<DismissNotice>(input) != nullptr) {
     return true;
@@ -1817,7 +1857,11 @@ void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
       As<SourceCleared>(input) != nullptr ||
       As<PlaybackFailed>(input) != nullptr) {
     next.warning.reset();
+    next.connection.reset();
+    next.connection_announced = false;
     DropNotice(next);
+  } else if (const auto* changed = As<ConnectionChanged>(input)) {
+    ReduceConnection(next, *changed, fx);
   } else if (const auto* warned = As<PlaybackWarned>(input);
              warned != nullptr && !Is<playback::Idle>(next.playback) &&
              !Is<playback::Error>(next.playback)) {
@@ -1825,8 +1869,11 @@ void ReduceWarning(UiState& next, const Input& input, Fx& fx) {
         next.warning && next.warning->sequence == warned->sequence;
     next.warning = *warned;
     if (!repeated && WarrantsNotice(*warned)) {
-      next.notice = *warned;
-      next.notice_timer = fx.Arm(TimerKind::kNotice, kNoticeHoldUs);
+      ShowNotice(next,
+                 Notice{.kind = NoticeKind::kWarning,
+                        .code = warned->code,
+                        .sequence = warned->sequence},
+                 fx);
     }
   } else if (EndsNotice(next, input)) {
     DropNotice(next);

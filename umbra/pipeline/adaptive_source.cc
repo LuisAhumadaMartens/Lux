@@ -1025,6 +1025,7 @@ class AdaptiveRecoveryTarget final : public fetch::RecoveryTarget {
 
 class AdaptiveSource::Impl final : public fetch::SegmentSink,
                                    public fetch::TransferTimingSink,
+                                   public fetch::RecoveryObserver,
                                    public std::enable_shared_from_this<Impl> {
  private:
   struct BufferedRange {
@@ -1519,6 +1520,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     hls_playlist_recovery_.erase(update.playlist_uri);
+    if (lost_playlists_.erase(update.playlist_uri) > 0) {
+      ReportConnection();
+    }
     for (const auto& target : update.targets) {
       HlsFailedPathways(target.video).clear();
     }
@@ -1584,6 +1588,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
           return;
         }
         hls_playlist_recovery_.erase(update.playlist_uri);
+        if (lost_playlists_.erase(update.playlist_uri) > 0) {
+          ReportConnection();
+        }
         RefreshHlsSelection();
         return;
       }
@@ -1604,6 +1611,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (!decision.retry) {
       FailHlsRefresh(decision.error);
       return;
+    }
+    if (update.http_status < 300 && (absl::IsUnavailable(update.status) ||
+                                     absl::IsDeadlineExceeded(update.status))) {
+      lost_playlists_[update.playlist_uri] = recovery->Attempts();
+      ReportConnection();
     }
     if (hls_refresher_ != nullptr) {
       hls_refresher_->DeferRetry(update.playlist_uri, decision.delay);
@@ -1799,6 +1811,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             : config_.jitter;
     recovery_dependencies.redundancy = recovery_provider_;
     recovery_dependencies.renditions = recovery_provider_;
+    recovery_dependencies.observer = shared_from_this();
     auto recovery = fetch::RecoveryLadder::Create(
         std::move(recovery_dependencies), config_.recovery);
     if (!recovery.ok()) {
@@ -3252,6 +3265,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
                               : audio_queue_.buffered.back().end;
     if (selected->IsMuxedAudio()) {
       recovery_->ClearTrack(kind);
+      ForgetConnectionLoss(kind);
       audio_track_ = selected;
       muxed_audio_ = true;
       audio_queue_.segment_media.reset();
@@ -3988,9 +4002,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (selection.changed && recovery_ != nullptr) {
       if (video_track_ != nullptr) {
         recovery_->ClearTrack(fetch::StreamKind::kVideo);
+        ForgetConnectionLoss(fetch::StreamKind::kVideo);
       }
       if (audio_track_ != nullptr) {
         recovery_->ClearTrack(fetch::StreamKind::kAudio);
+        ForgetConnectionLoss(fetch::StreamKind::kAudio);
       }
     }
     if (selection.changed) {
@@ -4107,7 +4123,19 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     }));
   }
 
+  void OnRecoveryEvent(const fetch::RecoveryEvent& event) override {
+    if (closed_ || event.step != fetch::RecoveryStep::kRetry ||
+        !fetch::IsConnectionFailure(event.cause)) {
+      return;
+    }
+    lost_streams_.at(static_cast<size_t>(event.kind)) = event.attempt;
+    ReportConnection();
+  }
+
   void OnInitSegment(fetch::InitSegmentData init) override {
+    if (!init.from_cache) {
+      ForgetConnectionLoss(init.kind);
+    }
     if (closed_ || pending_seek_.has_value() ||
         init.generation < GenerationFloor(init.kind)) {
       return;
@@ -4139,6 +4167,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   };
 
   void OnMediaSegment(fetch::MediaSegmentData media) override {
+    ForgetConnectionLoss(media.kind);
     if (closed_ || pending_seek_.has_value() ||
         media.generation < GenerationFloor(media.kind)) {
       return;
@@ -4322,6 +4351,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   void OnMediaChunk(const fetch::MediaSegmentChunkData& chunk) override {
+    if (!chunk.bytes.empty()) {
+      ForgetConnectionLoss(chunk.kind);
+    }
     if (closed_ || pending_seek_.has_value() ||
         chunk.generation < GenerationFloor(chunk.kind) || chunk.bytes.empty()) {
       return;
@@ -4411,6 +4443,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   void OnMediaSegmentEnd(const fetch::MediaSegmentEndData& data) override {
+    ForgetConnectionLoss(data.kind);
     const auto slot = static_cast<size_t>(data.kind);
     std::optional<OpenSegment>& open = open_segments_.at(slot);
     if (closed_ || pending_seek_.has_value() ||
@@ -4781,6 +4814,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   void OnIndexResolved(
       fetch::StreamKind kind, const manifest::TrackId& track,
       const manifest::SegmentIndexProvider& provider) override {
+    ForgetConnectionLoss(kind);
     if (closed_ ||
         config_.presentation->protocol != manifest::Protocol::kDash ||
         !provider.is_resolved() || !provider.Location().has_value()) {
@@ -6694,6 +6728,33 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     queue.sent_samples = 0;
   }
 
+  void ForgetConnectionLoss(fetch::StreamKind kind) {
+    if (std::exchange(lost_streams_.at(static_cast<size_t>(kind)), 0) > 0) {
+      ReportConnection();
+    }
+  }
+
+  void ReportConnection() {
+    int attempt = 0;
+    for (const int stream_attempt : lost_streams_) {
+      attempt = std::max(attempt, stream_attempt);
+    }
+    for (const auto& [uri, playlist_attempt] : lost_playlists_) {
+      attempt = std::max(attempt, playlist_attempt);
+    }
+    std::optional<ConnectionLoss> loss;
+    if (attempt > 0) {
+      loss = ConnectionLoss{
+          .attempt = attempt,
+          .attempt_limit = config_.recovery.backoff.max_attempts};
+    }
+    if (closed_ || sink_ == nullptr || loss == reported_loss_) {
+      return;
+    }
+    reported_loss_ = loss;
+    sink_->OnConnectionChanged(loss);
+  }
+
   void Fail(const absl::Status& status) {
     if (closed_ || sink_ == nullptr) {
       return;
@@ -6726,6 +6787,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::unique_ptr<manifest::HlsMediaPlaylistRefresher> hls_refresher_;
   std::map<std::string, std::unique_ptr<fetch::ManifestLoadRecovery>>
       hls_playlist_recovery_;
+  std::map<std::string, int> lost_playlists_;
+  std::array<int, fetch::kStreamKindCount> lost_streams_{};
+  std::optional<ConnectionLoss> reported_loss_;
   std::set<std::string> hls_failed_video_pathways_;
   std::set<std::string> hls_failed_audio_pathways_;
   std::shared_ptr<const manifest::Presentation> dash_refresh_base_;

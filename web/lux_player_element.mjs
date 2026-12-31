@@ -30,7 +30,7 @@ import {
 } from "./theme_values.mjs";
 import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
-import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
+import { NOTICE_STYLE, NoticeCard, RECONNECT_STYLE, ReconnectStatus } from "./notice_card.mjs";
 import {
   NARROW_UP_NEXT, STACKED_UP_NEXT, THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, UP_NEXT_CLEARANCE,
   applyThemeStyle,
@@ -2290,7 +2290,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small]:has(.stats:not([hidden], [data-portrait])) .seek-feedback {
   display: none;
 }
-${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
+${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${RECONNECT_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2303,6 +2303,10 @@ ${SETTINGS_MENU_STYLE}
 ${MENU_MOTION_STYLE}
 ${AD_BAR_STYLE}
 `;
+function luxCode(code) {
+  return `LUX-${String(Number(code)).padStart(4, "0")}`;
+}
+
 function element(tag, properties = {}, children = []) {
   const node = document.createElement(tag);
   for (const [name, value] of Object.entries(properties)) {
@@ -2579,6 +2583,7 @@ export class LuxPlayerElement extends HTMLElement {
   #errorCopyFeedback;
   #errorCopyText = "";
   #notice = null;
+  #reconnecting = null;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
     this.#playheadFrame = null;
@@ -3960,6 +3965,7 @@ export class LuxPlayerElement extends HTMLElement {
     errorExit.addEventListener("click", () => {
       this.exitFullscreen().catch(() => this.#presentationController.sync(true));
     });
+    this.#reconnecting = new ReconnectStatus({ element });
     this.#notice = new NoticeCard({
       element, icon: iconNode(), closeIcon: iconNode(), dismiss: () => this.#send("DISMISS_NOTICE"),
     });
@@ -4023,7 +4029,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, adBand, statsShade, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, this.#reconnecting.node, adBand, statsShade, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -4530,6 +4536,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncThemeStyle();
     this.#renderFailure(modes.ad.active ? null : modes.error);
     this.#renderNotice(modes);
+    this.#renderReconnecting(modes);
     this.#renderAdBand(modes.ad);
     this.#updatePoster();
     this.#ambient.setRequested(this.#connected && modes.video_fill_mode === "ambient");
@@ -4843,7 +4850,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (restoreFocus) this.#root.focus({ preventScroll: true });
     } else {
       this.#presentationController.dismissHint();
-      const code = `LUX-${String(Number(failure.code)).padStart(4, "0")}`;
+      const code = luxCode(failure.code);
       const title = this.#text(errorTextKey(failure.code, "title"));
       const advice = this.#text(errorTextKey(failure.code, "advice"));
       if (errorTitle.textContent !== title) errorTitle.textContent = title;
@@ -4941,11 +4948,28 @@ export class LuxPlayerElement extends HTMLElement {
     } else {
       const duration = (this.#sections.seek_bar?.duration_us ?? 0) / 1e6;
       card.show(this.#text(key, key === "notice.incomplete" ? { time: formatClock(duration) } : {}), {
+        code: this.#showsDetail() && notice.code !== 0 ? luxCode(notice.code) : undefined,
         dismissLabel: this.#text("notice.dismiss"), dismissible: this.#root.dataset.layout !== "tv", animate,
         fromSide: this.#root.dataset.themeStyle === "drawer",
       });
     }
     if (focused && (key === undefined || card.closeButton.hidden)) this.#root.focus({ preventScroll: true });
+  }
+
+  #showsDetail() {
+    return this.#sections.theme_animations?.detailed === true;
+  }
+
+  #renderReconnecting(modes) {
+    const state = modes?.reconnecting;
+    this.#root.toggleAttribute("data-reconnecting", state !== undefined);
+    if (state === undefined) {
+      this.#reconnecting.hide();
+      return;
+    }
+    this.#reconnecting.show(this.#text("notice.reconnecting"), this.#showsDetail()
+      ? this.#text("notice.attempt", { attempt: state.attempt, attempts: state.attempts })
+      : undefined);
   }
 
   #renderAdBand(ad) {

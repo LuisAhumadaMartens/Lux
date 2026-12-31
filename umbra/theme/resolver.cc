@@ -129,6 +129,7 @@ class Loader {
     ReadContexts(*tokens);
     ReadSettingsMenu(manifest);
     ReadStatistics(manifest);
+    data_->detailed = AsBool(Member(manifest, "detailed")).value_or(false);
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -846,6 +847,7 @@ class Resolution {
     theme->options = options_;
     theme->settings_menu = data_->settings_menu;
     theme->statistics = data_->statistics;
+    theme->detailed = data_->detailed;
     theme->animations = std::move(animations);
     for (const auto& [slot, animation] : data_->animations) {
       theme->animated_slots.push_back(slot);

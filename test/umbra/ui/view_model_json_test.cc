@@ -189,6 +189,32 @@ TEST(SectionJsonTest, ModesNameTheNoticeToShow) {
       << json;
 }
 
+TEST(SectionJsonTest, ModesNameALostConnectionAndTheAttemptToRejoin) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ConnectionChanged{
+      .loss = ConnectionLoss{.attempt = 2, .attempt_limit = 3}});
+  std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(
+      json.find(
+          R"("notice":{"code":0,"sequence":1,"kind":"connection_lost"},)"),
+      std::string::npos)
+      << json;
+  EXPECT_EQ(json.find("reconnecting"), std::string::npos) << json;
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(1000);
+  json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(json.find(R"("reconnecting":{"attempt":2,"attempts":3})"),
+            std::string::npos)
+      << json;
+  harness.Send(ConnectionChanged{.loss = std::nullopt});
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(json.find(R"("kind":"connection_restored")"), std::string::npos)
+      << json;
+}
+
 TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
   Harness harness;
   harness.Prepare(true);

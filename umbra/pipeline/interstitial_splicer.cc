@@ -541,6 +541,12 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
       owner->Upper()->OnSourceError(std::move(detail));
     }
   }
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    if (owner != nullptr && owner->Upper() != nullptr) {
+      owner->Upper()->OnConnectionChanged(loss);
+    }
+  }
 
  private:
   std::weak_ptr<Impl> owner_;

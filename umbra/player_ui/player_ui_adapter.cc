@@ -654,6 +654,9 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::TextTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTrackRemoveEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTracksChangeEvent>(ui::PlayerSignal::kTracksChanged);
+  subscriptions_.push_back(
+      player::internal::PlayerAccess::AddConnectionListener(
+          player_, [this] { Signal(ui::PlayerSignal::kConnection); }));
 }
 
 PlayerUiAdapter::~PlayerUiAdapter() {
@@ -811,6 +814,11 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
                                         .severity = warning->detail.severity,
                                         .retryable = warning->detail.retryable,
                                         .sequence = warning->sequence};
+  }
+  if (const std::optional<pipeline::ConnectionLoss> loss =
+          player::internal::PlayerAccess::Connection(player_)) {
+    sample.connection = ui::ConnectionLoss{
+        .attempt = loss->attempt, .attempt_limit = loss->attempt_limit};
   }
   if (const std::optional<pipeline::PictureInfo> picture =
           player::internal::PlayerAccess::Picture(player_)) {

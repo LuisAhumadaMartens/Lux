@@ -104,6 +104,28 @@ TEST(BackoffTest, ValidationRejectsInconsistentPolicies) {
   EXPECT_FALSE(ValidateBackoffPolicy(policy).ok());
 }
 
+absl::Status Failed(absl::Status status, int http_status) {
+  return AttachFetchFailure(
+      std::move(status),
+      FetchFailure{.url = "https://cdn.example/a.m4s",
+                   .request_class = penumbra::RequestClass::kMedia,
+                   .http_status = http_status,
+                   .retry_after = std::nullopt});
+}
+
+TEST(ConnectionFailureTest, OnlyAnUnansweredOrBrokenTransferCounts) {
+  EXPECT_TRUE(IsConnectionFailure(Failed(absl::UnavailableError("down"), 0)));
+  EXPECT_TRUE(
+      IsConnectionFailure(Failed(absl::DeadlineExceededError("slow"), 0)));
+  EXPECT_TRUE(IsConnectionFailure(Failed(absl::DataLossError("cut"), 206)));
+  EXPECT_FALSE(
+      IsConnectionFailure(Failed(absl::UnavailableError("busy"), 503)));
+  EXPECT_FALSE(IsConnectionFailure(Failed(absl::NotFoundError("gone"), 404)));
+  EXPECT_FALSE(IsConnectionFailure(Failed(absl::AbortedError("stopped"), 0)));
+  EXPECT_FALSE(IsConnectionFailure(absl::DataLossError("bad sample")));
+  EXPECT_FALSE(IsConnectionFailure(absl::OkStatus()));
+}
+
 TEST(FetchFailureTest, RetryAfterAcceptsOnlyDeltaSeconds) {
   EXPECT_EQ(ParseRetryAfter({{.name = "Retry-After", .value = "3"}}),
             absl::Seconds(3));

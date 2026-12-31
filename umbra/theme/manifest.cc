@@ -26,7 +26,7 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 29> kKnownMembers = {
+constexpr std::array<std::string_view, 30> kKnownMembers = {
     "$schema",       "format",      "id",       "name",
     "version",       "description", "authors",  "licence",
     "requires",      "schemes",     "fit",      "sizing",
@@ -34,7 +34,7 @@ constexpr std::array<std::string_view, 29> kKnownMembers = {
     "routeControls", "decorations", "fonts",    "settingsMenu",
     "animations",    "filters",     "surfaces", "layoutDefaults",
     "layouts",       "settings",    "clock",    "preview",
-    "statistics"};
+    "statistics",    "detailed"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -648,6 +648,21 @@ void CheckClockContract(ManifestContext& context,
   }
 }
 
+void CheckDetailed(ManifestContext& context,
+                   const base::JsonValue::Object& manifest) {
+  const base::JsonValue* detailed = Member(manifest, "detailed");
+  if (detailed == nullptr) {
+    return;
+  }
+  if (!AsBool(detailed).has_value()) {
+    context.Error("theme.detailed", "/detailed", "detailed is true or false");
+  }
+  if (RequiredContract(manifest).value_or(1) < 2) {
+    context.Error("theme.contract.requires", "/detailed",
+                  "technical details need contract 2");
+  }
+}
+
 void CheckStatistics(ManifestContext& context,
                      const base::JsonValue::Object& manifest) {
   const base::JsonValue* statistics = Member(manifest, "statistics");
@@ -1072,6 +1087,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckLayouts(context, *manifest);
   CheckMenu(context, *manifest);
   CheckStatistics(context, *manifest);
+  CheckDetailed(context, *manifest);
   CheckClockContract(context, *manifest);
   CheckAnimationAssets(context, *manifest, ReadAnimations(context, *manifest));
   return context.errors == 0;

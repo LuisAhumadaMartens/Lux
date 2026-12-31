@@ -33,7 +33,8 @@ enum class PlayerSignal : std::uint8_t {
   kPlayRejected,
   kLiveEdgeChange,
   kResize,
-  kWarning
+  kWarning,
+  kConnection
 };
 
 struct PlayerSample {
@@ -56,6 +57,7 @@ struct PlayerSample {
   std::optional<base::ErrorCode> error;
   ErrorFacts error_facts = {};
   std::optional<PlaybackWarned> warning;
+  std::optional<ConnectionLoss> connection;
   std::optional<PictureGeometry> picture;
   bool growing_live_window = false;
   bool dvr_enabled = true;

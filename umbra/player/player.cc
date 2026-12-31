@@ -426,6 +426,15 @@ struct SettingsListeners {
   std::vector<std::shared_ptr<SettingsListener>> listeners;
 };
 
+struct ConnectionListener {
+  std::function<void()> callback;
+  bool active = true;
+};
+
+struct ConnectionListeners {
+  std::vector<std::shared_ptr<ConnectionListener>> listeners;
+};
+
 constexpr absl::Duration kEvidenceDrainInterval = absl::Milliseconds(100);
 
 class EvidenceStream {
@@ -2757,6 +2766,11 @@ class Player::Impl {
         if (completion->callback) {
           completion->callback(std::move(completion->result));
         }
+      } else if (const auto* change =
+                     std::get_if<pipeline::ConnectionChange>(&entry)) {
+        if (queue.DropCount() == drop_count) {
+          TakeConnection(change->loss);
+        }
       } else if (queue.DropCount() == drop_count) {
         auto& event = std::get<pipeline::MediaEvent>(entry);
         if (evidence_ != nullptr) {
@@ -2766,6 +2780,11 @@ class Player::Impl {
         }
         ToElementClock(event.state);
         warnings_.Observe(event);
+        if (event.type == pipeline::MediaEventType::kLoadStart ||
+            event.type == pipeline::MediaEventType::kEmptied ||
+            event.type == pipeline::MediaEventType::kError) {
+          connection_.reset();
+        }
         Deliver(event, *registry, alive);
       }
     }
@@ -3269,6 +3288,42 @@ class Player::Impl {
 
   std::optional<internal::StandingWarning> Warning() const {
     return warnings_.Standing();
+  }
+
+  std::optional<pipeline::ConnectionLoss> Connection() const {
+    return connection_;
+  }
+
+  Subscription AddConnectionListener(std::function<void()> callback) {
+    auto listener = std::make_shared<ConnectionListener>();
+    listener->callback = std::move(callback);
+    connection_listeners_->listeners.push_back(listener);
+    return Subscription([registry = std::weak_ptr<ConnectionListeners>(
+                             connection_listeners_),
+                         listener = std::move(listener)] {
+      listener->active = false;
+      if (const std::shared_ptr<ConnectionListeners> locked = registry.lock()) {
+        std::erase(locked->listeners, listener);
+      }
+    });
+  }
+
+  void TakeConnection(const std::optional<pipeline::ConnectionLoss>& loss) {
+    if (connection_ == loss) {
+      return;
+    }
+    connection_ = loss;
+    const std::weak_ptr<int> alive = alive_;
+    const std::vector<std::shared_ptr<ConnectionListener>> listeners =
+        connection_listeners_->listeners;
+    for (const std::shared_ptr<ConnectionListener>& listener : listeners) {
+      if (alive.expired()) {
+        return;
+      }
+      if (listener->active) {
+        listener->callback();
+      }
+    }
   }
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
@@ -3846,6 +3901,9 @@ class Player::Impl {
   std::optional<ads::TimelineBreak> observed_break_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   internal::StandingWarningTracker warnings_;
+  std::optional<pipeline::ConnectionLoss> connection_;
+  std::shared_ptr<ConnectionListeners> connection_listeners_ =
+      std::make_shared<ConnectionListeners>();
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
   std::shared_ptr<TimedMetadataQueue> timed_metadata_ =
@@ -3980,6 +4038,16 @@ bool PlayerAccess::HasGrowingLiveWindow(Player& player) {
 
 std::optional<StandingWarning> PlayerAccess::Warning(Player& player) {
   return player.impl_->Warning();
+}
+
+std::optional<pipeline::ConnectionLoss> PlayerAccess::Connection(
+    Player& player) {
+  return player.impl_->Connection();
+}
+
+Subscription PlayerAccess::AddConnectionListener(
+    Player& player, std::function<void()> listener) {
+  return player.impl_->AddConnectionListener(std::move(listener));
 }
 
 void PlayerAccess::HoldForScrub(Player& player, bool held) {

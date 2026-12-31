@@ -58,6 +58,9 @@ card and the notice at the top left.
 | `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
 | `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
+Set `"detailed": true` in `theme.json` for a look that shows technical details: a notice about a warning carries its
+code, and "Reconnecting…" names the running attempt. A dropped connection needs nothing else from a theme.
+
 Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
 keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
 

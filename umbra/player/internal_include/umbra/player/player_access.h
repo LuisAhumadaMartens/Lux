@@ -88,6 +88,9 @@ class PlayerAccess {
   static bool LiveDvrEnabled(Player& player);
   static bool HasGrowingLiveWindow(Player& player);
   static std::optional<StandingWarning> Warning(Player& player);
+  static std::optional<pipeline::ConnectionLoss> Connection(Player& player);
+  [[nodiscard]] static Subscription AddConnectionListener(
+      Player& player, std::function<void()> listener);
   static void HoldForScrub(Player& player, bool held);
   static bool RunsOnControlSequence(Player& player);
   static PlaybackPressure ReadPlaybackPressure(Player& player);

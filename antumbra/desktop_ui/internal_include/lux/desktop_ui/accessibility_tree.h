@@ -52,6 +52,7 @@ inline constexpr std::uint32_t kAccessibleStatisticsCloseId = 17;
 inline constexpr std::uint32_t kAccessibleStatisticsCodeId = 18;
 inline constexpr std::uint32_t kAccessibleStatisticsCopyId = 19;
 inline constexpr std::uint32_t kAccessibleLiveEndedId = 20;
+inline constexpr std::uint32_t kAccessibleReconnectingId = 21;
 inline constexpr std::uint32_t kAccessibleControlBase = 0x100;
 inline constexpr std::uint32_t kAccessibleMenuHeaderId = 0x10000;
 inline constexpr std::uint32_t kAccessibleMenuItemBase = 0x10001;
