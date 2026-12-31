@@ -169,22 +169,30 @@ bool ReadSettings(Reader& reader, size_t combinations,
   return true;
 }
 
+size_t ChosenValue(const std::string& name, const DeclaredOption& option,
+                   const std::map<std::string, std::string>& chosen) {
+  const auto value = chosen.find(name);
+  const std::string& wanted =
+      value == chosen.end() ? option.default_value : value->second;
+  return static_cast<size_t>(std::ranges::find(option.values, wanted) -
+                             option.values.begin());
+}
+
 size_t CombinationIndex(const CompiledTheme& theme,
                         const std::map<std::string, std::string>& chosen) {
   size_t index = 0;
+  size_t position = 0;
   for (const auto& [name, option] : theme.options) {
-    const auto value = chosen.find(name);
-    const std::string& wanted =
-        value == chosen.end() ? option.default_value : value->second;
-    const auto found = std::ranges::find(option.values, wanted);
-    index = (index * option.values.size()) +
-            static_cast<size_t>(found - option.values.begin());
+    if (theme.members[position++].empty()) {
+      index =
+          (index * option.values.size()) + ChosenValue(name, option, chosen);
+    }
   }
   return index;
 }
 
-bool ReadOption(Reader& reader, OptionDeclarations& options,
-                size_t& combinations) {
+bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& declared,
+                size_t& drawn) {
   const std::string name(reader.Text());
   DeclaredOption option;
   const std::uint32_t count = reader.Count(4);
@@ -192,15 +200,25 @@ bool ReadOption(Reader& reader, OptionDeclarations& options,
     option.values.emplace_back(reader.Text());
   }
   const std::uint32_t initial = reader.Number();
-  if (!reader.Ok() || initial >= option.values.size() ||
-      option.values.size() > kMaxOptionCombinations / combinations ||
-      (!options.empty() && options.rbegin()->first >= name)) {
+  const std::uint32_t settings_only = reader.Number();
+  if (!reader.Ok() || initial >= option.values.size() || settings_only > 1 ||
+      option.values.size() > kMaxOptionCombinations / declared ||
+      (!theme.options.empty() && theme.options.rbegin()->first >= name)) {
     return false;
   }
-  combinations *= option.values.size();
+  declared *= option.values.size();
+  std::vector<std::string_view>& members = theme.members.emplace_back();
+  if (settings_only == 1) {
+    members.resize(option.values.size());
+    for (std::string_view& value : members) {
+      value = reader.Text();
+    }
+  } else {
+    drawn *= option.values.size();
+  }
   option.default_value = option.values[initial];
-  options.emplace(name, std::move(option));
-  return true;
+  theme.options.emplace(name, std::move(option));
+  return reader.Ok();
 }
 
 constexpr size_t kSmallestLayout = 20;
@@ -330,12 +348,27 @@ ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
   return result;
 }
 
+std::string ChosenSettings(const CompiledTheme& theme,
+                           const std::map<std::string, std::string>& chosen) {
+  std::string settings(theme.settings[CombinationIndex(theme, chosen)]);
+  size_t position = 0;
+  for (const auto& [name, option] : theme.options) {
+    const std::vector<std::string_view>& members = theme.members[position++];
+    if (!members.empty()) {
+      settings.append(members[ChosenValue(name, option, chosen)]);
+    }
+  }
+  settings.push_back('}');
+  return settings;
+}
+
 class CompiledFeed final : public ThemeFeed {
  public:
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
       : theme_(std::move(theme)),
         chosen_(std::move(chosen)),
-        layouts_(std::move(theme_.layouts)) {
+        layouts_(std::move(theme_.layouts)),
+        settings_(ChosenSettings(theme_, chosen_)) {
     bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
   }
 
@@ -390,9 +423,7 @@ class CompiledFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
-  [[nodiscard]] std::string_view Settings() const override {
-    return theme_.settings.at(CombinationIndex(theme_, chosen_));
-  }
+  [[nodiscard]] std::string_view Settings() const override { return settings_; }
 
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
@@ -447,6 +478,7 @@ class CompiledFeed final : public ThemeFeed {
   CompiledTheme theme_;
   std::map<std::string, std::string> chosen_;
   LayoutSelector layouts_;
+  std::string settings_;
   Contexts defaults_;
   SectionBodies bodies_;
   std::optional<size_t> selected_;
@@ -470,10 +502,11 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   const size_t structure_at = reader.Number();
   CompiledTheme theme;
   theme.id = reader.Text();
+  size_t declared = 1;
   size_t combinations = 1;
   const std::uint32_t options = reader.Count(4);
   for (std::uint32_t index = 0; index < options; ++index) {
-    if (!ReadOption(reader, theme.options, combinations)) {
+    if (!ReadOption(reader, theme, declared, combinations)) {
       return std::nullopt;
     }
   }
