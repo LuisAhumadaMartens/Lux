@@ -580,8 +580,9 @@ void RecoveryLadder::Fatal(StreamKind kind, uint64_t generation,
                            const absl::Status& status,
                            const std::optional<FetchFailure>& failure) {
   const StreamState& state = StateOf(kind);
-  absl::Status error = MakeRecoveryExhaustedError(*deps_.redactor, status,
-                                                  failure, state.attempts);
+  absl::Status error =
+      MakeRecoveryExhaustedError(*deps_.redactor, status, failure,
+                                 state.attempts, config_.backoff.max_attempts);
   Emit(RecoveryStep::kFatal, kind, CurrentPathway(kind), state.attempts,
        absl::ZeroDuration(), status);
   deps_.downstream->OnStreamError(kind, generation, std::move(error));

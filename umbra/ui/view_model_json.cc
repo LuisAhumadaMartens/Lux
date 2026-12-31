@@ -16,6 +16,7 @@
 
 #include "umbra/theme/layout.h"
 #include "umbra/ui/animation.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
@@ -267,6 +268,26 @@ void WriteControl(JsonWriter& out, const ControlView& control) {
     WriteArgs(out, control.value_text->args);
     out.End('}');
   }
+  out.End('}');
+}
+
+void WriteErrorDetails(JsonWriter& out, const ErrorDetails& details) {
+  out.Begin('{');
+  out.Key("open");
+  out.Bool(details.open);
+  out.Key("rows");
+  out.Begin('[');
+  for (const ErrorRow& row : details.rows) {
+    out.Begin('{');
+    out.Key("label_key");
+    out.String(row.label_key);
+    out.Key("value");
+    out.String(row.value);
+    out.Key("limit");
+    out.Int(row.limit);
+    out.End('}');
+  }
+  out.End(']');
   out.End('}');
 }
 
@@ -591,6 +612,10 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
     out.Int(static_cast<std::int64_t>(modes.error->code));
     out.Key("retryable");
     out.Bool(modes.error->retryable);
+    if (modes.error->details) {
+      out.Key("details");
+      WriteErrorDetails(out, *modes.error->details);
+    }
     out.End('}');
   } else {
     out.Null();

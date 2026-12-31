@@ -195,16 +195,20 @@ class Operation : public std::enable_shared_from_this<Operation> {
       return;
     }
     const std::string attempts = std::to_string(retries_ + 1);
+    const std::string limit =
+        std::to_string(state_->config.backoff.max_attempts + 1);
     if (attempt_.timed_out) {
-      Finish(Failure(LicenseError(base::ErrorCode::kDrmLicenseTimeout,
-                                  base::ErrorSeverity::kRecoverable, true,
-                                  {{"attempts", attempts}})));
+      Finish(Failure(
+          LicenseError(base::ErrorCode::kDrmLicenseTimeout,
+                       base::ErrorSeverity::kRecoverable, true,
+                       {{"attempts", attempts}, {"attempt_limit", limit}})));
       return;
     }
-    Finish(Failure(
-        LicenseError(base::ErrorCode::kDrmLicenseRequestFailed,
-                     base::ErrorSeverity::kRecoverable, true,
-                     {{"attempts", attempts}, {"http_status", status}})));
+    Finish(Failure(LicenseError(base::ErrorCode::kDrmLicenseRequestFailed,
+                                base::ErrorSeverity::kRecoverable, true,
+                                {{"attempts", attempts},
+                                 {"attempt_limit", limit},
+                                 {"http_status", status}})));
   }
 
   void StartAttempt();

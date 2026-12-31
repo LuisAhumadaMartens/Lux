@@ -15,6 +15,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/error_details_layout.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -26,8 +27,8 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/text_blocks.h"
 #include "lux/desktop_ui/text_shaper.h"
-#include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/volume_popup_style.h"
@@ -54,16 +55,6 @@ constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
 constexpr float kSameRowTolerance = 0.5F;
 
-float LineHeight(const FontMetrics& metrics, float font_size) {
-  return (metrics.ascent + metrics.descent) * font_size;
-}
-
-float BaselineIn(const FontMetrics& metrics, float font_size, float top,
-                 float height) {
-  const float line = LineHeight(metrics, font_size);
-  return top + ((height - line) / 2) + (metrics.ascent * font_size);
-}
-
 ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
                            const Style& style, bool rtl) {
   ControlLayout placed;
@@ -84,27 +75,6 @@ ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
                        side, side};
   }
   return placed;
-}
-
-TextBlock MakeBlock(const TextShaper& shaper, const StringCatalogue& catalogue,
-                    std::string text, float font_size) {
-  TextBlock block;
-  block.shaped = shaper.Shape(text, catalogue.Direction());
-  block.text = std::move(text);
-  block.font_size = font_size;
-  return block;
-}
-
-std::vector<TextBlock> MakeWrappedBlocks(const TextShaper& shaper,
-                                         const StringCatalogue& catalogue,
-                                         const std::string& text,
-                                         float font_size, float max_width) {
-  std::vector<TextBlock> blocks;
-  for (std::string& line :
-       WrapText(shaper, catalogue.Direction(), text, font_size, max_width)) {
-    blocks.push_back(MakeBlock(shaper, catalogue, std::move(line), font_size));
-  }
-  return blocks;
 }
 
 TextBlock LiveBadgeLabel(const LayoutInput& input) {
@@ -512,6 +482,17 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
                           content.advice_line, top + size.gap);
   }
   PlaceErrorActions(error, frame, std::move(content), metrics, width, top);
+  error.copy_text = error.code;
+  if (modes.error->details.has_value() && width >= kNoticeTinyWidth) {
+    ArrangeErrorDetails(error, {.layout = &input,
+                                .details = &*modes.error->details,
+                                .size = size,
+                                .style = frame.style,
+                                .portrait = frame.portrait,
+                                .plain_retry = frame.plain_retry,
+                                .side = frame.side,
+                                .max_width = frame.max_width});
+  }
   if (modes.presentation == umbra::ui::PresentationMode::kFullscreen) {
     error.buttons.push_back(LeaveFullscreenButton(input.viewport));
   }

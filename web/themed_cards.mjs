@@ -30,7 +30,7 @@ export const THEMED_ERROR_STYLE = `
 @container (width < 480px) {
   ${UPRIGHT} .error { padding: var(--lux-error-padding); background: var(--lux-error-scrim); }
   ${UPRIGHT} .error-body { gap: var(--lux-error-gap); }
-  ${UPRIGHT} .error-body > :is(.error-icon, .error-symbol) { width: var(--lux-error-icon-size); height: var(--lux-error-icon-size); }
+  ${UPRIGHT} .error-summary > :is(.error-icon, .error-symbol) { width: var(--lux-error-icon-size); height: var(--lux-error-icon-size); }
   ${UPRIGHT} .error-title { font-size: var(--lux-error-title-size); }
   ${UPRIGHT} .error-message { font-size: var(--lux-error-advice-size); }
   ${UPRIGHT} button.error-retry { margin-top: var(--lux-error-retry-margin); }
@@ -68,7 +68,7 @@ ${FULL_LIST} .error {
 }
 ${FULL_LIST}[dir="rtl"] .error { background: ${listScrim("right")}; }
 ${FULL_LIST} .error-body { justify-items: end; max-width: min(100%, var(--lux-error-list-width)); text-align: end; }
-${FULL_LIST} .error-body > :is(.error-icon, .error-symbol) { display: none; }
+${FULL_LIST} .error-summary > :is(.error-icon, .error-symbol) { display: none; }
 ${FULL_LIST} .error-title { font-size: var(--lux-error-list-title-size); letter-spacing: var(--lux-error-list-title-tracking); }
 ${FULL_LIST} .error-message { font-size: var(--lux-error-list-advice-size); }
 ${UPRIGHT_DRAWER} .error { justify-items: stretch; align-content: end; }

@@ -27,6 +27,7 @@ add_library(antumbra_desktop_ui STATIC
   icons.cc
   input_translator.cc
   interface_fonts.cc
+  error_details_layout.cc
   layout.cc
   ad_bar.cc
   ad_motion.cc
