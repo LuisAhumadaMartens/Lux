@@ -6551,10 +6551,12 @@ TEST(AdBarTest, TheBandFollowsTheDesignAndGrowsToHoldItsControls) {
                  << item.viewport.width << " rows " << item.rows << " touch "
                  << item.touch << " edge " << item.edge << " glass "
                  << item.glass);
+    float target = item.touch ? 48.0F : 44.0F;
+    if (item.tv) {
+      target = 72;
+    }
     const BarConditions bar{.viewport = item.viewport,
-                            .target = item.tv      ? 72.0F
-                                      : item.touch ? 48.0F
-                                                   : 44.0F,
+                            .target = target,
                             .touch = item.touch,
                             .tv = item.tv,
                             .edge = item.edge,
@@ -6599,6 +6601,25 @@ void SkippableAdWithALink(umbra::ui::Harness& harness) {
                                             .duration_us = 15'000'000});
 }
 
+void ExpectAdPartsApart(const Layout& layout) {
+  std::vector<Rect> parts{layout.ad_track->clock, layout.ad_track->track,
+                          layout.ad_bar->badge.value_or(Rect{})};
+  std::erase_if(parts, [](const Rect& part) { return part.Empty(); });
+  for (const ControlLayout& control : layout.controls) {
+    parts.push_back(control.pill.has_value() ? control.pill->box
+                                             : control.icon);
+  }
+  for (std::size_t first = 0; first < parts.size(); ++first) {
+    EXPECT_FALSE(layout.IntersectsProviderReserved(parts[first]));
+    EXPECT_GE(parts[first].x, 0);
+    EXPECT_LE(parts[first].Right(), layout.viewport.width);
+    for (std::size_t second = first + 1; second < parts.size(); ++second) {
+      EXPECT_TRUE(parts[first].Intersected(parts[second]).Empty())
+          << first << " and " << second;
+    }
+  }
+}
+
 TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
   configure_ = [](umbra::ui::UiConfig& config) {
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
@@ -6629,27 +6650,7 @@ TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
         ASSERT_TRUE(skip->pill.has_value());
         EXPECT_FALSE(skip->pill->solid);
         EXPECT_FALSE(skip->label->text.empty());
-        std::vector<Rect> parts;
-        for (const Rect& part : {layout.ad_track->clock, layout.ad_track->track,
-                                 layout.ad_bar->badge.value_or(Rect{})}) {
-          if (!part.Empty()) {
-            parts.push_back(part);
-          }
-        }
-        for (const ControlLayout& control : layout.controls) {
-          parts.push_back(control.pill.has_value() ? control.pill->box
-                                                   : control.icon);
-        }
-        for (std::size_t first = 0; first < parts.size(); ++first) {
-          EXPECT_FALSE(layout.IntersectsProviderReserved(parts[first]));
-          EXPECT_GE(parts[first].x, 0);
-          EXPECT_LE(parts[first].Right(), viewport.width);
-          for (std::size_t second = first + 1; second < parts.size();
-               ++second) {
-            EXPECT_TRUE(parts[first].Intersected(parts[second]).Empty())
-                << first << " and " << second;
-          }
-        }
+        ExpectAdPartsApart(layout);
       }
     }
   }
