@@ -697,7 +697,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 
 | Field | Key | Default |
 |-------|-------------|---------|
-| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts | 3000 |
+| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts. 0 keeps the controls on screen | 3000 |
 | `hide_delays` | The same three keys, for a pointer, touch and a remote control | none |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |

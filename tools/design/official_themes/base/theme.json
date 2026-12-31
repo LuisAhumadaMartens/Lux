@@ -27,6 +27,26 @@
       }
     }
   },
+  "options": {
+    "controls": {
+      "description": "Whether the controls hide as the theme says or stay on screen.",
+      "values": ["theme", "always"],
+      "default": "theme",
+      "settings": {
+        "always": {
+          "ui.controls.auto_hide_ms": 0,
+          "ui.controls.auto_hide_touch_ms": 0,
+          "ui.controls.auto_hide_tv_ms": 0
+        }
+      }
+    },
+    "fill": {
+      "description": "Whether the area around the picture is filled as the theme says or with the ambient picture.",
+      "values": ["theme", "ambient"],
+      "default": "theme",
+      "settings": { "ambient": { "ui.video.fill.mode": "ambient" } }
+    }
+  },
   "routeControls": {
     "airplay": {
       "tint": "{color.control.foreground}",

@@ -67,6 +67,9 @@ class DemoPlayer extends FakeMediaPlayer {
 
 const presets = await (await fetch("./presets.json")).json();
 const themes = await (await fetch("./themes.json")).json();
+if (globalThis.location.search.includes("plain")) {
+  themes[1] = { ...themes[1], options: [] };
+}
 const player = new DemoPlayer({
   "ui.controls.auto_hide_ms": 3000,
   "ui.controls.seek_step_ms": 5000,
@@ -399,7 +402,10 @@ test("theme options and preview settings round-trip and reset without changing t
     await page.getByLabel("Accent", { exact: true }).selectOption("amber");
     await page.getByLabel("Dock", { exact: true }).selectOption("bare");
     await select.selectOption(themes[0].id);
-    assert.equal(await page.locator("#theme-options").isHidden(), true);
+    assert.equal(await page.getByLabel("Accent", { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel("Dock", { exact: true }).count(), 0);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "theme");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "theme");
     await select.selectOption(edge.id);
     assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
     assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
@@ -448,6 +454,18 @@ test("theme options and preview settings round-trip and reset without changing t
     assert.equal(await page.getByLabel("Allow statistics").isChecked(), false);
     assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), true);
     assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "none");
+  });
+});
+
+test("a theme without options shows no option controls", async () => {
+  await withDemo("?plain", {}, async ({ page }) => {
+    const select = page.getByLabel("Theme", { exact: true });
+    assert.equal(await page.locator("#theme-options").isHidden(), false);
+    await select.selectOption(themes[1].id);
+    await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
+    assert.equal(await page.locator("#theme-options").isHidden(), true);
+    await select.selectOption(themes[0].id);
+    assert.equal(await page.locator("#theme-options").isHidden(), false);
   });
 });
 

@@ -1053,7 +1053,7 @@ public enum LuxSettings {
     )
     public static let uiControlsAutoHideMs = LuxSettingKey<Int>.integer(
         "ui.controls.auto_hide_ms",
-        allowedValues: "whole milliseconds from 1 to 9223372036854775807"
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
     )
     public static let uiControlsAutoHideTouchMs = LuxSettingKey<Int>.integer(
         "ui.controls.auto_hide_touch_ms",

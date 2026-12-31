@@ -200,10 +200,7 @@ absl::Duration AutoHideFor(const settings::Snapshot& snapshot,
                         ? settings::kUiControlsAutoHideTvMs
                         : settings::kUiControlsAutoHideTouchMs;
   const auto own = snapshot.Get(key);
-  const bool replaced =
-      !snapshot.IsOverridden(key.Index()) &&
-      snapshot.IsOverridden(settings::kUiControlsAutoHideMs.Index());
-  return own > absl::ZeroDuration() && !replaced ? own : standard;
+  return own > absl::ZeroDuration() ? own : standard;
 }
 
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {

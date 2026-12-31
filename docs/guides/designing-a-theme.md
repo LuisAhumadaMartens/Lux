@@ -305,9 +305,22 @@ It writes the compiled theme that a player embeds, or rejects the theme and writ
 [compiled theme reference](../architecture/compiled-and-runtime-themes.md#compiling) lists the limits that only
 compiling applies, such as at most 64 combinations of option values.
 
+### The options of the official themes
+
+Every official theme offers two options, so an app can ask the same of any of them. Declare them in your theme too:
+
+| Option | Values, default first | What the other value does |
+|--------|-----------------------|---------------------------|
+| `controls` | `theme`, `always` | Sets the three `ui.controls.auto_hide_*` delays to 0, which keeps the controls on screen |
+| `fill` | `theme`, `ambient` | Sets `ui.video.fill.mode` to `ambient` |
+
+The theme decides the hide delays, the fill mode and the fill colour, so these options are how an app changes the
+first two. The default of each option brings no settings, which leaves your look as you wrote it.
+
 ## Fit, sizing and fill
 
-A theme can say how the picture sits in the player box. These are defaults: a setting from the app or the viewer wins.
+A theme can say how the picture sits in the player box. These are defaults: a setting from the app or the viewer wins,
+except for `ui.video.fill.mode` and `ui.video.fill.color`, which the theme decides.
 No player applies the sizing or fill members of a theme yet
 ([sizing](https://github.com/LuisAhumadaMartens/Lux/issues/1741),
 [fill](https://github.com/LuisAhumadaMartens/Lux/issues/1743)).

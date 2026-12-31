@@ -363,27 +363,31 @@ TEST_F(CApiUiTest, TheVideoFitFollowsTheSettingAtTheNextFrame) {
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"stretch")"));
 }
 
-TEST_F(CApiUiTest, TheVideoFillFollowsTheSettingsAtTheNextFrame) {
+TEST_F(CApiUiTest, AnAppChoosesTheAmbientFillThroughTheThemeOption) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   const std::string initial = Read(ui, LUX_UI_SECTION_MODES);
   EXPECT_TRUE(Has(initial, R"("video_fill_mode":"solid")"));
   EXPECT_TRUE(Has(initial, R"("video_fill_color":"{player.video.backdrop}")"));
 
-  constexpr std::string_view kColourKey = "ui.video.fill.color";
-  constexpr std::string_view kColour = "#336699";
-  ASSERT_EQ(lux_settings_set(player_handle_, kColourKey.data(),
-                             kColourKey.size(), kColour.data(), kColour.size()),
-            LUX_STATUS_OK);
   constexpr std::string_view kModeKey = "ui.video.fill.mode";
   constexpr std::string_view kAmbient = "ambient";
   ASSERT_EQ(lux_settings_set(player_handle_, kModeKey.data(), kModeKey.size(),
                              kAmbient.data(), kAmbient.size()),
             LUX_STATUS_OK);
   Take(ui);
-  const std::string changed = Read(ui, LUX_UI_SECTION_MODES);
-  EXPECT_TRUE(Has(changed, R"("video_fill_mode":"ambient")"));
-  EXPECT_TRUE(Has(changed, R"("video_fill_color":"#336699")"));
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fill_mode":"solid")"));
+
+  constexpr std::string_view kOptionsKey = "ui.theme.options";
+  constexpr std::string_view kOptions = "fill=ambient";
+  ASSERT_EQ(
+      lux_settings_set(player_handle_, kOptionsKey.data(), kOptionsKey.size(),
+                       kOptions.data(), kOptions.size()),
+      LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fill_mode":"ambient")"));
 }
 
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
@@ -817,7 +821,17 @@ TEST_F(CApiUiTest, SettingsChangedThroughTheApiReachTheRunningUi) {
             LUX_STATUS_OK);
   const lux_ui_intent activity = Intent(LUX_UI_INTENT_POINTER_ACTIVITY);
   ASSERT_EQ(lux_ui_dispatch(ui, &activity), LUX_STATUS_OK);
-  EXPECT_EQ(driver->Config().auto_hide_ms, 1200);
+  EXPECT_EQ(driver->Config().auto_hide_ms, 3000);
+  const std::string_view options_key = "ui.theme.options";
+  const std::string_view kept = "controls=always";
+  ASSERT_EQ(lux_settings_set(player_handle_, options_key.data(),
+                             options_key.size(), kept.data(), kept.size()),
+            LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_dispatch(ui, &activity), LUX_STATUS_OK);
+  EXPECT_EQ(driver->Config().auto_hide_ms, 0);
+  EXPECT_EQ(
+      driver->Config().hide_delays,
+      (umbra::ui::HideDelays{.pointer_ms = 0, .touch_ms = 0, .remote_ms = 0}));
   const std::string_view hidden_key = "ui.controls.hidden";
   ASSERT_EQ(lux_settings_set(player_handle_, hidden_key.data(),
                              hidden_key.size(), "mute", 4),
@@ -1896,13 +1910,13 @@ TEST_F(CApiUiThemeTest, ReportedHighContrastOrReducedMotionDrawsTheFillSolid) {
   EXPECT_EQ(mode(), penumbra::VideoFillMode::kAmbient);
 }
 
-TEST_F(CApiUiThemeTest, AFillColourSetInTheSettingsNeedsNoToken) {
+TEST_F(CApiUiThemeTest, ALiteralFillColourOfAThemeNeedsNoToken) {
   const lux_ui_handle ui = CreateUi();
-  Attach(ui);
-  constexpr std::string_view kKey = "ui.video.fill.color";
-  constexpr std::string_view kColour = "#102030";
-  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
-                             kColour.data(), kColour.size()),
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      MakeFeed(R"("ui.video.fill.color": "{player.video.backdrop}")",
+               R"("ui.video.fill.color": "#102030")");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
             LUX_STATUS_OK);
   source_->description.streams = {VideoStreamConfig()};
   source_->description.duration = penumbra::MediaTime::FromSeconds(60);
@@ -2519,9 +2533,11 @@ TEST_F(CApiUiThemeTest, AppValuesOutrankTheThemeOnlyOutsideWhatItOwns) {
   SetApp("ui.time.mode", "elapsed_total");
   SetApp("ui.progress.rest", "hidden");
   SetApp("ui.video.fill.mode", "solid");
+  SetApp("ui.video.fit", "contain");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  EXPECT_EQ(Setting("ui.video.fill.mode"), "solid");
+  EXPECT_EQ(Setting("ui.video.fit"), "contain");
+  EXPECT_EQ(Setting("ui.video.fill.mode"), "ambient");
   EXPECT_EQ(Setting("ui.time.mode"), "remaining");
   EXPECT_EQ(Setting("ui.progress.rest"), "line");
   EXPECT_EQ(Setting("ui.progress.knob"), "never");

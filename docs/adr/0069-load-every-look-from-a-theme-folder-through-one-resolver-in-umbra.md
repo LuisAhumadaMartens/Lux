@@ -261,8 +261,9 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   track and leaves with the gap once the break has passed. `ui.spinner.size_px` sizes the spinner.
 - `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give touch and a remote control their own delay
   before the controls hide. The last input decides, so a finger on the screen of a computer gets the touch delay. The
-  layout decides only until the first input. They only refine a theme's defaults: when the integrator or the viewer sets
-  `ui.controls.auto_hide_ms`, that value counts in every layout.
+  layout decides only until the first input. Since the
+  [amendment of ADR-0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md#amendment-hide-delays-and-fill-2026-12-30),
+  the theme decides all three delays, and an app keeps the controls on screen through the theme's `controls` option.
 - `ui.controls.glass` shapes a `glass` surface behind the bottom controls. `full` fills the width of the player.
   `inset` is a rounded panel with a margin around it. `awake` is the same panel, clear at rest, lighter when the
   pointer comes near and complete while the track is awake. The bottom shade stays under an `awake` panel, because the
