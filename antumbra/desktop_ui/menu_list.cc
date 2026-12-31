@@ -13,6 +13,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
