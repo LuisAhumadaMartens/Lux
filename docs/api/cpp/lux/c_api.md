@@ -914,8 +914,9 @@ The modes section reports the effective control bar direction after applying `ui
 
 \var lux_ui_config::draws_theme_layout
 Set to 1 when the renderer places its controls from the layout section. The UI then orders the controls and builds the
-focus graph as the theme's layout says. With 0, also the value for a configuration that ends before this field, the
-layout section stays inactive and the controls keep their slot arrangement. Only 0 and 1 are valid.
+focus graph as the theme's layout says, and a theme's settings menu style moves through the menu as that style draws
+it. With 0, also the value for a configuration that ends before this field, the layout section stays inactive, the
+controls keep their slot arrangement and the menu opens one page at a time. Only 0 and 1 are valid.
 
 \struct lux_ui_contexts
 What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
@@ -1669,7 +1670,9 @@ Asks to activate the highlighted menu item. It uses no operand.
 
 \def LUX_UI_INTENT_MENU_PICK
 Asks to highlight and activate the item at the index in `argument`, 0 or more, in the open menu level, as a pointer
-does. An index past the end of the level changes nothing.
+does. An index past the end of the level changes nothing. A settings menu that shows every section at once (the
+`sheet` and `drawer` styles) also takes a choice inside a section of its first page: the low 16 bits of `argument`
+are the index of the choice and the bits above them are the index of the section plus 1.
 
 \def LUX_UI_INTENT_SKIP_AD
 Asks to skip the ad; the UI emits `LUX_UI_EFFECT_SKIP_AD` when its skip control is enabled. It uses no operand.

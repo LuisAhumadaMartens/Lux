@@ -16,6 +16,7 @@
 #include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/effect.h"
+#include "umbra/ui/flat_menu.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
@@ -1135,7 +1136,11 @@ MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
       shown.category = open.highlighted;
       return shown;
     }
-    return EnterSubmenu(open, item);
+    MenuRegion entered = EnterSubmenu(open, item);
+    if (ShowsFlat(config, open)) {
+      std::get<menu::Open>(entered).highlighted = SelectedChild(item);
+    }
+    return entered;
   }
   if (open.plugin_root) {
     fx.Emit(PluginChoice{.panel_id = open.plugin_root->id, .item_id = item.id});
@@ -1167,9 +1172,17 @@ menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
   return column;
 }
 
+bool OnFirstFlatPage(const View& view, const menu::Open& open) {
+  return ShowsFlat(*view.config, open) && view.next->menu_root != nullptr &&
+         OnFlatFirstPage(open, *view.next->menu_root);
+}
+
 MenuRegion NavigateMenu(const menu::Open& open, const View& view,
                         const std::vector<MenuNode>& items,
                         Direction direction) {
+  if (OnFirstFlatPage(view, open)) {
+    return FlatMoved(open, *view.next->menu_root, *view.config, direction);
+  }
   menu::Open moved = open;
   const auto count = static_cast<std::uint32_t>(items.size());
   if (direction == Direction::kDown) {
@@ -1231,7 +1244,7 @@ MenuRegion FollowMenuItems(const menu::Open& open, const MenuNode* before,
 }
 
 MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
-                           const UiState& next) {
+                           const UiState& next, const UiConfig& config) {
   const auto* open = std::get_if<menu::Open>(&region);
   if (open == nullptr || open->plugin_root ||
       previous.menu_root == next.menu_root || previous.menu_root == nullptr ||
@@ -1246,6 +1259,9 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
     page->category =
         IndexOfItem(next.menu_root->children, before[open->category].id)
             .value_or(0);
+  }
+  if (page != nullptr && ShowsFlat(config, *page)) {
+    *page = FlatSettled(*page, *previous.menu_root, *next.menu_root);
   }
   return followed;
 }
@@ -1290,13 +1306,21 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
   const std::vector<MenuNode>* items =
       open == nullptr ? nullptr : MenuItems(*view.next, *open);
   if (const auto* toggle = As<OpenMenu>(input)) {
-    if (toggle->presented_page && &toggle->presented_page->children != items) {
+    const std::vector<MenuNode>* presented =
+        open != nullptr && OnFirstFlatPage(view, *open)
+            ? &view.next->menu_root->children
+            : items;
+    if (toggle->presented_page &&
+        &toggle->presented_page->children != presented) {
       return region;
     }
     const bool has_items = view.next->menu_root != nullptr &&
                            !view.next->menu_root->children.empty();
     if (open != nullptr || !has_items) {
       return menu::Closed{};
+    }
+    if (ShowsFlat(*view.config, menu::Open{})) {
+      return FlatLanded(menu::Open{}, *view.next->menu_root, 0);
     }
     return menu::Open{};
   }
@@ -1307,7 +1331,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     if (back->presented_page && &back->presented_page->children != items) {
       return region;
     }
-    if (ShowsColumns(*view.config, *open)) {
+    if (ShowsColumns(*view.config, *open) || OnFirstFlatPage(view, *open)) {
       return menu::Closed{};
     }
     return CloseOrPop(*open);
@@ -1324,6 +1348,17 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
   }
   if (const auto* pick = As<MenuPick>(input)) {
     menu::Open picked = *open;
+    if (OnFirstFlatPage(view, picked)) {
+      const std::optional<menu::Open> placed =
+          FlatPicked(picked, *view.next->menu_root, *pick);
+      if (!placed.has_value()) {
+        return region;
+      }
+      picked = *placed;
+      items = MenuItems(*view.next, picked);
+    } else if (pick->section.has_value()) {
+      return region;
+    }
     if (pick->presented_item && ShowsColumns(*view.config, picked) &&
         view.next->menu_root) {
       picked = ColumnHolding(picked, *view.next->menu_root, *pick);
@@ -2034,7 +2069,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   }
   next.scrub = ReduceScrub(previous.scrub, view, in, fx);
   next.menu =
-      ReduceMenu(FollowMenuItems(previous.menu, previous, next), view, in, fx);
+      ReduceMenu(FollowMenuItems(previous.menu, previous, next, *view.config), view, in, fx);
   next.presentation = ReducePresentationMode(view, in, fx);
   next.pip_request = ReducePipRequest(view, in, fx);
   ApplyPipRules(next, previous);

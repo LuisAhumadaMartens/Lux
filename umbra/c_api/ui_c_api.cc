@@ -357,6 +357,23 @@ std::optional<umbra::ui::Intent> Fractional(double value) {
   return T{.fraction = value};
 }
 
+constexpr std::uint32_t kPickSectionShift = 16;
+constexpr std::uint32_t kPickIndexMask = 0xFFFF;
+
+std::optional<umbra::ui::Intent> PickedItem(int32_t argument) {
+  if (argument < 0) {
+    return std::nullopt;
+  }
+  const auto packed = static_cast<std::uint32_t>(argument);
+  umbra::ui::MenuPick pick{.index = packed & kPickIndexMask,
+                           .presented_item = nullptr,
+                           .section = std::nullopt};
+  if (const std::uint32_t section = packed >> kPickSectionShift; section > 0) {
+    pick.section = section - 1;
+  }
+  return pick;
+}
+
 std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
   namespace ui = umbra::ui;
   switch (intent.kind) {
@@ -482,10 +499,7 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
     case LUX_UI_INTENT_MENU_ACTIVATE:
       return ui::MenuActivate{};
     case LUX_UI_INTENT_MENU_PICK:
-      if (intent.argument < 0) {
-        return std::nullopt;
-      }
-      return ui::MenuPick{.index = static_cast<std::uint32_t>(intent.argument)};
+      return PickedItem(intent.argument);
     case LUX_UI_INTENT_SKIP_AD:
       return ui::SkipAd{};
     case LUX_UI_INTENT_ACTIVATE_CUSTOM:
@@ -778,6 +792,14 @@ std::uint16_t SlotBits(const umbra::base::JsonValue* names) {
   return bits;
 }
 
+umbra::ui::FlatMenu FlatMenuOf(const std::string* style) {
+  if (style != nullptr && *style == "sheet") {
+    return umbra::ui::FlatMenu::kSheet;
+  }
+  return style != nullptr && *style == "drawer" ? umbra::ui::FlatMenu::kDrawer
+                                                : umbra::ui::FlatMenu::kNone;
+}
+
 umbra::ui::UiConfig ThemedConfig(const UiContext& context,
                                  umbra::ui::UiConfig config) {
   config.theme_layout = context.theme_layout;
@@ -798,8 +820,11 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
     const umbra::base::JsonValue* menu = animations->Find("settings_menu");
     config.themed_menu = menu != nullptr;
     const std::string* style =
-        menu == nullptr ? nullptr : std::get_if<std::string>(&menu->value);
+        menu == nullptr || !context.draws_theme_layout
+            ? nullptr
+            : std::get_if<std::string>(&menu->value);
     config.list_menu = style != nullptr && *style == "list";
+    config.flat_menu = FlatMenuOf(style);
   }
   return config;
 }
