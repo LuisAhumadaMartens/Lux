@@ -283,6 +283,18 @@ class ValidatorTest(unittest.TestCase):
                     validate.ValidationError, "only UI settings"):
                 validate.validate_setting(dict(record, key=key, themeable="optional"), release)
 
+    def test_only_a_themeable_setting_can_be_owned_by_the_theme(self):
+        release = (0, 1, 0)
+        record = dict(self.records[4], key="ui.layout.desktop")
+        validate.validate_setting(
+            dict(record, themeable="optional", theme_owned=True), release)
+        validate.validate_setting(dict(record, theme_owned=False), release)
+        with self.assertRaisesRegex(validate.ValidationError, "owned by the theme"):
+            validate.validate_setting(dict(record, theme_owned=True), release)
+        with self.assertRaisesRegex(validate.ValidationError, "must be a boolean"):
+            validate.validate_setting(
+                dict(record, themeable="optional", theme_owned="yes"), release)
+
     def test_logical_pixel_unit_matches_px_suffix(self):
         record = dict(self.records[1], key="ui.progress.proximity_px", unit="px")
         validate.validate_setting(record, (0, 1, 0))

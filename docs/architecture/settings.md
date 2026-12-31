@@ -117,6 +117,12 @@ store.Reset(Layer::kUser, kNetworkRetryMaxAttempts);
   Validation failure preserves the active theme. `ClearTheme` removes the layer and
   restores resolution through the remaining settings. A theme value leaves the snapshot's
   integrator, user, and source override indicator clear.
+- **Settings the theme owns** carry `theme_owned = true` in the schema
+  ([ADR-0106](../adr/0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md)). While a theme is
+  attached, the integrator, user and source layers do not take part for such a key: the theme decides it, and a key
+  the theme leaves out keeps its port or compiled default. A write is still validated and kept, so it applies again
+  after `ClearTheme`. A player with no theme resolves these keys like any other. Only a themeable setting can be
+  owned by the theme.
 - **Validation.** A value that fails its type, range or allowed values, or a duration that is not a whole number of
   milliseconds, returns `InvalidArgument` (catalogue code `SettingsInvalid`, 8001) and leaves the store unchanged.
   Values are never clamped. The error detail context names `setting`, `setting_value`, `reason` and `allowed`.

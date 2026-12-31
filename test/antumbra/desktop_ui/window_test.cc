@@ -960,7 +960,7 @@ TEST_F(DesktopWindowLifetimeTest,
   ASSERT_FALSE(
       player_->settings().Set("ui.progress.knob", std::string("awake")));
   RunPendingTasks();
-  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
+  EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
 
   switch_to("cat.lux.theme.classic");
   EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kBuffered);
