@@ -145,6 +145,7 @@ internal class LuxStrings(private val resources: Resources) {
                 "statistics.stalls" to R.string.statistics_stalls,
                 "statistics.swipe" to R.string.statistics_swipe,
                 "statistics.time_to_start" to R.string.statistics_time_to_start,
+                "statistics.title" to R.string.statistics_title,
                 "statistics.value_ahead" to R.string.statistics_value_ahead,
                 "statistics.value_average" to R.string.statistics_value_average,
                 "statistics.value_dropped" to R.string.statistics_value_dropped,

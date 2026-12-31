@@ -38,6 +38,7 @@
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/playback_pressure.h"
+#include "lux/desktop_ui/statistics_readings.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/video_effects.h"
@@ -57,6 +58,7 @@
 #include "umbra/player/caption_fonts.h"
 #include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/player.h"
+#include "umbra/player/player_access.h"
 #include "umbra/player/port_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
@@ -968,6 +970,23 @@ class DesktopWindow::Impl final
     ui_->SetGlassSurfaces(
         snapshot.Get(umbra::settings::kUiSurfaceGlassEnabled) &&
         !driver_->State().environment.low_memory);
+    RefreshStatistics();
+  }
+
+  void RefreshStatistics() {
+    constexpr umbra::ui::Micros kReadIntervalUs = 1'000'000;
+    umbra::player::internal::PlayerAccess::EnablePlaybackHistory(
+        player_, driver_->Config().statistics);
+    if (!ui_->WantsStatistics()) {
+      statistics_read_us_.reset();
+      return;
+    }
+    const umbra::ui::Micros now = driver_->NowMicros();
+    if (statistics_read_us_ && now - *statistics_read_us_ < kReadIntervalUs) {
+      return;
+    }
+    statistics_read_us_ = now;
+    ui_->SetStatistics(ReadStatisticsReadings(player_));
   }
 
   void PresentFrame(std::int64_t lead_us) {
@@ -1135,7 +1154,8 @@ class DesktopWindow::Impl final
         DesktopUiOptions{.theme = theme_.feed,
                          .contexts = {},
                          .locale = Locale::kEnglish,
-                         .retry_playback = [this] { RetryPlayback(); }});
+                         .retry_playback = [this] { RetryPlayback(); },
+                         .copy_text = {}});
     if (!created.ok()) {
       return;
     }
@@ -1277,6 +1297,7 @@ class DesktopWindow::Impl final
   umbra::player::Subscription config_watch_;
   std::shared_ptr<RefreshObserver> refresh_observer_;
   std::unique_ptr<DesktopUi> ui_;
+  std::optional<umbra::ui::Micros> statistics_read_us_;
   std::uint64_t ui_generation_ = 0;
   bool link_driven_ = false;
   bool requested_continuous_ = false;

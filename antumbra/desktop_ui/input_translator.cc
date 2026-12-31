@@ -23,6 +23,7 @@
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 
 namespace lux::desktop_ui {
@@ -293,6 +294,15 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
                                     const Layout& layout, bool chrome_visible,
                                     std::span<const std::string> seek_devices,
                                     std::vector<Input>& out) {
+  if (button.button == SDL_BUTTON_RIGHT &&
+      button.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+      button.which != SDL_TOUCH_MOUSEID && chrome_visible &&
+      !layout.statistics_code.has_value() &&
+      layout.HitTest({button.x, button.y}) == ControlId::kSettings) {
+    out.emplace_back(
+        umbra::ui::Intent{umbra::ui::ShowStatisticsCode{.touch = true}});
+    return;
+  }
   if (button.button != SDL_BUTTON_LEFT) {
     return;
   }
@@ -301,7 +311,15 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
   if (button.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
     if (!press_device_.has_value()) {
       press_device_ = button.which;
+      if (layout.statistics_code.has_value()) {
+        interaction_.pressed = std::nullopt;
+        swipe_ = Swipe{.start = point, .touch = touch};
+        return;
+      }
       OnButtonDown(point, touch, layout, chrome_visible, out);
+      if (interaction_.pressed == ControlId::kSettings) {
+        PressStatistics(button, point, out);
+      }
     }
     return;
   }
@@ -313,7 +331,11 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
   } else {
     press_device_.reset();
     using_touch_ = false;
+    if (ReleaseStatistics(point, layout, out)) {
+      return;
+    }
     OnButtonUp(button, point, layout, chrome_visible, seek_devices, out);
+    EndStatisticsPress(out);
   }
 }
 
@@ -514,6 +536,13 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   menu_close_press_ = false;
   notice_press_.reset();
   menu_dismiss_.reset();
+  swipe_.reset();
+  wheel_swipe_.reset();
+  if (hold_.has_value() || key_hold_) {
+    hold_.reset();
+    key_hold_ = false;
+    out.emplace_back(umbra::ui::Intent{umbra::ui::CancelStatisticsHold{}});
+  }
 }
 
 void InputTranslator::EndScroll(std::vector<Input>& out) {
@@ -641,6 +670,166 @@ void InputTranslator::ReleaseInMenu(const MenuLayout& menu,
   }
 }
 
+void InputTranslator::PressStatistics(const SDL_MouseButtonEvent& button,
+                                      Point point, std::vector<Input>& out) {
+  const bool touch = button.which == SDL_TOUCH_MOUSEID;
+  hold_ = Hold{.device = button.which, .start = point, .touch = touch};
+  out.emplace_back(umbra::ui::Intent{
+      umbra::ui::BeginStatisticsHold{.touch = touch, .key = false}});
+}
+
+void InputTranslator::MoveStatisticsPress(const SDL_MouseMotionEvent& motion,
+                                          std::vector<Input>& out) {
+  if (!hold_.has_value() || hold_->device != motion.which) {
+    return;
+  }
+  out.emplace_back(umbra::ui::Intent{umbra::ui::MoveStatisticsHold{
+      .distance_px =
+          std::hypot(motion.x - hold_->start.x, motion.y - hold_->start.y)}});
+}
+
+void InputTranslator::EndMouseStatisticsPress(std::vector<Input>& out) {
+  if (hold_.has_value() && !hold_->touch) {
+    EndStatisticsPress(out);
+  }
+}
+
+void InputTranslator::EndStatisticsKey(const SDL_KeyboardEvent& key,
+                                       std::vector<Input>& out) {
+  if (key_hold_ && KeyName(key.key, SDL_KMOD_NONE) == "Enter") {
+    key_hold_ = false;
+    out.emplace_back(umbra::ui::Intent{umbra::ui::EndStatisticsHold{}});
+  }
+}
+
+void InputTranslator::OnScroll(const SDL_MouseWheelEvent& wheel,
+                               const Layout& layout, bool chrome_visible,
+                               bool seek_on_horizontal_scroll,
+                               std::vector<Input>& out) {
+  if (layout.statistics_code.has_value()) {
+    SwipeByWheel(wheel, using_touch_, out);
+    return;
+  }
+  wheel_swipe_.reset();
+  OnWheel(wheel, layout, chrome_visible, seek_on_horizontal_scroll, out);
+}
+
+void InputTranslator::EndStatisticsPress(std::vector<Input>& out) {
+  if (hold_.has_value()) {
+    hold_.reset();
+    out.emplace_back(umbra::ui::Intent{umbra::ui::EndStatisticsHold{}});
+  }
+}
+
+bool InputTranslator::ReleaseStatistics(Point point, const Layout& layout,
+                                        std::vector<Input>& out) {
+  const std::optional<Swipe> swipe = std::exchange(swipe_, std::nullopt);
+  if (!layout.statistics_code.has_value()) {
+    return false;
+  }
+  interaction_.pressed = std::nullopt;
+  drag_ = Drag::kNone;
+  press_started_on_video_ = false;
+  EndStatisticsPress(out);
+  if (!swipe.has_value()) {
+    return true;
+  }
+  const std::optional<umbra::ui::Direction> direction =
+      umbra::ui::StatisticsSwipe(point.x - swipe->start.x,
+                                 point.y - swipe->start.y);
+  if (direction.has_value()) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::EnterStatisticsCode{
+        .direction = *direction, .touch = swipe->touch}});
+  } else if (layout.statistics_code->result ==
+             umbra::ui::StatisticsCodeResult::kPending) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::CloseStatistics{}});
+  }
+  return true;
+}
+
+void InputTranslator::SwipeByWheel(const SDL_MouseWheelEvent& wheel, bool touch,
+                                   std::vector<Input>& out) {
+  constexpr float kStep = 34;
+  constexpr Uint64 kPauseNs = 140'000'000;
+  constexpr float kSurge = 1.6F;
+  constexpr float kSurgeFloor = 4;
+  const float dx = wheel.x * kScrollPointsPerUnit;
+  const float dy = -wheel.y * kScrollPointsPerUnit;
+  const float size = std::max(std::abs(dx), std::abs(dy));
+  if (!wheel_swipe_.has_value() ||
+      wheel.timestamp - wheel_swipe_->time_ns > kPauseNs ||
+      (wheel_swipe_->done && size > wheel_swipe_->size * kSurge &&
+       size > kSurgeFloor)) {
+    wheel_swipe_ = WheelSwipe{};
+  }
+  WheelSwipe& gesture = *wheel_swipe_;
+  gesture.time_ns = wheel.timestamp;
+  gesture.size = size;
+  gesture.x -= dx;
+  gesture.y -= dy;
+  const std::optional<umbra::ui::Direction> direction =
+      umbra::ui::StatisticsSwipe(gesture.x, gesture.y);
+  if (gesture.done || !direction.has_value() ||
+      std::max(std::abs(gesture.x), std::abs(gesture.y)) <= kStep) {
+    return;
+  }
+  gesture.done = true;
+  out.emplace_back(umbra::ui::Intent{
+      umbra::ui::EnterStatisticsCode{.direction = *direction, .touch = touch}});
+}
+
+bool InputTranslator::OnStatisticsKey(const SDL_KeyboardEvent& key,
+                                      const std::string& name,
+                                      const Layout& layout,
+                                      bool settings_focused,
+                                      std::vector<Input>& out) {
+  std::optional<umbra::ui::Direction> arrow;
+  if (key.key == SDLK_UP) {
+    arrow = umbra::ui::Direction::kUp;
+  } else if (key.key == SDLK_RIGHT) {
+    arrow = umbra::ui::Direction::kRight;
+  } else if (key.key == SDLK_DOWN) {
+    arrow = umbra::ui::Direction::kDown;
+  } else if (key.key == SDLK_LEFT) {
+    arrow = umbra::ui::Direction::kLeft;
+  }
+  if ((key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
+    return false;
+  }
+  if ((key.mod & SDL_KMOD_ALT) != 0) {
+    if (!arrow.has_value()) {
+      return false;
+    }
+    if (!key.repeat) {
+      out.emplace_back(umbra::ui::Intent{
+          umbra::ui::EnterStatisticsCode{.direction = *arrow, .touch = false}});
+    }
+    return true;
+  }
+  if (layout.statistics_code.has_value()) {
+    if (auto intent = umbra::ui::KeyToIntent(name); intent && !key.repeat) {
+      out.emplace_back(umbra::ui::KeyboardInput{.intent = *std::move(intent)});
+    }
+    return true;
+  }
+  if (name == "Enter" && key_hold_) {
+    return true;
+  }
+  if (name == "Enter" && settings_focused && !layout.menu) {
+    if (!key.repeat) {
+      key_hold_ = true;
+      out.emplace_back(umbra::ui::Intent{
+          umbra::ui::BeginStatisticsHold{.touch = false, .key = true}});
+    }
+    return true;
+  }
+  if (name == "Escape" && layout.statistics_panel.has_value() && !layout.menu) {
+    out.emplace_back(umbra::ui::KeyboardInput{.intent = umbra::ui::Back{}});
+    return true;
+  }
+  return false;
+}
+
 bool InputTranslator::OnNoticeButton(Point point, const Layout& layout,
                                      bool pressed, std::vector<Input>& out) {
   const bool over_close =
@@ -743,7 +932,8 @@ void InputTranslator::OnKeyDown(const SDL_KeyboardEvent& key,
                                 bool volume_focused, std::vector<Input>& out) {
   EndScroll(out);
   const std::optional<std::string> name = KeyName(key.key, key.mod);
-  if (!name.has_value()) {
+  if (OnStatisticsKey(key, name.value_or(""), layout, settings_focused_, out) ||
+      !name.has_value()) {
     return;
   }
   const ControlLayout* volume =
@@ -766,7 +956,8 @@ void InputTranslator::OnKeyDown(const SDL_KeyboardEvent& key,
 std::vector<Input> InputTranslator::Translate(
     const SDL_Event& event, const Layout& layout, bool chrome_visible,
     bool fullscreen, std::span<const std::string> seek_devices,
-    bool seek_on_horizontal_scroll, bool volume_focused, std::int64_t now_us) {
+    bool seek_on_horizontal_scroll, bool volume_focused, std::int64_t now_us,
+    bool settings_focused) {
   now_us_ = now_us;
   std::vector<Input> out;
   if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
@@ -775,7 +966,11 @@ std::vector<Input> InputTranslator::Translate(
   }
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
+      MoveStatisticsPress(EventAs<SDL_MouseMotionEvent>(event), out);
       SelectMouseForMotion(event);
+      if (layout.statistics_code.has_value()) {
+        break;
+      }
       OnMotion(EventAs<SDL_MouseMotionEvent>(event), layout, chrome_visible,
                out);
       break;
@@ -794,7 +989,11 @@ std::vector<Input> InputTranslator::Translate(
         const auto& finger = EventAs<SDL_TouchFingerEvent>(event);
         const Point point{finger.x * layout.viewport.width,
                           finger.y * layout.viewport.height};
-        OnButtonUp(*release, point, layout, chrome_visible, seek_devices, out);
+        if (!ReleaseStatistics(point, layout, out)) {
+          OnButtonUp(*release, point, layout, chrome_visible, seek_devices,
+                     out);
+          EndStatisticsPress(out);
+        }
       }
       break;
     case SDL_EVENT_FINGER_CANCELED:
@@ -806,8 +1005,8 @@ std::vector<Input> InputTranslator::Translate(
       }
       break;
     case SDL_EVENT_MOUSE_WHEEL:
-      OnWheel(EventAs<SDL_MouseWheelEvent>(event), layout, chrome_visible,
-              seek_on_horizontal_scroll, out);
+      OnScroll(EventAs<SDL_MouseWheelEvent>(event), layout, chrome_visible,
+               seek_on_horizontal_scroll, out);
       break;
     case SDL_EVENT_MOUSE_REMOVED:
       if (scroll_.has_value() &&
@@ -827,9 +1026,14 @@ std::vector<Input> InputTranslator::Translate(
       }
       interaction_.hover = std::nullopt;
       surface_click_.reset();
+      EndMouseStatisticsPress(out);
       Leave(out);
       break;
+    case SDL_EVENT_KEY_UP:
+      EndStatisticsKey(EventAs<SDL_KeyboardEvent>(event), out);
+      break;
     case SDL_EVENT_KEY_DOWN:
+      settings_focused_ = settings_focused;
       OnKeyDown(EventAs<SDL_KeyboardEvent>(event), layout, fullscreen,
                 volume_focused, out);
       break;

@@ -342,8 +342,7 @@ export const STATISTICS_PANEL_STYLE = `
 .stats[data-portrait] .stats-graphs {
   gap: var(--statistics-graph-gap-portrait);
 }
-.root[data-width-small] .stats,
-.root[data-width-small] .stats[data-portrait] {
+.root[data-width-small] .stats:not([data-portrait]) {
   inset: 0;
   z-index: var(--lux-layer-menu, var(--lux-layer-controls));
   display: block;
@@ -355,30 +354,30 @@ export const STATISTICS_PANEL_STYLE = `
   background: var(--statistics-panel-fill-small);
   font-size: var(--statistics-panel-font-portrait);
 }
-.root[data-width-small] .stats[data-more] {
+.root[data-width-small] .stats[data-more]:not([data-portrait]) {
   mask-image: linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-fade-height)), transparent);
 }
-.root[data-width-small] .stats .stats-list {
+.root[data-width-small] .stats:not([data-portrait]) .stats-list {
   padding-right: var(--statistics-action-space);
 }
-.root[data-width-small] .stats .stats-row {
+.root[data-width-small] .stats:not([data-portrait]) .stats-row {
   grid-template-columns: var(--statistics-term-width) minmax(0, 1fr);
 }
-.root[data-width-small] .stats-graphs {
+.root[data-width-small] .stats:not([data-portrait]) .stats-graphs {
   display: none;
 }
-.root[data-width-small] .stats .stats-action {
+.root[data-width-small] .stats:not([data-portrait]) .stats-action {
   position: sticky;
   top: 0;
   right: auto;
   margin: 0 0 calc(var(--statistics-action-size) * -1) auto;
 }
-.root[data-width-small] .stats .stats-action.copy {
+.root[data-width-small] .stats:not([data-portrait]) .stats-action.copy {
   top: var(--statistics-small-copy-stick);
   margin-top: var(--statistics-small-copy-drop);
   margin-bottom: calc((var(--statistics-small-copy-drop) + var(--statistics-action-size)) * -1);
 }
-.root[data-width-small]:has(> .stats:not([hidden])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner) {
+.root[data-width-small]:has(> .stats:not([hidden], [data-portrait])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner) {
   visibility: hidden;
 }
 `;

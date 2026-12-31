@@ -3081,8 +3081,35 @@ test("the statistics overlay shows the designed rows and graphs and copies integ
   });
 });
 
+test("an upright phone keeps the graphs below the numbers", async () => {
+  await withReport({ viewport: { width: 430, height: 760 } }, async (page) => {
+    await fixture(page, ({ element }) => {
+      element.style.width = "390px";
+      element.style.height = "693px";
+      element.statsVisible = true;
+    });
+    const panel = page.locator("lux-player [part=stats]");
+    await panel.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+      .hasAttribute("data-width-small"));
+    const root = await page.locator("lux-player [part=root]").boundingBox();
+    const box = await panel.boundingBox();
+    assert.deepEqual([box.x - root.x, box.y - root.y, box.width].map(Math.round), [10, 10, 370]);
+    const plots = await panel.locator(".stats-plot").evaluateAll((nodes) => nodes.map((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return [Math.round(width), Math.round(height)];
+    }));
+    assert.deepEqual(plots, [[322, 26], [322, 26], [322, 26]]);
+    const labels = (await panelRows(page)).map(([label]) => label);
+    assert.deepEqual(labels.filter((label) => ["Network", "Buffer"].includes(label)), []);
+    const controls = page.locator("lux-player .controls");
+    assert.equal(await controls.isVisible(), true);
+    assert.ok(box.y + box.height <= (await controls.boundingBox()).y);
+  });
+});
+
 test("a player under 480 wide fills itself with the numbers and drops the graphs", async () => {
-  await withReport({ viewport: { width: 400, height: 640 } }, async (page) => {
+  await withReport({ viewport: { width: 400, height: 225 } }, async (page) => {
     await fixture(page, ({ element }) => { element.style.width = "400px"; element.statsVisible = true; });
     const panel = page.locator("lux-player [part=stats]");
     await panel.waitFor();
@@ -5517,6 +5544,38 @@ test("the code squares stay inside a narrow and a portrait player", async () => 
           && box.x + box.width <= player.x + player.width + 1 && box.y + box.height <= player.y + player.height + 1,
           `${width}: ${JSON.stringify({ box, player })}`);
       }
+    });
+  }
+});
+
+test("the code squares shrink with a small player and keep their size upright", async () => {
+  const sizes = [
+    [960, 540, 58, 10, 32],
+    [400, 225, 38, 6, 22],
+    [300, 169, 32, 6, 22],
+    [360, 640, 50, 10, 32],
+  ];
+  for (const [width, height, side, gap, arrow] of sizes) {
+    await withStatistics({}, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.style.aspectRatio = "auto";
+      }, [width, height]);
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      const squares = page.locator("lux-player .statistics-square");
+      const measured = await squares.nth(1).evaluate((second) => {
+        const first = second.previousElementSibling;
+        const size = (node) => ({ left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth });
+        return { first: size(first), second: size(second), arrow: parseFloat(getComputedStyle(second.querySelector(".icon")).width) };
+      });
+      const upright = height > width;
+      const between = upright
+        ? measured.second.top - measured.first.top - measured.first.width
+        : measured.second.left - measured.first.left - measured.first.width;
+      assert.deepEqual([measured.first.width, between, Math.round(measured.arrow)], [side, gap, arrow], `${width}x${height}`);
     });
   }
 });

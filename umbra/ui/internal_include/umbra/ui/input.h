@@ -103,6 +103,23 @@ struct CancelUpNext {};
 struct ReportUpNext {
   bool available = false;
 };
+struct BeginStatisticsHold {
+  bool touch = false;
+  bool key = false;
+};
+struct MoveStatisticsHold {
+  double distance_px = 0;
+};
+struct EndStatisticsHold {};
+struct CancelStatisticsHold {};
+struct ShowStatisticsCode {
+  bool touch = false;
+};
+struct EnterStatisticsCode {
+  Direction direction = Direction::kUp;
+  bool touch = false;
+};
+struct CloseStatistics {};
 
 using Intent = std::variant<
     TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
@@ -113,7 +130,10 @@ using Intent = std::variant<
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
     SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode,
-    UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext>;
+    UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext,
+    BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
+    CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
+    CloseStatistics>;
 
 struct KeyboardInput {
   Intent intent;

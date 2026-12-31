@@ -33,7 +33,8 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
         pinned->scrub != Is<scrub::Scrubbing>(state.scrub)) {
       violations.emplace_back("the chrome pins disagree with the regions");
     }
-    if (!pinned->menu && !pinned->pointer && !pinned->scrub) {
+    if (!pinned->menu && !pinned->pointer && !pinned->scrub &&
+        !pinned->statistics) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
   }
