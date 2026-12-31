@@ -178,23 +178,21 @@ size_t ChosenValue(const std::string& name, const DeclaredOption& option,
                              option.values.begin());
 }
 
-bool IsDrawn(std::string_view member) { return member.data() == nullptr; }
-
 size_t CombinationIndex(const CompiledTheme& theme,
                         const std::map<std::string, std::string>& chosen) {
   size_t index = 0;
-  size_t first = 0;
+  size_t position = 0;
   for (const auto& [name, option] : theme.options) {
-    if (IsDrawn(theme.members[first])) {
+    if (theme.members[position++].empty()) {
       index =
           (index * option.values.size()) + ChosenValue(name, option, chosen);
     }
-    first += option.values.size();
   }
   return index;
 }
 
-bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& combinations) {
+bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& declared,
+                size_t& drawn) {
   const std::string name(reader.Text());
   DeclaredOption option;
   const std::uint32_t count = reader.Count(4);
@@ -204,16 +202,19 @@ bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& combinations) {
   const std::uint32_t initial = reader.Number();
   const std::uint32_t settings_only = reader.Number();
   if (!reader.Ok() || initial >= option.values.size() || settings_only > 1 ||
-      option.values.size() > kMaxOptionCombinations / combinations ||
+      option.values.size() > kMaxOptionCombinations / declared ||
       (!theme.options.empty() && theme.options.rbegin()->first >= name)) {
     return false;
   }
-  for (size_t value = 0; value < option.values.size(); ++value) {
-    theme.members.push_back(settings_only == 1 ? reader.Text()
-                                               : std::string_view());
-  }
-  if (settings_only == 0) {
-    combinations *= option.values.size();
+  declared *= option.values.size();
+  std::vector<std::string_view>& members = theme.members.emplace_back();
+  if (settings_only == 1) {
+    members.resize(option.values.size());
+    for (std::string_view& value : members) {
+      value = reader.Text();
+    }
+  } else {
+    drawn *= option.values.size();
   }
   option.default_value = option.values[initial];
   theme.options.emplace(name, std::move(option));
@@ -350,10 +351,12 @@ ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
 std::string ChosenSettings(const CompiledTheme& theme,
                            const std::map<std::string, std::string>& chosen) {
   std::string settings(theme.settings[CombinationIndex(theme, chosen)]);
-  size_t first = 0;
+  size_t position = 0;
   for (const auto& [name, option] : theme.options) {
-    settings.append(theme.members[first + ChosenValue(name, option, chosen)]);
-    first += option.values.size();
+    const std::vector<std::string_view>& members = theme.members[position++];
+    if (!members.empty()) {
+      settings.append(members[ChosenValue(name, option, chosen)]);
+    }
   }
   settings.push_back('}');
   return settings;
@@ -499,10 +502,11 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   const size_t structure_at = reader.Number();
   CompiledTheme theme;
   theme.id = reader.Text();
+  size_t declared = 1;
   size_t combinations = 1;
   const std::uint32_t options = reader.Count(4);
   for (std::uint32_t index = 0; index < options; ++index) {
-    if (!ReadOption(reader, theme, combinations)) {
+    if (!ReadOption(reader, theme, declared, combinations)) {
       return std::nullopt;
     }
   }
