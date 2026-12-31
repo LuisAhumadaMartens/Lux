@@ -74,6 +74,23 @@ SkipRing Ring(const StrokedDrawing& path, float width) {
   return SkipRing{.halo = Read(halo, kSkipHaloBleed), .ring = Read(ring, 0)};
 }
 
+float SizeFor(const SkipSurroundings& around) {
+  const float width = around.viewport.width;
+  if (around.disc && around.play_size > 0) {
+    return around.play_size;
+  }
+  if (!around.upright && width < kNarrowPlayerWidth) {
+    return kNarrowSeekFeedbackSize;
+  }
+  if (!around.upright && width < kSmallPlayerWidth) {
+    return kSmallSeekFeedbackSize;
+  }
+  if (!around.upright && width < kCompactPlayerWidth) {
+    return kCompactSeekFeedbackSize;
+  }
+  return around.edge ? kSkipEdgeSize : kSkipWideSize;
+}
+
 }
 
 void SkipFeedbackMotion::Follow(const std::optional<umbra::ui::SkipView>& skip,
@@ -147,17 +164,7 @@ std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
   const auto [width, height] = around.viewport;
   const bool minimal = !around.upright && width < kMinimalPlayerWidth;
   const bool narrow = !around.upright && width < kNarrowPlayerWidth;
-  float size = around.edge ? kSkipEdgeSize : kSkipWideSize;
-  if (narrow) {
-    size = kNarrowSeekFeedbackSize;
-  } else if (!around.upright && width < kSmallPlayerWidth) {
-    size = kSmallSeekFeedbackSize;
-  } else if (!around.upright && width < kCompactPlayerWidth) {
-    size = kCompactSeekFeedbackSize;
-  }
-  if (around.disc && around.play_size > 0) {
-    size = around.play_size;
-  }
+  float size = SizeFor(around);
   float side = kSeekFeedbackSideCentreRatio;
   if (minimal) {
     side = kMinimalSeekFeedbackSideCentreRatio;
