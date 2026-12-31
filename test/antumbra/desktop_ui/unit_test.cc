@@ -2606,7 +2606,8 @@ TEST_F(LayoutTest, VolumeChoosesAFreeDirectionWithoutMovingControls) {
       EXPECT_FLOAT_EQ(open.volume_body->width, 104.0F);
       EXPECT_FLOAT_EQ(open.volume_body->height, 40.0F);
       EXPECT_GE(volume->hit.height, open.volume_body->height);
-      EXPECT_FLOAT_EQ(volume->hit.Right(), mute->hit.x);
+      EXPECT_FLOAT_EQ(volume->hit.Right(), mute->icon.x - 1);
+      EXPECT_FLOAT_EQ(open.volume_body->Centre().y, mute->icon.Centre().y);
       EXPECT_FLOAT_EQ(volume->track.width, 84.0F);
     }
   }
@@ -2638,7 +2639,9 @@ TEST_F(LayoutTest, AThemeCanKeepTheVolumeSliderFromOpeningSideways) {
     ASSERT_TRUE(upwards.volume_body.has_value());
     EXPECT_FLOAT_EQ(upwards.volume_body->width, touch ? 48.0F : 38.0F);
     EXPECT_FLOAT_EQ(upwards.volume_body->height, touch ? 150.0F : 126.0F);
-    EXPECT_LE(upwards.volume_body->Bottom(), mute->hit.y);
+    EXPECT_FLOAT_EQ(upwards.volume_body->Centre().x, mute->icon.Centre().x);
+    EXPECT_FLOAT_EQ(upwards.volume_body->Bottom(),
+                    mute->icon.y - 1 - (touch ? 16.0F : 11.0F));
   }
 }
 
