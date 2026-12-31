@@ -51,8 +51,9 @@ and is never drawn over an ad. The offer is withdrawn when it is used. Calls fro
 
 \fn void lux::desktop_ui::DesktopWindow::SetPlayNextHandler(std::function<bool(const NextVideo&)> handler)
 Registers a handler that runs on the player's control sequence when the countdown ends or the viewer asks for the next
-video at once. Returning true takes over; returning false lets the window load and play the source. An empty handler
-clears it. Calls from other sequences are ignored.
+video at once. It runs inside `RenderFrame` or `PumpEvents`, never inside the display refresh, so it may load another
+source. Returning true takes over; returning false lets the window load and play the source. An empty handler clears it.
+Calls from other sequences are ignored.
 
 \fn void lux::desktop_ui::DesktopWindow::SetPanelChoiceHandler(std::function<void(std::string_view, std::string_view)> handler)
 Registers a handler for plug-in choices and toggles on the player's control sequence. An empty handler clears it.

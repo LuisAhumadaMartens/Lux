@@ -440,7 +440,8 @@ class DesktopWindow::Impl final
     if (alive.Expired()) {
       return false;
     }
-    const std::optional<PreparedFrame> prepared = PrepareFrame();
+    const std::optional<PreparedFrame> prepared =
+        PrepareFrame(HostEffects::kApply);
     if (!prepared.has_value()) {
       return false;
     }
@@ -523,6 +524,7 @@ class DesktopWindow::Impl final
 
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
+  void RefreshDue() { OnRefreshDue({}); }
 
   [[nodiscard]] umbra::ui::UiDriver& Driver() { return *driver_; }
 
@@ -634,6 +636,8 @@ class DesktopWindow::Impl final
   }
 
  private:
+  enum class HostEffects { kApply, kKeep };
+
   struct PreparedFrame {
     bool animated = false;
     bool presentable = false;
@@ -703,7 +707,7 @@ class DesktopWindow::Impl final
   }
 #endif
 
-  std::optional<PreparedFrame> PrepareFrame() {
+  std::optional<PreparedFrame> PrepareFrame(HostEffects effects) {
     const HostLifetime alive = lifetime_;
     if (alive.Expired() || ui_ == nullptr) {
       return std::nullopt;
@@ -763,7 +767,9 @@ class DesktopWindow::Impl final
         return std::nullopt;
       }
     }
-    DrainHostEffects();
+    if (effects == HostEffects::kApply) {
+      DrainHostEffects();
+    }
     if (alive.Expired()) {
       return std::nullopt;
     }
@@ -1052,7 +1058,8 @@ class DesktopWindow::Impl final
       return;
     }
     const HostLifetime alive = lifetime_;
-    const std::optional<PreparedFrame> prepared = PrepareFrame();
+    const std::optional<PreparedFrame> prepared =
+        PrepareFrame(HostEffects::kKeep);
     if (!prepared.has_value() || alive.Expired() || !prepared->presentable) {
       return;
     }
@@ -1506,6 +1513,10 @@ void internal::DesktopWindowAccess::InstallThemeStore(
 internal::ActiveTheme internal::DesktopWindowAccess::Theme(
     const DesktopWindow& window) {
   return window.impl_->Theme();
+}
+
+void internal::DesktopWindowAccess::RefreshDue(DesktopWindow& window) {
+  window.impl_->RefreshDue();
 }
 
 const DesktopUi* internal::DesktopWindowAccess::Ui(

@@ -304,8 +304,9 @@ While a post-roll ad is active, the ad overlay takes over from Replay.
 
 The application names the next video with `DesktopWindow::SetNextVideo`. The shared UI owns the eight-second
 countdown, its cancellation and the focus moves; the window keeps the title, duration and picture, and on
-`PlayNextRequested` offers the video to the handler of `SetPlayNextHandler` before loading the source itself. The
-countdown holds while a menu is open or during a scrub. The card uses the values of `ui/up_next.json`, the same ones
+`PlayNextRequested` offers the video to the handler of `SetPlayNextHandler` before loading the source itself. A load
+destroys the presenter, so a frame drawn from the display refresh leaves host effects queued for the next
+`RenderFrame`. The countdown holds while a menu is open or during a scrub. The card uses the values of `ui/up_next.json`, the same ones
 as the web element:
 
 | Window width | Card |

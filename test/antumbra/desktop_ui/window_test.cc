@@ -2331,6 +2331,32 @@ TEST_F(DesktopWindowNextVideoTest, TheCountdownPlaysTheNextVideo) {
   EXPECT_FALSE(Drawn().up_next.has_value());
 }
 
+TEST_F(DesktopWindowNextVideoTest, ADisplayRefreshLeavesTheLoadToTheLoop) {
+  SetNext();
+  PlayToTheEnd();
+  KeepOnTop();
+  bool on_screen = false;
+  Do([this, &on_screen] {
+    constexpr std::uint64_t kVisibilityTimeoutNs = 2'000'000'000;
+    const std::uint64_t deadline = SDL_GetTicksNS() + kVisibilityTimeoutNs;
+    do {
+      static_cast<void>(window_->PumpEvents());
+      on_screen = penumbra::desktop::IsWindowOnScreen(OnlyWindow());
+    } while (!on_screen && SDL_GetTicksNS() < deadline);
+  });
+  if (!on_screen) {
+    GTEST_SKIP() << "The test window is covered";
+  }
+  Do([this] { Driver().Dispatch(umbra::ui::Intent{umbra::ui::PlayNext{}}); });
+  const std::uint64_t refreshed =
+      internal::DesktopWindowAccess::RefreshCount(*window_);
+  Do([this] { internal::DesktopWindowAccess::RefreshDue(*window_); });
+  EXPECT_GT(internal::DesktopWindowAccess::RefreshCount(*window_), refreshed);
+  EXPECT_EQ(Source(), kFirst);
+  Frame();
+  EXPECT_EQ(Source(), kSecond);
+}
+
 TEST_F(DesktopWindowNextVideoTest, TheHandlerCanTakeOverTheNextVideo) {
   std::vector<std::string> offered;
   Do([this, &offered] {
