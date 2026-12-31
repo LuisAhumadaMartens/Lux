@@ -431,7 +431,7 @@ export async function startDemo({
         player.scrollIntoView({ block: "nearest" });
       }
     } catch (error) {
-      setMessage(message, `The sample ad could not be played: ${error?.message ?? error}`, "warning");
+      setMessage(message, `${translate("The sample ad could not be played.")} ${error?.message ?? error}`, "warning");
     }
   });
 
@@ -477,7 +477,7 @@ export async function startDemo({
         onEnd: (reason) => {
           adPlay.disabled = false;
           if (reason === "failed") {
-            setMessage(message, "The sample ad could not be played.", "warning");
+            setMessage(message, translate("The sample ad could not be played."), "warning");
           }
         },
       });

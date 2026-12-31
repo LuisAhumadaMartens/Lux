@@ -877,6 +877,10 @@ frame, then supplies those rectangles to Umbra to resolve the caption's final di
   keeps its authored position when that position is clear. Captions in a region move with their clip and
   background. Adjacent automatic lines move as a stack.
 
+  While the settings panel of a theme is open in a wide window, captions wrap in the room beside it and slide to the
+  middle of that room in 200 ms, as on the web. `MenuPanelLook::captions_aside` is the width that the menu takes.
+  Captions in a region, vertical, ASS and image captions only move when the panel overlaps them.
+
 The compositor checks for overlap after applying the viewer's position offset. The caption moves over 135 ms on the
 presentation clock. A collision moves it at once. A move that no collision forces, such as the return when the UI
 hides, waits 100 ms first. Reduced motion applies the target position directly. Pausing playback still allows the
