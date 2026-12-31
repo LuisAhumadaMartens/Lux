@@ -1225,13 +1225,14 @@ class Packer {
       return item;
     }
     if (control.id == ControlId::kSkipAd) {
-      const bool waits = ShowsAdCountdown(modes);
-      text =
-          waits ? input_->catalogue->Resolve(
-                      "ad.countdown_compact",
-                      {umbra::ui::TextArg{.name = "seconds",
-                                          .value = modes.ad_countdown_seconds}})
-                : input_->catalogue->Resolve("ad.skip", {});
+      if (ShowsAdCountdown(modes)) {
+        text = input_->catalogue->Resolve(
+            "ad.countdown_compact",
+            {umbra::ui::TextArg{.name = "seconds",
+                                .value = modes.ad_countdown_seconds}});
+      } else {
+        text = input_->catalogue->Resolve("ad.skip", {});
+      }
       item.icon = control.enabled && sizes.skip_icon;
     } else if (control.id != ControlId::kAdLearnMore) {
       return item;
