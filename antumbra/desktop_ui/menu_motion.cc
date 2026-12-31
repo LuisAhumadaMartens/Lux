@@ -120,17 +120,21 @@ void MenuMotion::Close(const Layout& layout, std::int64_t now_us) {
   }
 }
 
+void MenuMotion::Turn(bool backwards, std::int64_t now_us) {
+  past_ = menu_;
+  turned_us_ = now_us;
+  chosen_us_.reset();
+  direction_ = backwards ? -1.0F : 1.0F;
+}
+
 void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
                         const MenuLayout& menu, std::int64_t now_us) {
   const auto& path = view_model.menu.path;
   if (menu_.has_value() && IsSheetMenu(menu_) && menu_->page != nullptr &&
       menu.page != nullptr) {
     if (menu_->page->id != menu.page->id) {
-      past_ = menu_;
-      turned_us_ = now_us;
-      chosen_us_.reset();
       const bool forwards = !menu.rows.empty() && menu.rows.front().header;
-      direction_ = forwards == view_model.modes.rtl ? -1.0F : 1.0F;
+      Turn(forwards == view_model.modes.rtl, now_us);
       return;
     }
     if (Chosen(*menu_) != Chosen(menu) && !menu.rows.empty() &&
@@ -142,10 +146,7 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
   if (menu_.has_value() && IsList(menu_)) {
     const std::uint32_t shown = ShownCategory(view_model.menu);
     if (shown != category_) {
-      past_ = menu_;
-      turned_us_ = now_us;
-      chosen_us_.reset();
-      direction_ = shown > category_ ? 1.0F : -1.0F;
+      Turn(shown < category_, now_us);
       return;
     }
     const std::optional<float> before = ListDotY(*menu_);
@@ -158,11 +159,8 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
     return;
   }
   if (path.size() != path_.size()) {
-    past_ = menu_;
-    turned_us_ = now_us;
-    chosen_us_.reset();
     const bool forwards = path.size() > path_.size();
-    direction_ = forwards == view_model.modes.rtl ? -1.0F : 1.0F;
+    Turn(forwards == view_model.modes.rtl, now_us);
     return;
   }
   const std::optional<std::size_t> chosen = Chosen(menu);
