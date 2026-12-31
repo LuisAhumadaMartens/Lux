@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
+- **Amended:** 2026-12-30, one ad bar in the official themes (#2875)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #23
 
@@ -99,6 +100,17 @@ each platform registers the same elements the same way.
 - **Web.** Playwright hit tests call `document.elementsFromPoint` over a grid inside the ad rectangle and assert
   that the top element belongs to the ad container, and that band targets belong to Lux.
 - **Android and Apple.** Espresso and XCUITest equivalents arrive with M6 and M7.
+
+### Amendment — one ad bar in the official themes (#2875, 2026-12-30)
+
+A theme with `ui.controls.spacing` draws the band as one bar on an opaque strip, and Learn more, Skip and the ad's
+progress stand in the row of Play. The rule above does not change: the ad ends where the strip starts.
+
+- **The strip gives way to its controls.** Each kind of player has a set height for the strip. It grows when the
+  controls need more, as in small players with a glass panel or touch input, because nothing may cover the ad.
+- **No volume button where the bar is narrow.** Upright players, players under 340 px and touch players under 480 px
+  leave it out. This narrows the list of allowed controls above. The volume slider opens inside the bar elsewhere.
+- **Under 240 px the earlier reduced band stays**, so that an ad that can be skipped keeps its Skip button.
 
 ## Consequences
 

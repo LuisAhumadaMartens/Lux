@@ -140,7 +140,7 @@ export class NoticeCard {
     return notice === null ? undefined : TEXT_KEYS[notice.code];
   }
 
-  show(text, { dismissLabel, dismissible, animate }) {
+  show(text, { dismissLabel, dismissible, animate, fromSide }) {
     const entering = this.#card.hidden || this.#leaving !== null;
     this.#cancelLeave();
     if (this.#text.textContent !== text) this.#text.textContent = text;
@@ -148,7 +148,7 @@ export class NoticeCard {
     this.#close.setAttribute("aria-label", dismissLabel);
     this.#card.hidden = false;
     if (entering && animate && typeof this.#card.animate === "function") {
-      this.#card.animate([{ opacity: 0, translate: "0 -10px" }, {}], ENTER);
+      this.#card.animate([{ opacity: 0, translate: fromSide ? "40px 0" : "0 -10px" }, {}], ENTER);
     }
   }
 

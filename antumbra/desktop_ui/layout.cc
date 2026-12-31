@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -44,6 +45,9 @@ using umbra::ui::ControlView;
 using umbra::ui::Slot;
 using umbra::ui::ViewportControls;
 
+constexpr std::string_view kSheetStyle = "sheet";
+constexpr std::string_view kDrawerStyle = "drawer";
+constexpr std::string_view kListStyle = "list";
 constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
 constexpr float kSameRowTolerance = 0.5F;
@@ -226,119 +230,299 @@ ErrorTextKeys ErrorText(umbra::base::ErrorCode code) {
                        .advice = "error.generic.advice"};
 }
 
+CardStyle CardStyleOf(const Style& style) {
+  if (style.settings_menu == kSheetStyle) {
+    return CardStyle::kSheet;
+  }
+  if (style.settings_menu == kDrawerStyle) {
+    return CardStyle::kDrawer;
+  }
+  return style.settings_menu == kListStyle ? CardStyle::kList
+                                           : CardStyle::kPanel;
+}
+
+struct ErrorFrame {
+  CardStyle style = CardStyle::kPanel;
+  ErrorMetrics size{};
+  bool portrait = false;
+  bool compact = false;
+  bool plain_retry = false;
+  float max_width = 0;
+  float side = 0;
+};
+
+float PlainRetrySize(float width) {
+  if (width < kNoticeTinyWidth) {
+    return kErrorListTinyRetrySize;
+  }
+  return width < kNoticeShortWidth ? kErrorListShortRetrySize
+                                   : kErrorListRetrySize;
+}
+
+ErrorFrame ErrorFrameFor(const LayoutInput& input) {
+  const auto [width, height] = input.viewport;
+  const bool themed = !input.style->settings_menu.empty();
+  ErrorFrame frame;
+  frame.portrait = themed && height > width;
+  const float fit = frame.portrait ? std::max(width, kErrorCompactWidth)
+                                   : std::min(width, 2 * height);
+  frame.size = DefaultErrorMetrics(fit);
+  frame.compact = fit < kErrorCompactWidth;
+  const CardStyle themed_style = CardStyleOf(*input.style);
+  if (themed && !frame.compact) {
+    frame.style = themed_style;
+  }
+  frame.plain_retry = themed_style == CardStyle::kList &&
+                      input.view_model->modes.layout != umbra::ui::Layout::kTv;
+  if (frame.plain_retry) {
+    frame.size.retry_size = PlainRetrySize(fit);
+    frame.size.retry_padding_x = 0;
+    frame.size.retry_padding_y = kErrorListRetryPadding;
+  }
+  frame.max_width =
+      std::clamp(width - (2 * frame.size.padding), 0.0F, kErrorContentWidth);
+  switch (frame.style) {
+    case CardStyle::kSheet:
+      frame.side = kErrorSheetPaddingInline + kErrorSheetBorderWidth;
+      frame.max_width = std::max(0.0F, frame.max_width - (2 * frame.side));
+      break;
+    case CardStyle::kDrawer:
+      frame.side = kErrorDrawerPadding;
+      frame.max_width =
+          std::max(0.0F, (frame.portrait ? width : kErrorDrawerWidth) -
+                             (2 * frame.side));
+      break;
+    case CardStyle::kList:
+      frame.side = frame.portrait ? kErrorListPortraitPaddingInline
+                                  : kErrorListPaddingInline;
+      frame.max_width =
+          std::clamp(width - (2 * frame.side), 0.0F, kErrorListWidth);
+      frame.size.title_size = kErrorListTitleSize;
+      frame.size.advice_size = kErrorListAdviceSize;
+      frame.size.icon_size = 0;
+      break;
+    case CardStyle::kPanel:
+      break;
+  }
+  return frame;
+}
+
+struct ErrorContent {
+  TextBlock code;
+  std::optional<TextBlock> retry;
+  bool message = true;
+  float title_line = 0;
+  float advice_line = 0;
+  float code_height = 0;
+  float retry_height = 0;
+  float code_width = 0;
+  float button_width = 0;
+  float widest = 0;
+  float height = 0;
+};
+
+void WriteErrorText(ErrorLayout& error, const LayoutInput& input,
+                    const ErrorFrame& frame, umbra::base::ErrorCode code,
+                    bool message) {
+  const StringCatalogue& catalogue = *input.catalogue;
+  const TextShaper& shaper = *input.shaper;
+  const ErrorTextKeys text = ErrorText(code);
+  error.code = absl::StrCat("LUX-", static_cast<std::int64_t>(code));
+  error.heading = catalogue.Resolve(text.title, {});
+  error.advice = catalogue.Resolve(text.advice, {});
+  error.title = MakeWrappedBlocks(shaper, catalogue, error.heading,
+                                  frame.size.title_size, frame.max_width);
+  if (message) {
+    const float size = frame.size.advice_size;
+    const float advice_width =
+        MakeBlock(shaper, catalogue, "0", size).shaped.advance * size *
+        kErrorAdviceColumns;
+    error.message = MakeWrappedBlocks(shaper, catalogue, error.advice, size,
+                                      std::min(frame.max_width, advice_width));
+  }
+}
+
+ErrorContent MeasureError(ErrorLayout& error, const LayoutInput& input,
+                          const ErrorFrame& frame, umbra::base::ErrorCode code,
+                          bool retryable) {
+  const ErrorMetrics& size = frame.size;
+  const StringCatalogue& catalogue = *input.catalogue;
+  const TextShaper& shaper = *input.shaper;
+  const FontMetrics metrics = shaper.Metrics();
+  ErrorContent content;
+  content.message = size.icon_size > 0 || frame.style == CardStyle::kList;
+  WriteErrorText(error, input, frame, code, content.message);
+  content.code =
+      MakeBlock(shaper, catalogue,
+                input.error_code_copied ? catalogue.Resolve("error.copied", {})
+                                        : error.code,
+                size.code_size);
+  content.title_line = size.title_size * kErrorTitleLeading;
+  content.advice_line = LineHeight(metrics, size.advice_size);
+  content.code_height = LineHeight(metrics, size.code_size);
+  content.code_width = content.code.shaped.advance * size.code_size;
+  content.height =
+      (content.title_line * static_cast<float>(error.title.size())) + size.gap +
+      size.code_margin + content.code_height;
+  if (size.icon_size > 0) {
+    content.height += size.icon_size + size.gap + 2;
+  }
+  if (content.message) {
+    content.height += size.gap + (content.advice_line *
+                                  static_cast<float>(error.message.size()));
+  }
+  if (retryable) {
+    content.retry =
+        MakeBlock(shaper, catalogue, catalogue.Resolve("error.retry", {}),
+                  size.retry_size);
+    content.retry_height =
+        LineHeight(metrics, size.retry_size) + (2 * size.retry_padding_y);
+    content.button_width = (content.retry->shaped.advance * size.retry_size) +
+                           (2 * size.retry_padding_x);
+    content.height += size.gap + size.retry_margin + content.retry_height;
+  }
+  content.widest =
+      std::max({size.icon_size, content.code_width, content.button_width});
+  for (const std::vector<TextBlock>* lines : {&error.title, &error.message}) {
+    for (const TextBlock& line : *lines) {
+      content.widest =
+          std::max(content.widest, line.shaped.advance * line.font_size);
+    }
+  }
+  return content;
+}
+
+float PlaceErrorSurface(ErrorLayout& error, const ErrorFrame& frame,
+                        Size viewport, Size content) {
+  const auto [width, height] = viewport;
+  if (frame.style == CardStyle::kSheet) {
+    const float box_width = std::min(width, content.width + (2 * frame.side));
+    const float inset = kErrorSheetPaddingBlock + kErrorSheetBorderWidth;
+    const float box_height = content.height + (2 * inset);
+    error.surface =
+        Rect{(width - box_width) / 2, std::max(0.0F, (height - box_height) / 2),
+             box_width, box_height};
+    error.surface_radius = kErrorSheetRadius;
+    return error.surface.y + inset;
+  }
+  if (frame.style == CardStyle::kDrawer && frame.portrait) {
+    const float box_height =
+        std::min(height, content.height + (2 * frame.side));
+    error.surface = Rect{0, height - box_height, width, box_height};
+    error.surface_radius = kErrorDrawerRadius;
+    return error.surface.y + frame.side;
+  }
+  if (frame.style == CardStyle::kDrawer) {
+    error.surface = Rect{error.rtl ? 0.0F : width - kErrorDrawerWidth, 0,
+                         kErrorDrawerWidth, height};
+  }
+  return std::max(0.0F, (height - content.height) / 2);
+}
+
+float ErrorLineX(const ErrorLayout& error, const ErrorFrame& frame, float width,
+                 float item_width) {
+  if (frame.style == CardStyle::kDrawer) {
+    return error.rtl ? error.surface.Right() - frame.side - item_width
+                     : error.surface.x + frame.side;
+  }
+  if (frame.style == CardStyle::kList) {
+    return error.rtl ? frame.side : width - frame.side - item_width;
+  }
+  return (width - item_width) / 2;
+}
+
+float PlaceErrorLines(const ErrorLayout& error, const ErrorFrame& frame,
+                      const FontMetrics& metrics, float width,
+                      std::vector<TextBlock>& lines, float line_height,
+                      float top) {
+  for (TextBlock& line : lines) {
+    line.origin = Point{
+        ErrorLineX(error, frame, width, line.shaped.advance * line.font_size),
+        BaselineIn(metrics, line.font_size, top, line_height)};
+    top += line_height;
+  }
+  return top;
+}
+
+void PlaceErrorActions(ErrorLayout& error, const ErrorFrame& frame,
+                       ErrorContent content, const FontMetrics& metrics,
+                       float width, float top) {
+  const ErrorMetrics& size = frame.size;
+  if (content.retry.has_value()) {
+    top += size.gap + size.retry_margin;
+    const float left = ErrorLineX(error, frame, width, content.button_width);
+    content.retry->origin = {
+        left + size.retry_padding_x,
+        BaselineIn(metrics, size.retry_size, top, content.retry_height)};
+    error.buttons.push_back(ErrorButton{
+        .action = ErrorAction::kRetry,
+        .hit = Rect{left, top, content.button_width, content.retry_height},
+        .text = std::move(content.retry)});
+    top += content.retry_height;
+  }
+  const float code_gap = size.gap + size.code_margin;
+  top += code_gap;
+  const float left = ErrorLineX(error, frame, width, content.code_width);
+  content.code.origin = {
+      left, BaselineIn(metrics, size.code_size, top, content.code_height)};
+  const float code_top = std::max(top - kErrorCopyInsetY, top - code_gap);
+  error.buttons.push_back(ErrorButton{
+      .action = ErrorAction::kCopy,
+      .hit = Rect{left - kErrorCopyInsetX, code_top,
+                  content.code_width + (2 * kErrorCopyInsetX),
+                  top + content.code_height + kErrorCopyInsetY - code_top},
+      .text = std::move(content.code)});
+}
+
+ErrorButton LeaveFullscreenButton(Size viewport) {
+  return ErrorButton{
+      .action = ErrorAction::kLeaveFullscreen,
+      .hit = Rect{std::max(0.0F, viewport.width - kErrorExitRight -
+                                     kErrorExitSize - kErrorExitInsetX),
+                  std::max(0.0F, viewport.height - kErrorExitBottom -
+                                     kErrorExitSize - kErrorExitInsetY),
+                  kErrorExitSize + (2 * kErrorExitInsetX),
+                  kErrorExitSize + (2 * kErrorExitInsetY)},
+      .text = std::nullopt};
+}
+
 std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.error.has_value()) {
     return std::nullopt;
   }
-  const StringCatalogue& catalogue = *input.catalogue;
-  const TextShaper& shaper = *input.shaper;
-  const FontMetrics metrics = shaper.Metrics();
+  const FontMetrics metrics = input.shaper->Metrics();
   const float width = input.viewport.width;
-  const float fit = std::min(width, 2 * input.viewport.height);
-  const ErrorMetrics size = DefaultErrorMetrics(fit);
-  const bool compact = fit < kErrorCompactWidth;
-  const bool narrow = size.icon_size == 0;
-  const float max_width =
-      std::clamp(width - (2 * size.padding), 0.0F, kErrorContentWidth);
-  const auto number = static_cast<std::int64_t>(modes.error->code);
-  const ErrorTextKeys text = ErrorText(modes.error->code);
+  const ErrorFrame frame = ErrorFrameFor(input);
+  const ErrorMetrics& size = frame.size;
   ErrorLayout error;
-  error.compact = compact;
-  error.code = absl::StrCat("LUX-", number);
-  error.heading = catalogue.Resolve(text.title, {});
-  error.advice = catalogue.Resolve(text.advice, {});
-  error.title = MakeWrappedBlocks(shaper, catalogue, error.heading,
-                                  size.title_size, max_width);
-  if (!narrow) {
-    const float advice_width =
-        MakeBlock(shaper, catalogue, "0", size.advice_size).shaped.advance *
-        size.advice_size * kErrorAdviceColumns;
-    error.message =
-        MakeWrappedBlocks(shaper, catalogue, error.advice, size.advice_size,
-                          std::min(max_width, advice_width));
-  }
-  const auto centre_x = [width](float item_width) {
-    return (width - item_width) / 2;
-  };
-  const auto place_lines = [&](std::vector<TextBlock>& lines, float line_height,
-                               float top) {
-    for (TextBlock& line : lines) {
-      line.origin =
-          Point{centre_x(line.shaped.advance * line.font_size),
-                BaselineIn(metrics, line.font_size, top, line_height)};
-      top += line_height;
-    }
-    return top;
-  };
-  const float title_line = size.title_size * kErrorTitleLeading;
-  const float advice_line = LineHeight(metrics, size.advice_size);
-  const float title_height =
-      title_line * static_cast<float>(error.title.size());
-  const float advice_height =
-      advice_line * static_cast<float>(error.message.size());
-  TextBlock code =
-      MakeBlock(shaper, catalogue,
-                input.error_code_copied ? catalogue.Resolve("error.copied", {})
-                                        : error.code,
-                size.code_size);
-  const float code_height = LineHeight(metrics, size.code_size);
-  const float code_gap = size.gap + size.code_margin;
-  const float retry_height =
-      LineHeight(metrics, size.retry_size) + (2 * size.retry_padding_y);
-  const float retry_gap = size.gap + size.retry_margin;
-  const float height =
-      (narrow ? 0.0F : size.icon_size + size.gap + 2) + title_height +
-      (narrow ? 0.0F : size.gap + advice_height) +
-      (modes.error->retryable ? retry_gap + retry_height : 0.0F) + code_gap +
-      code_height;
-  float top = std::max(0.0F, (input.viewport.height - height) / 2);
-  error.panel = Rect{centre_x(max_width), top, max_width, height};
-  if (!narrow) {
-    error.icon =
-        Rect{centre_x(size.icon_size), top, size.icon_size, size.icon_size};
+  error.style = frame.style;
+  error.compact = frame.compact;
+  error.plain_retry = frame.plain_retry;
+  error.rtl = modes.rtl;
+  ErrorContent content = MeasureError(error, input, frame, modes.error->code,
+                                      modes.error->retryable);
+  float top = PlaceErrorSurface(error, frame, input.viewport,
+                                Size{content.widest, content.height});
+  error.panel =
+      frame.style == CardStyle::kSheet || frame.style == CardStyle::kDrawer
+          ? error.surface
+          : Rect{ErrorLineX(error, frame, width, frame.max_width), top,
+                 frame.max_width, content.height};
+  if (size.icon_size > 0) {
+    error.icon = Rect{ErrorLineX(error, frame, width, size.icon_size), top,
+                      size.icon_size, size.icon_size};
     top += size.icon_size + size.gap + 2;
   }
-  top = place_lines(error.title, title_line, top);
-  if (!narrow) {
-    top = place_lines(error.message, advice_line, top + size.gap);
+  top = PlaceErrorLines(error, frame, metrics, width, error.title,
+                        content.title_line, top);
+  if (content.message) {
+    top = PlaceErrorLines(error, frame, metrics, width, error.message,
+                          content.advice_line, top + size.gap);
   }
-  if (modes.error->retryable) {
-    TextBlock label =
-        MakeBlock(shaper, catalogue, catalogue.Resolve("error.retry", {}),
-                  size.retry_size);
-    const float label_width = label.shaped.advance * size.retry_size;
-    const float button_width = label_width + (2 * size.retry_padding_x);
-    top += retry_gap;
-    label.origin = {centre_x(label_width),
-                    BaselineIn(metrics, size.retry_size, top, retry_height)};
-    error.buttons.push_back(ErrorButton{
-        .action = ErrorAction::kRetry,
-        .hit = Rect{centre_x(button_width), top, button_width, retry_height},
-        .text = std::move(label)});
-    top += retry_height;
-  }
-  const float code_width = code.shaped.advance * size.code_size;
-  top += code_gap;
-  code.origin = {centre_x(code_width),
-                 BaselineIn(metrics, size.code_size, top, code_height)};
-  const float code_top = std::max(top - kErrorCopyInsetY, top - code_gap);
-  error.buttons.push_back(
-      ErrorButton{.action = ErrorAction::kCopy,
-                  .hit = Rect{centre_x(code_width + (2 * kErrorCopyInsetX)),
-                              code_top, code_width + (2 * kErrorCopyInsetX),
-                              top + code_height + kErrorCopyInsetY - code_top},
-                  .text = std::move(code)});
+  PlaceErrorActions(error, frame, std::move(content), metrics, width, top);
   if (modes.presentation == umbra::ui::PresentationMode::kFullscreen) {
-    error.buttons.push_back(ErrorButton{
-        .action = ErrorAction::kLeaveFullscreen,
-        .hit = Rect{std::max(0.0F, width - kErrorExitRight - kErrorExitSize -
-                                       kErrorExitInsetX),
-                    std::max(0.0F, input.viewport.height - kErrorExitBottom -
-                                       kErrorExitSize - kErrorExitInsetY),
-                    kErrorExitSize + (2 * kErrorExitInsetX),
-                    kErrorExitSize + (2 * kErrorExitInsetY)},
-        .text = std::nullopt});
+    error.buttons.push_back(LeaveFullscreenButton(input.viewport));
   }
   return error;
 }
@@ -443,14 +627,19 @@ struct NoticeBox {
   float padding_y = 0;
   float radius = 0;
   float inset = 0;
+  float inset_y = 0;
 };
 
-NoticeBox NoticeBoxFor(float width, bool portrait) {
+NoticeBox NoticeBoxFor(float width, bool portrait, bool themed) {
   NoticeBox box{.font = kNoticeFontSize,
                 .padding_x = kNoticePaddingInline,
                 .padding_y = kNoticePaddingBlock,
                 .radius = kNoticeRadius,
                 .inset = kNoticeInset};
+  if (themed && portrait) {
+    box.inset = kNoticePortraitInset;
+    return box;
+  }
   if (width < kNoticeCompactWidth) {
     box = {.font = kNoticeCompactFontSize,
            .padding_x = kNoticeCompactPaddingInline,
@@ -472,13 +661,82 @@ NoticeBox NoticeBoxFor(float width, bool portrait) {
   return box;
 }
 
+NoticeBox ThemedNoticeBox(float width, bool portrait, bool themed,
+                          CardStyle style, bool full) {
+  NoticeBox box = NoticeBoxFor(width, portrait, themed);
+  box.inset_y = box.inset;
+  if (full && style == CardStyle::kList) {
+    box.font = kNoticeListFontSize;
+    box.padding_x = 0;
+    box.padding_y = kNoticeListPaddingBlock;
+    box.inset = portrait ? kNoticeListPortraitInset : kNoticeListInsetInline;
+    box.inset_y = portrait ? kNoticeListPortraitInset : kNoticeListInsetBlock;
+  }
+  if (style == CardStyle::kSheet) {
+    box.padding_x += kNoticeSheetBorderWidth;
+    box.padding_y += kNoticeSheetBorderWidth;
+    box.radius = full ? kNoticeSheetRadius : box.radius;
+  }
+  if (full && !portrait && style == CardStyle::kDrawer) {
+    box.inset_y = kNoticeDrawerInset;
+  }
+  return box;
+}
+
+float NoticeLeft(CardStyle style, bool wide, bool rtl, float width,
+                 float card_width, float inset) {
+  if (wide && style == CardStyle::kSheet) {
+    return (width - card_width) / 2;
+  }
+  if (wide && style == CardStyle::kDrawer) {
+    return rtl ? 0.0F : width - card_width;
+  }
+  return rtl ? width - inset - card_width : inset;
+}
+
+Rect NoticeSurfaceOf(const NoticeLayout& notice, bool rtl) {
+  Rect surface = notice.card;
+  if (notice.full && notice.style == CardStyle::kDrawer) {
+    surface.width += notice.radius;
+    surface.x -= rtl ? notice.radius : 0.0F;
+  }
+  return surface;
+}
+
+void PlaceNoticeContent(NoticeLayout& notice, const FontMetrics& metrics,
+                        const NoticeBox& box, float icon, float close, bool rtl,
+                        bool touch) {
+  const float middle = notice.card.y + (notice.card.height / 2);
+  const float leading = icon > 0 ? icon + kNoticeGap : 0.0F;
+  if (icon > 0) {
+    notice.icon = Rect{notice.card.FromStart(box.padding_x, icon, rtl),
+                       middle - (icon / 2), icon, icon};
+  }
+  const float line_height = box.font * kNoticeLeading;
+  float top =
+      middle - (line_height * static_cast<float>(notice.lines.size()) / 2);
+  for (TextBlock& line : notice.lines) {
+    line.origin =
+        Point{notice.card.FromStart(box.padding_x + leading,
+                                    line.shaped.advance * line.font_size, rtl),
+              BaselineIn(metrics, line.font_size, top, line_height)};
+    top += line_height;
+  }
+  if (close > 0) {
+    notice.close =
+        Rect{notice.card.FromStart(notice.card.width - box.padding_x - close,
+                                   close, rtl),
+             middle - (close / 2), close, close};
+    notice.close_hit =
+        touch ? notice.close.Inflated(kNoticeCloseHitInset) : notice.close;
+  }
+}
+
 std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.notice.has_value()) {
     return std::nullopt;
   }
-  const TextShaper& shaper = *input.shaper;
-  const StringCatalogue& catalogue = *input.catalogue;
   NoticeLayout notice;
   notice.message = NoticeMessage(input, modes.notice->code);
   if (notice.message.empty()) {
@@ -486,63 +744,47 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   }
   const float width = input.viewport.width;
   const bool compact = width < kNoticeCompactWidth;
-  const bool narrow = width < kNoticeShortWidth;
-  const bool tiny = width < kNoticeTinyWidth;
-  const bool portrait = modes.layout == umbra::ui::Layout::kMobile &&
-                        input.viewport.height > width;
-  const NoticeBox box = NoticeBoxFor(width, portrait);
-  const float font = box.font;
-  const float padding_x = box.padding_x;
-  const float padding_y = box.padding_y;
-  const float inset = box.inset;
+  const bool themed = !input.style->settings_menu.empty();
+  const bool portrait = input.viewport.height > width &&
+                        (themed || modes.layout == umbra::ui::Layout::kMobile);
+  notice.style = CardStyleOf(*input.style);
+  notice.full = themed && (portrait || !compact);
+  const bool wide = notice.full && !portrait;
+  const NoticeBox box =
+      ThemedNoticeBox(width, portrait, themed, notice.style, notice.full);
   notice.radius = box.radius;
-  const float icon = tiny ? 0.0F : kNoticeIconSize;
-  const bool closable = !narrow && modes.layout != umbra::ui::Layout::kTv;
+  const bool iconless =
+      width < kNoticeTinyWidth || notice.style == CardStyle::kList;
+  const float icon = iconless ? 0.0F : kNoticeIconSize;
+  const bool closable =
+      width >= kNoticeShortWidth && modes.layout != umbra::ui::Layout::kTv;
   const float close = closable ? kNoticeCloseSize : 0.0F;
-  const bool stretched = compact || portrait;
-  const float available = std::max(0.0F, width - (2 * inset));
+  const bool docked = wide && notice.style == CardStyle::kDrawer;
+  const bool stretched = portrait || (compact && !docked);
+  const float available = std::max(0.0F, width - (2 * box.inset));
   const float limit =
       stretched ? available : std::min(kNoticeMaxWidth, available);
-  const float leading = tiny ? 0.0F : icon + kNoticeGap;
-  const float around =
-      (2 * padding_x) + leading + (closable ? close + kNoticeGap : 0.0F);
-  notice.lines = MakeWrappedBlocks(shaper, catalogue, notice.message, font,
-                                   std::max(0.0F, limit - around));
+  const float around = (2 * box.padding_x) +
+                       (icon > 0 ? icon + kNoticeGap : 0.0F) +
+                       (closable ? close + kNoticeGap : 0.0F);
+  notice.lines =
+      MakeWrappedBlocks(*input.shaper, *input.catalogue, notice.message,
+                        box.font, std::max(0.0F, limit - around));
   float advance = 0;
   for (const TextBlock& line : notice.lines) {
     advance = std::max(advance, line.shaped.advance * line.font_size);
   }
-  const float line_height = font * kNoticeLeading;
   const float text_height =
-      line_height * static_cast<float>(notice.lines.size());
+      box.font * kNoticeLeading * static_cast<float>(notice.lines.size());
   const float inner = std::max({text_height, icon, close});
   const float card_width =
       stretched ? limit : std::min(limit, around + advance);
-  const bool rtl = modes.rtl;
-  notice.card = Rect{rtl ? width - inset - card_width : inset, inset,
-                     card_width, inner + (2 * padding_y)};
-  const float middle = notice.card.y + (notice.card.height / 2);
-  if (!tiny) {
-    notice.icon = Rect{notice.card.FromStart(padding_x, icon, rtl),
-                       middle - (icon / 2), icon, icon};
-  }
-  const FontMetrics metrics = shaper.Metrics();
-  float top = middle - (text_height / 2);
-  for (TextBlock& line : notice.lines) {
-    line.origin =
-        Point{notice.card.FromStart(padding_x + leading,
-                                    line.shaped.advance * line.font_size, rtl),
-              BaselineIn(metrics, line.font_size, top, line_height)};
-    top += line_height;
-  }
-  if (closable) {
-    notice.close =
-        Rect{notice.card.FromStart(card_width - padding_x - close, close, rtl),
-             middle - (close / 2), close, close};
-    notice.close_hit = input.volume_touch
-                           ? notice.close.Inflated(kNoticeCloseHitInset)
-                           : notice.close;
-  }
+  notice.card = Rect{
+      NoticeLeft(notice.style, wide, modes.rtl, width, card_width, box.inset),
+      box.inset_y, card_width, inner + (2 * box.padding_y)};
+  notice.surface = NoticeSurfaceOf(notice, modes.rtl);
+  PlaceNoticeContent(notice, input.shaper->Metrics(), box, icon, close,
+                     modes.rtl, input.volume_touch);
   return notice;
 }
 
@@ -789,29 +1031,32 @@ class Packer {
     const auto& spacing = view_model_->layout.spacing;
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
-      const auto holds_rows = [&](std::string_view name) {
-        return std::ranges::any_of(
-            view_model_->layout.regions, [name](const auto& region) {
-              return region.name == name && !region.rows.empty();
-            });
-      };
-      const auto& modes = view_model_->modes;
-      edge_overlay_ = holds_rows("bottom") && holds_rows("edge");
-      spacing_ = BarSpacingFor(
-          *spacing,
-          BarConditions{.viewport = input.viewport,
-                        .target = style_->target,
-                        .touch = input.volume_touch ||
-                                 modes.layout == umbra::ui::Layout::kMobile,
-                        .tv = modes.layout == umbra::ui::Layout::kTv,
-                        .fullscreen = modes.presentation ==
-                                      umbra::ui::PresentationMode::kFullscreen,
-                        .edge = edge_overlay_,
-                        .glass = view_model_->layout.glass});
+      edge_overlay_ = HoldsRows("bottom") && HoldsRows("edge");
+      spacing_ = BarSpacingFor(*spacing, Conditions(edge_overlay_));
       if (spacing->captions_px > 0) {
         PlaceCaptions(spacing->captions_px);
       }
     }
+  }
+
+  [[nodiscard]] bool HoldsRows(std::string_view name) const {
+    return std::ranges::any_of(
+        view_model_->layout.regions, [name](const auto& region) {
+          return region.name == name && !region.rows.empty();
+        });
+  }
+
+  [[nodiscard]] BarConditions Conditions(bool edge) const {
+    const auto& modes = view_model_->modes;
+    return BarConditions{.viewport = input_->viewport,
+                         .target = style_->target,
+                         .touch = input_->volume_touch ||
+                                  modes.layout == umbra::ui::Layout::kMobile,
+                         .tv = modes.layout == umbra::ui::Layout::kTv,
+                         .fullscreen = modes.presentation ==
+                                       umbra::ui::PresentationMode::kFullscreen,
+                         .edge = edge,
+                         .glass = view_model_->layout.glass};
   }
 
   void PlaceCaptions(std::int64_t captions_px) {
@@ -847,6 +1092,9 @@ class Packer {
       PlaceMinimal();
       PlaceContentElements(layout_, *input_, *style_);
       layout_.menu = PlaceMenu(*input_, layout_);
+      return std::move(layout_);
+    }
+    if (PlaceAdBar()) {
       return std::move(layout_);
     }
     layout_.elapsed_time_only = width < kSmallPlayerWidth;
@@ -902,6 +1150,427 @@ class Packer {
     return view_model_->modes.ad_active
                ? static_cast<float>(kCompactPlayerWidth)
                : input_->viewport.width;
+  }
+
+  struct AdRow {
+    std::vector<const ControlView*> start;
+    std::vector<const ControlView*> end;
+    std::size_t rows = 0;
+    bool holds_play = false;
+    bool holds_skip = false;
+  };
+
+  [[nodiscard]] AdRow ReadAdRow(const umbra::ui::LayoutRowView& row) const {
+    AdRow found;
+    for (const umbra::ui::LayoutItemView& item : row.items) {
+      std::vector<const ControlView*>& side =
+          found.holds_play ? found.end : found.start;
+      for (const ControlId id : item.controls) {
+        found.holds_play = found.holds_play || id == ControlId::kPlayPause;
+        found.holds_skip = found.holds_skip || id == ControlId::kSkipAd;
+        const ControlView* control = Visible(id);
+        if (control != nullptr && id != ControlId::kPictureInPicture &&
+            item.kind == umbra::theme::LayoutItemKind::kSlot) {
+          side.push_back(control);
+        }
+      }
+    }
+    return found;
+  }
+
+  [[nodiscard]] std::optional<AdRow> FindAdRow() const {
+    for (const umbra::ui::LayoutRegionView& region :
+         view_model_->layout.regions) {
+      if (!InStyledRegion(region.name)) {
+        continue;
+      }
+      for (const umbra::ui::LayoutRowView& row : region.rows) {
+        AdRow found = ReadAdRow(row);
+        if (found.holds_play && found.holds_skip) {
+          found.rows = region.rows.size();
+          return found;
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
+  struct AdItem {
+    const ControlView* control = nullptr;
+    float width = 0;
+    std::optional<TextBlock> label;
+    bool pill = false;
+    bool icon = true;
+  };
+
+  [[nodiscard]] AdItem MeasureAdItem(const ControlView& control,
+                                     const AdBarSizes& sizes) const {
+    AdItem item{.control = &control,
+                .width = sizes.box,
+                .label = std::nullopt,
+                .pill = false,
+                .icon = true};
+    const umbra::ui::ModesSection& modes = view_model_->modes;
+    std::string text;
+    if (control.id == ControlId::kVolume) {
+      item.width = sizes.volume;
+      return item;
+    }
+    if (control.id == ControlId::kSkipAd) {
+      const bool waits = ShowsAdCountdown(modes);
+      text =
+          waits ? input_->catalogue->Resolve(
+                      "ad.countdown_compact",
+                      {umbra::ui::TextArg{.name = "seconds",
+                                          .value = modes.ad_countdown_seconds}})
+                : input_->catalogue->Resolve("ad.skip", {});
+      item.icon = control.enabled && sizes.skip_icon;
+    } else if (control.id != ControlId::kAdLearnMore) {
+      return item;
+    } else if (sizes.learn_more_text) {
+      text = input_->catalogue->Resolve(control.label_key, {});
+    }
+    item.pill = true;
+    if (text.empty()) {
+      item.width = sizes.pill_icon + (2 * sizes.icon_pill.padding);
+      return item;
+    }
+    item.label = MakeBlock(*input_->shaper, *input_->catalogue, std::move(text),
+                           sizes.pill_text);
+    item.width = (item.label->shaped.advance * sizes.pill_text) +
+                 (2 * sizes.pill.padding) +
+                 (item.icon ? sizes.pill_gap + sizes.pill_icon : 0.0F);
+    return item;
+  }
+
+  [[nodiscard]] static float AdWidth(const std::vector<AdItem>& items,
+                                     float gap) {
+    float width = 0;
+    for (const AdItem& item : items) {
+      width += item.width + (width > 0 ? gap : 0.0F);
+    }
+    return width;
+  }
+
+  void PlaceAdItem(AdItem item, float x, float centre,
+                   const AdBarSizes& sizes) {
+    const Rect line{0, 0, input_->viewport.width, 0};
+    const AdPillSize& pill =
+        item.label.has_value() ? sizes.pill : sizes.icon_pill;
+    const float height = item.pill ? pill.height : sizes.box;
+    const float over = item.pill ? pill.over : sizes.over;
+    const float under = item.pill ? pill.under : sizes.under;
+    const Rect box{line.FromStart(x, item.width, rtl_), centre - (height / 2),
+                   item.width, height};
+    const Rect hit{box.x - sizes.across, box.y - over,
+                   box.width + (2 * sizes.across), over + height + under};
+    if (item.control->kind == ControlKind::kSlider) {
+      ControlLayout slider = PlaceControl(*item.control, box, *style_, rtl_);
+      slider.hit = Rect{box.x, hit.y, box.width, hit.height};
+      const bool knobless =
+          view_model_->progress.knob == umbra::ui::ProgressKnob::kNever;
+      const float knob =
+          (input_->volume_touch ? kTouchVolume : kMouseVolume).knob;
+      const float thickness = knobless ? kVolumeKnoblessTrack : kVolumeTrack;
+      slider.knob_diameter = knobless ? 0 : knob;
+      slider.track =
+          Rect{box.x, centre - (thickness / 2), box.width, thickness};
+      slider.region = "bottom";
+      layout_.controls.push_back(std::move(slider));
+      return;
+    }
+    ControlLayout placed = PlaceControl(*item.control, box, *style_, rtl_);
+    placed.hit = hit;
+    placed.region = "bottom";
+    if (item.pill) {
+      placed.pill = PillFace{.box = box,
+                             .solid = item.control->id == ControlId::kSkipAd &&
+                                      item.control->enabled};
+      const float icon_x = item.width - pill.padding - sizes.pill_icon;
+      placed.icon = item.icon
+                        ? Rect{box.FromStart(icon_x, sizes.pill_icon, rtl_),
+                               centre - (sizes.pill_icon / 2), sizes.pill_icon,
+                               sizes.pill_icon}
+                        : Rect{};
+      if (item.label.has_value()) {
+        TextBlock& label = *item.label;
+        label.origin =
+            Point{box.FromStart(pill.padding,
+                                label.shaped.advance * label.font_size, rtl_),
+                  BaselineIn(metrics_, label.font_size, box.y, box.height)};
+        placed.label = std::move(label);
+      }
+    }
+    layout_.controls.push_back(std::move(placed));
+  }
+
+  void PlaceAdItems(std::vector<AdItem> items, float x, float centre,
+                    const AdBarSizes& sizes) {
+    for (AdItem& item : items) {
+      const float width = item.width;
+      PlaceAdItem(std::move(item), x, centre, sizes);
+      x += width + sizes.button_gap;
+    }
+  }
+
+  [[nodiscard]] std::optional<TextBlock> AdBadge(const AdBarSizes& sizes,
+                                                 bool shortened) const {
+    const umbra::ui::ModesSection& modes = view_model_->modes;
+    if (!sizes.shows_badge || !modes.ad_show_pod_position ||
+        modes.ad_pod_size <= 0) {
+      return std::nullopt;
+    }
+    return MakeBlock(
+        *input_->shaper, *input_->catalogue,
+        input_->catalogue->Resolve(
+            shortened ? "ad.pod_position_compact" : "ad.pod_position",
+            {umbra::ui::TextArg{
+                 .name = "index",
+                 .value = static_cast<std::int64_t>(modes.ad_pod_index)},
+             umbra::ui::TextArg{
+                 .name = "count",
+                 .value = static_cast<std::int64_t>(modes.ad_pod_size)}}),
+        sizes.badge_text);
+  }
+
+  [[nodiscard]] std::vector<AdItem> MeasureAdItems(
+      const std::vector<const ControlView*>& controls,
+      const AdBarSizes& sizes) const {
+    const bool volume = ShowsAdVolume(input_->viewport, Conditions(false).touch,
+                                      Conditions(false).tv);
+    std::vector<AdItem> items;
+    for (const ControlView* control : controls) {
+      if (control->id == ControlId::kVolume ||
+          (control->id == ControlId::kMute && !volume)) {
+        continue;
+      }
+      items.push_back(MeasureAdItem(*control, sizes));
+    }
+    return items;
+  }
+
+  void OpenAdVolume(std::vector<AdItem>& items, const AdBarSizes& sizes,
+                    float room) {
+    const ControlView* volume = Visible(ControlId::kVolume);
+    const auto mute = std::ranges::find_if(items, [](const AdItem& item) {
+      return item.control->id == ControlId::kMute;
+    });
+    if (volume == nullptr || mute == items.end() || Conditions(false).tv ||
+        room < sizes.volume + sizes.button_gap) {
+      return;
+    }
+    layout_.volume_available = true;
+    if (input_->volume_open) {
+      items.insert(mute, MeasureAdItem(*volume, sizes));
+    }
+  }
+
+  bool PlaceAdBar() {
+    const auto& spacing = view_model_->layout.spacing;
+    const auto [width, height] = input_->viewport;
+    if (!view_model_->modes.ad_active || !view_model_->layout.active ||
+        !spacing.has_value() || width < kMinimalPlayerWidth) {
+      return false;
+    }
+    const std::optional<AdRow> row = FindAdRow();
+    if (!row.has_value()) {
+      return false;
+    }
+    const bool edge = HoldsRows("bottom") && HoldsRows("edge");
+    const BarConditions conditions = Conditions(edge);
+    const BarSpacing usual = BarSpacingFor(*spacing, conditions);
+    const auto& progress = view_model_->progress.style;
+    const float track =
+        progress.has_value()
+            ? static_cast<float>(progress->rest_height_px) * usual.scale
+            : style_->tight;
+    const auto is_pill = [](const ControlView* control) {
+      return control->id == ControlId::kSkipAd ||
+             control->id == ControlId::kAdLearnMore;
+    };
+    const AdBarSizes sizes = AdBarSizesFor(
+        usual, AdBarConditions{
+                   .viewport = input_->viewport,
+                   .target = style_->target,
+                   .track = track,
+                   .rows = row->rows,
+                   .touch = conditions.touch,
+                   .tv = conditions.tv,
+                   .edge = edge,
+                   .glass = conditions.glass != umbra::ui::ControlGlass::kFull,
+                   .pills = std::ranges::any_of(row->end, is_pill)});
+    PlaceAdSurfaces(sizes);
+    PlaceAdRow(*row, sizes, track, edge);
+    return true;
+  }
+
+  void PlaceAdSurfaces(const AdBarSizes& sizes) {
+    const auto [width, height] = input_->viewport;
+    layout_.band = Rect{0, height - sizes.band, width, sizes.band};
+    layout_.provider_reserved = Rect{0, 0, width, layout_.band.y};
+    AdBarLayout bar;
+    bar.backdrop = layout_.band;
+    if (sizes.panel_side > 0) {
+      const float panel = sizes.above + sizes.row + sizes.below;
+      bar.panel =
+          Rect{sizes.panel_side, height - panel, width - (2 * sizes.panel_side),
+               panel - sizes.panel_bottom};
+      bar.panel_radius = sizes.panel_radius;
+    }
+    bar.badge_radius = sizes.badge_radius;
+    if (ShowsAdCountdown(view_model_->modes)) {
+      bar.countdown = input_->catalogue->Resolve(
+          "ad.countdown",
+          {umbra::ui::TextArg{
+              .name = "seconds",
+              .value = view_model_->modes.ad_countdown_seconds}});
+    }
+    layout_.ad_bar = std::move(bar);
+  }
+
+  struct AdContent {
+    std::vector<AdItem> start;
+    std::vector<AdItem> end;
+    std::optional<TextBlock> badge;
+    float clock = 0;
+    bool in_line = false;
+    bool shows_track = false;
+  };
+
+  [[nodiscard]] float AdClockWidth(const AdBarSizes& sizes) const {
+    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
+    if (!ad.has_value() || !ad->duration_us.has_value()) {
+      return 0;
+    }
+    return input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
+               .advance *
+           sizes.status_text;
+  }
+
+  [[nodiscard]] static float BadgeWidth(const std::optional<TextBlock>& badge,
+                                        const AdBarSizes& sizes) {
+    return badge.has_value() ? (badge->shaped.advance * badge->font_size) +
+                                   (2 * sizes.badge_padding_x)
+                             : 0.0F;
+  }
+
+  [[nodiscard]] float SpareAdWidth(const AdContent& content,
+                                   const AdBarSizes& sizes) const {
+    const float badge = BadgeWidth(content.badge, sizes);
+    const float between =
+        badge > 0 && content.clock > 0 ? sizes.status_gap : 0.0F;
+    const float status = badge + between + content.clock;
+    const float track = content.in_line && content.shows_track
+                            ? sizes.minimum_track + sizes.gap
+                            : 0.0F;
+    return input_->viewport.width - (2 * sizes.side) -
+           AdWidth(content.start, sizes.button_gap) -
+           (status > 0 ? sizes.gap + status : 0.0F) - sizes.gap - track -
+           AdWidth(content.end, sizes.button_gap);
+  }
+
+  void FitAdContent(AdContent& content, const AdBarSizes& sizes) const {
+    if (content.badge.has_value() && SpareAdWidth(content, sizes) < 0) {
+      content.badge = AdBadge(sizes, true);
+    }
+    if (SpareAdWidth(content, sizes) < 0) {
+      content.badge.reset();
+    }
+    if (content.in_line && SpareAdWidth(content, sizes) < 0) {
+      content.shows_track = false;
+    }
+    if (SpareAdWidth(content, sizes) < 0) {
+      std::erase_if(content.end, [](const AdItem& item) {
+        return item.control->id == ControlId::kAdLearnMore;
+      });
+    }
+  }
+
+  void PlaceAdBadge(TextBlock badge, float x, float centre,
+                    const AdBarSizes& sizes) {
+    const Rect line{0, 0, input_->viewport.width, 0};
+    const float text = badge.shaped.advance * badge.font_size;
+    const float width = text + (2 * sizes.badge_padding_x);
+    const float height =
+        (badge.font_size * kTimeLineHeight) + (2 * sizes.badge_padding_y);
+    const Rect box{line.FromStart(x, width, rtl_), centre - (height / 2), width,
+                   height};
+    badge.origin =
+        Point{box.FromStart(sizes.badge_padding_x, text, rtl_),
+              BaselineIn(metrics_, badge.font_size, box.y, box.height)};
+    if (layout_.ad_bar.has_value()) {
+      layout_.ad_bar->badge = box;
+    }
+    layout_.ad_position = std::move(badge);
+  }
+
+  [[nodiscard]] Rect AdTrackRect(const AdContent& content,
+                                 const AdBarSizes& sizes, float x,
+                                 float thickness) const {
+    const auto [width, height] = input_->viewport;
+    const float centre = height - sizes.below - (sizes.row / 2);
+    if (!content.shows_track) {
+      return Rect{};
+    }
+    if (sizes.stacked) {
+      return Rect{sizes.side,
+                  centre - (sizes.row / 2) - sizes.row_gap - thickness,
+                  width - (2 * sizes.side), thickness};
+    }
+    if (!content.in_line) {
+      return Rect{sizes.edge_inset, height - thickness,
+                  width - (2 * sizes.edge_inset), thickness};
+    }
+    const float from =
+        x + content.clock + (content.clock > 0 ? sizes.gap : 0.0F);
+    const float span = width - sizes.side -
+                       AdWidth(content.end, sizes.button_gap) - sizes.gap -
+                       from;
+    return Rect{Rect{0, 0, width, 0}.FromStart(from, span, rtl_),
+                centre - (thickness / 2), span, thickness};
+  }
+
+  void PlaceAdRow(const AdRow& row, const AdBarSizes& sizes, float track,
+                  bool edge) {
+    const auto [width, height] = input_->viewport;
+    const float centre = height - sizes.below - (sizes.row / 2);
+    const bool plays = view_model_->seek_bar.ad.has_value();
+    AdContent content;
+    content.start = MeasureAdItems(row.start, sizes);
+    content.end = MeasureAdItems(row.end, sizes);
+    content.badge = AdBadge(sizes, sizes.short_badge);
+    content.clock = AdClockWidth(sizes);
+    content.in_line = !sizes.stacked && !edge;
+    content.shows_track = plays && sizes.shows_track;
+    FitAdContent(content, sizes);
+    const float spare = SpareAdWidth(content, sizes);
+    OpenAdVolume(content.start, sizes, spare);
+    OpenAdVolume(content.end, sizes, spare);
+    const float end = AdWidth(content.end, sizes.button_gap);
+    PlaceAdItems(content.start, sizes.side, centre, sizes);
+    PlaceAdItems(content.end, width - sizes.side - end, centre, sizes);
+    const ControlLayout* const volume = layout_.Find(ControlId::kVolume);
+    const ControlLayout* const mute = layout_.Find(ControlId::kMute);
+    if (volume != nullptr && mute != nullptr) {
+      layout_.volume_hover = volume->hit.United(mute->hit);
+    }
+    float x = sizes.side + AdWidth(content.start, sizes.button_gap) + sizes.gap;
+    if (content.badge.has_value()) {
+      const float badge = BadgeWidth(content.badge, sizes);
+      PlaceAdBadge(*std::move(content.badge), x, centre, sizes);
+      x += badge + (content.clock > 0 ? sizes.status_gap : 0.0F);
+    }
+    if (!plays) {
+      return;
+    }
+    const float row_top = centre - (sizes.row / 2);
+    layout_.ad_track = AdTrackLayout{
+        .track = AdTrackRect(content, sizes, x, track),
+        .clock = Rect{Rect{0, 0, width, 0}.FromStart(x, content.clock, rtl_),
+                      row_top, content.clock, sizes.row},
+        .font_size = sizes.status_text,
+        .baseline = BaselineIn(metrics_, sizes.status_text, row_top, sizes.row),
+        .rtl = rtl_};
   }
 
   void PlaceMinimal() {
@@ -2254,6 +2923,7 @@ namespace {
 
 void MoveNotice(NoticeLayout& notice, float amount) {
   notice.card.y += amount;
+  notice.surface.y += amount;
   notice.icon.y += amount;
   notice.close.y += amount;
   notice.close_hit.y += amount;

@@ -19,14 +19,33 @@ LENGTHS = {
     "content-width": 460, "copy-inset-x": 14, "copy-inset-y": 12,
     "exit-size": 24, "exit-inset-x": 8, "exit-inset-y": 10, "exit-icon-size": 22,
     "exit-right": 20, "exit-bottom": 14,
+    "sheet-padding-block": 22, "sheet-padding-inline": 30, "sheet-radius": 22, "sheet-blur": 22,
+    "sheet-border-width": 1, "drawer-width": 304, "drawer-padding": 22, "drawer-radius": 22,
+    "list-width": 380, "list-padding-block": 20, "list-padding-inline": 40,
+    "list-portrait-padding-inline": 24, "list-title-size": 24, "list-advice-size": 14,
+    "list-retry-size": 16, "list-short-retry-size": 14, "list-tiny-retry-size": 11.5,
+    "list-retry-padding": 4,
 }
 
 NUMBERS = {"title-leading": 1.25, "advice-opacity": 0.8, "code-opacity": 0.62}
+EM = {"list-title-tracking": -0.01}
+CARD = {
+    "enter-ms": 160, "arrive-ms": 220, "arrival-scale": 0.96, "list-arrival": 24,
+    "list-scrim-strips": 96, "list-scrim-near-stop": 0.3, "list-scrim-middle-stop": 0.62,
+}
 COLOURS = {
     "text": (255, 255, 255, 1),
     "retry-text": (12, 16, 32, 1),
     "scrim": (5, 7, 16, 0.78),
     "compact-scrim": (5, 7, 16, 0.84),
+    "sheet-scrim": (5, 7, 16, 0.3),
+    "sheet-surface": (16, 18, 30, 0.7),
+    "sheet-border": (255, 255, 255, 0.16),
+    "drawer-scrim": (5, 7, 16, 0.5),
+    "drawer-surface": (8, 10, 20, 0.95),
+    "list-scrim-near": (4, 6, 14, 0.93),
+    "list-scrim-middle": (4, 6, 14, 0.72),
+    "list-scrim-far": (4, 6, 14, 0.4),
 }
 
 
@@ -38,6 +57,7 @@ def render_css():
         name: f"rgb({red} {green} {blue} / {alpha:.0%})"
         for name, (red, green, blue, alpha) in COLOURS.items()
     })
+    properties.update({name: f"{value}em" for name, value in EM.items()})
     properties["code-text"] = f'rgb(255 255 255 / {NUMBERS["code-opacity"]:.0%})'
     responsive_properties = {
         "": Metrics._fields,
@@ -91,7 +111,7 @@ def render_header():
         "};",
         "",
     ]
-    for name, size in {"compact-width": 480, **LENGTHS, "advice-columns": 36, **NUMBERS}.items():
+    for name, size in {"compact-width": 480, **LENGTHS, "advice-columns": 36, **NUMBERS, **CARD}.items():
         lines.append(f"inline constexpr float {cpp_name(name)} = {cpp_number(size)};")
     lines.append("")
     for name, (red, green, blue, alpha) in COLOURS.items():

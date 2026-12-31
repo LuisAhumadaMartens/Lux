@@ -24,11 +24,13 @@
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
@@ -122,6 +124,33 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   sources->reduced_motion = reduced_motion;
   sources->palette = palette;
   return std::shared_ptr<const ThemeSources>(std::move(sources));
+}
+
+std::optional<umbra::ui::UiConfig> FittedConfig(
+    const umbra::ui::UiConfig& current, Size pixels, float density,
+    bool touch) {
+  if (!std::isfinite(density) || density <= 0 || pixels.width <= 0) {
+    return std::nullopt;
+  }
+  const Size size{pixels.width / density, pixels.height / density};
+  const umbra::ui::ViewportControls controls = ViewportControlsFor(size.width);
+  const bool menu_controls =
+      !current.themed_menu || pixels.height <= pixels.width;
+  const bool ad_volume =
+      !current.control_spacing.has_value() ||
+      controls == umbra::ui::ViewportControls::kMinimal ||
+      ShowsAdVolume(size, touch || current.layout == umbra::ui::Layout::kMobile,
+                    current.layout == umbra::ui::Layout::kTv);
+  if (current.viewport_controls == controls &&
+      current.menu_controls == menu_controls &&
+      current.ad_volume == ad_volume) {
+    return std::nullopt;
+  }
+  umbra::ui::UiConfig config = current;
+  config.viewport_controls = controls;
+  config.menu_controls = menu_controls;
+  config.ad_volume = ad_volume;
+  return config;
 }
 
 absl::Status InstallThemeIcons(UiOverlayBuilder& overlay, std::string_view body,
@@ -873,19 +902,12 @@ bool DesktopUi::Frame(std::int64_t now_us) {
     ApplyInputDensity();
   }
   const PresentationGeometry geometry = Geometry();
-  if (std::isfinite(geometry.density) && geometry.density > 0 &&
-      geometry.target.width > 0) {
-    const umbra::ui::ViewportControls controls = ViewportControlsFor(
-        static_cast<float>(geometry.target.width) / geometry.density);
-    const bool menu_controls = !driver_.Config().themed_menu ||
-                               geometry.target.height <= geometry.target.width;
-    if (driver_.Config().viewport_controls != controls ||
-        driver_.Config().menu_controls != menu_controls) {
-      umbra::ui::UiConfig config = driver_.Config();
-      config.viewport_controls = controls;
-      config.menu_controls = menu_controls;
-      driver_.SetConfig(std::move(config));
-    }
+  if (std::optional<umbra::ui::UiConfig> fitted =
+          FittedConfig(driver_.Config(),
+                       Size{static_cast<float>(geometry.target.width),
+                            static_cast<float>(geometry.target.height)},
+                       geometry.density, translator_.UsingTouch())) {
+    driver_.SetConfig(*std::move(fitted));
   }
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
@@ -924,11 +946,11 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
-      !fade_.Settled() || !notice_fade_.Settled() || animator_.Active(now_us) ||
-      !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      translator_.VolumeClosePending() || seek.scrub.has_value() ||
-      chrome_motion_.Active() || now_us < error_copied_until_ ||
-      StatisticsMoving() ||
+      !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
+      animator_.Active(now_us) || !volume_fade_.Settled() ||
+      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
+      now_us < error_copied_until_ || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -951,11 +973,38 @@ void DesktopUi::FrameNotice(FrameInput& input) {
       noticing, frame_time_us_, static_cast<std::int64_t>(ms * kUsPerMs),
       noticing ? kEnterEase : kLeaveEase);
   input.notice_alpha = alpha;
-  input.notice_shift =
-      (alpha - 1) * (noticing ? kNoticeEnterOffset : kNoticeLeaveOffset);
+  const bool sliding = noticing && shown_notice_.has_value() &&
+                       shown_notice_->full &&
+                       shown_notice_->style == CardStyle::kDrawer;
+  input.notice_slide = sliding ? (1 - alpha) * kNoticeDrawerEnterOffset : 0.0F;
+  input.notice_shift = sliding ? 0.0F
+                               : (alpha - 1) * (noticing ? kNoticeEnterOffset
+                                                         : kNoticeLeaveOffset);
   if (!noticing && alpha > 0 && shown_notice_.has_value()) {
     input.leaving_notice = &*shown_notice_;
   }
+}
+
+void DesktopUi::FrameError(FrameInput& input) {
+  constexpr CubicBezier kArriveEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+  constexpr float kUsPerMs = 1000.0F;
+  error_arriving_ = false;
+  if (!layout_.error.has_value()) {
+    error_since_us_.reset();
+    return;
+  }
+  if (!error_since_us_.has_value()) {
+    error_since_us_ = frame_time_us_;
+  }
+  if (input.reduced_motion || style_.settings_menu.empty()) {
+    return;
+  }
+  const auto elapsed_ms =
+      static_cast<float>(frame_time_us_ - *error_since_us_) / kUsPerMs;
+  input.error_alpha = std::clamp(elapsed_ms / kErrorEnterMs, 0.0F, 1.0F);
+  input.error_arrival = EvaluateEasing(
+      kArriveEase, std::clamp(elapsed_ms / kErrorArriveMs, 0.0F, 1.0F));
+  error_arriving_ = elapsed_ms < kErrorArriveMs;
 }
 
 float DesktopUi::ChromeAlpha() {
@@ -1066,6 +1115,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
   FrameNotice(input);
+  FrameError(input);
   const bool volume_open = layout_.volume_hover.has_value();
   if (input.reduced_motion || !layout_.volume_available ||
       !snapshot_->modes.chrome_visible) {

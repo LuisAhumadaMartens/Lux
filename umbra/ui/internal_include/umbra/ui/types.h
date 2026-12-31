@@ -323,6 +323,7 @@ struct UiConfig {
   bool themed_menu = false;
   bool statistics_in_menu = false;
   bool menu_controls = true;
+  bool ad_volume = true;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
   bool pip_enabled = true;

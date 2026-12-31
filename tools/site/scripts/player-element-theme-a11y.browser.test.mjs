@@ -341,16 +341,52 @@ async function reportAdEvent(tab, event) {
     `the player accepted ${event.type}`);
 }
 
+async function inspectAdBar(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const root = shadow.querySelector(".root");
+    const player = root.getBoundingClientRect();
+    const creative = shadow.querySelector(".ad-container").getBoundingClientRect();
+    const parts = [...shadow.querySelectorAll(".controls button, .controls input, .ad-status, .ad-badge, .ad-progress")]
+      .filter((part) => part.getClientRects().length > 0 && part.getBoundingClientRect().width > 0);
+    const name = (part) => part.dataset.control ?? part.getAttribute("part") ?? part.className;
+    return {
+      bar: root.dataset.adBar ?? null,
+      creative: creative.height,
+      shown: parts.map(name),
+      over: parts.filter((part) => part.getBoundingClientRect().top < creative.bottom - 0.5).map(name),
+      outside: parts.filter((part) => {
+        const box = part.getBoundingClientRect();
+        return box.left < player.left - 0.5 || box.right > player.right + 0.5 || box.bottom > player.bottom + 0.5;
+      }).map(name),
+    };
+  });
+}
+
+function assertAdBar(bar, where) {
+  assert.ok(bar.creative > 0, `${where}: the ad has room`);
+  assert.deepEqual(bar.over, [], `${where}: nothing covers the ad`);
+  assert.deepEqual(bar.outside, [], `${where}: the ad controls stay inside the player`);
+}
+
 async function auditAdBreak(tab, variant, where) {
+  const root = tab.locator("lux-player [part=root]");
   const band = tab.locator('lux-player [part="ad-band"]');
-  const skipButton = tab.getByRole("button", { name: "Skip ad", exact: true });
-  const countdown = band.getByText("Skip in 4 seconds", { exact: true });
+  const badge = tab.locator('lux-player [part="ad-badge"]');
+  const skipButton = tab.locator('lux-player [data-control="skip_ad"]');
   await reportAdEvent(tab, { type: "adbreakstart" });
   await reportAdEvent(tab, { type: "adstart", podPosition: 1, podSize: 2, skipOffset: 5 });
   await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
-  const compact = await tab.locator("lux-player [part=root]").getAttribute("data-width-compact");
-  await band.getByText(compact === null ? "Ad 2 of 2" : "Ad 2/2", { exact: true })
-    .waitFor({ state: "visible", ...stateTimeout });
+  await tab.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached", ...stateTimeout });
+  await skipButton.waitFor({ state: "visible", ...stateTimeout });
+  const inBar = await root.getAttribute("data-ad-bar") !== null;
+  const compact = await root.getAttribute("data-width-compact") !== null
+    || (await root.getAttribute("data-ad-fit") ?? "").includes("short");
+  await (inBar ? badge : band).getByText(compact ? "Ad 2/2" : "Ad 2 of 2", { exact: true })
+    .or(badge.filter({ hasText: compact ? "Ad 2/2" : "Ad 2 of 2" })).first().waitFor({ state: "visible", ...stateTimeout });
+  const countdown = inBar
+    ? tab.getByRole("button", { name: "Skip in 4 seconds", exact: true })
+    : band.getByText("Skip in 4 seconds", { exact: true });
   await countdown.waitFor({ state: "visible", ...stateTimeout });
   assert.ok(await countdown.evaluate((label) => {
     const player = globalThis.fixture.element.getBoundingClientRect();
@@ -359,16 +395,21 @@ async function auditAdBreak(tab, variant, where) {
       && text.left >= player.left - 0.5 && text.right <= player.right + 0.5;
   }), `${where}: countdown is inside the player`);
   assert.equal(await skipButton.isDisabled(), true, `${where}: skip is unavailable during the countdown`);
+  if (inBar) {
+    assertAdBar(await inspectAdBar(tab), `${where} ad countdown`);
+  }
   await assertNoViolations(tab, `${where} ad countdown`);
 
   await reportAdEvent(tab, { type: "adskippablestatechange", skippable: true });
   await countdown.waitFor({ state: "hidden", ...stateTimeout });
-  await skipButton.and(tab.locator("button:enabled")).waitFor({ state: "visible", ...stateTimeout });
+  await tab.getByRole("button", { name: "Skip ad", exact: true }).and(tab.locator("button:enabled"))
+    .waitFor({ state: "visible", ...stateTimeout });
   assertTargets(await inspectTargets(tab, '[data-control="skip_ad"]'), variant, `${where} skip ad`);
   await assertNoViolations(tab, `${where} skippable ad`);
 
   await reportAdEvent(tab, { type: "adbreakend" });
   await band.waitFor({ state: "hidden", ...stateTimeout });
+  await tab.locator("lux-player [part=root]:not([data-ad], [data-ad-bar])").waitFor({ state: "attached", ...stateTimeout });
 }
 
 async function auditLive(tab, variant, where) {
@@ -536,6 +577,37 @@ test("Dawn keeps Skip ad reachable at the minimal width boundary", { skip }, asy
       assert.ok(creative?.height > 0, `the creative at ${width} CSS px has room to render`);
     }
   });
+});
+
+test("the ad bar keeps clear of the ad and follows the size of the player", { skip }, async () => {
+  for (const name of ["dawn", "comet", "lantern", "laser"]) {
+    const variant = variants(officialThemes.find((theme) => theme.name === name)).find(({ screen }) => screen === "desktop");
+    await withPlayer(variant, "dark", async (tab) => {
+      await reportAdEvent(tab, { type: "adbreakstart" });
+      await reportAdEvent(tab, { type: "adstart", podPosition: 0, podSize: 2, skipOffset: 5 });
+      await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
+      for (const [width, height, volume] of [[960, 540, true], [400, 225, true], [330, 587, false], [300, 169, false], [240, 135, false]]) {
+        const where = `${name} at ${width} CSS px`;
+        await tab.locator("lux-player").evaluate((element, size) => Object.assign(element.style, size),
+          { width: `${width}px`, height: `${height}px` });
+        await tab.waitForFunction((expected) => Math.round(globalThis.fixture.element.getBoundingClientRect().width) === expected,
+          width);
+        await tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const bar = await inspectAdBar(tab);
+        assert.ok(["line", "rows", "edge"].includes(bar.bar), `${where}: one bar`);
+        assertAdBar(bar, where);
+        assert.ok(bar.shown.includes("skip_ad") && bar.shown.includes("play_pause"), `${where}: ${bar.shown}`);
+        assert.equal(bar.shown.includes("mute"), volume, `${where}: volume button`);
+        if (width === 960) {
+          await tab.locator('lux-player [data-control="mute"]').hover();
+          await tab.locator("lux-player input[data-volume-open]").waitFor({ state: "visible", ...stateTimeout });
+          const open = await inspectAdBar(tab);
+          assertAdBar(open, `${where} with the volume open`);
+          await tab.mouse.move(1, 1);
+        }
+      }
+    });
+  }
 });
 
 for (const theme of officialThemes) {

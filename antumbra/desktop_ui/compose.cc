@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -1154,6 +1155,15 @@ Affine RotationAbout(Point centre, float radians) {
                 .d = cosine,
                 .e = centre.x - (cosine * centre.x) + (sine * centre.y),
                 .f = centre.y - (sine * centre.x) - (cosine * centre.y)};
+}
+
+Affine ScaleAbout(Point centre, float scale) {
+  return Affine{.a = scale,
+                .b = 0,
+                .c = 0,
+                .d = scale,
+                .e = centre.x * (1 - scale),
+                .f = centre.y * (1 - scale)};
 }
 
 void PaintMark(DrawList* list, const CaptionMark& mark, Point centre,
@@ -2500,7 +2510,8 @@ class Painter {
 
   [[nodiscard]] bool ShowsShadows() const {
     return view_model_->layout.active && view_model_->layout.shadows &&
-           !view_model_->modes.ad_active && !input_.high_contrast;
+           (!view_model_->modes.ad_active || layout_->ad_bar.has_value()) &&
+           !input_.high_contrast;
   }
 
   void PaintTextShadow(const ShapedText& shaped, Point origin, float size,
@@ -2727,9 +2738,12 @@ class Painter {
     const AdTrackLayout& place = *layout_->ad_track;
     const float alpha = input_.chrome_alpha;
     const float radius = place.track.height / 2;
-    Occupy(place.track, alpha);
-    list_.FillRoundedRect(place.track, radius,
-                          Scaled(kProgressRailColour, kAdRailOpacity * alpha));
+    if (!place.track.Empty()) {
+      Occupy(place.track, alpha);
+      list_.FillRoundedRect(
+          place.track, radius,
+          Scaled(kProgressRailColour, kAdRailOpacity * alpha));
+    }
     if (!ad->duration_us.has_value() || *ad->duration_us <= 0) {
       return;
     }
@@ -3082,7 +3096,7 @@ class Painter {
   }
 
   void PaintVolume(const ControlLayout& control, const ControlView& view,
-                   bool popup = false) {
+                   bool themed = false) {
     const float alpha = input_.chrome_alpha;
     const Rect& track = control.track;
     const float radius = (control.vertical ? track.width : track.height) / 2;
@@ -3099,7 +3113,7 @@ class Painter {
         list_.FillRoundedRect(body, body.width / 2, Scaled(surface, alpha));
       }
     }
-    const Rgba& track_colour = popup ? kVolumeTrackColour : style_.track;
+    const Rgba& track_colour = themed ? kVolumeTrackColour : style_.track;
     Occupy(track, alpha);
     list_.FillRoundedRect(track, radius, Scaled(track_colour, alpha));
     const double span = view.value_max - view.value_min;
@@ -3120,7 +3134,7 @@ class Painter {
                             : Rect{track.FromStart(0, filled, control.rtl),
                                    track.y, filled, track.height};
       list_.FillRoundedRect(
-          fill, radius, Scaled(popup ? style_.accent : style_.played, alpha));
+          fill, radius, Scaled(themed ? style_.accent : style_.played, alpha));
     }
     const float diameter = control.knob_diameter;
     if (diameter > 0) {
@@ -3521,7 +3535,49 @@ class Painter {
     Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view, true); });
   }
 
+  void PaintAdBar(const AdBarLayout& bar) {
+    FillSurface(bar.backdrop, kAdBarBackdrop);
+    if (bar.panel.has_value()) {
+      list_.FillAndStrokeRoundedRect(
+          *bar.panel, bar.panel_radius,
+          Scaled(kAdBarPanel, input_.chrome_alpha), 1,
+          ControlInk(kAdBarPanelLineOpacity * input_.chrome_alpha));
+    }
+    if (bar.badge.has_value()) {
+      list_.FillRoundedRect(*bar.badge, bar.badge_radius,
+                            ControlInk(kAdBadgeOpacity * input_.chrome_alpha));
+    }
+  }
+
+  void PaintPill(const ControlLayout& control, const PillFace& pill) {
+    const float alpha = input_.chrome_alpha;
+    const bool focused = Focused(control.id);
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const bool solid = tv ? focused : pill.solid;
+    const float shade = tv && pill.solid ? kTvAdPillOpacity : kAdPillOpacity;
+    const Rect& box = pill.box;
+    const float radius = box.height / 2;
+    const Rgba& ink = solid ? kAdBarSolidText : kAdBarText;
+    list_.FillRoundedRect(
+        box, radius,
+        solid ? Scaled(kAdBarSolid, alpha) : ControlInk(shade * alpha));
+    if (control.label.has_value()) {
+      PaintText(control.label->shaped, control.label->origin,
+                control.label->font_size, Scaled(ink, alpha));
+    }
+    if (!control.icon.Empty()) {
+      PaintIcon(control.icon, control.icon_id, Scaled(ink, alpha), alpha,
+                ControlMotion(control));
+    }
+    if (focused) {
+      PaintRing(box, radius);
+    }
+  }
+
   void PaintSurfaces(bool ended) {
+    if (layout_->ad_bar.has_value()) {
+      PaintAdBar(*layout_->ad_bar);
+    }
     for (const SurfaceArea& surface : layout_->surfaces) {
       if (ended && !style_.surfaces.contains(surface.surface)) {
         continue;
@@ -3539,7 +3595,7 @@ class Painter {
     std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
       if (control.id == ControlId::kVolume &&
-          layout_->volume_hover.has_value()) {
+          layout_->volume_hover.has_value() && !layout_->ad_bar.has_value()) {
         continue;
       }
       const ControlView* view =
@@ -3559,8 +3615,10 @@ class Painter {
           PaintSeek(control, *view);
         } else if (control.id == ControlId::kLive) {
           PaintLiveBadge(control, *view);
+        } else if (control.pill.has_value()) {
+          PaintPill(control, *control.pill);
         } else if (control.slider) {
-          PaintVolume(control, *view);
+          PaintVolume(control, *view, layout_->ad_bar.has_value());
         } else {
           PaintButton(control, *view);
         }
@@ -3569,7 +3627,9 @@ class Painter {
     }
     PaintClock(item);
     PaintAdTrack();
-    PaintVolumePopup();
+    if (!layout_->ad_bar.has_value()) {
+      PaintVolumePopup();
+    }
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
     }
@@ -3714,24 +3774,22 @@ class Painter {
   void PaintNotice(const NoticeLayout& notice) {
     const float alpha = input_.notice_alpha;
     const float shift = input_.notice_shift;
-    const auto moved = [shift](const Rect& rect) {
-      return Rect{rect.x, rect.y + shift, rect.width, rect.height};
+    const float slide = input_.notice_slide;
+    const auto moved = [shift, slide](const Rect& rect) {
+      return Rect{rect.x + slide, rect.y + shift, rect.width, rect.height};
     };
-    const Rect card = moved(notice.card);
-    list_.DrawSoftShadow(
-        SoftShadowCommand{.rect = card,
-                          .radius = notice.radius,
-                          .offset = kNoticeShadowOffset,
-                          .sigma = kNoticeShadowBlur / 2,
-                          .alpha = kNoticeShadow.alpha * alpha});
-    list_.FillRoundedRect(card, notice.radius, Scaled(kNoticeSurface, alpha));
+    PaintNoticeSurface(notice, moved(notice.surface), alpha);
     if (!notice.icon.Empty()) {
       PaintIcon(moved(notice.icon), IconId::kError, kNoticeText, alpha,
                 std::nullopt);
     }
     for (const TextBlock& line : notice.lines) {
-      PaintText(line.shaped, Point{line.origin.x, line.origin.y + shift},
-                line.font_size, Scaled(kNoticeText, alpha));
+      const Point origin{line.origin.x + slide, line.origin.y + shift};
+      if (notice.style == CardStyle::kList) {
+        PaintNoticeGlow(line, origin, alpha);
+      }
+      PaintText(line.shaped, origin, line.font_size,
+                Scaled(kNoticeText, alpha));
     }
     if (!notice.close.Empty()) {
       const Point centre = notice.close.Centre();
@@ -3743,20 +3801,195 @@ class Painter {
     }
   }
 
+  void PaintNoticeSurface(const NoticeLayout& notice, const Rect& surface,
+                          float alpha) {
+    if (notice.style == CardStyle::kList) {
+      PaintNoticeHalo(surface, alpha);
+      return;
+    }
+    list_.DrawSoftShadow(
+        SoftShadowCommand{.rect = Rect{notice.card.x + input_.notice_slide,
+                                       notice.card.y + input_.notice_shift,
+                                       notice.card.width, notice.card.height},
+                          .radius = notice.radius,
+                          .offset = kNoticeShadowOffset,
+                          .sigma = kNoticeShadowBlur / 2,
+                          .alpha = kNoticeShadow.alpha * alpha});
+    if (notice.style == CardStyle::kSheet) {
+      penumbra::VideoFilterStack filter;
+      filter.operation_count = 1;
+      filter.operations[0] = penumbra::VideoFilterOperation{
+          .kind = penumbra::VideoFilterKind::kSaturate,
+          .amount = kNoticeSheetSaturation,
+          .colour = {}};
+      PaintCard(surface, notice.radius, kNoticeSheetBlur, filter,
+                Scaled(kNoticeSheetSurface, alpha), alpha);
+      list_.StrokeRoundedRect(surface, notice.radius, kNoticeSheetBorderWidth,
+                              Scaled(kNoticeSheetBorder, alpha));
+      return;
+    }
+    if (notice.style != CardStyle::kDrawer) {
+      list_.FillRoundedRect(surface, notice.radius,
+                            Scaled(kNoticeSurface, alpha));
+      return;
+    }
+    list_.PushClip(Rect{notice.card.x + input_.notice_slide,
+                        notice.card.y + input_.notice_shift, notice.card.width,
+                        notice.card.height});
+    list_.FillRoundedRect(surface, notice.radius,
+                          Scaled(kNoticeDrawerSurface, alpha));
+    list_.PopClip();
+  }
+
+  void PaintNoticeHalo(const Rect& card, float alpha) {
+    const Point corner{card.x - kNoticeListHaloStart,
+                       card.y - kNoticeListHaloTop};
+    const float across = card.width + kNoticeListHaloStart + kNoticeListHaloEnd;
+    const float down = card.height + kNoticeListHaloTop + kNoticeListHaloBottom;
+    const float peak = kNoticeListHalo.alpha * alpha;
+    float covered = 0;
+    for (int layer = 1; static_cast<float>(layer) <= kNoticeListHaloLayers;
+         ++layer) {
+      const float part = static_cast<float>(layer) / kNoticeListHaloLayers;
+      const float reach = 1 - ((1 - kNoticeListHaloCore) *
+                               (part - (1 / kNoticeListHaloLayers)));
+      const float total = peak * part;
+      Rgba ring = kNoticeListHalo;
+      ring.alpha = (total - covered) / (1 - covered);
+      covered = total;
+      const Rect oval{corner.x - (across * reach), corner.y - (down * reach),
+                      2 * across * reach, 2 * down * reach};
+      list_.FillRoundedRect(oval, std::min(oval.width, oval.height) / 2, ring);
+    }
+  }
+
+  void PaintNoticeGlow(const TextBlock& line, Point origin, float alpha) {
+    float x = origin.x;
+    for (const ShapedGlyph& glyph : line.shaped.glyphs) {
+      const Point at{x + (glyph.x_offset * line.font_size),
+                     origin.y - (glyph.y_offset * line.font_size)};
+      list_.DrawGlyphShadow(glyph.glyph, at, line.font_size,
+                            Scaled(kNoticeListGlow, alpha), glyph.face_id,
+                            kNoticeListGlowBlur / 2);
+      list_.DrawGlyphShadow(glyph.glyph,
+                            Point{at.x, at.y + kNoticeListShadowOffset},
+                            line.font_size, Scaled(kNoticeListShadow, alpha),
+                            glyph.face_id, kNoticeListShadowBlur / 2);
+      x += glyph.x_advance * line.font_size;
+    }
+  }
+
+  void PaintCard(const Rect& box, float radius, float blur,
+                 const penumbra::VideoFilterStack& filter, const Rgba& tint,
+                 float alpha) {
+    if (!input_.glass_surfaces) {
+      list_.FillRoundedRect(box, radius, tint);
+      return;
+    }
+    list_.DrawGlass(GlassCommand{.rect = box,
+                                 .filter = filter,
+                                 .blur_radius = blur,
+                                 .tint = tint,
+                                 .fallback = tint,
+                                 .opacity = alpha,
+                                 .radius = radius});
+  }
+
   void PaintError(const ErrorLayout& error) {
     const Rect viewport{0, 0, layout_->viewport.width,
                         layout_->viewport.height};
     Occupy(viewport);
-    list_.FillRoundedRect(viewport, 0,
-                          error.compact ? kCompactErrorScrim : kErrorScrim);
+    const float fade = input_.error_alpha;
+    PaintErrorScrim(error, viewport, fade);
+    const float left = 1 - input_.error_arrival;
+    Affine arrival =
+        ScaleAbout(error.panel.Centre(), 1 - (left * (1 - kErrorArrivalScale)));
+    if (error.style == CardStyle::kList) {
+      arrival = Affine::Translation(
+          (error.rtl ? -left : left) * kErrorListArrival, 0);
+    } else if (error.style == CardStyle::kDrawer &&
+               error.surface.height >= viewport.height) {
+      arrival = Affine::Translation(
+          (error.rtl ? -left : left) * error.surface.width, 0);
+    }
+    list_.PushMotion(arrival, fade);
     const Pose pose = input_.animator == nullptr
                           ? Pose{}
                           : input_.animator->Region("centre", 0, input_.now_us);
-    Moved(pose, error.panel, [&] { PaintErrorBody(error); });
+    Moved(pose, error.panel, [&] {
+      PaintErrorSurface(error);
+      PaintErrorBody(error);
+    });
+    list_.PopMotion();
     for (const ErrorButton& button : error.buttons) {
       if (button.action == ErrorAction::kLeaveFullscreen) {
         PaintErrorButton(error, button);
       }
+    }
+  }
+
+  void PaintErrorScrim(const ErrorLayout& error, const Rect& viewport,
+                       float fade) {
+    switch (error.style) {
+      case CardStyle::kPanel:
+        list_.FillRoundedRect(
+            viewport, 0,
+            Scaled(error.compact ? kCompactErrorScrim : kErrorScrim, fade));
+        return;
+      case CardStyle::kSheet:
+        list_.FillRoundedRect(viewport, 0, Scaled(kErrorSheetScrim, fade));
+        return;
+      case CardStyle::kDrawer:
+        list_.FillRoundedRect(viewport, 0, Scaled(kErrorDrawerScrim, fade));
+        return;
+      case CardStyle::kList:
+        break;
+    }
+    const float strip = viewport.width / kErrorListScrimStrips;
+    float start = 0;
+    for (int index = 1; start < viewport.width; ++index) {
+      const float end = std::min(viewport.width,
+                                 std::round(strip * static_cast<float>(index)));
+      if (end <= start) {
+        continue;
+      }
+      const float middle = (start + end) / (2 * viewport.width);
+      const float from_dense = error.rtl ? middle : 1 - middle;
+      list_.FillRoundedRect(Rect{start, 0, end - start, viewport.height}, 0,
+                            Scaled(ListScrimAt(from_dense), fade));
+      start = end;
+    }
+  }
+
+  [[nodiscard]] static Rgba ListScrimAt(float from_dense) {
+    const auto between = [](const Rgba& near, const Rgba& far, float part) {
+      Rgba mixed = near;
+      mixed.alpha = near.alpha +
+                    ((far.alpha - near.alpha) * std::clamp(part, 0.0F, 1.0F));
+      return mixed;
+    };
+    if (from_dense < kErrorListScrimMiddleStop) {
+      return between(kErrorListScrimNear, kErrorListScrimMiddle,
+                     (from_dense - kErrorListScrimNearStop) /
+                         (kErrorListScrimMiddleStop - kErrorListScrimNearStop));
+    }
+    return between(kErrorListScrimMiddle, kErrorListScrimFar,
+                   (from_dense - kErrorListScrimMiddleStop) /
+                       (1 - kErrorListScrimMiddleStop));
+  }
+
+  void PaintErrorSurface(const ErrorLayout& error) {
+    if (error.style == CardStyle::kSheet) {
+      PaintCard(error.surface, error.surface_radius, kErrorSheetBlur, {},
+                kErrorSheetSurface, input_.error_alpha);
+      list_.StrokeRoundedRect(error.surface, error.surface_radius,
+                              kErrorSheetBorderWidth, kErrorSheetBorder);
+      return;
+    }
+    if (error.style == CardStyle::kDrawer) {
+      Rect box = error.surface;
+      box.height += error.surface_radius;
+      list_.FillRoundedRect(box, error.surface_radius, kErrorDrawerSurface);
     }
   }
 
@@ -3803,11 +4036,18 @@ class Painter {
     const TextBlock& label = *button.text;
     Rgba foreground =
         Scaled(kErrorText, focused || hovered ? 1.0F : kErrorCodeOpacity);
+    GlyphStyle glyph_style;
     if (button.action == ErrorAction::kRetry) {
-      list_.FillRoundedRect(button.hit, button.hit.height / 2, kErrorText);
-      foreground = kErrorRetryText;
+      if (error.plain_retry) {
+        foreground = kErrorText;
+        glyph_style.bold = true;
+      } else {
+        list_.FillRoundedRect(button.hit, button.hit.height / 2, kErrorText);
+        foreground = kErrorRetryText;
+      }
     }
-    PaintText(label.shaped, label.origin, label.font_size, foreground);
+    PaintText(label.shaped, label.origin, label.font_size, foreground,
+              glyph_style);
   }
 
   FrameInput input_;

@@ -31,6 +31,14 @@ export const uiStrings = {
     "es": "Anuncio {index}/{count}",
     "ru": "Реклама {index}/{count}"
   },
+  "ad.skip": {
+    "ar-XB": "[Skip]",
+    "ca": "Omet",
+    "en": "Skip",
+    "en-XA": "[Skíp ~~~]",
+    "es": "Omitir",
+    "ru": "Пропустить"
+  },
   "announce.ad_started": {
     "ar-XB": "[Advertisement]",
     "ca": "Anunci",

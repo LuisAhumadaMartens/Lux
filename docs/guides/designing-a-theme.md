@@ -45,6 +45,22 @@ A player narrower than 480 pixels that is not upright uses the same plain fill f
 `true` to add a Statistics row to the settings menu; the web and desktop players draw it. Declare `requires.contract` as
 `2` when using this member.
 
+## Error card and notice
+
+The web and desktop players already take the look of the error screen and of playback notices from
+`settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
+card and the notice at the top left.
+
+| `settingsMenu` | Error | Notice |
+|---|---|---|
+| `panel` | Centred over a dark scrim | A dark card at the top start |
+| `sheet` | A glass card over a light scrim | A glass pill at the top centre |
+| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge |
+| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon |
+
+Players under 480 pixels wide centre every error and use the compact notice box. Upright players keep the
+full layouts. The icons of the card are the theme's own `error` and `close` icons.
+
 ## Start from a copy
 
 ```sh

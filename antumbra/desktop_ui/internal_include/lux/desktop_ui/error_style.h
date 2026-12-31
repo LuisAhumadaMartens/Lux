@@ -29,16 +29,56 @@ inline constexpr float kErrorExitInsetY = 10;
 inline constexpr float kErrorExitIconSize = 22;
 inline constexpr float kErrorExitRight = 20;
 inline constexpr float kErrorExitBottom = 14;
+inline constexpr float kErrorSheetPaddingBlock = 22;
+inline constexpr float kErrorSheetPaddingInline = 30;
+inline constexpr float kErrorSheetRadius = 22;
+inline constexpr float kErrorSheetBlur = 22;
+inline constexpr float kErrorSheetBorderWidth = 1;
+inline constexpr float kErrorDrawerWidth = 304;
+inline constexpr float kErrorDrawerPadding = 22;
+inline constexpr float kErrorDrawerRadius = 22;
+inline constexpr float kErrorListWidth = 380;
+inline constexpr float kErrorListPaddingBlock = 20;
+inline constexpr float kErrorListPaddingInline = 40;
+inline constexpr float kErrorListPortraitPaddingInline = 24;
+inline constexpr float kErrorListTitleSize = 24;
+inline constexpr float kErrorListAdviceSize = 14;
+inline constexpr float kErrorListRetrySize = 16;
+inline constexpr float kErrorListShortRetrySize = 14;
+inline constexpr float kErrorListTinyRetrySize = 11.5F;
+inline constexpr float kErrorListRetryPadding = 4;
 inline constexpr float kErrorAdviceColumns = 36;
 inline constexpr float kErrorTitleLeading = 1.25F;
 inline constexpr float kErrorAdviceOpacity = 0.8F;
 inline constexpr float kErrorCodeOpacity = 0.62F;
+inline constexpr float kErrorEnterMs = 160;
+inline constexpr float kErrorArriveMs = 220;
+inline constexpr float kErrorArrivalScale = 0.96F;
+inline constexpr float kErrorListArrival = 24;
+inline constexpr float kErrorListScrimStrips = 96;
+inline constexpr float kErrorListScrimNearStop = 0.3F;
+inline constexpr float kErrorListScrimMiddleStop = 0.62F;
 
 inline constexpr Rgba kErrorText{1, 1, 1, 1};
 inline constexpr Rgba kErrorRetryText{12 / 255.0F, 16 / 255.0F, 32 / 255.0F, 1};
 inline constexpr Rgba kErrorScrim{5 / 255.0F, 7 / 255.0F, 16 / 255.0F, 0.78F};
 inline constexpr Rgba kCompactErrorScrim{5 / 255.0F, 7 / 255.0F, 16 / 255.0F,
                                          0.84F};
+inline constexpr Rgba kErrorSheetScrim{5 / 255.0F, 7 / 255.0F, 16 / 255.0F,
+                                       0.3F};
+inline constexpr Rgba kErrorSheetSurface{16 / 255.0F, 18 / 255.0F, 30 / 255.0F,
+                                         0.7F};
+inline constexpr Rgba kErrorSheetBorder{1, 1, 1, 0.16F};
+inline constexpr Rgba kErrorDrawerScrim{5 / 255.0F, 7 / 255.0F, 16 / 255.0F,
+                                        0.5F};
+inline constexpr Rgba kErrorDrawerSurface{8 / 255.0F, 10 / 255.0F, 20 / 255.0F,
+                                          0.95F};
+inline constexpr Rgba kErrorListScrimNear{4 / 255.0F, 6 / 255.0F, 14 / 255.0F,
+                                          0.93F};
+inline constexpr Rgba kErrorListScrimMiddle{4 / 255.0F, 6 / 255.0F, 14 / 255.0F,
+                                            0.72F};
+inline constexpr Rgba kErrorListScrimFar{4 / 255.0F, 6 / 255.0F, 14 / 255.0F,
+                                         0.4F};
 
 [[nodiscard]] inline ErrorMetrics DefaultErrorMetrics(float width) {
   if (width < 240) {

@@ -207,7 +207,7 @@ every theme layout:
   targets reach beyond them, up to `target.minimum`. `ButtonTarget` and `SeekTarget` end a target in the middle of the
   space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
   the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
-  grows upwards. An ad break uses the standard distances.
+  grows upwards. During an ad break `AdBarSizesFor` derives the distances of the ad bar from them.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The
   painter counts a strip of that height along the lower edge as occupied, so the text of a
   caption rests on top of it and its background box reaches a little below
@@ -274,6 +274,11 @@ every theme layout:
   viewport and use a compact layout in short windows. The retry button appears when the projection marks
   the error as retryable. The fullscreen exit
   remains reachable by pointer, keyboard and the accessibility tree.
+- A theme's menu style chooses the card of the error and of the notice, as the
+  [theme guide](../guides/designing-a-theme.md#error-card-and-notice) lists. `PlaceError` and `PlaceNotice` in
+  `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
+  which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
+  motion shows it at once.
 - The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
 
 ## States
@@ -755,12 +760,16 @@ The row that holds Play also shows the ad's progress: the time left and a bar th
 `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
 [chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md).
 
-The ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to “Ad 1/2”
-and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
-a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute.
-Below 240 px it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen
-and available Skip remain in the band and keep their minimum hit areas. The built-in provider's input area
-ends at the band's upper edge.
+A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
+Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the
+[rules of the web player](web-player-element.md#ad-geometry): the opaque strip grows with its controls, so nothing
+reaches over the ad, and `ShowsAdVolume` decides where the volume button appears.
+
+In every other theme the ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to
+“Ad 1/2” and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
+a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute. Below 240 px
+it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen and available Skip remain
+in the band and keep their minimum hit areas. The built-in provider's input area ends at the band's upper edge.
 
 | Scenario | What the desktop cases prove |
 |----------|------------------------------|

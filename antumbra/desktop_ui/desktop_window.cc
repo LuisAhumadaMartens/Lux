@@ -325,6 +325,7 @@ class DesktopWindow::Impl final
           updated.themed_menu = driver_->Config().themed_menu;
           updated.statistics_in_menu = driver_->Config().statistics_in_menu;
           updated.menu_controls = driver_->Config().menu_controls;
+          updated.ad_volume = driver_->Config().ad_volume;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
@@ -941,6 +942,7 @@ class DesktopWindow::Impl final
     config.themed_menu = driver_->Config().themed_menu;
     config.statistics_in_menu = driver_->Config().statistics_in_menu;
     config.menu_controls = driver_->Config().menu_controls;
+    config.ad_volume = driver_->Config().ad_volume;
     driver_->SetConfig(std::move(config));
   }
 
