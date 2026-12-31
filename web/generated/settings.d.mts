@@ -201,6 +201,7 @@ export interface LuxSettingValues {
   "ui.controls.spacing.gap_px": number;
   "ui.controls.spacing.row_gap_px": number;
   "ui.controls.spacing.side_px": number;
+  "ui.controls.volume_direction": "sideways" | "upwards";
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";

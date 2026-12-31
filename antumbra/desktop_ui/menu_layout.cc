@@ -346,8 +346,7 @@ class SettingsPanel {
         MenuPanelLook{.scale = scale_,
                       .corner = frame.corner,
                       .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
-                      .television = television_,
-                      .over_controls = portrait_};
+                      .television = television_};
     const float used = (static_cast<float>(last - first) * row) + header +
                        (2 * kPanelPadding * scale_) +
                        DividerSpace(items, first, last);

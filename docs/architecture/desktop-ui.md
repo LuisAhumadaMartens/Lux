@@ -249,7 +249,9 @@ every theme layout:
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
 - The volume slider opens beside the mute button without taking up space in the control row. It opens towards
-  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  inline start if there is room and otherwise opens upwards. With a mouse, the slider may lie over the area around
+  the painted seek track while it is open; with touch, the whole touch area of the seek bar stays clear. A theme that sets `ui.controls.volume_direction` to
+  `upwards` never opens it sideways. A mute button in the top region can open the slider
   below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
   when the mute button is hidden or when there is too little room to open without covering another button.
   TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
@@ -350,11 +352,14 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
 
 - It has the sizes of the [web player](web-player-element.md): rows of 29 pixels and headers of 32, both 42 with touch and
   1.5 times as high on a television, 286 pixels wide and 16 pixels from the side of the window. Below 480 pixels it fills
-  the window. In an upright window it spans the width and leaves the controls visible around it.
+  the window. In an upright window it spans the width, and the controls and the captions are hidden while it is open.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
   those of the theme.
-- The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window it
-  leaves out Picture-in-picture and Mute (`UiConfig::menu_controls`).
+- The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window
+  Mute follows them, because the bar has no volume button there.
+- An official theme has the bar of `ViewportControls::kUpright` in a window that is higher than wide, from 240 pixels.
+  It leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar of one row
+  shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge.
 - The speeds are 0.5×, 1×, 1.25×, 1.5× and 2×. Another speed that an app has set, such as 0.75×, has a row of its own
   while it is in use. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked
   state. Both apply to every theme with a menu style, on the web too.

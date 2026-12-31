@@ -100,6 +100,7 @@ enum class TimeSeparator { kSlash, kBar, kDot };
 enum class ControlGlass { kFull, kInset, kAwake };
 enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
+enum class VolumeDirection { kSideways, kUpwards };
 enum class TimerKind {
   kAutoHide,
   kSpinner,
@@ -275,14 +276,15 @@ struct ControlSpacing {
                          const ControlSpacing&) = default;
 };
 
-enum class ViewportControls { kWide, kCompact, kNarrow, kMinimal };
+enum class ViewportControls { kWide, kCompact, kNarrow, kUpright, kMinimal };
 
 [[nodiscard]] constexpr bool AllowsViewportControl(ViewportControls mode,
                                                    ControlId id) {
   if (mode == ViewportControls::kMinimal) {
     return id == ControlId::kPlayPause || id == ControlId::kFullscreen;
   }
-  if (mode == ViewportControls::kNarrow &&
+  if ((mode == ViewportControls::kNarrow ||
+       mode == ViewportControls::kUpright) &&
       (id == ControlId::kMute || id == ControlId::kVolume)) {
     return false;
   }
@@ -321,7 +323,6 @@ struct UiConfig {
   std::uint16_t animated_slots = 0;
   std::uint16_t reduced_animation_slots = 0;
   bool themed_menu = false;
-  bool menu_controls = true;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
   bool pip_enabled = true;
@@ -338,6 +339,7 @@ struct UiConfig {
   bool control_shadows = false;
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  VolumeDirection volume_direction = VolumeDirection::kSideways;
   AdMarks ad_marks = AdMarks::kBlock;
   std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
