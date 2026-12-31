@@ -912,6 +912,20 @@
         "ru": "Авто, {value}"
       }
     },
+    "menu.quality.now": {
+      "arguments": {
+        "value": "string"
+      },
+      "description": "Heading over the video quality choices in a settings menu that shows every section at once. It names what plays now, for example 1080p HDR.",
+      "locales": {
+        "ar-XB": "[Quality, now {value}]",
+        "ca": "Qualitat, ara {value}",
+        "en": "Quality, now {value}",
+        "en-XA": "[Qúálítý, ñów {value} ~~~]",
+        "es": "Calidad, ahora {value}",
+        "ru": "Качество, сейчас {value}"
+      }
+    },
     "menu.speed": {
       "arguments": {},
       "description": "Settings menu entry that opens the list of playback speeds.",
@@ -1388,6 +1402,18 @@
         "en-XA": "[Çhóséñ bý thé víéwér ~~~]",
         "es": "Elegida por el espectador",
         "ru": "Выбрано зрителем"
+      }
+    },
+    "statistics.short": {
+      "arguments": {},
+      "description": "Short name of the playback statistics on the button that opens them from a sheet of settings.",
+      "locales": {
+        "ar-XB": "[Stats]",
+        "ca": "Dades",
+        "en": "Stats",
+        "en-XA": "[Státs ~~~]",
+        "es": "Datos",
+        "ru": "Данные"
       }
     },
     "statistics.software": {

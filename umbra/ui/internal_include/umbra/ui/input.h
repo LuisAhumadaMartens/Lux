@@ -85,6 +85,7 @@ struct MenuActivate {};
 struct MenuPick {
   std::uint32_t index = 0;
   std::shared_ptr<const MenuNode> presented_item = nullptr;
+  std::optional<std::uint32_t> section = std::nullopt;
 };
 struct SkipAd {};
 struct OpenAdClickThrough {};

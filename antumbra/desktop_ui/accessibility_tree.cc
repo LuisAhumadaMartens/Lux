@@ -148,10 +148,18 @@ void DescribeMenuItem(const MenuRowLayout& row, const MenuNode& item,
 }
 
 umbra::ui::MenuPick MenuRowPick(std::uint32_t id, const AccessibleNode& node) {
-  const std::uint32_t base = id >= kAccessibleMenuCategoryBase
-                                 ? kAccessibleMenuCategoryBase
-                                 : kAccessibleMenuItemBase;
-  return {.index = id - base, .presented_item = node.menu_target};
+  umbra::ui::MenuPick pick{
+      .index = 0, .presented_item = node.menu_target, .section = std::nullopt};
+  if (id >= kAccessibleMenuCategoryBase) {
+    pick.index = id - kAccessibleMenuCategoryBase;
+    return pick;
+  }
+  const std::uint32_t offset = id - kAccessibleMenuItemBase;
+  pick.index = offset % kMenuSectionStride;
+  if (offset >= kMenuSectionStride) {
+    pick.section = (offset / kMenuSectionStride) - 1;
+  }
+  return pick;
 }
 
 bool IsListLook(const MenuLayout& placed) {
@@ -166,6 +174,39 @@ const MenuNode* ChoiceLevel(const umbra::ui::MenuSection& menu,
   const std::uint32_t shown = ShownCategory(menu);
   return shown < menu.root->children.size() ? &menu.root->children[shown]
                                             : nullptr;
+}
+
+bool PlaceMenuNode(const umbra::ui::MenuSection& menu, const MenuLayout& placed,
+                   const MenuRowLayout& row, const MenuNode* choices,
+                   const StringCatalogue& catalogue, AccessibleNode& node) {
+  const MenuNode* column = choices;
+  std::uint32_t section = 0;
+  if (row.section >= 0) {
+    const auto at = static_cast<std::size_t>(row.section);
+    column =
+        at < menu.root->children.size() ? &menu.root->children[at] : nullptr;
+    section = static_cast<std::uint32_t>(row.section) + 1;
+    if (column != nullptr) {
+      node.description =
+          catalogue.Resolve(column->label_key, column->label_args);
+    }
+  } else if (row.category ||
+             (placed.page != nullptr && placed.page->id == menu.root->id)) {
+    column = menu.root.get();
+  }
+  if (column == nullptr || row.item < 0 ||
+      static_cast<std::size_t>(row.item) >= column->children.size()) {
+    return false;
+  }
+  const auto index = static_cast<std::uint32_t>(row.item);
+  node.id =
+      (row.category ? kAccessibleMenuCategoryBase : kAccessibleMenuItemBase) +
+      (section * kMenuSectionStride) + index;
+  node.position = index + 1;
+  node.set_size = static_cast<std::uint32_t>(column->children.size());
+  node.offscreen = row.hit.Empty();
+  DescribeMenuItem(row, column->children[index], node);
+  return true;
 }
 
 void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
@@ -196,20 +237,9 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       node.id = kAccessibleMenuHeaderId;
       node.role = AccessibleRole::kMenuItem;
       node.expanded = true;
-    } else {
-      const MenuNode* column = row.category ? menu.root.get() : choices;
-      if (column == nullptr || row.item < 0 ||
-          static_cast<std::size_t>(row.item) >= column->children.size()) {
-        continue;
-      }
-      const auto index = static_cast<std::uint32_t>(row.item);
-      const MenuNode& item = column->children[index];
-      node.id = (row.category ? kAccessibleMenuCategoryBase
-                              : kAccessibleMenuItemBase) +
-                index;
-      node.position = index + 1;
-      node.set_size = static_cast<std::uint32_t>(column->children.size());
-      DescribeMenuItem(row, item, node);
+    } else if (!PlaceMenuNode(menu, *layout.menu, row, choices, catalogue,
+                              node)) {
+      continue;
     }
     if (node.focused) {
       tree.focus = node.id;

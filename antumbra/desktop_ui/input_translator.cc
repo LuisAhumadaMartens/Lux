@@ -676,9 +676,13 @@ void InputTranslator::ReleaseInMenu(const MenuLayout& menu,
     out.emplace_back(umbra::ui::Intent{
         umbra::ui::MenuBack{.presented_page = picked.target}});
   } else {
-    out.emplace_back(umbra::ui::Intent{
-        umbra::ui::MenuPick{.index = static_cast<std::uint32_t>(picked.item),
-                            .presented_item = picked.target}});
+    umbra::ui::MenuPick pick{.index = static_cast<std::uint32_t>(picked.item),
+                             .presented_item = picked.target,
+                             .section = std::nullopt};
+    if (picked.section >= 0) {
+      pick.section = static_cast<std::uint32_t>(picked.section);
+    }
+    out.emplace_back(umbra::ui::Intent{std::move(pick)});
   }
 }
 
@@ -919,7 +923,11 @@ void InputTranslator::ScrollMenuByTouch(Point point, float anchor_y,
   if (std::abs(delta) > kMenuTouchTapSlop) {
     menu_press_.reset();
   }
-  if (std::abs(delta) < menu.rows.back().hit.height) {
+  float step = 0;
+  for (const MenuRowLayout& row : menu.rows) {
+    step = std::max(step, row.hit.height);
+  }
+  if (std::abs(delta) < step) {
     return;
   }
   menu_touch_y_ = point.y;
