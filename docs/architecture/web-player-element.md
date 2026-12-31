@@ -195,6 +195,10 @@ Clicking the code copies the code to the clipboard. In the TV layout the code is
 directional navigation reaches Retry and Leave full screen. The exit button works in native element
 fullscreen and pseudo-fullscreen.
 
+`player.setSetting("ui.error.details", true)` adds More details to errors that recorded something, as
+[playback error presentation](theme-bundle.md#playback-error-presentation) describes. Escape closes the open rows
+first. The `error-details-toggle`, `error-details-back` and `error-details` parts style the two buttons and the rows.
+
 When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
 `replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
@@ -217,7 +221,12 @@ the video itself.
 
 The card shrinks with the player: below 480 px it drops the thumbnail, below 340 px the duration and the finished
 seek bar, and below 240 px it keeps the title and Play now. It is never shown over an ad. A finished live stream
-says "This live stream has ended" in place of the card. The card uses the panel settings style for every theme.
+says "This live stream has ended" in place of the card.
+
+From 480 px the theme's `settingsMenu` sets the look: a panel above the bar, a wider glass sheet, a drawer over the
+full height, or a plain list at the end side. On an upright themed player the card lies along the bottom. On a
+television Play now is dimmed until it has focus. The layout follows the [desktop card](desktop-ui.md#up-next). The
+card slides in and the ended line rises, unless motion is reduced.
 
 ## Themes
 

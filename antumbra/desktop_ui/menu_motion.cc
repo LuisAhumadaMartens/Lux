@@ -10,6 +10,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {

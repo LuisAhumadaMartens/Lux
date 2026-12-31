@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 
@@ -62,6 +63,8 @@ struct Buffering {
 struct Ended {};
 struct Error {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  ErrorFacts facts = {};
+  bool details_open = false;
 };
 }
 
