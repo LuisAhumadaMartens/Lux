@@ -87,13 +87,13 @@ class Card {
     card.heading = input_->catalogue->Resolve("notice.up_next", {});
     card.poster = next.poster;
     if (!metrics_.minimal) {
-      card.label = Block(
-          seconds > 0
-              ? input_->catalogue->Resolve(
-                    "notice.up_next_in",
-                    {umbra::ui::TextArg{.name = "seconds", .value = seconds}})
-              : card.heading,
-          kUpNextLabelSize);
+      std::string label = card.heading;
+      if (seconds > 0) {
+        label = input_->catalogue->Resolve(
+            "notice.up_next_in",
+            {umbra::ui::TextArg{.name = "seconds", .value = seconds}});
+      }
+      card.label = Block(std::move(label), kUpNextLabelSize);
     }
     card.title = Block(next.title, metrics_.title_size);
     if (!metrics_.narrow && next.duration_us > 0) {
