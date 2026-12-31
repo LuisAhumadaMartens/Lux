@@ -19,7 +19,7 @@ namespace {
 
 bool InAdBand(const ControlView& control) {
   return control.id == ControlId::kSkipAd ||
-         control.id == ControlId::kAdLearnMore;
+         control.id == ControlId::kAdLearnMore || control.leads_ads;
 }
 
 class Placer {
@@ -50,7 +50,9 @@ class Placer {
     }
     for (const ControlView& control : *controls_) {
       if (InAdBand(control)) {
-        section.ad_band.push_back(control.id);
+        section.ad_band.insert(
+            control.leads_ads ? section.ad_band.begin() : section.ad_band.end(),
+            control.id);
       }
     }
     if (ads_beside_play) {

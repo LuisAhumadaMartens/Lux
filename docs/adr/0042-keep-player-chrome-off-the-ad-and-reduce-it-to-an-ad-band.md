@@ -106,11 +106,14 @@ each platform registers the same elements the same way.
 A theme with `ui.controls.spacing` draws the band as one bar on an opaque strip, and Learn more, Skip and the ad's
 progress stand in the row of Play. The rule above does not change: the ad ends where the strip starts.
 
-- **The strip gives way to its controls.** Each kind of player has a set height for the strip. It grows when the
-  controls need more, as in small players with a glass panel or touch input, because nothing may cover the ad.
+- **The strip is measured.** It ends 8 px above the controls, or 4 px above a glass panel, in every player. Nothing may
+  cover the ad, and the ad loses no more height than the bar needs.
 - **No volume button where the bar is narrow.** Upright players, players under 340 px and touch players under 480 px
   leave it out. This narrows the list of allowed controls above. The volume slider opens inside the bar elsewhere.
-- **Under 240 px the earlier reduced band stays**, so that an ad that can be skipped keeps its Skip button.
+- **Unmute where there is no volume button (#3007).** Browsers start many ads without sound. While the sound is off or
+  the volume is zero, those players show Unmute in the bar. It comes first in the group on the right, so the ad and the
+  other buttons keep their places when it goes. A television has no such button, because its remote sets the volume.
+- **Under 240 px the bar keeps Play, Unmute, Skip and fullscreen** over a thin progress line. Learn more leaves it.
 
 ## Consequences
 

@@ -585,7 +585,8 @@ values = [
   { name = "StatisticsShowCode", c_name = "STATISTICS_SHOW_CODE", value = 55 },
   { name = "StatisticsEnterCode", c_name = "STATISTICS_ENTER_CODE", value = 56 },
   { name = "StatisticsClose", c_name = "STATISTICS_CLOSE", value = 57 },
-  { name = "ToggleErrorDetails", c_name = "TOGGLE_ERROR_DETAILS", value = 58 },
+  { name = "ReportAdVolume", c_name = "REPORT_AD_VOLUME", value = 58 },
+  { name = "ToggleErrorDetails", c_name = "TOGGLE_ERROR_DETAILS", value = 59 },
 ]
 
 [event_struct]

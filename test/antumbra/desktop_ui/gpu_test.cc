@@ -40,6 +40,7 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/up_next.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -121,6 +122,76 @@ umbra::player::TextCue CaptionCue(std::string text) {
   run.text = std::move(text);
   cue.runs.push_back(std::move(run));
   return cue;
+}
+
+NextVideoCard NextCard() {
+  constexpr std::uint32_t kWidth = 320;
+  constexpr std::uint32_t kHeight = 180;
+  std::vector<std::uint8_t> pixels;
+  pixels.reserve(std::size_t{kWidth} * kHeight * 4);
+  for (std::uint32_t y = 0; y < kHeight; ++y) {
+    for (std::uint32_t x = 0; x < kWidth; ++x) {
+      pixels.push_back(static_cast<std::uint8_t>(40 + (x * 180 / kWidth)));
+      pixels.push_back(static_cast<std::uint8_t>(60 + (y * 120 / kHeight)));
+      pixels.push_back(160);
+      pixels.push_back(255);
+    }
+  }
+  return NextVideoCard{.title = "Chile from the air",
+                       .duration_us = 754'000'000,
+                       .poster = UpNextPoster(pixels, kWidth, kHeight)};
+}
+
+TEST_P(DesktopUiGoldenTest, TheUpNextCardAtEachWidth) {
+  struct Frame {
+    std::int32_t width;
+    std::int32_t height;
+  };
+  for (const Frame frame :
+       {Frame{.width = 960, .height = 540}, Frame{.width = 600, .height = 338},
+        Frame{.width = 400, .height = 225},
+        Frame{.width = 390, .height = 693}}) {
+    RigOptions options = Options();
+    options.width = frame.width;
+    options.height = frame.height;
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->harness.Send(umbra::ui::TimeUpdate{
+        .position_us = 600'000'000, .anchor_us = rig->harness.NowMicros()});
+    rig->ui->SetNextVideo(NextCard());
+    rig->harness.Send(umbra::ui::ReportUpNext{.available = true});
+    rig->harness.Send(umbra::ui::PlaybackEnded{});
+    static_cast<void>(rig->Render());
+    rig->harness.AdvanceMillis(3000);
+    ExpectGolden("up_next_" + std::to_string(frame.width) + "x" +
+                     std::to_string(frame.height),
+                 rig->Render());
+  }
+}
+
+TEST_P(DesktopUiGoldenTest, AFinishedLiveStreamAtEachWidth) {
+  for (const std::int32_t width : {960, 400}) {
+    RigOptions options = Options();
+    options.width = width;
+    options.height = width * 9 / 16;
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    rig->harness.Send(umbra::ui::LoadStarted{});
+    rig->harness.Send(
+        umbra::ui::DurationChanged{.duration_us = 0, .live = true});
+    rig->harness.Send(umbra::ui::CanPlay{});
+    rig->harness.Send(umbra::ui::TogglePlay{});
+    rig->harness.Send(umbra::ui::PlaybackStarted{});
+    rig->harness.Send(umbra::ui::PlaybackEnded{});
+    static_cast<void>(rig->Render());
+    rig->harness.AdvanceMillis(1000);
+    ExpectGolden("live_ended_" + std::to_string(width), rig->Render());
+  }
 }
 
 TEST_P(DesktopUiGoldenTest, ReducedMotionStopsTheChromeFade) {

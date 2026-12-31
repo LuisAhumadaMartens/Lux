@@ -42,7 +42,10 @@
     "minimal_notice_alone_rise": 8,
     "notice_size": 16,
     "small_notice_size": 14,
-    "minimal_notice_size": 11.5
+    "minimal_notice_size": 11.5,
+    "enter_ms": 240,
+    "enter_slide": 26,
+    "notice_enter_rise": 8
   },
   "colours": {
     "foreground": "#fff",

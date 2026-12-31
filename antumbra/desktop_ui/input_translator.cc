@@ -241,8 +241,12 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
     interaction_.hover = std::nullopt;
     return;
   }
-  interaction_.hover =
-      chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  if (layout.OnUpNext(point)) {
+    interaction_.hover = layout.HitUpNext(point);
+  } else {
+    interaction_.hover =
+        chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  }
   const bool volume_interaction = over_volume || drag_ == Drag::kVolume;
   if (volume_interaction && track_reported_) {
     Leave(out);
@@ -377,6 +381,10 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
     }
     return;
   }
+  if (layout.OnUpNext(point)) {
+    interaction_.pressed = layout.HitUpNext(point);
+    return;
+  }
   std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (chrome_visible && !hit.has_value()) {
@@ -488,8 +496,11 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                OnMenuButton(point, layout, false, out))) {
     return;
   }
-  const std::optional<ControlId> hit =
+  std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  if (layout.OnUpNext(point)) {
+    hit = layout.HitUpNext(point);
+  }
   if (drag_ != Drag::kNone && button.which == SDL_TOUCH_MOUSEID) {
     MoveDrag(point, layout, out);
   }
@@ -510,6 +521,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
              layout.HitClock(point) == pressed_clock) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::CycleTimeMode{}});
   } else if (press_started_on_video_ && !hit.has_value() &&
+             !layout.OnUpNext(point) &&
              !(chrome_visible && layout.InBand(point))) {
     OnSurfaceRelease(button, point, layout, previous, seek_devices, out);
   }

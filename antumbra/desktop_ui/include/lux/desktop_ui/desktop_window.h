@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -88,6 +89,15 @@ enum class VideoEffectStatus : std::uint8_t {
   kMissingShader,
 };
 
+struct NextVideo {
+  std::string title;
+  std::string source;
+  double duration_seconds = 0.0;
+  std::vector<std::uint8_t> poster_rgba;
+  std::uint32_t poster_width = 0;
+  std::uint32_t poster_height = 0;
+};
+
 class DesktopWindow {
  public:
   [[nodiscard]] static std::unique_ptr<DesktopWindow> Create(
@@ -104,6 +114,8 @@ class DesktopWindow {
       std::function<void(std::string_view)> on_error = {});
   void ResumeAd();
   [[nodiscard]] bool ShowPanel(const PanelItem& page);
+  void SetNextVideo(std::optional<NextVideo> next);
+  void SetPlayNextHandler(std::function<bool(const NextVideo&)> handler);
   void SetPanelChoiceHandler(
       std::function<void(std::string_view, std::string_view)> handler);
   [[nodiscard]] ThemeReport RegisterTheme(

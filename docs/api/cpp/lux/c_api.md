@@ -1767,6 +1767,10 @@ Enters one direction of the statistics code. The `argument` operand is one of th
 \def LUX_UI_INTENT_STATISTICS_CLOSE
 Closes the code screen, or the statistics panel when no code screen is shown. It uses no operand.
 
+\def LUX_UI_INTENT_REPORT_AD_VOLUME
+Reports whether the ad bar has room for the volume control. A `value` of zero swaps it for a button that turns the
+sound on and shows only while the sound is off. A `value` above zero brings the volume control back.
+
 \def LUX_UI_INTENT_TOGGLE_ERROR_DETAILS
 Opens or closes More details on a fatal error that offers them. It does nothing otherwise. It uses no operand.
 

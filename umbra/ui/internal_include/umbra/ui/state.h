@@ -255,6 +255,7 @@ struct UiState {
   bool fullscreen_available = true;
   bool pip_available = false;
   bool replay_centre_placed = true;
+  bool ad_volume_fits = true;
   UpNext up_next;
   StatisticsState statistics;
   AnimationEnvironment environment;

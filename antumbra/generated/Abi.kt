@@ -390,7 +390,8 @@ public enum class LuxUiIntent(public val value: UInt) {
   StatisticsShowCode(55u),
   StatisticsEnterCode(56u),
   StatisticsClose(57u),
-  ToggleErrorDetails(58u),
+  ReportAdVolume(58u),
+  ToggleErrorDetails(59u),
 }
 
 public sealed interface LuxEvent {

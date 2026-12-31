@@ -21,6 +21,10 @@ inline constexpr float kAdBarPanelLineOpacity = 0.12F;
 inline constexpr float kAdBadgeOpacity = 0.17F;
 inline constexpr float kAdPillOpacity = 0.14F;
 inline constexpr float kTvAdPillOpacity = 0.26F;
+inline constexpr int kAdBarSteps = 4;
+inline constexpr float kThinAdLine = 3;
+
+enum class AdBarStep { kLine = 1, kShortLabel, kTime, kLabel };
 
 struct AdBarConditions {
   Size viewport;
@@ -41,6 +45,14 @@ struct AdPillSize {
   float under = 0;
 };
 
+struct AdSoundSize {
+  float over = 0;
+  float under = 0;
+  float before = 0;
+  float after = 0;
+  float screen_before = 0;
+};
+
 struct AdBarSizes {
   float band = 0;
   float gap = 0;
@@ -58,6 +70,7 @@ struct AdBarSizes {
   float across = 0;
   float over = 0;
   float under = 0;
+  AdSoundSize sound;
   AdPillSize pill;
   AdPillSize icon_pill;
   float pill_text = 0;
@@ -71,6 +84,7 @@ struct AdBarSizes {
   float badge_radius = 0;
   float minimum_track = 0;
   float volume = 0;
+  bool thin = false;
   bool stacked = false;
   bool short_badge = false;
   bool shows_badge = true;
