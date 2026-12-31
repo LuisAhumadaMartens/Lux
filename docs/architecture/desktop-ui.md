@@ -205,7 +205,11 @@ every theme layout:
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
   window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
   targets reach beyond them by the distances in [the shared interface](ui.md). `ButtonTarget` and `SeekTarget` end a
-  target in the middle of the space to its neighbour, or at the lower edge of the window. At rest, `WholePixels` in `compose.cc` moves the edges of
+  target in the middle of the space to its neighbour, or at the lower edge of the window. Outside television,
+  the seek bar's target is `SeekArea`: the awake track with 14 logical pixels above and below for a pointer, and 26
+  above and 14 below by touch. A bar between two rows has 12 above and 16 below by touch, and an `edge` bar 14 above by
+  pointer and 42 by touch, with nothing below. Buttons win where they overlap it, and a finger press keeps the larger
+  grab area around the track. At rest, `WholePixels` in `compose.cc` moves the edges of
   the drawn track to whole pixels of the display, as a browser does. An `edge` row lies on the lower edge, and its track
   grows upwards. During an ad break `AdBarSizesFor` derives the distances of the ad bar from them.
 - `Layout::captions` holds the height of the captions for the size of the window when the theme sets `captions_px`. The

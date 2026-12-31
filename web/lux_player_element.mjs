@@ -21,7 +21,7 @@ import { AD_BAR_FIT, AD_BAR_STYLE, adBarContent, adBarSpacing, applyAdBar } from
 import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
-import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { SKIP_FEEDBACK_STYLE, SkipFeedback } from "./skip_feedback.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
@@ -1728,12 +1728,6 @@ input.volume {
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
   --seek-shift: calc(var(--seek-spare) - var(--control-seek-reach));
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar::after {
-  content: "";
-  position: absolute;
-  inset: 100% 0 auto;
-  height: var(--seek-shift);
-}
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls :is(.ad-dots, .seek-knob) {
   translate: 0 var(--seek-shift);
 }
@@ -1763,6 +1757,39 @@ input.volume {
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row {
   transition: translate 160ms;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad], [data-layout="tv"]) .controls .seekbar {
+  --seek-drawn: calc(var(--seek-height) * var(--seek-tv-scale, 1));
+  --seek-above: var(--seek-area-pointer);
+  --seek-below: var(--seek-area-pointer);
+  --seek-top: calc(50% + var(--seek-shift) - var(--seek-drawn) / 2);
+  pointer-events: none;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad], [data-layout="tv"]) .controls .seekbar::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--seek-top) - var(--seek-above)) 0 auto;
+  height: calc(var(--seek-drawn) + var(--seek-above) + var(--seek-below));
+  pointer-events: auto;
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad], [data-layout="tv"]) .region[data-region="bottom"] .row:not([data-wrapped]) > .progress:only-child .seekbar {
+  --seek-top: calc(50% + var(--seek-shift) + var(--seek-rest-height) * var(--seek-tv-scale, 1) / 2 - var(--seek-drawn));
+}
+.root[data-control-spacing][data-progress-states]:is([data-layout="mobile"], [data-touch-input]):not([data-ad]) .controls .seekbar {
+  --seek-above: var(--seek-area-touch-above);
+  --seek-below: var(--seek-area-touch-below);
+}
+.root[data-control-spacing][data-progress-states]:is([data-layout="mobile"], [data-touch-input]):not([data-ad]) .region[data-region="bottom"] .row + .row:has(+ .row) > .progress:only-child .seekbar {
+  --seek-above: var(--seek-area-split-above);
+  --seek-below: var(--seek-area-split-below);
+}
+.root[data-control-spacing][data-progress-states]:not([data-ad], [data-layout="tv"]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  --seek-top: calc(100% - var(--seek-drawn));
+  --seek-below: calc(var(--seek-area-pointer) * 0);
+}
+.root[data-control-spacing][data-progress-states]:is([data-layout="mobile"], [data-touch-input]):not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+  --seek-above: var(--seek-area-edge);
+  --seek-below: calc(var(--seek-area-pointer) * 0);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:has(+ .row > .progress:only-child > .seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {
   translate: 0 calc((var(--seek-rest-height) - var(--seek-awake-height)) * var(--seek-tv-scale, 1));
@@ -4658,6 +4685,9 @@ export class LuxPlayerElement extends HTMLElement {
       ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
+    }
+    for (const [name, value] of Object.entries(SEEK_AREA)) {
+      root.style.setProperty(`--seek-area-${name}`, `${value}px`);
     }
     if (sizes.text === null) {
       root.style.removeProperty("--control-text");

@@ -2318,6 +2318,7 @@ class Packer {
       const RowPlan& row = region.rows[index];
       below_progress_ = index > 0 && HoldsOnlyProgress(region.rows[index - 1]);
       above_row_ = index + 1 < region.rows.size();
+      between_rows_ = index > 0 && above_row_ && HoldsOnlyProgress(row);
       if (!row.ad_status) {
         PlaceRow(row, top, centred, flush);
       }
@@ -2563,19 +2564,48 @@ class Packer {
                 place.width, height};
   }
 
+  [[nodiscard]] Rect SeekArea(const Rect& track, TrackGrowth growth) const {
+    const auto& progress = view_model_->progress.style;
+    const float awake =
+        progress.has_value()
+            ? static_cast<float>(progress->awake_height_px) * Bar().scale
+            : 0;
+    const float drawn = std::max(awake, track.height);
+    const bool touch = Conditions(false).touch;
+    const bool edge = growth == TrackGrowth::kFromEdge;
+    float top = track.Centre().y - (drawn / 2);
+    if (growth != TrackGrowth::kFromCentre) {
+      top = track.Bottom() - drawn;
+    }
+    SeekReach reach = touch ? kTouchSeekReach : kPointerSeekReach;
+    if (edge) {
+      reach =
+          SeekReach{.above = touch ? kEdgeSeekReach : reach.above, .below = 0};
+    } else if (touch && between_rows_) {
+      reach = kSplitSeekReach;
+    }
+    return Rect{track.x, top - reach.above, track.width,
+                reach.above + drawn + reach.below};
+  }
+
   void PlaceStyledSeek(const Element& element, const Rect& place, bool flush) {
     RowPlan alone;
     alone.styled = true;
     alone.flex = element;
     const float height = RowHeight(alone);
-    ControlLayout placed =
-        PlaceControl(*element.control, SeekTarget(place, flush), *style_, rtl_);
-    placed.track =
-        Rect{place.x,
-             flush ? place.Bottom() - height : place.Centre().y - (height / 2),
-             place.width, height};
+    const Rect track{
+        place.x,
+        flush ? place.Bottom() - height : place.Centre().y - (height / 2),
+        place.width, height};
+    const TrackGrowth growth = flush ? TrackGrowth::kFromEdge : track_growth_;
+    const bool television = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    ControlLayout placed = PlaceControl(
+        *element.control,
+        television ? SeekTarget(place, flush) : SeekArea(track, growth),
+        *style_, rtl_);
+    placed.track = track;
     placed.region = region_;
-    placed.growth = flush ? TrackGrowth::kFromEdge : track_growth_;
+    placed.growth = growth;
     layout_.controls.push_back(std::move(placed));
   }
 
@@ -2724,6 +2754,7 @@ class Packer {
   std::string_view region_;
   bool below_progress_ = false;
   bool above_row_ = false;
+  bool between_rows_ = false;
   std::optional<BarSpacing> spacing_;
   bool edge_overlay_ = false;
   TrackGrowth track_growth_ = TrackGrowth::kFromCentre;

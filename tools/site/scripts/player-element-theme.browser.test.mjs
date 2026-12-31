@@ -888,6 +888,42 @@ test("the progress of a theme with its own spacing narrows on a phone before it 
   }
 });
 
+function seekReach(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const bar = shadow.querySelector(".controls .seekbar");
+    const track = bar.querySelector(".track").getBoundingClientRect();
+    const host = globalThis.fixture.element.getBoundingClientRect();
+    const x = track.left + track.width / 2;
+    const hits = [];
+    for (let y = host.top + 0.25; y < host.bottom; y += 0.5) {
+      const found = shadow.elementFromPoint(x, y);
+      if (found !== null && bar.contains(found)) hits.push(y);
+    }
+    return { above: track.top - hits[0], below: hits.at(-1) - track.bottom };
+  });
+}
+
+test("gives the seek bar the design's area above and below its track", { skip }, async () => {
+  const [desktop, mobile] = frames;
+  const size = { width: 960, height: 540 };
+  for (const [theme, pointer, touch] of [
+    ["comet", [14, 14], [26, 14]],
+    ["dawn", [14, 14], [26, 14]],
+    ["horizon", [14, 14], [12, 16]],
+    ["laser", [14, 0], [42, 0]],
+  ]) {
+    for (const [frame, [above, below]] of [[desktop, pointer], [mobile, touch]]) {
+      const context = { ...frame.context, viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" };
+      await withPlayer({ ...inFrame(frame, `cat.lux.theme.${theme}`), size, context }, async (tab) => {
+        const measured = await seekReach(tab);
+        assert.ok(Math.abs(measured.above - above) <= 1 && Math.abs(measured.below - below) <= 1,
+          `${theme} ${frame.name}: ${measured.above} above and ${measured.below} below`);
+      });
+    }
+  }
+});
+
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
   const choose = (id, options = []) => ({ "ui.theme.id": id, "ui.theme.options": options });
   const sequence = [
