@@ -16,10 +16,14 @@ import org.junit.runner.RunWith
 private const val OK = 0
 private const val ROUNDS = 50
 private const val INPUTS = 4
-private const val INPUT_BYTES = 160
-private const val INPUT_DURATION_US = 20_000L
+private const val INPUT_DURATION_US = 23_220L
+private const val AAC = "audio/mp4a-latm"
+private const val SAMPLE_RATE = 44_100
 private const val SETTLE_MS = 50L
 private const val TIMEOUT_MS = 5_000L
+
+private val monoLowComplexity = byteArrayOf(0x12, 0x08)
+private val silentFrame = byteArrayOf(0x00, 0xc8.toByte(), 0x00, 0x80.toByte(), 0x23, 0x80.toByte())
 
 @RunWith(AndroidJUnit4::class)
 class LuxAudioCodecReleaseTest {
@@ -27,7 +31,8 @@ class LuxAudioCodecReleaseTest {
     fun releaseWithOutputCallbacksQueuedLeavesTheFreedCodecAlone() {
         repeat(ROUNDS) {
             releaseBehindQueuedMessages { codec ->
-                val silence = ByteBuffer.allocateDirect(INPUT_BYTES)
+                val silence = ByteBuffer.allocateDirect(silentFrame.size)
+                silence.put(silentFrame).flip()
                 val accepted = (0 until INPUTS).count { index ->
                     codec.queueInput(index, silence.duplicate(), index * INPUT_DURATION_US, false) == OK
                 }
@@ -45,7 +50,7 @@ class LuxAudioCodecReleaseTest {
 
     private fun releaseBehindQueuedMessages(enqueue: (LuxAudioCodec) -> Unit) {
         val codec = checkNotNull(
-            LuxAudioCodec.create("", "audio/g711-alaw", 8_000, 1, false, emptyArray(), 0L),
+            LuxAudioCodec.create("", AAC, SAMPLE_RATE, 1, false, arrayOf(monoLowComplexity), 0L),
         )
         val handler = codec.field("handler") as Handler
         val thread = codec.field("thread") as HandlerThread
@@ -61,6 +66,7 @@ class LuxAudioCodecReleaseTest {
             assertTrue(held.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
             enqueue(codec)
             SystemClock.sleep(SETTLE_MS)
+            assertFalse("nothing is queued behind the held thread", handler.looper.queue.isIdle)
         } finally {
             codec.release()
             proceed.countDown()
