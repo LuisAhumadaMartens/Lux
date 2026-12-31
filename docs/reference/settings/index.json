@@ -1251,6 +1251,12 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.controls.shadows"
     },
+    "ui.controls.skip_feedback": {
+      "default": "icon",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.skip_feedback"
+    },
     "ui.controls.spacing.bottom_px": {
       "default": 0,
       "themeable": "optional",

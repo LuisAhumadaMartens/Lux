@@ -123,6 +123,25 @@ since = "0.1.0"
 description = "A subtitles button in the control bar, filled while subtitles show. It appears when the video has a subtitle or caption track."
 
 [[settings]]
+key = "ui.controls.skip_feedback"
+type = "enum"
+default = "icon"
+values = [
+  { value = "icon", description = "The icon of the theme's seek animation, and nothing when the theme has none." },
+  { value = "number", description = "The seconds skipped as a large signed number beside the big play button." },
+  { value = "arrow", description = "A round arrow with the seconds skipped inside it, turning a little on each skip." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "What a skip by the arrow keys or a double tap shows."
+
+[[settings]]
 key = "ui.controls.volume_direction"
 type = "enum"
 default = "sideways"

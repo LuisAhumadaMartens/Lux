@@ -149,6 +149,7 @@ struct LayoutSection {
   ControlGlass glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
+  SkipFeedback skip_feedback = SkipFeedback::kIcon;
   std::int64_t spinner_size_px = 0;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };
@@ -236,6 +237,13 @@ struct StatisticsView {
                          const StatisticsView&) = default;
 };
 
+struct SkipView {
+  bool backwards = false;
+  std::int64_t seconds = 0;
+  std::uint64_t sequence = 0;
+  friend bool operator==(const SkipView&, const SkipView&) = default;
+};
+
 struct ModesSection {
   std::uint64_t version = 0;
   PlaybackPhase phase = PlaybackPhase::kIdle;
@@ -247,6 +255,7 @@ struct ModesSection {
   bool live_ended = false;
   std::optional<std::int64_t> up_next_seconds;
   std::optional<StatisticsView> statistics;
+  std::optional<SkipView> skip;
   bool ad_active = false;
   AdInputOwner ad_owner = AdInputOwner::kUi;
   AdSkip ad_skip = AdSkip::kNotSkippable;

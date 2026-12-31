@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-76 settings in the `ui` namespace. See the [settings reference index](README.md).
+77 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -246,6 +246,30 @@ Whether icons, the time, the played line and the knob have a soft shadow that ke
 | Since | 0.1.0 |
 | Themeable | `optional` |
 | Owned by the theme | yes |
+
+<a id="ui.controls.skip_feedback"></a>
+
+## `ui.controls.skip_feedback`
+
+What a skip by the arrow keys or a double tap shows.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"icon"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `icon` | The icon of the theme's seek animation, and nothing when the theme has none. |
+| `number` | The seconds skipped as a large signed number beside the big play button. |
+| `arrow` | A round arrow with the seconds skipped inside it, turning a little on each skip. |
 
 <a id="ui.controls.spacing.bottom_px"></a>
 

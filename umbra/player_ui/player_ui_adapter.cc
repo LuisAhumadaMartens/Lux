@@ -262,6 +262,18 @@ ui::ControlGlass ToControlGlass(settings::UiControlsGlass value) {
   return ui::ControlGlass::kFull;
 }
 
+ui::SkipFeedback ToSkipFeedback(settings::UiControlsSkipFeedback value) {
+  switch (value) {
+    case settings::UiControlsSkipFeedback::kIcon:
+      return ui::SkipFeedback::kIcon;
+    case settings::UiControlsSkipFeedback::kNumber:
+      return ui::SkipFeedback::kNumber;
+    case settings::UiControlsSkipFeedback::kArrow:
+      return ui::SkipFeedback::kArrow;
+  }
+  return ui::SkipFeedback::kIcon;
+}
+
 ui::CentrePlay ToCentrePlay(settings::UiControlsCentrePlay value) {
   switch (value) {
     case settings::UiControlsCentrePlay::kNone:
@@ -487,6 +499,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
               settings::UiControlsVolumeDirection::kUpwards
           ? ui::VolumeDirection::kUpwards
           : ui::VolumeDirection::kSideways;
+  config.skip_feedback =
+      ToSkipFeedback(snapshot.Get(settings::kUiControlsSkipFeedback));
   config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
                             settings::UiProgressAdMarks::kDot
                         ? ui::AdMarks::kDot
