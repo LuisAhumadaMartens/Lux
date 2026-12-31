@@ -387,6 +387,24 @@ void AppendLayouts(std::string& output, const LayoutSet& set) {
   }
 }
 
+void AppendOptions(std::string& output, const OptionDeclarations& declared,
+                   const std::vector<OptionAxis>& axes) {
+  AppendNumber(output, declared.size());
+  for (size_t position = 0; const auto& [name, option] : declared) {
+    const OptionAxis& axis = axes[position++];
+    AppendText(output, name);
+    AppendNumber(output, option.values.size());
+    for (const std::string& value : option.values) {
+      AppendText(output, value);
+    }
+    AppendNumber(output, axis.initial);
+    AppendNumber(output, axis.overlays.empty() ? 0 : 1);
+    for (const std::string& overlay : axis.overlays) {
+      AppendText(output, overlay);
+    }
+  }
+}
+
 std::optional<size_t> Combinations(const OptionDeclarations& declared) {
   size_t combinations = 1;
   for (const auto& [name, option] : declared) {
@@ -461,20 +479,7 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
   }
   std::string output;
   AppendText(output, id);
-  AppendNumber(output, declared.size());
-  for (size_t position = 0; const auto& [name, option] : declared) {
-    const OptionAxis& axis = (*axes)[position++];
-    AppendText(output, name);
-    AppendNumber(output, option.values.size());
-    for (const std::string& value : option.values) {
-      AppendText(output, value);
-    }
-    AppendNumber(output, axis.initial);
-    AppendNumber(output, axis.overlays.empty() ? 0 : 1);
-    for (const std::string& overlay : axis.overlays) {
-      AppendText(output, overlay);
-    }
-  }
+  AppendOptions(output, declared, *axes);
   AppendTexts(output, schemes);
   AppendTexts(output, densities);
   AppendTexts(output, variants.settings);

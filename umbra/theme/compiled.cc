@@ -352,26 +352,32 @@ ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
   return result;
 }
 
+std::string ChosenSettings(const CompiledTheme& theme,
+                           const std::map<std::string, std::string>& chosen) {
+  std::string settings(theme.settings.at(CombinationIndex(theme, chosen)));
+  if (settings.ends_with('}')) {
+    settings.pop_back();
+  }
+  for (const CompiledOverlay& overlay : theme.overlays) {
+    const std::string_view members = overlay.values.at(
+        ChosenValue(overlay.option, theme.options.at(overlay.option), chosen));
+    if (!members.empty() && settings.size() > 1) {
+      settings.push_back(',');
+    }
+    settings.append(members);
+  }
+  settings.push_back('}');
+  return settings;
+}
+
 class CompiledFeed final : public ThemeFeed {
  public:
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
       : theme_(std::move(theme)),
         chosen_(std::move(chosen)),
-        layouts_(std::move(theme_.layouts)) {
+        layouts_(std::move(theme_.layouts)),
+        settings_(ChosenSettings(theme_, chosen_)) {
     bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
-    settings_ = theme_.settings.at(CombinationIndex(theme_, chosen_));
-    if (settings_.ends_with('}')) {
-      settings_.pop_back();
-    }
-    for (const CompiledOverlay& overlay : theme_.overlays) {
-      const std::string_view members = overlay.values.at(ChosenValue(
-          overlay.option, theme_.options.at(overlay.option), chosen_));
-      if (!members.empty() && settings_.size() > 1) {
-        settings_.push_back(',');
-      }
-      settings_.append(members);
-    }
-    settings_.push_back('}');
   }
 
   bool Select(Palette palette, const Contexts& contexts,
@@ -480,9 +486,9 @@ class CompiledFeed final : public ThemeFeed {
   CompiledTheme theme_;
   std::map<std::string, std::string> chosen_;
   LayoutSelector layouts_;
+  std::string settings_;
   Contexts defaults_;
   SectionBodies bodies_;
-  std::string settings_;
   std::optional<size_t> selected_;
   std::optional<size_t> selected_srgb_;
   ThemeColours colours_;
