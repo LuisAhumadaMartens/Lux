@@ -217,7 +217,27 @@ function inspectTargets(tab, selector) {
       const targetAt = (x, y) => [-down, 0, down].every((dy) =>
         [-across, 0, across].every((dx) => hit(x + dx, y + dy)));
       let reachable = hit(...centre);
-      if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
+      const root = shadow.querySelector(".root");
+      if (owner !== node && spaced !== null && root.dataset.layout !== "tv") {
+        const finger = root.dataset.layout === "mobile" || root.hasAttribute("data-touch-input");
+        for (const animation of shadow.getAnimations()) {
+          if (animation instanceof CSSTransition) animation.finish();
+        }
+        const line = owner.querySelector(".track").getBoundingClientRect();
+        const edge = owner.closest('[data-region="edge"]') !== null;
+        const holder = owner.closest(".row");
+        const between = !edge && holder.previousElementSibling?.matches(".row") === true
+          && holder.nextElementSibling?.matches(".row") === true;
+        let [above, below] = finger ? [26, 14] : [14, 14];
+        if (edge) {
+          [above, below] = [finger ? 42 : 14, 0];
+        } else if (finger && between) {
+          [above, below] = [12, 16];
+        }
+        const rows = [line.top - above + 1, (line.top + line.bottom) / 2, line.bottom + below - 1];
+        reachable = [box.left + minimum / 2, centre[0], box.right - minimum / 2]
+          .some((x) => rows.every((y) => hit(x, y)));
+      } else if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
         reachable = [box.top + minimum / 2, centre[1], box.bottom - minimum / 2]
           .some((y) => targetAt(centre[0], y));
       } else if (node === openVolume || (owner !== node && openVolume !== null)) {
