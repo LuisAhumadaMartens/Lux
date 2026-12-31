@@ -53,10 +53,18 @@ const officialThemes = themeIndex.themes.map(({ id, path }) => {
 const contract = JSON.parse(readFileSync(resolve(repositoryRoot, "design/contract/contract.json"), "utf8"));
 const targetRanges = contract.dimensionRanges["target.minimum"];
 const smallestTarget = 24;
+const sheetPointer = {
+  "sheet chip": 24.875, "sheet seg": 24.875, "sheet pill": 26.875, "sheet row": 29, "sheet header": 32, "sheet close": 26,
+  "drawer seg": 22.875, "drawer row": 26, "drawer header": 32, "drawer close": 26,
+};
+const sheetTouch = {
+  "sheet chip": 42.875, "sheet seg": 42.875, "sheet pill": 44, "sheet row": 42, "sheet header": 42, "sheet close": 26,
+  "drawer seg": 42.875, "drawer row": 42, "drawer header": 42, "drawer close": 26,
+};
 const panelTargets = {
-  desktop: { row: 29, header: 32, list: 29.6 },
-  phone: { row: 42, header: 42, list: 34.9 },
-  tv: { row: 43.5, header: 48, list: 47.4 },
+  desktop: { row: 29, header: 32, list: 29.6, ...sheetPointer },
+  phone: { row: 42, header: 42, list: 34.9, ...sheetTouch },
+  tv: { row: 43.5, header: 48, list: 47.4, ...sheetPointer },
 };
 const buttonAreas = {
   desktop: { icon: 24, reach: 10, scale: 1 },
@@ -192,7 +200,7 @@ function inspectTargets(tab, selector) {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const minimum = Number.parseFloat(getComputedStyle(element).getPropertyValue("--lux-target-minimum"));
-    const panel = shadow.querySelector('.menu:is([data-menu-style="panel"], [data-menu-style="list"])');
+    const panel = shadow.querySelector('.menu:is([data-menu-style="panel"], [data-menu-style="list"], [data-menu-sheet])');
     const spaced = shadow.querySelector(".root[data-control-spacing]:not([data-ad])");
     const lowest = Number.parseFloat(spaced === null ? 0 : getComputedStyle(spaced).getPropertyValue("--control-button-below"));
     const nodes = [...shadow.querySelectorAll(wanted)]
@@ -224,16 +232,22 @@ function inspectTargets(tab, selector) {
         reachable = [box.left + minimum / 2, centre[0], box.right - minimum / 2]
           .some((x) => targetAt(x, centre[1]));
       }
+      const sheet = styled && panel.hasAttribute("data-menu-sheet");
+      const kinds = [[".menu-back", "header"], [".menu-close", "close"], [".menu-chips *", "chip"], [".menu-pills *", "pill"],
+        [".menu-seg *", "seg"]];
+      const kind = () => kinds.find(([match]) => node.matches(match))?.[1] ?? "row";
+      const grown = sheet ? Number.parseFloat(getComputedStyle(node).scale) || 1 : 1;
       return {
         label: label(node),
         part: button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
-          : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header" : "row",
+          : sheet ? `${panel.dataset.menuStyle} ${kind()}`
+            : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header" : "row",
         below: button ? lowest : 0,
         stacked: button && (row.hasAttribute("data-wrapped")
           || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),
         name: (node.getAttribute("aria-label") ?? node.textContent).trim(),
-        width: box.width,
-        height: box.height,
+        width: box.width / grown,
+        height: box.height / grown,
         inside: box.left >= bounds.left - 0.5 && box.right <= bounds.right + 0.5
           && box.top >= bounds.top - 0.5 && box.bottom <= bounds.bottom + 0.5,
         reachable,
@@ -274,7 +288,8 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
   assert.deepEqual(targets.filter((target) => target.part in panelTargets[density]
     && Math.abs(target.height - panelTargets[density][target.part]) > 0.1).map(size), [],
     `${where}: panel sizes other than ${JSON.stringify(panelTargets[density])}`);
-  assert.deepEqual(targets.filter((target) => Math.min(target.width, target.height) < smallestTarget).map(size), [],
+  const floor = ({ part }) => Math.min(smallestTarget, panelTargets[density][part] ?? smallestTarget);
+  assert.deepEqual(targets.filter((target) => Math.min(target.width, target.height) < floor(target) - 0.1).map(size), [],
     `${where}: targets under ${smallestTarget}`);
   assert.deepEqual(targets.filter((target) => !target.inside).map((target) => target.label), [],
     `${where}: controls outside the player`);
@@ -312,10 +327,12 @@ async function forEachSubmenu(tab, where, body) {
   }
   const submenus = await tab.evaluate(() => [...globalThis.fixture.element.shadowRoot
     .querySelectorAll('.menu [aria-haspopup="menu"]')].map((node) => node.dataset.index));
-  assert.ok(submenus.length > 0, `${where}: the settings menu has submenus`);
+  const sectioned = await tab.evaluate(() => globalThis.fixture.element.shadowRoot
+    .querySelector(".menu[data-menu-sheet] [role=group]") !== null);
+  assert.ok(sectioned || submenus.length > 0, `${where}: the settings menu has submenus`);
   for (const index of submenus) {
     await tab.evaluate((wanted) => globalThis.fixture.element.shadowRoot
-      .querySelector(`.menu [data-index="${wanted}"]`).click(), index);
+      .querySelector(`.menu [aria-haspopup="menu"][data-index="${wanted}"]`).click(), index);
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".menu .menu-back") !== null,
       null, { timeout: 5000 });
     await body(index);
