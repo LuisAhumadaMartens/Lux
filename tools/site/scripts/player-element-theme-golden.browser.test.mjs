@@ -75,7 +75,7 @@ const menuFrames = [
   { state: "page", frame: "desktop", width: 560, height: 315, path: [0],
     box: { right: 16, bottom: 10, width: 286, height: 160, close: 26, padding: 6, corner: "16px", font: "13.5px" } },
   { state: "portrait", frame: "mobile", width: 330, height: 587, path: [],
-    box: { right: 8, bottom: 8, width: 314, height: 180, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
+    box: { right: 8, bottom: 8, width: 314, height: 235, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
   { state: "tv", frame: "tv", width: 1920, height: 1080, path: [0],
     box: { right: 24, bottom: 108, width: 429, height: 240, close: 0, padding: 9, corner: "24px", font: "20.25px" } },
 ].map(({ state: name, frame, width, height, path, box }) => ({

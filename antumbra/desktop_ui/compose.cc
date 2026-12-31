@@ -2349,7 +2349,7 @@ class Painter {
     return std::nullopt;
   }
 
-  [[nodiscard]] float ThemedKnobScale(bool touch_chrome, bool touch_dragging,
+  [[nodiscard]] float ThemedKnobScale(bool awake_chrome, bool touch_dragging,
                                       bool edge) const {
     if (touch_dragging) {
       return edge ? kEdgeTouchDragKnobScale : kTouchDragKnobScale;
@@ -2360,7 +2360,7 @@ class Painter {
     const auto knob = view_model_->progress.knob;
     if (knob == umbra::ui::ProgressKnob::kNever ||
         (knob == umbra::ui::ProgressKnob::kAwake && !track_look_.awake &&
-         !touch_chrome)) {
+         !awake_chrome)) {
       return 0;
     }
     return 1.0F;
@@ -2393,6 +2393,9 @@ class Painter {
     track_look_.near = track_look_.awake || (showing && NearControls());
     const bool touch_chrome = showing && input_.touch_input;
     const bool touch_dragging = touch_chrome && dragging;
+    const bool upright_chrome =
+        showing &&
+        layout_->viewport_controls == umbra::ui::ViewportControls::kUpright;
     const bool enlarged = tv_focus || touch_dragging;
     const auto height = static_cast<float>(
         track_look_.awake ? theme.awake_height_px : theme.rest_height_px);
@@ -2415,7 +2418,7 @@ class Painter {
     const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
     track_look_.knob_scale =
         Animate(&ThemedChromeMotion::knob_scale,
-                ThemedKnobScale(touch_chrome, touch_dragging,
+                ThemedKnobScale(touch_chrome || upright_chrome, touch_dragging,
                                 seek != nullptr && seek->region == "edge"),
                 kKnobScaleDurationUs);
   }

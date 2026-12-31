@@ -170,9 +170,6 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"][data-portrait] .menu-close {
   display: none;
 }
-.root[data-width-compact]:not([data-ad]):has(.menu[data-portrait]:not([hidden], [inert])) :is(.controls, .region-host, .captions) {
-  visibility: visible;
-}
 .menu[data-menu-style="panel"][data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));

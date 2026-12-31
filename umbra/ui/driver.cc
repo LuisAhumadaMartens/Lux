@@ -96,7 +96,6 @@ void UiDriver::SetConfig(UiConfig config) {
       config.themed_menu != Config().themed_menu ||
       config.statistics_in_menu != Config().statistics_in_menu ||
       config.statistics != Config().statistics ||
-      config.menu_controls != Config().menu_controls ||
       config.viewport_controls != Config().viewport_controls ||
       (config.viewport_controls != ViewportControls::kWide &&
        (config.pip_enabled != Config().pip_enabled ||
@@ -525,12 +524,11 @@ void UiDriver::RefreshMenu(bool animate_captions) {
   const auto& hidden = Config().hidden_controls;
   const CompactMenuControls compact{
       .picture_in_picture =
-          Config().menu_controls && Config().pip_enabled &&
-          State().pip_available &&
+          Config().pip_enabled && State().pip_available &&
+          viewport != ViewportControls::kUpright &&
           !AllowsViewportControl(viewport, ControlId::kPictureInPicture) &&
           std::ranges::find(hidden, "pip") == hidden.end(),
-      .mute = Config().menu_controls &&
-              !AllowsViewportControl(viewport, ControlId::kMute) &&
+      .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
               std::ranges::find(hidden, "mute") == hidden.end(),
       .muted = sent_.muted,
       .statistics = Config().statistics_in_menu && Config().statistics &&
