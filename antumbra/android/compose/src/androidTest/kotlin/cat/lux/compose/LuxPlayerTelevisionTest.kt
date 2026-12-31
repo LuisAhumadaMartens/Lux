@@ -250,7 +250,7 @@ class LuxPlayerTelevisionTest {
             } + ("/live.m3u8" to livePlaylist())
         LuxMediaServer(files).use { server ->
             compose.runOnUiThread {
-                player.setSetting(LuxSettings.UI_CONTROLS_AUTO_HIDE_MS, 60_000L)
+                player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=always"))
                 player.setSetting(LuxSettings.UI_CONTROLS_SEEK_STEP_MS, 10_000L)
                 player.setSetting(LuxSettings.LIVE_TARGET_LATENCY_MS, 5_000L)
                 player.setSetting(LuxSettings.LIVE_SEEK_TO_LIVE_THRESHOLD_MS, 1_000L)
@@ -286,6 +286,10 @@ class LuxPlayerTelevisionTest {
 
     @Test
     fun mediaKeysSeekAndTogglePlaybackStartingWithTheOverlayHidden() = withLoadedMedia {
+        compose.runOnUiThread {
+            player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=theme"))
+        }
+
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         awaitPosition(2.0)
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_REWIND)
@@ -348,7 +352,7 @@ class LuxPlayerTelevisionTest {
         val path = "/audio.mp4"
         LuxMediaServer(mapOf(path to audio)).use { server ->
             compose.runOnUiThread {
-                player.setSetting(LuxSettings.UI_CONTROLS_AUTO_HIDE_MS, 60_000L)
+                player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=always"))
                 player.setSetting(LuxSettings.UI_CONTROLS_SEEK_STEP_MS, 1_000L)
                 player.loop = true
                 player.source = server.url(path)

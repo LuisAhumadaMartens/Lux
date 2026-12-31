@@ -164,6 +164,57 @@ TEST(AutoHide, ATapTogglesTheChrome) {
   EXPECT_TRUE(ChromeShown(harness));
 }
 
+TEST(AutoHide, AZeroDelayKeepsTheChromeShown) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(PointerActivity{});
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(ToggleControls{});
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(HideControls{});
+  EXPECT_TRUE(ChromeShown(harness));
+  for (const SequencedEffect& sequenced : harness.Effects()) {
+    const auto* timer = std::get_if<StartTimer>(&sequenced.effect);
+    EXPECT_TRUE(timer == nullptr || timer->kind != TimerKind::kAutoHide);
+  }
+}
+
+TEST(AutoHide, ChoosingAZeroDelayBringsHiddenChromeBack) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.AdvanceMillis(3000);
+  ASSERT_FALSE(ChromeShown(harness));
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  harness.SetConfig(config);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.SetConfig(UiConfig{});
+  harness.Send(PointerActivity{});
+  harness.AdvanceMillis(3000);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, AZeroDelayForOneInputLeavesTheOthersHiding) {
+  UiConfig config;
+  config.hide_delays =
+      HideDelays{.pointer_ms = 0, .touch_ms = 1000, .remote_ms = 0};
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(UseInput{.kind = InputKind::kTouch});
+  harness.Send(ShowControls{});
+  harness.AdvanceMillis(3000);
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.Send(UseInput{.kind = InputKind::kPointer});
+  harness.Send(ShowControls{});
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+}
+
 TEST(AutoHide, StaleTimersAreIgnored) {
   Harness harness;
   harness.Prepare(true);

@@ -52,7 +52,6 @@ inline constexpr float kNoticeLeading = 1.35F;
 inline constexpr float kNoticeCloseOpacity = 0.7F;
 inline constexpr float kNoticeSheetSaturation = 1.65F;
 inline constexpr float kNoticeListHaloCore = 0.4F;
-inline constexpr float kNoticeListHaloLayers = 32;
 inline constexpr float kNoticeEnterMs = 200;
 inline constexpr float kNoticeEnterOffset = 10;
 inline constexpr float kNoticeLeaveMs = 120;
