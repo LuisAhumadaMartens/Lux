@@ -69,6 +69,7 @@ struct ThemeData {
   std::map<std::string, base::JsonValue> settings;
   LayoutSet layouts;
   std::string settings_menu;
+  ThemeStatistics statistics;
   AnimationSet animations;
   std::map<std::string, std::map<std::string, std::string>> route_controls;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;

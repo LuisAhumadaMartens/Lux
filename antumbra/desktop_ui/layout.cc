@@ -2268,17 +2268,19 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
   }
   const auto& statistics = input.view_model->modes.statistics;
   layout.statistics_holding = statistics.has_value() && statistics->holding;
-  const StatisticsInput placement{.viewport = input.viewport,
-                                  .band = layout.band,
-                                  .view_model = input.view_model,
-                                  .shaper = input.shaper,
-                                  .catalogue = input.catalogue,
-                                  .readings = input.statistics_readings,
-                                  .seconds_back = input.statistics_seconds_back,
-                                  .last_code = input.statistics_last_code,
-                                  .scroll = input.statistics_scroll,
-                                  .copied = input.statistics_copied,
-                                  .touch = input.volume_touch};
+  const StatisticsInput placement{
+      .viewport = input.viewport,
+      .band = layout.band,
+      .view_model = input.view_model,
+      .shaper = input.shaper,
+      .catalogue = input.catalogue,
+      .readings = input.statistics_readings,
+      .seconds_back = input.statistics_seconds_back,
+      .last_code = input.statistics_last_code,
+      .scroll = input.statistics_scroll,
+      .copied = input.statistics_copied,
+      .touch = input.volume_touch,
+      .surface = StatisticsSurfaceNamed(input.style->statistics.surface)};
   layout.statistics_code = PlaceStatisticsCode(placement);
   layout.statistics_panel = PlaceStatisticsPanel(placement);
   if (!layout.statistics_panel.has_value() || !layout.notice.has_value()) {

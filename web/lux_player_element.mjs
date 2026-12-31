@@ -1,5 +1,5 @@
 import { AmbientFill, ambientEffectRegistration, inlineVideoGeometry } from "./ambient_fill.mjs";
-import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
+import { GLASS_QUERIES, GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
@@ -8,7 +8,8 @@ import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { STATISTICS_STYLE, StatisticsEntry } from "./statistics_entry.mjs";
 import {
-  STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, readStatistics, statisticsDiagnostics,
+  STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, placeStatisticsShade, readStatistics,
+  statisticsDiagnostics, statisticsSurface,
   statisticsRows, statisticsText,
 } from "./statistics_panel.mjs";
 import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
@@ -70,6 +71,7 @@ export const DEFAULT_LABELS = Object.freeze({
 });
 
 const AD_CLOCK_SIZE = "13px";
+const STATISTICS_MENU_ITEM = "control:statistics";
 const CHAPTER_CUT = Object.freeze({
   top: "-1px", bottom: "-1px", width: "4px", marginInlineStart: "-2px", background: "rgb(10 12 22 / .92)",
 });
@@ -750,7 +752,7 @@ video[data-lux-mse-rotation="270"] {
   background: var(--lux-error-scrim);
   z-index: var(--lux-layer-controls);
 }
-.error:not([hidden]) ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band),
+.error:not([hidden]) ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .stats-shade, .ad-band),
 .root:has(.error:not([hidden])) :is(.captions, .bottom-shade) {
   display: none;
 }
@@ -3927,6 +3929,7 @@ export class LuxPlayerElement extends HTMLElement {
     const statsCopy = element("button", { part: "button stats-copy-button", type: "button", class: "stats-action copy" });
     statsClose.append(iconNode());
     statsCopy.append(iconNode());
+    const statsShade = element("div", { class: "stats-shade", hidden: "", "aria-hidden": "true" });
     const stats = element("div", { part: "stats", class: "stats", hidden: "", tabindex: "0", role: "group" }, [
       statsClose, statsCopy, statsRows,
     ]);
@@ -3978,7 +3981,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, adBand, statsShade, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -4002,7 +4005,7 @@ export class LuxPlayerElement extends HTMLElement {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
       error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
-      adBand, adContainer, adProgress, adRemaining, adFill, stats, statsRows, statsClose, statsCopy,
+      adBand, adContainer, adProgress, adRemaining, adFill, statsShade, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
@@ -5671,6 +5674,9 @@ export class LuxPlayerElement extends HTMLElement {
     const style = this.#applyMenuStyle();
     const entries = level.node.children.map((child) => {
       const chosen = style === null ? undefined : child.children?.find((option) => option.kind === "choice" && option.selected);
+      if (child.id === STATISTICS_MENU_ITEM) {
+        return { kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
+      }
       return {
         kind: child.kind, label: this.#nodeLabel(child), selected: child.selected,
         value: chosen === undefined ? undefined : this.#nodeLabel(chosen),
@@ -5902,6 +5908,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#setCaptionMirroring(effect.enabled);
     } else if (effect.kind === LuxUiEffect.PLAY_NEXT) {
       this.#playNext();
+    } else if (effect.kind === LuxUiEffect.MENU_CHOICE && effect.text === STATISTICS_MENU_ITEM) {
+      this.#send("STATISTICS_CLOSE");
+      this.#showStatistics(true);
     }
     this.dispatchEvent(new CustomEvent("uieffect", { detail: effect }));
   }
@@ -7154,6 +7163,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderStats() {
     this.#statisticsEntry.sync();
+    this.#statisticsEntry.element.toggleAttribute("data-glass",
+      statisticsSurface(this.#sections.theme_animations?.statistics_surface) === "glass");
     this.#collectStatistics();
     const { stats, statsClose, statsCopy } = this.#parts;
     const root = this.#root;
@@ -7162,10 +7173,12 @@ export class LuxPlayerElement extends HTMLElement {
     stats.hidden = !this.#statsOn || !this.#statisticsAllowed()
       || (menuOpen && (portrait || root.hasAttribute("data-width-compact")));
     if (stats.hidden) {
+      this.#placeStatisticsShade(false, portrait);
       this.#statisticsPanel.clear();
       this.#resetStatisticsCopy();
       return;
     }
+    this.#applyStatisticsSurface(portrait);
     stats.toggleAttribute("data-slim", menuOpen);
     stats.toggleAttribute("data-portrait", portrait);
     stats.setAttribute("aria-label", this.#labels.stats);
@@ -7178,6 +7191,28 @@ export class LuxPlayerElement extends HTMLElement {
     this.#setIcon(statsCopy.firstChild, statsCopy.hasAttribute("data-copied") ? "icon.check" : "icon.copy");
     this.#refreshStatistics();
     this.#statisticsPanel.follow(() => this.#refreshStatistics());
+  }
+
+  #applyStatisticsSurface(portrait) {
+    const { stats } = this.#parts;
+    if (!portrait && this.#root.hasAttribute("data-width-small")) {
+      stats.removeAttribute("data-surface");
+      stats.removeAttribute("data-backdrop");
+      return;
+    }
+    const surface = statisticsSurface(this.#sections.theme_animations?.statistics_surface);
+    stats.setAttribute("data-surface", surface);
+    stats.toggleAttribute("data-backdrop", surface === "glass"
+      && this.#setting("ui.surface.glass.enabled") !== false && this.#contexts().contrast !== "high"
+      && !GLASS_QUERIES.some((query) => globalThis.matchMedia?.(query).matches === true));
+  }
+
+  #placeStatisticsShade(visible, portrait) {
+    const { stats, statsShade } = this.#parts;
+    placeStatisticsShade(statsShade, stats, {
+      visible: visible && stats.getAttribute("data-surface") === "bare", portrait,
+      compact: this.#root.hasAttribute("data-width-compact"),
+    });
   }
 
   #refreshStatistics() {
@@ -7194,6 +7229,7 @@ export class LuxPlayerElement extends HTMLElement {
       still: motion === "reduced"
         || (motion === null && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true),
     });
+    this.#placeStatisticsShade(true, this.#root.clientHeight > this.#root.clientWidth);
   }
 
   #render() {

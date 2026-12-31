@@ -40,6 +40,9 @@ class ContractReader {
             contract.default_settings_menu)) {
       Fail("settingsMenu.default");
     }
+    const auto& statistics = Object(Member(*top, "statistics"), "statistics");
+    contract.statistics_surfaces =
+        Strings(Member(statistics, "surfaces"), "statistics.surfaces");
     ReadTokens(*top, contract);
     ReadIcons(*top, contract);
     ReadControls(*top, contract);

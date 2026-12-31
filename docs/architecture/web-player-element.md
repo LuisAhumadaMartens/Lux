@@ -804,12 +804,15 @@ display box, the rendition cap, the output path with its reason from the
 while it is open and reads nothing while it is closed. It is the one place that reads playback state from the player.
 The player collects the report from the moment it is attached while `ui.statistics.enabled` is on.
 
-The panel has one look for now: white on a dark box. Themes will set its surface once the theme format has a slot for
-it. The desktop, native and television renderers do not have the panel yet.
+A theme sets the ground the panel stands on with its
+[`statistics.surface`](../guides/designing-a-theme.md#statistics): a dark box, bare text over a fading shade, a frosted
+box or a flush corner. The frosted box is solid when the browser cannot blur, and under reduced transparency, raised
+contrast or forced colours. A player too narrow for graphs uses one plain dark fill in every theme. The desktop renderer
+draws the same four looks. The native and television renderers do not have the panel yet.
 
 ### Opening statistics
 
-The control bar has no statistics button. Holding the settings button for five seconds, by mouse, finger, Enter or
+The control bar has no statistics button. A theme may list Statistics in its settings menu. Holding the settings button for five seconds, by mouse, finger, Enter or
 Space, shows five squares, and entering up, right, down, left and up opens the panel
 ([ADR-0104](../adr/0104-open-statistics-with-a-hidden-hold-and-code.md)). Arrow keys enter a direction while the squares
 show, and swipes of more than 26 CSS pixels do by touch, where the word Swipe appears under the squares. Alt with the

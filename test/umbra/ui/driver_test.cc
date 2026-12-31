@@ -896,6 +896,50 @@ TEST_F(UiDriverTest, AThemeWithItsOwnMenuNamesAndOrdersTheRows) {
             "menu.subtitles");
 }
 
+TEST_F(UiDriverTest, AThemeCanListTheStatisticsInItsMenu) {
+  Create();
+  Load();
+  UiConfig listed = driver_->Config();
+  listed.statistics = true;
+  listed.statistics_in_menu = true;
+  driver_->SetConfig(std::move(listed));
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_EQ(snapshot->menu.root->children.size(), 2U);
+  EXPECT_EQ(snapshot->menu.root->children.back().id, "control:statistics");
+  EXPECT_EQ(snapshot->menu.root->children.back().label_key, "statistics.title");
+
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+
+  const auto opened = driver_->TakeSnapshot();
+  EXPECT_FALSE(opened->menu.open);
+  ASSERT_TRUE(opened->modes.statistics.has_value());
+  EXPECT_TRUE(opened->modes.statistics->panel);
+  const std::vector<Effect> effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_EQ(std::get<MenuChoice>(effects.front()).item_id,
+            "control:statistics");
+}
+
+TEST_F(UiDriverTest, TheStatisticsRowLeavesWithItsSettingAndTinyPlayers) {
+  Create();
+  Load();
+  const std::size_t plain = driver_->TakeSnapshot()->menu.root->children.size();
+  UiConfig listed = driver_->Config();
+  listed.statistics = true;
+  listed.statistics_in_menu = true;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain + 1);
+  listed.statistics = false;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain);
+  listed.statistics = true;
+  listed.viewport_controls = ViewportControls::kMinimal;
+  listed.menu_controls = false;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain);
+}
+
 TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   Create();
   Load();

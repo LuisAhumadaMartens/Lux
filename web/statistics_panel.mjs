@@ -75,7 +75,41 @@ const PANEL_VALUES = Object.freeze({
   "--statistics-action-reach": "10px",
   "--statistics-small-copy-stick": "36px",
   "--statistics-small-copy-drop": "14px",
+  "--statistics-glass-padding": "14px 40px 13px 17px",
+  "--statistics-glass-padding-compact": "9px 32px 8px 12px",
+  "--statistics-glass-padding-portrait": "10px 34px 9px 14px",
+  "--statistics-glass-radius": "20px",
+  "--statistics-glass-plot-radius": "9px",
+  "--statistics-glass-border": "1px",
+  "--statistics-glass-edge": "rgb(255 255 255 / 16%)",
+  "--statistics-glass-fill": "rgb(16 18 30 / 72%)",
+  "--statistics-glass-filter": "blur(22px) saturate(160%)",
+  "--statistics-corner-padding": "14px 40px 13px 20px",
+  "--statistics-corner-padding-portrait": "10px 40px 9px 20px",
+  "--statistics-corner-radius": "0 0 14px 0",
+  "--statistics-corner-radius-compact": "0 0 12px 0",
+  "--statistics-corner-plot-radius": "2px",
+  "--statistics-corner-fill": "rgb(6 8 18 / 92%)",
+  "--statistics-bare-lift": "4px",
+  "--statistics-bare-reach": "8px",
+  "--statistics-bare-end": "26px",
+  "--statistics-bare-second": "34px",
+  "--statistics-bare-portrait-left": "18px",
+  "--statistics-bare-portrait-top": "16px",
+  "--statistics-bare-portrait-trim": "44px",
+  "--statistics-bare-text-shadow": "0 1px 3px rgb(0 0 0), 0 0 12px rgb(0 0 0 / 70%)",
+  "--statistics-bare-shade": "rgb(4 6 14 / 80%)",
+  "--statistics-bare-fade-right": "170px",
+  "--statistics-bare-fade-bottom": "132px",
+  "--statistics-bare-portrait-fade": "54px",
 });
+
+const SHADE_REACH = Object.freeze({
+  wide: { left: 18, top: 18, right: 150, bottom: 120 },
+  portrait: { left: 18, top: 16, right: 50, bottom: 46 },
+});
+const BARE_LIFT = 4;
+const BARE_REACH = 8;
 
 export const STATISTICS_PANEL_STYLE = `
 .stats {
@@ -342,6 +376,101 @@ export const STATISTICS_PANEL_STYLE = `
 .stats[data-portrait] .stats-graphs {
   gap: var(--statistics-graph-gap-portrait);
 }
+.stats[data-surface="glass"] {
+  --statistics-plot-radius: var(--statistics-glass-plot-radius);
+  padding: var(--statistics-glass-padding);
+  border: var(--statistics-glass-border) solid var(--statistics-glass-edge);
+  border-radius: var(--statistics-glass-radius);
+}
+.stats[data-surface="glass"][data-backdrop] {
+  background: var(--statistics-glass-fill);
+  -webkit-backdrop-filter: var(--statistics-glass-filter);
+  backdrop-filter: var(--statistics-glass-filter);
+}
+.root[data-width-compact] .stats[data-surface="glass"]:not([data-portrait]) {
+  padding: var(--statistics-glass-padding-compact);
+}
+.stats[data-surface="glass"][data-portrait] {
+  padding: var(--statistics-glass-padding-portrait);
+}
+.stats[data-surface="corner"] {
+  --statistics-plot-radius: var(--statistics-corner-plot-radius);
+  max-width: 100%;
+  max-height: calc(100% - var(--statistics-panel-bar) - var(--statistics-panel-clearance));
+  padding: var(--statistics-corner-padding);
+  border-radius: var(--statistics-corner-radius);
+  background: var(--statistics-corner-fill);
+}
+.root[data-width-compact]:not([data-width-small]) .stats[data-surface="corner"]:not([data-portrait]) {
+  max-width: 100%;
+  max-height: calc(100% - var(--statistics-panel-inset-compact));
+  padding: var(--statistics-panel-padding-compact);
+  border-radius: var(--statistics-corner-radius-compact);
+}
+.root .stats[data-surface="corner"][data-surface] {
+  top: 0;
+  left: 0;
+}
+.stats[data-surface="corner"][data-portrait] {
+  width: 100%;
+  max-width: 100%;
+  padding: var(--statistics-corner-padding-portrait);
+}
+.root[data-layout="tv"]:not([data-width-compact]) .stats[data-surface="corner"]:not([data-portrait]) {
+  font-size: var(--statistics-panel-font);
+}
+.stats[data-surface="bare"] {
+  top: calc(var(--statistics-panel-inset) - var(--statistics-bare-lift));
+  padding: var(--statistics-bare-lift) calc(var(--statistics-bare-end) + var(--statistics-bare-reach)) 0 0;
+  border-radius: 0;
+  background: none;
+  text-shadow: var(--statistics-bare-text-shadow);
+}
+.root[data-width-compact]:not([data-width-small]) .stats[data-surface="bare"]:not([data-portrait]) {
+  top: calc(var(--statistics-panel-inset-compact) - var(--statistics-bare-lift));
+  padding: var(--statistics-bare-lift) var(--statistics-bare-end) 0 0;
+}
+.stats[data-surface="bare"][data-portrait] {
+  top: calc(var(--statistics-bare-portrait-top) - var(--statistics-bare-lift));
+  left: var(--statistics-bare-portrait-left);
+  width: calc(100% - var(--statistics-bare-portrait-trim) + var(--statistics-bare-reach));
+  max-width: calc(100% - var(--statistics-bare-portrait-trim) + var(--statistics-bare-reach));
+  padding: var(--statistics-bare-lift) calc(var(--statistics-bare-end) + var(--statistics-bare-reach)) 0 0;
+}
+.stats[data-surface="bare"] .stats-plot {
+  background: none;
+}
+.stats[data-surface="bare"] .stats-action {
+  top: 0;
+  right: 0;
+}
+.stats[data-surface="bare"] .stats-action.copy {
+  top: var(--statistics-bare-second);
+}
+.stats-shade {
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  background: var(--statistics-bare-shade);
+  -webkit-mask-image:
+    linear-gradient(to right, var(--statistics-panel-ink) calc(100% - var(--statistics-bare-fade-right)), transparent),
+    linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-bare-fade-bottom)), transparent);
+  mask-image:
+    linear-gradient(to right, var(--statistics-panel-ink) calc(100% - var(--statistics-bare-fade-right)), transparent),
+    linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-bare-fade-bottom)), transparent);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  pointer-events: none;
+}
+.stats-shade[data-portrait] {
+  -webkit-mask-image: linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-bare-portrait-fade)), transparent);
+  mask-image: linear-gradient(var(--statistics-panel-ink) calc(100% - var(--statistics-bare-portrait-fade)), transparent);
+}
+.stats-shade[data-slim] {
+  z-index: var(--lux-layer-menu, var(--lux-layer-controls));
+}
+.stats-shade[hidden] {
+  display: none;
+}
 .root[data-width-small] .stats:not([data-portrait]) {
   inset: 0;
   z-index: var(--lux-layer-menu, var(--lux-layer-controls));
@@ -381,6 +510,27 @@ export const STATISTICS_PANEL_STYLE = `
   visibility: hidden;
 }
 `;
+
+export function statisticsSurface(value) {
+  return value === "bare" || value === "glass" || value === "corner" ? value : "box";
+}
+
+export function placeStatisticsShade(shade, panel, { visible, portrait, compact }) {
+  shade.hidden = !visible;
+  if (!visible) {
+    return;
+  }
+  const reach = portrait ? SHADE_REACH.portrait : SHADE_REACH.wide;
+  const trim = compact && !portrait ? 0 : BARE_REACH;
+  const left = panel.offsetLeft - reach.left;
+  const top = panel.offsetTop + BARE_LIFT - reach.top;
+  shade.style.left = `${left}px`;
+  shade.style.top = `${top}px`;
+  shade.style.width = `${panel.offsetLeft + panel.offsetWidth - trim + reach.right - left}px`;
+  shade.style.height = `${panel.offsetTop + panel.offsetHeight + reach.bottom - top}px`;
+  shade.toggleAttribute("data-portrait", portrait);
+  shade.toggleAttribute("data-slim", panel.hasAttribute("data-slim"));
+}
 
 export function applyStatisticsPanelValues(root) {
   for (const [name, value] of Object.entries(PANEL_VALUES)) {

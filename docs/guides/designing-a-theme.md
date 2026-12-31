@@ -28,6 +28,23 @@ The style applies to settings and to other panels that use the same menu roles.
 [Menu animation slots](animating-a-theme.md#slots) describe how the theme can animate those roles.
 The menu styles and transitions are available in the theme format while renderer support is being added.
 
+## Statistics
+
+Every theme shows the same playback statistics and graphs, and viewers open them by holding the settings button. A theme
+chooses only what the panel sits on, and whether the settings menu lists it too. Set the two in `theme.json`, as in
+`"statistics": { "surface": "glass", "inSettings": true }`:
+
+| `surface` | The panel |
+|-----------|-----------|
+| `box` | A dark rounded box. This is the default |
+| `bare` | Text over a soft shade, with no box |
+| `glass` | A blurred, tinted panel with a thin edge. It turns solid where glass is off |
+| `corner` | A flat panel flush in the top left corner |
+
+A player narrower than 480 pixels that is not upright uses the same plain fill for every surface. Set `inSettings` to
+`true` to add a Statistics row to the settings menu; the web and desktop players draw it. Declare `requires.contract` as
+`2` when using this member.
+
 ## Start from a copy
 
 ```sh

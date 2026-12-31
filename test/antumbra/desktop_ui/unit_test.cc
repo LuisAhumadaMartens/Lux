@@ -47,6 +47,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -8536,6 +8537,24 @@ TEST_F(OverlayBuilderTest, RequiresAFontAndAPositiveAtlas) {
   const std::shared_ptr<const FontFace> face =
       *FontFace::Create(EmbeddedFontData());
   EXPECT_FALSE(UiOverlayBuilder::Create(face, 0).ok());
+}
+
+TEST_F(OverlayBuilderTest, AFadeKeepsItsColourUntilTheRampAndEndsClear) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawFade(FadeCommand{.rect = Rect{10.0F, 10.0F, 100.0F, 60.0F},
+                            .colour = Rgba{0.0F, 0.0F, 0.0F, 0.8F},
+                            .fade_right = 40.0F,
+                            .fade_bottom = 30.0F});
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  EXPECT_EQ(frame->vertices.size(), 7U * 7U * 6U);
+  const auto [least, most] = std::ranges::minmax(
+      frame->vertices, {}, [](const auto& vertex) { return vertex.alpha; });
+  EXPECT_FLOAT_EQ(least.alpha, 0.0F);
+  EXPECT_FLOAT_EQ(most.alpha, 0.8F);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
 }
 
 TEST_F(OverlayBuilderTest, BuildsOneTrianglePairPerShape) {

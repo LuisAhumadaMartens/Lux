@@ -41,6 +41,8 @@ inline constexpr CubicBezier kStatisticsHoldEase{
 inline constexpr Rgba kStatisticsEdge{1, 1, 1, 0.55F};
 inline constexpr Rgba kStatisticsSquareFill{6.0F / 255, 9.0F / 255, 20.0F / 255,
                                             0.45F};
+inline constexpr Rgba kStatisticsSquareGlassFill{16.0F / 255, 18.0F / 255,
+                                                 30.0F / 255, 0.62F};
 inline constexpr Rgba kStatisticsMarkInk{12.0F / 255, 16.0F / 255, 32.0F / 255,
                                          1};
 inline constexpr Rgba kStatisticsHint{1, 1, 1, 0.35F};
@@ -98,6 +100,58 @@ inline constexpr float kStatisticsActionReach = 10;
 inline constexpr float kStatisticsActionSpace = 34;
 inline constexpr Rgba kStatisticsCopied{143.0F / 255, 240.0F / 255,
                                         180.0F / 255, 1};
+
+inline constexpr float kStatisticsRadiusGlass = 20;
+inline constexpr float kStatisticsRadiusCorner = 14;
+inline constexpr float kStatisticsRadiusCornerCompact = 12;
+inline constexpr float kStatisticsPlotRadiusGlass = 9;
+inline constexpr float kStatisticsPlotRadiusCorner = 2;
+inline constexpr float kStatisticsGlassBlur = 22;
+inline constexpr float kStatisticsGlassSaturation = 1.6F;
+inline constexpr float kStatisticsGlassBorder = 1;
+inline constexpr Rgba kStatisticsGlassFill{16.0F / 255, 18.0F / 255,
+                                           30.0F / 255, 0.72F};
+inline constexpr Rgba kStatisticsGlassEdge{1, 1, 1, 0.16F};
+inline constexpr Rgba kStatisticsCornerFill{6.0F / 255, 8.0F / 255, 18.0F / 255,
+                                            0.92F};
+inline constexpr Rgba kStatisticsBareShade{4.0F / 255, 6.0F / 255, 14.0F / 255,
+                                           0.80F};
+inline constexpr float kStatisticsBareLift = 4;
+inline constexpr float kStatisticsBareReach = 8;
+inline constexpr float kStatisticsBareEnd = 26;
+inline constexpr float kStatisticsBarePortraitX = 18;
+inline constexpr float kStatisticsBarePortraitY = 16;
+inline constexpr float kStatisticsBarePortraitTrim = 44;
+inline constexpr float kStatisticsShadeStart = 18;
+inline constexpr float kStatisticsShadeRight = 150;
+inline constexpr float kStatisticsShadeBottom = 120;
+inline constexpr float kStatisticsShadeFadeRight = 170;
+inline constexpr float kStatisticsShadeFadeBottom = 132;
+inline constexpr float kStatisticsPortraitShadeTop = 16;
+inline constexpr float kStatisticsPortraitShadeRight = 50;
+inline constexpr float kStatisticsPortraitShadeBottom = 46;
+inline constexpr float kStatisticsPortraitShadeFade = 54;
+inline constexpr float kStatisticsTextShadowOffset = 1;
+inline constexpr float kStatisticsTextShadowSigma = 1.5F;
+inline constexpr float kStatisticsTextShadowAlpha = 0.75F;
+
+struct StatisticsPadding {
+  float top;
+  float end;
+  float bottom;
+  float start;
+};
+
+inline constexpr StatisticsPadding kStatisticsGlassWide{
+    .top = 15, .end = 41, .bottom = 14, .start = 18};
+inline constexpr StatisticsPadding kStatisticsGlassCompact{
+    .top = 10, .end = 33, .bottom = 9, .start = 13};
+inline constexpr StatisticsPadding kStatisticsGlassPortrait{
+    .top = 11, .end = 35, .bottom = 10, .start = 15};
+inline constexpr StatisticsPadding kStatisticsCornerWide{
+    .top = 14, .end = 40, .bottom = 13, .start = 20};
+inline constexpr StatisticsPadding kStatisticsCornerPortrait{
+    .top = 10, .end = 40, .bottom = 9, .start = 20};
 
 struct StatisticsMetrics {
   float pad_top;
