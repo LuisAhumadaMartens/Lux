@@ -421,7 +421,8 @@ sRGB, and a target that stores values outside 0 to 1 can show more than sRGB.
 
 `DesktopWindow` also installs the theme's settings as the player's
 [theme layer](theme-bundle.md#theme-layer-settings) whenever it opens a theme, so integrator and user values still
-outrank them, and clears the layer when the window is destroyed. A theme whose settings the store refuses is drawn
+outrank them except for the [settings the theme owns](settings-ownership.md#what-the-registry-enforces), and clears
+the layer when the window is destroyed. A theme whose settings the store refuses is drawn
 with no theme layer and a logged warning.
 
 ### Switching and registering themes
