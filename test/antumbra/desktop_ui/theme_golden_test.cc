@@ -367,8 +367,8 @@ TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
         opened->feed, kDesktop, theme.schemes.front(), state,
         penumbra::desktop::PixelSize{.width = 960, .height = 540}, &seek_track,
         [](testing::DriverHarness& harness) {
-          harness.Send(umbra::ui::FocusControl{
-              .id = umbra::ui::ControlId::kVolume});
+          harness.Send(
+              umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});
         },
         nullptr, &vertical);
     ASSERT_TRUE(image.has_value());

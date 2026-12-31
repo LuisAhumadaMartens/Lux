@@ -1728,8 +1728,7 @@ class Packer {
                             .pressable = shown && !tv && modes.chrome_visible};
   }
 
-  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup,
-                                      const Rect& viewport,
+  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& viewport,
                                       bool touch) const {
     return popup.x >= viewport.x && popup.Right() <= viewport.Right() &&
            popup.y >= viewport.y && popup.Bottom() <= viewport.Bottom() &&
@@ -1740,11 +1739,11 @@ class Packer {
             layout_.secondary_time_box->Intersected(popup).Empty()) &&
            std::ranges::none_of(
                layout_.controls, [&popup, touch](const ControlLayout& control) {
-                 const Rect& covered = !touch &&
-                                               control.id == ControlId::kSeekBar &&
-                                               !control.track.Empty()
-                                           ? control.track
-                                           : control.hit;
+                 const Rect& covered =
+                     !touch && control.id == ControlId::kSeekBar &&
+                             !control.track.Empty()
+                         ? control.track
+                         : control.hit;
                  return !covered.Intersected(popup).Empty();
                });
   }
@@ -1786,8 +1785,9 @@ class Packer {
     bool vertical = false;
   };
 
-  [[nodiscard]] VolumePlacement MeasureVolume(
-      const Rect& button, const VolumeGeometry& geometry, bool touch) const {
+  [[nodiscard]] VolumePlacement MeasureVolume(const Rect& button,
+                                              const VolumeGeometry& geometry,
+                                              bool touch) const {
     const Rect viewport{0, 0, input_->viewport.width, input_->viewport.height};
     const Point centre = button.Centre();
     const Rect side{rtl_ ? button.Right() + geometry.side_gap
