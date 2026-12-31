@@ -1189,6 +1189,50 @@ test("the settings panel lists the speeds of the theme and names what the mute r
   }
 });
 
+test("an upright player keeps the time and moves the sound to the settings, which hide the controls", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const control = (name) => page.locator(`lux-player .controls [data-control=${name}]`);
+    const time = page.locator("lux-player [part=time]");
+    const menu = page.locator("lux-player [data-menu-style=panel]");
+    const upright = page.locator("lux-player [data-upright]");
+    const resize = async (width, height) => {
+      await page.setViewportSize({ width: 900, height: height + 100 });
+      await fixture(page, ({ element }, [across, down]) => {
+        element.style.width = `${across}px`;
+        element.style.height = `${down}px`;
+      }, [width, height]);
+    };
+    for (const [width, height] of [[330, 587], [700, 900]]) {
+      await resize(width, height);
+      await upright.waitFor();
+      assert.match(await time.innerText(), /^0:00\s*\/\s*0:/, String(width));
+      assert.equal(await control("mute").isVisible(), false);
+      assert.equal(await control("volume").isVisible(), false);
+      await control("settings").click();
+      await menu.waitFor();
+      assert.equal(await menu.getByRole("menuitem", { name: "Mute", exact: true }).isVisible(), true);
+      for (const name of ["play_pause", "settings", "fullscreen"]) {
+        assert.equal(await control(name).isVisible(), false, `${name} at ${width}`);
+      }
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      await control("settings").waitFor();
+    }
+    await resize(700, 400);
+    await control("mute").waitFor();
+    assert.equal(await upright.count(), 0);
+    await control("settings").click();
+    await menu.waitFor();
+    assert.equal(await menu.getByRole("menuitem", { name: "Mute", exact: true }).count(), 0);
+    assert.equal(await control("play_pause").isVisible(), true);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a click and the shared keys play, pause and seek through the machine, and the seek bar follows", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {

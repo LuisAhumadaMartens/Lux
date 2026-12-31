@@ -134,16 +134,14 @@ std::optional<umbra::ui::UiConfig> FittedConfig(
     return std::nullopt;
   }
   const Size size{pixels.width / density, pixels.height / density};
-  const umbra::ui::ViewportControls controls = ViewportControlsFor(size.width);
-  const bool menu_controls =
-      !current.themed_menu || pixels.height <= pixels.width;
-  if (current.viewport_controls == controls &&
-      current.menu_controls == menu_controls) {
+  const umbra::ui::ViewportControls controls =
+      ViewportControlsFor(size, current.control_spacing.has_value() &&
+                                    current.layout != umbra::ui::Layout::kTv);
+  if (current.viewport_controls == controls) {
     return std::nullopt;
   }
   umbra::ui::UiConfig config = current;
   config.viewport_controls = controls;
-  config.menu_controls = menu_controls;
   return config;
 }
 

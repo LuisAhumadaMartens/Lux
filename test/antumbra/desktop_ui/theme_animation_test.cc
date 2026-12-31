@@ -281,7 +281,8 @@ TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots, 0);
 }
 
-TEST_P(DesktopUiAnimationTest, AThemedMenuLeavesOutBarControlsWhenUpright) {
+TEST_P(DesktopUiAnimationTest,
+       AnOfficialThemeUsesTheUprightBarInAnUprightWindow) {
   RigOptions options = Edge();
   options.width = 360;
   options.height = 640;
@@ -292,11 +293,13 @@ TEST_P(DesktopUiAnimationTest, AThemedMenuLeavesOutBarControlsWhenUpright) {
   ASSERT_TRUE(rig->ui->SetTheme(Theme("dawn").feed, {}).ok());
   static_cast<void>(rig->Render());
   EXPECT_TRUE(rig->harness.Driver().Config().themed_menu);
-  EXPECT_FALSE(rig->harness.Driver().Config().menu_controls);
+  EXPECT_EQ(rig->harness.Driver().Config().viewport_controls,
+            umbra::ui::ViewportControls::kUpright);
   ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
   static_cast<void>(rig->Render());
   EXPECT_FALSE(rig->harness.Driver().Config().themed_menu);
-  EXPECT_TRUE(rig->harness.Driver().Config().menu_controls);
+  EXPECT_EQ(rig->harness.Driver().Config().viewport_controls,
+            umbra::ui::ViewportControls::kCompact);
 }
 
 TEST_P(DesktopUiAnimationTest, ControlsAppearingMatchTheTheme) {

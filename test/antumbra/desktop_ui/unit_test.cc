@@ -2098,7 +2098,7 @@ TEST_F(LayoutTest, CompactAdFitsItsStatusAndControlsAcrossWidthBoundaries) {
                               339.0F, 240.0F, 239.0F, 200.0F, 620.0F}) {
       SCOPED_TRACE(width);
       umbra::ui::UiConfig config = harness_->Machine().Config();
-      config.viewport_controls = ViewportControlsFor(width);
+      config.viewport_controls = ViewportControlsFor(Size{width, 0}, false);
       harness_->SetConfig(config);
       snapshot_ = harness_->Snapshot();
       const Layout layout = Relayout(Size{width, 270});
@@ -2805,6 +2805,54 @@ TEST_F(LayoutTest, Under480KeepsElapsedTimeAndUnder340RemovesIt) {
             "3:48");
   EXPECT_TRUE(Relayout(Size{340, 270}).time_box.has_value());
   EXPECT_FALSE(Relayout(Size{339, 270}).time_box.has_value());
+}
+
+std::shared_ptr<const umbra::theme::ThemeLayout> OneRowWithOneClock() {
+  umbra::theme::ThemeLayout layout =
+      *testing::ExampleLayout("thread", "inline");
+  for (umbra::theme::LayoutRegion& region : layout.regions) {
+    for (umbra::theme::LayoutRow& row : region.rows) {
+      std::erase_if(row.items, [](const umbra::theme::LayoutItem& item) {
+        return item.kind == umbra::theme::LayoutItemKind::kTimeSecondary;
+      });
+    }
+  }
+  return std::make_shared<const umbra::theme::ThemeLayout>(std::move(layout));
+}
+
+TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
+  using umbra::ui::ControlId;
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  for (const bool one_row : {false, true}) {
+    SCOPED_TRACE(one_row);
+    theme_layout_ =
+        one_row ? OneRowWithOneClock() : testing::DefaultTheme().layout;
+    time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
+    static_cast<void>(Compute(PlayingWithMenu, Size{330, 587}));
+    for (const Size size : {Size{330, 587}, Size{480, 800}, Size{800, 1000}}) {
+      SCOPED_TRACE(size.width);
+      const Layout upright = Relayout(size);
+      EXPECT_EQ(upright.viewport_controls,
+                umbra::ui::ViewportControls::kUpright);
+      EXPECT_TRUE(upright.time_box.has_value());
+      EXPECT_EQ(upright.elapsed_time_only, one_row);
+      EXPECT_TRUE(upright.combined_time);
+      for (const ControlId id : {ControlId::kMute, ControlId::kVolume,
+                                 ControlId::kPictureInPicture}) {
+        EXPECT_EQ(upright.Find(id), nullptr);
+      }
+      EXPECT_NE(upright.Find(ControlId::kSettings), nullptr);
+      EXPECT_NE(upright.Find(ControlId::kFullscreen), nullptr);
+    }
+    EXPECT_FALSE(Relayout(Size{330, 330}).time_box.has_value());
+    EXPECT_NE(Relayout(Size{800, 450}).Find(ControlId::kMute), nullptr);
+  }
 }
 
 TEST_F(LayoutTest, TokenModesChangeTheMetricsWithoutRendererChanges) {
@@ -7797,7 +7845,7 @@ TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
   EXPECT_FLOAT_EQ(portrait.menu->panel.width, 314);
   EXPECT_FLOAT_EQ(portrait.menu->panel.Bottom(), 579);
   EXPECT_FLOAT_EQ(portrait.menu->look->corner, 20);
-  EXPECT_FALSE(portrait.MenuCoversChrome());
+  EXPECT_TRUE(portrait.MenuCoversChrome());
   EXPECT_TRUE(small.MenuCoversChrome());
 }
 
@@ -7958,7 +8006,7 @@ TEST_F(LayoutTest, SettingsKeepTheirPageAndHighlightWhenThePlayerResizes) {
   for (const Size viewport :
        {Size{479, 271}, Size{339, 192}, Size{239, 136}, Size{620, 350}}) {
     umbra::ui::UiConfig config = harness_->Machine().Config();
-    config.viewport_controls = ViewportControlsFor(viewport.width);
+    config.viewport_controls = ViewportControlsFor(viewport, false);
     harness_->SetConfig(config);
     snapshot_ = harness_->Snapshot();
     const Layout layout = Relayout(viewport);

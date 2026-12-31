@@ -917,7 +917,7 @@ TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
 }
 
-TEST_F(UiDriverTest, TheMenuCanLeaveOutTheControlsThatTheBarHasNoRoomFor) {
+TEST_F(UiDriverTest, AnUprightMenuOffersTheSoundAndLeavesOutPictureInPicture) {
   Create();
   Load();
   driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
@@ -926,9 +926,11 @@ TEST_F(UiDriverTest, TheMenuCanLeaveOutTheControlsThatTheBarHasNoRoomFor) {
   narrow.viewport_controls = ViewportControls::kNarrow;
   driver_->SetConfig(narrow);
   EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
-  narrow.menu_controls = false;
+  narrow.viewport_controls = ViewportControls::kUpright;
   driver_->SetConfig(std::move(narrow));
-  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  const auto upright = driver_->TakeSnapshot();
+  ASSERT_EQ(upright->menu.root->children.size(), 2U);
+  EXPECT_EQ(upright->menu.root->children[1].label_key, "control.mute");
 }
 
 TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
