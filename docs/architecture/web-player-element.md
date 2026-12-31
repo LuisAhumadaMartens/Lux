@@ -686,6 +686,22 @@ The control row shows the ad's progress beside Play: the time left and a bar tha
 `--lux-color-seekbar-ad`. While the length is unknown the bar shows its rail only and has no value. A theme with a
 glass bar keeps an opaque bar during the break.
 
+A theme with `ui.controls.spacing` draws one row instead of the ad band and the control bar, laid out by
+`web/ad_bar.mjs`. `data-ad-bar` on the root is `line`, `rows` or `edge` after the shape of the theme's bar.
+
+- The row holds Play, the parts `ad-status` (the pod position, part `ad-badge`, and the time left) and `ad-progress`,
+  then Learn more, Skip, the volume and fullscreen. While Skip waits, its text counts down.
+- The bar stands on an opaque strip. The strip has a set height for each kind of player and grows when the controls
+  need more, so the ad container always ends above it. A glass theme keeps its panel 10 px off the sides and 8 px off
+  the lower edge.
+- The volume slider opens inside the row, left of the mute button. A pop-up would cover the ad.
+- Upright players, players narrower than 340 px and touch players narrower than 480 px have no volume button during a
+  break. `AD_VOLUME` holds one condition for each case.
+- An upright player shows Learn more as an icon. Its one-row bar has no progress bar.
+- Contents that do not fit leave in a fixed order, listed in `data-ad-fit`: the long pod position, the pod position, the
+  progress bar and Learn more.
+- Below 240 px the reduced ad band described above stays, so that Skip remains within reach.
+
 With `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
 [chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md), with the part
 `seekbar-chapter`.
@@ -693,8 +709,8 @@ With `ui.progress.segments` set to `chapters`, the seek bar is cut at each bound
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
 and TV layouts, a break owned by an ad provider reserves a 16:9 ad surface with the band and controls below it. When
-Lux owns the controls in a player with a preferred aspect ratio, the ad surface shares the available height with the
-band and controls so that Skip ad stays inside the player bounds.
+Lux owns the controls in a player with a preferred aspect ratio, or the theme draws the one-row ad bar, the ad surface
+shares the available height with the band and controls so that they stay inside the player bounds.
 
 The element enters ad mode from the events passed to `reportAdEvent`, which `attachImaAds` calls during a real break. It
 keeps the state of the current break, so a UI rebuilt for a new language direction or factory returns to ad mode. A new

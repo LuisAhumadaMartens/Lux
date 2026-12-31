@@ -15,7 +15,8 @@ public class LuxAudioCodec private constructor(
 ) : MediaCodec.Callback() {
     private val handler = Handler(thread.looper)
     private val lock = Any()
-    private val restartLock = Any()
+    private val codecLock = Any()
+    private var released = false
     private var epoch = 0L
 
     @Volatile
@@ -43,19 +44,20 @@ public class LuxAudioCodec private constructor(
     }
 
     public fun flush(next: Long): Int = guard {
-        synchronized(restartLock) {
-            requestedEpoch = next
-            codec.flush()
-        }
+        requestedEpoch = next
+        codec.flush()
         handler.post { resume(next) }
     }
 
     public fun release() {
         synchronized(lock) { listener = 0L }
-        try {
-            codec.release()
-        } catch (error: IllegalStateException) {
-            Log.w(TAG, "release failed", error)
+        synchronized(codecLock) {
+            released = true
+            try {
+                codec.release()
+            } catch (error: IllegalStateException) {
+                Log.w(TAG, "release failed", error)
+            }
         }
         thread.quitSafely()
     }
@@ -65,39 +67,27 @@ public class LuxAudioCodec private constructor(
     }
 
     override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
-        if (epoch != requestedEpoch) {
-            return
-        }
+        var format: MediaFormat? = null
+        var data: ByteArray? = null
         val status = guard {
-            val format = codec.getOutputFormat(index)
-            val encoding = format.optional(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-            var data: ByteArray? = null
-            if (info.size > 0) {
-                check(
-                    encoding == AudioFormat.ENCODING_PCM_16BIT ||
-                        encoding == AudioFormat.ENCODING_PCM_FLOAT,
-                ) { "unsupported PCM encoding $encoding" }
-                val buffer = checkNotNull(codec.getOutputBuffer(index))
-                buffer.limit(info.offset + info.size)
-                buffer.position(info.offset)
-                data = ByteArray(info.size).also { buffer.get(it) }
-            }
-            codec.releaseOutputBuffer(index, false)
-            val endOfStream = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
-            report {
-                nativeOnOutput(
-                    it,
-                    epoch,
-                    info.presentationTimeUs,
-                    format.getInteger(MediaFormat.KEY_SAMPLE_RATE),
-                    format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
-                    format.optional(MediaFormat.KEY_CHANNEL_MASK, 0),
-                    encoding == AudioFormat.ENCODING_PCM_FLOAT,
-                    data,
-                    endOfStream,
-                )
+            if (epoch == requestedEpoch) {
+                val current = codec.getOutputFormat(index)
+                if (info.size > 0) {
+                    val encoding = current.encoding()
+                    check(
+                        encoding == AudioFormat.ENCODING_PCM_16BIT ||
+                            encoding == AudioFormat.ENCODING_PCM_FLOAT,
+                    ) { "unsupported PCM encoding $encoding" }
+                    val buffer = checkNotNull(codec.getOutputBuffer(index))
+                    buffer.limit(info.offset + info.size)
+                    buffer.position(info.offset)
+                    data = ByteArray(info.size).also { buffer.get(it) }
+                }
+                codec.releaseOutputBuffer(index, false)
+                format = current
             }
         }
+        format?.let { deliver(it, info, data) }
         if (status == FATAL && epoch == requestedEpoch) {
             report { nativeOnError(it, false) }
         }
@@ -110,9 +100,26 @@ public class LuxAudioCodec private constructor(
         report { nativeOnError(it, error.isTransient) }
     }
 
+    private fun deliver(format: MediaFormat, info: MediaCodec.BufferInfo, data: ByteArray?) {
+        val endOfStream = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+        report {
+            nativeOnOutput(
+                it,
+                epoch,
+                info.presentationTimeUs,
+                format.getInteger(MediaFormat.KEY_SAMPLE_RATE),
+                format.getInteger(MediaFormat.KEY_CHANNEL_COUNT),
+                format.optional(MediaFormat.KEY_CHANNEL_MASK, 0),
+                format.encoding() == AudioFormat.ENCODING_PCM_FLOAT,
+                data,
+                endOfStream,
+            )
+        }
+    }
+
     private fun resume(next: Long) {
-        val status = synchronized(restartLock) {
-            if (next != requestedEpoch) {
+        val status = synchronized(codecLock) {
+            if (released || next != requestedEpoch) {
                 return
             }
             epoch = next
@@ -147,18 +154,23 @@ public class LuxAudioCodec private constructor(
         }
     }
 
-    private inline fun guard(call: () -> Unit): Int = try {
-        call()
-        OK
-    } catch (error: MediaCodec.CodecException) {
-        Log.w(TAG, "codec call failed " + error.diagnosticInfo, error)
-        if (error.isTransient) TRANSIENT else FATAL
-    } catch (error: IllegalStateException) {
-        Log.w(TAG, "codec call in the wrong state", error)
-        FATAL
-    } catch (error: IllegalArgumentException) {
-        Log.w(TAG, "codec call rejected", error)
-        FATAL
+    private inline fun guard(call: () -> Unit): Int = synchronized(codecLock) {
+        if (released) {
+            return@synchronized FATAL
+        }
+        try {
+            call()
+            OK
+        } catch (error: MediaCodec.CodecException) {
+            Log.w(TAG, "codec call failed " + error.diagnosticInfo, error)
+            if (error.isTransient) TRANSIENT else FATAL
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "codec call in the wrong state", error)
+            FATAL
+        } catch (error: IllegalArgumentException) {
+            Log.w(TAG, "codec call rejected", error)
+            FATAL
+        }
     }
 
     public companion object {
@@ -210,5 +222,8 @@ public class LuxAudioCodec private constructor(
 
         private fun MediaFormat.optional(key: String, fallback: Int): Int =
             if (containsKey(key)) getInteger(key) else fallback
+
+        private fun MediaFormat.encoding(): Int =
+            optional(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
     }
 }

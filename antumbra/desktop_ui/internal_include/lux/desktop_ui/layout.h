@@ -30,6 +30,11 @@ struct TextBlock {
 
 enum class TrackGrowth { kFromCentre, kUpwards, kFromEdge };
 
+struct PillFace {
+  Rect box;
+  bool solid = false;
+};
+
 struct ControlLayout {
   umbra::ui::ControlId id = umbra::ui::ControlId::kPlayPause;
   umbra::ui::ControlKind kind = umbra::ui::ControlKind::kButton;
@@ -44,6 +49,7 @@ struct ControlLayout {
   bool vertical = false;
   float knob_diameter = 0;
   std::optional<TextBlock> label;
+  std::optional<PillFace> pill;
   std::string_view region;
 };
 
@@ -262,6 +268,15 @@ struct AdTrackLayout {
   bool rtl = false;
 };
 
+struct AdBarLayout {
+  Rect backdrop;
+  std::optional<Rect> panel;
+  float panel_radius = 0;
+  std::optional<Rect> badge;
+  float badge_radius = 0;
+  std::string countdown;
+};
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -286,6 +301,7 @@ struct Layout {
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
   std::optional<AdTrackLayout> ad_track;
+  std::optional<AdBarLayout> ad_bar;
   std::optional<TextBlock> live_clock_separator;
   float time_baseline = 0;
   float secondary_time_baseline = 0;

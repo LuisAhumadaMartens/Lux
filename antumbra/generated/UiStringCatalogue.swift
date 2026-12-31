@@ -5,6 +5,7 @@ public enum UiStringCatalogue {
     "ad.countdown_compact": ["en": "Skip in {seconds}", "es": "Omitir en {seconds}", "ca": "Omet en {seconds}", "ru": "Пропустить через {seconds} с", "en-XA": "[Skíp íñ {seconds} ~~~]", "ar-XB": "[Skip in {seconds}]"],
     "ad.pod_position": ["en": "Ad {index} of {count}", "es": "Anuncio {index} de {count}", "ca": "Anunci {index} de {count}", "ru": "Реклама {index} из {count}", "en-XA": "[Ád {index} óf {count} ~~~]", "ar-XB": "[Ad {index} of {count}]"],
     "ad.pod_position_compact": ["en": "Ad {index}/{count}", "es": "Anuncio {index}/{count}", "ca": "Anunci {index}/{count}", "ru": "Реклама {index}/{count}", "en-XA": "[Ád {index}/{count} ~~~]", "ar-XB": "[Ad {index}/{count}]"],
+    "ad.skip": ["en": "Skip", "es": "Omitir", "ca": "Omet", "ru": "Пропустить", "en-XA": "[Skíp ~~~]", "ar-XB": "[Skip]"],
     "announce.ad_started": ["en": "Advertisement", "es": "Anuncio", "ca": "Anunci", "ru": "Реклама", "en-XA": "[Ádvértíséméñt ~~~]", "ar-XB": "[Advertisement]"],
     "announce.behind_live_edge": ["en": "Behind live", "es": "Con retraso respecto al vivo", "ca": "Amb retard respecte al directe", "ru": "Отставание от прямого эфира", "en-XA": "[Béhíñd lívé ~~~]", "ar-XB": "[Behind live]"],
     "announce.error": ["en": "Playback error {code}", "es": "Error de reproducción {code}", "ca": "Error de reproducció {code}", "ru": "Ошибка воспроизведения {code}", "en-XA": "[Pláýbáçk érrór {code} ~~~]", "ar-XB": "[Playback error {code}]"],
