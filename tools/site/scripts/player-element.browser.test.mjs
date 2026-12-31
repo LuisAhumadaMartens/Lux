@@ -212,6 +212,77 @@ test("a themed Replay disc keeps its smaller glyph across the responsive widths"
   });
 });
 
+test("the skip feedback draws each look, adds up, and leaves", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    const feedback = player.locator(".skip-feedback");
+    const face = feedback.locator(".skip-face");
+    const layout = { active: true, regions: [], centre_play: "bare", skip_feedback: "number" };
+    const skip = (side, seconds, sequence) => update(page, { modes: { skip: { side, seconds, sequence } } });
+    await player.evaluate((element) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+    });
+    await update(page, { layout });
+    assert.equal(await feedback.count(), 0);
+    await skip("forward", 5, 1);
+    assert.equal(await feedback.textContent(), "+5");
+    assert.equal(await feedback.getAttribute("aria-hidden"), "true");
+    assert.equal(await face.evaluate((node) => getComputedStyle(node).fontSize), "36px");
+    assert.equal(await face.evaluate((node) => getComputedStyle(node).pointerEvents), "none");
+    const centre = async () => {
+      const box = await face.boundingBox();
+      const bounds = await player.boundingBox();
+      return [Math.round(box.x + box.width / 2 - bounds.x), Math.round(box.y + box.height / 2 - bounds.y)];
+    };
+    await face.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    assert.deepEqual(await centre(), [768, 270]);
+    await skip("forward", 10, 2);
+    assert.equal(await feedback.textContent(), "+10");
+    assert.equal(await feedback.count(), 1);
+    await skip("back", 5, 3);
+    assert.equal(await feedback.textContent(), "\u22125");
+    await face.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    assert.deepEqual(await centre(), [192, 270]);
+
+    await update(page, { layout: { ...layout, skip_feedback: "arrow" } });
+    await skip("back", 10, 4);
+    assert.equal(await feedback.textContent(), "10");
+    assert.equal(await feedback.locator("svg").count(), 1);
+    assert.equal((await face.boundingBox()).width, 72);
+    for (const [kind, border, background] of [
+      ["disc", "0px", "rgba(16, 18, 30, 0.62)"], ["glass", "1px", "rgba(16, 18, 30, 0.62)"], ["bare", "0px", "rgba(0, 0, 0, 0)"],
+    ]) {
+      await update(page, { layout: { ...layout, skip_feedback: "arrow", centre_play: kind } });
+      assert.equal(await face.evaluate((node) => getComputedStyle(node).backgroundColor), background);
+      assert.equal(await face.evaluate((node) => getComputedStyle(node).borderTopWidth), border);
+    }
+
+    for (const [menu, arrival] of [["list", "translateX(-18px)"], ["sheet", "scale(0.9)"], ["drawer", "translateX(-46px)"], ["panel", ""]]) {
+      await update(page, { theme_animations: { settings_menu: menu, animations: {} } });
+      assert.equal(await feedback.getAttribute("data-menu"), menu);
+      assert.equal(await feedback.evaluate((node) => getComputedStyle(node).getPropertyValue("--skip-arrival")), arrival);
+    }
+
+    await update(page, { modes: { skip: undefined } });
+    await feedback.waitFor({ state: "detached" });
+    await skip("forward", 5, 5);
+    await update(page, { layout: { active: true, regions: [], centre_play: "bare" } });
+    assert.equal(await feedback.count(), 0);
+  });
+});
+
+test("the skip feedback stands still with reduced motion", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    const face = player.locator(".skip-feedback .skip-face");
+    await update(page, { layout: { active: true, regions: [], centre_play: "bare", skip_feedback: "arrow" } });
+    await update(page, { modes: { skip: { side: "forward", seconds: 5, sequence: 1 } } });
+    await update(page, { modes: { skip: { side: "forward", seconds: 10, sequence: 2 } } });
+    assert.equal(await face.evaluate((node) => node.getAnimations({ subtree: true }).length), 0);
+  });
+});
+
 test("a finished live stream says so, and only while it is the ended one", async () => {
   await withPlayer({ reducedMotion: "reduce" }, {
     settings: defaults,

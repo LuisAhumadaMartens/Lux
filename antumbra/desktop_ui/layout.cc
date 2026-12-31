@@ -1797,8 +1797,11 @@ class Packer {
     const float scale = tv ? kTvControlScale : 1.0F;
     const auto [width, height] = input_->viewport;
     const CentrePlayTier* narrow = nullptr;
+    const bool upright =
+        layout_.viewport_controls == ViewportControls::kUpright &&
+        width >= kNarrowPlayerWidth;
     for (const CentrePlayTier& candidate : kNarrowCentrePlay) {
-      if (width / scale < candidate.below) {
+      if (!upright && width / scale < candidate.below) {
         narrow = &candidate;
         break;
       }

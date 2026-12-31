@@ -19,9 +19,10 @@ import { themeIcon } from "./theme_icons.mjs";
 import { AD_BAR_FIT, AD_BAR_STYLE, adBarContent, adBarSpacing, applyAdBar } from "./ad_bar.mjs";
 import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
 import { AdSound } from "./ad_sound.mjs";
-import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, MINIMAL_DISC } from "./centre_play.mjs";
+import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { SKIP_FEEDBACK_STYLE, SkipFeedback } from "./skip_feedback.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -1085,7 +1086,7 @@ ${AD_DOTS_STYLE}
 .region:not([data-glass]) > .region-backdrop {
   background-color: var(--region-surface-colour);
 }
-.seek-feedback {
+${SKIP_FEEDBACK_STYLE}.seek-feedback {
   position: absolute;
   top: 50%;
   left: 75%;
@@ -2534,6 +2535,7 @@ export class LuxPlayerElement extends HTMLElement {
   #adDots = null;
   #dotted = false;
   #centrePlay = null;
+  #skipFeedback = null;
   #timeText = null;
   #timeCells = null;
   #timeProbe = null;
@@ -3722,6 +3724,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const node of [parts.adBand, parts.spinner, parts.stats, parts.error, this.#notice.card, parts.menu, parts.rotateHint]) {
       publish(node);
     }
+    if (this.#skipFeedback?.node) publish(this.#skipFeedback.node);
     const placement = this.#captionPlacement();
     if (placement !== null) {
       rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
@@ -6415,6 +6418,47 @@ export class LuxPlayerElement extends HTMLElement {
         width: root.clientWidth,
         tv: root.dataset.layout === "tv",
         edge: layout?.regions.some(({ region }) => region === "edge") === true,
+        upright: root.hasAttribute("data-upright"),
+      },
+    });
+    this.#renderSkipFeedback();
+  }
+
+  #renderSkipFeedback() {
+    const layout = this.#themeLayout.active ? this.#sections.layout : undefined;
+    const modes = this.#fault === null ? this.#sections.modes : undefined;
+    if (layout?.skip_feedback === undefined || modes === undefined || modes.ad.active) {
+      this.#skipFeedback?.clear();
+      return;
+    }
+    this.#skipFeedback ??= new SkipFeedback({ document: this.ownerDocument, root: this.#root });
+    if (modes.skip === undefined && this.#skipFeedback.node === null) return;
+    const root = this.#root;
+    const bounds = root.getBoundingClientRect();
+    const bar = layout.regions.length === 0 ? null : root.querySelector('.region[data-region="bottom"]');
+    const barTop = bar === null ? 0 : bar.getBoundingClientRect().top;
+    const controlHeight = barTop > bounds.top ? bounds.bottom - barTop : 0;
+    const shown = this.controls && this.#chromeVisible();
+    const play = layout.centre_play === undefined ? null : centrePlaySizes(layout.centre_play, {
+      width: root.clientWidth, tv: false, edge: false, upright: root.hasAttribute("data-upright"),
+    });
+    const progress = this.#sections.progress;
+    this.#skipFeedback.render({
+      skip: modes.skip,
+      look: layout.skip_feedback,
+      material: layout.centre_play === "disc" || layout.centre_play === "glass" ? layout.centre_play : "bare",
+      menu: this.#sections.theme_animations?.settings_menu ?? "panel",
+      barHeight: progress?.awake_height_px || progress?.rest_height_px || 4,
+      player: {
+        width: root.clientWidth,
+        height: root.clientHeight,
+        upright: root.hasAttribute("data-upright"),
+        edge: layout.regions.some(({ region }) => region === "edge"),
+        playSize: play?.box ?? 0,
+        playTop: play === null ? .5 : parseFloat(play.top) / 100,
+        controlHeight,
+        clearBottom: root.clientHeight - (shown ? controlHeight : 0),
+        statistics: !this.#parts.stats.hidden,
       },
     });
   }

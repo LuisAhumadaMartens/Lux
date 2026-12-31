@@ -195,6 +195,7 @@ export interface LuxSettingValues {
   "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
   "ui.controls.shadows": boolean;
+  "ui.controls.skip_feedback": "icon" | "number" | "arrow";
   "ui.controls.spacing.bottom_px": number;
   "ui.controls.spacing.button_gap_px": number;
   "ui.controls.spacing.captions_px": number;

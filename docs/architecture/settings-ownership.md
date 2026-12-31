@@ -48,7 +48,7 @@ While a theme is attached, an app value for such a key is stored and not applied
 - the seek bar: every `ui.progress.*` key;
 - the bottom shade: every `ui.surface.bottom_shade.*` key;
 - the control appearance: `ui.controls.centre_play`, `ui.controls.glass`, `ui.controls.shadows`,
-  `ui.controls.volume_direction` and every `ui.controls.spacing.*` key;
+  `ui.controls.skip_feedback`, `ui.controls.volume_direction` and every `ui.controls.spacing.*` key;
 - `ui.controls.idle`, `ui.spinner.delay_ms` and `ui.spinner.size_px`;
 - the clock: `ui.time.mode`, `ui.time.toggle` and `ui.time.separator`.
 

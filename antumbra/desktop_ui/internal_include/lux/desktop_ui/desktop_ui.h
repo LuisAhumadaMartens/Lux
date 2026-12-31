@@ -183,6 +183,8 @@ class DesktopUi {
   ThemedChromeMotion chrome_motion_;
   AdBarMotion ad_motion_;
   AdSoundShapes ad_sound_shapes_;
+  SkipFeedbackMotion skip_motion_;
+  SkipShapes skip_shapes_ = BuildSkipShapes();
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
   std::int64_t error_copied_until_ = 0;

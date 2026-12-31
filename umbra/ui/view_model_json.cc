@@ -626,6 +626,17 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   if (modes.statistics) {
     WriteStatistics(out, *modes.statistics);
   }
+  if (modes.skip) {
+    out.Key("skip");
+    out.Begin('{');
+    out.Key("side");
+    out.String(modes.skip->backwards ? "back" : "forward");
+    out.Key("seconds");
+    out.Int(modes.skip->seconds);
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(modes.skip->sequence));
+    out.End('}');
+  }
   if (modes.live_ended) {
     out.Key("live_ended");
     out.String("notice.live_ended");
@@ -891,6 +902,11 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   if (layout.volume_direction == VolumeDirection::kUpwards) {
     out.Key("volume_direction");
     out.String("upwards");
+  }
+  if (layout.skip_feedback != SkipFeedback::kIcon) {
+    out.Key("skip_feedback");
+    out.String(layout.skip_feedback == SkipFeedback::kNumber ? "number"
+                                                             : "arrow");
   }
   if (layout.spinner_size_px > 0) {
     out.Key("spinner_size_px");

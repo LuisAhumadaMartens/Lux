@@ -956,10 +956,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
       animator_.Active(now_us) || ad_motion_.Active(now_us) ||
-      !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      translator_.VolumeClosePending() || seek.scrub.has_value() ||
-      chrome_motion_.Active() || now_us < error_copied_until_ ||
-      EndingMoving() || StatisticsMoving() ||
+      skip_motion_.Active(now_us) || !volume_fade_.Settled() ||
+      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
+      now_us < error_copied_until_ || EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -1155,6 +1155,10 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.reduced_motion = options_.contexts.reduced_motion;
   input.ad_pose = ad_motion_.PoseAt(frame_time_us_, input.reduced_motion);
   input.ad_sound_shapes = &ad_sound_shapes_;
+  skip_motion_.Follow(snapshot_->modes.skip, snapshot_->layout.skip_feedback,
+                      frame_time_us_);
+  input.skip = skip_motion_.At(frame_time_us_, input.reduced_motion);
+  input.skip_shapes = &skip_shapes_;
   FrameNotice(input);
   FrameError(input);
   const bool volume_open = layout_.volume_hover.has_value();

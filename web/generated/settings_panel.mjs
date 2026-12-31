@@ -4540,6 +4540,41 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.controls.skip_feedback",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "icon",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "icon",
+        "description": "The icon of the theme's seek animation, and nothing when the theme has none."
+      },
+      {
+        "value": "number",
+        "description": "The seconds skipped as a large signed number beside the big play button."
+      },
+      {
+        "value": "arrow",
+        "description": "A round arrow with the seconds skipped inside it, turning a little on each skip."
+      }
+    ],
+    "description": "What a skip by the arrow keys or a double tap shows.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.spacing.bottom_px",
     "group": "ui",
     "kind": "integer",

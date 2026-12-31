@@ -195,6 +195,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.rtl_layout": "enum",
   "ui.controls.seek_step_ms": "duration",
   "ui.controls.shadows": "boolean",
+  "ui.controls.skip_feedback": "enum",
   "ui.controls.spacing.bottom_px": "integer",
   "ui.controls.spacing.button_gap_px": "integer",
   "ui.controls.spacing.captions_px": "integer",

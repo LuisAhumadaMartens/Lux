@@ -13,6 +13,8 @@ test("the button follows the width of the player", () => {
   assert.deepEqual(centrePlaySizes("glass", { ...WIDE, width: 479 }), { box: 56, icon: 28, top: "41%" });
   assert.equal(centrePlaySizes("bare", { ...WIDE, width: 339 }).box, 0);
   assert.equal(centrePlaySizes("disc", { ...WIDE, width: 239 }).box, 0);
+  assert.deepEqual(centrePlaySizes("bare", { ...WIDE, width: 390, upright: true }), { box: 72, icon: 72, top: "50%" });
+  assert.equal(centrePlaySizes("bare", { ...WIDE, width: 339, upright: true }).box, 0);
   assert.deepEqual(centrePlaySizes("disc", { width: 1920, tv: true, edge: false }), { box: 108, icon: 54, top: "50%" });
 });
 
