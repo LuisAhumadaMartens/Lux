@@ -225,6 +225,10 @@ std::optional<Rect> Drawn(const ShadeCommand& command) {
              : std::nullopt;
 }
 
+std::optional<Rect> Drawn(const FadeCommand& command) {
+  return command.colour.alpha > 0 ? std::optional(command.rect) : std::nullopt;
+}
+
 std::optional<Rect> Drawn(const CutBarCommand& command) {
   return command.fill.alpha > 0 ? std::optional(command.rect) : std::nullopt;
 }

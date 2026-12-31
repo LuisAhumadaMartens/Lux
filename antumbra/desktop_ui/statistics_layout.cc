@@ -95,7 +95,45 @@ struct PanelShape {
   bool portrait = false;
   bool compact = false;
   bool tv = false;
+  StatisticsSurface surface = StatisticsSurface::kBox;
 };
+
+void Pad(StatisticsMetrics& metrics, const StatisticsPadding& padding) {
+  metrics.pad_top = padding.top;
+  metrics.pad_end = padding.end;
+  metrics.pad_bottom = padding.bottom;
+  metrics.pad_start = padding.start;
+}
+
+void PadSurface(PanelShape& shape) {
+  switch (shape.surface) {
+    case StatisticsSurface::kBox:
+      return;
+    case StatisticsSurface::kGlass:
+      if (shape.portrait) {
+        Pad(shape.metrics, kStatisticsGlassPortrait);
+      } else {
+        Pad(shape.metrics,
+            shape.compact ? kStatisticsGlassCompact : kStatisticsGlassWide);
+      }
+      return;
+    case StatisticsSurface::kCorner:
+      if (shape.portrait) {
+        Pad(shape.metrics, kStatisticsCornerPortrait);
+      } else if (!shape.compact) {
+        Pad(shape.metrics, kStatisticsCornerWide);
+      }
+      return;
+    case StatisticsSurface::kBare:
+      float end = kStatisticsBareEnd;
+      if (!shape.compact) {
+        end += kStatisticsBareReach;
+      }
+      Pad(shape.metrics,
+          {.top = kStatisticsBareLift, .end = end, .bottom = 0, .start = 0});
+      return;
+  }
+}
 
 std::optional<PanelShape> ShapeOf(const StatisticsInput& input) {
   const auto [width, height] = input.viewport;
@@ -120,8 +158,12 @@ std::optional<PanelShape> ShapeOf(const StatisticsInput& input) {
       shape.metrics.line_height = 1.16F;
       shape.metrics.group_gap = 2;
     }
-  } else if (shape.tv) {
+  } else if (shape.tv && input.surface != StatisticsSurface::kCorner) {
     shape.metrics.font = kStatisticsTvFont;
+  }
+  if (!shape.small) {
+    shape.surface = input.surface;
+    PadSurface(shape);
   }
   return shape;
 }
@@ -331,6 +373,13 @@ class GraphsBuilder {
   float Place(Point origin, float width) {
     const StatisticsReadings& readings = *input_->readings;
     StatisticsGraphs graphs;
+    graphs.radius = kStatisticsPlotRadius;
+    if (panel_->surface == StatisticsSurface::kGlass) {
+      graphs.radius = kStatisticsPlotRadiusGlass;
+    } else if (panel_->surface == StatisticsSurface::kCorner) {
+      graphs.radius = kStatisticsPlotRadiusCorner;
+    }
+    graphs.filled = panel_->surface != StatisticsSurface::kBare;
     const StatisticsPoint* point =
         StatisticsPointAt(readings.points, input_->seconds_back);
     const float label_height = metrics_.label_font * metrics_.line_height;
@@ -473,14 +522,100 @@ class GraphsBuilder {
   float right_ = 0;
 };
 
-StatisticsButton ButtonAt(const Rect& panel, float top) {
-  const Rect box{panel.Right() - kStatisticsActionInset - kStatisticsAction,
-                 panel.y + top, kStatisticsAction, kStatisticsAction};
+StatisticsButton ButtonAt(const Rect& panel, float end, float top) {
+  const Rect box{panel.Right() - end - kStatisticsAction, panel.y + top,
+                 kStatisticsAction, kStatisticsAction};
   const float inset = (kStatisticsAction - kStatisticsActionIcon) / 2;
   return {.box = box,
           .icon = {box.x + inset, box.y + inset, kStatisticsActionIcon,
                    kStatisticsActionIcon},
           .hit = box.Inflated(kStatisticsActionReach)};
+}
+
+struct PanelPlace {
+  Point corner;
+  float room = 0;
+  float radius = 0;
+};
+
+PanelPlace Placed(const PanelShape& shape, float width) {
+  const float inset = shape.compact || shape.portrait ? kStatisticsInsetCompact
+                                                      : kStatisticsInset;
+  if (shape.small) {
+    return {.corner = {0, 0}, .room = width, .radius = 0};
+  }
+  PanelPlace place{.corner = {inset, inset},
+                   .room = width - (2 * inset),
+                   .radius = kStatisticsRadius};
+  switch (shape.surface) {
+    case StatisticsSurface::kBox:
+      break;
+    case StatisticsSurface::kGlass:
+      place.radius = kStatisticsRadiusGlass;
+      break;
+    case StatisticsSurface::kCorner:
+      place.corner = {0, 0};
+      place.radius = shape.compact ? kStatisticsRadiusCornerCompact
+                                   : kStatisticsRadiusCorner;
+      if (shape.portrait) {
+        place.room = width;
+      }
+      break;
+    case StatisticsSurface::kBare:
+      place.corner.y = inset - kStatisticsBareLift;
+      place.radius = 0;
+      if (shape.portrait) {
+        place.corner = {kStatisticsBarePortraitX,
+                        kStatisticsBarePortraitY - kStatisticsBareLift};
+        place.room = width - kStatisticsBarePortraitTrim + kStatisticsBareReach;
+      }
+      break;
+  }
+  return place;
+}
+
+void PlaceBareShade(const PanelShape& shape, StatisticsPanelLayout& panel) {
+  if (panel.surface != StatisticsSurface::kBare) {
+    return;
+  }
+  const float top = panel.panel.y + kStatisticsBareLift;
+  const float right =
+      panel.panel.Right() - (shape.compact ? 0 : kStatisticsBareReach);
+  if (shape.portrait) {
+    panel.shade = {panel.panel.x - kStatisticsShadeStart,
+                   top - kStatisticsPortraitShadeTop, 0, 0};
+    panel.shade.width = right + kStatisticsPortraitShadeRight - panel.shade.x;
+    panel.shade.height =
+        panel.panel.Bottom() + kStatisticsPortraitShadeBottom - panel.shade.y;
+    panel.shade_fade_bottom = kStatisticsPortraitShadeFade;
+    return;
+  }
+  panel.shade = {panel.panel.x - kStatisticsShadeStart,
+                 top - kStatisticsShadeStart, 0, 0};
+  panel.shade.width = right + kStatisticsShadeRight - panel.shade.x;
+  panel.shade.height =
+      panel.panel.Bottom() + kStatisticsShadeBottom - panel.shade.y;
+  panel.shade_fade_right = kStatisticsShadeFadeRight;
+  panel.shade_fade_bottom = kStatisticsShadeFadeBottom;
+}
+
+void PlaceButtons(const PanelShape& shape, StatisticsPanelLayout& panel) {
+  float end = kStatisticsActionInset;
+  float top = kStatisticsActionInset;
+  float second = kStatisticsActionSecond;
+  if (panel.surface == StatisticsSurface::kGlass) {
+    end += kStatisticsGlassBorder;
+    top += kStatisticsGlassBorder;
+    second += kStatisticsGlassBorder;
+  } else if (panel.surface == StatisticsSurface::kBare) {
+    end = 0;
+    top = 0;
+    second -= kStatisticsActionInset;
+  }
+  panel.close = ButtonAt(panel.panel, end, top);
+  if (!shape.tv && !shape.slim) {
+    panel.copy = ButtonAt(panel.panel, end, second);
+  }
 }
 
 void Shift(StatisticsPanelLayout& panel, float amount) {
@@ -593,6 +728,7 @@ std::optional<StatisticsCodeLayout> PlaceStatisticsCode(
   const float length = (count * side) + ((count - 1) * shape.gap);
   StatisticsCodeLayout layout;
   layout.radius = shape.radius;
+  layout.surface = input.surface;
   layout.area = {0, 0, width, height};
   layout.result = code.result;
   layout.changed_us = code.changed_us;
@@ -638,6 +774,19 @@ std::optional<StatisticsCodeLayout> PlaceStatisticsCode(
   return layout;
 }
 
+StatisticsSurface StatisticsSurfaceNamed(std::string_view name) {
+  if (name == "bare") {
+    return StatisticsSurface::kBare;
+  }
+  if (name == "glass") {
+    return StatisticsSurface::kGlass;
+  }
+  if (name == "corner") {
+    return StatisticsSurface::kCorner;
+  }
+  return StatisticsSurface::kBox;
+}
+
 std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
     const StatisticsInput& input) {
   const auto& statistics = input.view_model->modes.statistics;
@@ -657,10 +806,12 @@ std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
   panel.slim = shape->slim;
   panel.label = writer.Resolve("statistics.title");
   panel.copied = input.copied;
+  panel.surface = shape->surface;
   const float inset = shape->compact || shape->portrait
                           ? kStatisticsInsetCompact
                           : kStatisticsInset;
-  const float room = shape->small ? width : width - (2 * inset);
+  const PanelPlace place = Placed(*shape, width);
+  const float room = place.room;
   const float padding = metrics.pad_start + metrics.pad_end;
   const float terms = metrics.term + metrics.term_gap;
   const StatisticsGroups groups = StatisticsRows(
@@ -679,8 +830,7 @@ std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
     panel_width = padding + terms + value_width + metrics.column_gap +
                   metrics.graph_width;
   }
-  const float x = shape->small ? 0 : inset;
-  const float y = shape->small ? 0 : inset;
+  const auto [x, y] = place.corner;
   const Point origin{x + metrics.pad_start, y + metrics.pad_top};
   float content = 0;
   if (!shape->slim) {
@@ -710,15 +860,13 @@ std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
                  shape->small
                      ? height
                      : std::max(0.0F, std::min(panel.content_height, limit))};
-  panel.radius = shape->small ? 0 : kStatisticsRadius;
+  panel.radius = place.radius;
   panel.scroll =
       std::clamp(input.scroll, 0.0F,
                  std::max(0.0F, panel.content_height - panel.panel.height));
   Shift(panel, panel.scroll);
-  panel.close = ButtonAt(panel.panel, kStatisticsActionInset);
-  if (!shape->tv && !shape->slim) {
-    panel.copy = ButtonAt(panel.panel, kStatisticsActionSecond);
-  }
+  PlaceButtons(*shape, panel);
+  PlaceBareShade(*shape, panel);
   return panel;
 }
 

@@ -152,6 +152,40 @@ TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
   }
 }
 
+TEST_F(AnimationTest, StatisticsLookIsUnsetUntilAThemeNamesIt) {
+  Set("/requires/contract", "2");
+  const auto unnamed = Resolve();
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_EQ(unnamed->statistics, ThemeStatistics{});
+  for (const std::string_view surface : {"bare", "box", "glass", "corner"}) {
+    Set("/statistics",
+        absl::StrCat(R"({"surface":")", surface, R"(","inSettings":true})"));
+    const auto theme = Resolve();
+    ASSERT_NE(theme, nullptr);
+    EXPECT_EQ(theme->statistics,
+              (ThemeStatistics{.surface = std::string(surface),
+                               .in_settings = true}));
+  }
+}
+
+TEST_F(AnimationTest, StatisticsLookNeedsKnownMembersAndContractTwo) {
+  Set("/statistics", R"({"surface":"box"})");
+  EXPECT_NE(Rejected("theme.contract.requires").find("/statistics"),
+            std::string::npos);
+  Set("/requires/contract", "2");
+  const std::array<std::pair<std::string_view, std::string_view>, 4> cases = {{
+      {R"("box")", "/statistics"},
+      {R"({"surface":"round"})", "/statistics/surface"},
+      {R"({"inSettings":1})", "/statistics/inSettings"},
+      {R"({"trigger":"tap"})", "/statistics/trigger"},
+  }};
+  for (const auto& [value, path] : cases) {
+    Set("/statistics", std::string(value));
+    EXPECT_NE(Rejected("theme.statistics").find(path), std::string::npos)
+        << value;
+  }
+}
+
 TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
   constexpr std::array<std::string_view, 4> kSlots = {
       "menu.open", "menu.page", "menu.choice", "menu.close"};

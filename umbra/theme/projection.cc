@@ -373,6 +373,12 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   if (!theme.settings_menu.empty()) {
     body.Add("settings_menu", Text(theme.settings_menu));
   }
+  if (!theme.statistics.surface.empty()) {
+    body.Add("statistics_surface", Text(theme.statistics.surface));
+  }
+  if (theme.statistics.in_settings) {
+    body.Add("statistics_in_settings", Flag(true));
+  }
   return body.Add("animations", base::JsonValue{.value = std::move(animations)})
       .Add("slots", TextArray(theme.animated_slots))
       .Add("reduced_slots", TextArray(theme.reduced_animation_slots))
