@@ -341,16 +341,52 @@ async function reportAdEvent(tab, event) {
     `the player accepted ${event.type}`);
 }
 
+async function inspectAdBar(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const root = shadow.querySelector(".root");
+    const player = root.getBoundingClientRect();
+    const creative = shadow.querySelector(".ad-container").getBoundingClientRect();
+    const parts = [...shadow.querySelectorAll(".controls button, .controls input, .ad-status, .ad-badge, .ad-progress")]
+      .filter((part) => part.getClientRects().length > 0 && part.getBoundingClientRect().width > 0);
+    const name = (part) => part.dataset.control ?? part.getAttribute("part") ?? part.className;
+    return {
+      bar: root.dataset.adBar ?? null,
+      creative: creative.height,
+      shown: parts.map(name),
+      over: parts.filter((part) => part.getBoundingClientRect().top < creative.bottom - 0.5).map(name),
+      outside: parts.filter((part) => {
+        const box = part.getBoundingClientRect();
+        return box.left < player.left - 0.5 || box.right > player.right + 0.5 || box.bottom > player.bottom + 0.5;
+      }).map(name),
+    };
+  });
+}
+
+function assertAdBar(bar, where) {
+  assert.ok(bar.creative > 0, `${where}: the ad has room`);
+  assert.deepEqual(bar.over, [], `${where}: nothing covers the ad`);
+  assert.deepEqual(bar.outside, [], `${where}: the ad controls stay inside the player`);
+}
+
 async function auditAdBreak(tab, variant, where) {
+  const root = tab.locator("lux-player [part=root]");
   const band = tab.locator('lux-player [part="ad-band"]');
-  const skipButton = tab.getByRole("button", { name: "Skip ad", exact: true });
-  const countdown = band.getByText("Skip in 4 seconds", { exact: true });
+  const badge = tab.locator('lux-player [part="ad-badge"]');
+  const skipButton = tab.locator('lux-player [data-control="skip_ad"]');
   await reportAdEvent(tab, { type: "adbreakstart" });
   await reportAdEvent(tab, { type: "adstart", podPosition: 1, podSize: 2, skipOffset: 5 });
   await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
-  const compact = await tab.locator("lux-player [part=root]").getAttribute("data-width-compact");
-  await band.getByText(compact === null ? "Ad 2 of 2" : "Ad 2/2", { exact: true })
-    .waitFor({ state: "visible", ...stateTimeout });
+  await tab.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached", ...stateTimeout });
+  await skipButton.waitFor({ state: "visible", ...stateTimeout });
+  const inBar = await root.getAttribute("data-ad-bar") !== null;
+  const compact = await root.getAttribute("data-width-compact") !== null
+    || (await root.getAttribute("data-ad-fit") ?? "").includes("short");
+  await (inBar ? badge : band).getByText(compact ? "Ad 2/2" : "Ad 2 of 2", { exact: true })
+    .or(badge.filter({ hasText: compact ? "Ad 2/2" : "Ad 2 of 2" })).first().waitFor({ state: "visible", ...stateTimeout });
+  const countdown = inBar
+    ? tab.getByRole("button", { name: "Skip in 4 seconds", exact: true })
+    : band.getByText("Skip in 4 seconds", { exact: true });
   await countdown.waitFor({ state: "visible", ...stateTimeout });
   assert.ok(await countdown.evaluate((label) => {
     const player = globalThis.fixture.element.getBoundingClientRect();
@@ -359,16 +395,21 @@ async function auditAdBreak(tab, variant, where) {
       && text.left >= player.left - 0.5 && text.right <= player.right + 0.5;
   }), `${where}: countdown is inside the player`);
   assert.equal(await skipButton.isDisabled(), true, `${where}: skip is unavailable during the countdown`);
+  if (inBar) {
+    assertAdBar(await inspectAdBar(tab), `${where} ad countdown`);
+  }
   await assertNoViolations(tab, `${where} ad countdown`);
 
   await reportAdEvent(tab, { type: "adskippablestatechange", skippable: true });
   await countdown.waitFor({ state: "hidden", ...stateTimeout });
-  await skipButton.and(tab.locator("button:enabled")).waitFor({ state: "visible", ...stateTimeout });
+  await tab.getByRole("button", { name: "Skip ad", exact: true }).and(tab.locator("button:enabled"))
+    .waitFor({ state: "visible", ...stateTimeout });
   assertTargets(await inspectTargets(tab, '[data-control="skip_ad"]'), variant, `${where} skip ad`);
   await assertNoViolations(tab, `${where} skippable ad`);
 
   await reportAdEvent(tab, { type: "adbreakend" });
   await band.waitFor({ state: "hidden", ...stateTimeout });
+  await tab.locator("lux-player [part=root]:not([data-ad], [data-ad-bar])").waitFor({ state: "attached", ...stateTimeout });
 }
 
 async function auditLive(tab, variant, where) {
@@ -535,6 +576,236 @@ test("Dawn keeps Skip ad reachable at the minimal width boundary", { skip }, asy
       const creative = await tab.locator("lux-player [part=ad-container]").boundingBox();
       assert.ok(creative?.height > 0, `the creative at ${width} CSS px has room to render`);
     }
+  });
+});
+
+test("the ad bar keeps clear of the ad and follows the size of the player", { skip }, async () => {
+  for (const name of ["dawn", "comet", "lantern", "laser"]) {
+    const variant = variants(officialThemes.find((theme) => theme.name === name)).find(({ screen }) => screen === "desktop");
+    await withPlayer(variant, "dark", async (tab) => {
+      await reportAdEvent(tab, { type: "adbreakstart" });
+      await reportAdEvent(tab, { type: "adstart", podPosition: 0, podSize: 2, skipOffset: 5 });
+      await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25 });
+      await setSound(tab, true);
+      for (const [width, height, volume] of [[960, 540, true], [400, 225, true], [330, 587, false], [300, 169, false], [240, 135, false], [200, 113, false]]) {
+        const where = `${name} at ${width} CSS px`;
+        await tab.locator("lux-player").evaluate((element, size) => Object.assign(element.style, size),
+          { width: `${width}px`, height: `${height}px` });
+        await tab.waitForFunction((expected) => Math.round(globalThis.fixture.element.getBoundingClientRect().width) === expected,
+          width);
+        await tab.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const bar = await inspectAdBar(tab);
+        assert.ok((width < 240 ? ["thin"] : ["line", "rows", "edge"]).includes(bar.bar), `${where}: one bar`);
+        assertAdBar(bar, where);
+        assert.ok(bar.shown.includes("skip_ad") && bar.shown.includes("play_pause"), `${where}: ${bar.shown}`);
+        await tab.getByRole("button", { name: volume ? "Mute" : "Unmute", exact: true }).waitFor({ state: "visible", ...stateTimeout });
+        if (width === 960) {
+          await tab.locator('lux-player [data-control="mute"]').hover();
+          await tab.locator("lux-player input[data-volume-open]").waitFor({ state: "visible", ...stateTimeout });
+          const open = await inspectAdBar(tab);
+          assertAdBar(open, `${where} with the volume open`);
+          await tab.mouse.move(1, 1);
+        }
+      }
+    });
+  }
+});
+
+const adSoundCases = [
+  { size: [330, 587], screen: "mobile", links: true, gap: 10, target: [46, 48] },
+  { size: [330, 587], screen: "mobile", links: false, gap: 10, target: [34, 48] },
+  { size: [330, 587], screen: "desktop", links: true, gap: 10 },
+  { size: [400, 225], screen: "mobile", links: true, gap: 14, target: [46, 48] },
+  { size: [400, 225], screen: "mobile", links: false, gap: 14, target: [38, 48] },
+  { size: [300, 169], screen: "desktop", links: true, gap: 10 },
+  { size: [200, 113], screen: "mobile", links: true, gap: 8, target: [39, 48] },
+  { size: [200, 113], screen: "mobile", links: false, gap: 8, target: [32, 48] },
+  { size: [200, 113], screen: "desktop", links: true, gap: 8 },
+];
+const unmute = (tab) => tab.getByRole("button", { name: "Unmute", exact: true });
+
+async function startSmallAd(tab, { size: [width, height], links }) {
+  await tab.locator("lux-player").evaluate((element, size) => Object.assign(element.style, size),
+    { width: `${width}px`, height: `${height}px` });
+  await setSound(tab, true);
+  const owner = links ? {} : { providerRendersUi: true, providerOwnsSkip: true };
+  await reportAdEvent(tab, { type: "adbreakstart", ...owner });
+  await reportAdEvent(tab, {
+    type: "adstart", podPosition: 0, podSize: 2, skipOffset: links ? 5 : 0, skippable: links, clickThrough: links, ...owner,
+  });
+  await reportAdEvent(tab, { type: "adprogress", currentTime: 1.25, duration: 15 });
+  await tab.locator("lux-player [part=root][data-ad-bar]").waitFor({ state: "attached", ...stateTimeout });
+  await tab.waitForFunction((expected) => Math.round(globalThis.fixture.element.getBoundingClientRect().width) === expected, width);
+  await settled(tab);
+}
+
+function setSound(tab, muted, volume = 1) {
+  return tab.evaluate(([off, level]) => Object.assign(globalThis.fixture.player, { muted: off, volume: level }), [muted, volume]);
+}
+
+function adBoxes(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const box = (node) => {
+      if (node === null || node.getClientRects().length === 0) return null;
+      const { left, top, width, height } = node.getBoundingClientRect();
+      return [left, top, width, height].map((side) => Math.round(side * 10) / 10);
+    };
+    const pill = (name) => {
+      const node = shadow.querySelector(`[data-control="${name}"]`);
+      const outer = box(node);
+      if (outer === null) return null;
+      const face = getComputedStyle(node, "::before");
+      return [outer[0] + Number.parseFloat(face.left), outer[1] + Number.parseFloat(face.top),
+        Number.parseFloat(face.width), Number.parseFloat(face.height)].map((side) => Math.round(side * 10) / 10);
+    };
+    const icon = (name) => box(shadow.querySelector(`[data-control="${name}"] .icon`));
+    return {
+      ad: box(shadow.querySelector(".ad-container")), learnMore: pill("ad_learn_more"), skip: pill("skip_ad"),
+      play: icon("play_pause"), fullscreen: icon("fullscreen"), speaker: icon("mute"),
+      target: box(shadow.querySelector('[data-control="mute"]')),
+    };
+  });
+}
+
+test("a muted ad offers its sound where the volume button has no room", { skip }, async () => {
+  for (const name of ["dawn", "comet", "lantern", "laser"]) {
+    const theme = officialThemes.find((candidate) => candidate.name === name);
+    for (const item of adSoundCases) {
+      const variant = variants(theme).find(({ name: screen }) => screen === item.screen);
+      const where = `${name} ${item.screen} at ${item.size[0]}${item.links ? "" : " with the buttons of the provider"}`;
+      await withPlayer(variant, "dark", async (tab) => {
+        await startSmallAd(tab, item);
+        await unmute(tab).waitFor({ state: "visible", ...stateTimeout });
+        const muted = await adBoxes(tab);
+        assertAdBar(await inspectAdBar(tab), where);
+        const next = muted.learnMore ?? muted.skip;
+        const nextLeft = next === null ? muted.fullscreen[0] - 1 : next[0];
+        assert.ok(Math.abs(nextLeft - (muted.speaker[0] + 23) - item.gap) <= 0.6, `${where}: gap ${JSON.stringify(muted)}`);
+        assert.deepEqual(muted.speaker.slice(2), [22, 22], `${where}: icon`);
+        assert.equal(muted.learnMore !== null, item.links && item.size[0] >= 240, `${where}: Learn more`);
+        if (item.target !== undefined) {
+          const [width, height] = item.target;
+          const room = item.size[1] - muted.target[1];
+          assert.deepEqual(muted.target.slice(2), [width, Math.min(height, room)], `${where}: touch area`);
+        }
+        await assertNoViolations(tab, where);
+        if (item.screen === "mobile") {
+          await unmute(tab).tap();
+        } else {
+          await unmute(tab).focus();
+          await tab.keyboard.press("Enter");
+        }
+        await unmute(tab).waitFor({ state: "hidden", ...stateTimeout });
+        assert.equal(await tab.evaluate(() => globalThis.fixture.player.muted), false, `${where}: sound`);
+        if (item.screen === "desktop") {
+          assert.equal((await focused(tab)).control, "play_pause", `${where}: focus`);
+        }
+        await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".ad-sound") === null);
+        const loud = await adBoxes(tab);
+        for (const part of ["ad", "learnMore", "skip", "play", "fullscreen"]) {
+          assert.deepEqual(loud[part], muted[part], `${where}: ${part} stays`);
+        }
+        assert.equal(loud.speaker, null, `${where}: no trace`);
+        assertAdBar(await inspectAdBar(tab), `${where} with sound`);
+        await setSound(tab, false, 0);
+        await unmute(tab).waitFor({ state: "visible", ...stateTimeout });
+        assert.deepEqual(await adBoxes(tab), muted, `${where}: it comes back`);
+        await reportAdEvent(tab, { type: "adbreakend" });
+      });
+    }
+  }
+});
+
+test("a television never offers the sound of a muted ad", { skip }, async () => {
+  const variant = variants(officialThemes.find((theme) => theme.name === "comet")).find(({ name }) => name === "tv");
+  await withPlayer(variant, "dark", async (tab) => {
+    await startSmallAd(tab, { size: [450, 253], links: true });
+    assert.equal(await unmute(tab).count(), 0);
+  });
+});
+
+async function traceSound(tab) {
+  return tab.evaluate(async () => {
+    const { element } = globalThis.fixture;
+    const shadow = element.shadowRoot;
+    const describe = (animation) => {
+      const { delay, duration, easing } = animation.effect.getTiming();
+      const node = animation.effect.target;
+      return [node.getAttribute("class") ?? node.localName, delay, duration, easing, animation.effect.getKeyframes()
+        .map((frame) => ["opacity", "transform", "marginInlineStart", "maxWidth"].map((key) => frame[key]).find(Boolean))];
+    };
+    shadow.querySelector('[data-control="mute"]').click();
+    const until = async (found) => {
+      const end = performance.now() + 10_000;
+      for (let result = found(); ; result = found()) {
+        if (result) return result;
+        if (performance.now() > end) throw new Error(`Nothing within 10 s: ${found}`);
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+    };
+    const ghost = await until(() => shadow.querySelector(".ad-sound"));
+    const start = performance.now();
+    const running = ghost.getAnimations({ subtree: true });
+    const animations = running.map(describe);
+    element.reportAdEvent({ type: "adprogress", currentTime: 2.25, duration: 15 });
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const kept = shadow.querySelector(".ad-sound") === ghost
+      && ghost.getAnimations({ subtree: true }).every((animation, index) => animation === running[index]);
+    await until(() => shadow.querySelector(".ad-sound") === null);
+    const length = performance.now() - start;
+    const after = shadow.getAnimations().filter(({ effect }) => effect.target.closest(".controls") !== null).map(describe);
+    return { animations, kept, length, after, badge: shadow.querySelector(".ad-badge").textContent };
+  });
+}
+
+test("the speaker of a muted ad turns on, fades and gives its place to the line", { skip }, async () => {
+  const moving = { reducedMotion: "no-preference" };
+  const pick = (name, screen) => {
+    const variant = variants(officialThemes.find((theme) => theme.name === name)).find((candidate) => candidate.name === screen);
+    return { ...variant, context: { ...variant.context, ...moving } };
+  };
+  await withPlayer(pick("comet", "desktop"), "dark", async (tab) => {
+    await startSmallAd(tab, { size: [300, 169], links: true });
+    const { animations, kept, length } = await traceSound(tab);
+    const [cross, waves, icon, box] = animations.toSorted((left, right) => left[1] - right[1]);
+    assert.deepEqual(cross.slice(1), [0, 100, "linear", ["1", "0"]]);
+    assert.deepEqual(waves.slice(1, 4), [60, 200, "cubic-bezier(0.2, 0.9, 0.25, 1)"]);
+    assert.deepEqual(icon.slice(1), [700, 180, "ease-in-out", ["1", "0"]]);
+    assert.deepEqual(box.slice(1), [780, 340, "cubic-bezier(0.4, 0, 0.2, 1)", ["0px", "-34px"]]);
+    assert.ok(kept, "a countdown tick keeps the animation");
+    assert.ok(length > 1000, `the animation lasts 1.12 s, not ${length} ms`);
+  });
+  await withPlayer(pick("comet", "mobile"), "dark", async (tab) => {
+    await startSmallAd(tab, { size: [300, 169], links: true });
+    const { after } = await traceSound(tab);
+    assert.deepEqual(after.map(([name, , duration]) => [name, duration]), [["ad-progress", 340]], "the line grows from nothing");
+  });
+  await withPlayer(pick("comet", "desktop"), "dark", async (tab) => {
+    await startSmallAd(tab, { size: [330, 587], links: true });
+    const label = tab.locator("lux-player .ad-badge");
+    assert.equal(await label.textContent(), "Ad 1/2");
+    const { after } = await traceSound(tab);
+    assert.ok(after.some(([name]) => name.includes("ad-badge")) && after.some(([name]) => name === "turn-tail"), JSON.stringify(after));
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".ad-badge.opening") === null);
+    assert.equal(await label.textContent(), "Ad 1 of 2");
+  });
+});
+
+test("the ad bar is fitted again when the length of the ad becomes known", { skip }, async () => {
+  const variant = variants(officialThemes.find((theme) => theme.name === "comet")).find(({ name }) => name === "desktop");
+  await withPlayer(variant, "dark", async (tab) => {
+    await startSmallAd(tab, { size: [250, 141], links: true });
+    await reportAdEvent(tab, { type: "adprogress", currentTime: 2, duration: 6000 });
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".ad-remaining").textContent.length > 5);
+    const { outside, over } = await inspectAdBar(tab);
+    assert.deepEqual([outside, over], [[], []]);
+    const row = await tab.evaluate(() => {
+      const boxes = [...globalThis.fixture.element.shadowRoot.querySelector(".ad-status").parentElement.children]
+        .map((node) => node.getBoundingClientRect()).filter(({ width }) => width > 0).sort((left, right) => left.left - right.left);
+      return boxes.every((box, index) => index === 0 || box.left >= boxes[index - 1].right - 0.5);
+    });
+    assert.ok(row, "the parts of the bar stay apart");
   });
 });
 

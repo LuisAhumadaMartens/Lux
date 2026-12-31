@@ -577,7 +577,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_STATISTICS_CLOSE + 1U),
+      Intent(LUX_UI_INTENT_REPORT_AD_VOLUME + 1U),
       Intent(LUX_UI_INTENT_STATISTICS_HOLD_BEGIN, 4),
       Intent(LUX_UI_INTENT_STATISTICS_HOLD_MOVE, 0, nan),
       Intent(LUX_UI_INTENT_STATISTICS_ENTER_CODE, -1),
@@ -624,7 +624,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_STATISTICS_CLOSE; ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_REPORT_AD_VOLUME; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {

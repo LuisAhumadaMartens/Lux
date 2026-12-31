@@ -30,6 +30,8 @@
 #include "fake_system_fonts.h"
 #include "harness.h"
 #include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -47,6 +49,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -1721,6 +1724,8 @@ class LayoutTest : public ::testing::Test {
     input.catalogue = &catalogue_;
     input.volume_open = volume_open_;
     input.volume_touch = volume_touch_;
+    input.ad_speaker = ad_speaker_;
+    input.ad_steps = ad_steps_;
     return ComputeLayout(input);
   }
 
@@ -1732,6 +1737,8 @@ class LayoutTest : public ::testing::Test {
   std::function<void(umbra::ui::UiConfig&)> configure_;
   bool volume_open_ = false;
   bool volume_touch_ = false;
+  bool ad_speaker_ = false;
+  std::optional<int> ad_steps_;
   Style style_;
   std::optional<SurfaceStyle> replay_disc_;
   std::string settings_menu_;
@@ -6808,6 +6815,399 @@ TEST_F(LayoutTest, TheAdStatusTextSitsAboveTheControlsInEveryLayout) {
       EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
     }
   }
+}
+
+TEST(AdBarTest, TheAdEndsJustAboveTheMeasuredBar) {
+  const umbra::ui::ControlSpacing spacing{.gap_px = 16,
+                                          .button_gap_px = 20,
+                                          .row_gap_px = 12,
+                                          .side_px = 20,
+                                          .bottom_px = 14};
+  struct Case {
+    Size viewport;
+    bool touch = false;
+    bool tv = false;
+    std::size_t rows = 1;
+    bool edge = false;
+    bool glass = false;
+    float band = 0;
+  };
+  for (const Case& item :
+       {Case{.viewport = {960, 540}, .rows = 2, .band = 65},
+        Case{.viewport = {960, 540}, .band = 53},
+        Case{.viewport = {960, 540}, .rows = 2, .edge = true, .band = 53},
+        Case{.viewport = {960, 540}, .glass = true, .band = 65},
+        Case{.viewport = {960, 540}, .rows = 2, .glass = true, .band = 81},
+        Case{.viewport = {960, 540}, .touch = true, .rows = 2, .band = 88},
+        Case{.viewport = {960, 540},
+             .touch = true,
+             .rows = 2,
+             .edge = true,
+             .band = 102},
+        Case{.viewport = {400, 225}, .rows = 2, .band = 59},
+        Case{.viewport = {400, 225}, .band = 54},
+        Case{.viewport = {400, 225}, .glass = true, .band = 60},
+        Case{.viewport = {330, 587}, .rows = 2, .band = 70},
+        Case{.viewport = {1440, 810}, .tv = true, .rows = 2, .band = 97.5F},
+        Case{.viewport = {200, 113}, .rows = 2, .glass = true, .band = 47},
+        Case{.viewport = {200, 113}, .touch = true, .band = 53}}) {
+    SCOPED_TRACE(::testing::Message()
+                 << item.viewport.width << " rows " << item.rows << " touch "
+                 << item.touch << " edge " << item.edge << " glass "
+                 << item.glass);
+    float target = item.touch ? 48.0F : 44.0F;
+    if (item.tv) {
+      target = 72;
+    }
+    const BarConditions bar{.viewport = item.viewport,
+                            .target = target,
+                            .touch = item.touch,
+                            .tv = item.tv,
+                            .edge = item.edge,
+                            .glass = item.glass
+                                         ? umbra::ui::ControlGlass::kInset
+                                         : umbra::ui::ControlGlass::kFull};
+    const AdBarSizes sizes =
+        AdBarSizesFor(BarSpacingFor(spacing, bar),
+                      AdBarConditions{.viewport = bar.viewport,
+                                      .target = bar.target,
+                                      .track = item.tv ? 6.0F : 4.0F,
+                                      .rows = item.rows,
+                                      .touch = bar.touch,
+                                      .tv = bar.tv,
+                                      .edge = bar.edge,
+                                      .glass = item.glass,
+                                      .pills = true});
+    EXPECT_FLOAT_EQ(sizes.band, item.band);
+    EXPECT_GE(sizes.band, sizes.above + sizes.row + sizes.below);
+  }
+}
+
+TEST(AdBarTest, EachCaseDecidesWhetherTheVolumeShows) {
+  EXPECT_TRUE(ShowsAdVolume({960, 540}, false, false));
+  EXPECT_TRUE(ShowsAdVolume({960, 540}, true, false));
+  EXPECT_TRUE(ShowsAdVolume({400, 225}, false, false));
+  EXPECT_EQ(ShowsAdVolume({330, 587}, false, false), kUprightAdVolume);
+  EXPECT_EQ(ShowsAdVolume({300, 169}, false, false), kNarrowAdVolume);
+  EXPECT_EQ(ShowsAdVolume({400, 225}, true, false), kSmallTouchAdVolume);
+}
+
+void SkippableAdWithALink(umbra::ui::Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                         .skippable = true,
+                                         .countdown_seconds = 4,
+                                         .pod_index = 1,
+                                         .pod_size = 2,
+                                         .click_through = true});
+  harness.Send(umbra::ui::AdPlaybackStarted{});
+  harness.Send(umbra::ui::AdProgressChanged{.position_us = 6'000'000,
+                                            .duration_us = 15'000'000});
+}
+
+void ExpectAdPartsApart(const Layout& layout) {
+  std::vector<Rect> parts{layout.ad_track->clock, layout.ad_track->track,
+                          layout.ad_bar->badge.value_or(Rect{})};
+  std::erase_if(parts, [](const Rect& part) { return part.Empty(); });
+  for (const ControlLayout& control : layout.controls) {
+    parts.push_back(control.pill.has_value() ? control.pill->box
+                                             : control.icon);
+  }
+  for (std::size_t first = 0; first < parts.size(); ++first) {
+    EXPECT_FALSE(layout.IntersectsProviderReserved(parts[first]));
+    EXPECT_GE(parts[first].x, 0);
+    EXPECT_LE(parts[first].Right(), layout.viewport.width);
+    for (std::size_t second = first + 1; second < parts.size(); ++second) {
+      EXPECT_TRUE(parts[first].Intersected(parts[second]).Empty())
+          << first << " and " << second;
+    }
+  }
+}
+
+TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  for (const auto& layout_under_test :
+       {testing::DefaultTheme().layout,
+        testing::ExampleLayout("thread", "inline"),
+        testing::ExampleLayout("harbour", "edge")}) {
+    theme_layout_ = layout_under_test;
+    for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+      for (const Size viewport :
+           {Size{960, 540}, Size{560, 315}, Size{400, 225}, Size{330, 587},
+            Size{300, 169}, Size{241, 136}}) {
+        SCOPED_TRACE(::testing::Message()
+                     << theme_layout_->name << " " << viewport.width);
+        const Layout layout =
+            Compute(SkippableAdWithALink, viewport, {}, locale);
+        ASSERT_TRUE(layout.ad_bar.has_value());
+        ASSERT_TRUE(layout.ad_track.has_value());
+        ExpectAdTargetsOutsideProvider(layout, 24);
+        const ControlLayout* const skip =
+            layout.Find(umbra::ui::ControlId::kSkipAd);
+        ASSERT_NE(skip, nullptr);
+        ASSERT_TRUE(skip->pill.has_value());
+        EXPECT_FALSE(skip->pill->solid);
+        EXPECT_FALSE(skip->label->text.empty());
+        ExpectAdPartsApart(layout);
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, TheVolumeSliderOpensInsideTheAdBar) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  const Layout closed = Compute(SkippableAdWithALink, Size{960, 540});
+  EXPECT_TRUE(closed.volume_available);
+  EXPECT_EQ(closed.Find(umbra::ui::ControlId::kVolume), nullptr);
+  volume_open_ = true;
+  const Layout open = Relayout(Size{960, 540});
+  const ControlLayout* const volume = open.Find(umbra::ui::ControlId::kVolume);
+  const ControlLayout* const mute = open.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(volume, nullptr);
+  ASSERT_NE(mute, nullptr);
+  EXPECT_LE(volume->hit.Right(), mute->hit.x);
+  EXPECT_FLOAT_EQ(volume->track.Centre().y, mute->icon.Centre().y);
+  ExpectAdTargetsOutsideProvider(open, 24);
+}
+
+umbra::ui::ControlSpacing AdSpacing() {
+  return umbra::ui::ControlSpacing{.gap_px = 16,
+                                   .button_gap_px = 20,
+                                   .row_gap_px = 12,
+                                   .side_px = 20,
+                                   .bottom_px = 14};
+}
+
+void MutedAdWithoutRoom(umbra::ui::Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::ReportAdVolume{.fits = false});
+  SkippableAdWithALink(harness);
+  harness.Send(umbra::ui::VolumeChanged{.volume = 1, .muted = true});
+}
+
+class AdSoundTest : public LayoutTest {
+ protected:
+  void SetUp() override {
+    LayoutTest::SetUp();
+    configure_ = [](umbra::ui::UiConfig& config) {
+      config.control_spacing = AdSpacing();
+    };
+  }
+
+  void TurnOn() {
+    harness_->Send(umbra::ui::VolumeChanged{.volume = 1, .muted = false});
+    snapshot_ = harness_->Snapshot();
+  }
+
+  Layout Frame(AdBarMotion& motion, const Layout& last, Size viewport,
+               std::int64_t now_us, bool reduced = false) {
+    motion.Follow(*snapshot_, last, viewport, now_us);
+    ad_speaker_ = motion.HoldsSpeaker();
+    ad_steps_ = motion.HeldSteps();
+    Layout layout = Relayout(viewport);
+    motion.Settle(layout, now_us, reduced);
+    return layout;
+  }
+};
+
+TEST_F(AdSoundTest, TheSpeakerLeadsTheAdButtonsAndLeavesThemInPlace) {
+  using umbra::ui::ControlId;
+  struct Case {
+    Size viewport;
+    bool touch = false;
+    float gap = 0;
+    Size target;
+  };
+  for (const Case& item :
+       {Case{.viewport = {330, 587},
+             .touch = true,
+             .gap = 10,
+             .target = {46, 48}},
+        Case{.viewport = {330, 587}, .gap = 10, .target = {34, 44}},
+        Case{.viewport = {400, 225},
+             .touch = true,
+             .gap = 14,
+             .target = {46, 48}},
+        Case{.viewport = {300, 169}, .gap = 10, .target = {34, 44}},
+        Case{.viewport = {200, 113},
+             .touch = true,
+             .gap = 8,
+             .target = {39, 48}},
+        Case{.viewport = {200, 113}, .gap = 8, .target = {32, 44}}}) {
+    SCOPED_TRACE(::testing::Message()
+                 << item.viewport.width << (item.touch ? " touch" : " mouse"));
+    for (const auto& layout_under_test :
+         {testing::DefaultTheme().layout,
+          testing::ExampleLayout("thread", "inline"),
+          testing::ExampleLayout("harbour", "edge")}) {
+      theme_layout_ = layout_under_test;
+      volume_touch_ = item.touch;
+      const Layout muted = Compute(MutedAdWithoutRoom, item.viewport);
+      const ControlLayout* const speaker = muted.Find(ControlId::kMute);
+      const ControlLayout* const more = muted.Find(ControlId::kAdLearnMore);
+      const ControlLayout* const skip = muted.Find(ControlId::kSkipAd);
+      ASSERT_NE(speaker, nullptr);
+      ASSERT_NE(skip, nullptr);
+      EXPECT_EQ(more != nullptr, item.viewport.width >= 240);
+      const ControlLayout& next = more == nullptr ? *skip : *more;
+      EXPECT_NEAR(next.pill->box.x - speaker->icon.Centre().x - 12, item.gap,
+                  0.01F);
+      EXPECT_NEAR(speaker->hit.width, item.target.width, 0.01F);
+      EXPECT_NEAR(speaker->hit.height, item.target.height, 0.01F);
+      EXPECT_FALSE(muted.IntersectsProviderReserved(speaker->hit));
+      EXPECT_EQ(muted.HitTest(speaker->hit.Centre()), ControlId::kMute);
+      ExpectAdPartsApart(muted);
+      TurnOn();
+      const Layout loud = Relayout(item.viewport);
+      EXPECT_EQ(loud.Find(ControlId::kMute), nullptr);
+      EXPECT_EQ(loud.band, muted.band);
+      for (const ControlId id :
+           {ControlId::kAdLearnMore, ControlId::kSkipAd, ControlId::kPlayPause,
+            ControlId::kFullscreen}) {
+        const ControlLayout* const before = muted.Find(id);
+        const ControlLayout* const after = loud.Find(id);
+        ASSERT_EQ(before == nullptr, after == nullptr);
+        if (before != nullptr) {
+          EXPECT_EQ(before->hit, after->hit);
+        }
+      }
+    }
+  }
+}
+
+TEST_F(AdSoundTest, TheLineGrowsIntoTheSpeakersPlace) {
+  constexpr Size kViewport{300, 169};
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  const Layout muted = Compute(MutedAdWithoutRoom, kViewport);
+  AdBarMotion motion;
+  Frame(motion, muted, kViewport, 0);
+  EXPECT_FALSE(motion.Active(0));
+  TurnOn();
+  const Layout fading = Frame(motion, muted, kViewport, 1'000'000);
+  ASSERT_TRUE(fading.ad_bar->speaker.has_value());
+  EXPECT_EQ(fading.ad_track->track, muted.ad_track->track);
+  EXPECT_FLOAT_EQ(fading.ad_bar->speaker_room, 34);
+  EXPECT_NEAR(motion.PoseAt(1'780'000, false).speaker->line, 0, 0.001F);
+  EXPECT_FLOAT_EQ(motion.PoseAt(2'120'000, false).speaker->line, 1);
+  harness_->Send(umbra::ui::AdProgressChanged{.position_us = 7'000'000,
+                                              .duration_us = 15'000'000});
+  snapshot_ = harness_->Snapshot();
+  Frame(motion, fading, kViewport, 1'500'000);
+  EXPECT_FLOAT_EQ(motion.PoseAt(1'790'000, false).speaker->icon,
+                  AdSoundPoseAt(790, false).icon);
+  const Layout grown = Frame(motion, fading, kViewport, 2'120'000);
+  EXPECT_FALSE(motion.Active(2'120'000));
+  EXPECT_FALSE(grown.ad_bar->speaker.has_value());
+  EXPECT_NEAR(grown.ad_track->track.width, muted.ad_track->track.width + 34,
+              0.01F);
+}
+
+TEST_F(AdSoundTest, ALineThatGaveWayAndTheLabelComeBackTogether) {
+  constexpr Size kViewport{330, 587};
+  theme_layout_ = testing::DefaultTheme().layout;
+  const Layout muted = Compute(MutedAdWithoutRoom, kViewport);
+  ASSERT_TRUE(muted.ad_bar->labels.has_value());
+  ASSERT_TRUE(muted.ad_bar->labels->shortened);
+  AdBarMotion motion;
+  Frame(motion, muted, kViewport, 0);
+  TurnOn();
+  const Layout fading = Frame(motion, muted, kViewport, 1'000'000);
+  EXPECT_TRUE(fading.ad_bar->labels->shortened);
+  const Layout opened = Frame(motion, fading, kViewport, 1'880'000);
+  EXPECT_FALSE(opened.ad_bar->labels->shortened);
+  const AdBarPose pose = motion.PoseAt(1'880'000, false);
+  ASSERT_TRUE(pose.opening.has_value());
+  EXPECT_FLOAT_EQ(pose.opening->closed, AdOpeningPoseAt(60).closed);
+  EXPECT_TRUE(motion.Active(2'159'000));
+  EXPECT_FALSE(motion.Active(2'160'000));
+}
+
+TEST_F(AdSoundTest, ReducedMotionKeepsTheStepsWithoutMovement) {
+  const AdSoundPose early = AdSoundPoseAt(30, true);
+  EXPECT_FLOAT_EQ(early.cross, 0);
+  EXPECT_NEAR(early.waves, 0, 0.001F);
+  const AdSoundPose shown = AdSoundPoseAt(400, true);
+  EXPECT_FLOAT_EQ(shown.waves, 1);
+  EXPECT_FLOAT_EQ(shown.icon, 1);
+  EXPECT_FLOAT_EQ(AdSoundPoseAt(700, true).icon, 0);
+  EXPECT_NEAR(AdSoundPoseAt(779, true).line, 0, 0.001F);
+  EXPECT_FLOAT_EQ(AdSoundPoseAt(780, true).line, 1);
+}
+
+TEST_F(AdSoundTest, GivesWayInOneOrder) {
+  using umbra::ui::ControlId;
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  int steps = 0;
+  for (float width = 470; width >= 340; width -= 5) {
+    SCOPED_TRACE(width);
+    volume_touch_ = true;
+    const Layout layout = Compute(MutedAdWithoutRoom, Size{width, width / 2});
+    EXPECT_GE(layout.ad_bar->steps, steps);
+    steps = layout.ad_bar->steps;
+    EXPECT_EQ(layout.ad_track->track.Empty(), steps >= 1);
+    EXPECT_EQ(layout.ad_track->clock.width <= 0, steps >= 3);
+    EXPECT_EQ(layout.ad_bar->labels.has_value(), steps < 4);
+    for (const ControlId id :
+         {ControlId::kPlayPause, ControlId::kMute, ControlId::kAdLearnMore,
+          ControlId::kSkipAd, ControlId::kFullscreen}) {
+      EXPECT_NE(layout.Find(id), nullptr);
+    }
+    ExpectAdPartsApart(layout);
+  }
+  EXPECT_GE(steps, 1);
+}
+
+TEST_F(AdSoundTest, AThemeWithOneSlotCountsItsAdButtons) {
+  using umbra::ui::ControlId;
+  auto one = std::make_shared<umbra::theme::ThemeLayout>();
+  one->name = "one";
+  one->classes = {"desktop"};
+  one->rest = "all";
+  one->slots = {{.name = "all", .controls = {"play_pause", "fullscreen"}}};
+  one->regions = {
+      {.name = "bottom",
+       .surface = {},
+       .rows = {{.items = {{.kind = umbra::theme::LayoutItemKind::kSlot,
+                            .slot = "all"}}}}}};
+  theme_layout_ = one;
+  const Layout layout = Compute(MutedAdWithoutRoom, Size{300, 169});
+  ASSERT_TRUE(layout.ad_bar.has_value());
+  const ControlLayout* const skip = layout.Find(ControlId::kSkipAd);
+  ASSERT_NE(skip, nullptr);
+  EXPECT_GE(skip->pill->box.y - layout.band.y, 7.9F);
+}
+
+TEST(AdLabelTest, SplitsWhereTheTwoFormsDiffer) {
+  const auto split = [](std::string_view full, std::string_view brief) {
+    const std::optional<AdLabelParts> parts = SplitAdLabel(full, brief);
+    return parts.has_value() ? parts->head + "|" + parts->word + "|" +
+                                   parts->slash + "|" + parts->tail
+                             : std::string();
+  };
+  EXPECT_EQ(split("Ad 1 of 2", "Ad 1/2"), "Ad 1| of |/|2");
+  EXPECT_EQ(split("Anuncio 1 de 2", "Anuncio 1/2"), "Anuncio 1| de |/|2");
+  EXPECT_EQ(split("Anunci 11 de 12", "Anunci 11/12"), "Anunci 11| de |/|12");
+  EXPECT_EQ(split("Реклама 1 из 2", "Реклама 1/2"), "Реклама 1| из |/|2");
+  EXPECT_EQ(split("Same", "Same"), "");
+}
+
+TEST_F(LayoutTest, AThemeWithoutSpacingKeepsTheAdBand) {
+  const Layout layout = Compute(SkippableAdWithALink, Size{960, 540});
+  EXPECT_FALSE(layout.ad_bar.has_value());
+  EXPECT_TRUE(layout.ad_countdown.has_value());
 }
 
 TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {

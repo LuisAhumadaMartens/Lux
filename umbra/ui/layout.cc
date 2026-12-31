@@ -19,7 +19,7 @@ namespace {
 
 bool InAdBand(const ControlView& control) {
   return control.id == ControlId::kSkipAd ||
-         control.id == ControlId::kAdLearnMore;
+         control.id == ControlId::kAdLearnMore || control.leads_ads;
 }
 
 class Placer {
@@ -35,7 +35,7 @@ class Placer {
     }
   }
 
-  LayoutSection Run() {
+  LayoutSection Run(bool ads_beside_play) {
     LayoutSection section;
     section.active = true;
     section.name = layout_->name;
@@ -50,13 +50,46 @@ class Placer {
     }
     for (const ControlView& control : *controls_) {
       if (InAdBand(control)) {
-        section.ad_band.push_back(control.id);
+        section.ad_band.insert(
+            control.leads_ads ? section.ad_band.begin() : section.ad_band.end(),
+            control.id);
       }
+    }
+    if (ads_beside_play) {
+      MoveAdsBesidePlay(section);
     }
     return section;
   }
 
  private:
+  static void MoveAdsBesidePlay(LayoutSection& section) {
+    for (LayoutRegionView& region : section.regions) {
+      for (LayoutRowView& row : region.rows) {
+        const LayoutItemView* play = nullptr;
+        LayoutItemView* last = nullptr;
+        for (LayoutItemView& item : row.items) {
+          if (item.kind != theme::LayoutItemKind::kSlot) {
+            continue;
+          }
+          last = &item;
+          if (std::ranges::find(item.controls, ControlId::kPlayPause) !=
+              item.controls.end()) {
+            play = &item;
+          }
+        }
+        if (play == nullptr) {
+          continue;
+        }
+        const auto at =
+            last == play ? last->controls.end() : last->controls.begin();
+        last->controls.insert(at, section.ad_band.begin(),
+                              section.ad_band.end());
+        section.ad_band.clear();
+        return;
+      }
+    }
+  }
+
   [[nodiscard]] const ControlView* Find(std::string_view name) const {
     const auto found = std::ranges::find_if(
         *controls_,
@@ -240,8 +273,9 @@ FocusEdges HorizontalEdges(const Row& row, std::size_t index, bool has_seek) {
 
 LayoutSection PlaceLayout(const theme::ThemeLayout& layout,
                           const std::vector<ControlView>& controls,
-                          const std::vector<std::string>& control_order) {
-  return Placer(layout, controls, control_order).Run();
+                          const std::vector<std::string>& control_order,
+                          bool ads_beside_play) {
+  return Placer(layout, controls, control_order).Run(ads_beside_play);
 }
 
 std::vector<FocusEdges> BuildLayoutFocusEdges(
@@ -276,7 +310,8 @@ std::vector<FocusEdges> BuildFocusEdges(
     return BuildFocusEdges(controls, config.ControlBarRtl());
   }
   return BuildLayoutFocusEdges(
-      PlaceLayout(*config.theme_layout, controls, config.control_order),
+      PlaceLayout(*config.theme_layout, controls, config.control_order,
+                  config.control_spacing.has_value()),
       controls, config.ControlBarRtl());
 }
 }

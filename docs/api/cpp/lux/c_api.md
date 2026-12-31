@@ -1767,6 +1767,10 @@ Enters one direction of the statistics code. The `argument` operand is one of th
 \def LUX_UI_INTENT_STATISTICS_CLOSE
 Closes the code screen, or the statistics panel when no code screen is shown. It uses no operand.
 
+\def LUX_UI_INTENT_REPORT_AD_VOLUME
+Reports whether the ad bar has room for the volume control. A `value` of zero swaps it for a button that turns the
+sound on and shows only while the sound is off. A `value` above zero brings the volume control back.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 

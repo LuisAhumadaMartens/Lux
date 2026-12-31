@@ -30,6 +30,7 @@ struct ControlView {
   bool visible = false;
   bool enabled = false;
   bool focusable = false;
+  bool leads_ads = false;
   std::optional<bool> pressed;
   std::optional<bool> expanded;
   std::string label_key;
@@ -293,7 +294,8 @@ struct ViewModel {
     const std::vector<std::string>& control_order, std::string_view name);
 [[nodiscard]] LayoutSection PlaceLayout(
     const theme::ThemeLayout& layout, const std::vector<ControlView>& controls,
-    const std::vector<std::string>& control_order);
+    const std::vector<std::string>& control_order,
+    bool ads_beside_play = false);
 [[nodiscard]] std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
     bool control_bar_rtl);

@@ -28,6 +28,8 @@ add_library(antumbra_desktop_ui STATIC
   input_translator.cc
   interface_fonts.cc
   layout.cc
+  ad_bar.cc
+  ad_motion.cc
   menu_layout.cc
   menu_paint.cc
   motion.cc
@@ -44,6 +46,8 @@ add_library(antumbra_desktop_ui STATIC
   text_wrap.cc
   theme_animator.cc
   theme_font_stack.cc
+  up_next_layout.cc
+  up_next_paint.cc
   vector_pose.cc
   video_effects.cc
   window_sizing.cc

@@ -58,7 +58,7 @@ Direction RandomDirection(Rng& rng) {
 }
 
 Intent RandomIntent(Rng& rng) {
-  switch (rng.Below(51)) {
+  switch (rng.Below(52)) {
     case 0:
       return TogglePlay{};
     case 1:
@@ -160,6 +160,8 @@ Intent RandomIntent(Rng& rng) {
       return CancelUpNext{};
     case 49:
       return ReportUpNext{.available = rng.Below(2) == 1};
+    case 50:
+      return ReportAdVolume{.fits = rng.Below(2) == 1};
     default:
       return PassBack{};
   }

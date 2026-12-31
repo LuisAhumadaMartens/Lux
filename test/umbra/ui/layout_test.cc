@@ -438,6 +438,127 @@ TEST(ThemeLayoutView, TheAdBandIsFixedAndFollowsTheLayoutRows) {
   }
 }
 
+TEST(ThemeLayoutView, AThemeWithSpacingPlacesTheAdControlsBesidePlay) {
+  UiConfig config = ConfigFor(Cases()[0]);
+  config.control_spacing = ControlSpacing{};
+  Harness harness(config);
+  Populate(harness);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                              .skippable = true,
+                              .countdown_seconds = 5,
+                              .pod_index = 1,
+                              .pod_size = 2,
+                              .click_through = true});
+  harness.Send(AdSkipAvailable{});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_TRUE(snapshot->layout.ad_band.empty());
+  const LayoutItemView* trailing = FindItem(snapshot->layout, "trailing");
+  ASSERT_NE(trailing, nullptr);
+  ASSERT_GE(trailing->controls.size(), 2U);
+  EXPECT_EQ(trailing->controls[0], ControlId::kAdLearnMore);
+  EXPECT_EQ(trailing->controls[1], ControlId::kSkipAd);
+  EXPECT_EQ(Edge(*snapshot, ControlId::kAdLearnMore, Direction::kRight),
+            ControlId::kSkipAd);
+  EXPECT_EQ(Edge(*snapshot, ControlId::kSkipAd, Direction::kLeft),
+            ControlId::kAdLearnMore);
+}
+
+class AdSoundButton : public ::testing::Test {
+ protected:
+  static UiConfig Config() {
+    UiConfig config = ConfigFor(Cases()[0]);
+    config.control_spacing = ControlSpacing{.gap_px = 16,
+                                            .button_gap_px = 20,
+                                            .row_gap_px = 12,
+                                            .side_px = 20,
+                                            .bottom_px = 14};
+    return config;
+  }
+
+  static Harness& Start(Harness& harness, bool muted, bool fits = false) {
+    Populate(harness);
+    harness.Send(VolumeChanged{.volume = 1, .muted = muted});
+    harness.Send(ReportAdVolume{.fits = fits});
+    harness.Send(AdBreakStarted{
+        .owner = AdInputOwner::kUi, .skippable = true, .click_through = true});
+    return harness;
+  }
+
+  static ControlView Mute(Harness& harness) {
+    const auto snapshot = harness.Snapshot();
+    const ControlView* mute =
+        FindControl(snapshot->controls.controls, ControlId::kMute);
+    return mute == nullptr ? ControlView{} : *mute;
+  }
+};
+
+TEST_F(AdSoundButton, ShowsWhileTheSoundIsOffAndLeavesNoTrace) {
+  Harness harness(Config());
+  Start(harness, true);
+  const ControlView mute = Mute(harness);
+  EXPECT_TRUE(mute.visible);
+  EXPECT_TRUE(mute.focusable);
+  EXPECT_EQ(mute.label_key, "control.unmute");
+  EXPECT_EQ(mute.icon_token, "icon.volume_off");
+  EXPECT_FALSE(mute.pressed.has_value());
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(
+      FindControl(snapshot->controls.controls, ControlId::kVolume)->visible);
+  harness.Send(VolumeChanged{.volume = 1, .muted = false});
+  EXPECT_FALSE(Mute(harness).visible);
+  harness.Send(VolumeChanged{.volume = 0, .muted = false});
+  EXPECT_TRUE(Mute(harness).visible);
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(Mute(harness).visible);
+  EXPECT_EQ(Mute(harness).label_key, "control.mute");
+}
+
+TEST_F(AdSoundButton, LeadsTheAdButtonsWithTheSoundOnOrOff) {
+  for (const bool muted : {true, false}) {
+    Harness harness(Config());
+    Start(harness, muted);
+    const auto snapshot = harness.Snapshot();
+    const LayoutItemView* trailing = FindItem(snapshot->layout, "trailing");
+    ASSERT_NE(trailing, nullptr);
+    ASSERT_GE(trailing->controls.size(), 3U);
+    EXPECT_EQ(trailing->controls[0], ControlId::kMute);
+    EXPECT_EQ(trailing->controls[1], ControlId::kAdLearnMore);
+    EXPECT_EQ(trailing->controls[2], ControlId::kSkipAd);
+  }
+}
+
+TEST_F(AdSoundButton, PassesTheFocusToPause) {
+  Harness harness(Config());
+  Start(harness, true);
+  harness.Send(FocusControl{.id = ControlId::kMute});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kMute);
+  harness.Send(VolumeChanged{.volume = 1, .muted = false});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+}
+
+TEST_F(AdSoundButton, StaysAwayFromTelevisionsAndBarsWithRoom) {
+  UiConfig tv = Config();
+  tv.layout = Layout::kTv;
+  Harness television(tv);
+  EXPECT_FALSE(Mute(Start(television, true)).visible);
+  Harness roomy(Config());
+  Start(roomy, false, true);
+  EXPECT_TRUE(Mute(roomy).visible);
+  EXPECT_EQ(Mute(roomy).label_key, "control.mute");
+  EXPECT_TRUE(
+      FindControl(roomy.Snapshot()->controls.controls, ControlId::kVolume)
+          ->visible);
+}
+
+TEST_F(AdSoundButton, NeedsAThemeWithItsOwnSpacing) {
+  UiConfig config = Config();
+  config.control_spacing.reset();
+  Harness harness(config);
+  Start(harness, false);
+  EXPECT_TRUE(Mute(harness).visible);
+  EXPECT_EQ(Mute(harness).label_key, "control.mute");
+}
+
 TEST(ThemeLayoutView, WithoutAThemeLayoutTheViewModelKeepsTheLegacyGraph) {
   Harness harness;
   Populate(harness);

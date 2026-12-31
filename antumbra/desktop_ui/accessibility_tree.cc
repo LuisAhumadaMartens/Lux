@@ -265,6 +265,23 @@ void AddNotice(const NoticeLayout& notice, const StringCatalogue& catalogue,
   tree.nodes.push_back(std::move(dismiss));
 }
 
+void AddEnding(const Layout& layout, AccessibilityTree& tree) {
+  if (!layout.up_next.has_value()) {
+    return;
+  }
+  AccessibleNode card;
+  card.id = kAccessibleUpNextId;
+  card.role = AccessibleRole::kGroup;
+  card.name = layout.up_next->heading;
+  card.description = layout.up_next->title.text;
+  if (layout.up_next->duration.has_value()) {
+    card.value_text = layout.up_next->duration->text;
+  }
+  card.bounds = layout.up_next->card;
+  tree.nodes.front().children.push_back(card.id);
+  tree.nodes.push_back(std::move(card));
+}
+
 void AddStatistics(const Layout& layout, const StringCatalogue& catalogue,
                    AccessibilityTree& tree) {
   if (layout.statistics_code.has_value()) {
@@ -304,15 +321,18 @@ void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,
   const bool hidden = !view_model.modes.chrome_visible;
   const std::optional<ControlId> target = view_model.focus.target;
   for (const ControlView& control : view_model.controls.controls) {
+    const bool card = control.id == ControlId::kUpNextPlay ||
+                      control.id == ControlId::kUpNextCancel;
     if (!control.visible ||
-        !umbra::ui::AllowsViewportControl(layout.viewport_controls,
-                                          control.id) ||
+        (!card && !umbra::ui::AllowsViewportControl(layout.viewport_controls,
+                                                    control.id)) ||
         (control.id == ControlId::kVolume &&
          view_model.modes.layout == umbra::ui::Layout::kTv) ||
         layout.MenuCoversChrome()) {
       continue;
     }
-    AccessibleNode node = ControlNode(control, layout, catalogue, hidden);
+    AccessibleNode node =
+        ControlNode(control, layout, catalogue, hidden && !card);
     if (target.has_value() && *target == control.id && node.focusable) {
       node.focused = true;
       tree.focus = node.id;
@@ -358,8 +378,10 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     AddError(layout, catalogue, tree);
   }
 
-  if (modes.ad_active &&
-      (layout.ad_position.has_value() || layout.ad_countdown.has_value())) {
+  const bool counts_down =
+      layout.ad_bar.has_value() && !layout.ad_bar->countdown.empty();
+  if (modes.ad_active && (layout.ad_position.has_value() ||
+                          layout.ad_countdown.has_value() || counts_down)) {
     AccessibleNode status;
     status.id = kAccessibleAdStatusId;
     status.role = AccessibleRole::kStatus;
@@ -368,6 +390,8 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     }
     if (layout.ad_countdown.has_value()) {
       status.value_text = layout.ad_countdown->text;
+    } else if (counts_down) {
+      status.value_text = layout.ad_bar->countdown;
     }
     tree.nodes.front().children.push_back(status.id);
     tree.nodes.push_back(std::move(status));
@@ -378,6 +402,7 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
   }
 
   AddStatistics(layout, catalogue, tree);
+  AddEnding(layout, tree);
 
   const bool covered =
       layout.statistics_panel.has_value() && layout.statistics_panel->small;
