@@ -137,6 +137,7 @@ class DesktopUi {
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();
   void FrameNotice(FrameInput& input);
+  void FrameError(FrameInput& input);
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system,
@@ -166,6 +167,8 @@ class DesktopUi {
   ChromeFade volume_fade_;
   ChromeFade volume_motion_;
   ChromeFade notice_fade_;
+  std::optional<std::int64_t> error_since_us_;
+  bool error_arriving_ = false;
   std::optional<NoticeLayout> shown_notice_;
   ThemedChromeMotion chrome_motion_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
