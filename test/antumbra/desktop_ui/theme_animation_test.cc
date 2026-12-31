@@ -200,7 +200,7 @@ class DesktopUiAnimationTest : public UiGpuTest {
     return options;
   }
 
-  static RigOptions Edge() { return Options(Theme("edge")); }
+  static RigOptions Edge() { return Options(Theme("laser")); }
 
   static std::unique_ptr<Rig> PressedRig(const RigOptions& options) {
     std::unique_ptr<Rig> rig = MakeRig(options);
@@ -276,7 +276,7 @@ TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots,
             config.reduced_animation_slots);
 
-  ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("daylight").feed, {}).ok());
   EXPECT_EQ(rig->harness.Driver().Config().animated_slots, 0);
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots, 0);
 }
@@ -310,7 +310,7 @@ TEST_P(DesktopUiAnimationTest, TheMenuFollowsTheThemeInUse) {
   ASSERT_TRUE(rig->ui->SetTheme(Theme("dawn").feed, {}).ok());
   static_cast<void>(rig->Render());
   EXPECT_TRUE(rig->harness.Driver().Config().themed_menu);
-  ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("daylight").feed, {}).ok());
   static_cast<void>(rig->Render());
   EXPECT_FALSE(rig->harness.Driver().Config().themed_menu);
 }

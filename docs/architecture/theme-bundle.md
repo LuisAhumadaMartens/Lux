@@ -543,7 +543,7 @@ The other official themes are generated. [Official themes from one base](officia
 what they share and how to add one. Their folders are never edited by hand.
 
 A token source stays beside the theme that owns it. The DTCG resolver document that the token generator reads is
-the build input `tools/design/classic.resolver.json`, because a theme folder holds only token files.
+the build input `tools/design/tokens.resolver.json`, because a theme folder holds only token files.
 
 ## Embedding themes in the build
 

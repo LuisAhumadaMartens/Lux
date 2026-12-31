@@ -35,7 +35,7 @@ gtest_discover_tests(lux_theme_tool_test
   TEST_PREFIX "lux_theme_tool_test.")
 target_sources(lux_theme_tool_test PRIVATE lux_theme_guide_test.cc)
 target_compile_definitions(lux_theme_tool_test PRIVATE
-  LUX_CLASSIC_THEME="${PROJECT_SOURCE_DIR}/themes/classic"
+  LUX_GUIDE_START_THEME="${PROJECT_SOURCE_DIR}/themes/daylight"
   LUX_THEME_GUIDE_EXAMPLES="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
 
 add_executable(lux_cli_playback_loop_test lux_cli_playback_loop_test.cc)

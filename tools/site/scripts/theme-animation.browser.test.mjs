@@ -602,7 +602,7 @@ async function withEdgePlayer(options, body) {
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
       const player = LuxPlayer.create(module, { video: element.videoElement });
-      player.setSetting("ui.theme.id", "cat.lux.theme.edge");
+      player.setSetting("ui.theme.id", "cat.lux.theme.laser");
       element.player = player;
       globalThis.fixture = { element, player, errors };
     });
@@ -756,7 +756,7 @@ async function checkSeekFeedback(switchTheme) {
         }
       }
       if (switchTheme) {
-        player.setSetting("ui.theme.id", "cat.lux.theme.classic");
+        player.setSetting("ui.theme.id", "cat.lux.theme.daylight");
       }
       await nextFrame();
       return { during, after: shadow.querySelectorAll(".seek-feedback").length };

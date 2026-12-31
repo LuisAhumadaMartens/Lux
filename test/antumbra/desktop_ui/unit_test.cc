@@ -3684,7 +3684,7 @@ TEST_F(ComposeTest, PaintsNothingForASurfaceOfKindNone) {
 }
 
 TEST(SurfaceStyleTest, ReadsTheGlassDockOfAnOfficialTheme) {
-  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("laser");
   ASSERT_TRUE(theme.has_value());
   const absl::StatusOr<Style> style = StyleOf(*theme->feed);
   ASSERT_TRUE(style.ok()) << style.status();
@@ -7288,7 +7288,7 @@ TEST_F(LayoutTest, AThemeWithoutSpacingKeepsTheAdBand) {
 TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{});
   ASSERT_TRUE(theme.ok()) << theme.status();
-  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  EXPECT_EQ(theme->id, "cat.lux.theme.daylight");
   ASSERT_NE(theme->layout, nullptr);
   EXPECT_EQ(theme->layout->name, "two_row");
   EXPECT_TRUE(theme->diagnostics.empty());
@@ -7299,7 +7299,7 @@ TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
       ThemeRequest{.id = "absent", .options = {}, .layout = "two_row_tv"});
   ASSERT_TRUE(theme.ok()) << theme.status();
-  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  EXPECT_EQ(theme->id, "cat.lux.theme.daylight");
   ASSERT_NE(theme->layout, nullptr);
   EXPECT_EQ(theme->layout->name, "two_row");
   EXPECT_EQ(theme->diagnostics.size(), 2U);

@@ -389,7 +389,7 @@ test("a permalink with a theme selects it in the switcher", async () => {
 });
 
 test("theme options and preview settings round-trip and reset without changing the stream", async () => {
-  const edge = themes.find(({ id }) => id === "cat.lux.theme.edge");
+  const edge = themes.find(({ id }) => id === "cat.lux.theme.laser");
   let link;
   await withDemo("", { options: contextOptions("iphone") }, async ({ page }) => {
     await page.locator('button[data-preset="av-markers"]').click();
@@ -529,7 +529,7 @@ test("every official theme renders through the switcher while playback carries o
         ]))) === expected;
       }, { expected: JSON.stringify(themeRows[id]) });
       assert.deepEqual(await drawnRows(page), themeRows[id], id);
-      if (id === "cat.lux.theme.edge") {
+      if (id === "cat.lux.theme.laser") {
         const previousColour = await page.locator("lux-player").evaluate((element) =>
           getComputedStyle(element).getPropertyValue("--lux-color-accent-played"));
         assert.ok(previousColour);

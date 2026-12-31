@@ -3966,9 +3966,9 @@ test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path t
 }
 
 const liveSwitches = [
-  { id: "cat.lux.theme.inline", after: 0.4, rows: { bottom: 1 } },
-  { id: "cat.lux.theme.edge", after: 0.9, rows: { bottom: 1, edge: 1 } },
-  { id: "cat.lux.theme.classic", after: 1.4, rows: { bottom: 2 } },
+  { id: "cat.lux.theme.comet", after: 0.4, rows: { bottom: 1 } },
+  { id: "cat.lux.theme.laser", after: 0.9, rows: { bottom: 1, edge: 1 } },
+  { id: "cat.lux.theme.daylight", after: 1.4, rows: { bottom: 2 } },
 ];
 
 test("switching themes during WebCodecs playback keeps every frame coming and leaves the pipeline alone", {

@@ -55,8 +55,8 @@ using Json = umbra::base::JsonValue;
 using umbra::theme::testing_support::RecordingProvider;
 
 constexpr std::string_view kUrl = "https://example.test/a.mp4";
-constexpr std::string_view kClassic = "cat.lux.theme.classic";
-constexpr std::string_view kEdge = "cat.lux.theme.edge";
+constexpr std::string_view kClassic = "cat.lux.theme.daylight";
+constexpr std::string_view kEdge = "cat.lux.theme.laser";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
 constexpr uint32_t kThemeBits =
     (1U << LUX_UI_SECTION_THEME_PALETTE) | (1U << LUX_UI_SECTION_THEME_TOKENS) |
@@ -80,7 +80,7 @@ void Replace(std::string& text, std::string_view from, std::string_view to,
 umbra::theme::ThemeFiles Files(std::string_view id, std::string_view version) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   std::optional<umbra::theme::ThemeFiles> files = umbra::theme::UnpackBundle(
-      ReadFile(LUX_OFFICIAL_THEMES "/classic.lux"), diagnostics);
+      ReadFile(LUX_OFFICIAL_THEMES "/daylight.lux"), diagnostics);
   EXPECT_TRUE(files.has_value());
   umbra::theme::ThemeFiles theme =
       std::move(files).value_or(umbra::theme::ThemeFiles{});

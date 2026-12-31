@@ -461,7 +461,7 @@ class AgreementTest(unittest.TestCase):
 
 
 class TokenAndIconTest(unittest.TestCase):
-    catalogue = token_model.load(ROOT / "themes/classic/tokens")
+    catalogue = token_model.load(ROOT / "tools/design/tokens")
 
     def test_the_contract_lists_every_token_with_its_type(self):
         self.assertEqual(check.token_errors(CONTRACT, self.catalogue), [])

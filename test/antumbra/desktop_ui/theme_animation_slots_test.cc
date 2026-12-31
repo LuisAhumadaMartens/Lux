@@ -336,7 +336,7 @@ class DesktopUiSlotAnimationTest : public UiGpuTest {
   }
 
   static std::unique_ptr<Rig> MakeAnimatedRig(bool reduced_motion) {
-    const std::optional<DesktopTheme> edge = testing::CommittedTheme("edge");
+    const std::optional<DesktopTheme> edge = testing::CommittedTheme("laser");
     absl::StatusOr<testing::AnimationVectors> vectors =
         testing::ReadAnimationVectors();
     if (!edge.has_value() || !vectors.ok()) {

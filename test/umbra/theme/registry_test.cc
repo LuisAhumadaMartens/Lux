@@ -32,7 +32,7 @@ using testing_support::Describe;
 using testing_support::HasRule;
 using testing_support::RecordingProvider;
 
-constexpr std::string_view kClassic = "cat.lux.theme.classic";
+constexpr std::string_view kClassic = "cat.lux.theme.daylight";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
 
 std::string ReadOfficial(std::string_view name) {
@@ -52,7 +52,7 @@ void Replace(std::string& text, std::string_view from, std::string_view to,
 ThemeFiles ClassicFiles() {
   std::vector<Diagnostic> diagnostics;
   const std::optional<ThemeFiles> files =
-      UnpackBundle(ReadOfficial("classic.lux"), diagnostics);
+      UnpackBundle(ReadOfficial("daylight.lux"), diagnostics);
   EXPECT_TRUE(files.has_value()) << Describe(diagnostics);
   return files.value_or(ThemeFiles{});
 }
@@ -102,7 +102,7 @@ class ThemeRegistryTest : public testing::Test {
  protected:
   ThemeLibrary BuiltIn() {
     if (compiled_.empty()) {
-      const std::string compiled = ReadOfficial("classic.luxc");
+      const std::string compiled = ReadOfficial("daylight.luxc");
       compiled_.assign(compiled.begin(), compiled.end());
     }
     const std::vector<EmbeddedTheme> themes = {

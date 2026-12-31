@@ -2416,7 +2416,7 @@ TEST_F(CApiUiThemeTest, ANewUiCarriesTheBuildsDefaultTheme) {
     EXPECT_FALSE(Read(ui, section).empty()) << section;
   }
   const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
-  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.daylight");
   EXPECT_EQ(StringOf(palette.Find("palette")), "srgb");
   EXPECT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
   EXPECT_NE(Take(ui).changed_sections & (1U << LUX_UI_SECTION_THEME_PALETTE),
@@ -2427,12 +2427,12 @@ TEST_F(CApiUiThemeTest, ANewUiCarriesTheBuildsDefaultTheme) {
 }
 
 TEST_F(CApiUiThemeTest, UiThemeIdNamingTheDefaultSelectsIt) {
-  SetThemeId("cat.lux.theme.classic");
+  SetThemeId("cat.lux.theme.daylight");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(
       StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
-      "cat.lux.theme.classic");
+      "cat.lux.theme.daylight");
 }
 
 TEST_F(CApiUiThemeTest, UiThemeIdNamingNoEmbeddedThemeRefusesTheUi) {
@@ -2456,7 +2456,7 @@ TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndKeepsTheBuildsDefaultTheme) {
   EXPECT_EQ(Take(ui).changed_sections, kEverySection);
   EXPECT_EQ(
       StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
-      "cat.lux.theme.classic");
+      "cat.lux.theme.daylight");
 }
 
 TEST_F(CApiUiThemeTest, ANewUiLaysOutTheBuildsDefaultTheme) {
@@ -2482,14 +2482,14 @@ TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsThemeNotTheApp) {
   SetApp("ui.progress.rest", "line");
   EXPECT_EQ(Take(ui).changed_sections, 0U);
   EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "line");
 }
 
 TEST_F(CApiUiThemeTest, AUiInstallsTheSettingsOfItsThemeAndRemovesThem) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
   EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
   const lux_ui_handle ui = CreateUi();
@@ -2517,7 +2517,7 @@ TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
   ASSERT_EQ(lux_ui_destroy(first), LUX_STATUS_OK);
   const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
   ASSERT_NE(port_player, nullptr);
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   const std::size_t before = port_player->DisplayUpdates().size();
   const lux_ui_handle ui = CreateUi();
   ASSERT_GT(port_player->DisplayUpdates().size(), before);
@@ -2529,7 +2529,7 @@ TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
 }
 
 TEST_F(CApiUiThemeTest, AppValuesOutrankTheThemeOnlyOutsideWhatItOwns) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   SetApp("ui.time.mode", "elapsed_total");
   SetApp("ui.progress.rest", "hidden");
   SetApp("ui.video.fill.mode", "solid");
@@ -2612,7 +2612,7 @@ TEST_F(CApiUiThemeTest, AnOmittedCycleDoesNotUseLegacyToggleValues) {
 }
 
 TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
@@ -2628,7 +2628,7 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
 }
 
 TEST_F(CApiUiThemeTest, AThemeWithARejectedSettingLeavesNoThemeLayer) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
@@ -2670,7 +2670,7 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeMovesNoControlOfARendererThatDrawsNone) {
   EXPECT_FALSE(std::get<bool>(
       Parsed(Read(ui, LUX_UI_SECTION_LAYOUT)).Find("active")->value));
   const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
-  EXPECT_NE(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+  EXPECT_NE(StringOf(palette.Find("theme")), "cat.lux.theme.daylight");
 }
 
 TEST_F(CApiUiThemeTest, AConfigurationThatEndsBeforeTheLayoutFlagDrawsNone) {

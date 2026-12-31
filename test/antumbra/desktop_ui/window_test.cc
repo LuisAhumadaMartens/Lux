@@ -911,7 +911,7 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
   const auto active = [this] {
     return internal::DesktopWindowAccess::Theme(*window_);
   };
-  EXPECT_EQ(active().theme, "cat.lux.theme.classic");
+  EXPECT_EQ(active().theme, "cat.lux.theme.daylight");
   EXPECT_EQ(active().layout, "two_row");
 
   ASSERT_FALSE(
@@ -920,11 +920,11 @@ TEST_F(DesktopWindowLifetimeTest, TheThemeSettingsReachTheNextFrame) {
       player_->settings().Set("ui.layout.desktop", std::string("absent")));
   RunPendingTasks();
   static_cast<void>(window_->RenderFrame());
-  EXPECT_EQ(active().theme, "cat.lux.theme.classic");
+  EXPECT_EQ(active().theme, "cat.lux.theme.daylight");
   EXPECT_EQ(active().layout, "two_row");
   const DesktopUi* ui = internal::DesktopWindowAccess::Ui(*window_);
   ASSERT_NE(ui, nullptr);
-  EXPECT_EQ(ui->ThemeId(), "cat.lux.theme.classic");
+  EXPECT_EQ(ui->ThemeId(), "cat.lux.theme.daylight");
   EXPECT_TRUE(
       internal::DesktopWindowAccess::Driver(*window_).Config().theme_layout !=
       nullptr);
@@ -939,7 +939,7 @@ TEST_F(DesktopWindowLifetimeTest, TheGlassDockIsSolidOnALowMemoryMachine) {
   internal::DesktopWindowAccess::SetConditionsReader(
       *window_, [&machine] { return machine; });
   ASSERT_FALSE(player_->settings().Set("ui.theme.id",
-                                       std::string("cat.lux.theme.edge")));
+                                       std::string("cat.lux.theme.laser")));
   const auto glass_surfaces = [this] {
     for (int frame = 0; frame < 4; ++frame) {
       clock_.Advance(absl::Microseconds(kMachineConditionsRefreshUs));
@@ -992,7 +992,7 @@ TEST_F(DesktopWindowLifetimeTest,
   EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kAwake);
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
 
-  switch_to("cat.lux.theme.edge");
+  switch_to("cat.lux.theme.laser");
   EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kLine);
   EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kProgress);
@@ -1010,11 +1010,11 @@ TEST_F(DesktopWindowLifetimeTest,
   RunPendingTasks();
   EXPECT_EQ(config().progress_knob, umbra::ui::ProgressKnob::kNever);
 
-  switch_to("cat.lux.theme.classic");
+  switch_to("cat.lux.theme.daylight");
   EXPECT_EQ(config().progress_rest, umbra::ui::ProgressRest::kBuffered);
   EXPECT_EQ(config().controls_idle, umbra::ui::IdleMode::kHidden);
 
-  switch_to("cat.lux.theme.edge");
+  switch_to("cat.lux.theme.laser");
   window_.reset();
   RunPendingTasks();
   const auto snapshot =
@@ -1373,7 +1373,7 @@ class DesktopWindowProtectedPictureTest : public DesktopWindowSeekTest {
         *window_, [] { return penumbra::desktop::AmbientConditions{}; });
     Do([this] {
       ASSERT_FALSE(player_->settings().Set("ui.theme.id",
-                                           std::string("cat.lux.theme.edge")));
+                                           std::string("cat.lux.theme.laser")));
       ASSERT_FALSE(player_->settings().Set(
           "drm.clearkey.keys",
           std::vector<std::string>{"00112233445566778899aabbccddeeff:"
@@ -1723,13 +1723,13 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
 
   Do([this] {
     ASSERT_FALSE(player_->settings().Set("ui.theme.id",
-                                         std::string("cat.lux.theme.edge")));
+                                         std::string("cat.lux.theme.laser")));
   });
   Dispatch();
   Frame();
 
   const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
-      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+      ThemeRequest{.id = "cat.lux.theme.laser", .options = {}, .layout = {}});
   ASSERT_TRUE(edge.ok()) << edge.status();
   const auto stack = edge->feed->AmbientFilters().find("ambient");
   ASSERT_NE(stack, edge->feed->AmbientFilters().end());
@@ -1737,8 +1737,8 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   EXPECT_EQ(SinkFill().filter, stack->second);
 }
 
-constexpr std::string_view kClassicTheme = "cat.lux.theme.classic";
-constexpr std::string_view kEdgeTheme = "cat.lux.theme.edge";
+constexpr std::string_view kClassicTheme = "cat.lux.theme.daylight";
+constexpr std::string_view kEdgeTheme = "cat.lux.theme.laser";
 constexpr std::string_view kDuskTheme = "cat.example.theme.dusk";
 
 void ReplaceFirst(std::string& text, std::string_view from, std::string_view to,
@@ -1765,7 +1765,7 @@ umbra::theme::ThemeFiles OfficialAsDusk(std::string_view name) {
 }
 
 umbra::theme::ThemeFiles DuskFiles(std::string_view version) {
-  umbra::theme::ThemeFiles files = OfficialAsDusk("classic");
+  umbra::theme::ThemeFiles files = OfficialAsDusk("daylight");
   ReplaceFirst(files["theme.json"], R"("version":"1.0.0")",
                R"("version":")" + std::string(version) + "\"");
   return files;
@@ -1839,7 +1839,7 @@ class DesktopWindowThemeTest : public DesktopWindowSeekTest {
 TEST_F(DesktopWindowThemeTest, TheLetterboxTakesTheColourOfAThemeToken) {
   Prepare();
   UseRuntimeThemes();
-  umbra::theme::ThemeFiles files = OfficialAsDusk("edge");
+  umbra::theme::ThemeFiles files = OfficialAsDusk("laser");
   ReplaceFirst(files["theme.json"],
                R"("ui.video.fill.color":"{player.video.backdrop}")",
                R"("ui.video.fill.color":"{color.accent.played}")");
@@ -1850,7 +1850,7 @@ TEST_F(DesktopWindowThemeTest, TheLetterboxTakesTheColourOfAThemeToken) {
   Frame();
 
   const absl::StatusOr<DesktopTheme> blue = OpenDesktopTheme(
-      ThemeRequest{.id = "cat.lux.theme.edge", .options = {}, .layout = {}});
+      ThemeRequest{.id = "cat.lux.theme.laser", .options = {}, .layout = {}});
   ASSERT_TRUE(blue.ok()) << blue.status();
   const penumbra::VideoColour expected =
       TokenColour(*blue->feed, "color.accent.played");
@@ -1865,7 +1865,7 @@ TEST_F(DesktopWindowThemeTest, TheLetterboxTakesTheColourOfAThemeToken) {
   Frame();
 
   const absl::StatusOr<DesktopTheme> amber = OpenDesktopTheme(ThemeRequest{
-      .id = "cat.lux.theme.edge", .options = {"accent=amber"}, .layout = {}});
+      .id = "cat.lux.theme.laser", .options = {"accent=amber"}, .layout = {}});
   ASSERT_TRUE(amber.ok()) << amber.status();
   const penumbra::VideoColour changed =
       TokenColour(*amber->feed, "color.accent.played");

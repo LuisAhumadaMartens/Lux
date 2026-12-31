@@ -21,8 +21,8 @@ namespace {
 using testing_support::Describe;
 using testing_support::HasRule;
 
-constexpr std::string_view kClassic = "cat.lux.theme.classic";
-constexpr std::string_view kEdge = "cat.lux.theme.edge";
+constexpr std::string_view kClassic = "cat.lux.theme.daylight";
+constexpr std::string_view kEdge = "cat.lux.theme.laser";
 
 std::string ReadOfficial(std::string_view name) {
   std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + std::string(name),
@@ -34,11 +34,11 @@ std::string ReadOfficial(std::string_view name) {
 class ThemeStoreTest : public testing::Test {
  protected:
   ThemeStoreTest() {
-    const std::string classic = ReadOfficial("classic.luxc");
+    const std::string daylight = ReadOfficial("daylight.luxc");
     const std::string edge = ReadOfficial("edge.luxc");
-    classic_.assign(classic.begin(), classic.end());
+    daylight_.assign(daylight.begin(), daylight.end());
     edge_.assign(edge.begin(), edge.end());
-    built_in_ = {EmbeddedTheme{.id = kClassic, .compiled = classic_},
+    built_in_ = {EmbeddedTheme{.id = kClassic, .compiled = daylight_},
                  EmbeddedTheme{.id = kEdge, .compiled = edge_}};
   }
 
@@ -49,7 +49,7 @@ class ThemeStoreTest : public testing::Test {
                           .require_signature = required};
   }
 
-  std::vector<std::uint8_t> classic_;
+  std::vector<std::uint8_t> daylight_;
   std::vector<std::uint8_t> edge_;
   std::vector<EmbeddedTheme> built_in_;
   std::vector<Diagnostic> diagnostics_;
@@ -73,7 +73,7 @@ TEST_F(ThemeStoreTest, AnEmbeddedStoreOpensTheThemesOfTheBuild) {
 
 TEST_F(ThemeStoreTest, AnEmbeddedStoreRegistersNothingAndSaysSo) {
   const std::unique_ptr<ThemeStore> store = MakeEmbeddedThemeStore(built_in_);
-  const std::string bundle = ReadOfficial("classic.lux");
+  const std::string bundle = ReadOfficial("daylight.lux");
   RegisteredTheme registered;
 
   EXPECT_FALSE(store->Registers());
@@ -90,7 +90,7 @@ TEST_F(ThemeStoreTest, AnEmbeddedStoreRegistersNothingAndSaysSo) {
 }
 
 TEST_F(ThemeStoreTest, ABuildThatEmbedsAThemeTwiceOpensNothing) {
-  built_in_.push_back(EmbeddedTheme{.id = kClassic, .compiled = classic_});
+  built_in_.push_back(EmbeddedTheme{.id = kClassic, .compiled = daylight_});
   const std::unique_ptr<ThemeStore> embedded =
       MakeEmbeddedThemeStore(built_in_);
   const std::unique_ptr<ThemeStore> runtime =
@@ -120,7 +120,7 @@ TEST_F(ThemeStoreTest, ARuntimeStoreReportsTheIdentityItRegistered) {
                                           .allow_publisher_change = false},
                       registered, diagnostics_))
       << Describe(diagnostics_);
-  EXPECT_EQ(registered.id, "cat.lux.theme.inline");
+  EXPECT_EQ(registered.id, "cat.lux.theme.comet");
   EXPECT_EQ(registered.version, "1.0.0");
   EXPECT_TRUE(store->NeedsSignature(registered.id));
   EXPECT_FALSE(store->NeedsSignature(kClassic));

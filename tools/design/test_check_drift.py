@@ -52,14 +52,14 @@ class DriftCheckTest(unittest.TestCase):
         self.assertIn(self.outputs[0], check_drift.check(self.root))
 
     def test_token_edit_without_regeneration_fails(self):
-        path = self.root / "themes/classic/tokens/semantic.tokens.json"
+        path = self.root / "tools/design/tokens/semantic.tokens.json"
         path.write_text(
             path.read_text(encoding="utf-8").replace("Primary player surface.", "Edited."),
             encoding="utf-8")
         self.assertIn("regenerate them with", check_drift.check(self.root))
 
     def test_phone_target_size_change_requires_all_renderer_outputs(self):
-        source = self.root / "themes/classic/tokens"
+        source = self.root / "tools/design/tokens"
         path = source / "density-phone.tokens.json"
         tokens = json.loads(path.read_text(encoding="utf-8"))
         tokens["target"]["size"]["minimum"]["$value"]["value"] = 64

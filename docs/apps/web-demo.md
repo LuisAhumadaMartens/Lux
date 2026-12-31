@@ -190,7 +190,7 @@ Each export starts at version `0.1.0` with the name **Playground theme**. To pub
 theme, keep the identifier from its first manifest and increase the version.
 
 The same edits are available as a patch against the shipped files in
-`themes/classic/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
+`tools/design/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
 `python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`.
 
 The export keeps the tier rules that the token validator enforces. Semantic tokens alias primitives and

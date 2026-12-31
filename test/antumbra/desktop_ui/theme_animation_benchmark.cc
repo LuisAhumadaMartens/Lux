@@ -36,7 +36,7 @@ struct Scene {
 };
 
 std::unique_ptr<Scene> EdgeScene(umbra::ui::AnimationSlot slot) {
-  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("laser");
   if (!theme.has_value()) {
     return nullptr;
   }

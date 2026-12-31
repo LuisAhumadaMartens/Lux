@@ -227,7 +227,7 @@ TEST(SectionDecodeTest, TechnicalDetailsDefaultToHidden) {
 }
 
 TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
-  for (const std::string name : {"classic", "edge", "inline"}) {
+  for (const std::string name : {"daylight", "laser", "comet"}) {
     std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + name + ".luxc",
                        std::ios::binary);
     const std::vector<std::uint8_t> bytes(

@@ -31,7 +31,7 @@ inline const DesktopTheme& DefaultTheme() {
 }
 
 inline std::string ClassicBundle() {
-  const std::ifstream file(std::string(LUX_UI_THEME_DIR) + "/classic.lux",
+  const std::ifstream file(std::string(LUX_UI_THEME_DIR) + "/daylight.lux",
                            std::ios::binary);
   std::ostringstream bytes;
   bytes << file.rdbuf();

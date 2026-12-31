@@ -370,7 +370,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_design_token_path_filter(self):
         tokens = [
-            "themes/classic/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
+            "tools/design/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
             "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
@@ -393,7 +393,7 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(
             self.output(),
             "cxx=false\ntokens=true\ncpp_reference=false\nav_sync=false\nshaders=false\n")
-        self.write("themes/classic/tokens/semantic.tokens.json")
+        self.write("tools/design/tokens/semantic.tokens.json")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
@@ -402,7 +402,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_site_path_filters(self):
         site = [
             "docs/guide.md", "docs/cpp-features.md", "docs/api/cpp/base.md",
-            "brand/lux-badge.svg", "themes/classic/tokens/resolver.json", "design/contract/contract.json",
+            "brand/lux-badge.svg", "tools/design/tokens/resolver.json", "design/contract/contract.json",
             "tools/site/astro.config.mjs", "tools/site/pnpm-lock.yaml",
             "tools/vale/styles/config/vocabularies/Lux/accept.txt",
             ".typos.toml", ".vale.ini", "settings/schema/player.toml",

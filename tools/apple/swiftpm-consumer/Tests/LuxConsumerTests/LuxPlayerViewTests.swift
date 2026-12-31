@@ -235,7 +235,7 @@ final class LuxPlayerStageTests: XCTestCase {
 
     @MainActor
     func testEveryThemedRegionKeepsCaptionsClear() throws {
-        let (player, model, stage) = try makeStage(theme: "cat.lux.theme.edge")
+        let (player, model, stage) = try makeStage(theme: "cat.lux.theme.laser")
         let controller = LuxPlayerStageController(rootView: stage)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = controller

@@ -26,9 +26,9 @@ const contentSecurityPolicy = "default-src 'self'; style-src 'self'; img-src 'se
 const fontFile = resolve(repositoryRoot, "antumbra/desktop_ui/fonts/Inter-Regular.ttf");
 const fontlessPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'";
 
-const CLASSIC = "cat.lux.theme.classic";
-const INLINE = "cat.lux.theme.inline";
-const EDGE = "cat.lux.theme.edge";
+const CLASSIC = "cat.lux.theme.daylight";
+const INLINE = "cat.lux.theme.comet";
+const EDGE = "cat.lux.theme.laser";
 
 let browser;
 let server;
@@ -1067,7 +1067,7 @@ async function assertGlassDock(tab, message) {
 
 for (const knob of ["always", "never"]) {
   const glass = knob === "never";
-  const theme = glass ? EDGE : "cat.lux.theme.classic";
+  const theme = glass ? EDGE : "cat.lux.theme.daylight";
   test(`renders the vertical volume rail with ${glass ? "a glass surface and no knob" : "a solid surface and a knob"}`, { skip }, async () => {
     await withPlayer({
       settings: { "ui.theme.id": theme, "ui.surface.glass.enabled": glass },

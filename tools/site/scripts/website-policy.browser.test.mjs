@@ -178,7 +178,7 @@ test("the published demo previews and resets theme options in each language", { 
       await page.waitForFunction(
         (id) => document.getElementById("theme-select").value !== id, defaultTheme,
       );
-      await themes.selectOption("cat.lux.theme.edge");
+      await themes.selectOption("cat.lux.theme.laser");
       await page.getByLabel("Accent", { exact: true }).selectOption("amber");
       await page.getByRole("spinbutton", { name: skipSeconds, exact: true }).waitFor();
       await page.waitForFunction(() => new URLSearchParams(location.hash.slice(1))
@@ -228,10 +228,10 @@ test("a guide example uses the compiled themes in the published demo", { skip: s
     await page.locator("aside .sample").click();
     assert.equal(new URL(page.url()).searchParams.get("preset"), "flower-progressive");
     await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
-    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("cat.lux.theme.edge");
+    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("cat.lux.theme.laser");
     await page.locator('#player [data-region="edge"]').waitFor({ state: "attached" });
     const report = await page.locator("#player").evaluate((element) => element.player.getThemeReport());
-    assert.equal(report.id, "cat.lux.theme.edge");
+    assert.equal(report.id, "cat.lux.theme.laser");
     assert.equal(report.applied, true);
   } finally {
     await context.close();
@@ -264,7 +264,7 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
       assert.deepEqual(previewRequests, [], path);
     }
     const themes = page.getByRole("combobox", { name: "Theme", exact: true });
-    await themes.selectOption("cat.lux.theme.edge");
+    await themes.selectOption("cat.lux.theme.laser");
     assert.deepEqual(previewRequests, []);
     await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
     if (withDemoEngine) {
@@ -279,11 +279,11 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
       await edge.waitFor({ state: "attached" });
       const player = page.locator("#player");
       const playback = await player.evaluateHandle((element) => element.player);
-      await themes.selectOption("cat.lux.theme.classic");
+      await themes.selectOption("cat.lux.theme.daylight");
       await edge.waitFor({ state: "detached" });
       assert.equal(await player.evaluate((element, original) => element.player === original, playback), true);
       const report = await player.evaluate((element) => element.player.getThemeReport());
-      assert.equal(report.id, "cat.lux.theme.classic");
+      assert.equal(report.id, "cat.lux.theme.daylight");
       assert.equal(report.applied, true);
       await playback.dispose();
     } else {
