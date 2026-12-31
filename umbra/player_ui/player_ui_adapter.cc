@@ -26,6 +26,7 @@
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
+#include "umbra/player/settings.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/standing_warning.h"
 #include "umbra/player/text_track.h"
@@ -39,6 +40,103 @@
 
 namespace umbra::player_ui {
 namespace {
+
+constexpr std::string_view kPreferredRange = "video.preferred_range";
+constexpr std::string_view kPreferredCodec = "video.preferred_codec";
+
+std::string TextSetting(const player::Player& player, std::string_view key) {
+  const std::optional<player::SettingValue> value = player.settings().Get(key);
+  if (!value.has_value()) {
+    return {};
+  }
+  const auto* text = std::get_if<std::string>(&*value);
+  return text == nullptr ? std::string{} : *text;
+}
+
+ui::QualityCodec QualityCodecOf(player::VideoCodecFamily family) {
+  switch (family) {
+    case player::VideoCodecFamily::kUnknown:
+      return ui::QualityCodec::kUnknown;
+    case player::VideoCodecFamily::kH264:
+      return ui::QualityCodec::kH264;
+    case player::VideoCodecFamily::kHevc:
+      return ui::QualityCodec::kHevc;
+    case player::VideoCodecFamily::kAv1:
+      return ui::QualityCodec::kAv1;
+    case player::VideoCodecFamily::kVp9:
+      return ui::QualityCodec::kVp9;
+    case player::VideoCodecFamily::kVp8:
+      return ui::QualityCodec::kVp8;
+    case player::VideoCodecFamily::kTheora:
+      return ui::QualityCodec::kTheora;
+  }
+  return ui::QualityCodec::kUnknown;
+}
+
+ui::QualityRange QualityRangeOf(player::VideoDynamicRange range) {
+  switch (range) {
+    case player::VideoDynamicRange::kSdr:
+      return ui::QualityRange::kSdr;
+    case player::VideoDynamicRange::kPq:
+      return ui::QualityRange::kPq;
+    case player::VideoDynamicRange::kHlg:
+      return ui::QualityRange::kHlg;
+    case player::VideoDynamicRange::kDolbyVision:
+      return ui::QualityRange::kDolbyVision;
+  }
+  return ui::QualityRange::kSdr;
+}
+
+std::string_view RangeValue(ui::RangePreference range) {
+  switch (range) {
+    case ui::RangePreference::kAuto:
+      return "auto";
+    case ui::RangePreference::kHdr:
+      return "hdr";
+    case ui::RangePreference::kSdr:
+      return "sdr";
+  }
+  return "auto";
+}
+
+ui::RangePreference RangeChoiceOf(std::string_view value) {
+  if (value == "hdr") {
+    return ui::RangePreference::kHdr;
+  }
+  if (value == "sdr") {
+    return ui::RangePreference::kSdr;
+  }
+  return ui::RangePreference::kAuto;
+}
+
+std::string_view CodecValue(ui::QualityCodec codec) {
+  switch (codec) {
+    case ui::QualityCodec::kH264:
+      return "h264";
+    case ui::QualityCodec::kHevc:
+      return "hevc";
+    case ui::QualityCodec::kAv1:
+      return "av1";
+    case ui::QualityCodec::kVp9:
+      return "vp9";
+    case ui::QualityCodec::kUnknown:
+    case ui::QualityCodec::kVp8:
+    case ui::QualityCodec::kTheora:
+      return "auto";
+  }
+  return "auto";
+}
+
+ui::QualityCodec CodecChoiceOf(std::string_view value) {
+  for (const ui::QualityCodec codec :
+       {ui::QualityCodec::kH264, ui::QualityCodec::kHevc,
+        ui::QualityCodec::kAv1, ui::QualityCodec::kVp9}) {
+    if (value == CodecValue(codec)) {
+      return codec;
+    }
+  }
+  return ui::QualityCodec::kUnknown;
+}
 
 constexpr double kMicrosPerSecond = 1'000'000.0;
 
@@ -609,6 +707,18 @@ bool PlayerUiAdapter::SelectAutomaticQuality() {
   return player_.ClearVideoTrackSelection();
 }
 
+bool PlayerUiAdapter::SetVideoChoice(const ui::VideoChoice& choice) {
+  const bool range_set =
+      !player_.settings()
+           .Set(kPreferredRange, std::string(RangeValue(choice.range)))
+           .has_value();
+  const bool codec_set =
+      !player_.settings()
+           .Set(kPreferredCodec, std::string(CodecValue(choice.codec)))
+           .has_value();
+  return range_set && codec_set;
+}
+
 bool PlayerUiAdapter::SelectText(std::string_view id) {
   const player::TextTrackList& list = player_.text_tracks();
   std::shared_ptr<player::TextTrack> chosen;
@@ -707,8 +817,18 @@ ui::TrackCatalogue PlayerUiAdapter::Tracks() const {
     tracks.quality.push_back({.id = track.id,
                               .label = track.label,
                               .height = track.height,
-                              .bitrate_bps = track.bitrate_bps});
+                              .bitrate_bps = track.bitrate_bps,
+                              .width = track.width,
+                              .frame_rate = track.frame_rate,
+                              .codec = QualityCodecOf(track.codec_family),
+                              .range = QualityRangeOf(track.dynamic_range),
+                              .playable = track.playable,
+                              .current = track.selected});
   }
+  tracks.video = {
+      .range = RangeChoiceOf(TextSetting(player_, kPreferredRange)),
+      .codec = CodecChoiceOf(TextSetting(player_, kPreferredCodec))};
+  tracks.hdr_output_allowed = TextSetting(player_, "video.hdr.mode") != "sdr";
   const player::TextTrackList& list = player_.text_tracks();
   for (std::size_t index = 0; index < list.length(); ++index) {
     const std::shared_ptr<player::TextTrack> track = list.item(index);

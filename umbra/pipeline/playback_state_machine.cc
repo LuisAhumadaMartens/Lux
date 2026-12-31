@@ -2551,14 +2551,20 @@ void PlaybackStateMachine::ApplyUrlDescription(
   }
   description_.video_tracks.clear();
   if (current.video_width > 0 && current.video_height > 0) {
-    description_.video_tracks.push_back({.id = "video",
-                                         .kind = player::VideoTrackKind::kMain,
-                                         .label = {},
-                                         .language = {},
-                                         .selected = true,
-                                         .height = current.video_height,
-                                         .bitrate_bps = 0,
-                                         .codec = {}});
+    description_.video_tracks.push_back(
+        {.id = "video",
+         .kind = player::VideoTrackKind::kMain,
+         .label = {},
+         .language = {},
+         .selected = true,
+         .height = current.video_height,
+         .bitrate_bps = 0,
+         .codec = {},
+         .width = current.video_width,
+         .frame_rate = 0,
+         .codec_family = player::VideoCodecFamily::kUnknown,
+         .dynamic_range = player::VideoDynamicRange::kSdr,
+         .playable = true});
   }
   events_.Wake();
   const auto gained_coverage = [](const penumbra::UrlMediaDescription& before,

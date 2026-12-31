@@ -6300,7 +6300,7 @@ umbra::ui::TrackCatalogue MenuTracks() {
   tracks.quality = {
       {.id = "v0", .label = "", .height = 360, .bitrate_bps = 800'000},
       {.id = "v1", .label = "", .height = 720, .bitrate_bps = 2'500'000},
-      {.id = "v2", .label = "", .height = 720, .bitrate_bps = 4'000'000}};
+      {.id = "v2", .label = "", .height = 1080, .bitrate_bps = 4'000'000}};
   return tracks;
 }
 
@@ -7045,7 +7045,7 @@ TEST_F(LayoutTest, ASubmenuHasAPinnedBackRowAndMarksTheSelectedChoice) {
   EXPECT_EQ(menu.rows[1].label.text, "Auto");
   EXPECT_FALSE(menu.rows[2].selected);
   EXPECT_FALSE(menu.rows[2].check.has_value());
-  EXPECT_EQ(menu.rows[3].label.text, "720p (2.5 Mbps)");
+  EXPECT_EQ(menu.rows[3].label.text, "720p");
   for (std::size_t index = 1; index < menu.rows.size(); ++index) {
     EXPECT_FALSE(menu.rows[index].marker.has_value());
     EXPECT_LT(menu.rows[index - 1].hit.y, menu.rows[index].hit.y);

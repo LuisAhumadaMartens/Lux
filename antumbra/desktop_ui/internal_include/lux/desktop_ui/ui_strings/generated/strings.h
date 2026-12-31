@@ -16,7 +16,7 @@ struct Message {
   std::string_view pseudo_mirrored;
 };
 
-inline constexpr std::array<Message, 104> kMessages{{
+inline constexpr std::array<Message, 106> kMessages{{
     {.key = "ad.countdown",
      .english = "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
      .russian = "{seconds, plural, one {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u0443} few {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b} many {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434} other {\u041f\u0440\u043e\u043f\u0443\u0441\u0442\u0438\u0442\u044c \u0447\u0435\u0440\u0435\u0437 # \u0441\u0435\u043a\u0443\u043d\u0434\u044b}}",
@@ -381,6 +381,13 @@ inline constexpr std::array<Message, 104> kMessages{{
      .catalan = "Tanca",
      .pseudo_accented = "[\u00c7l\u00f3s\u00e9 ~~~]",
      .pseudo_mirrored = "[Close]"},
+    {.key = "menu.codec",
+     .english = "Codec",
+     .russian = "\u041a\u043e\u0434\u0435\u043a",
+     .spanish = "C\u00f3dec",
+     .catalan = "C\u00f2dec",
+     .pseudo_accented = "[\u00c7\u00f3d\u00e9\u00e7 ~~~]",
+     .pseudo_mirrored = "[Codec]"},
     {.key = "menu.literal",
      .english = "{text}",
      .russian = "{text}",
@@ -388,6 +395,13 @@ inline constexpr std::array<Message, 104> kMessages{{
      .catalan = "{text}",
      .pseudo_accented = "[{text} ~~~]",
      .pseudo_mirrored = "[{text}]"},
+    {.key = "menu.picture",
+     .english = "Picture",
+     .russian = "\u0418\u0437\u043e\u0431\u0440\u0430\u0436\u0435\u043d\u0438\u0435",
+     .spanish = "Imagen",
+     .catalan = "Imatge",
+     .pseudo_accented = "[P\u00ed\u00e7t\u00far\u00e9 ~~~]",
+     .pseudo_mirrored = "[Picture]"},
     {.key = "menu.quality",
      .english = "Quality",
      .russian = "\u041a\u0430\u0447\u0435\u0441\u0442\u0432\u043e",

@@ -87,6 +87,23 @@ public enum class LuxVideoTrackKind(public val value: UInt) {
   Metadata(8u),
 }
 
+public enum class LuxVideoCodecFamily(public val value: UInt) {
+  Unknown(0u),
+  H264(1u),
+  Hevc(2u),
+  Av1(3u),
+  Vp9(4u),
+  Vp8(5u),
+  Theora(6u),
+}
+
+public enum class LuxVideoDynamicRange(public val value: UInt) {
+  Sdr(0u),
+  Pq(1u),
+  Hlg(2u),
+  DolbyVision(3u),
+}
+
 public enum class LuxStyledCueFlag(public val value: UInt) {
   SnapToLines(1u),
   LineAuto(2u),

@@ -429,6 +429,20 @@ enum class VideoHdrMode {
   kSdr,
 };
 
+enum class VideoPreferredCodec {
+  kAuto,
+  kH264,
+  kHevc,
+  kAv1,
+  kVp9,
+};
+
+enum class VideoPreferredRange {
+  kAuto,
+  kHdr,
+  kSdr,
+};
+
 enum class VideoToneMappingAlgorithm {
   kBt2390,
   kClip,
@@ -754,7 +768,9 @@ inline constexpr Key<std::string> kUiVideoFillFilter{306};
 inline constexpr Key<UiVideoFillMode> kUiVideoFillMode{307};
 inline constexpr Key<UiVideoFit> kUiVideoFit{308};
 inline constexpr Key<VideoHdrMode> kVideoHdrMode{309};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{310};
+inline constexpr Key<VideoPreferredCodec> kVideoPreferredCodec{310};
+inline constexpr Key<VideoPreferredRange> kVideoPreferredRange{311};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{312};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -1315,6 +1331,24 @@ template <>
 struct EnumNames<VideoHdrMode> {
   static constexpr std::string_view kNames =
       "auto\n"
+      "sdr\n";
+};
+
+template <>
+struct EnumNames<VideoPreferredCodec> {
+  static constexpr std::string_view kNames =
+      "auto\n"
+      "h264\n"
+      "hevc\n"
+      "av1\n"
+      "vp9\n";
+};
+
+template <>
+struct EnumNames<VideoPreferredRange> {
+  static constexpr std::string_view kNames =
+      "auto\n"
+      "hdr\n"
       "sdr\n";
 };
 

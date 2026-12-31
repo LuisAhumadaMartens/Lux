@@ -258,6 +258,20 @@ public enum class UiTimeMode(override val value: String) : LuxSettingValue {
   Remaining("remaining"),
 }
 
+public enum class VideoPreferredCodec(override val value: String) : LuxSettingValue {
+  Auto("auto"),
+  H264("h264"),
+  Hevc("hevc"),
+  Av1("av1"),
+  Vp9("vp9"),
+}
+
+public enum class VideoPreferredRange(override val value: String) : LuxSettingValue {
+  Auto("auto"),
+  Hdr("hdr"),
+  Sdr("sdr"),
+}
+
 public object LuxSettings {
   @JvmField
   public val ABR_BANDWIDTH_MIN_SAMPLE_BYTES: LuxSettingKey<Long> = longSetting("abr.bandwidth.min_sample_bytes")
@@ -723,6 +737,10 @@ public object LuxSettings {
   public val UI_TIME_TOGGLE: LuxSettingKey<List<String>> = stringListSetting("ui.time.toggle")
   @JvmField
   public val UI_TV_SEEK_STEP_MS: LuxSettingKey<Long> = longSetting("ui.tv.seek_step_ms")
+  @JvmField
+  public val VIDEO_PREFERRED_CODEC: LuxSettingKey<VideoPreferredCodec> = enumSetting("video.preferred_codec", VideoPreferredCodec.entries)
+  @JvmField
+  public val VIDEO_PREFERRED_RANGE: LuxSettingKey<VideoPreferredRange> = enumSetting("video.preferred_range", VideoPreferredRange.entries)
   @JvmStatic
   public val all: List<LuxSettingKey<*>>
     get() = listOf(
@@ -958,5 +976,7 @@ public object LuxSettings {
       UI_TIME_MODE,
       UI_TIME_TOGGLE,
       UI_TV_SEEK_STEP_MS,
+      VIDEO_PREFERRED_CODEC,
+      VIDEO_PREFERRED_RANGE,
     )
 }

@@ -1263,6 +1263,7 @@ lux_status lux_ui_report_contexts(lux_ui_handle ui,
     }
   }
   context.reported = reported;
+  context.driver->SetDisplayHdr(reported->hdr);
   context.driver->Dispatch(umbra::ui::EngineEvent{
       umbra::ui::SystemMotionChanged{.reduced = reported->reduced_motion}});
   return umbra::c_api::internal::PumpPlayer(context.player);

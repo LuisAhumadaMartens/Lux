@@ -222,6 +222,8 @@ Track events carry the track identifier and DRM session events the session as JS
 | `TraceRecord` | `LuxTraceRecord` | Bound | Bound. |
 | `TraceSink` | `LuxTraceSink` | Bound | Bound; records are posted to the player's looper. |
 | `UnstableDebugStatistics` | `LuxStatistics` | Bound | Bound with the members the C ABI carries. |
+| `VideoCodecFamily` | `LuxVideoCodecFamily` | Bound | Bound. |
+| `VideoDynamicRange` | `LuxVideoDynamicRange` | Bound | Bound. |
 | `VideoOutputResult` | `LuxPlayer.setVideoSurface` | Bound | Bound as success or the LuxStatus of the thrown LuxException. |
 | `VideoTrack` | `LuxVideoTrack` | Bound | Bound. |
 | `VideoTrackKind` | `LuxVideoTrackKind` | Bound | Bound. |
@@ -258,8 +260,8 @@ Proposed exclusions await maintainer review.
 | `umbra/base/error_catalogue.h` | 24 | Proposed exclusion | Native error category and severity types, catalogue storage and lookup serve the C++ engine. |
 | `umbra/base/error_detail.h` | 9 | Proposed exclusion | LuxPlayerError exposes the error code and message. The engine keeps the native context map and causal chain. |
 | `umbra/base/url_redactor.h` | 16 | Proposed exclusion | Redaction runs in the engine before Kotlin receives diagnostic data. |
-| `umbra/c_api/abi.h` | 265 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
-| `umbra/c_api/c_api.h` | 363 | Proposed exclusion | Direct access to raw handles, buffers, callbacks and constants. JNI translates them at the binding boundary. Functions are checked separately. |
+| `umbra/c_api/abi.h` | 276 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
+| `umbra/c_api/c_api.h` | 368 | Proposed exclusion | Direct access to raw handles, buffers, callbacks and constants. JNI translates them at the binding boundary. Functions are checked separately. |
 | `umbra/c_api/error_codes.h` | 40 | Bound | Kotlin generates the matching error constants from the same catalogue. |
 | `umbra/drm/drm.h` | 72 | Follow-up | #235 covers the SDK key-system configuration and session API. |
 | `umbra/drm/drm.h` | 22 | Proposed exclusion | The native backend interfaces and callbacks implement platform DRM. |
@@ -275,7 +277,7 @@ Proposed exclusions await maintainer review.
 | `umbra/player/text_track.h` | 109 | Proposed exclusion | Direct access to native cue storage, constructors and fields. Kotlin works with cue and track snapshots and the player operations in the text track table. |
 | `umbra/player/time_ranges.h` | 7 | Proposed exclusion | Direct access to the native collection and range fields. Kotlin exposes buffered and seekable ranges as lists. |
 | `umbra/player/timed_metadata.h` | 10 | Proposed exclusion | Direct access to the native metadata fields and constants. Kotlin publishes the metadata snapshot through a Flow. |
-| `umbra/player/tracks.h` | 32 | Proposed exclusion | Direct access to the native track fields and constants. Kotlin exposes audio and video track snapshots. |
+| `umbra/player/tracks.h` | 48 | Proposed exclusion | Direct access to the native track fields and constants. Kotlin exposes audio and video track snapshots. |
 
 ## C ABI functions
 

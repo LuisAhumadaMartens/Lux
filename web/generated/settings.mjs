@@ -253,5 +253,7 @@ export const settingKinds = Object.freeze({
   "ui.video.fill.color": "string",
   "ui.video.fill.filter": "string",
   "ui.video.fill.mode": "enum",
-  "ui.video.fit": "enum"
+  "ui.video.fit": "enum",
+  "video.preferred_codec": "enum",
+  "video.preferred_range": "enum"
 });

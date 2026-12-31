@@ -2641,6 +2641,39 @@ Sign-language video track kind.
 \def LUX_VIDEO_TRACK_METADATA
 Metadata video track kind.
 
+\def LUX_VIDEO_CODEC_UNKNOWN
+The video codec family is not known.
+
+\def LUX_VIDEO_CODEC_H264
+The video codec family is H.264.
+
+\def LUX_VIDEO_CODEC_HEVC
+The video codec family is HEVC.
+
+\def LUX_VIDEO_CODEC_AV1
+The video codec family is AV1.
+
+\def LUX_VIDEO_CODEC_VP9
+The video codec family is VP9.
+
+\def LUX_VIDEO_CODEC_VP8
+The video codec family is VP8.
+
+\def LUX_VIDEO_CODEC_THEORA
+The video codec family is Theora.
+
+\def LUX_VIDEO_RANGE_SDR
+Standard dynamic range.
+
+\def LUX_VIDEO_RANGE_PQ
+HDR with the PQ transfer.
+
+\def LUX_VIDEO_RANGE_HLG
+HDR with the hybrid log-gamma transfer.
+
+\def LUX_VIDEO_RANGE_DOLBY_VISION
+Dolby Vision.
+
 \def LUX_STYLED_CUE_SNAP_TO_LINES
 Styled cue flag: the line value counts lines instead of a percentage.
 
@@ -2763,7 +2796,7 @@ Caller-owned description of one video rendition.
 The video track record structure.
 
 \var lux_video_track::struct_size
-The caller-supplied structure size in bytes, at least `sizeof(lux_video_track)`.
+The caller-supplied structure size in bytes, at least up to and including `codec_size`.
 
 \var lux_video_track::kind
 The track's kind, one of the `LUX_VIDEO_TRACK_` values.
@@ -2788,6 +2821,21 @@ The language tag's size in bytes.
 
 \var lux_video_track::codec_size
 The codec string's size in bytes.
+
+\var lux_video_track::width
+Width in pixels, or zero when unknown. Written only when `struct_size` covers it, as are the four fields below.
+
+\var lux_video_track::codec_family
+One of the `LUX_VIDEO_CODEC_` values.
+
+\var lux_video_track::frame_rate
+Frames per second, or zero when unknown.
+
+\var lux_video_track::dynamic_range
+One of the `LUX_VIDEO_RANGE_` values.
+
+\var lux_video_track::playable
+One when the platform can play the rendition.
 
 \struct lux_stitched_ad_break
 Caller-owned description of one server-stitched ad break. Its identifier is stored in a separate byte buffer.

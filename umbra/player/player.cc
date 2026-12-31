@@ -1096,7 +1096,11 @@ class Player::Impl {
                 return pipeline::AdaptationLimits{
                     .automatic = store.Get(settings::kAbrEnabled),
                     .cap_to_display = store.Get(settings::kAbrCapToViewport),
-                    .output = penumbra::OutputConditions{}};
+                    .output = penumbra::OutputConditions{},
+                    .memory_max_height = 0,
+                    .video = {
+                        .range = store.Get(settings::kVideoPreferredRange),
+                        .codec = store.Get(settings::kVideoPreferredCodec)}};
               };
               return config;
             }()),

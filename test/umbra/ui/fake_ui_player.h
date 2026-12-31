@@ -53,6 +53,14 @@ class FakeUiPlayer final : public UiPlayer {
     calls.emplace_back("quality:auto");
     return accept_selection;
   }
+  [[nodiscard]] bool SetVideoChoice(const VideoChoice& choice) override {
+    calls.push_back("video:" + std::to_string(static_cast<int>(choice.range)) +
+                    "," + std::to_string(static_cast<int>(choice.codec)));
+    if (accept_selection) {
+      tracks.video = choice;
+    }
+    return accept_selection;
+  }
   [[nodiscard]] bool SelectText(std::string_view id) override {
     calls.push_back("text:" + std::string(id));
     for (TextOption& option : tracks.text) {

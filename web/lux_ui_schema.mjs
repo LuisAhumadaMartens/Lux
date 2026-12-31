@@ -10,14 +10,24 @@ const object = (members, optional = []) => ({ type: "object", members, optional 
 
 const presentation = choice("inline", "fullscreen", "picture_in_picture");
 
+const menuVideo = object({
+  width: number,
+  height: number,
+  frame_rate: number,
+  codec: choice("unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"),
+  range: choice("sdr", "pq", "hlg", "dolby-vision"),
+  bitrate_bps: number
+});
+
 const menuNode = object({
   id: text,
   label_key: text,
   kind: choice("submenu", "choice", "toggle"),
   selected: boolean,
   label_args: args,
+  video: menuVideo,
   children: { type: "self_array" }
-}, ["label_args"]);
+}, ["label_args", "video"]);
 
 export const sectionSchemas = Object.freeze({
   controls: object({
