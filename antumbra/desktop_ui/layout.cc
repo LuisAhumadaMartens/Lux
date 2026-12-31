@@ -848,7 +848,27 @@ class Packer {
     std::vector<const ControlView*> start;
     std::vector<const ControlView*> end;
     std::size_t rows = 0;
+    bool holds_play = false;
+    bool holds_skip = false;
   };
+
+  [[nodiscard]] AdRow ReadAdRow(const umbra::ui::LayoutRowView& row) const {
+    AdRow found;
+    for (const umbra::ui::LayoutItemView& item : row.items) {
+      std::vector<const ControlView*>& side =
+          found.holds_play ? found.end : found.start;
+      for (const ControlId id : item.controls) {
+        found.holds_play = found.holds_play || id == ControlId::kPlayPause;
+        found.holds_skip = found.holds_skip || id == ControlId::kSkipAd;
+        const ControlView* control = Visible(id);
+        if (control != nullptr && id != ControlId::kPictureInPicture &&
+            item.kind == umbra::theme::LayoutItemKind::kSlot) {
+          side.push_back(control);
+        }
+      }
+    }
+    return found;
+  }
 
   [[nodiscard]] std::optional<AdRow> FindAdRow() const {
     for (const umbra::ui::LayoutRegionView& region :
@@ -857,26 +877,9 @@ class Packer {
         continue;
       }
       for (const umbra::ui::LayoutRowView& row : region.rows) {
-        AdRow found;
-        found.rows = region.rows.size();
-        bool holds_play = false;
-        bool holds_skip = false;
-        for (const umbra::ui::LayoutItemView& item : row.items) {
-          if (item.kind != umbra::theme::LayoutItemKind::kSlot) {
-            continue;
-          }
-          std::vector<const ControlView*>& side =
-              holds_play ? found.end : found.start;
-          for (const ControlId id : item.controls) {
-            holds_play = holds_play || id == ControlId::kPlayPause;
-            holds_skip = holds_skip || id == ControlId::kSkipAd;
-            const ControlView* control = Visible(id);
-            if (control != nullptr && id != ControlId::kPictureInPicture) {
-              side.push_back(control);
-            }
-          }
-        }
-        if (holds_play && holds_skip) {
+        AdRow found = ReadAdRow(row);
+        if (found.holds_play && found.holds_skip) {
+          found.rows = region.rows.size();
           return found;
         }
       }
@@ -1117,104 +1120,149 @@ class Packer {
     layout_.ad_bar = std::move(bar);
   }
 
+  struct AdContent {
+    std::vector<AdItem> start;
+    std::vector<AdItem> end;
+    std::optional<TextBlock> badge;
+    float clock = 0;
+    bool in_line = false;
+    bool shows_track = false;
+  };
+
+  [[nodiscard]] float AdClockWidth(const AdBarSizes& sizes) const {
+    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
+    if (!ad.has_value() || !ad->duration_us.has_value()) {
+      return 0;
+    }
+    return input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
+               .advance *
+           sizes.status_text;
+  }
+
+  [[nodiscard]] static float BadgeWidth(const std::optional<TextBlock>& badge,
+                                        const AdBarSizes& sizes) {
+    return badge.has_value() ? (badge->shaped.advance * badge->font_size) +
+                                   (2 * sizes.badge_padding_x)
+                             : 0.0F;
+  }
+
+  [[nodiscard]] float SpareAdWidth(const AdContent& content,
+                                   const AdBarSizes& sizes) const {
+    const float badge = BadgeWidth(content.badge, sizes);
+    const float between =
+        badge > 0 && content.clock > 0 ? sizes.status_gap : 0.0F;
+    const float status = badge + between + content.clock;
+    const float track = content.in_line && content.shows_track
+                            ? sizes.minimum_track + sizes.gap
+                            : 0.0F;
+    return input_->viewport.width - (2 * sizes.side) -
+           AdWidth(content.start, sizes.button_gap) -
+           (status > 0 ? sizes.gap + status : 0.0F) - sizes.gap - track -
+           AdWidth(content.end, sizes.button_gap);
+  }
+
+  void FitAdContent(AdContent& content, const AdBarSizes& sizes) const {
+    if (content.badge.has_value() && SpareAdWidth(content, sizes) < 0) {
+      content.badge = AdBadge(sizes, true);
+    }
+    if (SpareAdWidth(content, sizes) < 0) {
+      content.badge.reset();
+    }
+    if (content.in_line && SpareAdWidth(content, sizes) < 0) {
+      content.shows_track = false;
+    }
+    if (SpareAdWidth(content, sizes) < 0) {
+      std::erase_if(content.end, [](const AdItem& item) {
+        return item.control->id == ControlId::kAdLearnMore;
+      });
+    }
+  }
+
+  void PlaceAdBadge(TextBlock badge, float x, float centre,
+                    const AdBarSizes& sizes) {
+    const Rect line{0, 0, input_->viewport.width, 0};
+    const float text = badge.shaped.advance * badge.font_size;
+    const float width = text + (2 * sizes.badge_padding_x);
+    const float height =
+        (badge.font_size * kTimeLineHeight) + (2 * sizes.badge_padding_y);
+    const Rect box{line.FromStart(x, width, rtl_), centre - (height / 2), width,
+                   height};
+    badge.origin =
+        Point{box.FromStart(sizes.badge_padding_x, text, rtl_),
+              BaselineIn(metrics_, badge.font_size, box.y, box.height)};
+    if (layout_.ad_bar.has_value()) {
+      layout_.ad_bar->badge = box;
+    }
+    layout_.ad_position = std::move(badge);
+  }
+
+  [[nodiscard]] Rect AdTrackRect(const AdContent& content,
+                                 const AdBarSizes& sizes, float x,
+                                 float thickness) const {
+    const auto [width, height] = input_->viewport;
+    const float centre = height - sizes.below - (sizes.row / 2);
+    if (!content.shows_track) {
+      return Rect{};
+    }
+    if (sizes.stacked) {
+      return Rect{sizes.side,
+                  centre - (sizes.row / 2) - sizes.row_gap - thickness,
+                  width - (2 * sizes.side), thickness};
+    }
+    if (!content.in_line) {
+      return Rect{sizes.edge_inset, height - thickness,
+                  width - (2 * sizes.edge_inset), thickness};
+    }
+    const float from =
+        x + content.clock + (content.clock > 0 ? sizes.gap : 0.0F);
+    const float span = width - sizes.side -
+                       AdWidth(content.end, sizes.button_gap) - sizes.gap -
+                       from;
+    return Rect{Rect{0, 0, width, 0}.FromStart(from, span, rtl_),
+                centre - (thickness / 2), span, thickness};
+  }
+
   void PlaceAdRow(const AdRow& row, const AdBarSizes& sizes, float track,
                   bool edge) {
     const auto [width, height] = input_->viewport;
     const float centre = height - sizes.below - (sizes.row / 2);
-    std::vector<AdItem> start = MeasureAdItems(row.start, sizes);
-    std::vector<AdItem> end = MeasureAdItems(row.end, sizes);
-    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
-    const float clock =
-        ad.has_value() && ad->duration_us.has_value()
-            ? input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
-                      .advance *
-                  sizes.status_text
-            : 0.0F;
-    std::optional<TextBlock> badge = AdBadge(sizes, sizes.short_badge);
-    const auto badge_width = [&] {
-      return badge.has_value() ? (badge->shaped.advance * badge->font_size) +
-                                     (2 * sizes.badge_padding_x)
-                               : 0.0F;
-    };
-    const auto status_width = [&] {
-      return badge_width() + clock +
-             (badge.has_value() && clock > 0 ? sizes.status_gap : 0.0F);
-    };
-    const bool in_line = !sizes.stacked && !edge;
-    bool shows_track = ad.has_value() && sizes.shows_track;
-    const float room = width - (2 * sizes.side);
-    const auto spare = [&] {
-      const float status = status_width();
-      const float track_room =
-          in_line && shows_track ? sizes.minimum_track + sizes.gap : 0.0F;
-      return room - AdWidth(start, sizes.button_gap) -
-             (status > 0 ? sizes.gap + status : 0.0F) - sizes.gap - track_room -
-             AdWidth(end, sizes.button_gap);
-    };
-    if (spare() < 0 && badge.has_value()) {
-      badge = AdBadge(sizes, true);
+    const bool plays = view_model_->seek_bar.ad.has_value();
+    AdContent content;
+    content.start = MeasureAdItems(row.start, sizes);
+    content.end = MeasureAdItems(row.end, sizes);
+    content.badge = AdBadge(sizes, sizes.short_badge);
+    content.clock = AdClockWidth(sizes);
+    content.in_line = !sizes.stacked && !edge;
+    content.shows_track = plays && sizes.shows_track;
+    FitAdContent(content, sizes);
+    const float spare = SpareAdWidth(content, sizes);
+    OpenAdVolume(content.start, sizes, spare);
+    OpenAdVolume(content.end, sizes, spare);
+    const float end = AdWidth(content.end, sizes.button_gap);
+    PlaceAdItems(content.start, sizes.side, centre, sizes);
+    PlaceAdItems(content.end, width - sizes.side - end, centre, sizes);
+    const ControlLayout* const volume = layout_.Find(ControlId::kVolume);
+    const ControlLayout* const mute = layout_.Find(ControlId::kMute);
+    if (volume != nullptr && mute != nullptr) {
+      layout_.volume_hover = volume->hit.United(mute->hit);
     }
-    if (spare() < 0) {
-      badge.reset();
+    float x = sizes.side + AdWidth(content.start, sizes.button_gap) + sizes.gap;
+    if (content.badge.has_value()) {
+      const float badge = BadgeWidth(content.badge, sizes);
+      PlaceAdBadge(*std::move(content.badge), x, centre, sizes);
+      x += badge + (content.clock > 0 ? sizes.status_gap : 0.0F);
     }
-    if (spare() < 0 && in_line) {
-      shows_track = false;
-    }
-    if (spare() < 0) {
-      std::erase_if(end, [](const AdItem& item) {
-        return item.control->id == ControlId::kAdLearnMore;
-      });
-    }
-    const float left_over = spare();
-    OpenAdVolume(start, sizes, left_over);
-    OpenAdVolume(end, sizes, left_over);
-    const float end_width = AdWidth(end, sizes.button_gap);
-    PlaceAdItems(start, sizes.side, centre, sizes);
-    PlaceAdItems(std::move(end), width - sizes.side - end_width, centre, sizes);
-    if (const ControlLayout* volume = layout_.Find(ControlId::kVolume);
-        volume != nullptr) {
-      layout_.volume_hover =
-          volume->hit.United(layout_.Find(ControlId::kMute)->hit);
-    }
-    const Rect line{0, 0, width, 0};
-    float x = sizes.side + AdWidth(start, sizes.button_gap) + sizes.gap;
-    if (badge.has_value()) {
-      const float box_height =
-          (badge->font_size * kTimeLineHeight) + (2 * sizes.badge_padding_y);
-      const float text = badge->shaped.advance * badge->font_size;
-      const Rect box{line.FromStart(x, badge_width(), rtl_),
-                     centre - (box_height / 2), badge_width(), box_height};
-      badge->origin =
-          Point{box.FromStart(sizes.badge_padding_x, text, rtl_),
-                BaselineIn(metrics_, badge->font_size, box.y, box.height)};
-      layout_.ad_bar->badge = box;
-      x += badge_width() + (clock > 0 ? sizes.status_gap : 0.0F);
-      layout_.ad_position = std::move(badge);
-    }
-    if (!ad.has_value()) {
+    if (!plays) {
       return;
     }
     const float row_top = centre - (sizes.row / 2);
-    AdTrackLayout placed{
-        .track = Rect{},
-        .clock =
-            Rect{line.FromStart(x, clock, rtl_), row_top, clock, sizes.row},
+    layout_.ad_track = AdTrackLayout{
+        .track = AdTrackRect(content, sizes, x, track),
+        .clock = Rect{Rect{0, 0, width, 0}.FromStart(x, content.clock, rtl_),
+                      row_top, content.clock, sizes.row},
         .font_size = sizes.status_text,
         .baseline = BaselineIn(metrics_, sizes.status_text, row_top, sizes.row),
         .rtl = rtl_};
-    if (edge) {
-      placed.track = Rect{sizes.edge_inset, height - track,
-                          width - (2 * sizes.edge_inset), track};
-    } else if (sizes.stacked) {
-      placed.track =
-          Rect{sizes.side, row_top - sizes.row_gap - track, room, track};
-    } else if (shows_track) {
-      const float from = x + clock + (clock > 0 ? sizes.gap : 0.0F);
-      const float span = width - sizes.side - end_width - sizes.gap - from;
-      placed.track = Rect{line.FromStart(from, span, rtl_),
-                          centre - (track / 2), span, track};
-    }
-    layout_.ad_track = placed;
   }
 
   void PlaceMinimal() {

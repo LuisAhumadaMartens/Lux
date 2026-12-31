@@ -125,6 +125,33 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
   return std::shared_ptr<const ThemeSources>(std::move(sources));
 }
 
+std::optional<umbra::ui::UiConfig> FittedConfig(
+    const umbra::ui::UiConfig& current, Size pixels, float density,
+    bool touch) {
+  if (!std::isfinite(density) || density <= 0 || pixels.width <= 0) {
+    return std::nullopt;
+  }
+  const Size size{pixels.width / density, pixels.height / density};
+  const umbra::ui::ViewportControls controls = ViewportControlsFor(size.width);
+  const bool menu_controls =
+      !current.themed_menu || pixels.height <= pixels.width;
+  const bool ad_volume =
+      !current.control_spacing.has_value() ||
+      controls == umbra::ui::ViewportControls::kMinimal ||
+      ShowsAdVolume(size, touch || current.layout == umbra::ui::Layout::kMobile,
+                    current.layout == umbra::ui::Layout::kTv);
+  if (current.viewport_controls == controls &&
+      current.menu_controls == menu_controls &&
+      current.ad_volume == ad_volume) {
+    return std::nullopt;
+  }
+  umbra::ui::UiConfig config = current;
+  config.viewport_controls = controls;
+  config.menu_controls = menu_controls;
+  config.ad_volume = ad_volume;
+  return config;
+}
+
 absl::Status InstallThemeIcons(UiOverlayBuilder& overlay, std::string_view body,
                                const ThemeSources* sources) {
   if (sources != nullptr) {
@@ -864,29 +891,12 @@ bool DesktopUi::Frame(std::int64_t now_us) {
     ApplyInputDensity();
   }
   const PresentationGeometry geometry = Geometry();
-  if (std::isfinite(geometry.density) && geometry.density > 0 &&
-      geometry.target.width > 0) {
-    const umbra::ui::ViewportControls controls = ViewportControlsFor(
-        static_cast<float>(geometry.target.width) / geometry.density);
-    const bool menu_controls = !driver_.Config().themed_menu ||
-                               geometry.target.height <= geometry.target.width;
-    const bool ad_volume =
-        !driver_.Config().control_spacing.has_value() ||
-        controls == umbra::ui::ViewportControls::kMinimal ||
-        ShowsAdVolume(
-            Size{static_cast<float>(geometry.target.width) / geometry.density,
-                 static_cast<float>(geometry.target.height) / geometry.density},
-            translator_.UsingTouch(),
-            driver_.Config().layout == umbra::ui::Layout::kTv);
-    if (driver_.Config().viewport_controls != controls ||
-        driver_.Config().ad_volume != ad_volume ||
-        driver_.Config().menu_controls != menu_controls) {
-      umbra::ui::UiConfig config = driver_.Config();
-      config.viewport_controls = controls;
-      config.menu_controls = menu_controls;
-      config.ad_volume = ad_volume;
-      driver_.SetConfig(std::move(config));
-    }
+  if (std::optional<umbra::ui::UiConfig> fitted =
+          FittedConfig(driver_.Config(),
+                       Size{static_cast<float>(geometry.target.width),
+                            static_cast<float>(geometry.target.height)},
+                       geometry.density, translator_.UsingTouch())) {
+    driver_.SetConfig(*std::move(fitted));
   }
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {

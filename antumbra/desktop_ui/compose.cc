@@ -3524,14 +3524,13 @@ class Painter {
     }
   }
 
-  void PaintPill(const ControlLayout& control) {
+  void PaintPill(const ControlLayout& control, const PillFace& pill) {
     const float alpha = input_.chrome_alpha;
     const bool focused = Focused(control.id);
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
-    const bool solid = tv ? focused : control.pill->solid;
-    const float shade =
-        tv && control.pill->solid ? kTvAdPillOpacity : kAdPillOpacity;
-    const Rect& box = control.pill->box;
+    const bool solid = tv ? focused : pill.solid;
+    const float shade = tv && pill.solid ? kTvAdPillOpacity : kAdPillOpacity;
+    const Rect& box = pill.box;
     const float radius = box.height / 2;
     const Rgba& ink = solid ? kAdBarSolidText : kAdBarText;
     list_.FillRoundedRect(
@@ -3592,7 +3591,7 @@ class Painter {
         } else if (control.id == ControlId::kLive) {
           PaintLiveBadge(control, *view);
         } else if (control.pill.has_value()) {
-          PaintPill(control);
+          PaintPill(control, *control.pill);
         } else if (control.slider) {
           PaintVolume(control, *view, layout_->ad_bar.has_value());
         } else {

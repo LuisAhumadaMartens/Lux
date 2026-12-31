@@ -63,7 +63,7 @@ class Placer {
   static void MoveAdsBesidePlay(LayoutSection& section) {
     for (LayoutRegionView& region : section.regions) {
       for (LayoutRowView& row : region.rows) {
-        LayoutItemView* play = nullptr;
+        const LayoutItemView* play = nullptr;
         LayoutItemView* last = nullptr;
         for (LayoutItemView& item : row.items) {
           if (item.kind != theme::LayoutItemKind::kSlot) {
