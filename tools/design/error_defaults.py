@@ -25,9 +25,31 @@ LENGTHS = {
     "list-portrait-padding-inline": 24, "list-title-size": 24, "list-advice-size": 14,
     "list-retry-size": 16, "list-short-retry-size": 14, "list-tiny-retry-size": 11.5,
     "list-retry-padding": 4,
+    "details-gap": 14, "details-aside-gap": 8, "details-action-gap": 8,
+    "details-code-margin": 4, "details-width": 330, "details-padding-block": 7,
+    "details-padding-inline": 14, "details-radius": 16, "details-shadow-offset": 14,
+    "details-shadow-blur": 40, "details-rule-width": 1, "details-font-size": 13,
+    "details-row-padding": 5, "details-row-gap": 18, "details-chevron-size": 13,
+    "details-sheet-width": 340, "details-sheet-rule-padding": 9, "details-drawer-rule-padding": 8,
+    "details-drawer-row-padding": 4, "details-drawer-label-size": 11.5, "details-list-font-size": 15,
+    "details-list-label-size": 12, "details-list-row-padding": 4, "details-list-column": 250,
+    "details-list-width": 660, "details-list-column-gap": 36, "details-list-action-gap": 20,
+    "details-medium-width": 620, "details-medium-gap": 9, "details-medium-surface-width": 390,
+    "details-medium-font-size": 12, "details-medium-row-padding": 2.5, "details-medium-sheet-padding-block": 13,
+    "details-medium-sheet-padding-inline": 22, "details-medium-drawer-padding-block": 14, "details-medium-drawer-padding-inline": 18,
+    "details-medium-list-padding-block": 14, "details-medium-list-padding-inline": 24, "details-medium-list-column": 210,
+    "details-medium-list-column-gap": 26, "details-medium-list-action-gap": 4, "details-medium-list-font-size": 13,
+    "details-portrait-sheet-padding-block": 20, "details-portrait-sheet-padding-inline": 18, "details-chevron-gap": 3, "details-page-gap": 3,
+    "details-page-head-height": 30, "details-page-head-gap": 8, "details-page-head-size": 14,
+    "details-page-icon-size": 18, "details-page-back-inset": 12, "details-page-font-size": 12.5,
+    "details-page-row-padding": 2.5, "details-page-code-margin": 1, "details-page-short-font-size": 11.5,
+    "details-page-short-row-padding": 1.5, "details-page-short-head-height": 26, "details-page-short-head-size": 13,
 }
 
-NUMBERS = {"title-leading": 1.25, "advice-opacity": 0.8, "code-opacity": 0.62}
+NUMBERS = {
+    "title-leading": 1.25, "advice-opacity": 0.8, "code-opacity": 0.62,
+    "details-leading": 1.35, "details-label-opacity": 0.66, "details-list-action-opacity": 0.72,
+}
 EM = {"list-title-tracking": -0.01}
 CARD = {
     "enter-ms": 160, "arrive-ms": 220, "arrival-scale": 0.96, "list-arrival": 24,
@@ -46,12 +68,17 @@ COLOURS = {
     "list-scrim-near": (4, 6, 14, 0.93),
     "list-scrim-middle": (4, 6, 14, 0.72),
     "list-scrim-far": (4, 6, 14, 0.4),
+    "details-surface": (14, 17, 30, 0.95),
+    "details-shadow": (0, 0, 0, 0.5),
+    "details-sheet-rule": (255, 255, 255, 0.16),
+    "details-drawer-rule": (255, 255, 255, 0.13),
+    "details-action-surface": (255, 255, 255, 0.14),
 }
 
 
 def render_css():
     properties = {name: f"{size}px" for name, size in LENGTHS.items()}
-    properties.update({name: NUMBERS[name] for name in ("title-leading", "advice-opacity")})
+    properties.update({name: value for name, value in NUMBERS.items() if name != "code-opacity"})
     properties["advice-width"] = "36ch"
     properties.update({
         name: f"rgb({red} {green} {blue} / {alpha:.0%})"
@@ -120,10 +147,14 @@ def render_header():
         prefix = f"inline constexpr Rgba {identifier}{{"
         channels = ", ".join(map(cpp_channel, (red, green, blue)))
         value = f"{prefix}{channels}, {cpp_number(alpha)}}};"
-        if len(value) > 80:
-            lines.extend([f"{prefix}{channels},", " " * len(prefix) + f"{cpp_number(alpha)}}};"])
-        else:
+        indent = " " * len(prefix)
+        if len(value) <= 80:
             lines.append(value)
+        elif len(f"{prefix}{channels},") <= 80:
+            lines.extend([f"{prefix}{channels},", indent + f"{cpp_number(alpha)}}};"])
+        else:
+            leading, trailing = channels.rsplit(", ", 1)
+            lines.extend([f"{prefix}{leading},", indent + f"{trailing}, {cpp_number(alpha)}}};"])
     lines.extend(["", "[[nodiscard]] inline ErrorMetrics DefaultErrorMetrics(float width) {"])
     for limit, prefix in ((240, "tiny-"), (340, "short-"), ("kErrorCompactWidth", "compact-")):
         lines.extend([f"  if (width < {limit}) {{", cpp_metrics(SIZES[prefix], "    "), "  }"])

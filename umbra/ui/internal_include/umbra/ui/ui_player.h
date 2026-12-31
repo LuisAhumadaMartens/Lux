@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/types.h"
 
 namespace umbra::ui {
@@ -53,6 +54,7 @@ struct PlayerSample {
   double rate = 1;
   double resample_ratio = 1;
   std::optional<base::ErrorCode> error;
+  ErrorFacts error_facts = {};
   std::optional<PlaybackWarned> warning;
   std::optional<PictureGeometry> picture;
   bool growing_live_window = false;

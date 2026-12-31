@@ -131,7 +131,8 @@ export const LuxUiIntent = Object.freeze({
   STATISTICS_SHOW_CODE: 55,
   STATISTICS_ENTER_CODE: 56,
   STATISTICS_CLOSE: 57,
-  REPORT_AD_VOLUME: 58
+  REPORT_AD_VOLUME: 58,
+  TOGGLE_ERROR_DETAILS: 59
 });
 
 export const luxUiSectionNames = Object.freeze([

@@ -72,6 +72,8 @@
 namespace lux::desktop_ui {
 namespace {
 
+constexpr float kErrorChevronTurn = std::numbers::pi_v<float> / 2;
+
 using umbra::ui::ControlId;
 using umbra::ui::ControlView;
 using umbra::ui::Micros;
@@ -4183,7 +4185,63 @@ class Painter {
     }
   }
 
+  void PaintErrorDetails(const ErrorLayout& error) {
+    if (!error.details) {
+      return;
+    }
+    const ErrorDetailsLayout& details = *error.details;
+    if (!details.box.Empty()) {
+      list_.DrawSoftShadow(SoftShadowCommand{
+          .rect = details.box,
+          .radius = kErrorDetailsRadius,
+          .offset = kErrorDetailsShadowOffset,
+          .sigma = kErrorDetailsShadowBlur / 2,
+          .alpha = kErrorDetailsShadow.alpha * input_.error_alpha});
+      list_.FillRoundedRect(details.box, kErrorDetailsRadius,
+                            kErrorDetailsSurface);
+    }
+    if (details.rule) {
+      list_.FillRoundedRect(*details.rule, 0,
+                            error.style == CardStyle::kDrawer
+                                ? kErrorDetailsDrawerRule
+                                : kErrorDetailsSheetRule);
+    }
+    if (details.heading) {
+      PaintText(details.heading->shaped, details.heading->origin,
+                details.heading->font_size, kErrorText,
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    for (const TextBlock& label : details.labels) {
+      PaintText(label.shaped, label.origin, label.font_size,
+                Scaled(kErrorText, kErrorDetailsLabelOpacity));
+    }
+    for (const TextBlock& value : details.values) {
+      PaintText(value.shaped, value.origin, value.font_size, kErrorText);
+    }
+  }
+
+  void PaintErrorDetailsButton(const ErrorLayout& error,
+                               const ErrorButton& button, Rgba foreground) {
+    if (!button.text) {
+      return;
+    }
+    if (!error.plain_retry) {
+      list_.FillRoundedRect(button.hit, button.hit.height / 2,
+                            kErrorDetailsActionSurface);
+    }
+    const TextBlock& label = *button.text;
+    PaintText(label.shaped, label.origin, label.font_size, foreground);
+    const bool open = error.details && error.details->open;
+    list_.PushMotion(
+        RotationAbout(button.icon.Centre(),
+                      open ? -kErrorChevronTurn : kErrorChevronTurn),
+        1.0F);
+    PaintIcon(button.icon, IconId::kChevron, foreground, 1, std::nullopt);
+    list_.PopMotion();
+  }
+
   void PaintErrorBody(const ErrorLayout& error) {
+    PaintErrorDetails(error);
     if (!error.icon.Empty()) {
       PaintIcon(error.icon, IconId::kError, kErrorText, 1,
                 input_.animator == nullptr
@@ -4220,7 +4278,20 @@ class Painter {
                 IconId::kFullscreenExit, kErrorText, 1, std::nullopt);
       return;
     }
+    if (button.action == ErrorAction::kBack) {
+      PaintIcon(button.icon, error.rtl ? IconId::kChevron : IconId::kBack,
+                kErrorText, 1, std::nullopt);
+      return;
+    }
     if (!button.text.has_value()) {
+      return;
+    }
+    if (button.action == ErrorAction::kDetails) {
+      PaintErrorDetailsButton(
+          error, button,
+          Scaled(kErrorText, error.plain_retry && !focused && !hovered
+                                 ? kErrorDetailsListActionOpacity
+                                 : 1.0F));
       return;
     }
     const TextBlock& label = *button.text;

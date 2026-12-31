@@ -69,6 +69,18 @@ since = "0.1.0"
 description = "Whether playback statistics can be opened. When off there is no hold on the settings button, no code and no panel, whatever `qoe.enabled` says."
 
 [[settings]]
+key = "ui.error.details"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Whether the error panel offers More details: the error name and reason, and what Lux recorded of the server reply, the server origin, the attempts and the codec. Off by default, and never offered for an error without recorded details."
+
+[[settings]]
 key = "ui.seek_on_horizontal_scroll"
 type = "boolean"
 default = false
