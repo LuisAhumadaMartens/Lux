@@ -18,6 +18,7 @@ MAX_ICONS = 64
 NAME = re.compile(r'[a-z][a-z0-9_]*\Z')
 IDENTIFIER = re.compile(r'[A-Z][A-Za-z0-9]*\Z')
 NUMBER = r'[0-9]+(?:\.[0-9]+)?'
+PATH_DATA = re.compile(r'M[0-9MAvlzZ .\-]+\Z')
 COMMAND = re.compile(rf'(?:M {NUMBER} {NUMBER}|L {NUMBER} {NUMBER}|C(?: {NUMBER}){{6}}|Z)(?: |\Z)')
 
 
@@ -77,6 +78,34 @@ def load_web_only(root):
         taken.add(icon['name'])
         contours(icon['path'])
     return icons
+
+
+def load_strokes(root):
+    strokes = json.loads((root / SOURCE).read_text()).get('strokes', [])
+    names = set()
+    for stroke in strokes:
+        if set(stroke) != {'name', 'arc', 'tip'}:
+            raise ValueError('unknown stroked drawing fields')
+        if not NAME.fullmatch(stroke['name']) or stroke['name'] in names:
+            raise ValueError('invalid or duplicate stroked drawing')
+        if not all(PATH_DATA.fullmatch(stroke[part]) for part in ('arc', 'tip')):
+            raise ValueError('invalid stroked drawing')
+        names.add(stroke['name'])
+    return strokes
+
+
+def stroke_outputs(strokes):
+    constants = ''.join(
+        f'inline constexpr StrokedDrawing k{"".join(word.capitalize() for word in stroke["name"].split("_"))}{{\n'
+        f'    .arc = "{stroke["arc"]}",\n    .tip = "{stroke["tip"]}"}};\n'
+        for stroke in strokes
+    )
+    header = ('#ifndef LUX_DESKTOP_UI_GENERATED_STROKED_DRAWINGS_H_\n#define LUX_DESKTOP_UI_GENERATED_STROKED_DRAWINGS_H_\n\n'
+              '#include <string_view>\n\nnamespace lux::desktop_ui {\n\nstruct StrokedDrawing {\n  std::string_view arc;\n'
+              '  std::string_view tip;\n};\n\n' + constants + '\n}\n\n#endif\n')
+    values = {stroke['name']: {'arc': stroke['arc'], 'tip': stroke['tip']} for stroke in strokes}
+    module = f'export const STROKES = {json.dumps(values, indent=2)};\n'
+    return {HEADERS / 'stroked_drawings.h': header.encode(), WEB / 'strokes.mjs': module.encode()}
 
 
 def orientation(a, b, c):
@@ -231,6 +260,7 @@ def main(argv=None):
             load_web_only(ROOT),
             [icon for icon in catalogue if 'svg' in icon],
         )
+        files.update(stroke_outputs(load_strokes(ROOT)))
     except (ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1

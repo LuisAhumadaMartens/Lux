@@ -1,8 +1,8 @@
+import { STROKES } from "./generated/icons/strokes.mjs";
 import { SKIP_STYLE as SKIP } from "./generated/skip_style.mjs";
 
 const SVG = "http://www.w3.org/2000/svg";
-const ARC = "M17.5 6.7A8.6 8.6 0 1 1 12 4.7";
-const TIP = "M11.6 2.5v4.4l3.5-2.2z";
+const { arc: ARC, tip: TIP } = STROKES.skip_ring_forward;
 const TIERS = Object.freeze([
   { below: 240, size: 40, side: .17 },
   { below: 340, size: 40, side: .2 },
@@ -120,9 +120,8 @@ export function skipText(look, side, seconds) {
 export function skipPlace({
   side, width, height, upright, edge, material, playSize, playTop, controlHeight, clearBottom, statistics,
 }) {
-  const tall = upright && width >= 340;
-  const tier = tall ? undefined : TIERS.find(({ below }) => width < below);
-  const sideRatio = tall ? SKIP.uprightSide : tier?.side ?? .2;
+  const tier = upright ? undefined : TIERS.find(({ below }) => width < below);
+  const sideRatio = upright ? SKIP.uprightSide : tier?.side ?? .2;
   const wide = edge ? SKIP.edge : SKIP.wide;
   let size = tier?.size ?? wide;
   if (material !== "bare" && playSize > 0) size = playSize;
@@ -130,7 +129,7 @@ export function skipPlace({
   let y = height * (playSize > 0 ? playTop : .5);
   if (width < 240) y = height * MINIMAL_CENTRE;
   else if (width < 340) y = (height - controlHeight - SKIP.narrowClearance) / 2;
-  else if (width < 480 && playSize <= 0 && !tall) y = height * SMALL_CENTRE;
+  else if (width < 480 && playSize <= 0 && !upright) y = height * SMALL_CENTRE;
   if (statistics) {
     if (width < 480 && !upright) return null;
     size = SKIP.statistics;

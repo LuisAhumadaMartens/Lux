@@ -14,6 +14,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/generated/stroked_drawings.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "umbra/theme/svg_icon.h"
@@ -22,16 +23,6 @@
 
 namespace lux::desktop_ui {
 namespace {
-
-struct RingPath {
-  std::string_view arc;
-  std::string_view tip;
-};
-
-constexpr RingPath kForwards{.arc = "M17.5 6.7A8.6 8.6 0 1 1 12 4.7",
-                             .tip = "M11.6 2.5v4.4l3.5-2.2z"};
-constexpr RingPath kBackwards{.arc = "M6.5 6.7A8.6 8.6 0 1 0 12 4.7",
-                              .tip = "M12.4 2.5v4.4l-3.5-2.2z"};
 
 float Ratio(std::int64_t elapsed_us, std::int64_t span_us) {
   return std::clamp(
@@ -65,7 +56,7 @@ std::shared_ptr<const umbra::theme::SvgIcon> Read(std::string_view body,
   return std::make_shared<const umbra::theme::SvgIcon>(*std::move(icon));
 }
 
-SkipRing Ring(const RingPath& path, float width) {
+SkipRing Ring(const StrokedDrawing& path, float width) {
   std::string halo;
   for (int layer = 0; layer < kSkipLayers; ++layer) {
     const auto step = static_cast<float>(layer);
@@ -159,13 +150,12 @@ std::optional<SkipFrame> SkipFeedbackMotion::At(std::int64_t now_us,
 std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
   const auto [width, height] = around.viewport;
   const bool minimal = width < kMinimalPlayerWidth;
-  const bool tall = around.upright && width >= kNarrowPlayerWidth;
   float size = around.edge ? kSkipEdgeSize : kSkipWideSize;
   if (width < kNarrowPlayerWidth) {
     size = kNarrowSeekFeedbackSize;
-  } else if (!tall && width < kSmallPlayerWidth) {
+  } else if (!around.upright && width < kSmallPlayerWidth) {
     size = kSmallSeekFeedbackSize;
-  } else if (!tall && width < kCompactPlayerWidth) {
+  } else if (!around.upright && width < kCompactPlayerWidth) {
     size = kCompactSeekFeedbackSize;
   }
   if (around.disc && around.play_size > 0) {
@@ -174,7 +164,7 @@ std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
   float side = kSeekFeedbackSideCentreRatio;
   if (minimal) {
     side = kMinimalSeekFeedbackSideCentreRatio;
-  } else if (tall) {
+  } else if (around.upright) {
     side = kSkipUprightSide;
   }
   const float x = width * (around.backwards ? side : 1 - side);
@@ -183,7 +173,8 @@ std::optional<SkipSpot> PlaceSkip(const SkipSurroundings& around) {
     y = height * kMinimalPlayCentreRatio;
   } else if (width < kNarrowPlayerWidth) {
     y = (height - around.control_height - kSkipNarrowClearance) / 2;
-  } else if (!tall && width < kSmallPlayerWidth && around.play_size <= 0) {
+  } else if (!around.upright && width < kSmallPlayerWidth &&
+             around.play_size <= 0) {
     y = height * kSmallSeekFeedbackCentreRatio;
   }
   if (around.statistics) {
@@ -217,7 +208,8 @@ SkipShapes BuildSkipShapes() {
   SkipShapes shapes;
   for (std::size_t index = 0; index < kSkipStrokes.size(); ++index) {
     const float width = kSkipStrokes[index].ring;
-    shapes.rings[index] = {Ring(kForwards, width), Ring(kBackwards, width)};
+    shapes.rings[index] = {Ring(kSkipRingForward, width),
+                           Ring(kSkipRingBack, width)};
   }
   return shapes;
 }
