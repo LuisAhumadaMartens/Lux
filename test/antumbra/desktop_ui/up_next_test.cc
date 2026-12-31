@@ -470,6 +470,86 @@ TEST_F(UpNextTest, AnUprightThemedPlayerPutsTheCardAlongTheBottom) {
   }
 }
 
+TEST_F(UpNextTest, TheCardRestsWhereCaptionsOfTheThemeDo) {
+  struct Case {
+    std::string style;
+    Size viewport;
+    std::int64_t captions_px = 0;
+    bool touch = false;
+    float bottom = 0;
+  };
+  for (const Case& item : std::vector<Case>{{.style = "panel",
+                                             .viewport = {960, 540},
+                                             .captions_px = 80,
+                                             .bottom = 80},
+                                            {.style = "sheet",
+                                             .viewport = {960, 540},
+                                             .captions_px = 104,
+                                             .bottom = 104},
+                                            {.style = "panel",
+                                             .viewport = {400, 225},
+                                             .captions_px = 80,
+                                             .bottom = 58},
+                                            {.style = "panel",
+                                             .viewport = {300, 169},
+                                             .captions_px = 80,
+                                             .bottom = 58},
+                                            {.style = "panel",
+                                             .viewport = {230, 130},
+                                             .captions_px = 80,
+                                             .bottom = 14},
+                                            {.style = "panel",
+                                             .viewport = {330, 587},
+                                             .captions_px = 80,
+                                             .bottom = 86},
+                                            {.style = "list",
+                                             .viewport = {330, 587},
+                                             .captions_px = 72,
+                                             .touch = true,
+                                             .bottom = 78}}) {
+    SCOPED_TRACE(::testing::Message()
+                 << item.style << " " << item.viewport.width);
+    umbra::ui::UiConfig config;
+    config.control_spacing =
+        umbra::ui::ControlSpacing{.gap_px = 16,
+                                  .button_gap_px = 20,
+                                  .row_gap_px = 12,
+                                  .side_px = 20,
+                                  .bottom_px = 14,
+                                  .captions_px = item.captions_px};
+    style_.settings_menu = item.style;
+    touch_ = item.touch;
+    Start(config);
+    Finish();
+    const Layout& layout = Compute(item.viewport);
+    ASSERT_TRUE(layout.up_next.has_value());
+    EXPECT_FLOAT_EQ(layout.up_next->card.Bottom(),
+                    item.viewport.height - item.bottom);
+  }
+}
+
+TEST_F(UpNextTest, ANarrowUprightThemedPlayerKeepsThePanelAndReplay) {
+  style_.settings_menu = "drawer";
+  Finish();
+  const Layout& layout = Compute(Size{330, 587});
+  ASSERT_TRUE(layout.up_next.has_value());
+  const UpNextLayout& card = *layout.up_next;
+  EXPECT_TRUE(card.panel);
+  EXPECT_TRUE(card.duration.has_value());
+  EXPECT_FALSE(layout.seek_hidden);
+  EXPECT_FLOAT_EQ(card.card.width, 314);
+  EXPECT_NEAR(card.card.height, 139.9F, 0.1F);
+  EXPECT_NEAR(card.title.origin.x, 150, 1);
+  const ControlLayout* play = layout.Find(ControlId::kUpNextPlay);
+  ASSERT_NE(play, nullptr);
+  EXPECT_FLOAT_EQ(play->hit.x, 24);
+  EXPECT_LT(play->hit.width, 100);
+  const ControlLayout* replay = layout.Find(ControlId::kReplayCentre);
+  ASSERT_NE(replay, nullptr);
+  EXPECT_FLOAT_EQ(replay->hit.width, 72);
+  EXPECT_NEAR(replay->hit.Centre().y, 587 * 0.38F, 1);
+}
+
 TEST_F(UpNextTest, ASmallListKeepsTextButtons) {
   style_.settings_menu = "list";
   Finish();
