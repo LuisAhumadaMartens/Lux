@@ -326,6 +326,7 @@ struct UiConfig {
   bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
+  bool error_details = false;
   bool pip_enabled = true;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;

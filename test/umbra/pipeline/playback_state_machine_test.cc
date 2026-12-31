@@ -3960,6 +3960,7 @@ TEST_F(MachineTest, UnsupportedStreamAtPortCreationFailsTheResource) {
   EXPECT_EQ(machine_->GetError()->code, MediaErrorCode::kSrcNotSupported);
   EXPECT_EQ(machine_->GetError()->detail.code,
             base::ErrorCode::kCodecUnsupported);
+  EXPECT_TRUE(machine_->GetError()->detail.context.contains("codec"));
   EXPECT_EQ(machine_->GetReadyState(), ReadyState::kHaveNothing);
   EXPECT_EQ(port_.ActivePlayers(), 0);
 }

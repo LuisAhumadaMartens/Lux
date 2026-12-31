@@ -292,6 +292,7 @@ TEST(RecoveryErrorsTest, ManifestServerErrorsRetryThenFail) {
   ASSERT_TRUE(detail.ok());
   ASSERT_TRUE(detail->has_value());
   EXPECT_EQ((*detail)->context.at("attempts"), "3");
+  EXPECT_EQ((*detail)->context.at("attempt_limit"), "3");
   recovery.Reset();
   EXPECT_TRUE(recovery
                   .OnFailure("https://a.test/main.m3u8",

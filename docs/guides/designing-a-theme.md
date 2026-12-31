@@ -45,21 +45,26 @@ A player narrower than 480 pixels that is not upright uses the same plain fill f
 `true` to add a Statistics row to the settings menu; the web and desktop players draw it. Declare `requires.contract` as
 `2` when using this member.
 
-## Error card and notice
+## Error card, notice and "Up next" card
 
-The web and desktop players already take the look of the error screen and of playback notices from
-`settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
+The web and desktop players already take the look of the error screen, of playback notices and of the "Up next"
+card from `settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
 card and the notice at the top left.
 
-| `settingsMenu` | Error | Notice |
-|---|---|---|
-| `panel` | Centred over a dark scrim | A dark card at the top start |
-| `sheet` | A glass card over a light scrim | A glass pill at the top centre |
-| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge |
-| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon |
+| `settingsMenu` | Error | Notice | "Up next" |
+|---|---|---|---|
+| `panel` | Centred over a dark scrim | A dark card at the top start | A dark card above the bar |
+| `sheet` | A glass card over a light scrim | A glass pill at the top centre | A glass card above the bar |
+| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
+| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
-Players under 480 pixels wide centre every error and use the compact notice box. Upright players keep the
-full layouts. The icons of the card are the theme's own `error` and `close` icons.
+Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
+keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
+
+An application can also offer More details on the card, with `ui.error.details`. The menu style decides how the
+rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
+drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
+and under 240 pixels they are not offered. A theme needs nothing for this.
 
 ## Start from a copy
 

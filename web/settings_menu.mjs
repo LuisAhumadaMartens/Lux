@@ -1,4 +1,4 @@
-const TV_SCALE = 1.5;
+export const MENU_TV_SCALE = 1.5;
 const STYLES = new Set(["panel"]);
 const PANEL = Object.freeze({
   font: 13.5, corner: 16, "portrait-corner": 20, width: 286, end: 16, top: 12, padding: 6, row: 29, "row-y": 4, "row-x": 10, gap: 10, radius: 9,
@@ -224,7 +224,7 @@ export function menuRowText(node, level, { label, automatic, usualSpeed }) {
 }
 
 export function panelSizes({ tv, touch, portrait, rows, fixedLive }) {
-  const scale = tv ? TV_SCALE : 1;
+  const scale = tv ? MENU_TV_SCALE : 1;
   const bottom = rows > 2 ? PANEL_BOTTOM.threeRows
     : rows === 2 && fixedLive ? PANEL_BOTTOM.fixedLive : PANEL_BOTTOM.usual;
   const sizes = { ...PANEL, rest: bottom };

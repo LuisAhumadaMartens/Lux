@@ -389,6 +389,7 @@ public enum LuxUiIntent: UInt32 {
   case statisticsEnterCode = 56
   case statisticsClose = 57
   case reportAdVolume = 58
+  case toggleErrorDetails = 59
 }
 
 public enum LuxEvent {

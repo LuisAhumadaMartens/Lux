@@ -43,6 +43,7 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/up_next.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/video_effects.h"
 #include "lux/desktop_ui/window_sizing.h"
 #include "lux/desktop_ui/window_theme_store.h"
@@ -1240,7 +1241,11 @@ class DesktopWindow::Impl final
                 : 0,
         .poster =
             UpNextPoster(next_video_->poster_rgba, next_video_->poster_width,
-                         next_video_->poster_height)});
+                         next_video_->poster_height),
+        .drawer_poster = UpNextPoster(
+            next_video_->poster_rgba, next_video_->poster_width,
+            next_video_->poster_height,
+            kUpNextDrawerWidth - (2 * kUpNextDrawerPaddingInline))});
   }
 
   void PlayNext() {

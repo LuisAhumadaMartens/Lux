@@ -480,10 +480,14 @@ supplies the catalogue code and retry flag. The UI catalogue supplies a heading 
 own contrast-safe shade and text colours. The token generator writes the default panel metrics and
 colours for both renderers. Theme icons remain available through the existing icon inventory.
 
-The only clipboard data in this panel is the displayed `LUX-xxxx` code. Retry appears for retryable
-errors, and fullscreen adds an exit. Theme-defined error, notice and reconnecting presentations
+Retry appears for retryable errors, and fullscreen adds an exit. Copying the code puts the `LUX-xxxx` code on the
+clipboard, followed by the rows of the details while they are open.
+
+When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
+are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. Theme-defined error, notice and reconnecting presentations
 will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
-Diagnostic details and reconnecting follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
+Reconnecting follows in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
 
 ### Notices
 

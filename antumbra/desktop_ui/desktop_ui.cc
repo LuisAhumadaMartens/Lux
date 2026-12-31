@@ -637,7 +637,9 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
       if (key == "Tab" || key == "Shift+Tab") {
         StepErrorFocus(error.buttons, key == "Shift+Tab");
       } else if (key == "Escape") {
-        RunErrorAction(ErrorAction::kLeaveFullscreen);
+        RunErrorAction(error.details && error.details->open
+                           ? ErrorAction::kDetails
+                           : ErrorAction::kLeaveFullscreen);
       } else if ((key == "Enter" || key == "Space") && error_focus_) {
         RunErrorAction(*error_focus_);
       }
@@ -857,10 +859,15 @@ void DesktopUi::RunErrorAction(ErrorAction action) {
       }
       return;
     case ErrorAction::kCopy:
-      if (CopyText(layout_.error->code)) {
+      if (CopyText(layout_.error->copy_text)) {
         constexpr std::int64_t kCopiedMicros = 1'400'000;
         error_copied_until_ = driver_.NowMicros() + kCopiedMicros;
       }
+      return;
+    case ErrorAction::kDetails:
+    case ErrorAction::kBack:
+      driver_.Dispatch(
+          umbra::ui::Input{umbra::ui::Intent{umbra::ui::ToggleErrorDetails{}}});
       return;
     case ErrorAction::kLeaveFullscreen:
       if (std::holds_alternative<umbra::ui::presentation::Fullscreen>(
@@ -966,10 +973,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
       animator_.Active(now_us) || ad_motion_.Active(now_us) ||
-      !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      translator_.VolumeClosePending() || seek.scrub.has_value() ||
-      chrome_motion_.Active() || now_us < error_copied_until_ ||
-      EndingMoving() || StatisticsMoving() ||
+      menu_motion_.Active(now_us) || !volume_fade_.Settled() ||
+      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
+      now_us < error_copied_until_ || EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -1101,10 +1108,24 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.ad_steps = ad_motion_.HeldSteps();
   layout_ = ComputeLayout(layout_input);
   ad_motion_.Settle(layout_, frame_time_us_, options_.contexts.reduced_motion);
+  menu_motion_.Follow(*snapshot_, layout_, frame_time_us_,
+                      options_.contexts.reduced_motion);
   if (!layout_.volume_available) {
     translator_.CloseVolume();
   }
   if (layout_.error.has_value()) {
+    const auto shown = [&buttons = layout_.error->buttons](ErrorAction action) {
+      return std::ranges::any_of(buttons, [action](const auto& button) {
+        return button.action == action;
+      });
+    };
+    if (error_focus_ == ErrorAction::kDetails && !shown(*error_focus_) &&
+        shown(ErrorAction::kBack)) {
+      error_focus_ = ErrorAction::kBack;
+    } else if (error_focus_ == ErrorAction::kBack && !shown(*error_focus_) &&
+               shown(ErrorAction::kDetails)) {
+      error_focus_ = ErrorAction::kDetails;
+    }
     if (error_focus_ && std::ranges::none_of(
                             layout_.error->buttons, [this](const auto& button) {
                               return button.action == error_focus_;
@@ -1165,6 +1186,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.reduced_motion = options_.contexts.reduced_motion;
   input.ad_pose = ad_motion_.PoseAt(frame_time_us_, input.reduced_motion);
   input.ad_sound_shapes = &ad_sound_shapes_;
+  input.menu_pose = menu_motion_.PoseAt(frame_time_us_);
   FrameNotice(input);
   FrameError(input);
   const bool volume_open = layout_.volume_hover.has_value();

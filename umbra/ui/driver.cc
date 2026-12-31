@@ -195,11 +195,13 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
     case PlayerSignal::kEnded:
       Dispatch(EngineEvent{PlaybackEnded{}});
       break;
-    case PlayerSignal::kError:
-      Dispatch(
-          EngineEvent{PlaybackFailed{.code = player_.Sample().error.value_or(
-                                         base::ErrorCode::kPlayerInternal)}});
+    case PlayerSignal::kError: {
+      PlayerSample failed = player_.Sample();
+      Dispatch(EngineEvent{PlaybackFailed{
+          .code = failed.error.value_or(base::ErrorCode::kPlayerInternal),
+          .facts = std::move(failed.error_facts)}});
       break;
+    }
     case PlayerSignal::kWarning:
       if (const std::optional<PlaybackWarned> warning =
               player_.Sample().warning) {
@@ -226,7 +228,8 @@ void UiDriver::Attach() {
     return;
   }
   if (sample.error) {
-    Dispatch(EngineEvent{PlaybackFailed{.code = *sample.error}});
+    Dispatch(EngineEvent{
+        PlaybackFailed{.code = *sample.error, .facts = sample.error_facts}});
     return;
   }
   if (sample.warning) {
