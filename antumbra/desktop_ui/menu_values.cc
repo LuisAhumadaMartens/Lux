@@ -94,12 +94,11 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
   const std::string choice = chosen->id == kUsualSpeed
                                  ? catalogue.Resolve("menu.speed.normal", {})
                                  : label(*chosen);
-  text.value =
-      now.empty()
-          ? choice
-          : catalogue.Resolve(
-                "menu.quality.auto_now",
-                {umbra::ui::TextArg{.name = "value", .value = now}});
+  text.value = now.empty()
+                   ? choice
+                   : catalogue.Resolve(
+                         "menu.quality.auto_now",
+                         {umbra::ui::TextArg{.name = "value", .value = now}});
   if (item.id == kQuality && range == "HDR") {
     text.tag = range;
   }
