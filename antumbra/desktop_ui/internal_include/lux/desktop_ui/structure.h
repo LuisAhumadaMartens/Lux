@@ -78,7 +78,6 @@ inline constexpr float kAwakeRailOpacity = 0.3F;
 inline constexpr float kTvRailMinimumOpacity = 0.2F;
 inline constexpr float kTvFocusRailOpacity = 0.36F;
 inline constexpr float kSeekBufferOpacity = 0.26F;
-inline constexpr float kSeekPreviewOpacity = 0.25F;
 inline constexpr float kSeekKnobDiameter = 14.0F;
 inline constexpr float kTvTrackScale = 1.5F;
 inline constexpr float kFocusTrackGrowth = 3.0F;

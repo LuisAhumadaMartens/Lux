@@ -23,6 +23,7 @@ import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import { SKIP_FEEDBACK_STYLE, SkipFeedback } from "./skip_feedback.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
@@ -1423,11 +1424,11 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   inset-inline: 0 auto;
   width: var(--seek-hover, 0%);
   border-radius: inherit;
-  background: var(--seek-hover-colour);
+  background: var(--lux-player-seekbar-played);
   opacity: 0;
 }
-.root[data-progress-states] .seekbar[data-hover]:not([data-contact], [data-scrub]) .seek-hover {
-  opacity: 1;
+.root[data-progress-states] .seekbar[data-soft] .seek-hover {
+  opacity: .5;
 }
 .root[data-progress-states] .played {
   border-radius: inherit;
@@ -2602,6 +2603,14 @@ export class LuxPlayerElement extends HTMLElement {
   #notice = null;
   #reconnecting = null;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
+  #seekLine = new LineMotion();
+  #seekPoint = null;
+  #lineFrame = null;
+  #dragWatch = null;
+  #lineTick = () => {
+    this.#lineFrame = null;
+    this.#paintSeek();
+  };
   #tick = () => {
     this.#playheadFrame = null;
     this.#paintSeek();
@@ -2622,6 +2631,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#connected = true;
     this.#syncSlideScroll();
     this.#watchCursor();
+    this.#watchDrags();
     if (this.#ui !== null) {
       this.#watchEnvironment();
       this.#reportEnvironment();
@@ -2670,6 +2680,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#themeAnimator?.stop();
     this.#cancelSeek();
     this.#cancelWheel();
+    this.#dragWatch?.abort();
+    this.#dragWatch = null;
+    this.#resetSeekLine();
     this.#syncSlideScroll();
     this.#resetSlide();
     this.#resetVolumePopup();
@@ -5815,7 +5828,6 @@ export class LuxPlayerElement extends HTMLElement {
       root.style.setProperty("--seek-near-colour", `rgb(255 255 255 / ${nearOpacity})`);
       root.style.setProperty("--seek-tv-rest-colour", `rgb(255 255 255 / ${Math.max(.2, nearOpacity)})`);
       root.style.setProperty("--seek-awake-colour", "rgb(255 255 255 / .3)");
-      root.style.setProperty("--seek-hover-colour", "rgb(255 255 255 / .25)");
       root.style.setProperty("--seek-buffered-colour", "rgb(255 255 255 / .26)");
       root.style.setProperty("--seek-focus-colour", "rgb(255 255 255 / .36)");
       root.style.setProperty("--seek-knob-diameter", "14px");
@@ -5997,14 +6009,16 @@ export class LuxPlayerElement extends HTMLElement {
     const range = this.#seekWindow();
     const ui = this.#ui;
     if (range === null || ui === null) {
+      this.#resetSeekLine();
       return;
     }
     const { bar } = range;
     let position;
     const fingerFraction = this.#pointer?.finger ? this.#pointer.fraction
       : this.#wheel?.finger && this.#wheel.state === "drag" ? this.#wheel.fraction : null;
-    if (fingerFraction != null) {
-      position = range.start + fingerFraction * range.length;
+    const pressFraction = this.#pointer?.fraction === null ? this.#pointer.press : null;
+    if (fingerFraction != null || pressFraction != null) {
+      position = range.start + (fingerFraction ?? pressFraction) * range.length;
     } else if (bar.scrub !== null) {
       position = bar.scrub.position_us;
     } else {
@@ -6012,16 +6026,14 @@ export class LuxPlayerElement extends HTMLElement {
       position = bar.playhead.position_us + (rate === 0 ? 0 : (ui.now() - bar.playhead.anchor_us) * rate);
     }
     const seekPosition = clamp(position, range.start, range.end);
-    const atLiveEnd = bar.live && bar.at_live_edge && bar.scrub === null && fingerFraction == null;
+    const atLiveEnd = bar.live && bar.at_live_edge && bar.scrub === null && fingerFraction == null && pressFraction == null;
     const fraction = range.length > 0 ? ((atLiveEnd ? range.end : seekPosition) - range.start) / range.length : 0;
     const parts = this.#parts;
     this.#adDots.paint(seekPosition, {
       rtl: parts.controls.dir === "rtl", edge: parts.seekbar.closest('[data-region="edge"]') !== null,
     });
-    parts.played.style.width = `${fraction * 100}%`;
-    if (this.#root.hasAttribute("data-progress-states")) {
-      parts.seekbar.style.setProperty("--seek-position", `${fraction * 100}%`);
-    }
+    this.#drawSeekLine(fraction, seekPosition, range,
+      fingerFraction != null || pressFraction != null || bar.scrub !== null);
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (seekPosition - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
@@ -6061,6 +6073,71 @@ export class LuxPlayerElement extends HTMLElement {
       text = formatClock(seconds);
     }
     this.#renderTime(text, secondary);
+  }
+
+  #drawSeekLine(fraction, position, range, held) {
+    const parts = this.#parts;
+    const point = this.#seekPoint;
+    const line = this.#seekLine.update({
+      target: fraction,
+      value: position,
+      ratePerUs: held ? 0 : range.bar.playhead.rate,
+      tolerance: SEEK_JUMP_US,
+      fractionPerUnit: range.length > 0 ? 1 / range.length : 0,
+      pointer: point === null ? null : held ? fraction : point,
+      held,
+      still: this.#root.hasAttribute("data-ad") || this.#reducesMotion(),
+    }, globalThis.performance.now() * 1000);
+    parts.played.style.width = `${line.solid * 100}%`;
+    if (this.#root.hasAttribute("data-progress-states")) {
+      parts.seekbar.style.setProperty("--seek-position", `${line.dot * 100}%`);
+      parts.seekbar.toggleAttribute("data-soft", line.soft !== null);
+      if (line.soft !== null) {
+        parts.seekbar.style.setProperty("--seek-hover", `${Math.max(line.dot, line.soft) * 100}%`);
+      }
+    }
+    if (this.#seekLine.active) {
+      this.#requestLineFrame();
+    }
+  }
+
+  #requestLineFrame() {
+    if (this.#lineFrame === null && this.#connected && typeof globalThis.requestAnimationFrame === "function") {
+      this.#lineFrame = globalThis.requestAnimationFrame(this.#lineTick);
+    }
+  }
+
+  #resetSeekLine() {
+    this.#seekLine.reset();
+    if (this.#lineFrame !== null) {
+      globalThis.cancelAnimationFrame?.(this.#lineFrame);
+      this.#lineFrame = null;
+    }
+  }
+
+  #pointAtSeek(fraction) {
+    if (this.#seekPoint !== fraction) {
+      this.#seekPoint = fraction;
+      this.#requestLineFrame();
+    }
+  }
+
+  #watchDrags() {
+    this.#dragWatch?.abort();
+    this.#dragWatch = new AbortController();
+    watchDragEnds({
+      view: this.ownerDocument.defaultView,
+      document: this.ownerDocument,
+      signal: this.#dragWatch.signal,
+      drag: () => {
+        const pointer = this.#pointer;
+        return pointer === null ? null : {
+          id: pointer.id, type: pointer.type,
+          captured: () => this.#parts.seekbar.hasPointerCapture(pointer.id),
+        };
+      },
+      lose: () => this.#endSeek(),
+    });
   }
 
   #syncPlayheadLoop() {
@@ -7132,6 +7209,7 @@ export class LuxPlayerElement extends HTMLElement {
   #clearProgressPointer() {
     this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
+    this.#pointAtSeek(null);
   }
 
   #updateProgressPointer(event) {
@@ -7164,9 +7242,7 @@ export class LuxPlayerElement extends HTMLElement {
       && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
     seekbar.toggleAttribute("data-hover", over);
-    if (over) {
-      seekbar.style.setProperty("--seek-hover", `${this.#fractionAt(event.clientX) * 100}%`);
-    }
+    this.#pointAtSeek(over ? this.#fractionAt(event.clientX) : null);
   }
 
   #setSeekContact(pointerType) {
@@ -7183,8 +7259,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const finger = this.#isFingerPress(event);
     this.#finishWheel();
-    const fraction = finger ? this.#fractionAt(event.clientX) : null;
-    this.#pointer = { id: event.pointerId, x: event.clientX, finger, fraction };
+    const press = this.#fractionAt(event.clientX);
+    const fraction = finger ? press : null;
+    this.#pointer = { id: event.pointerId, type: event.pointerType, x: event.clientX, finger, fraction, press };
     this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
       this.#clearProgressPointer();
@@ -7192,8 +7269,8 @@ export class LuxPlayerElement extends HTMLElement {
       this.#root.setAttribute("data-touch-input", "");
       this.#pinPointer(false);
       this.#send("SCRUB_BEGIN", { value: fraction });
-      this.#paintSeek();
     }
+    this.#paintSeek();
     if (event.isTrusted) {
       this.#parts.seekbar.setPointerCapture(event.pointerId);
     }
@@ -7252,8 +7329,28 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onSeekPointerCancel(event) {
     if (this.#pointer?.id === event.pointerId) {
-      this.#cancelSeek();
+      this.#endSeek();
     }
+  }
+
+  #endSeek() {
+    const pointer = this.#pointer;
+    if (pointer === null) {
+      return;
+    }
+    this.#pointer = null;
+    this.#setSeekContact(null);
+    this.#clearProgressPointer();
+    if (this.#parts.seekbar.hasPointerCapture(pointer.id)) {
+      this.#parts.seekbar.releasePointerCapture(pointer.id);
+    }
+    if (pointer.fraction === null) {
+      this.#send("SEEK_TO_FRACTION", { value: pointer.press });
+    } else {
+      this.#send("SCRUB_END");
+    }
+    this.#endFingerFeedback();
+    this.#paintSeek();
   }
 
   #cancelSeek() {

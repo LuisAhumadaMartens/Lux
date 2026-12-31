@@ -1533,7 +1533,7 @@ TEST(InputTranslatorTest, CancelledTouchDoesNotActivateAControlOrSeek) {
   EXPECT_FALSE(Contains<umbra::ui::ScrubEnd>(scrubbed));
 }
 
-TEST(InputTranslatorTest, RemovingTheMouseCancelsOnlyItsOwnScrub) {
+TEST(InputTranslatorTest, RemovingTheMouseEndsOnlyItsOwnScrub) {
   Layout layout;
   ControlLayout seek;
   seek.id = umbra::ui::ControlId::kSeekBar;
@@ -1559,7 +1559,7 @@ TEST(InputTranslatorTest, RemovingTheMouseCancelsOnlyItsOwnScrub) {
   EXPECT_TRUE(translator.Dragging());
 
   removed.mdevice.which = 1;
-  EXPECT_TRUE(Contains<umbra::ui::ScrubCancel>(
+  EXPECT_TRUE(Contains<umbra::ui::ScrubEnd>(
       translator.Translate(removed, layout, true)));
   EXPECT_FALSE(translator.Dragging());
 
@@ -2473,7 +2473,7 @@ TEST_F(ScrollScrubTest, AScrollAwayFromAShownSeekBarDoesNotSeek) {
   EXPECT_FALSE(translator_.Scrolling());
 }
 
-TEST_F(ScrollScrubTest, APressOrAKeyEndsTheScrubAndLosingFocusCancelsIt) {
+TEST_F(ScrollScrubTest, APressAKeyAndLosingFocusEndTheScrub) {
   const auto step = static_cast<float>(-Units(0.1));
   ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
   SDL_Event press{};
@@ -2490,10 +2490,9 @@ TEST_F(ScrollScrubTest, APressOrAKeyEndsTheScrubAndLosingFocusCancelsIt) {
   ASSERT_EQ(Send(Wheel(step, 0, 0.25, 1100)).size(), 2U);
   SDL_Event lost{};
   lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
-  const auto cancelled = Send(lost);
-  ASSERT_FALSE(cancelled.empty());
-  EXPECT_TRUE(
-      std::holds_alternative<umbra::ui::ScrubCancel>(cancelled.front()));
+  const auto ended = Send(lost);
+  ASSERT_FALSE(ended.empty());
+  EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(ended.front()));
   EXPECT_FALSE(translator_.Scrolling());
 }
 

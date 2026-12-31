@@ -38,6 +38,7 @@ add_library(antumbra_desktop_ui STATIC
   menu_motion.cc
   menu_values.cc
   menu_paint.cc
+  line_pointing.cc
   motion.cc
   overlay_builder.cc
   playback_pressure.cc
