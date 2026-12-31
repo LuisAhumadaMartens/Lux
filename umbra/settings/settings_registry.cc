@@ -10509,8 +10509,8 @@ constexpr std::array<SettingInfo, 313> kSettings{
             .apply = ApplyMode::kLive,
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
-            .themeable = Themeable::kNo,
-            .theme_owned = false,
+            .themeable = Themeable::kOptional,
+            .theme_owned = true,
             .platforms =
                 PlatformSet{
                     Platform::kLinux,

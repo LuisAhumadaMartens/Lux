@@ -275,6 +275,14 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
     case ControlId::kFirstCustom:
       break;
   }
+  const bool way_out =
+      (view.id == ControlId::kFullscreen &&
+       Is<presentation::Fullscreen>(state.presentation)) ||
+      (view.id == ControlId::kPictureInPicture && InPip(state));
+  if (LiveOver(state) && !way_out) {
+    view.visible = false;
+    view.enabled = false;
+  }
 }
 
 ControlView BuiltInView(const UiState& state, const UiConfig& config,
