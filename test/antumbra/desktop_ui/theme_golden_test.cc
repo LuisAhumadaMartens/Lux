@@ -676,6 +676,63 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
   }
 }
 
+TEST_P(ThemeMatrixTest, TheUpNextCardFollowsTheMenuStyle) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Picture {
+    std::string theme;
+    int width = 0;
+    int height = 0;
+    FrameClass frame;
+  };
+  const std::array<Picture, 11> pictures = {
+      {{.theme = "lantern", .width = 960, .height = 540, .frame = kDesktop},
+       {.theme = "beam", .width = 960, .height = 540, .frame = kDesktop},
+       {.theme = "comet", .width = 960, .height = 540, .frame = kDesktop},
+       {.theme = "beam", .width = 600, .height = 338, .frame = kDesktop},
+       {.theme = "comet", .width = 600, .height = 338, .frame = kDesktop},
+       {.theme = "comet", .width = 400, .height = 225, .frame = kDesktop},
+       {.theme = "comet", .width = 390, .height = 693, .frame = kMobile},
+       {.theme = "lantern", .width = 600, .height = 900, .frame = kDesktop},
+       {.theme = "beam", .width = 600, .height = 900, .frame = kDesktop},
+       {.theme = "lantern", .width = 960, .height = 540, .frame = kTv},
+       {.theme = "comet", .width = 960, .height = 540, .frame = kTv}}};
+  for (const Picture& picture : pictures) {
+    const std::string name = "up_next_" + picture.theme + "_" +
+                             std::string(picture.frame.name) + "_" +
+                             std::to_string(picture.width) + "x" +
+                             std::to_string(picture.height);
+    SCOPED_TRACE(name);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + picture.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = picture.width;
+    options.height = picture.height;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  picture.frame.layout);
+    options.config.theme_layout = opened->feed->SelectLayout(
+        std::string(picture.frame.name), {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->ui->SetNextVideo(testing::NextCard());
+    rig->harness.Send(umbra::ui::ReportUpNext{.available = true});
+    rig->harness.Send(umbra::ui::PlaybackEnded{});
+    static_cast<void>(rig->Render());
+    rig->harness.AdvanceMillis(3000);
+    const RgbaImage image = rig->Render();
+    ASSERT_TRUE(rig->ui->GetLayout().up_next.has_value());
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+  }
+}
+
 TEST_P(ThemeMatrixTest, OneChangedColourTokenFailsEveryFrameOfItsTheme) {
   const SharedState state = ReadSharedState();
   const std::vector<OfficialTheme> themes = OfficialThemes();

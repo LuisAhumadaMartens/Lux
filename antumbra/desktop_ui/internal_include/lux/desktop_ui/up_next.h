@@ -9,6 +9,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "umbra/player/text_track.h"
 #include "umbra/ui/types.h"
 
@@ -16,7 +17,7 @@ namespace lux::desktop_ui {
 
 [[nodiscard]] std::shared_ptr<const umbra::player::BitmapCue> UpNextPoster(
     std::span<const std::uint8_t> rgba, std::uint32_t width,
-    std::uint32_t height);
+    std::uint32_t height, float shown_width = kUpNextThumbnail);
 
 [[nodiscard]] bool UpNextCardWanted(const LayoutInput& input);
 
@@ -27,6 +28,8 @@ struct UpNextPaint {
   bool counting = false;
   std::optional<umbra::ui::ControlId> focus;
   float entered = 1.0F;
+  bool glass = false;
+  bool television = false;
 };
 
 void PaintUpNextCard(DrawList& list, const Layout& layout, const Style& style,

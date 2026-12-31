@@ -99,6 +99,7 @@ struct NextVideoCard {
   std::string title;
   std::int64_t duration_us = 0;
   std::shared_ptr<const umbra::player::BitmapCue> poster;
+  std::shared_ptr<const umbra::player::BitmapCue> drawer_poster;
 };
 
 struct UpNextLayout {
@@ -109,8 +110,15 @@ struct UpNextLayout {
   std::optional<TextBlock> duration;
   std::shared_ptr<const umbra::player::BitmapCue> poster;
   std::string heading;
+  CardStyle style = CardStyle::kPanel;
   bool panel = true;
   bool centred = false;
+  bool full_height = false;
+  bool text_buttons = false;
+  bool rtl = false;
+  float radius = 0;
+  float ring = 0;
+  float ring_icon = 0;
 };
 
 struct LiveEndedLayout {
@@ -298,6 +306,12 @@ struct AdBarLayout {
   int steps = 0;
   bool gave_way = false;
 };
+
+struct LayoutInput;
+
+[[nodiscard]] CardStyle CardStyleOf(const Style& style);
+
+[[nodiscard]] bool ThemedUpright(const LayoutInput& input);
 
 struct Layout {
   Size viewport;

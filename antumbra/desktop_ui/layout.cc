@@ -29,6 +29,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/up_next.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
@@ -229,17 +230,6 @@ ErrorTextKeys ErrorText(umbra::base::ErrorCode code) {
   return ErrorTextKeys{.code = code,
                        .title = "error.generic.title",
                        .advice = "error.generic.advice"};
-}
-
-CardStyle CardStyleOf(const Style& style) {
-  if (style.settings_menu == kSheetStyle) {
-    return CardStyle::kSheet;
-  }
-  if (style.settings_menu == kDrawerStyle) {
-    return CardStyle::kDrawer;
-  }
-  return style.settings_menu == kListStyle ? CardStyle::kList
-                                           : CardStyle::kPanel;
 }
 
 struct ErrorFrame {
@@ -799,9 +789,11 @@ const umbra::theme::ReplaySize& ReplaySizeFor(float width) {
   return umbra::theme::kDefaultReplaySize;
 }
 
-float LiveEndedTop(Size viewport, bool under_replay) {
+float LiveEndedTop(Size viewport, bool under_replay, bool upright) {
   const auto [width, height] = viewport;
-  const float centre = height * ReplaySizeFor(width).centre_fraction;
+  const float centre = height * (upright && width >= kCompactPlayerWidth
+                                     ? kUpNextUprightReplayCentre
+                                     : ReplaySizeFor(width).centre_fraction);
   if (width < kSmallPlayerWidth) {
     if (under_replay) {
       return centre + kLiveEndedSmallOffset;
@@ -837,7 +829,8 @@ std::optional<LiveEndedLayout> PlaceLiveEnded(const Layout& layout,
   }
   const float line_height = font * kLiveEndedLeading;
   const float first = LiveEndedTop(
-      input.viewport, layout.Find(ControlId::kReplayCentre) != nullptr);
+      input.viewport, layout.Find(ControlId::kReplayCentre) != nullptr,
+      ThemedUpright(input));
   float inset = kLiveEndedInset;
   const ControlLayout* way_out = layout.Find(ControlId::kFullscreen);
   if (width < kMinimalPlayerWidth && way_out != nullptr &&
@@ -1753,7 +1746,9 @@ class Packer {
     const bool narrow =
         width < umbra::theme::kNarrowReplaySizes.back().below_width;
     const float target = std::max(size.target, style_->target);
-    const float centre_y = height * size.centre_fraction;
+    const float centre_y =
+        height * (ThemedUpright(*input_) ? kUpNextUprightReplayCentre
+                                         : size.centre_fraction);
     float icon = size.icon;
     const auto kind = view_model_->layout.centre_play;
     if (style_->ReplayDiscColour().has_value() ||
@@ -2812,12 +2807,29 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
   return behind;
 }
 
+CardStyle CardStyleOf(const Style& style) {
+  if (style.settings_menu == kSheetStyle) {
+    return CardStyle::kSheet;
+  }
+  if (style.settings_menu == kDrawerStyle) {
+    return CardStyle::kDrawer;
+  }
+  return style.settings_menu == kListStyle ? CardStyle::kList
+                                           : CardStyle::kPanel;
+}
+
+bool ThemedUpright(const LayoutInput& input) {
+  return input.style != nullptr && !input.style->settings_menu.empty() &&
+         input.viewport.height > input.viewport.width;
+}
+
 bool Layout::OnUpNext(Point point) const {
   if (!up_next.has_value() || MenuCoversChrome() ||
       !up_next->card.Contains(point)) {
     return false;
   }
-  if (up_next->panel || HitUpNext(point).has_value()) {
+  if ((up_next->panel && !up_next->full_height) ||
+      HitUpNext(point).has_value()) {
     return true;
   }
   if (volume_hover.has_value() && volume_hover->Contains(point)) {

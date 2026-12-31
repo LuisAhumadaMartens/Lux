@@ -13,6 +13,7 @@
 #include "driver_harness.h"
 #include "gpu_test_environment.h"
 #include "lux/desktop_ui/desktop_ui.h"
+#include "lux/desktop_ui/up_next.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/color_conversion.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -34,6 +35,26 @@ inline umbra::ui::UiConfig DefaultThemeConfig() {
   config.progress_wake = umbra::ui::ProgressWake::kHover;
   config.progress_knob = umbra::ui::ProgressKnob::kAwake;
   return config;
+}
+
+inline NextVideoCard NextCard() {
+  constexpr std::uint32_t kWidth = 320;
+  constexpr std::uint32_t kHeight = 180;
+  std::vector<std::uint8_t> pixels;
+  pixels.reserve(std::size_t{kWidth} * kHeight * 4);
+  for (std::uint32_t y = 0; y < kHeight; ++y) {
+    for (std::uint32_t x = 0; x < kWidth; ++x) {
+      pixels.push_back(static_cast<std::uint8_t>(40 + (x * 180 / kWidth)));
+      pixels.push_back(static_cast<std::uint8_t>(60 + (y * 120 / kHeight)));
+      pixels.push_back(160);
+      pixels.push_back(255);
+    }
+  }
+  return NextVideoCard{
+      .title = "Chile from the air",
+      .duration_us = 754'000'000,
+      .poster = UpNextPoster(pixels, kWidth, kHeight),
+      .drawer_poster = UpNextPoster(pixels, kWidth, kHeight, 260)};
 }
 
 struct RigOptions {
