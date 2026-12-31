@@ -49,6 +49,8 @@
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/up_next.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/vector_pose.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "penumbra/interface/port_types.h"
@@ -2056,7 +2058,8 @@ class Painter {
   DrawList Run() {
     const ControlView* replay = umbra::ui::FindControl(
         view_model_->controls.controls, ControlId::kReplayCentre);
-    const bool ended = replay != nullptr && view_model_->modes.chrome_visible;
+    const bool ended = (replay != nullptr || view_model_->modes.live_ended) &&
+                       view_model_->modes.chrome_visible;
     const bool menu_covers_chrome = layout_->MenuCoversChrome();
     const bool minimal =
         layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
@@ -2181,6 +2184,7 @@ class Painter {
       }
       if (!menu_covers_chrome) {
         PaintLiveEnded();
+        PaintUpNext();
       }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
@@ -2190,6 +2194,7 @@ class Painter {
     } else if (!menu_covers_chrome) {
       PaintRestingTrack();
       PaintLiveEnded();
+      PaintUpNext();
     }
   }
 
@@ -2197,10 +2202,27 @@ class Painter {
     if (!layout_->live_ended.has_value()) {
       return;
     }
+    list_.PushMotion(Affine::Translation(
+                         0, (1 - input_.ending_alpha) * kUpNextNoticeEnterRise),
+                     input_.ending_alpha);
     for (const TextBlock& line : layout_->live_ended->lines) {
       PaintText(line.shaped, line.origin, line.font_size, kLiveEndedText,
                 GlyphStyle{.bold = true, .italic = false, .sideways = false});
     }
+    list_.PopMotion();
+  }
+
+  void PaintUpNext() {
+    if (layout_->up_next.has_value()) {
+      Occupy(layout_->up_next->card);
+    }
+    PaintUpNextCard(
+        list_, *layout_, style_,
+        UpNextPaint{
+            .progress = input_.up_next_progress,
+            .counting = view_model_->modes.up_next_seconds.value_or(0) > 0,
+            .focus = view_model_->focus.target,
+            .entered = input_.ending_alpha});
   }
 
   void Occupy(const Rect& rect, float alpha = 1.0F) {
@@ -2665,6 +2687,9 @@ class Painter {
   }
 
   void PaintRestingTrack() {
+    if (layout_->seek_hidden) {
+      return;
+    }
     const bool minimal = layout_->minimal_track.has_value();
     ControlLayout display_only;
     if (minimal) {
@@ -3752,7 +3777,9 @@ class Painter {
       }
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
-      if (view == nullptr || LeftOutOfChrome(control.id)) {
+      if (view == nullptr || LeftOutOfChrome(control.id) ||
+          control.id == ControlId::kUpNextPlay ||
+          control.id == ControlId::kUpNextCancel) {
         continue;
       }
       if (control.id == ControlId::kReplayCentre) {

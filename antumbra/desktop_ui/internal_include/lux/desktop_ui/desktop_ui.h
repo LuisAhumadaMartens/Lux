@@ -30,6 +30,7 @@
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/up_next.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -92,6 +93,7 @@ class DesktopUi {
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
+  void SetNextVideo(std::optional<NextVideoCard> next);
   [[nodiscard]] bool WantsStatistics() const;
   void SetStatistics(StatisticsReadings readings);
   void SetAccessibilityBridge(std::unique_ptr<AccessibilityBridge> bridge);
@@ -140,6 +142,9 @@ class DesktopUi {
   void FrameNotice(FrameInput& input);
   void FrameError(FrameInput& input);
   void ReportAdVolume(const PresentationGeometry& geometry);
+  float EndingEntrance(bool reduced_motion);
+  void UpdateUpNextClock(std::int64_t now_us);
+  [[nodiscard]] bool EndingMoving() const;
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system,
@@ -172,6 +177,9 @@ class DesktopUi {
   std::optional<std::int64_t> error_since_us_;
   bool error_arriving_ = false;
   std::optional<NoticeLayout> shown_notice_;
+  std::optional<NextVideoCard> next_video_;
+  UpNextClock up_next_clock_;
+  ChromeFade ending_fade_;
   ThemedChromeMotion chrome_motion_;
   AdBarMotion ad_motion_;
   AdSoundShapes ad_sound_shapes_;

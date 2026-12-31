@@ -15,6 +15,7 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "umbra/player/text_track.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -92,6 +93,24 @@ struct NoticeLayout {
   Rect close_hit;
   std::string message;
   float radius = 0;
+};
+
+struct NextVideoCard {
+  std::string title;
+  std::int64_t duration_us = 0;
+  std::shared_ptr<const umbra::player::BitmapCue> poster;
+};
+
+struct UpNextLayout {
+  Rect card;
+  Rect art;
+  std::optional<TextBlock> label;
+  TextBlock title;
+  std::optional<TextBlock> duration;
+  std::shared_ptr<const umbra::player::BitmapCue> poster;
+  std::string heading;
+  bool panel = true;
+  bool centred = false;
 };
 
 struct LiveEndedLayout {
@@ -291,6 +310,8 @@ struct Layout {
   bool combined_time = true;
   bool volume_available = false;
   bool elapsed_time_only = false;
+  bool statistics_holding = false;
+  bool seek_hidden = false;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
   bool clock_cycle = false;
@@ -309,7 +330,7 @@ struct Layout {
   std::optional<LiveEndedLayout> live_ended;
   std::optional<StatisticsCodeLayout> statistics_code;
   std::optional<StatisticsPanelLayout> statistics_panel;
-  bool statistics_holding = false;
+  std::optional<UpNextLayout> up_next;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;
@@ -320,6 +341,9 @@ struct Layout {
 
   [[nodiscard]] const ControlLayout* Find(umbra::ui::ControlId id) const;
   [[nodiscard]] std::optional<umbra::ui::ControlId> HitTest(Point point) const;
+  [[nodiscard]] bool OnUpNext(Point point) const;
+  [[nodiscard]] std::optional<umbra::ui::ControlId> HitUpNext(
+      Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
   [[nodiscard]] std::optional<TimeSide> HitClock(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
@@ -342,6 +366,7 @@ struct LayoutInput {
   bool statistics_copied = false;
   bool ad_speaker = false;
   std::optional<int> ad_steps = std::nullopt;
+  const NextVideoCard* next_video = nullptr;
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);

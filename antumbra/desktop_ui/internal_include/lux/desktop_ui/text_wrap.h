@@ -15,6 +15,11 @@ namespace lux::desktop_ui {
                                                 float font_size,
                                                 float max_width);
 
+[[nodiscard]] ShapedText ElideToWidth(const TextShaper& shaper,
+                                      TextDirection direction,
+                                      std::string_view text, float font_size,
+                                      float max_width);
+
 }
 
 #endif

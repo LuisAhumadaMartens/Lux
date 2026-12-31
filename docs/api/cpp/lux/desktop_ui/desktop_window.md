@@ -22,6 +22,39 @@ Initial window height in pixels. Must be positive.
 \var lux::desktop_ui::DesktopWindowOptions::fullscreen
 Whether the newly created window starts in fullscreen mode.
 
+\struct lux::desktop_ui::NextVideo
+The video the application offers when the current one ends.
+
+\var lux::desktop_ui::NextVideo::title
+Title shown on the card. An empty title offers nothing.
+
+\var lux::desktop_ui::NextVideo::source
+Source the window loads and plays when the card is used and no handler takes it over. It may be empty when a handler
+loads the video.
+
+\var lux::desktop_ui::NextVideo::duration_seconds
+Length shown on the card. Zero, a negative value or a value that is not finite hides it.
+
+\var lux::desktop_ui::NextVideo::poster_rgba
+Optional picture for the card: tightly packed RGBA rows with straight alpha. The window crops it to 16:9. A buffer
+whose size does not match the dimensions is ignored.
+
+\var lux::desktop_ui::NextVideo::poster_width
+Width of the picture in pixels, at most 8192.
+
+\var lux::desktop_ui::NextVideo::poster_height
+Height of the picture in pixels, at most 8192.
+
+\fn void lux::desktop_ui::DesktopWindow::SetNextVideo(std::optional<NextVideo> next)
+Offers a video for the end of the current one, or withdraws the offer with no value. The card counts down eight seconds
+and is never drawn over an ad. The offer is withdrawn when it is used. Calls from other sequences are ignored.
+
+\fn void lux::desktop_ui::DesktopWindow::SetPlayNextHandler(std::function<bool(const NextVideo&)> handler)
+Registers a handler that runs on the player's control sequence when the countdown ends or the viewer asks for the next
+video at once. It runs inside `RenderFrame` or `PumpEvents`, never inside the display refresh, so it may load another
+source. Returning true takes over; returning false lets the window load and play the source. An empty handler clears it.
+Calls from other sequences are ignored.
+
 \fn void lux::desktop_ui::DesktopWindow::SetPanelChoiceHandler(std::function<void(std::string_view, std::string_view)> handler)
 Registers a handler for plug-in choices and toggles on the player's control sequence. An empty handler clears it.
 Calls from other sequences are ignored. The handler receives the panel and item identifiers on the control sequence.
