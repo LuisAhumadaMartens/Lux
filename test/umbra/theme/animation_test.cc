@@ -186,6 +186,29 @@ TEST_F(AnimationTest, StatisticsLookNeedsKnownMembersAndContractTwo) {
   }
 }
 
+TEST_F(AnimationTest, TechnicalDetailsAreOffUntilAThemeAsksForThem) {
+  Set("/requires/contract", "2");
+  const auto unnamed = Resolve();
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_FALSE(unnamed->detailed);
+  Set("/detailed", "true");
+  const auto detailed = Resolve();
+  ASSERT_NE(detailed, nullptr);
+  EXPECT_TRUE(detailed->detailed);
+}
+
+TEST_F(AnimationTest, TechnicalDetailsAreAFlagThatNeedsContractTwo) {
+  Set("/detailed", "true");
+  EXPECT_NE(Rejected("theme.contract.requires").find("/detailed"),
+            std::string::npos);
+  Set("/requires/contract", "2");
+  for (const std::string_view value : {R"("yes")", "1", "null"}) {
+    Set("/detailed", std::string(value));
+    EXPECT_NE(Rejected("theme.detailed").find("/detailed"), std::string::npos)
+        << value;
+  }
+}
+
 TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
   constexpr std::array<std::string_view, 4> kSlots = {
       "menu.open", "menu.page", "menu.choice", "menu.close"};
