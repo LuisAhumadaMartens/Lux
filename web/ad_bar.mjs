@@ -5,11 +5,13 @@ const TV_SCALE = 1.5;
 const COMPACT_WIDTH = 620;
 const SMALL_WIDTH = 480;
 const NARROW_WIDTH = 340;
+const THIN_WIDTH = 240;
 const CONTROL_BOX = 24;
 const TOUCH_TARGET = 44;
 const TOUCH_EDGE_LIFT = 32;
 const ONE_ROW_BOTTOM = 18;
 const LINE_HEIGHT = 1.35;
+const ROUNDING = 0.01;
 const FLOATING = Object.freeze({ side: 10, bottom: 8, border: 1 });
 const SMALL_GAPS = Object.freeze({ gap: 9, buttons: 10 });
 const UPRIGHT_GAPS = Object.freeze({ gap: 8, buttons: 10 });
@@ -21,17 +23,16 @@ const PILL = Object.freeze({
   compactTouch: Object.freeze({ text: 12.5, block: 9, inline: 11 }),
   smallTouch: Object.freeze({ text: 12, block: 9, inline: 11 }),
   icon: Object.freeze({ block: 6, inline: 8 }),
+  touchIcon: Object.freeze({ block: 9, inline: 11 }),
   iconSize: 16,
 });
-const BANDS = Object.freeze({
-  smallRows: Object.freeze({ plain: 58, glass: 74 }),
-  smallLine: Object.freeze({ plain: 46, glass: 54 }),
-  glassRows: Object.freeze({ mouse: 82, touch: 106 }),
-  glassLine: Object.freeze({ mouse: 66, touch: 84 }),
-  edge: Object.freeze({ mouse: 56, touch: 92 }),
-  line: Object.freeze({ mouse: 60, touch: 72 }),
-  rows: Object.freeze({ mouse: 66, touch: 88 }),
+const CLEARANCE = Object.freeze({ plain: 8, glass: 4 });
+const TRACK_MINIMUM = Object.freeze({ usual: 20, narrow: 10 });
+const THIN = Object.freeze({
+  gap: 6, buttons: 8, side: 10, bottom: 11, text: 11.5, line: 3, reach: 8, across: 4,
+  mouse: Object.freeze({ height: 28, inline: 7 }), touch: Object.freeze({ height: 34, inline: 11 }),
 });
+const SOUND_TOUCH = Object.freeze({ height: 48, across: 11 });
 const APPEARANCE = Object.freeze({
   "--ad-bar-backdrop": "rgb(8 11 22)",
   "--ad-bar-text": "rgb(255 255 255)",
@@ -42,7 +43,7 @@ const APPEARANCE = Object.freeze({
   "--ad-bar-solid-text": "rgb(12 16 32)",
 });
 
-export const AD_BAR_FIT = Object.freeze(["short", "badge", "track", "learn"]);
+export const AD_BAR_FIT = Object.freeze(["track", "short", "time", "badge"]);
 
 function measures({ width, height, touch, tv }) {
   const scale = tv ? TV_SCALE : 1;
@@ -53,24 +54,13 @@ function measures({ width, height, touch, tv }) {
     compact: !upright && across < COMPACT_WIDTH,
     small: !upright && across < SMALL_WIDTH,
     narrow: across < NARROW_WIDTH,
+    thin: width < THIN_WIDTH,
   };
 }
 
 function showsAdVolume(player) {
   const { touch, upright, small, narrow } = measures(player);
   return (AD_VOLUME.upright || !upright) && (AD_VOLUME.narrow || !narrow) && (AD_VOLUME.smallTouch || !(small && touch));
-}
-
-function designedBand({ small, touch }, { glass, edge, rows }) {
-  const input = touch ? "touch" : "mouse";
-  const stacked = rows > 1 && !edge;
-  if (small) {
-    return (stacked ? BANDS.smallRows : BANDS.smallLine)[glass ? "glass" : "plain"];
-  }
-  if (glass) {
-    return (stacked ? BANDS.glassRows : BANDS.glassLine)[input];
-  }
-  return (edge ? BANDS.edge : stacked ? BANDS.rows : BANDS.line)[input];
 }
 
 function pillShape({ touch, compact, small }) {
@@ -83,9 +73,9 @@ function pillShape({ touch, compact, small }) {
 export function adBarSpacing(spacing, player) {
   const { glass = "full", edge, rows, track, pills, target } = player;
   const size = measures(player);
-  const { scale, touch, upright, compact, small } = size;
-  const floating = glass !== "full";
-  const stacked = rows > 1 && !edge;
+  const { scale, touch, upright, compact, small, narrow, thin } = size;
+  const floating = glass !== "full" && !thin;
+  const stacked = rows > 1 && !edge && !thin;
   const usual = controlSpacing(spacing, player);
   let gap = usual.gap / scale;
   let buttonGap = usual.buttonGap / scale;
@@ -95,36 +85,50 @@ export function adBarSpacing(spacing, player) {
   if (touch && compact) {
     buttonGap = COMPACT_TOUCH_BUTTON_GAP;
   }
-  const bottom = floating || stacked ? usual.bottom / scale : ONE_ROW_BOTTOM + (edge && touch ? TOUCH_EDGE_LIFT : 0);
-  const shape = pillShape(size);
-  const iconShape = touch ? shape : PILL.icon;
+  if (thin) {
+    ({ gap, buttons: buttonGap } = THIN);
+  }
+  const bottom = thin ? THIN.bottom
+    : floating || stacked ? usual.bottom / scale : ONE_ROW_BOTTOM + (edge && touch ? TOUCH_EDGE_LIFT : 0);
+  const thinShape = THIN[touch ? "touch" : "mouse"];
+  const shape = thin ? { text: THIN.text, inline: thinShape.inline } : pillShape(size);
+  const iconShape = touch ? PILL.touchIcon : PILL.icon;
   const height = ({ block }, content) => Math.max(content + block * 2, touch ? TOUCH_TARGET : 0);
-  const pillHeight = height(shape, shape.text * LINE_HEIGHT);
-  const iconPillHeight = height(iconShape, PILL.iconSize);
+  const pillHeight = thin ? thinShape.height : height(shape, shape.text * LINE_HEIGHT);
+  const iconPillHeight = thin ? thinShape.height : height(iconShape, PILL.iconSize);
   const compactPills = compact || upright;
   const row = Math.max(CONTROL_BOX, pills ? Math.max(pillHeight, compactPills ? iconPillHeight : 0) : 0);
   const below = bottom + (floating ? FLOATING.bottom + FLOATING.border : 0);
   const above = (stacked ? usual.rowGap / scale + track : 0) + (floating ? usual.glassTop / scale + FLOATING.border : 0);
-  const band = Math.max(designedBand(size, { glass: floating, edge, rows }), below + row + above);
+  const band = Math.ceil(below + row + above - ROUNDING) + (floating ? CLEARANCE.glass : CLEARANCE.plain);
   const minimum = target / scale;
-  const reach = (box) => {
+  const reach = (box, least = minimum) => {
     const centre = below + row / 2;
-    const over = Math.max(0, Math.min((minimum - box) / 2, band - centre - box / 2));
-    return { over, under: Math.max(0, Math.min(centre - box / 2, minimum - box - over)) };
+    const over = Math.max(0, Math.min((least - box) / 2, band - centre - box / 2));
+    return { over, under: Math.max(0, Math.min(centre - box / 2, least - box - over)) };
   };
   const across = Math.min(buttonGap / 2, Math.max(0, (minimum - CONTROL_BOX) / 2));
-  const [button, pill, iconPill] = [CONTROL_BOX, pillHeight, iconPillHeight].map(reach);
+  const button = reach(CONTROL_BOX);
+  const [pill, iconPill] = [pillHeight, iconPillHeight].map((box) =>
+    thin ? { over: THIN.reach, under: THIN.reach } : reach(box));
+  const sound = touch
+    ? { ...reach(CONTROL_BOX, SOUND_TOUCH.height), before: SOUND_TOUCH.across,
+      after: pills ? (thin ? THIN.across : SOUND_TOUCH.across) : buttonGap - SOUND_TOUCH.across,
+      screen: pills ? across : SOUND_TOUCH.across }
+    : { ...button, before: across, after: across, screen: across };
   const pixels = {
     band, gap, "button-gap": buttonGap, "row-gap": usual.rowGap / scale, bottom,
-    side: usual.side / scale, "edge-inset": usual.edgeInset / scale,
+    side: thin ? THIN.side : usual.side / scale, "edge-inset": usual.edgeInset / scale,
     box: CONTROL_BOX, across,
     "button-over": button.over, "button-under": button.under,
+    "sound-over": sound.over, "sound-under": sound.under, "sound-before": sound.before, "sound-after": sound.after,
+    "screen-before": sound.screen, "thin-line": THIN.line,
     "pill-height": pillHeight, "pill-inline": shape.inline, "pill-text": shape.text, "pill-icon": PILL.iconSize,
     "pill-over": pill.over, "pill-under": pill.under,
     "icon-pill-height": iconPillHeight, "icon-pill-inline": iconShape.inline,
     "icon-pill-over": iconPill.over, "icon-pill-under": iconPill.under,
     "pill-gap": 6, "status-gap": 9, "status-text": 13, "badge-text": 10.5, "badge-block": 3, "badge-inline": 7,
-    "badge-radius": 7, "track-minimum": 20, volume: CONTROL_BOX * 3,
+    "badge-radius": 7, "track-minimum": narrow ? TRACK_MINIMUM.narrow : TRACK_MINIMUM.usual, volume: CONTROL_BOX * 3,
     "glass-side": floating ? FLOATING.side : 0, "glass-bottom": floating ? FLOATING.bottom : 0,
     "glass-top": floating ? usual.glassTop / scale : 0, "glass-radius": (usual.glass?.radius ?? 0) / scale,
   };
@@ -142,10 +146,11 @@ export function applyAdBar(root, sizes, { tv }) {
 }
 
 export function adBarContent(player) {
-  const { compact, narrow, upright } = measures(player);
+  const { compact, narrow, upright, thin } = measures(player);
   return {
-    fit: upright && !player.edge && player.rows < 2 ? ["track"] : [],
-    volume: showsAdVolume(player), badge: upright || !narrow, shortBadge: compact,
+    fit: upright && !thin && !player.edge && player.rows < 2 ? ["track"] : [], thin,
+    inLine: !thin && !player.edge && player.rows < 2,
+    volume: showsAdVolume(player), badge: !thin && (upright || !narrow), shortBadge: compact,
     learnMoreText: !compact && !upright, skipIcon: !upright,
   };
 }
@@ -352,7 +357,72 @@ export const AD_BAR_STYLE = `.ad-status {
   padding: var(--ad-bar-button-over) 0 var(--ad-bar-button-under);
 }
 .root[data-ad-fit~="track"] .ad-progress,
-.root[data-ad-fit~="learn"] [data-control="ad_learn_more"] {
+.root[data-ad-fit~="time"] .ad-remaining {
   display: none;
+}
+.root[data-ad-bar] .controls .row button[data-control="fullscreen"] {
+  min-width: calc(var(--ad-bar-box) + var(--ad-bar-screen-before) + var(--ad-bar-across));
+  margin-inline-start: calc(var(--ad-bar-screen-before) * -1);
+  padding-inline-start: calc(var(--ad-bar-screen-before) - var(--ad-bar-across));
+}
+.root[data-ad-sound] .controls .row button[data-control="mute"] {
+  position: relative;
+  z-index: 2;
+  order: -3;
+  width: calc(var(--ad-bar-box) + var(--ad-bar-sound-before) + var(--ad-bar-sound-after));
+  min-width: 0;
+  height: calc(var(--ad-bar-box) + var(--ad-bar-sound-over) + var(--ad-bar-sound-under));
+  margin: calc(var(--ad-bar-sound-over) * -1) calc(var(--ad-bar-sound-after) * -1) calc(var(--ad-bar-sound-under) * -1) calc(var(--ad-bar-sound-before) * -1);
+  padding: var(--ad-bar-sound-over) 0 var(--ad-bar-sound-under);
+}
+.root[data-ad-sound] .controls .row button[data-control="mute"]:dir(rtl) {
+  margin-inline: calc(var(--ad-bar-sound-before) * -1) calc(var(--ad-bar-sound-after) * -1);
+}
+.root[data-ad-sound] .controls .row button[data-control="mute"] .icon {
+  position: absolute;
+  inset-inline-start: calc(var(--ad-bar-sound-before) + (var(--ad-bar-box) - var(--lux-spacing-large)) / 2);
+}
+.root[data-ad-bar] .ad-sound {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  order: -3;
+  width: var(--ad-bar-box);
+  height: var(--ad-bar-box);
+  color: var(--ad-bar-text);
+  pointer-events: none;
+}
+.root[data-ad-bar="thin"][data-ad] .controls .region[data-region] {
+  position: static;
+  gap: 0;
+  margin: 0;
+  padding: 0 var(--ad-bar-side) var(--ad-bar-bottom);
+  border: 0;
+  background: transparent !important;
+}
+.root[data-ad-bar="thin"][data-ad] .controls .region[data-region]:not(:has([data-control="play_pause"])),
+.root[data-ad-bar="thin"] .ad-status {
+  display: none;
+}
+.root[data-ad-bar="thin"] .ad-progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--ad-bar-thin-line);
+}
+.root[data-ad-bar="thin"] .ad-rail {
+  height: 100%;
+  border-radius: 0;
+}
+.root[data-ad-bar] .ad-badge.opening:not([hidden]) {
+  display: flex;
+}
+.root[data-ad-bar] .ad-badge .turn {
+  position: relative;
+  white-space: pre;
+}
+.root[data-ad-bar] .ad-badge .turn-short {
+  position: absolute;
+  inset: 0 auto auto 0;
 }
 `;

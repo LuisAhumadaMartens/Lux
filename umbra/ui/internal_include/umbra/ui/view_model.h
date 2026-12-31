@@ -30,6 +30,7 @@ struct ControlView {
   bool visible = false;
   bool enabled = false;
   bool focusable = false;
+  bool leads_ads = false;
   std::optional<bool> pressed;
   std::optional<bool> expanded;
   std::string label_key;

@@ -15,6 +15,7 @@
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_publisher.h"
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
@@ -140,6 +141,7 @@ class DesktopUi {
   [[nodiscard]] float ChromeAlpha();
   void FrameNotice(FrameInput& input);
   void FrameError(FrameInput& input);
+  void ReportAdVolume(const PresentationGeometry& geometry);
   float EndingEntrance(bool reduced_motion);
   void UpdateUpNextClock(std::int64_t now_us);
   [[nodiscard]] bool EndingMoving() const;
@@ -179,6 +181,8 @@ class DesktopUi {
   UpNextClock up_next_clock_;
   ChromeFade ending_fade_;
   ThemedChromeMotion chrome_motion_;
+  AdBarMotion ad_motion_;
+  AdSoundShapes ad_sound_shapes_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
   std::int64_t error_copied_until_ = 0;

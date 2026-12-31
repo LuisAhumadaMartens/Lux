@@ -379,8 +379,12 @@ keyboard shortcut: Tab and Enter, or focus navigation on a remote, reach it unde
 its label, like the live badge, and the web component gives it the part `ad-learn-more-button`.
 
 In a theme with `ui.controls.spacing`, Learn more and Skip are not in the ad band. They stand at the start of the slot
-that closes the row of Play, and Tab and the arrow keys follow that order. `UiConfig::ad_volume` hides mute and the
-volume slider during a break where the renderer has no room for them.
+that closes the row of Play, and Tab and the arrow keys follow that order.
+
+A renderer without room for the volume button sends `ReportAdVolume` with `fits` set to false. The machine then hides
+the volume slider, and shows mute only while the sound is off or the volume is zero. The button is named “Unmute”, leads
+the ad buttons (`ControlView::leads_ads`) and never appears on a television. When it goes, focus moves to Play. The report
+is not viewer activity, so it does not wake the controls.
 
 ## Input
 

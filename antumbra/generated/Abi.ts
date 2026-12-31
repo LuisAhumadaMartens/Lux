@@ -388,6 +388,7 @@ export enum LuxUiIntent {
   StatisticsShowCode = 55,
   StatisticsEnterCode = 56,
   StatisticsClose = 57,
+  ReportAdVolume = 58,
 }
 
 export interface LuxLoadStartEvent {
