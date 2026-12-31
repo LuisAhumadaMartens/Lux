@@ -202,6 +202,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         rest_opacity: 0,
         near_opacity: .2,
         show_buffered: false,
+        ad_marks: "block",
         bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
       };
       let barStateChanges = 0;
@@ -526,7 +527,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       const band = player.locator('.region[data-region="bottom"]');
       const bandColour = () => band.evaluate((node) => getComputedStyle(node).backgroundColor);
       assert.equal(await shade.isVisible(), false);
-      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      assert.equal(await player.locator(".controls").evaluate((node) => getComputedStyle(node, "::before").backgroundColor),
+        "rgb(8, 11, 22)");
       await tab.evaluate(() => globalThis.fixture.changeAd(false));
       assert.equal(await shade.isVisible(), true);
       assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
@@ -700,7 +702,7 @@ for (const [layout, width, height] of [
 }
 
 test("a change to one theme colour only fails that scheme's frames", { skip: skip || (update && "recording") }, async () => {
-  const changedTheme = themes.find(({ path }) => path === "inline").id;
+  const changedTheme = themes.find(({ path }) => path === "comet").id;
   for (const entry of matrix) {
     const actual = await renderFrame(entry, changedTheme);
     const outcome = await compare(await readFile(resolve(goldenDirectory, `${entry.name}.png`)), actual);
