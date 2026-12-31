@@ -4272,7 +4272,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97.",
+    "description": "Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

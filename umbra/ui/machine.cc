@@ -77,8 +77,9 @@ void UiMachine::SetConfig(UiConfig config) {
       config.clock_theme_generation != config_.clock_theme_generation) {
     state_.time_choice.reset();
   }
+  const bool stayed = config_.HideDelayMs(state_.input) == 0;
   config_ = std::move(config);
-  if (config_.HideDelayMs(state_.input) == 0 && !InPip(state_) &&
+  if (!stayed && config_.HideDelayMs(state_.input) == 0 && !InPip(state_) &&
       !std::holds_alternative<chrome::Pinned>(state_.chrome)) {
     state_.chrome = chrome::Shown{};
   }
