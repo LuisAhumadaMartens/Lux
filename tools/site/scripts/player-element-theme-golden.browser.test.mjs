@@ -50,15 +50,18 @@ const contentFrames = ["chapters", "ad_bar"].flatMap((content) => ["spectrum", "
   name: `${content}_${path}`,
   content,
 })));
-const menuChoice = (text, selected = false) => ({
-  id: text, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
+const menuChoice = (text, selected = false, video = undefined, id = text) => ({
+  id, video, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
 });
 const menuPage = (id, children) => ({
   id, label_key: `menu.${id}`, label_args: {}, kind: "submenu", selected: false, children,
 });
 const menuTree = {
   id: "", label_key: "", label_args: {}, kind: "submenu", selected: false, children: [
-    menuPage("quality", [menuChoice("Auto", true), ...["2160p", "1080p", "720p"].map((text) => menuChoice(text))]),
+    menuPage("quality", [
+      menuChoice("Auto", true, { height: 2160, range: "pq" }, "quality:auto"),
+      ...[2160, 1080, 720].map((height) => menuChoice(`${height}p`, false, { height, range: "sdr" })),
+    ]),
     menuPage("audio", [menuChoice("English", true), menuChoice("Nederlands")]),
     menuPage("subtitles", [menuChoice("Off"), menuChoice("English", true)]),
     menuPage("speed", [menuChoice("1\u00d7", true), menuChoice("2\u00d7")]),
