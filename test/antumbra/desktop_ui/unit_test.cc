@@ -3092,15 +3092,20 @@ TEST_F(LayoutTest, AFinishedBroadcastSaysSoWhereTheDesignPutsIt) {
 }
 
 TEST_F(LayoutTest, TheEndedBroadcastLineStaysClearOfFullScreenWhenTiny) {
-  for (const auto& scenario :
-       {EndedRewindableBroadcast, EndedBroadcastWithoutRewind}) {
-    const Layout layout = Compute(scenario, Size{220, 124});
-    const ControlLayout* way_out =
-        layout.Find(umbra::ui::ControlId::kFullscreen);
-    ASSERT_NE(way_out, nullptr);
+  const Layout layout = Compute(EndedRewindableBroadcast, Size{220, 124});
+  const ControlLayout* way_out = layout.Find(umbra::ui::ControlId::kFullscreen);
+  ASSERT_NE(way_out, nullptr);
+  ASSERT_TRUE(layout.live_ended.has_value());
+  EXPECT_TRUE(layout.live_ended->box.Intersected(way_out->hit).Empty());
+  EXPECT_LE(layout.live_ended->box.Bottom(), 124.0F);
+}
+
+TEST_F(LayoutTest, AFinishedBroadcastWithoutRewindHasNoBar) {
+  for (const Size size : {Size{220, 124}, Size{400, 225}, Size{960, 540}}) {
+    const Layout layout = Compute(EndedBroadcastWithoutRewind, size);
+    EXPECT_TRUE(layout.controls.empty()) << size.width;
     ASSERT_TRUE(layout.live_ended.has_value());
-    EXPECT_TRUE(layout.live_ended->box.Intersected(way_out->hit).Empty());
-    EXPECT_LE(layout.live_ended->box.Bottom(), 124.0F);
+    EXPECT_EQ(layout.live_ended->lines.size(), 1U) << size.width;
   }
 }
 

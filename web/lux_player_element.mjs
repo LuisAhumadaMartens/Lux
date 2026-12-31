@@ -604,7 +604,11 @@ const STYLE = `
   right: calc(var(--lux-target-minimum) + var(--lux-up-next-small-inset));
   font-size: var(--lux-up-next-minimal-notice-size);
 }
-.root[data-width-minimal] .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-minimal-notice-alone-rise)); }
+.root[data-width-minimal] .live-ended[data-alone] {
+  left: var(--lux-up-next-notice-inset);
+  right: var(--lux-up-next-notice-inset);
+  top: calc(50% - var(--lux-up-next-minimal-notice-alone-rise));
+}
 @media (orientation: portrait) {
   .root[data-layout="mobile"] .up-next { left: var(--lux-up-next-small-inset); right: var(--lux-up-next-small-inset); width: auto; }
 }

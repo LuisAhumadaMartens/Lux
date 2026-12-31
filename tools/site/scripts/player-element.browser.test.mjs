@@ -274,7 +274,7 @@ test("the finished live stream line sits where the design puts it at every width
         assert.equal(weight, "700", at);
         const expected = alone ? item.alone : item.underReplay;
         assert.ok(Math.abs(top - expected) <= 0.6, `${at}: ${top} is not ${expected}`);
-        if (item.width < 240) {
+        if (item.width < 240 && !alone) {
           const clear = await player.evaluate((host) => {
             const text = document.createRange();
             text.selectNodeContents(host.shadowRoot.querySelector("[part=live-ended]"));
