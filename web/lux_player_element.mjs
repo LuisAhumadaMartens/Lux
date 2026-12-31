@@ -2249,7 +2249,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-minimal] .seek-feedback[data-side="forward"] {
   left: calc(100% - var(--lux-width-minimal-seek-feedback-side-centre-ratio));
 }
-.root[data-width-small]:has(.stats:not([hidden])) .seek-feedback {
+.root[data-width-small]:has(.stats:not([hidden], [data-portrait])) .seek-feedback {
   display: none;
 }
 ${STATISTICS_STYLE}${NOTICE_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
@@ -7110,7 +7110,7 @@ export class LuxPlayerElement extends HTMLElement {
       text: (key, args) => this.#text(key, args),
       label: (override, key) => (override !== undefined && this.#labels[override] !== DEFAULT_LABELS[override]
         ? this.#labels[override] : this.#text(key)),
-      all: this.#root.hasAttribute("data-width-small"),
+      all: this.#root.hasAttribute("data-width-small") && this.#root.clientHeight <= this.#root.clientWidth,
     };
   }
 

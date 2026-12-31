@@ -9,6 +9,8 @@
 #include "umbra/ui/animation.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
+#include "umbra/ui/statistics_reduce.h"
 #include "umbra/ui/types.h"
 
 namespace umbra::ui {
@@ -130,6 +132,25 @@ FocusSection FocusOf(const UiState& state,
   return section;
 }
 
+std::optional<StatisticsView> StatisticsOf(const UiState& state,
+                                           const UiConfig& config) {
+  if (!StatisticsAllowed(state, config)) {
+    return std::nullopt;
+  }
+  const StatisticsState& statistics = state.statistics;
+  StatisticsView view;
+  if (statistics.hold && statistics.hold->revealed) {
+    view.holding = true;
+    view.hold_started_us = statistics.hold->started_us;
+  }
+  view.code = statistics.code;
+  view.panel = statistics.panel;
+  if (!view.holding && !view.code && !view.panel) {
+    return std::nullopt;
+  }
+  return view;
+}
+
 ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   ModesSection section;
   section.phase = PhaseOf(state.playback);
@@ -141,6 +162,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   if (UpNextShown(state)) {
     section.up_next_seconds = state.up_next.remaining_seconds;
   }
+  section.statistics = StatisticsOf(state, config);
   section.chrome_visible = ChromeVisible(state);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;

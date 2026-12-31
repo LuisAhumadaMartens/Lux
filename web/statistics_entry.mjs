@@ -25,6 +25,15 @@ const STATISTICS_VALUES = Object.freeze({
   "--statistics-square-size": "58px",
   "--statistics-square-size-portrait": "50px",
   "--statistics-square-radius": "16px",
+  "--statistics-code-gap-small": "12px",
+  "--statistics-code-gap-narrow": "5px",
+  "--statistics-square-gap-small": "6px",
+  "--statistics-square-size-small": "38px",
+  "--statistics-square-size-narrow": "32px",
+  "--statistics-square-radius-small": "11px",
+  "--statistics-arrow-size-small": "22px",
+  "--statistics-swipe-size-small": "12.5px",
+  "--statistics-swipe-size-narrow": "11.5px",
   "--statistics-square-border": "2px",
   "--statistics-square-edge": "rgb(255 255 255 / 55%)",
   "--statistics-square-fill": "rgb(6 9 20 / 45%)",
@@ -123,6 +132,25 @@ export const STATISTICS_STYLE = `
   font-size: var(--statistics-swipe-size);
   opacity: .75;
   text-shadow: var(--statistics-swipe-shadow);
+}
+.root[data-statistics-portrait] .statistics-square .icon {
+  width: var(--statistics-arrow-size);
+}
+.root[data-width-small]:not([data-statistics-portrait]) .statistics-code {
+  --statistics-code-gap: var(--statistics-code-gap-small);
+  --statistics-square-gap: var(--statistics-square-gap-small);
+  --statistics-square-size: var(--statistics-square-size-small);
+  --statistics-square-radius: var(--statistics-square-radius-small);
+  --statistics-arrow-size: var(--statistics-arrow-size-small);
+  --statistics-swipe-size: var(--statistics-swipe-size-small);
+}
+.root[data-width-narrow]:not([data-statistics-portrait]) .statistics-code {
+  --statistics-code-gap: var(--statistics-code-gap-narrow);
+  --statistics-square-size: var(--statistics-square-size-narrow);
+  --statistics-swipe-size: var(--statistics-swipe-size-narrow);
+}
+.root[data-width-small]:not([data-statistics-portrait]) .statistics-square .icon {
+  width: var(--statistics-arrow-size);
 }
 .statistics-square.last {
   animation: lux-statistics-pop .16s;

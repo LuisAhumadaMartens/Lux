@@ -381,6 +381,13 @@ export enum LuxUiIntent {
   PlayNext = 48,
   CancelUpNext = 49,
   ReportUpNext = 50,
+  StatisticsHoldBegin = 51,
+  StatisticsHoldMove = 52,
+  StatisticsHoldEnd = 53,
+  StatisticsHoldCancel = 54,
+  StatisticsShowCode = 55,
+  StatisticsEnterCode = 56,
+  StatisticsClose = 57,
 }
 
 export interface LuxLoadStartEvent {
