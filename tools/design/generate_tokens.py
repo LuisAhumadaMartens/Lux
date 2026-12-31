@@ -5,6 +5,7 @@ import sys
 import error_defaults
 import notice_defaults
 import replay_defaults
+import skip_defaults
 import up_next_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
@@ -145,6 +146,8 @@ def render_outputs(root):
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     outputs[up_next_defaults.HEADER_PATH] = up_next_defaults.render_header(up_next)
     outputs[up_next_defaults.CARD_HEADER_PATH] = up_next_defaults.render_card_header(up_next)
+    outputs[skip_defaults.HEADER_PATH] = skip_defaults.render_header()
+    outputs[skip_defaults.WEB_PATH] = skip_defaults.render_web()
     return outputs
 
 

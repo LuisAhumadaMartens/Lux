@@ -43,6 +43,8 @@
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/skip_feedback.h"
+#include "lux/desktop_ui/skip_style.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/statistics_style.h"
 #include "lux/desktop_ui/strings.h"
@@ -75,6 +77,9 @@ namespace lux::desktop_ui {
 namespace {
 
 constexpr float kErrorChevronTurn = std::numbers::pi_v<float> / 2;
+constexpr std::string_view kListStyle = "list";
+constexpr std::string_view kSheetStyle = "sheet";
+constexpr std::string_view kDrawerStyle = "drawer";
 
 using umbra::ui::ControlId;
 using umbra::ui::ControlView;
@@ -2245,6 +2250,7 @@ class Painter {
     }
     if (!menu_covers_chrome) {
       PaintSeekFeedback();
+      PaintSkipFeedback();
       if (!StatisticsShown()) {
         PaintCentrePlay();
       }
@@ -4038,6 +4044,163 @@ class Painter {
     const Rect box{centre_x - (side / 2), centre_y - (side / 2), side, side};
     Occupy(box);
     PaintIcon(box, feedback->icon, style_.text_primary, 1, feedback->motion);
+  }
+
+  [[nodiscard]] SkipSurroundings AroundSkip(const SkipFrame& frame) const {
+    const auto [width, height] = layout_->viewport;
+    SkipSurroundings around{
+        .viewport = layout_->viewport,
+        .backwards = frame.backwards,
+        .upright =
+            layout_->viewport_controls == umbra::ui::ViewportControls::kUpright,
+        .edge = std::ranges::any_of(
+            view_model_->layout.regions,
+            [](const auto& region) { return region.name == "edge"; }),
+        .disc =
+            view_model_->layout.centre_play == umbra::ui::CentrePlay::kDisc ||
+            view_model_->layout.centre_play == umbra::ui::CentrePlay::kGlass,
+        .play_size = 0,
+        .play_centre = 0.5F,
+        .caption_rest = 0,
+        .clear_bottom = height,
+        .statistics = layout_->statistics_panel.has_value()};
+    if (layout_->centre_play.has_value()) {
+      around.play_size = layout_->centre_play->box.width;
+      around.play_centre = layout_->centre_play->box.Centre().y / height;
+    }
+    float top = height;
+    for (const ControlLayout& control : layout_->controls) {
+      if (!control.hit.Empty() && control.hit.Centre().y > height / 2) {
+        top = std::min(top, control.hit.y);
+      }
+    }
+    around.caption_rest =
+        layout_->captions.has_value() ? layout_->captions->shown : height - top;
+    if (view_model_->modes.chrome_visible) {
+      around.clear_bottom = top;
+    }
+    return around;
+  }
+
+  void PaintSkipFeedback() {
+    if (!input_.skip.has_value() || view_model_->modes.ad_active) {
+      return;
+    }
+    const SkipFrame& frame = *input_.skip;
+    const std::optional<SkipSpot> spot = PlaceSkip(AroundSkip(frame));
+    if (!spot.has_value()) {
+      return;
+    }
+    const auto kind = view_model_->layout.centre_play;
+    const bool disc = kind == umbra::ui::CentrePlay::kDisc ||
+                      kind == umbra::ui::CentrePlay::kGlass;
+    const float side = spot->size;
+    const Rect box{spot->centre.x - (side / 2), spot->centre.y - (side / 2),
+                   side, side};
+    const float away = frame.backwards ? -1.0F : 1.0F;
+    const bool arrow =
+        view_model_->layout.skip_feedback == umbra::ui::SkipFeedback::kArrow;
+    Affine motion =
+        Affine::Translation(arrow ? 0 : away * kSkipNudge * frame.beat, 0);
+    const float left = 1 - frame.arrival;
+    if (style_.settings_menu == kListStyle) {
+      motion =
+          Affine::Translation(away * kSkipListArrival * left, 0).After(motion);
+    } else if (style_.settings_menu == kDrawerStyle) {
+      motion = Affine::Translation(away * kSkipDrawerArrival * left, 0)
+                   .After(motion);
+    } else if (style_.settings_menu == kSheetStyle) {
+      const float scale = 1 - ((1 - kSkipSheetScale) * left);
+      motion = Affine{.a = scale,
+                      .b = 0,
+                      .c = 0,
+                      .d = scale,
+                      .e = spot->centre.x * (1 - scale),
+                      .f = spot->centre.y * (1 - scale)}
+                   .After(motion);
+    }
+    list_.PushMotion(motion, frame.arrival * frame.alpha);
+    Occupy(box);
+    if (disc) {
+      PaintCentreDisc(box, kind == umbra::ui::CentrePlay::kGlass, 1);
+    }
+    if (arrow) {
+      PaintSkipRing(box, disc, frame);
+    }
+    PaintSkipSeconds(box, disc, arrow, frame);
+    list_.PopMotion();
+  }
+
+  void PaintSkipRing(const Rect& box, bool disc, const SkipFrame& frame) {
+    if (input_.skip_shapes == nullptr) {
+      return;
+    }
+    const auto& style = view_model_->progress.style;
+    const SkipRing& shapes = input_.skip_shapes->For(
+        style.has_value() ? static_cast<float>(style->rest_height_px) : 0,
+        frame.backwards);
+    if (shapes.halo == nullptr || shapes.ring == nullptr) {
+      return;
+    }
+    const float side = box.width * (disc ? kSkipDiscRing : 1.0F);
+    const Point centre{box.Centre().x, box.Centre().y - (side * kSkipRingLift)};
+    const Rect area{centre.x - (side / 2), centre.y - (side / 2), side, side};
+    const float spread =
+        side * (kSkipRingBox + (2 * kSkipHaloBleed)) / kSkipRingBox;
+    const Rect halo_area{centre.x - (spread / 2), centre.y - (spread / 2),
+                         spread, spread};
+    list_.PushMotion(RotationAbout(centre, frame.beat * kSkipTurnRadians),
+                     1.0F);
+    ShapeCells cells{.needed = disc ? 1U : 2U, .stands_in = false};
+    if (!disc) {
+      list_.DrawShape(halo_area, IconId::kSeekForward, shapes.halo,
+                      kSkipHaloColour, cells);
+      cells.needed = 0;
+    }
+    list_.DrawShape(area, IconId::kSeekForward, shapes.ring, kSkipColour,
+                    cells);
+    list_.PopMotion();
+  }
+
+  void PaintSkipSeconds(const Rect& box, bool disc, bool arrow,
+                        const SkipFrame& frame) {
+    std::string text = std::to_string(frame.seconds);
+    if (!arrow) {
+      text.insert(0, frame.backwards ? "\xE2\x88\x92" : "+");
+    }
+    float size = box.width * (disc ? kSkipDiscNumber : kSkipNumber);
+    if (arrow) {
+      size = box.width * (disc ? kSkipDiscInner : kSkipInner);
+      if (frame.seconds > kSkipLongAbove) {
+        size *= kSkipLongNumber;
+      }
+    }
+    const ShapedText shaped =
+        input_.shaper->Shape(text, TextDirection::kLeftToRight);
+    const FontMetrics metrics = input_.shaper->Metrics();
+    const Point origin{
+        box.Centre().x - (shaped.advance * size / 2),
+        box.Centre().y + ((metrics.ascent - metrics.descent) * size / 2)};
+    if (!disc) {
+      float x = origin.x;
+      for (const ShapedGlyph& glyph : shaped.glyphs) {
+        list_.DrawGlyphShadow(
+            glyph.glyph,
+            Point{x + (glyph.x_offset * size),
+                  origin.y - (glyph.y_offset * size) + kSkipShadowOffset},
+            size, kSkipShadowColour, glyph.face_id, kSkipShadowSigma);
+        x += glyph.x_advance * size;
+      }
+    }
+    const GlyphStyle bold{.bold = true, .italic = false, .sideways = false};
+    PaintText(shaped, origin, size, kSkipColour, bold);
+    const auto& style = view_model_->progress.style;
+    if (!arrow && style.has_value() &&
+        StrokeForBar(static_cast<float>(style->rest_height_px)).weight >=
+            kSkipHeavyWeight) {
+      PaintText(shaped, Point{origin.x + (size * kSkipHeavyStrike), origin.y},
+                size, kSkipColour, bold);
+    }
   }
 
   void PaintSpinner(const SpinnerLayout& spinner) {

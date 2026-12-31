@@ -40,6 +40,7 @@ add_library(antumbra_desktop_ui STATIC
   motion.cc
   overlay_builder.cc
   playback_pressure.cc
+  skip_feedback.cc
   statistics_layout.cc
   statistics_paint.cc
   statistics_readings.cc

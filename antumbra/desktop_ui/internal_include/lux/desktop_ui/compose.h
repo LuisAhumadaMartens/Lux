@@ -17,6 +17,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/skip_feedback.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -103,6 +104,8 @@ struct FrameInput {
   ThemedChromeMotion* chrome_motion = nullptr;
   AdBarPose ad_pose;
   MenuPose menu_pose;
+  std::optional<SkipFrame> skip;
+  const SkipShapes* skip_shapes = nullptr;
   const AdSoundShapes* ad_sound_shapes = nullptr;
 };
 

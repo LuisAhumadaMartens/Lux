@@ -89,6 +89,21 @@ class IconGoldenTest(unittest.TestCase):
                 self.assertEqual(android['icon.' + token], 'icon_' + name)
                 self.assertEqual(apple['icon.' + token], 'icon_' + name)
 
+    def test_stroked_drawings_reach_both_players(self):
+        strokes = generate.load_strokes(ROOT)
+        module = (ROOT / generate.WEB / 'strokes.mjs').read_text()
+        header = (ROOT / generate.HEADERS / 'stroked_drawings.h').read_text()
+        for stroke in strokes:
+            for part in (stroke['arc'], stroke['tip']):
+                self.assertIn(f'"{part}"', module)
+                self.assertIn(f'<path d="{part}"', header)
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            (root / generate.SOURCE).parent.mkdir(parents=True)
+            (root / generate.SOURCE).write_text(json.dumps({'strokes': [{'name': 'ring', 'arc': 'M1 1"', 'tip': 'M1 1z'}]}))
+            with self.assertRaisesRegex(ValueError, 'invalid stroked drawing'):
+                generate.load_strokes(root)
+
     def test_android_resource_arrays_resolve_every_token(self):
         root = ROOT / generate.ANDROID
         values = ET.parse(root / 'values' / 'lux_icon_tokens.xml')

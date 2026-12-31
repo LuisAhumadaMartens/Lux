@@ -20,6 +20,7 @@ add_executable(umbra_ui_unittests
   player_menu_test.cc
   progress_test.cc
   sizing_test.cc
+  skip_feedback_test.cc
   statistics_test.cc
   up_next_test.cc
   view_model_json_test.cc)
