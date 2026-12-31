@@ -26,6 +26,7 @@ import { ThemeStage } from "./theme_stage.mjs";
 import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
+import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
 import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
 import { THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, applyThemeStyle } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
@@ -764,7 +765,7 @@ video[data-lux-mse-rotation="270"] {
   gap: var(--lux-error-gap);
   max-width: min(100%, var(--lux-error-content-width));
 }
-.error-body > :is(.error-icon, .error-symbol) {
+.error-summary > :is(.error-icon, .error-symbol) {
   width: var(--lux-error-icon-size);
   height: var(--lux-error-icon-size);
 }
@@ -877,13 +878,13 @@ button.error-exit {
   .error-body { gap: var(--lux-error-compact-gap); }
   .error-title { font-size: var(--lux-error-compact-title-size); }
   .error-message { font-size: var(--lux-error-compact-advice-size); }
-  .error-body > :is(.error-icon, .error-symbol) { width: var(--lux-error-compact-icon-size); height: var(--lux-error-compact-icon-size); }
+  .error-summary > :is(.error-icon, .error-symbol) { width: var(--lux-error-compact-icon-size); height: var(--lux-error-compact-icon-size); }
   button.error-retry { margin-top: var(--lux-error-compact-retry-margin); }
   .error-code { margin-top: var(--lux-error-compact-code-margin); }
   button.error-exit { bottom: var(--lux-error-compact-exit-bottom); right: var(--lux-error-compact-exit-right); }
 }
 @container (width < 340px) {
-  .error-body > :is(.error-icon, .error-symbol) { display: none; }
+  .error-summary > :is(.error-icon, .error-symbol) { display: none; }
   .error-message { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .error-title { font-size: var(--lux-error-short-title-size); }
 }
@@ -895,6 +896,7 @@ button.error-exit {
   button.error-retry { font-size: var(--lux-error-tiny-retry-size); margin-top: var(--lux-error-tiny-retry-margin); padding: var(--lux-error-tiny-retry-padding-y) var(--lux-error-tiny-retry-padding-x); }
 }
 ${THEMED_ERROR_STYLE}
+${ERROR_DETAILS_STYLE}
 .controls {
   position: absolute;
   left: 0;
@@ -2554,6 +2556,7 @@ export class LuxPlayerElement extends HTMLElement {
   #frameListener = (event) => this.#applyFrame(event.detail);
   #effectListener = (event) => this.#onEffect(event.detail);
   #errorCopyFeedback;
+  #errorCopyText = "";
   #notice = null;
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #tick = () => {
@@ -3918,7 +3921,13 @@ export class LuxPlayerElement extends HTMLElement {
     const errorCode = element("button", { class: "error-code", type: "button", part: "error-code", dir: "ltr" });
     const errorCodeText = element("span", { class: "error-code", dir: "ltr", hidden: "" });
     const errorExit = element("button", { class: "error-exit", type: "button", part: "error-exit", hidden: "" }, [iconNode()]);
-    const errorBody = element("div", { class: "error-body" }, [errorSymbol, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText]);
+    const errorDetails = new ErrorDetails({
+      element, moreIcon: iconNode(), backIcon: iconNode(), toggle: () => this.#send("TOGGLE_ERROR_DETAILS"),
+    });
+    const errorActions = element("div", { class: "error-actions" }, [errorRetry, errorDetails.more]);
+    const errorSummary = element("div", { class: "error-summary" }, [errorSymbol, errorTitle, errorMessage, errorActions]);
+    const errorAside = element("div", { class: "error-aside" }, [errorDetails.panel, errorCode, errorCodeText]);
+    const errorBody = element("div", { class: "error-body" }, [errorSummary, errorAside]);
     const error = element("div", { part: "error", class: "error", role: "alert", hidden: "" }, [errorBody, errorExit]);
     errorRetry.addEventListener("click", () => this.#retryPlayback());
     errorCode.addEventListener("click", () => this.#copyErrorCode());
@@ -4010,7 +4019,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts = {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
-      error, errorBody, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
+      error, errorBody: errorSummary, errorDetails, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
@@ -4026,6 +4035,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#setIcon(this.#notice.card.firstChild, "icon.error");
     this.#setIcon(this.#notice.closeButton.firstChild, "icon.close");
     this.#setIcon(errorExit.firstChild, "icon.fullscreen_exit");
+    this.#setIcon(errorDetails.more.lastChild, "icon.chevron");
+    this.#setIcon(errorDetails.back.firstChild, "icon.back");
 
     root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
     root.addEventListener("pointerleave", () => this.#clearProgressPointer());
@@ -4741,14 +4752,19 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #errorActions() {
+    const { errorRetry, errorDetails, errorCode, errorExit } = this.#parts;
+    return [errorRetry, errorDetails.more, errorDetails.back, errorCode, errorExit]
+      .filter((button) => !button.hidden && button.getClientRects().length > 0);
+  }
+
   #focusErrorAction() {
-    const { errorRetry, errorCode, errorExit } = this.#parts;
-    const action = [errorRetry, errorCode, errorExit].find((button) => !button.hidden);
+    const action = this.#errorActions()[0];
     (action ?? this.#root).focus({ preventScroll: true });
   }
 
   #renderFailure(failure) {
-    const { error, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit } = this.#parts;
+    const { error, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit, errorDetails } = this.#parts;
     const focused = this.shadowRoot.activeElement;
     const opened = error.hidden && failure !== null;
     const focus = opened && (focused !== null || this.contains(this.getRootNode().activeElement) ||
@@ -4759,6 +4775,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#errorCopyFeedback?.cancel();
       this.#errorCopyFeedback = undefined;
       delete errorCode.dataset.code;
+      errorDetails.render(error, null);
       if (restoreFocus) this.#root.focus({ preventScroll: true });
     } else {
       this.#presentationController.dismissHint();
@@ -4775,7 +4792,9 @@ export class LuxPlayerElement extends HTMLElement {
       }
       errorCode.hidden = this.#layout === "tv";
       errorCodeText.hidden = !errorCode.hidden;
-      errorCode.setAttribute("aria-label", this.#text("error.copy_code", { code }));
+      const rows = errorDetails.render(error, failure.details ?? null, (key, args) => this.#text(key, args));
+      this.#errorCopyText = [code, ...rows].join("\n");
+      errorCode.setAttribute("aria-label", this.#text(rows.length > 0 ? "error.copy_details" : "error.copy_code", { code }));
       errorRetry.hidden = failure.retryable !== true;
       const retry = this.#text("error.retry");
       if (errorRetry.textContent !== retry) errorRetry.textContent = retry;
@@ -4783,6 +4802,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#syncErrorExit();
       if (focus || (focused === errorRetry && errorRetry.hidden) || (focused === errorCode && errorCode.hidden)) {
         this.#focusErrorAction();
+      } else if (focused === errorDetails.more || focused === errorDetails.back) {
+        const [shown] = [errorDetails.back, errorDetails.more].filter((button) => button.getClientRects().length > 0);
+        if (shown === undefined) this.#focusErrorAction();
+        else if (shown !== focused) shown.focus({ preventScroll: true });
       }
     }
     this.#syncErrorIcon();
@@ -4821,7 +4844,7 @@ export class LuxPlayerElement extends HTMLElement {
     const clipboard = this.ownerDocument.defaultView?.navigator.clipboard;
     if (code === undefined || clipboard === undefined) return;
     try {
-      await clipboard.writeText(code);
+      await clipboard.writeText(this.#errorCopyText);
     } catch {
       return;
     }
@@ -7010,12 +7033,14 @@ export class LuxPlayerElement extends HTMLElement {
     const tv = this.#layout === "tv";
     const direction = ARROW_DIRECTIONS.get(key);
     if (!this.#parts.error.hidden) {
-      if (key === "Escape" && !this.#parts.errorExit.hidden) {
+      if (key === "Escape" && this.#parts.errorDetails.open) {
+        this.#send("TOGGLE_ERROR_DETAILS");
+        event.preventDefault();
+      } else if (key === "Escape" && !this.#parts.errorExit.hidden) {
         this.#parts.errorExit.click();
         event.preventDefault();
       } else if (tv && direction !== undefined) {
-        const { errorRetry, errorCode, errorExit } = this.#parts;
-        const available = [errorRetry, errorCode, errorExit].filter((button) => !button.hidden);
+        const available = this.#errorActions();
         const index = available.indexOf(target);
         if (index < 0) this.#focusErrorAction();
         else available[index + (key === "ArrowRight" || key === "ArrowDown" ? 1 : -1)]?.focus({ preventScroll: true });

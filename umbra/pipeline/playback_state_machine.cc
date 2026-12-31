@@ -183,6 +183,24 @@ base::ErrorDetail DetailForCreateFailure(const absl::Status& status) {
                           : base::ErrorCode::kDecoderInitializationFailed);
 }
 
+base::ErrorDetail WithCodecs(base::ErrorDetail detail,
+                             std::span<const penumbra::StreamConfig> streams) {
+  if (detail.code != base::ErrorCode::kCodecUnsupported) {
+    return detail;
+  }
+  std::string codecs;
+  for (const penumbra::StreamConfig& stream : streams) {
+    if (!stream.info.codec_string.empty()) {
+      codecs += codecs.empty() ? "" : ", ";
+      codecs += stream.info.codec_string;
+    }
+  }
+  if (!codecs.empty()) {
+    detail.context.emplace("codec", std::move(codecs));
+  }
+  return detail;
+}
+
 MediaErrorCode MediaErrorFor(const base::ErrorDetail& detail) {
   return static_cast<MediaErrorCode>(
       static_cast<int>(player::MediaErrorCodeFor(detail)));
@@ -2977,7 +2995,7 @@ void PlaybackStateMachine::RefetchAtPosition() {
 void PlaybackStateMachine::RebuildPort() {
   absl::Status status = CreatePort();
   if (!status.ok()) {
-    FailFatal(DetailForCreateFailure(status));
+    FailFatal(WithCodecs(DetailForCreateFailure(status), description_.streams));
     return;
   }
   status = IssueSeek(position_);
@@ -3210,7 +3228,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   ReportLiveBounds(live_);
   absl::Status status = CreatePort();
   if (!status.ok()) {
-    FailFatal(DetailForCreateFailure(status));
+    FailFatal(WithCodecs(DetailForCreateFailure(status), description_.streams));
     return;
   }
   source_ticket_ = ticket_;

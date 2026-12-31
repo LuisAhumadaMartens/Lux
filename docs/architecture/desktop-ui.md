@@ -274,6 +274,9 @@ every theme layout:
   viewport and use a compact layout in short windows. The retry button appears when the projection marks
   the error as retryable. The fullscreen exit
   remains reachable by pointer, keyboard and the accessibility tree.
+- With `ui.error.details`, More details sits after the retry button in the focus order and `ArrangeErrorDetails` in
+  `error_details_layout.cc` places the rows. Escape closes them before it leaves full screen. The alert's
+  description carries the open rows.
 - A theme's menu style chooses the card of the error and of the notice, as the
   [theme guide](../guides/designing-a-theme.md#error-card-and-notice) lists. `PlaceError` and `PlaceNotice` in
   `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,

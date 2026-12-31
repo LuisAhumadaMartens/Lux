@@ -15,11 +15,13 @@ namespace umbra::fetch {
 
 [[nodiscard]] absl::Status MakeRecoveryExhaustedError(
     const base::UrlRedactor& redactor, const absl::Status& cause,
-    const std::optional<FetchFailure>& failure, int attempts);
+    const std::optional<FetchFailure>& failure, int attempts,
+    int attempt_limit = 0);
 
 [[nodiscard]] absl::Status MakeManifestLoadError(
     const base::UrlRedactor& redactor, const std::string& url,
-    const absl::Status& cause, int http_status, int attempts);
+    const absl::Status& cause, int http_status, int attempts,
+    int attempt_limit = 0);
 
 struct ManifestRetryDecision {
   bool retry = false;

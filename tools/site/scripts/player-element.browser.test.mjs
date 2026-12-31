@@ -5752,6 +5752,119 @@ test("small players centre every themed error and upright ones keep the card", a
   });
 });
 
+const errorRow = (label, value, limit = 0) => ({ label_key: `error.detail.${label}`, value, limit });
+const busy = (open) => ({
+  error: {
+    code: 1010, retryable: true,
+    details: {
+      open,
+      rows: [
+        errorRow("name", "NetworkServerError"), errorRow("reason", "Server is temporarily unable to serve the request"),
+        errorRow("server_reply", "503"), errorRow("server", "cdn.example.com"), errorRow("attempts", "3", 3),
+      ],
+    },
+  },
+});
+
+const detailBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(rect.right - player.left), bottom: Math.round(rect.bottom - player.top),
+      width: Math.round(rect.width), height: Math.round(rect.height),
+    };
+  };
+  const error = root.querySelector(".error");
+  return {
+    body: box(".error-body"), rows: box(".error-rows"), title: box(".error-title"),
+    overflow: error.scrollHeight - error.clientHeight,
+    icon: getComputedStyle(root.querySelector(".error-symbol")).display,
+  };
+});
+
+test("more details opens from the error card, lists what was recorded and copies it with the code", async () => {
+  await themedPlayer("panel", [960, 540], busy(false), async (page) => {
+    const more = page.locator("lux-player .error-more");
+    const rows = page.locator("lux-player .error-rows");
+    const code = page.locator("lux-player button.error-code");
+    assert.equal(await more.innerText(), "More details");
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await rows.isVisible(), false);
+    assert.equal(await code.getAttribute("aria-label"), "LUX-1010, copy");
+    await more.click();
+    assert.deepEqual(await intents(page), [["TOGGLE_ERROR_DETAILS", {}]]);
+    await update(page, { modes: busy(true) });
+    assert.equal(await more.innerText(), "Hide details");
+    assert.equal(await more.getAttribute("aria-expanded"), "true");
+    assert.deepEqual((await rows.innerText()).split(/\s*\n\s*|\t/).slice(0, 4),
+      ["Error", "NetworkServerError", "Reason", "Server is temporarily unable to serve the request"]);
+    assert.equal(await code.getAttribute("aria-label"), "LUX-1010, copy with the details");
+    await page.mouse.move(0, 0);
+    assert.equal(await more.evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(255, 255, 255, 0.14)");
+    await page.evaluate(() => {
+      globalThis.copied = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true, value: { writeText: async (text) => { globalThis.copied.push(text); } },
+      });
+    });
+    await code.click();
+    assert.equal(await page.evaluate(() => globalThis.copied.at(-1)), [
+      "LUX-1010", "Error: NetworkServerError", "Reason: Server is temporarily unable to serve the request",
+      "Server reply: 503", "Server: cdn.example.com", "Attempts: 3 of 3",
+    ].join("\n"));
+    await more.focus();
+    await page.keyboard.press("Escape");
+    assert.deepEqual((await intents(page)).at(-1), ["TOGGLE_ERROR_DETAILS", {}]);
+  });
+});
+
+test("open error details follow the menu style and the width of the player", async () => {
+  for (const style of ["panel", "sheet", "drawer", "list"]) {
+    for (const size of [[960, 540], [600, 338], [400, 225], [390, 693]]) {
+      await themedPlayer(style, size, busy(true), async (page) => {
+        const name = `${style} ${size.join("x")}`;
+        if (process.env.LUX_SHOTS) {
+          await page.locator("lux-player").screenshot({ path: `${process.env.LUX_SHOTS}/${style}-${size[0]}.png` });
+        }
+        const card = await detailBoxes(page);
+        const page_ = size[0] < 480;
+        assert.ok(card.overflow <= 0, `${name} overflows by ${card.overflow}`);
+        assert.ok(card.rows.left >= 0 && card.rows.right <= size[0], name);
+        assert.equal(await page.locator("lux-player .error-back").isVisible(), page_, name);
+        assert.equal(await page.locator("lux-player .error-title").isVisible(), !page_, name);
+        assert.equal(await page.locator("lux-player .error-more").isVisible(), !page_, name);
+        if (page_) {
+          assert.equal(await page.locator("lux-player .error-back").evaluate((node) => getComputedStyle(node).backgroundColor),
+            "rgba(0, 0, 0, 0)", name);
+          return;
+        }
+        assert.equal(card.icon === "none", size[0] < 620 || style === "list", name);
+        if (style === "list") {
+          assert.ok(card.rows.left > card.title.right, name);
+          assert.equal(card.rows.right, size[0] - (size[0] < 620 ? 24 : 40), name);
+        } else {
+          assert.ok(card.rows.top > card.title.bottom, name);
+        }
+        if (style === "drawer") assert.equal(card.rows.width, size[0] < 620 ? 268 : 260, name);
+        else if (style !== "list") {
+          assert.equal(card.rows.width, size[0] < 620 ? 390 : style === "sheet" ? 340 : 330, name);
+        }
+      });
+    }
+  }
+});
+
+test("a player under 240 px offers no error details", async () => {
+  await themedPlayer("panel", [220, 124], busy(true), async (page) => {
+    assert.equal(await page.locator("lux-player .error-more").isVisible(), false);
+    assert.equal(await page.locator("lux-player .error-details").isVisible(), false);
+    assert.equal(await page.locator("lux-player .error-title").isVisible(), true);
+  });
+});
+
 test("nothing covers a themed error on the smallest player", async () => {
   await themedPlayer("list", [220, 124], failed, async (page) => {
     const retry = page.locator("lux-player .error-retry");

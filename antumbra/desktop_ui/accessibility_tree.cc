@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -203,6 +204,11 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
   if (layout.error.has_value()) {
     error.name = layout.error->heading;
     error.description = layout.error->advice;
+    if (layout.error->details) {
+      for (const std::string& row : layout.error->details->rows) {
+        absl::StrAppend(&error.description, "\n", row);
+      }
+    }
     error.bounds = layout.error->panel;
   } else {
     error.name = catalogue.Resolve("error.title", {});
@@ -225,12 +231,24 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
           break;
         case ErrorAction::kCopy:
           action.name = catalogue.Resolve(
-              "error.copy_code",
+              layout.error->details && layout.error->details->open
+                  ? "error.copy_details"
+                  : "error.copy_code",
               {umbra::ui::TextArg{.name = "code",
                                   .value = layout.error->code}});
           break;
         case ErrorAction::kLeaveFullscreen:
           action.name = catalogue.Resolve("error.leave_fullscreen", {});
+          break;
+        case ErrorAction::kDetails:
+          action.name = catalogue.Resolve(
+              layout.error->details && layout.error->details->open
+                  ? "error.hide_details"
+                  : "error.details",
+              {});
+          break;
+        case ErrorAction::kBack:
+          action.name = catalogue.Resolve("error.back", {});
           break;
       }
       if (layout.error->focus == button.action) {

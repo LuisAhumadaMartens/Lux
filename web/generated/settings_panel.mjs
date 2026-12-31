@@ -4735,6 +4735,26 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.error.details",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether the error panel offers More details: the error name and reason, and what Lux recorded of the server reply, the server origin, the attempts and the codec. Off by default, and never offered for an error without recorded details.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "ui.fullscreen.lock_orientation",
     "group": "ui",
     "kind": "enum",

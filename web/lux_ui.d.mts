@@ -156,6 +156,7 @@ export declare const LuxUiIntent: Readonly<{
   STATISTICS_SHOW_CODE: 55;
   STATISTICS_ENTER_CODE: 56;
   STATISTICS_CLOSE: 57;
+  TOGGLE_ERROR_DETAILS: 58;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -323,7 +324,14 @@ export interface LuxUiModesSection {
   readonly version: number;
   readonly phase: LuxUiPhase;
   readonly spinner: boolean;
-  readonly error: { readonly code: number; readonly retryable: boolean } | null;
+  readonly error: {
+    readonly code: number;
+    readonly retryable: boolean;
+    readonly details?: {
+      readonly open: boolean;
+      readonly rows: readonly { readonly label_key: string; readonly value: string; readonly limit: number }[];
+    };
+  } | null;
   readonly warning?: LuxUiWarning | null;
   readonly notice?: LuxUiNotice | null;
   readonly chrome_visible: boolean;

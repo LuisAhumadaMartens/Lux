@@ -257,7 +257,16 @@ std::optional<Input> ResolveActivate(const View& view, ControlId id) {
   return ActivateControl(*control);
 }
 
+bool ErrorDetailsOffered(const PlaybackRegion& region, const UiConfig& config) {
+  const auto* error = std::get_if<playback::Error>(&region);
+  return error != nullptr && config.error_details && !error->facts.empty();
+}
+
 std::optional<Input> ResolveBack(const UiState& prev, const UiConfig& config) {
+  if (ErrorDetailsOffered(prev.playback, config) &&
+      std::get<playback::Error>(prev.playback).details_open) {
+    return Input{Intent{ToggleErrorDetails{}}};
+  }
   if (MenuIsOpen(prev)) {
     return Input{Intent{MenuBack{}}};
   }
@@ -428,6 +437,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           [&](const FocusTraverse&) { return allow(!MenuIsOpen(prev)); },
           [&](const OpenMenu&) { return allow(AllowsMenuToggle(view)); },
           [&](const MenuNavigate&) { return allow(MenuIsOpen(prev)); },
+          [&](const ToggleErrorDetails&) {
+            return allow(ErrorDetailsOffered(prev.playback, *view.config));
+          },
           [&](const MenuBack&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuActivate&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuPick&) { return allow(MenuIsOpen(prev)); },
@@ -898,8 +910,14 @@ PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
   if (As<SourceCleared>(input) != nullptr) {
     return playback::Idle{};
   }
+  if (As<ToggleErrorDetails>(input) != nullptr &&
+      ErrorDetailsOffered(region, *view.config)) {
+    playback::Error toggled = std::get<playback::Error>(region);
+    toggled.details_open = !toggled.details_open;
+    return toggled;
+  }
   if (const auto* failed = As<PlaybackFailed>(input)) {
-    return playback::Error{.code = failed->code};
+    return playback::Error{.code = failed->code, .facts = failed->facts};
   }
   if (As<PlaybackEnded>(input) != nullptr && !Is<playback::Idle>(region) &&
       !Is<playback::Error>(region)) {

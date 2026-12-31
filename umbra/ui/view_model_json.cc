@@ -270,6 +270,26 @@ void WriteControl(JsonWriter& out, const ControlView& control) {
   out.End('}');
 }
 
+void WriteErrorDetails(JsonWriter& out, const ErrorDetails& details) {
+  out.Begin('{');
+  out.Key("open");
+  out.Bool(details.open);
+  out.Key("rows");
+  out.Begin('[');
+  for (const ErrorRow& row : details.rows) {
+    out.Begin('{');
+    out.Key("label_key");
+    out.String(row.label_key);
+    out.Key("value");
+    out.String(row.value);
+    out.Key("limit");
+    out.Int(row.limit);
+    out.End('}');
+  }
+  out.End(']');
+  out.End('}');
+}
+
 void WriteMenuVideo(JsonWriter& out, const MenuVideo& video) {
   out.Begin('{');
   out.Key("width");
@@ -591,6 +611,10 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
     out.Int(static_cast<std::int64_t>(modes.error->code));
     out.Key("retryable");
     out.Bool(modes.error->retryable);
+    if (modes.error->details) {
+      out.Key("details");
+      WriteErrorDetails(out, *modes.error->details);
+    }
     out.End('}');
   } else {
     out.Null();

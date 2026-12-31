@@ -44,6 +44,11 @@ card and the notice at the top left.
 Players under 480 pixels wide centre every error and use the compact notice box. Upright players keep the
 full layouts. The icons of the card are the theme's own `error` and `close` icons.
 
+An application can also offer More details on the card, with `ui.error.details`. The menu style decides how the
+rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
+drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
+and under 240 pixels they are not offered. A theme needs nothing for this.
+
 ## Start from a copy
 
 ```sh

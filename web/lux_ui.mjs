@@ -130,7 +130,8 @@ export const LuxUiIntent = Object.freeze({
   STATISTICS_HOLD_CANCEL: 54,
   STATISTICS_SHOW_CODE: 55,
   STATISTICS_ENTER_CODE: 56,
-  STATISTICS_CLOSE: 57
+  STATISTICS_CLOSE: 57,
+  TOGGLE_ERROR_DETAILS: 58
 });
 
 export const luxUiSectionNames = Object.freeze([

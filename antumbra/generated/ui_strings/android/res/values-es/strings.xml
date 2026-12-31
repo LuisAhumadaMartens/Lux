@@ -28,6 +28,7 @@
   <string name="control_skip_ad" formatted="false">Omitir anuncio</string>
   <string name="control_unmute" formatted="false">Activar sonido</string>
   <string name="control_volume" formatted="false">Volumen</string>
+  <string name="error_back" formatted="false">Atrás</string>
   <string name="error_code_1001_advice" formatted="false">Revisa tu conexión y vuelve a intentarlo.</string>
   <string name="error_code_1001_title" formatted="false">No hay conexión</string>
   <string name="error_code_1002_advice" formatted="false">Es posible que tu cuenta o región no lo incluya.</string>
@@ -44,8 +45,19 @@
   <string name="error_code_5001_title" formatted="false">Este video está protegido</string>
   <string name="error_copied" formatted="false">Copiado</string>
   <string name="error_copy_code" formatted="false">{code}, copiar</string>
+  <string name="error_copy_details" formatted="false">{code}, copiar con los detalles</string>
+  <string name="error_detail_attempts" formatted="false">Intentos</string>
+  <string name="error_detail_attempts_of" formatted="false">{count} de {limit}</string>
+  <string name="error_detail_codec" formatted="false">Códec</string>
+  <string name="error_detail_name" formatted="false">Error</string>
+  <string name="error_detail_reason" formatted="false">Motivo</string>
+  <string name="error_detail_server" formatted="false">Servidor</string>
+  <string name="error_detail_server_reply" formatted="false">Respuesta</string>
+  <string name="error_details" formatted="false">Más detalles</string>
+  <string name="error_details_title" formatted="false">Detalles</string>
   <string name="error_generic_advice" formatted="false">Cierra el video y vuelve a abrirlo.</string>
   <string name="error_generic_title" formatted="false">Algo salió mal</string>
+  <string name="error_hide_details" formatted="false">Ocultar detalles</string>
   <string name="error_leave_fullscreen" formatted="false">Salir de pantalla completa</string>
   <string name="error_message" formatted="false">{category, select, network {Error de red {code}.} decode {Error del decodificador {code}.} other {La reproducción se detuvo. Error {code}.}}</string>
   <string name="error_retry" formatted="false">Reintentar</string>

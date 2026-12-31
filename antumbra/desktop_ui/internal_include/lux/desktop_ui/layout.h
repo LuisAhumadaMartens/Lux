@@ -52,15 +52,32 @@ struct ControlLayout {
   std::string_view region;
 };
 
-enum class ErrorAction : std::uint8_t { kRetry, kCopy, kLeaveFullscreen };
+enum class ErrorAction : std::uint8_t {
+  kRetry,
+  kCopy,
+  kLeaveFullscreen,
+  kDetails,
+  kBack
+};
 
 struct ErrorButton {
   ErrorAction action = ErrorAction::kCopy;
   Rect hit;
   std::optional<TextBlock> text;
+  Rect icon = {};
 };
 
 enum class CardStyle { kPanel, kSheet, kDrawer, kList };
+
+struct ErrorDetailsLayout {
+  bool open = false;
+  Rect box = {};
+  std::optional<Rect> rule = std::nullopt;
+  std::optional<TextBlock> heading = std::nullopt;
+  std::vector<TextBlock> labels = {};
+  std::vector<TextBlock> values = {};
+  std::vector<std::string> rows = {};
+};
 
 struct ErrorLayout {
   CardStyle style = CardStyle::kPanel;
@@ -75,6 +92,8 @@ struct ErrorLayout {
   std::string heading;
   std::string advice;
   std::string code;
+  std::string copy_text;
+  std::optional<ErrorDetailsLayout> details;
   std::vector<ErrorButton> buttons;
   bool compact = false;
   std::optional<ErrorAction> focus;

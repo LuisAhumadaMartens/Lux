@@ -1298,6 +1298,11 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.double_tap_seek.enabled"
     },
+    "ui.error.details": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.error.details"
+    },
     "ui.fullscreen.lock_orientation": {
       "default": "content",
       "type": "enum",

@@ -177,6 +177,10 @@ Clicking the code copies the code to the clipboard. In the TV layout the code is
 directional navigation reaches Retry and Leave full screen. The exit button works in native element
 fullscreen and pseudo-fullscreen.
 
+`player.setSetting("ui.error.details", true)` adds More details to errors that recorded something, as
+[playback error presentation](theme-bundle.md#playback-error-presentation) describes. Escape closes the open rows
+first. The `error-details-toggle`, `error-details-back` and `error-details` parts style the two buttons and the rows.
+
 When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
 `replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
