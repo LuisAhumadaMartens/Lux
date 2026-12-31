@@ -586,13 +586,14 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
     int width = 0;
     int height = 0;
   };
-  const std::array<Picture, 7> pictures = {{{"lumen", 960, 540},
-                                            {"lantern", 960, 540},
-                                            {"beam", 960, 540},
-                                            {"comet", 960, 540},
-                                            {"beam", 390, 693},
-                                            {"comet", 600, 338},
-                                            {"lantern", 400, 225}}};
+  const std::array<Picture, 7> pictures = {
+      {{.theme = "lumen", .width = 960, .height = 540},
+       {.theme = "lantern", .width = 960, .height = 540},
+       {.theme = "beam", .width = 960, .height = 540},
+       {.theme = "comet", .width = 960, .height = 540},
+       {.theme = "beam", .width = 390, .height = 693},
+       {.theme = "comet", .width = 600, .height = 338},
+       {.theme = "lantern", .width = 400, .height = 225}}};
   for (const Picture& picture : pictures) {
     for (const bool failed : {true, false}) {
       const std::string name = std::string(failed ? "error_" : "notice_") +
