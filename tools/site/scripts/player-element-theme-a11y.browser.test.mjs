@@ -219,8 +219,9 @@ function inspectTargets(tab, selector) {
       const styled = panel?.contains(node) === true;
       const row = node.matches("button") ? node.closest(".controls .row") : null;
       const button = spaced !== null && row !== null;
+      const slider = node === openVolume;
       const [across, down] = [box.width, box.height].map((side) =>
-        (styled || button ? Math.min(side, minimum) : minimum) / 2 - 0.5);
+        (styled || button || slider ? Math.min(side, minimum) : minimum) / 2 - 0.5);
       const hit = (x, y) => owner.contains(shadow.elementFromPoint(x, y));
       const targetAt = (x, y) => [-down, 0, down].every((dy) =>
         [-across, 0, across].every((dx) => hit(x + dx, y + dy)));
@@ -264,7 +265,7 @@ function inspectTargets(tab, selector) {
       const grown = sheet ? Number.parseFloat(getComputedStyle(node).scale) || 1 : 1;
       return {
         label: label(node),
-        part: button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
+        part: slider ? "volume" : button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
           : sheet ? `${panel.dataset.menuStyle} ${kind()}`
             : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header" : "row",
         below: button ? lowest : 0,
@@ -304,6 +305,10 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
   const size = (target) => `${target.label} ${target.width}x${target.height}`;
   assert.deepEqual(targets.filter((target) => target.part === null
     && (target.width < minimum - 0.5 || target.height < minimum - 0.5)).map(size), [], `${where}: targets under ${minimum}`);
+  assert.deepEqual(targets.filter((target) => target.part === "volume"
+    && (target.height > target.width ? target.width < 38 - 0.5 || target.height < minimum - 0.5
+      : Math.abs(target.height - 40) > 0.5 || target.width < minimum - 0.5)).map(size), [],
+  `${where}: the volume slider's grab area`);
   assert.deepEqual(targets.filter(({ part }) => part === "button" || part === "badge").flatMap((target) => {
     const { width, height } = buttonArea(theme, density, target);
     const wrong = target.part === "badge" ? target.width < width - 0.1 : Math.abs(target.width - width) > 0.1;
@@ -539,7 +544,7 @@ function focusNode(tab, name) {
 function focused(tab) {
   return tab.evaluate(() => {
     const node = globalThis.fixture.element.shadowRoot.activeElement;
-    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement : node;
+    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track") : node;
     const style = ring === null ? null : getComputedStyle(ring);
     return {
       control: node?.dataset.control ?? null,
@@ -915,6 +920,8 @@ for (const theme of officialThemes) {
             await mute.hover();
           }
           await tab.locator('lux-player [data-volume-open]').waitFor({ state: "visible" });
+          await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".volume-frame")
+            .getAnimations().some((animation) => animation.playState === "running"));
           const openTargets = await inspectTargets(tab, "[data-control]");
           assert.ok(openTargets.targets.some(({ label }) => label === "volume"), `${where}: open volume slider`);
           assertTargets(openTargets, variant, `${where} with open volume`);

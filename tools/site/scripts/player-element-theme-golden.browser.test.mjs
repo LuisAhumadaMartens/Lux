@@ -28,8 +28,6 @@ const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/the
 const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
   ...theme,
   schemes: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8")).schemes,
-  volumeDirection: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8"))
-    .settings?.["ui.controls.volume_direction"],
 }));
 const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
 const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes.map((scheme) => ({
@@ -387,16 +385,37 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
     if (volume) {
-      await tab.getByRole("button", { name: "Mute" }).hover();
-      return await tab.getByRole("slider", { name: "Volume" }).evaluate((node) => {
-        const centre = (element) => {
-          const box = element.getBoundingClientRect();
-          return [box.left + box.width / 2, box.top + box.height / 2];
+      const measure = () => tab.evaluate(() => {
+        const root = globalThis.fixture.element.shadowRoot;
+        const box = (selector) => root.querySelector(selector).getBoundingClientRect();
+        const player = box(".root");
+        const mute = box('[data-control="mute"]');
+        const play = box('[data-control="play_pause"]:not(.centre *)');
+        const frame = root.querySelector(".volume-frame").getBoundingClientRect();
+        const speaker = { x: mute.left + mute.width / 2, y: mute.top + mute.height / 2 };
+        const region = root.querySelector('[data-control="mute"]').closest(".region").getBoundingClientRect();
+        const line = [...root.querySelectorAll(".progress")].map((node) => node.getBoundingClientRect())
+          .find((rect) => rect.width > 0);
+        return {
+          speaker: speaker.x,
+          besidePlay: mute.left - play.right < 24 && mute.left >= play.left,
+          endGroup: speaker.x > player.left + player.width / 2,
+          sharesLine: line !== undefined && Math.abs(line.top + line.height / 2 - speaker.y) < 8,
+          width: frame.width,
+          height: frame.height,
+          gap: frame.left - speaker.x - 12,
+          offCentre: frame.left + frame.width / 2 - speaker.x,
+          aboveIcon: speaker.y - 12 - frame.bottom,
+          aboveBar: region.top - frame.bottom,
+          capsule: root.querySelector(".volume-frame").hasAttribute("data-volume-capsule"),
         };
-        const icon = centre(node.getRootNode().querySelector('[data-control="mute"] svg'));
-        const popup = centre(node.parentElement);
-        return [node.getAttribute("aria-orientation"), ...popup.map((value, axis) => Math.round(value - icon[axis]))];
       });
+      const closed = await measure();
+      await tab.getByRole("button", { name: "Mute" }).hover();
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector("input.volume").hasAttribute("data-volume-open"));
+      const orientation = await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
+      return { ...await measure(), orientation, moved: closed.speaker };
     }
     if (menu !== undefined) {
       assert.deepEqual(await tab.evaluate(() => {
@@ -709,14 +728,41 @@ test("a change to one theme colour only fails that scheme's frames", { skip: ski
   }
 });
 
-test("each official theme opens its volume slider beside or above its icon", { skip }, async () => {
-  const picking = themes.filter(({ volumeDirection }) => volumeDirection !== undefined);
-  assert.ok(picking.length >= 17);
+const volumePositions = {
+  "beside play, sideways": ["dawn", "aurora", "daylight", "twilight", "comet"],
+  "end group, sideways": ["eclipse", "spectrum", "opal", "horizon", "glimmer"],
+  "beside play, upwards": ["lantern", "meridian", "beam"],
+  "end group, upwards": ["laser", "lumen", "haze", "firefly"],
+};
+
+test("each official theme holds its volume in its own position and size", { skip }, async () => {
+  const official = themes.filter(({ path }) => Object.values(volumePositions).flat().includes(path));
+  assert.equal(official.length, 17);
   const frame = { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 };
-  const opened = {};
-  for (const theme of picking) {
-    opened[theme.path] = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
+  for (const theme of official) {
+    const [position] = Object.entries(volumePositions).find(([, names]) => names.includes(theme.path));
+    const seen = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
+    const near = (value, wanted, what) => assert.ok(Math.abs(value - wanted) <= 0.6,
+      `${theme.path}: ${what} is ${value}, not ${wanted}`);
+    const beside = position.startsWith("beside play");
+    assert.equal(seen.besidePlay, beside, `${theme.path}: beside play`);
+    if (!beside) assert.equal(seen.endGroup, true, `${theme.path}: in the end group`);
+    if (position.endsWith("sideways")) {
+      const length = seen.sharesLine ? 84 : 96;
+      assert.equal(seen.orientation, "horizontal", theme.path);
+      near(seen.width, length, "the length");
+      near(seen.gap, 13, "the distance from the speaker");
+      near(seen.moved - seen.speaker, beside ? 0 : length + 18, "the speaker's move");
+    } else {
+      const capsule = ["lantern", "haze", "firefly"].includes(theme.path);
+      assert.equal(seen.orientation, "vertical", theme.path);
+      assert.equal(seen.capsule, capsule, `${theme.path}: capsule`);
+      near(seen.width, capsule ? 38 : 44, "the width");
+      near(seen.height, 124, "the height");
+      near(seen.offCentre, 0, "the distance from the speaker's middle");
+      near(seen.moved - seen.speaker, 0, "the speaker's move");
+      if (capsule) near(seen.aboveBar, 8, "the space above the bar");
+      else near(seen.aboveIcon, 0, "the space above the icon");
+    }
   }
-  assert.deepEqual(opened, Object.fromEntries(picking.map(({ path, volumeDirection }) =>
-    [path, volumeDirection === "upwards" ? ["vertical", 0, -86] : ["horizontal", -64, 0]])));
 });
