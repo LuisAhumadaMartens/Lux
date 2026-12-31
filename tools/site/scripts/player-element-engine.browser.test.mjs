@@ -579,7 +579,7 @@ test(`${browserName} draws an IMSC image cue in its region of the video picture`
     await image.waitFor();
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.videoWidth > 0);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot
-      .querySelector("canvas[data-caption-bitmap]").style.visibility === "visible");
+      .querySelector("canvas[data-caption-bitmap]").style.visibility === "inherit");
     const painted = await image.evaluate((canvas) => {
       const video = globalThis.fixture.element.videoElement;
       const box = video.getBoundingClientRect();
