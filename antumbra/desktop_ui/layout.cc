@@ -44,6 +44,9 @@ using umbra::ui::ControlView;
 using umbra::ui::Slot;
 using umbra::ui::ViewportControls;
 
+constexpr std::string_view kSheetStyle = "sheet";
+constexpr std::string_view kDrawerStyle = "drawer";
+constexpr std::string_view kListStyle = "list";
 constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
 constexpr float kSameRowTolerance = 0.5F;
@@ -226,6 +229,77 @@ ErrorTextKeys ErrorText(umbra::base::ErrorCode code) {
                        .advice = "error.generic.advice"};
 }
 
+CardStyle CardStyleOf(const Style& style) {
+  if (style.settings_menu == kSheetStyle) {
+    return CardStyle::kSheet;
+  }
+  if (style.settings_menu == kDrawerStyle) {
+    return CardStyle::kDrawer;
+  }
+  return style.settings_menu == kListStyle ? CardStyle::kList
+                                           : CardStyle::kPanel;
+}
+
+struct ErrorFrame {
+  CardStyle style = CardStyle::kPanel;
+  ErrorMetrics size;
+  bool portrait = false;
+  bool compact = false;
+  bool plain_retry = false;
+  float max_width = 0;
+  float side = 0;
+};
+
+ErrorFrame ErrorFrameFor(const LayoutInput& input) {
+  const auto [width, height] = input.viewport;
+  const bool themed = !input.style->settings_menu.empty();
+  ErrorFrame frame;
+  frame.portrait = themed && height > width;
+  const float fit = frame.portrait ? std::max(width, kErrorCompactWidth)
+                                   : std::min(width, 2 * height);
+  frame.size = DefaultErrorMetrics(fit);
+  frame.compact = fit < kErrorCompactWidth;
+  const CardStyle themed_style = CardStyleOf(*input.style);
+  if (themed && !frame.compact) {
+    frame.style = themed_style;
+  }
+  frame.plain_retry = themed_style == CardStyle::kList &&
+                      input.view_model->modes.layout != umbra::ui::Layout::kTv;
+  if (frame.plain_retry) {
+    frame.size.retry_size = fit < kNoticeTinyWidth    ? kErrorListTinyRetrySize
+                            : fit < kNoticeShortWidth ? kErrorListShortRetrySize
+                                                      : kErrorListRetrySize;
+    frame.size.retry_padding_x = 0;
+    frame.size.retry_padding_y = kErrorListRetryPadding;
+  }
+  frame.max_width =
+      std::clamp(width - (2 * frame.size.padding), 0.0F, kErrorContentWidth);
+  switch (frame.style) {
+    case CardStyle::kSheet:
+      frame.side = kErrorSheetPaddingInline + kErrorSheetBorderWidth;
+      frame.max_width = std::max(0.0F, frame.max_width - (2 * frame.side));
+      break;
+    case CardStyle::kDrawer:
+      frame.side = kErrorDrawerPadding;
+      frame.max_width =
+          std::max(0.0F, (frame.portrait ? width : kErrorDrawerWidth) -
+                             (2 * frame.side));
+      break;
+    case CardStyle::kList:
+      frame.side = frame.portrait ? kErrorListPortraitPaddingInline
+                                  : kErrorListPaddingInline;
+      frame.max_width =
+          std::clamp(width - (2 * frame.side), 0.0F, kErrorListWidth);
+      frame.size.title_size = kErrorListTitleSize;
+      frame.size.advice_size = kErrorListAdviceSize;
+      frame.size.icon_size = 0;
+      break;
+    case CardStyle::kPanel:
+      break;
+  }
+  return frame;
+}
+
 std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (!modes.error.has_value()) {
@@ -235,16 +309,18 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
   const TextShaper& shaper = *input.shaper;
   const FontMetrics metrics = shaper.Metrics();
   const float width = input.viewport.width;
-  const float fit = std::min(width, 2 * input.viewport.height);
-  const ErrorMetrics size = DefaultErrorMetrics(fit);
-  const bool compact = fit < kErrorCompactWidth;
-  const bool narrow = size.icon_size == 0;
-  const float max_width =
-      std::clamp(width - (2 * size.padding), 0.0F, kErrorContentWidth);
+  const ErrorFrame frame = ErrorFrameFor(input);
+  const ErrorMetrics& size = frame.size;
+  const bool narrow = size.icon_size == 0 && frame.style != CardStyle::kList;
+  const bool iconless = size.icon_size == 0;
+  const float max_width = frame.max_width;
   const auto number = static_cast<std::int64_t>(modes.error->code);
   const ErrorTextKeys text = ErrorText(modes.error->code);
   ErrorLayout error;
-  error.compact = compact;
+  error.style = frame.style;
+  error.compact = frame.compact;
+  error.plain_retry = frame.plain_retry;
+  error.rtl = modes.rtl;
   error.code = absl::StrCat("LUX-", number);
   error.heading = catalogue.Resolve(text.title, {});
   error.advice = catalogue.Resolve(text.advice, {});
@@ -258,75 +334,117 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
         MakeWrappedBlocks(shaper, catalogue, error.advice, size.advice_size,
                           std::min(max_width, advice_width));
   }
-  const auto centre_x = [width](float item_width) {
-    return (width - item_width) / 2;
-  };
-  const auto place_lines = [&](std::vector<TextBlock>& lines, float line_height,
-                               float top) {
-    for (TextBlock& line : lines) {
-      line.origin =
-          Point{centre_x(line.shaped.advance * line.font_size),
-                BaselineIn(metrics, line.font_size, top, line_height)};
-      top += line_height;
-    }
-    return top;
-  };
+  TextBlock code =
+      MakeBlock(shaper, catalogue,
+                input.error_code_copied ? catalogue.Resolve("error.copied", {})
+                                        : error.code,
+                size.code_size);
+  std::optional<TextBlock> retry;
+  if (modes.error->retryable) {
+    retry = MakeBlock(shaper, catalogue, catalogue.Resolve("error.retry", {}),
+                      size.retry_size);
+  }
+  const float code_width = code.shaped.advance * size.code_size;
+  const float label_width =
+      retry.has_value() ? retry->shaped.advance * size.retry_size : 0.0F;
+  const float button_width = label_width + (2 * size.retry_padding_x);
   const float title_line = size.title_size * kErrorTitleLeading;
   const float advice_line = LineHeight(metrics, size.advice_size);
   const float title_height =
       title_line * static_cast<float>(error.title.size());
   const float advice_height =
       advice_line * static_cast<float>(error.message.size());
-  TextBlock code =
-      MakeBlock(shaper, catalogue,
-                input.error_code_copied ? catalogue.Resolve("error.copied", {})
-                                        : error.code,
-                size.code_size);
   const float code_height = LineHeight(metrics, size.code_size);
   const float code_gap = size.gap + size.code_margin;
   const float retry_height =
       LineHeight(metrics, size.retry_size) + (2 * size.retry_padding_y);
   const float retry_gap = size.gap + size.retry_margin;
-  const float height =
-      (narrow ? 0.0F : size.icon_size + size.gap + 2) + title_height +
-      (narrow ? 0.0F : size.gap + advice_height) +
-      (modes.error->retryable ? retry_gap + retry_height : 0.0F) + code_gap +
-      code_height;
-  float top = std::max(0.0F, (input.viewport.height - height) / 2);
-  error.panel = Rect{centre_x(max_width), top, max_width, height};
-  if (!narrow) {
+  const float height = (iconless ? 0.0F : size.icon_size + size.gap + 2) +
+                       title_height +
+                       (narrow ? 0.0F : size.gap + advice_height) +
+                       (retry.has_value() ? retry_gap + retry_height : 0.0F) +
+                       code_gap + code_height;
+  float widest = std::max(
+      {size.icon_size, code_width, retry.has_value() ? button_width : 0.0F});
+  for (const std::vector<TextBlock>* lines : {&error.title, &error.message}) {
+    for (const TextBlock& line : *lines) {
+      widest = std::max(widest, line.shaped.advance * line.font_size);
+    }
+  }
+  const float viewport_height = input.viewport.height;
+  float top = std::max(0.0F, (viewport_height - height) / 2);
+  if (frame.style == CardStyle::kSheet) {
+    const float box_width = std::min(width, widest + (2 * frame.side));
+    const float box_height =
+        height + (2 * (kErrorSheetPaddingBlock + kErrorSheetBorderWidth));
+    error.surface = Rect{(width - box_width) / 2,
+                         std::max(0.0F, (viewport_height - box_height) / 2),
+                         box_width, box_height};
+    error.surface_radius = kErrorSheetRadius;
+    top = error.surface.y + kErrorSheetPaddingBlock + kErrorSheetBorderWidth;
+  } else if (frame.style == CardStyle::kDrawer && frame.portrait) {
+    const float box_height =
+        std::min(viewport_height, height + (2 * frame.side));
+    error.surface = Rect{0, viewport_height - box_height, width, box_height};
+    error.surface_radius = kErrorDrawerRadius;
+    top = error.surface.y + frame.side;
+  } else if (frame.style == CardStyle::kDrawer) {
+    error.surface = Rect{modes.rtl ? 0.0F : width - kErrorDrawerWidth, 0,
+                         kErrorDrawerWidth, viewport_height};
+  }
+  const auto place = [&](float item_width) {
+    if (frame.style == CardStyle::kDrawer) {
+      return modes.rtl ? error.surface.Right() - frame.side - item_width
+                       : error.surface.x + frame.side;
+    }
+    if (frame.style == CardStyle::kList) {
+      return modes.rtl ? frame.side : width - frame.side - item_width;
+    }
+    return (width - item_width) / 2;
+  };
+  error.panel =
+      frame.style == CardStyle::kSheet || frame.style == CardStyle::kDrawer
+          ? error.surface
+          : Rect{place(max_width), top, max_width, height};
+  const auto place_lines = [&](std::vector<TextBlock>& lines, float line_height,
+                               float line_top) {
+    for (TextBlock& line : lines) {
+      line.origin =
+          Point{place(line.shaped.advance * line.font_size),
+                BaselineIn(metrics, line.font_size, line_top, line_height)};
+      line_top += line_height;
+    }
+    return line_top;
+  };
+  if (!iconless) {
     error.icon =
-        Rect{centre_x(size.icon_size), top, size.icon_size, size.icon_size};
+        Rect{place(size.icon_size), top, size.icon_size, size.icon_size};
     top += size.icon_size + size.gap + 2;
   }
   top = place_lines(error.title, title_line, top);
   if (!narrow) {
     top = place_lines(error.message, advice_line, top + size.gap);
   }
-  if (modes.error->retryable) {
-    TextBlock label =
-        MakeBlock(shaper, catalogue, catalogue.Resolve("error.retry", {}),
-                  size.retry_size);
-    const float label_width = label.shaped.advance * size.retry_size;
-    const float button_width = label_width + (2 * size.retry_padding_x);
+  if (retry.has_value()) {
     top += retry_gap;
-    label.origin = {centre_x(label_width),
-                    BaselineIn(metrics, size.retry_size, top, retry_height)};
-    error.buttons.push_back(ErrorButton{
-        .action = ErrorAction::kRetry,
-        .hit = Rect{centre_x(button_width), top, button_width, retry_height},
-        .text = std::move(label)});
+    const float button_left = place(button_width);
+    retry->origin = {button_left + size.retry_padding_x,
+                     BaselineIn(metrics, size.retry_size, top, retry_height)};
+    error.buttons.push_back(
+        ErrorButton{.action = ErrorAction::kRetry,
+                    .hit = Rect{button_left, top, button_width, retry_height},
+                    .text = std::move(retry)});
     top += retry_height;
   }
-  const float code_width = code.shaped.advance * size.code_size;
   top += code_gap;
-  code.origin = {centre_x(code_width),
+  const float code_left = place(code_width);
+  code.origin = {code_left,
                  BaselineIn(metrics, size.code_size, top, code_height)};
   const float code_top = std::max(top - kErrorCopyInsetY, top - code_gap);
   error.buttons.push_back(
       ErrorButton{.action = ErrorAction::kCopy,
-                  .hit = Rect{centre_x(code_width + (2 * kErrorCopyInsetX)),
-                              code_top, code_width + (2 * kErrorCopyInsetX),
+                  .hit = Rect{code_left - kErrorCopyInsetX, code_top,
+                              code_width + (2 * kErrorCopyInsetX),
                               top + code_height + kErrorCopyInsetY - code_top},
                   .text = std::move(code)});
   if (modes.presentation == umbra::ui::PresentationMode::kFullscreen) {
@@ -334,7 +452,7 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
         .action = ErrorAction::kLeaveFullscreen,
         .hit = Rect{std::max(0.0F, width - kErrorExitRight - kErrorExitSize -
                                        kErrorExitInsetX),
-                    std::max(0.0F, input.viewport.height - kErrorExitBottom -
+                    std::max(0.0F, viewport_height - kErrorExitBottom -
                                        kErrorExitSize - kErrorExitInsetY),
                     kErrorExitSize + (2 * kErrorExitInsetX),
                     kErrorExitSize + (2 * kErrorExitInsetY)},
@@ -445,12 +563,16 @@ struct NoticeBox {
   float inset = 0;
 };
 
-NoticeBox NoticeBoxFor(float width, bool portrait) {
+NoticeBox NoticeBoxFor(float width, bool portrait, bool themed) {
   NoticeBox box{.font = kNoticeFontSize,
                 .padding_x = kNoticePaddingInline,
                 .padding_y = kNoticePaddingBlock,
                 .radius = kNoticeRadius,
                 .inset = kNoticeInset};
+  if (themed && portrait) {
+    box.inset = kNoticePortraitInset;
+    return box;
+  }
   if (width < kNoticeCompactWidth) {
     box = {.font = kNoticeCompactFontSize,
            .padding_x = kNoticeCompactPaddingInline,
@@ -488,22 +610,46 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const bool compact = width < kNoticeCompactWidth;
   const bool narrow = width < kNoticeShortWidth;
   const bool tiny = width < kNoticeTinyWidth;
-  const bool portrait = modes.layout == umbra::ui::Layout::kMobile &&
-                        input.viewport.height > width;
-  const NoticeBox box = NoticeBoxFor(width, portrait);
+  const bool themed = !input.style->settings_menu.empty();
+  const bool portrait = input.viewport.height > width &&
+                        (themed || modes.layout == umbra::ui::Layout::kMobile);
+  notice.style = CardStyleOf(*input.style);
+  notice.full = themed && (portrait || !compact);
+  const bool list = notice.style == CardStyle::kList;
+  NoticeBox box = NoticeBoxFor(width, portrait, themed);
+  float inset_y = box.inset;
+  if (notice.full && list) {
+    box.font = kNoticeListFontSize;
+    box.padding_x = 0;
+    box.padding_y = kNoticeListPaddingBlock;
+    box.inset = portrait ? kNoticeListPortraitInset : kNoticeListInsetInline;
+    inset_y = portrait ? kNoticeListPortraitInset : kNoticeListInsetBlock;
+  }
+  if (notice.style == CardStyle::kSheet) {
+    box.padding_x += kNoticeSheetBorderWidth;
+    box.padding_y += kNoticeSheetBorderWidth;
+    if (notice.full) {
+      box.radius = kNoticeSheetRadius;
+    }
+  }
+  const bool docked =
+      notice.full && !portrait && notice.style == CardStyle::kDrawer;
+  if (docked) {
+    inset_y = kNoticeDrawerInset;
+  }
   const float font = box.font;
   const float padding_x = box.padding_x;
   const float padding_y = box.padding_y;
   const float inset = box.inset;
   notice.radius = box.radius;
-  const float icon = tiny ? 0.0F : kNoticeIconSize;
+  const float icon = tiny || list ? 0.0F : kNoticeIconSize;
   const bool closable = !narrow && modes.layout != umbra::ui::Layout::kTv;
   const float close = closable ? kNoticeCloseSize : 0.0F;
-  const bool stretched = compact || portrait;
+  const bool stretched = portrait || (compact && !docked);
   const float available = std::max(0.0F, width - (2 * inset));
   const float limit =
       stretched ? available : std::min(kNoticeMaxWidth, available);
-  const float leading = tiny ? 0.0F : icon + kNoticeGap;
+  const float leading = icon > 0 ? icon + kNoticeGap : 0.0F;
   const float around =
       (2 * padding_x) + leading + (closable ? close + kNoticeGap : 0.0F);
   notice.lines = MakeWrappedBlocks(shaper, catalogue, notice.message, font,
@@ -519,10 +665,23 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const float card_width =
       stretched ? limit : std::min(limit, around + advance);
   const bool rtl = modes.rtl;
-  notice.card = Rect{rtl ? width - inset - card_width : inset, inset,
-                     card_width, inner + (2 * padding_y)};
+  float left = rtl ? width - inset - card_width : inset;
+  if (notice.full && !portrait && notice.style == CardStyle::kSheet) {
+    left = (width - card_width) / 2;
+  }
+  if (docked) {
+    left = rtl ? 0.0F : width - card_width;
+  }
+  notice.card = Rect{left, inset_y, card_width, inner + (2 * padding_y)};
+  notice.surface = notice.card;
+  if (notice.full && notice.style == CardStyle::kDrawer) {
+    notice.surface.width += notice.radius;
+    if (rtl) {
+      notice.surface.x -= notice.radius;
+    }
+  }
   const float middle = notice.card.y + (notice.card.height / 2);
-  if (!tiny) {
+  if (icon > 0) {
     notice.icon = Rect{notice.card.FromStart(padding_x, icon, rtl),
                        middle - (icon / 2), icon, icon};
   }
@@ -2194,6 +2353,7 @@ namespace {
 
 void MoveNotice(NoticeLayout& notice, float amount) {
   notice.card.y += amount;
+  notice.surface.y += amount;
   notice.icon.y += amount;
   notice.close.y += amount;
   notice.close_hit.y += amount;

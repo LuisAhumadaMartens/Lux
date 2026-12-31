@@ -5618,3 +5618,114 @@ test("a notice fits small players and offers no button to a remote", async () =>
     assert.equal(await notice.locator("button").isVisible(), false);
   });
 });
+
+const themeAnimations = (style) => ({ settings_menu: style, animations: {}, slots: [], reduced_slots: [] });
+
+const cardBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(player.right - rect.right), bottom: Math.round(player.bottom - rect.bottom),
+      width: Math.round(rect.width),
+    };
+  };
+  const style = (selector) => getComputedStyle(root.querySelector(selector));
+  return {
+    body: box(".error-body"), icon: style(".error-symbol").display, align: style(".error-body").textAlign,
+    surface: style(".error-body").backgroundColor, retry: style(".error-retry").backgroundColor,
+  };
+});
+
+async function themedPlayer(style, [width, height], modes, body) {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { themeAnimations: themeAnimations(style) },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+    }, { width, height });
+    await update(page, { modes });
+    await body(page);
+  });
+}
+
+const failed = { error: { code: 1001, retryable: true } };
+
+test("a theme's menu style chooses the error card of a wide player", async () => {
+  await themedPlayer("panel", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.left, card.body.right);
+    assert.equal(card.align, "center");
+  });
+  await themedPlayer("sheet", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.left, card.body.right);
+    assert.equal(card.surface, "rgba(16, 18, 30, 0.7)");
+  });
+  await themedPlayer("drawer", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.deepEqual([card.body.right, card.body.top, card.body.bottom, card.body.width], [0, 0, 0, 304]);
+    assert.equal(card.align, "start");
+  });
+  await themedPlayer("list", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.right, 40);
+    assert.equal(card.icon, "none");
+    assert.equal(card.retry, "rgba(0, 0, 0, 0)");
+  });
+});
+
+test("small players centre every themed error and upright ones keep the card", async () => {
+  for (const style of ["sheet", "drawer", "list"]) {
+    await themedPlayer(style, [400, 225], failed, async (page) => {
+      const card = await cardBoxes(page);
+      assert.ok(Math.abs(card.body.left - card.body.right) <= 1, style);
+      assert.equal(card.surface, "rgba(0, 0, 0, 0)", style);
+    });
+  }
+  await themedPlayer("drawer", [390, 693], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.deepEqual([card.body.left, card.body.right, card.body.bottom], [0, 0, 0]);
+  });
+});
+
+test("nothing covers a themed error on the smallest player", async () => {
+  await themedPlayer("list", [220, 124], failed, async (page) => {
+    const retry = page.locator("lux-player .error-retry");
+    await retry.click({ trial: true });
+    assert.equal(await page.locator("lux-player .minimal-chrome").isVisible(), false);
+  });
+});
+
+test("a theme's menu style places the notice", async () => {
+  const noticed = { notice: { code: 3001, sequence: 1 } };
+  const notice = (page) => fixture(page, ({ element }) => {
+    const card = element.shadowRoot.querySelector(".notice");
+    const rect = card.getBoundingClientRect();
+    const player = element.getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), right: Math.round(player.right - rect.right),
+      top: Math.round(rect.top - player.top),
+    };
+  });
+  await themedPlayer("sheet", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.ok(Math.abs(card.left - card.right) <= 1);
+    assert.equal(card.top, 16);
+  });
+  await themedPlayer("drawer", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.right, card.top], [0, 20]);
+  });
+  await themedPlayer("list", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.left, card.top], [36, 24]);
+  });
+  await themedPlayer("list", [390, 693], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.left, card.right, card.top], [18, 18, 18]);
+  });
+});

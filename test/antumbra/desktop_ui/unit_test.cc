@@ -1764,6 +1764,88 @@ TEST_F(LayoutTest, TheNoticeLosesItsButtonAndThenItsIconAsThePlayerShrinks) {
   EXPECT_TRUE(tiny.notice->icon.Empty());
 }
 
+TEST_F(LayoutTest, AThemeMenuStyleChoosesTheErrorCardOfAWidePlayer) {
+  settings_menu_ = "sheet";
+  const Layout sheet = Compute(testing::Failed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(sheet.error.has_value());
+  EXPECT_EQ(sheet.error->style, CardStyle::kSheet);
+  EXPECT_EQ(sheet.error->surface.Centre().x, 480.0F);
+  EXPECT_EQ(sheet.error->surface_radius, 22.0F);
+  EXPECT_TRUE(sheet.error->surface.Contains(sheet.error->icon.Centre()));
+
+  settings_menu_ = "drawer";
+  const Layout drawer = Compute(testing::Failed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(drawer.error.has_value());
+  EXPECT_EQ(drawer.error->surface, (Rect{656.0F, 0.0F, 304.0F, 540.0F}));
+  EXPECT_EQ(drawer.error->icon.x, 678.0F);
+  EXPECT_EQ(drawer.error->title.front().origin.x, 678.0F);
+
+  settings_menu_ = "list";
+  const Layout list = Compute(testing::Failed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(list.error.has_value());
+  EXPECT_TRUE(list.error->icon.Empty());
+  EXPECT_TRUE(list.error->plain_retry);
+  const TextBlock& title = list.error->title.front();
+  EXPECT_EQ(title.font_size, 24.0F);
+  EXPECT_FLOAT_EQ(title.origin.x + (title.shaped.advance * title.font_size),
+                  920.0F);
+}
+
+TEST_F(LayoutTest, SmallPlayersCentreEveryThemedError) {
+  constexpr std::array<std::string_view, 3> kStyles = {"sheet", "drawer",
+                                                       "list"};
+  for (const std::string_view style : kStyles) {
+    SCOPED_TRACE(style);
+    settings_menu_ = std::string(style);
+    const Layout layout = Compute(testing::Failed, Size{400.0F, 225.0F});
+    ASSERT_TRUE(layout.error.has_value());
+    EXPECT_EQ(layout.error->style, CardStyle::kPanel);
+    EXPECT_TRUE(layout.error->surface.Empty());
+    const TextBlock& title = layout.error->title.front();
+    EXPECT_NEAR(title.origin.x + (title.shaped.advance * title.font_size / 2),
+                200.0F, 0.5F);
+  }
+}
+
+TEST_F(LayoutTest, AnUprightDrawerThemeShowsTheErrorAsABottomSheet) {
+  settings_menu_ = "drawer";
+  const Layout layout = Compute(testing::Failed, Size{390.0F, 693.0F});
+  ASSERT_TRUE(layout.error.has_value());
+  EXPECT_EQ(layout.error->style, CardStyle::kDrawer);
+  EXPECT_EQ(layout.error->surface.x, 0.0F);
+  EXPECT_EQ(layout.error->surface.width, 390.0F);
+  EXPECT_FLOAT_EQ(layout.error->surface.Bottom(), 693.0F);
+  EXPECT_EQ(layout.error->title.front().font_size, 18.0F);
+}
+
+TEST_F(LayoutTest, AThemeMenuStylePlacesTheNotice) {
+  settings_menu_ = "sheet";
+  const Layout sheet = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(sheet.notice.has_value());
+  EXPECT_FLOAT_EQ(sheet.notice->card.Centre().x, 480.0F);
+  EXPECT_EQ(sheet.notice->card.y, 16.0F);
+  EXPECT_EQ(sheet.notice->radius, 16.0F);
+
+  settings_menu_ = "drawer";
+  const Layout drawer = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(drawer.notice.has_value());
+  EXPECT_FLOAT_EQ(drawer.notice->card.Right(), 960.0F);
+  EXPECT_EQ(drawer.notice->card.y, 20.0F);
+  EXPECT_GT(drawer.notice->surface.Right(), 960.0F);
+
+  settings_menu_ = "list";
+  const Layout list = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(list.notice.has_value());
+  EXPECT_EQ(list.notice->card.x, 36.0F);
+  EXPECT_EQ(list.notice->card.y, 24.0F);
+  EXPECT_TRUE(list.notice->icon.Empty());
+  EXPECT_EQ(list.notice->lines.front().font_size, 15.0F);
+  const Layout upright = Compute(testing::Noticed, Size{390.0F, 693.0F});
+  ASSERT_TRUE(upright.notice.has_value());
+  EXPECT_EQ(upright.notice->card.x, 18.0F);
+  EXPECT_EQ(upright.notice->card.width, 354.0F);
+}
+
 TEST_F(LayoutTest, ANoticeTakesItsOwnPressesAndItsButtonDismissesIt) {
   const Layout layout = Compute(testing::Noticed, Size{960.0F, 540.0F});
   ASSERT_TRUE(layout.notice.has_value());
