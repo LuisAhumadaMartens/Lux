@@ -360,7 +360,7 @@ TEST_F(StoreTest, AnAttachedThemeDecidesTheSettingsItOwns) {
     ASSERT_TRUE(
         store_.SetFromString(layer, "ui.controls.idle", "progress").ok());
     ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
-    Snapshot snapshot = store_.TakeSnapshot();
+    const Snapshot snapshot = store_.TakeSnapshot();
     EXPECT_EQ(snapshot.Get(kUiProgressKnob), UiProgressKnob::kAwake);
     EXPECT_EQ(snapshot.Get(kUiControlsIdle), UiControlsIdle::kHidden);
     EXPECT_FALSE(snapshot.IsOverridden(kUiProgressKnob.Index()));
