@@ -8,13 +8,13 @@
 
 ## `ui.controls.auto_hide_ms`
 
-Inactivity before the controls hide. The default of 3000 ms follows #97.
+Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97.
 
 | Field | Value |
 |-------|-------|
 | Type | `duration` |
 | Default | `3000` |
-| Range | `1` to `9223372036854775807` |
+| Range | `0` to `9223372036854775807` |
 | Unit | `ms` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
 | Mutability | Live |
@@ -22,12 +22,13 @@ Inactivity before the controls hide. The default of 3000 ms follows #97.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.auto_hide_touch_ms"></a>
 
 ## `ui.controls.auto_hide_touch_ms`
 
-Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`.
 
 | Field | Value |
 |-------|-------|
@@ -41,12 +42,13 @@ Inactivity before the controls hide after touch, and in the mobile layout until 
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.auto_hide_tv_ms"></a>
 
 ## `ui.controls.auto_hide_tv_ms`
 
-Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.
+Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`.
 
 | Field | Value |
 |-------|-------|
@@ -60,6 +62,7 @@ Inactivity before the controls hide after a remote control, and in the televisio
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.centre_play"></a>
 
@@ -1447,6 +1450,7 @@ The colour of the solid fill and the fallback of the ambient fill: a token refer
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 <a id="ui.video.fill.filter"></a>
 
@@ -1481,6 +1485,7 @@ What shows where the picture does not. A theme must set it. Solid stays the defa
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|

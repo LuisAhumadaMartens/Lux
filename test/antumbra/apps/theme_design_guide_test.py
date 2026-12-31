@@ -176,7 +176,7 @@ class ThemeDesignGuideTest(unittest.TestCase):
         result = self.lux_theme("compile", "-o", "faint.luxc", "dusk")
         self.assertEqual(result.returncode, 1)
         self.assertIn("error [theme.contrast.error]", result.stderr)
-        self.assertIn("options [accent=amber]", result.stderr)
+        self.assertRegex(result.stderr, r"options \[accent=amber[,\]]")
         self.assertFalse((self.work / "faint.luxc").exists())
 
 
