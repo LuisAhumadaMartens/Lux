@@ -1,7 +1,6 @@
 #include "umbra/base/json.h"
 
 #include <algorithm>
-#include <array>
 #include <charconv>
 #include <cmath>
 #include <cstddef>
@@ -20,6 +19,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "umbra/base/number_format.h"
 
 namespace umbra::base {
 
@@ -521,14 +521,8 @@ absl::StatusOr<std::string> JsonNumber::Canonical() const {
   if (value == 0) {
     return std::string("0");
   }
-  std::array<char, 32> buffer{};
-  const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()),
-                    std::abs(value), std::chars_format::scientific);
-  if (encoded.ec != std::errc()) {
-    return absl::InternalError("cannot format a JSON number");
-  }
-  const std::string_view scientific(buffer.data(), encoded.ptr);
+  const std::string scientific_text = FormatScientific(std::abs(value));
+  const std::string_view scientific = scientific_text;
   const size_t marker = scientific.find('e');
   const auto mantissa = scientific.substr(0, marker);
   const auto power = scientific.substr(marker + 1);

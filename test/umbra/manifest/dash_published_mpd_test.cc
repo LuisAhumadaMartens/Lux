@@ -70,7 +70,7 @@ void AppendSegment(std::ostream& out, std::string_view manifest_url,
 void AppendAddressing(std::ostream& out, std::string_view manifest_url,
                       const DashTrackExtension& extension,
                       const SegmentIndex& index) {
-  const auto* templated = dynamic_cast<const TemplateSegmentIndex*>(&index);
+  const auto* templated = index.AsTemplate();
   if (templated == nullptr) {
     out << "addressing=explicit listed=" << index.size() << '\n';
     return;

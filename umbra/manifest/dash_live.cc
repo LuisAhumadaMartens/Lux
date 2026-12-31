@@ -569,8 +569,7 @@ absl::StatusOr<std::shared_ptr<const Track>> ExtendOpenTrack(
   if (track == nullptr || !track->segments.is_resolved()) {
     return track;
   }
-  const auto* index =
-      dynamic_cast<const TemplateSegmentIndex*>(track->segments.Index());
+  const auto* index = track->segments.Index()->AsTemplate();
   if (index == nullptr || !index->OpenSeries().has_value()) {
     return track;
   }
@@ -688,8 +687,7 @@ std::optional<absl::Duration> NextSegmentAvailability(
       !track.segments.is_resolved()) {
     return std::nullopt;
   }
-  const auto* index =
-      dynamic_cast<const TemplateSegmentIndex*>(track.segments.Index());
+  const auto* index = track.segments.Index()->AsTemplate();
   if (index == nullptr || !index->OpenSeries().has_value()) {
     return std::nullopt;
   }

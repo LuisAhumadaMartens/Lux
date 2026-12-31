@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -18,6 +17,7 @@
 #include "absl/strings/escaping.h"
 #include "json_access.h"
 #include "umbra/base/json.h"
+#include "umbra/base/number_format.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/feed.h"
@@ -43,14 +43,11 @@ base::JsonValue Text(std::string_view text) {
 base::JsonValue Flag(bool flag) { return base::JsonValue{.value = flag}; }
 
 base::JsonValue Number(double number) {
-  std::array<char, 40> buffer{};
   const double scaled = number * kNumberScale;
   const double rounded = std::isfinite(scaled)
                              ? (std::round(scaled) / kNumberScale) + 0.0
                              : number;
-  const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), rounded);
-  const std::string_view literal(buffer.data(), encoded.ptr);
+  const std::string literal = base::FormatShortest(rounded);
   return base::JsonValue{
       .value =
           base::JsonNumber::FromLiteral(literal).value_or(base::JsonNumber())};
