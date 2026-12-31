@@ -279,6 +279,10 @@
     }
   },
   "settingsMenu": "list",
+  "statistics": {
+    "surface": "bare",
+    "inSettings": false
+  },
   "layoutDefaults": {
     "desktop": "two_rows",
     "mobile": "two_rows",

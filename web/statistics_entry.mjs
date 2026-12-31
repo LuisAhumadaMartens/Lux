@@ -37,6 +37,7 @@ const STATISTICS_VALUES = Object.freeze({
   "--statistics-square-border": "2px",
   "--statistics-square-edge": "rgb(255 255 255 / 55%)",
   "--statistics-square-fill": "rgb(6 9 20 / 45%)",
+  "--statistics-square-fill-glass": "rgb(16 18 30 / 62%)",
   "--statistics-arrow-size": "32px",
   "--statistics-mark-colour": "rgb(255 255 255)",
   "--statistics-mark-ink": "rgb(12 16 32)",
@@ -106,6 +107,9 @@ export const STATISTICS_STYLE = `
   border: var(--statistics-square-border) solid var(--statistics-square-edge);
   border-radius: var(--statistics-square-radius);
   background: var(--statistics-square-fill);
+}
+.statistics-code[data-glass] .statistics-square {
+  --statistics-square-fill: var(--statistics-square-fill-glass);
 }
 .statistics-square .icon {
   width: min(var(--statistics-arrow-size), 60%);

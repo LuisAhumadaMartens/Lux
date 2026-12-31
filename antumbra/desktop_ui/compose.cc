@@ -2216,7 +2216,8 @@ class Painter {
         .now_us = input_.now_us,
         .readings_us = input_.statistics_readings_us,
         .reduced_motion = input_.reduced_motion,
-        .television = view_model_->modes.layout == umbra::ui::Layout::kTv};
+        .television = view_model_->modes.layout == umbra::ui::Layout::kTv,
+        .glass = input_.glass_surfaces};
     if (layout_->statistics_panel.has_value()) {
       Occupy(layout_->statistics_panel->panel);
       PaintStatisticsPanel(list_, *layout_->statistics_panel, paint);

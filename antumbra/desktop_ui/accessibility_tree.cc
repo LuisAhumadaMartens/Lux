@@ -335,6 +335,20 @@ void AddStatistics(const Layout& layout, const StringCatalogue& catalogue,
   close.actions = ActionBits(AccessibleAction::kPress);
   tree.nodes.front().children.push_back(close.id);
   tree.nodes.push_back(std::move(close));
+  if (!layout.statistics_panel->copy.has_value()) {
+    return;
+  }
+  AccessibleNode copy;
+  copy.id = kAccessibleStatisticsCopyId;
+  copy.role = AccessibleRole::kButton;
+  copy.name = catalogue.Resolve(
+      layout.statistics_panel->copied ? "statistics.copied" : "statistics.copy",
+      {});
+  copy.bounds = layout.statistics_panel->copy->hit;
+  copy.focusable = true;
+  copy.actions = ActionBits(AccessibleAction::kPress);
+  tree.nodes.front().children.push_back(copy.id);
+  tree.nodes.push_back(std::move(copy));
 }
 
 void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,

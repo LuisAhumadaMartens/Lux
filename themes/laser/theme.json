@@ -279,6 +279,10 @@
     }
   },
   "settingsMenu": "list",
+  "statistics": {
+    "surface": "corner",
+    "inSettings": false
+  },
   "layoutDefaults": {
     "desktop": "edge",
     "mobile": "edge",

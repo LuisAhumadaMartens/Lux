@@ -2921,7 +2921,7 @@ test("a small element copies its size and the cap it puts on the quality from th
     const stats = new Map(await page.evaluate(() => globalThis.copiedRows()));
     assert.match(stats.get("Display"), /^300×\d+$/);
     assert.equal(stats.get("Capped at"), "180p (display)");
-    assert.equal(await fixture(page, ({ element }) => element.videoElement.videoWidth), 320);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.videoWidth === 320);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();

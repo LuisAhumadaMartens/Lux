@@ -279,6 +279,10 @@
     }
   },
   "settingsMenu": "panel",
+  "statistics": {
+    "surface": "box",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "two_rows",
     "mobile": "two_rows",

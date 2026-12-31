@@ -293,6 +293,10 @@
     }
   },
   "settingsMenu": "sheet",
+  "statistics": {
+    "surface": "glass",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "inline",
     "mobile": "inline",
