@@ -119,7 +119,8 @@ void MenuMotion::Close(const Layout& layout, std::int64_t now_us) {
 void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
                         const MenuLayout& menu, std::int64_t now_us) {
   const auto& path = view_model.menu.path;
-  if (IsSheetMenu(menu_) && menu_->page != nullptr && menu.page != nullptr) {
+  if (menu_.has_value() && IsSheetMenu(menu_) && menu_->page != nullptr &&
+      menu.page != nullptr) {
     if (menu_->page->id != menu.page->id) {
       past_ = menu_;
       turned_us_ = now_us;
@@ -287,19 +288,23 @@ MenuPose MenuMotion::PoseAt(std::int64_t now_us) const {
   MenuPose pose;
   pose.origin = origin_;
   const float side = mirrored_ ? -1.0F : 1.0F;
-  const float way = IsList(menu_) ? side * menu_->look->scale : 0.0F;
+  const float way =
+      menu_.has_value() && menu_->look.has_value() && IsList(menu_)
+          ? side * menu_->look->scale
+          : 0.0F;
   if (opened_us_.has_value()) {
     PoseOpening(Since(*opened_us_, now_us), pose);
     if (IsList(menu_)) {
       PoseListOpening(Since(*opened_us_, now_us), way, pose);
-    } else if (IsSheetMenu(menu_)) {
+    } else if (menu_.has_value() && IsSheetMenu(menu_)) {
       PoseSheetOpening(Since(*opened_us_, now_us), *menu_, side, pose);
     }
   } else if (closed_us_.has_value()) {
     PoseClosing(Since(*closed_us_, now_us), pose);
     if (IsList(menu_) && pose.leaving != nullptr) {
       PoseListClosing(Since(*closed_us_, now_us), way, pose);
-    } else if (IsSheetMenu(menu_) && pose.leaving != nullptr) {
+    } else if (menu_.has_value() && IsSheetMenu(menu_) &&
+               pose.leaving != nullptr) {
       PoseSheetClosing(Since(*closed_us_, now_us), *menu_, side, pose);
     }
   }

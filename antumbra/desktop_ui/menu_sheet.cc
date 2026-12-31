@@ -14,12 +14,14 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
@@ -240,8 +242,12 @@ class SheetMenu {
       pad_bottom_ = U(16);
       return;
     }
-    pad_x_ = U(Full() || touch_ ? 14 : 16);
-    pad_top_ = U(Full() ? 10 : touch_ ? 12 : 14);
+    pad_x_ = U(Full() || touch_ ? 14.0F : 16.0F);
+    float top = touch_ ? 12.0F : 14.0F;
+    if (Full()) {
+      top = 10.0F;
+    }
+    pad_top_ = U(top);
     pad_bottom_ = pad_top_;
   }
 
@@ -297,7 +303,7 @@ class SheetMenu {
              !umbra::ui::ShownInline(menu.root->children[menu.path.front()]);
     }
     return menu.path.size() == 1 &&
-           menu.path.front() == static_cast<std::uint32_t>(where.section);
+           std::cmp_equal(menu.path.front(), where.section);
   }
 
   [[nodiscard]] MenuRowLayout Row(const MenuNode& node, Where where,
@@ -419,10 +425,13 @@ class SheetMenu {
     y_ = y + height;
   }
 
-  [[nodiscard]] float SegmentFont() const { return kSmallFont; }
+  [[nodiscard]] static float SegmentFont() { return kSmallFont; }
 
   [[nodiscard]] float SegmentHeight() const {
-    const float pad_y = touch_ ? 13.0F : drawer_ ? 3.0F : 4.0F;
+    float pad_y = drawer_ ? 3.0F : 4.0F;
+    if (touch_) {
+      pad_y = 13.0F;
+    }
     return U((SegmentFont() * kLineHeight) + (2 * pad_y) + (2 * kSegmentPad));
   }
 
@@ -622,6 +631,7 @@ class SheetMenu {
     }
     const ChipMetrics chip = ChipsFor(true);
     std::vector<MenuRowLayout> pills;
+    pills.reserve(sections.footer.size());
     for (const std::int32_t at : sections.footer) {
       pills.push_back(Pill(root.children[static_cast<std::size_t>(at)], at));
     }
@@ -726,7 +736,10 @@ class SheetMenu {
   }
 
   [[nodiscard]] float RowHeight() const {
-    return U(touch_ ? kTouchRow : drawer_ ? kDrawerRow : kRow);
+    if (touch_) {
+      return U(kTouchRow);
+    }
+    return U(drawer_ ? kDrawerRow : kRow);
   }
 
   void Tag(MenuRowLayout& row, std::string text, float x) const {
@@ -1032,9 +1045,9 @@ class SheetMenu {
 };
 
 struct Painting {
-  const MenuPanelLook& look;
-  const Style& style;
-  const Interaction& interaction;
+  const MenuPanelLook* look = nullptr;
+  const Style* style = nullptr;
+  const Interaction* interaction = nullptr;
   float alpha = 1;
 };
 
@@ -1064,9 +1077,9 @@ float Radius(const MenuRowLayout& row, float scale) {
 
 void PaintFill(DrawList& list, const MenuRowLayout& row, const Painting& paint,
                bool hovered, bool focused) {
-  const float radius = Radius(row, paint.look.scale);
+  const float radius = Radius(row, paint.look->scale);
   const float alpha = paint.alpha;
-  if (focused && paint.look.television) {
+  if (focused && paint.look->television) {
     list.FillRoundedRect(row.hit, radius, Scaled(kInk, alpha));
     return;
   }
@@ -1081,7 +1094,7 @@ void PaintFill(DrawList& list, const MenuRowLayout& row, const Painting& paint,
         list.FillRoundedRect(
             row.hit, radius,
             Scaled(kInk,
-                   alpha * (paint.look.television ? kQuietSelected : 1.0F)));
+                   alpha * (paint.look->television ? kQuietSelected : 1.0F)));
       }
       break;
     case MenuRowShape::kPill:
@@ -1101,9 +1114,9 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
   if (row.hit.Empty()) {
     return;
   }
-  const bool television = paint.look.television;
+  const bool television = paint.look->television;
   const float alpha = paint.alpha;
-  const float scale = paint.look.scale;
+  const float scale = paint.look->scale;
   const bool grows =
       television && focused &&
       (row.shape == MenuRowShape::kChip || row.shape == MenuRowShape::kPill);
@@ -1157,7 +1170,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
     const float reach = (kRingOffset + kRing) * scale;
     list.StrokeRoundedRect(row.hit.Inflated(reach), Radius(row, scale) + reach,
                            kRing * scale,
-                           Scaled(paint.style.focus_ring, alpha));
+                           Scaled(paint.style->focus_ring, alpha));
   }
   if (grows) {
     list.PopMotion();
@@ -1176,19 +1189,19 @@ void PaintContent(DrawList& list, const MenuLayout& menu, const Painting& paint,
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha), true);
   }
-  const bool hovering = paint.interaction.menu_row.has_value();
+  const bool hovering = paint.interaction->menu_row.has_value();
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     const MenuRowLayout& row = menu.rows[index];
-    PaintRow(list, row, paint, hovering && *paint.interaction.menu_row == index,
+    PaintRow(list, row, paint,
+             hovering && *paint.interaction->menu_row == index,
              !hovering && row.highlighted &&
-                 (paint.look.television || paint.interaction.keyboard),
+                 (paint.look->television || paint.interaction->keyboard),
              motion);
   }
 }
 
 void PaintBackground(DrawList& list, const MenuLayout& menu, const Rect& panel,
-                     float alpha, bool glass) {
-  const MenuPanelLook& look = *menu.look;
+                     const MenuPanelLook& look, float alpha, bool glass) {
   if (look.kind == MenuLookKind::kDrawer) {
     list.FillRoundedRect(panel, look.corner, Scaled(kDrawerFill, alpha));
     return;
@@ -1252,6 +1265,9 @@ std::optional<MenuLayout> PlaceSheetMenu(const LayoutInput& input) {
 
 void PoseSheetOpening(float ms, const MenuLayout& menu, float way,
                       MenuPose& pose) {
+  if (!menu.look.has_value()) {
+    return;
+  }
   const MenuPanelLook& look = *menu.look;
   if (look.kind == MenuLookKind::kDrawer) {
     pose.scale = 1;
@@ -1268,6 +1284,9 @@ void PoseSheetOpening(float ms, const MenuLayout& menu, float way,
 
 void PoseSheetClosing(float ms, const MenuLayout& menu, float way,
                       MenuPose& pose) {
+  if (!menu.look.has_value()) {
+    return;
+  }
   const MenuPanelLook& look = *menu.look;
   const float left = Progress(kLeaveEase, ms, kLeaveMs);
   if (look.kind == MenuLookKind::kDrawer) {
@@ -1284,6 +1303,9 @@ void PoseSheetClosing(float ms, const MenuLayout& menu, float way,
 void PaintSheetMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                     const Interaction& interaction, float alpha,
                     const MenuPageMotion& motion, bool glass) {
+  if (!menu.look.has_value()) {
+    return;
+  }
   const MenuPanelLook& look = *menu.look;
   Rect panel = menu.panel;
   if (motion.height.has_value() && look.kind == MenuLookKind::kSheet &&
@@ -1291,11 +1313,13 @@ void PaintSheetMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     panel.y = panel.Bottom() - *motion.height;
     panel.height = *motion.height;
   }
-  PaintBackground(list, menu, panel, alpha, glass);
+  PaintBackground(list, menu, panel, look, alpha, glass);
   list.PushClip(panel);
   const float lift = panel.y - menu.panel.y;
-  const Painting paint{
-      .look = look, .style = style, .interaction = interaction, .alpha = alpha};
+  const Painting paint{.look = &look,
+                       .style = &style,
+                       .interaction = &interaction,
+                       .alpha = alpha};
   if (motion.past != nullptr && motion.past->look.has_value()) {
     Interaction calm = interaction;
     calm.menu_row.reset();
@@ -1304,9 +1328,9 @@ void PaintSheetMenu(DrawList& list, const MenuLayout& menu, const Style& style,
         Affine::Translation(motion.past_shift, panel.y - motion.past->panel.y),
         motion.past_opacity);
     PaintContent(list, *motion.past,
-                 Painting{.look = *motion.past->look,
-                          .style = style,
-                          .interaction = calm,
+                 Painting{.look = &*motion.past->look,
+                          .style = &style,
+                          .interaction = &calm,
                           .alpha = alpha},
                  MenuPageMotion{});
     list.PopMotion();

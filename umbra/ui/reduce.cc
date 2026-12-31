@@ -1297,6 +1297,56 @@ MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
   return followed;
 }
 
+MenuRegion ToggledMenu(const MenuRegion& region, const menu::Open* open,
+                       const View& view, const std::vector<MenuNode>* items,
+                       const OpenMenu& toggle) {
+  const std::vector<MenuNode>* presented =
+      open != nullptr && OnFirstFlatPage(view, *open)
+          ? &view.next->menu_root->children
+          : items;
+  if (toggle.presented_page && &toggle.presented_page->children != presented) {
+    return region;
+  }
+  const bool has_items = view.next->menu_root != nullptr &&
+                         !view.next->menu_root->children.empty();
+  if (open != nullptr || !has_items) {
+    return menu::Closed{};
+  }
+  if (ShowsFlat(*view.config, menu::Open{})) {
+    return FlatLanded(menu::Open{}, *view.next->menu_root, 0);
+  }
+  return menu::Open{};
+}
+
+MenuRegion PickedMenu(const MenuRegion& region, const menu::Open& open,
+                      const View& view, const std::vector<MenuNode>* items,
+                      const MenuPick& pick, Fx& fx) {
+  menu::Open picked = open;
+  if (OnFirstFlatPage(view, picked)) {
+    const std::optional<menu::Open> placed =
+        FlatPicked(picked, *view.next->menu_root, pick);
+    if (!placed.has_value()) {
+      return region;
+    }
+    picked = *placed;
+    items = MenuItems(*view.next, picked);
+  } else if (pick.section.has_value()) {
+    return region;
+  }
+  if (pick.presented_item && ShowsColumns(*view.config, picked) &&
+      view.next->menu_root) {
+    picked = ColumnHolding(picked, *view.next->menu_root, pick);
+    items = MenuItems(*view.next, picked);
+  }
+  if (items == nullptr || pick.index >= items->size() ||
+      (pick.presented_item &&
+       pick.presented_item.get() != &(*items)[pick.index])) {
+    return region;
+  }
+  picked.highlighted = pick.index;
+  return ActivateMenuItem(picked, (*items)[pick.index], *view.config, fx);
+}
+
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                       const Input& input, Fx& fx) {
   if (const auto* panel = As<OpenPluginPanel>(input)) {
@@ -1306,23 +1356,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
   const std::vector<MenuNode>* items =
       open == nullptr ? nullptr : MenuItems(*view.next, *open);
   if (const auto* toggle = As<OpenMenu>(input)) {
-    const std::vector<MenuNode>* presented =
-        open != nullptr && OnFirstFlatPage(view, *open)
-            ? &view.next->menu_root->children
-            : items;
-    if (toggle->presented_page &&
-        &toggle->presented_page->children != presented) {
-      return region;
-    }
-    const bool has_items = view.next->menu_root != nullptr &&
-                           !view.next->menu_root->children.empty();
-    if (open != nullptr || !has_items) {
-      return menu::Closed{};
-    }
-    if (ShowsFlat(*view.config, menu::Open{})) {
-      return FlatLanded(menu::Open{}, *view.next->menu_root, 0);
-    }
-    return menu::Open{};
+    return ToggledMenu(region, open, view, items, *toggle);
   }
   if (open == nullptr) {
     return region;
@@ -1347,30 +1381,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                             fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    menu::Open picked = *open;
-    if (OnFirstFlatPage(view, picked)) {
-      const std::optional<menu::Open> placed =
-          FlatPicked(picked, *view.next->menu_root, *pick);
-      if (!placed.has_value()) {
-        return region;
-      }
-      picked = *placed;
-      items = MenuItems(*view.next, picked);
-    } else if (pick->section.has_value()) {
-      return region;
-    }
-    if (pick->presented_item && ShowsColumns(*view.config, picked) &&
-        view.next->menu_root) {
-      picked = ColumnHolding(picked, *view.next->menu_root, *pick);
-      items = MenuItems(*view.next, picked);
-    }
-    if (items == nullptr || pick->index >= items->size() ||
-        (pick->presented_item &&
-         pick->presented_item.get() != &(*items)[pick->index])) {
-      return region;
-    }
-    picked.highlighted = pick->index;
-    return ActivateMenuItem(picked, (*items)[pick->index], *view.config, fx);
+    return PickedMenu(region, *open, view, items, *pick, fx);
   }
   return region;
 }

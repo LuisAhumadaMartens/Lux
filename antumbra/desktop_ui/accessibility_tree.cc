@@ -123,6 +123,52 @@ std::string MenuValue(const MenuRowLayout& row) {
   return value;
 }
 
+bool DescribeMenuItem(const umbra::ui::MenuSection& menu, const MenuNode& level,
+                      const MenuLayout& layout, const MenuRowLayout& row,
+                      const StringCatalogue& catalogue, AccessibleNode& node) {
+  const MenuNode* parent = &level;
+  if (row.section >= 0 &&
+      static_cast<std::size_t>(row.section) < menu.root->children.size()) {
+    parent = &menu.root->children[static_cast<std::size_t>(row.section)];
+    node.description = catalogue.Resolve(parent->label_key, parent->label_args);
+  } else if (row.category ||
+             (layout.page != nullptr && layout.page->id == menu.root->id)) {
+    parent = menu.root.get();
+  }
+  if (row.item < 0 ||
+      static_cast<std::size_t>(row.item) >= parent->children.size()) {
+    return false;
+  }
+  const auto index = static_cast<std::uint32_t>(row.item);
+  const MenuNode& item = parent->children[index];
+  const auto section =
+      row.section < 0 ? 0U : static_cast<std::uint32_t>(row.section) + 1;
+  node.id = kAccessibleMenuItemBase + (section * kMenuSectionStride) + index;
+  node.position = index + 1;
+  node.set_size = static_cast<std::uint32_t>(parent->children.size());
+  node.offscreen = row.hit.Empty();
+  node.value_text = MenuValue(row);
+  switch (item.kind) {
+    case MenuItemKind::kSubmenu:
+      node.role = AccessibleRole::kMenuItem;
+      node.expanded = false;
+      break;
+    case MenuItemKind::kChoice:
+      node.role = AccessibleRole::kMenuItemRadio;
+      node.checked = item.selected;
+      break;
+    case MenuItemKind::kToggle:
+      node.role = AccessibleRole::kMenuItemCheckbox;
+      node.checked = item.selected;
+      break;
+  }
+  if (row.command) {
+    node.role = AccessibleRole::kMenuItem;
+    node.checked.reset();
+  }
+  return true;
+}
+
 void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
              const StringCatalogue& catalogue, AccessibilityTree& tree) {
   const MenuNode* level = MenuLevel(menu);
@@ -148,49 +194,9 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       node.id = kAccessibleMenuHeaderId;
       node.role = AccessibleRole::kMenuItem;
       node.expanded = true;
-    } else {
-      const MenuNode* parent = level;
-      if (row.section >= 0 &&
-          static_cast<std::size_t>(row.section) < menu.root->children.size()) {
-        parent = &menu.root->children[static_cast<std::size_t>(row.section)];
-        node.description =
-            catalogue.Resolve(parent->label_key, parent->label_args);
-      } else if (row.category || (layout.menu->page != nullptr &&
-                                  layout.menu->page->id == menu.root->id)) {
-        parent = menu.root.get();
-      }
-      if (row.item < 0 ||
-          static_cast<std::size_t>(row.item) >= parent->children.size()) {
-        continue;
-      }
-      const auto index = static_cast<std::uint32_t>(row.item);
-      const MenuNode& item = parent->children[index];
-      const auto section =
-          row.section < 0 ? 0U : static_cast<std::uint32_t>(row.section) + 1;
-      node.id =
-          kAccessibleMenuItemBase + (section * kMenuSectionStride) + index;
-      node.position = index + 1;
-      node.set_size = static_cast<std::uint32_t>(parent->children.size());
-      node.offscreen = row.hit.Empty();
-      node.value_text = MenuValue(row);
-      switch (item.kind) {
-        case MenuItemKind::kSubmenu:
-          node.role = AccessibleRole::kMenuItem;
-          node.expanded = false;
-          break;
-        case MenuItemKind::kChoice:
-          node.role = AccessibleRole::kMenuItemRadio;
-          node.checked = item.selected;
-          break;
-        case MenuItemKind::kToggle:
-          node.role = AccessibleRole::kMenuItemCheckbox;
-          node.checked = item.selected;
-          break;
-      }
-      if (row.command) {
-        node.role = AccessibleRole::kMenuItem;
-        node.checked.reset();
-      }
+    } else if (!DescribeMenuItem(menu, *level, *layout.menu, row, catalogue,
+                                 node)) {
+      continue;
     }
     if (node.focused) {
       tree.focus = node.id;
