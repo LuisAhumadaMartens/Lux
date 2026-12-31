@@ -61,6 +61,34 @@ struct Action {
   float height = 0;
 };
 
+void SizeAsPage(Metrics& metrics) {
+  metrics.value_size = metrics.short_page ? kErrorDetailsPageShortFontSize
+                                          : kErrorDetailsPageFontSize;
+  metrics.label_size = metrics.value_size;
+  metrics.row_padding = metrics.short_page ? kErrorDetailsPageShortRowPadding
+                                           : kErrorDetailsPageRowPadding;
+}
+
+void SizeAsList(Metrics& metrics) {
+  metrics.value_size = metrics.medium ? kErrorDetailsMediumListFontSize
+                                      : kErrorDetailsListFontSize;
+  metrics.label_size = kErrorDetailsListLabelSize;
+  metrics.row_padding = metrics.medium ? kErrorDetailsMediumRowPadding
+                                       : kErrorDetailsListRowPadding;
+}
+
+void SizeAsSurface(Metrics& metrics, bool drawer) {
+  metrics.value_size =
+      metrics.medium ? kErrorDetailsMediumFontSize : kErrorDetailsFontSize;
+  metrics.label_size =
+      drawer ? kErrorDetailsDrawerLabelSize : metrics.value_size;
+  metrics.row_padding =
+      drawer ? kErrorDetailsDrawerRowPadding : kErrorDetailsRowPadding;
+  if (metrics.medium) {
+    metrics.row_padding = kErrorDetailsMediumRowPadding;
+  }
+}
+
 Metrics MetricsOf(const ErrorDetailsInput& input) {
   const float width = input.layout->viewport.width;
   Metrics metrics;
@@ -75,25 +103,11 @@ Metrics MetricsOf(const ErrorDetailsInput& input) {
   metrics.columns = metrics.open && list && !input.portrait;
   metrics.stacked = list || drawer;
   if (metrics.page) {
-    metrics.value_size = metrics.short_page ? kErrorDetailsPageShortFontSize
-                                            : kErrorDetailsPageFontSize;
-    metrics.label_size = metrics.value_size;
-    metrics.row_padding = metrics.short_page ? kErrorDetailsPageShortRowPadding
-                                             : kErrorDetailsPageRowPadding;
+    SizeAsPage(metrics);
   } else if (list) {
-    metrics.value_size = metrics.medium ? kErrorDetailsMediumListFontSize
-                                        : kErrorDetailsListFontSize;
-    metrics.label_size = kErrorDetailsListLabelSize;
-    metrics.row_padding = metrics.medium ? kErrorDetailsMediumRowPadding
-                                         : kErrorDetailsListRowPadding;
+    SizeAsList(metrics);
   } else {
-    metrics.value_size =
-        metrics.medium ? kErrorDetailsMediumFontSize : kErrorDetailsFontSize;
-    metrics.label_size =
-        drawer ? kErrorDetailsDrawerLabelSize : metrics.value_size;
-    metrics.row_padding = metrics.medium ? kErrorDetailsMediumRowPadding
-                          : drawer       ? kErrorDetailsDrawerRowPadding
-                                         : kErrorDetailsRowPadding;
+    SizeAsSurface(metrics, drawer);
   }
   return metrics;
 }
@@ -551,6 +565,26 @@ void ArrangeColumns(ErrorLayout& error, const ErrorDetailsInput& input,
             aside_top + rows_height + code_gap, code_gap);
 }
 
+struct SheetEdges {
+  float side = 0;
+  float inset = 0;
+};
+
+SheetEdges SheetEdgesOf(const ErrorDetailsInput& input,
+                        const Metrics& metrics) {
+  float block = kErrorSheetPaddingBlock;
+  float inline_padding = kErrorSheetPaddingInline;
+  if (metrics.open && input.portrait) {
+    block = kErrorDetailsPortraitSheetPaddingBlock;
+    inline_padding = kErrorDetailsPortraitSheetPaddingInline;
+  } else if (metrics.medium) {
+    block = kErrorDetailsMediumSheetPaddingBlock;
+    inline_padding = kErrorDetailsMediumSheetPaddingInline;
+  }
+  return {.side = inline_padding + kErrorSheetBorderWidth,
+          .inset = block + kErrorSheetBorderWidth};
+}
+
 void ArrangeColumn(ErrorLayout& error, const ErrorDetailsInput& input,
                    const Metrics& metrics, Summary summary, RowsBox box,
                    ErrorButton copy) {
@@ -572,21 +606,12 @@ void ArrangeColumn(ErrorLayout& error, const ErrorDetailsInput& input,
                       code_height;
   const float widest = std::max(
       {summary.width, Width(*copy.text), metrics.open ? box.width : 0.0F});
-  float side = input.side;
-  float inset = 0;
+  SheetEdges edges{.side = input.side};
   if (input.style == CardStyle::kSheet) {
-    float block = kErrorSheetPaddingBlock;
-    float inline_padding = kErrorSheetPaddingInline;
-    if (metrics.open && input.portrait) {
-      block = kErrorDetailsPortraitSheetPaddingBlock;
-      inline_padding = kErrorDetailsPortraitSheetPaddingInline;
-    } else if (metrics.medium) {
-      block = kErrorDetailsMediumSheetPaddingBlock;
-      inline_padding = kErrorDetailsMediumSheetPaddingInline;
-    }
-    side = inline_padding + kErrorSheetBorderWidth;
-    inset = block + kErrorSheetBorderWidth;
+    edges = SheetEdgesOf(input, metrics);
   }
+  float side = edges.side;
+  const float inset = edges.inset;
   float top = std::max(0.0F, (height - total) / 2);
   Column column{
       .x = (width - widest) / 2, .width = widest, .align = Align::kCentre};
