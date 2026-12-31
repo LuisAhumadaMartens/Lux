@@ -1172,6 +1172,16 @@ test("the settings panel lists the speeds of the theme and names what the mute r
     await fixture(page, ({ player }) => { player.playbackRate = 0.75; });
     assert.deepEqual(await speeds(), { labels: ["0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"], chosen: "0.75×" });
 
+    await settings.click();
+    await menu.getByRole("menuitem", { name: /^Speed/ }).click();
+    await menu.getByRole("menuitemradio", { name: "2×", exact: true }).click();
+    await menu.locator("[aria-checked=true]", { hasText: "2×" }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
+    assert.equal(await menu.getByRole("menuitemradio").count(), 5);
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+
     await fixture(page, ({ element }) => { element.style.width = "300px"; });
     await page.locator("lux-player [data-width-narrow]").waitFor();
     await settings.click();
@@ -1216,7 +1226,7 @@ test("an upright player keeps the time and moves the sound to the settings, whic
       await menu.waitFor();
       assert.equal(await menu.getByRole("menuitem", { name: "Mute", exact: true }).isVisible(), true);
       for (const name of ["play_pause", "settings", "fullscreen"]) {
-        assert.equal(await control(name).isVisible(), false, `${name} at ${width}`);
+        await control(name).waitFor({ state: "hidden" });
       }
       await page.keyboard.press("Escape");
       await menu.waitFor({ state: "hidden" });

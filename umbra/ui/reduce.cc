@@ -1078,7 +1078,7 @@ MenuRegion EnterSubmenu(const menu::Open& open, const MenuNode& item) {
 }
 
 MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
-                            Fx& fx) {
+                            const UiConfig& config, Fx& fx) {
   if (item.kind == MenuItemKind::kSubmenu) {
     return EnterSubmenu(open, item);
   }
@@ -1087,7 +1087,9 @@ MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
   } else {
     fx.Emit(MenuChoice{.item_id = item.id});
   }
-  if (item.kind == MenuItemKind::kChoice) {
+  const bool stays =
+      config.themed_menu && !open.plugin_root && !open.path.empty();
+  if (item.kind == MenuItemKind::kChoice && !stays) {
     return menu::Closed{};
   }
   return open;
@@ -1228,7 +1230,8 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     return NavigateMenu(*open, view, *items, navigate->direction);
   }
   if (As<MenuActivate>(input) != nullptr) {
-    return ActivateMenuItem(*open, (*items)[open->highlighted], fx);
+    return ActivateMenuItem(*open, (*items)[open->highlighted], *view.config,
+                            fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
     if (pick->index >= items->size() ||
@@ -1238,7 +1241,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     }
     menu::Open picked = *open;
     picked.highlighted = pick->index;
-    return ActivateMenuItem(picked, (*items)[pick->index], fx);
+    return ActivateMenuItem(picked, (*items)[pick->index], *view.config, fx);
   }
   return region;
 }
