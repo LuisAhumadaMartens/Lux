@@ -330,6 +330,7 @@ void DesktopUi::ReportAnimatedSlots() {
   config.animated_slots = animated_slots_;
   config.reduced_animation_slots = reduced_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
+  config.list_menu = style_.settings_menu == "list";
   config.statistics_in_menu = style_.statistics.in_settings;
   if (config.layout == umbra::ui::Layout::kTv &&
       std::ranges::find(config.hidden_controls, "volume") ==

@@ -89,6 +89,7 @@ struct Open {
   std::shared_ptr<const MenuNode> plugin_root;
   std::vector<std::uint32_t> path;
   std::uint32_t highlighted = 0;
+  std::uint32_t category = 0;
 };
 }
 

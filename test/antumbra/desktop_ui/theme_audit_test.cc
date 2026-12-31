@@ -376,6 +376,19 @@ class ThemeAuditTest : public ::testing::Test {
     }
   }
 
+  [[nodiscard]] float ListRow(Size window) const {
+    const umbra::ui::Layout mode = snapshot_->modes.layout;
+    if (mode == umbra::ui::Layout::kTv) {
+      return 47.4F;
+    }
+    const bool small = window.height <= window.width && window.width < 480;
+    const bool touch = mode == umbra::ui::Layout::kMobile;
+    if (small) {
+      return touch ? 34.9F : 24.9F;
+    }
+    return touch ? 39.6F : 29.6F;
+  }
+
   void ExpectMenuRows(Size window, std::set<std::int32_t>& reached) {
     const Layout layout = Place(window);
     ASSERT_TRUE(layout.menu.has_value());
@@ -384,6 +397,8 @@ class ThemeAuditTest : public ::testing::Test {
       EXPECT_GE(row.hit.width, style_.target);
       if (!layout.menu->look.has_value()) {
         EXPECT_GE(row.hit.height, style_.target);
+      } else if (layout.menu->look->kind == MenuLookKind::kList) {
+        EXPECT_NEAR(row.hit.height, ListRow(window), 1.0F / 64);
       } else if (!row.header && !layout.menu->more_below &&
                  row.hit.y == layout.menu->look->list_top &&
                  row.hit.height < kPanelRow) {

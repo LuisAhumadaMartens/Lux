@@ -7829,6 +7829,127 @@ TEST_F(MenuMotionTest, ThePanelGrowsOutOfTheGearAndShrinksBack) {
   EXPECT_EQ(motion_.PoseAt(510'000).leaving, nullptr);
 }
 
+void AsListMenu(umbra::ui::UiConfig& config) {
+  config.themed_menu = true;
+  config.list_menu = true;
+}
+
+TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
+  settings_menu_ = "list";
+  for (const bool mirrored : {false, true}) {
+    SCOPED_TRACE(mirrored);
+    const Layout layout =
+        Compute(MenuOpen, Size{960.0F, 540.0F}, {},
+                mirrored ? Locale::kPseudoMirrored : Locale::kEnglish);
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_TRUE(layout.menu->full_player);
+    EXPECT_EQ(layout.menu->panel, (Rect{0, 0, 960, 540}));
+    int categories = 0;
+    int choices = 0;
+    for (const MenuRowLayout& row : layout.menu->rows) {
+      EXPECT_NEAR(row.hit.height, 29.6F, 1.0F / 64);
+      if (row.category) {
+        ++categories;
+        EXPECT_NEAR(mirrored ? row.hit.x : row.hit.Right(),
+                    mirrored ? 274.0F : 686.0F, 1.0F / 32);
+        EXPECT_FALSE(row.check.has_value());
+      } else {
+        ++choices;
+        EXPECT_EQ(row.hit.x, mirrored ? 40.0F : 720.0F);
+        EXPECT_EQ(row.hit.width, 200.0F);
+        EXPECT_FALSE(row.highlighted);
+        EXPECT_TRUE(row.check.has_value());
+      }
+    }
+    EXPECT_GT(categories, 1);
+    EXPECT_GT(choices, 0);
+    ASSERT_TRUE(layout.menu->close.has_value());
+    EXPECT_EQ(layout.menu->close->hit.Centre().x, mirrored ? 27.0F : 933.0F);
+  }
+}
+
+void PluginPanelOpen(umbra::ui::Harness& harness) {
+  testing::Playing(harness);
+  auto root = std::make_shared<umbra::ui::MenuNode>();
+  root->id = "quiz";
+  root->label_key = "menu.literal";
+  root->label_args = {{.name = "text", .value = std::string("Quiz")}};
+  root->kind = umbra::ui::MenuItemKind::kSubmenu;
+  for (const std::string_view name : {"Yes", "No"}) {
+    umbra::ui::MenuNode choice;
+    choice.id = std::string(name);
+    choice.label_key = "menu.literal";
+    choice.label_args = {{.name = "text", .value = std::string(name)}};
+    choice.kind = umbra::ui::MenuItemKind::kChoice;
+    root->children.push_back(std::move(choice));
+  }
+  harness.Send(umbra::ui::OpenPluginPanel{.root = std::move(root)});
+}
+
+TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(PluginPanelOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  EXPECT_TRUE(layout.menu->full_player);
+  ASSERT_TRUE(layout.menu->title.has_value());
+  EXPECT_EQ(layout.menu->title->text, "Quiz");
+  EXPECT_LT(layout.menu->title->origin.x, 686.0F);
+  ASSERT_EQ(layout.menu->rows.size(), 2U);
+  for (const MenuRowLayout& row : layout.menu->rows) {
+    EXPECT_FALSE(row.category);
+    EXPECT_EQ(row.hit.x, 720.0F);
+    EXPECT_EQ(row.hit.width, 200.0F);
+  }
+  EXPECT_TRUE(layout.menu->rows.front().highlighted);
+}
+
+TEST_F(MenuMotionTest, AListComesFromTheSideOfItsChoicesAndLeavesInOneStep) {
+  settings_menu_ = "list";
+  for (const bool mirrored : {false, true}) {
+    SCOPED_TRACE(mirrored);
+    configure_ = [mirrored](umbra::ui::UiConfig& config) {
+      AsListMenu(config);
+      config.rtl = mirrored;
+    };
+    motion_ = {};
+    Start(WithMenu, Size{960, 540});
+    Toggle(0);
+    const float side = mirrored ? -1 : 1;
+    const MenuPose first = motion_.PoseAt(0);
+    EXPECT_EQ(first.scale, 1);
+    EXPECT_NEAR(first.opacity, 0, 0.01F);
+    EXPECT_NEAR(first.page.categories_shift, side * 22, 0.01F);
+    EXPECT_NEAR(first.page.options_shift, side * 34, 0.01F);
+    const MenuPose open = motion_.PoseAt(220'000);
+    EXPECT_NEAR(open.opacity, 1, 0.01F);
+    EXPECT_NEAR(open.page.categories_shift, 0, 0.01F);
+    EXPECT_NEAR(open.page.options_shift, 0, 0.01F);
+    Follow(300'000);
+    Toggle(400'000);
+    const MenuPose closing = motion_.PoseAt(455'000);
+    ASSERT_NE(closing.leaving, nullptr);
+    EXPECT_GT(closing.shift_x * side, 0);
+    EXPECT_LT(closing.shift_x * side, 18);
+    EXPECT_EQ(motion_.PoseAt(510'000).leaving, nullptr);
+  }
+}
+
+TEST_F(MenuMotionTest, AListTurnsItsChoicesWithItsCategory) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  Start(MenuOpen, Size{960, 540});
+  harness_->Send(umbra::ui::MenuPick{.index = 1});
+  Follow(100'000);
+  const MenuPageMotion first = motion_.PoseAt(100'000).page;
+  ASSERT_NE(first.past, nullptr);
+  ASSERT_TRUE(first.turn_ms.has_value());
+  EXPECT_NEAR(first.past_opacity, 1, 0.01F);
+  EXPECT_NEAR(motion_.PoseAt(125'000).page.past_opacity, 0.5F, 0.01F);
+  EXPECT_EQ(motion_.PoseAt(150'000).page.past, nullptr);
+  EXPECT_FALSE(motion_.Active(400'000));
+}
+
 TEST_F(MenuMotionTest, CoveredControlsLeaveAndComeBack) {
   Start(WithMenu, Size{400, 225});
   Toggle(0);

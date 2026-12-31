@@ -83,6 +83,7 @@ MenuSection MenuOf(const UiState& state) {
     section.open = true;
     section.path = open->path;
     section.highlighted = open->highlighted;
+    section.category = open->category;
   }
   return section;
 }

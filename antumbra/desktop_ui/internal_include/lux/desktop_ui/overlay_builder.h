@@ -119,7 +119,8 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
                    const penumbra::desktop::PixelRect& scissor);
   std::uint64_t ImageKeyFor(
       const std::shared_ptr<const umbra::player::BitmapCue>& image);
-  void AppendImage(const ImageCommand& image, float density);
+  void AppendImage(const ImageCommand& image, float density,
+                   const penumbra::desktop::PixelRect& scissor);
   [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassBackdrop(
       const Rect& rect, float radius, float density,
       const penumbra::desktop::PixelRect& box);
