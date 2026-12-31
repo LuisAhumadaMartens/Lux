@@ -1,0 +1,113 @@
+#include "lux/desktop_ui/reconnect_layout.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <utility>
+
+#include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/notice_style.h"
+#include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/text_blocks.h"
+#include "lux/desktop_ui/text_shaper.h"
+#include "umbra/ui/types.h"
+#include "umbra/ui/view_model.h"
+
+namespace lux::desktop_ui {
+namespace {
+
+struct ReconnectBox {
+  float left = 0;
+  float right = 0;
+  float top = 0;
+  float font = 0;
+  float detail_font = 0;
+  bool detail = false;
+};
+
+void Append(ReconnectLayout& status, const LayoutInput& input,
+            const std::string& text, float font, float& top,
+            const ReconnectBox& box, bool detail) {
+  const float room = std::max(0.0F, box.right - box.left);
+  const float line = font * kReconnectLeading;
+  for (TextBlock& block :
+       MakeWrappedBlocks(*input.shaper, *input.catalogue, text, font, room)) {
+    const float advance = block.shaped.advance * block.font_size;
+    block.origin = Point{box.left + ((room - advance) / 2),
+                         BaselineIn(input.shaper->Metrics(), font, top, line)};
+    top += line;
+    if (detail) {
+      status.detail.push_back(std::move(block));
+    } else {
+      status.text.push_back(std::move(block));
+    }
+  }
+}
+
+}
+
+void PlaceReconnect(Layout& layout, const LayoutInput& input) {
+  const umbra::ui::ModesSection& modes = input.view_model->modes;
+  if (!modes.reconnecting.has_value() || !layout.spinner.has_value()) {
+    return;
+  }
+  const float width = input.viewport.width;
+  const float height = input.viewport.height;
+  const bool upright = height > width;
+  const bool television = modes.layout == umbra::ui::Layout::kTv;
+  const float scale = television ? kReconnectTelevisionScale : 1.0F;
+  SpinnerLayout& spinner = *layout.spinner;
+
+  ReconnectBox box{.left = kReconnectInset,
+                   .right = width - kReconnectInset,
+                   .top = (height / 2) + (kReconnectOffset * scale),
+                   .font = kReconnectFontSize * scale,
+                   .detail_font = kReconnectDetailFontSize * scale,
+                   .detail = input.style->detailed};
+  if (!upright && width < kNoticeCompactWidth) {
+    spinner.centre.y = (height / 2) - kReconnectCompactOffset;
+    box.top = (height / 2) + kReconnectCompactOffset;
+    box.font = kReconnectCompactFontSize;
+  }
+  if (!upright && width < kNoticeShortWidth) {
+    spinner.centre.y = height * kReconnectShortSpinnerCentre;
+    box.top = spinner.centre.y + kReconnectShortOffset;
+    box.detail = false;
+  }
+  if (!upright && width < kNoticeTinyWidth) {
+    box.font = kReconnectTinyFontSize;
+    spinner.side = std::min(spinner.side, kReconnectTinySpinnerSize);
+    spinner.radius = spinner.side / 2;
+  }
+  if (layout.statistics_panel.has_value()) {
+    if (upright || width < kReconnectStatisticsWidth) {
+      layout.spinner.reset();
+      return;
+    }
+    spinner.centre.x = width * kReconnectStatisticsSpinnerCentre;
+    box.left = width * kReconnectStatisticsTextCentre;
+  }
+
+  ReconnectLayout status;
+  status.message = input.catalogue->Resolve("notice.reconnecting", {});
+  float top = box.top;
+  Append(status, input, status.message, box.font, top, box, false);
+  if (box.detail) {
+    const std::string attempt = input.catalogue->Resolve(
+        "notice.attempt",
+        {umbra::ui::TextArg{.name = "attempt",
+                            .value = std::int64_t{modes.reconnecting->attempt}},
+         umbra::ui::TextArg{
+             .name = "attempts",
+             .value = std::int64_t{modes.reconnecting->attempt_limit}}});
+    Append(status, input, attempt, box.detail_font, top, box, true);
+    status.message = absl::StrCat(status.message, " ", attempt);
+  }
+  status.bounds = Rect{box.left, box.top, std::max(0.0F, box.right - box.left),
+                       top - box.top};
+  layout.reconnecting = std::move(status);
+}
+
+}

@@ -229,6 +229,32 @@ TEST_F(UiDriverTest, AttachShowsTheErrorAndNotTheWarningOfAFailedPlayer) {
   EXPECT_FALSE(snapshot->modes.warning.has_value());
 }
 
+TEST_F(UiDriverTest, TheConnectionSignalCarriesTheSampledLoss) {
+  player_.sample.has_source = true;
+  player_.sample.can_play = true;
+  player_.sample.paused = false;
+  Create();
+  player_.sample.connection = ConnectionLoss{.attempt = 2, .attempt_limit = 3};
+  player_.Emit(PlayerSignal::kConnection);
+  auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionLost);
+  player_.sample.connection.reset();
+  player_.Emit(PlayerSignal::kConnection);
+  snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionRestored);
+}
+
+TEST_F(UiDriverTest, AttachHearsOfAConnectionAlreadyLost) {
+  player_.sample.has_source = true;
+  player_.sample.can_play = true;
+  player_.sample.paused = false;
+  player_.sample.connection = ConnectionLoss{.attempt = 3, .attempt_limit = 3};
+  Create();
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.notice.has_value());
+}
+
 TEST_F(UiDriverTest, AttachReproducesAPlayingPlayer) {
   player_.sample.has_source = true;
   player_.sample.can_play = true;

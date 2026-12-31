@@ -279,6 +279,7 @@
     }
   },
   "settingsMenu": "drawer",
+  "detailed": true,
   "statistics": {
     "surface": "corner",
     "inSettings": true

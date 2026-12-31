@@ -18,6 +18,7 @@
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
@@ -174,6 +175,9 @@ class SampleSink {
     static_cast<void>(cap);
   }
   virtual void OnSourceError(base::ErrorDetail detail) = 0;
+  virtual void OnConnectionChanged(std::optional<ConnectionLoss> loss) {
+    static_cast<void>(loss);
+  }
 };
 
 class SampleSource {

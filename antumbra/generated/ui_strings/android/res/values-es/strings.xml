@@ -75,11 +75,15 @@
   <string name="menu_speed" formatted="false">Velocidad</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtítulos</string>
+  <string name="notice_attempt" formatted="false">Intento {attempt} de {attempts}</string>
   <string name="notice_behind_live" formatted="false">Esa parte ya no está disponible. Se reproduce la más antigua.</string>
+  <string name="notice_connection_lost" formatted="false">Se perdió la conexión. Se reproduce lo que ya está cargado.</string>
+  <string name="notice_connection_restored" formatted="false">Conexión recuperada.</string>
   <string name="notice_dismiss" formatted="false">Descartar</string>
   <string name="notice_hdr_lost" formatted="false">HDR ya no está disponible en esta pantalla. Se reproduce en SDR.</string>
   <string name="notice_incomplete" formatted="false">Este video está incompleto. Termina en {time}.</string>
   <string name="notice_live_ended" formatted="false">La transmisión en vivo terminó</string>
+  <string name="notice_reconnecting" formatted="false">Reconectando…</string>
   <string name="notice_subtitles" formatted="false">No se pueden mostrar los subtítulos.</string>
   <string name="notice_up_next" formatted="false">A continuación</string>
   <string name="notice_up_next_in" formatted="false">A continuación en {seconds}</string>

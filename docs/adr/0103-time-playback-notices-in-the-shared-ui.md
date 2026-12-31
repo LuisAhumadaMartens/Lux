@@ -57,3 +57,22 @@ while they are open includes them. A player under 480 pixels wide gives the whol
 button, and one under 240 pixels offers no details. The menu style decides how they open, with the numbers in
 `tools/design/error_defaults.py`.
 
+## Amendment (2026-12-31): a lost connection
+
+The engine now reports a dropped connection. A retry counts when the transfer got no HTTP answer, or broke off after
+a successful one. A server that answers with an error is not a lost connection. HLS and DASH media requests and HLS
+playlist refreshes report it. A progressive file has no retry in the middle of playback, so it reports none.
+
+The signal travels on the player's internal event queue to the shared UI, so the public API and the C ABI gain
+nothing. Data from the same stream or playlist ends the loss.
+
+- The UI speaks up at the second retry, or at the only one when the application allows a single retry. One dropped
+  request that the first retry recovers stays silent.
+- While the loaded part plays or is paused, `modes.notice` carries `kind` `connection_lost`, with `code` 0.
+- While the spinner shows, `modes.reconnecting` carries `attempt` and `attempts`. It is withheld during an ad break.
+- When the connection is back after either of those, `modes.notice` carries `connection_restored`.
+
+The reconnecting state takes its numbers from the token generator, like the notice, and is the same for every menu
+style, so it adds no theme member of its own. The theme format gains `detailed`, false unless a theme sets it: a
+detailed theme shows the code of a warning's notice and the number of the running attempt. It is a manifest member
+of contract 2.
