@@ -192,6 +192,32 @@ public struct LuxUIAdMarker: Sendable, Equatable, Decodable {
     }
 }
 
+public struct LuxUIChapter: Sendable, Equatable, Decodable {
+    public let startMicroseconds: Int64
+    public let endMicroseconds: Int64
+    public let title: String
+
+    private enum CodingKeys: String, CodingKey {
+        case startMicroseconds = "start_us"
+        case endMicroseconds = "end_us"
+        case title
+    }
+}
+
+public struct LuxUIAdPlayback: Sendable, Equatable, Decodable {
+    public let positionMicroseconds: Int64
+    public let rate: Double
+    public let anchorMicroseconds: Int64
+    public let durationMicroseconds: Int64?
+
+    private enum CodingKeys: String, CodingKey {
+        case positionMicroseconds = "position_us"
+        case rate
+        case anchorMicroseconds = "anchor_us"
+        case durationMicroseconds = "duration_us"
+    }
+}
+
 public struct LuxUISeekBar: Sendable, Equatable, Decodable {
     public let version: UInt64
     public let playhead: LuxUIPlayhead
@@ -203,6 +229,8 @@ public struct LuxUISeekBar: Sendable, Equatable, Decodable {
     public let bufferedMicroseconds: [[Int64]]
     public let adMarkers: [LuxUIAdMarker]
     public let scrub: LuxUIScrub?
+    public internal(set) var chapters: [LuxUIChapter]?
+    public internal(set) var ad: LuxUIAdPlayback?
 
     public static let empty = LuxUISeekBar(
         version: 0,
@@ -211,7 +239,7 @@ public struct LuxUISeekBar: Sendable, Equatable, Decodable {
         windowMicroseconds: [0, 0], bufferedMicroseconds: [], adMarkers: [], scrub: nil)
 
     private enum CodingKeys: String, CodingKey {
-        case version, playhead, live, scrub
+        case version, playhead, live, scrub, chapters, ad
         case durationMicroseconds = "duration_us"
         case durationKnown = "duration_known"
         case atLiveEdge = "at_live_edge"
