@@ -668,6 +668,46 @@ TEST_P(ThemeMatrixTest, ADetailedPanelDrawsBitRatesCodecsAndBars) {
   }
 }
 
+TEST_P(ThemeMatrixTest, ADividedSegmentKeepsItsLineAboveItsCaption) {
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.daylight", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  RigOptions options;
+  options.width = 960;
+  options.height = 540;
+  options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                umbra::ui::Layout::kDesktop);
+  options.config.theme_layout =
+      opened->feed->SelectLayout("desktop", {}, diagnostics);
+  options.ui.theme = opened->feed;
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Paused(rig->harness);
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.Send(umbra::ui::SetMenu{
+      .root = umbra::ui::BuildPlayerMenu(
+          DetailedTracks(), "", {}, false, true, true,
+          {.detailed = true, .panel = true, .quality_bars = false})});
+  rig->harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  rig->harness.Send(umbra::ui::MenuPick{.index = 1});
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.AdvanceMillis(400);
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  ASSERT_TRUE(rig->ui->GetLayout().menu.has_value());
+  const std::vector<MenuRowLayout>& rows = rig->ui->GetLayout().menu->rows;
+  const auto divided = std::ranges::find_if(
+      rows, [](const MenuRowLayout& row) { return row.divider.has_value(); });
+  ASSERT_NE(divided, rows.end());
+  ASSERT_NE(divided, rows.begin());
+  ASSERT_TRUE(divided->caption.has_value());
+  EXPECT_FLOAT_EQ(divided->divider->y, std::prev(divided)->hit.Bottom() + 6);
+  EXPECT_GT(divided->caption->origin.y - divided->caption->font_size,
+            divided->divider->y);
+}
+
 TEST_P(ThemeMatrixTest, TheSettingsPanelMoves) {
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu

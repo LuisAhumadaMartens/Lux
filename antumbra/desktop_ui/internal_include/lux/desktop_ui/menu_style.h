@@ -62,6 +62,7 @@ inline constexpr float kGroupBarText = 11;
 inline constexpr float kGroupBarStep = 7;
 inline constexpr float kGroupBarBase = 6;
 inline constexpr float kGroupBarCorner = 6;
+inline constexpr float kGroupBarReach = 5;
 inline constexpr float kGroupBarFocusCorner = 9;
 inline constexpr float kGroupBarOpacity = 0.2F;
 inline constexpr float kGroupBarPlayingOpacity = 0.55F;

@@ -251,8 +251,13 @@ void PaintPage(DrawList& list, const MenuLayout& menu,
                      (row.shape != MenuRowShape::kRow ||
                       row.label.origin.y - row.label.font_size < look.list_top);
     if (cut) {
-      list.PushClip(Rect{menu.panel.x, look.list_top, menu.panel.width,
-                         menu.panel.Bottom() - look.list_top});
+      const float reach = kGroupBarReach * look.scale;
+      const bool resting_bar = row.shape == MenuRowShape::kBar &&
+                               row.bar.has_value() &&
+                               row.bar->y >= look.list_top - reach;
+      const float top = resting_bar ? look.list_top - reach : look.list_top;
+      list.PushClip(
+          Rect{menu.panel.x, top, menu.panel.width, menu.panel.Bottom() - top});
     }
     PaintPanelRow(list, row, paint, hovering && *interaction.menu_row == index,
                   !hovering && row.highlighted &&

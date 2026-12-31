@@ -193,7 +193,6 @@ std::vector<MenuRowLayout> PlaceSegment(
   const float inset = kPanelRowPadding * scale;
   const float well_width = std::max(0.0F, metrics.width - (2 * inset));
   float y = top + (block.divided ? kPanelBreak * scale : 0);
-  const float line_top = y;
   y += SegmentStart(head, block.divided) * scale;
   TextBlock caption =
       text.Block(metrics.input->catalogue->Resolve(head.group, {}),
@@ -227,7 +226,7 @@ std::vector<MenuRowLayout> PlaceSegment(
       row.caption = caption;
       if (block.divided) {
         row.divider = Rect{metrics.left + inset,
-                           line_top + ((kPanelBreak - kPanelBreakLine) * scale),
+                           top + ((kPanelBreak - kPanelBreakLine) * scale),
                            well_width, 1};
       }
     }
