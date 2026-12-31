@@ -20,7 +20,8 @@ public class LuxVideoCodec private constructor(
 ) : MediaCodec.Callback() {
     private val handler = Handler(thread.looper)
     private val lock = Any()
-    private val restartLock = Any()
+    private val codecLock = Any()
+    private var released = false
     private var epoch = 0L
 
     private var requestedEpoch = 0L
@@ -57,19 +58,20 @@ public class LuxVideoCodec private constructor(
     public fun setSurface(surface: Surface): Int = guard { codec.setOutputSurface(surface) }
 
     public fun flush(next: Long): Int = guard {
-        synchronized(restartLock) {
-            requestedEpoch = next
-            codec.flush()
-        }
+        requestedEpoch = next
+        codec.flush()
         handler.post { resume(next) }
     }
 
     public fun release() {
         synchronized(lock) { listener = 0L }
-        try {
-            codec.release()
-        } catch (error: IllegalStateException) {
-            Log.w(TAG, "release failed", error)
+        synchronized(codecLock) {
+            released = true
+            try {
+                codec.release()
+            } catch (error: IllegalStateException) {
+                Log.w(TAG, "release failed", error)
+            }
         }
         thread.quitSafely()
     }
@@ -97,8 +99,8 @@ public class LuxVideoCodec private constructor(
     }
 
     private fun resume(next: Long) {
-        val status = synchronized(restartLock) {
-            if (next != requestedEpoch) {
+        val status = synchronized(codecLock) {
+            if (released || next != requestedEpoch) {
                 return
             }
             epoch = next
@@ -132,18 +134,23 @@ public class LuxVideoCodec private constructor(
         }
     }
 
-    private inline fun guard(call: () -> Unit): Int = try {
-        call()
-        OK
-    } catch (error: MediaCodec.CodecException) {
-        Log.w(TAG, "codec call failed " + error.diagnosticInfo, error)
-        if (error.isTransient) TRANSIENT else FATAL
-    } catch (error: IllegalStateException) {
-        Log.w(TAG, "codec call in the wrong state", error)
-        FATAL
-    } catch (error: IllegalArgumentException) {
-        Log.w(TAG, "codec call rejected", error)
-        FATAL
+    private inline fun guard(call: () -> Unit): Int = synchronized(codecLock) {
+        if (released) {
+            return@synchronized FATAL
+        }
+        try {
+            call()
+            OK
+        } catch (error: MediaCodec.CodecException) {
+            Log.w(TAG, "codec call failed " + error.diagnosticInfo, error)
+            if (error.isTransient) TRANSIENT else FATAL
+        } catch (error: IllegalStateException) {
+            Log.w(TAG, "codec call in the wrong state", error)
+            FATAL
+        } catch (error: IllegalArgumentException) {
+            Log.w(TAG, "codec call rejected", error)
+            FATAL
+        }
     }
 
     public companion object {

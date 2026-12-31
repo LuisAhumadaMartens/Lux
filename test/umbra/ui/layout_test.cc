@@ -438,6 +438,47 @@ TEST(ThemeLayoutView, TheAdBandIsFixedAndFollowsTheLayoutRows) {
   }
 }
 
+TEST(ThemeLayoutView, AThemeWithSpacingPlacesTheAdControlsBesidePlay) {
+  UiConfig config = ConfigFor(Cases()[0]);
+  config.control_spacing = ControlSpacing{};
+  Harness harness(config);
+  Populate(harness);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                              .skippable = true,
+                              .countdown_seconds = 5,
+                              .pod_index = 1,
+                              .pod_size = 2,
+                              .click_through = true});
+  harness.Send(AdSkipAvailable{});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_TRUE(snapshot->layout.ad_band.empty());
+  const LayoutItemView* trailing = FindItem(snapshot->layout, "trailing");
+  ASSERT_NE(trailing, nullptr);
+  ASSERT_GE(trailing->controls.size(), 2U);
+  EXPECT_EQ(trailing->controls[0], ControlId::kAdLearnMore);
+  EXPECT_EQ(trailing->controls[1], ControlId::kSkipAd);
+  EXPECT_EQ(Edge(*snapshot, ControlId::kAdLearnMore, Direction::kRight),
+            ControlId::kSkipAd);
+  EXPECT_EQ(Edge(*snapshot, ControlId::kSkipAd, Direction::kLeft),
+            ControlId::kAdLearnMore);
+}
+
+TEST(ThemeLayoutView, ABarWithoutAdVolumeDropsTheVolumeControlsDuringAnAd) {
+  UiConfig config = ConfigFor(Cases()[0]);
+  config.ad_volume = false;
+  Harness harness(config);
+  Populate(harness);
+  const auto visible = [&harness](ControlId id) {
+    const auto snapshot = harness.Snapshot();
+    const ControlView* control = FindControl(snapshot->controls.controls, id);
+    return control != nullptr && control->visible;
+  };
+  EXPECT_TRUE(visible(ControlId::kMute));
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  EXPECT_FALSE(visible(ControlId::kMute));
+  EXPECT_FALSE(visible(ControlId::kVolume));
+}
+
 TEST(ThemeLayoutView, WithoutAThemeLayoutTheViewModelKeepsTheLegacyGraph) {
   Harness harness;
   Populate(harness);

@@ -30,3 +30,12 @@ Renderers draw what the section names and write the text from the code. They do 
 
 Web and desktop behave alike, and the native ports get the same rules when they draw the notice. Adding a notice kind
 changes the machine, the string catalogue and each renderer. `LUX_UI_INTENT_DISMISS_NOTICE` is a new C ABI constant.
+
+## Amendment (2026-12-30): the menu style chooses the card
+
+A theme's `settingsMenu` also chooses how the error screen and the notice look: `panel`, `sheet`, `drawer` or
+`list`. The approved design ties the three together, so the theme format gains no member and no contract
+version. A later design that separates them adds its own member then.
+
+The theme still cannot restyle the reconnecting state, and the diagnostic details are not drawn, because the UI
+receives neither a retry signal nor the recorded details.

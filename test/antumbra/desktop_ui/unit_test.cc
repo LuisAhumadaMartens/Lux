@@ -30,6 +30,7 @@
 #include "fake_system_fonts.h"
 #include "harness.h"
 #include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -47,6 +48,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -1763,6 +1765,88 @@ TEST_F(LayoutTest, TheNoticeLosesItsButtonAndThenItsIconAsThePlayerShrinks) {
   const Layout tiny = Compute(testing::Noticed, Size{220.0F, 124.0F});
   ASSERT_TRUE(tiny.notice.has_value());
   EXPECT_TRUE(tiny.notice->icon.Empty());
+}
+
+TEST_F(LayoutTest, AThemeMenuStyleChoosesTheErrorCardOfAWidePlayer) {
+  settings_menu_ = "sheet";
+  const Layout sheet = Compute(testing::Failed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(sheet.error.has_value());
+  EXPECT_EQ(sheet.error->style, CardStyle::kSheet);
+  EXPECT_EQ(sheet.error->surface.Centre().x, 480.0F);
+  EXPECT_EQ(sheet.error->surface_radius, 22.0F);
+  EXPECT_TRUE(sheet.error->surface.Contains(sheet.error->icon.Centre()));
+
+  settings_menu_ = "drawer";
+  const Layout drawer = Compute(testing::Failed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(drawer.error.has_value());
+  EXPECT_EQ(drawer.error->surface, (Rect{656.0F, 0.0F, 304.0F, 540.0F}));
+  EXPECT_EQ(drawer.error->icon.x, 678.0F);
+  EXPECT_EQ(drawer.error->title.front().origin.x, 678.0F);
+
+  settings_menu_ = "list";
+  const Layout list = Compute(testing::Failed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(list.error.has_value());
+  EXPECT_TRUE(list.error->icon.Empty());
+  EXPECT_TRUE(list.error->plain_retry);
+  const TextBlock& title = list.error->title.front();
+  EXPECT_EQ(title.font_size, 24.0F);
+  EXPECT_FLOAT_EQ(title.origin.x + (title.shaped.advance * title.font_size),
+                  920.0F);
+}
+
+TEST_F(LayoutTest, SmallPlayersCentreEveryThemedError) {
+  constexpr std::array<std::string_view, 3> kStyles = {"sheet", "drawer",
+                                                       "list"};
+  for (const std::string_view style : kStyles) {
+    SCOPED_TRACE(style);
+    settings_menu_ = std::string(style);
+    const Layout layout = Compute(testing::Failed, Size{400.0F, 225.0F});
+    ASSERT_TRUE(layout.error.has_value());
+    EXPECT_EQ(layout.error->style, CardStyle::kPanel);
+    EXPECT_TRUE(layout.error->surface.Empty());
+    const TextBlock& title = layout.error->title.front();
+    EXPECT_NEAR(title.origin.x + (title.shaped.advance * title.font_size / 2),
+                200.0F, 0.5F);
+  }
+}
+
+TEST_F(LayoutTest, AnUprightDrawerThemeShowsTheErrorAsABottomSheet) {
+  settings_menu_ = "drawer";
+  const Layout layout = Compute(testing::Failed, Size{390.0F, 693.0F});
+  ASSERT_TRUE(layout.error.has_value());
+  EXPECT_EQ(layout.error->style, CardStyle::kDrawer);
+  EXPECT_EQ(layout.error->surface.x, 0.0F);
+  EXPECT_EQ(layout.error->surface.width, 390.0F);
+  EXPECT_FLOAT_EQ(layout.error->surface.Bottom(), 693.0F);
+  EXPECT_EQ(layout.error->title.front().font_size, 18.0F);
+}
+
+TEST_F(LayoutTest, AThemeMenuStylePlacesTheNotice) {
+  settings_menu_ = "sheet";
+  const Layout sheet = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(sheet.notice.has_value());
+  EXPECT_FLOAT_EQ(sheet.notice->card.Centre().x, 480.0F);
+  EXPECT_EQ(sheet.notice->card.y, 16.0F);
+  EXPECT_EQ(sheet.notice->radius, 16.0F);
+
+  settings_menu_ = "drawer";
+  const Layout drawer = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(drawer.notice.has_value());
+  EXPECT_FLOAT_EQ(drawer.notice->card.Right(), 960.0F);
+  EXPECT_EQ(drawer.notice->card.y, 20.0F);
+  EXPECT_GT(drawer.notice->surface.Right(), 960.0F);
+
+  settings_menu_ = "list";
+  const Layout list = Compute(testing::Noticed, Size{960.0F, 540.0F});
+  ASSERT_TRUE(list.notice.has_value());
+  EXPECT_EQ(list.notice->card.x, 36.0F);
+  EXPECT_EQ(list.notice->card.y, 24.0F);
+  EXPECT_TRUE(list.notice->icon.Empty());
+  EXPECT_EQ(list.notice->lines.front().font_size, 15.0F);
+  const Layout upright = Compute(testing::Noticed, Size{390.0F, 693.0F});
+  ASSERT_TRUE(upright.notice.has_value());
+  EXPECT_EQ(upright.notice->card.x, 18.0F);
+  EXPECT_EQ(upright.notice->card.width, 354.0F);
 }
 
 TEST_F(LayoutTest, ANoticeTakesItsOwnPressesAndItsButtonDismissesIt) {
@@ -6756,6 +6840,176 @@ TEST_F(LayoutTest, TheAdStatusTextSitsAboveTheControlsInEveryLayout) {
       EXPECT_FALSE(layout.IntersectsProviderReserved(control.hit));
     }
   }
+}
+
+TEST(AdBarTest, TheBandFollowsTheDesignAndGrowsToHoldItsControls) {
+  const umbra::ui::ControlSpacing spacing{.gap_px = 16,
+                                          .button_gap_px = 20,
+                                          .row_gap_px = 12,
+                                          .side_px = 20,
+                                          .bottom_px = 14};
+  struct Case {
+    Size viewport;
+    bool touch = false;
+    bool tv = false;
+    std::size_t rows = 1;
+    bool edge = false;
+    bool glass = false;
+    float band = 0;
+  };
+  for (const Case& item :
+       {Case{.viewport = {960, 540}, .rows = 2, .band = 66},
+        Case{.viewport = {960, 540}, .band = 60},
+        Case{.viewport = {960, 540}, .rows = 2, .edge = true, .band = 56},
+        Case{.viewport = {960, 540}, .glass = true, .band = 66},
+        Case{.viewport = {960, 540}, .rows = 2, .glass = true, .band = 82},
+        Case{.viewport = {960, 540}, .touch = true, .rows = 2, .band = 88},
+        Case{.viewport = {960, 540},
+             .touch = true,
+             .rows = 2,
+             .edge = true,
+             .band = 94},
+        Case{.viewport = {400, 225}, .rows = 2, .band = 58},
+        Case{.viewport = {400, 225}, .band = 46},
+        Case{.viewport = {400, 225}, .glass = true, .band = 56},
+        Case{.viewport = {330, 587}, .rows = 2, .band = 66},
+        Case{.viewport = {1440, 810}, .tv = true, .rows = 2, .band = 99}}) {
+    SCOPED_TRACE(::testing::Message()
+                 << item.viewport.width << " rows " << item.rows << " touch "
+                 << item.touch << " edge " << item.edge << " glass "
+                 << item.glass);
+    float target = item.touch ? 48.0F : 44.0F;
+    if (item.tv) {
+      target = 72;
+    }
+    const BarConditions bar{.viewport = item.viewport,
+                            .target = target,
+                            .touch = item.touch,
+                            .tv = item.tv,
+                            .edge = item.edge,
+                            .glass = item.glass
+                                         ? umbra::ui::ControlGlass::kInset
+                                         : umbra::ui::ControlGlass::kFull};
+    const AdBarSizes sizes =
+        AdBarSizesFor(BarSpacingFor(spacing, bar),
+                      AdBarConditions{.viewport = bar.viewport,
+                                      .target = bar.target,
+                                      .track = item.tv ? 6.0F : 4.0F,
+                                      .rows = item.rows,
+                                      .touch = bar.touch,
+                                      .tv = bar.tv,
+                                      .edge = bar.edge,
+                                      .glass = item.glass,
+                                      .pills = true});
+    EXPECT_FLOAT_EQ(sizes.band, item.band);
+    EXPECT_GE(sizes.band, sizes.above + sizes.row + sizes.below);
+  }
+}
+
+TEST(AdBarTest, EachCaseDecidesWhetherTheVolumeShows) {
+  EXPECT_TRUE(ShowsAdVolume({960, 540}, false, false));
+  EXPECT_TRUE(ShowsAdVolume({960, 540}, true, false));
+  EXPECT_TRUE(ShowsAdVolume({400, 225}, false, false));
+  EXPECT_EQ(ShowsAdVolume({330, 587}, false, false), kUprightAdVolume);
+  EXPECT_EQ(ShowsAdVolume({300, 169}, false, false), kNarrowAdVolume);
+  EXPECT_EQ(ShowsAdVolume({400, 225}, true, false), kSmallTouchAdVolume);
+}
+
+void SkippableAdWithALink(umbra::ui::Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                         .skippable = true,
+                                         .countdown_seconds = 4,
+                                         .pod_index = 1,
+                                         .pod_size = 2,
+                                         .click_through = true});
+  harness.Send(umbra::ui::AdPlaybackStarted{});
+  harness.Send(umbra::ui::AdProgressChanged{.position_us = 6'000'000,
+                                            .duration_us = 15'000'000});
+}
+
+void ExpectAdPartsApart(const Layout& layout) {
+  std::vector<Rect> parts{layout.ad_track->clock, layout.ad_track->track,
+                          layout.ad_bar->badge.value_or(Rect{})};
+  std::erase_if(parts, [](const Rect& part) { return part.Empty(); });
+  for (const ControlLayout& control : layout.controls) {
+    parts.push_back(control.pill.has_value() ? control.pill->box
+                                             : control.icon);
+  }
+  for (std::size_t first = 0; first < parts.size(); ++first) {
+    EXPECT_FALSE(layout.IntersectsProviderReserved(parts[first]));
+    EXPECT_GE(parts[first].x, 0);
+    EXPECT_LE(parts[first].Right(), layout.viewport.width);
+    for (std::size_t second = first + 1; second < parts.size(); ++second) {
+      EXPECT_TRUE(parts[first].Intersected(parts[second]).Empty())
+          << first << " and " << second;
+    }
+  }
+}
+
+TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  for (const auto& layout_under_test :
+       {testing::DefaultTheme().layout,
+        testing::ExampleLayout("thread", "inline"),
+        testing::ExampleLayout("harbour", "edge")}) {
+    theme_layout_ = layout_under_test;
+    for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+      for (const Size viewport :
+           {Size{960, 540}, Size{560, 315}, Size{400, 225}, Size{330, 587},
+            Size{300, 169}, Size{241, 136}}) {
+        SCOPED_TRACE(::testing::Message()
+                     << theme_layout_->name << " " << viewport.width);
+        const Layout layout =
+            Compute(SkippableAdWithALink, viewport, {}, locale);
+        ASSERT_TRUE(layout.ad_bar.has_value());
+        ASSERT_TRUE(layout.ad_track.has_value());
+        ExpectAdTargetsOutsideProvider(layout, 24);
+        const ControlLayout* const skip =
+            layout.Find(umbra::ui::ControlId::kSkipAd);
+        ASSERT_NE(skip, nullptr);
+        ASSERT_TRUE(skip->pill.has_value());
+        EXPECT_FALSE(skip->pill->solid);
+        EXPECT_FALSE(skip->label->text.empty());
+        ExpectAdPartsApart(layout);
+      }
+    }
+  }
+}
+
+TEST_F(LayoutTest, TheVolumeSliderOpensInsideTheAdBar) {
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  const Layout closed = Compute(SkippableAdWithALink, Size{960, 540});
+  EXPECT_TRUE(closed.volume_available);
+  EXPECT_EQ(closed.Find(umbra::ui::ControlId::kVolume), nullptr);
+  volume_open_ = true;
+  const Layout open = Relayout(Size{960, 540});
+  const ControlLayout* const volume = open.Find(umbra::ui::ControlId::kVolume);
+  const ControlLayout* const mute = open.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(volume, nullptr);
+  ASSERT_NE(mute, nullptr);
+  EXPECT_LE(volume->hit.Right(), mute->hit.x);
+  EXPECT_FLOAT_EQ(volume->track.Centre().y, mute->icon.Centre().y);
+  ExpectAdTargetsOutsideProvider(open, 24);
+}
+
+TEST_F(LayoutTest, AThemeWithoutSpacingKeepsTheAdBand) {
+  const Layout layout = Compute(SkippableAdWithALink, Size{960, 540});
+  EXPECT_FALSE(layout.ad_bar.has_value());
+  EXPECT_TRUE(layout.ad_countdown.has_value());
 }
 
 TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {

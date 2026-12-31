@@ -1,4 +1,5 @@
 const REGIONS = Object.freeze(["top", "centre", "bottom", "edge"]);
+const MAIN_REGIONS = Object.freeze(["bottom", "edge"]);
 
 export function layoutKey(regions) {
   return JSON.stringify(regions.map((region) => [
@@ -67,6 +68,16 @@ export class ThemeLayout {
 
   region(name) {
     return this.#regions.get(name) ?? null;
+  }
+
+  get progress() {
+    return this.#slots.find(({ slot }) => slot === undefined)?.node ?? null;
+  }
+
+  holdsAdControls(section) {
+    return section.regions.some((region) => MAIN_REGIONS.includes(region.region) && region.rows.some((row) =>
+      row.some((item) => item.controls?.includes("play_pause"))
+      && row.some((item) => item.controls?.includes("skip_ad"))));
   }
 
   build(section) {

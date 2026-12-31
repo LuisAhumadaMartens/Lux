@@ -378,6 +378,10 @@ keyboard shortcut: Tab and Enter, or focus navigation on a remote, reach it unde
 `ads.ui.keyboard_shortcuts_during_ads`, and Escape never activates it. The desktop renderer draws it as an icon with
 its label, like the live badge, and the web component gives it the part `ad-learn-more-button`.
 
+In a theme with `ui.controls.spacing`, Learn more and Skip are not in the ad band. They stand at the start of the slot
+that closes the row of Play, and Tab and the arrow keys follow that order. `UiConfig::ad_volume` hides mute and the
+volume slider during a break where the renderer has no room for them.
+
 ## Input
 
 Renderers normalise physical input into intents. The keyboard map is data in `keyboard_map.h`
