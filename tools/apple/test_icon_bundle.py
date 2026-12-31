@@ -14,7 +14,10 @@ class IconBundleTest(unittest.TestCase):
         self.root = pathlib.Path(self.temporary.name)
         (self.root / "design/icons").mkdir(parents=True)
         (self.root / "design/icons/icons.json").write_text(json.dumps({
-            "icons": [{"name": "play", "aliases": ["start"]}],
+            "icons": [
+                {"name": "play", "aliases": ["start"], "path": "M 0 0 Z"},
+                {"name": "close", "svg": '<path d="M0 0h1"/>'},
+            ],
         }))
         self.bundle = self.root / "LuxIcons.bundle"
         self.bundle.mkdir()
