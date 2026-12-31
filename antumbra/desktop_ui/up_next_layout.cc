@@ -21,7 +21,6 @@
 #include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/up_next_style.h"
 #include "umbra/player/text_track.h"
-#include "umbra/theme/replay_defaults.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -314,70 +313,6 @@ class Card {
   bool rtl_;
 };
 
-float ReplayCentre(float width) {
-  for (const umbra::theme::ReplaySize& size :
-       umbra::theme::kNarrowReplaySizes) {
-    if (width < size.below_width) {
-      return size.centre_fraction;
-    }
-  }
-  return umbra::theme::kDefaultReplaySize.centre_fraction;
-}
-
-struct NoticeSize {
-  float font = kUpNextNoticeSize;
-  float offset = kUpNextNoticeOffset;
-  float rise = kUpNextNoticeAloneRise;
-  float centre = 0;
-};
-
-NoticeSize NoticeSizeFor(float width) {
-  NoticeSize size;
-  size.centre = ReplayCentre(width);
-  if (width < kMinimalPlayerWidth) {
-    size.font = kUpNextMinimalNoticeSize;
-    size.offset = kUpNextNoticeMinimalOffset;
-    size.rise = kUpNextNoticeMinimalAloneRise;
-    size.centre = 0.5F;
-  } else if (width < kSmallPlayerWidth) {
-    size.font = kUpNextSmallNoticeSize;
-    size.offset = kUpNextNoticeSmallOffset;
-    size.rise = kUpNextNoticeSmallAloneRise;
-  } else if (width < kCompactPlayerWidth) {
-    size.offset = kUpNextNoticeCompactOffset;
-  }
-  return size;
-}
-
-void PlaceEndedNotice(Layout& layout, const LayoutInput& input) {
-  const auto [width, height] = input.viewport;
-  const NoticeSize sizes = NoticeSizeFor(width);
-  const float size = sizes.font;
-  const float top = layout.Find(ControlId::kReplayCentre) == nullptr
-                        ? (height / 2) - sizes.rise
-                        : (height * sizes.centre) + sizes.offset;
-  const float available = std::max(0.0F, width - (2 * kUpNextNoticeInset));
-  EndedNoticeLayout notice;
-  notice.message = input.catalogue->Resolve("notice.live_ended", {});
-  const FontMetrics font = input.shaper->Metrics();
-  const float line = size * kLeading;
-  const float box = (font.ascent + font.descent) * size;
-  float next = top;
-  for (std::string& text : WrapText(*input.shaper, input.catalogue->Direction(),
-                                    notice.message, size, available)) {
-    TextBlock block;
-    block.shaped = input.shaper->Shape(text, input.catalogue->Direction());
-    block.text = std::move(text);
-    block.font_size = size;
-    block.origin = Point{(width - (block.shaped.advance * size)) / 2,
-                         next + ((line - box) / 2) + (font.ascent * size)};
-    next += line;
-    notice.lines.push_back(std::move(block));
-  }
-  notice.box = Rect{kUpNextNoticeInset, top, available, next - top};
-  layout.live_ended = std::move(notice);
-}
-
 void HideSeek(Layout& layout) {
   std::erase_if(layout.controls, [](const ControlLayout& control) {
     return control.id == ControlId::kSeekBar;
@@ -501,14 +436,11 @@ bool UpNextCardWanted(const LayoutInput& input) {
          !modes.ad_active && !modes.suspended && !modes.error.has_value();
 }
 
-void PlaceEnding(Layout& layout, const LayoutInput& input) {
+void PlaceUpNext(Layout& layout, const LayoutInput& input) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
   if (layout.error.has_value() || modes.ad_active ||
       (layout.statistics_panel.has_value() && layout.statistics_panel->small)) {
     return;
-  }
-  if (modes.live_ended) {
-    PlaceEndedNotice(layout, input);
   }
   if (!UpNextCardWanted(input)) {
     return;

@@ -123,18 +123,9 @@ void PaintButtons(DrawList& list, const Layout& layout, const Style& style,
 
 }
 
-void PaintEnding(DrawList& list, const Layout& layout, const Style& style,
-                 const UpNextPaint& paint) {
+void PaintUpNextCard(DrawList& list, const Layout& layout, const Style& style,
+                     const UpNextPaint& paint) {
   const float entered = std::clamp(paint.entered, 0.0F, 1.0F);
-  if (layout.live_ended) {
-    list.PushMotion(
-        Affine::Translation(0, (1 - entered) * kUpNextNoticeEnterRise),
-        entered);
-    for (const TextBlock& line : layout.live_ended->lines) {
-      PaintLine(list, line, kUpNextForegroundColour, false);
-    }
-    list.PopMotion();
-  }
   if (!layout.up_next) {
     return;
   }

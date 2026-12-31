@@ -274,6 +274,11 @@ every theme layout:
   viewport and use a compact layout in short windows. The retry button appears when the projection marks
   the error as retryable. The fullscreen exit
   remains reachable by pointer, keyboard and the accessibility tree.
+- A theme's menu style chooses the card of the error and of the notice, as the
+  [theme guide](../guides/designing-a-theme.md#error-card-and-notice) lists. `PlaceError` and `PlaceNotice` in
+  `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
+  which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
+  motion shows it at once.
 - The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
 
 ## States
@@ -657,7 +662,7 @@ tree on every snapshot and compare it with the last one.
   highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
 - A playback notice is a status named by its text, with a Dismiss button when the card has one.
 - Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 6 and 7 the
-  notice and its button, 8 the "Up next" card, 9 the line of a finished live stream, 256 plus the control identifier
+  notice and its button, 8 the line of a finished live stream, 9 the "Up next" card, 256 plus the control identifier
   for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
 - Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
   politeness, so a bridge posts each one once as a polite or assertive announcement.

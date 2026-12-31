@@ -20,7 +20,7 @@ namespace lux::desktop_ui {
 
 [[nodiscard]] bool UpNextCardWanted(const LayoutInput& input);
 
-void PlaceEnding(Layout& layout, const LayoutInput& input);
+void PlaceUpNext(Layout& layout, const LayoutInput& input);
 
 struct UpNextPaint {
   float progress = 0;
@@ -29,8 +29,8 @@ struct UpNextPaint {
   float entered = 1.0F;
 };
 
-void PaintEnding(DrawList& list, const Layout& layout, const Style& style,
-                 const UpNextPaint& paint);
+void PaintUpNextCard(DrawList& list, const Layout& layout, const Style& style,
+                     const UpNextPaint& paint);
 
 class UpNextClock {
  public:

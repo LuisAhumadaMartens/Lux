@@ -26,6 +26,7 @@ import {
   clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
 } from "./theme_values.mjs";
 import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
+import { THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, applyThemeStyle } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
@@ -448,6 +449,7 @@ const STYLE = `
     --replay-icon: var(--lux-replay-icon-480);
     --replay-centre: var(--lux-replay-centre-480);
   }
+  .live-ended { --replay-centre: var(--lux-replay-centre-480); }
 }
 @container (width < 340px) {
   .replay-overlay > button[data-control="replay_centre"] {
@@ -455,6 +457,7 @@ const STYLE = `
     --replay-icon: var(--lux-replay-icon-340);
     --replay-centre: var(--lux-replay-centre-340);
   }
+  .live-ended { --replay-centre: var(--lux-replay-centre-340); }
 }
 @container (width < 240px) {
   .replay-overlay > button[data-control="replay_centre"] {
@@ -462,6 +465,7 @@ const STYLE = `
     --replay-icon: var(--lux-replay-icon-240);
     --replay-centre: var(--lux-replay-centre-240);
   }
+  .live-ended { --replay-centre: var(--lux-replay-centre-240); }
 }
 .root[data-motion="full"] .replay-overlay > button {
   animation: lux-replay-appear var(--lux-replay-entrance-duration) var(--lux-replay-entrance-easing);
@@ -557,6 +561,7 @@ const STYLE = `
   text-align: center;
   color: var(--lux-up-next-foreground-colour);
   font-size: var(--lux-up-next-notice-size);
+  font-weight: 700;
   pointer-events: none;
 }
 .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-notice-alone-rise)); }
@@ -582,7 +587,11 @@ const STYLE = `
 .root[data-width-small] .up-next-title { font-size: var(--lux-up-next-small-title-size); }
 .root[data-width-small] .up-next-actions { grid-column: auto; }
 .root[data-width-small] .up-next-actions > button { flex: none; }
-.root[data-width-small] .live-ended { font-size: var(--lux-up-next-small-notice-size); }
+.root[data-width-small] .live-ended {
+  top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-small-offset));
+  font-size: var(--lux-up-next-small-notice-size);
+}
+.root[data-width-small] .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-small-notice-alone-rise)); }
 .root[data-width-narrow] .up-next { gap: var(--lux-up-next-narrow-gap); bottom: calc(var(--lux-target-minimum) + var(--lux-spacing-large)); }
 .root[data-width-narrow][data-up-next] :is(.progress, .seekbar) { visibility: hidden; }
 .root[data-width-narrow] .up-next:not([data-held]) { z-index: calc(var(--lux-layer-controls) + 1); }
@@ -591,7 +600,16 @@ const STYLE = `
 .root[data-width-minimal] .up-next-label,
 .root[data-width-minimal] .up-next-actions > button[data-control="up_next_cancel"] { display: none; }
 .root[data-width-minimal] .up-next-title { font-size: var(--lux-up-next-minimal-title-size); }
-.root[data-width-minimal] .live-ended { font-size: var(--lux-up-next-minimal-notice-size); }
+.root[data-width-minimal] .live-ended {
+  left: calc(var(--lux-target-minimum) + var(--lux-up-next-small-inset));
+  right: calc(var(--lux-target-minimum) + var(--lux-up-next-small-inset));
+  font-size: var(--lux-up-next-minimal-notice-size);
+}
+.root[data-width-minimal] .live-ended[data-alone] {
+  left: var(--lux-up-next-notice-inset);
+  right: var(--lux-up-next-notice-inset);
+  top: calc(50% - var(--lux-up-next-minimal-notice-alone-rise));
+}
 @media (orientation: portrait) {
   .root[data-layout="mobile"] .up-next { left: var(--lux-up-next-small-inset); right: var(--lux-up-next-small-inset); width: auto; }
 }
@@ -874,6 +892,7 @@ button.error-exit {
   .error-code { font-size: var(--lux-error-tiny-code-size); }
   button.error-retry { font-size: var(--lux-error-tiny-retry-size); margin-top: var(--lux-error-tiny-retry-margin); padding: var(--lux-error-tiny-retry-padding-y) var(--lux-error-tiny-retry-padding-x); }
 }
+${THEMED_ERROR_STYLE}
 .controls {
   position: absolute;
   left: 0;
@@ -2172,7 +2191,7 @@ button[data-volume-bridge="sideways"]::after {
 .minimal-chrome {
   display: none;
 }
-.root[data-width-minimal]:not([data-ad])[data-controls="visible"] .minimal-chrome {
+.root[data-width-minimal]:not([data-ad], :has(.error:not([hidden])))[data-controls="visible"] .minimal-chrome {
   position: absolute;
   inset: 0;
   z-index: var(--lux-layer-controls);
@@ -2252,7 +2271,7 @@ button[data-volume-bridge="sideways"]::after {
 .root[data-width-small]:has(.stats:not([hidden], [data-portrait])) .seek-feedback {
   display: none;
 }
-${STATISTICS_STYLE}${NOTICE_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
+${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -4463,6 +4482,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
+    this.#syncThemeStyle();
     this.#renderFailure(modes.ad.active ? null : modes.error);
     this.#renderNotice(modes);
     this.#renderAdBand(modes.ad);
@@ -4606,6 +4626,7 @@ export class LuxPlayerElement extends HTMLElement {
       changed ||= root.hasAttribute(attribute) !== applies;
       root.toggleAttribute(attribute, applies);
     }
+    this.#syncThemeStyle();
     if (!changed) {
       if (this.#menuWasOpen) {
         this.#applyMenuStyle();
@@ -4805,6 +4826,12 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #syncThemeStyle() {
+    applyThemeStyle(this.#root, this.#sections.theme_animations?.settings_menu, {
+      width: this.#root.clientWidth, height: this.#visibleHeight(), fullWidth: playerWidthThresholds.small,
+    });
+  }
+
   #renderNotice(modes) {
     const card = this.#notice;
     const notice = modes?.notice ?? null;
@@ -4817,6 +4844,7 @@ export class LuxPlayerElement extends HTMLElement {
       const duration = (this.#sections.seek_bar?.duration_us ?? 0) / 1e6;
       card.show(this.#text(key, key === "notice.incomplete" ? { time: formatClock(duration) } : {}), {
         dismissLabel: this.#text("notice.dismiss"), dismissible: this.#root.dataset.layout !== "tv", animate,
+        fromSide: this.#root.dataset.themeStyle === "drawer",
       });
     }
     if (focused && (key === undefined || card.closeButton.hidden)) this.#root.focus({ preventScroll: true });

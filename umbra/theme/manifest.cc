@@ -180,7 +180,7 @@ struct IntegerSetting {
   std::string_view problem;
 };
 
-constexpr std::array<IntegerSetting, 5> kIntegerSettings{{
+constexpr std::array<IntegerSetting, 6> kIntegerSettings{{
     {.key = "ui.progress.rest_height_px",
      .largest = 64,
      .problem = "a progress height is an integer from 0 to 64"},
@@ -193,6 +193,9 @@ constexpr std::array<IntegerSetting, 5> kIntegerSettings{{
     {.key = "ui.controls.auto_hide_tv_ms",
      .largest = std::numeric_limits<std::int64_t>::max(),
      .problem = "a hide delay is an integer of at least 0"},
+    {.key = "ui.spinner.delay_ms",
+     .largest = std::numeric_limits<std::int64_t>::max(),
+     .problem = "the spinner delay is an integer of at least 0"},
     {.key = "ui.spinner.size_px",
      .largest = 256,
      .problem = "the spinner size is an integer from 0 to 256"},

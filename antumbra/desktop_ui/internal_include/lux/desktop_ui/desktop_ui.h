@@ -139,6 +139,7 @@ class DesktopUi {
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();
   void FrameNotice(FrameInput& input);
+  void FrameError(FrameInput& input);
   float EndingEntrance(bool reduced_motion);
   void UpdateUpNextClock(std::int64_t now_us);
   [[nodiscard]] bool EndingMoving() const;
@@ -171,6 +172,8 @@ class DesktopUi {
   ChromeFade volume_fade_;
   ChromeFade volume_motion_;
   ChromeFade notice_fade_;
+  std::optional<std::int64_t> error_since_us_;
+  bool error_arriving_ = false;
   std::optional<NoticeLayout> shown_notice_;
   std::optional<NextVideoCard> next_video_;
   UpNextClock up_next_clock_;

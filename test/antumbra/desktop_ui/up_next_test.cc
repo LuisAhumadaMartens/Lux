@@ -386,29 +386,11 @@ TEST_F(UpNextTest, AccessibilityNamesTheCardAndItsActions) {
   }
 }
 
-TEST_F(UpNextTest, AFinishedLiveStreamSaysSo) {
+TEST_F(UpNextTest, AFinishedLiveStreamLeavesNoEmptyBar) {
   FinishLive();
   const Layout& layout = Compute(Size{960, 540});
-  ASSERT_TRUE(layout.live_ended.has_value());
-  EXPECT_EQ(layout.live_ended->message, "This live stream has ended");
-  EXPECT_FALSE(layout.up_next.has_value());
-  EXPECT_EQ(layout.Find(ControlId::kReplayCentre), nullptr);
-  EXPECT_FLOAT_EQ(layout.live_ended->box.y, (540.0F / 2) - 12);
-  const AccessibilityTree tree =
-      BuildAccessibilityTree(AccessibilityInput{.view_model = snapshot_.get(),
-                                                .layout = &layout,
-                                                .catalogue = &catalogue_,
-                                                .announced_through = 0});
-  const AccessibleNode* status = tree.Find(kAccessibleLiveEndedId);
-  ASSERT_NE(status, nullptr);
-  EXPECT_EQ(status->role, AccessibleRole::kStatus);
-  EXPECT_EQ(status->name, "This live stream has ended");
-}
-
-TEST_F(UpNextTest, ASmallPlayerPlacesTheEndedLineByTheDesign) {
-  FinishLive();
-  EXPECT_FLOAT_EQ(Compute(Size{400, 225}).live_ended->box.y, (225.0F / 2) - 10);
-  EXPECT_FLOAT_EQ(Compute(Size{230, 130}).live_ended->box.y, (130.0F / 2) - 8);
+  EXPECT_TRUE(layout.controls.empty());
+  EXPECT_TRUE(layout.surfaces.empty());
 }
 
 TEST_F(UpNextTest, TheCardSlidesInAndTheEndedLineRises) {

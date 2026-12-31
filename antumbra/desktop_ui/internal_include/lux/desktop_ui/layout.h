@@ -55,7 +55,14 @@ struct ErrorButton {
   std::optional<TextBlock> text;
 };
 
+enum class CardStyle { kPanel, kSheet, kDrawer, kList };
+
 struct ErrorLayout {
+  CardStyle style = CardStyle::kPanel;
+  Rect surface;
+  float surface_radius = 0;
+  bool plain_retry = false;
+  bool rtl = false;
   Rect panel;
   Rect icon;
   std::vector<TextBlock> title;
@@ -70,6 +77,9 @@ struct ErrorLayout {
 };
 
 struct NoticeLayout {
+  CardStyle style = CardStyle::kPanel;
+  bool full = false;
+  Rect surface;
   Rect card;
   Rect icon;
   std::vector<TextBlock> lines;
@@ -97,7 +107,7 @@ struct UpNextLayout {
   bool centred = false;
 };
 
-struct EndedNoticeLayout {
+struct LiveEndedLayout {
   Rect box;
   std::vector<TextBlock> lines;
   std::string message;
@@ -284,10 +294,10 @@ struct Layout {
   float time_separator_margin = 0;
   std::optional<ErrorLayout> error;
   std::optional<NoticeLayout> notice;
+  std::optional<LiveEndedLayout> live_ended;
   std::optional<StatisticsCodeLayout> statistics_code;
   std::optional<StatisticsPanelLayout> statistics_panel;
   std::optional<UpNextLayout> up_next;
-  std::optional<EndedNoticeLayout> live_ended;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;

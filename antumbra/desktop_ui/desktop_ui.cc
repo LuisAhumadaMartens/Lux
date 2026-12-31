@@ -29,6 +29,7 @@
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/input_translator.h"
@@ -920,11 +921,11 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
-      !fade_.Settled() || !notice_fade_.Settled() || animator_.Active(now_us) ||
-      !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      translator_.VolumeClosePending() || seek.scrub.has_value() ||
-      chrome_motion_.Active() || now_us < error_copied_until_ ||
-      EndingMoving() || StatisticsMoving() ||
+      !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
+      animator_.Active(now_us) || !volume_fade_.Settled() ||
+      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
+      now_us < error_copied_until_ || EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -970,11 +971,38 @@ void DesktopUi::FrameNotice(FrameInput& input) {
       noticing, frame_time_us_, static_cast<std::int64_t>(ms * kUsPerMs),
       noticing ? kEnterEase : kLeaveEase);
   input.notice_alpha = alpha;
-  input.notice_shift =
-      (alpha - 1) * (noticing ? kNoticeEnterOffset : kNoticeLeaveOffset);
+  const bool sliding = noticing && shown_notice_.has_value() &&
+                       shown_notice_->full &&
+                       shown_notice_->style == CardStyle::kDrawer;
+  input.notice_slide = sliding ? (1 - alpha) * kNoticeDrawerEnterOffset : 0.0F;
+  input.notice_shift = sliding ? 0.0F
+                               : (alpha - 1) * (noticing ? kNoticeEnterOffset
+                                                         : kNoticeLeaveOffset);
   if (!noticing && alpha > 0 && shown_notice_.has_value()) {
     input.leaving_notice = &*shown_notice_;
   }
+}
+
+void DesktopUi::FrameError(FrameInput& input) {
+  constexpr CubicBezier kArriveEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
+  constexpr float kUsPerMs = 1000.0F;
+  error_arriving_ = false;
+  if (!layout_.error.has_value()) {
+    error_since_us_.reset();
+    return;
+  }
+  if (!error_since_us_.has_value()) {
+    error_since_us_ = frame_time_us_;
+  }
+  if (input.reduced_motion || style_.settings_menu.empty()) {
+    return;
+  }
+  const auto elapsed_ms =
+      static_cast<float>(frame_time_us_ - *error_since_us_) / kUsPerMs;
+  input.error_alpha = std::clamp(elapsed_ms / kErrorEnterMs, 0.0F, 1.0F);
+  input.error_arrival = EvaluateEasing(
+      kArriveEase, std::clamp(elapsed_ms / kErrorArriveMs, 0.0F, 1.0F));
+  error_arriving_ = elapsed_ms < kErrorArriveMs;
 }
 
 float DesktopUi::ChromeAlpha() {
@@ -1088,6 +1116,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
   FrameNotice(input);
+  FrameError(input);
   const bool volume_open = layout_.volume_hover.has_value();
   if (input.reduced_motion || !layout_.volume_available ||
       !snapshot_->modes.chrome_visible) {

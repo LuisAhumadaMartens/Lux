@@ -229,6 +229,66 @@ test("a finished live stream says so, and only while it is the ended one", async
   });
 });
 
+test("the finished live stream line sits where the design puts it at every width", async () => {
+  const cases = [
+    { width: 960, height: 540, underReplay: 320, alone: 258, size: "16px" },
+    { width: 560, height: 315, underReplay: 191.5, alone: 191.5, size: "16px" },
+    { width: 400, height: 225, underReplay: 124.25, alone: 102.5, size: "14px" },
+    { width: 220, height: 124, underReplay: 82.84, alone: 54, size: "11.5px" },
+  ];
+  await withPlayer({ reducedMotion: "reduce", viewport: { width: 1000, height: 700 } }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", liveEnded: "notice.live_ended" },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const notice = player.locator("[part=live-ended]");
+    const measure = () => notice.evaluate((node) => ({
+      top: node.getBoundingClientRect().top - node.getRootNode().host.getBoundingClientRect().top,
+      size: getComputedStyle(node).fontSize,
+      weight: getComputedStyle(node).fontWeight,
+    }));
+    for (const alone of [false, true]) {
+      if (alone) {
+        await page.evaluate(async () => {
+          const { controlsSection } = await import("/fake-ui.mjs");
+          const controls = controlsSection({ phase: "ended" });
+          controls.items = controls.items.filter((item) => item.name !== "replay_centre");
+          globalThis.fixture.ui.update({ controls });
+        });
+      }
+      for (const item of cases) {
+        await player.evaluate((node, { width, height }) => {
+          node.style.width = `${width}px`;
+          node.style.height = `${height}px`;
+        }, item);
+        await page.waitForFunction((width) => {
+          const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+          return root.hasAttribute("data-width-compact") === width < 620 &&
+            root.hasAttribute("data-width-small") === width < 480 &&
+            root.hasAttribute("data-width-minimal") === width < 240;
+        }, item.width);
+        const at = `${item.width}px ${alone ? "without" : "with"} replay`;
+        const { top, size, weight } = await measure();
+        assert.equal(size, item.size, at);
+        assert.equal(weight, "700", at);
+        const expected = alone ? item.alone : item.underReplay;
+        assert.ok(Math.abs(top - expected) <= 0.6, `${at}: ${top} is not ${expected}`);
+        if (item.width < 240 && !alone) {
+          const clear = await player.evaluate((host) => {
+            const text = document.createRange();
+            text.selectNodeContents(host.shadowRoot.querySelector("[part=live-ended]"));
+            const button = host.shadowRoot.querySelector('button[data-control="fullscreen"]').getBoundingClientRect();
+            return [...text.getClientRects()].every((line) =>
+              line.right <= button.left || line.left >= button.right || line.bottom <= button.top || line.top >= button.bottom);
+          });
+          assert.ok(clear, `${at}: the line crosses the full screen button`);
+        }
+      }
+    }
+  });
+});
+
 test("the Up next ring lasts as long as the countdown and stops while it is held", async () => {
   await withPlayer({ reducedMotion: "reduce" }, {
     settings: defaults,
@@ -5616,5 +5676,116 @@ test("a notice fits small players and offers no button to a remote", async () =>
     await page.locator("lux-player").evaluate((node) => { node.style.width = "640px"; });
     await update(page, { modes: { phase: "playing", layout: "tv", notice: { code: 8004, sequence: 1 } } });
     assert.equal(await notice.locator("button").isVisible(), false);
+  });
+});
+
+const themeAnimations = (style) => ({ settings_menu: style, animations: {}, slots: [], reduced_slots: [] });
+
+const cardBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(player.right - rect.right), bottom: Math.round(player.bottom - rect.bottom),
+      width: Math.round(rect.width),
+    };
+  };
+  const style = (selector) => getComputedStyle(root.querySelector(selector));
+  return {
+    body: box(".error-body"), icon: style(".error-symbol").display, align: style(".error-body").textAlign,
+    surface: style(".error-body").backgroundColor, retry: style(".error-retry").backgroundColor,
+  };
+});
+
+async function themedPlayer(style, [width, height], modes, body) {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { themeAnimations: themeAnimations(style) },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+    }, { width, height });
+    await update(page, { modes });
+    await body(page);
+  });
+}
+
+const failed = { error: { code: 1001, retryable: true } };
+
+test("a theme's menu style chooses the error card of a wide player", async () => {
+  await themedPlayer("panel", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.left, card.body.right);
+    assert.equal(card.align, "center");
+  });
+  await themedPlayer("sheet", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.left, card.body.right);
+    assert.equal(card.surface, "rgba(16, 18, 30, 0.7)");
+  });
+  await themedPlayer("drawer", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.deepEqual([card.body.right, card.body.top, card.body.bottom, card.body.width], [0, 0, 0, 304]);
+    assert.equal(card.align, "start");
+  });
+  await themedPlayer("list", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.right, 40);
+    assert.equal(card.icon, "none");
+    assert.equal(card.retry, "rgba(0, 0, 0, 0)");
+  });
+});
+
+test("small players centre every themed error and upright ones keep the card", async () => {
+  for (const style of ["sheet", "drawer", "list"]) {
+    await themedPlayer(style, [400, 225], failed, async (page) => {
+      const card = await cardBoxes(page);
+      assert.ok(Math.abs(card.body.left - card.body.right) <= 1, style);
+      assert.equal(card.surface, "rgba(0, 0, 0, 0)", style);
+    });
+  }
+  await themedPlayer("drawer", [390, 693], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.deepEqual([card.body.left, card.body.right, card.body.bottom], [0, 0, 0]);
+  });
+});
+
+test("nothing covers a themed error on the smallest player", async () => {
+  await themedPlayer("list", [220, 124], failed, async (page) => {
+    const retry = page.locator("lux-player .error-retry");
+    await retry.click({ trial: true });
+    assert.equal(await page.locator("lux-player .minimal-chrome").isVisible(), false);
+  });
+});
+
+test("a theme's menu style places the notice", async () => {
+  const noticed = { notice: { code: 3001, sequence: 1 } };
+  const notice = (page) => fixture(page, ({ element }) => {
+    const card = element.shadowRoot.querySelector(".notice");
+    const rect = card.getBoundingClientRect();
+    const player = element.getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), right: Math.round(player.right - rect.right),
+      top: Math.round(rect.top - player.top),
+    };
+  });
+  await themedPlayer("sheet", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.ok(Math.abs(card.left - card.right) <= 1);
+    assert.equal(card.top, 16);
+  });
+  await themedPlayer("drawer", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.right, card.top], [0, 20]);
+  });
+  await themedPlayer("list", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.left, card.top], [36, 24]);
+  });
+  await themedPlayer("list", [390, 693], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.left, card.right, card.top], [18, 18, 18]);
   });
 });
