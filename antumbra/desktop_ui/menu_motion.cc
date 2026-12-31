@@ -9,6 +9,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -67,6 +68,11 @@ std::optional<std::size_t> Chosen(const MenuLayout& menu) {
   return std::nullopt;
 }
 
+bool IsList(const std::optional<MenuLayout>& menu) {
+  return menu.has_value() && menu->look.has_value() &&
+         menu->look->kind == MenuLookKind::kList;
+}
+
 bool Within(const std::optional<std::int64_t>& start_us, std::int64_t now_us,
             float duration) {
   return start_us.has_value() && Since(*start_us, now_us) < duration;
@@ -112,6 +118,24 @@ void MenuMotion::Close(const Layout& layout, std::int64_t now_us) {
 void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
                         const MenuLayout& menu, std::int64_t now_us) {
   const auto& path = view_model.menu.path;
+  if (IsList(menu_)) {
+    const std::uint32_t shown = ShownCategory(view_model.menu);
+    if (shown != category_) {
+      past_ = menu_;
+      turned_us_ = now_us;
+      chosen_us_.reset();
+      direction_ = shown > category_ ? 1.0F : -1.0F;
+      return;
+    }
+    const std::optional<float> before = ListDotY(*menu_);
+    const std::optional<float> after = ListDotY(menu);
+    if (before.has_value() && after.has_value() && *before != *after &&
+        Chosen(*menu_) != Chosen(menu)) {
+      chosen_us_ = now_us;
+      dot_from_ = *before - *after;
+    }
+    return;
+  }
   if (path.size() != path_.size()) {
     past_ = menu_;
     turned_us_ = now_us;
@@ -152,6 +176,8 @@ void MenuMotion::Follow(const umbra::ui::ViewModel& view_model,
     menu_ = layout.menu;
     covers_ = layout.MenuCoversChrome();
     path_ = view_model.menu.path;
+    mirrored_ = view_model.modes.rtl;
+    category_ = ShownCategory(view_model.menu);
   } else {
     centre_ = layout.centre_play;
   }
@@ -202,6 +228,17 @@ void MenuMotion::PoseClosing(float ms, MenuPose& pose) const {
 }
 
 void MenuMotion::PosePage(std::int64_t now_us, MenuPageMotion& page) const {
+  if (IsList(menu_)) {
+    if (chosen_us_.has_value()) {
+      PoseListChoice(Since(*chosen_us_, now_us), dot_from_, page);
+    }
+    if (turned_us_.has_value() && past_.has_value()) {
+      page.past = &*past_;
+      page.turn_way = direction_;
+      PoseListTurn(Since(*turned_us_, now_us), menu_->look->scale, page);
+    }
+    return;
+  }
   if (chosen_us_.has_value()) {
     const float grown = Enter(Since(*chosen_us_, now_us), kCheckMs);
     page.check_opacity = grown;
@@ -231,10 +268,18 @@ void MenuMotion::PosePage(std::int64_t now_us, MenuPageMotion& page) const {
 MenuPose MenuMotion::PoseAt(std::int64_t now_us) const {
   MenuPose pose;
   pose.origin = origin_;
+  const float way =
+      IsList(menu_) ? (mirrored_ ? -1.0F : 1.0F) * menu_->look->scale : 0.0F;
   if (opened_us_.has_value()) {
     PoseOpening(Since(*opened_us_, now_us), pose);
+    if (IsList(menu_)) {
+      PoseListOpening(Since(*opened_us_, now_us), way, pose);
+    }
   } else if (closed_us_.has_value()) {
     PoseClosing(Since(*closed_us_, now_us), pose);
+    if (IsList(menu_) && pose.leaving != nullptr) {
+      PoseListClosing(Since(*closed_us_, now_us), way, pose);
+    }
   }
   PosePage(now_us, pose.page);
   return pose;
