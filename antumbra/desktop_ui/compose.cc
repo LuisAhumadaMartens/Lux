@@ -2416,9 +2416,9 @@ class Painter {
     const auto pointer = input_.interaction.pointer;
     const auto viewport = input_.viewport;
     return view_model_->modes.layout != umbra::ui::Layout::kTv &&
-           pointer.has_value() && clip_.Contains(*pointer) &&
            (viewport.height > viewport.width ||
-            pointer->y > viewport.height * kChromeProximityStart);
+            (pointer.has_value() && clip_.Contains(*pointer) &&
+             pointer->y > viewport.height * kChromeProximityStart));
   }
 
   [[nodiscard]] float Animate(ChromeTransition ThemedChromeMotion::* member,

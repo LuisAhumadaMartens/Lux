@@ -13,6 +13,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -45,7 +46,6 @@ struct ListSizes {
   float close_top = 14;
 };
 
-constexpr float kTelevisionScale = 1.5F;
 constexpr float kLineHeight = 1.35F;
 constexpr float kDot = 7;
 constexpr float kDotGap = 9;
@@ -119,12 +119,6 @@ ListSizes SizesFor(Size viewport, bool television, bool touch) {
     sizes.row_y = 5;
     sizes.row_x = 13;
     sizes.column_gap = 16;
-    for (float* value :
-         {&sizes.font, &sizes.row_gap, &sizes.row_y, &sizes.row_x,
-          &sizes.column_gap, &sizes.pad_y, &sizes.pad_end, &sizes.width,
-          &sizes.close_end, &sizes.close_top}) {
-      *value *= kTelevisionScale;
-    }
   } else if (touch) {
     sizes.row_y = small ? 8 : 9;
   }
@@ -166,7 +160,6 @@ class ListMenu {
         view_model_(input.view_model),
         television_(view_model_->modes.layout == umbra::ui::Layout::kTv),
         mirrored_(view_model_->modes.rtl),
-        scale_(television_ ? kTelevisionScale : 1.0F),
         sizes_(SizesFor(input.viewport, television_,
                         input.volume_touch || view_model_->modes.layout ==
                                                   umbra::ui::Layout::kMobile)) {
@@ -190,9 +183,8 @@ class ListMenu {
     menu_.page = Shared(*level);
     menu_.full_player = true;
     menu_.panel = {0, 0, input_->viewport.width, input_->viewport.height};
-    menu_.look = MenuPanelLook{.kind = MenuLookKind::kList,
-                               .scale = scale_,
-                               .television = television_};
+    menu_.look = MenuPanelLook{
+        .kind = MenuLookKind::kList, .scale = 1, .television = television_};
     const float choices_x =
         input_->viewport.width - sizes_.pad_end - sizes_.width;
     if (menu.plugin) {
@@ -325,11 +317,10 @@ class ListMenu {
       row.selected = node.selected;
       row.highlighted = focused && index == view_model_->menu.highlighted;
       row.hit = Placed(x, top, sizes_.width, RowHeight(sizes_));
-      const float dot = kDot * scale_;
-      const float label = sizes_.row_x + dot + (kDotGap * scale_);
-      const float dot_x = mirrored_ ? row.hit.Right() - sizes_.row_x - dot
+      const float label = sizes_.row_x + kDot + kDotGap;
+      const float dot_x = mirrored_ ? row.hit.Right() - sizes_.row_x - kDot
                                     : row.hit.x + sizes_.row_x;
-      row.check = Rect{dot_x, row.hit.Centre().y - (dot / 2), dot, dot};
+      row.check = Rect{dot_x, row.hit.Centre().y - (kDot / 2), kDot, kDot};
       row.label = Text(LabelOf(node, level));
       Fit(row.label, std::max(0.0F, sizes_.width - label - sizes_.row_x));
       SetText(row, label);
@@ -359,20 +350,18 @@ class ListMenu {
   }
 
   void PlaceClose() {
-    const float size = kClose * scale_;
-    const float icon = kCloseIcon * scale_;
-    const Rect box = Placed(input_->viewport.width - sizes_.close_end - size,
-                            sizes_.close_top, size, size);
-    menu_.close = MenuCloseLayout{.hit = box.Inflated(kCloseReach * scale_),
-                                  .glyph = {},
-                                  .icon = box.Inflated((icon - size) / 2)};
+    const Rect box = Placed(input_->viewport.width - sizes_.close_end - kClose,
+                            sizes_.close_top, kClose, kClose);
+    menu_.close =
+        MenuCloseLayout{.hit = box.Inflated(kCloseReach),
+                        .glyph = {},
+                        .icon = box.Inflated((kCloseIcon - kClose) / 2)};
   }
 
   const LayoutInput* input_;
   const umbra::ui::ViewModel* view_model_;
   bool television_;
   bool mirrored_;
-  float scale_;
   ListSizes sizes_;
   MenuLayout menu_;
 };
@@ -411,13 +400,15 @@ void PaintBackdrop(DrawList& list, const Rect& panel, bool mirrored,
   }
 }
 
-void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
+void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour,
+                bool bold = false) {
+  const GlyphStyle style{.bold = bold, .italic = false, .sideways = false};
   float x = block.origin.x;
   for (const ShapedGlyph& glyph : block.shaped.glyphs) {
     list.DrawGlyph(glyph.glyph,
                    Point{x + (glyph.x_offset * block.font_size),
                          block.origin.y - (glyph.y_offset * block.font_size)},
-                   block.font_size, colour, glyph.face_id);
+                   block.font_size, colour, glyph.face_id, style);
     x += glyph.x_advance * block.font_size;
   }
 }
@@ -457,7 +448,8 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
         dot, dot.width / 2,
         Scaled(look.television && focus ? ink : accent, alpha));
   }
-  PaintBlock(list, row.label, Scaled(ink, alpha * opacity));
+  PaintBlock(list, row.label, Scaled(ink, alpha * opacity),
+             row.selected || (look.television && focus));
 }
 
 struct ColumnPaint {
