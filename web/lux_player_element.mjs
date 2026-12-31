@@ -5267,7 +5267,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (parent === null) {
       return;
     }
-    const { sideways, up, knob } = VOLUME_POPUP[this.#root.hasAttribute("data-touch-input") ? "touch" : "mouse"];
+    const touch = this.#root.hasAttribute("data-touch-input");
+    const { sideways, up, knob } = VOLUME_POPUP[touch ? "touch" : "mouse"];
     const rtl = this.#parts.controls.dir === "rtl";
     const viewport = this.#root.getBoundingClientRect();
     const anchor = mute.getBoundingClientRect();
@@ -5276,14 +5277,20 @@ export class LuxPlayerElement extends HTMLElement {
     const [sideWidth, sideHeight, sideGap] = sideways;
     const sideHit = Math.max(0, (minimum - sideHeight) / 2);
     const sideX = rtl ? anchor.right + sideGap : anchor.left - sideWidth - sideGap;
-    const sideY = anchor.top + (anchor.height - sideHeight) / 2;
-    const neighbours = [...this.#root.querySelectorAll("button, .seekbar, .time, .title")]
-      .filter((node) => node !== mute && !node.hidden)
-      .map((node) => node.getBoundingClientRect())
-      .filter((rect) => rect.width > 0 && rect.height > 0);
-    const canUseSide = sideX >= viewport.left && sideX + sideWidth <= viewport.right
-      && sideY - sideHit >= viewport.top && sideY + sideHeight + sideHit <= viewport.bottom
-      && !neighbours.some((rect) => sideX < rect.right && sideX + sideWidth > rect.left
+    const centredY = anchor.top + (anchor.height - sideHeight) / 2;
+    const sideY = Math.min(centredY, viewport.bottom - sideHeight - sideHit);
+    const nodes = [...this.#root.querySelectorAll("button, .seekbar, .time, .title")]
+      .filter((node) => node !== mute && !node.hidden);
+    const shown = (rect) => rect.width > 0 && rect.height > 0;
+    const neighbours = nodes.map((node) => node.getBoundingClientRect()).filter(shown);
+    const blocking = nodes.map((node) => {
+      const track = touch ? undefined : node.querySelector(".track")?.getBoundingClientRect();
+      return track !== undefined && shown(track) ? track : node.getBoundingClientRect();
+    }).filter(shown);
+    const canUseSide = this.#sections.layout?.volume_direction !== "upwards"
+      && sideX >= viewport.left && sideX + sideWidth <= viewport.right
+      && sideY - sideHit >= viewport.top && centredY + sideHeight <= viewport.bottom
+      && !blocking.some((rect) => sideX < rect.right && sideX + sideWidth > rect.left
         && sideY - sideHit < rect.bottom && sideY + sideHeight + sideHit > rect.top);
     const [width, height, gap] = canUseSide ? sideways : up;
     const upHit = canUseSide ? 0 : Math.min(Math.max(0, (minimum - width) / 2),

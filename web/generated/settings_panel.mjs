@@ -4672,6 +4672,37 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.controls.volume_direction",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "sideways",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "sideways",
+        "description": "Beside the mute button where there is free room, and upwards otherwise."
+      },
+      {
+        "value": "upwards",
+        "description": "Always above the mute button, or below it where only that side has room."
+      }
+    ],
+    "description": "The direction in which the volume slider opens.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.volume_step",
     "group": "ui",
     "kind": "double",
