@@ -24,6 +24,7 @@
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -693,11 +694,21 @@ bool DesktopUi::Frame(std::int64_t now_us) {
         static_cast<float>(geometry.target.width) / geometry.density);
     const bool menu_controls = !driver_.Config().themed_menu ||
                                geometry.target.height <= geometry.target.width;
+    const bool ad_volume =
+        !driver_.Config().control_spacing.has_value() ||
+        controls == umbra::ui::ViewportControls::kMinimal ||
+        ShowsAdVolume(
+            Size{static_cast<float>(geometry.target.width) / geometry.density,
+                 static_cast<float>(geometry.target.height) / geometry.density},
+            translator_.UsingTouch(),
+            driver_.Config().layout == umbra::ui::Layout::kTv);
     if (driver_.Config().viewport_controls != controls ||
+        driver_.Config().ad_volume != ad_volume ||
         driver_.Config().menu_controls != menu_controls) {
       umbra::ui::UiConfig config = driver_.Config();
       config.viewport_controls = controls;
       config.menu_controls = menu_controls;
+      config.ad_volume = ad_volume;
       driver_.SetConfig(std::move(config));
     }
   }

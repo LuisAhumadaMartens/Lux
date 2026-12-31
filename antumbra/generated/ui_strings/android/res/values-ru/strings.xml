@@ -4,6 +4,7 @@
   <string name="ad_countdown_compact" formatted="false">Пропустить через {seconds} с</string>
   <string name="ad_pod_position" formatted="false">Реклама {index} из {count}</string>
   <string name="ad_pod_position_compact" formatted="false">Реклама {index}/{count}</string>
+  <string name="ad_skip" formatted="false">Пропустить</string>
   <string name="announce_ad_started" formatted="false">Реклама</string>
   <string name="announce_behind_live_edge" formatted="false">Отставание от прямого эфира</string>
   <string name="announce_error" formatted="false">Ошибка воспроизведения {code}</string>

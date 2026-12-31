@@ -4,6 +4,7 @@
   <string name="ad_countdown_compact" formatted="false">[Skip in {seconds}]</string>
   <string name="ad_pod_position" formatted="false">[Ad {index} of {count}]</string>
   <string name="ad_pod_position_compact" formatted="false">[Ad {index}/{count}]</string>
+  <string name="ad_skip" formatted="false">[Skip]</string>
   <string name="announce_ad_started" formatted="false">[Advertisement]</string>
   <string name="announce_behind_live_edge" formatted="false">[Behind live]</string>
   <string name="announce_error" formatted="false">[Playback error {code}]</string>

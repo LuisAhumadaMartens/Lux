@@ -555,7 +555,8 @@ TEST_P(ThemeMatrixTest, ChaptersCutTheBarAndTheAdBarFollowsTheAd) {
                                   .skippable = true,
                                   .countdown_seconds = 4,
                                   .pod_index = 1,
-                                  .pod_size = 2});
+                                  .pod_size = 2,
+                                  .click_through = true});
     rig->harness.Send(umbra::ui::AdPlaybackStarted{});
     rig->harness.Send(umbra::ui::AdProgressChanged{.position_us = 6'000'000,
                                                    .duration_us = 15'000'000});

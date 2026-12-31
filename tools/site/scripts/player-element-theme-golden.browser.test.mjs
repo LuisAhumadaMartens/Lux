@@ -217,10 +217,16 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       }
       if (content === "ad_bar") {
         fixedSections.seek_bar.ad = { position_us: microseconds(6), rate: 0, anchor_us: 0, duration_us: microseconds(15) };
-        fixedSections.modes.ad = { ...fixedSections.modes.ad, active: true, owner: "ui", phase: "playing" };
+        fixedSections.modes.ad = {
+          ...fixedSections.modes.ad, active: true, owner: "ui", phase: "playing", skip: "waiting", countdown_seconds: 4,
+          pod_index: 1, pod_size: 2, show_countdown: true, show_pod_position: true,
+        };
         for (const item of fixedSections.controls.items) {
           if (["seek_bar", "settings", "captions"].includes(item.name)) {
             item.visible = false;
+          } else if (["ad_learn_more", "skip_ad"].includes(item.name)) {
+            item.visible = true;
+            item.enabled = item.name === "ad_learn_more";
           }
         }
       }

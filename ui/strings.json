@@ -56,6 +56,17 @@
       }
     },
     {
+      "key": "ad.skip",
+      "description": "Short visible text of the button that skips the advertisement. The accessible name is control.skip_ad.",
+      "arguments": {},
+      "locales": {
+        "en": "Skip",
+        "ru": "Пропустить",
+        "es": "Omitir",
+        "ca": "Omet"
+      }
+    },
+    {
       "key": "announce.ad_started",
       "description": "Announcement spoken when an advertisement starts.",
       "arguments": {},

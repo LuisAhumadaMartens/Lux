@@ -4,6 +4,7 @@
   <string name="ad_countdown_compact" formatted="false">Omet en {seconds}</string>
   <string name="ad_pod_position" formatted="false">Anunci {index} de {count}</string>
   <string name="ad_pod_position_compact" formatted="false">Anunci {index}/{count}</string>
+  <string name="ad_skip" formatted="false">Omet</string>
   <string name="announce_ad_started" formatted="false">Anunci</string>
   <string name="announce_behind_live_edge" formatted="false">Amb retard respecte al directe</string>
   <string name="announce_error" formatted="false">Error de reproducció {code}</string>

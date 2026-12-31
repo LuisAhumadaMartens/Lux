@@ -4,6 +4,7 @@
   <string name="ad_countdown_compact" formatted="false">Omitir en {seconds}</string>
   <string name="ad_pod_position" formatted="false">Anuncio {index} de {count}</string>
   <string name="ad_pod_position_compact" formatted="false">Anuncio {index}/{count}</string>
+  <string name="ad_skip" formatted="false">Omitir</string>
   <string name="announce_ad_started" formatted="false">Anuncio</string>
   <string name="announce_behind_live_edge" formatted="false">Con retraso respecto al vivo</string>
   <string name="announce_error" formatted="false">Error de reproducción {code}</string>

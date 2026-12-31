@@ -169,6 +169,48 @@
         }
       }
     },
+    "ad.skip": {
+      "comment": "Short visible text of the button that skips the advertisement. The accessible name is control.skip_ad.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omitir"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Omet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропустить"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Skíp ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Skip]"
+          }
+        }
+      }
+    },
     "announce.ad_started": {
       "comment": "Announcement spoken when an advertisement starts.",
       "extractionState": "manual",

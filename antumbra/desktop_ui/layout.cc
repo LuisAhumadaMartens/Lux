@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -721,29 +722,32 @@ class Packer {
     const auto& spacing = view_model_->layout.spacing;
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
-      const auto holds_rows = [&](std::string_view name) {
-        return std::ranges::any_of(
-            view_model_->layout.regions, [name](const auto& region) {
-              return region.name == name && !region.rows.empty();
-            });
-      };
-      const auto& modes = view_model_->modes;
-      edge_overlay_ = holds_rows("bottom") && holds_rows("edge");
-      spacing_ = BarSpacingFor(
-          *spacing,
-          BarConditions{.viewport = input.viewport,
-                        .target = style_->target,
-                        .touch = input.volume_touch ||
-                                 modes.layout == umbra::ui::Layout::kMobile,
-                        .tv = modes.layout == umbra::ui::Layout::kTv,
-                        .fullscreen = modes.presentation ==
-                                      umbra::ui::PresentationMode::kFullscreen,
-                        .edge = edge_overlay_,
-                        .glass = view_model_->layout.glass});
+      edge_overlay_ = HoldsRows("bottom") && HoldsRows("edge");
+      spacing_ = BarSpacingFor(*spacing, Conditions(edge_overlay_));
       if (spacing->captions_px > 0) {
         PlaceCaptions(spacing->captions_px);
       }
     }
+  }
+
+  [[nodiscard]] bool HoldsRows(std::string_view name) const {
+    return std::ranges::any_of(
+        view_model_->layout.regions, [name](const auto& region) {
+          return region.name == name && !region.rows.empty();
+        });
+  }
+
+  [[nodiscard]] BarConditions Conditions(bool edge) const {
+    const auto& modes = view_model_->modes;
+    return BarConditions{.viewport = input_->viewport,
+                         .target = style_->target,
+                         .touch = input_->volume_touch ||
+                                  modes.layout == umbra::ui::Layout::kMobile,
+                         .tv = modes.layout == umbra::ui::Layout::kTv,
+                         .fullscreen = modes.presentation ==
+                                       umbra::ui::PresentationMode::kFullscreen,
+                         .edge = edge,
+                         .glass = view_model_->layout.glass};
   }
 
   void PlaceCaptions(std::int64_t captions_px) {
@@ -779,6 +783,9 @@ class Packer {
       PlaceMinimal();
       PlaceContentElements(layout_, *input_, *style_);
       layout_.menu = PlaceMenu(*input_, layout_);
+      return std::move(layout_);
+    }
+    if (PlaceAdBar()) {
       return std::move(layout_);
     }
     layout_.elapsed_time_only = width < kSmallPlayerWidth;
@@ -834,6 +841,379 @@ class Packer {
     return view_model_->modes.ad_active
                ? static_cast<float>(kCompactPlayerWidth)
                : input_->viewport.width;
+  }
+
+  struct AdRow {
+    std::vector<const ControlView*> start;
+    std::vector<const ControlView*> end;
+    std::size_t rows = 0;
+  };
+
+  [[nodiscard]] std::optional<AdRow> FindAdRow() const {
+    for (const umbra::ui::LayoutRegionView& region :
+         view_model_->layout.regions) {
+      if (!InStyledRegion(region.name)) {
+        continue;
+      }
+      for (const umbra::ui::LayoutRowView& row : region.rows) {
+        AdRow found;
+        found.rows = region.rows.size();
+        bool holds_play = false;
+        bool holds_skip = false;
+        for (const umbra::ui::LayoutItemView& item : row.items) {
+          if (item.kind != umbra::theme::LayoutItemKind::kSlot) {
+            continue;
+          }
+          std::vector<const ControlView*>& side =
+              holds_play ? found.end : found.start;
+          for (const ControlId id : item.controls) {
+            holds_play = holds_play || id == ControlId::kPlayPause;
+            holds_skip = holds_skip || id == ControlId::kSkipAd;
+            const ControlView* control = Visible(id);
+            if (control != nullptr && id != ControlId::kPictureInPicture) {
+              side.push_back(control);
+            }
+          }
+        }
+        if (holds_play && holds_skip) {
+          return found;
+        }
+      }
+    }
+    return std::nullopt;
+  }
+
+  struct AdItem {
+    const ControlView* control = nullptr;
+    float width = 0;
+    std::optional<TextBlock> label;
+    bool pill = false;
+    bool icon = true;
+  };
+
+  [[nodiscard]] AdItem MeasureAdItem(const ControlView& control,
+                                     const AdBarSizes& sizes) const {
+    AdItem item{.control = &control,
+                .width = sizes.box,
+                .label = std::nullopt,
+                .pill = false,
+                .icon = true};
+    const umbra::ui::ModesSection& modes = view_model_->modes;
+    std::string text;
+    if (control.id == ControlId::kVolume) {
+      item.width = sizes.volume;
+      return item;
+    }
+    if (control.id == ControlId::kSkipAd) {
+      const bool waits = ShowsAdCountdown(modes);
+      text =
+          waits ? input_->catalogue->Resolve(
+                      "ad.countdown_compact",
+                      {umbra::ui::TextArg{.name = "seconds",
+                                          .value = modes.ad_countdown_seconds}})
+                : input_->catalogue->Resolve("ad.skip", {});
+      item.icon = control.enabled && sizes.skip_icon;
+    } else if (control.id != ControlId::kAdLearnMore) {
+      return item;
+    } else if (sizes.learn_more_text) {
+      text = input_->catalogue->Resolve(control.label_key, {});
+    }
+    item.pill = true;
+    if (text.empty()) {
+      item.width = sizes.pill_icon + (2 * sizes.icon_pill.padding);
+      return item;
+    }
+    item.label = MakeBlock(*input_->shaper, *input_->catalogue, std::move(text),
+                           sizes.pill_text);
+    item.width = (item.label->shaped.advance * sizes.pill_text) +
+                 (2 * sizes.pill.padding) +
+                 (item.icon ? sizes.pill_gap + sizes.pill_icon : 0.0F);
+    return item;
+  }
+
+  [[nodiscard]] static float AdWidth(const std::vector<AdItem>& items,
+                                     float gap) {
+    float width = 0;
+    for (const AdItem& item : items) {
+      width += item.width + (width > 0 ? gap : 0.0F);
+    }
+    return width;
+  }
+
+  void PlaceAdItem(AdItem item, float x, float centre,
+                   const AdBarSizes& sizes) {
+    const Rect line{0, 0, input_->viewport.width, 0};
+    const AdPillSize& pill =
+        item.label.has_value() ? sizes.pill : sizes.icon_pill;
+    const float height = item.pill ? pill.height : sizes.box;
+    const float over = item.pill ? pill.over : sizes.over;
+    const float under = item.pill ? pill.under : sizes.under;
+    const Rect box{line.FromStart(x, item.width, rtl_), centre - (height / 2),
+                   item.width, height};
+    const Rect hit{box.x - sizes.across, box.y - over,
+                   box.width + (2 * sizes.across), over + height + under};
+    if (item.control->kind == ControlKind::kSlider) {
+      ControlLayout slider = PlaceControl(*item.control, box, *style_, rtl_);
+      slider.hit = Rect{box.x, hit.y, box.width, hit.height};
+      const bool knobless =
+          view_model_->progress.knob == umbra::ui::ProgressKnob::kNever;
+      const float knob =
+          (input_->volume_touch ? kTouchVolume : kMouseVolume).knob;
+      const float thickness = knobless ? kVolumeKnoblessTrack : kVolumeTrack;
+      slider.knob_diameter = knobless ? 0 : knob;
+      slider.track =
+          Rect{box.x, centre - (thickness / 2), box.width, thickness};
+      slider.region = "bottom";
+      layout_.controls.push_back(std::move(slider));
+      return;
+    }
+    ControlLayout placed = PlaceControl(*item.control, box, *style_, rtl_);
+    placed.hit = hit;
+    placed.region = "bottom";
+    if (item.pill) {
+      placed.pill = PillFace{.box = box,
+                             .solid = item.control->id == ControlId::kSkipAd &&
+                                      item.control->enabled};
+      const float icon_x = item.width - pill.padding - sizes.pill_icon;
+      placed.icon = item.icon
+                        ? Rect{box.FromStart(icon_x, sizes.pill_icon, rtl_),
+                               centre - (sizes.pill_icon / 2), sizes.pill_icon,
+                               sizes.pill_icon}
+                        : Rect{};
+      if (item.label.has_value()) {
+        TextBlock& label = *item.label;
+        label.origin =
+            Point{box.FromStart(pill.padding,
+                                label.shaped.advance * label.font_size, rtl_),
+                  BaselineIn(metrics_, label.font_size, box.y, box.height)};
+        placed.label = std::move(label);
+      }
+    }
+    layout_.controls.push_back(std::move(placed));
+  }
+
+  void PlaceAdItems(std::vector<AdItem> items, float x, float centre,
+                    const AdBarSizes& sizes) {
+    for (AdItem& item : items) {
+      const float width = item.width;
+      PlaceAdItem(std::move(item), x, centre, sizes);
+      x += width + sizes.button_gap;
+    }
+  }
+
+  [[nodiscard]] std::optional<TextBlock> AdBadge(const AdBarSizes& sizes,
+                                                 bool shortened) const {
+    const umbra::ui::ModesSection& modes = view_model_->modes;
+    if (!sizes.shows_badge || !modes.ad_show_pod_position ||
+        modes.ad_pod_size <= 0) {
+      return std::nullopt;
+    }
+    return MakeBlock(
+        *input_->shaper, *input_->catalogue,
+        input_->catalogue->Resolve(
+            shortened ? "ad.pod_position_compact" : "ad.pod_position",
+            {umbra::ui::TextArg{
+                 .name = "index",
+                 .value = static_cast<std::int64_t>(modes.ad_pod_index)},
+             umbra::ui::TextArg{
+                 .name = "count",
+                 .value = static_cast<std::int64_t>(modes.ad_pod_size)}}),
+        sizes.badge_text);
+  }
+
+  [[nodiscard]] std::vector<AdItem> MeasureAdItems(
+      const std::vector<const ControlView*>& controls,
+      const AdBarSizes& sizes) const {
+    const bool volume = ShowsAdVolume(input_->viewport, Conditions(false).touch,
+                                      Conditions(false).tv);
+    std::vector<AdItem> items;
+    for (const ControlView* control : controls) {
+      if (control->id == ControlId::kVolume ||
+          (control->id == ControlId::kMute && !volume)) {
+        continue;
+      }
+      items.push_back(MeasureAdItem(*control, sizes));
+    }
+    return items;
+  }
+
+  void OpenAdVolume(std::vector<AdItem>& items, const AdBarSizes& sizes,
+                    float room) {
+    const ControlView* volume = Visible(ControlId::kVolume);
+    const auto mute = std::ranges::find_if(items, [](const AdItem& item) {
+      return item.control->id == ControlId::kMute;
+    });
+    if (volume == nullptr || mute == items.end() || Conditions(false).tv ||
+        room < sizes.volume + sizes.button_gap) {
+      return;
+    }
+    layout_.volume_available = true;
+    if (input_->volume_open) {
+      items.insert(mute, MeasureAdItem(*volume, sizes));
+    }
+  }
+
+  bool PlaceAdBar() {
+    const auto& spacing = view_model_->layout.spacing;
+    const auto [width, height] = input_->viewport;
+    if (!view_model_->modes.ad_active || !view_model_->layout.active ||
+        !spacing.has_value() || width < kMinimalPlayerWidth) {
+      return false;
+    }
+    const std::optional<AdRow> row = FindAdRow();
+    if (!row.has_value()) {
+      return false;
+    }
+    const bool edge = HoldsRows("bottom") && HoldsRows("edge");
+    const BarConditions conditions = Conditions(edge);
+    const BarSpacing usual = BarSpacingFor(*spacing, conditions);
+    const auto& progress = view_model_->progress.style;
+    const float track =
+        progress.has_value()
+            ? static_cast<float>(progress->rest_height_px) * usual.scale
+            : style_->tight;
+    const auto is_pill = [](const ControlView* control) {
+      return control->id == ControlId::kSkipAd ||
+             control->id == ControlId::kAdLearnMore;
+    };
+    const AdBarSizes sizes = AdBarSizesFor(
+        usual, AdBarConditions{
+                   .viewport = input_->viewport,
+                   .target = style_->target,
+                   .track = track,
+                   .rows = row->rows,
+                   .touch = conditions.touch,
+                   .tv = conditions.tv,
+                   .edge = edge,
+                   .glass = conditions.glass != umbra::ui::ControlGlass::kFull,
+                   .pills = std::ranges::any_of(row->end, is_pill)});
+    PlaceAdSurfaces(sizes);
+    PlaceAdRow(*row, sizes, track, edge);
+    return true;
+  }
+
+  void PlaceAdSurfaces(const AdBarSizes& sizes) {
+    const auto [width, height] = input_->viewport;
+    layout_.band = Rect{0, height - sizes.band, width, sizes.band};
+    layout_.provider_reserved = Rect{0, 0, width, layout_.band.y};
+    AdBarLayout bar;
+    bar.backdrop = layout_.band;
+    if (sizes.panel_side > 0) {
+      const float panel = sizes.above + sizes.row + sizes.below;
+      bar.panel =
+          Rect{sizes.panel_side, height - panel, width - (2 * sizes.panel_side),
+               panel - sizes.panel_bottom};
+      bar.panel_radius = sizes.panel_radius;
+    }
+    bar.badge_radius = sizes.badge_radius;
+    if (ShowsAdCountdown(view_model_->modes)) {
+      bar.countdown = input_->catalogue->Resolve(
+          "ad.countdown",
+          {umbra::ui::TextArg{
+              .name = "seconds",
+              .value = view_model_->modes.ad_countdown_seconds}});
+    }
+    layout_.ad_bar = std::move(bar);
+  }
+
+  void PlaceAdRow(const AdRow& row, const AdBarSizes& sizes, float track,
+                  bool edge) {
+    const auto [width, height] = input_->viewport;
+    const float centre = height - sizes.below - (sizes.row / 2);
+    std::vector<AdItem> start = MeasureAdItems(row.start, sizes);
+    std::vector<AdItem> end = MeasureAdItems(row.end, sizes);
+    const std::optional<umbra::ui::AdPlayback>& ad = view_model_->seek_bar.ad;
+    const float clock =
+        ad.has_value() && ad->duration_us.has_value()
+            ? input_->shaper->ShapeClock(FormatClock(*ad->duration_us, false))
+                      .advance *
+                  sizes.status_text
+            : 0.0F;
+    std::optional<TextBlock> badge = AdBadge(sizes, sizes.short_badge);
+    const auto badge_width = [&] {
+      return badge.has_value() ? (badge->shaped.advance * badge->font_size) +
+                                     (2 * sizes.badge_padding_x)
+                               : 0.0F;
+    };
+    const auto status_width = [&] {
+      return badge_width() + clock +
+             (badge.has_value() && clock > 0 ? sizes.status_gap : 0.0F);
+    };
+    const bool in_line = !sizes.stacked && !edge;
+    bool shows_track = ad.has_value() && sizes.shows_track;
+    const float room = width - (2 * sizes.side);
+    const auto spare = [&] {
+      const float status = status_width();
+      const float track_room =
+          in_line && shows_track ? sizes.minimum_track + sizes.gap : 0.0F;
+      return room - AdWidth(start, sizes.button_gap) -
+             (status > 0 ? sizes.gap + status : 0.0F) - sizes.gap - track_room -
+             AdWidth(end, sizes.button_gap);
+    };
+    if (spare() < 0 && badge.has_value()) {
+      badge = AdBadge(sizes, true);
+    }
+    if (spare() < 0) {
+      badge.reset();
+    }
+    if (spare() < 0 && in_line) {
+      shows_track = false;
+    }
+    if (spare() < 0) {
+      std::erase_if(end, [](const AdItem& item) {
+        return item.control->id == ControlId::kAdLearnMore;
+      });
+    }
+    const float left_over = spare();
+    OpenAdVolume(start, sizes, left_over);
+    OpenAdVolume(end, sizes, left_over);
+    const float end_width = AdWidth(end, sizes.button_gap);
+    PlaceAdItems(start, sizes.side, centre, sizes);
+    PlaceAdItems(std::move(end), width - sizes.side - end_width, centre, sizes);
+    if (const ControlLayout* volume = layout_.Find(ControlId::kVolume);
+        volume != nullptr) {
+      layout_.volume_hover =
+          volume->hit.United(layout_.Find(ControlId::kMute)->hit);
+    }
+    const Rect line{0, 0, width, 0};
+    float x = sizes.side + AdWidth(start, sizes.button_gap) + sizes.gap;
+    if (badge.has_value()) {
+      const float box_height =
+          (badge->font_size * kTimeLineHeight) + (2 * sizes.badge_padding_y);
+      const float text = badge->shaped.advance * badge->font_size;
+      const Rect box{line.FromStart(x, badge_width(), rtl_),
+                     centre - (box_height / 2), badge_width(), box_height};
+      badge->origin =
+          Point{box.FromStart(sizes.badge_padding_x, text, rtl_),
+                BaselineIn(metrics_, badge->font_size, box.y, box.height)};
+      layout_.ad_bar->badge = box;
+      x += badge_width() + (clock > 0 ? sizes.status_gap : 0.0F);
+      layout_.ad_position = std::move(badge);
+    }
+    if (!ad.has_value()) {
+      return;
+    }
+    const float row_top = centre - (sizes.row / 2);
+    AdTrackLayout placed{
+        .track = Rect{},
+        .clock =
+            Rect{line.FromStart(x, clock, rtl_), row_top, clock, sizes.row},
+        .font_size = sizes.status_text,
+        .baseline = BaselineIn(metrics_, sizes.status_text, row_top, sizes.row),
+        .rtl = rtl_};
+    if (edge) {
+      placed.track = Rect{sizes.edge_inset, height - track,
+                          width - (2 * sizes.edge_inset), track};
+    } else if (sizes.stacked) {
+      placed.track =
+          Rect{sizes.side, row_top - sizes.row_gap - track, room, track};
+    } else if (shows_track) {
+      const float from = x + clock + (clock > 0 ? sizes.gap : 0.0F);
+      const float span = width - sizes.side - end_width - sizes.gap - from;
+      placed.track = Rect{line.FromStart(from, span, rtl_),
+                          centre - (track / 2), span, track};
+    }
+    layout_.ad_track = placed;
   }
 
   void PlaceMinimal() {
