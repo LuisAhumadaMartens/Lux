@@ -331,30 +331,37 @@ void InputTranslator::MoveDrag(Point point, const Layout& layout,
           umbra::ui::ScrubMove{.fraction = SliderFraction(*seek, point.x)}});
     }
   } else if (drag_ == Drag::kVolume) {
-    if (volume_held_.has_value()) {
-      const float stay =
-          volume_held_finger_ ? kVolumeStayFingerPx : kVolumeStayMousePx;
-      if (std::hypot(point.x - volume_held_->x, point.y - volume_held_->y) <
-          stay) {
-        return;
-      }
-      volume_held_.reset();
-    }
-    if (const ControlLayout* volume = WheelVolume(layout)) {
-      if (volume_waits_) {
-        const Rect& track = volume->track;
-        const bool reached =
-            volume->vertical ? point.y >= track.y && point.y <= track.Bottom()
-                             : point.x >= track.x && point.x <= track.Right();
-        if (!reached) {
-          return;
-        }
-        volume_waits_ = false;
-      }
-      out.emplace_back(umbra::ui::Intent{
-          umbra::ui::SetVolume{.volume = SliderFraction(*volume, point)}});
-    }
+    MoveVolumeDrag(point, layout, out);
   }
+}
+
+void InputTranslator::MoveVolumeDrag(Point point, const Layout& layout,
+                                     std::vector<Input>& out) {
+  if (volume_held_.has_value()) {
+    const float stay =
+        volume_held_finger_ ? kVolumeStayFingerPx : kVolumeStayMousePx;
+    if (std::hypot(point.x - volume_held_->x, point.y - volume_held_->y) <
+        stay) {
+      return;
+    }
+    volume_held_.reset();
+  }
+  const ControlLayout* volume = WheelVolume(layout);
+  if (volume == nullptr) {
+    return;
+  }
+  if (volume_waits_) {
+    const Rect& track = volume->track;
+    const bool reached = volume->vertical
+                             ? point.y >= track.y && point.y <= track.Bottom()
+                             : point.x >= track.x && point.x <= track.Right();
+    if (!reached) {
+      return;
+    }
+    volume_waits_ = false;
+  }
+  out.emplace_back(umbra::ui::Intent{
+      umbra::ui::SetVolume{.volume = SliderFraction(*volume, point)}});
 }
 
 void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
@@ -503,7 +510,7 @@ void InputTranslator::PressControl(const ControlLayout& control, Point point,
   } else {
     interaction_.pressed = control.id;
     if (control.id == ControlId::kMute && layout.volume_available &&
-        !(touch && layout.viewport.width < kSmallPlayerWidth)) {
+        (!touch || layout.viewport.width >= kSmallPlayerWidth)) {
       volume_pull_ = point;
     }
   }

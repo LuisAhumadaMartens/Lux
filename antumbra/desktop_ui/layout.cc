@@ -2637,16 +2637,21 @@ class Packer {
     layout_.controls.push_back(std::move(placed));
   }
 
-  void PlaceElement(const Element& element, const Rect& whole, bool styled) {
-    Rect place = whole;
-    if (element.control != nullptr && element.control->id == ControlId::kMute) {
+  Rect NoteSpeaker(const Element& element, Rect place) {
+    if (element.control->id == ControlId::kMute) {
       place.width -= element.after;
       place.x += rtl_ ? element.after : 0.0F;
       volume_speaker_ = place;
       volume_after_ = element.after;
     }
+    return place;
+  }
+
+  void PlaceElement(const Element& element, const Rect& whole, bool styled) {
+    Rect place = whole;
     switch (element.kind) {
       case ElementKind::kControl:
+        place = NoteSpeaker(element, whole);
         layout_.controls.push_back(
             PlaceAny(*element.control, place, *input_, *style_, metrics_));
         layout_.controls.back().region = region_;

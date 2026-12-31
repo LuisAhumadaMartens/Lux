@@ -137,6 +137,7 @@ class DesktopUi {
   void DispatchCloseStatistics();
   void RememberStatisticsCode();
   [[nodiscard]] bool StatisticsMoving() const;
+  void AdvanceVolume(LayoutInput& layout_input);
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();

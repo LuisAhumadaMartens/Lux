@@ -74,10 +74,10 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   clip-path: inset(calc(100% - 48px) 0 0 0 round 24px);
 }
 .root .volume-frame[data-volume-mode="up"][data-volume-capsule]:has(> [data-volume-open]) {
-  clip-path: inset(0 round 19px);
+  clip-path: inset(0 -1px round 19px);
 }
 .root[data-touch-input] .volume-frame[data-volume-mode="up"][data-volume-capsule]:has(> [data-volume-open]) {
-  clip-path: inset(0 round 24px);
+  clip-path: inset(0 -1px round 24px);
 }
 .root .volume-frame[data-volume-mode] > input.volume {
   position: absolute;
@@ -106,8 +106,8 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   direction: rtl;
 }
 .root .volume-frame[data-volume-mode="up"][data-volume-capsule] > input.volume {
-  inset: 3px -3px auto;
-  width: calc(100% + 6px);
+  inset: 3px -2px auto;
+  width: calc(100% + 4px);
   height: calc(100% - 6px);
 }
 .volume-track {

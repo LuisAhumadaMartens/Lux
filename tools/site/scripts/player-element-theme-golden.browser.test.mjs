@@ -202,6 +202,11 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         show_buffered: false,
         bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
       };
+      if (layout === "tv") {
+        for (const item of fixedSections.controls.items.filter(({ name }) => name === "mute" || name === "volume")) {
+          Object.assign(item, { visible: false, enabled: false, focusable: false });
+        }
+      }
       let barStateChanges = 0;
       if (menu !== undefined) {
         fixedSections.menu = { ...fixedSections.menu, ...menu, open: true };

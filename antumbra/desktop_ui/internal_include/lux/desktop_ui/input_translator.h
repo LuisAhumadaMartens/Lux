@@ -116,6 +116,8 @@ class InputTranslator {
   void Leave(std::vector<umbra::ui::Input>& out);
   void MoveDrag(Point point, const Layout& layout,
                 std::vector<umbra::ui::Input>& out);
+  void MoveVolumeDrag(Point point, const Layout& layout,
+                      std::vector<umbra::ui::Input>& out);
   void OnMotion(const SDL_MouseMotionEvent& motion, const Layout& layout,
                 bool chrome_visible, std::vector<umbra::ui::Input>& out);
   void OnTouchMotion(Point point, const Layout& layout,

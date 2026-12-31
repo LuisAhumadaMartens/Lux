@@ -216,6 +216,15 @@ void FillUpNext(const UiState& state, ControlView& view) {
   view.icon_token = "icon.play";
 }
 
+void LeaveVolumeToTheTelevision(const UiConfig& config, ControlView& view) {
+  const bool volume =
+      view.id == ControlId::kMute || view.id == ControlId::kVolume;
+  if (volume && config.theme_layout != nullptr &&
+      config.layout == Layout::kTv) {
+    view.visible = false;
+  }
+}
+
 void FillBuiltIn(const UiState& state, const UiConfig& config,
                  ControlView& view) {
   const Media& media = state.media;
@@ -239,9 +248,6 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       break;
     case ControlId::kMute:
       FillMute(media, view);
-      if (config.theme_layout != nullptr && config.layout == Layout::kTv) {
-        view.visible = false;
-      }
       view.leads_ads = in_ad && !AdVolumeFits(state, config);
       if (view.leads_ads) {
         view.visible = view.pressed == true && config.layout != Layout::kTv;
@@ -252,10 +258,8 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
     case ControlId::kVolume:
       FillVolume(state, view);
       view.visible =
-          (config.theme_layout == nullptr || config.layout != Layout::kTv) &&
-          (!in_ad ||
-           (AdVolumeFits(state, config) &&
-            AllowsViewportControl(config.viewport_controls, view.id)));
+          !in_ad || (AdVolumeFits(state, config) &&
+                     AllowsViewportControl(config.viewport_controls, view.id));
       break;
     case ControlId::kLive:
       view.visible = media.live && !in_ad && !LiveEnded(state);
@@ -332,6 +336,7 @@ ControlView BuiltInView(const UiState& state, const UiConfig& config,
   view.role = spec.kind == ControlKind::kSlider ? Role::kSlider : Role::kButton;
   view.slot = spec.slot;
   FillBuiltIn(state, config, view);
+  LeaveVolumeToTheTelevision(config, view);
   return view;
 }
 

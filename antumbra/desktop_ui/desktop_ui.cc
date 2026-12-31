@@ -1106,27 +1106,8 @@ DesktopUi::PresentationGeometry DesktopUi::Geometry() const {
           .density = presenter_.PixelDensity()};
 }
 
-void DesktopUi::UpdateLayout(Size viewport) {
+void DesktopUi::AdvanceVolume(LayoutInput& layout_input) {
   using umbra::ui::ControlId;
-  if (!snapshot_->modes.chrome_visible || snapshot_->menu.open ||
-      snapshot_->modes.layout == umbra::ui::Layout::kTv) {
-    translator_.CloseVolume();
-  }
-  LayoutInput layout_input;
-  layout_input.viewport = viewport;
-  layout_input.view_model = snapshot_.get();
-  layout_input.style = &style_;
-  layout_input.shaper = shaper_.get();
-  layout_input.catalogue = &catalogue_;
-  layout_input.error_code_copied = frame_time_us_ < error_copied_until_;
-  layout_input.volume_touch = translator_.UsingTouch();
-  layout_input.statistics_readings =
-      statistics_readings_ ? &*statistics_readings_ : nullptr;
-  layout_input.statistics_seconds_back = statistics_reading_;
-  layout_input.statistics_last_code = statistics_last_code_;
-  layout_input.statistics_scroll = statistics_scroll_;
-  layout_input.statistics_copied = frame_time_us_ < statistics_copied_until_;
-  layout_input.next_video = next_video_ ? &*next_video_ : nullptr;
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   layout_input.volume_open =
@@ -1150,6 +1131,30 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.volume_thickening = volume_thicken_.Advance(
       volume_thick, frame_time_us_, kVolumeThickenUs, kVolumeEase);
   volume_shown_ = layout_input.volume_open;
+}
+
+void DesktopUi::UpdateLayout(Size viewport) {
+  using umbra::ui::ControlId;
+  if (!snapshot_->modes.chrome_visible || snapshot_->menu.open ||
+      snapshot_->modes.layout == umbra::ui::Layout::kTv) {
+    translator_.CloseVolume();
+  }
+  LayoutInput layout_input;
+  layout_input.viewport = viewport;
+  layout_input.view_model = snapshot_.get();
+  layout_input.style = &style_;
+  layout_input.shaper = shaper_.get();
+  layout_input.catalogue = &catalogue_;
+  layout_input.error_code_copied = frame_time_us_ < error_copied_until_;
+  layout_input.volume_touch = translator_.UsingTouch();
+  layout_input.statistics_readings =
+      statistics_readings_ ? &*statistics_readings_ : nullptr;
+  layout_input.statistics_seconds_back = statistics_reading_;
+  layout_input.statistics_last_code = statistics_last_code_;
+  layout_input.statistics_scroll = statistics_scroll_;
+  layout_input.statistics_copied = frame_time_us_ < statistics_copied_until_;
+  layout_input.next_video = next_video_ ? &*next_video_ : nullptr;
+  AdvanceVolume(layout_input);
   ad_motion_.Follow(*snapshot_, layout_, viewport, frame_time_us_);
   layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
   layout_input.ad_steps = ad_motion_.HeldSteps();

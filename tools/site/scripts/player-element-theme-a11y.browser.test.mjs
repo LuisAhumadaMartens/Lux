@@ -306,7 +306,7 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
   assert.deepEqual(targets.filter((target) => target.part === null
     && (target.width < minimum - 0.5 || target.height < minimum - 0.5)).map(size), [], `${where}: targets under ${minimum}`);
   assert.deepEqual(targets.filter((target) => target.part === "volume"
-    && (target.height > target.width ? target.width < 38 - 0.5 || target.height < minimum - 0.5
+    && (target.height > target.width ? target.width < 40 - 0.5 || target.height < minimum - 0.5
       : Math.abs(target.height - 40) > 0.5 || target.width < minimum - 0.5)).map(size), [],
   `${where}: the volume slider's grab area`);
   assert.deepEqual(targets.filter(({ part }) => part === "button" || part === "badge").flatMap((target) => {
