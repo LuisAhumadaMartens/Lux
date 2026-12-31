@@ -1,7 +1,6 @@
 #include "umbra/player/url_interstitials.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <iterator>
 #include <limits>
 #include <optional>
