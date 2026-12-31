@@ -2807,19 +2807,6 @@ TEST_F(LayoutTest, Under480KeepsElapsedTimeAndUnder340RemovesIt) {
   EXPECT_FALSE(Relayout(Size{339, 270}).time_box.has_value());
 }
 
-std::shared_ptr<const umbra::theme::ThemeLayout> OneRowWithOneClock() {
-  umbra::theme::ThemeLayout layout =
-      *testing::ExampleLayout("thread", "inline");
-  for (umbra::theme::LayoutRegion& region : layout.regions) {
-    for (umbra::theme::LayoutRow& row : region.rows) {
-      std::erase_if(row.items, [](const umbra::theme::LayoutItem& item) {
-        return item.kind == umbra::theme::LayoutItemKind::kTimeSecondary;
-      });
-    }
-  }
-  return std::make_shared<const umbra::theme::ThemeLayout>(std::move(layout));
-}
-
 TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
   using umbra::ui::ControlId;
   configure_ = [](umbra::ui::UiConfig& config) {
@@ -2831,8 +2818,8 @@ TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
   };
   for (const bool one_row : {false, true}) {
     SCOPED_TRACE(one_row);
-    theme_layout_ =
-        one_row ? OneRowWithOneClock() : testing::DefaultTheme().layout;
+    theme_layout_ = one_row ? testing::ExampleLayout("thread", "inline")
+                            : testing::DefaultTheme().layout;
     time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
     static_cast<void>(Compute(PlayingWithMenu, Size{330, 587}));
     for (const Size size : {Size{330, 587}, Size{480, 800}, Size{800, 1000}}) {
@@ -2842,7 +2829,6 @@ TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
                 umbra::ui::ViewportControls::kUpright);
       EXPECT_TRUE(upright.time_box.has_value());
       EXPECT_EQ(upright.elapsed_time_only, one_row);
-      EXPECT_TRUE(upright.combined_time);
       for (const ControlId id : {ControlId::kMute, ControlId::kVolume,
                                  ControlId::kPictureInPicture}) {
         EXPECT_EQ(upright.Find(id), nullptr);
@@ -2851,6 +2837,8 @@ TEST_F(LayoutTest, AnUprightThemedWindowKeepsTheClockAndDropsTheSound) {
       EXPECT_NE(upright.Find(ControlId::kFullscreen), nullptr);
     }
     EXPECT_FALSE(Relayout(Size{330, 330}).time_box.has_value());
+    time_mode_ = umbra::ui::TimeMode::kSplitRemaining;
+    EXPECT_FALSE(Compute(PlayingWithMenu, Size{480, 800}).elapsed_time_only);
     EXPECT_NE(Relayout(Size{800, 450}).Find(ControlId::kMute), nullptr);
   }
 }
@@ -8250,6 +8238,35 @@ TEST_F(ProgressTrackTest, AdDotsSitInGapsUntilTheirBreakHasPassed) {
       umbra::ui::ScrubPreview{.fraction = 0.8, .position_us = end * 8 / 10};
   EXPECT_TRUE(dots().empty());
   EXPECT_EQ(cut_bars(), 0);
+}
+
+TEST_F(ProgressTrackTest, AnUprightThemedWindowKeepsItsKnob) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  layout_ = Compute(testing::Playing, Size{480, 800});
+  const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  const float centre = seek->track.Centre().y;
+  umbra::ui::ViewModel model = *snapshot_;
+  model.progress.style = umbra::ui::ProgressStyle{
+      .rest_height_px = 4, .awake_height_px = 8, .show_buffered = false};
+  const FrameInput input = InputFor(model);
+  const auto knob = [&] {
+    const DrawList list = Compose(input);
+    return std::ranges::any_of(
+        list.Commands(), [centre](const DrawCommand& command) {
+          const auto* box = std::get_if<RoundedRectCommand>(&command);
+          return box != nullptr && box->rect.width > 8 &&
+                 box->rect.width == box->rect.height &&
+                 std::abs(box->rect.Centre().y - centre) < 0.5F;
+        });
+  };
+  layout_.viewport_controls = umbra::ui::ViewportControls::kCompact;
+  EXPECT_FALSE(knob());
+  layout_.viewport_controls = umbra::ui::ViewportControls::kUpright;
+  EXPECT_TRUE(knob());
+  model.modes.chrome_visible = false;
+  EXPECT_FALSE(knob());
 }
 
 TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {

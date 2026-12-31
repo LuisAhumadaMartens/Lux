@@ -1060,12 +1060,19 @@ class Packer {
            !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
   }
 
+  static bool SplitsTime(umbra::ui::TimeMode mode) {
+    return mode == umbra::ui::TimeMode::kSplitTotal ||
+           mode == umbra::ui::TimeMode::kSplitRemaining;
+  }
+
   [[nodiscard]] bool HidesUprightTotal() const {
     const auto& regions = view_model_->layout.regions;
     const auto bottom = std::ranges::find(regions, "bottom",
                                           &umbra::ui::LayoutRegionView::name);
-    return !edge_overlay_ && CombinesTime(regions) && bottom != regions.end() &&
-           bottom->rows.size() == 1;
+    return !edge_overlay_ && bottom != regions.end() &&
+           bottom->rows.size() == 1 &&
+           (CombinesTime(regions) ||
+            !SplitsTime(view_model_->progress.time_mode));
   }
 
   [[nodiscard]] BarConditions Conditions(bool edge) const {

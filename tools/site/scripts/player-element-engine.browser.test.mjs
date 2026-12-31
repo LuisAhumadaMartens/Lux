@@ -1208,6 +1208,8 @@ test("an upright player keeps the time and moves the sound to the settings, whic
       await resize(width, height);
       await upright.waitFor();
       assert.match(await time.innerText(), /^0:00\s*\/\s*0:/, String(width));
+      await page.waitForFunction((knob) => new DOMMatrixReadOnly(getComputedStyle(knob).transform).a === 1,
+        await page.locator("lux-player .seek-knob").elementHandle());
       assert.equal(await control("mute").isVisible(), false);
       assert.equal(await control("volume").isVisible(), false);
       await control("settings").click();

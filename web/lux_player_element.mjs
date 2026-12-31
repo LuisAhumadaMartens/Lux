@@ -1438,6 +1438,7 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-progress-states] .seekbar:not(:has(input:disabled))[data-knob="always"] .seek-knob,
 .root[data-progress-states] .seekbar:not(:has(input:disabled))[data-knob="awake"]:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible)) .seek-knob,
 .root[data-progress-states][data-touch-input] .seekbar:not(:has(input:disabled)):is([data-knob="awake"], [data-scrub]) .seek-knob,
+.root[data-progress-states][data-upright][data-controls="visible"] .seekbar:not(:has(input:disabled))[data-knob="awake"] .seek-knob,
 .root[data-progress-states] .seekbar[data-touch-contact]:not(:has(input:disabled)) .seek-knob,
 .root[data-progress-states][data-layout="tv"] .seekbar:not(:has(input:disabled)):has(input:focus-visible) .seek-knob {
   transform: translate(var(--seek-knob-offset), var(--seek-knob-vertical-offset, -50%)) scale(var(--seek-knob-scale, 1));
@@ -4649,8 +4650,9 @@ export class LuxPlayerElement extends HTMLElement {
       return this.#root.hasAttribute("data-width-small");
     }
     const layout = this.#themeLayout;
+    const split = !layout.combinedTime && this.#sections.progress?.time_mode?.startsWith("split");
     const bottom = this.#sections.layout?.regions.find(({ region }) => region === "bottom");
-    return layout.combinedTime && layout.region("edge") === null && bottom?.rows.length === 1;
+    return !split && layout.region("edge") === null && bottom?.rows.length === 1;
   }
 
   #applyPlayerWidth(width) {
