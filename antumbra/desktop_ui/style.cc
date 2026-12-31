@@ -251,7 +251,14 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   if (!statistics.ok()) {
     return statistics.status();
   }
+  const absl::StatusOr<bool> detailed =
+      umbra::theme::DecodeDetailed(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!detailed.ok()) {
+    return detailed.status();
+  }
   Style style = StyleOf(*tokens, palette);
+  style.detailed = *detailed;
   style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
   style.settings_menu = *settings_menu;
   style.statistics = *statistics;

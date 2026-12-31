@@ -435,6 +435,110 @@ TEST(TimedNotice, NeverCoversAnAdOrAnError) {
   EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
 }
 
+ConnectionChanged Lost(int attempt, int limit = 3) {
+  return ConnectionChanged{
+      .loss = ConnectionLoss{.attempt = attempt, .attempt_limit = limit}};
+}
+
+ConnectionChanged Restored() { return ConnectionChanged{.loss = std::nullopt}; }
+
+void Stall(Harness& harness) {
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(1000);
+}
+
+TEST(Connection, OneRetryThatWorksIsNotWorthTellingTheViewer) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(1));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+  Stall(harness);
+  EXPECT_FALSE(harness.Snapshot()->modes.reconnecting.has_value());
+  harness.Send(Restored());
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, ASecondFailureSaysTheLoadedPartStillPlays) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  const auto snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionLost);
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+  harness.AdvanceMillis(6000);
+  harness.Send(Lost(3));
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, AnAppThatAllowsOneRetryHearsOfItAtThatRetry) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(1, 1));
+  EXPECT_TRUE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, AnEmptyBufferShowsTheAttemptThatIsRunning) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  Stall(harness);
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  ASSERT_TRUE(snapshot->modes.reconnecting.has_value());
+  EXPECT_EQ(snapshot->modes.reconnecting->attempt, 2);
+  EXPECT_EQ(snapshot->modes.reconnecting->attempt_limit, 3);
+  harness.Send(Lost(3));
+  snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.reconnecting.has_value());
+  EXPECT_EQ(snapshot->modes.reconnecting->attempt, 3);
+}
+
+TEST(Connection, ComingBackSaysSoOnceTheSpinnerIsGone) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  Stall(harness);
+  harness.Send(Restored());
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  snapshot = harness.Snapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionRestored);
+  harness.AdvanceMillis(6000);
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, TheErrorOrANewSourceEndsTheWholeStory) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  Stall(harness);
+  harness.Send(PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout});
+  auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  harness.Send(LoadStarted{.paused = false});
+  harness.Send(Restored());
+  EXPECT_FALSE(harness.Snapshot()->modes.notice.has_value());
+}
+
+TEST(Connection, AnAdIsNeverCovered) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(Lost(2));
+  harness.Send(AdBreakStarted{});
+  Stall(harness);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(snapshot->modes.notice.has_value());
+  EXPECT_FALSE(snapshot->modes.reconnecting.has_value());
+}
+
 TEST(TimedNotice, WaitsBehindSettingsLoadingAndTheEnd) {
   Harness harness;
   MenuNode root;
