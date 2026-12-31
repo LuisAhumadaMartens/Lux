@@ -119,6 +119,19 @@ void ThinSizes(AdBarSizes& sizes, bool touch, float scale) {
   sizes.shows_track = true;
 }
 
+void SizePills(AdBarSizes& sizes, const WindowKind& kind, bool touch) {
+  const float scale = kind.scale;
+  const PillShape shape = ShapeOf(kind, touch);
+  const PillShape icon_shape = touch ? kCompactTouchPill : kIconPill;
+  const float least = touch ? scale * kTouchTarget : 0.0F;
+  sizes.pill.height = std::max(least, (sizes.pill_text * kTimeLineHeight) +
+                                          (2 * scale * shape.padding_y));
+  sizes.pill.padding = scale * shape.padding_x;
+  sizes.icon_pill.height =
+      std::max(least, sizes.pill_icon + (2 * scale * icon_shape.padding_y));
+  sizes.icon_pill.padding = scale * icon_shape.padding_x;
+}
+
 struct Reach {
   float over = 0;
   float under = 0;
@@ -209,15 +222,7 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   sizes.pill_text = scale * (kind.small ? kSmallPillText : kPillText);
   sizes.pill_icon = scale * kPillIcon;
   sizes.pill_gap = scale * kPillGap;
-  const PillShape shape = ShapeOf(kind, touch);
-  const PillShape icon_shape = touch ? kCompactTouchPill : kIconPill;
-  const float least = touch ? scale * kTouchTarget : 0.0F;
-  sizes.pill.height = std::max(least, (sizes.pill_text * kTimeLineHeight) +
-                                          (2 * scale * shape.padding_y));
-  sizes.pill.padding = scale * shape.padding_x;
-  sizes.icon_pill.height =
-      std::max(least, sizes.pill_icon + (2 * scale * icon_shape.padding_y));
-  sizes.icon_pill.padding = scale * icon_shape.padding_x;
+  SizePills(sizes, kind, touch);
   sizes.learn_more_text = !kind.compact && !kind.upright;
   sizes.skip_icon = !kind.upright;
   sizes.short_badge = kind.compact;

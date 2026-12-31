@@ -13,6 +13,7 @@
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/icon_ids.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/layout.h"
 #include "umbra/theme/svg_icon.h"
@@ -55,6 +56,13 @@ float Progress(float elapsed_ms, float from_ms, float length_ms, bool reduced) {
 
 float ElapsedMs(std::int64_t now_us, std::int64_t since_us) {
   return static_cast<float>(now_us - since_us) / kUsPerMs;
+}
+
+void BeginAt(std::int64_t since, bool was, bool is,
+             std::optional<std::int64_t>& start) {
+  if (is && !was) {
+    start = since;
+  }
 }
 
 std::vector<std::size_t> Paths(const umbra::theme::SvgIcon& icon) {
@@ -227,15 +235,9 @@ void AdBarMotion::Settle(const Layout& layout, std::int64_t now_us,
   if (shown_.has_value() && !reduced) {
     const std::int64_t since = now_us - (refitted_early_ ? kHeadStartUs : 0);
     if (refitted_early_) {
-      if (now.line && !shown_->line) {
-        line_us_ = since;
-      }
-      if (now.time && !shown_->time) {
-        time_us_ = since;
-      }
-      if (now.label && !shown_->label) {
-        label_us_ = since;
-      }
+      BeginAt(since, shown_->line, now.line, line_us_);
+      BeginAt(since, shown_->time, now.time, time_us_);
+      BeginAt(since, shown_->label, now.label, label_us_);
     }
     if (shown_->shortened && now.label && !now.shortened) {
       opening_us_ = since;
@@ -257,20 +259,20 @@ AdBarPose AdBarMotion::PoseAt(std::int64_t now_us, bool reduced) const {
   if (sound_us_.has_value()) {
     pose.speaker = AdSoundPoseAt(ElapsedMs(now_us, *sound_us_), reduced);
   }
-  if (Runs(line_us_, now_us, kLineUs)) {
+  if (line_us_.has_value() && Runs(line_us_, now_us, kLineUs)) {
     pose.line = EvaluateEasing(
         kLineEase, Progress(ElapsedMs(now_us, *line_us_), 0, kLineMs, false));
     pose.line_alpha = std::min(1.0F, pose.line / kLineSolidAt);
   }
   const auto fade = [&](const std::optional<std::int64_t>& since) {
-    return Runs(since, now_us, kFadeUs)
+    return since.has_value() && Runs(since, now_us, kFadeUs)
                ? EvaluateEasing(kLineEase, Progress(ElapsedMs(now_us, *since),
                                                     0, kFadeMs, false))
                : 1.0F;
   };
   pose.time_alpha = fade(time_us_);
   pose.label_alpha = fade(label_us_);
-  if (Runs(opening_us_, now_us, kLineUs)) {
+  if (opening_us_.has_value() && Runs(opening_us_, now_us, kLineUs)) {
     pose.opening = AdOpeningPoseAt(ElapsedMs(now_us, *opening_us_));
     pose.opening->moves_time = opening_moves_time_;
   }
