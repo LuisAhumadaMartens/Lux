@@ -26,6 +26,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/theme_fonts.h"
 
@@ -138,16 +139,31 @@ struct Variants {
   Tables tables;
   std::vector<size_t> bodies;
   std::vector<std::string> settings;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
+  std::shared_ptr<const std::map<std::string, SvgIcon>> decorations;
+  std::string drawings;
+
+  const std::string& Drawings(const ResolvedTheme& theme) {
+    if (drawings.empty() || theme.icons != icons ||
+        theme.decorations != decorations) {
+      icons = theme.icons;
+      decorations = theme.decorations;
+      drawings = ProjectSection(theme, ThemeSection::kIcons);
+    }
+    return drawings;
+  }
 
   bool Add(const ResolvedTheme& theme, size_t combination,
            std::vector<Diagnostic>& diagnostics) {
     if (settings.size() == combination) {
       settings.push_back(ProjectThemeSettings(theme));
     }
-    const SectionBodies projected = ProjectTheme(theme);
-    for (const std::string& body : projected |
-                                       std::views::take(kResolvedSectionCount) |
-                                       std::views::drop(1)) {
+    for (const ThemeSection section :
+         kThemeSections | std::views::take(kResolvedSectionCount) |
+             std::views::drop(1)) {
+      const std::string body = section == ThemeSection::kIcons
+                                   ? Drawings(theme)
+                                   : ProjectSection(theme, section);
       if (body.size() > kMaxCompiledBodyBytes) {
         Report(diagnostics, Severity::kError, "theme.compile.size",
                "theme.json", "", "a compiled section is larger than the limit");
