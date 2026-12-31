@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <vector>
 
 #include "lux/desktop_ui/draw_list.h"
@@ -124,8 +125,19 @@ void PaintSegment(DrawList& list, Point from, Point to, const Rgba& colour) {
   list.PopMotion();
 }
 
-void PaintArea(DrawList& list, const std::vector<Point>& points, float bottom,
-               float shift, const Rgba& colour) {
+float CornerBase(const Rect& plot, float x) {
+  const float edge = std::min(x - plot.x, plot.Right() - x);
+  if (edge >= kStatisticsPlotRadius) {
+    return plot.Bottom();
+  }
+  const float inward = kStatisticsPlotRadius - std::max(edge, 0.0F);
+  return plot.Bottom() - kStatisticsPlotRadius +
+         std::sqrt((kStatisticsPlotRadius * kStatisticsPlotRadius) -
+                   (inward * inward));
+}
+
+void PaintArea(DrawList& list, const std::vector<Point>& points,
+               const Rect& plot, float shift, const Rgba& colour) {
   std::size_t segment = 0;
   if (points.size() < 2) {
     return;
@@ -146,8 +158,52 @@ void PaintArea(DrawList& list, const std::vector<Point>& points, float bottom,
             ? std::clamp((middle - from.x) / (to.x - from.x), 0.0F, 1.0F)
             : 1.0F;
     const float top = from.y + ((to.y - from.y) * share);
-    if (bottom > top) {
-      list.FillRoundedRect({column, top, 1, bottom - top}, 0, colour);
+    const float base = CornerBase(plot, column + 0.5F);
+    if (base > top) {
+      list.FillRoundedRect({column, top, 1, base - top}, 0, colour);
+    }
+  }
+}
+
+float HeightAt(const std::vector<Point>& points, float x) {
+  const auto after =
+      std::ranges::lower_bound(points, x, {}, [](Point p) { return p.x; });
+  if (after == points.begin()) {
+    return points.front().y;
+  }
+  if (after == points.end()) {
+    return points.back().y;
+  }
+  const Point from = *std::prev(after);
+  return from.y + ((after->y - from.y) * (x - from.x) / (after->x - from.x));
+}
+
+void PaintLevelRun(DrawList& list, Point from, Point to, const Rgba& colour) {
+  const float width = to.x - from.x;
+  const float slope = (to.y - from.y) / width;
+  const float half = kStatisticsPlotLine / 2 * std::hypot(1.0F, slope);
+  list.PushMotion(
+      Affine{.a = 1, .b = slope, .c = 0, .d = 1, .e = from.x, .f = from.y},
+      1.0F);
+  list.FillRoundedRect({0, -half, width, 2 * half}, 0, colour);
+  list.PopMotion();
+}
+
+void PaintLine(DrawList& list, const std::vector<Point>& points, float shift,
+               const Rgba& colour) {
+  for (std::size_t index = 1; index < points.size(); ++index) {
+    const Point from = points[index - 1];
+    const Point to = points[index];
+    if (std::abs(to.y - from.y) > to.x - from.x) {
+      PaintSegment(list, {from.x - shift, from.y}, {to.x - shift, to.y},
+                   colour);
+      continue;
+    }
+    const float start = std::round(from.x - shift);
+    const float end = std::round(to.x - shift);
+    if (end > start) {
+      PaintLevelRun(list, {start, HeightAt(points, start + shift)},
+                    {end, HeightAt(points, end + shift)}, colour);
     }
   }
 }
@@ -156,8 +212,10 @@ void PaintGraph(DrawList& list, const StatisticsGraph& graph, float shift) {
   const Rect& plot = graph.plot;
   list.FillRoundedRect(plot, kStatisticsPlotRadius,
                        Faded(kStatisticsInk, kStatisticsPlotFill));
-  list.FillRoundedRect({plot.x, plot.Bottom() - 1, plot.width, 1}, 0,
-                       Faded(kStatisticsInk, kStatisticsPlotBase));
+  const float inset = kStatisticsPlotRadius / 2;
+  list.FillRoundedRect(
+      {plot.x + inset, plot.Bottom() - 1, plot.width - (2 * inset), 1}, 0,
+      Faded(kStatisticsInk, kStatisticsPlotBase));
   list.PushClip(plot);
   for (const Rect& stall : graph.stalls) {
     list.FillRoundedRect(stall.Translated({-shift, 0}), 0,
@@ -168,15 +226,10 @@ void PaintGraph(DrawList& list, const StatisticsGraph& graph, float shift) {
                          Faded(kStatisticsInk, kStatisticsLineAlpha));
   }
   for (const std::vector<Point>& area : graph.areas) {
-    PaintArea(list, area, plot.Bottom(), shift,
-              Faded(kStatisticsInk, graph.area_alpha));
+    PaintArea(list, area, plot, shift, Faded(kStatisticsInk, graph.area_alpha));
   }
   for (const std::vector<Point>& line : graph.lines) {
-    for (std::size_t index = 1; index < line.size(); ++index) {
-      PaintSegment(list, {line[index - 1].x - shift, line[index - 1].y},
-                   {line[index].x - shift, line[index].y},
-                   Faded(kStatisticsInk, kStatisticsLineAlpha));
-    }
+    PaintLine(list, line, shift, Faded(kStatisticsInk, kStatisticsLineAlpha));
   }
   list.PopClip();
 }

@@ -47,6 +47,7 @@ struct DesktopUiOptions {
   umbra::theme::Contexts contexts;
   Locale locale = Locale::kEnglish;
   std::function<void()> retry_playback;
+  std::function<bool(const std::string&)> copy_text;
 };
 
 class DesktopUi {
@@ -126,6 +127,7 @@ class DesktopUi {
   bool TakenByStatistics(const SDL_Event& event);
   bool TrackWindowFocus(const SDL_Event& event);
   [[nodiscard]] bool SettingsFocused() const;
+  [[nodiscard]] bool CopyText(const std::string& text) const;
   void ForgetClosedStatistics();
   void DispatchCloseStatistics();
   void RememberStatisticsCode();

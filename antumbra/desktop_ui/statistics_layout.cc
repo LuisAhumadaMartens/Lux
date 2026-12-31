@@ -100,8 +100,8 @@ struct PanelShape {
 std::optional<PanelShape> ShapeOf(const StatisticsInput& input) {
   const auto [width, height] = input.viewport;
   PanelShape shape{.metrics = kStatisticsWide};
-  shape.small = width < kSmallPlayerWidth;
-  shape.portrait = !shape.small && height > width;
+  shape.portrait = height > width;
+  shape.small = !shape.portrait && width < kSmallPlayerWidth;
   shape.compact =
       !shape.small && !shape.portrait && width < kCompactPlayerWidth;
   shape.tv = input.view_model->modes.layout == umbra::ui::Layout::kTv;

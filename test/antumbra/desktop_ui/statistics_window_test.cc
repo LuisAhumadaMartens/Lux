@@ -1,8 +1,6 @@
-#include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
-#include <SDL3/SDL_stdinc.h>
 #include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
@@ -120,6 +118,10 @@ class DesktopUiStatisticsTest : public UiGpuTest {
     options.width = width;
     options.height = height;
     options.config.statistics = offered;
+    options.ui.copy_text = [this](const std::string& text) {
+      copied_ = text;
+      return true;
+    };
     rig_ = MakeRig(options);
     if (rig_ == nullptr) {
       return false;
@@ -196,6 +198,7 @@ class DesktopUiStatisticsTest : public UiGpuTest {
                                    .announced_through = 0});
   }
 
+  std::string copied_;
   std::unique_ptr<Rig> rig_;
 };
 
@@ -470,6 +473,21 @@ TEST_P(DesktopUiStatisticsTest, ASmallPlayerShowsOnlyTheNumbers) {
   EXPECT_FLOAT_EQ(panel.panel.height, 225);
 }
 
+TEST_P(DesktopUiStatisticsTest, AnUprightPlayerKeepsTheGraphsBelowTheRows) {
+  if (!SetUpPlayer(390, 693)) {
+    return;
+  }
+  OpenPanel();
+  ASSERT_TRUE(Current().statistics_panel.has_value());
+  const StatisticsPanelLayout& panel = *Current().statistics_panel;
+  EXPECT_FALSE(panel.small);
+  EXPECT_FLOAT_EQ(panel.panel.x, 10);
+  EXPECT_FLOAT_EQ(panel.panel.width, 390 - 20);
+  ASSERT_TRUE(panel.graphs.has_value());
+  EXPECT_FLOAT_EQ(panel.graphs->area.width, 390 - 20 - 14 - 34);
+  EXPECT_LT(panel.panel.Bottom(), 693);
+}
+
 TEST_P(DesktopUiStatisticsTest, PointingAtAGraphReadsThatSecond) {
   if (!SetUpPlayer(960, 540)) {
     return;
@@ -492,15 +510,11 @@ TEST_P(DesktopUiStatisticsTest, TheCopyButtonCopiesEveryRow) {
   OpenPanel();
   ASSERT_TRUE(Current().statistics_panel.has_value());
   ASSERT_TRUE(Current().statistics_panel->copy.has_value());
-  ASSERT_TRUE(SDL_SetClipboardText(""));
   const Point copy = Current().statistics_panel->copy->hit.Centre();
   Handle(Button(SDL_EVENT_MOUSE_BUTTON_DOWN, copy));
   Handle(Button(SDL_EVENT_MOUSE_BUTTON_UP, copy));
-  char* copied = SDL_GetClipboardText();
-  const std::string text = copied == nullptr ? "" : copied;
-  SDL_free(copied);
-  EXPECT_NE(text.find("1920 × 1080"), std::string::npos) << text;
-  EXPECT_NE(text.find("7f3a91c2"), std::string::npos) << text;
+  EXPECT_NE(copied_.find("1920 × 1080"), std::string::npos) << copied_;
+  EXPECT_NE(copied_.find("7f3a91c2"), std::string::npos) << copied_;
   EXPECT_TRUE(Current().statistics_panel->copied);
   Wait(1400);
   EXPECT_FALSE(Current().statistics_panel->copied);

@@ -2888,8 +2888,35 @@ test("the statistics overlay shows the designed rows and graphs and copies integ
   });
 });
 
+test("an upright phone keeps the graphs below the numbers", async () => {
+  await withReport({ viewport: { width: 430, height: 760 } }, async (page) => {
+    await fixture(page, ({ element }) => {
+      element.style.width = "390px";
+      element.style.height = "693px";
+      element.statsVisible = true;
+    });
+    const panel = page.locator("lux-player [part=stats]");
+    await panel.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+      .hasAttribute("data-width-small"));
+    const root = await page.locator("lux-player [part=root]").boundingBox();
+    const box = await panel.boundingBox();
+    assert.deepEqual([box.x - root.x, box.y - root.y, box.width].map(Math.round), [10, 10, 370]);
+    const plots = await panel.locator(".stats-plot").evaluateAll((nodes) => nodes.map((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return [Math.round(width), Math.round(height)];
+    }));
+    assert.deepEqual(plots, [[322, 26], [322, 26], [322, 26]]);
+    const labels = (await panelRows(page)).map(([label]) => label);
+    assert.deepEqual(labels.filter((label) => ["Network", "Buffer"].includes(label)), []);
+    const controls = page.locator("lux-player .controls");
+    assert.equal(await controls.isVisible(), true);
+    assert.ok(box.y + box.height <= (await controls.boundingBox()).y);
+  });
+});
+
 test("a player under 480 wide fills itself with the numbers and drops the graphs", async () => {
-  await withReport({ viewport: { width: 400, height: 640 } }, async (page) => {
+  await withReport({ viewport: { width: 400, height: 225 } }, async (page) => {
     await fixture(page, ({ element }) => { element.style.width = "400px"; element.statsVisible = true; });
     const panel = page.locator("lux-player [part=stats]");
     await panel.waitFor();

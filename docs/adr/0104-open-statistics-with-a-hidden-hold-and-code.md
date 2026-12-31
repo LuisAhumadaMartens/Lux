@@ -48,4 +48,5 @@ The desktop renderer draws the same panel from the same report, which it reads o
 Escape closes the panel and the copy shortcut, Ctrl+C or Command+C, copies every row as text. A screen reader reads the
 rows from one group and closes the panel with its button. While the squares are shown, keys enter the code and do not
 reach playback. In a player narrower than 480 pixels the squares are smaller, as are the gaps and the word "Swipe", and
-smaller again under 340; the web renderer uses the same sizes.
+smaller again under 340; the web renderer uses the same sizes. A player narrower than 480 pixels shows only the numbers,
+unless it is upright: there the graphs stay below the numbers, on the web and on desktop.

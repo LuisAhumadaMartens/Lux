@@ -670,9 +670,14 @@ void DesktopUi::CopyStatistics() {
   }
   const std::string text = StatisticsCopyText(*statistics_readings_, catalogue_,
                                               statistics_last_code_);
-  if (SDL_SetClipboardText(text.c_str())) {
+  if (CopyText(text)) {
     statistics_copied_until_ = driver_.NowMicros() + kCopiedMicros;
   }
+}
+
+bool DesktopUi::CopyText(const std::string& text) const {
+  return options_.copy_text ? options_.copy_text(text)
+                            : SDL_SetClipboardText(text.c_str());
 }
 
 void DesktopUi::ForgetClosedStatistics() {
@@ -814,7 +819,7 @@ void DesktopUi::RunErrorAction(ErrorAction action) {
       }
       return;
     case ErrorAction::kCopy:
-      if (SDL_SetClipboardText(layout_.error->code.c_str())) {
+      if (CopyText(layout_.error->code)) {
         constexpr std::int64_t kCopiedMicros = 1'400'000;
         error_copied_until_ = driver_.NowMicros() + kCopiedMicros;
       }

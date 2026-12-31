@@ -1154,7 +1154,8 @@ class DesktopWindow::Impl final
         DesktopUiOptions{.theme = theme_.feed,
                          .contexts = {},
                          .locale = Locale::kEnglish,
-                         .retry_playback = [this] { RetryPlayback(); }});
+                         .retry_playback = [this] { RetryPlayback(); },
+                         .copy_text = {}});
     if (!created.ok()) {
       return;
     }
