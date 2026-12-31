@@ -229,6 +229,66 @@ test("a finished live stream says so, and only while it is the ended one", async
   });
 });
 
+test("the finished live stream line sits where the design puts it at every width", async () => {
+  const cases = [
+    { width: 960, height: 540, underReplay: 320, alone: 258, size: "16px" },
+    { width: 560, height: 315, underReplay: 191.5, alone: 191.5, size: "16px" },
+    { width: 400, height: 225, underReplay: 124.25, alone: 102.5, size: "14px" },
+    { width: 220, height: 124, underReplay: 82.84, alone: 54, size: "11.5px" },
+  ];
+  await withPlayer({ reducedMotion: "reduce", viewport: { width: 1000, height: 700 } }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", liveEnded: "notice.live_ended" },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const notice = player.locator("[part=live-ended]");
+    const measure = () => notice.evaluate((node) => ({
+      top: node.getBoundingClientRect().top - node.getRootNode().host.getBoundingClientRect().top,
+      size: getComputedStyle(node).fontSize,
+      weight: getComputedStyle(node).fontWeight,
+    }));
+    for (const alone of [false, true]) {
+      if (alone) {
+        await page.evaluate(async () => {
+          const { controlsSection } = await import("/fake-ui.mjs");
+          const controls = controlsSection({ phase: "ended" });
+          controls.items = controls.items.filter((item) => item.name !== "replay_centre");
+          globalThis.fixture.ui.update({ controls });
+        });
+      }
+      for (const item of cases) {
+        await player.evaluate((node, { width, height }) => {
+          node.style.width = `${width}px`;
+          node.style.height = `${height}px`;
+        }, item);
+        await page.waitForFunction((width) => {
+          const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+          return root.hasAttribute("data-width-compact") === width < 620 &&
+            root.hasAttribute("data-width-small") === width < 480 &&
+            root.hasAttribute("data-width-minimal") === width < 240;
+        }, item.width);
+        const at = `${item.width}px ${alone ? "without" : "with"} replay`;
+        const { top, size, weight } = await measure();
+        assert.equal(size, item.size, at);
+        assert.equal(weight, "700", at);
+        const expected = alone ? item.alone : item.underReplay;
+        assert.ok(Math.abs(top - expected) <= 0.6, `${at}: ${top} is not ${expected}`);
+        if (item.width < 240) {
+          const clear = await player.evaluate((host) => {
+            const text = document.createRange();
+            text.selectNodeContents(host.shadowRoot.querySelector("[part=live-ended]"));
+            const button = host.shadowRoot.querySelector('button[data-control="fullscreen"]').getBoundingClientRect();
+            return [...text.getClientRects()].every((line) =>
+              line.right <= button.left || line.left >= button.right || line.bottom <= button.top || line.top >= button.bottom);
+          });
+          assert.ok(clear, `${at}: the line crosses the full screen button`);
+        }
+      }
+    }
+  });
+});
+
 test("the Up next ring lasts as long as the countdown and stops while it is held", async () => {
   await withPlayer({ reducedMotion: "reduce" }, {
     settings: defaults,

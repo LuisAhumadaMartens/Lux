@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
@@ -19,6 +18,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
@@ -545,6 +545,72 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   return notice;
 }
 
+const umbra::theme::ReplaySize& ReplaySizeFor(float width) {
+  for (const umbra::theme::ReplaySize& size :
+       umbra::theme::kNarrowReplaySizes) {
+    if (width < size.below_width) {
+      return size;
+    }
+  }
+  return umbra::theme::kDefaultReplaySize;
+}
+
+float LiveEndedTop(Size viewport, bool under_replay) {
+  const auto [width, height] = viewport;
+  const float centre = height * ReplaySizeFor(width).centre_fraction;
+  if (width < kSmallPlayerWidth) {
+    if (under_replay) {
+      return centre + kLiveEndedSmallOffset;
+    }
+    return (height / 2) - (width < kMinimalPlayerWidth
+                               ? kLiveEndedMinimalAloneRise
+                               : kLiveEndedSmallAloneRise);
+  }
+  if (width < kCompactPlayerWidth) {
+    return centre + kLiveEndedCompactOffset;
+  }
+  return under_replay ? centre + kLiveEndedOffset
+                      : (height / 2) - kLiveEndedAloneRise;
+}
+
+std::optional<LiveEndedLayout> PlaceLiveEnded(const Layout& layout,
+                                              const LayoutInput& input) {
+  if (!input.view_model->modes.live_ended || layout.error.has_value()) {
+    return std::nullopt;
+  }
+  const float width = input.viewport.width;
+  float font = kLiveEndedFontSize;
+  if (width < kMinimalPlayerWidth) {
+    font = kLiveEndedMinimalFontSize;
+  } else if (width < kSmallPlayerWidth) {
+    font = kLiveEndedSmallFontSize;
+  }
+  const float line_height = font * kLiveEndedLeading;
+  const float first = LiveEndedTop(
+      input.viewport, layout.Find(ControlId::kReplayCentre) != nullptr);
+  float inset = kLiveEndedInset;
+  const ControlLayout* way_out = layout.Find(ControlId::kFullscreen);
+  if (width < kMinimalPlayerWidth && way_out != nullptr &&
+      way_out->hit.Bottom() > first) {
+    inset =
+        std::max(inset, std::min(way_out->hit.Right(), width - way_out->hit.x));
+  }
+  const float available = std::max(0.0F, width - (2 * inset));
+  LiveEndedLayout ended;
+  ended.message = input.catalogue->Resolve("notice.live_ended", {});
+  ended.lines = MakeWrappedBlocks(*input.shaper, *input.catalogue,
+                                  ended.message, font, available);
+  const FontMetrics metrics = input.shaper->Metrics();
+  float top = first;
+  for (TextBlock& line : ended.lines) {
+    line.origin = Point{(width - (line.shaped.advance * line.font_size)) / 2,
+                        BaselineIn(metrics, line.font_size, top, line_height)};
+    top += line_height;
+  }
+  ended.box = Rect{inset, first, available, top - first};
+  return ended;
+}
+
 void PlaceContentElements(Layout& layout, const LayoutInput& input,
                           const Style& style) {
   const umbra::ui::ModesSection& modes = input.view_model->modes;
@@ -553,6 +619,7 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
   }
   layout.error = PlaceError(input);
   layout.notice = PlaceNotice(input);
+  layout.live_ended = PlaceLiveEnded(layout, input);
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};
@@ -908,16 +975,9 @@ class Packer {
       return;
     }
     const auto [width, height] = input_->viewport;
-    const auto& sizes = umbra::theme::kNarrowReplaySizes;
-    const auto narrow_index = static_cast<std::size_t>(std::ranges::distance(
-        sizes.begin(),
-        std::ranges::find_if(sizes,
-                             [width](const umbra::theme::ReplaySize& size) {
-                               return width < size.below_width;
-                             })));
-    const bool narrow = narrow_index < sizes.size();
-    const umbra::theme::ReplaySize& size =
-        narrow ? sizes.at(narrow_index) : umbra::theme::kDefaultReplaySize;
+    const umbra::theme::ReplaySize& size = ReplaySizeFor(width);
+    const bool narrow =
+        width < umbra::theme::kNarrowReplaySizes.back().below_width;
     const float target = std::max(size.target, style_->target);
     const float centre_y = height * size.centre_fraction;
     float icon = size.icon;

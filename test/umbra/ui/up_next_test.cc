@@ -218,6 +218,11 @@ TEST(LiveEnd, AStreamThatCouldNotRewindOffersNoReplay) {
   EXPECT_FALSE(Shows(harness, ControlId::kReplayCentre));
   EXPECT_FALSE(Shows(harness, ControlId::kPlayPause));
   EXPECT_FALSE(Shows(harness, ControlId::kSeekBar));
+  EXPECT_FALSE(Shows(harness, ControlId::kMute));
+  EXPECT_FALSE(Shows(harness, ControlId::kVolume));
+  EXPECT_FALSE(Shows(harness, ControlId::kSettings));
+  EXPECT_TRUE(Shows(harness, ControlId::kFullscreen));
+  EXPECT_FALSE(harness.Snapshot()->progress.visible);
   harness.ClearEffects();
   harness.Send(TogglePlay{});
   EXPECT_TRUE(std::ranges::none_of(

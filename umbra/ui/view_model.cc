@@ -198,7 +198,8 @@ ProgressSection ProgressOf(const UiState& state, const UiConfig& config) {
   ProgressSection section;
   const bool present = !InAdBreak(state) && !InPip(state);
   const bool chrome = ChromeVisible(state);
-  section.visible = present && (!state.media.live || HasLiveDvr(state.media)) &&
+  section.visible = present && !LiveOver(state) &&
+                    (!state.media.live || HasLiveDvr(state.media)) &&
                     (chrome || config.controls_idle == IdleMode::kProgress);
   const bool pointerless = config.layout != Layout::kDesktop;
   bool awake = config.progress_wake == ProgressWake::kAlways ||

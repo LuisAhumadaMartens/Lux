@@ -275,6 +275,7 @@ template <class Alternative, class... Ts>
 [[nodiscard]] bool CanSeek(const UiState& state);
 [[nodiscard]] bool LiveEnded(const UiState& state);
 [[nodiscard]] bool ReplayAvailable(const UiState& state);
+[[nodiscard]] bool LiveOver(const UiState& state);
 [[nodiscard]] bool UpNextShown(const UiState& state);
 [[nodiscard]] bool PlaybackAvailable(const UiState& state);
 [[nodiscard]] bool ProviderOwnsInput(const UiState& state);

@@ -77,6 +77,12 @@ struct NoticeLayout {
   float radius = 0;
 };
 
+struct LiveEndedLayout {
+  Rect box;
+  std::vector<TextBlock> lines;
+  std::string message;
+};
+
 struct SpinnerLayout {
   Point centre;
   float radius = 0;
@@ -256,6 +262,7 @@ struct Layout {
   float time_separator_margin = 0;
   std::optional<ErrorLayout> error;
   std::optional<NoticeLayout> notice;
+  std::optional<LiveEndedLayout> live_ended;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;

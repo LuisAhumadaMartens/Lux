@@ -36,7 +36,10 @@
     "notice_inset": 20,
     "notice_offset": 50,
     "notice_compact_offset": 34,
+    "notice_small_offset": 32,
     "notice_alone_rise": 12,
+    "small_notice_alone_rise": 10,
+    "minimal_notice_alone_rise": 8,
     "notice_size": 16,
     "small_notice_size": 14,
     "minimal_notice_size": 11.5

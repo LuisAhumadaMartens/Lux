@@ -46,6 +46,7 @@ inline constexpr std::uint32_t kAccessibleErrorActionBase = 8;
 inline constexpr std::uint32_t kAccessibleMenuCloseId = 5;
 inline constexpr std::uint32_t kAccessibleNoticeId = 6;
 inline constexpr std::uint32_t kAccessibleNoticeCloseId = 7;
+inline constexpr std::uint32_t kAccessibleLiveEndedId = 8;
 inline constexpr std::uint32_t kAccessibleControlBase = 0x100;
 inline constexpr std::uint32_t kAccessibleMenuHeaderId = 0x10000;
 inline constexpr std::uint32_t kAccessibleMenuItemBase = 0x10001;

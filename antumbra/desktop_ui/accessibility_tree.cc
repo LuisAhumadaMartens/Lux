@@ -342,6 +342,16 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     AddNotice(*layout.notice, catalogue, tree);
   }
 
+  if (layout.live_ended.has_value()) {
+    AccessibleNode status;
+    status.id = kAccessibleLiveEndedId;
+    status.role = AccessibleRole::kStatus;
+    status.name = layout.live_ended->message;
+    status.bounds = layout.live_ended->box;
+    tree.nodes.front().children.push_back(status.id);
+    tree.nodes.push_back(std::move(status));
+  }
+
   if (!layout.error.has_value()) {
     AddControls(view_model, layout, catalogue, tree);
   }

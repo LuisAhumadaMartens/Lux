@@ -367,6 +367,15 @@ the bar. Focus that was in the player moves to `up_next_play` when the card appe
 The machine remembers that a load was live. When such a stream ends, the modes section carries `live_ended` and
 no next video is offered. Replay is offered only if the stream could rewind.
 
+When it could not, there is nothing left to control. The seek bar, the clock and every built-in control leave the
+projection. Full screen stays, and so does picture-in-picture while the video is in that window, so the viewer can
+always leave. Custom controls belong to the host and stay as it set them.
+
+Web and desktop write "This live stream has ended" in bold in the middle of the player: below the Replay button
+when there is one, and near the centre when there is none. The positions follow the player's width and are read
+from `ui/up_next.json`. Screen readers get the same text as a status. Below 240 px the line wraps to stay clear of
+the full screen button.
+
 A seek by the viewer after the end resumes playback, unless the target is the end itself.
 
 ### Replay controls
