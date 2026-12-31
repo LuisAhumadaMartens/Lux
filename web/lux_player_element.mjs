@@ -29,7 +29,9 @@ import {
 } from "./theme_values.mjs";
 import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
-import { THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, applyThemeStyle } from "./themed_cards.mjs";
+import {
+  THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, applyThemeStyle,
+} from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 
@@ -897,6 +899,7 @@ button.error-exit {
   button.error-retry { font-size: var(--lux-error-tiny-retry-size); margin-top: var(--lux-error-tiny-retry-margin); padding: var(--lux-error-tiny-retry-padding-y) var(--lux-error-tiny-retry-padding-x); }
 }
 ${THEMED_ERROR_STYLE}
+${THEMED_UP_NEXT_STYLE}
 .controls {
   position: absolute;
   left: 0;

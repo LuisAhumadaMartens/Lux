@@ -217,7 +217,12 @@ the video itself.
 
 The card shrinks with the player: below 480 px it drops the thumbnail, below 340 px the duration and the finished
 seek bar, and below 240 px it keeps the title and Play now. It is never shown over an ad. A finished live stream
-says "This live stream has ended" in place of the card. The card uses the panel settings style for every theme.
+says "This live stream has ended" in place of the card.
+
+From 480 px the theme's `settingsMenu` sets the look: a panel above the bar, a wider glass sheet, a drawer over the
+full height, or a plain list at the end side. On an upright themed player the card lies along the bottom. On a
+television Play now is dimmed until it has focus. The layout follows the [desktop card](desktop-ui.md#up-next). The
+card slides in and the ended line rises, unless motion is reduced.
 
 ## Themes
 
