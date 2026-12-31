@@ -101,6 +101,13 @@ TEST(NumberFormatTest, MatchesTheLibraryAtEveryPowerOfTen) {
   ExpectSameAroundTheValue(std::numeric_limits<double>::min());
 }
 
+TEST(NumberFormatTest, MatchesTheLibraryForSmallWholeNumbers) {
+  for (int whole = 1; whole <= 20'000; ++whole) {
+    ExpectSameAsTheLibrary(whole);
+    ASSERT_FALSE(HasFatalFailure());
+  }
+}
+
 TEST(NumberFormatTest, MatchesTheLibraryForShortDecimals) {
   std::mt19937_64 random(1);
   std::uniform_int_distribution<std::int64_t> whole(-2'000'000, 2'000'000);

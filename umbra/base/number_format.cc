@@ -24,6 +24,7 @@ constexpr int kBillionDigits = 9;
 constexpr int kShiftStep = 31;
 constexpr double kLogTenOfTwo = 0.30102999566398114;
 constexpr double kEstimateSlack = 1e-10;
+constexpr double kFirstSparseWhole = 9007199254740992.0;
 
 class Natural {
  public:
@@ -231,6 +232,16 @@ class Interval {
   bool even_;
 };
 
+Decimal ShortestOf(double magnitude) {
+  if (magnitude < kFirstSparseWhole && magnitude == std::trunc(magnitude)) {
+    std::string digits = std::to_string(static_cast<std::uint64_t>(magnitude));
+    const int exponent = static_cast<int>(digits.size()) - 1;
+    digits.erase(digits.find_last_not_of('0') + 1);
+    return {.digits = digits, .exponent = exponent};
+  }
+  return Interval(Split(magnitude)).Shortest();
+}
+
 Decimal Rounded(double magnitude, int count) {
   if (magnitude == 0) {
     return {.digits = std::string(static_cast<std::size_t>(count), '0'),
@@ -341,7 +352,7 @@ std::string FormatShortest(double value) {
     return Sign(value) + "0";
   }
   const double magnitude = std::abs(value);
-  const Decimal decimal = Interval(Split(magnitude)).Shortest();
+  const Decimal decimal = ShortestOf(magnitude);
   const auto count = static_cast<int>(decimal.digits.size());
   const int exponent = decimal.exponent;
   int positional = count + 1;
@@ -367,7 +378,7 @@ std::string FormatScientific(double value) {
   if (value == 0) {
     return Sign(value) + "0e+00";
   }
-  return Sign(value) + Scientific(Interval(Split(std::abs(value))).Shortest());
+  return Sign(value) + Scientific(ShortestOf(std::abs(value)));
 }
 
 std::string FormatSignificant(double value, int precision) {
