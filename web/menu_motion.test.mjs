@@ -38,8 +38,8 @@ function motion() {
 
 const starts = ({ animations }) => animations.map(({ keyframes, timing }) => [keyframes[0], timing.duration, timing.delay ?? 0]);
 
-test("only the panel has a motion", () => {
-  assert.deepEqual(["panel", "list", undefined, null, "toString"].map(menuMoves), [true, false, false, false, false]);
+test("only a drawn style has a motion", () => {
+  assert.deepEqual(["panel", "list", undefined, null, "toString"].map(menuMoves), [true, true, false, false, false]);
 });
 
 test("the panel opens from the gear and the covered controls leave", () => {

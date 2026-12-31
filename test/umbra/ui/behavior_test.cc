@@ -1431,6 +1431,25 @@ TEST(Menu, AListKeepsItsChoicesOpenAndBackClosesAllOfIt) {
   EXPECT_EQ(harness.Snapshot()->menu.category, 0U);
 }
 
+TEST(Menu, APickInEitherColumnOfAListIsTakenFromThatColumn) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  const auto root = harness.Snapshot()->menu.root;
+  const auto presented = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+  harness.Send(MenuPick{
+      .index = 0,
+      .presented_item = presented(root->children[0].children[0])});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.a");
+  EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{0});
+  harness.Send(
+      MenuPick{.index = 1, .presented_item = presented(root->children[1])});
+  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  EXPECT_EQ(Count<MenuChoice>(harness), 1U);
+}
+
 TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
   Harness harness(ColumnConfig(false));
   OpenColumns(harness);

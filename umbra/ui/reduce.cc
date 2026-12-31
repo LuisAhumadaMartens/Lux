@@ -1126,6 +1126,23 @@ MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
   return open;
 }
 
+menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
+                         const MenuPick& pick) {
+  menu::Open column = open;
+  const MenuNode* const item = pick.presented_item.get();
+  if (pick.index < root.children.size() &&
+      &root.children[pick.index] == item) {
+    column.path.clear();
+  } else if (open.category < root.children.size()) {
+    const std::vector<MenuNode>& choices =
+        root.children[open.category].children;
+    if (pick.index < choices.size() && &choices[pick.index] == item) {
+      column.path = {open.category};
+    }
+  }
+  return column;
+}
+
 MenuRegion NavigateMenu(const menu::Open& open, const View& view,
                         const std::vector<MenuNode>& items,
                         Direction direction) {
@@ -1282,12 +1299,17 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                             fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    if (pick->index >= items->size() ||
+    menu::Open picked = *open;
+    if (pick->presented_item && ShowsColumns(*view.config, picked) &&
+        view.next->menu_root) {
+      picked = ColumnHolding(picked, *view.next->menu_root, *pick);
+      items = MenuItems(*view.next, picked);
+    }
+    if (items == nullptr || pick->index >= items->size() ||
         (pick->presented_item &&
          pick->presented_item.get() != &(*items)[pick->index])) {
       return region;
     }
-    menu::Open picked = *open;
     picked.highlighted = pick->index;
     return ActivateMenuItem(picked, (*items)[pick->index], *view.config, fx);
   }

@@ -151,6 +151,7 @@ struct MenuRowLayout {
   std::int32_t item = -1;
   bool command = false;
   bool header = false;
+  bool category = false;
   bool selected = false;
   bool highlighted = false;
 };
