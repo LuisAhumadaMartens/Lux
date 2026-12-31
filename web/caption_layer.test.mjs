@@ -181,7 +181,7 @@ test("a cue element is painted for each cue of the document, in order", () => {
   assert.equal(nodes.length, 2);
   assert.deepEqual(nodes.map((node) => node.getAttribute("data-caption-cue")), ["1", "2"]);
   assert.equal(nodes[1].style.getPropertyValue("max-width"), "40%");
-  assert.equal(nodes[1].style.getPropertyValue("visibility"), "visible");
+  assert.equal(nodes[1].style.getPropertyValue("visibility"), "inherit");
 });
 
 test("the safe rectangle takes the inset of the document", () => {
@@ -1281,7 +1281,7 @@ test("a bitmap cue is drawn once, fitted and centred in its region of the pictur
   assert.deepEqual(canvasRects(layer), [{ left: 350, top: 300, width: 300, height: 150 }]);
   assert.equal(painted[0].canvas.width, 100);
   assert.equal(painted[0].canvas.height, 50);
-  assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "visible");
+  assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "inherit");
   layer.paint(document);
   assert.deepEqual(reads, ["1"]);
   layer.paint(documentOf([]));

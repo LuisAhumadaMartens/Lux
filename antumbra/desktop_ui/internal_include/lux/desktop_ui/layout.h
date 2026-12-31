@@ -175,7 +175,6 @@ struct MenuPanelLook {
   float opacity = 0;
   float list_top = 0;
   bool television = false;
-  bool over_controls = false;
 };
 
 struct MenuLayout {
@@ -390,7 +389,8 @@ struct LayoutInput {
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
-[[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(float width);
+[[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(Size viewport,
+                                                              bool spaced);
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);
