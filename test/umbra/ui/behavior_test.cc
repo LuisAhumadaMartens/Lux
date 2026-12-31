@@ -1415,6 +1415,122 @@ TEST(Menu, ChoicesNotifyTheAppAndCloseTheMenu) {
   EXPECT_FALSE(harness.Snapshot()->menu.open);
 }
 
+std::shared_ptr<const MenuNode> ColumnMenu(std::string_view first) {
+  const auto page = [](const std::string& id, const std::string& chosen) {
+    MenuNode node{.id = id,
+                  .label_key = "menu.literal",
+                  .kind = MenuItemKind::kSubmenu,
+                  .selected = false,
+                  .children = {},
+                  .label_args = {}};
+    for (const std::string_view name :
+         {std::string_view{"a"}, std::string_view{"b"}}) {
+      node.children.push_back(MenuNode{.id = id + "." + std::string(name),
+                                       .label_key = "menu.literal",
+                                       .kind = MenuItemKind::kChoice,
+                                       .selected = chosen == name,
+                                       .children = {},
+                                       .label_args = {}});
+    }
+    return node;
+  };
+  MenuNode root;
+  if (!first.empty()) {
+    root.children.push_back(page(std::string(first), "a"));
+  }
+  root.children.push_back(page("quality", "a"));
+  root.children.push_back(page("audio", "b"));
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+UiConfig ColumnConfig(bool rtl) {
+  UiConfig config;
+  config.themed_menu = true;
+  config.list_menu = true;
+  config.rtl = rtl;
+  return config;
+}
+
+void OpenColumns(Harness& harness) {
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = ColumnMenu("")});
+  harness.Send(OpenMenu{});
+}
+
+TEST(Menu, AListMovesBetweenItsCategoriesAndTheChoicesBesideThem) {
+  for (const bool rtl : {false, true}) {
+    const Direction inward = rtl ? Direction::kLeft : Direction::kRight;
+    const Direction outward = rtl ? Direction::kRight : Direction::kLeft;
+    Harness harness(ColumnConfig(rtl));
+    OpenColumns(harness);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    EXPECT_EQ(harness.Snapshot()->menu.category, 0U);
+    harness.Send(MenuNavigate{.direction = outward});
+    EXPECT_TRUE(harness.Snapshot()->menu.open);
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    harness.Send(MenuActivate{});
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    harness.Send(MenuNavigate{.direction = inward});
+    EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    harness.Send(MenuNavigate{.direction = inward});
+    EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+    harness.Send(MenuNavigate{.direction = outward});
+    EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+    EXPECT_EQ(harness.Snapshot()->menu.highlighted, 1U);
+    EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  }
+}
+
+TEST(Menu, AListKeepsItsChoicesOpenAndBackClosesAllOfIt) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  harness.Send(MenuNavigate{.direction = Direction::kRight});
+  harness.Send(MenuPick{.index = 0});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.a");
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  harness.Send(MenuBack{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 0U);
+}
+
+TEST(Menu, APickInEitherColumnOfAListIsTakenFromThatColumn) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  const auto root = harness.Snapshot()->menu.root;
+  const auto presented = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+  harness.Send(MenuPick{
+      .index = 0, .presented_item = presented(root->children[0].children[0])});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.a");
+  EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{0});
+  harness.Send(
+      MenuPick{.index = 1, .presented_item = presented(root->children[1])});
+  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  EXPECT_EQ(Count<MenuChoice>(harness), 1U);
+}
+
+TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
+  Harness harness(ColumnConfig(false));
+  OpenColumns(harness);
+  harness.Send(MenuPick{.index = 1});
+  harness.Send(SetMenu{.root = ColumnMenu("picture")});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 2U);
+  EXPECT_EQ(harness.Snapshot()->menu.highlighted, 2U);
+  harness.Send(MenuNavigate{.direction = Direction::kRight});
+  harness.Send(SetMenu{.root = ColumnMenu("")});
+  EXPECT_EQ(harness.Snapshot()->menu.category, 1U);
+  EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
+}
+
 TEST(Menu, AThemedMenuStaysOpenAfterAChoiceOnAPage) {
   UiConfig config;
   config.themed_menu = true;

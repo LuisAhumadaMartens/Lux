@@ -12,6 +12,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -34,6 +35,7 @@ constexpr float kMinimumPanelTargets = 3;
 constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
+constexpr std::string_view kListStyle = "list";
 constexpr std::string_view kMuteItem = "control:mute";
 constexpr std::string_view kStatisticsItem = "control:statistics";
 
@@ -706,6 +708,9 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   const umbra::ui::ViewModel& view_model = *input.view_model;
   if (view_model.modes.ad_active) {
     return std::nullopt;
+  }
+  if (input.style->settings_menu == kListStyle) {
+    return PlaceListMenu(input);
   }
   const std::optional<Level> level = LevelOf(view_model.menu);
   if (!level.has_value()) {
