@@ -95,6 +95,12 @@ whole pixels. A target also ends at the lower edge of the player. A bar above th
 the rest of its target above the track. An `edge` seek bar covers the lower edge of the player instead of sitting above
 it, and grows upwards. An ad break keeps the standard distances.
 
+With `spacing`, the pointer area of the seek bar is measured from the drawn track and not from the control's box. It
+reaches 14 px above and below the track for a pointer, and 26 px above and 14 px below by touch. A bar between two
+rows reaches 12 px above and 16 px below by touch. An `edge` bar reaches 14 px above by pointer, 46 px above by touch,
+and ends at the lower edge. A button keeps any part of its own area that the bar's area overlaps. Television and ad
+breaks keep the control's box. A finger on the picture beside the bar has its own, larger grab area, described below.
+
 When `spacing` has `captions_px`, `captionPlacement` gives the height of the captions and the largest size of their text.
 The element adds a strip of that height along the lower edge to the rectangles that captions avoid. The targets of the
 bottom controls no longer count then, only what they draw. The icon of the centre play button counts too.

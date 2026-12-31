@@ -135,6 +135,15 @@ inline constexpr ButtonReach kPointerReachTrim{
     .above = 0, .across = 2, .below = 0};
 inline constexpr ButtonReach kTouchReachTrim{
     .above = 2, .across = 1, .below = -2};
+struct SeekReach {
+  float above = 0;
+  float below = 0;
+};
+
+inline constexpr SeekReach kPointerSeekReach{.above = 14, .below = 14};
+inline constexpr SeekReach kTouchSeekReach{.above = 26, .below = 14};
+inline constexpr SeekReach kSplitSeekReach{.above = 12, .below = 16};
+inline constexpr float kEdgeSeekReach = 46.0F;
 inline constexpr float kTouchRowGap = 18.0F;
 inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;
