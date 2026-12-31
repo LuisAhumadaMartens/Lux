@@ -326,6 +326,10 @@ void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
     out.Key("video");
     WriteMenuVideo(out, *node.video);
   }
+  if (!node.group.empty()) {
+    out.Key("group");
+    out.String(node.group);
+  }
   out.Key("children");
   out.Begin('[');
   for (const MenuNode& child : node.children) {

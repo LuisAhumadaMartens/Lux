@@ -72,6 +72,7 @@
   <string name="menu_quality" formatted="false">Quality</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>
+  <string name="menu_quality_playing_now" formatted="false">Now: {value}</string>
   <string name="menu_speed" formatted="false">Speed</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtitles</string>

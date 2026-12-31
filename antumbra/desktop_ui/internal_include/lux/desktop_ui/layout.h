@@ -172,6 +172,8 @@ struct MenuTagLayout {
   TextBlock text;
 };
 
+enum class MenuRowShape : std::uint8_t { kRow, kSegment, kBar, kPill };
+
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
@@ -189,6 +191,12 @@ struct MenuRowLayout {
   bool category = false;
   bool selected = false;
   bool highlighted = false;
+  MenuRowShape shape = MenuRowShape::kRow;
+  std::optional<Rect> well = std::nullopt;
+  std::optional<TextBlock> caption = std::nullopt;
+  std::optional<Rect> bar = std::nullopt;
+  bool playing = false;
+  std::string name = {};
 };
 
 struct MenuCloseLayout {

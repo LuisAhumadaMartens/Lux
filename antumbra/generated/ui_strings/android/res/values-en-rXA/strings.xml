@@ -72,6 +72,7 @@
   <string name="menu_quality" formatted="false">[Qúálítý ~~~]</string>
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>
   <string name="menu_quality_auto_now" formatted="false">[Áútó, {value} ~~~]</string>
+  <string name="menu_quality_playing_now" formatted="false">[Ñów: {value} ~~~]</string>
   <string name="menu_speed" formatted="false">[Spééd ~~~]</string>
   <string name="menu_speed_normal" formatted="false">[Ñórmál ~~~]</string>
   <string name="menu_subtitles" formatted="false">[Súbtítlés ~~~]</string>

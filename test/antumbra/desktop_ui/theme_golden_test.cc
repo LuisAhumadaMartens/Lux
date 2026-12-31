@@ -501,6 +501,96 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   expect("menu_panel_tv", kTv, open_quality);
 }
 
+umbra::ui::TrackCatalogue DetailedTracks() {
+  umbra::ui::TrackCatalogue tracks;
+  std::int32_t number = 0;
+  for (const auto& [height, bitrate] :
+       {std::pair{360, 500'000}, std::pair{540, 900'000},
+        std::pair{720, 1'500'000}, std::pair{1080, 2'600'000},
+        std::pair{1440, 3'900'000}, std::pair{2160, 6'600'000}}) {
+    for (const umbra::ui::QualityCodec codec :
+         {umbra::ui::QualityCodec::kAv1, umbra::ui::QualityCodec::kHevc}) {
+      for (const umbra::ui::QualityRange range :
+           {umbra::ui::QualityRange::kSdr, umbra::ui::QualityRange::kPq}) {
+        tracks.quality.push_back(
+            {.id = "v" + std::to_string(number++),
+             .label = "",
+             .height = height,
+             .bitrate_bps = bitrate,
+             .width = height * 16 / 9,
+             .frame_rate = 30,
+             .codec = codec,
+             .range = range,
+             .playable = true,
+             .current = height == 1440 &&
+                        codec == umbra::ui::QualityCodec::kAv1 &&
+                        range == umbra::ui::QualityRange::kPq});
+      }
+    }
+  }
+  return tracks;
+}
+
+TEST_P(ThemeMatrixTest, ADetailedPanelDrawsBitRatesCodecsAndBars) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Case {
+    std::string name;
+    std::string theme;
+    std::int32_t width;
+    std::int32_t height;
+    umbra::ui::Layout layout;
+    std::uint32_t page;
+    bool bars;
+  };
+  const std::vector<Case> cases{
+      {"bars_960x540", "lumen", 960, 540, umbra::ui::Layout::kDesktop, 0, true},
+      {"bars_600x338", "lumen", 600, 338, umbra::ui::Layout::kDesktop, 0, true},
+      {"bars_400x225", "lumen", 400, 225, umbra::ui::Layout::kDesktop, 0, true},
+      {"bars_390x693", "spectrum", 390, 693, umbra::ui::Layout::kMobile, 0,
+       true},
+      {"bars_tv", "lumen", 1920, 1080, umbra::ui::Layout::kTv, 0, true},
+      {"rows_960x540", "daylight", 960, 540, umbra::ui::Layout::kDesktop, 0,
+       false},
+      {"picture_960x540", "daylight", 960, 540, umbra::ui::Layout::kDesktop, 1,
+       false}};
+  for (const Case& wanted : cases) {
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + wanted.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = wanted.width;
+    options.height = wanted.height;
+    options.config =
+        ThemeSettingsPlayer().Config(opened->feed->Settings(), wanted.layout);
+    options.config.theme_layout = opened->feed->SelectLayout(
+        wanted.layout == umbra::ui::Layout::kTv ? "tv" : "desktop", {},
+        diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Paused(rig->harness);
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            DetailedTracks(), "", {}, false, true, true,
+            {.detailed = true, .panel = true, .quality_bars = wanted.bars})});
+    rig->harness.Send(
+        umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+    rig->harness.Send(umbra::ui::MenuPick{.index = wanted.page});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(400);
+    const RgbaImage image = rig->Render();
+    testing::ExpectGolden("menu_quality_" + wanted.name, image, suffix,
+                          ToleranceFor(image));
+  }
+}
+
 TEST_P(ThemeMatrixTest, TheSettingsPanelMoves) {
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu

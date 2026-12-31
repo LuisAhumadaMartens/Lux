@@ -192,6 +192,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.hidden": "string_list",
   "ui.controls.idle": "enum",
   "ui.controls.order": "string_list",
+  "ui.controls.quality_menu": "enum",
   "ui.controls.rtl_layout": "enum",
   "ui.controls.seek_step_ms": "duration",
   "ui.controls.shadows": "boolean",

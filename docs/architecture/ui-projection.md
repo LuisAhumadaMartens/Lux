@@ -513,7 +513,9 @@ golden file that records it.
 ### `menu`
 
 `open`, `path` (the indices of the open submenus), `highlighted` (an index in the open level) and `root`. `root` is
-`null` or a node: `{id, label_key, kind, selected, label_args, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`null` or a node: `{id, label_key, kind, selected, label_args, group, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`group` is present only on a choice that is drawn with its neighbours as one control: `menu.quality` for the quality
+bars, and `menu.picture` or `menu.codec` for a segmented control inside a page. It is also the key of their label.
 `label_args` is present only when the label has arguments; a track label arrives as `label_key` `menu.literal` with
 the argument `text`.
 

@@ -4472,6 +4472,37 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.quality_menu",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "list",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "list",
+        "description": "One row for each quality level."
+      },
+      {
+        "value": "bars",
+        "description": "One bar for each quality level, from the lowest to the highest, with what plays now written under them."
+      }
+    ],
+    "description": "How the themed settings panel draws the quality levels.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.rtl_layout",
     "group": "ui",
     "kind": "enum",

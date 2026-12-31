@@ -63,6 +63,7 @@
     },
     "settings": { "description": "Style of the settings menu.", "enum": ["panel", "list", "sheet", "drawer"] },
     "skip": { "description": "Look of the skip feedback.", "enum": ["arrow", "number"] },
+    "quality": { "description": "How the settings panel draws the quality levels.", "enum": ["list", "bars"] },
     "volume": { "description": "Direction in which the volume slider opens.", "enum": ["sideways", "upwards"] },
     "details": { "description": "Whether technical facts, such as the HDR pill, show in the controls.", "type": "boolean" }
   },

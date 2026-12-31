@@ -262,6 +262,7 @@ struct MenuNode {
   std::vector<MenuNode> children;
   std::vector<TextArg> label_args;
   std::optional<MenuVideo> video = std::nullopt;
+  std::string group = {};
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
@@ -350,6 +351,9 @@ struct UiConfig {
   std::uint16_t reduced_animation_slots = 0;
   bool themed_menu = false;
   bool list_menu = false;
+  bool panel_menu = false;
+  bool detailed_menu = false;
+  bool quality_bars = false;
   bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
