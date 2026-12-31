@@ -114,7 +114,17 @@ small player, and Mute alone in an upright one. `menuRowText` gives each row its
 tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
 plays beside Auto. The page starts with the highest resolution. Its data is the `video` member of the menu entries.
 While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked state. A theme without
-a style, or with one that the module does not draw, gets the built-in menu, and so do the panels of plug-ins.
+a style, or with one that the module does not draw, gets the built-in menu, and so do the panels of plug-ins under a
+`panel` theme.
+
+`menu_sheet.mjs` draws the `sheet` and `drawer` styles. Both show every section at once: each section is an ARIA group
+with its name, and each choice a `menuitemradio`, so a screen reader reads the section with the choice. The sheet is a
+glass card above the bar at the end side. The drawer covers the whole height of that side and has a header with a close
+button. Below 620 pixels both get the header, below 480 they fill the player, and in an upright player they lie along
+the bottom in one column. The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
+with the section above the low 16 bits of its argument. Audio or subtitles with more than two choices open a page.
+Panels of plug-ins use the same card with one page at a time. With more contrast or less transparency the sheet is
+nearly opaque.
 
 A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
 pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar
@@ -129,6 +139,9 @@ width.
 - Controls and captions that it covers fade with it.
 - A page slides in from its side in 200 ms while the old one fades and the height follows.
 - A new check mark grows in place.
+
+The sheet rises into place in 180 ms. The drawer comes from the side that it sits on in 220 ms, and its height stays
+the same between pages.
 
 `ui.motion.reduce` and the reduced-motion preference turn all of it off.
 

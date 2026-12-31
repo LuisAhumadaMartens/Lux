@@ -390,7 +390,13 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
 
-The other styles, themes without a style and the panels of plug-ins get the built-in menu. For that `PlaceMenu`
+A theme whose `settingsMenu` is `sheet` or `drawer` shows every section at once (`menu_sheet.cc`), with the sizes
+and the motion of the [web player](web-player-element.md). The sheet is blurred glass above the bar where the renderer
+draws glass surfaces, and the drawer covers the whole height of the end side. Each choice is one node of the
+accessibility tree, named by its section and its label.
+
+Themes without a style get the built-in menu, and so do the panels of plug-ins under a `panel` theme. For that
+`PlaceMenu`
 (`menu_layout.cc`) places the panel in logical pixels from the style alone:
 
 - The panel's trailing edge lines up with the settings button and its bottom edge sits `spacing.small` above the band.
