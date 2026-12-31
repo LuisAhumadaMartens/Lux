@@ -118,6 +118,7 @@ class DesktopUi {
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
   void RevealVolume(bool volume_key, std::int64_t now_us);
+  void DispatchPastHiddenVolume(umbra::ui::Input input);
   void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
   void RunErrorAction(ErrorAction action);

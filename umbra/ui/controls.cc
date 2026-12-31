@@ -253,8 +253,9 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
       FillVolume(state, view);
       view.visible =
           (config.theme_layout == nullptr || config.layout != Layout::kTv) &&
-          (!in_ad || (AdVolumeFits(state, config) &&
-                      AllowsViewportControl(config.viewport_controls, view.id)));
+          (!in_ad ||
+           (AdVolumeFits(state, config) &&
+            AllowsViewportControl(config.viewport_controls, view.id)));
       break;
     case ControlId::kLive:
       view.visible = media.live && !in_ad && !LiveEnded(state);
@@ -464,8 +465,8 @@ std::vector<ControlView> DeriveControls(const UiState& state,
       });
   if (config.theme_layout != nullptr) {
     OrderByLayout(*config.theme_layout, config.control_order,
-                  config.control_spacing.has_value(),
-                  config.volume_beside_play, views);
+                  config.control_spacing.has_value(), config.volume_beside_play,
+                  views);
   }
   const bool chrome_visible = ChromeVisible(state);
   const ControlView* replay = FindControl(views, ControlId::kReplayCentre);

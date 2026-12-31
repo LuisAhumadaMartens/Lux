@@ -1004,7 +1004,8 @@ Element ControlElement(ElementKind kind, const ControlView* control,
                  .control = control,
                  .side = TimeSide::kPrimary,
                  .width = width,
-                 .separator_width = 0, .after = 0};
+                 .separator_width = 0,
+                 .after = 0};
 }
 
 std::vector<umbra::ui::LayoutRegionView> TwoRows(
@@ -1180,7 +1181,7 @@ class Packer {
       FoldIntoBottom(centre, bottom);
     }
     for (RegionPlan* region : {&top, &centre, &bottom, &edge}) {
-      PlanVolume(*region, region == &edge);
+      PlanVolume(*region, region == &edge, region == &top);
     }
     PlaceRegions(top, centre, bottom, edge);
     PlaceReplay();
@@ -1430,8 +1431,8 @@ class Packer {
     if (length <= 0) {
       return;
     }
-    volume_plan_ = VolumePlan{
-        .up = false, .length = length, .right_group = right_group};
+    volume_plan_ =
+        VolumePlan{.up = false, .length = length, .right_group = right_group};
     mute->after = VolumeSideExtent(length) * VolumeOpenness();
     mute->width += mute->after;
   }
@@ -1651,10 +1652,9 @@ class Packer {
     const float spare = SpareAdWidth(content, sizes);
     const bool line_shared = content.in_line && content.shows_track;
     const float room =
-        spare +
-        (line_shared
-             ? std::max(0.0F, sizes.minimum_track - kVolumeAdLineKept)
-             : 0.0F);
+        spare + (line_shared
+                     ? std::max(0.0F, sizes.minimum_track - kVolumeAdLineKept)
+                     : 0.0F);
     OpenAdVolume(content.start, room, line_shared, false);
     OpenAdVolume(content.end, room, line_shared, true);
     const float end = AdWidth(content.end, sizes.button_gap);
@@ -1736,8 +1736,7 @@ class Packer {
         !umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
         (id == ControlId::kVolume &&
          (view_model_->modes.layout == umbra::ui::Layout::kTv ||
-          (!view_model_->modes.ad_active &&
-           Visible(ControlId::kMute) != nullptr)))) {
+          Visible(ControlId::kMute) != nullptr))) {
       return nullptr;
     }
     if (id == ControlId::kSeekBar && view_model_->progress.visible) {
@@ -1851,11 +1850,10 @@ class Packer {
   [[nodiscard]] bool SeekSharesThemeRowWithMute() const {
     for (const auto& region : view_model_->layout.regions) {
       for (const auto& row : region.rows) {
-        const bool mute =
-            std::ranges::any_of(row.items, [](const auto& item) {
-              return std::ranges::find(item.controls, ControlId::kMute) !=
-                     item.controls.end();
-            });
+        const bool mute = std::ranges::any_of(row.items, [](const auto& item) {
+          return std::ranges::find(item.controls, ControlId::kMute) !=
+                 item.controls.end();
+        });
         if (mute) {
           return std::ranges::any_of(row.items, [](const auto& item) {
             return item.kind == umbra::theme::LayoutItemKind::kProgress;
@@ -1867,13 +1865,14 @@ class Packer {
   }
 
   void PlanVolumeBeside(const RowPlan& row, Element& speaker, bool right_group,
-                        bool flush) {
+                        bool flush, bool overhead) {
     const float width = input_->viewport.width;
     const bool in_line =
         row.flex.has_value() && row.flex->kind == ElementKind::kSeek;
     const bool wrapped = !in_line && SeekSharesThemeRowWithMute();
     const bool upwards = view_model_->layout.volume_direction ==
                              umbra::ui::VolumeDirection::kUpwards &&
+                         !view_model_->modes.ad_active && !overhead &&
                          width >= kSmallPlayerWidth &&
                          input_->viewport.height >= kVolumeUpRoom &&
                          !(view_model_->seek_bar.live && wrapped);
@@ -1884,7 +1883,9 @@ class Packer {
     }
     float used = RowWidth(row);
     if (in_line) {
-      used -= std::max(0.0F, row.flex->width - kVolumeLineKept);
+      const float kept =
+          view_model_->modes.ad_active ? kVolumeAdLineKept : kVolumeLineKept;
+      used -= std::max(0.0F, row.flex->width - kept);
     }
     const float length =
         FittedVolumeLength(PreferredVolumeLength(width, in_line),
@@ -1892,15 +1893,15 @@ class Packer {
     if (length <= 0) {
       return;
     }
-    volume_plan_ = VolumePlan{
-        .up = false, .length = length, .right_group = right_group};
+    volume_plan_ =
+        VolumePlan{.up = false, .length = length, .right_group = right_group};
     speaker.after = VolumeSideExtent(length) * VolumeOpenness();
     speaker.width += speaker.after;
   }
 
-  void PlanVolume(RegionPlan& region, bool flush) {
+  void PlanVolume(RegionPlan& region, bool flush, bool overhead) {
     const umbra::ui::ModesSection& modes = view_model_->modes;
-    if (modes.ad_active || modes.layout == umbra::ui::Layout::kTv ||
+    if (modes.layout == umbra::ui::Layout::kTv ||
         Visible(ControlId::kVolume) == nullptr) {
       return;
     }
@@ -1912,7 +1913,7 @@ class Packer {
                      element.control->id == ControlId::kMute;
             });
         if (speaker != side->end()) {
-          PlanVolumeBeside(row, *speaker, side == &row.end, flush);
+          PlanVolumeBeside(row, *speaker, side == &row.end, flush, overhead);
           return;
         }
       }
@@ -1934,12 +1935,12 @@ class Packer {
   [[nodiscard]] float VolumeThickness() const {
     const float scale = Bar().scale;
     const auto& style = view_model_->progress.style;
-    const float rest =
-        style.has_value() ? static_cast<float>(style->rest_height_px) * scale
-                          : kVolumeRestTrack;
-    const float awake =
-        style.has_value() ? static_cast<float>(style->awake_height_px) * scale
-                          : kVolumeAwakeTrack;
+    const float rest = style.has_value()
+                           ? static_cast<float>(style->rest_height_px) * scale
+                           : kVolumeRestTrack;
+    const float awake = style.has_value()
+                            ? static_cast<float>(style->awake_height_px) * scale
+                            : kVolumeAwakeTrack;
     const float grown = input_->volume_thickening.value_or(
         input_->volume_pointed || input_->volume_touch ? 1.0F : 0.0F);
     return rest + ((awake - rest) * grown);
@@ -1961,8 +1962,7 @@ class Packer {
     Rect track;
     std::optional<Rect> drawn;
     layout_.volume_available = true;
-    layout_.volume_right_group =
-        volume_plan_->right_group && !volume_plan_->up;
+    layout_.volume_right_group = volume_plan_->right_group && !volume_plan_->up;
     if (volume_plan_->up) {
       const UpwardVolume upward = PlaceUpwardVolume(
           volume_speaker_, CapsuleBarTop(), input_->volume_touch,
@@ -1975,11 +1975,10 @@ class Packer {
         layout_.volume_body = body;
       }
     } else {
-      track = SideVolumeTrack(volume_speaker_, volume_after_,
-                              volume_plan_->length, volume_plan_->right_group,
-                              rtl_, thickness);
-      hit = Rect{track.x - kVolumeGrabEnd,
-                 track.Centre().y - (kVolumeGrab / 2),
+      track =
+          SideVolumeTrack(volume_speaker_, volume_after_, volume_plan_->length,
+                          volume_plan_->right_group, rtl_, thickness);
+      hit = Rect{track.x - kVolumeGrabEnd, track.Centre().y - (kVolumeGrab / 2),
                  track.width + (2 * kVolumeGrabEnd), kVolumeGrab};
       drawn = DrawnSideVolumeTrack(volume_speaker_, volume_plan_->length,
                                    openness, rtl_, thickness);
@@ -1991,10 +1990,9 @@ class Packer {
     placed.drawn = drawn;
     placed.region = region;
     const umbra::ui::ProgressKnob knob = view_model_->progress.knob;
-    const bool shown =
-        knob == umbra::ui::ProgressKnob::kAlways ||
-        (knob == umbra::ui::ProgressKnob::kAwake &&
-         (input_->volume_pointed || input_->volume_touch));
+    const bool shown = knob == umbra::ui::ProgressKnob::kAlways ||
+                       (knob == umbra::ui::ProgressKnob::kAwake &&
+                        (input_->volume_pointed || input_->volume_touch));
     placed.knob_diameter = shown ? kVolumeKnob : 0;
     if (!input_->volume_open) {
       layout_.closed_volume = std::move(placed);

@@ -587,10 +587,29 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const bool handled = !inputs.empty();
   const bool volume_key = ChangesVolume(event, driver_.State(), inputs);
   for (umbra::ui::Input& input : inputs) {
-    driver_.Dispatch(std::move(input));
+    DispatchPastHiddenVolume(std::move(input));
   }
   RevealVolume(volume_key, now_us);
   return handled;
+}
+
+void DesktopUi::DispatchPastHiddenVolume(umbra::ui::Input input) {
+  const auto* keyboard = std::get_if<umbra::ui::KeyboardInput>(&input);
+  const bool steps =
+      keyboard != nullptr &&
+      (std::holds_alternative<umbra::ui::FocusTraverse>(keyboard->intent) ||
+       std::holds_alternative<umbra::ui::MoveFocus>(keyboard->intent));
+  if (!steps) {
+    driver_.Dispatch(std::move(input));
+    return;
+  }
+  driver_.Dispatch(input);
+  const auto* focused =
+      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
+  if (!layout_.volume_available && focused != nullptr &&
+      focused->target == umbra::ui::ControlId::kVolume) {
+    driver_.Dispatch(std::move(input));
+  }
 }
 
 void DesktopUi::RevealVolume(bool volume_key, std::int64_t now_us) {
@@ -986,10 +1005,9 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       animator_.Active(now_us) || ad_motion_.Active(now_us) ||
       menu_motion_.Active(now_us) || skip_motion_.Active(now_us) ||
       !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      !volume_thicken_.Settled() ||
-      translator_.VolumeClosePending() || seek.scrub.has_value() ||
-      chrome_motion_.Active() || now_us < error_copied_until_ ||
-      EndingMoving() || StatisticsMoving() ||
+      !volume_thicken_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
+      now_us < error_copied_until_ || EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;

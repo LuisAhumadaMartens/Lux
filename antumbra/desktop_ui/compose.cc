@@ -3494,11 +3494,11 @@ class Painter {
     const float end_y =
         control.vertical ? track.Bottom() - filled : track.Centre().y;
     if (filled > 0) {
-      const Rect fill = control.vertical
-                            ? Rect{track.x, end_y, track.width, filled}
-                                  .Intersected(shown)
-                            : Rect{track.FromStart(0, filled, control.rtl),
-                                   track.y, filled, track.height};
+      const Rect fill =
+          control.vertical
+              ? Rect{track.x, end_y, track.width, filled}.Intersected(shown)
+              : Rect{track.FromStart(0, filled, control.rtl), track.y, filled,
+                     track.height};
       if (!fill.Empty()) {
         list_.FillRoundedRect(fill, radius, Scaled(style_.played, alpha));
       }

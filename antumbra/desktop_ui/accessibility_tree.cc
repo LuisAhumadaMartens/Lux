@@ -437,7 +437,8 @@ void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,
         (!card && !umbra::ui::AllowsViewportControl(layout.viewport_controls,
                                                     control.id)) ||
         (control.id == ControlId::kVolume &&
-         view_model.modes.layout == umbra::ui::Layout::kTv) ||
+         (view_model.modes.layout == umbra::ui::Layout::kTv ||
+          !layout.volume_available)) ||
         layout.MenuCoversChrome()) {
       continue;
     }

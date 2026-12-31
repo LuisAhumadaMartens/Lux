@@ -233,9 +233,8 @@ void InputTranslator::StartVolumePull(Point point, const Layout& layout,
   }
   const float across = std::abs(point.x - volume_pull_->x);
   const float up = std::abs(point.y - volume_pull_->y);
-  const bool pulled = volume->vertical
-                          ? up > kVolumePullPx && up > across
-                          : across > kVolumePullPx && across > up;
+  const bool pulled = volume->vertical ? up > kVolumePullPx && up > across
+                                       : across > kVolumePullPx && across > up;
   if (!pulled) {
     return;
   }
@@ -333,8 +332,8 @@ void InputTranslator::MoveDrag(Point point, const Layout& layout,
     }
   } else if (drag_ == Drag::kVolume) {
     if (volume_held_.has_value()) {
-      const float stay = volume_held_finger_ ? kVolumeStayFingerPx
-                                             : kVolumeStayMousePx;
+      const float stay =
+          volume_held_finger_ ? kVolumeStayFingerPx : kVolumeStayMousePx;
       if (std::hypot(point.x - volume_held_->x, point.y - volume_held_->y) <
           stay) {
         return;
@@ -345,9 +344,8 @@ void InputTranslator::MoveDrag(Point point, const Layout& layout,
       if (volume_waits_) {
         const Rect& track = volume->track;
         const bool reached =
-            volume->vertical
-                ? point.y >= track.y && point.y <= track.Bottom()
-                : point.x >= track.x && point.x <= track.Right();
+            volume->vertical ? point.y >= track.y && point.y <= track.Bottom()
+                             : point.x >= track.x && point.x <= track.Right();
         if (!reached) {
           return;
         }
@@ -546,10 +544,9 @@ void InputTranslator::OnSurfaceRelease(
 void InputTranslator::ReleaseControl(const SDL_MouseButtonEvent& button,
                                      ControlId control, const Layout& layout,
                                      std::vector<Input>& out) {
-  const bool tapped_volume = button.which == SDL_TOUCH_MOUSEID &&
-                             control == ControlId::kMute &&
-                             layout.volume_available &&
-                             layout.viewport.width >= kSmallPlayerWidth;
+  const bool tapped_volume =
+      button.which == SDL_TOUCH_MOUSEID && control == ControlId::kMute &&
+      layout.volume_available && layout.viewport.width >= kSmallPlayerWidth;
   if (tapped_volume) {
     CloseVolumeAfter(kVolumeTapUs);
   }
@@ -740,6 +737,7 @@ void InputTranslator::OnWheel(const SDL_MouseWheelEvent& wheel,
             up ? umbra::ui::Direction::kUp : umbra::ui::Direction::kDown}});
     return;
   }
+  volume_hovered_ = volume_hovered_ || over_volume;
   UpdateVolumeHover(over_volume, kVolumeHoverLeaveUs);
   volume_scroll_ns_ = wheel.timestamp;
   out.emplace_back(

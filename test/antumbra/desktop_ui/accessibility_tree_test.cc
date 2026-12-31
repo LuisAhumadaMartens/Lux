@@ -58,6 +58,7 @@ struct Fixture {
   Fixture() {
     view_model.modes.chrome_visible = true;
     layout.viewport = Size{480, 300};
+    layout.volume_available = true;
     const ControlView play = Button(ControlId::kPlayPause, "control.play");
     ControlView mute = Button(ControlId::kMute, "control.mute");
     mute.kind = ControlKind::kToggleButton;
@@ -113,6 +114,15 @@ umbra::ui::Announcement Spoken(std::uint64_t sequence, std::string key,
 
 std::uint32_t IdOf(ControlId id) {
   return kAccessibleControlBase + static_cast<std::uint32_t>(id);
+}
+
+TEST(AccessibilityTreeTest, AVolumeSliderThatCannotOpenIsLeftOut) {
+  Fixture fixture;
+  fixture.layout.volume_available = false;
+  const AccessibilityTree tree = fixture.Build();
+
+  EXPECT_EQ(tree.Find(IdOf(ControlId::kVolume)), nullptr);
+  EXPECT_NE(tree.Find(IdOf(ControlId::kMute)), nullptr);
 }
 
 TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {

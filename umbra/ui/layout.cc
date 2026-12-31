@@ -97,8 +97,8 @@ class Placer {
         }
       }
     }
-    const auto after = std::next(
-        std::ranges::find(play->controls, ControlId::kPlayPause));
+    const auto after =
+        std::next(std::ranges::find(play->controls, ControlId::kPlayPause));
     play->controls.insert(after, moved.begin(), moved.end());
   }
   static void MoveAdsBesidePlay(LayoutSection& section) {

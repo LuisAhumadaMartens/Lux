@@ -500,9 +500,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
               settings::UiControlsVolumeDirection::kUpwards
           ? ui::VolumeDirection::kUpwards
           : ui::VolumeDirection::kSideways;
-  config.volume_beside_play =
-      snapshot.Get(settings::kUiControlsVolumeSide) ==
-      settings::UiControlsVolumeSide::kBesidePlay;
+  config.volume_beside_play = snapshot.Get(settings::kUiControlsVolumeSide) ==
+                              settings::UiControlsVolumeSide::kBesidePlay;
   config.skip_feedback =
       ToSkipFeedback(snapshot.Get(settings::kUiControlsSkipFeedback));
   config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
