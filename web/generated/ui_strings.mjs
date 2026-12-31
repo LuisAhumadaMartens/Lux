@@ -207,6 +207,14 @@ export const uiStrings = {
     "es": "Omitir anuncio",
     "ru": "Пропустить рекламу"
   },
+  "control.subtitles": {
+    "ar-XB": "[Subtitles]",
+    "ca": "Subtítols",
+    "en": "Subtitles",
+    "en-XA": "[Súbtítlés ~~~]",
+    "es": "Subtítulos",
+    "ru": "Субтитры"
+  },
   "control.unmute": {
     "ar-XB": "[Unmute]",
     "ca": "Activa el so",

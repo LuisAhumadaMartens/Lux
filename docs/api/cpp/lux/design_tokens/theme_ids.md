@@ -383,6 +383,9 @@ Identifier of a control in the theme contract.
 \var lux::design_tokens::ControlId::kAd_learn_more
 The ad learn more control.
 
+\var lux::design_tokens::ControlId::kCaptions
+The captions control.
+
 \var lux::design_tokens::ControlId::kFullscreen
 The fullscreen control.
 

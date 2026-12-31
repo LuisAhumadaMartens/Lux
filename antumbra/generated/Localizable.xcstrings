@@ -1093,6 +1093,48 @@
         }
       }
     },
+    "control.subtitles": {
+      "comment": "Accessible label for the control-bar button that turns subtitles on and off.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtitles"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítulos"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subtítols"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Субтитры"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Súbtítlés ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Subtitles]"
+          }
+        }
+      }
+    },
     "control.unmute": {
       "comment": "Settings menu entry that turns the sound back on while the player is muted.",
       "extractionState": "manual",

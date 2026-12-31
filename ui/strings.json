@@ -247,6 +247,17 @@
       }
     },
     {
+      "key": "control.subtitles",
+      "description": "Accessible label for the control-bar button that turns subtitles on and off.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles",
+        "ru": "Субтитры",
+        "es": "Subtítulos",
+        "ca": "Subtítols"
+      }
+    },
+    {
       "key": "control.play",
       "description": "Accessible label for the play control.",
       "arguments": {},

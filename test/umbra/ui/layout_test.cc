@@ -25,6 +25,7 @@
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -874,6 +875,99 @@ void ExpectOperableByKeyboardAndName(Harness& harness,
   ExpectDpadConnectsEveryControl(harness, context);
 }
 
+UiConfig CaptionsButtonConfig() {
+  UiConfig config;
+  config.captions_button = true;
+  config.theme_layout = Select("harbour", "desktop", "edge");
+  return config;
+}
+
+void OfferCaptions(Harness& harness, bool showing) {
+  harness.Send(
+      CaptionsChanged{.showing = showing, .animate = false, .available = true});
+}
+
+TEST(CaptionsButton, IsListedOnlyWhenAViewThatDrawsTheThemeWantsIt) {
+  UiConfig unwanted = CaptionsButtonConfig();
+  unwanted.captions_button = false;
+  UiConfig legacy = CaptionsButtonConfig();
+  legacy.theme_layout = nullptr;
+  for (const UiConfig& config : {unwanted, legacy}) {
+    Harness harness(config);
+    Populate(harness);
+    OfferCaptions(harness, true);
+    EXPECT_EQ(FindControl(harness.Snapshot()->controls.controls,
+                          ControlId::kCaptions),
+              nullptr);
+  }
+}
+
+TEST(CaptionsButton, ShowsWhetherSubtitlesShowOnceTheVideoHasSome) {
+  Harness harness(CaptionsButtonConfig());
+  Populate(harness);
+  const ControlView* control =
+      FindControl(harness.Snapshot()->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_FALSE(control->visible);
+
+  OfferCaptions(harness, false);
+  auto snapshot = harness.Snapshot();
+  control = FindControl(snapshot->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_TRUE(control->visible);
+  EXPECT_TRUE(control->enabled);
+  EXPECT_EQ(control->pressed, false);
+  EXPECT_EQ(control->label_key, "control.subtitles");
+  EXPECT_EQ(control->icon_token, "icon.captions");
+
+  OfferCaptions(harness, true);
+  snapshot = harness.Snapshot();
+  control = FindControl(snapshot->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_EQ(control->pressed, true);
+  EXPECT_EQ(control->icon_token, "icon.captions_on");
+
+  harness.Send(SourceCleared{.paused = true});
+  snapshot = harness.Snapshot();
+  control = FindControl(snapshot->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_FALSE(control->visible);
+}
+
+TEST(CaptionsButton, TurnsSubtitlesOnAndOff) {
+  Harness harness(CaptionsButtonConfig());
+  Populate(harness);
+  OfferCaptions(harness, false);
+  harness.ClearEffects();
+
+  harness.Send(Activate{.id = ControlId::kCaptions});
+
+  EXPECT_TRUE(
+      std::ranges::any_of(harness.Effects(), [](const SequencedEffect& effect) {
+        return std::holds_alternative<PlayerToggleCaptions>(effect.effect);
+      }));
+}
+
+TEST(CaptionsButton, LeavesSmallAndUprightPlayers) {
+  for (const ViewportControls mode :
+       {ViewportControls::kSmall, ViewportControls::kNarrow,
+        ViewportControls::kUpright, ViewportControls::kMinimal,
+        ViewportControls::kWide, ViewportControls::kCompact}) {
+    UiConfig config = CaptionsButtonConfig();
+    config.viewport_controls = mode;
+    Harness harness(config);
+    Populate(harness);
+    OfferCaptions(harness, false);
+    const auto snapshot = harness.Snapshot();
+    const ControlView* control =
+        FindControl(snapshot->controls.controls, ControlId::kCaptions);
+    ASSERT_NE(control, nullptr);
+    EXPECT_EQ(control->visible, mode == ViewportControls::kWide ||
+                                    mode == ViewportControls::kCompact)
+        << static_cast<int>(mode);
+  }
+}
+
 TEST(OfficialThemeFocus, EveryControlIsReachableAndNamedInEveryLayoutClass) {
   const std::vector<OfficialTheme> themes = OfficialThemes();
   ASSERT_FALSE(themes.empty());
@@ -898,10 +992,12 @@ TEST(OfficialThemeFocus, EveryControlIsReachableAndNamedInEveryLayoutClass) {
             config.rtl = rtl;
             config.theme_layout =
                 std::make_shared<const theme::ThemeLayout>(candidate);
+            config.captions_button = true;
             Harness harness(config);
             harness.Send(SetMenu{.root = SampleMenu()});
             harness.Prepare(true);
             situation.enter(harness);
+            OfferCaptions(harness, false);
             ASSERT_TRUE(harness.Snapshot()->layout.active);
             ExpectOperableByKeyboardAndName(
                 harness, situation, catalogue,

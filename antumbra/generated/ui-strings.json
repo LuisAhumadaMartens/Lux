@@ -334,6 +334,18 @@
         "ru": "Пропустить рекламу"
       }
     },
+    "control.subtitles": {
+      "arguments": {},
+      "description": "Accessible label for the control-bar button that turns subtitles on and off.",
+      "locales": {
+        "ar-XB": "[Subtitles]",
+        "ca": "Subtítols",
+        "en": "Subtitles",
+        "en-XA": "[Súbtítlés ~~~]",
+        "es": "Subtítulos",
+        "ru": "Субтитры"
+      }
+    },
     "control.unmute": {
       "arguments": {},
       "description": "Settings menu entry that turns the sound back on while the player is muted.",

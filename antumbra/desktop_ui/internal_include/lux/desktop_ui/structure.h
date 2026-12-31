@@ -96,6 +96,11 @@ inline constexpr float kShadeBottomOpacity = 0.68F;
 inline constexpr std::int64_t kTrackHeightDurationUs = 160'000;
 inline constexpr std::int64_t kRailOpacityDurationUs = 200'000;
 inline constexpr std::int64_t kKnobScaleDurationUs = 150'000;
+inline constexpr std::int64_t kCaptionsPopDurationUs = 160'000;
+inline constexpr float kCaptionsPopScale = 0.78F;
+inline constexpr float kCaptionsOffOpacity = 0.78F;
+inline constexpr CubicBezier kCaptionsPopEase{
+    .x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
 inline constexpr std::int64_t kShadeDurationUs = 250'000;
 inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
@@ -118,6 +123,18 @@ inline constexpr float kSmallBarWidth = 480.0F;
 inline constexpr float kSmallRowGapScale = 0.75F;
 inline constexpr float kTouchButtonGap = 23.0F;
 inline constexpr float kSmallTouchButtonGap = 20.0F;
+inline constexpr float kTouchButtonReach = 12.0F;
+
+struct ButtonReach {
+  float above = 0;
+  float across = 0;
+  float below = 0;
+};
+
+inline constexpr ButtonReach kPointerReachTrim{
+    .above = 0, .across = 2, .below = 0};
+inline constexpr ButtonReach kTouchReachTrim{
+    .above = 2, .across = 1, .below = -2};
 inline constexpr float kTouchRowGap = 18.0F;
 inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;

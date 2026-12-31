@@ -1166,6 +1166,16 @@ test("a list theme shows its categories beside their choices and closes in one s
     assert.equal(await category("Quality").getAttribute("aria-expanded"), "true");
     await focused("Quality");
     await page.locator("lux-player [data-control=settings]").waitFor({ state: "hidden" });
+    const columns = () => fixture(page, async ({ element }) => {
+      const menu = element.shadowRoot.querySelector(".menu");
+      await Promise.all(menu.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => null)));
+      const category = menu.querySelector("ul:not(.menu-options) [role=menuitem]").getBoundingClientRect();
+      return [...menu.querySelectorAll('.menu-options:not(.menu-past) [role^="menuitem"]')].map((row) => {
+        const box = row.getBoundingClientRect();
+        return [Math.round(box.width), Math.round(box.left - category.right)];
+      });
+    });
+    assert.deepEqual([...new Set((await columns()).map(String))], ["200,34"]);
     await page.keyboard.press("ArrowRight");
     await choices("Quality").locator("[aria-checked=true]:focus").waitFor();
     await page.keyboard.press("ArrowLeft");
@@ -1208,6 +1218,16 @@ test("a list theme shows its categories beside their choices and closes in one s
     assert.equal(await fixture(page, ({ player }) => player.muted), true);
     await menu.getByRole("button", { name: "Close", exact: true }).click();
     await menu.waitFor({ state: "hidden" });
+
+    const near = page.locator("lux-player .root[data-progress-near]");
+    await page.mouse.move(890, 590);
+    assert.equal(await near.count(), 0);
+    await fixture(page, ({ element }) => { element.style.height = "540px"; });
+    await page.locator("lux-player .root[data-upright]").waitFor();
+    await near.waitFor();
+    await settings.click();
+    await choices("Quality").waitFor();
+    assert.deepEqual([...new Set((await columns()).map(String))], ["140,20"]);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();

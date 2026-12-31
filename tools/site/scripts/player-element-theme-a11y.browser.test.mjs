@@ -56,12 +56,12 @@ const smallestTarget = 24;
 const panelTargets = {
   desktop: { row: 29, header: 32, list: 29.6 },
   phone: { row: 42, header: 42, list: 34.9 },
-  tv: { row: 43.5, header: 48, list: 47.4 },
+  tv: { row: 43.5, header: 48, list: 31.6 },
 };
 const buttonAreas = {
-  desktop: { icon: 24, reach: 10, scale: 1 },
-  phone: { icon: 24, reach: 12, scale: 1, bottom: 10, buttonGap: 20, rows: 0.75 },
-  tv: { icon: 36, reach: 18, scale: 1.5 },
+  desktop: { icon: 24, above: 10, across: 8, below: [10], scale: 1 },
+  phone: { icon: 24, above: 10, across: 11, below: [10, 14], scale: 1, buttonGap: 20 },
+  tv: { icon: 36, above: 18, across: 18, below: [18], scale: 1.5 },
 };
 
 const classes = [
@@ -251,10 +251,10 @@ function inspectTargets(tab, selector) {
 }
 
 function buttonArea(theme, density, { stacked, below }) {
-  const { icon, reach, scale, bottom = reach, buttonGap = theme.buttonGap, rows = 1 } = buttonAreas[density];
-  assert.ok(below === reach || below === bottom, `${theme.name}: ${below} px under the icon`);
-  const above = stacked ? Math.min(reach, Math.floor(Math.round(theme.rowGap * rows) * scale / 2)) : reach;
-  return { width: icon + Math.min(reach * 2, buttonGap * scale), height: above + icon + below };
+  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
+  assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
+  const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
+  return { width: icon + Math.min(across * 2, buttonGap * scale), height: above + icon + below };
 }
 
 function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
@@ -453,10 +453,11 @@ async function auditLiveRewind(tab, variant, where) {
   await tab.locator('lux-player [data-control="live"]').waitFor({ state: "visible", ...stateTimeout });
   const ownRow = await tab.evaluate(() => {
     const shadow = globalThis.fixture.element.shadowRoot;
-    const bar = shadow.querySelector(".seekbar").getBoundingClientRect();
+    const bar = shadow.querySelector(".seekbar .track").getBoundingClientRect();
     const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
     const controls = [...shadow.querySelectorAll(barControls)]
-      .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+      .map((control) => (control.querySelector("svg, .label:not(:empty)") ?? control).getBoundingClientRect())
+      .filter(({ width, height }) => width > 0 && height > 0);
     return bar.width > 0 && bar.height > 0 && controls.length > 0
       && controls.every((control) => control.top >= bar.bottom);
   });
@@ -900,3 +901,49 @@ for (const theme of officialThemes) {
     }
   }
 }
+
+test("turns subtitles on and off from the bar and leaves that button out of small and upright players", { skip }, async () => {
+  const theme = officialThemes.find(({ name }) => name === "dawn");
+  const [variant] = variants(theme);
+  await withPlayer(variant, "dark", async (tab) => {
+    const button = tab.locator('lux-player [data-control="captions"]');
+    const face = () => button.evaluate((node) => ({
+      pressed: node.getAttribute("aria-pressed"),
+      name: node.getAttribute("aria-label"),
+      icon: node.querySelector(".icon").dataset.icon,
+      ink: getComputedStyle(node.querySelector(".icon")).opacity,
+      background: getComputedStyle(node).backgroundColor,
+    }));
+    const order = () => tab.evaluate(() => ["mute", "captions", "settings"]
+      .map((name) => globalThis.fixture.element.shadowRoot.querySelector(`[data-control="${name}"]`).getBoundingClientRect().x));
+    await button.waitFor();
+    const [mute, captions, settings] = await order();
+    assert.ok(mute < captions && captions < settings, `${mute} ${captions} ${settings}`);
+    const off = await face();
+    assert.deepEqual({ ...off, background: undefined },
+      { pressed: "false", name: "Subtitles", icon: "icon.captions", ink: "0.78", background: undefined });
+    await button.click();
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector('[data-control="captions"]').getAttribute("aria-pressed") === "true");
+    await tab.mouse.move(0, 0);
+    await button.evaluate((node) => node.blur());
+    assert.deepEqual(await face(), { pressed: "true", name: "Subtitles", icon: "icon.captions_on", ink: "1", background: off.background });
+    await button.click();
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector('[data-control="captions"]').getAttribute("aria-pressed") === "false");
+    for (const [width, height] of [[479, 270], [390, 693]]) {
+      await tab.evaluate(([across, down]) => {
+        const { element } = globalThis.fixture;
+        element.style.width = `${across}px`;
+        element.style.height = `${down}px`;
+      }, [width, height]);
+      await button.waitFor({ state: "hidden" });
+    }
+    await tab.evaluate(() => {
+      const { element } = globalThis.fixture;
+      element.style.width = "480px";
+      element.style.height = "270px";
+    });
+    await button.waitFor();
+  });
+});

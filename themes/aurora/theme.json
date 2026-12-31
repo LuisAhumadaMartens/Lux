@@ -304,6 +304,7 @@
         "trailing": [
           "mute",
           "volume",
+          "captions",
           "settings",
           "pip",
           "fullscreen"
@@ -379,6 +380,7 @@
     "ui.controls.skip_feedback": "number",
     "ui.progress.preview": "thumbnail",
     "ui.progress.ad_marks": "dot",
+    "ui.controls.captions_button": true,
     "ui.controls.auto_hide_ms": 2500,
     "ui.controls.auto_hide_touch_ms": 3000,
     "ui.controls.auto_hide_tv_ms": 4000,

@@ -27,6 +27,7 @@ public enum UiStringCatalogue {
     "control.seek": ["en": "Seek", "es": "Posición", "ca": "Posició", "ru": "Перемотка", "en-XA": "[Séék ~~~]", "ar-XB": "[Seek]"],
     "control.settings": ["en": "Settings", "es": "Configuración", "ca": "Configuració", "ru": "Настройки", "en-XA": "[Séttíñgs ~~~]", "ar-XB": "[Settings]"],
     "control.skip_ad": ["en": "Skip ad", "es": "Omitir anuncio", "ca": "Omet l’anunci", "ru": "Пропустить рекламу", "en-XA": "[Skíp ád ~~~]", "ar-XB": "[Skip ad]"],
+    "control.subtitles": ["en": "Subtitles", "es": "Subtítulos", "ca": "Subtítols", "ru": "Субтитры", "en-XA": "[Súbtítlés ~~~]", "ar-XB": "[Subtitles]"],
     "control.unmute": ["en": "Unmute", "es": "Activar sonido", "ca": "Activa el so", "ru": "Включить звук", "en-XA": "[Úñmúté ~~~]", "ar-XB": "[Unmute]"],
     "control.volume": ["en": "Volume", "es": "Volumen", "ca": "Volum", "ru": "Громкость", "en-XA": "[Vólúmé ~~~]", "ar-XB": "[Volume]"],
     "error.back": ["en": "Back", "es": "Atrás", "ca": "Enrere", "ru": "Назад", "en-XA": "[Báçk ~~~]", "ar-XB": "[Back]"],

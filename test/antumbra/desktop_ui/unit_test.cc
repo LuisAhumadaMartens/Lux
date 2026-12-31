@@ -47,6 +47,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
@@ -7494,18 +7495,22 @@ TEST(BarSpacingTest, NeighbouringTargetsMeetInTheMiddle) {
                                        .bottom_px = 14};
   const auto areas = [&dawn](const BarConditions& conditions) {
     const BarSpacing sizes = BarSpacingFor(dawn, conditions);
-    return std::array<float, 5>{sizes.reach, sizes.button_across,
+    return std::array<float, 6>{sizes.button_above, sizes.button_across,
                                 sizes.button_below, sizes.row_reach,
-                                sizes.seek_reach};
+                                sizes.seek_reach,   sizes.reach};
   };
   EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44}),
-            (std::array<float, 5>{10, 10, 10, 6, 6}));
+            (std::array<float, 6>{10, 8, 10, 10, 6, 10}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 44}),
-            (std::array<float, 5>{10, 7, 10, 4, 5}));
+            (std::array<float, 6>{10, 7, 10, 10, 5, 10}));
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 48, .touch = true}),
+            (std::array<float, 6>{10, 11, 14, 10, 9, 12}));
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44, .touch = true}),
+            (std::array<float, 6>{10, 11, 14, 10, 9, 10}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 48, .touch = true}),
-            (std::array<float, 5>{12, 10, 10, 4, 5}));
+            (std::array<float, 6>{10, 10, 10, 10, 5, 12}));
   EXPECT_EQ(areas({.viewport = {1920, 1080}, .target = 72, .tv = true}),
-            (std::array<float, 5>{18, 15, 18, 9, 9}));
+            (std::array<float, 6>{18, 15, 18, 9, 9, 18}));
 }
 
 TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
@@ -7527,7 +7532,7 @@ TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
   ASSERT_GT(buttons.size(), 2U);
   for (const ControlLayout* button : buttons) {
     EXPECT_FLOAT_EQ(button->icon.Centre().y, 540 - 14 - 12);
-    EXPECT_FLOAT_EQ(button->hit.width, 24 + 20);
+    EXPECT_FLOAT_EQ(button->hit.width, 24 + 16);
     EXPECT_FLOAT_EQ(button->hit.height, 10 + 24 + 10);
     for (const ControlLayout* other : buttons) {
       if (other != button) {
@@ -7866,6 +7871,57 @@ TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
     ASSERT_TRUE(layout.menu->close.has_value());
     EXPECT_EQ(layout.menu->close->hit.Centre().x, mirrored ? 27.0F : 933.0F);
   }
+}
+
+TEST_F(LayoutTest, AListOnATelevisionKeepsItsSizeAndPadsItsRows) {
+  settings_menu_ = "list";
+  configure_ = [](umbra::ui::UiConfig& config) {
+    AsListMenu(config);
+    config.layout = umbra::ui::Layout::kTv;
+  };
+  const Layout layout = Compute(MenuOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  int categories = 0;
+  for (const MenuRowLayout& row : layout.menu->rows) {
+    EXPECT_NEAR(row.hit.height, 31.6F, 1.0F / 64);
+    EXPECT_EQ(row.label.font_size, 16.0F);
+    if (row.category) {
+      ++categories;
+      EXPECT_NEAR(row.hit.Right(), 704.0F, 1.0F / 32);
+    } else {
+      EXPECT_EQ(row.hit.x, 720.0F);
+      EXPECT_EQ(row.hit.width, 200.0F);
+    }
+  }
+  EXPECT_GT(categories, 1);
+  ASSERT_TRUE(layout.menu->close.has_value());
+  EXPECT_EQ(layout.menu->close->hit.Centre().x, 933.0F);
+}
+
+TEST_F(LayoutTest, AListDrawsOnlyItsChosenRowsBold) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(MenuOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  DrawList list;
+  PaintListMenu(list, *layout.menu, style_, Interaction{}, 1, MenuPageMotion{});
+  int bold_rows = 0;
+  int plain_rows = 0;
+  for (const MenuRowLayout& row : layout.menu->rows) {
+    SCOPED_TRACE(row.label.text);
+    int glyphs = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* glyph = std::get_if<GlyphCommand>(&command);
+      if (glyph != nullptr && row.hit.Contains(glyph->origin)) {
+        ++glyphs;
+        EXPECT_EQ(glyph->style.bold, row.selected);
+      }
+    }
+    EXPECT_GT(glyphs, 0);
+    ++(row.selected ? bold_rows : plain_rows);
+  }
+  EXPECT_GT(bold_rows, 0);
+  EXPECT_GT(plain_rows, 0);
 }
 
 void PluginPanelOpen(umbra::ui::Harness& harness) {
@@ -8681,6 +8737,34 @@ TEST_F(ProgressTrackTest, AnUprightThemedWindowKeepsItsKnob) {
   EXPECT_TRUE(knob());
   model.modes.chrome_visible = false;
   EXPECT_FALSE(knob());
+}
+
+TEST_F(ProgressTrackTest, AnUprightThemedWindowShowsItsTrackWithoutAPointer) {
+  Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,
+            umbra::ui::ProgressWake::kHover, umbra::ui::IdleMode::kProgress);
+  for (const Size viewport : {Size{960, 540}, Size{390, 693}}) {
+    SCOPED_TRACE(viewport.width);
+    layout_ = Compute(testing::Playing, viewport);
+    umbra::ui::ViewModel model = *snapshot_;
+    model.progress.style = umbra::ui::ProgressStyle{.rest_height_px = 4,
+                                                    .awake_height_px = 8,
+                                                    .rest_opacity = 0,
+                                                    .near_opacity = 0.2,
+                                                    .show_buffered = false};
+    const auto* seek = layout_.Find(umbra::ui::ControlId::kSeekBar);
+    ASSERT_NE(seek, nullptr);
+    const DrawList list = Compose(InputFor(model));
+    EXPECT_EQ(std::ranges::any_of(
+                  list.Commands(),
+                  [&](const DrawCommand& command) {
+                    const auto* box = std::get_if<RoundedRectCommand>(&command);
+                    return box != nullptr &&
+                           box->rect.Centre().y == seek->track.Centre().y &&
+                           box->rect.width == seek->track.width &&
+                           std::abs(box->fill.alpha - 0.2F) < 0.001F;
+                  }),
+              viewport.height > viewport.width);
+  }
 }
 
 TEST_F(ProgressTrackTest, ThemedTrackAndShadeAdvanceOnSeparateTimelines) {

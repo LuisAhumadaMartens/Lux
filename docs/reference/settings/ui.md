@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-77 settings in the `ui` namespace. See the [settings reference index](README.md).
+78 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -57,6 +57,24 @@ Inactivity before the controls hide after a remote control, and in the televisio
 | Range | `0` to `9223372036854775807` |
 | Unit | `ms` |
 | Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.controls.captions_button"></a>
+
+## `ui.controls.captions_button`
+
+A subtitles button in the control bar, filled while subtitles show. It appears when the video has a subtitle or caption track.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
 | Mutability | Live |
 | Audience | Integrator |
 | Stability | Experimental |

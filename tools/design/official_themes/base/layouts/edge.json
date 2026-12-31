@@ -3,7 +3,7 @@
   "classes": ["desktop", "mobile", "tv"],
   "slots": {
     "leading": ["play_pause", "live"],
-    "trailing": ["mute", "volume", "settings", "pip", "fullscreen"]
+    "trailing": ["mute", "volume", "captions", "settings", "pip", "fullscreen"]
   },
   "rest": "trailing",
   "regions": {

@@ -27,7 +27,7 @@ struct Spec {
   Slot slot;
 };
 
-constexpr std::array<Spec, 13> kBuiltIn{{
+constexpr std::array<Spec, 14> kBuiltIn{{
     {.id = ControlId::kReplayCentre,
      .name = "replay_centre",
      .kind = ControlKind::kButton,
@@ -64,6 +64,10 @@ constexpr std::array<Spec, 13> kBuiltIn{{
      .name = "ad_learn_more",
      .kind = ControlKind::kButton,
      .slot = Slot::kLeading},
+    {.id = ControlId::kCaptions,
+     .name = "captions",
+     .kind = ControlKind::kToggleButton,
+     .slot = Slot::kTrailing},
     {.id = ControlId::kSettings,
      .name = "settings",
      .kind = ControlKind::kMenuButton,
@@ -172,6 +176,21 @@ void FillPictureInPicture(const UiState& state, const UiConfig& config,
   view.icon_token = "icon.pip";
 }
 
+void FillCaptions(const UiState& state, const UiConfig& config,
+                  ControlView& view) {
+  view.visible = state.captions_available && !InAdBreak(state) &&
+                 AllowsViewportControl(config.viewport_controls, view.id);
+  view.enabled = view.visible && PlaybackAvailable(state);
+  view.pressed = state.captions;
+  view.label_key = "control.subtitles";
+  view.icon_token = state.captions ? "icon.captions_on" : "icon.captions";
+}
+
+bool Wanted(const UiConfig& config, ControlId id) {
+  return id != ControlId::kCaptions ||
+         (config.captions_button && config.theme_layout != nullptr);
+}
+
 bool IsUpNext(ControlId id) {
   return id == ControlId::kUpNextPlay || id == ControlId::kUpNextCancel;
 }
@@ -262,6 +281,9 @@ void FillBuiltIn(const UiState& state, const UiConfig& config,
     }
     case ControlId::kPictureInPicture:
       FillPictureInPicture(state, config, view);
+      break;
+    case ControlId::kCaptions:
+      FillCaptions(state, config, view);
       break;
     case ControlId::kSkipAd: {
       const auto* adbreak = std::get_if<ad::Break>(&state.ad);
@@ -417,7 +439,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
                                         const UiConfig& config) {
   std::vector<ControlView> views;
   for (const Spec& spec : kBuiltIn) {
-    if (Offered(state, spec.id) &&
+    if (Offered(state, spec.id) && Wanted(config, spec.id) &&
         !Contains(config.hidden_controls, spec.name)) {
       views.push_back(BuiltInView(state, config, spec));
     }

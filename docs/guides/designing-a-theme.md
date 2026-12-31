@@ -192,7 +192,7 @@ for each class of player.
 | Regions | `top`, `centre`, `bottom`, `edge` |
 | Items | `progress`, `spacer`, `time_primary`, `time_secondary`, `title`, `slot` |
 | Slots | `leading`, `centre`, `trailing`, `top_leading`, `top_trailing` |
-| Controls a slot can list | `play_pause`, `mute`, `volume`, `settings`, `pip`, `fullscreen`, `live` |
+| Controls a slot can list | `play_pause`, `mute`, `volume`, `captions`, `settings`, `pip`, `fullscreen`, `live` |
 
 The rules that `lux-theme check` enforces:
 

@@ -406,6 +406,83 @@ umbra::ui::TrackCatalogue PanelTracks() {
   return tracks;
 }
 
+TEST_P(ThemeMatrixTest, TheCaptionsButtonShowsWhetherSubtitlesShow) {
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  struct Picture {
+    std::string_view name;
+    std::int32_t width;
+    std::int32_t height;
+    bool showing;
+    bool button;
+  };
+  for (const Picture& picture : {Picture{.name = "960x540",
+                                         .width = 960,
+                                         .height = 540,
+                                         .showing = false,
+                                         .button = true},
+                                 Picture{.name = "960x540_on",
+                                         .width = 960,
+                                         .height = 540,
+                                         .showing = true,
+                                         .button = true},
+                                 Picture{.name = "600x338",
+                                         .width = 600,
+                                         .height = 338,
+                                         .showing = false,
+                                         .button = true},
+                                 Picture{.name = "400x225",
+                                         .width = 400,
+                                         .height = 225,
+                                         .showing = false,
+                                         .button = false},
+                                 Picture{.name = "390x693",
+                                         .width = 390,
+                                         .height = 693,
+                                         .showing = false,
+                                         .button = false}}) {
+    SCOPED_TRACE(picture.name);
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = picture.width;
+    options.height = picture.height;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  umbra::ui::Layout::kDesktop);
+    options.config.theme_layout =
+        opened->feed->SelectLayout("desktop", {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    Present(rig->harness, state);
+    rig->harness.Send(umbra::ui::CaptionsChanged{
+        .showing = picture.showing, .animate = false, .available = true});
+    const RgbaImage image = rig->Render();
+    const ControlLayout* const button =
+        rig->ui->GetLayout().Find(umbra::ui::ControlId::kCaptions);
+    ASSERT_EQ(button != nullptr, picture.button);
+    if (button != nullptr) {
+      const ControlLayout* const settings =
+          rig->ui->GetLayout().Find(umbra::ui::ControlId::kSettings);
+      const ControlLayout* const mute =
+          rig->ui->GetLayout().Find(umbra::ui::ControlId::kMute);
+      ASSERT_NE(settings, nullptr);
+      ASSERT_NE(mute, nullptr);
+      EXPECT_LT(mute->icon.x, button->icon.x);
+      EXPECT_LT(button->icon.x, settings->icon.x);
+    }
+    testing::ExpectGolden("captions_button_" + std::string(picture.name), image,
+                          suffix, ToleranceFor(image));
+  }
+}
+
 TEST_P(ThemeMatrixTest, TheSettingsListFillsThePlayer) {
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
