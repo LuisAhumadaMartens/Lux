@@ -25,6 +25,7 @@
   <string name="control_seek" formatted="false">[Séék ~~~]</string>
   <string name="control_settings" formatted="false">[Séttíñgs ~~~]</string>
   <string name="control_skip_ad" formatted="false">[Skíp ád ~~~]</string>
+  <string name="control_unmute" formatted="false">[Úñmúté ~~~]</string>
   <string name="control_volume" formatted="false">[Vólúmé ~~~]</string>
   <string name="error_code_1001_advice" formatted="false">[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]</string>
   <string name="error_code_1001_title" formatted="false">[Çáñ’t çóññéçt ~~~]</string>

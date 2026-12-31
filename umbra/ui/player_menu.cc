@@ -27,7 +27,10 @@ constexpr std::string_view kTextPrefix = "captions:track:";
 constexpr std::string_view kTextOffItem = "captions:off";
 constexpr std::string_view kPictureInPictureItem = "control:pip";
 constexpr std::string_view kMuteItem = "control:mute";
+constexpr std::string_view kSpeedPrefix = "speed:";
+constexpr std::string_view kSlowSpeed = "speed:0.75";
 constexpr double kRateTolerance = 1e-6;
+constexpr double kRateLabelSteps = 100;
 constexpr std::string_view kRangeSubmenu = "picture";
 constexpr std::string_view kCodecSubmenu = "codec";
 
@@ -349,6 +352,48 @@ void AddQuality(const TrackCatalogue& tracks,
   }
 }
 
+std::string RateLabel(double rate) {
+  return absl::StrCat(std::round(rate * kRateLabelSteps) / kRateLabelSteps,
+                      "\u00d7");
+}
+
+void AddListedSpeeds(double rate, MenuNode& speed) {
+  for (const SpeedChoice& choice : kSpeeds) {
+    const bool selected = std::abs(rate - choice.rate) < kRateTolerance;
+    if (choice.label.empty()) {
+      speed.children.push_back(
+          Choice(std::string(choice.id), "menu.speed.normal", selected, {}));
+    } else {
+      speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
+                                      selected,
+                                      Literal(std::string(choice.label))));
+    }
+  }
+}
+
+void AddThemedSpeeds(double rate, MenuNode& speed) {
+  bool listed = false;
+  std::size_t place = 0;
+  for (const SpeedChoice& choice : kSpeeds) {
+    if (choice.id == kSlowSpeed) {
+      continue;
+    }
+    const bool selected = std::abs(rate - choice.rate) < kRateTolerance;
+    listed = listed || selected;
+    if (choice.rate < rate) {
+      ++place;
+    }
+    speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
+                                    selected, Literal(RateLabel(choice.rate))));
+  }
+  if (!listed && std::isfinite(rate) && rate > 0) {
+    speed.children.insert(
+        speed.children.begin() + static_cast<std::ptrdiff_t>(place),
+        Choice(absl::StrCat(kSpeedPrefix, rate), "menu.literal", true,
+               Literal(RateLabel(rate))));
+  }
+}
+
 }
 
 std::string QualityLabel(const QualityOption& option) {
@@ -404,17 +449,10 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
   }
   if (!live) {
     MenuNode speed = Submenu("speed", "menu.speed");
-    for (const SpeedChoice& choice : kSpeeds) {
-      const bool selected =
-          std::abs(tracks.rate - choice.rate) < kRateTolerance;
-      if (choice.label.empty()) {
-        speed.children.push_back(
-            Choice(std::string(choice.id), "menu.speed.normal", selected, {}));
-      } else {
-        speed.children.push_back(Choice(std::string(choice.id), "menu.literal",
-                                        selected,
-                                        Literal(std::string(choice.label))));
-      }
+    if (themed) {
+      AddThemedSpeeds(tracks.rate, speed);
+    } else {
+      AddListedSpeeds(tracks.rate, speed);
     }
     root.children.push_back(std::move(speed));
   }
@@ -424,7 +462,9 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
   }
   if (compact.mute) {
     MenuNode mute =
-        Choice(std::string(kMuteItem), "control.mute", compact.muted, {});
+        Choice(std::string(kMuteItem),
+               themed && compact.muted ? "control.unmute" : "control.mute",
+               !themed && compact.muted, {});
     mute.kind = MenuItemKind::kToggle;
     root.children.push_back(std::move(mute));
   }

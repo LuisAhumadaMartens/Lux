@@ -384,6 +384,10 @@ class ThemeAuditTest : public ::testing::Test {
       EXPECT_GE(row.hit.width, style_.target);
       if (!layout.menu->look.has_value()) {
         EXPECT_GE(row.hit.height, style_.target);
+      } else if (!row.header && !layout.menu->more_below &&
+                 row.hit.y == layout.menu->look->list_top &&
+                 row.hit.height < kPanelRow) {
+        EXPECT_FALSE(row.highlighted);
       } else if (row.hit.Bottom() < layout.menu->panel.Bottom()) {
         EXPECT_FLOAT_EQ(row.hit.height, row.header ? kPanelHeader : kPanelRow);
       } else {

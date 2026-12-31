@@ -5627,7 +5627,12 @@ export class LuxPlayerElement extends HTMLElement {
         }
         const item = controls.find((control) => control.name === name && control.visible && control.enabled);
         if (item !== undefined) {
-          entries.push({ control: item.control_id, kind: "toggle", label: this.#label(item.label_key), selected: item.pressed === true, icon: item.icon_token });
+          const command = name === "mute" && this.#sections.theme_animations?.settings_menu !== undefined;
+          entries.push({
+            control: item.control_id, kind: command ? "command" : "toggle", icon: item.icon_token,
+            label: command && item.pressed === true ? this.#text("control.unmute") : this.#label(item.label_key),
+            selected: !command && item.pressed === true,
+          });
         }
       }
     }
@@ -5662,7 +5667,8 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#renderMenuClose(style);
       list.replaceChildren(...entries.map((entry, index) => {
-        const role = entry.kind === "submenu" ? "menuitem" : entry.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio";
+        const role = entry.kind === "submenu" || entry.kind === "command" ? "menuitem"
+          : entry.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio";
         const properties = { role, tabindex: "-1", text: entry.label };
         if (entry.control === undefined) {
           properties["data-index"] = String(index);
@@ -5671,7 +5677,7 @@ export class LuxPlayerElement extends HTMLElement {
         }
         if (entry.kind === "submenu") {
           properties["aria-haspopup"] = "menu";
-        } else {
+        } else if (entry.kind !== "command") {
           properties["aria-checked"] = String(entry.selected);
         }
         const item = element("li", properties);

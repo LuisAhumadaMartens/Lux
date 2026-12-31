@@ -203,6 +203,17 @@
       }
     },
     {
+      "key": "control.unmute",
+      "description": "Settings menu entry that turns the sound back on while the player is muted.",
+      "arguments": {},
+      "locales": {
+        "en": "Unmute",
+        "ru": "Включить звук",
+        "es": "Activar sonido",
+        "ca": "Activa el so"
+      }
+    },
+    {
       "key": "control.pause",
       "description": "Accessible label for the pause control.",
       "arguments": {},

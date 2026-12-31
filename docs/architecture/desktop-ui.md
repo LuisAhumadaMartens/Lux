@@ -327,8 +327,11 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   those of the theme.
 - The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window it
   leaves out Picture-in-picture and Mute (`UiConfig::menu_controls`).
+- The speeds are 0.5×, 1×, 1.25×, 1.5× and 2×. Another speed that an app has set, such as 0.75×, has a row of its own
+  while it is in use. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked
+  state. Both apply to every theme with a menu style, on the web too.
 - When the rows do not fit, the panel takes all the room that it may, and the row after the last whole one shows as far
-  as it fits.
+  as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
 
 The other styles, themes without a style and the panels of plug-ins get the built-in menu. For that `PlaceMenu`

@@ -26,6 +26,7 @@ public enum UiStringCatalogue {
     "control.seek": ["en": "Seek", "es": "Posición", "ca": "Posició", "ru": "Перемотка", "en-XA": "[Séék ~~~]", "ar-XB": "[Seek]"],
     "control.settings": ["en": "Settings", "es": "Configuración", "ca": "Configuració", "ru": "Настройки", "en-XA": "[Séttíñgs ~~~]", "ar-XB": "[Settings]"],
     "control.skip_ad": ["en": "Skip ad", "es": "Omitir anuncio", "ca": "Omet l’anunci", "ru": "Пропустить рекламу", "en-XA": "[Skíp ád ~~~]", "ar-XB": "[Skip ad]"],
+    "control.unmute": ["en": "Unmute", "es": "Activar sonido", "ca": "Activa el so", "ru": "Включить звук", "en-XA": "[Úñmúté ~~~]", "ar-XB": "[Unmute]"],
     "control.volume": ["en": "Volume", "es": "Volumen", "ca": "Volum", "ru": "Громкость", "en-XA": "[Vólúmé ~~~]", "ar-XB": "[Volume]"],
     "error.code_1001.advice": ["en": "Check your connection, then try again.", "es": "Revisa tu conexión y vuelve a intentarlo.", "ca": "Comprova la connexió i torna-ho a provar.", "ru": "Проверьте подключение и попробуйте ещё раз.", "en-XA": "[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]", "ar-XB": "[Check your connection, then try again.]"],
     "error.code_1001.title": ["en": "Can’t connect", "es": "No hay conexión", "ca": "No hi ha connexió", "ru": "Не удалось подключиться", "en-XA": "[Çáñ’t çóññéçt ~~~]", "ar-XB": "[Can’t connect]"],

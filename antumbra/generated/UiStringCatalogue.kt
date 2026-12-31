@@ -28,6 +28,7 @@ internal object UiStringCatalogue {
     "control.seek" to mapOf("en" to "Seek", "es" to "Posición", "ca" to "Posició", "ru" to "Перемотка", "en-XA" to "[Séék ~~~]", "ar-XB" to "[Seek]"),
     "control.settings" to mapOf("en" to "Settings", "es" to "Configuración", "ca" to "Configuració", "ru" to "Настройки", "en-XA" to "[Séttíñgs ~~~]", "ar-XB" to "[Settings]"),
     "control.skip_ad" to mapOf("en" to "Skip ad", "es" to "Omitir anuncio", "ca" to "Omet l’anunci", "ru" to "Пропустить рекламу", "en-XA" to "[Skíp ád ~~~]", "ar-XB" to "[Skip ad]"),
+    "control.unmute" to mapOf("en" to "Unmute", "es" to "Activar sonido", "ca" to "Activa el so", "ru" to "Включить звук", "en-XA" to "[Úñmúté ~~~]", "ar-XB" to "[Unmute]"),
     "control.volume" to mapOf("en" to "Volume", "es" to "Volumen", "ca" to "Volum", "ru" to "Громкость", "en-XA" to "[Vólúmé ~~~]", "ar-XB" to "[Volume]"),
     "error.code_1001.advice" to mapOf("en" to "Check your connection, then try again.", "es" to "Revisa tu conexión y vuelve a intentarlo.", "ca" to "Comprova la connexió i torna-ho a provar.", "ru" to "Проверьте подключение и попробуйте ещё раз.", "en-XA" to "[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]", "ar-XB" to "[Check your connection, then try again.]"),
     "error.code_1001.title" to mapOf("en" to "Can’t connect", "es" to "No hay conexión", "ca" to "No hi ha connexió", "ru" to "Не удалось подключиться", "en-XA" to "[Çáñ’t çóññéçt ~~~]", "ar-XB" to "[Can’t connect]"),
