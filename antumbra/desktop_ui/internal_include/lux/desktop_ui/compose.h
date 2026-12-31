@@ -46,14 +46,15 @@ struct ThemedChromeMotion {
   ChromeTransition glass_presence;
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
-  ChromeTransition captions_pop;
+  ChromeFade captions_pop;
   std::optional<bool> captions_on;
 
   [[nodiscard]] bool Active() const {
     return track_height.Active() || rail_opacity.Active() ||
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active() || ad_dots.Active() || captions_pop.Active();
+           glass_fullness.Active() || ad_dots.Active() ||
+           !captions_pop.Settled();
   }
 };
 

@@ -2445,13 +2445,13 @@ class Painter {
     }
     const bool on = view.pressed == true;
     if (motion->captions_on.value_or(on) != on) {
-      motion->captions_pop = {};
-      static_cast<void>(motion->captions_pop.Advance(
-          kCaptionsPopScale, input_.now_us, kCaptionsPopDurationUs));
+      motion->captions_pop.Snap(false);
     }
     motion->captions_on = on;
-    return motion->captions_pop.Advance(1, input_.now_us,
-                                        kCaptionsPopDurationUs);
+    return std::lerp(
+        kCaptionsPopScale, 1.0F,
+        motion->captions_pop.Advance(true, input_.now_us,
+                                     kCaptionsPopDurationUs, kCaptionsPopEase));
   }
 
   [[nodiscard]] bool OverThemedTrack(const ControlLayout& seek, Point pointer,
