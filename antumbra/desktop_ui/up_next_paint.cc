@@ -9,6 +9,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/up_next_style.h"
 #include "umbra/ui/types.h"

@@ -909,9 +909,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   frame_time_us_ = now_us;
   if (snapshot_ != nullptr) {
     animator_.Update(*snapshot_, now_us);
-    up_next_clock_.Update(
-        snapshot_->modes.up_next_seconds,
-        snapshot_->menu.open || snapshot_->seek_bar.scrub.has_value(), now_us);
+    UpdateUpNextClock(now_us);
   }
   if (snapshot_ == nullptr || !ComposeFrame(geometry)) {
     return false;
@@ -926,11 +924,21 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       !volume_fade_.Settled() || !volume_motion_.Settled() ||
       translator_.VolumeClosePending() || seek.scrub.has_value() ||
       chrome_motion_.Active() || now_us < error_copied_until_ ||
-      (up_next_clock_.Running() && layout_.up_next.has_value()) ||
-      !ending_fade_.Settled() || StatisticsMoving() ||
+      EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
+}
+
+void DesktopUi::UpdateUpNextClock(std::int64_t now_us) {
+  up_next_clock_.Update(
+      snapshot_->modes.up_next_seconds,
+      snapshot_->menu.open || snapshot_->seek_bar.scrub.has_value(), now_us);
+}
+
+bool DesktopUi::EndingMoving() const {
+  return (up_next_clock_.Running() && layout_.up_next.has_value()) ||
+         !ending_fade_.Settled();
 }
 
 float DesktopUi::EndingEntrance(bool reduced_motion) {

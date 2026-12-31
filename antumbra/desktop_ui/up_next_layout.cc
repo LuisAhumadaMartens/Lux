@@ -11,11 +11,11 @@
 #include <utility>
 #include <vector>
 
-#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/up_next.h"
@@ -77,20 +77,20 @@ struct Lines {
 class Card {
  public:
   Card(Layout& layout, const LayoutInput& input)
-      : layout_(layout),
-        input_(input),
+      : layout_(&layout),
+        input_(&input),
         metrics_(MetricsFor(input)),
         rtl_(input.view_model->modes.rtl) {}
 
   void Place(std::int64_t seconds) {
     UpNextLayout card;
-    const NextVideoCard& next = *input_.next_video;
-    card.heading = input_.catalogue->Resolve("notice.up_next", {});
+    const NextVideoCard& next = *input_->next_video;
+    card.heading = input_->catalogue->Resolve("notice.up_next", {});
     card.poster = next.poster;
     if (!metrics_.minimal) {
       card.label = Block(
           seconds > 0
-              ? input_.catalogue->Resolve(
+              ? input_->catalogue->Resolve(
                     "notice.up_next_in",
                     {umbra::ui::TextArg{.name = "seconds", .value = seconds}})
               : card.heading,
@@ -111,13 +111,13 @@ class Card {
     } else {
       PlacePanel(card);
     }
-    layout_.up_next = std::move(card);
+    layout_->up_next = std::move(card);
   }
 
  private:
   [[nodiscard]] TextBlock Block(std::string text, float size) const {
     TextBlock block;
-    block.shaped = input_.shaper->Shape(text, input_.catalogue->Direction());
+    block.shaped = input_->shaper->Shape(text, input_->catalogue->Direction());
     block.text = std::move(text);
     block.font_size = size;
     return block;
@@ -146,11 +146,12 @@ class Card {
 
   void PlaceText(const std::vector<Lines>& lines, const Rect& column, float top,
                  bool centred) const {
-    const FontMetrics font = input_.shaper->Metrics();
+    const FontMetrics font = input_->shaper->Metrics();
     for (const Lines& line : lines) {
       TextBlock& block = *line.block;
-      block.shaped = ElideToWidth(*input_.shaper, input_.catalogue->Direction(),
-                                  block.text, line.size, column.width);
+      block.shaped =
+          ElideToWidth(*input_->shaper, input_->catalogue->Direction(),
+                       block.text, line.size, column.width);
       const float width = block.shaped.advance * line.size;
       const float height = line.size * kLeading;
       const float box = (font.ascent + font.descent) * line.size;
@@ -167,9 +168,9 @@ class Card {
     for (const ControlId id :
          std::array{ControlId::kUpNextPlay, ControlId::kUpNextCancel}) {
       const ControlView* control =
-          umbra::ui::FindControl(input_.view_model->controls.controls, id);
+          umbra::ui::FindControl(input_->view_model->controls.controls, id);
       if (control != nullptr && control->visible &&
-          !(metrics_.minimal && id == ControlId::kUpNextCancel)) {
+          (!metrics_.minimal || id != ControlId::kUpNextCancel)) {
         buttons.push_back(*control);
       }
     }
@@ -177,7 +178,7 @@ class Card {
   }
 
   [[nodiscard]] TextBlock ButtonText(const ControlView& control) const {
-    return Block(input_.catalogue->Resolve(control.label_key, {}),
+    return Block(input_->catalogue->Resolve(control.label_key, {}),
                  kUpNextButtonSize);
   }
 
@@ -189,23 +190,23 @@ class Card {
     placed.rtl = rtl_;
     TextBlock text = ButtonText(control);
     text.shaped =
-        ElideToWidth(*input_.shaper, input_.catalogue->Direction(), text.text,
+        ElideToWidth(*input_->shaper, input_->catalogue->Direction(), text.text,
                      text.font_size,
                      std::max(0.0F, hit.width - (2 * metrics_.button_padding)));
-    const FontMetrics font = input_.shaper->Metrics();
+    const FontMetrics font = input_->shaper->Metrics();
     const float box = (font.ascent + font.descent) * text.font_size;
     text.origin =
         Point{hit.Centre().x - (text.shaped.advance * text.font_size / 2),
               hit.Centre().y - (box / 2) + (font.ascent * text.font_size)};
     placed.label = std::move(text);
-    layout_.controls.push_back(std::move(placed));
+    layout_->controls.push_back(std::move(placed));
   }
 
   void PlacePanel(UpNextLayout& card) {
-    const auto [width, height] = input_.viewport;
-    const Style& style = *input_.style;
+    const auto [width, height] = input_->viewport;
+    const Style& style = *input_->style;
     const float art_height = kUpNextThumbnail / kArtWidthToHeight;
-    std::vector<Lines> lines = TextLines(card);
+    const std::vector<Lines> lines = TextLines(card);
     const float text_height = TextHeight(lines);
     const float row = std::max(art_height, text_height);
     const float tall =
@@ -214,7 +215,7 @@ class Card {
     card.card =
         Rect{rtl_ ? kUpNextInset : width - kUpNextInset - kUpNextWidth,
              std::max(0.0F, height - bottom - tall), kUpNextWidth, tall};
-    if (input_.view_model->modes.layout == umbra::ui::Layout::kMobile &&
+    if (input_->view_model->modes.layout == umbra::ui::Layout::kMobile &&
         height > width) {
       card.card.x = kUpNextSmallInset;
       card.card.width = width - (2 * kUpNextSmallInset);
@@ -248,8 +249,8 @@ class Card {
   }
 
   void PlaceStacked(UpNextLayout& card) {
-    const auto [width, height] = input_.viewport;
-    const Style& style = *input_.style;
+    const auto [width, height] = input_->viewport;
+    const Style& style = *input_->style;
     card.panel = false;
     card.centred = true;
     float bottom = (2 * style.target) + style.large;
@@ -266,13 +267,13 @@ class Card {
       pad_inline = kUpNextMinimalPadding;
     }
     card.card = Rect{0, 0, width, std::max(0.0F, height - bottom)};
-    if (input_.view_model->modes.layout == umbra::ui::Layout::kMobile &&
+    if (input_->view_model->modes.layout == umbra::ui::Layout::kMobile &&
         height > width) {
       card.card.x = kUpNextSmallInset;
       card.card.width = width - (2 * kUpNextSmallInset);
     }
     const float inner = std::max(0.0F, card.card.width - (2 * pad_inline));
-    std::vector<Lines> lines = TextLines(card);
+    const std::vector<Lines> lines = TextLines(card);
     const float text_height = TextHeight(lines);
     const float tall = text_height + gap + metrics_.button_height;
     const float room = card.card.height - (2 * pad_block);
@@ -307,8 +308,8 @@ class Card {
     }
   }
 
-  Layout& layout_;
-  const LayoutInput& input_;
+  Layout* layout_;
+  const LayoutInput* input_;
   CardMetrics metrics_;
   bool rtl_;
 };
@@ -515,7 +516,7 @@ void PlaceEnding(Layout& layout, const LayoutInput& input) {
   if (input.viewport.width < kNarrowPlayerWidth) {
     HideSeek(layout);
   }
-  Card(layout, input).Place(*modes.up_next_seconds);
+  Card(layout, input).Place(modes.up_next_seconds.value_or(0));
 }
 
 void UpNextClock::Update(std::optional<std::int64_t> seconds, bool held,

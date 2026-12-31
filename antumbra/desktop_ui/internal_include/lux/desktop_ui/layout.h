@@ -268,6 +268,8 @@ struct Layout {
   bool combined_time = true;
   bool volume_available = false;
   bool elapsed_time_only = false;
+  bool statistics_holding = false;
+  bool seek_hidden = false;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
   bool clock_cycle = false;
@@ -284,10 +286,8 @@ struct Layout {
   std::optional<NoticeLayout> notice;
   std::optional<StatisticsCodeLayout> statistics_code;
   std::optional<StatisticsPanelLayout> statistics_panel;
-  bool statistics_holding = false;
   std::optional<UpNextLayout> up_next;
   std::optional<EndedNoticeLayout> live_ended;
-  bool seek_hidden = false;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;

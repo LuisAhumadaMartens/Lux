@@ -1,6 +1,8 @@
 #include "lux/desktop_ui/up_next.h"
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -27,6 +29,10 @@
 #include "lux/desktop_ui/text_wrap.h"
 #include "scenarios.h"
 #include "theme_fixture.h"
+#include "umbra/ui/effect.h"
+#include "umbra/ui/input.h"
+#include "umbra/ui/types.h"
+#include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -476,8 +482,8 @@ TEST_F(UpNextTest, ThePosterFillsTheThumbnailWithRoundCorners) {
   EXPECT_EQ(poster->height, 252U);
   EXPECT_EQ(poster->rgba.size(), std::size_t{448} * 252 * 4);
   EXPECT_EQ(poster->rgba[3], 0);
-  EXPECT_EQ(poster->rgba[(std::size_t{448} * 126 + 224) * 4 + 3], 255);
-  EXPECT_EQ(poster->rgba[std::size_t{224} * 4 + 3], 255);
+  EXPECT_EQ(poster->rgba[(((std::size_t{448} * 126) + 224) * 4) + 3], 255);
+  EXPECT_EQ(poster->rgba[(std::size_t{224} * 4) + 3], 255);
 }
 
 TEST_F(UpNextTest, AMalformedPosterIsLeftOut) {

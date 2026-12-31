@@ -264,6 +264,21 @@ std::string SourceName(std::string_view source) {
       separator == std::string_view::npos ? path : path.substr(separator + 1);
   return std::string(name.empty() ? source : name);
 }
+
+void OfferNextVideo(lux::desktop_ui::DesktopWindow& window,
+                    const lux::cli::Options& options) {
+  if (!options.next_source.has_value()) {
+    return;
+  }
+  const std::string next_url = ResolveSource(*options.next_source);
+  window.SetNextVideo(lux::desktop_ui::NextVideo{
+      .title = options.next_title.value_or(SourceName(next_url)),
+      .source = next_url,
+      .duration_seconds = 0.0,
+      .poster_rgba = {},
+      .poster_width = 0,
+      .poster_height = 0});
+}
 #endif
 
 using PlayerScenarioRunner = lux::cli::ScenarioRunner<umbra::player::Player>;
@@ -472,16 +487,7 @@ int Run(const lux::cli::Options& options) {
       std::cerr << "could not create the desktop window\n";
       return 1;
     }
-    if (options.next_source.has_value()) {
-      const std::string next_url = ResolveSource(*options.next_source);
-      desktop_window->SetNextVideo(lux::desktop_ui::NextVideo{
-          .title = options.next_title.value_or(SourceName(next_url)),
-          .source = next_url,
-          .duration_seconds = 0.0,
-          .poster_rgba = {},
-          .poster_width = 0,
-          .poster_height = 0});
-    }
+    OfferNextVideo(*desktop_window, options);
     theme_evidence.Record(*desktop_window);
   }
 #endif

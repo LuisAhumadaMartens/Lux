@@ -140,6 +140,8 @@ class DesktopUi {
   [[nodiscard]] float ChromeAlpha();
   void FrameNotice(FrameInput& input);
   float EndingEntrance(bool reduced_motion);
+  void UpdateUpNextClock(std::int64_t now_us);
+  [[nodiscard]] bool EndingMoving() const;
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system,
