@@ -7,6 +7,7 @@ const PANEL = Object.freeze({
   ring: 2, "ring-offset": 3, "back-ring": 5, "close-reach": 10,
 });
 const PANEL_BOTTOM = Object.freeze({ usual: 72, threeRows: 94, fixedLive: 52 });
+const ASIDE = Object.freeze({ panel: 300, sheet: 444, drawer: 304, margin: 12 });
 const TOUCH = Object.freeze({ row: 42, header: 42 });
 const PORTRAIT_INSET = 8;
 const PORTRAIT_HEIGHT = "84%";
@@ -231,6 +232,14 @@ export function panelSizes({ tv, touch, portrait, rows, fixedLive }) {
   if (touch) Object.assign(sizes, TOUCH);
   if (portrait) sizes["portrait-inset"] = PORTRAIT_INSET;
   return Object.fromEntries(Object.entries(sizes).map(([name, value]) => [name, value * scale]));
+}
+
+export function captionsBeside(style, { tv, rtl }) {
+  if (style === null || ASIDE[style] === undefined) return null;
+  const scale = tv ? MENU_TV_SCALE : 1;
+  const free = ASIDE.margin * scale;
+  const taken = (ASIDE[style] + ASIDE.margin) * scale;
+  return rtl ? { left: taken, right: free } : { left: free, right: taken };
 }
 
 export function applyMenuStyle(node, style, context) {

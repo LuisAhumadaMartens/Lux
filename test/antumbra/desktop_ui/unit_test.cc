@@ -7657,6 +7657,111 @@ TEST(TimeTextTest, EachModeChoosesWhatTheTwoItemsShow) {
   EXPECT_EQ(text(TimeMode::kRemaining, TimeSide::kPrimary, false), "-1:15");
 }
 
+class CaptionsBesideMenuTest : public CaptionControlsTest {
+ protected:
+  static constexpr Size kWide{960, 540};
+  static constexpr float kMenuMiddle = 330;
+
+  CaptionsBesideMenuTest() { settings_menu_ = "panel"; }
+
+  void Start() {
+    static_cast<void>(Compute(MenuOpen, kWide));
+    Toggle();
+  }
+
+  void Toggle() {
+    harness_->Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  }
+
+  Rect Box(const std::vector<umbra::player::TextCue>& cues,
+           std::int64_t now_us = 0, bool avoid_controls = true) {
+    snapshot_ = harness_->Snapshot();
+    layout_ = Relayout(kWide);
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout_;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.now_us = now_us;
+    input.chrome_alpha = 1;
+    input.viewport = kWide;
+    input.captions = &cues;
+    input.media_time_us = 500000;
+    input.caption_layout.avoid_controls = avoid_controls;
+    input.caption_motions = &motions_;
+    input.reduced_motion = reduced_;
+    const auto boxes = CaptionBoxes(Compose(input));
+    EXPECT_FALSE(boxes.empty());
+    return boxes.empty() ? Rect{} : boxes.front();
+  }
+
+  CaptionMotions motions_;
+  bool reduced_ = false;
+};
+
+TEST_F(CaptionsBesideMenuTest, ACaptionSlidesToTheMiddleOfTheFreeRoom) {
+  const std::vector cues = {BottomCue("Caption")};
+  Start();
+  const Rect home = Box(cues);
+  EXPECT_NEAR(home.Centre().x, kWide.width / 2, 0.5F);
+  Toggle();
+  EXPECT_NEAR(Box(cues, 1'000'000).Centre().x, home.Centre().x, 0.5F);
+  EXPECT_TRUE(motions_.active);
+  const float halfway = Box(cues, 1'040'000).Centre().x;
+  EXPECT_GT(halfway, kMenuMiddle);
+  EXPECT_LT(halfway, home.Centre().x);
+  EXPECT_NEAR(Box(cues, 1'200'000).Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_FALSE(motions_.active);
+  Toggle();
+  EXPECT_NEAR(Box(cues, 2'000'000).Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_NEAR(Box(cues, 2'200'000).Centre().x, home.Centre().x, 0.5F);
+}
+
+TEST_F(CaptionsBesideMenuTest, ALongCaptionWrapsInTheFreeRoom) {
+  const std::vector cues = {BottomCue(
+      "The light goes behind the ridge, and the valley waits for the "
+      "first cold wind of the evening to come down from the snow above "
+      "the old mill")};
+  Start();
+  const Rect home = Box(cues);
+  Toggle();
+  static_cast<void>(Box(cues));
+  const Rect beside = Box(cues, 1'000'000);
+  EXPECT_GT(beside.height, home.height);
+  EXPECT_NEAR(beside.Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_GE(beside.x, 0);
+  ASSERT_TRUE(layout_.menu.has_value());
+  EXPECT_LE(beside.Right(), layout_.menu->panel.x);
+}
+
+TEST_F(CaptionsBesideMenuTest, ReducedMotionMovesTheCaptionAtOnce) {
+  const std::vector cues = {BottomCue("Caption")};
+  reduced_ = true;
+  Start();
+  static_cast<void>(Box(cues));
+  Toggle();
+  EXPECT_NEAR(Box(cues, 1'000'000).Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_FALSE(motions_.active);
+}
+
+TEST_F(CaptionsBesideMenuTest, ACaptionStaysWhenItNeedNotAvoidControls) {
+  const std::vector cues = {BottomCue("Caption")};
+  Start();
+  Toggle();
+  EXPECT_NEAR(Box(cues, 0, false).Centre().x, kWide.width / 2, 0.5F);
+}
+
+TEST_F(CaptionsBesideMenuTest, AMenuWithoutAStyleLeavesTheCaptionInTheMiddle) {
+  const std::vector cues = {BottomCue("Caption")};
+  settings_menu_ = "";
+  Start();
+  Toggle();
+  static_cast<void>(Box(cues));
+  ASSERT_TRUE(layout_.menu.has_value());
+  EXPECT_NEAR(Box(cues, 1'000'000).Centre().x, kWide.width / 2, 0.5F);
+}
+
 class MenuMotionTest : public LayoutTest {
  protected:
   MenuMotionTest() { settings_menu_ = "panel"; }

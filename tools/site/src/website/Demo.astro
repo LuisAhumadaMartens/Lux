@@ -44,6 +44,14 @@ const root = localeRoot(lang);
         <div id="theme-settings" class="theme-picker-row"></div>
         <button type="button" id="theme-reset">{t("Reset preview settings")}</button>
       </div>
+      <div id="sample-ad" class="theme-picker" role="group" aria-label={t("Sample ad")}>
+        <button type="button" id="ad-play" disabled>{t("Play a sample ad")}</button>
+        <span class="theme-field"><label><input type="checkbox" id="ad-muted" checked/> {t("Starts muted")}</label></span>
+        <span class="theme-field"><label for="ad-count">{t("Ads in the break")}</label>
+          <select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span>
+        <span class="theme-field"><label><input type="checkbox" id="ad-skip"/> {t("Can be skipped after 5 seconds")}</label></span>
+        <span class="theme-field"><label><input type="checkbox" id="ad-link"/> {t("Has a link")}</label></span>
+      </div>
       <p id="message" role="alert" hidden></p>
       <form id="source-form" novalidate>
         <div class="row">

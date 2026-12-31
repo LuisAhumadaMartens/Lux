@@ -342,11 +342,12 @@ class SettingsPanel {
     menu_.page = Shared(*level_->node);
     menu_.full_player = full_player_;
     menu_.more_below = last < items.size();
-    menu_.look =
-        MenuPanelLook{.scale = scale_,
-                      .corner = frame.corner,
-                      .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
-                      .television = television_};
+    menu_.look = MenuPanelLook{
+        .scale = scale_,
+        .corner = frame.corner,
+        .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
+        .captions_aside = full_player_ ? 0.0F : kPanelCaptionsAside * scale_,
+        .television = television_};
     const float used = (static_cast<float>(last - first) * row) + header +
                        (2 * kPanelPadding * scale_) +
                        DividerSpace(items, first, last);

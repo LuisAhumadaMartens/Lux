@@ -63,6 +63,7 @@ async function boot() {
   const dismiss = () => poster.classList.remove("initial");
   player.addEventListener("error", dismiss);
   player.addEventListener("playing", dismiss);
+  get("ad-play").addEventListener("click", dismiss);
   get("centre").disabled = false;
   get("centre").onclick = () => {
     if (active) {

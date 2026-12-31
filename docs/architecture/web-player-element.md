@@ -132,6 +132,11 @@ width.
 
 `ui.motion.reduce` and the reduced-motion preference turn all of it off.
 
+In a wider player the captions stay beside that panel. `captionsBeside` gives the room that is left, and
+`CaptionLayer.setAside` wraps and centres the captions in it. They slide there in 200 ms and back when the settings
+close. Captions in a region, vertical captions and image captions only move when the panel overlaps them. With
+`text.layout.avoid_controls` off, no caption moves.
+
 ## Preferred aspect ratio
 
 The element applies the `size` section of the UI, which carries the ratio that

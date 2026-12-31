@@ -1199,6 +1199,40 @@ test("the settings panel lists the speeds of the theme and names what the mute r
   }
 });
 
+test("captions slide beside the open settings and back", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await fixture(page, ({ element, player }) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+      const url = new URL("/captions.vtt", location.href).href;
+      globalThis.fixture.captions = player.addTextTrackFromUrl(url, 1, "English captions", "en");
+      globalThis.fixture.captions.mode = 2;
+    });
+    await page.locator("lux-player [data-caption-cue]").waitFor();
+    const middle = (wanted) => page.waitForFunction((x) => {
+      const { element } = globalThis.fixture;
+      const cue = element.shadowRoot.querySelector("[data-caption-cue]");
+      const { left, width } = cue.getBoundingClientRect();
+      return Math.abs(left + width / 2 - element.getBoundingClientRect().left - x) < 1;
+    }, wanted);
+    await middle(480);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=panel]");
+    await settings.click();
+    await menu.waitFor();
+    await middle(330);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await middle(480);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("an upright player keeps the time and moves the sound to the settings, which hide the controls", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
   try {
@@ -1269,9 +1303,11 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await page.getByRole("button", { name: "Pause" }).waitFor();
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === true);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.muted === true);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-pressed") === "true");
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === false);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.muted === false);
 
     await page.locator("lux-player [part=root]").focus();
     for (let step = 0; step < 20; ++step) {
