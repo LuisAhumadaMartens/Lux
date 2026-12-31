@@ -21,8 +21,8 @@ namespace {
 using testing_support::Describe;
 using testing_support::HasRule;
 
-constexpr std::string_view kClassic = "cat.lux.theme.daylight";
-constexpr std::string_view kEdge = "cat.lux.theme.laser";
+constexpr std::string_view kDaylight = "cat.lux.theme.daylight";
+constexpr std::string_view kLaser = "cat.lux.theme.laser";
 
 std::string ReadOfficial(std::string_view name) {
   std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + std::string(name),
@@ -35,11 +35,11 @@ class ThemeStoreTest : public testing::Test {
  protected:
   ThemeStoreTest() {
     const std::string daylight = ReadOfficial("daylight.luxc");
-    const std::string edge = ReadOfficial("edge.luxc");
+    const std::string laser = ReadOfficial("laser.luxc");
     daylight_.assign(daylight.begin(), daylight.end());
-    edge_.assign(edge.begin(), edge.end());
-    built_in_ = {EmbeddedTheme{.id = kClassic, .compiled = daylight_},
-                 EmbeddedTheme{.id = kEdge, .compiled = edge_}};
+    laser_.assign(laser.begin(), laser.end());
+    built_in_ = {EmbeddedTheme{.id = kDaylight, .compiled = daylight_},
+                 EmbeddedTheme{.id = kLaser, .compiled = laser_}};
   }
 
   static ThemeSelection Selection(std::string_view id, bool required = false) {
@@ -50,7 +50,7 @@ class ThemeStoreTest : public testing::Test {
   }
 
   std::vector<std::uint8_t> daylight_;
-  std::vector<std::uint8_t> edge_;
+  std::vector<std::uint8_t> laser_;
   std::vector<EmbeddedTheme> built_in_;
   std::vector<Diagnostic> diagnostics_;
 };
@@ -58,13 +58,13 @@ class ThemeStoreTest : public testing::Test {
 TEST_F(ThemeStoreTest, AnEmbeddedStoreOpensTheThemesOfTheBuild) {
   const std::unique_ptr<ThemeStore> store = MakeEmbeddedThemeStore(built_in_);
 
-  EXPECT_EQ(store->Resolve(Selection("")), kClassic);
-  EXPECT_EQ(store->Resolve(Selection(kEdge)), kEdge);
+  EXPECT_EQ(store->Resolve(Selection("")), kDaylight);
+  EXPECT_EQ(store->Resolve(Selection(kLaser)), kLaser);
   EXPECT_NE(store->Open(Selection(""), diagnostics_), nullptr)
       << Describe(diagnostics_);
-  EXPECT_NE(store->Open(Selection(kEdge, true), diagnostics_), nullptr)
+  EXPECT_NE(store->Open(Selection(kLaser, true), diagnostics_), nullptr)
       << Describe(diagnostics_);
-  EXPECT_FALSE(store->NeedsSignature(kEdge));
+  EXPECT_FALSE(store->NeedsSignature(kLaser));
   EXPECT_EQ(store->Open(Selection("cat.example.theme.nowhere"), diagnostics_),
             nullptr);
   EXPECT_TRUE(HasRule(diagnostics_, "theme.library.unknown"))
@@ -90,7 +90,7 @@ TEST_F(ThemeStoreTest, AnEmbeddedStoreRegistersNothingAndSaysSo) {
 }
 
 TEST_F(ThemeStoreTest, ABuildThatEmbedsAThemeTwiceOpensNothing) {
-  built_in_.push_back(EmbeddedTheme{.id = kClassic, .compiled = daylight_});
+  built_in_.push_back(EmbeddedTheme{.id = kDaylight, .compiled = daylight_});
   const std::unique_ptr<ThemeStore> embedded =
       MakeEmbeddedThemeStore(built_in_);
   const std::unique_ptr<ThemeStore> runtime =
@@ -108,7 +108,7 @@ TEST_F(ThemeStoreTest, ABuildThatEmbedsAThemeTwiceOpensNothing) {
 TEST_F(ThemeStoreTest, ARuntimeStoreReportsTheIdentityItRegistered) {
   const std::unique_ptr<ThemeStore> store =
       MakeRuntimeThemeStore(built_in_, nullptr);
-  const std::string bundle = ReadOfficial("inline.lux");
+  const std::string bundle = ReadOfficial("comet.lux");
   RegisteredTheme registered;
 
   EXPECT_TRUE(store->Registers());
@@ -121,9 +121,9 @@ TEST_F(ThemeStoreTest, ARuntimeStoreReportsTheIdentityItRegistered) {
                       registered, diagnostics_))
       << Describe(diagnostics_);
   EXPECT_EQ(registered.id, "cat.lux.theme.comet");
-  EXPECT_EQ(registered.version, "1.0.0");
+  EXPECT_EQ(registered.version, "0.1.0");
   EXPECT_TRUE(store->NeedsSignature(registered.id));
-  EXPECT_FALSE(store->NeedsSignature(kClassic));
+  EXPECT_FALSE(store->NeedsSignature(kDaylight));
   EXPECT_NE(store->Open(Selection(registered.id), diagnostics_), nullptr)
       << Describe(diagnostics_);
 }
@@ -131,7 +131,7 @@ TEST_F(ThemeStoreTest, ARuntimeStoreReportsTheIdentityItRegistered) {
 TEST_F(ThemeStoreTest, ARequiredSignatureSeesOnlyTheThemesOfTheBuild) {
   const std::unique_ptr<ThemeStore> store =
       MakeRuntimeThemeStore(built_in_, nullptr);
-  const std::string bundle = ReadOfficial("inline.lux");
+  const std::string bundle = ReadOfficial("comet.lux");
   RegisteredTheme registered;
   ASSERT_TRUE(
       store->Register(RegistrationRequest{.bundle = bundle,
@@ -146,10 +146,10 @@ TEST_F(ThemeStoreTest, ARequiredSignatureSeesOnlyTheThemesOfTheBuild) {
   EXPECT_TRUE(HasRule(diagnostics_, "theme.registry.signature"))
       << Describe(diagnostics_);
   diagnostics_.clear();
-  EXPECT_EQ(store->Resolve(Selection("", true)), kClassic);
+  EXPECT_EQ(store->Resolve(Selection("", true)), kDaylight);
   EXPECT_NE(store->Open(Selection("", true), diagnostics_), nullptr)
       << Describe(diagnostics_);
-  EXPECT_NE(store->Open(Selection(kEdge, true), diagnostics_), nullptr)
+  EXPECT_NE(store->Open(Selection(kLaser, true), diagnostics_), nullptr)
       << Describe(diagnostics_);
   EXPECT_EQ(
       store->Open(Selection("cat.example.theme.nowhere", true), diagnostics_),

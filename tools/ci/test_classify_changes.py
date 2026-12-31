@@ -324,7 +324,7 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.assertEqual(self.decisions()["wasm"], "true")
 
     def test_wasm_classifier_selects_theme_screenshot_inputs(self):
-        for path in ("themes/inline/theme.json", "themes/inline.luxc",
+        for path in ("themes/comet/theme.json", "themes/comet.luxc",
                      "test/web/theme_golden/theme_inline_tv_dark.png",
                      "test/fixtures/themes/golden_state.json",
                      "tools/site/scripts/block-font.mjs",
@@ -503,7 +503,7 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("penumbra/protocol/flv.cc", True),
                 ("test/umbra/demux/demux_benchmark.cc", True),
                 ("test/umbra/theme/embedded_theme_benchmark.cc", True),
-                ("themes/classic.luxc", True),
+                ("themes/daylight.luxc", True),
                 ("perf/budgets.yaml", True),
                 ("tools/perf/instruction_count.py", True),
                 ("settings/schema/abr.toml", True),

@@ -58,6 +58,7 @@ constexpr std::string_view kUrl = "https://example.test/a.mp4";
 constexpr std::string_view kDawn = "cat.lux.theme.dawn";
 constexpr std::string_view kLaser = "cat.lux.theme.laser";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
+constexpr std::string_view kSplitClock = "cat.lux.theme.meridian";
 constexpr uint32_t kThemeBits =
     (1U << LUX_UI_SECTION_THEME_PALETTE) | (1U << LUX_UI_SECTION_THEME_TOKENS) |
     (1U << LUX_UI_SECTION_THEME_ICONS) |
@@ -85,7 +86,7 @@ umbra::theme::ThemeFiles Files(std::string_view id, std::string_view version) {
   umbra::theme::ThemeFiles theme =
       std::move(files).value_or(umbra::theme::ThemeFiles{});
   Replace(theme["theme.json"], kDawn, id);
-  Replace(theme["theme.json"], R"("version":"1.0.0")",
+  Replace(theme["theme.json"], R"("version":"0.1.0")",
           R"("version":")" + std::string(version) + "\"");
   return theme;
 }
@@ -102,12 +103,11 @@ std::string Bundle(std::string_view id, std::string_view version) {
   return Pack(Files(id, version));
 }
 
-std::string WithLightText(std::string_view id, std::string_view version,
+std::string WithTextColour(std::string_view id, std::string_view version,
                           std::string_view colour) {
   umbra::theme::ThemeFiles files = Files(id, version);
-  std::string& scheme = files["tokens/scheme-light.tokens.json"];
-  Replace(scheme, "{color.neutral.900}", colour,
-          scheme.find("\"text_primary\""));
+  std::string& semantic = files["tokens/semantic.tokens.json"];
+  Replace(semantic, "{color.white}", colour, semantic.find("\"text\""));
   return Pack(files);
 }
 
@@ -507,7 +507,7 @@ TEST_F(CApiThemeTest, SettingTheThemeIdSwitchesTheThemeBetweenTwoFrames) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(ThemeOf(ui), kDawn);
-  EXPECT_EQ(LayoutOf(ui), "two_row");
+  EXPECT_EQ(LayoutOf(ui), "two_rows");
   const int before = notifications_;
 
   Select(kLaser);
@@ -515,7 +515,7 @@ TEST_F(CApiThemeTest, SettingTheThemeIdSwitchesTheThemeBetweenTwoFrames) {
   EXPECT_GT(notifications_, before);
   const lux_ui_frame frame = Take(ui);
   EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_PALETTE), 0U);
-  EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_SURFACES), 0U);
+  EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_TOKENS), 0U);
   EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_LAYOUT), 0U);
   EXPECT_EQ(ThemeOf(ui), kLaser);
   EXPECT_EQ(LayoutOf(ui), "edge");
@@ -528,7 +528,7 @@ TEST_F(CApiThemeTest, SettingTheThemeIdSwitchesTheThemeBetweenTwoFrames) {
   Select("");
   Take(ui);
   EXPECT_EQ(ThemeOf(ui), kDawn);
-  EXPECT_EQ(LayoutOf(ui), "two_row");
+  EXPECT_EQ(LayoutOf(ui), "two_rows");
 }
 
 TEST_F(CApiThemeTest, ALiveSwitchReplacesTheSettingsOfTheTheme) {
@@ -536,8 +536,8 @@ TEST_F(CApiThemeTest, ALiveSwitchReplacesTheSettingsOfTheTheme) {
   Take(ui);
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
 
-  Select(kLaser);
-  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  Select(kSplitClock);
+  EXPECT_EQ(Setting("ui.time.mode"), "split_remaining");
 
   Select("");
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
@@ -547,13 +547,12 @@ TEST_F(CApiThemeTest, ThemeOptionsApplyLive) {
   Select(kLaser);
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  const std::string blue = Tokens(ui);
+  ASSERT_EQ(Setting("ui.controls.auto_hide_ms"), "2500");
 
-  Set("ui.theme.options", "accent=amber");
+  Set("ui.theme.options", "controls=always");
 
-  const lux_ui_frame frame = Take(ui);
-  EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_TOKENS), 0U);
-  EXPECT_TRUE(Tokens(ui) != blue);
+  Take(ui);
+  EXPECT_EQ(Setting("ui.controls.auto_hide_ms"), "0");
   EXPECT_EQ(ThemeOf(ui), kLaser);
 }
 
@@ -797,7 +796,7 @@ TEST_F(CApiThemeTest, AUiCanStartWithAThemeRegisteredBeforeIt) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(ThemeOf(ui), kDusk);
-  EXPECT_EQ(LayoutOf(ui), "two_row");
+  EXPECT_EQ(LayoutOf(ui), "two_rows");
 }
 
 TEST_F(CApiThemeTest, ASelectionMadeBeforeItsRegistrationAppliesWithIt) {
@@ -878,7 +877,7 @@ TEST_F(CApiThemeTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
   Take(ui);
   const std::string tokens = Tokens(ui);
   const std::string bundle =
-      WithLightText(kDawn, "1.0.0", "{color.neutral.1000}");
+      WithTextColour(kDawn, "1.0.0", "{color.muted}");
 
   EXPECT_FALSE(Register(bundle));
   EXPECT_TRUE(Reports(Report(), "theme.registry.publisher")) << ReportText();
@@ -899,7 +898,7 @@ TEST_F(CApiThemeTest, AThemeThatFailsContrastLeavesTheCurrentThemeActive) {
   Take(ui);
   const std::string tokens = Tokens(ui);
 
-  EXPECT_FALSE(Register(WithLightText(kDusk, "2.0.0", "{color.neutral.0}")));
+  EXPECT_FALSE(Register(WithTextColour(kDusk, "2.0.0", "{color.black}")));
 
   const Json report = Report();
   EXPECT_EQ(BoolOf(report.Find("registered")), false);
@@ -919,7 +918,7 @@ TEST_F(CApiThemeTest, RegisteringTheSelectedThemeAgainAppliesItAtOnce) {
   const std::string tokens = Tokens(ui);
   const int before = notifications_;
 
-  ASSERT_TRUE(Register(WithLightText(kDusk, "1.1.0", "{color.neutral.1000}")))
+  ASSERT_TRUE(Register(WithTextColour(kDusk, "1.1.0", "{color.muted}")))
       << ReportText();
 
   EXPECT_GT(notifications_, before);
@@ -990,7 +989,7 @@ TEST_F(CApiThemeTest, ARequiredSignatureDrawsTheBuildsThemeUnderAReplacedId) {
   ReportLightScheme(ui);
   Take(ui);
   const std::string built_in = Tokens(ui);
-  ASSERT_TRUE(Register(WithLightText(kDawn, "1.0.0", "{color.neutral.1000}"),
+  ASSERT_TRUE(Register(WithTextColour(kDawn, "1.0.0", "{color.muted}"),
                        LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE))
       << ReportText();
   Take(ui);
@@ -1032,7 +1031,9 @@ TEST_F(CApiThemeTest, EachPlayerHoldsItsOwnThemes) {
   lux_ui_config config{};
   config.struct_size = sizeof(config);
   lux_ui_handle ui = 0;
-  EXPECT_EQ(lux_ui_create(other, &config, &ui), LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(lux_ui_create(other, &config, &ui), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_EQ(lux_player_destroy(other), LUX_STATUS_OK);
 }
 

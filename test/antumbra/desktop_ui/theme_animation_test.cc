@@ -143,7 +143,7 @@ std::string FixtureText(const std::string& name) {
 DesktopTheme EdgeWithLoadingLoop() {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   const std::optional<std::string> bundle =
-      testing::ReadFile(std::string(LUX_UI_THEME_DIR) + "/edge.lux");
+      testing::ReadFile(std::string(LUX_UI_THEME_DIR) + "/laser.lux");
   EXPECT_TRUE(bundle.has_value());
   std::optional<umbra::theme::ThemeFiles> files =
       umbra::theme::UnpackBundle(bundle.value_or(std::string{}), diagnostics);

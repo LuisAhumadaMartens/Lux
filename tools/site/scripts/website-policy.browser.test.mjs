@@ -127,7 +127,7 @@ test("the playground loads its engine and checks a theme under its policy", { sk
   await page.locator("#play-preview").click();
   await page.waitForFunction(() => document.getElementById("preview").currentTime > 0);
   await page.locator("#theme-bundle:not([disabled])").waitFor();
-  await page.locator("#theme-bundle").setInputFiles(join(import.meta.dirname, "../../../themes/classic.lux"));
+  await page.locator("#theme-bundle").setInputFiles(join(import.meta.dirname, "../../../themes/daylight.lux"));
   await page.locator("#theme-check-status", { hasText: /pass|error|warning|problem/i }).waitFor();
   await context.close();
   assert.deepEqual({ violations, errors }, { violations: [], errors: [] });

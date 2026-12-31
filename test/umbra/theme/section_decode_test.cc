@@ -257,7 +257,7 @@ TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
       const auto animations =
           DecodeAnimationsSection(body(ThemeSection::kAnimations));
       ASSERT_TRUE(animations.ok()) << name << " " << animations.status();
-      EXPECT_EQ(animations->empty(), name != "edge") << name;
+      EXPECT_FALSE(animations->empty()) << name;
       const auto id = DecodeThemeId(body(ThemeSection::kPalette));
       ASSERT_TRUE(id.ok()) << id.status();
       EXPECT_EQ(*id, expected);

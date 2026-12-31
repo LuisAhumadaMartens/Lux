@@ -283,6 +283,30 @@ TEST(OfficialThemesTest, EveryThemeServesEveryClassAndSchemeWithEveryIcon) {
   }
 }
 
+std::map<std::string, std::string> SettingText(const ResolvedTheme& theme) {
+  std::map<std::string, std::string> text;
+  for (const auto& [key, value] : theme.settings) {
+    const absl::StatusOr<std::string> written = SerializeCanonicalJson(value);
+    EXPECT_TRUE(written.ok()) << written.status();
+    text[key] = written.value_or("");
+  }
+  return text;
+}
+
+std::map<std::string, std::string> SettingsWith(
+    const ThemeResolver& resolver, const std::vector<std::string>& options) {
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> resolved =
+      resolver.Resolve(Selection{.contexts = {},
+                                 .options = options,
+                                 .token_overrides = {},
+                                 .palette = Palette::kSrgb},
+                       diagnostics);
+  EXPECT_NE(resolved, nullptr) << Describe(diagnostics);
+  return resolved == nullptr ? std::map<std::string, std::string>()
+                             : SettingText(*resolved);
+}
+
 TEST(OfficialThemesTest, EveryThemeKeepsItsLookUntilAnAppChoosesAnOption) {
   const std::vector<OfficialTheme> themes = LoadOfficialThemes();
   ASSERT_FALSE(themes.empty());

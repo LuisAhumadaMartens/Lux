@@ -211,7 +211,7 @@ int RunCUiConsumer(lux_handle player) {
     return 19;
   }
   const int themed =
-      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.daylight\"") &&
+      Contains(palette, palette_size, "\"theme\":\"cat.lux.theme.dawn\"") &&
       Contains(palette, palette_size, "\"palette\":\"display-p3\"");
   free(palette);
   if (!themed) {
