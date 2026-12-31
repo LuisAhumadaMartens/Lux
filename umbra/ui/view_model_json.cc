@@ -600,15 +600,7 @@ void WriteLayoutRegion(JsonWriter& out,
   out.End('}');
 }
 
-void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
-  const ModesSection& modes = vm.modes;
-  out.Begin('{');
-  out.Key("version");
-  out.Int(static_cast<std::int64_t>(modes.version));
-  out.Key("phase");
-  out.String(Name(kPhases, modes.phase));
-  out.Key("spinner");
-  out.Bool(modes.spinner);
+void WriteModesFailures(JsonWriter& out, const ModesSection& modes) {
   out.Key("error");
   if (modes.error) {
     out.Begin('{');
@@ -639,6 +631,18 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   } else {
     out.Null();
   }
+}
+
+void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
+  const ModesSection& modes = vm.modes;
+  out.Begin('{');
+  out.Key("version");
+  out.Int(static_cast<std::int64_t>(modes.version));
+  out.Key("phase");
+  out.String(Name(kPhases, modes.phase));
+  out.Key("spinner");
+  out.Bool(modes.spinner);
+  WriteModesFailures(out, modes);
   out.Key("notice");
   if (modes.notice) {
     out.Begin('{');
