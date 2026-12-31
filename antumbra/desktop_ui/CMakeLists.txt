@@ -28,6 +28,7 @@ add_library(antumbra_desktop_ui STATIC
   input_translator.cc
   interface_fonts.cc
   layout.cc
+  ad_bar.cc
   menu_layout.cc
   menu_paint.cc
   motion.cc

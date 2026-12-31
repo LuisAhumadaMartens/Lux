@@ -27,6 +27,7 @@
 #include <utility>
 #include <vector>
 
+#include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -2508,7 +2509,8 @@ class Painter {
 
   [[nodiscard]] bool ShowsShadows() const {
     return view_model_->layout.active && view_model_->layout.shadows &&
-           !view_model_->modes.ad_active && !input_.high_contrast;
+           (!view_model_->modes.ad_active || layout_->ad_bar.has_value()) &&
+           !input_.high_contrast;
   }
 
   void PaintTextShadow(const ShapedText& shaped, Point origin, float size,
@@ -2735,9 +2737,12 @@ class Painter {
     const AdTrackLayout& place = *layout_->ad_track;
     const float alpha = input_.chrome_alpha;
     const float radius = place.track.height / 2;
-    Occupy(place.track, alpha);
-    list_.FillRoundedRect(place.track, radius,
-                          Scaled(kProgressRailColour, kAdRailOpacity * alpha));
+    if (!place.track.Empty()) {
+      Occupy(place.track, alpha);
+      list_.FillRoundedRect(
+          place.track, radius,
+          Scaled(kProgressRailColour, kAdRailOpacity * alpha));
+    }
     if (!ad->duration_us.has_value() || *ad->duration_us <= 0) {
       return;
     }
@@ -3090,7 +3095,7 @@ class Painter {
   }
 
   void PaintVolume(const ControlLayout& control, const ControlView& view,
-                   bool popup = false) {
+                   bool themed = false) {
     const float alpha = input_.chrome_alpha;
     const Rect& track = control.track;
     const float radius = (control.vertical ? track.width : track.height) / 2;
@@ -3107,7 +3112,7 @@ class Painter {
         list_.FillRoundedRect(body, body.width / 2, Scaled(surface, alpha));
       }
     }
-    const Rgba& track_colour = popup ? kVolumeTrackColour : style_.track;
+    const Rgba& track_colour = themed ? kVolumeTrackColour : style_.track;
     Occupy(track, alpha);
     list_.FillRoundedRect(track, radius, Scaled(track_colour, alpha));
     const double span = view.value_max - view.value_min;
@@ -3128,7 +3133,7 @@ class Painter {
                             : Rect{track.FromStart(0, filled, control.rtl),
                                    track.y, filled, track.height};
       list_.FillRoundedRect(
-          fill, radius, Scaled(popup ? style_.accent : style_.played, alpha));
+          fill, radius, Scaled(themed ? style_.accent : style_.played, alpha));
     }
     const float diameter = control.knob_diameter;
     if (diameter > 0) {
@@ -3529,7 +3534,49 @@ class Painter {
     Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view, true); });
   }
 
+  void PaintAdBar(const AdBarLayout& bar) {
+    FillSurface(bar.backdrop, kAdBarBackdrop);
+    if (bar.panel.has_value()) {
+      list_.FillAndStrokeRoundedRect(
+          *bar.panel, bar.panel_radius,
+          Scaled(kAdBarPanel, input_.chrome_alpha), 1,
+          ControlInk(kAdBarPanelLineOpacity * input_.chrome_alpha));
+    }
+    if (bar.badge.has_value()) {
+      list_.FillRoundedRect(*bar.badge, bar.badge_radius,
+                            ControlInk(kAdBadgeOpacity * input_.chrome_alpha));
+    }
+  }
+
+  void PaintPill(const ControlLayout& control, const PillFace& pill) {
+    const float alpha = input_.chrome_alpha;
+    const bool focused = Focused(control.id);
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const bool solid = tv ? focused : pill.solid;
+    const float shade = tv && pill.solid ? kTvAdPillOpacity : kAdPillOpacity;
+    const Rect& box = pill.box;
+    const float radius = box.height / 2;
+    const Rgba& ink = solid ? kAdBarSolidText : kAdBarText;
+    list_.FillRoundedRect(
+        box, radius,
+        solid ? Scaled(kAdBarSolid, alpha) : ControlInk(shade * alpha));
+    if (control.label.has_value()) {
+      PaintText(control.label->shaped, control.label->origin,
+                control.label->font_size, Scaled(ink, alpha));
+    }
+    if (!control.icon.Empty()) {
+      PaintIcon(control.icon, control.icon_id, Scaled(ink, alpha), alpha,
+                ControlMotion(control));
+    }
+    if (focused) {
+      PaintRing(box, radius);
+    }
+  }
+
   void PaintSurfaces(bool ended) {
+    if (layout_->ad_bar.has_value()) {
+      PaintAdBar(*layout_->ad_bar);
+    }
     for (const SurfaceArea& surface : layout_->surfaces) {
       if (ended && !style_.surfaces.contains(surface.surface)) {
         continue;
@@ -3547,7 +3594,7 @@ class Painter {
     std::size_t item = 0;
     for (const ControlLayout& control : layout_->controls) {
       if (control.id == ControlId::kVolume &&
-          layout_->volume_hover.has_value()) {
+          layout_->volume_hover.has_value() && !layout_->ad_bar.has_value()) {
         continue;
       }
       const ControlView* view =
@@ -3567,8 +3614,10 @@ class Painter {
           PaintSeek(control, *view);
         } else if (control.id == ControlId::kLive) {
           PaintLiveBadge(control, *view);
+        } else if (control.pill.has_value()) {
+          PaintPill(control, *control.pill);
         } else if (control.slider) {
-          PaintVolume(control, *view);
+          PaintVolume(control, *view, layout_->ad_bar.has_value());
         } else {
           PaintButton(control, *view);
         }
@@ -3577,7 +3626,9 @@ class Painter {
     }
     PaintClock(item);
     PaintAdTrack();
-    PaintVolumePopup();
+    if (!layout_->ad_bar.has_value()) {
+      PaintVolumePopup();
+    }
     for (const Rect& region : region_bounds_) {
       AddOccupied(region);
     }

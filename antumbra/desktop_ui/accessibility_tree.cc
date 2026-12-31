@@ -358,8 +358,10 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     AddError(layout, catalogue, tree);
   }
 
-  if (modes.ad_active &&
-      (layout.ad_position.has_value() || layout.ad_countdown.has_value())) {
+  const bool counts_down =
+      layout.ad_bar.has_value() && !layout.ad_bar->countdown.empty();
+  if (modes.ad_active && (layout.ad_position.has_value() ||
+                          layout.ad_countdown.has_value() || counts_down)) {
     AccessibleNode status;
     status.id = kAccessibleAdStatusId;
     status.role = AccessibleRole::kStatus;
@@ -368,6 +370,8 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     }
     if (layout.ad_countdown.has_value()) {
       status.value_text = layout.ad_countdown->text;
+    } else if (counts_down) {
+      status.value_text = layout.ad_bar->countdown;
     }
     tree.nodes.front().children.push_back(status.id);
     tree.nodes.push_back(std::move(status));

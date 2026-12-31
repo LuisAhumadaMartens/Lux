@@ -3,6 +3,7 @@ export type UiStringKey =
   | "ad.countdown_compact"
   | "ad.pod_position"
   | "ad.pod_position_compact"
+  | "ad.skip"
   | "announce.ad_started"
   | "announce.behind_live_edge"
   | "announce.error"
@@ -140,6 +141,14 @@ export const uiStrings = {
     "en-XA": "[Ád {index}/{count} ~~~]",
     "es": "Anuncio {index}/{count}",
     "ru": "Реклама {index}/{count}"
+  },
+  "ad.skip": {
+    "ar-XB": "[Skip]",
+    "ca": "Omet",
+    "en": "Skip",
+    "en-XA": "[Skíp ~~~]",
+    "es": "Omitir",
+    "ru": "Пропустить"
   },
   "announce.ad_started": {
     "ar-XB": "[Advertisement]",
