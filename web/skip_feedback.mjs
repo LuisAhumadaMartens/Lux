@@ -11,17 +11,15 @@ const TIERS = Object.freeze([
 ]);
 const SMALL_CENTRE = .41;
 const MINIMAL_CENTRE = .46;
-const DISC_COLOUR = "rgb(16 18 30 / 62%)";
 
 const curve = (name) => `cubic-bezier(${SKIP.easings[name].join(", ")})`;
-const SHADOW = `0 ${SKIP.shadow.offset}px ${SKIP.shadow.blur}px rgb(0 0 0 / ${SKIP.shadow.alpha * 100}%)`;
 
 export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
   position: absolute;
   z-index: var(--lux-layer-controls);
   width: max-content;
   transform: translate(-50%, -50%);
-  color: rgb(255 255 255);
+  color: var(--lux-skip-color);
   pointer-events: none;
   direction: ltr;
 }
@@ -34,19 +32,19 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
   width: max-content;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.02em;
+  letter-spacing: var(--lux-skip-tracking);
   white-space: nowrap;
   line-height: 1;
-  text-shadow: 0 0 1px rgb(0 0 0 / 25%), ${SHADOW};
+  text-shadow: var(--lux-skip-edge-shadow), var(--lux-skip-shadow);
   transition: opacity ${SKIP.times.fade}ms;
   animation: skip-arrive ${SKIP.times.arrive}ms ${curve("arrive")};
 }
 .skip-feedback[data-leaving] .skip-face { opacity: 0; }
-.skip-feedback[data-menu="list"][data-side="forward"] { --skip-arrival: translateX(${SKIP.listArrival}px); }
-.skip-feedback[data-menu="list"][data-side="back"] { --skip-arrival: translateX(-${SKIP.listArrival}px); }
+.skip-feedback[data-menu="list"][data-side="forward"] { --skip-arrival: translateX(var(--lux-skip-list-arrival)); }
+.skip-feedback[data-menu="list"][data-side="back"] { --skip-arrival: translateX(var(--lux-skip-list-arrival-back)); }
 .skip-feedback[data-menu="sheet"] { --skip-arrival: scale(${SKIP.sheetScale}); }
-.skip-feedback[data-menu="drawer"][data-side="forward"] { --skip-arrival: translateX(${SKIP.drawerArrival}px); }
-.skip-feedback[data-menu="drawer"][data-side="back"] { --skip-arrival: translateX(-${SKIP.drawerArrival}px); }
+.skip-feedback[data-menu="drawer"][data-side="forward"] { --skip-arrival: translateX(var(--lux-skip-drawer-arrival)); }
+.skip-feedback[data-menu="drawer"][data-side="back"] { --skip-arrival: translateX(var(--lux-skip-drawer-arrival-back)); }
 @keyframes skip-arrive { from { opacity: 0; transform: var(--skip-arrival, none); } }
 .skip-face b { font: inherit; }
 .skip-feedback[data-look="number"] .skip-face { font-size: calc(var(--skip-size) * ${SKIP.number}); }
@@ -57,7 +55,7 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
   font-size: calc(var(--skip-size) * ${SKIP.inner});
 }
 .skip-feedback[data-look="arrow"] b { position: relative; }
-.skip-feedback[data-look="arrow"] b[data-long] { font-size: ${SKIP.longNumber}em; }
+.skip-feedback[data-look="arrow"] b[data-long] { font-size: var(--lux-skip-long-number-size); }
 .skip-face > svg {
   position: absolute;
   inset: 0;
@@ -69,15 +67,15 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
 .skip-feedback[data-side="back"] .skip-face > svg { transform: scaleX(-1); }
 .skip-halo {
   fill: none;
-  stroke: rgb(0 0 0);
+  stroke: var(--lux-skip-halo-color);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .skip-feedback:is([data-material="disc"], [data-material="glass"]) .skip-face {
   width: var(--skip-size);
   height: var(--skip-size);
-  border-radius: 99px;
-  background: ${DISC_COLOUR};
+  border-radius: var(--lux-radius-scale-pill);
+  background: var(--lux-skip-disc-color);
   text-shadow: none;
 }
 .skip-feedback:is([data-material="disc"], [data-material="glass"]) .skip-halo { display: none; }
@@ -93,9 +91,9 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
   font-size: calc(var(--skip-size) * ${SKIP.discNumber});
 }
 .skip-feedback[data-material="glass"] .skip-face {
-  border: 1px solid rgb(255 255 255 / 16%);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  border: var(--lux-skip-glass-border);
+  backdrop-filter: blur(var(--lux-skip-glass-blur));
+  -webkit-backdrop-filter: blur(var(--lux-skip-glass-blur));
 }
 .root[data-motion="reduced"] .skip-face { animation: none; transition: none; }
 @media (prefers-reduced-motion: reduce) {
