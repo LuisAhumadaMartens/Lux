@@ -8775,7 +8775,7 @@ constexpr std::array<SettingInfo, 315> kSettings{
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
             .themeable = Themeable::kOptional,
-            .theme_owned = false,
+            .theme_owned = true,
             .platforms =
                 PlatformSet{
                     Platform::kLinux,
@@ -8793,7 +8793,7 @@ constexpr std::array<SettingInfo, 315> kSettings{
             .default_is_unset = false,
             .replacement = "",
             .auto_policy = "",
-            .min_integer = 1,
+            .min_integer = 0,
             .max_integer = std::numeric_limits<std::int64_t>::max(),
             .min_double = 0.0,
             .max_double = 0.0,
@@ -8812,7 +8812,7 @@ constexpr std::array<SettingInfo, 315> kSettings{
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
             .themeable = Themeable::kOptional,
-            .theme_owned = false,
+            .theme_owned = true,
             .platforms =
                 PlatformSet{
                     Platform::kLinux,
@@ -8849,7 +8849,7 @@ constexpr std::array<SettingInfo, 315> kSettings{
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
             .themeable = Themeable::kOptional,
-            .theme_owned = false,
+            .theme_owned = true,
             .platforms =
                 PlatformSet{
                     Platform::kLinux,
@@ -11202,7 +11202,7 @@ constexpr std::array<SettingInfo, 315> kSettings{
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
             .themeable = Themeable::kRequired,
-            .theme_owned = false,
+            .theme_owned = true,
             .platforms =
                 PlatformSet{
                     Platform::kLinux,
@@ -11269,7 +11269,7 @@ constexpr std::array<SettingInfo, 315> kSettings{
             .audience = Audience::kIntegrator,
             .stability = Stability::kExperimental,
             .themeable = Themeable::kRequired,
-            .theme_owned = false,
+            .theme_owned = true,
             .platforms =
                 PlatformSet{
                     Platform::kLinux,

@@ -878,7 +878,7 @@ test("Chromium mirrors an active WebVTT cue only during native picture-in-pictur
 });
 
 test("Chromium enters picture-in-picture by touch in a compact phone player", { skip: skipChromium }, async () => {
-  const { page, failures, close } = await openEngine({ "ui.controls.auto_hide_ms": 60000 }, "/switch/master.m3u8", undefined, {
+  const { page, failures, close } = await openEngine({ "ui.theme.options": ["controls=always"] }, "/switch/master.m3u8", undefined, {
     width: 360,
     contextOptions: { ...demoContextOptions("android"), reducedMotion: "reduce" },
   });
@@ -3035,7 +3035,7 @@ test("Chrome on Android locks landscape and keeps the controls visible in elemen
 }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.fullscreen.lock_orientation": "landscape",
-    "ui.controls.auto_hide_ms": 60000,
+    "ui.theme.options": ["controls=always"],
   }, "/switch/master.m3u8");
   try {
     await ready(page);
