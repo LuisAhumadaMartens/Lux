@@ -538,6 +538,10 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
       assert.equal(await shade.isVisible(), true);
       assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => { element.controls = false; });
+      assert.equal(await shade.isVisible(), false);
+      await player.evaluate((element) => { element.controls = true; });
+      assert.equal(await shade.isVisible(), true);
       await player.evaluate((element, { width, height }) => {
         element.style.width = `${width}px`;
         element.style.height = `${height}px`;
