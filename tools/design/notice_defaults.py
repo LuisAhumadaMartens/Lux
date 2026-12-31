@@ -27,7 +27,7 @@ RECONNECT_NUMBERS = {
     "television-scale": 1.5,
 }
 RECONNECT_COLOURS = {"shadow": (0, 0, 0, 0.7), "picture-shade": (0, 0, 0, 0.38)}
-HALO = {"list-halo-core": 0.4, "list-halo-layers": 32}
+HALO = {"list-halo-core": 0.4}
 MOTION = {"enter-ms": 200, "enter-offset": 10, "leave-ms": 120, "leave-offset": 6}
 COLOURS = {
     "surface": (14, 17, 30, 0.93),
