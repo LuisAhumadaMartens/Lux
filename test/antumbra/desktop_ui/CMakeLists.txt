@@ -6,7 +6,7 @@ add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
   interface_fonts_test.cc playback_pressure_test.cc system_fallback_test.cc
   theme_animation_vectors_test.cc theme_animator_test.cc theme_audit_test.cc
   theme_icon_atlas_test.cc
-  unit_test.cc video_effects_test.cc window_sizing_test.cc)
+  unit_test.cc up_next_test.cc video_effects_test.cc window_sizing_test.cc)
 target_compile_definitions(desktop_ui_unit_test PRIVATE
   LUX_TEST_COMPILED_FONT_THEME="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.luxc"
   LUX_UI_CAPTION_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/captions"
