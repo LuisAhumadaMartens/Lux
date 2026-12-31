@@ -2416,9 +2416,9 @@ class Painter {
     const auto pointer = input_.interaction.pointer;
     const auto viewport = input_.viewport;
     return view_model_->modes.layout != umbra::ui::Layout::kTv &&
-           pointer.has_value() && clip_.Contains(*pointer) &&
            (viewport.height > viewport.width ||
-            pointer->y > viewport.height * kChromeProximityStart);
+            (pointer.has_value() && clip_.Contains(*pointer) &&
+             pointer->y > viewport.height * kChromeProximityStart));
   }
 
   [[nodiscard]] float Animate(ChromeTransition ThemedChromeMotion::* member,
@@ -2428,6 +2428,38 @@ class Painter {
                : (input_.chrome_motion->*member)
                      .Advance(value, input_.now_us,
                               input_.reduced_motion ? 0 : duration_us);
+  }
+
+  [[nodiscard]] float CaptionsInk(const ControlView& view) const {
+    const bool full = view.id != ControlId::kCaptions || view.pressed == true ||
+                      Focused(view.id);
+    return full ? 1 : kCaptionsOffOpacity;
+  }
+
+  [[nodiscard]] Rect CaptionsIcon(const Rect& icon,
+                                  const ControlView& view) const {
+    if (view.id != ControlId::kCaptions) {
+      return icon;
+    }
+    const float side = icon.width * CaptionsPopScale(view);
+    return Rect{icon.Centre().x - (side / 2), icon.Centre().y - (side / 2),
+                side, side};
+  }
+
+  [[nodiscard]] float CaptionsPopScale(const ControlView& view) const {
+    ThemedChromeMotion* motion = input_.chrome_motion;
+    if (motion == nullptr || input_.reduced_motion) {
+      return 1;
+    }
+    const bool on = view.pressed == true;
+    if (motion->captions_on.value_or(on) != on) {
+      motion->captions_pop.Snap(false);
+    }
+    motion->captions_on = on;
+    return std::lerp(
+        kCaptionsPopScale, 1.0F,
+        motion->captions_pop.Advance(true, input_.now_us,
+                                     kCaptionsPopDurationUs, kCaptionsPopEase));
   }
 
   [[nodiscard]] bool OverThemedTrack(const ControlLayout& seek, Point pointer,
@@ -2772,8 +2804,10 @@ class Painter {
       if (control.id == ControlId::kSettings) {
         turned.rotate = input_.menu_pose.gear_turn;
       }
+      icon = CaptionsIcon(icon, view);
+      const float ink_alpha = icon_alpha * CaptionsInk(view);
       Moved(turned, icon, [&] {
-        PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
+        PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, ink_alpha),
                         icon_alpha, motion);
       });
     }

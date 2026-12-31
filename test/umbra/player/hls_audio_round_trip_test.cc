@@ -299,10 +299,14 @@ class ReplayPort final : public penumbra::test::FakePort,
   absl::StatusOr<std::unique_ptr<penumbra::Player>> CreatePlayer(
       penumbra::PlayerConfig config,
       std::shared_ptr<penumbra::PlayerCallbacks> callbacks) override {
+    penumbra::ReferencePlayerOptions options;
+    options.audio_converter = this;
     return penumbra::CreateReferencePlayer(
-        std::move(config), std::move(callbacks), *this, runner_, [this] {
+        std::move(config), std::move(callbacks), *this, runner_,
+        [this] {
           return absl::ToInt64Microseconds(clock_.NowTicks().SinceOrigin());
-        });
+        },
+        std::move(options));
   }
 
   absl::StatusOr<std::unique_ptr<penumbra::Decoder>> CreateDecoder(

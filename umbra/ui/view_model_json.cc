@@ -1,7 +1,6 @@
 #include "umbra/ui/view_model_json.h"
 
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +13,7 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/number_format.h"
 #include "umbra/theme/layout.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/error_facts.h"
@@ -810,11 +810,7 @@ void JsonWriter::Double(double value) {
     Null();
     return;
   }
-  std::array<char, 32> buffer{};
-  const auto result =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), value);
-  Raw(std::string_view(buffer.data(), static_cast<std::size_t>(std::distance(
-                                          buffer.data(), result.ptr))));
+  Raw(base::FormatShortest(value));
 }
 
 std::string JsonWriter::Take() {

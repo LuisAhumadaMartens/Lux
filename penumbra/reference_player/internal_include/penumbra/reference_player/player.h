@@ -15,17 +15,14 @@
 
 namespace penumbra {
 
-class ReferencePlayerTestHooks {
- public:
-  virtual ~ReferencePlayerTestHooks() = default;
-  virtual absl::Status InjectError(PortError error) = 0;
-};
+class ReferenceAudioConverterProvider;
 
 struct ReferencePlayerOptions {
   std::optional<StreamFlowLimits> video_limits;
   std::optional<StreamFlowLimits> audio_limits;
   std::function<bool()> has_pending_audio;
   std::function<bool()> audio_awaiting_first_demand;
+  ReferenceAudioConverterProvider* audio_converter = nullptr;
 };
 
 absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(

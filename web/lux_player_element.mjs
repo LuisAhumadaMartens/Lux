@@ -268,6 +268,7 @@ const CONTROL_GLASS = {
   "--control-glass-near-tint": "0.65625",
 };
 const TIME_SEPARATORS = Object.freeze({ slash: "/", bar: "|", dot: "\u00b7" });
+const VOLUME_ANCHOR_MARGIN = 1;
 const VOLUME_POPUP = {
   mouse: { sideways: [104, 40, 0], up: [38, 126, 11], knob: 13 },
   touch: { sideways: [132, 48, 6], up: [48, 150, 16], knob: 18 },
@@ -1216,7 +1217,7 @@ button {
   color: var(--lux-player-button-foreground-hover);
   background: var(--lux-player-button-background-hover);
 }
-button:active, button[aria-pressed="true"], button[aria-expanded="true"]:not([data-control="mute"]) {
+button:active, button[aria-pressed="true"]:not([data-control="captions"]), button[aria-expanded="true"]:not([data-control="mute"]) {
   color: var(--lux-player-button-foreground-pressed);
   background: var(--lux-player-button-background-pressed);
 }
@@ -1682,7 +1683,7 @@ input.volume {
   pointer-events: auto;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button {
-  --control-button-above: var(--control-overhang);
+  --control-button-above: var(--control-button-reach);
 
   z-index: 1;
   box-sizing: border-box;
@@ -1723,7 +1724,7 @@ input.volume {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .seekbar {
-  --seek-shift: calc(var(--control-overhang) - var(--control-button-below));
+  --seek-shift: calc(var(--control-overhang) - min(var(--control-button-below), var(--control-overhang)));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
   --seek-shift: calc(var(--seek-spare) - var(--control-seek-reach));
@@ -2070,6 +2071,9 @@ button[data-volume-bridge="sideways"]::after {
 .root:is([data-width-small], [data-upright]):not([data-ad]) :is([data-control="captions"], [data-control="subtitles"]) {
   display: none;
 }
+button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .icon {
+  opacity: .78;
+}
 .root[data-width-compact]:not([data-ad]) .menu {
   --menu-bottom: var(--lux-width-compact-menu-inset);
   --menu-close-top: var(--lux-width-compact-menu-close-top);
@@ -2354,6 +2358,7 @@ function themeDeclarations(properties) {
   return declarations;
 }
 
+const CAPTIONS_POP = Object.freeze({ scale: .78, durationMs: 160, easing: "cubic-bezier(.2,.9,.25,1)" });
 const CAPTION_KINDS = new Set([0, 1, "subtitles", "captions"]);
 const MODE_SHOWING = 2;
 
@@ -4650,8 +4655,8 @@ export class LuxPlayerElement extends HTMLElement {
     }
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
-      ["button-across", sizes.buttonAcross], ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach],
-      ["seek-reach", sizes.seekReach],
+      ["button-reach", sizes.buttonAbove], ["button-across", sizes.buttonAcross],
+      ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
@@ -4693,6 +4698,7 @@ export class LuxPlayerElement extends HTMLElement {
       return false;
     }
     root.toggleAttribute("data-upright", upright);
+    this.#markProgressNear(false);
     return true;
   }
 
@@ -5380,27 +5386,30 @@ export class LuxPlayerElement extends HTMLElement {
     const { sideways, up, knob } = VOLUME_POPUP[touch ? "touch" : "mouse"];
     const rtl = this.#parts.controls.dir === "rtl";
     const viewport = this.#root.getBoundingClientRect();
-    const anchor = mute.getBoundingClientRect();
-    anchor.y += (Number.parseFloat(getComputedStyle(mute).paddingTop) || 0) / 2;
+    const icon = (mute.querySelector(".icon svg") ?? mute).getBoundingClientRect();
+    const anchor = new DOMRect(icon.x - VOLUME_ANCHOR_MARGIN, icon.y - VOLUME_ANCHOR_MARGIN,
+      icon.width + 2 * VOLUME_ANCHOR_MARGIN, icon.height + 2 * VOLUME_ANCHOR_MARGIN);
     const minimum = Number.parseFloat(getComputedStyle(this).getPropertyValue("--lux-target-minimum")) || 44;
     const [sideWidth, sideHeight, sideGap] = sideways;
     const sideHit = Math.max(0, (minimum - sideHeight) / 2);
     const sideX = rtl ? anchor.right + sideGap : anchor.left - sideWidth - sideGap;
-    const centredY = anchor.top + (anchor.height - sideHeight) / 2;
-    const sideY = Math.min(centredY, viewport.bottom - sideHeight - sideHit);
+    const sideY = anchor.top + (anchor.height - sideHeight) / 2;
     const nodes = [...this.#root.querySelectorAll("button, .seekbar, .time, .title")]
       .filter((node) => node !== mute && !node.hidden);
     const shown = (rect) => rect.width > 0 && rect.height > 0;
     const neighbours = nodes.map((node) => node.getBoundingClientRect()).filter(shown);
+    const railInset = (sideHeight - knob) / 2;
     const blocking = nodes.map((node) => {
-      const track = touch ? undefined : node.querySelector(".track")?.getBoundingClientRect();
-      return track !== undefined && shown(track) ? track : node.getBoundingClientRect();
-    }).filter(shown);
+      const track = node.querySelector(".track")?.getBoundingClientRect();
+      return track !== undefined && shown(track)
+        ? { rect: track, margin: -railInset }
+        : { rect: node.getBoundingClientRect(), margin: sideHit };
+    }).filter(({ rect }) => shown(rect));
     const canUseSide = this.#sections.layout?.volume_direction !== "upwards"
       && sideX >= viewport.left && sideX + sideWidth <= viewport.right
-      && sideY - sideHit >= viewport.top && centredY + sideHeight <= viewport.bottom
-      && !blocking.some((rect) => sideX < rect.right && sideX + sideWidth > rect.left
-        && sideY - sideHit < rect.bottom && sideY + sideHeight + sideHit > rect.top);
+      && sideY + railInset >= viewport.top && sideY + sideHeight - railInset <= viewport.bottom
+      && !blocking.some(({ rect, margin }) => sideX < rect.right && sideX + sideWidth > rect.left
+        && sideY - margin < rect.bottom && sideY + sideHeight + margin > rect.top);
     const [width, height, gap] = canUseSide ? sideways : up;
     const upHit = canUseSide ? 0 : Math.min(Math.max(0, (minimum - width) / 2),
       Math.max(0, (viewport.width - width) / 2));
@@ -5531,6 +5540,19 @@ export class LuxPlayerElement extends HTMLElement {
     return { node: button, icon, label, kind: "button" };
   }
 
+  #popCaptions(node, icon, pressed) {
+    const before = node.getAttribute("aria-pressed");
+    if (before === null || before === String(pressed)) {
+      return;
+    }
+    const motion = this.#root.getAttribute("data-motion");
+    const reduced = motion === "reduced"
+      || (motion !== "full" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (!reduced) {
+      icon.animate?.([{ scale: CAPTIONS_POP.scale }, { scale: 1 }], { duration: CAPTIONS_POP.durationMs, easing: CAPTIONS_POP.easing });
+    }
+  }
+
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
@@ -5561,6 +5583,9 @@ export class LuxPlayerElement extends HTMLElement {
       entry.label.textContent = known && !showsText ? "" : text;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
+      }
+      if (item.name === "captions") {
+        this.#popCaptions(node, entry.icon, item.pressed);
       }
       if (item.pressed === null) {
         node.removeAttribute("aria-pressed");
@@ -6247,17 +6272,16 @@ export class LuxPlayerElement extends HTMLElement {
   #moveColumns(opening, turn, shown) {
     const { menu, menuList, menuOptions } = this.#parts;
     const motion = this.#menuMotion;
-    const scale = this.#layout === "tv" ? MENU_TV_SCALE : 1;
     if (opening) {
       this.#menuToggled = true;
       motion.open({ menu, style: "list", gear: null, vanished: this.#menuCovers() });
       openList(motion, {
-        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true, scale,
+        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true,
       });
     } else if (turn !== null) {
       turnList(motion, {
         menu, categories: menuList, options: menuOptions, past: turn.past,
-        down: shown.category > this.#menuShown.category, from: this.#menuShown.category, scale,
+        down: shown.category > this.#menuShown.category, from: this.#menuShown.category,
       });
     }
   }
@@ -6956,8 +6980,12 @@ export class LuxPlayerElement extends HTMLElement {
     return rect.width > 0 ? clamp(offset / rect.width, 0, 1) : 0;
   }
 
+  #markProgressNear(pointerNear) {
+    this.#root.toggleAttribute("data-progress-near", pointerNear || this.#root.hasAttribute("data-upright"));
+  }
+
   #clearProgressPointer() {
-    this.#root.removeAttribute("data-progress-near");
+    this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
   }
 
@@ -6976,7 +7004,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     const nearTop = player.height > player.width ? player.top : player.top + player.height * .66;
     const near = x >= player.left && x <= player.right && y > nearTop && y <= player.bottom;
-    root.toggleAttribute("data-progress-near", near);
+    this.#markProgressNear(near);
     if (!root.hasAttribute("data-progress-states")) {
       return;
     }

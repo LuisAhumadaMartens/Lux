@@ -32,6 +32,7 @@ inline constexpr VolumeGeometry kTouchVolume{.side_length = 132,
                                              .up_height = 150,
                                              .up_gap = 16,
                                              .knob = 18};
+inline constexpr float kVolumeAnchorMargin = 1;
 inline constexpr float kVolumeSideInset = 10;
 inline constexpr float kVolumeUpInset = 15;
 inline constexpr float kVolumeTrack = 5;

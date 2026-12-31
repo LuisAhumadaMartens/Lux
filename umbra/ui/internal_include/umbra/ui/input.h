@@ -240,6 +240,7 @@ struct PictureChanged {
 struct CaptionsChanged {
   bool showing = false;
   bool animate = false;
+  bool available = false;
 };
 struct FrameLate {};
 struct SystemMotionChanged {

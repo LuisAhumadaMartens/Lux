@@ -187,6 +187,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.auto_hide_ms": "duration",
   "ui.controls.auto_hide_touch_ms": "duration",
   "ui.controls.auto_hide_tv_ms": "duration",
+  "ui.controls.captions_button": "boolean",
   "ui.controls.centre_play": "enum",
   "ui.controls.glass": "enum",
   "ui.controls.hidden": "string_list",

@@ -1761,8 +1761,7 @@ absl::Status PlayerCore::Initialise() {
   if (limits.ok()) {
     truncation_guard_ = limits->truncation_guard;
   }
-  audio_converter_ =
-      dynamic_cast<ReferenceAudioConverterProvider*>(&port_.get());
+  audio_converter_ = options_.audio_converter;
   if (audio_converter_ != nullptr) {
     auto status = audio_converter_->ConfigureAudioRateRange(
         config_.minimum_audible_rate, config_.maximum_audible_rate);
@@ -2763,7 +2762,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
     static_cast<void>(player->Stop());
     return status;
   }
-  class SharedPlayer final : public Player, public ReferencePlayerTestHooks {
+  class SharedPlayer final : public Player, public PlayerTestHooks {
    public:
     explicit SharedPlayer(std::shared_ptr<PlayerCore> core)
         : core_(std::move(core)) {}
@@ -2811,6 +2810,7 @@ absl::StatusOr<std::unique_ptr<Player>> CreateReferencePlayer(
       return core_->GetCurrentFrame(track_id);
     }
     absl::Status Stop() override { return core_->Stop(); }
+    [[nodiscard]] PlayerTestHooks* TestHooks() override { return this; }
     absl::Status InjectError(PortError error) override {
       return core_->InjectError(std::move(error));
     }

@@ -6,6 +6,7 @@ enum SettingThemeability {
         case "ui.controls.auto_hide_ms": .optional
         case "ui.controls.auto_hide_touch_ms": .optional
         case "ui.controls.auto_hide_tv_ms": .optional
+        case "ui.controls.captions_button": .optional
         case "ui.controls.centre_play": .optional
         case "ui.controls.glass": .optional
         case "ui.controls.idle": .optional

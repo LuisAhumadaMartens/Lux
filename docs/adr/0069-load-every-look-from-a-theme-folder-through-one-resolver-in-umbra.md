@@ -258,6 +258,11 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - `ui.controls.centre_play` (`none`, `bare`, `disc` or `glass`) adds a large play button to the middle of a paused
   video. It repeats the play button of the bar, so it is not a control of its own: focus, assistive technology and
   the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
+- `ui.controls.captions_button` puts a subtitles button where the layout places `captions`. The button appears once the
+  video has a subtitle or caption track, shows the `captions_on` icon while one shows and the `captions` icon, a little
+  dimmer, while none does. It leaves a player under 480 pixels wide, an upright player and an advert, where the
+  settings menu keeps the choice. It is off unless a theme or an application turns it on, so a theme written before it
+  looks as it did. Only a view that draws the theme's layout offers the control.
 - `ui.controls.volume_direction` (`sideways` or `upwards`) picks where the volume slider opens. `sideways`, the
   default, opens it beside the mute button where there is free room and above it otherwise. `upwards` never opens it to
   the side.

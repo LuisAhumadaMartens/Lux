@@ -263,6 +263,7 @@ struct UiState {
   std::uint64_t connection_notices = 0;
   std::optional<InputKind> input;
   bool captions = false;
+  bool captions_available = false;
   bool fullscreen_available = true;
   bool pip_available = false;
   bool replay_centre_placed = true;

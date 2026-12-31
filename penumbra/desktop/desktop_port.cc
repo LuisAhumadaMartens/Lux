@@ -1070,9 +1070,11 @@ class DesktopPort final : public Port,
     ApplyDecodePolicy();
     auto probe = std::make_shared<PlayerClockProbe>();
     clock_probe_ = probe;
-    auto player =
-        CreateReferencePlayer(std::move(config), std::move(callbacks), *this,
-                              control_runner_, monotonic_micros_);
+    ReferencePlayerOptions options;
+    options.audio_converter = this;
+    auto player = CreateReferencePlayer(std::move(config), std::move(callbacks),
+                                        *this, control_runner_,
+                                        monotonic_micros_, std::move(options));
     if (!player.ok()) {
       clock_probe_.reset();
       return player.status();
@@ -1460,7 +1462,7 @@ class DesktopPort final : public Port,
         .first->second.get();
   }
 
-  class LeasedPlayer final : public Player, public ReferencePlayerTestHooks {
+  class LeasedPlayer final : public Player {
    public:
     LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<int> lease,
                  std::shared_ptr<PlayerClockProbe> probe,
@@ -1526,12 +1528,8 @@ class DesktopPort final : public Port,
       return player_->GetCurrentFrame(track_id);
     }
     absl::Status Stop() override { return player_->Stop(); }
-    absl::Status InjectError(PortError error) override {
-      auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player_.get());
-      if (hooks == nullptr) {
-        return absl::UnimplementedError("the player has no error injection");
-      }
-      return hooks->InjectError(std::move(error));
+    [[nodiscard]] PlayerTestHooks* TestHooks() override {
+      return player_->TestHooks();
     }
 
    private:
@@ -1723,7 +1721,7 @@ absl::Status desktop::SetMonotonicClockForTesting(
 
 absl::Status desktop::InjectPlayerErrorForTesting(Player& player,
                                                   PortError error) {
-  auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(&player);
+  PlayerTestHooks* const hooks = player.TestHooks();
   if (hooks == nullptr) {
     return absl::InvalidArgumentError("not a desktop player");
   }

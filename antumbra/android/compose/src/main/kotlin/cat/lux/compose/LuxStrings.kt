@@ -73,6 +73,7 @@ internal class LuxStrings(private val resources: Resources) {
                 "control.seek" to R.string.control_seek,
                 "control.settings" to R.string.control_settings,
                 "control.skip_ad" to R.string.control_skip_ad,
+                "control.subtitles" to R.string.control_subtitles,
                 "control.unmute" to R.string.control_unmute,
                 "control.volume" to R.string.control_volume,
                 "error.code_1001.advice" to R.string.error_code_1001_advice,
