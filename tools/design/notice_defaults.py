@@ -15,7 +15,7 @@ LENGTHS = {
     "list-shadow-offset": 1, "list-shadow-blur": 3, "list-glow-blur": 16,
 }
 NUMBERS = {"leading": 1.35, "close-opacity": 0.7, "sheet-saturation": 1.65}
-HALO = {"list-halo-core": 0.4, "list-halo-layers": 32}
+HALO = {"list-halo-core": 0.4}
 MOTION = {"enter-ms": 200, "enter-offset": 10, "leave-ms": 120, "leave-offset": 6}
 COLOURS = {
     "surface": (14, 17, 30, 0.93),
