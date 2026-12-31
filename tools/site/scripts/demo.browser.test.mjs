@@ -65,6 +65,8 @@ class DemoPlayer extends FakeMediaPlayer {
   }
 }
 
+const fakeAds = globalThis.location.search.includes("fake-ads");
+const adPlayers = [];
 const presets = await (await fetch("./presets.json")).json();
 const themes = await (await fetch("./themes.json")).json();
 const player = new DemoPlayer({
@@ -74,7 +76,13 @@ const player = new DemoPlayer({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.spatial_navigation": "auto",
 });
-globalThis.fixture = { player };
+globalThis.fixture = { player, adPlayers, opened: [] };
+const createPlayer = () => {
+  const ad = new DemoPlayer();
+  ad.dispose = () => ad.calls.push(["dispose"]);
+  adPlayers.push(ad);
+  return ad;
+};
 globalThis.demo = await startDemo({
   document,
   location: globalThis.location,
@@ -82,7 +90,8 @@ globalThis.demo = await startDemo({
   storage: globalThis.localStorage,
   presets,
   themes,
-  loadEngine: async () => ({ player, label: "single-threaded" }),
+  loadEngine: async () => ({ player, label: "single-threaded", createPlayer: fakeAds ? createPlayer : undefined }),
+  openLink: (href) => globalThis.fixture.opened.push(href),
 });
 `;
 
@@ -1059,6 +1068,217 @@ for (const preset of ["big-buck-bunny-dash", "tears-of-steel-dash"]) {
     });
   });
 }
+
+const adState = (page) => page.evaluate(() => {
+  const { player, adPlayers, opened } = globalThis.fixture;
+  const ad = adPlayers.at(-1);
+  return {
+    content: { paused: player.paused, muted: player.muted },
+    ad: ad === undefined ? null : { src: ad.src, muted: ad.muted, paused: ad.paused, calls: ad.calls.map(([name]) => name) },
+    silent: globalThis.document.getElementById("player").adContainer.querySelector("video")?.muted,
+    videos: globalThis.document.getElementById("player").adContainer.querySelectorAll("video").length,
+    opened,
+  };
+});
+
+const adEffect = (page, kind) => page.evaluate((wanted) => {
+  globalThis.document.getElementById("player").dispatchEvent(new CustomEvent("uieffect", { detail: { kind: wanted } }));
+}, kind);
+
+const adAt = (page, seconds) => page.evaluate((time) => {
+  const ad = globalThis.fixture.adPlayers.at(-1);
+  ad.emit("playing");
+  ad.currentTime = time;
+}, seconds);
+
+const adEffects = { skip: 4, click: 6, pause: 7, resume: 8 };
+
+test("the sample ad choices are kept in the permalink", async () => {
+  await withDemo("?preset=big-buck-bunny-dash", {}, async ({ page }) => {
+    assert.equal(await page.locator("#ad-play").isDisabled(), true);
+    assert.equal(await page.locator("#ad-muted").isChecked(), true);
+    assert.equal(new URL(await location(page)).search, "?preset=big-buck-bunny-dash");
+    await page.locator("#ad-muted").uncheck();
+    await page.locator("#ad-count").selectOption("2");
+    await page.locator("#ad-skip").check();
+    await page.locator("#ad-link").check();
+    const href = await location(page);
+    assert.equal(new URL(href).search, "?preset=big-buck-bunny-dash&ad-muted=0&ad-count=2&ad-skip=1&ad-link=1");
+    await page.goto(href);
+    await page.waitForSelector("html[data-demo=ready]");
+    assert.equal(await page.locator("#ad-muted").isChecked(), false);
+    assert.equal(await page.locator("#ad-count").inputValue(), "2");
+    assert.equal(await page.locator("#ad-skip").isChecked(), true);
+    assert.equal(await page.locator("#ad-link").isChecked(), true);
+    await page.locator("#theme-reset").click();
+    assert.equal(await page.locator("#ad-muted").isChecked(), true);
+    assert.equal(await page.locator("#ad-count").inputValue(), "1");
+    assert.equal(new URL(await location(page)).search, "?preset=big-buck-bunny-dash");
+  });
+});
+
+test("the sample ad follows the player's requests and returns to the video", async () => {
+  await withDemo("?fake-ads", {}, async ({ page }) => {
+    await page.clock.install();
+    await page.locator('button[data-preset="big-buck-bunny-dash"]').click();
+    await page.locator("#ad-count").selectOption("2");
+    await page.locator("#ad-skip").check();
+    await page.locator("#ad-link").check();
+    await page.locator("#ad-play").click();
+    let state = await adState(page);
+    assert.deepEqual(state.content, { paused: true, muted: true });
+    assert.equal(state.ad.src, "https://media.lux.cat/samples/chile/master.m3u8");
+    assert.equal(state.ad.muted, true);
+    assert.equal(state.silent, true);
+    assert.equal(state.videos, 1);
+    assert.equal(await page.locator("#ad-play").isDisabled(), true);
+
+    await adEffect(page, adEffects.pause);
+    assert.equal((await adState(page)).ad.paused, true);
+    await adEffect(page, adEffects.resume);
+    assert.equal((await adState(page)).ad.paused, false);
+    await adEffect(page, adEffects.click);
+    state = await adState(page);
+    assert.deepEqual(state.opened, ["https://lux.cat/"]);
+    assert.equal(state.ad.paused, true);
+    await adEffect(page, adEffects.resume);
+
+    await adEffect(page, adEffects.skip);
+    assert.equal((await adState(page)).ad.src, "https://media.lux.cat/samples/chile/master.m3u8");
+    await adAt(page, 6);
+    await page.clock.runFor(400);
+    await adEffect(page, adEffects.skip);
+    state = await adState(page);
+    assert.equal(state.ad.src, "https://media.lux.cat/samples/golden-gate/master.m3u8");
+    assert.equal(state.videos, 1);
+
+    await adAt(page, 10);
+    await page.clock.runFor(400);
+    state = await adState(page);
+    assert.deepEqual(state.content, { paused: false, muted: false });
+    assert.equal(state.videos, 0);
+    assert.equal(state.ad.calls.at(-1), "dispose");
+    assert.equal(await page.locator("#ad-play").isDisabled(), false);
+  });
+});
+
+test("a sample ad that stops arriving is given up and a new stream drops the break", async () => {
+  await withDemo("?fake-ads", {}, async ({ page }) => {
+    await page.clock.install();
+    await page.locator("#ad-play").click();
+    assert.equal(new URL(await location(page)).search, `?preset=${demoPresets[0].id}`);
+    await page.clock.runFor(21000);
+    assert.equal(await page.locator("#message").innerText(), "The sample ad could not be played.");
+    let state = await adState(page);
+    assert.equal(state.videos, 0);
+    assert.deepEqual(state.content, { paused: true, muted: false });
+
+    await page.locator("#ad-play").click();
+    await page.evaluate(() => globalThis.fixture.adPlayers.at(-1).fail(4));
+    assert.equal((await adState(page)).videos, 0);
+    assert.equal(await page.locator("#message").innerText(), "The sample ad could not be played.");
+
+    await page.locator("#ad-play").click();
+    assert.equal((await adState(page)).videos, 1);
+    assert.equal(await page.locator("#message").isHidden(), true);
+    await page.locator('button[data-preset="big-buck-bunny-dash"]').click();
+    state = await adState(page);
+    assert.equal(state.videos, 0);
+    assert.equal(state.content.muted, false);
+    assert.equal(state.ad.calls.at(-1), "dispose");
+    assert.equal(await page.locator("#ad-play").isDisabled(), false);
+  });
+});
+
+const adClipDirectory = join(repositoryRoot, "test/fixtures/web/hls_switch");
+const adBarTheme = "#set.ui.theme.id=cat.lux.theme.comet";
+
+async function serveMedia(page) {
+  await page.route("https://media.lux.cat/**", async (route) => {
+    const [, , , ...parts] = new URL(route.request().url()).pathname.split("/");
+    const path = join(adClipDirectory, ...parts);
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      contentType: types.get(extname(path)) ?? "video/mp4",
+      body: await readFile(path),
+    });
+  });
+}
+
+async function startPlayingClip(page) {
+  await serveMedia(page);
+  await page.locator("#source-input").fill("https://media.lux.cat/samples/content/master.m3u8");
+  await page.locator("button[type=submit]").tap();
+  await page.waitForFunction(() => globalThis.document.getElementById("player").player.currentTime > 1);
+}
+
+const contentState = (page) => page.evaluate(() => {
+  const element = globalThis.document.getElementById("player");
+  const ad = element.adContainer.querySelector("video");
+  return {
+    time: element.player.currentTime,
+    paused: element.player.paused,
+    muted: element.player.muted,
+    ad: ad === null ? null : { muted: ad.muted, time: ad.currentTime },
+  };
+});
+
+const adPlaying = (page) => page.waitForFunction(
+  () => globalThis.document.getElementById("player").adContainer.querySelector("video")?.currentTime > 0.5);
+
+const adGone = (page) => page.locator("lux-player video[data-sample-ad]").waitFor({ state: "detached", timeout: 30000 });
+
+for (const [name, profile] of phones) {
+  test(`with the built engine a muted sample ad is unmuted on ${name} and the video comes back`, { skip: !withWasm }, async () => {
+    await withDemo(adBarTheme, { engine: "real", options: contextOptions(profile) }, async ({ page }) => {
+      await startPlayingClip(page);
+      await page.locator("#ad-play").tap();
+      await adPlaying(page);
+      const before = await contentState(page);
+      assert.equal(before.paused, true);
+      assert.equal(before.muted, true);
+      assert.equal(before.ad.muted, true);
+      await page.getByRole("button", { name: "Unmute", exact: true }).tap();
+      await page.waitForFunction(() => globalThis.document.getElementById("player")
+        .adContainer.querySelector("video").muted === false);
+      await adGone(page);
+      await page.waitForFunction((time) => globalThis.document.getElementById("player").player.currentTime > time, before.time);
+      const after = await contentState(page);
+      assert.equal(after.paused, false);
+      assert.equal(after.muted, false);
+      assert.ok(after.time < before.time + 5, `the video went on from ${before.time}, not ${after.time}`);
+    });
+  });
+}
+
+test("with the built engine a skippable sample ad keeps running through a theme change", { skip: !withWasm }, async () => {
+  await withDemo(adBarTheme, { engine: "real", options: contextOptions("desktop") }, async ({ page }) => {
+    await serveMedia(page);
+    await page.locator("#ad-count").selectOption("2");
+    await page.locator("#ad-skip").check();
+    await page.locator("#ad-link").check();
+    await page.locator("#source-input").fill("https://media.lux.cat/samples/content/master.m3u8");
+    await page.locator("button[type=submit]").click();
+    await page.waitForFunction(() => globalThis.document.getElementById("player").player.currentTime > 0.5);
+    await page.locator("#ad-play").click();
+    await adPlaying(page);
+    await page.locator('lux-player [data-control="ad_learn_more"]').waitFor({ state: "visible" });
+    await page.locator("#theme-next").click();
+    assert.equal(await page.locator("#theme-select").inputValue(), "cat.lux.theme.glimmer");
+    await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    await page.locator("lux-player").hover();
+    const skip = page.getByRole("button", { name: "Skip ad", exact: true }).and(page.locator("button:enabled"));
+    await skip.click({ timeout: 20000 });
+    await page.waitForFunction(() => {
+      const ad = globalThis.document.getElementById("player").adContainer.querySelector("video");
+      return ad !== null && ad.currentTime > 0.5 && ad.currentTime < 4;
+    });
+    await page.locator("lux-player").hover();
+    await skip.click({ timeout: 20000 });
+    await adGone(page);
+    assert.equal((await contentState(page)).muted, false);
+  });
+});
 
 for (const [name, profile] of phones) {
   test(`the page works on ${name}`, async () => {

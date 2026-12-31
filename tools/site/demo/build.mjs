@@ -14,6 +14,7 @@ export const demoFiles = Object.freeze([
   "state.mjs",
   "presets.mjs",
   "presets.json",
+  "sample-ad.mjs",
   "demo.css",
 ]);
 
