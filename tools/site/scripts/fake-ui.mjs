@@ -1,4 +1,5 @@
 const SECTION_NAMES = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+const THEME_ANIMATIONS_CHANGED = 1 << 9;
 const THEME_SURFACES_CHANGED = 1 << 10;
 const LAYOUT_CHANGED = 1 << 11;
 const SIZE_CHANGED = 1 << 13;
@@ -112,6 +113,7 @@ export function defaultSections(overrides = {}) {
       video_fill_color: overrides.videoFillColor ?? "{player.video.backdrop}",
     },
     theme_surfaces: overrides.themeSurfaces,
+    theme_animations: overrides.themeAnimations,
     size: sizeSection({ mode: "fixed", latched: false, ...overrides.size }),
   };
 }
@@ -134,6 +136,9 @@ export class FakeLuxUi extends EventTarget {
     this.sections = structuredClone(sections);
     this.versions = SECTION_NAMES.map(() => 1);
     this.pendingChanged = 63 | (this.sections.size === undefined ? 0 : SIZE_CHANGED);
+    if (this.sections.theme_animations !== undefined) {
+      this.pendingChanged |= THEME_ANIMATIONS_CHANGED;
+    }
     if (this.sections.theme_surfaces !== undefined) {
       this.pendingChanged |= THEME_SURFACES_CHANGED;
     }
@@ -243,6 +248,10 @@ export class FakeLuxUi extends EventTarget {
     if (Object.hasOwn(patch, "layout")) {
       this.sections.layout = structuredClone(patch.layout);
       this.pendingChanged |= LAYOUT_CHANGED;
+    }
+    if (Object.hasOwn(patch, "theme_animations")) {
+      this.sections.theme_animations = structuredClone(patch.theme_animations);
+      this.pendingChanged |= THEME_ANIMATIONS_CHANGED;
     }
     if (Object.hasOwn(patch, "theme_surfaces")) {
       this.sections.theme_surfaces = structuredClone(patch.theme_surfaces);
