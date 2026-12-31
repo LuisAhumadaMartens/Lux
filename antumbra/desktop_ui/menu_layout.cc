@@ -35,6 +35,7 @@ constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
 constexpr std::string_view kMuteItem = "control:mute";
+constexpr std::string_view kStatisticsItem = "control:statistics";
 
 struct Metrics {
   const LayoutInput* input = nullptr;
@@ -120,7 +121,8 @@ std::string ValueOf(const Metrics& metrics, const MenuNode& node) {
 }
 
 bool IsCommand(const Metrics& metrics, const MenuNode& node) {
-  return !metrics.style->settings_menu.empty() && node.id == kMuteItem;
+  return node.id == kStatisticsItem ||
+         (!metrics.style->settings_menu.empty() && node.id == kMuteItem);
 }
 
 struct Draft {
@@ -342,11 +344,12 @@ class SettingsPanel {
     menu_.page = Shared(*level_->node);
     menu_.full_player = full_player_;
     menu_.more_below = last < items.size();
-    menu_.look =
-        MenuPanelLook{.scale = scale_,
-                      .corner = frame.corner,
-                      .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
-                      .television = television_};
+    menu_.look = MenuPanelLook{
+        .scale = scale_,
+        .corner = frame.corner,
+        .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
+        .captions_aside = full_player_ ? 0.0F : kPanelCaptionsAside * scale_,
+        .television = television_};
     const float used = (static_cast<float>(last - first) * row) + header +
                        (2 * kPanelPadding * scale_) +
                        DividerSpace(items, first, last);
@@ -534,6 +537,9 @@ class SettingsPanel {
   }
 
   static std::optional<IconId> ItemIcon(const MenuNode& item) {
+    if (item.id == kStatisticsItem) {
+      return IconId::kStats;
+    }
     if (item.id == "control:pip") {
       return IconId::kPip;
     }

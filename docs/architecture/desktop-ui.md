@@ -331,9 +331,13 @@ The theme's `settingsMenu` sets the look from 480 pixels, as it does for error c
 | `drawer` | The full height at the end side: the picture over the text and buttons, narrower under 620 |
 | `list` | Plain text over a scrim at the end side, with text buttons and no picture |
 
+The card rests `CaptionPlacement::card` above the lower edge, the height of the theme's captions, and 6 pixels more in an
+upright window. The drawer under 620 pixels ends its content there. A theme without `captions_px` keeps two rows of
+targets free.
+
 A full-height card lies under the control bar, so the bar keeps its clicks. On an upright themed player the card lies
-along the bottom in every style, and the centre Replay button sits at 38% of the height. Under 480 pixels every
-style is the centred text; `list` keeps its text buttons. On a television Play now is dimmed until it has focus, and
+along the bottom in every style from 240 pixels, and the centre Replay button keeps its full size at 38% of the
+height. In other players under 480 pixels every style is the centred text; `list` keeps its text buttons. On a television Play now is dimmed until it has focus, and
 the focused button turns white and grows. A theme without `settingsMenu` keeps the panel.
 
 The card slides in and the line of a finished live stream rises, unless motion is reduced. The card stays when the
@@ -876,6 +880,10 @@ frame, then supplies those rectangles to Umbra to resolve the caption's final di
   caption therefore never settles between two controls of a region or inside the seek bar's target. The caption
   keeps its authored position when that position is clear. Captions in a region move with their clip and
   background. Adjacent automatic lines move as a stack.
+
+  While the settings panel of a theme is open in a wide window, captions wrap in the room beside it and slide to the
+  middle of that room in 200 ms, as on the web. `MenuPanelLook::captions_aside` is the width that the menu takes.
+  Captions in a region, vertical, ASS and image captions only move when the panel overlaps them.
 
 The compositor checks for overlap after applying the viewer's position offset. The caption moves over 135 ms on the
 presentation clock. A collision moves it at once. A move that no collision forces, such as the return when the UI

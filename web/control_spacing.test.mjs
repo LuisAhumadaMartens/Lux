@@ -121,8 +121,28 @@ test("captions rest where the theme and the size of the player put them", () => 
   ];
   for (const [captions, player, shown, hidden, text] of cases) {
     const conditions = { ...WIDE, ...player };
-    assert.deepEqual(captionPlacement(captions, { ...conditions, shown: true }), { bottom: shown, text }, JSON.stringify(player));
-    assert.deepEqual(captionPlacement(captions, { ...conditions, shown: false }), { bottom: hidden, text }, JSON.stringify(player));
+    const showing = captionPlacement(captions, { ...conditions, shown: true });
+    const resting = captionPlacement(captions, { ...conditions, shown: false });
+    assert.deepEqual([showing.bottom, showing.text], [shown, text], JSON.stringify(player));
+    assert.deepEqual([resting.bottom, resting.text], [hidden, text], JSON.stringify(player));
+    assert.equal(resting.card, showing.card, JSON.stringify(player));
+  }
+});
+
+test("the Up next card rests where captions do and clears an edge seek bar only in a small touch player", () => {
+  const cases = [
+    [80, { width: 960, height: 540, rows: 2 }, 80],
+    [66, { width: 960, height: 540, rows: 1, touch: true, edge: true }, 66],
+    [66, { width: 560, height: 315, rows: 1, touch: true, edge: true }, 66],
+    [66, { width: 400, height: 225, rows: 1, edge: true }, 48],
+    [66, { width: 400, height: 225, rows: 1, touch: true, edge: true }, 78],
+    [66, { width: 330, height: 587, rows: 1, touch: true, edge: true }, 66],
+    [104, { width: 560, height: 315, rows: 2, glass: "inset" }, 92],
+    [98, { width: 300, height: 169, rows: 3 }, 72],
+    [88, { width: 1920, height: 1080, rows: 1, tv: true, glass: "inset" }, 132],
+  ];
+  for (const [captions, player, card] of cases) {
+    assert.equal(captionPlacement(captions, { ...WIDE, ...player, shown: false }).card, card, JSON.stringify(player));
   }
 });
 

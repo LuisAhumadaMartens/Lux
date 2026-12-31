@@ -1444,3 +1444,52 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.equal(measured.fades, true);
   });
 });
+
+for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare", false]]) {
+  test(`opens the ${surface} statistics panel of the ${name} theme`, { skip }, async () => {
+    const bundle = await readFile(resolve(repositoryRoot, `themes/${name}.lux`), "utf8");
+    await withPlayer({}, async (tab) => {
+      await tab.evaluate(({ text, id }) => {
+        const { player } = globalThis.fixture;
+        player.registerTheme(new TextEncoder().encode(text), { allowPublisherChange: true });
+        player.setSetting("ui.theme.id", id);
+      }, { text: bundle, id: `cat.lux.theme.${name}` });
+      const settings = tab.getByRole("button", { name: "Settings", exact: true });
+      const panel = tab.locator("lux-player [part=stats]");
+      const row = tab.getByRole("menuitem", { name: "Statistics", exact: true });
+      await settings.focus();
+      await tab.keyboard.press("Enter");
+      await tab.getByRole("menu").first().waitFor();
+      if (listed) {
+        await row.focus();
+        await tab.keyboard.press("Enter");
+      } else {
+        assert.equal(await row.count(), 0);
+        await tab.keyboard.press("Escape");
+        await tab.evaluate(() => { globalThis.fixture.element.statsVisible = true; });
+      }
+      await panel.waitFor();
+      assert.equal(await panel.getAttribute("data-surface"), surface);
+      await tab.getByRole("menu").first().waitFor({ state: "hidden" });
+      assert.equal(await tab.locator("lux-player .stats-shade").isVisible(), surface === "bare");
+      assert.equal(await tab.evaluate(() => globalThis.fixture.element.shadowRoot.activeElement?.dataset.control), "settings");
+    });
+  });
+}
+
+test("fills the code squares of a glass theme darker", { skip }, async () => {
+  const bundle = await readFile(resolve(repositoryRoot, "themes/opal.lux"), "utf8");
+  await withPlayer({}, async (tab) => {
+    const fill = () => tab.locator("lux-player .statistics-square").last()
+      .evaluate((square) => getComputedStyle(square).backgroundColor);
+    assert.equal(await fill(), "rgba(6, 9, 20, 0.45)");
+    await tab.evaluate((text) => {
+      const { player } = globalThis.fixture;
+      player.registerTheme(new TextEncoder().encode(text), { allowPublisherChange: true });
+      player.setSetting("ui.theme.id", "cat.lux.theme.opal");
+    }, bundle);
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector(".statistics-code").hasAttribute("data-glass"));
+    assert.equal(await fill(), "rgba(16, 18, 30, 0.62)");
+  });
+});

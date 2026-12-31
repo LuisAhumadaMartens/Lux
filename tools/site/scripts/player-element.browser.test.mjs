@@ -6074,6 +6074,14 @@ test("a small themed list keeps text buttons and an upright card lies along the 
       assert.equal(found.art === "none", style === "list", style);
     });
   }
+  await themedEnding("drawer", [330, 587], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.left, found.card.width, found.card.height], [8, 314, 140]);
+    assert.equal(found.play.left, 24);
+    assert.ok(found.play.width < 100, String(found.play.width));
+    const replay = await page.locator("lux-player [data-control=replay_centre]").boundingBox();
+    assert.deepEqual([replay.width, replay.height], [72, 72]);
+  });
 });
 
 test("a television dims Play now until it has focus", async () => {

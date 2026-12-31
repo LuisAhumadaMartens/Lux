@@ -137,13 +137,13 @@ std::vector<std::pair<std::string, std::string>> RowTexts(
   const StringCatalogue& catalogue = *input.layout->catalogue;
   std::vector<std::pair<std::string, std::string>> texts;
   for (const umbra::ui::ErrorRow& row : input.details->rows) {
-    std::string value =
-        row.limit > 0
-            ? catalogue.Resolve(
-                  "error.detail.attempts_of",
-                  {umbra::ui::TextArg{.name = "count", .value = row.value},
-                   umbra::ui::TextArg{.name = "limit", .value = row.limit}})
-            : row.value;
+    std::string value = row.value;
+    if (row.limit > 0) {
+      value = catalogue.Resolve(
+          "error.detail.attempts_of",
+          {umbra::ui::TextArg{.name = "count", .value = row.value},
+           umbra::ui::TextArg{.name = "limit", .value = row.limit}});
+    }
     texts.emplace_back(catalogue.Resolve(row.label_key, {}), std::move(value));
   }
   return texts;

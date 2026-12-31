@@ -60,6 +60,9 @@ at the location where they appear.
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
 | `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
+| `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/statistics/properties/surface` | What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`. | `type` `"string"`<br>`enum` `["bare", "box", "glass", "corner"]`<br>`default` `"box"` |
+| `#/properties/statistics/properties/inSettings` | Whether the settings menu also lists the statistics. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/animations` | One animation for each slot the theme animates. An absent slot plays nothing. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/animations/properties/controls.show` |  | [`transition`](#definition-transition) |
 | `#/properties/animations/properties/controls.hide` |  | [`transition`](#definition-transition) |
@@ -99,6 +102,7 @@ at the location where they appear.
 | `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
 | `#/anyOf/1` |  |  |
 | `#/anyOf/1/properties/settingsMenu` |  | `false` |
+| `#/anyOf/1/properties/statistics` |  | `false` |
 | `#/anyOf/1/properties/clock` |  | `false` |
 | `#/anyOf/1/properties/options` |  |  |
 | `#/anyOf/1/properties/options/additionalProperties` |  |  |
@@ -1043,6 +1047,13 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | --- | --- |
 | `/settingsMenu/styles` | `"panel"`, `"list"`, `"sheet"`, `"drawer"` |
 | `/settingsMenu/default` | `"panel"` |
+
+### Contract entry `statistics`
+
+| Entry | Value |
+| --- | --- |
+| `/statistics/surfaces` | `"bare"`, `"box"`, `"glass"`, `"corner"` |
+| `/statistics/default` | `"box"` |
 
 ### Contract entry `animations`
 

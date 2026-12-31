@@ -7388,94 +7388,94 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
   const auto cases = std::to_array<Case>({
       {.captions_px = 80,
        .conditions = {.viewport = {960, 540}, .rows = 2},
-       .placement = {.shown = 80, .hidden = 24, .text = {}}},
+       .placement = {.shown = 80, .hidden = 24, .card = 80, .text = {}}},
       {.captions_px = 80,
        .conditions = {.viewport = {619, 348}, .rows = 2},
-       .placement = {.shown = 80, .hidden = 24, .text = 15}},
+       .placement = {.shown = 80, .hidden = 24, .card = 80, .text = 15}},
       {.captions_px = 80,
        .conditions = {.viewport = {479, 270}, .rows = 2},
-       .placement = {.shown = 58, .hidden = 12, .text = 13}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 13}},
       {.captions_px = 80,
        .conditions = {.viewport = {339, 191}, .rows = 2},
-       .placement = {.shown = 58, .hidden = 12, .text = 12}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 12}},
       {.captions_px = 80,
        .conditions = {.viewport = {360, 640}, .rows = 2, .touch = true},
-       .placement = {.shown = 80, .hidden = 24, .text = 15}},
+       .placement = {.shown = 80, .hidden = 24, .card = 80, .text = 15}},
       {.captions_px = 72,
        .conditions = {.viewport = {400, 225}, .rows = 1},
-       .placement = {.shown = 48, .hidden = 12, .text = 13}},
+       .placement = {.shown = 48, .hidden = 12, .card = 48, .text = 13}},
       {.captions_px = 88,
        .conditions = {.viewport = {400, 225}, .rows = 1, .glass = true},
-       .placement = {.shown = 58, .hidden = 12, .text = 13}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 13}},
       {.captions_px = 104,
        .conditions = {.viewport = {400, 225}, .rows = 2, .glass = true},
-       .placement = {.shown = 74, .hidden = 12, .text = 13}},
+       .placement = {.shown = 74, .hidden = 12, .card = 74, .text = 13}},
       {.captions_px = 98,
        .conditions = {.viewport = {400, 225}, .rows = 3},
-       .placement = {.shown = 72, .hidden = 12, .text = 13}},
+       .placement = {.shown = 72, .hidden = 12, .card = 72, .text = 13}},
       {.captions_px = 98,
        .conditions = {.viewport = {330, 186},
                       .rows = 3,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 84, .hidden = 12, .text = 12}},
+       .placement = {.shown = 84, .hidden = 12, .card = 72, .text = 12}},
       {.captions_px = 66,
        .conditions =
            {.viewport = {400, 225}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 78, .hidden = 24, .text = 13}},
+       .placement = {.shown = 78, .hidden = 24, .card = 78, .text = 13}},
       {.captions_px = 104,
        .conditions = {.viewport = {600, 338}, .rows = 2, .glass = true},
-       .placement = {.shown = 92, .hidden = 24, .text = 15}},
+       .placement = {.shown = 92, .hidden = 24, .card = 92, .text = 15}},
       {.captions_px = 80,
        .conditions = {.viewport = {960, 540},
                       .rows = 2,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 62, .hidden = 24, .text = {}}},
+       .placement = {.shown = 62, .hidden = 24, .card = 62, .text = {}}},
       {.captions_px = 104,
        .conditions = {.viewport = {960, 540},
                       .rows = 2,
                       .glass = true,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 84, .hidden = 24, .text = {}}},
+       .placement = {.shown = 84, .hidden = 24, .card = 84, .text = {}}},
       {.captions_px = 72,
        .conditions = {.viewport = {960, 540},
                       .rows = 1,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 72, .hidden = 24, .text = {}}},
+       .placement = {.shown = 72, .hidden = 24, .card = 72, .text = {}}},
       {.captions_px = 72,
        .conditions = {.viewport = {360, 640},
                       .rows = 1,
                       .touch = true,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 124, .hidden = 24, .text = 15}},
+       .placement = {.shown = 124, .hidden = 24, .card = 100, .text = 15}},
       {.captions_px = 88,
        .conditions = {.viewport = {360, 640},
                       .rows = 1,
                       .glass = true,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 112, .hidden = 24, .text = 15}},
+       .placement = {.shown = 112, .hidden = 24, .card = 112, .text = 15}},
       {.captions_px = 72,
        .conditions = {.viewport = {600, 338},
                       .rows = 1,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 82, .hidden = 24, .text = 15}},
+       .placement = {.shown = 82, .hidden = 24, .card = 82, .text = 15}},
       {.captions_px = 88,
        .conditions = {.viewport = {600, 338},
                       .rows = 1,
                       .glass = true,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 96, .hidden = 24, .text = 15}},
+       .placement = {.shown = 96, .hidden = 24, .card = 96, .text = 15}},
       {.captions_px = 72,
        .conditions = {.viewport = {400, 225},
                       .rows = 1,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 58, .hidden = 12, .text = 13}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 13}},
       {.captions_px = 66,
        .conditions =
            {.viewport = {960, 540}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 96, .hidden = 24, .text = {}}},
+       .placement = {.shown = 96, .hidden = 24, .card = 66, .text = {}}},
       {.captions_px = 80,
        .conditions = {.viewport = {1920, 1080}, .rows = 2, .tv = true},
-       .placement = {.shown = 120, .hidden = 36, .text = {}}},
+       .placement = {.shown = 120, .hidden = 36, .card = 120, .text = {}}},
   });
   for (const Case& item : cases) {
     SCOPED_TRACE(::testing::Message() << item.conditions.viewport.width << "x"
@@ -7656,6 +7656,111 @@ TEST(TimeTextTest, EachModeChoosesWhatTheTwoItemsShow) {
   EXPECT_EQ(text(TimeMode::kSplitRemaining, TimeSide::kSecondary, false),
             "-1:15");
   EXPECT_EQ(text(TimeMode::kRemaining, TimeSide::kPrimary, false), "-1:15");
+}
+
+class CaptionsBesideMenuTest : public CaptionControlsTest {
+ protected:
+  static constexpr Size kWide{960, 540};
+  static constexpr float kMenuMiddle = 330;
+
+  CaptionsBesideMenuTest() { settings_menu_ = "panel"; }
+
+  void Start() {
+    static_cast<void>(Compute(MenuOpen, kWide));
+    Toggle();
+  }
+
+  void Toggle() {
+    harness_->Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  }
+
+  Rect Box(const std::vector<umbra::player::TextCue>& cues,
+           std::int64_t now_us = 0, bool avoid_controls = true) {
+    snapshot_ = harness_->Snapshot();
+    layout_ = Relayout(kWide);
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout_;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.now_us = now_us;
+    input.chrome_alpha = 1;
+    input.viewport = kWide;
+    input.captions = &cues;
+    input.media_time_us = 500000;
+    input.caption_layout.avoid_controls = avoid_controls;
+    input.caption_motions = &motions_;
+    input.reduced_motion = reduced_;
+    const auto boxes = CaptionBoxes(Compose(input));
+    EXPECT_FALSE(boxes.empty());
+    return boxes.empty() ? Rect{} : boxes.front();
+  }
+
+  CaptionMotions motions_;
+  bool reduced_ = false;
+};
+
+TEST_F(CaptionsBesideMenuTest, ACaptionSlidesToTheMiddleOfTheFreeRoom) {
+  const std::vector cues = {BottomCue("Caption")};
+  Start();
+  const Rect home = Box(cues);
+  EXPECT_NEAR(home.Centre().x, kWide.width / 2, 0.5F);
+  Toggle();
+  EXPECT_NEAR(Box(cues, 1'000'000).Centre().x, home.Centre().x, 0.5F);
+  EXPECT_TRUE(motions_.active);
+  const float halfway = Box(cues, 1'040'000).Centre().x;
+  EXPECT_GT(halfway, kMenuMiddle);
+  EXPECT_LT(halfway, home.Centre().x);
+  EXPECT_NEAR(Box(cues, 1'200'000).Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_FALSE(motions_.active);
+  Toggle();
+  EXPECT_NEAR(Box(cues, 2'000'000).Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_NEAR(Box(cues, 2'200'000).Centre().x, home.Centre().x, 0.5F);
+}
+
+TEST_F(CaptionsBesideMenuTest, ALongCaptionWrapsInTheFreeRoom) {
+  const std::vector cues = {BottomCue(
+      "The light goes behind the ridge, and the valley waits for the "
+      "first cold wind of the evening to come down from the snow above "
+      "the old mill")};
+  Start();
+  const Rect home = Box(cues);
+  Toggle();
+  static_cast<void>(Box(cues));
+  const Rect beside = Box(cues, 1'000'000);
+  EXPECT_GT(beside.height, home.height);
+  EXPECT_NEAR(beside.Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_GE(beside.x, 0);
+  ASSERT_TRUE(layout_.menu.has_value());
+  EXPECT_LE(beside.Right(), layout_.menu->panel.x);
+}
+
+TEST_F(CaptionsBesideMenuTest, ReducedMotionMovesTheCaptionAtOnce) {
+  const std::vector cues = {BottomCue("Caption")};
+  reduced_ = true;
+  Start();
+  static_cast<void>(Box(cues));
+  Toggle();
+  EXPECT_NEAR(Box(cues, 1'000'000).Centre().x, kMenuMiddle, 0.5F);
+  EXPECT_FALSE(motions_.active);
+}
+
+TEST_F(CaptionsBesideMenuTest, ACaptionStaysWhenItNeedNotAvoidControls) {
+  const std::vector cues = {BottomCue("Caption")};
+  Start();
+  Toggle();
+  EXPECT_NEAR(Box(cues, 0, false).Centre().x, kWide.width / 2, 0.5F);
+}
+
+TEST_F(CaptionsBesideMenuTest, AMenuWithoutAStyleLeavesTheCaptionInTheMiddle) {
+  const std::vector cues = {BottomCue("Caption")};
+  settings_menu_ = "";
+  Start();
+  Toggle();
+  static_cast<void>(Box(cues));
+  ASSERT_TRUE(layout_.menu.has_value());
+  EXPECT_NEAR(Box(cues, 1'000'000).Centre().x, kWide.width / 2, 0.5F);
 }
 
 class MenuMotionTest : public LayoutTest {
@@ -9377,6 +9482,24 @@ TEST_F(OverlayBuilderTest, RequiresAFontAndAPositiveAtlas) {
   const std::shared_ptr<const FontFace> face =
       *FontFace::Create(EmbeddedFontData());
   EXPECT_FALSE(UiOverlayBuilder::Create(face, 0).ok());
+}
+
+TEST_F(OverlayBuilderTest, AFadeKeepsItsColourUntilTheRampAndEndsClear) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawFade(FadeCommand{.rect = Rect{10.0F, 10.0F, 100.0F, 60.0F},
+                            .colour = Rgba{0.0F, 0.0F, 0.0F, 0.8F},
+                            .fade_right = 40.0F,
+                            .fade_bottom = 30.0F});
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  EXPECT_EQ(frame->vertices.size(), 7U * 7U * 6U);
+  const auto [least, most] = std::ranges::minmax(
+      frame->vertices, {}, [](const auto& vertex) { return vertex.alpha; });
+  EXPECT_FLOAT_EQ(least.alpha, 0.0F);
+  EXPECT_FLOAT_EQ(most.alpha, 0.8F);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
 }
 
 TEST_F(OverlayBuilderTest, BuildsOneTrianglePairPerShape) {

@@ -94,6 +94,8 @@ void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
 void UiDriver::SetConfig(UiConfig config) {
   const bool menu_changed =
       config.themed_menu != Config().themed_menu ||
+      config.statistics_in_menu != Config().statistics_in_menu ||
+      config.statistics != Config().statistics ||
       config.viewport_controls != Config().viewport_controls ||
       (config.viewport_controls != ViewportControls::kWide &&
        (config.pip_enabled != Config().pip_enabled ||
@@ -357,6 +359,10 @@ void UiDriver::ApplyMenuChoice(SequencedEffect sequenced) {
     case PlayerMenuAction::kToggleMute:
       Dispatch(Intent{ToggleMute{}});
       return;
+    case PlayerMenuAction::kShowStatistics:
+      Dispatch(EngineEvent{StatisticsRequested{}});
+      QueueHostEffect(std::move(sequenced));
+      return;
     case PlayerMenuAction::kNone:
       QueueHostEffect(std::move(sequenced));
       return;
@@ -527,7 +533,9 @@ void UiDriver::RefreshMenu(bool animate_captions) {
           std::ranges::find(hidden, "pip") == hidden.end(),
       .mute = !AllowsViewportControl(viewport, ControlId::kMute) &&
               std::ranges::find(hidden, "mute") == hidden.end(),
-      .muted = sent_.muted};
+      .muted = sent_.muted,
+      .statistics = Config().statistics_in_menu && Config().statistics &&
+                    viewport != ViewportControls::kMinimal};
   std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(
       tracks, manual_quality_id_, compact, sent_.live && has_sent_,
       Config().themed_menu, display_hdr_);

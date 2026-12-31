@@ -609,6 +609,28 @@ TEST_F(CApiThemeTest, SwitchingDuringPlaybackLeavesThePipelineAlone) {
   EXPECT_EQ(paused, 0);
 }
 
+TEST_F(CApiThemeTest, OnlyAHostThatDrawsThemesListsTheStatistics) {
+  Select("cat.lux.theme.lumen");
+  const lux_ui_handle drawing = CreateUi();
+  Take(drawing);
+  EXPECT_NE(Read(drawing, LUX_UI_SECTION_MENU).find("control:statistics"),
+            std::string::npos);
+  const std::string animations = Read(drawing, LUX_UI_SECTION_THEME_ANIMATIONS);
+  EXPECT_NE(animations.find(R"("statistics_surface":"box")"), std::string::npos)
+      << animations;
+  ASSERT_EQ(lux_ui_destroy(drawing), LUX_STATUS_OK);
+
+  lux_ui_config config{};
+  config.struct_size = sizeof(config);
+  config.layout = LUX_UI_LAYOUT_DESKTOP;
+  lux_ui_handle plain = 0;
+  ASSERT_EQ(lux_ui_create(player_, &config, &plain), LUX_STATUS_OK);
+  Take(plain);
+  EXPECT_EQ(Read(plain, LUX_UI_SECTION_MENU).find("control:statistics"),
+            std::string::npos);
+  ASSERT_EQ(lux_ui_destroy(plain), LUX_STATUS_OK);
+}
+
 TEST_F(CApiThemeTest, RegisterValidatesItsArguments) {
   const std::string bundle = Bundle(kDusk, "1.0.0");
   lux_theme_registration registration = Registration(bundle);

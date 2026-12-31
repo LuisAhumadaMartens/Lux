@@ -249,6 +249,10 @@
     }
   },
   "settingsMenu": "drawer",
+  "statistics": {
+    "surface": "corner",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "edge",
     "mobile": "edge",

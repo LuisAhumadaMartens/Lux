@@ -249,6 +249,10 @@
     }
   },
   "settingsMenu": "panel",
+  "statistics": {
+    "surface": "box",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "inline",
     "mobile": "inline",

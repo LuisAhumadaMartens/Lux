@@ -520,6 +520,7 @@ the result to the renderer.
 - `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
   controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,
   portrait, live, touch and television players, and limit the text to 15, 13 and 12 pixels as the player gets smaller.
+  The "Up next" card rests at the same height, whether or not the controls show.
 - `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
   contrast draw the bar without it.
 - `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as

@@ -10,6 +10,10 @@ inline constexpr float kPanelWidth = 286;
 inline constexpr float kPanelEnd = 16;
 inline constexpr float kPanelTop = 12;
 inline constexpr float kPanelBottom = 72;
+inline constexpr float kPanelCaptionsAside = 300;
+inline constexpr float kCaptionAsideMargin = 12;
+inline constexpr float kCaptionAsideReach = 10;
+inline constexpr float kCaptionAsideMs = 200;
 inline constexpr float kPanelThreeRowBottom = 94;
 inline constexpr float kPanelFixedLiveBottom = 52;
 inline constexpr float kPanelPadding = 6;
@@ -49,6 +53,9 @@ inline constexpr float kPanelFocusValueOpacity = 0.8F;
 inline constexpr float kPanelShadowOffset = 14;
 inline constexpr float kPanelShadowSigma = 20;
 inline constexpr float kPanelShadowOpacity = 0.5F;
+
+inline constexpr CubicBezier kMenuEnterEase{
+    .x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
 
 inline constexpr Rgba kPanelFocusFill{1, 1, 1, 1};
 inline constexpr Rgba kPanelFocusInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
