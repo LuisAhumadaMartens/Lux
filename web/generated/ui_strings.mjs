@@ -863,6 +863,14 @@ export const uiStrings = {
     "es": "Elegida por el espectador",
     "ru": "Выбрано зрителем"
   },
+  "statistics.short": {
+    "ar-XB": "[Stats]",
+    "ca": "Dades",
+    "en": "Stats",
+    "en-XA": "[Státs ~~~]",
+    "es": "Datos",
+    "ru": "Данные"
+  },
   "statistics.software": {
     "ar-XB": "[Software]",
     "ca": "Per programari",

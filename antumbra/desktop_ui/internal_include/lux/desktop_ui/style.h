@@ -73,6 +73,7 @@ struct Style {
   std::int64_t spinner_period_us = 0;
   CubicBezier easing;
   std::string settings_menu;
+  umbra::theme::ThemeStatistics statistics;
 };
 
 [[nodiscard]] Style StyleOf(

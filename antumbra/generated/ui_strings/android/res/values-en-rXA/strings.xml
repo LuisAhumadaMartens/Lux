@@ -108,6 +108,7 @@
   <string name="statistics_quality_auto_size" formatted="false">[Áútó, límítéd bý pláýér sízé ~~~]</string>
   <string name="statistics_quality_changes" formatted="false">[Qúálítý çháñgés ~~~]</string>
   <string name="statistics_quality_chosen" formatted="false">[Çhóséñ bý thé víéwér ~~~]</string>
+  <string name="statistics_short" formatted="false">[Státs ~~~]</string>
   <string name="statistics_software" formatted="false">[Sóftwáré ~~~]</string>
   <string name="statistics_stall" formatted="false">[Stáll ~~~]</string>
   <string name="statistics_stalls" formatted="false">[Stálls ~~~]</string>

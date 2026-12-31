@@ -108,6 +108,7 @@
   <string name="statistics_quality_auto_size" formatted="false">Auto, limited by player size</string>
   <string name="statistics_quality_changes" formatted="false">Quality changes</string>
   <string name="statistics_quality_chosen" formatted="false">Chosen by the viewer</string>
+  <string name="statistics_short" formatted="false">Stats</string>
   <string name="statistics_software" formatted="false">Software</string>
   <string name="statistics_stall" formatted="false">Stall</string>
   <string name="statistics_stalls" formatted="false">Stalls</string>

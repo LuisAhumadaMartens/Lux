@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "lux/desktop_ui/draw_list.h"
@@ -84,6 +85,10 @@ using StatisticsGroups = std::array<std::vector<StatisticsRow>, 3>;
     const std::vector<StatisticsPoint>& points,
     std::optional<int> seconds_back);
 
+enum class StatisticsSurface : std::uint8_t { kBox, kBare, kGlass, kCorner };
+
+[[nodiscard]] StatisticsSurface StatisticsSurfaceNamed(std::string_view name);
+
 struct StatisticsText {
   std::string text;
   ShapedText shaped;
@@ -105,6 +110,7 @@ struct StatisticsCodeLayout {
   Rect area;
   std::array<StatisticsSquare, 5> squares;
   float radius = 0;
+  StatisticsSurface surface = StatisticsSurface::kBox;
   std::optional<StatisticsText> swipe;
   umbra::ui::StatisticsCodeResult result =
       umbra::ui::StatisticsCodeResult::kPending;
@@ -136,6 +142,8 @@ struct StatisticsGraphs {
   std::vector<StatisticsMark> marks;
   std::optional<float> reading_x;
   float second_width = 0;
+  float radius = 0;
+  bool filled = true;
 };
 
 struct StatisticsButton {
@@ -147,6 +155,10 @@ struct StatisticsButton {
 struct StatisticsPanelLayout {
   Rect panel;
   float radius = 0;
+  StatisticsSurface surface = StatisticsSurface::kBox;
+  Rect shade;
+  float shade_fade_right = 0;
+  float shade_fade_bottom = 0;
   bool small = false;
   bool slim = false;
   std::vector<StatisticsText> rows;
@@ -173,6 +185,7 @@ struct StatisticsInput {
   float scroll = 0;
   bool copied = false;
   bool touch = false;
+  StatisticsSurface surface = StatisticsSurface::kBox;
 };
 
 struct StatisticsPaint {
@@ -180,6 +193,7 @@ struct StatisticsPaint {
   std::int64_t readings_us = 0;
   bool reduced_motion = false;
   bool television = false;
+  bool glass = false;
 };
 
 void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,

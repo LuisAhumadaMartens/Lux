@@ -135,6 +135,7 @@ constexpr std::string_view kSpeedSection = "speed";
 constexpr std::string_view kAutomaticItem = "quality:auto";
 constexpr std::string_view kPipItem = "control:pip";
 constexpr std::string_view kMuteItem = "control:mute";
+constexpr std::string_view kStatisticsItem = "control:statistics";
 
 constexpr int kFourK = 2160;
 constexpr int kFullHighDefinition = 1080;
@@ -567,8 +568,11 @@ class SheetMenu {
   [[nodiscard]] MenuRowLayout Pill(const MenuNode& node, std::int32_t at) {
     MenuRowLayout row =
         Row(node, {.section = -1, .item = at}, MenuRowShape::kPill);
-    row.command = node.id == kMuteItem;
-    row.label = Text(Resolved(node), kSmallFont);
+    row.command = node.id == kMuteItem || node.id == kStatisticsItem;
+    row.label = Text(node.id == kStatisticsItem
+                         ? input_->catalogue->Resolve("statistics.short", {})
+                         : Resolved(node),
+                     kSmallFont);
     const std::optional<IconId> icon = ItemIcon(node);
     const float pad = U(touch_ ? 14 : 11);
     const float side = icon.has_value() ? U(kPillIcon) + U(kPillGap) : 0;
@@ -585,6 +589,9 @@ class SheetMenu {
   }
 
   static std::optional<IconId> ItemIcon(const MenuNode& node) {
+    if (node.id == kStatisticsItem) {
+      return IconId::kStats;
+    }
     if (node.id == kPipItem) {
       return IconId::kPip;
     }
@@ -839,7 +846,7 @@ class SheetMenu {
         const MenuNode& node = root.children[static_cast<std::size_t>(at)];
         MenuRowLayout row =
             Row(node, {.section = -1, .item = at}, MenuRowShape::kRow);
-        row.command = node.id == kMuteItem;
+        row.command = node.id == kMuteItem || node.id == kStatisticsItem;
         Item(std::move(row), {pad_x_, y_, Content(), RowHeight()},
              Resolved(node), "", "");
         y_ += RowHeight();

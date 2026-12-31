@@ -6,6 +6,7 @@ const PAIRS = Object.freeze([["picture", "codec"], ["audio", "captions"]]);
 const PLACED = new Set(["quality", "speed", ...PAIRS.flat()]);
 const DRAWER_LINES = Object.freeze(["picture", "codec", "audio", "captions", "speed"]);
 const AUTOMATIC_QUALITY = "quality:auto";
+const STATISTICS_ENTRY = "control:statistics";
 const RESOLUTION_TAGS = new Map([[2160, "4K"], [1080, "HD"]]);
 const FOUR_K = 2160;
 const TIMES = "\u00d7";
@@ -486,10 +487,23 @@ export function sheetContent(root, commands, { style, element, icon, label, text
   const extra = root.children.map((node, index) => ({ node, index }))
     .filter(({ node }) => node.kind === "submenu" && !PLACED.has(node.id));
   const quality = at("quality");
-  const pill = (command) => item(command.kind === "toggle" ? "menuitemcheckbox" : "menuitem", {
-    "data-menu-control": String(command.control),
+  const entries = root.children.flatMap((node, index) => {
+    if (node.kind === "submenu") return [];
+    const statistics = node.id === STATISTICS_ENTRY;
+    return [{
+      index, kind: node.kind === "toggle" ? "toggle" : "command", icon: statistics ? "icon.stats" : undefined,
+      label: statistics && style === "sheet" ? text("statistics.short") : label(node), selected: node.selected,
+    }];
+  });
+  const button = (command, leading) => item(command.kind === "toggle" ? "menuitemcheckbox" : "menuitem", {
+    ...(command.index === undefined
+      ? { "data-menu-control": String(command.control) } : { "data-index": String(command.index) }),
     ...(command.kind === "toggle" ? { "aria-checked": String(command.selected) } : {}),
-  }, [...(command.icon === undefined ? [] : [icon(command.icon)]), element("span", { class: "menu-label", text: command.label })]);
+  }, [...leading, element("span", { class: "menu-label", text: command.label })]);
+  const symbols = (command) => command.icon === undefined ? [] : [icon(command.icon)];
+  const pill = (command) => button(command, symbols(command));
+  const entryRow = (command) => button(command, [element("span", { class: "menu-check", "aria-hidden": "true" }, symbols(command))]);
+  const pills = (list) => element("ul", { role: "group", class: "menu-pills" }, list.map(pill));
   const blocks = [];
   if (style === "drawer") {
     if (quality >= 0) {
@@ -512,13 +526,10 @@ export function sheetContent(root, commands, { style, element, icon, label, text
     for (const section of [...DRAWER_LINES.map(at), ...extra.map(({ index }) => index)]) {
       if (section >= 0) blocks.push(block("menu-line", [lab(label(root.children[section])), field(section)]));
     }
-    if (commands.length > 0) {
+    const added = [...entries, ...commands];
+    if (added.length > 0) {
       blocks.push(block("menu-rule", []));
-      blocks.push(block("menu-commands", [element("ul", { role: "group", class: "menu-rows" }, commands.map((command) => {
-        const row = pill(command);
-        row.prepend(element("span", { class: "menu-check", "aria-hidden": "true" }, command.icon === undefined ? [] : [row.querySelector(".icon")]));
-        return row;
-      }))]));
+      blocks.push(block("menu-commands", [element("ul", { role: "group", class: "menu-rows" }, added.map(entryRow))]));
     }
     return blocks;
   }
@@ -538,11 +549,12 @@ export function sheetContent(root, commands, { style, element, icon, label, text
   }
   for (const { index } of extra) blocks.push(chips(index, label(root.children[index])));
   const speed = at("speed");
-  if (speed >= 0) {
-    blocks.push(block("menu-foot", [lab(label(root.children[speed])), group(speed, "menu-chips"), element("span")]));
+  if (speed >= 0 || entries.length > 0) {
+    const chosen = speed >= 0 ? [lab(label(root.children[speed])), group(speed, "menu-chips")] : [];
+    blocks.push(block("menu-foot", [...chosen, entries.length > 0 ? pills(entries) : element("span")]));
   }
   if (commands.length > 0) {
-    blocks.push(block("menu-commands", [element("ul", { role: "group", class: "menu-pills" }, commands.map(pill))]));
+    blocks.push(block("menu-commands", [pills(commands)]));
   }
   return blocks;
 }

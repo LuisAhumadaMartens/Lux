@@ -1341,6 +1341,18 @@
         "ru": "Выбрано зрителем"
       }
     },
+    "statistics.short": {
+      "arguments": {},
+      "description": "Short name of the playback statistics on the button that opens them from a sheet of settings.",
+      "locales": {
+        "ar-XB": "[Stats]",
+        "ca": "Dades",
+        "en": "Stats",
+        "en-XA": "[Státs ~~~]",
+        "es": "Datos",
+        "ru": "Данные"
+      }
+    },
     "statistics.software": {
       "arguments": {},
       "description": "Video is decoded in software.",

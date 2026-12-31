@@ -108,6 +108,7 @@
   <string name="statistics_quality_auto_size" formatted="false">Auto, según el tamaño</string>
   <string name="statistics_quality_changes" formatted="false">Cambios</string>
   <string name="statistics_quality_chosen" formatted="false">Elegida por el espectador</string>
+  <string name="statistics_short" formatted="false">Datos</string>
   <string name="statistics_software" formatted="false">Por software</string>
   <string name="statistics_stall" formatted="false">Corte</string>
   <string name="statistics_stalls" formatted="false">Cortes</string>

@@ -7,7 +7,6 @@ import {
 
 const choice = (id, selected = false, video) => ({ kind: "choice", id, label_key: id, selected, video, children: [] });
 const submenu = (id, children) => ({ kind: "submenu", id, label_key: id, selected: false, children });
-const command = (id) => ({ kind: "command", id, label_key: id, selected: false, children: [] });
 
 const UHD = { width: 3840, height: 2160, range: "hdr10" };
 const HD = { width: 1920, height: 1080, range: "sdr" };
@@ -17,7 +16,6 @@ const ROOT = submenu("root", [
   submenu("audio", [choice("en", true), choice("es")]),
   submenu("captions", [choice("off", true), choice("english"), choice("spanish")]),
   submenu("speed", [choice("0.5\u00d7"), choice("1\u00d7", true)]),
-  command("control:mute"),
 ]);
 
 function element(tag, properties = {}, children = []) {
@@ -39,7 +37,7 @@ function element(tag, properties = {}, children = []) {
 
 const tools = (style) => ({
   style, element, icon: (token) => element("span", { class: "icon", "data-token": token }),
-  label: (node) => node.label_key, text: (name, args) => `${name} ${args.value}`,
+  label: (node) => node.label_key, text: (name, args) => args === undefined ? name : `${name} ${args.value}`,
 });
 
 const all = (nodes) => nodes.flatMap((node) => [node, ...all(node.children)]);
@@ -98,6 +96,18 @@ test("a toggle stays a checkbox and a command does not", () => {
     const added = items(sheetContent(ROOT, commands, tools(style))).filter(({ attributes }) => "data-menu-control" in attributes);
     assert.deepEqual(added.map(({ attributes }) => [attributes.role, attributes["data-menu-control"], attributes["aria-checked"]]),
       [["menuitemcheckbox", "4", "true"], ["menuitem", "5", undefined]]);
+  }
+});
+
+test("an entry that the menu holds itself is a button after the sections, ahead of the added ones", () => {
+  const root = submenu("root", [...ROOT.children.slice(0, 4), choice("control:statistics")]);
+  const commands = [{ control: 4, kind: "toggle", label: "Picture in picture", selected: false }];
+  for (const style of ["sheet", "drawer"]) {
+    const added = items(sheetContent(root, commands, tools(style))).slice(-2);
+    assert.deepEqual(added.map(({ attributes }) => [attributes.role, attributes["data-index"], attributes["data-menu-control"]]),
+      [["menuitem", "4", undefined], ["menuitemcheckbox", undefined, "4"]]);
+    assert.equal(all([added[0]]).filter(({ attributes }) => attributes["data-token"] === "icon.stats").length, 1);
+    assert.equal(words(added[0]), style === "sheet" ? "statistics.short" : "control:statistics");
   }
 });
 

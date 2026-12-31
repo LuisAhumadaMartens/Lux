@@ -7387,94 +7387,94 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
   const auto cases = std::to_array<Case>({
       {.captions_px = 80,
        .conditions = {.viewport = {960, 540}, .rows = 2},
-       .placement = {.shown = 80, .hidden = 24, .text = {}}},
+       .placement = {.shown = 80, .hidden = 24, .card = 80, .text = {}}},
       {.captions_px = 80,
        .conditions = {.viewport = {619, 348}, .rows = 2},
-       .placement = {.shown = 80, .hidden = 24, .text = 15}},
+       .placement = {.shown = 80, .hidden = 24, .card = 80, .text = 15}},
       {.captions_px = 80,
        .conditions = {.viewport = {479, 270}, .rows = 2},
-       .placement = {.shown = 58, .hidden = 12, .text = 13}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 13}},
       {.captions_px = 80,
        .conditions = {.viewport = {339, 191}, .rows = 2},
-       .placement = {.shown = 58, .hidden = 12, .text = 12}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 12}},
       {.captions_px = 80,
        .conditions = {.viewport = {360, 640}, .rows = 2, .touch = true},
-       .placement = {.shown = 80, .hidden = 24, .text = 15}},
+       .placement = {.shown = 80, .hidden = 24, .card = 80, .text = 15}},
       {.captions_px = 72,
        .conditions = {.viewport = {400, 225}, .rows = 1},
-       .placement = {.shown = 48, .hidden = 12, .text = 13}},
+       .placement = {.shown = 48, .hidden = 12, .card = 48, .text = 13}},
       {.captions_px = 88,
        .conditions = {.viewport = {400, 225}, .rows = 1, .glass = true},
-       .placement = {.shown = 58, .hidden = 12, .text = 13}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 13}},
       {.captions_px = 104,
        .conditions = {.viewport = {400, 225}, .rows = 2, .glass = true},
-       .placement = {.shown = 74, .hidden = 12, .text = 13}},
+       .placement = {.shown = 74, .hidden = 12, .card = 74, .text = 13}},
       {.captions_px = 98,
        .conditions = {.viewport = {400, 225}, .rows = 3},
-       .placement = {.shown = 72, .hidden = 12, .text = 13}},
+       .placement = {.shown = 72, .hidden = 12, .card = 72, .text = 13}},
       {.captions_px = 98,
        .conditions = {.viewport = {330, 186},
                       .rows = 3,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 84, .hidden = 12, .text = 12}},
+       .placement = {.shown = 84, .hidden = 12, .card = 72, .text = 12}},
       {.captions_px = 66,
        .conditions =
            {.viewport = {400, 225}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 78, .hidden = 24, .text = 13}},
+       .placement = {.shown = 78, .hidden = 24, .card = 78, .text = 13}},
       {.captions_px = 104,
        .conditions = {.viewport = {600, 338}, .rows = 2, .glass = true},
-       .placement = {.shown = 92, .hidden = 24, .text = 15}},
+       .placement = {.shown = 92, .hidden = 24, .card = 92, .text = 15}},
       {.captions_px = 80,
        .conditions = {.viewport = {960, 540},
                       .rows = 2,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 62, .hidden = 24, .text = {}}},
+       .placement = {.shown = 62, .hidden = 24, .card = 62, .text = {}}},
       {.captions_px = 104,
        .conditions = {.viewport = {960, 540},
                       .rows = 2,
                       .glass = true,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 84, .hidden = 24, .text = {}}},
+       .placement = {.shown = 84, .hidden = 24, .card = 84, .text = {}}},
       {.captions_px = 72,
        .conditions = {.viewport = {960, 540},
                       .rows = 1,
                       .live = LiveKind::kFixed},
-       .placement = {.shown = 72, .hidden = 24, .text = {}}},
+       .placement = {.shown = 72, .hidden = 24, .card = 72, .text = {}}},
       {.captions_px = 72,
        .conditions = {.viewport = {360, 640},
                       .rows = 1,
                       .touch = true,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 124, .hidden = 24, .text = 15}},
+       .placement = {.shown = 124, .hidden = 24, .card = 100, .text = 15}},
       {.captions_px = 88,
        .conditions = {.viewport = {360, 640},
                       .rows = 1,
                       .glass = true,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 112, .hidden = 24, .text = 15}},
+       .placement = {.shown = 112, .hidden = 24, .card = 112, .text = 15}},
       {.captions_px = 72,
        .conditions = {.viewport = {600, 338},
                       .rows = 1,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 82, .hidden = 24, .text = 15}},
+       .placement = {.shown = 82, .hidden = 24, .card = 82, .text = 15}},
       {.captions_px = 88,
        .conditions = {.viewport = {600, 338},
                       .rows = 1,
                       .glass = true,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 96, .hidden = 24, .text = 15}},
+       .placement = {.shown = 96, .hidden = 24, .card = 96, .text = 15}},
       {.captions_px = 72,
        .conditions = {.viewport = {400, 225},
                       .rows = 1,
                       .live = LiveKind::kRewind},
-       .placement = {.shown = 58, .hidden = 12, .text = 13}},
+       .placement = {.shown = 58, .hidden = 12, .card = 58, .text = 13}},
       {.captions_px = 66,
        .conditions =
            {.viewport = {960, 540}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 96, .hidden = 24, .text = {}}},
+       .placement = {.shown = 96, .hidden = 24, .card = 66, .text = {}}},
       {.captions_px = 80,
        .conditions = {.viewport = {1920, 1080}, .rows = 2, .tv = true},
-       .placement = {.shown = 120, .hidden = 36, .text = {}}},
+       .placement = {.shown = 120, .hidden = 36, .card = 120, .text = {}}},
   });
   for (const Case& item : cases) {
     SCOPED_TRACE(::testing::Message() << item.conditions.viewport.width << "x"
@@ -9481,6 +9481,24 @@ TEST_F(OverlayBuilderTest, RequiresAFontAndAPositiveAtlas) {
   const std::shared_ptr<const FontFace> face =
       *FontFace::Create(EmbeddedFontData());
   EXPECT_FALSE(UiOverlayBuilder::Create(face, 0).ok());
+}
+
+TEST_F(OverlayBuilderTest, AFadeKeepsItsColourUntilTheRampAndEndsClear) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawFade(FadeCommand{.rect = Rect{10.0F, 10.0F, 100.0F, 60.0F},
+                            .colour = Rgba{0.0F, 0.0F, 0.0F, 0.8F},
+                            .fade_right = 40.0F,
+                            .fade_bottom = 30.0F});
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok());
+  EXPECT_EQ(frame->vertices.size(), 7U * 7U * 6U);
+  const auto [least, most] = std::ranges::minmax(
+      frame->vertices, {}, [](const auto& vertex) { return vertex.alpha; });
+  EXPECT_FLOAT_EQ(least.alpha, 0.0F);
+  EXPECT_FLOAT_EQ(most.alpha, 0.8F);
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
 }
 
 TEST_F(OverlayBuilderTest, BuildsOneTrianglePairPerShape) {

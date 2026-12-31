@@ -505,7 +505,8 @@ TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
                   PanelTracks(), "",
                   {.picture_in_picture = !upright && width < 620,
                    .mute = upright,
-                   .muted = false},
+                   .muted = false,
+                   .statistics = width >= 960 || upright},
                   false, true)});
           rig->harness.Send(
               umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});

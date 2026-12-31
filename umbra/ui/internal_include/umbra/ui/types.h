@@ -327,6 +327,7 @@ struct UiConfig {
   bool themed_menu = false;
   bool list_menu = false;
   FlatMenu flat_menu = FlatMenu::kNone;
+  bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
   bool error_details = false;

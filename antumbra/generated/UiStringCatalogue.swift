@@ -109,6 +109,7 @@ public enum UiStringCatalogue {
     "statistics.quality_auto_size": ["en": "Auto, limited by player size", "es": "Auto, según el tamaño", "ca": "Auto, segons la mida", "ru": "Авто, по размеру плеера", "en-XA": "[Áútó, límítéd bý pláýér sízé ~~~]", "ar-XB": "[Auto, limited by player size]"],
     "statistics.quality_changes": ["en": "Quality changes", "es": "Cambios", "ca": "Canvis", "ru": "Смены качества", "en-XA": "[Qúálítý çháñgés ~~~]", "ar-XB": "[Quality changes]"],
     "statistics.quality_chosen": ["en": "Chosen by the viewer", "es": "Elegida por el espectador", "ca": "Triada per l’espectador", "ru": "Выбрано зрителем", "en-XA": "[Çhóséñ bý thé víéwér ~~~]", "ar-XB": "[Chosen by the viewer]"],
+    "statistics.short": ["en": "Stats", "es": "Datos", "ca": "Dades", "ru": "Данные", "en-XA": "[Státs ~~~]", "ar-XB": "[Stats]"],
     "statistics.software": ["en": "Software", "es": "Por software", "ca": "Per programari", "ru": "Программный", "en-XA": "[Sóftwáré ~~~]", "ar-XB": "[Software]"],
     "statistics.stall": ["en": "Stall", "es": "Corte", "ca": "Tall", "ru": "Остановка", "en-XA": "[Stáll ~~~]", "ar-XB": "[Stall]"],
     "statistics.stalls": ["en": "Stalls", "es": "Cortes", "ca": "Talls", "ru": "Остановки", "en-XA": "[Stálls ~~~]", "ar-XB": "[Stalls]"],

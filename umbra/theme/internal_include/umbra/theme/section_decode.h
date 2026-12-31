@@ -44,6 +44,9 @@ using AnimationMap = std::map<std::string, ResolvedAnimation>;
 [[nodiscard]] absl::StatusOr<std::string> DecodeSettingsMenu(
     std::string_view body);
 
+[[nodiscard]] absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(
+    std::string_view body);
+
 struct DecodedSurface {
   SurfaceKind kind = SurfaceKind::kNone;
   std::optional<Rgba> colour;

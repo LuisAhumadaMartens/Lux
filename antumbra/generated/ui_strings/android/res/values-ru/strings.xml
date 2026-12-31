@@ -108,6 +108,7 @@
   <string name="statistics_quality_auto_size" formatted="false">Авто, по размеру плеера</string>
   <string name="statistics_quality_changes" formatted="false">Смены качества</string>
   <string name="statistics_quality_chosen" formatted="false">Выбрано зрителем</string>
+  <string name="statistics_short" formatted="false">Данные</string>
   <string name="statistics_software" formatted="false">Программный</string>
   <string name="statistics_stall" formatted="false">Остановка</string>
   <string name="statistics_stalls" formatted="false">Остановки</string>

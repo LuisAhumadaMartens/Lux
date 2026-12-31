@@ -253,6 +253,8 @@ struct AnimationEnvironmentChanged {
   bool visible = true;
 };
 
+struct StatisticsRequested {};
+
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
     Waiting, Seeking, Seeked, TimeUpdate, DurationChanged, SeekableChanged,
@@ -263,7 +265,7 @@ using EngineEvent = std::variant<
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
     AnimationEnvironmentChanged, SystemMotionChanged,
     PresentationAvailabilityChanged, PlaybackWarned, AdProgressChanged,
-    ChaptersChanged>;
+    ChaptersChanged, StatisticsRequested>;
 
 struct RegisterControl {
   std::string name;

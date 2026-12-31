@@ -1319,6 +1319,17 @@
       }
     },
     {
+      "key": "statistics.short",
+      "description": "Short name of the playback statistics on the button that opens them from a sheet of settings.",
+      "arguments": {},
+      "locales": {
+        "en": "Stats",
+        "es": "Datos",
+        "ca": "Dades",
+        "ru": "Данные"
+      }
+    },
+    {
       "key": "statistics.value_dropped",
       "description": "Dropped frames out of all frames.",
       "arguments": {

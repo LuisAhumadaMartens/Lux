@@ -263,6 +263,10 @@
     }
   },
   "settingsMenu": "sheet",
+  "statistics": {
+    "surface": "glass",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "two_rows",
     "mobile": "two_rows",

@@ -111,6 +111,7 @@ internal object UiStringCatalogue {
     "statistics.quality_auto_size" to mapOf("en" to "Auto, limited by player size", "es" to "Auto, según el tamaño", "ca" to "Auto, segons la mida", "ru" to "Авто, по размеру плеера", "en-XA" to "[Áútó, límítéd bý pláýér sízé ~~~]", "ar-XB" to "[Auto, limited by player size]"),
     "statistics.quality_changes" to mapOf("en" to "Quality changes", "es" to "Cambios", "ca" to "Canvis", "ru" to "Смены качества", "en-XA" to "[Qúálítý çháñgés ~~~]", "ar-XB" to "[Quality changes]"),
     "statistics.quality_chosen" to mapOf("en" to "Chosen by the viewer", "es" to "Elegida por el espectador", "ca" to "Triada per l’espectador", "ru" to "Выбрано зрителем", "en-XA" to "[Çhóséñ bý thé víéwér ~~~]", "ar-XB" to "[Chosen by the viewer]"),
+    "statistics.short" to mapOf("en" to "Stats", "es" to "Datos", "ca" to "Dades", "ru" to "Данные", "en-XA" to "[Státs ~~~]", "ar-XB" to "[Stats]"),
     "statistics.software" to mapOf("en" to "Software", "es" to "Por software", "ca" to "Per programari", "ru" to "Программный", "en-XA" to "[Sóftwáré ~~~]", "ar-XB" to "[Software]"),
     "statistics.stall" to mapOf("en" to "Stall", "es" to "Corte", "ca" to "Tall", "ru" to "Остановка", "en-XA" to "[Stáll ~~~]", "ar-XB" to "[Stall]"),
     "statistics.stalls" to mapOf("en" to "Stalls", "es" to "Cortes", "ca" to "Talls", "ru" to "Остановки", "en-XA" to "[Stálls ~~~]", "ar-XB" to "[Stalls]"),
