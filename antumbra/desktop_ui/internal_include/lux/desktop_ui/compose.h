@@ -16,6 +16,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -101,13 +102,15 @@ struct FrameInput {
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
   AdBarPose ad_pose;
+  MenuPose menu_pose;
   const AdSoundShapes* ad_sound_shapes = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);
 
 void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
-               const Interaction& interaction, float alpha);
+               const Interaction& interaction, float alpha,
+               const MenuPageMotion& motion = {});
 
 [[nodiscard]] std::int64_t AdElapsed(const umbra::ui::AdPlayback& ad,
                                      std::int64_t now_us);

@@ -53,15 +53,32 @@ struct ControlLayout {
   std::string_view region;
 };
 
-enum class ErrorAction : std::uint8_t { kRetry, kCopy, kLeaveFullscreen };
+enum class ErrorAction : std::uint8_t {
+  kRetry,
+  kCopy,
+  kLeaveFullscreen,
+  kDetails,
+  kBack
+};
 
 struct ErrorButton {
   ErrorAction action = ErrorAction::kCopy;
   Rect hit;
   std::optional<TextBlock> text;
+  Rect icon = Rect{0, 0, 0, 0};
 };
 
 enum class CardStyle { kPanel, kSheet, kDrawer, kList };
+
+struct ErrorDetailsLayout {
+  bool open = false;
+  Rect box;
+  std::optional<Rect> rule = std::nullopt;
+  std::optional<TextBlock> heading = std::nullopt;
+  std::vector<TextBlock> labels;
+  std::vector<TextBlock> values;
+  std::vector<std::string> rows;
+};
 
 struct ErrorLayout {
   CardStyle style = CardStyle::kPanel;
@@ -76,6 +93,8 @@ struct ErrorLayout {
   std::string heading;
   std::string advice;
   std::string code;
+  std::string copy_text;
+  std::optional<ErrorDetailsLayout> details;
   std::vector<ErrorButton> buttons;
   bool compact = false;
   std::optional<ErrorAction> focus;
@@ -99,6 +118,7 @@ struct NextVideoCard {
   std::string title;
   std::int64_t duration_us = 0;
   std::shared_ptr<const umbra::player::BitmapCue> poster;
+  std::shared_ptr<const umbra::player::BitmapCue> drawer_poster;
 };
 
 struct UpNextLayout {
@@ -109,8 +129,15 @@ struct UpNextLayout {
   std::optional<TextBlock> duration;
   std::shared_ptr<const umbra::player::BitmapCue> poster;
   std::string heading;
+  CardStyle style = CardStyle::kPanel;
   bool panel = true;
   bool centred = false;
+  bool full_height = false;
+  bool text_buttons = false;
+  bool rtl = false;
+  float radius = 0;
+  float ring = 0;
+  float ring_icon = 0;
 };
 
 struct LiveEndedLayout {
@@ -167,7 +194,6 @@ struct MenuPanelLook {
   float opacity = 0;
   float list_top = 0;
   bool television = false;
-  bool over_controls = false;
 };
 
 struct MenuLayout {
@@ -300,6 +326,12 @@ struct AdBarLayout {
   bool gave_way = false;
 };
 
+struct LayoutInput;
+
+[[nodiscard]] CardStyle CardStyleOf(const Style& style);
+
+[[nodiscard]] bool ThemedUpright(const LayoutInput& input);
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -376,7 +408,8 @@ struct LayoutInput {
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
-[[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(float width);
+[[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(Size viewport,
+                                                              bool spaced);
 
 [[nodiscard]] std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
                                                   const Layout& layout);

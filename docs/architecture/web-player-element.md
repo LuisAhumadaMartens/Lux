@@ -110,11 +110,27 @@ shows its current value and a chevron, a page has a header with a back arrow, an
 rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is 29
 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
 The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a
-small player, except in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR
+small player, and Mute alone in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR
 tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
 plays beside Auto. The page starts with the highest resolution. Its data is the `video` member of the menu entries.
 While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked state. A theme without
 a style, or with one that the module does not draw, gets the built-in menu, and so do the panels of plug-ins.
+
+A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
+pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar
+of one row shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge.
+While the settings are open, the controls and the captions are hidden. The centre play button has its full size at every
+width.
+
+`menu_motion.mjs` plays the motion of that panel:
+
+- It grows out of the settings button in 180 ms while the button's icon turns, and shrinks back in 110 ms. While it
+  shrinks, the menu is inert and already counts as closed.
+- Controls and captions that it covers fade with it.
+- A page slides in from its side in 200 ms while the old one fades and the height follows.
+- A new check mark grows in place.
+
+`ui.motion.reduce` and the reduced-motion preference turn all of it off.
 
 ## Preferred aspect ratio
 
@@ -179,6 +195,10 @@ Clicking the code copies the code to the clipboard. In the TV layout the code is
 directional navigation reaches Retry and Leave full screen. The exit button works in native element
 fullscreen and pseudo-fullscreen.
 
+`player.setSetting("ui.error.details", true)` adds More details to errors that recorded something, as
+[playback error presentation](theme-bundle.md#playback-error-presentation) describes. Escape closes the open rows
+first. The `error-details-toggle`, `error-details-back` and `error-details` parts style the two buttons and the rows.
+
 When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
 `replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
@@ -201,7 +221,12 @@ the video itself.
 
 The card shrinks with the player: below 480 px it drops the thumbnail, below 340 px the duration and the finished
 seek bar, and below 240 px it keeps the title and Play now. It is never shown over an ad. A finished live stream
-says "This live stream has ended" in place of the card. The card uses the panel settings style for every theme.
+says "This live stream has ended" in place of the card.
+
+From 480 px the theme's `settingsMenu` sets the look: a panel above the bar, a wider glass sheet, a drawer over the
+full height, or a plain list at the end side. On an upright themed player the card lies along the bottom. On a
+television Play now is dimmed until it has focus. The layout follows the [desktop card](desktop-ui.md#up-next). The
+card slides in and the ended line rises, unless motion is reduced.
 
 ## Themes
 

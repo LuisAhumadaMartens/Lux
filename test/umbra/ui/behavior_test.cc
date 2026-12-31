@@ -1415,6 +1415,33 @@ TEST(Menu, ChoicesNotifyTheAppAndCloseTheMenu) {
   EXPECT_FALSE(harness.Snapshot()->menu.open);
 }
 
+TEST(Menu, AThemedMenuStaysOpenAfterAChoiceOnAPage) {
+  UiConfig config;
+  config.themed_menu = true;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Send(OpenMenu{});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<MenuChoice>(harness), 1U);
+  const auto snapshot = harness.Snapshot();
+  EXPECT_TRUE(snapshot->menu.open);
+  EXPECT_EQ(snapshot->menu.path, std::vector<std::uint32_t>{0});
+  EXPECT_EQ(snapshot->menu.highlighted, 1U);
+  harness.Send(OpenMenu{});
+  ASSERT_FALSE(harness.Snapshot()->menu.open);
+  MenuNode panel = *SampleMenu();
+  panel.id = "chapters";
+  panel.label_key = "menu.literal";
+  harness.Send(OpenPluginPanel{
+      .root = std::make_shared<const MenuNode>(std::move(panel))});
+  harness.Send(MenuPick{.index = 0});
+  harness.Send(MenuPick{.index = 1});
+  EXPECT_EQ(Count<PluginChoice>(harness), 1U);
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
 TEST(PluginPanel, SettingsRefreshKeepsThePageAndChoicesGoToItsOwner) {
   Harness harness;
   harness.Prepare(true);

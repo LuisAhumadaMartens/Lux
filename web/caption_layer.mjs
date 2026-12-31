@@ -661,7 +661,7 @@ export class CaptionLayer {
       const rect = safe.width > 0 && safe.height > 0
         ? placeBitmap(bitmap, picture, safe, this.pixelDensity())
         : null;
-      node.style.setProperty("visibility", rect === null ? "hidden" : "visible");
+      node.style.setProperty("visibility", rect === null ? "hidden" : "inherit");
       if (rect === null) continue;
       node.style.setProperty("left", `${rect.x}px`);
       node.style.setProperty("top", `${rect.y}px`);
@@ -945,7 +945,7 @@ export class CaptionLayer {
       const y = cue.placement === "flow" ? rect.y + delta : rect.y;
       entry.node.style.setProperty("left", `${rect.x}px`);
       entry.node.style.setProperty("top", `${y}px`);
-      entry.node.style.setProperty("visibility", "visible");
+      entry.node.style.setProperty("visibility", "inherit");
       if (item.clip === null) {
         entry.node.style.removeProperty("clip-path");
       } else {
