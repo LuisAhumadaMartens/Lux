@@ -203,6 +203,7 @@ public enum ThemeIconId: String, CaseIterable, Sendable {
 
 public enum ThemeControlId: String, CaseIterable, Sendable {
   case ad_learn_more = "ad_learn_more"
+  case captions = "captions"
   case fullscreen = "fullscreen"
   case live = "live"
   case mute = "mute"

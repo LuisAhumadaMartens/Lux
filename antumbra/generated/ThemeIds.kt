@@ -125,6 +125,7 @@ enum class ThemeIconId(val id: String) {
 
 enum class ThemeControlId(val id: String) {
     Ad_learn_more("ad_learn_more"),
+    Captions("captions"),
     Fullscreen("fullscreen"),
     Live("live"),
     Mute("mute"),

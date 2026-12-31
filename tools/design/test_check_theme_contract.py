@@ -351,7 +351,8 @@ class AgreementTest(unittest.TestCase):
         self.expect("both replaceable and a route", lambda c: c["icons"]["replaceable"].append("cast"))
 
     def test_controls(self):
-        self.expect("controls: only the contract has captions", lambda c: c["controls"]["placeable"].append("captions"))
+        self.expect("controls: only the contract has sleep_timer",
+                    lambda c: c["controls"]["placeable"].append("sleep_timer"))
         self.expect("both placeable and unplaceable", lambda c: c["controls"]["unplaceable"].append("mute"))
 
     def test_layout_vocabulary_and_limits(self):
