@@ -224,6 +224,8 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
+    if recipe["details"]:
+        document["detailed"] = True
     document["statistics"] = statistics_of(recipe)
     document["layoutDefaults"] = {kind: name for kind in layout["classes"]}
     document["layouts"] = {name: layout}
