@@ -866,6 +866,20 @@
       }
     },
     {
+      "key": "notice.attempt",
+      "description": "The attempt to reconnect that is running, shown by detailed themes under the reconnecting text.",
+      "arguments": {
+        "attempt": "number",
+        "attempts": "number"
+      },
+      "locales": {
+        "en": "Attempt {attempt} of {attempts}",
+        "es": "Intento {attempt} de {attempts}",
+        "ca": "Intent {attempt} de {attempts}",
+        "ru": "Попытка {attempt} из {attempts}"
+      }
+    },
+    {
       "key": "notice.behind_live",
       "description": "Notice that playback fell behind the live window and continues from the oldest part.",
       "arguments": {},
@@ -874,6 +888,28 @@
         "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
         "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
         "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+      }
+    },
+    {
+      "key": "notice.connection_lost",
+      "description": "Notice that the connection dropped while the loaded part keeps playing.",
+      "arguments": {},
+      "locales": {
+        "en": "Connection lost. Playing what is already loaded.",
+        "es": "Se perdió la conexión. Se reproduce lo que ya está cargado.",
+        "ca": "S’ha perdut la connexió. Es reprodueix el que ja està carregat.",
+        "ru": "Соединение потеряно. Воспроизводится то, что уже загружено."
+      }
+    },
+    {
+      "key": "notice.connection_restored",
+      "description": "Notice that a dropped connection is back.",
+      "arguments": {},
+      "locales": {
+        "en": "Connected again.",
+        "es": "Conexión recuperada.",
+        "ca": "Connexió recuperada.",
+        "ru": "Соединение восстановлено."
       }
     },
     {
@@ -920,6 +956,17 @@
         "ru": "Прямая трансляция завершена",
         "es": "La transmisión en vivo terminó",
         "ca": "L’emissió en directe ha acabat"
+      }
+    },
+    {
+      "key": "notice.reconnecting",
+      "description": "Text under the spinner while playback waits for the connection to return.",
+      "arguments": {},
+      "locales": {
+        "en": "Reconnecting…",
+        "es": "Reconectando…",
+        "ca": "S’està reconnectant…",
+        "ru": "Переподключение…"
       }
     },
     {

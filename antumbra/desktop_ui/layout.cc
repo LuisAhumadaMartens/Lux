@@ -23,6 +23,7 @@
 #include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/reconnect_layout.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -570,9 +571,15 @@ float ThemedSpinnerSide(const LayoutInput& input) {
 }
 
 std::string NoticeMessage(const LayoutInput& input,
-                          umbra::base::ErrorCode code) {
+                          const umbra::ui::Notice& notice) {
   const StringCatalogue& catalogue = *input.catalogue;
-  switch (code) {
+  if (notice.kind == umbra::ui::NoticeKind::kConnectionLost) {
+    return catalogue.Resolve("notice.connection_lost", {});
+  }
+  if (notice.kind == umbra::ui::NoticeKind::kConnectionRestored) {
+    return catalogue.Resolve("notice.connection_restored", {});
+  }
+  switch (notice.code) {
     case umbra::base::ErrorCode::kLiveBehindWindow:
       return catalogue.Resolve("notice.behind_live", {});
     case umbra::base::ErrorCode::kCapabilityChanged:
@@ -694,6 +701,17 @@ void PlaceNoticeContent(NoticeLayout& notice, const FontMetrics& metrics,
               BaselineIn(metrics, line.font_size, top, line_height)};
     top += line_height;
   }
+  if (notice.code) {
+    const float code_width =
+        notice.code->shaped.advance * notice.code->font_size;
+    const float after = close > 0 ? close + kNoticeGap : 0.0F;
+    notice.code->origin =
+        Point{notice.card.FromStart(
+                  notice.card.width - box.padding_x - after - code_width,
+                  code_width, rtl),
+              BaselineIn(metrics, notice.code->font_size,
+                         middle - (line_height / 2), line_height)};
+  }
   if (close > 0) {
     notice.close =
         Rect{notice.card.FromStart(notice.card.width - box.padding_x - close,
@@ -710,7 +728,7 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
     return std::nullopt;
   }
   NoticeLayout notice;
-  notice.message = NoticeMessage(input, modes.notice->code);
+  notice.message = NoticeMessage(input, *modes.notice);
   if (notice.message.empty()) {
     return std::nullopt;
   }
@@ -736,8 +754,19 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
   const float available = std::max(0.0F, width - (2 * box.inset));
   const float limit =
       stretched ? available : std::min(kNoticeMaxWidth, available);
+  if (input.style->detailed &&
+      modes.notice->kind == umbra::ui::NoticeKind::kWarning &&
+      width >= kNoticeShortWidth) {
+    notice.code = MakeBlock(
+        *input.shaper, *input.catalogue,
+        absl::StrCat("LUX-", static_cast<std::int64_t>(modes.notice->code)),
+        kNoticeCodeFontSize);
+  }
+  const float code_width =
+      notice.code ? notice.code->shaped.advance * notice.code->font_size : 0.0F;
   const float around = (2 * box.padding_x) +
                        (icon > 0 ? icon + kNoticeGap : 0.0F) +
+                       (notice.code ? code_width + kNoticeGap : 0.0F) +
                        (closable ? close + kNoticeGap : 0.0F);
   notice.lines =
       MakeWrappedBlocks(*input.shaper, *input.catalogue, notice.message,
@@ -3080,6 +3109,9 @@ void MoveNotice(NoticeLayout& notice, float amount) {
   for (TextBlock& line : notice.lines) {
     line.origin.y += amount;
   }
+  if (notice.code) {
+    notice.code->origin.y += amount;
+  }
 }
 
 void PlaceStatistics(Layout& layout, const LayoutInput& input) {
@@ -3120,6 +3152,7 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
 Layout ComputeLayout(const LayoutInput& input) {
   Layout layout = Packer(input).Run();
   PlaceStatistics(layout, input);
+  PlaceReconnect(layout, input);
   PlaceUpNext(layout, input);
   return layout;
 }

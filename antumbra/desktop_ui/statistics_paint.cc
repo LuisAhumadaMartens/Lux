@@ -74,19 +74,15 @@ float Lift(float progress) {
 void PaintShade(DrawList& list, const Rect& area) {
   list.FillRoundedRect(area, 0, kStatisticsShadeOuter);
   const float outer = kStatisticsShadeOuter.alpha;
-  const float added = (kStatisticsShadeInner.alpha - outer) / (1 - outer);
-  Rgba step = kStatisticsShadeOuter;
-  step.alpha =
-      1 - std::pow(1 - added, 1.0F / static_cast<float>(kStatisticsShadeSteps));
+  Rgba added = kStatisticsShadeOuter;
+  added.alpha = (kStatisticsShadeInner.alpha - outer) / (1 - outer);
   const float diameter = std::min(area.width, area.height);
   const Point centre = area.Centre();
-  for (int ring = kStatisticsShadeSteps; ring > 0; --ring) {
-    const float side = diameter * static_cast<float>(ring) /
-                       static_cast<float>(kStatisticsShadeSteps);
-    list.FillRoundedRect(
-        {centre.x - (side / 2), centre.y - (side / 2), side, side}, side / 2,
-        step);
-  }
+  list.DrawHalo(
+      HaloCommand{.rect = Rect{centre.x - (diameter / 2),
+                               centre.y - (diameter / 2), diameter, diameter},
+                  .core = 0,
+                  .colour = added});
 }
 
 void PaintSquare(DrawList& list, const StatisticsSquare& square, float radius,

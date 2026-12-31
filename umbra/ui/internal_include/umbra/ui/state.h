@@ -256,8 +256,11 @@ struct UiState {
   std::shared_ptr<const MenuNode> menu_root;
   std::vector<Announcement> announcements;
   std::optional<PlaybackWarned> warning;
-  std::optional<PlaybackWarned> notice;
+  std::optional<Notice> notice;
   std::uint64_t notice_timer = 0;
+  std::optional<ConnectionLoss> connection;
+  bool connection_announced = false;
+  std::uint64_t connection_notices = 0;
   std::optional<InputKind> input;
   bool captions = false;
   bool captions_available = false;

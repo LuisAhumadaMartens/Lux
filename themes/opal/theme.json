@@ -293,6 +293,7 @@
     }
   },
   "settingsMenu": "sheet",
+  "detailed": true,
   "statistics": {
     "surface": "glass",
     "inSettings": true

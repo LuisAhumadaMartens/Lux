@@ -210,6 +210,10 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
         Dispatch(EngineEvent{*warning});
       }
       break;
+    case PlayerSignal::kConnection:
+      Dispatch(
+          EngineEvent{ConnectionChanged{.loss = player_.Sample().connection}});
+      break;
     case PlayerSignal::kTracksChanged:
       RefreshMenu();
       break;
@@ -239,6 +243,9 @@ void UiDriver::Attach() {
   }
   if (sample.can_play) {
     Dispatch(EngineEvent{CanPlay{}});
+  }
+  if (sample.connection) {
+    Dispatch(EngineEvent{ConnectionChanged{.loss = sample.connection}});
   }
   if (sample.can_play && !sample.paused) {
     Dispatch(EngineEvent{PlaybackStarted{}});

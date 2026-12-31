@@ -80,7 +80,7 @@ void EventQueue::DropEvents() {
   base::AutoLock const lock(lock_);
   ++drop_count_;
   std::erase_if(entries_, [](const QueueEntry& entry) {
-    return std::holds_alternative<MediaEvent>(entry);
+    return !std::holds_alternative<PlayCompletion>(entry);
   });
 }
 

@@ -112,6 +112,14 @@ struct NoticeLayout {
   Rect close_hit;
   std::string message;
   float radius = 0;
+  std::optional<TextBlock> code;
+};
+
+struct ReconnectLayout {
+  std::vector<TextBlock> text;
+  std::vector<TextBlock> detail;
+  Rect bounds;
+  std::string message;
 };
 
 struct NextVideoCard {
@@ -371,6 +379,7 @@ struct Layout {
   float time_separator_margin = 0;
   std::optional<ErrorLayout> error;
   std::optional<NoticeLayout> notice;
+  std::optional<ReconnectLayout> reconnecting;
   std::optional<LiveEndedLayout> live_ended;
   std::optional<StatisticsCodeLayout> statistics_code;
   std::optional<StatisticsPanelLayout> statistics_panel;

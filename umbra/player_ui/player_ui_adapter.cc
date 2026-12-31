@@ -19,6 +19,7 @@
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/port.h"
 #include "umbra/base/json.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -669,6 +670,12 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::TextTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTrackRemoveEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTracksChangeEvent>(ui::PlayerSignal::kTracksChanged);
+  subscriptions_.push_back(player::internal::PlayerAccess::AddSettingsListener(
+      player_, [this](std::string_view key) {
+        if (key == player::internal::kConnectionChangedKey) {
+          Signal(ui::PlayerSignal::kConnection);
+        }
+      }));
 }
 
 PlayerUiAdapter::~PlayerUiAdapter() {
@@ -826,6 +833,11 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
                                         .severity = warning->detail.severity,
                                         .retryable = warning->detail.retryable,
                                         .sequence = warning->sequence};
+  }
+  if (const std::optional<pipeline::ConnectionLoss> loss =
+          player::internal::PlayerAccess::Connection(player_)) {
+    sample.connection = ui::ConnectionLoss{
+        .attempt = loss->attempt, .attempt_limit = loss->attempt_limit};
   }
   if (const std::optional<pipeline::PictureInfo> picture =
           player::internal::PlayerAccess::Picture(player_)) {

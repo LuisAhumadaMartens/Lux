@@ -219,6 +219,13 @@ TEST(SectionDecodeTest, CombinedDrawingDecodeValidatesBothMaps) {
   EXPECT_FALSE(DecodeDrawingsSection(kMalformed).ok());
 }
 
+TEST(SectionDecodeTest, TechnicalDetailsDefaultToHidden) {
+  EXPECT_TRUE(DecodeDetailed(R"({"detailed":true})").value());
+  EXPECT_FALSE(DecodeDetailed(R"({"animations":{}})").value());
+  EXPECT_FALSE(DecodeDetailed(R"({"detailed":4})").ok());
+  EXPECT_FALSE(DecodeDetailed("[]").ok());
+}
+
 TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
   for (const std::string name : {"classic", "edge", "inline"}) {
     std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + name + ".luxc",

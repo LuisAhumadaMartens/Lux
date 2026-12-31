@@ -254,6 +254,9 @@ struct AnimationEnvironmentChanged {
 };
 
 struct StatisticsRequested {};
+struct ConnectionChanged {
+  std::optional<ConnectionLoss> loss;
+};
 
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
@@ -265,7 +268,7 @@ using EngineEvent = std::variant<
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
     AnimationEnvironmentChanged, SystemMotionChanged,
     PresentationAvailabilityChanged, PlaybackWarned, AdProgressChanged,
-    ChaptersChanged, StatisticsRequested>;
+    ChaptersChanged, StatisticsRequested, ConnectionChanged>;
 
 struct RegisterControl {
   std::string name;

@@ -2155,6 +2155,11 @@ class Painter {
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
     UpdateThemedTrack();
+    if (view_model_->modes.reconnecting.has_value()) {
+      list_.FillRoundedRect(
+          {0, 0, layout_->viewport.width, layout_->viewport.height}, 0,
+          kReconnectPictureShade);
+    }
     PaintBottomShade(ended);
     if (ended) {
       list_.FillRoundedRect(
@@ -2245,9 +2250,7 @@ class Painter {
 
   void PaintControls(bool ended) {
     const bool menu_covers_chrome = MenuCoversChrome();
-    if (layout_->spinner.has_value() && !StatisticsCoverCaptions()) {
-      PaintSpinner(*layout_->spinner);
-    }
+    PaintWaiting();
     if (!menu_covers_chrome) {
       PaintSeekFeedback();
       PaintSkipFeedback();
@@ -4271,6 +4274,40 @@ class Painter {
     }
   }
 
+  void PaintWaiting() {
+    if (!layout_->spinner.has_value() || StatisticsCoverCaptions()) {
+      return;
+    }
+    PaintSpinner(*layout_->spinner);
+    if (layout_->reconnecting.has_value()) {
+      PaintReconnect(*layout_->reconnecting);
+    }
+  }
+
+  void PaintReconnect(const ReconnectLayout& status) {
+    for (const TextBlock& line : status.text) {
+      PaintReconnectLine(line, 1);
+    }
+    for (const TextBlock& line : status.detail) {
+      PaintReconnectLine(line, kReconnectDetailOpacity);
+    }
+  }
+
+  void PaintReconnectLine(const TextBlock& line, float alpha) {
+    float x = line.origin.x;
+    for (const ShapedGlyph& glyph : line.shaped.glyphs) {
+      const Point at{x + (glyph.x_offset * line.font_size),
+                     line.origin.y - (glyph.y_offset * line.font_size) +
+                         kReconnectShadowOffset};
+      list_.DrawGlyphShadow(glyph.glyph, at, line.font_size,
+                            Scaled(kReconnectShadow, alpha), glyph.face_id,
+                            kReconnectShadowBlur / 2);
+      x += glyph.x_advance * line.font_size;
+    }
+    PaintText(line.shaped, line.origin, line.font_size,
+              Scaled(kNoticeText, alpha));
+  }
+
   void PaintNotice(const NoticeLayout& notice) {
     const float alpha = input_.notice_alpha;
     const float shift = input_.notice_shift;
@@ -4290,6 +4327,13 @@ class Painter {
       }
       PaintText(line.shaped, origin, line.font_size,
                 Scaled(kNoticeText, alpha));
+    }
+    if (notice.code) {
+      PaintText(
+          notice.code->shaped,
+          Point{notice.code->origin.x + slide, notice.code->origin.y + shift},
+          notice.code->font_size,
+          Scaled(kNoticeText, kNoticeCodeOpacity * alpha));
     }
     if (!notice.close.Empty()) {
       const Point centre = notice.close.Centre();

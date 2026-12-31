@@ -65,6 +65,7 @@ struct ResolvedTheme {
   std::map<std::string, base::JsonValue> settings;
   std::string settings_menu;
   ThemeStatistics statistics;
+  bool detailed = false;
   std::map<std::string, ResolvedAnimation> animations;
   std::vector<std::string> animated_slots;
   std::vector<std::string> reduced_animation_slots;

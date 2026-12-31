@@ -279,6 +279,7 @@
     }
   },
   "settingsMenu": "panel",
+  "detailed": true,
   "statistics": {
     "surface": "box",
     "inSettings": true
