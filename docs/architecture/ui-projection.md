@@ -498,7 +498,7 @@ golden file that records it.
 | Member | Value |
 | --- | --- |
 | `control_id` | Number to pass in `ACTIVATE`, `FOCUS_CONTROL` and `ACTIVATE_CUSTOM`. Built-in controls use 1 to 7; custom controls start at 64. |
-| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `settings`, `pip`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
+| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `captions`, `settings`, `pip`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
 | `kind` | `button`, `toggle_button`, `slider`, `menu_button` or `custom` |
 | `role` | `button`, `slider`, `menu`, `menuitem`, `menuitemradio` or `menuitemcheckbox` |
 | `slot` | `progress`, `leading` or `trailing` |

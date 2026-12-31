@@ -904,8 +904,8 @@ TEST(CaptionsButton, IsListedOnlyWhenAViewThatDrawsTheThemeWantsIt) {
 TEST(CaptionsButton, ShowsWhetherSubtitlesShowOnceTheVideoHasSome) {
   Harness harness(CaptionsButtonConfig());
   Populate(harness);
-  const ControlView* control = FindControl(
-      harness.Snapshot()->controls.controls, ControlId::kCaptions);
+  const ControlView* control =
+      FindControl(harness.Snapshot()->controls.controls, ControlId::kCaptions);
   ASSERT_NE(control, nullptr);
   EXPECT_FALSE(control->visible);
 
@@ -941,8 +941,8 @@ TEST(CaptionsButton, TurnsSubtitlesOnAndOff) {
 
   harness.Send(Activate{.id = ControlId::kCaptions});
 
-  EXPECT_TRUE(std::ranges::any_of(
-      harness.Effects(), [](const SequencedEffect& effect) {
+  EXPECT_TRUE(
+      std::ranges::any_of(harness.Effects(), [](const SequencedEffect& effect) {
         return std::holds_alternative<PlayerToggleCaptions>(effect.effect);
       }));
 }

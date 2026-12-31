@@ -422,12 +422,11 @@ TEST_P(ThemeMatrixTest, TheCaptionsButtonShowsWhetherSubtitlesShow) {
     bool showing;
     bool button;
   };
-  for (const Picture& picture :
-       {Picture{"960x540", 960, 540, false, true},
-        Picture{"960x540_on", 960, 540, true, true},
-        Picture{"600x338", 600, 338, false, true},
-        Picture{"400x225", 400, 225, false, false},
-        Picture{"390x693", 390, 693, false, false}}) {
+  for (const Picture& picture : {Picture{"960x540", 960, 540, false, true},
+                                 Picture{"960x540_on", 960, 540, true, true},
+                                 Picture{"600x338", 600, 338, false, true},
+                                 Picture{"400x225", 400, 225, false, false},
+                                 Picture{"390x693", 390, 693, false, false}}) {
     SCOPED_TRACE(picture.name);
     std::vector<umbra::theme::Diagnostic> diagnostics;
     RigOptions options;

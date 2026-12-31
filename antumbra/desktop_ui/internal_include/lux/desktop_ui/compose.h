@@ -52,8 +52,7 @@ struct ThemedChromeMotion {
     return track_height.Active() || rail_opacity.Active() ||
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active() || ad_dots.Active() ||
-           captions_pop.Active();
+           glass_fullness.Active() || ad_dots.Active() || captions_pop.Active();
   }
 };
 
