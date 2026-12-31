@@ -5789,3 +5789,119 @@ test("a theme's menu style places the notice", async () => {
     assert.deepEqual([card.left, card.right, card.top], [18, 18, 18]);
   });
 });
+
+const counting = { countdown_seconds: 5, label_key: "notice.up_next_in" };
+
+async function themedEnding(style, [width, height], options, body) {
+  await withPlayer({ reducedMotion: "reduce", ...options.context }, {
+    settings: defaults, state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", themeAnimations: themeAnimations(style), upNext: counting, layout: options.layout },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+      element.nextVideo = { title: "Next film", duration: 754 };
+    }, { width, height });
+    await page.waitForFunction((size) => {
+      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+      return root.hasAttribute("data-width-small") === size < 480 && root.hasAttribute("data-width-compact") === size < 620;
+    }, width);
+    await page.locator("lux-player [part=up-next]").waitFor();
+    await body(page);
+  });
+}
+
+const endingBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(player.right - rect.right), bottom: Math.round(player.bottom - rect.bottom),
+      width: Math.round(rect.width), height: Math.round(rect.height),
+    };
+  };
+  const style = (selector) => getComputedStyle(root.querySelector(selector));
+  return {
+    card: box(".up-next"), play: box('[data-control="up_next_play"]'), cancel: box('[data-control="up_next_cancel"]'),
+    art: style(".up-next-art").display, ring: style(".up-next-ring > svg").width, title: style(".up-next-title").fontSize,
+    surface: style(".up-next").backgroundColor, fill: style('[data-control="up_next_play"]').backgroundColor,
+    ink: style('[data-control="up_next_play"]').color, align: style(".up-next").textAlign,
+  };
+});
+
+test("a theme's menu style draws the Up next card of a wide player", async () => {
+  await themedEnding("panel", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.width, found.ring], [16, 300, "36px"]);
+  });
+  await themedEnding("sheet", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.width], [20, 330]);
+    assert.equal(found.surface, "rgba(16, 18, 30, 0.66)");
+  });
+  await themedEnding("drawer", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.top, found.card.bottom, found.card.width], [0, 0, 0, 304]);
+    assert.deepEqual([found.ring, found.play.width], ["52px", 126]);
+    await page.locator("lux-player [data-control=up_next_play]").click({ trial: true });
+    await page.locator("lux-player [data-control=fullscreen]").click({ trial: true });
+  });
+  await themedEnding("drawer", [600, 338], {}, async (page) => {
+    assert.equal((await endingBoxes(page)).card.width, 236);
+  });
+  await themedEnding("list", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.top, found.card.width], [0, 0, 442]);
+    assert.deepEqual([found.art, found.align, found.title], ["none", "end", "24px"]);
+    assert.equal(found.fill, "rgba(0, 0, 0, 0)");
+    assert.equal(found.cancel.right, 40);
+    assert.equal(found.cancel.left - (960 - found.play.right), 20);
+    await page.locator("lux-player [data-control=fullscreen]").click({ trial: true });
+  });
+});
+
+test("a small themed list keeps text buttons and an upright card lies along the bottom", async () => {
+  await themedEnding("list", [400, 225], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.equal(found.fill, "rgba(0, 0, 0, 0)");
+    assert.equal(found.title, "17px");
+  });
+  for (const style of ["panel", "sheet", "drawer", "list"]) {
+    await themedEnding(style, [600, 900], {}, async (page) => {
+      const found = await endingBoxes(page);
+      assert.deepEqual([found.card.left, found.card.right], [8, 8], style);
+      assert.ok(found.card.top > 450, style);
+      assert.equal(found.art === "none", style === "list", style);
+    });
+  }
+});
+
+test("a television dims Play now until it has focus", async () => {
+  for (const style of ["panel", "list"]) {
+    await themedEnding(style, [960, 540], { layout: "tv" }, async (page) => {
+      await page.locator("lux-player [data-control=up_next_cancel]").focus();
+      let found = await endingBoxes(page);
+      assert.equal(found.fill, style === "panel" ? "rgba(255, 255, 255, 0.26)" : "rgba(0, 0, 0, 0)", style);
+      assert.equal(found.ink, "rgb(255, 255, 255)", style);
+      await page.locator("lux-player [data-control=up_next_play]").focus();
+      found = await endingBoxes(page);
+      assert.deepEqual([found.fill, found.ink], ["rgb(255, 255, 255)", "rgb(12, 16, 32)"], style);
+    });
+  }
+});
+
+test("the Up next card slides in unless motion is reduced", async () => {
+  for (const [reducedMotion, expected] of [["no-preference", "lux-up-next-enter"], ["reduce", "none"]]) {
+    await themedEnding("panel", [960, 540], { context: { reducedMotion } }, async (page) => {
+      const card = page.locator("lux-player [part=up-next]");
+      const motion = await card.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.animationName, style.animationDuration];
+      });
+      assert.equal(motion[0], expected);
+      if (expected !== "none") assert.equal(motion[1], "0.24s");
+    });
+  }
+});

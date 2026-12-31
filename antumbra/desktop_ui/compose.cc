@@ -2176,6 +2176,9 @@ class Painter {
         clip_ = clip_.Intersected(layout_->band);
       }
       if (!menu_covers_chrome) {
+        if (UpNextUnderChrome()) {
+          PaintUpNext();
+        }
         PaintChrome(ended);
       }
       if (hold_to_band) {
@@ -2184,7 +2187,9 @@ class Painter {
       }
       if (!menu_covers_chrome) {
         PaintLiveEnded();
-        PaintUpNext();
+        if (!UpNextUnderChrome()) {
+          PaintUpNext();
+        }
       }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
@@ -2222,7 +2227,13 @@ class Painter {
             .progress = input_.up_next_progress,
             .counting = view_model_->modes.up_next_seconds.value_or(0) > 0,
             .focus = view_model_->focus.target,
-            .entered = input_.ending_alpha});
+            .entered = input_.ending_alpha,
+            .glass = input_.glass_surfaces,
+            .television = view_model_->modes.layout == umbra::ui::Layout::kTv});
+  }
+
+  [[nodiscard]] bool UpNextUnderChrome() const {
+    return layout_->up_next.has_value() && layout_->up_next->full_height;
   }
 
   void Occupy(const Rect& rect, float alpha = 1.0F) {

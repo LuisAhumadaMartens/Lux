@@ -28,21 +28,21 @@ The style applies to settings and to other panels that use the same menu roles.
 [Menu animation slots](animating-a-theme.md#slots) describe how the theme can animate those roles.
 The menu styles and transitions are available in the theme format while renderer support is being added.
 
-## Error card and notice
+## Error card, notice and "Up next" card
 
-The web and desktop players already take the look of the error screen and of playback notices from
-`settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
+The web and desktop players already take the look of the error screen, of playback notices and of the "Up next"
+card from `settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
 card and the notice at the top left.
 
-| `settingsMenu` | Error | Notice |
-|---|---|---|
-| `panel` | Centred over a dark scrim | A dark card at the top start |
-| `sheet` | A glass card over a light scrim | A glass pill at the top centre |
-| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge |
-| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon |
+| `settingsMenu` | Error | Notice | "Up next" |
+|---|---|---|---|
+| `panel` | Centred over a dark scrim | A dark card at the top start | A dark card above the bar |
+| `sheet` | A glass card over a light scrim | A glass pill at the top centre | A glass card above the bar |
+| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
+| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
-Players under 480 pixels wide centre every error and use the compact notice box. Upright players keep the
-full layouts. The icons of the card are the theme's own `error` and `close` icons.
+Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
+keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
 
 ## Start from a copy
 

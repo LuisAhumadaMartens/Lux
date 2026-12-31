@@ -275,7 +275,7 @@ every theme layout:
   the error as retryable. The fullscreen exit
   remains reachable by pointer, keyboard and the accessibility tree.
 - A theme's menu style chooses the card of the error and of the notice, as the
-  [theme guide](../guides/designing-a-theme.md#error-card-and-notice) lists. `PlaceError` and `PlaceNotice` in
+  [theme guide](../guides/designing-a-theme.md#error-card-notice-and-up-next-card) lists. `PlaceError` and `PlaceNotice` in
   `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
   which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
   motion shows it at once.
@@ -316,6 +316,20 @@ as the web element:
 | Under 480 | Centred text and buttons, no thumbnail |
 | Under 340 | Also no duration and no seek bar |
 | Under 240 | The title and Play now |
+
+The theme's `settingsMenu` sets the look from 480 pixels, as it does for error cards:
+
+| `settingsMenu` | Card |
+|----------------|------|
+| `panel` | The panel above |
+| `sheet` | A wider glass panel |
+| `drawer` | The full height at the end side: the picture over the text and buttons, narrower under 620 |
+| `list` | Plain text over a scrim at the end side, with text buttons and no picture |
+
+A full-height card lies under the control bar, so the bar keeps its clicks. On an upright themed player the card lies
+along the bottom in every style, and the centre Replay button sits at 38% of the height. Under 480 pixels every
+style is the centred text; `list` keeps its text buttons. On a television Play now is dimmed until it has focus, and
+the focused button turns white and grows. A theme without `settingsMenu` keeps the panel.
 
 The card slides in and the line of a finished live stream rises, unless motion is reduced. The card stays when the
 rest of the chrome is hidden, and clicks on it never reach the video. `lux-cli` offers a next video with `--next` and

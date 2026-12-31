@@ -26,9 +26,13 @@ def load(root):
 
 def css_properties(values):
     properties = {
-        f'--lux-up-next-{name.replace("_", "-")}': f"{length}px"
+        f'--lux-up-next-{name.replace("_", "-")}': f"{length}{'ms' if name.endswith('_ms') else 'px'}"
         for name, length in values["lengths"].items()
     }
+    properties.update({
+        f'--lux-up-next-{name.replace("_", "-")}': f"{number}{'em' if name.endswith('_tracking') else ''}"
+        for name, number in values["numbers"].items()
+    })
     properties.update({
         f'--lux-up-next-{name.replace("_", "-")}-colour': colour
         for name, colour in values["colours"].items()
@@ -76,6 +80,8 @@ def render_card_header(values):
     for name, length in values["lengths"].items():
         if name not in LIVE_ENDED_LENGTHS.values():
             lines.append(f"inline constexpr float {cpp_name(name)} = {cpp_number(length)};")
+    for name, number in values["numbers"].items():
+        lines.append(f"inline constexpr float {cpp_name(name)} = {cpp_number(number)};")
     lines.append("")
     for name, colour in values["colours"].items():
         red, green, blue, alpha = rgba(colour)
