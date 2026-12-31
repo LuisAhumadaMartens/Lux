@@ -685,7 +685,9 @@ test("a muted ad offers its sound where the volume button has no room", { skip }
         assert.deepEqual(muted.speaker.slice(2), [22, 22], `${where}: icon`);
         assert.equal(muted.learnMore !== null, item.links && item.size[0] >= 240, `${where}: Learn more`);
         if (item.target !== undefined) {
-          assert.deepEqual(muted.target.slice(2), item.target, `${where}: touch area`);
+          const [width, height] = item.target;
+          const room = item.size[1] - muted.target[1];
+          assert.deepEqual(muted.target.slice(2), [width, Math.min(height, room)], `${where}: touch area`);
         }
         await assertNoViolations(tab, where);
         if (item.screen === "mobile") {

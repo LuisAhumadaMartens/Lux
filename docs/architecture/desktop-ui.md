@@ -762,8 +762,11 @@ The row that holds Play also shows the ad's progress: the time left and a bar th
 
 A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
 Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the
-[rules of the web player](web-player-element.md#ad-geometry): the opaque strip grows with its controls, so nothing
-reaches over the ad, and `ShowsAdVolume` decides where the volume button appears.
+[rules of the web player](web-player-element.md#ad-geometry): the opaque strip is measured from its controls, so
+nothing reaches over the ad, and `ShowsAdVolume` decides where the volume button appears. Elsewhere a muted ad offers
+Unmute first in the group on the right. `AdBarMotion` in `ad_motion.h` keeps the speaker and the fitted contents in place
+while the button fades, and gives `FrameInput::ad_pose` to the composer. Below 240 px the bar keeps Play, Unmute, Skip
+and fullscreen over a 3 px progress line.
 
 In every other theme the ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to
 “Ad 1/2” and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves

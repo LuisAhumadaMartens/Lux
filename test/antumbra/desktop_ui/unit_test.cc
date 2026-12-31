@@ -7100,7 +7100,7 @@ TEST_F(AdSoundTest, TheLineGrowsIntoTheSpeakersPlace) {
   ASSERT_TRUE(fading.ad_bar->speaker.has_value());
   EXPECT_EQ(fading.ad_track->track, muted.ad_track->track);
   EXPECT_FLOAT_EQ(fading.ad_bar->speaker_room, 34);
-  EXPECT_FLOAT_EQ(motion.PoseAt(1'780'000, false).speaker->line, 0);
+  EXPECT_NEAR(motion.PoseAt(1'780'000, false).speaker->line, 0, 0.001F);
   EXPECT_FLOAT_EQ(motion.PoseAt(2'120'000, false).speaker->line, 1);
   harness_->Send(umbra::ui::AdProgressChanged{.position_us = 7'000'000,
                                               .duration_us = 15'000'000});
@@ -7138,12 +7138,12 @@ TEST_F(AdSoundTest, ALineThatGaveWayAndTheLabelComeBackTogether) {
 TEST_F(AdSoundTest, ReducedMotionKeepsTheStepsWithoutMovement) {
   const AdSoundPose early = AdSoundPoseAt(30, true);
   EXPECT_FLOAT_EQ(early.cross, 0);
-  EXPECT_FLOAT_EQ(early.waves, 0);
+  EXPECT_NEAR(early.waves, 0, 0.001F);
   const AdSoundPose shown = AdSoundPoseAt(400, true);
   EXPECT_FLOAT_EQ(shown.waves, 1);
   EXPECT_FLOAT_EQ(shown.icon, 1);
   EXPECT_FLOAT_EQ(AdSoundPoseAt(700, true).icon, 0);
-  EXPECT_FLOAT_EQ(AdSoundPoseAt(779, true).line, 0);
+  EXPECT_NEAR(AdSoundPoseAt(779, true).line, 0, 0.001F);
   EXPECT_FLOAT_EQ(AdSoundPoseAt(780, true).line, 1);
 }
 

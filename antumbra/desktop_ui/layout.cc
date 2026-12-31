@@ -1370,6 +1370,7 @@ class Packer {
     std::vector<AdItem> items;
     for (const ControlView* control : controls) {
       if (control->id == ControlId::kVolume ||
+          (control->id == ControlId::kAdLearnMore && sizes.thin) ||
           (control->id == ControlId::kMute && !volume && !control->leads_ads)) {
         continue;
       }
