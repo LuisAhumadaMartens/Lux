@@ -365,6 +365,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   }
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  pressed_clock_.reset();
   chrome_visible_at_press_ = chrome_visible;
   if (OnNoticeButton(point, layout, true, out)) {
     return;
@@ -378,16 +379,21 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   }
   std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
+  if (chrome_visible && !hit.has_value()) {
+    pressed_clock_ = layout.HitClock(point);
+  }
   if (!touch) {
     interaction_.hover = hit;
   } else if ((chrome_visible || layout.resting_seek_visible) &&
+             !pressed_clock_ &&
              (!hit.has_value() || hit == ControlId::kSeekBar)) {
     hit = WithinTouchSeekArea(point, layout)
               ? std::optional{ControlId::kSeekBar}
               : std::nullopt;
   }
   if (!hit.has_value()) {
-    press_started_on_video_ = !(chrome_visible && layout.InBand(point));
+    press_started_on_video_ =
+        !pressed_clock_ && !(chrome_visible && layout.InBand(point));
     return;
   }
   const ControlLayout* control = layout.Find(*hit);
@@ -448,6 +454,23 @@ void InputTranslator::OnSurfaceRelease(
   }
 }
 
+void InputTranslator::ReleaseControl(const SDL_MouseButtonEvent& button,
+                                     ControlId control, const Layout& layout,
+                                     std::vector<Input>& out) {
+  const bool tapped_volume = button.which == SDL_TOUCH_MOUSEID &&
+                             control == ControlId::kMute &&
+                             layout.volume_available;
+  if (tapped_volume) {
+    CloseVolumeAfter(kVolumeTapUs);
+  }
+  if (tapped_volume && !volume_tapped_) {
+    volume_tapped_ = true;
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+    return;
+  }
+  out.emplace_back(umbra::ui::Intent{umbra::ui::Activate{.id = control}});
+}
+
 void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                  Point point, const Layout& layout,
                                  bool chrome_visible,
@@ -455,6 +478,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
                                  std::vector<Input>& out) {
   const auto previous = std::exchange(surface_click_, std::nullopt);
   menu_touch_y_.reset();
+  const auto pressed_clock = std::exchange(pressed_clock_, std::nullopt);
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     CancelPress(out);
@@ -480,19 +504,11 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
       volume_hovered_ = true;
       UpdateVolumeHover(OverVolume(point, layout), kVolumeMouseLeaveUs);
     }
-  } else if (interaction_.pressed.has_value() && hit == interaction_.pressed) {
-    if (button.which == SDL_TOUCH_MOUSEID && hit == ControlId::kMute &&
-        layout.volume_available) {
-      CloseVolumeAfter(kVolumeTapUs);
-    }
-    if (button.which == SDL_TOUCH_MOUSEID && hit == ControlId::kMute &&
-        !volume_tapped_ && layout.volume_available) {
-      volume_tapped_ = true;
-      out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
-    } else {
-      out.emplace_back(
-          umbra::ui::Intent{umbra::ui::Activate{.id = *interaction_.pressed}});
-    }
+  } else if (hit.has_value() && hit == interaction_.pressed) {
+    ReleaseControl(button, *hit, layout, out);
+  } else if (pressed_clock && chrome_visible && !hit.has_value() &&
+             layout.HitClock(point) == pressed_clock) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::CycleTimeMode{}});
   } else if (press_started_on_video_ && !hit.has_value() &&
              !(chrome_visible && layout.InBand(point))) {
     OnSurfaceRelease(button, point, layout, previous, seek_devices, out);
@@ -513,6 +529,7 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
+  pressed_clock_.reset();
   surface_click_.reset();
   menu_press_.reset();
   menu_touch_y_.reset();

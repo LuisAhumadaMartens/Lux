@@ -278,6 +278,7 @@ struct UiConfig {
   TimeMode time_mode = TimeMode::kElapsedTotal;
   TimeSeparator time_separator = TimeSeparator::kSlash;
   std::vector<TimeMode> time_toggle;
+  std::uint64_t clock_theme_generation = 0;
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
   std::uint16_t reduced_animation_slots = 0;
