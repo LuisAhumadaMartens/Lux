@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -113,6 +114,15 @@ AccessibleNode ControlNode(const ControlView& control, const Layout& layout,
   return node;
 }
 
+std::string MenuValue(const MenuRowLayout& row) {
+  std::string value = row.value.has_value() ? row.value->text : "";
+  if (row.tag.has_value()) {
+    value += value.empty() ? "" : " ";
+    value += row.tag->text.text;
+  }
+  return value;
+}
+
 void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
              const StringCatalogue& catalogue, AccessibilityTree& tree) {
   const MenuNode* level = MenuLevel(menu);
@@ -149,9 +159,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       node.id = kAccessibleMenuItemBase + index;
       node.position = index + 1;
       node.set_size = set_size;
-      if (row.value.has_value()) {
-        node.value_text = row.value->text;
-      }
+      node.value_text = MenuValue(row);
       switch (item.kind) {
         case MenuItemKind::kSubmenu:
           node.role = AccessibleRole::kMenuItem;
@@ -195,6 +203,27 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   }
 }
 
+std::string ErrorActionName(const ErrorLayout& error, ErrorAction action,
+                            const StringCatalogue& catalogue) {
+  const bool open = error.details && error.details->open;
+  switch (action) {
+    case ErrorAction::kRetry:
+      return catalogue.Resolve("error.retry", {});
+    case ErrorAction::kCopy:
+      return catalogue.Resolve(
+          open ? "error.copy_details" : "error.copy_code",
+          {umbra::ui::TextArg{.name = "code", .value = error.code}});
+    case ErrorAction::kLeaveFullscreen:
+      return catalogue.Resolve("error.leave_fullscreen", {});
+    case ErrorAction::kDetails:
+      return catalogue.Resolve(open ? "error.hide_details" : "error.details",
+                               {});
+    case ErrorAction::kBack:
+      return catalogue.Resolve("error.back", {});
+  }
+  return {};
+}
+
 void AddError(const Layout& layout, const StringCatalogue& catalogue,
               AccessibilityTree& tree) {
   AccessibleNode error;
@@ -203,6 +232,11 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
   if (layout.error.has_value()) {
     error.name = layout.error->heading;
     error.description = layout.error->advice;
+    if (layout.error->details) {
+      for (const std::string& row : layout.error->details->rows) {
+        absl::StrAppend(&error.description, "\n", row);
+      }
+    }
     error.bounds = layout.error->panel;
   } else {
     error.name = catalogue.Resolve("error.title", {});
@@ -219,20 +253,7 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
       action.focusable = true;
       action.actions = ActionBits(AccessibleAction::kFocus) |
                        ActionBits(AccessibleAction::kPress);
-      switch (button.action) {
-        case ErrorAction::kRetry:
-          action.name = catalogue.Resolve("error.retry", {});
-          break;
-        case ErrorAction::kCopy:
-          action.name = catalogue.Resolve(
-              "error.copy_code",
-              {umbra::ui::TextArg{.name = "code",
-                                  .value = layout.error->code}});
-          break;
-        case ErrorAction::kLeaveFullscreen:
-          action.name = catalogue.Resolve("error.leave_fullscreen", {});
-          break;
-      }
+      action.name = ErrorActionName(*layout.error, button.action, catalogue);
       if (layout.error->focus == button.action) {
         tree.focus = action.id;
       }
@@ -314,6 +335,20 @@ void AddStatistics(const Layout& layout, const StringCatalogue& catalogue,
   close.actions = ActionBits(AccessibleAction::kPress);
   tree.nodes.front().children.push_back(close.id);
   tree.nodes.push_back(std::move(close));
+  if (!layout.statistics_panel->copy.has_value()) {
+    return;
+  }
+  AccessibleNode copy;
+  copy.id = kAccessibleStatisticsCopyId;
+  copy.role = AccessibleRole::kButton;
+  copy.name = catalogue.Resolve(
+      layout.statistics_panel->copied ? "statistics.copied" : "statistics.copy",
+      {});
+  copy.bounds = layout.statistics_panel->copy->hit;
+  copy.focusable = true;
+  copy.actions = ActionBits(AccessibleAction::kPress);
+  tree.nodes.front().children.push_back(copy.id);
+  tree.nodes.push_back(std::move(copy));
 }
 
 void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,

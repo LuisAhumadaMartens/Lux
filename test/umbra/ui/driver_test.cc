@@ -896,6 +896,51 @@ TEST_F(UiDriverTest, AThemeWithItsOwnMenuNamesAndOrdersTheRows) {
             "menu.subtitles");
 }
 
+TEST_F(UiDriverTest, AThemeCanListTheStatisticsInItsMenu) {
+  Create();
+  Load();
+  UiConfig listed = driver_->Config();
+  listed.statistics = true;
+  listed.statistics_in_menu = true;
+  driver_->SetConfig(std::move(listed));
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_EQ(snapshot->menu.root->children.size(), 2U);
+  EXPECT_EQ(snapshot->menu.root->children.back().id, "control:statistics");
+  EXPECT_EQ(snapshot->menu.root->children.back().label_key, "statistics.title");
+
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+
+  const auto opened = driver_->TakeSnapshot();
+  EXPECT_FALSE(opened->menu.open);
+  ASSERT_TRUE(opened->modes.statistics.has_value());
+  EXPECT_TRUE(opened->modes.statistics->panel);
+  const std::vector<Effect> effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_EQ(std::get<MenuChoice>(effects.front()).item_id,
+            "control:statistics");
+}
+
+TEST_F(UiDriverTest, TheStatisticsRowLeavesWithItsSettingAndTinyPlayers) {
+  Create();
+  Load();
+  const std::size_t plain = driver_->TakeSnapshot()->menu.root->children.size();
+  UiConfig listed = driver_->Config();
+  listed.statistics = true;
+  listed.statistics_in_menu = true;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain + 1);
+  listed.statistics = false;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain);
+  listed.statistics = true;
+  listed.viewport_controls = ViewportControls::kMinimal;
+  driver_->SetConfig(listed);
+  for (const auto& row : driver_->TakeSnapshot()->menu.root->children) {
+    EXPECT_NE(row.id, "control:statistics");
+  }
+}
+
 TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   Create();
   Load();
@@ -917,7 +962,7 @@ TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
   EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
 }
 
-TEST_F(UiDriverTest, TheMenuCanLeaveOutTheControlsThatTheBarHasNoRoomFor) {
+TEST_F(UiDriverTest, AnUprightMenuOffersTheSoundAndLeavesOutPictureInPicture) {
   Create();
   Load();
   driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
@@ -926,9 +971,11 @@ TEST_F(UiDriverTest, TheMenuCanLeaveOutTheControlsThatTheBarHasNoRoomFor) {
   narrow.viewport_controls = ViewportControls::kNarrow;
   driver_->SetConfig(narrow);
   EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
-  narrow.menu_controls = false;
+  narrow.viewport_controls = ViewportControls::kUpright;
   driver_->SetConfig(std::move(narrow));
-  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  const auto upright = driver_->TakeSnapshot();
+  ASSERT_EQ(upright->menu.root->children.size(), 2U);
+  EXPECT_EQ(upright->menu.root->children[1].label_key, "control.mute");
 }
 
 TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {

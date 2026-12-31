@@ -28,6 +28,8 @@ const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/the
 const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
   ...theme,
   schemes: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8")).schemes,
+  volumeDirection: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8"))
+    .settings?.["ui.controls.volume_direction"],
 }));
 const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
 const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes.map((scheme) => ({
@@ -50,15 +52,18 @@ const contentFrames = ["chapters", "ad_bar"].flatMap((content) => ["spectrum", "
   name: `${content}_${path}`,
   content,
 })));
-const menuChoice = (text, selected = false) => ({
-  id: text, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
+const menuChoice = (text, selected = false, video = undefined, id = text) => ({
+  id, video, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
 });
 const menuPage = (id, children) => ({
   id, label_key: `menu.${id}`, label_args: {}, kind: "submenu", selected: false, children,
 });
 const menuTree = {
   id: "", label_key: "", label_args: {}, kind: "submenu", selected: false, children: [
-    menuPage("quality", [menuChoice("Auto", true), ...["2160p", "1080p", "720p"].map((text) => menuChoice(text))]),
+    menuPage("quality", [
+      menuChoice("Auto", true, { height: 2160, range: "pq" }, "quality:auto"),
+      ...[2160, 1080, 720].map((height) => menuChoice(`${height}p`, false, { height, range: "sdr" })),
+    ]),
     menuPage("audio", [menuChoice("English", true), menuChoice("Nederlands")]),
     menuPage("subtitles", [menuChoice("Off"), menuChoice("English", true)]),
     menuPage("speed", [menuChoice("1\u00d7", true), menuChoice("2\u00d7")]),
@@ -70,7 +75,7 @@ const menuFrames = [
   { state: "page", frame: "desktop", width: 560, height: 315, path: [0],
     box: { right: 16, bottom: 10, width: 286, height: 160, close: 26, padding: 6, corner: "16px", font: "13.5px" } },
   { state: "portrait", frame: "mobile", width: 330, height: 587, path: [],
-    box: { right: 8, bottom: 8, width: 314, height: 180, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
+    box: { right: 8, bottom: 8, width: 314, height: 235, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
   { state: "tv", frame: "tv", width: 1920, height: 1080, path: [0],
     box: { right: 24, bottom: 108, width: 429, height: 240, close: 0, padding: 9, corner: "24px", font: "20.25px" } },
 ].map(({ state: name, frame, width, height, path, box }) => ({
@@ -149,7 +154,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -381,6 +386,10 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
+    if (volume) {
+      await tab.getByRole("button", { name: "Mute" }).hover();
+      return await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
+    }
     if (menu !== undefined) {
       assert.deepEqual(await tab.evaluate(() => {
         const shadow = globalThis.fixture.element.shadowRoot;
@@ -690,4 +699,16 @@ test("a change to one theme colour only fails that scheme's frames", { skip: ski
     const changed = entry.theme.id === changedTheme && entry.scheme === "dark";
     assert.equal(within(outcome), !changed, `${entry.name} differs in ${outcome.pixels} pixels`);
   }
+});
+
+test("each official theme opens its volume slider the way it picks", { skip }, async () => {
+  const picking = themes.filter(({ volumeDirection }) => volumeDirection !== undefined);
+  assert.ok(picking.length >= 17);
+  const frame = { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 };
+  const opened = {};
+  for (const theme of picking) {
+    opened[theme.path] = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
+  }
+  assert.deepEqual(opened, Object.fromEntries(picking.map(({ path, volumeDirection }) =>
+    [path, volumeDirection === "upwards" ? "vertical" : "horizontal"])));
 });

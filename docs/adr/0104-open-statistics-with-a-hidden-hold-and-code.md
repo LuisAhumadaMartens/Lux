@@ -50,3 +50,14 @@ rows from one group and closes the panel with its button. While the squares are 
 reach playback. In a player narrower than 480 pixels the squares are smaller, as are the gaps and the word "Swipe", and
 smaller again under 340; the web renderer uses the same sizes. A player narrower than 480 pixels shows only the numbers,
 unless it is upright: there the graphs stay below the numbers, on the web and on desktop.
+
+## Amendment, 2026-12-30: a settings row in detailed themes
+
+A theme may also list Statistics in its settings menu, as the official themes with detailed quality information do. The
+row is added by the shared settings menu, last, and only while `ui.statistics.enabled` is on and the player is at least
+240 pixels wide. Choosing it closes the menu and opens the panel without the squares. The hold and the code stay as they
+are. A host that draws the themed menu but no statistics panel does not get the row.
+
+The look of the panel is the theme's `statistics.surface`
+([ADR-0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md#statistics)). On desktop a screen
+reader can also press the copy button.

@@ -28,21 +28,43 @@ The style applies to settings and to other panels that use the same menu roles.
 [Menu animation slots](animating-a-theme.md#slots) describe how the theme can animate those roles.
 The menu styles and transitions are available in the theme format while renderer support is being added.
 
-## Error card and notice
+## Statistics
 
-The web and desktop players already take the look of the error screen and of playback notices from
-`settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
+Every theme shows the same playback statistics and graphs, and viewers open them by holding the settings button. A theme
+chooses only what the panel sits on, and whether the settings menu lists it too. Set the two in `theme.json`, as in
+`"statistics": { "surface": "glass", "inSettings": true }`:
+
+| `surface` | The panel |
+|-----------|-----------|
+| `box` | A dark rounded box. This is the default |
+| `bare` | Text over a soft shade, with no box |
+| `glass` | A blurred, tinted panel with a thin edge. It turns solid where glass is off |
+| `corner` | A flat panel flush in the top left corner |
+
+A player narrower than 480 pixels that is not upright uses the same plain fill for every surface. Set `inSettings` to
+`true` to add a Statistics row to the settings menu; the web and desktop players draw it. Declare `requires.contract` as
+`2` when using this member.
+
+## Error card, notice and "Up next" card
+
+The web and desktop players already take the look of the error screen, of playback notices and of the "Up next"
+card from `settingsMenu`, so a theme restyles them without code. A theme on `requires.contract` 1 keeps the centred
 card and the notice at the top left.
 
-| `settingsMenu` | Error | Notice |
-|---|---|---|
-| `panel` | Centred over a dark scrim | A dark card at the top start |
-| `sheet` | A glass card over a light scrim | A glass pill at the top centre |
-| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge |
-| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon |
+| `settingsMenu` | Error | Notice | "Up next" |
+|---|---|---|---|
+| `panel` | Centred over a dark scrim | A dark card at the top start | A dark card above the bar |
+| `sheet` | A glass card over a light scrim | A glass pill at the top centre | A glass card above the bar |
+| `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
+| `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
-Players under 480 pixels wide centre every error and use the compact notice box. Upright players keep the
-full layouts. The icons of the card are the theme's own `error` and `close` icons.
+Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
+keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
+
+An application can also offer More details on the card, with `ui.error.details`. The menu style decides how the
+rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
+drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
+and under 240 pixels they are not offered. A theme needs nothing for this.
 
 ## Start from a copy
 
@@ -187,6 +209,10 @@ no space in the control row. Hover, keyboard focus or a wheel gesture over eithe
 On a touchscreen, tap once to open the slider. Tap again to toggle mute. When the up or down arrow changes
 the volume with no control focused, the slider shows for 1.2 seconds. Television layouts keep the mute
 button and omit the slider. The slider stays in the control row if the layout omits mute or an ad is playing.
+
+A theme picks the direction with `ui.controls.volume_direction` in its `settings`. `sideways` is the default and
+behaves as described above. `upwards` always opens the slider vertically, on the web and on desktop, even where there
+is room beside the button. It suits a bar whose mute button has other parts beside it.
 
 This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.
 

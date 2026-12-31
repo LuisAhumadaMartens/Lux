@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/types.h"
 
 namespace umbra::ui {
@@ -49,6 +50,7 @@ struct PointerTrackDistance {
 };
 struct CycleTimeMode {};
 struct DismissNotice {};
+struct ToggleErrorDetails {};
 struct UseInput {
   InputKind kind = InputKind::kPointer;
 };
@@ -136,7 +138,7 @@ using Intent = std::variant<
     UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext,
     BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
     CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
-    CloseStatistics, ReportAdVolume>;
+    CloseStatistics, ReportAdVolume, ToggleErrorDetails>;
 
 struct KeyboardInput {
   Intent intent;
@@ -191,6 +193,7 @@ struct LiveEdgeChanged {
 struct PlaybackEnded {};
 struct PlaybackFailed {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  ErrorFacts facts = {};
 };
 struct PlayRejected {};
 struct PresentationChanged {
@@ -249,6 +252,8 @@ struct AnimationEnvironmentChanged {
   bool visible = true;
 };
 
+struct StatisticsRequested {};
+
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
     Waiting, Seeking, Seeked, TimeUpdate, DurationChanged, SeekableChanged,
@@ -259,7 +264,7 @@ using EngineEvent = std::variant<
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
     AnimationEnvironmentChanged, SystemMotionChanged,
     PresentationAvailabilityChanged, PlaybackWarned, AdProgressChanged,
-    ChaptersChanged>;
+    ChaptersChanged, StatisticsRequested>;
 
 struct RegisterControl {
   std::string name;

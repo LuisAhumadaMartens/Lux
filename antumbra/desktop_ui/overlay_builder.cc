@@ -441,6 +441,71 @@ void UiOverlayBuilder::AppendShade(const ShadeCommand& shade, float density) {
   strip(middle, bottom, shade.middle_alpha, shade.bottom_alpha);
 }
 
+void UiOverlayBuilder::AppendFade(const FadeCommand& fade, float density) {
+  if (fade.rect.Empty()) {
+    return;
+  }
+  constexpr int kSteps = 6;
+  struct Stop {
+    float at;
+    float share;
+  };
+  const auto stops = [density](float start, float length, float ramp) {
+    std::vector<Stop> result{{.at = start * density, .share = 1.0F}};
+    const float fading = std::min(ramp, length);
+    if (fading > 0) {
+      for (int step = 0; step <= kSteps; ++step) {
+        const float share = static_cast<float>(step) / kSteps;
+        result.push_back(
+            {.at = (start + length - fading + (fading * share)) * density,
+             .share = (1.0F - share) * (fading / ramp)});
+      }
+      result.front().share = result.at(1).share;
+    } else {
+      result.push_back({.at = (start + length) * density, .share = 1.0F});
+    }
+    return result;
+  };
+  const std::vector<Stop> columns =
+      stops(fade.rect.x, fade.rect.width, fade.fade_right);
+  const std::vector<Stop> rows =
+      stops(fade.rect.y, fade.rect.height, fade.fade_bottom);
+  for (std::size_t row = 1; row < rows.size(); ++row) {
+    for (std::size_t column = 1; column < columns.size(); ++column) {
+      const Stop& left = columns[column - 1];
+      const Stop& right = columns[column];
+      const Stop& top = rows[row - 1];
+      const Stop& bottom = rows[row];
+      if (right.at <= left.at || bottom.at <= top.at) {
+        continue;
+      }
+      Quad quad;
+      quad.left = left.at;
+      quad.right = right.at;
+      quad.top = top.at;
+      quad.bottom = bottom.at;
+      quad.centre_x = (left.at + right.at) / 2;
+      quad.centre_y = (top.at + bottom.at) / 2;
+      OverlayVertex prototype;
+      prototype.red = fade.colour.red;
+      prototype.green = fade.colour.green;
+      prototype.blue = fade.colour.blue;
+      prototype.alpha = fade.colour.alpha;
+      prototype.half_width = ((right.at - left.at) / 2) + kFringe;
+      prototype.half_height = ((bottom.at - top.at) / 2) + kFringe;
+      prototype.kind = kKindBox;
+      const std::size_t first = vertices_.size();
+      AppendQuad(quad, prototype);
+      for (std::size_t index = first; index < vertices_.size(); ++index) {
+        OverlayVertex& vertex = vertices_[index];
+        const float across = vertex.local_x < 0 ? left.share : right.share;
+        const float down = vertex.local_y < 0 ? top.share : bottom.share;
+        vertex.alpha *= across * down;
+      }
+    }
+  }
+}
+
 void UiOverlayBuilder::AppendCutBar(const CutBarCommand& bar, float density) {
   const Rect box{bar.rect.x * density, bar.rect.y * density,
                  bar.rect.width * density, bar.rect.height * density};
@@ -946,6 +1011,9 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
     } else if (const auto* shade = std::get_if<ShadeCommand>(&command)) {
       SelectImage(0, current());
       AppendShade(*shade, density);
+    } else if (const auto* fade = std::get_if<FadeCommand>(&command)) {
+      SelectImage(0, current());
+      AppendFade(*fade, density);
     } else if (const auto* icon = std::get_if<IconCommand>(&command)) {
       SelectImage(0, current());
       AppendIcon(*icon, density);

@@ -30,38 +30,66 @@ namespace {
 using umbra::ui::ControlId;
 using umbra::ui::ControlView;
 
-constexpr float kLeading = 1.2F;
+constexpr float kPlainLeading = 1.2F;
 constexpr float kArtWidthToHeight = 16.0F / 9.0F;
 constexpr std::int64_t kMicrosecondsPerSecond = 1'000'000;
 constexpr std::int64_t kSecondsPerHour = 3600;
 constexpr std::uint32_t kPosterDimensionLimit = 8192;
 constexpr std::uint32_t kPosterWidthLimit = 448;
 
+constexpr float kButtonHitMinimum = 24;
+constexpr float kArtSmallestHeight = 40;
+
+enum class Align { kStart, kCentre, kEnd };
+
 struct CardMetrics {
+  CardStyle style = CardStyle::kPanel;
   bool small = false;
   bool narrow = false;
   bool minimal = false;
+  bool upright = false;
+  bool list = false;
+  float leading = kUpNextLeading;
   float title_size = kUpNextTitleSize;
+  float text_gap = kUpNextTextGap;
+  float button_size = kUpNextButtonSize;
   float button_height = 0;
   float button_padding = 0;
 };
 
 CardMetrics MetricsFor(const LayoutInput& input) {
   const float width = input.viewport.width;
-  CardMetrics metrics{.small = width < kSmallPlayerWidth,
-                      .narrow = width < kNarrowPlayerWidth,
-                      .minimal = width < kMinimalPlayerWidth};
+  const bool upright = ThemedUpright(input);
+  CardMetrics metrics{.style = CardStyleOf(*input.style),
+                      .small = !upright && width < kSmallPlayerWidth,
+                      .narrow = !upright && width < kNarrowPlayerWidth,
+                      .minimal = width < kMinimalPlayerWidth,
+                      .upright = upright};
+  metrics.list = metrics.style == CardStyle::kList;
+  if (input.style->settings_menu.empty()) {
+    metrics.leading = kPlainLeading;
+  }
   if (metrics.minimal) {
     metrics.title_size = kUpNextMinimalTitleSize;
   } else if (metrics.small) {
     metrics.title_size = kUpNextSmallTitleSize;
+  } else if (metrics.list) {
+    metrics.title_size = kUpNextListTitleSize;
+    metrics.text_gap = kUpNextListTextGap;
   }
   const bool touch = input.volume_touch;
-  const float block =
-      touch ? kUpNextTouchPaddingBlock : kUpNextButtonPaddingBlock;
+  float block = touch ? kUpNextTouchPaddingBlock : kUpNextButtonPaddingBlock;
   metrics.button_padding =
       touch ? kUpNextTouchPaddingInline : kUpNextButtonPaddingInline;
-  metrics.button_height = (kUpNextButtonSize * kLeading) + (2 * block);
+  if (metrics.list) {
+    const bool television =
+        input.view_model->modes.layout == umbra::ui::Layout::kTv;
+    metrics.button_size = kUpNextListButtonSize;
+    block = television ? kUpNextTelevisionPaddingBlock
+                       : kUpNextListButtonPaddingBlock;
+    metrics.button_padding = television ? kUpNextTelevisionPaddingInline : 0;
+  }
+  metrics.button_height = (metrics.button_size * metrics.leading) + (2 * block);
   if (touch) {
     metrics.button_height = std::max(metrics.button_height, kUpNextTouchTarget);
   }
@@ -71,6 +99,7 @@ CardMetrics MetricsFor(const LayoutInput& input) {
 struct Lines {
   TextBlock* block = nullptr;
   float size = 0;
+  float tracking = 0;
 };
 
 class Card {
@@ -86,6 +115,15 @@ class Card {
     const NextVideoCard& next = *input_->next_video;
     card.heading = input_->catalogue->Resolve("notice.up_next", {});
     card.poster = next.poster;
+    card.style = metrics_.style;
+    card.text_buttons = metrics_.list;
+    card.rtl = rtl_;
+    card.ring = kUpNextRing;
+    card.ring_icon = kUpNextRingIcon;
+    if (metrics_.style == CardStyle::kDrawer) {
+      card.ring = kUpNextDrawerRing;
+      card.ring_icon = kUpNextDrawerRingIcon;
+    }
     if (!metrics_.minimal) {
       std::string label = card.heading;
       if (seconds > 0) {
@@ -107,6 +145,10 @@ class Card {
     }
     if (metrics_.small) {
       PlaceStacked(card);
+    } else if (!metrics_.upright && metrics_.style == CardStyle::kDrawer) {
+      PlaceDrawer(card);
+    } else if (!metrics_.upright && metrics_.list) {
+      PlaceList(card);
     } else {
       PlacePanel(card);
     }
@@ -122,43 +164,61 @@ class Card {
     return block;
   }
 
-  [[nodiscard]] static std::vector<Lines> TextLines(UpNextLayout& card) {
+  [[nodiscard]] std::vector<Lines> TextLines(UpNextLayout& card) const {
     std::vector<Lines> lines;
     if (card.label) {
-      lines.push_back({.block = &*card.label, .size = card.label->font_size});
+      lines.push_back({.block = &*card.label,
+                       .size = card.label->font_size,
+                       .tracking = 0});
     }
-    lines.push_back({.block = &card.title, .size = card.title.font_size});
+    lines.push_back(
+        {.block = &card.title,
+         .size = card.title.font_size,
+         .tracking = metrics_.list ? kUpNextListTitleTracking : 0.0F});
     if (card.duration) {
-      lines.push_back(
-          {.block = &*card.duration, .size = card.duration->font_size});
+      lines.push_back({.block = &*card.duration,
+                       .size = card.duration->font_size,
+                       .tracking = 0});
     }
     return lines;
   }
 
-  [[nodiscard]] static float TextHeight(const std::vector<Lines>& lines) {
+  [[nodiscard]] float TextHeight(const std::vector<Lines>& lines) const {
     float height = 0;
     for (const Lines& line : lines) {
-      height += line.size * kLeading;
+      height += line.size * metrics_.leading;
     }
-    return height + (kUpNextTextGap * static_cast<float>(lines.size() - 1));
+    return height + (metrics_.text_gap * static_cast<float>(lines.size() - 1));
+  }
+
+  [[nodiscard]] float Aligned(const Rect& column, float width,
+                              Align align) const {
+    if (align == Align::kCentre) {
+      return column.x + ((column.width - width) / 2);
+    }
+    const float offset = align == Align::kEnd ? column.width - width : 0.0F;
+    return column.FromStart(offset, width, rtl_);
   }
 
   void PlaceText(const std::vector<Lines>& lines, const Rect& column, float top,
-                 bool centred) const {
+                 Align align) const {
     const FontMetrics font = input_->shaper->Metrics();
     for (const Lines& line : lines) {
       TextBlock& block = *line.block;
       block.shaped =
           ElideToWidth(*input_->shaper, input_->catalogue->Direction(),
                        block.text, line.size, column.width);
+      for (ShapedGlyph& glyph : block.shaped.glyphs) {
+        glyph.x_advance += line.tracking;
+        block.shaped.advance += line.tracking;
+      }
       const float width = block.shaped.advance * line.size;
-      const float height = line.size * kLeading;
+      const float height = line.size * metrics_.leading;
       const float box = (font.ascent + font.descent) * line.size;
       block.origin =
-          Point{centred ? column.x + ((column.width - width) / 2)
-                        : column.FromStart(0, width, rtl_),
+          Point{Aligned(column, width, align),
                 top + ((height - box) / 2) + (font.ascent * line.size)};
-      top += height + kUpNextTextGap;
+      top += height + metrics_.text_gap;
     }
   }
 
@@ -178,7 +238,7 @@ class Card {
 
   [[nodiscard]] TextBlock ButtonText(const ControlView& control) const {
     return Block(input_->catalogue->Resolve(control.label_key, {}),
-                 kUpNextButtonSize);
+                 metrics_.button_size);
   }
 
   void AddButton(const ControlView& control, const Rect& hit) {
@@ -201,63 +261,194 @@ class Card {
     layout_->controls.push_back(std::move(placed));
   }
 
-  void PlacePanel(UpNextLayout& card) {
-    const auto [width, height] = input_->viewport;
-    const Style& style = *input_->style;
-    const float art_height = kUpNextThumbnail / kArtWidthToHeight;
-    const std::vector<Lines> lines = TextLines(card);
-    const float text_height = TextHeight(lines);
-    const float row = std::max(art_height, text_height);
-    const float tall =
-        (2 * kUpNextPadding) + row + kUpNextGapRow + metrics_.button_height;
-    const float bottom = (2 * style.target) + style.large;
-    card.card =
-        Rect{rtl_ ? kUpNextInset : width - kUpNextInset - kUpNextWidth,
-             std::max(0.0F, height - bottom - tall), kUpNextWidth, tall};
-    if (input_->view_model->modes.layout == umbra::ui::Layout::kMobile &&
-        height > width) {
-      card.card.x = kUpNextSmallInset;
-      card.card.width = width - (2 * kUpNextSmallInset);
-    }
-    const Rect content{card.card.x + kUpNextPadding,
-                       card.card.y + kUpNextPadding,
-                       card.card.width - (2 * kUpNextPadding), row};
-    card.art = Rect{content.FromStart(0, kUpNextThumbnail, rtl_),
-                    content.y + ((row - art_height) / 2), kUpNextThumbnail,
-                    art_height};
-    const float column = content.width - kUpNextThumbnail - kUpNextGapColumn;
-    PlaceText(lines,
-              Rect{content.FromStart(kUpNextThumbnail + kUpNextGapColumn,
-                                     column, rtl_),
-                   content.y, column, row},
-              content.y + ((row - text_height) / 2), false);
+  void ShareButtons(const Rect& column, float top) {
     const std::vector<ControlView> buttons = Buttons();
     if (buttons.empty()) {
       return;
     }
     const auto count = static_cast<float>(buttons.size());
     const float each =
-        (content.width - (kUpNextActionsGap * (count - 1))) / count;
+        (column.width - (kUpNextActionsGap * (count - 1))) / count;
     float offset = 0;
     for (const ControlView& button : buttons) {
-      AddButton(button, Rect{content.FromStart(offset, each, rtl_),
-                             content.Bottom() + kUpNextGapRow, each,
+      AddButton(button, Rect{column.FromStart(offset, each, rtl_), top, each,
                              metrics_.button_height});
       offset += each + kUpNextActionsGap;
     }
   }
 
+  void FitButtons(const Rect& column, float top, Align align) {
+    const std::vector<ControlView> buttons = Buttons();
+    if (buttons.empty()) {
+      return;
+    }
+    float gap = kUpNextActionsGap;
+    if (metrics_.list) {
+      gap = input_->view_model->modes.layout == umbra::ui::Layout::kTv
+                ? kUpNextListTelevisionActionsGap
+                : kUpNextListActionsGap;
+    }
+    std::vector<float> widths;
+    float total = 0;
+    for (const ControlView& button : buttons) {
+      const TextBlock text = ButtonText(button);
+      widths.push_back(
+          std::max(kButtonHitMinimum, (text.shaped.advance * text.font_size) +
+                                          (2 * metrics_.button_padding)));
+      total += widths.back();
+    }
+    const float gaps = gap * static_cast<float>(buttons.size() - 1);
+    const float scale = total + gaps > column.width
+                            ? std::max(0.0F, column.width - gaps) / total
+                            : 1.0F;
+    const float used = (total * scale) + gaps;
+    const Rect row{Aligned(column, used, align), top, used,
+                   metrics_.button_height};
+    float offset = 0;
+    for (std::size_t index = 0; index < buttons.size(); ++index) {
+      const float each = widths.at(index) * scale;
+      AddButton(buttons.at(index), Rect{row.FromStart(offset, each, rtl_), top,
+                                        each, metrics_.button_height});
+      offset += each + gap;
+    }
+  }
+
+  [[nodiscard]] float BarHeight() const {
+    if (layout_->captions.has_value()) {
+      return layout_->captions->card;
+    }
+    const float rows = metrics_.narrow ? 1 : 2;
+    return (rows * input_->style->target) + input_->style->large;
+  }
+
+  void PlacePanel(UpNextLayout& card) {
+    const auto [width, height] = input_->viewport;
+    const bool sheet = metrics_.style == CardStyle::kSheet;
+    const bool side_style =
+        metrics_.style == CardStyle::kDrawer || metrics_.list;
+    float inset = sheet ? kUpNextSheetInset : kUpNextInset;
+    float panel = sheet ? kUpNextSheetWidth : kUpNextWidth;
+    float padding = sheet ? kUpNextSheetPadding : kUpNextPadding;
+    float bottom = BarHeight();
+    float gap = kUpNextGapRow;
+    float art_gap = kUpNextGapColumn;
+    card.radius = sheet ? kUpNextSheetRadius : kUpNextRadius;
+    const bool stretched =
+        metrics_.upright ||
+        (input_->view_model->modes.layout == umbra::ui::Layout::kMobile &&
+         height > width);
+    if (metrics_.upright) {
+      bottom += kUpNextUprightLift;
+      if (side_style) {
+        padding = kUpNextUprightPadding;
+        card.radius = kUpNextUprightRadius;
+        gap = metrics_.list ? kUpNextListGap : kUpNextDrawerGap;
+        art_gap = kUpNextDrawerGap;
+      }
+    }
+    if (stretched) {
+      inset = kUpNextSmallInset;
+      panel = width - (2 * kUpNextSmallInset);
+    }
+    const float border = sheet ? kUpNextSheetBorderWidth : 0.0F;
+    const bool art = !metrics_.list;
+    const float art_height = kUpNextThumbnail / kArtWidthToHeight;
+    const std::vector<Lines> lines = TextLines(card);
+    const float text_height = TextHeight(lines);
+    const float row = art ? std::max(art_height, text_height) : text_height;
+    const float tall =
+        (2 * (padding + border)) + row + gap + metrics_.button_height;
+    card.card = Rect{rtl_ ? inset : width - inset - panel,
+                     std::max(0.0F, height - bottom - tall), panel, tall};
+    const Rect content{card.card.x + padding + border,
+                       card.card.y + padding + border,
+                       card.card.width - (2 * (padding + border)), row};
+    Rect text = content;
+    if (art) {
+      card.art = Rect{content.FromStart(0, kUpNextThumbnail, rtl_),
+                      content.y + ((row - art_height) / 2), kUpNextThumbnail,
+                      art_height};
+      const float column = content.width - kUpNextThumbnail - art_gap;
+      text = Rect{content.FromStart(kUpNextThumbnail + art_gap, column, rtl_),
+                  content.y, column, row};
+    }
+    PlaceText(lines, text, content.y + ((row - text_height) / 2),
+              Align::kStart);
+    const float top = content.Bottom() + gap;
+    if (metrics_.upright && side_style) {
+      FitButtons(content, top, Align::kStart);
+    } else {
+      ShareButtons(content, top);
+    }
+  }
+
+  void PlaceDrawer(UpNextLayout& card) {
+    const auto [width, height] = input_->viewport;
+    const bool compact = width < kCompactPlayerWidth;
+    const float drawer =
+        compact ? kUpNextDrawerCompactWidth : kUpNextDrawerWidth;
+    const float inline_padding = compact ? kUpNextDrawerCompactPaddingInline
+                                         : kUpNextDrawerPaddingInline;
+    const float top_padding =
+        compact ? kUpNextDrawerCompactPaddingTop : kUpNextDrawerPaddingBlock;
+    float bottom_padding = compact ? BarHeight() : kUpNextDrawerPaddingBlock;
+    if (compact && input_->volume_touch) {
+      bottom_padding += kUpNextDrawerTouchLift;
+    }
+    card.full_height = true;
+    card.poster = input_->next_video->drawer_poster;
+    card.card = Rect{rtl_ ? 0.0F : width - drawer, 0, drawer, height};
+    const Rect content{card.card.x + inline_padding, top_padding,
+                       drawer - (2 * inline_padding),
+                       std::max(0.0F, height - top_padding - bottom_padding)};
+    const std::vector<Lines> lines = TextLines(card);
+    const float text_height = TextHeight(lines);
+    const float rest = text_height + kUpNextDrawerGap + metrics_.button_height;
+    float art_height = std::min(content.width / kArtWidthToHeight,
+                                content.height - rest - kUpNextDrawerGap);
+    if (art_height < kArtSmallestHeight) {
+      art_height = 0;
+    }
+    const float tall =
+        rest + (art_height > 0 ? art_height + kUpNextDrawerGap : 0.0F);
+    float top = content.y + std::max(0.0F, (content.height - tall) / 2);
+    if (art_height > 0) {
+      const float art_width = art_height * kArtWidthToHeight;
+      card.art = Rect{content.x + ((content.width - art_width) / 2), top,
+                      art_width, art_height};
+      top += art_height + kUpNextDrawerGap;
+    }
+    PlaceText(lines, content, top, Align::kStart);
+    ShareButtons(content, top + text_height + kUpNextDrawerGap);
+  }
+
+  void PlaceList(UpNextLayout& card) {
+    const auto [width, height] = input_->viewport;
+    const float list = std::round(width * kUpNextListWidth);
+    const float padding = width < kCompactPlayerWidth
+                              ? kUpNextListCompactPaddingInline
+                              : kUpNextListPaddingInline;
+    card.full_height = true;
+    card.card = Rect{rtl_ ? 0.0F : std::round(width) - list, 0, list, height};
+    const std::vector<Lines> lines = TextLines(card);
+    const float text_height = TextHeight(lines);
+    const float tall = text_height + kUpNextListGap + metrics_.button_height;
+    const Rect column{card.card.x + padding,
+                      std::max(0.0F, (height - tall) / 2),
+                      std::max(0.0F, list - (2 * padding)), tall};
+    PlaceText(lines, column, column.y, Align::kEnd);
+    FitButtons(column, column.y + text_height + kUpNextListGap, Align::kEnd);
+  }
+
   void PlaceStacked(UpNextLayout& card) {
     const auto [width, height] = input_->viewport;
-    const Style& style = *input_->style;
     card.panel = false;
     card.centred = true;
-    float bottom = (2 * style.target) + style.large;
+    float bottom = BarHeight();
     float gap = kUpNextSmallGap;
     float pad_block = kUpNextSmallPaddingBlock;
     float pad_inline = kUpNextSmallPaddingInline;
     if (metrics_.narrow) {
-      bottom = style.target + style.large;
       gap = kUpNextNarrowGap;
     }
     if (metrics_.minimal) {
@@ -276,35 +467,11 @@ class Card {
     const float text_height = TextHeight(lines);
     const float tall = text_height + gap + metrics_.button_height;
     const float room = card.card.height - (2 * pad_block);
-    float top = card.card.y + pad_block + std::max(0.0F, (room - tall) / 2);
+    const float top =
+        card.card.y + pad_block + std::max(0.0F, (room - tall) / 2);
     const Rect column{card.card.x + pad_inline, top, inner, text_height};
-    PlaceText(lines, column, top, true);
-    top += text_height + gap;
-    const std::vector<ControlView> buttons = Buttons();
-    std::vector<float> widths;
-    float total = 0;
-    for (const ControlView& button : buttons) {
-      const TextBlock text = ButtonText(button);
-      widths.push_back((text.shaped.advance * text.font_size) +
-                       (2 * metrics_.button_padding));
-      total += widths.back();
-    }
-    if (buttons.empty()) {
-      return;
-    }
-    const float gaps =
-        kUpNextActionsGap * static_cast<float>(buttons.size() - 1);
-    const float scale =
-        total + gaps > inner ? std::max(0.0F, inner - gaps) / total : 1.0F;
-    const Rect row{column.x + ((inner - (total * scale) - gaps) / 2), top,
-                   (total * scale) + gaps, metrics_.button_height};
-    float offset = 0;
-    for (std::size_t index = 0; index < buttons.size(); ++index) {
-      const float each = widths.at(index) * scale;
-      AddButton(buttons.at(index), Rect{row.FromStart(offset, each, rtl_), top,
-                                        each, metrics_.button_height});
-      offset += each + kUpNextActionsGap;
-    }
+    PlaceText(lines, column, top, Align::kCentre);
+    FitButtons(column, top + text_height + gap, Align::kCentre);
   }
 
   Layout* layout_;
@@ -385,7 +552,7 @@ std::array<std::uint8_t, 4> AverageOf(std::span<const std::uint8_t> rgba,
 
 std::shared_ptr<const umbra::player::BitmapCue> UpNextPoster(
     std::span<const std::uint8_t> rgba, std::uint32_t width,
-    std::uint32_t height) {
+    std::uint32_t height, float shown_width) {
   if (width == 0 || height == 0 || width > kPosterDimensionLimit ||
       height > kPosterDimensionLimit ||
       rgba.size() != std::size_t{width} * height * 4) {
@@ -399,7 +566,7 @@ std::shared_ptr<const umbra::player::BitmapCue> UpNextPoster(
                                               poster->width / crop.width));
   poster->rgba.reserve(std::size_t{poster->width} * poster->height * 4);
   const float radius =
-      static_cast<float>(poster->width) * kUpNextArtRadius / kUpNextThumbnail;
+      static_cast<float>(poster->width) * kUpNextArtRadius / shown_width;
   const auto edge = [](std::uint32_t index, std::uint32_t from,
                        std::uint32_t to) {
     return static_cast<std::uint32_t>(std::uint64_t{index} * from / to);
@@ -445,7 +612,7 @@ void PlaceUpNext(Layout& layout, const LayoutInput& input) {
   if (!UpNextCardWanted(input)) {
     return;
   }
-  if (input.viewport.width < kNarrowPlayerWidth) {
+  if (input.viewport.width < kNarrowPlayerWidth && !ThemedUpright(input)) {
     HideSeek(layout);
   }
   Card(layout, input).Place(modes.up_next_seconds.value_or(0));

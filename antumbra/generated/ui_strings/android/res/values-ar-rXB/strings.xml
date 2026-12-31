@@ -28,6 +28,7 @@
   <string name="control_skip_ad" formatted="false">[Skip ad]</string>
   <string name="control_unmute" formatted="false">[Unmute]</string>
   <string name="control_volume" formatted="false">[Volume]</string>
+  <string name="error_back" formatted="false">[Back]</string>
   <string name="error_code_1001_advice" formatted="false">[Check your connection, then try again.]</string>
   <string name="error_code_1001_title" formatted="false">[Can’t connect]</string>
   <string name="error_code_1002_advice" formatted="false">[Your account or region may not include it.]</string>
@@ -44,8 +45,19 @@
   <string name="error_code_5001_title" formatted="false">[This video is protected]</string>
   <string name="error_copied" formatted="false">[Copied]</string>
   <string name="error_copy_code" formatted="false">[{code}, copy]</string>
+  <string name="error_copy_details" formatted="false">[{code}, copy with the details]</string>
+  <string name="error_detail_attempts" formatted="false">[Attempts]</string>
+  <string name="error_detail_attempts_of" formatted="false">[{count} of {limit}]</string>
+  <string name="error_detail_codec" formatted="false">[Codec]</string>
+  <string name="error_detail_name" formatted="false">[Error]</string>
+  <string name="error_detail_reason" formatted="false">[Reason]</string>
+  <string name="error_detail_server" formatted="false">[Server]</string>
+  <string name="error_detail_server_reply" formatted="false">[Server reply]</string>
+  <string name="error_details" formatted="false">[More details]</string>
+  <string name="error_details_title" formatted="false">[Details]</string>
   <string name="error_generic_advice" formatted="false">[Close the video and open it again.]</string>
   <string name="error_generic_title" formatted="false">[Something went wrong]</string>
+  <string name="error_hide_details" formatted="false">[Hide details]</string>
   <string name="error_leave_fullscreen" formatted="false">[Leave full screen]</string>
   <string name="error_message" formatted="false">[{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}]</string>
   <string name="error_retry" formatted="false">[Try again]</string>
@@ -59,6 +71,7 @@
   <string name="menu_picture" formatted="false">[Picture]</string>
   <string name="menu_quality" formatted="false">[Quality]</string>
   <string name="menu_quality_auto" formatted="false">[Auto]</string>
+  <string name="menu_quality_auto_now" formatted="false">[Auto, {value}]</string>
   <string name="menu_speed" formatted="false">[Speed]</string>
   <string name="menu_speed_normal" formatted="false">[Normal]</string>
   <string name="menu_subtitles" formatted="false">[Subtitles]</string>

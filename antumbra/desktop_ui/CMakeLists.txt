@@ -27,10 +27,13 @@ add_library(antumbra_desktop_ui STATIC
   icons.cc
   input_translator.cc
   interface_fonts.cc
+  error_details_layout.cc
   layout.cc
   ad_bar.cc
   ad_motion.cc
   menu_layout.cc
+  menu_motion.cc
+  menu_values.cc
   menu_paint.cc
   motion.cc
   overlay_builder.cc

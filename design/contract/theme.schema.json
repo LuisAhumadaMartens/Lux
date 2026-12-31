@@ -121,6 +121,24 @@
       "enum": ["panel", "list", "sheet", "drawer"],
       "default": "panel"
     },
+    "statistics": {
+      "description": "How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "surface": {
+          "description": "What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`.",
+          "type": "string",
+          "enum": ["bare", "box", "glass", "corner"],
+          "default": "box"
+        },
+        "inSettings": {
+          "description": "Whether the settings menu also lists the statistics.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "animations": {
       "description": "One animation for each slot the theme animates. An absent slot plays nothing.",
       "type": "object",
@@ -199,6 +217,7 @@
     {
       "properties": {
         "settingsMenu": false,
+        "statistics": false,
         "clock": false,
         "options": { "additionalProperties": { "properties": { "clock": false } } },
         "animations": { "patternProperties": { "^menu\\.": false } },
@@ -281,6 +300,7 @@
         "ui.controls.spacing.gap_px",
         "ui.controls.spacing.row_gap_px",
         "ui.controls.spacing.side_px",
+        "ui.controls.volume_direction",
         "ui.layout.desktop",
         "ui.layout.mobile",
         "ui.layout.tv",
@@ -688,6 +708,7 @@
         "ui.controls.centre_play": { "enum": ["none", "bare", "disc", "glass"] },
         "ui.controls.glass": { "enum": ["full", "inset", "awake"] },
         "ui.controls.shadows": { "type": "boolean" },
+        "ui.controls.volume_direction": { "enum": ["sideways", "upwards"] },
         "ui.controls.spacing.bottom_px": { "type": "integer", "minimum": 0, "maximum": 256 },
         "ui.controls.spacing.captions_px": { "type": "integer", "minimum": 0, "maximum": 256 },
         "ui.controls.spacing.button_gap_px": { "type": "integer", "minimum": 0, "maximum": 256 },

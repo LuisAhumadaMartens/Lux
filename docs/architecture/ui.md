@@ -520,11 +520,16 @@ the result to the renderer.
 - `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
   controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,
   portrait, live, touch and television players, and limit the text to 15, 13 and 12 pixels as the player gets smaller.
+  The "Up next" card rests at the same height, whether or not the controls show.
 - `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
   contrast draw the bar without it.
 - `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
   for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
   shows, after the end and after an error.
+- `ui.controls.volume_direction` says where the volume slider opens. With `sideways` it opens beside the mute button
+  where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
+  track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
+  mute button with room only below it.
 - `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
   a panel that appears only while the pointer is near.
 - `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when
@@ -674,7 +679,8 @@ localisable. `label_args` appears in the ViewModel JSON only when it is not empt
 Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivate` and `MenuBack`. A pointer uses
 `MenuPick{index}`, which highlights the row at `index` in the current level and activates it as `MenuActivate` would:
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
-and stays open. An index past the end of the level, or a pick while the menu is closed, changes nothing.
+and stays open. With `UiConfig::themed_menu`, a choice on a page of the settings keeps the menu open too, so that the
+viewer sees the new check mark. An index past the end of the level, or a pick while the menu is closed, changes nothing.
 
 A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
 open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the

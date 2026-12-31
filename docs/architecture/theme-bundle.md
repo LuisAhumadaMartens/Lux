@@ -153,6 +153,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
 | Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
+| Statistics | `theme.statistics` reports an unknown or wrongly typed member of `statistics`. |
 | Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` warns when a theme leaves out a replaceable icon in its declared contract version; `theme.icon.required` replaces that warning when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
 | Fonts | `theme.font.name`, `family`, `licence`, `licence_file`, `faces`, `face`, `weight`, `style`, `ranges`, `features`, `member` and `limit` check the `fonts` section against the schema: at most two families and four faces in total, an SPDX licence expression, a licence text file with content, and face files that the theme contains; `theme.file.missing` names a missing file. |
 
@@ -479,10 +480,14 @@ supplies the catalogue code and retry flag. The UI catalogue supplies a heading 
 own contrast-safe shade and text colours. The token generator writes the default panel metrics and
 colours for both renderers. Theme icons remain available through the existing icon inventory.
 
-The only clipboard data in this panel is the displayed `LUX-xxxx` code. Retry appears for retryable
-errors, and fullscreen adds an exit. Theme-defined error, notice and reconnecting presentations
+Retry appears for retryable errors, and fullscreen adds an exit. Copying the code puts the `LUX-xxxx` code on the
+clipboard, followed by the rows of the details while they are open.
+
+When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
+are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. Theme-defined error, notice and reconnecting presentations
 will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
-Diagnostic details and reconnecting follow in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
+Reconnecting follows in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
 
 ### Notices
 

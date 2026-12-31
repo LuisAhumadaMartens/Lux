@@ -28,6 +28,7 @@
   <string name="control_skip_ad" formatted="false">[Skíp ád ~~~]</string>
   <string name="control_unmute" formatted="false">[Úñmúté ~~~]</string>
   <string name="control_volume" formatted="false">[Vólúmé ~~~]</string>
+  <string name="error_back" formatted="false">[Báçk ~~~]</string>
   <string name="error_code_1001_advice" formatted="false">[Çhéçk ýóúr çóññéçtíóñ, théñ trý ágáíñ. ~~~]</string>
   <string name="error_code_1001_title" formatted="false">[Çáñ’t çóññéçt ~~~]</string>
   <string name="error_code_1002_advice" formatted="false">[Yóúr áççóúñt ór régíóñ máý ñót íñçlúdé ít. ~~~]</string>
@@ -44,8 +45,19 @@
   <string name="error_code_5001_title" formatted="false">[Thís vídéó ís prótéçtéd ~~~]</string>
   <string name="error_copied" formatted="false">[Çópíéd ~~~]</string>
   <string name="error_copy_code" formatted="false">[{code}, çópý ~~~]</string>
+  <string name="error_copy_details" formatted="false">[{code}, çópý wíth thé détáíls ~~~]</string>
+  <string name="error_detail_attempts" formatted="false">[Áttémpts ~~~]</string>
+  <string name="error_detail_attempts_of" formatted="false">[{count} óf {limit} ~~~]</string>
+  <string name="error_detail_codec" formatted="false">[Çódéç ~~~]</string>
+  <string name="error_detail_name" formatted="false">[Érrór ~~~]</string>
+  <string name="error_detail_reason" formatted="false">[Réásóñ ~~~]</string>
+  <string name="error_detail_server" formatted="false">[Sérvér ~~~]</string>
+  <string name="error_detail_server_reply" formatted="false">[Sérvér réplý ~~~]</string>
+  <string name="error_details" formatted="false">[Móré détáíls ~~~]</string>
+  <string name="error_details_title" formatted="false">[Détáíls ~~~]</string>
   <string name="error_generic_advice" formatted="false">[Çlósé thé vídéó áñd ópéñ ít ágáíñ. ~~~]</string>
   <string name="error_generic_title" formatted="false">[Sóméthíñg wéñt wróñg ~~~]</string>
+  <string name="error_hide_details" formatted="false">[Hídé détáíls ~~~]</string>
   <string name="error_leave_fullscreen" formatted="false">[Léávé fúll sçrééñ ~~~]</string>
   <string name="error_message" formatted="false">[{category, select, network {Ñétwórk érrór {code}.} decode {Déçódér érrór {code}.} other {Pláýbáçk stóppéd. Érrór {code}.}} ~~~]</string>
   <string name="error_retry" formatted="false">[Trý ágáíñ ~~~]</string>
@@ -59,6 +71,7 @@
   <string name="menu_picture" formatted="false">[Píçtúré ~~~]</string>
   <string name="menu_quality" formatted="false">[Qúálítý ~~~]</string>
   <string name="menu_quality_auto" formatted="false">[Áútó ~~~]</string>
+  <string name="menu_quality_auto_now" formatted="false">[Áútó, {value} ~~~]</string>
   <string name="menu_speed" formatted="false">[Spééd ~~~]</string>
   <string name="menu_speed_normal" formatted="false">[Ñórmál ~~~]</string>
   <string name="menu_subtitles" formatted="false">[Súbtítlés ~~~]</string>

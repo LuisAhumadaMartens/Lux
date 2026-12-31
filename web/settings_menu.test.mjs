@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyMenuStyle, menuStyle, panelSizes } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, panelSizes } from "./settings_menu.mjs";
 
 const WIDE = { tv: false, touch: false, portrait: false, rows: 2, fixedLive: false };
 
@@ -62,4 +62,53 @@ test("the portrait panel is marked until the player turns or the theme changes",
   assert.equal(node.attributes.has("data-portrait"), false);
   applyMenuStyle(node, null, WIDE);
   assert.equal(node.attributes.size, 0);
+});
+
+const choice = (id, selected, video) => ({ id, label_key: "menu.literal", kind: "choice", selected, video, children: [] });
+const submenu = (id, children) => ({ id, label_key: `menu.${id}`, kind: "submenu", selected: false, children });
+const texts = { label: ({ id }) => id, automatic: (value) => `Auto, ${value}`, usualSpeed: () => "Normal" };
+const settings = (automatic, range = "pq") => submenu("", [
+  submenu("quality", [
+    choice("quality:auto", automatic, { height: 2160, range }), choice("quality:1", !automatic, { height: 1080, range: "sdr" }),
+    choice("quality:2", false, { height: 720, range: "sdr" }), choice("quality:3", false, { height: 2160, range }),
+  ]),
+  submenu("picture", [choice("picture:auto", true), choice("picture:hdr", false)]),
+  submenu("audio", [choice("English", true)]),
+  submenu("speed", [choice("speed:1", true)]),
+  submenu("empty", []),
+]);
+const rows = (level) => level.children.map((node) => {
+  const { label, value, tag } = menuRowText(node, level, texts);
+  return [label, value, tag];
+});
+
+test("the rows of the menu name what plays", () => {
+  assert.deepEqual(rows(settings(true)), [
+    ["quality", "Auto, 2160p", "HDR"], ["picture", "Auto, HDR", undefined], ["audio", "English", undefined], ["speed", "Normal", undefined],
+    ["empty", undefined, undefined],
+  ]);
+  assert.deepEqual(rows(settings(false)).slice(0, 2), [["quality", "quality:1", undefined], ["picture", "Auto, SDR", undefined]]);
+  assert.deepEqual(rows(settings(true, "sdr")).slice(0, 2), [["quality", "Auto, 2160p", undefined], ["picture", "Auto, SDR", undefined]]);
+});
+
+test("a menu without details of the video shows the choices alone", () => {
+  const level = submenu("", [submenu("quality", [choice("quality:auto", true)]), submenu("picture", [choice("picture:auto", true)])]);
+  assert.deepEqual(rows(level), [["quality", "quality:auto", undefined], ["picture", "picture:auto", undefined]]);
+});
+
+test("the quality page tags 4K and HD and shows the resolution beside Auto", () => {
+  assert.deepEqual(rows(settings(true).children[0]), [
+    ["quality:auto", "2160p", undefined], ["quality:1", undefined, "HD"], ["quality:2", undefined, undefined], ["quality:3", undefined, "4K"],
+  ]);
+});
+
+test("captions keep clear of the settings on the side where they open", () => {
+  const usual = { tv: false, rtl: false };
+  assert.deepEqual(captionsBeside("panel", usual), { left: 12, right: 312 });
+  assert.deepEqual(captionsBeside("panel", { ...usual, rtl: true }), { left: 312, right: 12 });
+  assert.deepEqual(captionsBeside("panel", { ...usual, tv: true }), { left: 18, right: 468 });
+  assert.deepEqual(captionsBeside("sheet", usual), { left: 12, right: 456 });
+  assert.deepEqual(captionsBeside("drawer", usual), { left: 12, right: 316 });
+  assert.equal(captionsBeside("list", usual), null);
+  assert.equal(captionsBeside(null, usual), null);
 });

@@ -26,14 +26,15 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 28> kKnownMembers = {
+constexpr std::array<std::string_view, 29> kKnownMembers = {
     "$schema",       "format",      "id",       "name",
     "version",       "description", "authors",  "licence",
     "requires",      "schemes",     "fit",      "sizing",
     "aspectRatio",   "tokens",      "options",  "icons",
     "routeControls", "decorations", "fonts",    "settingsMenu",
     "animations",    "filters",     "surfaces", "layoutDefaults",
-    "layouts",       "settings",    "clock",    "preview"};
+    "layouts",       "settings",    "clock",    "preview",
+    "statistics"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -212,7 +213,7 @@ struct NamedSetting {
   std::string_view problem;
 };
 
-constexpr std::array<NamedSetting, 4> kNamedSettings{{
+constexpr std::array<NamedSetting, 5> kNamedSettings{{
     {.key = "ui.controls.centre_play",
      .names = {"none", "bare", "disc", "glass"},
      .problem = "the centre play button is none, bare, disc or glass"},
@@ -225,6 +226,9 @@ constexpr std::array<NamedSetting, 4> kNamedSettings{{
     {.key = "ui.time.separator",
      .names = {"slash", "bar", "dot"},
      .problem = "the time separator is slash, bar or dot"},
+    {.key = "ui.controls.volume_direction",
+     .names = {"sideways", "upwards"},
+     .problem = "the volume direction is sideways or upwards"},
 }};
 
 constexpr std::array<std::string_view, 6> kFractionSettings{
@@ -644,6 +648,42 @@ void CheckClockContract(ManifestContext& context,
   }
 }
 
+void CheckStatistics(ManifestContext& context,
+                     const base::JsonValue::Object& manifest) {
+  const base::JsonValue* statistics = Member(manifest, "statistics");
+  if (statistics == nullptr) {
+    return;
+  }
+  const auto* members = AsObject(statistics);
+  if (members == nullptr) {
+    context.Error("theme.statistics", "/statistics",
+                  "the statistics of a theme are an object");
+    return;
+  }
+  for (const auto& [name, value] : *members) {
+    if (name == "surface") {
+      const std::string* surface = AsString(&value);
+      if (surface == nullptr ||
+          !context.contract->statistics_surfaces.contains(*surface)) {
+        context.Error("theme.statistics", "/statistics/surface",
+                      "the statistics surface is bare, box, glass or corner");
+      }
+    } else if (name == "inSettings") {
+      if (!AsBool(&value).has_value()) {
+        context.Error("theme.statistics", "/statistics/inSettings",
+                      "inSettings is true or false");
+      }
+    } else {
+      context.Error("theme.statistics", Child("/statistics", name),
+                    "unknown statistics member");
+    }
+  }
+  if (RequiredContract(manifest).value_or(1) < 2) {
+    context.Error("theme.contract.requires", "/statistics",
+                  "a statistics look needs contract 2");
+  }
+}
+
 void CheckMenu(ManifestContext& context,
                const base::JsonValue::Object& manifest) {
   const int64_t required_contract = RequiredContract(manifest).value_or(1);
@@ -1031,6 +1071,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckFilters(context, *manifest);
   CheckLayouts(context, *manifest);
   CheckMenu(context, *manifest);
+  CheckStatistics(context, *manifest);
   CheckClockContract(context, *manifest);
   CheckAnimationAssets(context, *manifest, ReadAnimations(context, *manifest));
   return context.errors == 0;

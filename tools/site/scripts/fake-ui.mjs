@@ -34,6 +34,16 @@ export function controlsSection(overrides = {}) {
       ...(replay ? [item({
         control_id: 11, name: "replay_centre", kind: "button", role: "button", slot: "leading", ...replayFace,
       })] : []),
+      ...(overrides.upNext === undefined ? [] : [
+        item({
+          control_id: 12, name: "up_next_play", kind: "button", role: "button", slot: "centre",
+          label_key: "control.play_now", icon_token: "icon.play",
+        }),
+        item({
+          control_id: 13, name: "up_next_cancel", kind: "button", role: "button", slot: "centre",
+          label_key: "control.cancel", icon_token: "icon.close",
+        }),
+      ]),
       item({
         control_id: 3, name: "mute", kind: "toggle_button", role: "button", slot: "leading", pressed: overrides.muted === true,
         label_key: "control.mute", icon_token: overrides.muted === true ? "icon.volume_off" : "icon.volume_on",

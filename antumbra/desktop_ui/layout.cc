@@ -15,6 +15,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/error_details_layout.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
@@ -26,9 +27,10 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
+#include "lux/desktop_ui/text_blocks.h"
 #include "lux/desktop_ui/text_shaper.h"
-#include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/up_next.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
@@ -53,16 +55,6 @@ constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
 constexpr float kSameRowTolerance = 0.5F;
 
-float LineHeight(const FontMetrics& metrics, float font_size) {
-  return (metrics.ascent + metrics.descent) * font_size;
-}
-
-float BaselineIn(const FontMetrics& metrics, float font_size, float top,
-                 float height) {
-  const float line = LineHeight(metrics, font_size);
-  return top + ((height - line) / 2) + (metrics.ascent * font_size);
-}
-
 ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
                            const Style& style, bool rtl) {
   ControlLayout placed;
@@ -83,27 +75,6 @@ ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
                        side, side};
   }
   return placed;
-}
-
-TextBlock MakeBlock(const TextShaper& shaper, const StringCatalogue& catalogue,
-                    std::string text, float font_size) {
-  TextBlock block;
-  block.shaped = shaper.Shape(text, catalogue.Direction());
-  block.text = std::move(text);
-  block.font_size = font_size;
-  return block;
-}
-
-std::vector<TextBlock> MakeWrappedBlocks(const TextShaper& shaper,
-                                         const StringCatalogue& catalogue,
-                                         const std::string& text,
-                                         float font_size, float max_width) {
-  std::vector<TextBlock> blocks;
-  for (std::string& line :
-       WrapText(shaper, catalogue.Direction(), text, font_size, max_width)) {
-    blocks.push_back(MakeBlock(shaper, catalogue, std::move(line), font_size));
-  }
-  return blocks;
 }
 
 TextBlock LiveBadgeLabel(const LayoutInput& input) {
@@ -229,17 +200,6 @@ ErrorTextKeys ErrorText(umbra::base::ErrorCode code) {
   return ErrorTextKeys{.code = code,
                        .title = "error.generic.title",
                        .advice = "error.generic.advice"};
-}
-
-CardStyle CardStyleOf(const Style& style) {
-  if (style.settings_menu == kSheetStyle) {
-    return CardStyle::kSheet;
-  }
-  if (style.settings_menu == kDrawerStyle) {
-    return CardStyle::kDrawer;
-  }
-  return style.settings_menu == kListStyle ? CardStyle::kList
-                                           : CardStyle::kPanel;
 }
 
 struct ErrorFrame {
@@ -522,6 +482,17 @@ std::optional<ErrorLayout> PlaceError(const LayoutInput& input) {
                           content.advice_line, top + size.gap);
   }
   PlaceErrorActions(error, frame, std::move(content), metrics, width, top);
+  error.copy_text = error.code;
+  if (modes.error->details.has_value() && width >= kNoticeTinyWidth) {
+    ArrangeErrorDetails(error, {.layout = &input,
+                                .details = &*modes.error->details,
+                                .size = size,
+                                .style = frame.style,
+                                .portrait = frame.portrait,
+                                .plain_retry = frame.plain_retry,
+                                .side = frame.side,
+                                .max_width = frame.max_width});
+  }
   if (modes.presentation == umbra::ui::PresentationMode::kFullscreen) {
     error.buttons.push_back(LeaveFullscreenButton(input.viewport));
   }
@@ -799,9 +770,14 @@ const umbra::theme::ReplaySize& ReplaySizeFor(float width) {
   return umbra::theme::kDefaultReplaySize;
 }
 
-float LiveEndedTop(Size viewport, bool under_replay) {
-  const auto [width, height] = viewport;
-  const float centre = height * ReplaySizeFor(width).centre_fraction;
+float LiveEndedTop(Size viewport, bool under_replay, bool upright) {
+  const float height = viewport.height;
+  const float width = upright
+                          ? std::max(viewport.width, float{kCompactPlayerWidth})
+                          : viewport.width;
+  const float centre =
+      height * (upright ? kUpNextUprightReplayCentre
+                        : ReplaySizeFor(width).centre_fraction);
   if (width < kSmallPlayerWidth) {
     if (under_replay) {
       return centre + kLiveEndedSmallOffset;
@@ -832,12 +808,13 @@ std::optional<LiveEndedLayout> PlaceLiveEnded(const Layout& layout,
   float font = kLiveEndedFontSize;
   if (width < kMinimalPlayerWidth) {
     font = kLiveEndedMinimalFontSize;
-  } else if (width < kSmallPlayerWidth) {
+  } else if (width < kSmallPlayerWidth && !ThemedUpright(input)) {
     font = kLiveEndedSmallFontSize;
   }
   const float line_height = font * kLiveEndedLeading;
   const float first = LiveEndedTop(
-      input.viewport, layout.Find(ControlId::kReplayCentre) != nullptr);
+      input.viewport, layout.Find(ControlId::kReplayCentre) != nullptr,
+      ThemedUpright(input));
   float inset = kLiveEndedInset;
   const ControlLayout* way_out = layout.Find(ControlId::kFullscreen);
   if (width < kMinimalPlayerWidth && way_out != nullptr &&
@@ -1054,6 +1031,27 @@ class Packer {
         });
   }
 
+  [[nodiscard]] static bool CombinesTime(
+      const std::vector<umbra::ui::LayoutRegionView>& regions) {
+    return !HasItem(regions, umbra::theme::LayoutItemKind::kTimePrimary) ||
+           !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
+  }
+
+  static bool SplitsTime(umbra::ui::TimeMode mode) {
+    return mode == umbra::ui::TimeMode::kSplitTotal ||
+           mode == umbra::ui::TimeMode::kSplitRemaining;
+  }
+
+  [[nodiscard]] bool HidesUprightTotal() const {
+    const auto& regions = view_model_->layout.regions;
+    const auto bottom = std::ranges::find(regions, "bottom",
+                                          &umbra::ui::LayoutRegionView::name);
+    return !edge_overlay_ && bottom != regions.end() &&
+           bottom->rows.size() == 1 &&
+           (CombinesTime(regions) ||
+            !SplitsTime(view_model_->progress.time_mode));
+  }
+
   [[nodiscard]] BarConditions Conditions(bool edge) const {
     const auto& modes = view_model_->modes;
     return BarConditions{.viewport = input_->viewport,
@@ -1095,7 +1093,10 @@ class Packer {
   Layout Run() {
     layout_.viewport = input_->viewport;
     const float width = ContentWidth();
-    layout_.viewport_controls = ViewportControlsFor(width);
+    layout_.viewport_controls = ViewportControlsFor(
+        Size{width, view_model_->modes.ad_active ? 0 : input_->viewport.height},
+        spacing_.has_value() &&
+            view_model_->modes.layout != umbra::ui::Layout::kTv);
     if (PlaceAdBar()) {
       return std::move(layout_);
     }
@@ -1105,7 +1106,10 @@ class Packer {
       layout_.menu = PlaceMenu(*input_, layout_);
       return std::move(layout_);
     }
-    layout_.elapsed_time_only = width < kSmallPlayerWidth;
+    const bool upright =
+        layout_.viewport_controls == ViewportControls::kUpright;
+    layout_.elapsed_time_only =
+        upright ? HidesUprightTotal() : width < kSmallPlayerWidth;
     const auto& progress = view_model_->progress;
     layout_.resting_seek_visible =
         progress.visible && progress.idle == umbra::ui::IdleMode::kProgress &&
@@ -1117,14 +1121,12 @@ class Packer {
         view_model_->layout.active ? view_model_->layout.regions
                                    : TwoRows(view_model_->controls.controls);
     has_clock_ =
-        width >= kNarrowPlayerWidth &&
+        (upright || width >= kNarrowPlayerWidth) &&
         std::ranges::any_of(
             view_model_->controls.controls, [](const ControlView& control) {
               return control.visible && control.id == ControlId::kSeekBar;
             });
-    layout_.combined_time =
-        !HasItem(regions, umbra::theme::LayoutItemKind::kTimePrimary) ||
-        !HasItem(regions, umbra::theme::LayoutItemKind::kTimeSecondary);
+    layout_.combined_time = CombinesTime(regions);
     const std::string_view mark =
         SeparatorMark(view_model_->progress.time_separator);
     layout_.time_separator =
@@ -1721,14 +1723,17 @@ class Packer {
       return;
     }
     const auto [width, height] = input_->viewport;
-    if (width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
+    const bool upright = ThemedUpright(*input_);
+    if (!upright && width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
       return;
     }
-    const umbra::theme::ReplaySize& size = ReplaySizeFor(width);
+    const umbra::theme::ReplaySize& size =
+        upright ? umbra::theme::kDefaultReplaySize : ReplaySizeFor(width);
     const bool narrow =
-        width < umbra::theme::kNarrowReplaySizes.back().below_width;
+        !upright && width < umbra::theme::kNarrowReplaySizes.back().below_width;
     const float target = std::max(size.target, style_->target);
-    const float centre_y = height * size.centre_fraction;
+    const float centre_y =
+        height * (upright ? kUpNextUprightReplayCentre : size.centre_fraction);
     float icon = size.icon;
     const auto kind = view_model_->layout.centre_play;
     if (style_->ReplayDiscColour().has_value() ||
@@ -1772,8 +1777,10 @@ class Packer {
     const float scale = tv ? kTvControlScale : 1.0F;
     const auto [width, height] = input_->viewport;
     const CentrePlayTier* narrow = nullptr;
+    const bool upright =
+        layout_.viewport_controls == ViewportControls::kUpright;
     for (const CentrePlayTier& candidate : kNarrowCentrePlay) {
-      if (width / scale < candidate.below) {
+      if (!upright && width / scale < candidate.below) {
         narrow = &candidate;
         break;
       }
@@ -1807,8 +1814,8 @@ class Packer {
                             .pressable = shown && !tv && modes.chrome_visible};
   }
 
-  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup,
-                                      const Rect& viewport) const {
+  [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& viewport,
+                                      bool touch) const {
     return popup.x >= viewport.x && popup.Right() <= viewport.Right() &&
            popup.y >= viewport.y && popup.Bottom() <= viewport.Bottom() &&
            !layout_.IntersectsProviderReserved(popup) &&
@@ -1817,8 +1824,13 @@ class Packer {
            (!layout_.secondary_time_box.has_value() ||
             layout_.secondary_time_box->Intersected(popup).Empty()) &&
            std::ranges::none_of(
-               layout_.controls, [&popup](const ControlLayout& control) {
-                 return !control.hit.Intersected(popup).Empty();
+               layout_.controls, [&popup, touch](const ControlLayout& control) {
+                 const Rect& covered =
+                     !touch && control.id == ControlId::kSeekBar &&
+                             !control.track.Empty()
+                         ? control.track
+                         : control.hit;
+                 return !covered.Intersected(popup).Empty();
                });
   }
 
@@ -1859,8 +1871,9 @@ class Packer {
     bool vertical = false;
   };
 
-  [[nodiscard]] VolumePlacement MeasureVolume(
-      const Rect& button, const VolumeGeometry& geometry) const {
+  [[nodiscard]] VolumePlacement MeasureVolume(const Rect& button,
+                                              const VolumeGeometry& geometry,
+                                              bool touch) const {
     const Rect viewport{0, 0, input_->viewport.width, input_->viewport.height};
     const Point centre = button.Centre();
     const Rect side{rtl_ ? button.Right() + geometry.side_gap
@@ -1871,7 +1884,9 @@ class Packer {
         std::max(side.height, std::min(style_->target, viewport.height));
     const Rect side_target{side.x, centre.y - (side_target_height / 2),
                            side.width, side_target_height};
-    const bool vertical = !VolumeFitsBeside(side_target, viewport);
+    const bool vertical = view_model_->layout.volume_direction ==
+                              umbra::ui::VolumeDirection::kUpwards ||
+                          !VolumeFitsBeside(side_target, viewport, touch);
     const float width = std::min(geometry.up_width, viewport.width);
     const float target_width =
         std::max(width, std::min(style_->target, viewport.width));
@@ -1900,8 +1915,8 @@ class Packer {
     const VolumeGeometry& geometry =
         input_->volume_touch ? kTouchVolume : kMouseVolume;
     const Rect button = mute->hit;
-    const VolumePlacement mouse = MeasureVolume(button, kMouseVolume);
-    const VolumePlacement touch = MeasureVolume(button, kTouchVolume);
+    const VolumePlacement mouse = MeasureVolume(button, kMouseVolume, false);
+    const VolumePlacement touch = MeasureVolume(button, kTouchVolume, true);
     if (!UsableVolumeTarget(mouse.hit) || !UsableVolumeTarget(touch.hit)) {
       return false;
     }
@@ -2777,12 +2792,30 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
   return behind;
 }
 
+CardStyle CardStyleOf(const Style& style) {
+  if (style.settings_menu == kSheetStyle) {
+    return CardStyle::kSheet;
+  }
+  if (style.settings_menu == kDrawerStyle) {
+    return CardStyle::kDrawer;
+  }
+  return style.settings_menu == kListStyle ? CardStyle::kList
+                                           : CardStyle::kPanel;
+}
+
+bool ThemedUpright(const LayoutInput& input) {
+  return input.style != nullptr && !input.style->settings_menu.empty() &&
+         input.viewport.width >= kMinimalPlayerWidth &&
+         input.viewport.height > input.viewport.width;
+}
+
 bool Layout::OnUpNext(Point point) const {
   if (!up_next.has_value() || MenuCoversChrome() ||
       !up_next->card.Contains(point)) {
     return false;
   }
-  if (up_next->panel || HitUpNext(point).has_value()) {
+  if ((up_next->panel && !up_next->full_height) ||
+      HitUpNext(point).has_value()) {
     return true;
   }
   if (volume_hover.has_value() && volume_hover->Contains(point)) {
@@ -2811,8 +2844,7 @@ std::optional<ControlId> Layout::HitUpNext(Point point) const {
 }
 
 bool Layout::MenuCoversChrome() const {
-  return menu.has_value() && viewport_controls != ViewportControls::kWide &&
-         !(menu->look.has_value() && menu->look->over_controls);
+  return menu.has_value() && viewport_controls != ViewportControls::kWide;
 }
 
 std::optional<TimeSide> Layout::HitClock(Point point) const {
@@ -3022,12 +3054,16 @@ CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
   CaptionPlacement placement{
       .shown = resting + CaptionLift(conditions, width, portrait),
       .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
+      .card = resting + (small && conditions.touch && conditions.edge
+                             ? kTouchEdgeCaptionLift
+                             : 0),
       .text = CaptionTextSize(width, portrait)};
   if (placement.text.has_value()) {
     *placement.text *= scale;
   }
   placement.shown *= scale;
   placement.hidden *= scale;
+  placement.card *= scale;
   return placement;
 }
 
@@ -3050,17 +3086,19 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
   }
   const auto& statistics = input.view_model->modes.statistics;
   layout.statistics_holding = statistics.has_value() && statistics->holding;
-  const StatisticsInput placement{.viewport = input.viewport,
-                                  .band = layout.band,
-                                  .view_model = input.view_model,
-                                  .shaper = input.shaper,
-                                  .catalogue = input.catalogue,
-                                  .readings = input.statistics_readings,
-                                  .seconds_back = input.statistics_seconds_back,
-                                  .last_code = input.statistics_last_code,
-                                  .scroll = input.statistics_scroll,
-                                  .copied = input.statistics_copied,
-                                  .touch = input.volume_touch};
+  const StatisticsInput placement{
+      .viewport = input.viewport,
+      .band = layout.band,
+      .view_model = input.view_model,
+      .shaper = input.shaper,
+      .catalogue = input.catalogue,
+      .readings = input.statistics_readings,
+      .seconds_back = input.statistics_seconds_back,
+      .last_code = input.statistics_last_code,
+      .scroll = input.statistics_scroll,
+      .copied = input.statistics_copied,
+      .touch = input.volume_touch,
+      .surface = StatisticsSurfaceNamed(input.style->statistics.surface)};
   layout.statistics_code = PlaceStatisticsCode(placement);
   layout.statistics_panel = PlaceStatisticsPanel(placement);
   if (!layout.statistics_panel.has_value() || !layout.notice.has_value()) {
@@ -3084,9 +3122,13 @@ Layout ComputeLayout(const LayoutInput& input) {
   return layout;
 }
 
-ViewportControls ViewportControlsFor(float width) {
+ViewportControls ViewportControlsFor(Size viewport, bool spaced) {
+  const float width = viewport.width;
   if (width < kMinimalPlayerWidth) {
     return ViewportControls::kMinimal;
+  }
+  if (spaced && viewport.height > width) {
+    return ViewportControls::kUpright;
   }
   if (width < kNarrowPlayerWidth) {
     return ViewportControls::kNarrow;

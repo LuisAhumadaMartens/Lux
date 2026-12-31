@@ -211,6 +211,7 @@ TEST_F(CompiledThemeTest, PreservesControlAppearanceSettings) {
       {"ui.spinner.size_px", "56"},
       {"ui.controls.centre_play", "\"disc\""},
       {"ui.time.separator", "\"dot\""},
+      {"ui.controls.volume_direction", "\"upwards\""},
   };
   for (const auto& [key, value] : settings) {
     Edit(manifest_, "set", absl::StrCat("/settings/", key), Parse(value));

@@ -279,6 +279,10 @@
     }
   },
   "settingsMenu": "drawer",
+  "statistics": {
+    "surface": "corner",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "edge",
     "mobile": "edge",
@@ -375,6 +379,7 @@
     "ui.controls.shadows": true,
     "ui.time.separator": "dot",
     "ui.controls.centre_play": "bare",
+    "ui.controls.volume_direction": "upwards",
     "ui.progress.preview": "thumbnail",
     "ui.progress.ad_marks": "dot",
     "ui.controls.auto_hide_ms": 2500,

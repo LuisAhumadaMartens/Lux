@@ -489,6 +489,143 @@
       }
     },
     {
+      "key": "error.back",
+      "description": "Accessible label of the button that closes the error details on a small player.",
+      "arguments": {},
+      "locales": {
+        "en": "Back",
+        "ru": "Назад",
+        "es": "Atrás",
+        "ca": "Enrere"
+      }
+    },
+    {
+      "key": "error.copy_details",
+      "description": "Accessible label for copying the error code together with the open details.",
+      "arguments": {
+        "code": "string"
+      },
+      "locales": {
+        "en": "{code}, copy with the details",
+        "ru": "{code}, скопировать вместе с подробностями",
+        "es": "{code}, copiar con los detalles",
+        "ca": "{code}, copia amb els detalls"
+      }
+    },
+    {
+      "key": "error.detail.attempts",
+      "description": "Label of the error detail that counts the attempts made.",
+      "arguments": {},
+      "locales": {
+        "en": "Attempts",
+        "ru": "Попытки",
+        "es": "Intentos",
+        "ca": "Intents"
+      }
+    },
+    {
+      "key": "error.detail.attempts_of",
+      "description": "Attempts made out of the attempts allowed.",
+      "arguments": {
+        "count": "string",
+        "limit": "number"
+      },
+      "locales": {
+        "en": "{count} of {limit}",
+        "ru": "{count} из {limit}",
+        "es": "{count} de {limit}",
+        "ca": "{count} de {limit}"
+      }
+    },
+    {
+      "key": "error.detail.codec",
+      "description": "Label of the error detail that names the codec.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "ru": "Кодек",
+        "es": "Códec",
+        "ca": "Còdec"
+      }
+    },
+    {
+      "key": "error.detail.name",
+      "description": "Label of the error detail that names the error.",
+      "arguments": {},
+      "locales": {
+        "en": "Error",
+        "ru": "Ошибка",
+        "es": "Error",
+        "ca": "Error"
+      }
+    },
+    {
+      "key": "error.detail.reason",
+      "description": "Label of the error detail that gives the technical reason.",
+      "arguments": {},
+      "locales": {
+        "en": "Reason",
+        "ru": "Причина",
+        "es": "Motivo",
+        "ca": "Motiu"
+      }
+    },
+    {
+      "key": "error.detail.server",
+      "description": "Label of the error detail that shows the origin of the server.",
+      "arguments": {},
+      "locales": {
+        "en": "Server",
+        "ru": "Сервер",
+        "es": "Servidor",
+        "ca": "Servidor"
+      }
+    },
+    {
+      "key": "error.detail.server_reply",
+      "description": "Label of the error detail that shows the HTTP status of the reply.",
+      "arguments": {},
+      "locales": {
+        "en": "Server reply",
+        "ru": "Ответ сервера",
+        "es": "Respuesta",
+        "ca": "Resposta"
+      }
+    },
+    {
+      "key": "error.details",
+      "description": "Action that shows what Lux recorded about a playback error.",
+      "arguments": {},
+      "locales": {
+        "en": "More details",
+        "ru": "Подробнее",
+        "es": "Más detalles",
+        "ca": "Més detalls"
+      }
+    },
+    {
+      "key": "error.details_title",
+      "description": "Heading of the error details when they fill a small player.",
+      "arguments": {},
+      "locales": {
+        "en": "Details",
+        "ru": "Подробности",
+        "es": "Detalles",
+        "ca": "Detalls"
+      }
+    },
+    {
+      "key": "error.hide_details",
+      "description": "Action that hides the error details.",
+      "arguments": {},
+      "locales": {
+        "en": "Hide details",
+        "ru": "Скрыть подробности",
+        "es": "Ocultar detalles",
+        "ca": "Amaga els detalls"
+      }
+    },
+    {
       "key": "error.copy_code",
       "description": "Accessible label for copying the displayed playback error code.",
       "arguments": {
@@ -669,6 +806,19 @@
         "ru": "Авто",
         "es": "Auto",
         "ca": "Auto"
+      }
+    },
+    {
+      "key": "menu.quality.auto_now",
+      "description": "Value beside Quality or Picture in the settings menu while the player chooses. It names what plays now, for example 1080p or HDR.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Auto, {value}",
+        "ru": "Авто, {value}",
+        "es": "Auto, {value}",
+        "ca": "Auto, {value}"
       }
     },
     {

@@ -30,5 +30,5 @@ The same keys are available to tools as `index.json` in this directory.
 | [streaming](streaming.md) | 2 | 0 |
 | [text](text.md) | 28 | 0 |
 | [tracks](tracks.md) | 2 | 0 |
-| [ui](ui.md) | 73 | 0 |
+| [ui](ui.md) | 75 | 0 |
 | [video](video.md) | 4 | 0 |

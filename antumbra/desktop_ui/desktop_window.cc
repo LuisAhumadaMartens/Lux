@@ -43,6 +43,7 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/up_next.h"
+#include "lux/desktop_ui/up_next_style.h"
 #include "lux/desktop_ui/video_effects.h"
 #include "lux/desktop_ui/window_sizing.h"
 #include "lux/desktop_ui/window_theme_store.h"
@@ -327,7 +328,7 @@ class DesktopWindow::Impl final
           ApplyClockAndLayout(updated);
           updated.viewport_controls = driver_->Config().viewport_controls;
           updated.themed_menu = driver_->Config().themed_menu;
-          updated.menu_controls = driver_->Config().menu_controls;
+          updated.statistics_in_menu = driver_->Config().statistics_in_menu;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
@@ -972,7 +973,7 @@ class DesktopWindow::Impl final
     ApplyClockAndLayout(config);
     config.viewport_controls = driver_->Config().viewport_controls;
     config.themed_menu = driver_->Config().themed_menu;
-    config.menu_controls = driver_->Config().menu_controls;
+    config.statistics_in_menu = driver_->Config().statistics_in_menu;
     driver_->SetConfig(std::move(config));
   }
 
@@ -1240,7 +1241,11 @@ class DesktopWindow::Impl final
                 : 0,
         .poster =
             UpNextPoster(next_video_->poster_rgba, next_video_->poster_width,
-                         next_video_->poster_height)});
+                         next_video_->poster_height),
+        .drawer_poster = UpNextPoster(
+            next_video_->poster_rgba, next_video_->poster_width,
+            next_video_->poster_height,
+            kUpNextDrawerWidth - (2 * kUpNextDrawerPaddingInline))});
   }
 
   void PlayNext() {

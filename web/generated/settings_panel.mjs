@@ -4675,6 +4675,37 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.controls.volume_direction",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "sideways",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "sideways",
+        "description": "Beside the mute button where there is free room, and upwards otherwise."
+      },
+      {
+        "value": "upwards",
+        "description": "Always above the mute button, or below it where only that side has room."
+      }
+    ],
+    "description": "The direction in which the volume slider opens.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.volume_step",
     "group": "ui",
     "kind": "double",
@@ -4730,6 +4761,26 @@ export const settingsPanelDescriptors = [
       }
     ],
     "description": "Enable a one-step seek on a double tap or click on either half of the video surface for the selected device classes. An empty list disables the gesture.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.error.details",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether the error panel offers More details: the error name and reason, and what Lux recorded of the server reply, the server origin, the attempts and the codec. Off by default, and never offered for an error without recorded details.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

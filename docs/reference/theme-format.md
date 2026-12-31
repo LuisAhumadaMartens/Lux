@@ -60,6 +60,9 @@ at the location where they appear.
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
 | `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
+| `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/statistics/properties/surface` | What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`. | `type` `"string"`<br>`enum` `["bare", "box", "glass", "corner"]`<br>`default` `"box"` |
+| `#/properties/statistics/properties/inSettings` | Whether the settings menu also lists the statistics. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/animations` | One animation for each slot the theme animates. An absent slot plays nothing. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/animations/properties/controls.show` |  | [`transition`](#definition-transition) |
 | `#/properties/animations/properties/controls.hide` |  | [`transition`](#definition-transition) |
@@ -99,6 +102,7 @@ at the location where they appear.
 | `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
 | `#/anyOf/1` |  |  |
 | `#/anyOf/1/properties/settingsMenu` |  | `false` |
+| `#/anyOf/1/properties/statistics` |  | `false` |
 | `#/anyOf/1/properties/clock` |  | `false` |
 | `#/anyOf/1/properties/options` |  |  |
 | `#/anyOf/1/properties/options/additionalProperties` |  |  |
@@ -167,7 +171,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.volume_direction", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -465,6 +469,7 @@ at the location where they appear.
 | `#/properties/ui.controls.centre_play` |  | `enum` `["none", "bare", "disc", "glass"]` |
 | `#/properties/ui.controls.glass` |  | `enum` `["full", "inset", "awake"]` |
 | `#/properties/ui.controls.shadows` |  | `type` `"boolean"` |
+| `#/properties/ui.controls.volume_direction` |  | `enum` `["sideways", "upwards"]` |
 | `#/properties/ui.controls.spacing.bottom_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
 | `#/properties/ui.controls.spacing.captions_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
 | `#/properties/ui.controls.spacing.button_gap_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
@@ -1042,6 +1047,13 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settingsMenu/styles` | `"panel"`, `"list"`, `"sheet"`, `"drawer"` |
 | `/settingsMenu/default` | `"panel"` |
 
+### Contract entry `statistics`
+
+| Entry | Value |
+| --- | --- |
+| `/statistics/surfaces` | `"bare"`, `"box"`, `"glass"`, `"corner"` |
+| `/statistics/default` | `"box"` |
+
 ### Contract entry `animations`
 
 | Entry | Value |
@@ -1176,6 +1188,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.controls.spacing.gap_px` | `"optional"` |
 | `/settings/themeable/ui.controls.spacing.row_gap_px` | `"optional"` |
 | `/settings/themeable/ui.controls.spacing.side_px` | `"optional"` |
+| `/settings/themeable/ui.controls.volume_direction` | `"optional"` |
 | `/settings/themeable/ui.layout.desktop` | `"optional"` |
 | `/settings/themeable/ui.layout.mobile` | `"optional"` |
 | `/settings/themeable/ui.layout.tv` | `"optional"` |

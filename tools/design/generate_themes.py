@@ -28,12 +28,11 @@ SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
 PENDING = {
     "ad_accent": 2941,
     "skip": 2875,
-    "volume": 2875,
-    "details": 1686,
 }
 
 PARTLY_DRAWN = {
     "settings": 2875,
+    "details": 2744,
 }
 
 
@@ -199,6 +198,16 @@ def bar_surface(glass):
     }
 
 
+def statistics_of(recipe):
+    if recipe["glass"] != "never":
+        surface = "glass"
+    elif recipe["layout"] == "edge":
+        surface = "corner"
+    else:
+        surface = "box" if recipe["details"] else "bare"
+    return {"surface": surface, "inSettings": recipe["details"]}
+
+
 def manifest_of(template, recipe, layout):
     name = recipe["layout"]
     document = {
@@ -215,6 +224,7 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
+    document["statistics"] = statistics_of(recipe)
     document["layoutDefaults"] = {kind: name for kind in layout["classes"]}
     document["layouts"] = {name: layout}
     document["clock"] = clock_of(recipe["time"]["mode"])
@@ -224,6 +234,7 @@ def manifest_of(template, recipe, layout):
         **spacing_settings(recipe["spacing"]),
         "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
         "ui.controls.centre_play": recipe["play_button"],
+        "ui.controls.volume_direction": recipe["volume"],
         **template["settings"],
         **surface.get("settings", {}),
     }

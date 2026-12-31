@@ -157,6 +157,7 @@ export declare const LuxUiIntent: Readonly<{
   STATISTICS_ENTER_CODE: 56;
   STATISTICS_CLOSE: 57;
   REPORT_AD_VOLUME: 58;
+  TOGGLE_ERROR_DETAILS: 59;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -226,12 +227,22 @@ export interface LuxUiControlsSection {
   readonly items: readonly LuxUiControl[];
 }
 
+export interface LuxUiMenuVideo {
+  readonly width: number;
+  readonly height: number;
+  readonly frame_rate: number;
+  readonly codec: "unknown" | "h264" | "hevc" | "av1" | "vp9" | "vp8" | "theora";
+  readonly range: "sdr" | "pq" | "hlg" | "dolby-vision";
+  readonly bitrate_bps: number;
+}
+
 export interface LuxUiMenuNode {
   readonly id: string;
   readonly label_key: string;
   readonly kind: "submenu" | "choice" | "toggle";
   readonly selected: boolean;
   readonly label_args?: LuxUiTextArgs;
+  readonly video?: LuxUiMenuVideo;
   readonly children: readonly LuxUiMenuNode[];
 }
 
@@ -324,7 +335,14 @@ export interface LuxUiModesSection {
   readonly version: number;
   readonly phase: LuxUiPhase;
   readonly spinner: boolean;
-  readonly error: { readonly code: number; readonly retryable: boolean } | null;
+  readonly error: {
+    readonly code: number;
+    readonly retryable: boolean;
+    readonly details?: {
+      readonly open: boolean;
+      readonly rows: readonly { readonly label_key: string; readonly value: string; readonly limit: number }[];
+    };
+  } | null;
   readonly warning?: LuxUiWarning | null;
   readonly notice?: LuxUiNotice | null;
   readonly chrome_visible: boolean;
@@ -386,6 +404,7 @@ export interface LuxUiLayoutSection {
   readonly shadows?: boolean;
   readonly glass?: "inset" | "awake";
   readonly centre_play?: "bare" | "disc" | "glass";
+  readonly volume_direction?: "upwards";
   readonly spinner_size_px?: number;
 }
 
@@ -489,6 +508,8 @@ export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
 
 export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
   readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
+  readonly statistics_surface?: "bare" | "box" | "glass" | "corner";
+  readonly statistics_in_settings?: boolean;
   readonly palette: LuxUiThemeColour["space"];
   readonly animations: Readonly<Record<string, unknown>>;
 }

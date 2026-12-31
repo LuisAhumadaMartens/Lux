@@ -196,6 +196,30 @@ test("the published demo previews and resets theme options in each language", { 
   }
 });
 
+test("the published demo offers the sample ad in each language", { skip: skip || !withDemoEngine }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("https://media.lux.cat/**", (route) => route.abort());
+    for (const [path, play] of [
+      ["demo/", "Play a sample ad"],
+      ["es/demo/", "Reproducir un anuncio de ejemplo"],
+      ["ca/demo/", "Reprodueix un anunci d’exemple"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
+      await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
+      await page.locator("#poster.initial").waitFor();
+      await page.getByRole("button", { name: play, exact: true }).click();
+      await page.locator("#player video[data-sample-ad]").waitFor({ state: "attached" });
+      await page.locator("#player").waitFor();
+      assert.equal(await page.locator("#poster.initial").count(), 0, path);
+    }
+    assert.deepEqual(violations, []);
+    assert.deepEqual(errors.filter((error) => !error.includes("media.lux.cat") && !error.includes("ERR_FAILED")), []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a guide example uses the compiled themes in the published demo", { skip: skip || !withDemoEngine }, async () => {
   const { context, page } = await watched();
   try {

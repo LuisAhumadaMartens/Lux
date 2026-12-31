@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_REPORT_AD_VOLUME + 1);
+              LUX_UI_INTENT_TOGGLE_ERROR_DETAILS + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -410,6 +410,8 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::CycleTimeMode{};
     case LUX_UI_INTENT_DISMISS_NOTICE:
       return ui::DismissNotice{};
+    case LUX_UI_INTENT_TOGGLE_ERROR_DETAILS:
+      return ui::ToggleErrorDetails{};
     case LUX_UI_INTENT_USE_INPUT:
       if (intent.argument < 0 ||
           intent.argument > static_cast<std::int32_t>(ui::InputKind::kRemote)) {
@@ -794,6 +796,9 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
     config.reduced_animation_slots =
         SlotBits(animations->Find("reduced_slots"));
     config.themed_menu = animations->Find("settings_menu") != nullptr;
+    config.statistics_in_menu =
+        context.draws_theme_layout &&
+        animations->Find("statistics_in_settings") != nullptr;
   }
   return config;
 }

@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-73 settings in the `ui` namespace. See the [settings reference index](README.md).
+75 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -349,6 +349,29 @@ Distance in logical pixels from the sides of the player to the controls.
 | Themeable | `optional` |
 | Owned by the theme | yes |
 
+<a id="ui.controls.volume_direction"></a>
+
+## `ui.controls.volume_direction`
+
+The direction in which the volume slider opens.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"sideways"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `sideways` | Beside the mute button where there is free room, and upwards otherwise. |
+| `upwards` | Always above the mute button, or below it where only that side has room. |
+
 <a id="ui.controls.volume_step"></a>
 
 ## `ui.controls.volume_step`
@@ -405,6 +428,23 @@ Whether a double tap on the left or right half of a touch screen seeks by the se
 | Platforms | Android, iOS, iPadOS |
 | Mutability | Live |
 | Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `no` |
+
+<a id="ui.error.details"></a>
+
+## `ui.error.details`
+
+Whether the error panel offers More details: the error name and reason, and what Lux recorded of the server reply, the server origin, the attempts and the codec. Off by default, and never offered for an error without recorded details.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |

@@ -1,11 +1,14 @@
 import { defineLuxPlayer } from "lux/player-element";
 import { SettingsModel, renderSettingsPanel } from "lux/settings-panel";
 import { findPreset } from "./presets.mjs";
+import { createSampleAd } from "./sample-ad.mjs";
 import {
   networkFailureMessage,
   parseSourceUrl,
   permalinkFor,
+  readAdChoices,
   readSelection,
+  sampleAdDefaults,
   parseSubtitleUrl,
   sourceKind,
   sourceProblemMessages,
@@ -219,6 +222,8 @@ export async function startDemo({
   themes,
   loadEngine,
   translate = (text) => text,
+  adClips,
+  openLink = (href) => globalThis.open(href, "_blank", "noopener"),
 }) {
   defineLuxPlayer();
   const part = (id) => document.getElementById(id);
@@ -248,13 +253,30 @@ export async function startDemo({
   };
   let engine = null;
   let forcedOutputPath = null;
+  let sampleAd = null;
+
+  const adPlay = part("ad-play");
+  const adInputs = { muted: part("ad-muted"), count: part("ad-count"), skip: part("ad-skip"), link: part("ad-link") };
+  const adChoices = () => ({
+    muted: adInputs.muted.checked,
+    count: Number(adInputs.count.value),
+    skip: adInputs.skip.checked,
+    link: adInputs.link.checked,
+  });
+
+  function showAdChoices(choices) {
+    adInputs.muted.checked = choices.muted;
+    adInputs.count.value = String(choices.count);
+    adInputs.skip.checked = choices.skip;
+    adInputs.link.checked = choices.link;
+  }
 
   function updateStats() {
     player.statsExtras = { ...extras };
   }
 
   function updatePermalink() {
-    const base = permalinkFor(location.href, selection);
+    const base = permalinkFor(location.href, selection, adChoices());
     const href = model.permalink(base);
     permalink.value = href;
     try {
@@ -284,6 +306,7 @@ export async function startDemo({
   }
 
   function chooseSource(href, presetId, announce, subtitle = null) {
+    sampleAd?.cancel();
     selection.preset = presetId;
     selection.src = presetId === null ? href : null;
     selection.sub = subtitle;
@@ -389,6 +412,29 @@ export async function startDemo({
 
   model.subscribe(updatePermalink);
 
+  showAdChoices(readAdChoices(location.search));
+  for (const control of Object.values(adInputs)) {
+    control.addEventListener("change", updatePermalink);
+  }
+  part("theme-reset").addEventListener("click", () => {
+    showAdChoices(sampleAdDefaults);
+    updatePermalink();
+  });
+  adPlay.addEventListener("click", () => {
+    setMessage(message, "", "info");
+    if (selection.preset === null && selection.src === null && presets.length > 0) {
+      chooseSource(new URL(presets[0].url, location.href).href, presets[0].id, true);
+    }
+    try {
+      if (sampleAd.start(engine.player, adChoices())) {
+        adPlay.disabled = true;
+        player.scrollIntoView({ block: "nearest" });
+      }
+    } catch (error) {
+      setMessage(message, `${translate("The sample ad could not be played.")} ${error?.message ?? error}`, "warning");
+    }
+  });
+
   player.addEventListener("error", (event) => {
     const code = event.detail?.error?.code ?? player.player?.error?.code;
     if (code === networkErrorCode) {
@@ -422,6 +468,21 @@ export async function startDemo({
   } else {
     await model.applyTo(engine.player);
     player.attachPlayer(engine.player);
+    if (engine.createPlayer !== undefined) {
+      sampleAd = createSampleAd({
+        element: player,
+        createPlayer: engine.createPlayer,
+        clips: adClips,
+        openLink,
+        onEnd: (reason) => {
+          adPlay.disabled = false;
+          if (reason === "failed") {
+            setMessage(message, translate("The sample ad could not be played."), "warning");
+          }
+        },
+      });
+      adPlay.disabled = false;
+    }
     engineStatus.textContent = `Playback engine ready (${engine.label}).`;
     engineStatus.setAttribute("data-state", "ready");
     document.documentElement.setAttribute("data-engine", "ready");

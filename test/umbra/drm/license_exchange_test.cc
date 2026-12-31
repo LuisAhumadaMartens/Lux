@@ -302,6 +302,7 @@ TEST(LicenseExchangeTest, ExhaustedRetriesReportARetryableFailure) {
   EXPECT_TRUE(f.result->error->retryable);
   EXPECT_EQ(f.result->error->severity, base::ErrorSeverity::kRecoverable);
   EXPECT_EQ(f.result->error->context.at("attempts"), "3");
+  EXPECT_EQ(f.result->error->context.at("attempt_limit"), "3");
   EXPECT_EQ(f.result->error->context.at("http_status"), "502");
 }
 

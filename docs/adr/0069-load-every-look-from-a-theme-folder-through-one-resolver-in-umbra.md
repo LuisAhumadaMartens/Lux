@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
+- **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -257,6 +258,9 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - `ui.controls.centre_play` (`none`, `bare`, `disc` or `glass`) adds a large play button to the middle of a paused
   video. It repeats the play button of the bar, so it is not a control of its own: focus, assistive technology and
   the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
+- `ui.controls.volume_direction` (`sideways` or `upwards`) picks where the volume slider opens. `sideways`, the
+  default, opens it beside the mute button where there is free room and above it otherwise. `upwards` never opens it to
+  the side.
 - `ui.progress.ad_marks` (`block` or `dot`) picks the mark of an ad break on the track. A `dot` sits in a gap of the
   track and leaves with the gap once the break has passed. `ui.spinner.size_px` sizes the spinner.
 - `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give touch and a remote control their own delay
@@ -674,6 +678,15 @@ themes. Version 2 also adds `captions_on`, `stats`, `copy`, `arrow_up`, `arrow_d
 off. Older themes keep the panel, and missing icons introduced after a theme's declared contract version
 use their embedded artwork without a diagnostic. A theme that supplies a menu style, a menu transition
 or any of the new icon overrides declares a minimum contract version of 2.
+
+### Statistics
+
+Contract version 2 also adds the optional `statistics` member. `surface` is the ground the statistics panel stands on:
+`box`, the default, is a dark rounded box; `bare` is white text over a shade that fades into the picture; `glass` is a
+frosted box; and `corner` sits flush in the top left corner. `inSettings` adds a Statistics row to the settings menu and
+is off by default. The rows and graphs are the same in every theme, and a theme cannot turn statistics on or off: that
+stays with the application and its `ui.statistics.enabled` setting. A theme that sets the member declares a minimum
+contract version of 2. The resolved `theme_animations` section carries both values.
 
 ### Identity, versions and compatibility
 

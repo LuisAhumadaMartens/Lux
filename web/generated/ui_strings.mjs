@@ -223,6 +223,14 @@ export const uiStrings = {
     "es": "Volumen",
     "ru": "Громкость"
   },
+  "error.back": {
+    "ar-XB": "[Back]",
+    "ca": "Enrere",
+    "en": "Back",
+    "en-XA": "[Báçk ~~~]",
+    "es": "Atrás",
+    "ru": "Назад"
+  },
   "error.code_1001.advice": {
     "ar-XB": "[Check your connection, then try again.]",
     "ca": "Comprova la connexió i torna-ho a provar.",
@@ -351,6 +359,86 @@ export const uiStrings = {
     "es": "{code}, copiar",
     "ru": "{code}, скопировать"
   },
+  "error.copy_details": {
+    "ar-XB": "[{code}, copy with the details]",
+    "ca": "{code}, copia amb els detalls",
+    "en": "{code}, copy with the details",
+    "en-XA": "[{code}, çópý wíth thé détáíls ~~~]",
+    "es": "{code}, copiar con los detalles",
+    "ru": "{code}, скопировать вместе с подробностями"
+  },
+  "error.detail.attempts": {
+    "ar-XB": "[Attempts]",
+    "ca": "Intents",
+    "en": "Attempts",
+    "en-XA": "[Áttémpts ~~~]",
+    "es": "Intentos",
+    "ru": "Попытки"
+  },
+  "error.detail.attempts_of": {
+    "ar-XB": "[{count} of {limit}]",
+    "ca": "{count} de {limit}",
+    "en": "{count} of {limit}",
+    "en-XA": "[{count} óf {limit} ~~~]",
+    "es": "{count} de {limit}",
+    "ru": "{count} из {limit}"
+  },
+  "error.detail.codec": {
+    "ar-XB": "[Codec]",
+    "ca": "Còdec",
+    "en": "Codec",
+    "en-XA": "[Çódéç ~~~]",
+    "es": "Códec",
+    "ru": "Кодек"
+  },
+  "error.detail.name": {
+    "ar-XB": "[Error]",
+    "ca": "Error",
+    "en": "Error",
+    "en-XA": "[Érrór ~~~]",
+    "es": "Error",
+    "ru": "Ошибка"
+  },
+  "error.detail.reason": {
+    "ar-XB": "[Reason]",
+    "ca": "Motiu",
+    "en": "Reason",
+    "en-XA": "[Réásóñ ~~~]",
+    "es": "Motivo",
+    "ru": "Причина"
+  },
+  "error.detail.server": {
+    "ar-XB": "[Server]",
+    "ca": "Servidor",
+    "en": "Server",
+    "en-XA": "[Sérvér ~~~]",
+    "es": "Servidor",
+    "ru": "Сервер"
+  },
+  "error.detail.server_reply": {
+    "ar-XB": "[Server reply]",
+    "ca": "Resposta",
+    "en": "Server reply",
+    "en-XA": "[Sérvér réplý ~~~]",
+    "es": "Respuesta",
+    "ru": "Ответ сервера"
+  },
+  "error.details": {
+    "ar-XB": "[More details]",
+    "ca": "Més detalls",
+    "en": "More details",
+    "en-XA": "[Móré détáíls ~~~]",
+    "es": "Más detalles",
+    "ru": "Подробнее"
+  },
+  "error.details_title": {
+    "ar-XB": "[Details]",
+    "ca": "Detalls",
+    "en": "Details",
+    "en-XA": "[Détáíls ~~~]",
+    "es": "Detalles",
+    "ru": "Подробности"
+  },
   "error.generic.advice": {
     "ar-XB": "[Close the video and open it again.]",
     "ca": "Tanca el vídeo i torna’l a obrir.",
@@ -366,6 +454,14 @@ export const uiStrings = {
     "en-XA": "[Sóméthíñg wéñt wróñg ~~~]",
     "es": "Algo salió mal",
     "ru": "Что-то пошло не так"
+  },
+  "error.hide_details": {
+    "ar-XB": "[Hide details]",
+    "ca": "Amaga els detalls",
+    "en": "Hide details",
+    "en-XA": "[Hídé détáíls ~~~]",
+    "es": "Ocultar detalles",
+    "ru": "Скрыть подробности"
   },
   "error.leave_fullscreen": {
     "ar-XB": "[Leave full screen]",
@@ -470,6 +566,14 @@ export const uiStrings = {
     "en-XA": "[Áútó ~~~]",
     "es": "Auto",
     "ru": "Авто"
+  },
+  "menu.quality.auto_now": {
+    "ar-XB": "[Auto, {value}]",
+    "ca": "Auto, {value}",
+    "en": "Auto, {value}",
+    "en-XA": "[Áútó, {value} ~~~]",
+    "es": "Auto, {value}",
+    "ru": "Авто, {value}"
   },
   "menu.speed": {
     "ar-XB": "[Speed]",

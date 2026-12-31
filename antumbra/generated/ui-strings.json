@@ -358,6 +358,18 @@
         "ru": "Громкость"
       }
     },
+    "error.back": {
+      "arguments": {},
+      "description": "Accessible label of the button that closes the error details on a small player.",
+      "locales": {
+        "ar-XB": "[Back]",
+        "ca": "Enrere",
+        "en": "Back",
+        "en-XA": "[Báçk ~~~]",
+        "es": "Atrás",
+        "ru": "Назад"
+      }
+    },
     "error.code_1001.advice": {
       "arguments": {},
       "description": "Advice shown for catalogue code 1001.",
@@ -552,6 +564,131 @@
         "ru": "{code}, скопировать"
       }
     },
+    "error.copy_details": {
+      "arguments": {
+        "code": "string"
+      },
+      "description": "Accessible label for copying the error code together with the open details.",
+      "locales": {
+        "ar-XB": "[{code}, copy with the details]",
+        "ca": "{code}, copia amb els detalls",
+        "en": "{code}, copy with the details",
+        "en-XA": "[{code}, çópý wíth thé détáíls ~~~]",
+        "es": "{code}, copiar con los detalles",
+        "ru": "{code}, скопировать вместе с подробностями"
+      }
+    },
+    "error.detail.attempts": {
+      "arguments": {},
+      "description": "Label of the error detail that counts the attempts made.",
+      "locales": {
+        "ar-XB": "[Attempts]",
+        "ca": "Intents",
+        "en": "Attempts",
+        "en-XA": "[Áttémpts ~~~]",
+        "es": "Intentos",
+        "ru": "Попытки"
+      }
+    },
+    "error.detail.attempts_of": {
+      "arguments": {
+        "count": "string",
+        "limit": "number"
+      },
+      "description": "Attempts made out of the attempts allowed.",
+      "locales": {
+        "ar-XB": "[{count} of {limit}]",
+        "ca": "{count} de {limit}",
+        "en": "{count} of {limit}",
+        "en-XA": "[{count} óf {limit} ~~~]",
+        "es": "{count} de {limit}",
+        "ru": "{count} из {limit}"
+      }
+    },
+    "error.detail.codec": {
+      "arguments": {},
+      "description": "Label of the error detail that names the codec.",
+      "locales": {
+        "ar-XB": "[Codec]",
+        "ca": "Còdec",
+        "en": "Codec",
+        "en-XA": "[Çódéç ~~~]",
+        "es": "Códec",
+        "ru": "Кодек"
+      }
+    },
+    "error.detail.name": {
+      "arguments": {},
+      "description": "Label of the error detail that names the error.",
+      "locales": {
+        "ar-XB": "[Error]",
+        "ca": "Error",
+        "en": "Error",
+        "en-XA": "[Érrór ~~~]",
+        "es": "Error",
+        "ru": "Ошибка"
+      }
+    },
+    "error.detail.reason": {
+      "arguments": {},
+      "description": "Label of the error detail that gives the technical reason.",
+      "locales": {
+        "ar-XB": "[Reason]",
+        "ca": "Motiu",
+        "en": "Reason",
+        "en-XA": "[Réásóñ ~~~]",
+        "es": "Motivo",
+        "ru": "Причина"
+      }
+    },
+    "error.detail.server": {
+      "arguments": {},
+      "description": "Label of the error detail that shows the origin of the server.",
+      "locales": {
+        "ar-XB": "[Server]",
+        "ca": "Servidor",
+        "en": "Server",
+        "en-XA": "[Sérvér ~~~]",
+        "es": "Servidor",
+        "ru": "Сервер"
+      }
+    },
+    "error.detail.server_reply": {
+      "arguments": {},
+      "description": "Label of the error detail that shows the HTTP status of the reply.",
+      "locales": {
+        "ar-XB": "[Server reply]",
+        "ca": "Resposta",
+        "en": "Server reply",
+        "en-XA": "[Sérvér réplý ~~~]",
+        "es": "Respuesta",
+        "ru": "Ответ сервера"
+      }
+    },
+    "error.details": {
+      "arguments": {},
+      "description": "Action that shows what Lux recorded about a playback error.",
+      "locales": {
+        "ar-XB": "[More details]",
+        "ca": "Més detalls",
+        "en": "More details",
+        "en-XA": "[Móré détáíls ~~~]",
+        "es": "Más detalles",
+        "ru": "Подробнее"
+      }
+    },
+    "error.details_title": {
+      "arguments": {},
+      "description": "Heading of the error details when they fill a small player.",
+      "locales": {
+        "ar-XB": "[Details]",
+        "ca": "Detalls",
+        "en": "Details",
+        "en-XA": "[Détáíls ~~~]",
+        "es": "Detalles",
+        "ru": "Подробности"
+      }
+    },
     "error.generic.advice": {
       "arguments": {},
       "description": "Advice shown for an error without dedicated wording.",
@@ -574,6 +711,18 @@
         "en-XA": "[Sóméthíñg wéñt wróñg ~~~]",
         "es": "Algo salió mal",
         "ru": "Что-то пошло не так"
+      }
+    },
+    "error.hide_details": {
+      "arguments": {},
+      "description": "Action that hides the error details.",
+      "locales": {
+        "ar-XB": "[Hide details]",
+        "ca": "Amaga els detalls",
+        "en": "Hide details",
+        "en-XA": "[Hídé détáíls ~~~]",
+        "es": "Ocultar detalles",
+        "ru": "Скрыть подробности"
       }
     },
     "error.leave_fullscreen": {
@@ -735,6 +884,20 @@
         "en-XA": "[Áútó ~~~]",
         "es": "Auto",
         "ru": "Авто"
+      }
+    },
+    "menu.quality.auto_now": {
+      "arguments": {
+        "value": "string"
+      },
+      "description": "Value beside Quality or Picture in the settings menu while the player chooses. It names what plays now, for example 1080p or HDR.",
+      "locales": {
+        "ar-XB": "[Auto, {value}]",
+        "ca": "Auto, {value}",
+        "en": "Auto, {value}",
+        "en-XA": "[Áútó, {value} ~~~]",
+        "es": "Auto, {value}",
+        "ru": "Авто, {value}"
       }
     },
     "menu.speed": {

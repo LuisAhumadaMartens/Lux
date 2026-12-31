@@ -107,12 +107,35 @@ track, not in it, and cuts the gaps out of the track with a mask, so that the pi
 
 `settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
 shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
-rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
-29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
-The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
-player, except in an upright one. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without
-a checked state. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
-the panels of plug-ins.
+rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is 29
+pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
+The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a
+small player, and Mute alone in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR
+tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
+plays beside Auto. The page starts with the highest resolution. Its data is the `video` member of the menu entries.
+While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked state. A theme without
+a style, or with one that the module does not draw, gets the built-in menu, and so do the panels of plug-ins.
+
+A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
+pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar
+of one row shows the elapsed time alone, unless its theme puts the two times apart or the progress bar at the edge.
+While the settings are open, the controls and the captions are hidden. The centre play button has its full size at every
+width.
+
+`menu_motion.mjs` plays the motion of that panel:
+
+- It grows out of the settings button in 180 ms while the button's icon turns, and shrinks back in 110 ms. While it
+  shrinks, the menu is inert and already counts as closed.
+- Controls and captions that it covers fade with it.
+- A page slides in from its side in 200 ms while the old one fades and the height follows.
+- A new check mark grows in place.
+
+`ui.motion.reduce` and the reduced-motion preference turn all of it off.
+
+In a wider player the captions stay beside that panel. `captionsBeside` gives the room that is left, and
+`CaptionLayer.setAside` wraps and centres the captions in it. They slide there in 200 ms and back when the settings
+close. Captions in a region, vertical captions and image captions only move when the panel overlaps them. With
+`text.layout.avoid_controls` off, no caption moves.
 
 ## Preferred aspect ratio
 
@@ -177,6 +200,10 @@ Clicking the code copies the code to the clipboard. In the TV layout the code is
 directional navigation reaches Retry and Leave full screen. The exit button works in native element
 fullscreen and pseudo-fullscreen.
 
+`player.setSetting("ui.error.details", true)` adds More details to errors that recorded something, as
+[playback error presentation](theme-bundle.md#playback-error-presentation) describes. Escape closes the open rows
+first. The `error-details-toggle`, `error-details-back` and `error-details` parts style the two buttons and the rows.
+
 When an on-demand video ends, the transport button in the bar is labelled Replay. The built-in
 `replay_centre` button sits over a full-player shade and invokes the same playback action as the bar.
 The centre button and its shade follow control visibility, including during picture-in-picture and ad breaks.
@@ -199,7 +226,14 @@ the video itself.
 
 The card shrinks with the player: below 480 px it drops the thumbnail, below 340 px the duration and the finished
 seek bar, and below 240 px it keeps the title and Play now. It is never shown over an ad. A finished live stream
-says "This live stream has ended" in place of the card. The card uses the panel settings style for every theme.
+says "This live stream has ended" in place of the card.
+
+From 480 px the theme's `settingsMenu` sets the look: a panel above the bar, a wider glass sheet, a drawer over the
+full height, or a plain list at the end side. On an upright themed player from 240 px the card lies along the bottom
+instead, under a Replay button of full size. The card rests where the theme's captions do
+(`ui.controls.spacing.captions_px`), 6 px higher on an upright player. On a
+television Play now is dimmed until it has focus. The layout follows the [desktop card](desktop-ui.md#up-next). The
+card slides in and the ended line rises, unless motion is reduced.
 
 ## Themes
 
@@ -829,12 +863,15 @@ display box, the rendition cap, the output path with its reason from the
 while it is open and reads nothing while it is closed. It is the one place that reads playback state from the player.
 The player collects the report from the moment it is attached while `ui.statistics.enabled` is on.
 
-The panel has one look for now: white on a dark box. Themes will set its surface once the theme format has a slot for
-it. The desktop, native and television renderers do not have the panel yet.
+A theme sets the ground the panel stands on with its
+[`statistics.surface`](../guides/designing-a-theme.md#statistics): a dark box, bare text over a fading shade, a frosted
+box or a flush corner. The frosted box is solid when the browser cannot blur, and under reduced transparency, raised
+contrast or forced colours. A player too narrow for graphs uses one plain dark fill in every theme. The desktop renderer
+draws the same four looks. The native and television renderers do not have the panel yet.
 
 ### Opening statistics
 
-The control bar has no statistics button. Holding the settings button for five seconds, by mouse, finger, Enter or
+The control bar has no statistics button. A theme may list Statistics in its settings menu. Holding the settings button for five seconds, by mouse, finger, Enter or
 Space, shows five squares, and entering up, right, down, left and up opens the panel
 ([ADR-0104](../adr/0104-open-statistics-with-a-hidden-hold-and-code.md)). Arrow keys enter a direction while the squares
 show, and swipes of more than 26 CSS pixels do by touch, where the word Swipe appears under the squares. Alt with the
