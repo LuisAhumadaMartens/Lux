@@ -983,6 +983,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field StatisticsShowCode Lcat/lux/LuxUiIntent;
 	public static final field ToggleCaptions Lcat/lux/LuxUiIntent;
 	public static final field ToggleControls Lcat/lux/LuxUiIntent;
+	public static final field ToggleErrorDetails Lcat/lux/LuxUiIntent;
 	public static final field ToggleFullscreen Lcat/lux/LuxUiIntent;
 	public static final field ToggleMute Lcat/lux/LuxUiIntent;
 	public static final field TogglePip Lcat/lux/LuxUiIntent;

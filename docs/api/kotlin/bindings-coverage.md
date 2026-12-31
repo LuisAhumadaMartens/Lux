@@ -260,7 +260,7 @@ Proposed exclusions await maintainer review.
 | `umbra/base/error_catalogue.h` | 24 | Proposed exclusion | Native error category and severity types, catalogue storage and lookup serve the C++ engine. |
 | `umbra/base/error_detail.h` | 9 | Proposed exclusion | LuxPlayerError exposes the error code and message. The engine keeps the native context map and causal chain. |
 | `umbra/base/url_redactor.h` | 16 | Proposed exclusion | Redaction runs in the engine before Kotlin receives diagnostic data. |
-| `umbra/c_api/abi.h` | 283 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
+| `umbra/c_api/abi.h` | 284 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
 | `umbra/c_api/c_api.h` | 369 | Proposed exclusion | Direct access to raw handles, buffers, callbacks and constants. JNI translates them at the binding boundary. Functions are checked separately. |
 | `umbra/c_api/error_codes.h` | 40 | Bound | Kotlin generates the matching error constants from the same catalogue. |
 | `umbra/drm/drm.h` | 72 | Follow-up | #235 covers the SDK key-system configuration and session API. |

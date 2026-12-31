@@ -5826,9 +5826,6 @@ test("open error details follow the menu style and the width of the player", asy
     for (const size of [[960, 540], [600, 338], [400, 225], [390, 693]]) {
       await themedPlayer(style, size, busy(true), async (page) => {
         const name = `${style} ${size.join("x")}`;
-        if (process.env.LUX_SHOTS) {
-          await page.locator("lux-player").screenshot({ path: `${process.env.LUX_SHOTS}/${style}-${size[0]}.png` });
-        }
         const card = await detailBoxes(page);
         const page_ = size[0] < 480;
         assert.ok(card.overflow <= 0, `${name} overflows by ${card.overflow}`);
