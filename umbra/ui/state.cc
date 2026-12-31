@@ -54,6 +54,10 @@ bool ReplayAvailable(const UiState& state) {
   return !state.media.was_live || state.media.rewindable;
 }
 
+bool LiveOver(const UiState& state) {
+  return LiveEnded(state) && !ReplayAvailable(state);
+}
+
 bool UpNextShown(const UiState& state) {
   return state.up_next.available && Is<playback::Ended>(state.playback) &&
          !InAdBreak(state) && !LiveEnded(state);

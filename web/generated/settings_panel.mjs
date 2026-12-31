@@ -5519,7 +5519,9 @@ export const settingsPanelDescriptors = [
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
-    "replacement": ""
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.spinner.size_px",

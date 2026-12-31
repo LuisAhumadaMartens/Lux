@@ -324,7 +324,10 @@
   --lux-up-next-notice-inset: 20px;
   --lux-up-next-notice-offset: 50px;
   --lux-up-next-notice-compact-offset: 34px;
+  --lux-up-next-notice-small-offset: 32px;
   --lux-up-next-notice-alone-rise: 12px;
+  --lux-up-next-small-notice-alone-rise: 10px;
+  --lux-up-next-minimal-notice-alone-rise: 8px;
   --lux-up-next-notice-size: 16px;
   --lux-up-next-small-notice-size: 14px;
   --lux-up-next-minimal-notice-size: 11.5px;
