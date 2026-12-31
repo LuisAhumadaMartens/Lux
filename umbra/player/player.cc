@@ -2757,6 +2757,11 @@ class Player::Impl {
         if (completion->callback) {
           completion->callback(std::move(completion->result));
         }
+      } else if (const auto* change =
+                     std::get_if<pipeline::ConnectionChange>(&entry)) {
+        if (queue.DropCount() == drop_count) {
+          TakeConnection(change->loss);
+        }
       } else if (queue.DropCount() == drop_count) {
         auto& event = std::get<pipeline::MediaEvent>(entry);
         if (evidence_ != nullptr) {
@@ -2766,6 +2771,11 @@ class Player::Impl {
         }
         ToElementClock(event.state);
         warnings_.Observe(event);
+        if (event.type == pipeline::MediaEventType::kLoadStart ||
+            event.type == pipeline::MediaEventType::kEmptied ||
+            event.type == pipeline::MediaEventType::kError) {
+          connection_.reset();
+        }
         Deliver(event, *registry, alive);
       }
     }
@@ -3269,6 +3279,17 @@ class Player::Impl {
 
   std::optional<internal::StandingWarning> Warning() const {
     return warnings_.Standing();
+  }
+
+  std::optional<pipeline::ConnectionLoss> Connection() const {
+    return connection_;
+  }
+
+  void TakeConnection(const std::optional<pipeline::ConnectionLoss>& loss) {
+    if (connection_ != loss) {
+      connection_ = loss;
+      NotifySettingsListeners(internal::kConnectionChangedKey);
+    }
   }
 
   std::shared_ptr<penumbra::Port> GetPort() const { return port_; }
@@ -3846,6 +3867,7 @@ class Player::Impl {
   std::optional<ads::TimelineBreak> observed_break_;
   std::shared_ptr<Registry> registry_ = std::make_shared<Registry>();
   internal::StandingWarningTracker warnings_;
+  std::optional<pipeline::ConnectionLoss> connection_;
   std::shared_ptr<SettingsListeners> settings_listeners_ =
       std::make_shared<SettingsListeners>();
   std::shared_ptr<TimedMetadataQueue> timed_metadata_ =
@@ -3980,6 +4002,11 @@ bool PlayerAccess::HasGrowingLiveWindow(Player& player) {
 
 std::optional<StandingWarning> PlayerAccess::Warning(Player& player) {
   return player.impl_->Warning();
+}
+
+std::optional<pipeline::ConnectionLoss> PlayerAccess::Connection(
+    Player& player) {
+  return player.impl_->Connection();
 }
 
 void PlayerAccess::HoldForScrub(Player& player, bool held) {

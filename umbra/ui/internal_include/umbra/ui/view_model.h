@@ -222,12 +222,6 @@ struct WarningNotice {
   friend bool operator==(const WarningNotice&, const WarningNotice&) = default;
 };
 
-struct Notice {
-  base::ErrorCode code = base::ErrorCode::kPlayerInternal;
-  std::uint64_t sequence = 0;
-  friend bool operator==(const Notice&, const Notice&) = default;
-};
-
 struct StatisticsView {
   bool holding = false;
   Micros hold_started_us = 0;
@@ -251,6 +245,7 @@ struct ModesSection {
   std::optional<ErrorPanel> error;
   std::optional<WarningNotice> warning;
   std::optional<Notice> notice;
+  std::optional<ConnectionLoss> reconnecting;
   bool chrome_visible = false;
   bool live_ended = false;
   std::optional<std::int64_t> up_next_seconds;

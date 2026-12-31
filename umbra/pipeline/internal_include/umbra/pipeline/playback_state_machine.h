@@ -485,6 +485,7 @@ class PlaybackStateMachine {
   void EvictBehindPlayhead();
   void OnSourceEndOfStream(penumbra::SeekTicket ticket, uint32_t track_id);
   void OnSourceError(base::ErrorDetail detail);
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss);
 
   void OnPortEvent(penumbra::PlayerEvent event);
   void OnNeedsData(const penumbra::NeedsData& request);

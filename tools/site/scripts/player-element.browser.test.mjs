@@ -5817,6 +5817,81 @@ async function themedPlayer(style, [width, height], modes, body) {
   });
 }
 
+async function reconnectingPlayer(detailed, [width, height], body) {
+  const animations = { ...themeAnimations("panel"), ...(detailed ? { detailed: true } : {}) };
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { themeAnimations: animations },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+    }, { width, height });
+    await body(page);
+  });
+}
+
+const rejoining = { phase: "buffering", spinner: true, reconnecting: { attempt: 2, attempts: 3 } };
+
+const reconnectBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  return {
+    text: Math.round(root.querySelector(".reconnecting").getBoundingClientRect().top - player.top),
+    spinner: Math.round(Number.parseFloat(getComputedStyle(root.querySelector(".spinner")).top)),
+    shade: getComputedStyle(root.querySelector(".picture")).filter,
+  };
+});
+
+test("a lost connection dims the picture and says it is reconnecting under the spinner", async () => {
+  for (const [width, height, text, spinner, attempt] of [
+    [960, 540, 308, 270, true], [400, 225, 127, 99, true], [330, 186, 84, 60, false], [390, 693, 385, 347, true],
+  ]) {
+    await reconnectingPlayer(true, [width, height], async (page) => {
+      const status = page.locator("lux-player .reconnecting");
+      assert.equal(await status.isVisible(), false);
+      await update(page, { modes: rejoining });
+      assert.equal(await status.getAttribute("role"), "status");
+      assert.equal(await status.locator(".reconnecting-text").innerText(), "Reconnecting…");
+      const detail = status.locator(".reconnecting-attempt");
+      assert.equal(await detail.isVisible(), attempt, `${width}x${height}`);
+      if (attempt) assert.equal(await detail.innerText(), "Attempt 2 of 3");
+      assert.deepEqual(await reconnectBoxes(page), { text, spinner, shade: "brightness(0.62)" }, `${width}x${height}`);
+      await update(page, { modes: { phase: "playing", spinner: false, reconnecting: undefined } });
+      assert.equal(await status.isVisible(), false);
+      assert.equal(await page.locator("lux-player .picture").evaluate((node) => getComputedStyle(node).filter), "none");
+    });
+  }
+});
+
+test("only a detailed theme shows the attempt and the code of a notice", async () => {
+  for (const detailed of [false, true]) {
+    await reconnectingPlayer(detailed, [960, 540], async (page) => {
+      await update(page, { modes: rejoining });
+      assert.equal(await page.locator("lux-player .reconnecting-attempt").isVisible(), detailed);
+      await update(page, {
+        modes: { phase: "playing", spinner: false, reconnecting: undefined, notice: { code: 4004, sequence: 1 } },
+      });
+      const code = page.locator("lux-player .notice code");
+      assert.equal(await code.isVisible(), detailed);
+      if (detailed) assert.equal(await code.innerText(), "LUX-4004");
+    });
+  }
+});
+
+test("a lost and a restored connection are announced as notices without a code", async () => {
+  await reconnectingPlayer(true, [960, 540], async (page) => {
+    const announced = page.locator("lux-player .notice-host[aria-live=polite]");
+    for (const [sequence, kind, text] of [
+      [1, "connection_lost", "Connection lost. Playing what is already loaded."],
+      [2, "connection_restored", "Connected again."],
+    ]) {
+      await update(page, { modes: { phase: "playing", notice: { code: 0, sequence, kind } } });
+      assert.equal(await announced.innerText(), text);
+      assert.equal(await page.locator("lux-player .notice code").isVisible(), false);
+    }
+  });
+});
+
 const failed = { error: { code: 1001, retryable: true } };
 
 test("a theme's menu style chooses the error card of a wide player", async () => {

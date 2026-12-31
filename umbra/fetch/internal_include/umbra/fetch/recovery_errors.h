@@ -39,6 +39,7 @@ class ManifestLoadRecovery {
       const std::string& url, const absl::Status& status, int http_status,
       std::optional<absl::Duration> retry_after);
   void Reset();
+  [[nodiscard]] int Attempts() const { return attempts_; }
 
  private:
   BackoffPolicy policy_;

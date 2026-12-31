@@ -5,6 +5,11 @@ const TEXT_KEYS = Object.freeze({
   8004: "notice.behind_live",
 });
 
+const KIND_KEYS = Object.freeze({
+  connection_lost: "notice.connection_lost",
+  connection_restored: "notice.connection_restored",
+});
+
 const ENTER = { duration: 200, easing: "cubic-bezier(.2, .9, .25, 1)", fill: "backwards" };
 const LEAVE = { duration: 120, easing: "cubic-bezier(.4, 0, .9, .6)", fill: "forwards" };
 
@@ -32,8 +37,14 @@ export const NOTICE_STYLE = `
 .root[data-lux-fonts] .notice {
   font-family: var(--lux-player-font-family);
 }
-.notice[hidden], .notice button[hidden] {
+.notice[hidden], .notice button[hidden], .notice code[hidden] {
   display: none;
+}
+.notice code {
+  font: inherit;
+  font-size: var(--lux-notice-code-font-size);
+  opacity: var(--lux-notice-code-opacity);
+  white-space: nowrap;
 }
 .notice > .icon, .notice > svg {
   flex: none;
@@ -86,7 +97,7 @@ export const NOTICE_STYLE = `
   .notice {
     font-size: var(--lux-notice-short-font-size);
   }
-  .notice button {
+  .notice button, .notice code {
     display: none;
   }
 }
@@ -115,6 +126,7 @@ export const NOTICE_STYLE = `
 export class NoticeCard {
   #icon;
   #text;
+  #code;
   #close;
   #card;
   #leaving = null;
@@ -122,9 +134,10 @@ export class NoticeCard {
   constructor({ element, icon, closeIcon, dismiss }) {
     this.#icon = icon;
     this.#text = element("span", { class: "notice-text" });
+    this.#code = element("code", { class: "notice-code", hidden: "" });
     this.#close = element("button", { type: "button", class: "notice-close", part: "notice-close" }, [closeIcon]);
     this.#close.addEventListener("click", dismiss);
-    this.#card = element("div", { class: "notice", part: "notice", hidden: "" }, [this.#icon, this.#text, this.#close]);
+    this.#card = element("div", { class: "notice", part: "notice", hidden: "" }, [this.#icon, this.#text, this.#code, this.#close]);
     this.host = element("div", { class: "notice-host", "aria-live": "polite", "aria-atomic": "true" }, [this.#card]);
   }
 
@@ -137,13 +150,16 @@ export class NoticeCard {
   }
 
   keyFor(notice) {
-    return notice === null ? undefined : TEXT_KEYS[notice.code];
+    if (notice === null) return undefined;
+    return notice.kind === undefined ? TEXT_KEYS[notice.code] : KIND_KEYS[notice.kind];
   }
 
-  show(text, { dismissLabel, dismissible, animate, fromSide }) {
+  show(text, { code, dismissLabel, dismissible, animate, fromSide }) {
     const entering = this.#card.hidden || this.#leaving !== null;
     this.#cancelLeave();
     if (this.#text.textContent !== text) this.#text.textContent = text;
+    this.#code.hidden = code === undefined;
+    if (code !== undefined && this.#code.textContent !== code) this.#code.textContent = code;
     this.#close.hidden = !dismissible;
     this.#close.setAttribute("aria-label", dismissLabel);
     this.#card.hidden = false;
@@ -175,5 +191,110 @@ export class NoticeCard {
     this.#leaving = null;
     leaving?.cancel();
     this.#card.inert = false;
+  }
+}
+
+const LANDSCAPE = ".root:not([data-upright], [data-theme-portrait])";
+
+export const RECONNECT_STYLE = `
+.reconnecting {
+  position: absolute;
+  z-index: var(--lux-layer-controls);
+  left: var(--lux-reconnect-inset);
+  right: var(--lux-reconnect-inset);
+  top: calc(50% + var(--lux-reconnect-offset) * var(--reconnect-scale, 1));
+  color: var(--lux-notice-text);
+  font: 400 calc(var(--lux-reconnect-font-size) * var(--reconnect-scale, 1))/var(--lux-reconnect-leading) Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: center;
+  text-shadow: 0 var(--lux-reconnect-shadow-offset) var(--lux-reconnect-shadow-blur) var(--lux-reconnect-shadow);
+  pointer-events: none;
+  -webkit-font-smoothing: antialiased;
+}
+.root[data-lux-fonts] .reconnecting {
+  font-family: var(--lux-player-font-family);
+}
+.root[data-layout="tv"] .reconnecting {
+  --reconnect-scale: var(--lux-reconnect-television-scale);
+}
+.reconnecting[hidden], .reconnecting small[hidden] {
+  display: none;
+}
+.reconnecting small {
+  display: block;
+  font-size: calc(var(--lux-reconnect-detail-font-size) * var(--reconnect-scale, 1));
+  opacity: var(--lux-reconnect-detail-opacity);
+  font-variant-numeric: tabular-nums;
+}
+.root[data-reconnecting] .picture {
+  filter: brightness(var(--lux-reconnect-brightness));
+}
+.root[data-reconnecting]:has(.stats:not([hidden])) .spinner {
+  left: calc(var(--lux-reconnect-statistics-spinner-centre) * 100%);
+}
+.root:has(.stats:not([hidden])) .reconnecting {
+  left: calc(var(--lux-reconnect-statistics-text-centre) * 100%);
+}
+@container (width < 620px) {
+  .root:has(.stats:not([hidden])) .reconnecting, .root[data-reconnecting]:has(.stats:not([hidden])) .spinner {
+    display: none;
+  }
+}
+@container (width < 480px) {
+  ${LANDSCAPE} .reconnecting {
+    top: calc(50% + var(--lux-reconnect-compact-offset));
+    font-size: var(--lux-reconnect-compact-font-size);
+  }
+  ${LANDSCAPE}[data-reconnecting] .spinner {
+    top: calc(50% - var(--lux-reconnect-compact-offset));
+  }
+}
+@container (width < 340px) {
+  ${LANDSCAPE} .reconnecting {
+    top: calc(var(--lux-reconnect-short-spinner-centre) * 100% + var(--lux-reconnect-short-offset));
+  }
+  ${LANDSCAPE} .reconnecting small {
+    display: none;
+  }
+  ${LANDSCAPE}[data-reconnecting] .spinner {
+    top: calc(var(--lux-reconnect-short-spinner-centre) * 100%);
+  }
+}
+@container (width < 240px) {
+  ${LANDSCAPE} .reconnecting {
+    font-size: var(--lux-reconnect-tiny-font-size);
+  }
+  ${LANDSCAPE}[data-reconnecting] .spinner {
+    width: var(--lux-reconnect-tiny-spinner-size);
+    height: var(--lux-reconnect-tiny-spinner-size);
+    margin: calc(var(--lux-reconnect-tiny-spinner-size) / -2) 0 0 calc(var(--lux-reconnect-tiny-spinner-size) / -2);
+  }
+}
+`;
+
+export class ReconnectStatus {
+  #text;
+  #detail;
+  #node;
+
+  constructor({ element }) {
+    this.#text = element("span", { class: "reconnecting-text" });
+    this.#detail = element("small", { class: "reconnecting-attempt", hidden: "" });
+    this.#node = element("div", { class: "reconnecting", part: "reconnecting", role: "status", hidden: "" },
+      [this.#text, this.#detail]);
+  }
+
+  get node() {
+    return this.#node;
+  }
+
+  show(text, detail) {
+    this.#node.hidden = false;
+    if (this.#text.textContent !== text) this.#text.textContent = text;
+    this.#detail.hidden = detail === undefined;
+    if (detail !== undefined && this.#detail.textContent !== detail) this.#detail.textContent = detail;
+  }
+
+  hide() {
+    this.#node.hidden = true;
   }
 }

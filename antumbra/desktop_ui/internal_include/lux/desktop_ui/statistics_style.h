@@ -51,7 +51,6 @@ inline constexpr Rgba kStatisticsShadeInner{4.0F / 255, 6.0F / 255, 16.0F / 255,
                                             0.60F};
 inline constexpr Rgba kStatisticsShadeOuter{4.0F / 255, 6.0F / 255, 16.0F / 255,
                                             0.28F};
-inline constexpr int kStatisticsShadeSteps = 24;
 
 inline constexpr float kStatisticsInset = 18;
 inline constexpr float kStatisticsInsetCompact = 10;
