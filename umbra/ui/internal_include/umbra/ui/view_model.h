@@ -147,6 +147,7 @@ struct LayoutSection {
   bool shadows = false;
   ControlGlass glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  VolumeDirection volume_direction = VolumeDirection::kSideways;
   std::int64_t spinner_size_px = 0;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };

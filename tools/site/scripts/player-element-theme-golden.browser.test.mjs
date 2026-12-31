@@ -28,6 +28,8 @@ const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/the
 const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
   ...theme,
   schemes: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8")).schemes,
+  volumeDirection: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8"))
+    .settings?.["ui.controls.volume_direction"],
 }));
 const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
 const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes.map((scheme) => ({
@@ -152,7 +154,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -384,6 +386,10 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
+    if (volume) {
+      await tab.getByRole("button", { name: "Mute" }).hover();
+      return await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
+    }
     if (menu !== undefined) {
       assert.deepEqual(await tab.evaluate(() => {
         const shadow = globalThis.fixture.element.shadowRoot;
@@ -693,4 +699,16 @@ test("a change to one theme colour only fails that scheme's frames", { skip: ski
     const changed = entry.theme.id === changedTheme && entry.scheme === "dark";
     assert.equal(within(outcome), !changed, `${entry.name} differs in ${outcome.pixels} pixels`);
   }
+});
+
+test("each official theme opens its volume slider the way it picks", { skip }, async () => {
+  const picking = themes.filter(({ volumeDirection }) => volumeDirection !== undefined);
+  assert.ok(picking.length >= 17);
+  const frame = { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 };
+  const opened = {};
+  for (const theme of picking) {
+    opened[theme.path] = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
+  }
+  assert.deepEqual(opened, Object.fromEntries(picking.map(({ path, volumeDirection }) =>
+    [path, volumeDirection === "upwards" ? "vertical" : "horizontal"])));
 });

@@ -2609,6 +2609,36 @@ TEST_F(LayoutTest, VolumeChoosesAFreeDirectionWithoutMovingControls) {
   }
 }
 
+TEST_F(LayoutTest, AThemeCanKeepTheVolumeSliderFromOpeningSideways) {
+  auto themed = std::make_shared<umbra::theme::ThemeLayout>(*theme_layout_);
+  auto& leading = themed->slots.at(0).controls;
+  auto& trailing = themed->slots.at(1).controls;
+  std::erase(leading, "mute");
+  trailing.insert(trailing.begin(), "mute");
+  theme_layout_ = std::move(themed);
+  volume_open_ = true;
+  const Layout sideways = Compute(PlayingWithMenu, Size{960, 540});
+  ASSERT_NE(sideways.Find(umbra::ui::ControlId::kVolume), nullptr);
+  ASSERT_FALSE(sideways.Find(umbra::ui::ControlId::kVolume)->vertical);
+
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+  };
+  for (const bool touch : {false, true}) {
+    volume_touch_ = touch;
+    const Layout upwards = Compute(PlayingWithMenu, Size{960, 540});
+    const ControlLayout* volume = upwards.Find(umbra::ui::ControlId::kVolume);
+    const ControlLayout* mute = upwards.Find(umbra::ui::ControlId::kMute);
+    ASSERT_NE(volume, nullptr);
+    ASSERT_NE(mute, nullptr);
+    EXPECT_TRUE(volume->vertical);
+    ASSERT_TRUE(upwards.volume_body.has_value());
+    EXPECT_FLOAT_EQ(upwards.volume_body->width, touch ? 48.0F : 38.0F);
+    EXPECT_FLOAT_EQ(upwards.volume_body->height, touch ? 150.0F : 126.0F);
+    EXPECT_LE(upwards.volume_body->Bottom(), mute->hit.y);
+  }
+}
+
 TEST_F(LayoutTest, TouchVolumeUsesLargerBoundsAndReadsFromBottom) {
   volume_open_ = true;
   const Layout mouse = Compute(PlayingWithMenu, Size{360, 270});

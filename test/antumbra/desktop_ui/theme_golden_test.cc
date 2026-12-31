@@ -227,7 +227,8 @@ class ThemeMatrixTest : public UiGpuTest {
       Rect* seek_track = nullptr,
       const std::function<void(testing::DriverHarness&)>& prepare = nullptr,
       std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>*
-          presenter = nullptr) {
+          presenter = nullptr,
+      std::optional<bool>* volume_vertical = nullptr) {
     const JsonValue& size = Member(state.frames, frame.name);
     const std::int64_t width =
         window.has_value() ? window->width : Integer(Member(size, "width"));
@@ -271,6 +272,11 @@ class ThemeMatrixTest : public UiGpuTest {
     EXPECT_NE(seek, nullptr);
     if (seek != nullptr && seek_track != nullptr) {
       *seek_track = seek->track;
+    }
+    const ControlLayout* const volume =
+        rig->ui->GetLayout().Find(umbra::ui::ControlId::kVolume);
+    if (volume != nullptr && volume_vertical != nullptr) {
+      *volume_vertical = volume->vertical;
     }
     return image;
   }
@@ -339,6 +345,40 @@ class ThemeMatrixTest : public UiGpuTest {
     }
   }
 };
+
+TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
+  const SharedState state = ReadSharedState();
+  int checked = 0;
+  for (const OfficialTheme& theme : OfficialThemes()) {
+    SCOPED_TRACE(theme.path);
+    const JsonValue manifest = ReadJson(std::string(LUX_UI_THEME_DIR) + "/" +
+                                        theme.path + "/theme.json");
+    const JsonValue* settings = manifest.Find("settings");
+    ASSERT_NE(settings, nullptr);
+    const JsonValue* direction = settings->Find("ui.controls.volume_direction");
+    if (direction == nullptr) {
+      continue;
+    }
+    ++checked;
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+        ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::optional<bool> vertical;
+    Rect seek_track;
+    const std::optional<RgbaImage> image = RenderFrame(
+        opened->feed, kDesktop, theme.schemes.front(), state,
+        penumbra::desktop::PixelSize{.width = 960, .height = 540}, &seek_track,
+        [](testing::DriverHarness& harness) {
+          harness.Send(
+              umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});
+        },
+        nullptr, &vertical);
+    ASSERT_TRUE(image.has_value());
+    ASSERT_TRUE(vertical.has_value());
+    EXPECT_EQ(*vertical, Text(*direction) == "upwards");
+  }
+  EXPECT_GE(checked, 17);
+}
 
 TEST_P(ThemeMatrixTest, FramesForDesktop) { ExpectFrames(kDesktop); }
 

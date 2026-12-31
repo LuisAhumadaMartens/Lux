@@ -913,6 +913,10 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
     out.Key("centre_play");
     out.String(Name(kCentrePlays, layout.centre_play));
   }
+  if (layout.volume_direction == VolumeDirection::kUpwards) {
+    out.Key("volume_direction");
+    out.String("upwards");
+  }
   if (layout.spinner_size_px > 0) {
     out.Key("spinner_size_px");
     out.Int(layout.spinner_size_px);

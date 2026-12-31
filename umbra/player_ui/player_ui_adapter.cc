@@ -484,6 +484,11 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
   config.centre_play =
       ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  config.volume_direction =
+      snapshot.Get(settings::kUiControlsVolumeDirection) ==
+              settings::UiControlsVolumeDirection::kUpwards
+          ? ui::VolumeDirection::kUpwards
+          : ui::VolumeDirection::kSideways;
   config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
                             settings::UiProgressAdMarks::kDot
                         ? ui::AdMarks::kDot

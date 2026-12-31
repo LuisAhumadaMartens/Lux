@@ -294,6 +294,7 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
     next.layout.shadows = config.control_shadows;
     next.layout.glass = config.control_glass;
     next.layout.centre_play = config.centre_play;
+    next.layout.volume_direction = config.volume_direction;
     next.layout.spinner_size_px = config.spinner_size_px;
   }
   next.focus = FocusOf(state, next.controls.controls, config);

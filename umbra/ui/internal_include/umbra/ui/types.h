@@ -100,6 +100,7 @@ enum class TimeSeparator { kSlash, kBar, kDot };
 enum class ControlGlass { kFull, kInset, kAwake };
 enum class CentrePlay { kNone, kBare, kDisc, kGlass };
 enum class IdleMode { kHidden, kProgress };
+enum class VolumeDirection { kSideways, kUpwards };
 enum class TimerKind {
   kAutoHide,
   kSpinner,
@@ -339,6 +340,7 @@ struct UiConfig {
   bool control_shadows = false;
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  VolumeDirection volume_direction = VolumeDirection::kSideways;
   AdMarks ad_marks = AdMarks::kBlock;
   std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
