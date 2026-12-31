@@ -25,6 +25,7 @@
   <string name="control_seek" formatted="false">Seek</string>
   <string name="control_settings" formatted="false">Settings</string>
   <string name="control_skip_ad" formatted="false">Skip ad</string>
+  <string name="control_unmute" formatted="false">Unmute</string>
   <string name="control_volume" formatted="false">Volume</string>
   <string name="error_code_1001_advice" formatted="false">Check your connection, then try again.</string>
   <string name="error_code_1001_title" formatted="false">Can’t connect</string>

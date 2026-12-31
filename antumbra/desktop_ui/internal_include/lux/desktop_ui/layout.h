@@ -101,6 +101,7 @@ struct MenuRowLayout {
   std::optional<MenuGlyph> trailing;
   std::optional<Rect> divider;
   std::int32_t item = -1;
+  bool command = false;
   bool header = false;
   bool selected = false;
   bool highlighted = false;
@@ -116,6 +117,7 @@ struct MenuPanelLook {
   float scale = 1;
   float corner = 0;
   float opacity = 0;
+  float list_top = 0;
   bool television = false;
   bool over_controls = false;
 };
