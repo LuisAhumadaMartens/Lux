@@ -1838,8 +1838,6 @@ void ReduceConnection(UiState& next, const ConnectionChanged& changed, Fx& fx) {
   if (Is<playback::Playing>(next.playback) ||
       Is<playback::Paused>(next.playback)) {
     ShowConnectionNotice(next, NoticeKind::kConnectionLost, fx);
-  } else {
-    DropNotice(next);
   }
 }
 

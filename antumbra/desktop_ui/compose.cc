@@ -2245,12 +2245,7 @@ class Painter {
 
   void PaintControls(bool ended) {
     const bool menu_covers_chrome = MenuCoversChrome();
-    if (layout_->spinner.has_value() && !StatisticsCoverCaptions()) {
-      PaintSpinner(*layout_->spinner);
-      if (layout_->reconnecting.has_value()) {
-        PaintReconnect(*layout_->reconnecting);
-      }
-    }
+    PaintWaiting();
     if (!menu_covers_chrome) {
       PaintSeekFeedback();
       if (!StatisticsShown()) {
@@ -4078,6 +4073,16 @@ class Painter {
           Rect{centre.x - (spinner.dot / 2), centre.y - (spinner.dot / 2),
                spinner.dot, spinner.dot},
           spinner.dot / 2, Scaled(style_.accent, (intensity + 1) / 2));
+    }
+  }
+
+  void PaintWaiting() {
+    if (!layout_->spinner.has_value() || StatisticsCoverCaptions()) {
+      return;
+    }
+    PaintSpinner(*layout_->spinner);
+    if (layout_->reconnecting.has_value()) {
+      PaintReconnect(*layout_->reconnecting);
     }
   }
 

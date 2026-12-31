@@ -19,6 +19,7 @@
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/port.h"
 #include "umbra/base/json.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"

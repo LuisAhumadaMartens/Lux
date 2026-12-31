@@ -43,15 +43,17 @@ struct PlayerSample {
   bool paused = true;
   bool ended = false;
   bool seeking = false;
-  Micros position_us = 0;
   bool duration_known = false;
-  Micros duration_us = 0;
   bool live = false;
   bool at_live_edge = false;
+  bool muted = false;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
+  Micros position_us = 0;
+  Micros duration_us = 0;
   std::optional<TimeRange> seekable;
   std::vector<TimeRange> buffered;
   double volume = 1;
-  bool muted = false;
   double rate = 1;
   double resample_ratio = 1;
   std::optional<base::ErrorCode> error;
@@ -59,8 +61,6 @@ struct PlayerSample {
   std::optional<PlaybackWarned> warning;
   std::optional<ConnectionLoss> connection;
   std::optional<PictureGeometry> picture;
-  bool growing_live_window = false;
-  bool dvr_enabled = true;
 };
 
 struct AudioOption {

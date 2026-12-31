@@ -26,6 +26,7 @@
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"

@@ -60,6 +60,7 @@
 #include "umbra/drm/sample_decryption.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/content_steering.h"
+#include "umbra/fetch/error_classifier.h"
 #include "umbra/fetch/fetch_failure.h"
 #include "umbra/fetch/fetch_types.h"
 #include "umbra/fetch/recovery_errors.h"
@@ -83,6 +84,7 @@
 #include "umbra/pipeline/hls_index_resolver.h"
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/pipeline/live_timeline_builder.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/producer_clock.h"
 #include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
@@ -1520,9 +1522,8 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       return;
     }
     hls_playlist_recovery_.erase(update.playlist_uri);
-    if (lost_playlists_.erase(update.playlist_uri) > 0) {
-      ReportConnection();
-    }
+    lost_playlists_.clear();
+    ReportConnection();
     for (const auto& target : update.targets) {
       HlsFailedPathways(target.video).clear();
     }
@@ -1588,9 +1589,6 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
           return;
         }
         hls_playlist_recovery_.erase(update.playlist_uri);
-        if (lost_playlists_.erase(update.playlist_uri) > 0) {
-          ReportConnection();
-        }
         RefreshHlsSelection();
         return;
       }
@@ -6729,9 +6727,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   void ForgetConnectionLoss(fetch::StreamKind kind) {
-    if (std::exchange(lost_streams_.at(static_cast<size_t>(kind)), 0) > 0) {
-      ReportConnection();
-    }
+    lost_streams_.at(static_cast<size_t>(kind)) = 0;
+    lost_playlists_.clear();
+    ReportConnection();
   }
 
   void ReportConnection() {

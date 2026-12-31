@@ -286,6 +286,19 @@ void AddNotice(const NoticeLayout& notice, const StringCatalogue& catalogue,
   tree.nodes.push_back(std::move(dismiss));
 }
 
+void AddReconnecting(const Layout& layout, AccessibilityTree& tree) {
+  if (!layout.reconnecting.has_value()) {
+    return;
+  }
+  AccessibleNode status;
+  status.id = kAccessibleReconnectingId;
+  status.role = AccessibleRole::kStatus;
+  status.name = layout.reconnecting->message;
+  status.bounds = layout.reconnecting->bounds;
+  tree.nodes.front().children.push_back(status.id);
+  tree.nodes.push_back(std::move(status));
+}
+
 void AddEnding(const Layout& layout, AccessibilityTree& tree) {
   if (!layout.up_next.has_value()) {
     return;
@@ -436,15 +449,7 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     AddNotice(*layout.notice, catalogue, tree);
   }
 
-  if (layout.reconnecting.has_value()) {
-    AccessibleNode status;
-    status.id = kAccessibleReconnectingId;
-    status.role = AccessibleRole::kStatus;
-    status.name = layout.reconnecting->message;
-    status.bounds = layout.reconnecting->bounds;
-    tree.nodes.front().children.push_back(status.id);
-    tree.nodes.push_back(std::move(status));
-  }
+  AddReconnecting(layout, tree);
 
   AddStatistics(layout, catalogue, tree);
   AddEnding(layout, tree);
