@@ -7718,6 +7718,9 @@ TEST_F(LayoutTest, TheQualityAndPictureRowsNameWhatPlays) {
   ASSERT_TRUE(picture.value.has_value());
   EXPECT_EQ(picture.value->text, "Auto, HDR");
   EXPECT_FALSE(picture.tag.has_value());
+  const MenuRowLayout& speed = RowNamed(*automatic.menu, "Speed");
+  ASSERT_TRUE(speed.value.has_value());
+  EXPECT_EQ(speed.value->text, "Normal");
   const Layout manual =
       Compute([](umbra::ui::Harness& harness) { VideoMenu(harness, "v1"); },
               Size{960, 540});
@@ -7730,24 +7733,25 @@ TEST_F(LayoutTest, TheQualityAndPictureRowsNameWhatPlays) {
 TEST_F(LayoutTest, TheQualityPageHasTagsAndTheResolutionThatPlays) {
   settings_menu_ = "panel";
   for (const bool mirrored : {false, true}) {
-    configure_ = [mirrored](umbra::ui::UiConfig& config) {
-      config.locale_rtl = mirrored;
-    };
     const Layout layout = Compute(
         [](umbra::ui::Harness& harness) {
           VideoMenu(harness, "");
           harness.Send(umbra::ui::MenuPick{.index = 0});
         },
-        Size{960, 540});
+        Size{960, 540}, {},
+        mirrored ? Locale::kPseudoMirrored : Locale::kEnglish);
     ASSERT_TRUE(layout.menu.has_value());
-    const MenuRowLayout& automatic = RowNamed(*layout.menu, "Auto");
+    const auto named = [&](const std::string& label) -> const MenuRowLayout& {
+      return RowNamed(*layout.menu, mirrored ? "[" + label + "]" : label);
+    };
+    const MenuRowLayout& automatic = named("Auto");
     ASSERT_TRUE(automatic.value.has_value());
     EXPECT_EQ(automatic.value->text, "2160p");
     EXPECT_FALSE(automatic.tag.has_value());
-    EXPECT_FALSE(RowNamed(*layout.menu, "720p").tag.has_value());
+    EXPECT_FALSE(named("720p").tag.has_value());
     for (const auto& [label, tag] :
          {std::pair{"2160p", "4K"}, std::pair{"1080p", "HD"}}) {
-      const MenuRowLayout& row = RowNamed(*layout.menu, label);
+      const MenuRowLayout& row = named(label);
       ASSERT_TRUE(row.tag.has_value());
       EXPECT_EQ(row.tag->text.text, tag);
       const float width = row.label.shaped.advance * row.label.font_size;

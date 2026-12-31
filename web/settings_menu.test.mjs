@@ -66,7 +66,7 @@ test("the portrait panel is marked until the player turns or the theme changes",
 
 const choice = (id, selected, video) => ({ id, label_key: "menu.literal", kind: "choice", selected, video, children: [] });
 const submenu = (id, children) => ({ id, label_key: `menu.${id}`, kind: "submenu", selected: false, children });
-const texts = { label: ({ id }) => id, automatic: (value) => `Auto, ${value}` };
+const texts = { label: ({ id }) => id, automatic: (value) => `Auto, ${value}`, usualSpeed: () => "Normal" };
 const settings = (automatic, range = "pq") => submenu("", [
   submenu("quality", [
     choice("quality:auto", automatic, { height: 2160, range }), choice("quality:1", !automatic, { height: 1080, range: "sdr" }),
@@ -74,7 +74,8 @@ const settings = (automatic, range = "pq") => submenu("", [
   ]),
   submenu("picture", [choice("picture:auto", true), choice("picture:hdr", false)]),
   submenu("audio", [choice("English", true)]),
-  submenu("speed", []),
+  submenu("speed", [choice("speed:1", true)]),
+  submenu("empty", []),
 ]);
 const rows = (level) => level.children.map((node) => {
   const { label, value, tag } = menuRowText(node, level, texts);
@@ -83,7 +84,8 @@ const rows = (level) => level.children.map((node) => {
 
 test("the rows of the menu name what plays", () => {
   assert.deepEqual(rows(settings(true)), [
-    ["quality", "Auto, 2160p", "HDR"], ["picture", "Auto, HDR", undefined], ["audio", "English", undefined], ["speed", undefined, undefined],
+    ["quality", "Auto, 2160p", "HDR"], ["picture", "Auto, HDR", undefined], ["audio", "English", undefined], ["speed", "Normal", undefined],
+    ["empty", undefined, undefined],
   ]);
   assert.deepEqual(rows(settings(false)).slice(0, 2), [["quality", "quality:1", undefined], ["picture", "Auto, SDR", undefined]]);
   assert.deepEqual(rows(settings(true, "sdr")).slice(0, 2), [["quality", "Auto, 2160p", undefined], ["picture", "Auto, SDR", undefined]]);

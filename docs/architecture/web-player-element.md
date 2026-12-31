@@ -110,7 +110,10 @@ shows its current value and a chevron, a page has a header with a back arrow, an
 rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
 29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
 The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
-player, except in an upright one. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without
+player, except in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR tag,
+Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that plays
+beside Auto. The page starts with the highest resolution. Its data is the `video` member of the menu entries. While the
+sound is off, the Mute row says "Unmute", so it is a plain menu item without
 a checked state. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
 the panels of plug-ins.
 

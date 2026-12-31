@@ -21,6 +21,7 @@ const COLOURS = Object.freeze({
 
 const AUTOMATIC_QUALITY = "quality:auto";
 const AUTOMATIC_PICTURE = "picture:auto";
+const USUAL_SPEED = "speed:1";
 const RESOLUTION_TAGS = new Map([[2160, "4K"], [1080, "HD"]]);
 
 export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
@@ -205,7 +206,7 @@ const chosenOf = (node) => node?.children?.find(({ kind, selected }) => kind ===
 const resolutionOf = (video) => video?.height > 0 ? `${video.height}p` : undefined;
 const rangeOf = (video) => video === undefined ? undefined : video.range === "sdr" ? "SDR" : "HDR";
 
-export function menuRowText(node, level, { label, automatic }) {
+export function menuRowText(node, level, { label, automatic, usualSpeed }) {
   if (node.kind === "choice") {
     return node.id === AUTOMATIC_QUALITY
       ? { label: label(node), value: resolutionOf(node.video) }
@@ -218,8 +219,9 @@ export function menuRowText(node, level, { label, automatic }) {
   const playing = chosenOf(level.children.find(({ id }) => id === "quality"))?.video;
   const range = rangeOf(playing);
   const now = chosen.id === AUTOMATIC_QUALITY ? resolutionOf(playing) : chosen.id === AUTOMATIC_PICTURE ? range : undefined;
+  const choice = chosen.id === USUAL_SPEED ? usualSpeed() : label(chosen);
   return {
-    label: label(node), value: now === undefined ? label(chosen) : automatic(now),
+    label: label(node), value: now === undefined ? choice : automatic(now),
     tag: node.id === "quality" && range === "HDR" ? range : undefined,
   };
 }

@@ -21,6 +21,7 @@ using umbra::ui::MenuVideo;
 constexpr std::string_view kQuality = "quality";
 constexpr std::string_view kAutomaticQuality = "quality:auto";
 constexpr std::string_view kAutomaticPicture = "picture:auto";
+constexpr std::string_view kUsualSpeed = "speed:1";
 constexpr std::int32_t kFullHdLines = 1080;
 constexpr std::int32_t kUltraHdLines = 2160;
 
@@ -91,9 +92,12 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
   } else if (chosen->id == kAutomaticPicture) {
     now = range;
   }
+  const std::string choice = chosen->id == kUsualSpeed
+                                 ? catalogue.Resolve("menu.speed.normal", {})
+                                 : label(*chosen);
   text.value =
       now.empty()
-          ? label(*chosen)
+          ? choice
           : catalogue.Resolve(
                 "menu.quality.auto_now",
                 {umbra::ui::TextArg{.name = "value", .value = std::move(now)}});

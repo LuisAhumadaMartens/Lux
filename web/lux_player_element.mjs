@@ -1606,6 +1606,9 @@ input.volume {
   flex: 1 1 var(--lux-target-minimum);
   max-width: calc(var(--lux-target-minimum) * 2);
 }
+.root[data-control-spacing] {
+  -webkit-font-smoothing: antialiased;
+}
 .root[data-control-spacing]:not([data-ad]) .controls[data-themed] {
   --control-overhang: calc((var(--lux-target-minimum) - var(--control-box)) / 2);
 }
@@ -5971,6 +5974,7 @@ export class LuxPlayerElement extends HTMLElement {
     const style = this.#applyMenuStyle();
     const texts = {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
+      usualSpeed: () => this.#text("menu.speed.normal"),
     };
     const entries = level.node.children.map((child) => ({
       kind: child.kind, selected: child.selected,

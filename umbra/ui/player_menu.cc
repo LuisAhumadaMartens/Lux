@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -339,10 +340,14 @@ void AddAudio(const TrackCatalogue& tracks, MenuNode& root) {
 
 void AddQuality(const TrackCatalogue& tracks,
                 std::string_view manual_quality_id, bool display_hdr,
-                MenuNode& root) {
+                bool themed, MenuNode& root) {
   if (tracks.quality.size() > 1) {
-    const std::vector<QualityGroup> groups =
-        GroupQualities(tracks, display_hdr);
+    std::vector<QualityGroup> groups = GroupQualities(tracks, display_hdr);
+    if (themed) {
+      std::ranges::stable_sort(
+          groups, std::greater{},
+          [](const QualityGroup& group) { return group.best->height; });
+    }
     if (groups.size() > 1) {
       root.children.push_back(
           QualitySubmenu(tracks, groups, manual_quality_id));
@@ -427,11 +432,11 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
     CompactMenuControls compact, bool live, bool themed, bool display_hdr) {
   MenuNode root;
   if (themed) {
-    AddQuality(tracks, manual_quality_id, display_hdr, root);
+    AddQuality(tracks, manual_quality_id, display_hdr, themed, root);
     AddAudio(tracks, root);
   } else {
     AddAudio(tracks, root);
-    AddQuality(tracks, manual_quality_id, display_hdr, root);
+    AddQuality(tracks, manual_quality_id, display_hdr, themed, root);
   }
   if (!tracks.text.empty()) {
     const bool showing = std::ranges::any_of(
