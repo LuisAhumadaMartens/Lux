@@ -888,6 +888,96 @@ TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
   }
 }
 
+TEST_P(ThemeMatrixTest, TheSkipFeedbackFollowsTheTheme) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Picture {
+    std::string theme;
+    int width = 0;
+    int height = 0;
+    FrameClass frame;
+    int steps = 0;
+  };
+  const std::array<Picture, 9> pictures = {{{.theme = "dawn",
+                                             .width = 960,
+                                             .height = 540,
+                                             .frame = kDesktop,
+                                             .steps = 1},
+                                            {.theme = "comet",
+                                             .width = 960,
+                                             .height = 540,
+                                             .frame = kDesktop,
+                                             .steps = -1},
+                                            {.theme = "lantern",
+                                             .width = 960,
+                                             .height = 540,
+                                             .frame = kDesktop,
+                                             .steps = 1},
+                                            {.theme = "daylight",
+                                             .width = 600,
+                                             .height = 338,
+                                             .frame = kDesktop,
+                                             .steps = -1},
+                                            {.theme = "beam",
+                                             .width = 600,
+                                             .height = 338,
+                                             .frame = kDesktop,
+                                             .steps = 1},
+                                            {.theme = "dawn",
+                                             .width = 400,
+                                             .height = 225,
+                                             .frame = kDesktop,
+                                             .steps = -1},
+                                            {.theme = "comet",
+                                             .width = 400,
+                                             .height = 225,
+                                             .frame = kDesktop,
+                                             .steps = 1},
+                                            {.theme = "dawn",
+                                             .width = 390,
+                                             .height = 693,
+                                             .frame = kMobile,
+                                             .steps = 1},
+                                            {.theme = "comet",
+                                             .width = 390,
+                                             .height = 693,
+                                             .frame = kMobile,
+                                             .steps = -1}}};
+  for (const Picture& picture : pictures) {
+    const std::string name = "skip_" + picture.theme + "_" +
+                             std::to_string(picture.width) + "x" +
+                             std::to_string(picture.height);
+    SCOPED_TRACE(name);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + picture.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = picture.width;
+    options.height = picture.height;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  picture.frame.layout);
+    options.config.theme_layout = opened->feed->SelectLayout(
+        std::string(picture.frame.name), {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->harness.Send(umbra::ui::SeekToFraction{.fraction = 0.5});
+    static_cast<void>(rig->Render());
+    rig->harness.Send(umbra::ui::SeekSteps{.steps = picture.steps});
+    rig->harness.Send(umbra::ui::SeekSteps{.steps = picture.steps});
+    static_cast<void>(rig->Render());
+    rig->harness.AdvanceMillis(400);
+    const RgbaImage image = rig->Render();
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+  }
+}
+
 TEST_P(ThemeMatrixTest, TheUpNextCardFollowsTheMenuStyle) {
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
