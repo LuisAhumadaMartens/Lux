@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_STATISTICS_CLOSE + 1);
+              LUX_UI_INTENT_REPORT_AD_VOLUME + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -450,6 +450,8 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
     }
     case LUX_UI_INTENT_STATISTICS_CLOSE:
       return ui::CloseStatistics{};
+    case LUX_UI_INTENT_REPORT_AD_VOLUME:
+      return ui::ReportAdVolume{.fits = intent.value > 0};
     case LUX_UI_INTENT_NAVIGATE:
       return Directed<ui::Navigate>(intent.argument);
     case LUX_UI_INTENT_BACK:

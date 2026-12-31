@@ -318,6 +318,7 @@ typedef int32_t lux_status;
 #define LUX_UI_INTENT_STATISTICS_SHOW_CODE 55
 #define LUX_UI_INTENT_STATISTICS_ENTER_CODE 56
 #define LUX_UI_INTENT_STATISTICS_CLOSE 57
+#define LUX_UI_INTENT_REPORT_AD_VOLUME 58
 
 typedef struct lux_event {
   uint32_t struct_size;

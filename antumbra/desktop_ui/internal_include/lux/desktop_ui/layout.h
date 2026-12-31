@@ -266,6 +266,18 @@ struct AdTrackLayout {
   float font_size = 0;
   float baseline = 0;
   bool rtl = false;
+  bool square = false;
+};
+
+struct AdSpeaker {
+  Rect icon;
+  IconId icon_id = IconId::kVolumeOn;
+};
+
+struct AdLabels {
+  std::string full;
+  std::string brief;
+  bool shortened = false;
 };
 
 struct AdBarLayout {
@@ -275,6 +287,11 @@ struct AdBarLayout {
   std::optional<Rect> badge;
   float badge_radius = 0;
   std::string countdown;
+  std::optional<AdSpeaker> speaker;
+  std::optional<AdLabels> labels;
+  float speaker_room = 0;
+  int steps = 0;
+  bool gave_way = false;
 };
 
 struct Layout {
@@ -347,6 +364,8 @@ struct LayoutInput {
   std::optional<int> statistics_last_code = std::nullopt;
   float statistics_scroll = 0;
   bool statistics_copied = false;
+  bool ad_speaker = false;
+  std::optional<int> ad_steps = std::nullopt;
   const NextVideoCard* next_video = nullptr;
 };
 
