@@ -3168,6 +3168,9 @@ ViewportControls ViewportControlsFor(Size viewport, bool spaced) {
   if (width < kNarrowPlayerWidth) {
     return ViewportControls::kNarrow;
   }
+  if (width < kSmallPlayerWidth) {
+    return ViewportControls::kSmall;
+  }
   return width < kCompactPlayerWidth ? ViewportControls::kCompact
                                      : ViewportControls::kWide;
 }

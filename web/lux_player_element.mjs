@@ -1216,7 +1216,7 @@ button {
   color: var(--lux-player-button-foreground-hover);
   background: var(--lux-player-button-background-hover);
 }
-button:active, button[aria-pressed="true"], button[aria-expanded="true"]:not([data-control="mute"]) {
+button:active, button[aria-pressed="true"]:not([data-control="captions"]), button[aria-expanded="true"]:not([data-control="mute"]) {
   color: var(--lux-player-button-foreground-pressed);
   background: var(--lux-player-button-background-pressed);
 }
@@ -2070,6 +2070,9 @@ button[data-volume-bridge="sideways"]::after {
 .root:is([data-width-small], [data-upright]):not([data-ad]) :is([data-control="captions"], [data-control="subtitles"]) {
   display: none;
 }
+button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .icon {
+  opacity: .78;
+}
 .root[data-width-compact]:not([data-ad]) .menu {
   --menu-bottom: var(--lux-width-compact-menu-inset);
   --menu-close-top: var(--lux-width-compact-menu-close-top);
@@ -2354,6 +2357,7 @@ function themeDeclarations(properties) {
   return declarations;
 }
 
+const CAPTIONS_POP = Object.freeze({ scale: .78, durationMs: 160, easing: "cubic-bezier(.2,.9,.25,1)" });
 const CAPTION_KINDS = new Set([0, 1, "subtitles", "captions"]);
 const MODE_SHOWING = 2;
 
@@ -4693,6 +4697,7 @@ export class LuxPlayerElement extends HTMLElement {
       return false;
     }
     root.toggleAttribute("data-upright", upright);
+    this.#markProgressNear(false);
     return true;
   }
 
@@ -5531,6 +5536,19 @@ export class LuxPlayerElement extends HTMLElement {
     return { node: button, icon, label, kind: "button" };
   }
 
+  #popCaptions(node, icon, pressed) {
+    const before = node.getAttribute("aria-pressed");
+    if (before === null || before === String(pressed)) {
+      return;
+    }
+    const motion = this.#root.getAttribute("data-motion");
+    const reduced = motion === "reduced"
+      || (motion !== "full" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    if (!reduced) {
+      icon.animate?.([{ scale: CAPTIONS_POP.scale }, { scale: 1 }], { duration: CAPTIONS_POP.durationMs, easing: CAPTIONS_POP.easing });
+    }
+  }
+
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
@@ -5561,6 +5579,9 @@ export class LuxPlayerElement extends HTMLElement {
       entry.label.textContent = known && !showsText ? "" : text;
       if (item.name === "live") {
         node.setAttribute("data-live-edge", String(item.label_key === "control.live"));
+      }
+      if (item.name === "captions") {
+        this.#popCaptions(node, entry.icon, item.pressed);
       }
       if (item.pressed === null) {
         node.removeAttribute("aria-pressed");
@@ -6247,17 +6268,16 @@ export class LuxPlayerElement extends HTMLElement {
   #moveColumns(opening, turn, shown) {
     const { menu, menuList, menuOptions } = this.#parts;
     const motion = this.#menuMotion;
-    const scale = this.#layout === "tv" ? MENU_TV_SCALE : 1;
     if (opening) {
       this.#menuToggled = true;
       motion.open({ menu, style: "list", gear: null, vanished: this.#menuCovers() });
       openList(motion, {
-        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true, scale,
+        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true,
       });
     } else if (turn !== null) {
       turnList(motion, {
         menu, categories: menuList, options: menuOptions, past: turn.past,
-        down: shown.category > this.#menuShown.category, from: this.#menuShown.category, scale,
+        down: shown.category > this.#menuShown.category, from: this.#menuShown.category,
       });
     }
   }
@@ -6956,8 +6976,12 @@ export class LuxPlayerElement extends HTMLElement {
     return rect.width > 0 ? clamp(offset / rect.width, 0, 1) : 0;
   }
 
+  #markProgressNear(pointerNear) {
+    this.#root.toggleAttribute("data-progress-near", pointerNear || this.#root.hasAttribute("data-upright"));
+  }
+
   #clearProgressPointer() {
-    this.#root.removeAttribute("data-progress-near");
+    this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
   }
 
@@ -6976,7 +7000,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { clientX: x, clientY: y } = event;
     const nearTop = player.height > player.width ? player.top : player.top + player.height * .66;
     const near = x >= player.left && x <= player.right && y > nearTop && y <= player.bottom;
-    root.toggleAttribute("data-progress-near", near);
+    this.#markProgressNear(near);
     if (!root.hasAttribute("data-progress-states")) {
       return;
     }

@@ -584,6 +584,7 @@ inline constexpr std::array<IconId, 31> kIconIds = {{
 
 enum class ControlId : std::uint16_t {
   kAd_learn_more,
+  kCaptions,
   kFullscreen,
   kLive,
   kMute,
@@ -595,8 +596,9 @@ enum class ControlId : std::uint16_t {
   kVolume,
 };
 
-inline constexpr std::array<ControlId, 10> kControlIds = {{
+inline constexpr std::array<ControlId, 11> kControlIds = {{
     ControlId::kAd_learn_more,
+    ControlId::kCaptions,
     ControlId::kFullscreen,
     ControlId::kLive,
     ControlId::kMute,
@@ -612,6 +614,8 @@ inline constexpr std::array<ControlId, 10> kControlIds = {{
   switch (id) {
     case ControlId::kAd_learn_more:
       return "ad_learn_more";
+    case ControlId::kCaptions:
+      return "captions";
     case ControlId::kFullscreen:
       return "fullscreen";
     case ControlId::kLive:

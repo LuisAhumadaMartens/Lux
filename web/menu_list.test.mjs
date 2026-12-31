@@ -17,14 +17,17 @@ test("a list is narrower and tighter in a small or an upright player", () => {
   assert.equal(upright.width, 140);
 });
 
-test("touch makes the rows of a list taller and a television enlarges every size", () => {
+test("touch makes the rows of a list taller and a television pads them without enlarging", () => {
   assert.equal(listSizes(WIDE)["row-y"], 4);
   assert.equal(listSizes({ ...WIDE, touch: true })["row-y"], 9);
   assert.equal(listSizes({ ...WIDE, touch: true, small: true })["row-y"], 8);
   const television = listSizes({ ...WIDE, tv: true, touch: true });
-  assert.equal(television.font, 24);
-  assert.equal(television.width, 300);
-  assert.equal(television["row-y"], 7.5);
+  assert.equal(television.font, 16);
+  assert.equal(television.width, 200);
+  assert.equal(television["row-y"], 5);
+  assert.equal(television["row-x"], 13);
+  assert.equal(television.gap, 16);
+  assert.equal(television.radius, 11);
 });
 
 test("the choices of a list are those of the category that holds them", () => {
@@ -50,7 +53,7 @@ test("both columns of a list come from the trailing side", () => {
   for (const mirrored of [false, true]) {
     const entered = [];
     const motion = { enter: (node, from, duration, options = {}) => entered.push([node, from, duration, options]) };
-    openList(motion, { categories: "categories", options: "options", mirrored, scale: 1 });
+    openList(motion, { categories: "categories", options: "options", mirrored });
     const way = mirrored ? -1 : 1;
     assert.deepEqual(entered, [
       ["categories", { opacity: 0, translate: `${way * 22}px 0` }, 200, {}],

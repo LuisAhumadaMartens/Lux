@@ -637,7 +637,8 @@ std::optional<IconMotion> ThemeAnimator::Control(umbra::ui::ControlId id,
                                                  IconId icon,
                                                  std::int64_t now_us) const {
   std::optional<AnimationSlot> slot = SlotOf(id);
-  if (!slot.has_value() && icon == IconId::kCaptions) {
+  if (!slot.has_value() &&
+      (icon == IconId::kCaptions || icon == IconId::kCaptionsOn)) {
     slot = AnimationSlot::kCaptionsToggle;
   }
   if (!slot.has_value()) {

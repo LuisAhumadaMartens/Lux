@@ -127,6 +127,8 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       return Input{Intent{ToggleFullscreen{}}};
     case ControlId::kSettings:
       return Input{Intent{OpenMenu{}}};
+    case ControlId::kCaptions:
+      return Input{Intent{ToggleCaptions{}}};
     case ControlId::kPictureInPicture:
       return Input{Intent{TogglePip{}}};
     case ControlId::kSkipAd:
@@ -1854,9 +1856,11 @@ void ReduceAnimationState(UiState& next, const Input& input, Fx& fx) {
     }
   } else if (const auto* captions = As<CaptionsChanged>(input)) {
     next.captions = captions->showing;
+    next.captions_available = captions->available || captions->showing;
   } else if (As<LoadStarted>(input) != nullptr ||
              As<SourceCleared>(input) != nullptr) {
     next.captions = false;
+    next.captions_available = false;
   }
 }
 

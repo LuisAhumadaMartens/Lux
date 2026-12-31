@@ -1201,6 +1201,12 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.auto_hide_tv_ms"
     },
+    "ui.controls.captions_button": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.controls.captions_button"
+    },
     "ui.controls.centre_play": {
       "default": "none",
       "themeable": "optional",

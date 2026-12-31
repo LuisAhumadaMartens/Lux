@@ -4327,6 +4327,28 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.controls.captions_button",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "A subtitles button in the control bar, filled while subtitles show. It appears when the video has a subtitle or caption track.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.centre_play",
     "group": "ui",
     "kind": "enum",

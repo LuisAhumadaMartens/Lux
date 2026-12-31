@@ -490,6 +490,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.time_separator =
       ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
   config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  config.captions_button = snapshot.Get(settings::kUiControlsCaptionsButton);
   config.control_glass =
       ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
   config.centre_play =

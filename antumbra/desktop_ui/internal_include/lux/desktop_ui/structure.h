@@ -96,6 +96,11 @@ inline constexpr float kShadeBottomOpacity = 0.68F;
 inline constexpr std::int64_t kTrackHeightDurationUs = 160'000;
 inline constexpr std::int64_t kRailOpacityDurationUs = 200'000;
 inline constexpr std::int64_t kKnobScaleDurationUs = 150'000;
+inline constexpr std::int64_t kCaptionsPopDurationUs = 160'000;
+inline constexpr float kCaptionsPopScale = 0.78F;
+inline constexpr float kCaptionsOffOpacity = 0.78F;
+inline constexpr CubicBezier kCaptionsPopEase{
+    .x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
 inline constexpr std::int64_t kShadeDurationUs = 250'000;
 inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;

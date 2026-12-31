@@ -56,7 +56,7 @@ const smallestTarget = 24;
 const panelTargets = {
   desktop: { row: 29, header: 32, list: 29.6 },
   phone: { row: 42, header: 42, list: 34.9 },
-  tv: { row: 43.5, header: 48, list: 47.4 },
+  tv: { row: 43.5, header: 48, list: 31.6 },
 };
 const buttonAreas = {
   desktop: { icon: 24, reach: 10, scale: 1 },
@@ -900,3 +900,49 @@ for (const theme of officialThemes) {
     }
   }
 }
+
+test("turns subtitles on and off from the bar and leaves that button out of small and upright players", { skip }, async () => {
+  const theme = officialThemes.find(({ name }) => name === "dawn");
+  const [variant] = variants(theme);
+  await withPlayer(variant, "dark", async (tab) => {
+    const button = tab.locator('lux-player [data-control="captions"]');
+    const face = () => button.evaluate((node) => ({
+      pressed: node.getAttribute("aria-pressed"),
+      name: node.getAttribute("aria-label"),
+      icon: node.querySelector(".icon").dataset.icon,
+      ink: getComputedStyle(node.querySelector(".icon")).opacity,
+      background: getComputedStyle(node).backgroundColor,
+    }));
+    const order = () => tab.evaluate(() => ["mute", "captions", "settings"]
+      .map((name) => globalThis.fixture.element.shadowRoot.querySelector(`[data-control="${name}"]`).getBoundingClientRect().x));
+    await button.waitFor();
+    const [mute, captions, settings] = await order();
+    assert.ok(mute < captions && captions < settings, `${mute} ${captions} ${settings}`);
+    const off = await face();
+    assert.deepEqual({ ...off, background: undefined },
+      { pressed: "false", name: "Subtitles", icon: "icon.captions", ink: "0.78", background: undefined });
+    await button.click();
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector('[data-control="captions"]').getAttribute("aria-pressed") === "true");
+    await tab.mouse.move(0, 0);
+    await button.evaluate((node) => node.blur());
+    assert.deepEqual(await face(), { pressed: "true", name: "Subtitles", icon: "icon.captions_on", ink: "1", background: off.background });
+    await button.click();
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector('[data-control="captions"]').getAttribute("aria-pressed") === "false");
+    for (const [width, height] of [[479, 270], [390, 693]]) {
+      await tab.evaluate(([across, down]) => {
+        const { element } = globalThis.fixture;
+        element.style.width = `${across}px`;
+        element.style.height = `${down}px`;
+      }, [width, height]);
+      await button.waitFor({ state: "hidden" });
+    }
+    await tab.evaluate(() => {
+      const { element } = globalThis.fixture;
+      element.style.width = "480px";
+      element.style.height = "270px";
+    });
+    await button.waitFor();
+  });
+});

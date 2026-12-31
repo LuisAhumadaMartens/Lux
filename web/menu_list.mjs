@@ -1,4 +1,3 @@
-const TV_SCALE = 1.5;
 const WIDE = Object.freeze({
   font: 16, "row-gap": 3, "row-y": 4, "row-x": 0, gap: 34, "pad-y": 20, "pad-start": 40, "pad-end": 40,
   width: 200, "min-height": 230, dot: 7, "dot-gap": 9, radius: 8, close: 26, "close-end": 14,
@@ -86,8 +85,9 @@ ${SELECTOR} ul[data-more] {
 }
 ${SELECTOR} .menu-options {
   flex: none;
+  box-sizing: border-box;
   width: calc(var(--menu-list-width) + var(--menu-list-inset) * 2);
-  min-height: min(var(--menu-list-min-height), 100%);
+  min-height: min(var(--menu-list-min-height) + var(--menu-list-inset) * 2, 100% + var(--menu-list-inset) * 2);
 }
 ${ROOT} :is([role^="menuitem"], .menu-back) {
   display: flex;
@@ -198,8 +198,7 @@ export function listSizes({ tv, touch, portrait, small }) {
   const sizes = { ...WIDE, ...(compact ? SMALL : {}), ...(portrait ? PORTRAIT : {}) };
   if (tv) Object.assign(sizes, TELEVISION);
   else if (touch) Object.assign(sizes, compact ? SMALL_TOUCH : TOUCH);
-  const scale = tv ? TV_SCALE : 1;
-  return Object.fromEntries(Object.entries(sizes).map(([name, value]) => [name, value * scale]));
+  return sizes;
 }
 
 export function applyListMenu(node, context) {
@@ -225,8 +224,8 @@ export function listChoiceLabel(node, label) {
   return label(node);
 }
 
-export function openList(motion, { categories, options, mirrored, scale }) {
-  const way = (mirrored ? -1 : 1) * scale;
+export function openList(motion, { categories, options, mirrored }) {
+  const way = mirrored ? -1 : 1;
   motion.enter(categories, { opacity: 0, translate: `${way * SLIDE.categories}px 0` }, SLIDE.ms);
   motion.enter(options, { opacity: 0, translate: `${way * SLIDE.options}px 0` }, SLIDE.ms, { delay: SLIDE.delay });
 }
@@ -244,15 +243,15 @@ export function takeOptions(options) {
   return past;
 }
 
-export function turnList(motion, { menu, categories, options, past, down, from, scale }) {
+export function turnList(motion, { menu, categories, options, past, down, from }) {
   const way = down ? 1 : -1;
   menu.append(past);
-  motion.drop(past, { opacity: 0, translate: `0 ${-way * TURN.past * scale}px` }, TURN.leave);
+  motion.drop(past, { opacity: 0, translate: `0 ${-way * TURN.past}px` }, TURN.leave);
   const rows = [...options.children];
   const step = Math.min(TURN.step, TURN.spread / rows.length);
   rows.forEach((row, index) => {
     const order = down ? index : rows.length - 1 - index;
-    motion.enter(row, { opacity: 0, translate: `0 ${way * TURN.shift * scale}px` }, TURN.ms,
+    motion.enter(row, { opacity: 0, translate: `0 ${way * TURN.shift}px` }, TURN.ms,
       { delay: TURN.delay + order * step });
   });
   const shown = categories.querySelector("[data-shown]");

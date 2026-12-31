@@ -26,6 +26,7 @@
   <string name="control_seek" formatted="false">[Séék ~~~]</string>
   <string name="control_settings" formatted="false">[Séttíñgs ~~~]</string>
   <string name="control_skip_ad" formatted="false">[Skíp ád ~~~]</string>
+  <string name="control_subtitles" formatted="false">[Súbtítlés ~~~]</string>
   <string name="control_unmute" formatted="false">[Úñmúté ~~~]</string>
   <string name="control_volume" formatted="false">[Vólúmé ~~~]</string>
   <string name="error_back" formatted="false">[Báçk ~~~]</string>
