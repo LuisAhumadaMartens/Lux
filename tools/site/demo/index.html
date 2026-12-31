@@ -17,6 +17,7 @@
       "lux/output-selection": "./lux/output_selection.mjs",
       "lux/player-element": "./lux/lux_player_element.mjs",
       "lux/settings-panel": "./lux/settings_panel.mjs",
+      "lux/ui-binding": "./lux/lux_ui.mjs",
       "lux/wasm-loader": "./lux/wasm-loader.mjs"
     }
   }
@@ -32,6 +33,14 @@
   <main>
     <section class="stage" aria-label="Player">
       <lux-player id="player" controls></lux-player>
+      <div id="sample-ad" class="sample-ad" role="group" aria-label="Sample ad">
+        <button type="button" id="ad-play" disabled>Play a sample ad</button>
+        <label class="theme-field"><input type="checkbox" id="ad-muted" checked> Starts muted</label>
+        <span class="theme-field"><label for="ad-count">Ads in the break</label>
+          <select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span>
+        <label class="theme-field"><input type="checkbox" id="ad-skip"> Can be skipped after 5 seconds</label>
+        <label class="theme-field"><input type="checkbox" id="ad-link"> Has a link</label>
+      </div>
       <div id="theme-picker" class="theme-picker" role="group" aria-label="Theme preview">
         <div class="row">
           <label for="theme-select">Theme</label>
