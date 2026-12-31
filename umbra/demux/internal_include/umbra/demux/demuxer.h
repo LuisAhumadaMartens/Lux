@@ -17,6 +17,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/codec/pssh.h"
+#include "umbra/source/source_type.h"
 
 namespace umbra::demux {
 
@@ -182,6 +183,7 @@ class Demuxer {
   Demuxer& operator=(const Demuxer&) = delete;
   virtual ~Demuxer() = default;
 
+  [[nodiscard]] virtual source::SourceType Type() const = 0;
   virtual void SetSourceInfo(std::optional<uint64_t> size, bool seekable) = 0;
 
   [[nodiscard]] virtual uint64_t NextOffset() const = 0;

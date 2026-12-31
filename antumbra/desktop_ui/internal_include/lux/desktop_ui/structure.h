@@ -123,6 +123,18 @@ inline constexpr float kSmallBarWidth = 480.0F;
 inline constexpr float kSmallRowGapScale = 0.75F;
 inline constexpr float kTouchButtonGap = 23.0F;
 inline constexpr float kSmallTouchButtonGap = 20.0F;
+inline constexpr float kTouchButtonReach = 12.0F;
+
+struct ButtonReach {
+  float above = 0;
+  float across = 0;
+  float below = 0;
+};
+
+inline constexpr ButtonReach kPointerReachTrim{
+    .above = 0, .across = 2, .below = 0};
+inline constexpr ButtonReach kTouchReachTrim{
+    .above = 2, .across = 1, .below = -2};
 inline constexpr float kTouchRowGap = 18.0F;
 inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;

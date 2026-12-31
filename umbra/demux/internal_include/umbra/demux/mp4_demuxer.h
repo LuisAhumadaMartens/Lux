@@ -44,6 +44,9 @@ struct Mp4DemuxerStats {
 
 class Mp4Demuxer final : public Demuxer {
  public:
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kMp4;
+  }
   explicit Mp4Demuxer(DemuxerOutput& output, Mp4DemuxerOptions options = {});
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;

@@ -7517,18 +7517,22 @@ TEST(BarSpacingTest, NeighbouringTargetsMeetInTheMiddle) {
                                        .bottom_px = 14};
   const auto areas = [&dawn](const BarConditions& conditions) {
     const BarSpacing sizes = BarSpacingFor(dawn, conditions);
-    return std::array<float, 5>{sizes.reach, sizes.button_across,
+    return std::array<float, 6>{sizes.button_above, sizes.button_across,
                                 sizes.button_below, sizes.row_reach,
-                                sizes.seek_reach};
+                                sizes.seek_reach,   sizes.reach};
   };
   EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44}),
-            (std::array<float, 5>{10, 10, 10, 6, 6}));
+            (std::array<float, 6>{10, 8, 10, 10, 6, 10}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 44}),
-            (std::array<float, 5>{10, 7, 10, 4, 5}));
+            (std::array<float, 6>{10, 7, 10, 10, 5, 10}));
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 48, .touch = true}),
+            (std::array<float, 6>{10, 11, 14, 10, 9, 12}));
+  EXPECT_EQ(areas({.viewport = {960, 540}, .target = 44, .touch = true}),
+            (std::array<float, 6>{10, 11, 14, 10, 9, 10}));
   EXPECT_EQ(areas({.viewport = {400, 225}, .target = 48, .touch = true}),
-            (std::array<float, 5>{12, 10, 10, 4, 5}));
+            (std::array<float, 6>{10, 10, 10, 10, 5, 12}));
   EXPECT_EQ(areas({.viewport = {1920, 1080}, .target = 72, .tv = true}),
-            (std::array<float, 5>{18, 15, 18, 9, 9}));
+            (std::array<float, 6>{18, 15, 18, 9, 9, 18}));
 }
 
 TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
@@ -7550,7 +7554,7 @@ TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
   ASSERT_GT(buttons.size(), 2U);
   for (const ControlLayout* button : buttons) {
     EXPECT_FLOAT_EQ(button->icon.Centre().y, 540 - 14 - 12);
-    EXPECT_FLOAT_EQ(button->hit.width, 24 + 20);
+    EXPECT_FLOAT_EQ(button->hit.width, 24 + 16);
     EXPECT_FLOAT_EQ(button->hit.height, 10 + 24 + 10);
     for (const ControlLayout* other : buttons) {
       if (other != button) {

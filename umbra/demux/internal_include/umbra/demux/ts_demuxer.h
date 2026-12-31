@@ -80,6 +80,9 @@ struct TsDemuxerStats {
 
 class TsDemuxer final : public Demuxer {
  public:
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kMpegTs;
+  }
   explicit TsDemuxer(DemuxerOutput& output, TsDemuxerOptions options = {});
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;

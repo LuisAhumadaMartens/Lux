@@ -1,4 +1,7 @@
 const CONTROL_BOX = 24;
+const TOUCH_REACH = 12;
+const POINTER_TRIM = Object.freeze({ above: 0, across: 2, below: 0 });
+const TOUCH_TRIM = Object.freeze({ above: 2, across: 1, below: -2 });
 const TV_SCALE = 1.5;
 const TOUCH_BUTTON_GAP = 23;
 const SMALL_TOUCH_BUTTON_GAP = 20;
@@ -37,6 +40,13 @@ const PORTRAIT = Object.freeze({ side_px: 16, bottom_px: 18, gap_px: 12, button_
 const COMPACT = Object.freeze({ side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, text_px: 13 });
 const SMALL = Object.freeze({ side_px: 12, bottom_px: 10, gap_px: 11, button_gap_px: 14, text_px: 12 });
 
+function buttonReach(reach, { touch, tv }) {
+  if (tv) return { above: reach, across: reach, below: reach };
+  const base = touch ? Math.max(reach, TOUCH_REACH) : reach;
+  const trim = touch ? TOUCH_TRIM : POINTER_TRIM;
+  return Object.fromEntries(Object.entries(trim).map(([side, less]) => [side, Math.max(base - less, 0)]));
+}
+
 export function controlSpacing(spacing, { width, height, touch, tv, target, edge, glass = "full" }) {
   const scale = tv ? TV_SCALE : 1;
   const across = width / scale;
@@ -73,6 +83,7 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
   const buttonGap = sizes.button_gap_px * scale;
   const rowGap = sizes.row_gap_px * scale;
   const bottom = sizes.bottom_px * scale;
+  const button = buttonReach(reach, { touch, tv });
   const halfRow = Math.floor(rowGap / 2);
   return {
     box,
@@ -81,9 +92,10 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     rowGap,
     side: sizes.side_px * scale,
     bottom,
-    buttonAcross: Math.min(buttonGap / 2, reach),
-    buttonBelow: Math.min(bottom + (inset?.bottom ?? 0), reach),
-    rowReach: Math.min(halfRow, reach),
+    buttonAbove: button.above,
+    buttonAcross: Math.min(buttonGap / 2, button.across),
+    buttonBelow: Math.min(bottom + (inset?.bottom ?? 0), button.below),
+    rowReach: tv ? Math.min(halfRow, reach) : button.above,
     seekReach: Math.min(rowGap - halfRow, reach),
     glassTop: inset === null ? GLASS_TOP * scale : inset.block,
     glass: inset,

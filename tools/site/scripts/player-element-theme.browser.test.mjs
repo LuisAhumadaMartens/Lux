@@ -28,6 +28,8 @@ const fontlessPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'
 
 const CLASSIC = "cat.lux.theme.daylight";
 const INLINE = "cat.lux.theme.comet";
+const OFFICIAL = JSON.parse(await readFile(new URL("../../../themes/index.json", import.meta.url), "utf8")).themes
+  .map(({ id }) => id);
 const EDGE = "cat.lux.theme.laser";
 
 let browser;
@@ -1307,6 +1309,56 @@ for (const theme of [CLASSIC, INLINE, EDGE, "cat.lux.theme.dawn"]) {
             for (const width of SWEPT_WIDTHS) {
               found.push(...await misfits(tab, width, language));
             }
+          }
+          assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
+        });
+      }
+    }
+  });
+}
+
+function cramped(tab, width) {
+  return tab.evaluate(async (wanted) => {
+    const element = globalThis.fixture.element;
+    element.style.width = `${wanted}px`;
+    element.style.height = "";
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    const shadow = element.shadowRoot;
+    const targets = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .seekbar")]
+      .filter((node) => node.getClientRects().length > 0 && !node.disabled && node.getBoundingClientRect().width > 1
+        && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        && getComputedStyle(node).pointerEvents !== "none");
+    return targets.flatMap((node) => {
+      const box = node.getBoundingClientRect();
+      const owned = [-11.5, 11.5].every((across) => [-11.5, 11.5].every((down) => {
+        const hit = shadow.elementFromPoint(box.x + box.width / 2 + across, box.y + box.height / 2 + down);
+        return node.contains(hit);
+      }));
+      const name = node.dataset.control ?? node.getAttribute("class");
+      return owned && box.width >= 24 && box.height >= 24 ? [] : [`${wanted}: ${name} ${box.width}x${box.height}`];
+    });
+  }, width);
+}
+
+test("has an official theme to sweep", () => {
+  assert.equal(OFFICIAL.length, 17);
+});
+
+for (const theme of OFFICIAL) {
+  test(`keeps every target of ${theme} at 24px or more from 200 to 700px`, { skip }, async () => {
+    const [desktop, mobile] = frames;
+    for (const frame of [desktop, mobile]) {
+      for (const live of [false, true]) {
+        const options = inFrame(frame, theme);
+        options.playback.live = live;
+        const size = { width: 700, height: 394 };
+        const viewport = { width: 800, height: 600 };
+        await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
+          const found = [];
+          for (const width of SWEPT_WIDTHS) {
+            found.push(...await cramped(tab, width));
           }
           assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
         });
