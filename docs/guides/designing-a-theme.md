@@ -218,7 +218,7 @@ A theme picks the answer to a skip with `ui.controls.skip_feedback` in its `sett
 the theme's `seek` animation. `number` shows the seconds with their sign, such as +10, and `arrow` shows them inside a
 round arrow. Both sit on the side the skip went towards and add up while skips follow each other. They take the material
 and size of `ui.controls.centre_play`, so a theme with a `glass` play button gets a glass disc behind them, and their
-lines grow with `ui.progress.awake_height_px`. The official themes with a `list` or `drawer` settings menu use
+lines grow with `ui.progress.rest_height_px`. The official themes with a `list` or `drawer` settings menu use
 `number`, and those with a `panel` or `sheet` one use `arrow`.
 
 This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.

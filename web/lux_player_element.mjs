@@ -6714,7 +6714,7 @@ export class LuxPlayerElement extends HTMLElement {
       look: layout.skip_feedback,
       material: layout.centre_play === "disc" || layout.centre_play === "glass" ? layout.centre_play : "bare",
       menu: this.#sections.theme_animations?.settings_menu ?? "panel",
-      barHeight: progress?.awake_height_px || progress?.rest_height_px || 4,
+      barHeight: progress?.rest_height_px || 4,
       player: {
         width: root.clientWidth,
         height,

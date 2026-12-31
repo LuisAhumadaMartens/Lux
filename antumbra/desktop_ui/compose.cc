@@ -4137,7 +4137,7 @@ class Painter {
     }
     const auto& style = view_model_->progress.style;
     const SkipRing& shapes = input_.skip_shapes->For(
-        style.has_value() ? static_cast<float>(style->awake_height_px) : 0,
+        style.has_value() ? static_cast<float>(style->rest_height_px) : 0,
         frame.backwards);
     if (shapes.halo == nullptr || shapes.ring == nullptr) {
       return;
@@ -4196,7 +4196,7 @@ class Painter {
     PaintText(shaped, origin, size, kSkipColour, bold);
     const auto& style = view_model_->progress.style;
     if (!arrow && style.has_value() &&
-        StrokeForBar(static_cast<float>(style->awake_height_px)).weight >=
+        StrokeForBar(static_cast<float>(style->rest_height_px)).weight >=
             kSkipHeavyWeight) {
       PaintText(shaped, Point{origin.x + (size * kSkipHeavyStrike), origin.y},
                 size, kSkipColour, bold);
