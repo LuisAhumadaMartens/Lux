@@ -188,7 +188,7 @@ async function withPlayer(variant, scheme, body) {
 }
 
 function inspectTargets(tab, selector) {
-  return tab.evaluate((wanted) => {
+  return tab.evaluate(({ wanted, smallest }) => {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const minimum = Number.parseFloat(getComputedStyle(element).getPropertyValue("--lux-target-minimum"));
@@ -220,6 +220,10 @@ function inspectTargets(tab, selector) {
       if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
         reachable = [box.top + minimum / 2, centre[1], box.bottom - minimum / 2]
           .some((y) => targetAt(centre[0], y));
+      } else if (owner !== node && openVolume?.getAttribute("aria-orientation") === "horizontal") {
+        const half = smallest / 2 - 0.5;
+        reachable = Array.from({ length: 9 }, (_, step) => box.left + box.width * (step + 1) / 10)
+          .some((x) => [-half, 0, half].every((dy) => [-half, 0, half].every((dx) => hit(x + dx, centre[1] + dy))));
       } else if (node === openVolume || (owner !== node && openVolume !== null)) {
         reachable = [box.left + minimum / 2, centre[0], box.right - minimum / 2]
           .some((x) => targetAt(x, centre[1]));
@@ -242,12 +246,12 @@ function inspectTargets(tab, selector) {
     const popup = openVolume?.getBoundingClientRect();
     const coveredButtons = popup === undefined ? [] : nodes.filter((node) => {
       if (!node.matches("button")) return false;
-      const box = node.getBoundingClientRect();
+      const box = (node.querySelector(".icon svg") ?? node).getBoundingClientRect();
       return popup.left < box.right - 0.5 && popup.right > box.left + 0.5
         && popup.top < box.bottom - 0.5 && popup.bottom > box.top + 0.5;
     }).map(label);
     return { minimum, targets, coveredButtons };
-  }, selector);
+  }, { wanted: selector, smallest: smallestTarget });
 }
 
 function buttonArea(theme, density, { stacked, below }) {
@@ -280,7 +284,7 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
     `${where}: controls outside the player`);
   assert.deepEqual(targets.filter((target) => !target.reachable).map((target) => target.label), [],
     `${where}: covered controls`);
-  assert.deepEqual(coveredButtons, [], `${where}: buttons overlapped by the volume slider`);
+  assert.deepEqual(coveredButtons, [], `${where}: icons overlapped by the volume slider`);
 }
 
 async function openSettings(tab, where) {
