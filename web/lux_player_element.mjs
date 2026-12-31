@@ -6687,7 +6687,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderSkipFeedback() {
-    const layout = this.#themeLayout.active ? this.#sections.layout : undefined;
+    const layout = this.#sections.layout;
+    const themed = this.#themeLayout.active;
     const modes = this.#fault === null ? this.#sections.modes : undefined;
     if (layout?.skip_feedback === undefined || modes === undefined || modes.ad.active) {
       this.#skipFeedback?.clear();
@@ -6698,11 +6699,13 @@ export class LuxPlayerElement extends HTMLElement {
     const root = this.#root;
     const height = this.#visibleHeight();
     const { top } = root.getBoundingClientRect();
-    const bar = layout.regions.length === 0 ? null : root.querySelector('.region[data-region="bottom"]');
+    const regions = themed ? layout.regions : [];
+    const themedBar = regions.length === 0 ? null : root.querySelector('.region[data-region="bottom"]');
+    const bar = themed ? themedBar : this.#parts.progress;
     const barTop = bar === null ? 0 : bar.getBoundingClientRect().top;
     const controlHeight = barTop > top ? Math.max(0, top + height - barTop) : 0;
     const shown = this.controls && this.#chromeVisible();
-    const play = layout.centre_play === undefined ? null : centrePlaySizes(layout.centre_play, {
+    const play = !themed || layout.centre_play === undefined ? null : centrePlaySizes(layout.centre_play, {
       width: root.clientWidth, tv: false, edge: false, upright: root.hasAttribute("data-upright"),
     });
     const progress = this.#sections.progress;
@@ -6716,7 +6719,7 @@ export class LuxPlayerElement extends HTMLElement {
         width: root.clientWidth,
         height,
         upright: root.hasAttribute("data-upright"),
-        edge: layout.regions.some(({ region }) => region === "edge"),
+        edge: regions.some(({ region }) => region === "edge"),
         playSize: play?.box ?? 0,
         playTop: play === null ? .5 : parseFloat(play.top) / 100,
         captionRest: this.#captionPlacement(true)?.bottom ?? controlHeight,

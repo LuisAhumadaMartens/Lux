@@ -272,6 +272,23 @@ test("the skip feedback draws each look, adds up, and leaves", async () => {
   });
 });
 
+test("the skip feedback also answers a player without a theme layout", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    const feedback = player.locator(".skip-feedback");
+    await player.evaluate((element) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+    });
+    await update(page, { layout: { active: false, regions: [], skip_feedback: "number" } });
+    await update(page, { modes: { skip: { side: "forward", seconds: 5, sequence: 1 } } });
+    assert.equal(await feedback.textContent(), "+5");
+    const face = await feedback.locator(".skip-face").boundingBox();
+    const bar = await player.locator(".progress").boundingBox();
+    assert.ok(face.y + face.height <= bar.y, `${face.y + face.height} <= ${bar.y}`);
+  });
+});
+
 test("the skip feedback stands still with reduced motion", async () => {
   await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const player = page.locator("lux-player");
