@@ -365,6 +365,7 @@
     "ui.controls.shadows": true,
     "ui.time.separator": "slash",
     "ui.controls.centre_play": "bare",
+    "ui.controls.volume_direction": "upwards",
     "ui.progress.preview": "thumbnail",
     "ui.progress.ad_marks": "dot",
     "ui.controls.auto_hide_ms": 2500,

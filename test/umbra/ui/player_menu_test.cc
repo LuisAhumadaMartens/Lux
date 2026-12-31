@@ -67,6 +67,27 @@ TEST(PlayerMenuTest, AThemedMenuStartsWithQualityAndNamesSubtitles) {
   EXPECT_EQ(menu->children[3].label_key, "menu.speed");
 }
 
+TEST(PlayerMenuTest, AThemedMenuListsTheHighestResolutionFirst) {
+  TrackCatalogue tracks;
+  tracks.quality = {{.id = "a", .label = "", .height = 360},
+                    {.id = "b", .label = "", .height = 1080},
+                    {.id = "c", .label = "", .height = 720}};
+  const auto order = [&tracks](bool themed) {
+    std::vector<std::string> ids;
+    const auto root = BuildPlayerMenu(tracks, "", {}, false, themed);
+    for (const MenuNode& child : root->children.front().children) {
+      ids.push_back(child.id);
+    }
+    return ids;
+  };
+  EXPECT_EQ(order(true),
+            (std::vector<std::string>{"quality:auto", "quality:track:b",
+                                      "quality:track:c", "quality:track:a"}));
+  EXPECT_EQ(order(false),
+            (std::vector<std::string>{"quality:auto", "quality:track:a",
+                                      "quality:track:b", "quality:track:c"}));
+}
+
 TEST(PlayerMenuTest, LabelsAudioByLabelThenLanguageThenIdentifier) {
   const auto menu = BuildPlayerMenu(Catalogue(), "");
   const MenuNode& audio = menu->children[0];

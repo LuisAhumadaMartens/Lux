@@ -363,6 +363,7 @@ TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
            std::pair{"/settings/ui.spinner.size_px", "257"},
            std::pair{"/settings/ui.controls.centre_play", "\"square\""},
            std::pair{"/settings/ui.time.separator", "\"comma\""},
+           std::pair{"/settings/ui.controls.volume_direction", "\"down\""},
        }) {
     const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
     ExpectRule(diagnostics, "theme.settings.value", pointer);
