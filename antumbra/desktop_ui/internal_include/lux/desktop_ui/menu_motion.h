@@ -58,6 +58,7 @@ class MenuMotion {
   void Close(const Layout& layout, std::int64_t now_us);
   void Change(const umbra::ui::ViewModel& view_model, const MenuLayout& menu,
               std::int64_t now_us);
+  void Turn(bool backwards, std::int64_t now_us);
   void Stop();
   void PoseOpening(float ms, MenuPose& pose) const;
   void PoseClosing(float ms, MenuPose& pose) const;

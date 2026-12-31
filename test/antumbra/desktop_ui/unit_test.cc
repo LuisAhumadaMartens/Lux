@@ -7548,6 +7548,68 @@ TEST_F(LayoutTest, ThemedSpacingSharesTheSpaceBetweenTheTargets) {
   EXPECT_FLOAT_EQ(left->icon.Centre().x, 20 + 12);
 }
 
+TEST_F(LayoutTest, TheSeekBarAreaFollowsTheTrackAndTheInput) {
+  struct Case {
+    std::shared_ptr<const umbra::theme::ThemeLayout> layout;
+    float pointer_above;
+    float pointer_below;
+    float touch_above;
+    float touch_below;
+  };
+  auto split = std::make_shared<umbra::theme::ThemeLayout>(
+      *testing::ExampleLayout("slate", "two_row"));
+  for (umbra::theme::LayoutRegion& region : split->regions) {
+    if (region.name == "bottom") {
+      const umbra::theme::LayoutRow above = region.rows.back();
+      region.rows.insert(region.rows.begin(), above);
+    }
+  }
+  const std::array<Case, 4> cases{
+      {{.layout = testing::ExampleLayout("thread", "inline"),
+        .pointer_above = 14,
+        .pointer_below = 14,
+        .touch_above = 26,
+        .touch_below = 14},
+       {.layout = testing::ExampleLayout("slate", "two_row"),
+        .pointer_above = 14,
+        .pointer_below = 14,
+        .touch_above = 26,
+        .touch_below = 14},
+       {.layout = split,
+        .pointer_above = 14,
+        .pointer_below = 14,
+        .touch_above = 12,
+        .touch_below = 16},
+       {.layout = testing::ExampleLayout("harbour", "edge"),
+        .pointer_above = 14,
+        .pointer_below = 0,
+        .touch_above = 46,
+        .touch_below = 0}}};
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
+                                                       .button_gap_px = 20,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 20,
+                                                       .bottom_px = 14};
+  };
+  for (const Case& item : cases) {
+    theme_layout_ = item.layout;
+    for (const bool touch : {false, true}) {
+      volume_touch_ = touch;
+      const Layout layout = Compute(testing::Playing, Size{960, 540});
+      const ControlLayout* const seek =
+          layout.Find(umbra::ui::ControlId::kSeekBar);
+      ASSERT_NE(seek, nullptr);
+      EXPECT_FLOAT_EQ(seek->track.y - seek->hit.y,
+                      touch ? item.touch_above : item.pointer_above)
+          << item.layout->name << touch;
+      EXPECT_FLOAT_EQ(seek->hit.Bottom() - seek->track.Bottom(),
+                      touch ? item.touch_below : item.pointer_below)
+          << item.layout->name << touch;
+    }
+  }
+}
+
 TEST_F(LayoutTest, ThemedSpacingNarrowsTheProgressBeforeItWrapsTheRow) {
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   configure_ = [](umbra::ui::UiConfig& config) {

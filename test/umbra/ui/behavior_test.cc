@@ -1691,8 +1691,7 @@ TEST(Menu, ASegmentIsOneLineThatLeftAndRightWalk) {
   EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
 }
 
-MenuNode FlatSection(const std::string& id,
-                     const std::vector<std::string>& choices,
+MenuNode FlatSection(const std::string& id, std::vector<std::string> choices,
                      std::size_t chosen) {
   MenuNode node{.id = id,
                 .label_key = "menu.literal",

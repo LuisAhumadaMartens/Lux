@@ -147,12 +147,14 @@ final class LuxThemeSectionTests: XCTestCase {
     }
 
     @MainActor
-    func testFitAndFillFollowTheSettings() throws {
+    func testFitFollowsTheSettingsAndTheThemeDecidesTheFill() throws {
         let (player, model) = try themedModel(
             layout: .mobile, settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
+        let backdrop = try XCTUnwrap(model.viewModel.theme.color(.playerVideoBackdrop))
 
         XCTAssertEqual(model.videoPresentation.fit, .cover)
-        XCTAssertEqual(model.videoPresentation.fill, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertNotEqual(backdrop, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertEqual(model.videoPresentation.fill, backdrop)
         withExtendedLifetime(player) {}
     }
 

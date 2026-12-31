@@ -432,14 +432,14 @@ class ThemeAuditTest : public ::testing::Test {
     return drawer ? 22.875F : 24.875F;
   }
 
-  void ExpectSheetRowHeight(const MenuRowLayout& row, const MenuLayout& menu,
-                            Size window) const {
-    const float height =
-        SheetRow(row, menu.look.value_or(MenuPanelLook{}).kind, window);
-    const bool whole = row.hit.height > 0 &&
-                       row.hit.Bottom() < menu.panel.Bottom() &&
-                       row.hit.y > menu.panel.y;
-    if (whole || row.highlighted) {
+  void ExpectSheetRow(const MenuRowLayout& row, const MenuLayout& menu,
+                      Size window) const {
+    const float height = SheetRow(row, menu.look->kind, window);
+    if (row.hit.height > 0 && row.hit.Bottom() < menu.panel.Bottom() &&
+        row.hit.y > menu.panel.y) {
+      EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
+    }
+    if (row.highlighted) {
       EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
     }
   }
@@ -457,7 +457,7 @@ class ThemeAuditTest : public ::testing::Test {
         EXPECT_GE(row.hit.width, style_.target);
       }
       if (sheet) {
-        ExpectSheetRowHeight(row, *layout.menu, window);
+        ExpectSheetRow(row, *layout.menu, window);
       } else if (!layout.menu->look.has_value()) {
         EXPECT_GE(row.hit.height, style_.target);
       } else if (layout.menu->look->kind == MenuLookKind::kList) {

@@ -225,7 +225,28 @@ function inspectTargets(tab, selector) {
       const targetAt = (x, y) => [-down, 0, down].every((dy) =>
         [-across, 0, across].every((dx) => hit(x + dx, y + dy)));
       let reachable = hit(...centre);
-      if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
+      const root = shadow.querySelector(".root");
+      if (owner !== node && spaced !== null && root.dataset.layout !== "tv") {
+        const finger = root.dataset.layout === "mobile" || root.hasAttribute("data-touch-input");
+        for (const animation of shadow.getAnimations()) {
+          if (animation instanceof CSSTransition) animation.finish();
+        }
+        const line = owner.querySelector(".track").getBoundingClientRect();
+        const edge = owner.closest('[data-region="edge"]') !== null;
+        const holder = owner.closest(".row");
+        const between = !edge && holder.previousElementSibling?.matches(".row") === true
+          && holder.nextElementSibling?.matches(".row") === true;
+        let [above, below] = finger ? [26, 14] : [14, 14];
+        if (edge) {
+          [above, below] = [finger ? 46 : 14, 0];
+        } else if (finger && between) {
+          [above, below] = [12, 16];
+        }
+        const rows = [line.top - above + 1, (line.top + line.bottom) / 2, line.bottom + below - 1];
+        const whole = (x) => [0, 12, 23].every((dx) => rows.every((y) => hit(x + dx, y)));
+        reachable = Array.from({ length: Math.floor((box.width - 24) / 4) + 1 }, (_, step) => box.left + 0.5 + step * 4)
+          .some(whole);
+      } else if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
         reachable = [box.top + minimum / 2, centre[1], box.bottom - minimum / 2]
           .some((y) => targetAt(centre[0], y));
       } else if (owner !== node && openVolume?.getAttribute("aria-orientation") === "horizontal") {

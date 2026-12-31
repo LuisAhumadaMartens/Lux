@@ -593,8 +593,9 @@ TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
           static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
           rig->harness.AdvanceMillis(400);
           const RgbaImage image = rig->Render();
-          testing::ExpectGolden(absl::StrCat("menu_", kind, "_", name), image,
-                                suffix, ToleranceFor(image));
+          std::string golden = "menu_";
+          golden.append(kind).append("_").append(name);
+          testing::ExpectGolden(golden, image, suffix, ToleranceFor(image));
         };
     const auto opened_menu = [](testing::DriverHarness&) {};
     expect("960x540", 960, 540, umbra::ui::Layout::kDesktop, opened_menu);
