@@ -70,6 +70,8 @@ class Port : public PlayerFactory,
              public AudioPreferenceProvider,
              public UrlPlayerProvider {
  public:
+  [[nodiscard]] Port* AsPort() final { return this; }
+  [[nodiscard]] UrlPlayerProvider* AsUrlPlayerProvider() final { return this; }
   [[nodiscard]] virtual std::shared_ptr<CryptoProvider> GetCryptoProvider() {
     return nullptr;
   }

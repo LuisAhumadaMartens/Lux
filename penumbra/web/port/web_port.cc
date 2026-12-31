@@ -261,13 +261,8 @@ class LeasedPlayer final : public Player {
     return status;
   }
 
-  absl::Status InjectErrorForTesting(PortError error) {
-    auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player_.get());
-    if (hooks == nullptr) {
-      return absl::UnimplementedError(
-          "this web player does not support error injection");
-    }
-    return hooks->InjectError(std::move(error));
+  [[nodiscard]] PlayerTestHooks* TestHooks() override {
+    return player_->TestHooks();
   }
 
  private:
@@ -850,7 +845,8 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
                          session->audio->HasPendingFrames();
                 },
             .audio_awaiting_first_demand =
-                [session] { return session->AwaitingFirstAudioDemand(); }});
+                [session] { return session->AwaitingFirstAudioDemand(); },
+            .audio_converter = this});
     if (!created.ok()) {
       session_.reset();
       return created.status();
@@ -886,11 +882,12 @@ absl::StatusOr<std::unique_ptr<Port>> CreateWebPort(WebPortOptions options) {
 }
 
 absl::Status InjectPlayerErrorForTesting(Player& player, PortError error) {
-  auto* leased = dynamic_cast<LeasedPlayer*>(&player);
-  if (leased == nullptr) {
-    return absl::InvalidArgumentError("error injection requires a web player");
+  PlayerTestHooks* const hooks = player.TestHooks();
+  if (hooks == nullptr) {
+    return absl::UnimplementedError(
+        "this web player does not support error injection");
   }
-  return leased->InjectErrorForTesting(std::move(error));
+  return hooks->InjectError(std::move(error));
 }
 
 }

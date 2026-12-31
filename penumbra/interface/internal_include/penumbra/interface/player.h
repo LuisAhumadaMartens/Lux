@@ -53,6 +53,15 @@ struct PlayerEvent {
       detail;
 };
 
+class Port;
+class UrlPlayerProvider;
+
+class PlayerTestHooks {
+ public:
+  virtual ~PlayerTestHooks() = default;
+  virtual absl::Status InjectError(PortError error) = 0;
+};
+
 class PlayerCallbacks {
  public:
   virtual ~PlayerCallbacks() = default;
@@ -103,6 +112,7 @@ class Player : public PlaybackControl {
   virtual absl::Status SetBounds(uint32_t track_id, OutputBounds bounds) = 0;
   [[nodiscard]] virtual absl::StatusOr<std::optional<DecodedVideoFrame>>
   GetCurrentFrame(uint32_t track_id) const = 0;
+  [[nodiscard]] virtual PlayerTestHooks* TestHooks() { return nullptr; }
 };
 
 class PlayerFactory {
@@ -111,6 +121,10 @@ class PlayerFactory {
   [[nodiscard]] virtual absl::StatusOr<PortLimits> GetLimits() const = 0;
   virtual absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) = 0;
+  [[nodiscard]] virtual Port* AsPort() { return nullptr; }
+  [[nodiscard]] virtual UrlPlayerProvider* AsUrlPlayerProvider() {
+    return nullptr;
+  }
 };
 
 class CapabilityProvider {

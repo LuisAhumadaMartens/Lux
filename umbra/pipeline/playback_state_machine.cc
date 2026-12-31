@@ -569,8 +569,8 @@ PlaybackStateMachine::PlaybackStateMachine(
         std::min(config_.buffer.audio_max_bytes, limits.audio_max_bytes);
   }
   static_cast<void>(buffer_manager_.SetConfig(config_.buffer));
-  port_ = dynamic_cast<penumbra::Port*>(&factory_);
-  url_provider_ = dynamic_cast<penumbra::UrlPlayerProvider*>(&factory_);
+  port_ = factory_.AsPort();
+  url_provider_ = factory_.AsUrlPlayerProvider();
   if (port_ != nullptr) {
     buffer_manager_.SetPortBudgets(port_->GetBufferBudgets());
   }

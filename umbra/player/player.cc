@@ -1523,7 +1523,7 @@ class Player::Impl {
     if (src_.empty()) {
       return !ReportPlaybackPath(std::nullopt);
     }
-    auto* provider = dynamic_cast<penumbra::UrlPlayerProvider*>(factory_.get());
+    auto* provider = factory_->AsUrlPlayerProvider();
     penumbra::UrlPlayerCapabilities capabilities;
     if (provider != nullptr) {
       auto reported = provider->GetUrlPlayerCapabilities();

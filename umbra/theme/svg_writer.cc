@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -17,6 +16,7 @@
 #include "absl/strings/str_replace.h"
 #include "svg_attributes.h"
 #include "svg_shape.h"
+#include "umbra/base/number_format.h"
 #include "umbra/theme/svg_icon.h"
 
 namespace umbra::theme {
@@ -41,11 +41,7 @@ std::string FormatNumber(double value) {
   if (value == 0 || !std::isfinite(value)) {
     return "0";
   }
-  std::array<char, 40> buffer{};
-  const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), value);
-  return encoded.ec == std::errc() ? std::string(buffer.data(), encoded.ptr)
-                                   : std::string("0");
+  return base::FormatShortest(value);
 }
 
 std::string FormatLength(std::string_view value) {
