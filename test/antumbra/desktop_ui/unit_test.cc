@@ -50,6 +50,7 @@
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/skip_feedback.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
@@ -10351,6 +10352,32 @@ TEST_F(OverlayBuilderTest, CallsTheHookBeforeEachBuild) {
   EXPECT_EQ(seen, penumbra::desktop::OverlayGamut::kDisplayP3);
   EXPECT_EQ(frame->vertices.size(), 6U);
   builder->SetBeforeBuild({});
+}
+
+TEST(SkipPlacementTest, ANarrowPlayerCentresItAboveTheCaptions) {
+  SkipSurroundings around{.viewport = {260, 146},
+                          .backwards = false,
+                          .upright = false,
+                          .edge = false,
+                          .disc = false,
+                          .play_size = 0,
+                          .play_centre = 0.5F,
+                          .caption_rest = 58,
+                          .clear_bottom = 99,
+                          .statistics = false};
+  const std::optional<SkipSpot> narrow = PlaceSkip(around);
+  ASSERT_TRUE(narrow.has_value());
+  EXPECT_FLOAT_EQ(narrow->centre.x, 208);
+  EXPECT_FLOAT_EQ(narrow->centre.y, 37);
+  EXPECT_FLOAT_EQ(narrow->size, 40);
+
+  around.viewport = {260, 462};
+  around.upright = true;
+  around.clear_bottom = 400;
+  const std::optional<SkipSpot> upright = PlaceSkip(around);
+  ASSERT_TRUE(upright.has_value());
+  EXPECT_FLOAT_EQ(upright->centre.y, 231);
+  EXPECT_FLOAT_EQ(upright->size, 72);
 }
 
 }

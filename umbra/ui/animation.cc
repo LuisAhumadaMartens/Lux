@@ -233,7 +233,9 @@ void StartAnimations(UiState& next, const UiState& previous,
   }
   for (Candidate& candidate : found) {
     if ((config.animated_slots & AnimationSlotBit(candidate.slot)) == 0 ||
-        !MayStart(candidate.slot, next)) {
+        !MayStart(candidate.slot, next) ||
+        (candidate.slot == AnimationSlot::kSeek &&
+         config.skip_feedback != SkipFeedback::kIcon)) {
       continue;
     }
     if (next.animations.size() >= kMaxPendingAnimations) {

@@ -231,6 +231,13 @@ struct UpNext {
   friend bool operator==(const UpNext&, const UpNext&) = default;
 };
 
+struct SkipRun {
+  bool backwards = false;
+  Micros moved_us = 0;
+  std::uint64_t timer = 0;
+  friend bool operator==(const SkipRun&, const SkipRun&) = default;
+};
+
 struct UiState {
   Media media;
   Picture picture;
@@ -258,6 +265,7 @@ struct UiState {
   bool replay_centre_placed = true;
   bool ad_volume_fits = true;
   UpNext up_next;
+  std::optional<SkipRun> skip;
   StatisticsState statistics;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;

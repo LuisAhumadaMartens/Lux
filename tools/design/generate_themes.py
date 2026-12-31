@@ -27,7 +27,6 @@ SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
 
 PENDING = {
     "ad_accent": 2941,
-    "skip": 2875,
 }
 
 PARTLY_DRAWN = {
@@ -235,6 +234,7 @@ def manifest_of(template, recipe, layout):
         "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
         "ui.controls.centre_play": recipe["play_button"],
         "ui.controls.volume_direction": recipe["volume"],
+        "ui.controls.skip_feedback": recipe["skip"],
         **template["settings"],
         **surface.get("settings", {}),
     }

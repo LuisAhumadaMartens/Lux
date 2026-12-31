@@ -560,6 +560,10 @@ failure is dropped. The section carries no message: a renderer writes one from t
 `notice` names the warning to show now, or is `null`; [ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md)
 gives the rules. How it looks is left to the renderer and its theme. `warning` is absent from sections
 written before the member existed, and a renderer then takes `null`. `golden/warning.json` records a standing notice.
+`skip` is present only while the feedback of a theme with `ui.controls.skip_feedback` shows. It holds the `side`
+(`back` or `forward`), the `seconds` that the skips in that direction have moved so far and a `sequence` that rises with
+each one, so a renderer can tell a second skip from a repeated section. The layout section names the look in
+`skip_feedback`.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 `video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
 `ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token
