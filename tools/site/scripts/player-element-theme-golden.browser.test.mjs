@@ -39,7 +39,7 @@ const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes
   name: `theme_${theme.path}_${frame.name}_${scheme}`,
 }))));
 const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
-  theme: themes.find(({ path }) => path === "classic"),
+  theme: themes.find(({ path }) => path === "daylight"),
   frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
   scheme: "dark",
   name: `progress_${progressState}`,

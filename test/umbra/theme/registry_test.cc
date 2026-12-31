@@ -77,7 +77,7 @@ std::string Bundle(std::string_view id, std::string_view version) {
 }
 
 std::string WithTextColour(std::string_view id, std::string_view version,
-                          std::string_view colour) {
+                           std::string_view colour) {
   ThemeFiles files = Files(id, version);
   std::string& semantic = files["tokens/semantic.tokens.json"];
   Replace(semantic, "{color.white}", colour, semantic.find("\"text\""));

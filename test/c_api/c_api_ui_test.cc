@@ -2195,8 +2195,8 @@ TEST_F(CApiUiThemeTest, AThemeWithoutAnimationsSchedulesNothing) {
       break;
     }
   }
-  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
-      fixture.substr(start, end - start + 1), R"("animations": {})");
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      MakeFeed(fixture.substr(start, end - start + 1), R"("animations": {})");
   ASSERT_NE(feed, nullptr);
   const lux_ui_handle ui = CreateUi();
   ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
@@ -2667,9 +2667,9 @@ TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {
       "\"trailing\": [\n          \"fullscreen\",\n          \"pip\",\n"
       "          \"settings\"";
   const lux_ui_handle ui = CreateUi(LUX_UI_LAYOUT_TV);
-  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(
-                ui, MakeFeed(order, reversed)),
-            LUX_STATUS_OK);
+  ASSERT_EQ(
+      umbra::c_api::internal::AttachUiTheme(ui, MakeFeed(order, reversed)),
+      LUX_STATUS_OK);
   Take(ui);
   const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
   const std::string focus = Read(ui, LUX_UI_SECTION_FOCUS);
@@ -2679,9 +2679,9 @@ TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {
   ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
   SetApp("ui.layout.tv", "");
   const lux_ui_handle drawing = CreateDrawingUi(LUX_UI_LAYOUT_TV);
-  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(
-                drawing, MakeFeed(order, reversed)),
-            LUX_STATUS_OK);
+  ASSERT_EQ(
+      umbra::c_api::internal::AttachUiTheme(drawing, MakeFeed(order, reversed)),
+      LUX_STATUS_OK);
   Take(drawing);
   EXPECT_NE(Read(drawing, LUX_UI_SECTION_CONTROLS), controls);
   EXPECT_NE(Read(drawing, LUX_UI_SECTION_FOCUS), focus);

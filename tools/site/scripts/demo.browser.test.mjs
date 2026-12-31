@@ -798,16 +798,16 @@ const guideCases = {
 };
 
 async function guideTheme(example) {
-  const classic = join(repositoryRoot, "themes/classic");
-  const paths = ["theme.json", "LICENCE", "preview.svg"];
+  const start = join(repositoryRoot, "themes/daylight");
+  const paths = ["theme.json", "LICENCE"];
   for (const directory of ["icons", "tokens"]) {
-    for (const name of await readdir(join(classic, directory))) {
+    for (const name of await readdir(join(start, directory))) {
       paths.push(`${directory}/${name}`);
     }
   }
   const files = {};
   for (const path of paths) {
-    const content = await readFile(join(classic, path), "utf8");
+    const content = await readFile(join(start, path), "utf8");
     files[path] = path.endsWith(".json") ? JSON.parse(content) : content;
   }
   for (const icon of await readdir(join(guideExamples, "icons"))) {

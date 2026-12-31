@@ -81,7 +81,8 @@ BaseThemes LoadBaseThemes() {
 const BaseTheme& Base(std::string_view name) {
   static const BaseThemes themes = LoadBaseThemes();
   const auto found = themes.find(name);
-  return found != themes.end() ? found->second : themes.find("daylight")->second;
+  return found != themes.end() ? found->second
+                               : themes.find("daylight")->second;
 }
 
 Palette ReadPalette(std::string_view name) {

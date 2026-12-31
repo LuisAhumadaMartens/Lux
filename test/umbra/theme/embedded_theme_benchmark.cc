@@ -98,7 +98,8 @@ void ResolveAndDrawEmbeddedTheme(benchmark::State& state, const char* id) {
     }
   }
 }
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, daylight, "cat.lux.theme.daylight")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, daylight,
+                  "cat.lux.theme.daylight")
     ->Unit(benchmark::kMicrosecond);
 BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, comet, "cat.lux.theme.comet")
     ->Unit(benchmark::kMicrosecond);

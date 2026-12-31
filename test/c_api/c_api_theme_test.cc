@@ -104,7 +104,7 @@ std::string Bundle(std::string_view id, std::string_view version) {
 }
 
 std::string WithTextColour(std::string_view id, std::string_view version,
-                          std::string_view colour) {
+                           std::string_view colour) {
   umbra::theme::ThemeFiles files = Files(id, version);
   std::string& semantic = files["tokens/semantic.tokens.json"];
   Replace(semantic, "{color.white}", colour, semantic.find("\"text\""));
@@ -876,8 +876,7 @@ TEST_F(CApiThemeTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
   ReportLightScheme(ui);
   Take(ui);
   const std::string tokens = Tokens(ui);
-  const std::string bundle =
-      WithTextColour(kDawn, "1.0.0", "{color.muted}");
+  const std::string bundle = WithTextColour(kDawn, "1.0.0", "{color.muted}");
 
   EXPECT_FALSE(Register(bundle));
   EXPECT_TRUE(Reports(Report(), "theme.registry.publisher")) << ReportText();
