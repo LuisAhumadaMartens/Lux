@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace umbra::base {
@@ -135,8 +136,7 @@ Binary Split(double magnitude) {
 }
 
 int EstimatePower(const Binary& binary) {
-  const int top = static_cast<int>(std::bit_width(binary.significand)) - 1 +
-                  binary.exponent;
+  const int top = std::bit_width(binary.significand) - 1 + binary.exponent;
   return static_cast<int>(std::ceil((top * kLogTenOfTwo) - kEstimateSlack));
 }
 
@@ -229,7 +229,7 @@ class Interval {
   Natural above_;
   Natural below_;
   int power_ = 0;
-  bool even_;
+  bool even_ = false;
 };
 
 Decimal ShortestOf(double magnitude) {
@@ -362,7 +362,7 @@ std::string FormatShortest(double value) {
     positional = count + 1 - exponent;
   }
   const std::string scientific = Scientific(decimal);
-  if (positional > static_cast<int>(scientific.size())) {
+  if (std::cmp_greater(positional, scientific.size())) {
     return Sign(value) + scientific;
   }
   if (exponent >= count - 1) {

@@ -4,9 +4,10 @@
 #include <bit>
 #include <charconv>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <random>
+#include <memory>
 #include <string>
 
 #include "gtest/gtest.h"
@@ -14,28 +15,52 @@
 namespace umbra::base {
 namespace {
 
+constexpr std::size_t kBytes = 64;
+
 std::string Library(double value) {
-  std::array<char, 64> buffer{};
-  const auto end =
-      std::to_chars(buffer.data(), buffer.data() + buffer.size(), value).ptr;
+  std::array<char, kBytes> buffer{};
+  char* const end =
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), value).ptr;
   return {buffer.data(), end};
 }
 
 std::string Library(double value, std::chars_format format) {
-  std::array<char, 64> buffer{};
-  const auto end =
-      std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, format)
+  std::array<char, kBytes> buffer{};
+  char* const end =
+      std::to_chars(buffer.data(), std::to_address(buffer.end()), value, format)
           .ptr;
   return {buffer.data(), end};
 }
 
 std::string Library(double value, int precision) {
-  std::array<char, 64> buffer{};
-  const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(),
-                                 value, std::chars_format::general, precision)
-                       .ptr;
+  std::array<char, kBytes> buffer{};
+  char* const end = std::to_chars(buffer.data(), std::to_address(buffer.end()),
+                                  value, std::chars_format::general, precision)
+                        .ptr;
   return {buffer.data(), end};
 }
+
+class Sequence {
+ public:
+  explicit Sequence(std::uint64_t start) : state_(start) {}
+
+  std::uint64_t Next() {
+    state_ += 0x9E3779B97F4A7C15U;
+    std::uint64_t mixed = state_;
+    mixed = (mixed ^ (mixed >> 30U)) * 0xBF58476D1CE4E5B9U;
+    mixed = (mixed ^ (mixed >> 27U)) * 0x94D049BB133111EBU;
+    return mixed ^ (mixed >> 31U);
+  }
+
+  std::int64_t Within(std::int64_t lowest, std::int64_t highest) {
+    return lowest +
+           static_cast<std::int64_t>(
+               Next() % static_cast<std::uint64_t>(highest - lowest + 1));
+  }
+
+ private:
+  std::uint64_t state_;
+};
 
 void ExpectSameAsTheLibrary(double value) {
   SCOPED_TRACE(std::bit_cast<std::uint64_t>(value));
@@ -109,31 +134,31 @@ TEST(NumberFormatTest, MatchesTheLibraryForSmallWholeNumbers) {
 }
 
 TEST(NumberFormatTest, MatchesTheLibraryForShortDecimals) {
-  std::mt19937_64 random(1);
-  std::uniform_int_distribution<std::int64_t> whole(-2'000'000, 2'000'000);
-  std::uniform_int_distribution<int> places(0, 9);
+  Sequence sequence(1);
   for (int round = 0; round < 20'000; ++round) {
-    ExpectSameAsTheLibrary(static_cast<double>(whole(random)) /
-                           std::pow(10.0, places(random)));
+    const auto whole =
+        static_cast<double>(sequence.Within(-2'000'000, 2'000'000));
+    ExpectSameAsTheLibrary(
+        whole / std::pow(10.0, static_cast<double>(sequence.Within(0, 9))));
     ASSERT_FALSE(HasFatalFailure());
   }
 }
 
 TEST(NumberFormatTest, MatchesTheLibraryForLargeWholeNumbers) {
-  std::mt19937_64 random(2);
-  std::uniform_real_distribution<double> fraction(1.0, 10.0);
-  std::uniform_int_distribution<int> exponent(5, 25);
+  Sequence sequence(2);
   for (int round = 0; round < 10'000; ++round) {
-    ExpectSameAsTheLibrary(
-        std::round(fraction(random) * std::pow(10.0, exponent(random))));
+    const auto digits =
+        static_cast<double>(sequence.Within(100'000'000, 999'999'999));
+    const auto exponent = static_cast<double>(sequence.Within(0, 17));
+    ExpectSameAsTheLibrary(std::round(digits * std::pow(10.0, exponent - 3)));
     ASSERT_FALSE(HasFatalFailure());
   }
 }
 
 TEST(NumberFormatTest, MatchesTheLibraryForArbitraryBits) {
-  std::mt19937_64 random(3);
+  Sequence sequence(3);
   for (int round = 0; round < 20'000; ++round) {
-    const auto value = std::bit_cast<double>(random());
+    const auto value = std::bit_cast<double>(sequence.Next());
     if (std::isfinite(value)) {
       ExpectSameAsTheLibrary(value);
       ASSERT_FALSE(HasFatalFailure());

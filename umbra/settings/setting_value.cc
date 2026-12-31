@@ -1,7 +1,6 @@
 #include "umbra/settings/setting_value.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
