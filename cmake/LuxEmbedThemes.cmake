@@ -1,7 +1,7 @@
 string(REPLACE "|" ";" IDS "${IDS}")
 string(REPLACE "|" ";" COMPILED "${COMPILED}")
 
-set(_format 5)
+set(_format 6)
 set(_shared_fragment 2147483648)
 
 function(read_number output hex byte)

@@ -7,10 +7,15 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
+#include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
@@ -152,6 +157,132 @@ struct Variants {
   }
 };
 
+std::optional<base::JsonValue> SettingsObject(std::string_view text) {
+  absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(text, {.max_nesting = base::JsonLimits{}.max_nesting,
+                             .max_entries = kMaxCompiledBodyBytes});
+  if (!parsed.ok() ||
+      !std::holds_alternative<base::JsonValue::Object>(parsed->value)) {
+    return std::nullopt;
+  }
+  return *std::move(parsed);
+}
+
+std::optional<std::string> SettingsChange(std::string_view from,
+                                          std::string_view to) {
+  const std::optional<base::JsonValue> before = SettingsObject(from);
+  const std::optional<base::JsonValue> after = SettingsObject(to);
+  if (!before || !after) {
+    return std::nullopt;
+  }
+  base::JsonValue::Object changed;
+  for (const base::JsonMember& member :
+       std::get<base::JsonValue::Object>(after->value)) {
+    const base::JsonValue* old = before->Find(member.key);
+    if (old == nullptr || base::SerializeCanonicalJson(*old) !=
+                              base::SerializeCanonicalJson(member.value)) {
+      changed.push_back(member);
+    }
+  }
+  absl::StatusOr<std::string> change = base::SerializeCanonicalJson(
+      base::JsonValue{.value = std::move(changed)});
+  if (!change.ok()) {
+    return std::nullopt;
+  }
+  const std::array<std::string_view, 1> overlays{*change};
+  if (OverlaySettings(from, overlays) != to) {
+    return std::nullopt;
+  }
+  return *std::move(change);
+}
+
+struct OptionAxis {
+  size_t stride = 1;
+  size_t values = 1;
+  size_t initial = 0;
+  std::vector<std::string> overlays;
+
+  [[nodiscard]] size_t Value(size_t combination) const {
+    return (combination / stride) % values;
+  }
+
+  [[nodiscard]] size_t AtInitial(size_t combination) const {
+    return combination - (Value(combination) * stride) + (initial * stride);
+  }
+};
+
+std::vector<std::string> SettingsOnlyOverlays(const Variants& variants,
+                                              const OptionAxis& axis) {
+  const size_t combinations = variants.settings.size();
+  const size_t width = variants.bodies.size() / combinations;
+  const std::span<const size_t> bodies(variants.bodies);
+  std::vector<std::string> overlays(axis.values);
+  overlays[axis.initial] = "{}";
+  for (size_t combination = 0; combination < combinations; ++combination) {
+    const size_t value = axis.Value(combination);
+    if (value == axis.initial) {
+      continue;
+    }
+    const size_t base = axis.AtInitial(combination);
+    if (!std::ranges::equal(bodies.subspan(base * width, width),
+                            bodies.subspan(combination * width, width))) {
+      return {};
+    }
+    const std::optional<std::string> change =
+        SettingsChange(variants.settings[base], variants.settings[combination]);
+    if (!change || (!overlays[value].empty() && overlays[value] != *change)) {
+      return {};
+    }
+    overlays[value] = *change;
+  }
+  return overlays;
+}
+
+std::vector<OptionAxis> OptionAxes(const OptionDeclarations& declared,
+                                   const Variants& variants) {
+  std::vector<OptionAxis> axes;
+  size_t stride = variants.settings.size();
+  for (const auto& [name, option] : declared) {
+    stride /= option.values.size();
+    OptionAxis axis{.stride = stride,
+                    .values = option.values.size(),
+                    .initial = 0,
+                    .overlays = {}};
+    for (size_t index = 0; index < option.values.size(); ++index) {
+      if (option.values[index] == option.default_value) {
+        axis.initial = index;
+      }
+    }
+    axis.overlays = SettingsOnlyOverlays(variants, axis);
+    axes.push_back(std::move(axis));
+  }
+  return axes;
+}
+
+void DropSettingsOnlyCombinations(const std::vector<OptionAxis>& axes,
+                                  Variants& variants) {
+  const size_t combinations = variants.settings.size();
+  const size_t width = variants.bodies.size() / combinations;
+  std::vector<std::string> settings;
+  std::vector<size_t> bodies;
+  for (size_t combination = 0; combination < combinations; ++combination) {
+    const bool dropped =
+        std::ranges::any_of(axes, [combination](const OptionAxis& axis) {
+          return !axis.overlays.empty() &&
+                 axis.Value(combination) != axis.initial;
+        });
+    if (dropped) {
+      continue;
+    }
+    settings.push_back(variants.settings[combination]);
+    for (size_t index = 0; index < width; ++index) {
+      bodies.push_back(variants.bodies[(combination * width) + index]);
+    }
+  }
+  variants.settings = std::move(settings);
+  variants.bodies = std::move(bodies);
+}
+
 void AppendTexts(std::string& output, const std::vector<std::string>& texts) {
   AppendNumber(output, texts.size());
   for (const std::string& text : texts) {
@@ -261,20 +392,23 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
       }
     }
   }
+  const std::vector<OptionAxis> axes = OptionAxes(declared, variants);
+  DropSettingsOnlyCombinations(axes, variants);
   std::string output;
   AppendText(output, id);
   AppendNumber(output, declared.size());
-  for (const auto& [name, option] : declared) {
+  for (size_t position = 0; const auto& [name, option] : declared) {
+    const OptionAxis& axis = axes[position++];
     AppendText(output, name);
     AppendNumber(output, option.values.size());
-    size_t initial = 0;
-    for (size_t index = 0; index < option.values.size(); ++index) {
-      AppendText(output, option.values[index]);
-      if (option.values[index] == option.default_value) {
-        initial = index;
-      }
+    for (const std::string& value : option.values) {
+      AppendText(output, value);
     }
-    AppendNumber(output, initial);
+    AppendNumber(output, axis.initial);
+    AppendNumber(output, axis.overlays.empty() ? 0 : 1);
+    for (const std::string& overlay : axis.overlays) {
+      AppendText(output, overlay);
+    }
   }
   AppendTexts(output, schemes);
   AppendTexts(output, densities);

@@ -169,22 +169,29 @@ bool ReadSettings(Reader& reader, size_t combinations,
   return true;
 }
 
+size_t ChosenValue(const std::string& name, const DeclaredOption& option,
+                   const std::map<std::string, std::string>& chosen) {
+  const auto value = chosen.find(name);
+  const std::string& wanted =
+      value == chosen.end() ? option.default_value : value->second;
+  return static_cast<size_t>(std::ranges::find(option.values, wanted) -
+                             option.values.begin());
+}
+
 size_t CombinationIndex(const CompiledTheme& theme,
                         const std::map<std::string, std::string>& chosen) {
   size_t index = 0;
   for (const auto& [name, option] : theme.options) {
-    const auto value = chosen.find(name);
-    const std::string& wanted =
-        value == chosen.end() ? option.default_value : value->second;
-    const auto found = std::ranges::find(option.values, wanted);
-    index = (index * option.values.size()) +
-            static_cast<size_t>(found - option.values.begin());
+    if (!theme.overlays.contains(name)) {
+      index =
+          (index * option.values.size()) + ChosenValue(name, option, chosen);
+    }
   }
   return index;
 }
 
-bool ReadOption(Reader& reader, OptionDeclarations& options,
-                size_t& combinations) {
+bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& declared,
+                size_t& drawn) {
   const std::string name(reader.Text());
   DeclaredOption option;
   const std::uint32_t count = reader.Count(4);
@@ -192,15 +199,25 @@ bool ReadOption(Reader& reader, OptionDeclarations& options,
     option.values.emplace_back(reader.Text());
   }
   const std::uint32_t initial = reader.Number();
-  if (!reader.Ok() || initial >= option.values.size() ||
-      option.values.size() > kMaxOptionCombinations / combinations ||
-      (!options.empty() && options.rbegin()->first >= name)) {
+  const std::uint32_t settings_only = reader.Number();
+  if (!reader.Ok() || initial >= option.values.size() || settings_only > 1 ||
+      option.values.size() > kMaxOptionCombinations / declared ||
+      (!theme.options.empty() && theme.options.rbegin()->first >= name)) {
     return false;
   }
-  combinations *= option.values.size();
+  declared *= option.values.size();
+  if (settings_only == 1) {
+    std::vector<std::string_view>& overlays = theme.overlays[name];
+    overlays.reserve(option.values.size());
+    for (size_t index = 0; index < option.values.size(); ++index) {
+      overlays.push_back(reader.Text());
+    }
+  } else {
+    drawn *= option.values.size();
+  }
   option.default_value = option.values[initial];
-  options.emplace(name, std::move(option));
-  return true;
+  theme.options.emplace(name, std::move(option));
+  return reader.Ok();
 }
 
 constexpr size_t kSmallestLayout = 20;
@@ -337,6 +354,18 @@ class CompiledFeed final : public ThemeFeed {
         chosen_(std::move(chosen)),
         layouts_(std::move(theme_.layouts)) {
     bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
+    std::vector<std::string_view> overlays;
+    for (const auto& [name, values] : theme_.overlays) {
+      const std::string_view overlay =
+          values.at(ChosenValue(name, theme_.options.at(name), chosen_));
+      if (overlay != "{}") {
+        overlays.push_back(overlay);
+      }
+    }
+    if (!overlays.empty()) {
+      overlaid_ = OverlaySettings(
+          theme_.settings.at(CombinationIndex(theme_, chosen_)), overlays);
+    }
   }
 
   bool Select(Palette palette, const Contexts& contexts,
@@ -391,6 +420,9 @@ class CompiledFeed final : public ThemeFeed {
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
   [[nodiscard]] std::string_view Settings() const override {
+    if (overlaid_) {
+      return *overlaid_;
+    }
     return theme_.settings.at(CombinationIndex(theme_, chosen_));
   }
 
@@ -449,6 +481,7 @@ class CompiledFeed final : public ThemeFeed {
   LayoutSelector layouts_;
   Contexts defaults_;
   SectionBodies bodies_;
+  std::optional<std::string> overlaid_;
   std::optional<size_t> selected_;
   std::optional<size_t> selected_srgb_;
   ThemeColours colours_;
@@ -470,10 +503,11 @@ std::optional<CompiledTheme> ReadCompiledTheme(
   const size_t structure_at = reader.Number();
   CompiledTheme theme;
   theme.id = reader.Text();
+  size_t declared = 1;
   size_t combinations = 1;
   const std::uint32_t options = reader.Count(4);
   for (std::uint32_t index = 0; index < options; ++index) {
-    if (!ReadOption(reader, theme.options, combinations)) {
+    if (!ReadOption(reader, theme, declared, combinations)) {
       return std::nullopt;
     }
   }
@@ -522,6 +556,40 @@ std::optional<CompiledTheme> ReadCompiledTheme(
     return std::nullopt;
   }
   return theme;
+}
+
+std::optional<std::string> OverlaySettings(
+    std::string_view settings, std::span<const std::string_view> overlays) {
+  std::map<std::string, base::JsonValue> merged;
+  const auto add = [&merged](std::string_view text) {
+    absl::StatusOr<base::JsonValue> parsed =
+        base::ParseJson(text, {.max_nesting = base::JsonLimits{}.max_nesting,
+                               .max_entries = kMaxTokenEntries});
+    auto* members = parsed.ok()
+                        ? std::get_if<base::JsonValue::Object>(&parsed->value)
+                        : nullptr;
+    if (members == nullptr) {
+      return false;
+    }
+    for (base::JsonMember& member : *members) {
+      merged.insert_or_assign(std::move(member.key), std::move(member.value));
+    }
+    return true;
+  };
+  if (!add(settings) || !std::ranges::all_of(overlays, add)) {
+    return std::nullopt;
+  }
+  base::JsonValue::Object members;
+  members.reserve(merged.size());
+  for (auto& [key, value] : merged) {
+    members.push_back(base::JsonMember{.key = key, .value = std::move(value)});
+  }
+  absl::StatusOr<std::string> text = base::SerializeCanonicalJson(
+      base::JsonValue{.value = std::move(members)});
+  if (!text.ok()) {
+    return std::nullopt;
+  }
+  return *std::move(text);
 }
 
 size_t CompiledVariantCount(size_t combinations, size_t schemes,

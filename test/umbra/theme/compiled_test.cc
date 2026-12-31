@@ -105,7 +105,7 @@ Blob& Option(Blob& blob, std::string_view name,
   for (const std::string_view value : values) {
     blob.Text(value);
   }
-  return blob.Number(initial);
+  return blob.Number(initial).Number(0);
 }
 
 Blob& Body(Blob& blob) {
@@ -137,12 +137,37 @@ Blob& LayoutWithItem(Blob& blob, std::uint32_t kind, std::uint32_t grow) {
   return blob.Number(kind).Text("").Number(grow);
 }
 
+std::vector<std::vector<std::string>> EveryChoice(
+    const OptionDeclarations& declared) {
+  std::vector<std::vector<std::string>> choices = {{}};
+  for (const auto& [name, option] : declared) {
+    std::vector<std::vector<std::string>> next;
+    for (const std::vector<std::string>& entries : choices) {
+      for (const std::string& value : option.values) {
+        next.push_back(entries);
+        next.back().push_back(absl::StrCat(name, "=", value));
+      }
+    }
+    choices = std::move(next);
+  }
+  return choices;
+}
+
 void Variants(Blob& blob, std::uint32_t count, std::uint32_t text) {
   blob.Number(count);
   for (std::uint32_t index = 0; index < count * kCompiledSectionCount;
        ++index) {
     blob.Number(text);
   }
+}
+
+Blob SettingsOnlyTheme(std::uint32_t flag) {
+  Blob blob = Header();
+  blob.Number(1).Text("tone").Number(2).Text("a").Text("b").Number(0);
+  blob.Number(flag).Text("{}").Text(R"({"k":1})");
+  Tables(blob);
+  Variants(blob, 24, 0);
+  return blob;
 }
 
 class CompiledThemeTest : public testing::Test {
@@ -233,17 +258,8 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
   ASSERT_NE(resolver, nullptr);
   const OptionDeclarations declared = resolver->Options();
   ASSERT_FALSE(declared.empty());
-  std::vector<std::vector<std::string>> combinations = {{}};
-  for (const auto& [name, option] : declared) {
-    std::vector<std::vector<std::string>> next;
-    for (const std::vector<std::string>& entries : combinations) {
-      for (const std::string& value : option.values) {
-        next.push_back(entries);
-        next.back().push_back(absl::StrCat(name, "=", value));
-      }
-    }
-    combinations = std::move(next);
-  }
+  const std::vector<std::vector<std::string>> combinations =
+      EveryChoice(declared);
   ASSERT_GT(combinations.size(), 1U);
   for (const std::vector<std::string>& entries : combinations) {
     for (const Palette palette : kPalettes) {
@@ -287,6 +303,47 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
     }
     ASSERT_FALSE(filters.empty());
     EXPECT_EQ(wide->AmbientFilters(), filters) << entries.front();
+  }
+}
+
+TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
+  const std::string before = Compiled();
+  const std::optional<CompiledTheme> plain = ReadCompiledTheme(Bytes(before));
+  ASSERT_TRUE(plain.has_value());
+  Edit(manifest_, "set", "/options/controls",
+       Parse(R"({"values":["theme","always"],"default":"theme",)"
+             R"("settings":{"always":{"ui.controls.auto_hide_ms":0}}})"));
+  Edit(manifest_, "set", "/options/pace",
+       Parse(R"({"values":["theme","slow"],"default":"theme",)"
+             R"("settings":{"slow":{"ui.spinner.delay_ms":900}}})"));
+  Edit(manifest_, "set", "/options/tempo",
+       Parse(R"({"values":["theme","quick"],"default":"theme",)"
+             R"("settings":{"quick":{"ui.spinner.delay_ms":100}}})"));
+  const std::string data = Compiled();
+  const std::optional<CompiledTheme> theme = ReadCompiledTheme(Bytes(data));
+  ASSERT_TRUE(theme.has_value());
+  EXPECT_TRUE(theme->overlays.contains("controls"));
+  EXPECT_TRUE(theme->overlays.contains("tempo"));
+  EXPECT_FALSE(theme->overlays.contains("pace"));
+  EXPECT_EQ(theme->variants.size(), plain->variants.size() * 2);
+
+  const std::unique_ptr<ThemeResolver> resolver = Resolver();
+  ASSERT_NE(resolver, nullptr);
+  for (const std::vector<std::string>& entries :
+       EveryChoice(resolver->Options())) {
+    Selection selection;
+    selection.options = entries;
+    const std::shared_ptr<const ResolvedTheme> expected =
+        resolver->Resolve(selection, diagnostics_);
+    ASSERT_NE(expected, nullptr) << Describe(diagnostics_);
+    const std::unique_ptr<ThemeFeed> feed = Open(data, entries);
+    ASSERT_NE(feed, nullptr) << Describe(diagnostics_);
+    std::string chosen;
+    for (const std::string& entry : entries) {
+      absl::StrAppend(&chosen, entry, " ");
+    }
+    EXPECT_EQ(feed->Bodies(), ProjectTheme(*expected)) << chosen;
+    EXPECT_EQ(feed->Settings(), ProjectThemeSettings(*expected)) << chosen;
   }
 }
 
@@ -690,6 +747,23 @@ TEST(CompiledThemeFormatTest, SettingsNeedOneEntryForEachCombination) {
     Variants(blob, 48, 0);
     EXPECT_FALSE(ReadCompiledTheme(Bytes(blob.data)).has_value()) << entries;
   }
+}
+
+TEST(CompiledThemeFormatTest, ASettingsOnlyOptionIsLaidOverTheSettings) {
+  const Blob blob = SettingsOnlyTheme(1);
+  for (const auto& [entry, settings] :
+       {std::pair<std::string, std::string>{"tone=a", "{}"},
+        std::pair<std::string, std::string>{"tone=b", R"({"k":1})"}}) {
+    std::optional<CompiledTheme> theme = ReadCompiledTheme(Bytes(blob.data));
+    ASSERT_TRUE(theme.has_value());
+    const std::vector<std::string> entries = {entry};
+    std::vector<Diagnostic> diagnostics;
+    const std::unique_ptr<ThemeFeed> feed = OpenCompiledTheme(
+        *std::move(theme), entries, Palette::kSrgb, diagnostics);
+    ASSERT_NE(feed, nullptr);
+    EXPECT_EQ(feed->Settings(), settings) << entry;
+  }
+  EXPECT_FALSE(ReadCompiledTheme(Bytes(SettingsOnlyTheme(2).data)).has_value());
 }
 
 TEST(CompiledThemeFormatTest, AnAxisNeedsBetweenOneAndEightValues) {
