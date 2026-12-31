@@ -24,6 +24,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
@@ -182,6 +183,7 @@ class DesktopUi {
   ChromeFade ending_fade_;
   ThemedChromeMotion chrome_motion_;
   AdBarMotion ad_motion_;
+  MenuMotion menu_motion_;
   AdSoundShapes ad_sound_shapes_;
   SkipFeedbackMotion skip_motion_;
   SkipShapes skip_shapes_ = BuildSkipShapes();

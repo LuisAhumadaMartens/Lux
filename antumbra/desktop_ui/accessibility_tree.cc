@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -202,6 +203,27 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   }
 }
 
+std::string ErrorActionName(const ErrorLayout& error, ErrorAction action,
+                            const StringCatalogue& catalogue) {
+  const bool open = error.details && error.details->open;
+  switch (action) {
+    case ErrorAction::kRetry:
+      return catalogue.Resolve("error.retry", {});
+    case ErrorAction::kCopy:
+      return catalogue.Resolve(
+          open ? "error.copy_details" : "error.copy_code",
+          {umbra::ui::TextArg{.name = "code", .value = error.code}});
+    case ErrorAction::kLeaveFullscreen:
+      return catalogue.Resolve("error.leave_fullscreen", {});
+    case ErrorAction::kDetails:
+      return catalogue.Resolve(open ? "error.hide_details" : "error.details",
+                               {});
+    case ErrorAction::kBack:
+      return catalogue.Resolve("error.back", {});
+  }
+  return {};
+}
+
 void AddError(const Layout& layout, const StringCatalogue& catalogue,
               AccessibilityTree& tree) {
   AccessibleNode error;
@@ -210,6 +232,11 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
   if (layout.error.has_value()) {
     error.name = layout.error->heading;
     error.description = layout.error->advice;
+    if (layout.error->details) {
+      for (const std::string& row : layout.error->details->rows) {
+        absl::StrAppend(&error.description, "\n", row);
+      }
+    }
     error.bounds = layout.error->panel;
   } else {
     error.name = catalogue.Resolve("error.title", {});
@@ -226,20 +253,7 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
       action.focusable = true;
       action.actions = ActionBits(AccessibleAction::kFocus) |
                        ActionBits(AccessibleAction::kPress);
-      switch (button.action) {
-        case ErrorAction::kRetry:
-          action.name = catalogue.Resolve("error.retry", {});
-          break;
-        case ErrorAction::kCopy:
-          action.name = catalogue.Resolve(
-              "error.copy_code",
-              {umbra::ui::TextArg{.name = "code",
-                                  .value = layout.error->code}});
-          break;
-        case ErrorAction::kLeaveFullscreen:
-          action.name = catalogue.Resolve("error.leave_fullscreen", {});
-          break;
-      }
+      action.name = ErrorActionName(*layout.error, button.action, catalogue);
       if (layout.error->focus == button.action) {
         tree.focus = action.id;
       }

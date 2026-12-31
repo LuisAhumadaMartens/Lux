@@ -10,6 +10,7 @@
 
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 
@@ -199,9 +200,16 @@ enum class PlaybackPhase {
   kError
 };
 
+struct ErrorDetails {
+  bool open = false;
+  std::vector<ErrorRow> rows;
+  friend bool operator==(const ErrorDetails&, const ErrorDetails&) = default;
+};
+
 struct ErrorPanel {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
   bool retryable = false;
+  std::optional<ErrorDetails> details = std::nullopt;
   friend bool operator==(const ErrorPanel&, const ErrorPanel&) = default;
 };
 

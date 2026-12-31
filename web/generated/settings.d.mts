@@ -205,6 +205,7 @@ export interface LuxSettingValues {
   "ui.controls.volume_direction": "sideways" | "upwards";
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
+  "ui.error.details": boolean;
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.fullscreen.swipe_gesture": boolean;

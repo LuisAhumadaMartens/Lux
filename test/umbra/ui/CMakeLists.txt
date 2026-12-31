@@ -13,6 +13,7 @@ add_executable(umbra_ui_unittests
   animation_test.cc
   behavior_test.cc
   driver_test.cc
+  error_details_test.cc
   fuzz_test.cc
   golden_test.cc
   layout_test.cc

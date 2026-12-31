@@ -34,6 +34,7 @@
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
@@ -526,6 +527,7 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                              : ui::IdleMode::kHidden;
   config.motion = ToMotionPreference(snapshot.Get(settings::kUiMotionReduce));
   config.statistics = snapshot.Get(settings::kUiStatisticsEnabled);
+  config.error_details = snapshot.Get(settings::kUiErrorDetails);
   config.pip_enabled = snapshot.Get(settings::kUiPipEnabled);
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
@@ -818,6 +820,7 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.rate = player_.playback_rate();
   if (const std::optional<player::MediaError> error = player_.error()) {
     sample.error = error->detail().code;
+    sample.error_facts = ui::ErrorFactsOf(error->detail());
   }
   if (const std::optional<player::internal::StandingWarning> warning =
           player::internal::PlayerAccess::Warning(player_)) {

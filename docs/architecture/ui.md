@@ -685,7 +685,8 @@ localisable. `label_args` appears in the ViewModel JSON only when it is not empt
 Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivate` and `MenuBack`. A pointer uses
 `MenuPick{index}`, which highlights the row at `index` in the current level and activates it as `MenuActivate` would:
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
-and stays open. An index past the end of the level, or a pick while the menu is closed, changes nothing.
+and stays open. With `UiConfig::themed_menu`, a choice on a page of the settings keeps the menu open too, so that the
+viewer sees the new check mark. An index past the end of the level, or a pick while the menu is closed, changes nothing.
 
 A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
 open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the

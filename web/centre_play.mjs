@@ -92,7 +92,7 @@ export const CENTRE_PLAY_STYLE = `.centre-play {
 
 export function centrePlaySizes(kind, { width, tv, edge, upright = false }) {
   const scale = tv ? TV_SCALE : 1;
-  const tier = upright && width >= SIZES[0].below ? SIZES.at(-1) : SIZES.find(({ below }) => width / scale < below);
+  const tier = upright ? SIZES.at(-1) : SIZES.find(({ below }) => width / scale < below);
   const wide = tier === SIZES.at(-1);
   const icon = kind === "bare" ? wide && edge ? EDGE_ICON : tier.bare : tier.disc;
   return { box: tier.box * scale, icon: icon * scale, top: `${tier.top}%` };

@@ -205,6 +205,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.volume_direction": "enum",
   "ui.controls.volume_step": "double",
   "ui.double_tap_seek.devices": "string_list",
+  "ui.error.details": "boolean",
   "ui.fullscreen.lock_orientation": "enum",
   "ui.fullscreen.mode": "enum",
   "ui.fullscreen.swipe_gesture": "boolean",

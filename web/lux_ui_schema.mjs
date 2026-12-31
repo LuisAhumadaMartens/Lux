@@ -105,7 +105,11 @@ export const sectionSchemas = Object.freeze({
     version: number,
     phase: choice("idle", "loading", "playing", "paused", "buffering", "ended", "error"),
     spinner: boolean,
-    error: nullable(object({ code: number, retryable: boolean })),
+    error: nullable(object({
+      code: number,
+      retryable: boolean,
+      details: object({ open: boolean, rows: array(object({ label_key: text, value: text, limit: number })) })
+    }, ["details"])),
     warning: nullable(object({
       code: number,
       severity: choice("recoverable", "degraded", "fatal"),
