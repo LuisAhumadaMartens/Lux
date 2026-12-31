@@ -40,7 +40,6 @@
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
-#include "lux/desktop_ui/up_next.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/desktop/video/overlay_frame.h"
@@ -124,24 +123,6 @@ umbra::player::TextCue CaptionCue(std::string text) {
   return cue;
 }
 
-NextVideoCard NextCard() {
-  constexpr std::uint32_t kWidth = 320;
-  constexpr std::uint32_t kHeight = 180;
-  std::vector<std::uint8_t> pixels;
-  pixels.reserve(std::size_t{kWidth} * kHeight * 4);
-  for (std::uint32_t y = 0; y < kHeight; ++y) {
-    for (std::uint32_t x = 0; x < kWidth; ++x) {
-      pixels.push_back(static_cast<std::uint8_t>(40 + (x * 180 / kWidth)));
-      pixels.push_back(static_cast<std::uint8_t>(60 + (y * 120 / kHeight)));
-      pixels.push_back(160);
-      pixels.push_back(255);
-    }
-  }
-  return NextVideoCard{.title = "Chile from the air",
-                       .duration_us = 754'000'000,
-                       .poster = UpNextPoster(pixels, kWidth, kHeight)};
-}
-
 TEST_P(DesktopUiGoldenTest, TheUpNextCardAtEachWidth) {
   struct Frame {
     std::int32_t width;
@@ -161,7 +142,7 @@ TEST_P(DesktopUiGoldenTest, TheUpNextCardAtEachWidth) {
     testing::Start(rig->harness);
     rig->harness.Send(umbra::ui::TimeUpdate{
         .position_us = 600'000'000, .anchor_us = rig->harness.NowMicros()});
-    rig->ui->SetNextVideo(NextCard());
+    rig->ui->SetNextVideo(testing::NextCard());
     rig->harness.Send(umbra::ui::ReportUpNext{.available = true});
     rig->harness.Send(umbra::ui::PlaybackEnded{});
     static_cast<void>(rig->Render());
