@@ -89,6 +89,7 @@ struct FrameInput {
   const NoticeLayout* leaving_notice = nullptr;
   float notice_alpha = 1.0F;
   float notice_shift = 0;
+  std::int64_t statistics_readings_us = 0;
   std::optional<float> volume_alpha;
   float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;

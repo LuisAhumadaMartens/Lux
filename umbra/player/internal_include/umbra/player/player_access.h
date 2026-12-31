@@ -59,6 +59,7 @@ struct PlaybackReport {
   bool video_track_chosen = false;
   std::optional<penumbra::StreamInfo> video;
   std::optional<penumbra::StreamInfo> audio;
+  std::optional<bool> hardware_video_decode;
 };
 
 [[nodiscard]] std::string_view CodecLabel(penumbra::CodecId codec);

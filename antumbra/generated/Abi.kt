@@ -366,6 +366,13 @@ public enum class LuxUiIntent(public val value: UInt) {
   PlayNext(48u),
   CancelUpNext(49u),
   ReportUpNext(50u),
+  StatisticsHoldBegin(51u),
+  StatisticsHoldMove(52u),
+  StatisticsHoldEnd(53u),
+  StatisticsHoldCancel(54u),
+  StatisticsShowCode(55u),
+  StatisticsEnterCode(56u),
+  StatisticsClose(57u),
 }
 
 public sealed interface LuxEvent {

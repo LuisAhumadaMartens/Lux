@@ -1176,6 +1176,18 @@
         "ru": "До запуска"
       }
     },
+    "statistics.title": {
+      "arguments": {},
+      "description": "Name of the playback statistics panel.",
+      "locales": {
+        "ar-XB": "[Statistics]",
+        "ca": "Estadístiques",
+        "en": "Statistics",
+        "en-XA": "[Státístíçs ~~~]",
+        "es": "Estadísticas",
+        "ru": "Статистика"
+      }
+    },
     "statistics.value_ahead": {
       "arguments": {
         "value": "string"

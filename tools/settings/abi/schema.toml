@@ -551,6 +551,13 @@ values = [
   { name = "PlayNext", c_name = "PLAY_NEXT", value = 48 },
   { name = "CancelUpNext", c_name = "CANCEL_UP_NEXT", value = 49 },
   { name = "ReportUpNext", c_name = "REPORT_UP_NEXT", value = 50 },
+  { name = "StatisticsHoldBegin", c_name = "STATISTICS_HOLD_BEGIN", value = 51 },
+  { name = "StatisticsHoldMove", c_name = "STATISTICS_HOLD_MOVE", value = 52 },
+  { name = "StatisticsHoldEnd", c_name = "STATISTICS_HOLD_END", value = 53 },
+  { name = "StatisticsHoldCancel", c_name = "STATISTICS_HOLD_CANCEL", value = 54 },
+  { name = "StatisticsShowCode", c_name = "STATISTICS_SHOW_CODE", value = 55 },
+  { name = "StatisticsEnterCode", c_name = "STATISTICS_ENTER_CODE", value = 56 },
+  { name = "StatisticsClose", c_name = "STATISTICS_CLOSE", value = 57 },
 ]
 
 [event_struct]

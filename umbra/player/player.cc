@@ -3163,12 +3163,26 @@ class Player::Impl {
     if (const auto* video =
             machine_.SelectedStream(penumbra::StreamType::kVideo)) {
       report.video = *video;
+      report.hardware_video_decode = HardwareDecodes(*video);
     }
     if (const auto* audio =
             machine_.SelectedStream(penumbra::StreamType::kAudio)) {
       report.audio = *audio;
     }
     return report;
+  }
+
+  std::optional<bool> HardwareDecodes(const penumbra::StreamInfo& video) const {
+    if (!capabilities_) {
+      return std::nullopt;
+    }
+    penumbra::CapabilityRequest request;
+    request.stream = video;
+    const auto capability = capabilities_->QueryDecoding(request);
+    if (!capability.ok() || !capability->supported) {
+      return std::nullopt;
+    }
+    return capability->power_efficient;
   }
 
   std::vector<observability::PlaybackHistoryPoint> ReadPlaybackHistory() const {

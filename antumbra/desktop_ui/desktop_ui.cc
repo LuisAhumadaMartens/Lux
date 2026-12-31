@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
@@ -481,6 +482,14 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
     return true;
   }
   ReportInputKind(event);
+  if (layout_.statistics_panel.has_value() &&
+      !layout_.statistics_code.has_value() &&
+      HandleStatisticsInput(event, *layout_.statistics_panel)) {
+    if (snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
+    return true;
+  }
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
   const bool fullscreen =
@@ -517,7 +526,8 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   std::vector<umbra::ui::Input> inputs = translator_.Translate(
       event, layout_, chrome_visible, fullscreen, seek_devices,
-      seek_on_horizontal_scroll, volume_focused, now_us);
+      seek_on_horizontal_scroll, volume_focused, now_us,
+      focused != nullptr && focused->target == umbra::ui::ControlId::kSettings);
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }
@@ -625,6 +635,141 @@ void DesktopUi::StepErrorFocus(std::span<const ErrorButton> buttons,
   }
 }
 
+bool DesktopUi::WantsStatistics() const {
+  return snapshot_ != nullptr && snapshot_->modes.statistics.has_value() &&
+         snapshot_->modes.statistics->panel;
+}
+
+void DesktopUi::SetStatistics(StatisticsReadings readings) {
+  statistics_readings_ = std::move(readings);
+  statistics_readings_us_ = driver_.NowMicros();
+}
+
+void DesktopUi::CopyStatistics() {
+  constexpr std::int64_t kCopiedMicros = 1'400'000;
+  if (!statistics_readings_.has_value()) {
+    return;
+  }
+  const std::string text = StatisticsCopyText(*statistics_readings_, catalogue_,
+                                              statistics_last_code_);
+  if (SDL_SetClipboardText(text.c_str())) {
+    statistics_copied_until_ = driver_.NowMicros() + kCopiedMicros;
+  }
+}
+
+void DesktopUi::DispatchCloseStatistics() {
+  statistics_reading_.reset();
+  statistics_scroll_ = 0;
+  statistics_copied_until_ = 0;
+  driver_.Dispatch(
+      umbra::ui::Input{umbra::ui::Intent{umbra::ui::CloseStatistics{}}});
+}
+
+bool DesktopUi::PressStatisticsPanel(const SDL_MouseButtonEvent& button,
+                                     const StatisticsPanelLayout& panel) {
+  if (button.button != SDL_BUTTON_LEFT) {
+    return false;
+  }
+  const Point point{button.x, button.y};
+  if (button.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+    if (translator_.Dragging() || !panel.panel.Contains(point)) {
+      return false;
+    }
+    statistics_press_device_ = button.which;
+    statistics_press_ = StatisticsPress::kPanel;
+    if (panel.close.hit.Contains(point)) {
+      statistics_press_ = StatisticsPress::kClose;
+    } else if (panel.copy.has_value() && panel.copy->hit.Contains(point)) {
+      statistics_press_ = StatisticsPress::kCopy;
+    }
+    if (panel.graphs.has_value() && panel.graphs->area.Contains(point)) {
+      statistics_reading_ = StatisticsReadingAt(
+          (point.x - panel.graphs->area.x) / panel.graphs->area.width);
+    }
+    return true;
+  }
+  if (button.which != statistics_press_device_) {
+    return false;
+  }
+  const auto pressed = std::exchange(statistics_press_, std::nullopt);
+  if (!pressed.has_value()) {
+    return false;
+  }
+  if (button.which == SDL_TOUCH_MOUSEID) {
+    statistics_reading_.reset();
+  }
+  if (pressed == StatisticsPress::kClose && panel.close.hit.Contains(point)) {
+    DispatchCloseStatistics();
+  } else if (pressed == StatisticsPress::kCopy && panel.copy.has_value() &&
+             panel.copy->hit.Contains(point)) {
+    CopyStatistics();
+  }
+  return true;
+}
+
+bool DesktopUi::HandleStatisticsInput(const SDL_Event& event,
+                                      const StatisticsPanelLayout& panel) {
+  switch (event.type) {
+    case SDL_EVENT_MOUSE_MOTION: {
+      if (translator_.Dragging()) {
+        return false;
+      }
+      const Point point{event.motion.x, event.motion.y};
+      if (panel.graphs.has_value() && panel.graphs->area.Contains(point)) {
+        statistics_reading_ = StatisticsReadingAt(
+            (point.x - panel.graphs->area.x) / panel.graphs->area.width);
+      } else {
+        statistics_reading_.reset();
+      }
+      return panel.small;
+    }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      return PressStatisticsPanel(event.button, panel);
+    case SDL_EVENT_MOUSE_WHEEL:
+      if (!panel.panel.Contains({event.wheel.mouse_x, event.wheel.mouse_y})) {
+        return false;
+      }
+      statistics_scroll_ = std::max(0.0F, panel.scroll - (event.wheel.y * 10));
+      return true;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+    case SDL_EVENT_FINGER_CANCELED:
+      statistics_reading_.reset();
+      statistics_press_.reset();
+      return false;
+    case SDL_EVENT_KEY_DOWN:
+      if (event.key.key == SDLK_C && !event.key.repeat &&
+          (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) != 0) {
+        CopyStatistics();
+        return true;
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
+void DesktopUi::RememberStatisticsCode() {
+  const umbra::ui::ModesSection& modes = snapshot_->modes;
+  if (modes.error.has_value()) {
+    statistics_last_code_ = static_cast<int>(modes.error->code);
+  } else if (modes.warning.has_value()) {
+    statistics_last_code_ = static_cast<int>(modes.warning->code);
+  } else if (modes.notice.has_value()) {
+    statistics_last_code_ = static_cast<int>(modes.notice->code);
+  }
+}
+
+bool DesktopUi::StatisticsMoving() const {
+  const auto& statistics = snapshot_->modes.statistics;
+  if (!statistics.has_value()) {
+    return false;
+  }
+  return statistics->holding || statistics->code.has_value() ||
+         driver_.NowMicros() < statistics_copied_until_ || statistics->panel;
+}
+
 void DesktopUi::RunErrorAction(ErrorAction action) {
   const auto& state = driver_.State();
   const auto* failure =
@@ -715,6 +860,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       error_copied_until_ = 0;
     }
     snapshot_ = std::move(taken);
+    RememberStatisticsCode();
     if (opens_error) {
       std::vector<umbra::ui::Input> inputs;
       translator_.CancelInteraction(inputs);
@@ -740,6 +886,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       !volume_fade_.Settled() || !volume_motion_.Settled() ||
       translator_.VolumeClosePending() || seek.scrub.has_value() ||
       chrome_motion_.Active() || now_us < error_copied_until_ ||
+      StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -802,6 +949,12 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.catalogue = &catalogue_;
   layout_input.error_code_copied = frame_time_us_ < error_copied_until_;
   layout_input.volume_touch = translator_.UsingTouch();
+  layout_input.statistics_readings =
+      statistics_readings_ ? &*statistics_readings_ : nullptr;
+  layout_input.statistics_seconds_back = statistics_reading_;
+  layout_input.statistics_last_code = statistics_last_code_;
+  layout_input.statistics_scroll = statistics_scroll_;
+  layout_input.statistics_copied = frame_time_us_ < statistics_copied_until_;
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   layout_input.volume_open =
@@ -849,6 +1002,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.view_model = snapshot_.get();
   input.layout = &layout_;
   input.style = &style_;
+  input.statistics_readings_us = statistics_readings_us_;
   input.shaper = shaper_.get();
   input.catalogue = &catalogue_;
   input.now_us = frame_time_us_;

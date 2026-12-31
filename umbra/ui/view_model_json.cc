@@ -160,6 +160,57 @@ void WriteArgs(JsonWriter& out, const std::vector<TextArg>& args) {
   out.End('}');
 }
 
+std::string_view DirectionName(Direction direction) {
+  switch (direction) {
+    case Direction::kUp:
+      return "up";
+    case Direction::kDown:
+      return "down";
+    case Direction::kLeft:
+      return "left";
+    case Direction::kRight:
+      return "right";
+  }
+  return "";
+}
+
+std::string_view ResultName(StatisticsCodeResult result) {
+  switch (result) {
+    case StatisticsCodeResult::kPending:
+      return "pending";
+    case StatisticsCodeResult::kWrong:
+      return "wrong";
+    case StatisticsCodeResult::kAccepted:
+      return "accepted";
+  }
+  return "";
+}
+
+void WriteStatistics(JsonWriter& out, const StatisticsView& statistics) {
+  out.Key("statistics");
+  out.Begin('{');
+  out.Key("holding");
+  out.Bool(statistics.holding);
+  if (statistics.code) {
+    out.Key("code");
+    out.Begin('{');
+    out.Key("entered");
+    out.Begin('[');
+    for (const Direction direction : statistics.code->entered) {
+      out.String(DirectionName(direction));
+    }
+    out.End(']');
+    out.Key("result");
+    out.String(ResultName(statistics.code->result));
+    out.Key("touch");
+    out.Bool(statistics.code->touch);
+    out.End('}');
+  }
+  out.Key("panel");
+  out.Bool(statistics.panel);
+  out.End('}');
+}
+
 void WriteControl(JsonWriter& out, const ControlView& control) {
   out.Begin('{');
   out.Key("control_id");
@@ -506,6 +557,9 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);
+  if (modes.statistics) {
+    WriteStatistics(out, *modes.statistics);
+  }
   if (modes.live_ended) {
     out.Key("live_ended");
     out.String("notice.live_ended");

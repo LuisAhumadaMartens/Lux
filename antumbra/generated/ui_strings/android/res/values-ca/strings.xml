@@ -95,6 +95,7 @@
   <string name="statistics_stalls" formatted="false">Talls</string>
   <string name="statistics_swipe" formatted="false">Llisca</string>
   <string name="statistics_time_to_start" formatted="false">Inici</string>
+  <string name="statistics_title" formatted="false">Estadístiques</string>
   <string name="statistics_value_ahead" formatted="false">{value} s per endavant</string>
   <string name="statistics_value_average" formatted="false">{value} Mbit/s de mitjana</string>
   <string name="statistics_value_dropped" formatted="false">{dropped} de {frames} fotogrames</string>

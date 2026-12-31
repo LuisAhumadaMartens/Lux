@@ -1735,6 +1735,33 @@ Stops the Up next countdown and leaves the card. It does nothing unless the coun
 \def LUX_UI_INTENT_REPORT_UP_NEXT
 Reports whether the host has a next video to offer. A value above zero means it has one.
 
+\def LUX_UI_INTENT_STATISTICS_HOLD_BEGIN
+Reports that the viewer started holding the settings button, which opens the statistics code after five seconds. Bit 0
+of the `argument` operand says the hold is by touch and bit 1 that it is by a key. When statistics are not offered, a
+hold by a key opens the settings at once and any other hold does nothing.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_MOVE
+Reports how far the held pointer is from where it went down, in the `value` operand and in logical pixels. A finger may
+drift 44 and a mouse 24 before the hold is dropped.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_END
+Reports that the held pointer or key was released. A key released before the hold completes opens the settings. It uses
+no operand.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_CANCEL
+Drops the hold without any effect. It uses no operand.
+
+\def LUX_UI_INTENT_STATISTICS_SHOW_CODE
+Shows the code screen without a hold, for a secondary click on the settings button. A `value` above zero asks for the
+touch screen with its hint.
+
+\def LUX_UI_INTENT_STATISTICS_ENTER_CODE
+Enters one direction of the statistics code. The `argument` operand is one of the `LUX_UI_DIRECTION_` values and a
+`value` above zero says it was swiped. It closes the statistics panel instead when the panel is open and no menu is.
+
+\def LUX_UI_INTENT_STATISTICS_CLOSE
+Closes the code screen, or the statistics panel when no code screen is shown. It uses no operand.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 

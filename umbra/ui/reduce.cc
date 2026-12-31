@@ -18,6 +18,7 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics_reduce.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -254,9 +255,13 @@ std::optional<Input> ResolveActivate(const View& view, ControlId id) {
   return ActivateControl(*control);
 }
 
-std::optional<Input> ResolveBack(const UiState& prev) {
+std::optional<Input> ResolveBack(const UiState& prev, const UiConfig& config) {
   if (MenuIsOpen(prev)) {
     return Input{Intent{MenuBack{}}};
+  }
+  if ((prev.statistics.code || prev.statistics.panel) &&
+      StatisticsAllowed(prev, config)) {
+    return Input{Intent{CloseStatistics{}}};
   }
   if (UpNextShown(prev) && prev.up_next.remaining_seconds > 0) {
     return Input{Intent{CancelUpNext{}}};
@@ -265,6 +270,23 @@ std::optional<Input> ResolveBack(const UiState& prev) {
     return Input{Intent{HideControls{}}};
   }
   return Input{Intent{PassBack{}}};
+}
+
+bool HoldCompleted(const UiState& state) {
+  return state.statistics.hold && state.statistics.hold->completed;
+}
+
+std::optional<Input> NormalizeCodeKey(const StatisticsCode& code,
+                                      const Intent& intent) {
+  if (const auto* navigate = std::get_if<Navigate>(&intent)) {
+    return Input{Intent{EnterStatisticsCode{.direction = navigate->direction,
+                                            .touch = code.touch}}};
+  }
+  if (std::holds_alternative<Back>(intent) ||
+      std::holds_alternative<FocusTraverse>(intent)) {
+    return Input{Intent{CloseStatistics{}}};
+  }
+  return std::nullopt;
 }
 
 std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
@@ -329,7 +351,7 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           [&](const Navigate& navigate) {
             return ResolveNavigate(view, navigate.direction);
           },
-          [&](const Back&) { return ResolveBack(prev); },
+          [&](const Back&) { return ResolveBack(prev, *view.config); },
           [&](const ActivateFocused&) {
             if (MenuIsOpen(prev)) {
               return std::optional<Input>(Input{Intent{MenuActivate{}}});
@@ -343,7 +365,33 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return std::optional<Input>();
           },
           [&](const Activate& activate) {
+            if (activate.id == ControlId::kSettings && HoldCompleted(prev)) {
+              return std::optional<Input>();
+            }
             return ResolveActivate(view, activate.id);
+          },
+          [&](const BeginStatisticsHold& begin) {
+            if (StatisticsAllowed(prev, *view.config) &&
+                !prev.statistics.code &&
+                control_enabled(ControlId::kSettings)) {
+              return allow(true);
+            }
+            return begin.key ? ResolveActivate(view, ControlId::kSettings)
+                             : std::optional<Input>();
+          },
+          [&](const ShowStatisticsCode&) {
+            return allow(StatisticsAllowed(prev, *view.config) &&
+                         control_enabled(ControlId::kSettings));
+          },
+          [&](const EnterStatisticsCode&) {
+            return allow(StatisticsAllowed(prev, *view.config));
+          },
+          [&](const EndStatisticsHold&) {
+            const auto& hold = prev.statistics.hold;
+            if (hold && hold->key && !hold->completed) {
+              return ResolveActivate(view, ControlId::kSettings);
+            }
+            return allow(true);
           },
           [&](const FocusControl& focus_control) {
             const ControlView* control =
@@ -352,8 +400,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
           },
           [&](const FocusTraverse&) { return allow(!MenuIsOpen(prev)); },
           [&](const OpenMenu&) {
-            return allow(MenuIsOpen(prev) ||
-                         control_enabled(ControlId::kSettings));
+            return allow(
+                !HoldCompleted(prev) &&
+                (MenuIsOpen(prev) || control_enabled(ControlId::kSettings)));
           },
           [&](const MenuNavigate&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuBack&) { return allow(MenuIsOpen(prev)); },
@@ -380,6 +429,9 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
 
 std::optional<Input> Normalize(const View& view, const Input& input) {
   if (const auto* keyboard = std::get_if<KeyboardInput>(&input)) {
+    if (const auto& code = view.prev->statistics.code) {
+      return NormalizeCodeKey(*code, keyboard->intent);
+    }
     if (!InAdBreak(*view.prev)) {
       return NormalizeIntent(view, keyboard->intent);
     }
@@ -1288,6 +1340,11 @@ std::int64_t HideDelayMs(const View& view) {
   return config.auto_hide_ms;
 }
 
+bool HoldsChrome(const StatisticsState& statistics) {
+  return statistics.code.has_value() ||
+         (statistics.hold.has_value() && !statistics.hold->completed);
+}
+
 ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                           const Input& input, Fx& fx) {
   if (InPip(*view.next)) {
@@ -1303,7 +1360,8 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   const chrome::Pinned before = PinsOf(region);
   chrome::Pinned pins{.menu = MenuIsOpen(next),
                       .pointer = before.pointer,
-                      .scrub = Is<scrub::Scrubbing>(next.scrub)};
+                      .scrub = Is<scrub::Scrubbing>(next.scrub),
+                      .statistics = HoldsChrome(next.statistics)};
   if (As<PointerEntered>(input) != nullptr) {
     pins.pointer = true;
   } else if (As<PointerLeft>(input) != nullptr) {
@@ -1315,13 +1373,14 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   const bool activity = IsActivity(input) || InPip(prev);
   const bool pins_changed = pins.menu != MenuIsOpen(prev) ||
                             pins.pointer != before.pointer ||
-                            pins.scrub != Is<scrub::Scrubbing>(prev.scrub);
+                            pins.scrub != Is<scrub::Scrubbing>(prev.scrub) ||
+                            pins.statistics != before.statistics;
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
   if (!activity && !pins_changed && !playing_changed) {
     return region;
   }
-  if (pins.menu || pins.pointer || pins.scrub) {
+  if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
     return pins;
   }
   if (!playing) {
@@ -1541,6 +1600,22 @@ void Announce(UiState& next, std::string key, std::vector<TextArg> args,
                    .politeness = politeness});
 }
 
+void AnnounceCode(const UiState& prev, UiState& next) {
+  if (!next.statistics.code || next.statistics.code->entered.empty()) {
+    return;
+  }
+  const std::size_t entered = next.statistics.code->entered.size();
+  if (prev.statistics.code && prev.statistics.code->entered.size() == entered) {
+    return;
+  }
+  Announce(
+      next, "statistics.progress",
+      {TextArg{.name = "entered", .value = static_cast<std::int64_t>(entered)},
+       TextArg{.name = "total",
+               .value = static_cast<std::int64_t>(kStatisticsCode.size())}},
+      Politeness::kPolite);
+}
+
 void AnnounceChanges(const UiState& prev, UiState& next) {
   if (prev.media.paused != next.media.paused && PlaybackAvailable(prev) &&
       PlaybackAvailable(next)) {
@@ -1572,6 +1647,7 @@ void AnnounceChanges(const UiState& prev, UiState& next) {
   if (!InAdBreak(prev) && InAdBreak(next)) {
     Announce(next, "announce.ad_started", {}, Politeness::kPolite);
   }
+  AnnounceCode(prev, next);
 }
 
 void ReducePresentationAvailability(UiState& next, const Input& input) {
@@ -1790,6 +1866,10 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   next.pip_request = ReducePipRequest(view, in, fx);
   ApplyPipRules(next, previous);
   ApplyAdRules(next);
+  ReduceStatistics(next, config, now_us, in,
+                   [&fx](TimerKind kind, Micros delay_us) {
+                     return fx.Arm(kind, delay_us);
+                   });
   ValidateMenu(next);
   next.chrome = ReduceChrome(previous.chrome, view, in, fx);
   ReduceUpNext(next, previous, in, fx);

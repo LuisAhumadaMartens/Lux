@@ -98,6 +98,7 @@ internal object UiStringCatalogue {
     "statistics.stalls" to mapOf("en" to "Stalls", "es" to "Cortes", "ca" to "Talls", "ru" to "Остановки", "en-XA" to "[Stálls ~~~]", "ar-XB" to "[Stalls]"),
     "statistics.swipe" to mapOf("en" to "Swipe", "es" to "Desliza", "ca" to "Llisca", "ru" to "Смахните", "en-XA" to "[Swípé ~~~]", "ar-XB" to "[Swipe]"),
     "statistics.time_to_start" to mapOf("en" to "Time to start", "es" to "Inicio", "ca" to "Inici", "ru" to "До запуска", "en-XA" to "[Tímé tó stárt ~~~]", "ar-XB" to "[Time to start]"),
+    "statistics.title" to mapOf("en" to "Statistics", "es" to "Estadísticas", "ca" to "Estadístiques", "ru" to "Статистика", "en-XA" to "[Státístíçs ~~~]", "ar-XB" to "[Statistics]"),
     "statistics.value_ahead" to mapOf("en" to "{value} s ahead", "es" to "{value} s por delante", "ca" to "{value} s per endavant", "ru" to "{value} с впереди", "en-XA" to "[{value} s áhéád ~~~]", "ar-XB" to "[{value} s ahead]"),
     "statistics.value_average" to mapOf("en" to "{value} Mbit/s average", "es" to "{value} Mbit/s promedio", "ca" to "{value} Mbit/s de mitjana", "ru" to "{value} Mbit/s в среднем", "en-XA" to "[{value} Mbít/s ávérágé ~~~]", "ar-XB" to "[{value} Mbit/s average]"),
     "statistics.value_dropped" to mapOf("en" to "{dropped} of {frames} frames", "es" to "{dropped} de {frames} cuadros", "ca" to "{dropped} de {frames} fotogrames", "ru" to "{dropped} из {frames} кадров", "en-XA" to "[{dropped} óf {frames} frámés ~~~]", "ar-XB" to "[{dropped} of {frames} frames]"),

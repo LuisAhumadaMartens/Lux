@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 
 namespace umbra::ui {
@@ -73,6 +74,7 @@ struct Pinned {
   bool menu = false;
   bool pointer = false;
   bool scrub = false;
+  bool statistics = false;
 };
 struct Hidden {};
 }
@@ -248,6 +250,7 @@ struct UiState {
   bool pip_available = false;
   bool replay_centre_placed = true;
   UpNext up_next;
+  StatisticsState statistics;
   AnimationEnvironment environment;
   bool system_reduced_motion = false;
   std::uint64_t late_frame_timer = 0;

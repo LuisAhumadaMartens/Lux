@@ -96,6 +96,7 @@ public enum UiStringCatalogue {
     "statistics.stalls": ["en": "Stalls", "es": "Cortes", "ca": "Talls", "ru": "Остановки", "en-XA": "[Stálls ~~~]", "ar-XB": "[Stalls]"],
     "statistics.swipe": ["en": "Swipe", "es": "Desliza", "ca": "Llisca", "ru": "Смахните", "en-XA": "[Swípé ~~~]", "ar-XB": "[Swipe]"],
     "statistics.time_to_start": ["en": "Time to start", "es": "Inicio", "ca": "Inici", "ru": "До запуска", "en-XA": "[Tímé tó stárt ~~~]", "ar-XB": "[Time to start]"],
+    "statistics.title": ["en": "Statistics", "es": "Estadísticas", "ca": "Estadístiques", "ru": "Статистика", "en-XA": "[Státístíçs ~~~]", "ar-XB": "[Statistics]"],
     "statistics.value_ahead": ["en": "{value} s ahead", "es": "{value} s por delante", "ca": "{value} s per endavant", "ru": "{value} с впереди", "en-XA": "[{value} s áhéád ~~~]", "ar-XB": "[{value} s ahead]"],
     "statistics.value_average": ["en": "{value} Mbit/s average", "es": "{value} Mbit/s promedio", "ca": "{value} Mbit/s de mitjana", "ru": "{value} Mbit/s в среднем", "en-XA": "[{value} Mbít/s ávérágé ~~~]", "ar-XB": "[{value} Mbit/s average]"],
     "statistics.value_dropped": ["en": "{dropped} of {frames} frames", "es": "{dropped} de {frames} cuadros", "ca": "{dropped} de {frames} fotogrames", "ru": "{dropped} из {frames} кадров", "en-XA": "[{dropped} óf {frames} frámés ~~~]", "ar-XB": "[{dropped} of {frames} frames]"],

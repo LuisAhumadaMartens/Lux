@@ -10280,6 +10280,9 @@ constexpr std::array<SettingInfo, 311> kSettings{
             .themeable = Themeable::kNo,
             .platforms =
                 PlatformSet{
+                    Platform::kLinux,
+                    Platform::kMacos,
+                    Platform::kWindows,
                     Platform::kWeb,
                 },
             .deprecated = false,

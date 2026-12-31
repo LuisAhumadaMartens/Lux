@@ -208,6 +208,15 @@ struct Notice {
   friend bool operator==(const Notice&, const Notice&) = default;
 };
 
+struct StatisticsView {
+  bool holding = false;
+  Micros hold_started_us = 0;
+  std::optional<StatisticsCode> code;
+  bool panel = false;
+  friend bool operator==(const StatisticsView&,
+                         const StatisticsView&) = default;
+};
+
 struct ModesSection {
   std::uint64_t version = 0;
   PlaybackPhase phase = PlaybackPhase::kIdle;
@@ -218,6 +227,7 @@ struct ModesSection {
   bool chrome_visible = false;
   bool live_ended = false;
   std::optional<std::int64_t> up_next_seconds;
+  std::optional<StatisticsView> statistics;
   bool ad_active = false;
   AdInputOwner ad_owner = AdInputOwner::kUi;
   AdSkip ad_skip = AdSkip::kNotSkippable;

@@ -90,6 +90,8 @@ class DesktopUi {
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
+  [[nodiscard]] bool WantsStatistics() const;
+  void SetStatistics(StatisticsReadings readings);
   void SetAccessibilityBridge(std::unique_ptr<AccessibilityBridge> bridge);
   bool HandleAccessibilityRequest(const AccessibilityRequest& request);
 
@@ -116,6 +118,14 @@ class DesktopUi {
   void RunErrorAction(ErrorAction action);
   void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);
   void ExpireScroll();
+  bool HandleStatisticsInput(const SDL_Event& event,
+                             const StatisticsPanelLayout& panel);
+  bool PressStatisticsPanel(const SDL_MouseButtonEvent& button,
+                            const StatisticsPanelLayout& panel);
+  void CopyStatistics();
+  void DispatchCloseStatistics();
+  void RememberStatisticsCode();
+  [[nodiscard]] bool StatisticsMoving() const;
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
@@ -180,6 +190,17 @@ class DesktopUi {
   std::optional<ErrorAction> error_focus_;
   std::optional<ErrorAction> error_hover_;
   std::optional<ErrorAction> error_press_;
+
+  enum class StatisticsPress { kPanel, kClose, kCopy };
+
+  std::optional<StatisticsReadings> statistics_readings_;
+  std::int64_t statistics_readings_us_ = 0;
+  std::optional<int> statistics_reading_;
+  std::optional<int> statistics_last_code_;
+  std::optional<StatisticsPress> statistics_press_;
+  SDL_MouseID statistics_press_device_ = 0;
+  float statistics_scroll_ = 0;
+  std::int64_t statistics_copied_until_ = 0;
 };
 
 }

@@ -1046,7 +1046,7 @@ Whether playback statistics can be opened. When off there is no hold on the sett
 |-------|-------|
 | Type | `boolean` |
 | Default | `true` |
-| Platforms | Web |
+| Platforms | Linux, macOS, Windows, Web |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |

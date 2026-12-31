@@ -364,6 +364,13 @@ public enum LuxUiIntent: UInt32 {
   case playNext = 48
   case cancelUpNext = 49
   case reportUpNext = 50
+  case statisticsHoldBegin = 51
+  case statisticsHoldMove = 52
+  case statisticsHoldEnd = 53
+  case statisticsHoldCancel = 54
+  case statisticsShowCode = 55
+  case statisticsEnterCode = 56
+  case statisticsClose = 57
 }
 
 public enum LuxEvent {
