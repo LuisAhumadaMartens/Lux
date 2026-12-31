@@ -43,7 +43,7 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 |--------|--------|
 | Playback | `Idle`, `Loading{spinner}`, `Playing`, `Paused`, `Buffering{spinner}`, `Ended`, `Error{code}` |
 | Chrome | `Shown`, `AutoHiding{deadline}`, `Pinned{menu, pointer, scrub}`, `Hidden` |
-| Menu | `Closed`, `Open{path, highlighted}` |
+| Menu | `Closed`, `Open{path, highlighted, category}` |
 | Ad | `Content`, `Break{owner, skip, click_through}` |
 | Presentation | `Inline`, `Fullscreen`, `PictureInPicture{restore, captions_mirrored, menu, focus}` |
 | PiP request | `None`, `Held{automatic}` |
@@ -680,6 +680,12 @@ Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivat
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
 and stays open. With `UiConfig::themed_menu`, a choice on a page of the settings keeps the menu open too, so that the
 viewer sees the new check mark. An index past the end of the level, or a pick while the menu is closed, changes nothing.
+
+With `UiConfig::list_menu` the settings show their categories beside the choices of one category, and the menu section
+carries `category`, the index of that category in the root. It is absent while it is zero. Activating a category shows
+its choices without moving the focus. The arrow towards the choices enters them and the other arrow returns, mirrored in
+a right-to-left layout. A pick can name a row of either column, and `MenuBack` closes the menu from both. Plug-in panels
+have one column and keep the rules above. [Amendment](../adr/0028-headless-ui-state-machine.md).
 
 A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
 open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the

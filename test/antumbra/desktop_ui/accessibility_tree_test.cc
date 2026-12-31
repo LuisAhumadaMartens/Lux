@@ -307,6 +307,78 @@ TEST(AccessibilityTreeTest, OpenMenuExposesItemsAndTakesFocus) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::MenuBack>(*back));
 }
 
+TEST(AccessibilityTreeTest, TheTwoColumnsOfAListKeepTheirOwnRows) {
+  Fixture fixture;
+  MenuNode automatic;
+  automatic.kind = MenuItemKind::kChoice;
+  automatic.selected = true;
+  MenuNode high = automatic;
+  high.selected = false;
+  MenuNode quality;
+  quality.kind = MenuItemKind::kSubmenu;
+  quality.children = {automatic, high};
+  MenuNode speed = quality;
+  speed.children = {high, high, automatic};
+  auto root = std::make_shared<MenuNode>();
+  root->children = {quality, speed};
+  fixture.view_model.menu.open = true;
+  fixture.view_model.menu.root = root;
+  fixture.view_model.menu.category = 1;
+  const auto target = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+
+  MenuLayout menu;
+  menu.look = MenuPanelLook{.kind = MenuLookKind::kList};
+  for (const std::size_t index : {0U, 1U}) {
+    MenuRowLayout row;
+    row.category = true;
+    row.item = static_cast<std::int32_t>(index);
+    row.selected = index == 1;
+    row.highlighted = index == 1;
+    row.target = target(root->children[index]);
+    menu.rows.push_back(row);
+  }
+  for (const std::size_t index : {0U, 1U, 2U}) {
+    MenuRowLayout row;
+    row.item = static_cast<std::int32_t>(index);
+    row.target = target(root->children[1].children[index]);
+    menu.rows.push_back(row);
+  }
+  fixture.layout.menu = menu;
+
+  const AccessibilityTree tree = fixture.Build();
+  const AccessibleNode* container = tree.Find(kAccessibleMenuId);
+  ASSERT_NE(container, nullptr);
+  EXPECT_EQ(container->children,
+            (std::vector<std::uint32_t>{
+                kAccessibleMenuCategoryBase, kAccessibleMenuCategoryBase + 1,
+                kAccessibleMenuItemBase, kAccessibleMenuItemBase + 1,
+                kAccessibleMenuItemBase + 2}));
+  const AccessibleNode* hidden = tree.Find(kAccessibleMenuCategoryBase);
+  const AccessibleNode* shown = tree.Find(kAccessibleMenuCategoryBase + 1);
+  const AccessibleNode* last = tree.Find(kAccessibleMenuItemBase + 2);
+  ASSERT_NE(hidden, nullptr);
+  ASSERT_NE(shown, nullptr);
+  ASSERT_NE(last, nullptr);
+  EXPECT_EQ(hidden->expanded, std::optional<bool>(false));
+  EXPECT_EQ(shown->expanded, std::optional<bool>(true));
+  EXPECT_EQ(shown->set_size, std::optional<std::uint32_t>(2));
+  EXPECT_EQ(last->role, AccessibleRole::kMenuItemRadio);
+  EXPECT_EQ(last->checked, std::optional<bool>(true));
+  EXPECT_EQ(last->position, std::optional<std::uint32_t>(3));
+  EXPECT_EQ(last->set_size, std::optional<std::uint32_t>(3));
+  EXPECT_EQ(tree.focus,
+            std::optional<std::uint32_t>(kAccessibleMenuCategoryBase + 1));
+
+  const auto pick = IntentForAction(tree, kAccessibleMenuCategoryBase,
+                                    AccessibleAction::kPress);
+  ASSERT_TRUE(pick.has_value());
+  EXPECT_EQ(std::get<umbra::ui::MenuPick>(*pick).index, 0U);
+  EXPECT_EQ(std::get<umbra::ui::MenuPick>(*pick).presented_item.get(),
+            root->children.data());
+}
+
 TEST(AccessibilityTreeTest, AMenuRowThatNamesItsActionHasNoCheckedState) {
   for (const bool command : {false, true}) {
     Fixture fixture;

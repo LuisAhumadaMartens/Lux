@@ -152,7 +152,8 @@ std::pair<std::size_t, std::size_t> Window(std::size_t count,
 }
 
 std::size_t SelectedChild(const MenuNode& node) {
-  const auto found = std::ranges::find(node.children, true, &MenuNode::selected);
+  const auto found =
+      std::ranges::find(node.children, true, &MenuNode::selected);
   return found == node.children.end()
              ? 0
              : static_cast<std::size_t>(found - node.children.begin());
@@ -192,8 +193,8 @@ class ListMenu {
     menu_.look = MenuPanelLook{.kind = MenuLookKind::kList,
                                .scale = scale_,
                                .television = television_};
-    const float choices_x = input_->viewport.width - sizes_.pad_end -
-                            sizes_.width;
+    const float choices_x =
+        input_->viewport.width - sizes_.pad_end - sizes_.width;
     if (menu.plugin) {
       PlacePluginTitle(*level, choices_x - sizes_.column_gap);
       PlaceChoices(*level, choices_x, menu.highlighted, true);
@@ -220,8 +221,7 @@ class ListMenu {
 
   [[nodiscard]] TextBlock Text(std::string text) const {
     TextBlock block;
-    block.shaped =
-        input_->shaper->Shape(text, input_->catalogue->Direction());
+    block.shaped = input_->shaper->Shape(text, input_->catalogue->Direction());
     block.text = std::move(text);
     block.font_size = sizes_.font;
     return block;
@@ -259,9 +259,8 @@ class ListMenu {
   void SetText(MenuRowLayout& row, float offset) const {
     const FontMetrics font = input_->shaper->Metrics();
     const float line = (font.ascent + font.descent) * row.label.font_size;
-    const float x = mirrored_
-                        ? row.hit.Right() - offset - WidthOf(row.label)
-                        : row.hit.x + offset;
+    const float x = mirrored_ ? row.hit.Right() - offset - WidthOf(row.label)
+                              : row.hit.x + offset;
     row.label.origin = {x, row.hit.y + ((row.hit.height - line) / 2) +
                                (font.ascent * row.label.font_size)};
   }
@@ -283,10 +282,8 @@ class ListMenu {
   void PlaceCategories(float right, std::uint32_t shown) {
     const MenuNode& root = *view_model_->menu.root;
     const bool focused = view_model_->menu.path.empty();
-    const std::size_t anchor =
-        focused ? view_model_->menu.highlighted : shown;
-    const auto [first, last] =
-        Window(root.children.size(), Capacity(), anchor);
+    const std::size_t anchor = focused ? view_model_->menu.highlighted : shown;
+    const auto [first, last] = Window(root.children.size(), Capacity(), anchor);
     std::vector<TextBlock> labels;
     float widest = 0;
     for (std::size_t index = first; index < last; ++index) {
@@ -348,8 +345,8 @@ class ListMenu {
     row.header = nested;
     row.selected = true;
     row.target = Shared(level);
-    row.label = Text(input_->catalogue->Resolve(level.label_key,
-                                                level.label_args));
+    row.label =
+        Text(input_->catalogue->Resolve(level.label_key, level.label_args));
     Fit(row.label, std::max(0.0F, right - (2 * sizes_.row_x)));
     const float width = WidthOf(row.label) + (2 * sizes_.row_x);
     row.hit = Placed(right - width, ColumnTop(1), width, RowHeight(sizes_));
@@ -500,16 +497,16 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
 
 float TurnDelay(std::size_t order, std::size_t count) {
   const float step = std::min(
-      kTurnStepMs, kTurnSpreadMs / static_cast<float>(std::max<std::size_t>(
-                                       count, 1)));
+      kTurnStepMs,
+      kTurnSpreadMs / static_cast<float>(std::max<std::size_t>(count, 1)));
   return kTurnDelayMs + (static_cast<float>(order) * step);
 }
 
 void PaintChoices(DrawList& list, const ColumnPaint& paint,
                   const MenuPageMotion& motion) {
   const auto& [menu, style, interaction, alpha] = paint;
-  const auto count = static_cast<std::size_t>(std::ranges::count(
-      menu.rows, false, &MenuRowLayout::category));
+  const auto count = static_cast<std::size_t>(
+      std::ranges::count(menu.rows, false, &MenuRowLayout::category));
   std::size_t order = 0;
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     const MenuRowLayout& row = menu.rows[index];
@@ -519,8 +516,7 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
     float shift = 0;
     float opacity = 1;
     if (motion.turn_ms.has_value()) {
-      const std::size_t place =
-          motion.turn_way > 0 ? order : count - 1 - order;
+      const std::size_t place = motion.turn_way > 0 ? order : count - 1 - order;
       const float progress = EvaluateEasing(
           kEnterEase,
           std::clamp((*motion.turn_ms - TurnDelay(place, count)) / kTurnMs,

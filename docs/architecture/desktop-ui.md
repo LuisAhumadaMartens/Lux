@@ -390,7 +390,17 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
 
-The other styles, themes without a style and the panels of plug-ins get the built-in menu. For that `PlaceMenu`
+A theme whose `settingsMenu` is `list` gets the two columns of the
+[web player](web-player-element.md) from `PlaceListMenu` (`menu_list.cc`), with the same sizes, motion and navigation:
+
+- The panel is the whole viewport, so the controls and the captions that it covers leave. A click beside the two
+  columns does nothing, and the close button, Back or the settings shortcut closes the menu.
+- Category rows and choice rows have their own accessibility identifiers, `kAccessibleMenuCategoryBase` and
+  `kAccessibleMenuItemBase`, so that a screen reader can tell the columns apart. The shown category reports itself as
+  expanded.
+- The desktop player ships one weight of its font, so it does not draw the chosen rows bolder as the web player does.
+
+The other styles and themes without a style get the built-in menu, as do the panels of plug-ins under `panel`. For that `PlaceMenu`
 (`menu_layout.cc`) places the panel in logical pixels from the style alone:
 
 - The panel's trailing edge lines up with the settings button and its bottom edge sits `spacing.small` above the band.
