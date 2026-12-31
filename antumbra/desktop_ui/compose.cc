@@ -39,6 +39,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/live_ended_style.h"
+#include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/statistics.h"
@@ -2060,7 +2061,7 @@ class Painter {
         view_model_->controls.controls, ControlId::kReplayCentre);
     const bool ended = (replay != nullptr || view_model_->modes.live_ended) &&
                        view_model_->modes.chrome_visible;
-    const bool menu_covers_chrome = layout_->MenuCoversChrome();
+    const bool menu_covers_chrome = MenuCoversChrome();
     const bool minimal =
         layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
     const bool captions =
@@ -2090,10 +2091,14 @@ class Painter {
     }
     if (captions) {
       const auto first = list_.Size();
-      AboveCaptionStrip(
-          0, [&] { PaintBitmapCaptions(&list_, input_, occupied_); });
-      AboveCaptionStrip(style_.small, [&] {
-        PaintCaptions(&list_, input_, style_, occupied_);
+      Pose shown;
+      shown.opacity = input_.menu_pose.covered_opacity;
+      Moved(shown, {}, [&] {
+        AboveCaptionStrip(
+            0, [&] { PaintBitmapCaptions(&list_, input_, occupied_); });
+        AboveCaptionStrip(style_.small, [&] {
+          PaintCaptions(&list_, input_, style_, occupied_);
+        });
       });
       list_.MoveToBack(first, background);
     }
@@ -2157,7 +2162,7 @@ class Painter {
   }
 
   void PaintControls(bool ended) {
-    const bool menu_covers_chrome = layout_->MenuCoversChrome();
+    const bool menu_covers_chrome = MenuCoversChrome();
     if (layout_->spinner.has_value() && !StatisticsCoverCaptions()) {
       PaintSpinner(*layout_->spinner);
     }
@@ -2176,7 +2181,10 @@ class Painter {
         clip_ = clip_.Intersected(layout_->band);
       }
       if (!menu_covers_chrome) {
-        PaintChrome(ended);
+        Pose covered;
+        covered.opacity = input_.menu_pose.covered_opacity;
+        covered.translate = {0, input_.menu_pose.covered_drop};
+        Moved(covered, {}, [&] { PaintChrome(ended); });
       }
       if (hold_to_band) {
         list_.PopClip();
@@ -2188,14 +2196,31 @@ class Painter {
       }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
-        PaintMenu(list_, *layout_->menu, style_, input_.interaction,
-                  input_.chrome_alpha);
+        PaintMovingMenu(*layout_->menu);
+      } else if (input_.menu_pose.leaving != nullptr) {
+        PaintMovingMenu(*input_.menu_pose.leaving);
       }
     } else if (!menu_covers_chrome) {
       PaintRestingTrack();
       PaintLiveEnded();
       PaintUpNext();
     }
+  }
+
+  [[nodiscard]] bool MenuCoversChrome() const {
+    return layout_->MenuCoversChrome() && !input_.menu_pose.shows_covered;
+  }
+
+  void PaintMovingMenu(const MenuLayout& menu) {
+    const MenuPose& motion = input_.menu_pose;
+    Pose pose;
+    pose.opacity = motion.opacity;
+    pose.scale = {motion.scale, motion.scale};
+    pose.scale_origin = {motion.origin, 1};
+    Moved(pose, menu.panel, [&] {
+      PaintMenu(list_, menu, style_, input_.interaction, input_.chrome_alpha,
+                motion.page);
+    });
   }
 
   void PaintLiveEnded() {
@@ -2645,8 +2670,14 @@ class Painter {
           (themed_disc || replay_disc.has_value() || bare_replay)
               ? kReplayForeground
               : colours.foreground;
-      PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
-                      icon_alpha, motion);
+      Pose turned;
+      if (control.id == ControlId::kSettings) {
+        turned.rotate = input_.menu_pose.gear_turn;
+      }
+      Moved(turned, icon, [&] {
+        PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
+                        icon_alpha, motion);
+      });
     }
     icon_shadow_.reset();
     if (Focused(control.id)) {
@@ -3521,8 +3552,11 @@ class Painter {
   }
 
   void PaintCentrePlay() {
-    const auto& button = layout_->centre_play;
-    if (!button.has_value()) {
+    const MenuPose& motion = input_.menu_pose;
+    const CentrePlayLayout* button = layout_->centre_play.has_value()
+                                         ? &*layout_->centre_play
+                                         : motion.centre;
+    if (button == nullptr) {
       if (input_.chrome_motion != nullptr) {
         input_.chrome_motion->centre_play = {};
       }
@@ -3531,12 +3565,13 @@ class Painter {
     const float presence =
         Animate(&ThemedChromeMotion::centre_play, button->shown ? 1.0F : 0.0F,
                 kCentrePlayDurationUs);
-    const float alpha = input_.chrome_alpha * presence;
+    const float alpha = input_.chrome_alpha * presence * motion.centre_opacity;
     if (alpha <= 0) {
       return;
     }
     const float scale =
-        kCentrePlayHiddenScale + ((1 - kCentrePlayHiddenScale) * presence);
+        (kCentrePlayHiddenScale + ((1 - kCentrePlayHiddenScale) * presence)) *
+        motion.centre_scale;
     Pose pose;
     pose.scale = {scale, scale};
     Moved(pose, button->box, [&] {

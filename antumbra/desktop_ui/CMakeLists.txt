@@ -31,6 +31,7 @@ add_library(antumbra_desktop_ui STATIC
   ad_bar.cc
   ad_motion.cc
   menu_layout.cc
+  menu_motion.cc
   menu_values.cc
   menu_paint.cc
   motion.cc
