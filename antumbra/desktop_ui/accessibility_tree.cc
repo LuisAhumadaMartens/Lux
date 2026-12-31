@@ -152,6 +152,10 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       if (row.value.has_value()) {
         node.value_text = row.value->text;
       }
+      if (row.tag.has_value()) {
+        node.value_text += node.value_text.empty() ? "" : " ";
+        node.value_text += row.tag->text.text;
+      }
       switch (item.kind) {
         case MenuItemKind::kSubmenu:
           node.role = AccessibleRole::kMenuItem;

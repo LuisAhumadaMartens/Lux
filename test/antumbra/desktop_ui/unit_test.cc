@@ -7667,6 +7667,98 @@ TEST_F(LayoutTest, ASettingsPanelPageHasABackArrowAndACheckAtTheChoice) {
   EXPECT_EQ(menu.page, menu.rows[0].target);
 }
 
+umbra::ui::TrackCatalogue VideoTracks() {
+  using umbra::ui::QualityRange;
+  umbra::ui::TrackCatalogue tracks;
+  tracks.quality = {
+      {.id = "v0", .label = "", .height = 720, .bitrate_bps = 2'500'000},
+      {.id = "v1", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "v2",
+       .label = "",
+       .height = 2160,
+       .bitrate_bps = 9'000'000,
+       .range = QualityRange::kPq}};
+  tracks.quality[2].current = true;
+  return tracks;
+}
+
+void VideoMenu(umbra::ui::Harness& harness, std::string_view chosen) {
+  testing::Playing(harness);
+  harness.Send(umbra::ui::SetMenu{
+      .root = umbra::ui::BuildPlayerMenu(VideoTracks(), chosen)});
+  harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+}
+
+const MenuRowLayout& RowNamed(const MenuLayout& menu, std::string_view label) {
+  for (const MenuRowLayout& row : menu.rows) {
+    if (row.label.text == label) {
+      return row;
+    }
+  }
+  ADD_FAILURE() << label;
+  return menu.rows.front();
+}
+
+TEST_F(LayoutTest, TheQualityAndPictureRowsNameWhatPlays) {
+  settings_menu_ = "panel";
+  const Layout automatic =
+      Compute([](umbra::ui::Harness& harness) { VideoMenu(harness, ""); },
+              Size{960, 540});
+  ASSERT_TRUE(automatic.menu.has_value());
+  const MenuRowLayout& quality = RowNamed(*automatic.menu, "Quality");
+  ASSERT_TRUE(quality.value.has_value() && quality.tag.has_value());
+  EXPECT_EQ(quality.value->text, "Auto, 2160p");
+  EXPECT_EQ(quality.tag->text.text, "HDR");
+  EXPECT_FLOAT_EQ(quality.tag->box.height, 15);
+  EXPECT_FLOAT_EQ(quality.trailing->box.x - quality.tag->box.Right(), 6);
+  EXPECT_NEAR(quality.tag->box.x - quality.value->origin.x -
+                  (quality.value->shaped.advance * quality.value->font_size),
+              6, 0.01F);
+  const MenuRowLayout& picture = RowNamed(*automatic.menu, "Picture");
+  ASSERT_TRUE(picture.value.has_value());
+  EXPECT_EQ(picture.value->text, "Auto, HDR");
+  EXPECT_FALSE(picture.tag.has_value());
+  const Layout manual =
+      Compute([](umbra::ui::Harness& harness) { VideoMenu(harness, "v1"); },
+              Size{960, 540});
+  const MenuRowLayout& chosen = RowNamed(*manual.menu, "Quality");
+  EXPECT_EQ(chosen.value->text, "1080p");
+  EXPECT_FALSE(chosen.tag.has_value());
+  EXPECT_EQ(RowNamed(*manual.menu, "Picture").value->text, "Auto, SDR");
+}
+
+TEST_F(LayoutTest, TheQualityPageHasTagsAndTheResolutionThatPlays) {
+  settings_menu_ = "panel";
+  for (const bool mirrored : {false, true}) {
+    configure_ = [mirrored](umbra::ui::UiConfig& config) {
+      config.locale_rtl = mirrored;
+    };
+    const Layout layout = Compute(
+        [](umbra::ui::Harness& harness) {
+          VideoMenu(harness, "");
+          harness.Send(umbra::ui::MenuPick{.index = 0});
+        },
+        Size{960, 540});
+    ASSERT_TRUE(layout.menu.has_value());
+    const MenuRowLayout& automatic = RowNamed(*layout.menu, "Auto");
+    ASSERT_TRUE(automatic.value.has_value());
+    EXPECT_EQ(automatic.value->text, "2160p");
+    EXPECT_FALSE(automatic.tag.has_value());
+    EXPECT_FALSE(RowNamed(*layout.menu, "720p").tag.has_value());
+    for (const auto& [label, tag] :
+         {std::pair{"2160p", "4K"}, std::pair{"1080p", "HD"}}) {
+      const MenuRowLayout& row = RowNamed(*layout.menu, label);
+      ASSERT_TRUE(row.tag.has_value());
+      EXPECT_EQ(row.tag->text.text, tag);
+      const float width = row.label.shaped.advance * row.label.font_size;
+      const float gap = mirrored ? row.label.origin.x - row.tag->box.Right()
+                                 : row.tag->box.x - row.label.origin.x - width;
+      EXPECT_NEAR(gap, 10, 0.01F);
+      EXPECT_NEAR(row.tag->box.Centre().y, row.hit.Centre().y, 0.01F);
+    }
+  }
+}
+
 TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
   settings_menu_ = "panel";
   const Layout compact = Compute(MenuInQuality, Size{560, 315});

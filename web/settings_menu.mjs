@@ -3,6 +3,7 @@ const STYLES = new Set(["panel"]);
 const PANEL = Object.freeze({
   font: 13.5, corner: 16, "portrait-corner": 20, width: 286, end: 16, top: 12, padding: 6, row: 29, "row-y": 4, "row-x": 10, gap: 10, radius: 9,
   icon: 17, "value-gap": 6, header: 32, "header-gap": 8, "header-icon": 18, "break": 13, "break-line": 7,
+  "tag-text": 10, "tag-y": 2, "tag-x": 5, "tag-corner": 5,
   ring: 2, "ring-offset": 3, "back-ring": 5, "close-reach": 10,
 });
 const PANEL_BOTTOM = Object.freeze({ usual: 72, threeRows: 94, fixedLive: 52 });
@@ -12,9 +13,15 @@ const PORTRAIT_HEIGHT = "84%";
 const COLOURS = Object.freeze({
   "--menu-small-fill": "color-mix(in srgb, var(--lux-color-surface-overlay) 42%, transparent)",
   "--menu-line": "rgb(255 255 255 / 13%)",
+  "--menu-tag-fill": "rgb(255 255 255 / 16%)",
+  "--menu-tag-focus-fill": "rgb(12 16 32 / 14%)",
   "--menu-focus-fill": "#fff",
   "--menu-focus-ink": "#0c1020",
 });
+
+const AUTOMATIC_QUALITY = "quality:auto";
+const AUTOMATIC_PICTURE = "picture:auto";
+const RESOLUTION_TAGS = new Map([[2160, "4K"], [1080, "HD"]]);
 
 export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   font-size: var(--menu-font);
@@ -86,6 +93,16 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   overflow: hidden;
   opacity: .72;
   white-space: nowrap;
+}
+.menu-tag {
+  flex: none;
+  padding: var(--menu-tag-y) var(--menu-tag-x);
+  border-radius: var(--menu-tag-corner);
+  background: var(--menu-tag-fill);
+  font-size: var(--menu-tag-text);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: .03em;
 }
 .menu[data-menu-style="panel"] [data-break] {
   position: relative;
@@ -164,6 +181,9 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   background: var(--menu-focus-fill);
   color: var(--menu-focus-ink);
 }
+.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] .menu-tag {
+  background: var(--menu-tag-focus-fill);
+}
 .root[data-layout="tv"] .menu[data-menu-style="panel"] .menu-back:focus-visible {
   outline: none;
 }
@@ -179,6 +199,29 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 
 export function menuStyle(name) {
   return STYLES.has(name) ? name : null;
+}
+
+const chosenOf = (node) => node?.children?.find(({ kind, selected }) => kind === "choice" && selected);
+const resolutionOf = (video) => video?.height > 0 ? `${video.height}p` : undefined;
+const rangeOf = (video) => video === undefined ? undefined : video.range === "sdr" ? "SDR" : "HDR";
+
+export function menuRowText(node, level, { label, automatic }) {
+  if (node.kind === "choice") {
+    return node.id === AUTOMATIC_QUALITY
+      ? { label: label(node), value: resolutionOf(node.video) }
+      : { label: label(node), tag: RESOLUTION_TAGS.get(node.video?.height) };
+  }
+  const chosen = chosenOf(node);
+  if (chosen === undefined) {
+    return { label: label(node) };
+  }
+  const playing = chosenOf(level.children.find(({ id }) => id === "quality"))?.video;
+  const range = rangeOf(playing);
+  const now = chosen.id === AUTOMATIC_QUALITY ? resolutionOf(playing) : chosen.id === AUTOMATIC_PICTURE ? range : undefined;
+  return {
+    label: label(node), value: now === undefined ? label(chosen) : automatic(now),
+    tag: node.id === "quality" && range === "HDR" ? range : undefined,
+  };
 }
 
 export function panelSizes({ tv, touch, portrait, rows, fixedLive }) {
