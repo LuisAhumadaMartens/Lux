@@ -1259,9 +1259,11 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     await page.getByRole("button", { name: "Pause" }).waitFor();
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === true);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.muted === true);
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[data-control=mute]").getAttribute("aria-pressed") === "true");
     await page.keyboard.press("m");
     await page.waitForFunction(() => globalThis.fixture.player.muted === false);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.muted === false);
 
     await page.locator("lux-player [part=root]").focus();
     for (let step = 0; step < 20; ++step) {

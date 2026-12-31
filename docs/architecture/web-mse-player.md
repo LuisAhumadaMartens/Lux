@@ -54,6 +54,9 @@ An ended element is left alone, because `play()` would move it back to the start
 
 ## Starvation and holes
 
+A volume of zero also sets the element's `muted` property, and the next audible volume clears it, because Safari on
+iPhone ignores writes to `volume`. An element the host muted itself keeps its `muted` until the player mutes it.
+
 While the clock runs (a positive rate), the port reports `kStarved` when the element stops advancing because its ready
 state fell below `HAVE_FUTURE_DATA`, and the element is neither seeking nor ended. That covers the buffer running dry
 at the end of the appended media and a hole in the buffered ranges of any one track: the element raises `waiting` and

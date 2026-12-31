@@ -320,6 +320,7 @@ export class MediaSourceController {
   #pending = [];
   #listeners = [];
   #rate = 0;
+  #silenced = false;
   #endRequested = false;
   #timeline = null;
   #liveRangeSet = false;
@@ -471,6 +472,11 @@ export class MediaSourceController {
   }
 
   setVolume(volume) {
+    const silent = volume <= 0;
+    if (silent !== this.#silenced) {
+      this.#silenced = silent;
+      this.#element.muted = silent;
+    }
     this.#element.volume = volume;
   }
 
