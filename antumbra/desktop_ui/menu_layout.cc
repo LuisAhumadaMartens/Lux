@@ -18,6 +18,7 @@
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/text_wrap.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -89,37 +90,13 @@ float WidthOf(const TextBlock& block) {
   return block.shaped.advance * block.font_size;
 }
 
-bool IsContinuationByte(char byte) {
-  return (static_cast<unsigned char>(byte) & 0xC0U) == 0x80U;
-}
-
 void FitBlock(const Metrics& metrics, TextBlock& block, float budget) {
   if (WidthOf(block) <= budget + kFitTolerance) {
     return;
   }
-  std::vector<std::size_t> ends;
-  for (std::size_t end = 0; end < block.text.size(); ++end) {
-    if (!IsContinuationByte(block.text[end])) {
-      ends.push_back(end);
-    }
-  }
-  std::size_t low = 0;
-  std::size_t high = ends.size();
-  while (low < high) {
-    const std::size_t middle = low + ((high - low) / 2);
-    block.shaped = metrics.input->shaper->Shape(
-        block.text.substr(0, ends[middle]) + "\u2026",
-        metrics.input->catalogue->Direction());
-    if (WidthOf(block) <= budget) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  block.shaped = metrics.input->shaper->Shape(
-      (low == 0 ? std::string() : block.text.substr(0, ends[low - 1])) +
-          "\u2026",
-      metrics.input->catalogue->Direction());
+  block.shaped = ElideToWidth(*metrics.input->shaper,
+                              metrics.input->catalogue->Direction(), block.text,
+                              block.font_size, budget);
 }
 
 float BaselineOf(const Metrics& metrics, float top, float height) {
