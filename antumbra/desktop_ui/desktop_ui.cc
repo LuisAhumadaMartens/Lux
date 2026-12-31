@@ -657,10 +657,18 @@ void DesktopUi::CopyStatistics() {
   }
 }
 
-void DesktopUi::DispatchCloseStatistics() {
+void DesktopUi::ForgetClosedStatistics() {
+  if (WantsStatistics()) {
+    return;
+  }
+  statistics_readings_.reset();
   statistics_reading_.reset();
+  statistics_press_.reset();
   statistics_scroll_ = 0;
   statistics_copied_until_ = 0;
+}
+
+void DesktopUi::DispatchCloseStatistics() {
   driver_.Dispatch(
       umbra::ui::Input{umbra::ui::Intent{umbra::ui::CloseStatistics{}}});
 }
@@ -861,6 +869,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
     }
     snapshot_ = std::move(taken);
     RememberStatisticsCode();
+    ForgetClosedStatistics();
     if (opens_error) {
       std::vector<umbra::ui::Input> inputs;
       translator_.CancelInteraction(inputs);

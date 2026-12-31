@@ -86,14 +86,14 @@ void PaintShade(DrawList& list, const Rect& area) {
   }
 }
 
-void PaintSquare(DrawList& list, const StatisticsSquare& square,
+void PaintSquare(DrawList& list, const StatisticsSquare& square, float radius,
                  umbra::ui::StatisticsCodeResult result) {
   const bool wrong = result == umbra::ui::StatisticsCodeResult::kWrong;
   const Rgba edge = wrong            ? kStatisticsWrong
                     : square.entered ? kStatisticsInk
                                      : kStatisticsEdge;
   list.FillAndStrokeRoundedRect(
-      square.box, kStatisticsSquareRadius,
+      square.box, radius,
       square.entered ? kStatisticsInk : kStatisticsSquareFill,
       kStatisticsSquareBorder, edge);
   list.DrawIcon(square.icon, square.arrow,
@@ -244,12 +244,11 @@ void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
     if (glow > 0) {
       for (float step = kShadowSteps; step > 0; --step) {
         const float reach = kStatisticsWinGlow * step / kShadowSteps;
-        list.FillRoundedRect(square.box.Inflated(reach),
-                             kStatisticsSquareRadius + reach,
+        list.FillRoundedRect(square.box.Inflated(reach), code.radius + reach,
                              Faded(kStatisticsInk, 0.7F * glow / 12));
       }
     }
-    PaintSquare(list, square, code.result);
+    PaintSquare(list, square, code.radius, code.result);
     list.PopMotion();
   }
   if (code.swipe.has_value()) {

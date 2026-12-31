@@ -123,6 +123,7 @@ class DesktopUi {
   bool PressStatisticsPanel(const SDL_MouseButtonEvent& button,
                             const StatisticsPanelLayout& panel);
   void CopyStatistics();
+  void ForgetClosedStatistics();
   void DispatchCloseStatistics();
   void RememberStatisticsCode();
   [[nodiscard]] bool StatisticsMoving() const;

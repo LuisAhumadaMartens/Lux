@@ -512,6 +512,40 @@ void Shift(StatisticsPanelLayout& panel, float amount) {
   }
 }
 
+struct CodeShape {
+  float side;
+  float gap;
+  float radius;
+  float icon;
+  float code_gap;
+  float swipe_font;
+};
+
+CodeShape CodeShapeOf(Size viewport) {
+  CodeShape shape{.side = kStatisticsSquare,
+                  .gap = kStatisticsSquareGap,
+                  .radius = kStatisticsSquareRadius,
+                  .icon = kStatisticsArrow,
+                  .code_gap = kStatisticsCodeGap,
+                  .swipe_font = kStatisticsSwipeFont};
+  if (viewport.height > viewport.width) {
+    shape.side = kStatisticsSquarePortrait;
+  } else if (viewport.width < kSmallPlayerWidth) {
+    shape = {.side = kStatisticsSquareSmall,
+             .gap = kStatisticsSquareGapSmall,
+             .radius = kStatisticsSquareRadiusSmall,
+             .icon = kStatisticsArrowSmall,
+             .code_gap = kStatisticsCodeGapSmall,
+             .swipe_font = kStatisticsSwipeFontSmall};
+    if (viewport.width < kNarrowPlayerWidth) {
+      shape.side = kStatisticsSquareNarrow;
+      shape.code_gap = kStatisticsCodeGapNarrow;
+      shape.swipe_font = kStatisticsSwipeFontNarrow;
+    }
+  }
+  return shape;
+}
+
 float BottomLimit(const StatisticsInput& input, const PanelShape& shape,
                   float inset) {
   const float height = input.viewport.height;
@@ -536,27 +570,28 @@ std::optional<StatisticsCodeLayout> PlaceStatisticsCode(
   const Writer writer(input);
   const auto [width, height] = input.viewport;
   const bool portrait = height > width;
+  const CodeShape shape = CodeShapeOf(input.viewport);
   constexpr auto count = static_cast<float>(umbra::ui::kStatisticsCode.size());
-  const float room =
-      (portrait ? height : width) - ((count + 1) * kStatisticsSquareGap);
-  const float side = std::min(
-      portrait ? kStatisticsSquarePortrait : kStatisticsSquare, room / count);
-  const float length = (count * side) + ((count - 1) * kStatisticsSquareGap);
+  const float room = (portrait ? height : width) - ((count + 1) * shape.gap);
+  const float side = std::min(shape.side, room / count);
+  const float length = (count * side) + ((count - 1) * shape.gap);
   StatisticsCodeLayout layout;
+  layout.radius = shape.radius;
   layout.area = {0, 0, width, height};
   layout.result = code.result;
   layout.changed_us = code.changed_us;
   layout.entered = code.entered.size();
-  const float swipe_line = kStatisticsSwipeFont * kStatisticsWide.line_height;
-  const float extra = code.touch ? kStatisticsCodeGap + swipe_line : 0.0F;
+  const float swipe_line = shape.swipe_font * kStatisticsWide.line_height;
+  const float extra = code.touch ? shape.code_gap + swipe_line : 0.0F;
   const float block = (portrait ? length : side) + extra;
   const float top = (height - block) / 2;
   const float left = (width - (portrait ? side : length)) / 2;
-  const float icon = std::min(kStatisticsArrow, side * kStatisticsArrowShare);
+  const float icon = side < shape.side
+                         ? std::min(shape.icon, side * kStatisticsArrowShare)
+                         : shape.icon;
   for (std::size_t index = 0; index < layout.squares.size(); ++index) {
     StatisticsSquare& square = layout.squares.at(index);
-    const float step =
-        static_cast<float>(index) * (side + kStatisticsSquareGap);
+    const float step = static_cast<float>(index) * (side + shape.gap);
     square.box = {left + (portrait ? 0 : step), top + (portrait ? step : 0),
                   side, side};
     const Point centre = square.box.Centre();
@@ -568,12 +603,11 @@ std::optional<StatisticsCodeLayout> PlaceStatisticsCode(
                                : umbra::ui::kStatisticsCode.at(index));
   }
   if (code.touch) {
-    StatisticsText swipe =
-        writer.Make(writer.Resolve("statistics.swipe"), kStatisticsSwipeFont,
-                    kStatisticsSwipeAlpha);
+    StatisticsText swipe = writer.Make(writer.Resolve("statistics.swipe"),
+                                       shape.swipe_font, kStatisticsSwipeAlpha);
     swipe.origin = {(width - Writer::Width(swipe)) / 2,
-                    writer.Baseline(kStatisticsSwipeFont,
-                                    top + block - swipe_line, swipe_line)};
+                    writer.Baseline(shape.swipe_font, top + block - swipe_line,
+                                    swipe_line)};
     layout.swipe = std::move(swipe);
   }
   layout.label = writer.Resolve("statistics.code");
@@ -627,16 +661,9 @@ std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
   } else if (shape->portrait) {
     value_width = room - padding - terms;
   } else if (columns) {
-    for (const auto& group : groups) {
-      for (const StatisticsRow& row : group) {
-        value_width = std::max(
-            value_width, Writer::Width(writer.Make(row.value, metrics.font)));
-      }
-    }
-    value_width = std::min(std::ceil(value_width), metrics.value);
     value_width =
-        std::min(value_width, room - padding - terms - metrics.column_gap -
-                                  metrics.graph_width);
+        std::min(metrics.value, room - padding - terms - metrics.column_gap -
+                                    metrics.graph_width);
   }
   float panel_width = room;
   if (shape->slim) {

@@ -503,6 +503,54 @@ TEST_F(DesktopWindowLifetimeTest,
   EXPECT_FALSE(ui->GetLayout().menu.has_value());
 }
 
+TEST_F(DesktopWindowLifetimeTest,
+       StatisticsReadThePlayerAndFollowOnlyTheirOwnSetting) {
+  auto sink = CreateSink();
+  if (sink == nullptr) {
+    GTEST_SKIP() << "Windowed GPU presenter unavailable";
+  }
+  ASSERT_FALSE(player_->settings().Set("qoe.enabled", false));
+  Settle();
+  const auto enter_code = [this] {
+    for (const SDL_Keycode key :
+         {SDLK_UP, SDLK_RIGHT, SDLK_DOWN, SDLK_LEFT, SDLK_UP}) {
+      SDL_Event event{};
+      event.type = SDL_EVENT_KEY_DOWN;
+      event.key.key = key;
+      event.key.mod = SDL_KMOD_LALT;
+      event.key.down = true;
+      ASSERT_TRUE(SDL_PushEvent(&event));
+      ASSERT_TRUE(window_->PumpEvents());
+      static_cast<void>(window_->RenderFrame());
+    }
+    clock_.Advance(absl::Milliseconds(600));
+    Settle();
+    Settle();
+  };
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+
+  enter_code();
+  ASSERT_TRUE(ui->GetLayout().statistics_panel.has_value());
+  const std::vector<std::string>& rows =
+      ui->GetLayout().statistics_panel->spoken;
+  EXPECT_TRUE(std::ranges::any_of(
+      rows, [](const std::string& row) { return row.starts_with("Lux: "); }));
+  EXPECT_FALSE(
+      umbra::player::internal::PlayerAccess::ReadPlaybackReport(*player_)
+          .session_id.empty());
+
+  ASSERT_FALSE(player_->settings().Set("ui.statistics.enabled", false));
+  Settle();
+  Settle();
+  EXPECT_FALSE(ui->GetLayout().statistics_panel.has_value());
+  enter_code();
+  EXPECT_FALSE(ui->GetLayout().statistics_panel.has_value());
+  EXPECT_TRUE(
+      umbra::player::internal::PlayerAccess::ReadPlaybackReport(*player_)
+          .session_id.empty());
+}
+
 TEST_F(DesktopWindowLifetimeTest, KeyboardMuteControlsPlayer) {
   auto sink = CreateSink();
   if (sink == nullptr) {

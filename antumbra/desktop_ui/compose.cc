@@ -3459,8 +3459,7 @@ class Painter {
     const bool holding = layout_->statistics_holding;
     const float held = HoldProgress();
     if (holding) {
-      const float faded =
-          EvaluateEasing({.x1 = 0.42, .y1 = 0, .x2 = 1, .y2 = 1}, held);
+      const float faded = EvaluateEasing(kStatisticsHoldEase, held);
       list_.PushMotion(Affine{}, 1 - ((1 - kStatisticsHoldFade) * faded));
     }
     const ControlLayout* held_settings = nullptr;

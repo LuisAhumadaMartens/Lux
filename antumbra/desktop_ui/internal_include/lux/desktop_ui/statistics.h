@@ -102,6 +102,7 @@ struct StatisticsSquare {
 struct StatisticsCodeLayout {
   Rect area;
   std::array<StatisticsSquare, 5> squares;
+  float radius = 0;
   std::optional<StatisticsText> swipe;
   umbra::ui::StatisticsCodeResult result =
       umbra::ui::StatisticsCodeResult::kPending;

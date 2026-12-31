@@ -2,11 +2,21 @@
 #define LUX_DESKTOP_UI_STATISTICS_STYLE_H_
 
 #include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/structure.h"
 
 namespace lux::desktop_ui {
 
 inline constexpr float kStatisticsSquare = 58;
 inline constexpr float kStatisticsSquarePortrait = 50;
+inline constexpr float kStatisticsSquareSmall = 38;
+inline constexpr float kStatisticsSquareNarrow = 32;
+inline constexpr float kStatisticsSquareGapSmall = 6;
+inline constexpr float kStatisticsSquareRadiusSmall = 11;
+inline constexpr float kStatisticsArrowSmall = 22;
+inline constexpr float kStatisticsCodeGapSmall = 12;
+inline constexpr float kStatisticsCodeGapNarrow = 5;
+inline constexpr float kStatisticsSwipeFontSmall = 12.5F;
+inline constexpr float kStatisticsSwipeFontNarrow = 11.5F;
 inline constexpr float kStatisticsSquareGap = 10;
 inline constexpr float kStatisticsSquareRadius = 16;
 inline constexpr float kStatisticsSquareBorder = 2;
@@ -26,6 +36,8 @@ inline constexpr float kStatisticsWinUs = 500'000;
 inline constexpr float kStatisticsShakeUs = 320'000;
 inline constexpr float kStatisticsHoldAnimationUs = 4'400'000;
 inline constexpr float kStatisticsHoldFade = 0.18F;
+inline constexpr CubicBezier kStatisticsHoldEase{
+    .x1 = 0.42F, .y1 = 0, .x2 = 1, .y2 = 1};
 inline constexpr Rgba kStatisticsEdge{1, 1, 1, 0.55F};
 inline constexpr Rgba kStatisticsSquareFill{6.0F / 255, 9.0F / 255, 20.0F / 255,
                                             0.45F};
