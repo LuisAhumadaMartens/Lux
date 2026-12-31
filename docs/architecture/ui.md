@@ -514,8 +514,11 @@ the result to the renderer.
   theme's high contrast tokens, as they do without this styling.
 - `ui.time.separator` is the sign between the two times of a combined clock: `slash`, `bar` or `dot`.
 - A positive `ui.controls.spacing.gap_px` replaces the renderers' own distances in the control bar with those of the
-  theme. They measure from a 24-pixel icon. A renderer never changes a gap for the sake of a target. A target has the size
-  of `target.minimum` where there is room, and neighbours that are closer share the space between them in the middle.
+  theme. They measure from a 24-pixel icon. A renderer never changes a gap for the sake of a target, and neighbours
+  that are closer than their targets share the space between them in the middle. With a finger a button answers 10
+  pixels above its icon, 11 to each side and 14 below, so 46 by 48; with a pointer 10, 8 and 10, so 40 by 44. Below,
+  it ends at the lower edge of the player. A larger `target.minimum` widens these areas by the same amount. Where a
+  button and the seek bar overlap, the button wins. On a television a button has the size of `target.minimum`.
   The renderer derives the values for small, portrait, touch and television players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
 - `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
   controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,

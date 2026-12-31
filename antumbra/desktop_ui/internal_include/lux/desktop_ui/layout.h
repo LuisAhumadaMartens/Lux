@@ -248,6 +248,7 @@ struct BarSpacing {
   float glass_radius = 0;
   float edge_inset = 0;
   float reach = 0;
+  float button_above = 0;
   float button_across = 0;
   float button_below = 0;
   float row_reach = 0;
