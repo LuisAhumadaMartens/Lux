@@ -32,6 +32,7 @@ constexpr float kMinimumPanelTargets = 3;
 constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
+constexpr std::string_view kMuteItem = "control:mute";
 
 struct Metrics {
   const LayoutInput* input = nullptr;
@@ -140,6 +141,10 @@ std::string ValueOf(const Metrics& metrics, const MenuNode& node) {
   return {};
 }
 
+bool IsCommand(const Metrics& metrics, const MenuNode& node) {
+  return !metrics.style->settings_menu.empty() && node.id == kMuteItem;
+}
+
 struct Draft {
   MenuRowLayout row;
   float needed = 0;
@@ -151,6 +156,7 @@ Draft DraftItem(const Metrics& metrics, const MenuNode& node,
   Draft draft;
   draft.row.item = index;
   draft.row.selected = node.selected;
+  draft.row.command = IsCommand(metrics, node);
   draft.row.label = BlockOf(metrics, LabelOf(metrics, node), style.font_body);
   float needed = style.medium + style.large + style.small +
                  WidthOf(draft.row.label) + style.medium;
@@ -367,8 +373,8 @@ class SettingsPanel {
     const float used = (static_cast<float>(last - first) * row) + header +
                        (2 * kPanelPadding * scale_) +
                        DividerSpace(items, first, last);
-    const float wanted =
-        menu_.more_below ? std::max(used, frame.available) : used;
+    const bool scrolls = last - first < items.size();
+    const float wanted = scrolls ? std::max(used, frame.available) : used;
     menu_.panel = full_player_
                       ? Rect{0, 0, width, height}
                       : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
@@ -382,8 +388,12 @@ class SettingsPanel {
     } else if (compact_) {
       PlaceTitle(header);
     }
+    menu_.look->list_top = top_;
+    const bool cut_top =
+        scrolls && !menu_.more_below &&
+        PlaceCutTop(items, first, row, menu_.panel.height - used);
     for (std::size_t index = first; index < last; ++index) {
-      PlaceItem(items, index, index > first, row);
+      PlaceItem(items, index, cut_top || index > first, row);
     }
     if (menu_.more_below && top_ + kPanelRowPadding < menu_.panel.Bottom()) {
       PlaceItem(items, last, true, row);
@@ -551,9 +561,27 @@ class SettingsPanel {
       return IconId::kPip;
     }
     if (item.id == "control:mute") {
-      return item.selected ? IconId::kVolumeOff : IconId::kVolumeOn;
+      return item.label_key == "control.unmute" ? IconId::kVolumeOff
+                                                : IconId::kVolumeOn;
     }
     return item.selected ? std::optional(IconId::kCheck) : std::nullopt;
+  }
+
+  bool PlaceCutTop(const std::vector<MenuNode>& items, std::size_t first,
+                   float height, float spare) {
+    const float list_top = top_;
+    const float gap = Divides(items, first) ? kPanelBreak * scale_ : 0.0F;
+    top_ += spare;
+    if (first == 0 || spare - gap <= kPanelRowPadding * scale_) {
+      return false;
+    }
+    top_ -= gap + height;
+    PlaceItem(items, first - 1, false, height);
+    Rect& cut = menu_.rows.back().hit;
+    const float bottom = cut.Bottom();
+    cut.y = std::max(cut.y, list_top);
+    cut.height = bottom - cut.y;
+    return true;
   }
 
   void PlaceItem(const std::vector<MenuNode>& items, std::size_t index,
@@ -566,6 +594,7 @@ class SettingsPanel {
     row.item = static_cast<std::int32_t>(index);
     row.target = Shared(item);
     row.selected = item.selected;
+    row.command = IsCommand(*metrics_, item);
     row.highlighted = index == view_model_->menu.highlighted;
     row.hit = RowRect(height);
     const float padding = kPanelRowPadding * scale_;

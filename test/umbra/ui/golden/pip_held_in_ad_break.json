@@ -199,7 +199,7 @@
       "root": null
     },
     "seek_bar": {
-      "version": 2,
+      "version": 3,
       "playhead": {
         "position_us": 0,
         "rate": 1,
@@ -215,6 +215,12 @@
       ],
       "buffered_us": [],
       "ad_markers": [],
+      "ad": {
+        "position_us": 0,
+        "rate": 0,
+        "anchor_us": 0,
+        "duration_us": null
+      },
       "scrub": null
     },
     "focus": {

@@ -487,6 +487,8 @@ constexpr uint32_t kAdFlags =
     LUX_UI_AD_FLAG_SKIPPABLE | LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI |
     LUX_UI_AD_FLAG_PROVIDER_OWNS_SKIP | LUX_UI_AD_FLAG_CLICK_THROUGH;
 constexpr double kMaximumAdSeconds = 1e9;
+constexpr std::size_t kMinimumAdEventSize =
+    offsetof(lux_ui_ad_event, duration_seconds);
 
 std::optional<umbra::ads::AdProviderEvent::Type> ToAdEventType(uint32_t type) {
   using Type = umbra::ads::AdProviderEvent::Type;
@@ -1275,7 +1277,7 @@ lux_status lux_ui_report_ad_event(lux_ui_handle ui,
   if (resolved.status != LUX_STATUS_OK) {
     return resolved.status;
   }
-  if (event == nullptr || event->struct_size < sizeof(lux_ui_ad_event) ||
+  if (event == nullptr || event->struct_size < kMinimumAdEventSize ||
       (event->flags & ~kAdFlags) != 0U) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
@@ -1291,6 +1293,9 @@ lux_status lux_ui_report_ad_event(lux_ui_handle ui,
   translated.skippable = (event->flags & LUX_UI_AD_FLAG_SKIPPABLE) != 0U;
   translated.current_time = ToAdTime(event->position_seconds);
   translated.skip_offset = ToAdTime(event->skip_offset_seconds);
+  if (event->struct_size >= sizeof(lux_ui_ad_event)) {
+    translated.duration = ToAdTime(event->duration_seconds);
+  }
   umbra::ads::ProviderCapabilities capabilities;
   capabilities.renders_own_ui =
       (event->flags & LUX_UI_AD_FLAG_PROVIDER_RENDERS_UI) != 0U;

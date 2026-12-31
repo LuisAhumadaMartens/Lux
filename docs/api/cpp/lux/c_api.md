@@ -971,7 +971,8 @@ One event that the host's ad provider observed, reported so that the UI enters, 
 The UI ad event structure.
 
 \var lux_ui_ad_event::struct_size
-The caller-supplied size, at least `sizeof(lux_ui_ad_event)`.
+The caller-supplied size, `sizeof(lux_ui_ad_event)`. The smaller size from before
+`duration_seconds` was added is still accepted.
 
 \var lux_ui_ad_event::type
 The event, as a `LUX_UI_AD_EVENT_*` value.
@@ -995,6 +996,10 @@ The position in the creative, read for `LUX_UI_AD_EVENT_PROGRESS`. A negative or
 \var lux_ui_ad_event::skip_offset_seconds
 The position from which the creative can be skipped, read for `LUX_UI_AD_EVENT_AD_START`. A negative or non-finite value
 means that it cannot be skipped.
+
+\var lux_ui_ad_event::duration_seconds
+The length of the running advertisement, or a negative or not-a-number value when
+it is not known. It is read only when `struct_size` covers it.
 
 \struct lux_theme_registration
 One theme bundle to register with a player, and what the app allows it to replace.

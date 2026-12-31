@@ -24,6 +24,7 @@ export type UiStringKey =
   | "control.seek"
   | "control.settings"
   | "control.skip_ad"
+  | "control.unmute"
   | "control.volume"
   | "error.code_1001.advice"
   | "error.code_1001.title"
@@ -306,6 +307,14 @@ export const uiStrings = {
     "en-XA": "[Skíp ád ~~~]",
     "es": "Omitir anuncio",
     "ru": "Пропустить рекламу"
+  },
+  "control.unmute": {
+    "ar-XB": "[Unmute]",
+    "ca": "Activa el so",
+    "en": "Unmute",
+    "en-XA": "[Úñmúté ~~~]",
+    "es": "Activar sonido",
+    "ru": "Включить звук"
   },
   "control.volume": {
     "ar-XB": "[Volume]",

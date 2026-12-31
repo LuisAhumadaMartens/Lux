@@ -76,8 +76,10 @@ export const sectionSchemas = Object.freeze({
       style: choice("highlight", "primary"),
       played: boolean
     })),
+    chapters: array(object({ start_us: number, end_us: number, title: text })),
+    ad: object({ position_us: number, rate: number, anchor_us: number, duration_us: nullable(number) }),
     scrub: nullable(object({ fraction: number, position_us: number }))
-  }, ["live_offset_us"]),
+  }, ["live_offset_us", "chapters", "ad"]),
   focus: object({
     version: number,
     target: nullable(text),

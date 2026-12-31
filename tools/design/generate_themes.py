@@ -33,7 +33,6 @@ PENDING = {
 }
 
 PARTLY_DRAWN = {
-    "bar.chapters": 2941,
     "settings": 2875,
 }
 
