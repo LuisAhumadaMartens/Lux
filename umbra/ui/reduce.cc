@@ -1513,8 +1513,6 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   }
   const UiState& prev = *view.prev;
   const UiState& next = *view.next;
-  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
-  const bool stays = hide_delay_ms == 0;
   const chrome::Pinned before = PinsOf(region);
   chrome::Pinned pins{.menu = MenuIsOpen(next),
                       .pointer = before.pointer,
@@ -1525,8 +1523,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   } else if (As<PointerLeft>(input) != nullptr) {
     pins.pointer = false;
   }
-  if (As<HideControls>(input) != nullptr && !stays && !pins.menu &&
-      !pins.scrub) {
+  if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);
@@ -1536,17 +1533,21 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                             pins.statistics != before.statistics;
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!stays && !activity && !pins_changed && !playing_changed) {
+  if (!activity && !pins_changed && !playing_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
     return pins;
   }
-  if (stays || !playing) {
+  if (!playing) {
     return chrome::Shown{};
   }
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
+  }
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  if (hide_delay_ms == 0) {
+    return chrome::Shown{};
   }
   const Micros delay = MillisToMicros(hide_delay_ms);
   const Micros deadline = view.now_us + delay;
