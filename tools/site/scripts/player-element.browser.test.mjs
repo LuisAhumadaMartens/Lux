@@ -1370,8 +1370,13 @@ test("the seek line shows where you point and glides to where you press", async 
     assert.ok(line.knob < .19 && line.knob > .06, `gliding: ${line.knob}`);
     await page.clock.runFor(300);
     near((await drawn()).knob, .05, "landed under the pointer");
-    await page.evaluate(() => window.dispatchEvent(new FocusEvent("blur")));
     await page.mouse.up();
+    near((await drawn()).knob, .05, "no step back on release");
+    await page.clock.runFor(60);
+    near((await drawn()).knob, .05, "nor before the new position arrives");
+    await update(page, { seek_bar: { playhead: { position_us: 5_000_000, anchor_us: 0, rate: 0 } } });
+    await page.clock.runFor(300);
+    near((await drawn()).knob, .05, "stays where the engine put it");
     await page.mouse.move(box.x + box.width / 2, box.y - 200);
     await page.clock.runFor(500);
     assert.equal((await drawn()).opacity, "0");
