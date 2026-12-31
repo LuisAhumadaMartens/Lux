@@ -30,11 +30,9 @@ double LineMotion::SoftOffset(std::int64_t now_us) const {
   return soft_offset_ * Residual(now_us - soft_at_us_);
 }
 
-LineDrawing LineMotion::Update(const LineSample& sample, std::int64_t now_us) {
-  const bool other_line =
-      std::abs(sample.fraction_per_unit - fraction_per_unit_) >
-      fraction_per_unit_ * kScaleChange;
-  if (!seen_ || other_line || sample.still) {
+void LineMotion::Glide(const LineSample& sample, std::int64_t now_us,
+                       bool fresh) {
+  if (fresh || sample.still) {
     glide_offset_ = 0;
     soft_offset_ = 0;
   } else {
@@ -58,33 +56,40 @@ LineDrawing LineMotion::Update(const LineSample& sample, std::int64_t now_us) {
   rate_per_us_ = sample.rate_per_us;
   seen_at_us_ = now_us;
   fraction_per_unit_ = sample.fraction_per_unit;
+}
+
+std::optional<double> LineMotion::Soften(const LineSample& sample, double dot,
+                                         std::int64_t now_us, bool fresh) {
+  const bool still = fresh || sample.still;
+  if (sample.pointer.has_value() && !pointing_) {
+    const double from = softening_ ? dot + SoftOffset(now_us) : dot;
+    soft_offset_ = still ? 0 : from - *sample.pointer;
+    soft_at_us_ = now_us;
+  } else if (!sample.pointer.has_value() && pointing_) {
+    soft_offset_ = still ? 0 : soft_end_ - dot;
+    soft_at_us_ = now_us;
+  }
+  pointing_ = sample.pointer.has_value();
+  softening_ = soft_offset_ != 0 && now_us - soft_at_us_ < kLineGlideUs;
+  if (!pointing_ && !softening_) {
+    return std::nullopt;
+  }
+  soft_end_ =
+      std::clamp(sample.pointer.value_or(dot) + SoftOffset(now_us), 0.0, 1.0);
+  return soft_end_;
+}
+
+LineDrawing LineMotion::Update(const LineSample& sample, std::int64_t now_us) {
+  const bool other_line =
+      std::abs(sample.fraction_per_unit - fraction_per_unit_) >
+      fraction_per_unit_ * kScaleChange;
+  const bool fresh = !seen_ || other_line;
+  Glide(sample, now_us, fresh);
 
   LineDrawing drawing;
   drawing.dot = std::clamp(sample.target + GlideOffset(now_us), 0.0, 1.0);
   gliding_ = glide_offset_ != 0 && now_us - glide_at_us_ < kLineGlideUs;
-
-  if (sample.pointer.has_value()) {
-    if (!pointing_) {
-      pointing_ = true;
-      const double from =
-          softening_ ? drawing.dot + SoftOffset(now_us) : drawing.dot;
-      soft_offset_ = sample.still ? 0 : from - *sample.pointer;
-      soft_at_us_ = now_us;
-    }
-    drawing.soft = std::clamp(*sample.pointer + SoftOffset(now_us), 0.0, 1.0);
-    soft_end_ = *drawing.soft;
-    softening_ = soft_offset_ != 0 && now_us - soft_at_us_ < kLineGlideUs;
-  } else {
-    if (pointing_) {
-      pointing_ = false;
-      soft_offset_ = sample.still ? 0 : soft_end_ - drawing.dot;
-      soft_at_us_ = now_us;
-    }
-    softening_ = soft_offset_ != 0 && now_us - soft_at_us_ < kLineGlideUs;
-    if (softening_) {
-      drawing.soft = std::clamp(drawing.dot + SoftOffset(now_us), 0.0, 1.0);
-    }
-  }
+  drawing.soft = Soften(sample, drawing.dot, now_us, fresh);
   drawing.solid = drawing.soft.has_value()
                       ? std::min(drawing.dot, *drawing.soft)
                       : drawing.dot;

@@ -2,7 +2,6 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
-#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <array>
@@ -14,6 +13,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/layout.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/types.h"
 
 namespace lux::desktop_ui {
 namespace {

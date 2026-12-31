@@ -38,6 +38,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/menu_style.h"

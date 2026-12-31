@@ -36,6 +36,9 @@ class LineMotion {
  private:
   [[nodiscard]] double GlideOffset(std::int64_t now_us) const;
   [[nodiscard]] double SoftOffset(std::int64_t now_us) const;
+  void Glide(const LineSample& sample, std::int64_t now_us, bool fresh);
+  std::optional<double> Soften(const LineSample& sample, double dot,
+                               std::int64_t now_us, bool fresh);
 
   bool seen_ = false;
   bool held_ = false;
