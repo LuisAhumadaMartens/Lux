@@ -58,9 +58,9 @@ The other presentation keys in the table above still accept an app value over th
 is also how an app turns off a costly effect. An app fits the picture, sizes the box and hides or orders controls with
 their own settings.
 
-Two options of every official theme cover what an app could set before. `controls=always` keeps the controls on
-screen, and `fill=ambient` fills around the picture with the picture itself. An app sets either in `ui.theme.options`.
-A theme from someone else offers them only if it declares them.
+Two options of every official theme cover what an app could set before. `controls=always` stops the controls hiding
+on their own, and `fill=ambient` fills around the picture with the picture itself. An app sets either in
+`ui.theme.options`. A theme from someone else offers them only if it declares them.
 
 ## Manifest fields and declared options
 

@@ -164,7 +164,7 @@ TEST(AutoHide, ATapTogglesTheChrome) {
   EXPECT_TRUE(ChromeShown(harness));
 }
 
-TEST(AutoHide, AZeroDelayKeepsTheChromeShown) {
+TEST(AutoHide, AZeroDelayNeverHidesTheChromeByItself) {
   UiConfig config;
   config.auto_hide_ms = 0;
   Harness harness(config);
@@ -172,14 +172,32 @@ TEST(AutoHide, AZeroDelayKeepsTheChromeShown) {
   harness.Send(PointerActivity{});
   harness.AdvanceMillis(60'000);
   EXPECT_TRUE(ChromeShown(harness));
-  harness.Send(ToggleControls{});
-  EXPECT_TRUE(ChromeShown(harness));
-  harness.Send(HideControls{});
-  EXPECT_TRUE(ChromeShown(harness));
   for (const SequencedEffect& sequenced : harness.Effects()) {
     const auto* timer = std::get_if<StartTimer>(&sequenced.effect);
     EXPECT_TRUE(timer == nullptr || timer->kind != TimerKind::kAutoHide);
   }
+}
+
+TEST(AutoHide, AZeroDelayStillLetsTheViewerDismissTheChrome) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(ToggleControls{});
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.AdvanceMillis(60'000);
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.SetConfig(config);
+  EXPECT_FALSE(ChromeShown(harness));
+  harness.Send(PointerActivity{});
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(60'000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(Back{});
+  EXPECT_FALSE(ChromeShown(harness));
+  EXPECT_EQ(Count<BackToApp>(harness), 0U);
+  harness.Send(Back{});
+  EXPECT_EQ(Count<BackToApp>(harness), 1U);
 }
 
 TEST(AutoHide, ChoosingAZeroDelayBringsHiddenChromeBack) {

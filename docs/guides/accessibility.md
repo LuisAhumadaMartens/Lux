@@ -63,7 +63,7 @@ between controls by direction, and the `tv` layout always does.
 
 The theme decides how long the controls stay after the last input. A viewer who needs more time can have them stay on
 screen: every official theme offers the `controls` option, and an app turns it on with `controls=always` in
-`ui.theme.options`.
+`ui.theme.options`. They then never hide on their own, and a tap, Back or Escape still dismisses them.
 
 ## Screen readers
 
