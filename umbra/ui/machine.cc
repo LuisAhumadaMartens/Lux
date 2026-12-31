@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "absl/time/time.h"
@@ -77,6 +78,10 @@ void UiMachine::SetConfig(UiConfig config) {
     state_.time_choice.reset();
   }
   config_ = std::move(config);
+  if (config_.HideDelayMs(state_.input) == 0 && !InPip(state_) &&
+      !std::holds_alternative<chrome::Pinned>(state_.chrome)) {
+    state_.chrome = chrome::Shown{};
+  }
   std::erase_if(state_.animations, [this](const AnimationStart& item) {
     return (config_.animated_slots & AnimationSlotBit(item.slot)) == 0;
   });

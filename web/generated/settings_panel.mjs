@@ -4266,20 +4266,21 @@ export const settingsPanelDescriptors = [
     "kind": "duration",
     "control": "number",
     "default": 3000,
-    "minimum": 1,
+    "minimum": 0,
     "maximum": 9007199254740991,
-    "rangeMessage": "ui.controls.auto_hide_ms must be between 1 and 9223372036854775807 ms.",
+    "rangeMessage": "ui.controls.auto_hide_ms must be between 0 and 9223372036854775807 ms.",
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Inactivity before the controls hide. The default of 3000 ms follows #97.",
+    "description": "Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.auto_hide_touch_ms",
@@ -4293,14 +4294,15 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.",
+    "description": "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.auto_hide_tv_ms",
@@ -4314,14 +4316,15 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`, as does a value from a theme when the integrator or the viewer sets that key.",
+    "description": "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.centre_play",
@@ -5973,7 +5976,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.video.fill.filter",
@@ -6024,7 +6028,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.video.fit",

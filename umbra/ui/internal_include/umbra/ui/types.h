@@ -323,6 +323,7 @@ struct UiConfig {
   std::uint16_t animated_slots = 0;
   std::uint16_t reduced_animation_slots = 0;
   bool themed_menu = false;
+  bool list_menu = false;
   bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
@@ -345,6 +346,20 @@ struct UiConfig {
   AdMarks ad_marks = AdMarks::kBlock;
   std::int64_t spinner_size_px = 0;
   [[nodiscard]] bool ControlBarRtl() const { return rtl && mirror_control_bar; }
+  [[nodiscard]] std::int64_t HideDelayMs(std::optional<InputKind> input) const {
+    if (!input.has_value() || !hide_delays.has_value()) {
+      return auto_hide_ms;
+    }
+    switch (*input) {
+      case InputKind::kPointer:
+        return hide_delays->pointer_ms;
+      case InputKind::kTouch:
+        return hide_delays->touch_ms;
+      case InputKind::kRemote:
+        return hide_delays->remote_ms;
+    }
+    return auto_hide_ms;
+  }
   friend bool operator==(const UiConfig&, const UiConfig&) = default;
 };
 

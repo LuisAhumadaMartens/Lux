@@ -2,6 +2,7 @@ const ENTER_EASING = "cubic-bezier(.2,.9,.25,1)";
 const LEAVE_EASING = "cubic-bezier(.4,0,.9,.6)";
 const STYLES = Object.freeze({
   panel: Object.freeze({ from: { opacity: 0, scale: ".9" }, enter: 180, to: { opacity: 0, scale: ".94" } }),
+  list: Object.freeze({ from: { opacity: 0 }, enter: 130, to: { opacity: 0, translate: "18px 0" }, slides: true }),
 });
 const LEAVE_MS = 110;
 const GEAR = Object.freeze({ turn: 45, ms: 220 });
@@ -52,12 +53,14 @@ export class MenuMotion {
     }
   }
 
-  close({ menu, style, gear, appeared, done }) {
+  close({ menu, style, gear, appeared, done, mirrored = false }) {
     this.#pivot(menu, gear);
     menu.inert = true;
     menu.setAttribute("data-leaving", "");
     this.#leaving = true;
-    this.#run(menu, [{}, STYLES[style].to], { duration: LEAVE_MS, easing: LEAVE_EASING, fill: "forwards" }, () => {
+    const { to, slides } = STYLES[style];
+    const away = slides && mirrored ? { ...to, translate: `-${to.translate}` } : to;
+    this.#run(menu, [{}, away], { duration: LEAVE_MS, easing: LEAVE_EASING, fill: "forwards" }, () => {
       this.#leaving = false;
       menu.inert = false;
       menu.removeAttribute("data-leaving");
@@ -67,6 +70,14 @@ export class MenuMotion {
     for (const node of appeared) {
       this.#enter(node, { opacity: 0, ...this.#rise(node) }, CHROME.enter);
     }
+  }
+
+  enter(node, from, duration, timing) {
+    this.#enter(node, from, duration, timing);
+  }
+
+  drop(node, to, duration) {
+    this.#run(node, [{}, to], { duration, easing: "linear", fill: "forwards" }, () => node.remove());
   }
 
   turn({ menu, content, past, height, forwards, mirrored, scale }) {

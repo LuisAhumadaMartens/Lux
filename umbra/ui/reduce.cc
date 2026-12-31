@@ -1101,9 +1101,41 @@ MenuRegion EnterSubmenu(const menu::Open& open, const MenuNode& item) {
   return entered;
 }
 
+bool ShowsColumns(const UiConfig& config, const menu::Open& open) {
+  return config.list_menu && !open.plugin_root;
+}
+
+std::uint32_t SelectedChild(const MenuNode& node) {
+  const auto found =
+      std::ranges::find(node.children, true, &MenuNode::selected);
+  return found == node.children.end()
+             ? 0
+             : static_cast<std::uint32_t>(found - node.children.begin());
+}
+
+MenuRegion EnterCategory(const menu::Open& open,
+                         const std::vector<MenuNode>& categories) {
+  if (open.category >= categories.size()) {
+    return open;
+  }
+  const MenuNode& category = categories[open.category];
+  if (category.kind != MenuItemKind::kSubmenu || category.children.empty()) {
+    return open;
+  }
+  menu::Open entered = open;
+  entered.path = {open.category};
+  entered.highlighted = SelectedChild(category);
+  return entered;
+}
+
 MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
                             const UiConfig& config, Fx& fx) {
   if (item.kind == MenuItemKind::kSubmenu) {
+    if (ShowsColumns(config, open) && open.path.empty()) {
+      menu::Open shown = open;
+      shown.category = open.highlighted;
+      return shown;
+    }
     return EnterSubmenu(open, item);
   }
   if (open.plugin_root) {
@@ -1119,6 +1151,22 @@ MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
   return open;
 }
 
+menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
+                         const MenuPick& pick) {
+  menu::Open column = open;
+  const MenuNode* const item = pick.presented_item.get();
+  if (pick.index < root.children.size() && &root.children[pick.index] == item) {
+    column.path.clear();
+  } else if (open.category < root.children.size()) {
+    const std::vector<MenuNode>& choices =
+        root.children[open.category].children;
+    if (pick.index < choices.size() && &choices[pick.index] == item) {
+      column.path = {open.category};
+    }
+  }
+  return column;
+}
+
 MenuRegion NavigateMenu(const menu::Open& open, const View& view,
                         const std::vector<MenuNode>& items,
                         Direction direction) {
@@ -1128,6 +1176,9 @@ MenuRegion NavigateMenu(const menu::Open& open, const View& view,
     moved.highlighted = (open.highlighted + 1) % count;
   } else if (direction == Direction::kUp) {
     moved.highlighted = (open.highlighted + count - 1) % count;
+  } else if (ShowsColumns(*view.config, open) && open.path.empty()) {
+    return Forward(view.config->rtl, direction) ? EnterCategory(open, items)
+                                                : MenuRegion{open};
   } else if (Forward(view.config->rtl, direction)) {
     return EnterSubmenu(open, items[open.highlighted]);
   } else {
@@ -1166,6 +1217,7 @@ MenuRegion FollowMenuItems(const menu::Open& open, const MenuNode* before,
   if (after->children.empty()) {
     return menu::Closed{};
   }
+  followed.category = followed.path.empty() ? 0 : followed.path.front();
   followed.highlighted = std::min(
       open.highlighted, static_cast<std::uint32_t>(after->children.size() - 1));
   if (open.highlighted < before->children.size()) {
@@ -1186,7 +1238,16 @@ MenuRegion FollowMenuItems(const MenuRegion& region, const UiState& previous,
       next.menu_root == nullptr) {
     return region;
   }
-  return FollowMenuItems(*open, previous.menu_root.get(), next.menu_root.get());
+  MenuRegion followed =
+      FollowMenuItems(*open, previous.menu_root.get(), next.menu_root.get());
+  auto* page = std::get_if<menu::Open>(&followed);
+  const std::vector<MenuNode>& before = previous.menu_root->children;
+  if (page != nullptr && page->path.empty() && open->category < before.size()) {
+    page->category =
+        IndexOfItem(next.menu_root->children, before[open->category].id)
+            .value_or(0);
+  }
+  return followed;
 }
 
 MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
@@ -1196,7 +1257,8 @@ MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
       root->label_key.empty() || root->children.empty()) {
     return region;
   }
-  menu::Open root_page{.plugin_root = root, .path = {}, .highlighted = 0};
+  menu::Open root_page{
+      .plugin_root = root, .path = {}, .highlighted = 0, .category = 0};
   const auto* open = std::get_if<menu::Open>(&region);
   if (open == nullptr || !open->plugin_root ||
       open->plugin_root->id != root->id) {
@@ -1217,6 +1279,24 @@ MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
     page->highlighted = 0;
   }
   return followed;
+}
+
+MenuRegion PickMenuItem(const MenuRegion& region, const menu::Open& open,
+                        const View& view, const std::vector<MenuNode>* items,
+                        const MenuPick& pick, Fx& fx) {
+  menu::Open picked = open;
+  if (pick.presented_item && ShowsColumns(*view.config, picked) &&
+      view.next->menu_root) {
+    picked = ColumnHolding(picked, *view.next->menu_root, pick);
+    items = MenuItems(*view.next, picked);
+  }
+  if (items == nullptr || pick.index >= items->size() ||
+      (pick.presented_item &&
+       pick.presented_item.get() != &(*items)[pick.index])) {
+    return region;
+  }
+  picked.highlighted = pick.index;
+  return ActivateMenuItem(picked, (*items)[pick.index], *view.config, fx);
 }
 
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
@@ -1245,7 +1325,8 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     if (back->presented_page && &back->presented_page->children != items) {
       return region;
     }
-    return CloseOrPop(*open);
+    return ShowsColumns(*view.config, *open) ? MenuRegion{menu::Closed{}}
+                                             : CloseOrPop(*open);
   }
   if (items == nullptr || open->highlighted >= items->size()) {
     return menu::Closed{};
@@ -1258,14 +1339,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                             fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    if (pick->index >= items->size() ||
-        (pick->presented_item &&
-         pick->presented_item.get() != &(*items)[pick->index])) {
-      return region;
-    }
-    menu::Open picked = *open;
-    picked.highlighted = pick->index;
-    return ActivateMenuItem(picked, (*items)[pick->index], *view.config, fx);
+    return PickMenuItem(region, *open, view, items, *pick, fx);
   }
   return region;
 }
@@ -1422,23 +1496,6 @@ std::optional<ChromeRegion> ReduceAutoHideTimer(const ChromeRegion& region,
   return region;
 }
 
-std::int64_t HideDelayMs(const View& view) {
-  const UiConfig& config = *view.config;
-  const std::optional<InputKind> input = view.next->input;
-  if (!input.has_value() || !config.hide_delays.has_value()) {
-    return config.auto_hide_ms;
-  }
-  switch (*input) {
-    case InputKind::kPointer:
-      return config.hide_delays->pointer_ms;
-    case InputKind::kTouch:
-      return config.hide_delays->touch_ms;
-    case InputKind::kRemote:
-      return config.hide_delays->remote_ms;
-  }
-  return config.auto_hide_ms;
-}
-
 bool HoldsChrome(const StatisticsState& statistics) {
   return statistics.code.has_value() ||
          (statistics.hold.has_value() && !statistics.hold->completed);
@@ -1456,6 +1513,8 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   }
   const UiState& prev = *view.prev;
   const UiState& next = *view.next;
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  const bool stays = hide_delay_ms == 0;
   const chrome::Pinned before = PinsOf(region);
   chrome::Pinned pins{.menu = MenuIsOpen(next),
                       .pointer = before.pointer,
@@ -1466,7 +1525,8 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   } else if (As<PointerLeft>(input) != nullptr) {
     pins.pointer = false;
   }
-  if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
+  if (As<HideControls>(input) != nullptr && !stays && !pins.menu &&
+      !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);
@@ -1476,19 +1536,19 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                             pins.statistics != before.statistics;
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!activity && !pins_changed && !playing_changed) {
+  if (!stays && !activity && !pins_changed && !playing_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
     return pins;
   }
-  if (!playing) {
+  if (stays || !playing) {
     return chrome::Shown{};
   }
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const Micros delay = MillisToMicros(HideDelayMs(view));
+  const Micros delay = MillisToMicros(hide_delay_ms);
   const Micros deadline = view.now_us + delay;
   if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
     return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};

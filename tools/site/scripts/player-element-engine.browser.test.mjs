@@ -878,7 +878,7 @@ test("Chromium mirrors an active WebVTT cue only during native picture-in-pictur
 });
 
 test("Chromium enters picture-in-picture by touch in a compact phone player", { skip: skipChromium }, async () => {
-  const { page, failures, close } = await openEngine({ "ui.controls.auto_hide_ms": 60000 }, "/switch/master.m3u8", undefined, {
+  const { page, failures, close } = await openEngine({ "ui.theme.options": ["controls=always"] }, "/switch/master.m3u8", undefined, {
     width: 360,
     contextOptions: { ...demoContextOptions("android"), reducedMotion: "reduce" },
   });
@@ -1145,6 +1145,69 @@ test("the settings panel opens and closes with a short press and gives way to th
     assert.equal(await menu.isHidden(), true);
     await settings.click();
     await menu.waitFor();
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a list theme shows its categories beside their choices and closes in one step", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.comet" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=list]");
+    const categories = menu.getByRole("menu", { name: "Settings", exact: true });
+    const choices = (name) => menu.getByRole("menu", { name, exact: true });
+    const category = (name) => categories.getByRole("menuitem", { name, exact: true });
+    const focused = (name) => menu.locator("[role^=menuitem]:focus").getByText(name, { exact: true }).waitFor();
+    await settings.click();
+    await choices("Quality").waitFor();
+    assert.equal(await category("Quality").getAttribute("aria-expanded"), "true");
+    await focused("Quality");
+    await page.locator("lux-player [data-control=settings]").waitFor({ state: "hidden" });
+    await page.keyboard.press("ArrowRight");
+    await choices("Quality").locator("[aria-checked=true]:focus").waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await focused("Quality");
+
+    await category("Speed").click();
+    await choices("Speed").waitFor();
+    assert.equal(await category("Speed").getAttribute("aria-expanded"), "true");
+    await choices("Speed").getByRole("menuitemradio", { name: "1.5×", exact: true }).click();
+    await choices("Speed").locator("[aria-checked=true]", { hasText: "1.5×" }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
+
+    await category("Quality").click();
+    await choices("Quality").waitFor();
+    await category("Speed").click();
+    await choices("Speed").waitFor();
+    await page.keyboard.press("ArrowRight");
+    await focused("1.5×");
+    await page.keyboard.press("ArrowDown");
+    await focused("2×");
+    await page.keyboard.press("Enter");
+    await choices("Speed").locator("[aria-checked=true]", { hasText: "2×" }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await focused("Speed");
+    await page.keyboard.press("ArrowUp");
+    await focused("Audio");
+    assert.equal(await category("Speed").getAttribute("aria-expanded"), "true");
+    await page.keyboard.press("Enter");
+    await categories.locator("[aria-expanded=false]").getByText("Speed", { exact: true }).waitFor();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await settings.waitFor();
+
+    await fixture(page, ({ element }) => { element.style.width = "300px"; });
+    await page.locator("lux-player [data-width-narrow]").waitFor();
+    await settings.click();
+    await category("Mute").click();
+    await category("Unmute").waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.muted), true);
+    await menu.getByRole("button", { name: "Close", exact: true }).click();
+    await menu.waitFor({ state: "hidden" });
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -2921,7 +2984,7 @@ test("a small element copies its size and the cap it puts on the quality from th
     const stats = new Map(await page.evaluate(() => globalThis.copiedRows()));
     assert.match(stats.get("Display"), /^300×\d+$/);
     assert.equal(stats.get("Capped at"), "180p (display)");
-    assert.equal(await fixture(page, ({ element }) => element.videoElement.videoWidth), 320);
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.videoWidth === 320);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -3035,7 +3098,7 @@ test("Chrome on Android locks landscape and keeps the controls visible in elemen
 }, async () => {
   const { page, failures, close } = await openEngine({
     "ui.fullscreen.lock_orientation": "landscape",
-    "ui.controls.auto_hide_ms": 60000,
+    "ui.theme.options": ["controls=always"],
   }, "/switch/master.m3u8");
   try {
     await ready(page);

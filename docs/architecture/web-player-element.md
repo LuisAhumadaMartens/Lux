@@ -114,7 +114,8 @@ small player, and Mute alone in an upright one. `menuRowText` gives each row its
 tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
 plays beside Auto. The page starts with the highest resolution. Its data is the `video` member of the menu entries.
 While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked state. A theme without
-a style, or with one that the module does not draw, gets the built-in menu, and so do the panels of plug-ins.
+a style, or with one that the player does not draw, gets the built-in menu. Under `panel` the panels of plug-ins keep the
+built-in menu too.
 
 A player that is higher than wide has the upright bar of an official theme (`data-upright` on the root), from 240
 pixels. The bar leaves out the volume and picture-in-picture buttons and shows the time at every width. A bar
@@ -136,6 +137,15 @@ In a wider player the captions stay beside that panel. `captionsBeside` gives th
 `CaptionLayer.setAside` wraps and centres the captions in it. They slide there in 200 ms and back when the settings
 close. Captions in a region, vertical captions and image captions only move when the panel overlaps them. With
 `text.layout.avoid_controls` off, no caption moves.
+
+`menu_list.mjs` draws the `list` style. It covers the whole player with a shade that is darkest behind the choices, and
+it hides the controls and the captions. The categories stand right-aligned beside a column of choices 200 pixels wide,
+140 in a small or an upright player, and a dot marks the chosen one. A right-to-left layout mirrors both columns. A
+plug-in panel has its title in place of the categories. Both columns slide in from the side of the choices and leave in
+one step, a change of category moves only the choices, and the dot travels to a new choice. A television fills the
+focused row in white and draws every size 1.5 times as large. Choosing a category keeps the focus on it, the arrows move
+between the columns, and Back closes the menu. The
+[headless UI](ui.md#menu-tree-and-pointer-selection) holds the shown category, so the desktop player behaves the same.
 
 ## Preferred aspect ratio
 
@@ -326,8 +336,9 @@ are.
 
 ## Ambient fill
 
-With `ui.video.fill.mode` set to `ambient`, the element draws a copy of the picture that covers the box, behind the
-picture ([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
+With `ui.video.fill.mode` set to `ambient` by the theme or its `fill` option, the element draws a copy of the picture
+that covers the box, behind the picture
+([ADR-0070](../adr/0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md),
 "Fill"). `web/ambient_fill.mjs` owns it. The default mode is `solid`, and then nothing is created and nothing runs.
 
 - The copy is a WebGL 2 canvas, the `ambient` part, whose longer side is at most 256 pixels. CSS scales it to the box.

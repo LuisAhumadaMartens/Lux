@@ -7312,7 +7312,7 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
                                         .bottom_px = 24};
   struct Case {
     BarConditions conditions;
-    std::array<float, 6> sizes;
+    std::array<float, 6> sizes{};
     std::optional<float> text;
   };
   const std::array<Case, 9> cases{{
@@ -7826,6 +7826,127 @@ TEST_F(MenuMotionTest, ThePanelGrowsOutOfTheGearAndShrinksBack) {
   EXPECT_LT(late.opacity, 0.1F);
   EXPECT_NEAR(late.scale, 0.94F, 0.01F);
   EXPECT_EQ(motion_.PoseAt(510'000).leaving, nullptr);
+}
+
+void AsListMenu(umbra::ui::UiConfig& config) {
+  config.themed_menu = true;
+  config.list_menu = true;
+}
+
+TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
+  settings_menu_ = "list";
+  for (const bool mirrored : {false, true}) {
+    SCOPED_TRACE(mirrored);
+    const Layout layout =
+        Compute(MenuOpen, Size{960.0F, 540.0F}, {},
+                mirrored ? Locale::kPseudoMirrored : Locale::kEnglish);
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_TRUE(layout.menu->full_player);
+    EXPECT_EQ(layout.menu->panel, (Rect{0, 0, 960, 540}));
+    int categories = 0;
+    int choices = 0;
+    for (const MenuRowLayout& row : layout.menu->rows) {
+      EXPECT_NEAR(row.hit.height, 29.6F, 1.0F / 64);
+      if (row.category) {
+        ++categories;
+        EXPECT_NEAR(mirrored ? row.hit.x : row.hit.Right(),
+                    mirrored ? 274.0F : 686.0F, 1.0F / 32);
+        EXPECT_FALSE(row.check.has_value());
+      } else {
+        ++choices;
+        EXPECT_EQ(row.hit.x, mirrored ? 40.0F : 720.0F);
+        EXPECT_EQ(row.hit.width, 200.0F);
+        EXPECT_FALSE(row.highlighted);
+        EXPECT_TRUE(row.check.has_value());
+      }
+    }
+    EXPECT_GT(categories, 1);
+    EXPECT_GT(choices, 0);
+    ASSERT_TRUE(layout.menu->close.has_value());
+    EXPECT_EQ(layout.menu->close->hit.Centre().x, mirrored ? 27.0F : 933.0F);
+  }
+}
+
+void PluginPanelOpen(umbra::ui::Harness& harness) {
+  testing::Playing(harness);
+  auto root = std::make_shared<umbra::ui::MenuNode>();
+  root->id = "quiz";
+  root->label_key = "menu.literal";
+  root->label_args = {{.name = "text", .value = std::string("Quiz")}};
+  root->kind = umbra::ui::MenuItemKind::kSubmenu;
+  for (const std::string_view name : {"Yes", "No"}) {
+    umbra::ui::MenuNode choice;
+    choice.id = std::string(name);
+    choice.label_key = "menu.literal";
+    choice.label_args = {{.name = "text", .value = std::string(name)}};
+    choice.kind = umbra::ui::MenuItemKind::kChoice;
+    root->children.push_back(std::move(choice));
+  }
+  harness.Send(umbra::ui::OpenPluginPanel{.root = std::move(root)});
+}
+
+TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(PluginPanelOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  EXPECT_TRUE(layout.menu->full_player);
+  ASSERT_TRUE(layout.menu->title.has_value());
+  EXPECT_EQ(layout.menu->title->text, "Quiz");
+  EXPECT_LT(layout.menu->title->origin.x, 686.0F);
+  ASSERT_EQ(layout.menu->rows.size(), 2U);
+  for (const MenuRowLayout& row : layout.menu->rows) {
+    EXPECT_FALSE(row.category);
+    EXPECT_EQ(row.hit.x, 720.0F);
+    EXPECT_EQ(row.hit.width, 200.0F);
+  }
+  EXPECT_TRUE(layout.menu->rows.front().highlighted);
+}
+
+TEST_F(MenuMotionTest, AListComesFromTheSideOfItsChoicesAndLeavesInOneStep) {
+  settings_menu_ = "list";
+  for (const bool mirrored : {false, true}) {
+    SCOPED_TRACE(mirrored);
+    configure_ = [mirrored](umbra::ui::UiConfig& config) {
+      AsListMenu(config);
+      config.rtl = mirrored;
+    };
+    motion_ = {};
+    Start(WithMenu, Size{960, 540});
+    Toggle(0);
+    const float side = mirrored ? -1 : 1;
+    const MenuPose first = motion_.PoseAt(0);
+    EXPECT_EQ(first.scale, 1);
+    EXPECT_NEAR(first.opacity, 0, 0.01F);
+    EXPECT_NEAR(first.page.categories_shift, side * 22, 0.01F);
+    EXPECT_NEAR(first.page.options_shift, side * 34, 0.01F);
+    const MenuPose open = motion_.PoseAt(220'000);
+    EXPECT_NEAR(open.opacity, 1, 0.01F);
+    EXPECT_NEAR(open.page.categories_shift, 0, 0.01F);
+    EXPECT_NEAR(open.page.options_shift, 0, 0.01F);
+    Follow(300'000);
+    Toggle(400'000);
+    const MenuPose closing = motion_.PoseAt(455'000);
+    ASSERT_NE(closing.leaving, nullptr);
+    EXPECT_GT(closing.shift_x * side, 0);
+    EXPECT_LT(closing.shift_x * side, 18);
+    EXPECT_EQ(motion_.PoseAt(510'000).leaving, nullptr);
+  }
+}
+
+TEST_F(MenuMotionTest, AListTurnsItsChoicesWithItsCategory) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  Start(MenuOpen, Size{960, 540});
+  harness_->Send(umbra::ui::MenuPick{.index = 1});
+  Follow(100'000);
+  const MenuPageMotion first = motion_.PoseAt(100'000).page;
+  ASSERT_NE(first.past, nullptr);
+  ASSERT_TRUE(first.turn_ms.has_value());
+  EXPECT_NEAR(first.past_opacity, 1, 0.01F);
+  EXPECT_NEAR(motion_.PoseAt(125'000).page.past_opacity, 0.5F, 0.01F);
+  EXPECT_EQ(motion_.PoseAt(150'000).page.past, nullptr);
+  EXPECT_FALSE(motion_.Active(400'000));
 }
 
 TEST_F(MenuMotionTest, CoveredControlsLeaveAndComeBack) {
@@ -9499,6 +9620,48 @@ TEST_F(OverlayBuilderTest, AFadeKeepsItsColourUntilTheRampAndEndsClear) {
   EXPECT_FLOAT_EQ(least.alpha, 0.0F);
   EXPECT_FLOAT_EQ(most.alpha, 0.8F);
   EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+}
+
+TEST_F(OverlayBuilderTest, AHaloFadesFromItsCoreAndBlendsEachPixelOnce) {
+  auto builder = MakeBuilder();
+  DrawList list;
+  list.DrawHalo(HaloCommand{.rect = Rect{20.0F, 10.0F, 160.0F, 80.0F},
+                            .core = 0.4F,
+                            .colour = Rgba{0.0F, 0.0F, 0.0F, 0.72F}});
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(Target());
+  ASSERT_TRUE(frame.ok()) << frame.status();
+  EXPECT_TRUE(penumbra::desktop::ValidateOverlayFrame(*frame, Target()).ok());
+  const auto drawn_at = [&](float x, float y) {
+    std::vector<float> alphas;
+    for (std::size_t first = 0; first + 2 < frame->vertices.size();
+         first += 3) {
+      const auto& a = frame->vertices[first];
+      const auto& b = frame->vertices[first + 1];
+      const auto& c = frame->vertices[first + 2];
+      const float area =
+          ((b.y - c.y) * (a.x - c.x)) + ((c.x - b.x) * (a.y - c.y));
+      if (area == 0) {
+        continue;
+      }
+      const float u =
+          (((b.y - c.y) * (x - c.x)) + ((c.x - b.x) * (y - c.y))) / area;
+      const float v =
+          (((c.y - a.y) * (x - c.x)) + ((a.x - c.x) * (y - c.y))) / area;
+      const float w = 1 - u - v;
+      if (u >= 0 && v >= 0 && w >= 0) {
+        alphas.push_back((u * a.alpha) + (v * b.alpha) + (w * c.alpha));
+      }
+    }
+    return alphas;
+  };
+  const std::vector<float> core = drawn_at(101.3F, 58.0F);
+  ASSERT_EQ(core.size(), 1U);
+  EXPECT_NEAR(core.front(), 0.72F, 0.001F);
+  const std::vector<float> halfway = drawn_at(101.3F, 78.0F);
+  ASSERT_EQ(halfway.size(), 1U);
+  EXPECT_NEAR(halfway.front(), 0.36F, 0.001F);
+  EXPECT_TRUE(drawn_at(101.3F, 91.0F).empty());
 }
 
 TEST_F(OverlayBuilderTest, BuildsOneTrianglePairPerShape) {

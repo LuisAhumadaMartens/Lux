@@ -347,5 +347,53 @@ TEST(OfficialThemesTest, TheEdgeAccentOptionRecoloursThePlayedTrack) {
   FAIL() << "the edge theme is not listed";
 }
 
+std::map<std::string, std::string> SettingText(const ResolvedTheme& theme) {
+  std::map<std::string, std::string> text;
+  for (const auto& [key, value] : theme.settings) {
+    const absl::StatusOr<std::string> written = SerializeCanonicalJson(value);
+    EXPECT_TRUE(written.ok()) << written.status();
+    text[key] = written.value_or("");
+  }
+  return text;
+}
+
+std::map<std::string, std::string> SettingsWith(
+    const ThemeResolver& resolver, const std::vector<std::string>& options) {
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> resolved =
+      resolver.Resolve(Selection{.contexts = {},
+                                 .options = options,
+                                 .token_overrides = {},
+                                 .palette = Palette::kSrgb},
+                       diagnostics);
+  EXPECT_NE(resolved, nullptr) << Describe(diagnostics);
+  return resolved == nullptr ? std::map<std::string, std::string>()
+                             : SettingText(*resolved);
+}
+
+TEST(OfficialThemesTest, EveryThemeKeepsItsLookUntilAnAppChoosesAnOption) {
+  const std::vector<OfficialTheme> themes = LoadOfficialThemes();
+  ASSERT_FALSE(themes.empty());
+  for (const OfficialTheme& theme : themes) {
+    SCOPED_TRACE(theme.folder);
+    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
+    ASSERT_NE(resolver, nullptr);
+    const std::map<std::string, std::string> look = SettingsWith(*resolver, {});
+    EXPECT_EQ(SettingsWith(*resolver, {"controls=theme", "fill=theme"}), look);
+    ASSERT_TRUE(look.contains("ui.controls.auto_hide_ms"));
+    EXPECT_NE(look.at("ui.controls.auto_hide_ms"), "0");
+
+    std::map<std::string, std::string> kept = look;
+    kept["ui.controls.auto_hide_ms"] = "0";
+    kept["ui.controls.auto_hide_touch_ms"] = "0";
+    kept["ui.controls.auto_hide_tv_ms"] = "0";
+    EXPECT_EQ(SettingsWith(*resolver, {"controls=always"}), kept);
+
+    std::map<std::string, std::string> ambient = look;
+    ambient["ui.video.fill.mode"] = "\"ambient\"";
+    EXPECT_EQ(SettingsWith(*resolver, {"fill=ambient"}), ambient);
+  }
+}
+
 }
 }

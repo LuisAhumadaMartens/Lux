@@ -120,6 +120,13 @@ struct FadeCommand {
   friend bool operator==(const FadeCommand&, const FadeCommand&) = default;
 };
 
+struct HaloCommand {
+  Rect rect;
+  float core = 0;
+  Rgba colour;
+  friend bool operator==(const HaloCommand&, const HaloCommand&) = default;
+};
+
 struct SoftShadowCommand {
   Rect rect;
   float radius = 0;
@@ -166,7 +173,7 @@ using DrawCommand =
     std::variant<RoundedRectCommand, IconCommand, GlyphCommand, ImageCommand,
                  PushClipCommand, PopClipCommand, GlassCommand,
                  PushMotionCommand, PopMotionCommand, ShadeCommand,
-                 SoftShadowCommand, CutBarCommand, FadeCommand>;
+                 SoftShadowCommand, CutBarCommand, FadeCommand, HaloCommand>;
 
 class DrawList {
  public:
@@ -199,6 +206,7 @@ class DrawList {
   void DrawShade(const ShadeCommand& shade);
   void DrawSoftShadow(const SoftShadowCommand& shadow);
   void DrawFade(const FadeCommand& fade);
+  void DrawHalo(const HaloCommand& halo);
   void DrawCutBar(CutBarCommand bar);
   void PushClip(const Rect& rect);
   void PopClip();

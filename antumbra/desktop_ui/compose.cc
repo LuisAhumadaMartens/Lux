@@ -2299,6 +2299,7 @@ class Painter {
     pose.opacity = motion.opacity;
     pose.scale = {motion.scale, motion.scale};
     pose.scale_origin = {motion.origin, 1};
+    pose.translate = {motion.shift_x, motion.shift_y};
     Moved(pose, menu.panel, [&] {
       PaintMenu(list_, menu, style_, input_.interaction, input_.chrome_alpha,
                 motion.page);
@@ -4144,25 +4145,13 @@ class Painter {
   }
 
   void PaintNoticeHalo(const Rect& card, float alpha) {
-    const Point corner{card.x - kNoticeListHaloStart,
-                       card.y - kNoticeListHaloTop};
     const float across = card.width + kNoticeListHaloStart + kNoticeListHaloEnd;
     const float down = card.height + kNoticeListHaloTop + kNoticeListHaloBottom;
-    const float peak = kNoticeListHalo.alpha * alpha;
-    float covered = 0;
-    for (int layer = 1; static_cast<float>(layer) <= kNoticeListHaloLayers;
-         ++layer) {
-      const float part = static_cast<float>(layer) / kNoticeListHaloLayers;
-      const float reach = 1 - ((1 - kNoticeListHaloCore) *
-                               (part - (1 / kNoticeListHaloLayers)));
-      const float total = peak * part;
-      Rgba ring = kNoticeListHalo;
-      ring.alpha = (total - covered) / (1 - covered);
-      covered = total;
-      const Rect oval{corner.x - (across * reach), corner.y - (down * reach),
-                      2 * across * reach, 2 * down * reach};
-      list_.FillRoundedRect(oval, std::min(oval.width, oval.height) / 2, ring);
-    }
+    list_.DrawHalo(HaloCommand{
+        .rect = Rect{card.x - kNoticeListHaloStart - across,
+                     card.y - kNoticeListHaloTop - down, 2 * across, 2 * down},
+        .core = kNoticeListHaloCore,
+        .colour = Scaled(kNoticeListHalo, alpha)});
   }
 
   void PaintNoticeGlow(const TextBlock& line, Point origin, float alpha) {

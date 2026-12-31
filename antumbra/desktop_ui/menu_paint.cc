@@ -7,6 +7,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -218,6 +219,10 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
 void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                const Interaction& interaction, float alpha,
                const MenuPageMotion& motion) {
+  if (menu.look.has_value() && menu.look->kind == MenuLookKind::kList) {
+    PaintListMenu(list, menu, style, interaction, alpha, motion);
+    return;
+  }
   if (menu.look.has_value()) {
     PaintPanel(list, menu,
                PanelPaint{.look = &*menu.look,

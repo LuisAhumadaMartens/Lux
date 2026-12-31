@@ -2,7 +2,8 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-01
-- **Amended:** 2026-12-29, exact frames while the seek bar is dragged (#2841)
+- **Amended:** 2026-12-29, exact frames while the seek bar is dragged (#2841); 2026-12-31, menu categories beside their
+  choices (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #28
 
@@ -375,6 +376,19 @@ replaces the `fastSeek()` policy above as the default.
 
 A `seeked` event held until the port reports the picture on screen was considered. It would need a new signal in the
 port contract from every port, and it would delay the event for applications that do not drag.
+
+### Amendment — categories beside their choices (#2883, 2026-12-31)
+
+The `list` settings menu shows the categories and the choices of one category at the same time. The level-by-level menu
+cannot express that, so the shared machine does, and no renderer holds menu state of its own.
+
+- `menu::Open` carries `category`, the root entry whose choices a list shows. `path` still says where the focus is: it
+  is empty among the categories and holds the category while the focus is among its choices.
+- Activating a category shows its choices and leaves the focus where it was. A move towards the choices enters them,
+  and a move back returns to the categories.
+- A pick can name a row of either column. The presented item of the pick says which.
+- Back closes the whole menu, because both columns are one page.
+- A theme asks for this through `UiConfig::list_menu`. Plug-in panels have one column and keep the usual rules.
 
 ## Consequences
 
