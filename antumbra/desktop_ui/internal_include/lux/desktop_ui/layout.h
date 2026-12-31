@@ -161,7 +161,10 @@ struct MenuCloseLayout {
   std::optional<Rect> icon;
 };
 
+enum class MenuLookKind : std::uint8_t { kPanel, kList };
+
 struct MenuPanelLook {
+  MenuLookKind kind = MenuLookKind::kPanel;
   float scale = 1;
   float corner = 0;
   float opacity = 0;

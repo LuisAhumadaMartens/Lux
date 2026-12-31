@@ -25,6 +25,8 @@ struct MenuPose {
   const MenuLayout* leaving = nullptr;
   float scale = 1;
   float opacity = 1;
+  float shift_x = 0;
+  float shift_y = 0;
   float origin = 0.5F;
   float gear_turn = 0;
   bool shows_covered = false;
