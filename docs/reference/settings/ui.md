@@ -1037,7 +1037,8 @@ Delay before the buffering spinner appears. The default of 500 ms follows #97.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
-| Themeable | `no` |
+| Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.spinner.size_px"></a>
 

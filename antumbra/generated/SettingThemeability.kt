@@ -23,6 +23,7 @@ internal enum class SettingThemeability {
       "ui.size.dynamic.max_aspect_ratio" -> OPTIONAL
       "ui.size.dynamic.min_aspect_ratio" -> OPTIONAL
       "ui.size.mode" -> OPTIONAL
+      "ui.spinner.delay_ms" -> OPTIONAL
       "ui.surface.glass.enabled" -> OPTIONAL
       "ui.time.mode" -> REQUIRED
       "ui.time.toggle" -> OPTIONAL

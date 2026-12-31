@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "fake_sample_source.h"
 #include "fixture_source.h"
@@ -1664,6 +1665,32 @@ TEST_F(PlayerUiAdapterTest, ConfigFollowsTheSpinnerDelaySetting) {
   SetUser("ui.spinner.delay_ms", "0");
   EXPECT_EQ(Config().spinner_delay_ms, 0);
   SetUser("ui.spinner.delay_ms", "750");
+  EXPECT_EQ(Config().spinner_delay_ms, 750);
+}
+
+TEST_F(PlayerUiAdapterTest, AThemeDecidesTheSpinnerDelayOverTheApp) {
+  Attach();
+  SetUser("ui.spinner.delay_ms", "750");
+  constexpr std::string_view kRequired = R"(
+          "ui.progress.knob": "never",
+          "ui.progress.preview": "time",
+          "ui.progress.rest": "line",
+          "ui.progress.segments": "none",
+          "ui.progress.wake": "hover",
+          "ui.time.mode": "elapsed_total",
+          "ui.video.fill.color": "#000000",
+          "ui.video.fill.mode": "solid")";
+  ASSERT_TRUE(
+      player::internal::SettingsAccess::ReplaceTheme(
+          player_->settings(),
+          absl::StrCat("{", kRequired, R"(,"ui.spinner.delay_ms":900})"))
+          .ok());
+  EXPECT_EQ(Config().spinner_delay_ms, 900);
+  ASSERT_TRUE(player::internal::SettingsAccess::ReplaceTheme(
+                  player_->settings(), absl::StrCat("{", kRequired, "}"))
+                  .ok());
+  EXPECT_EQ(Config().spinner_delay_ms, 500);
+  player::internal::SettingsAccess::ClearTheme(player_->settings());
   EXPECT_EQ(Config().spinner_delay_ms, 750);
 }
 
