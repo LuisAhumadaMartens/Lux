@@ -263,7 +263,7 @@ struct MenuNode {
   std::vector<MenuNode> children;
   std::vector<TextArg> label_args;
   std::optional<MenuVideo> video = std::nullopt;
-  std::string group = {};
+  std::string group{std::string_view{}};
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 

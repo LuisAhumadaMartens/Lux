@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -20,6 +21,7 @@
 
 #include "absl/base/no_destructor.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "driver_harness.h"
 #include "golden_expect.h"
 #include "golden_image.h"
@@ -591,8 +593,8 @@ TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
           static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
           rig->harness.AdvanceMillis(400);
           const RgbaImage image = rig->Render();
-          testing::ExpectGolden("menu_" + kind + "_" + name, image, suffix,
-                                ToleranceFor(image));
+          testing::ExpectGolden(absl::StrCat("menu_", kind, "_", name), image,
+                                suffix, ToleranceFor(image));
         };
     const auto opened_menu = [](testing::DriverHarness&) {};
     expect("960x540", 960, 540, umbra::ui::Layout::kDesktop, opened_menu);
@@ -665,7 +667,7 @@ umbra::ui::TrackCatalogue DetailedTracks() {
       for (const umbra::ui::QualityRange range :
            {umbra::ui::QualityRange::kSdr, umbra::ui::QualityRange::kPq}) {
         tracks.quality.push_back(
-            {.id = "v" + std::to_string(number++),
+            {.id = absl::StrCat("v", number++),
              .label = "",
              .height = height,
              .bitrate_bps = bitrate,

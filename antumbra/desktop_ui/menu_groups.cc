@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -9,6 +10,8 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/strings.h"
@@ -119,11 +122,12 @@ std::vector<MenuRowLayout> PlaceBars(
   const float width = std::max(
       0.0F, (metrics.width - (2 * inset) - (gap * (count - 1))) / count);
   const float label = Line(kGroupBarText) * scale;
-  std::size_t automatic = block.last;
+  const std::size_t automatic = block.last;
   std::int32_t playing = 0;
-  if (automatic < page.children.size() && page.children[automatic].selected &&
-      page.children[automatic].video.has_value()) {
-    playing = page.children[automatic].video->height;
+  if (automatic < page.children.size() && page.children[automatic].selected) {
+    if (const auto& video = page.children[automatic].video) {
+      playing = video->height;
+    }
   }
   std::vector<MenuRowLayout> rows;
   for (std::size_t index = block.first; index < block.last; ++index) {

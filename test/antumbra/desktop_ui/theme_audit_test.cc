@@ -409,7 +409,10 @@ class ThemeAuditTest : public ::testing::Test {
     }
     switch (row.shape) {
       case MenuRowShape::kRow:
-        return touch ? 42.0F : drawer ? 26.0F : kPanelRow;
+        if (touch) {
+          return 42.0F;
+        }
+        return drawer ? 26.0F : kPanelRow;
       case MenuRowShape::kPill:
         return touch ? 44.0F : 26.875F;
       case MenuRowShape::kChip:
@@ -423,7 +426,22 @@ class ThemeAuditTest : public ::testing::Test {
       case MenuRowShape::kOpener:
         break;
     }
-    return touch ? 42.875F : drawer ? 22.875F : 24.875F;
+    if (touch) {
+      return 42.875F;
+    }
+    return drawer ? 22.875F : 24.875F;
+  }
+
+  void ExpectSheetRowHeight(const MenuRowLayout& row, const MenuLayout& menu,
+                            Size window) const {
+    const float height =
+        SheetRow(row, menu.look.value_or(MenuPanelLook{}).kind, window);
+    const bool whole = row.hit.height > 0 &&
+                       row.hit.Bottom() < menu.panel.Bottom() &&
+                       row.hit.y > menu.panel.y;
+    if (whole || row.highlighted) {
+      EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
+    }
   }
 
   void ExpectMenuRows(Size window, std::set<std::int32_t>& reached,
@@ -439,15 +457,7 @@ class ThemeAuditTest : public ::testing::Test {
         EXPECT_GE(row.hit.width, style_.target);
       }
       if (sheet) {
-        const float height = SheetRow(row, layout.menu->look->kind, window);
-        if (row.hit.height > 0 &&
-            row.hit.Bottom() < layout.menu->panel.Bottom() &&
-            row.hit.y > layout.menu->panel.y) {
-          EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
-        }
-        if (row.highlighted) {
-          EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
-        }
+        ExpectSheetRowHeight(row, *layout.menu, window);
       } else if (!layout.menu->look.has_value()) {
         EXPECT_GE(row.hit.height, style_.target);
       } else if (layout.menu->look->kind == MenuLookKind::kList) {

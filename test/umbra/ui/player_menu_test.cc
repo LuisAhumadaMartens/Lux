@@ -427,6 +427,7 @@ TEST(PlayerMenuTest, OffersPictureAndCodecOnlyWhenThereIsAChoice) {
 
 std::vector<std::string> Ids(const MenuNode& node) {
   std::vector<std::string> ids;
+  ids.reserve(node.children.size());
   for (const MenuNode& child : node.children) {
     ids.push_back(child.id);
   }
@@ -435,6 +436,7 @@ std::vector<std::string> Ids(const MenuNode& node) {
 
 std::vector<std::string> Groups(const MenuNode& node) {
   std::vector<std::string> groups;
+  groups.reserve(node.children.size());
   for (const MenuNode& child : node.children) {
     groups.push_back(child.group);
   }

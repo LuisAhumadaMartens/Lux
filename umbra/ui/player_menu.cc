@@ -354,17 +354,42 @@ void AppendSegment(MenuNode& page, const MenuNode& submenu,
                    std::string_view group) {
   MenuNode ordered = submenu;
   if (group == kCodecGroup && !ordered.children.empty()) {
-    std::reverse(std::next(ordered.children.begin()), ordered.children.end());
+    std::ranges::reverse(std::next(ordered.children.begin()),
+                         ordered.children.end());
   }
   Append(page, ordered, group);
 }
 
 void DrawAsBars(MenuNode& quality) {
-  std::reverse(std::next(quality.children.begin()), quality.children.end());
-  std::rotate(quality.children.begin(), std::next(quality.children.begin()),
-              quality.children.end());
+  std::ranges::reverse(std::next(quality.children.begin()),
+                       quality.children.end());
+  std::ranges::rotate(quality.children, std::next(quality.children.begin()));
   for (std::size_t index = 0; index + 1 < quality.children.size(); ++index) {
     quality.children[index].group = kBarsGroup;
+  }
+}
+
+void ArrangePanel(MenuDetail detail, std::optional<MenuNode>& quality,
+                  std::optional<MenuNode>& range,
+                  std::optional<MenuNode>& codec) {
+  const bool bars = detail.quality_bars && quality.has_value();
+  if (bars) {
+    DrawAsBars(*quality);
+    if (range) {
+      AppendSegment(*quality, *range, kRangeGroup);
+    }
+    if (codec) {
+      AppendSegment(*quality, *codec, kCodecGroup);
+    }
+  }
+  if (codec && range) {
+    AppendSegment(*range, *codec, kCodecGroup);
+    codec.reset();
+  } else if (codec && quality) {
+    if (!bars) {
+      AppendSegment(*quality, *codec, kCodecGroup);
+    }
+    codec.reset();
   }
 }
 
@@ -389,25 +414,7 @@ void AddQuality(const TrackCatalogue& tracks,
   if (themed && !detail.detailed) {
     codec.reset();
   } else if (themed && detail.panel) {
-    const bool bars = detail.quality_bars && quality.has_value();
-    if (bars) {
-      DrawAsBars(*quality);
-      if (range) {
-        AppendSegment(*quality, *range, kRangeGroup);
-      }
-      if (codec) {
-        AppendSegment(*quality, *codec, kCodecGroup);
-      }
-    }
-    if (codec && range) {
-      AppendSegment(*range, *codec, kCodecGroup);
-      codec.reset();
-    } else if (codec && quality) {
-      if (!bars) {
-        AppendSegment(*quality, *codec, kCodecGroup);
-      }
-      codec.reset();
-    }
+    ArrangePanel(detail, quality, range, codec);
   }
   for (std::optional<MenuNode>* submenu : {&quality, &range, &codec}) {
     if (submenu->has_value()) {

@@ -204,7 +204,7 @@ struct MenuRowLayout {
   std::optional<TextBlock> caption = std::nullopt;
   std::optional<Rect> bar = std::nullopt;
   bool playing = false;
-  std::string name = {};
+  std::string name;
 };
 
 struct MenuCloseLayout {

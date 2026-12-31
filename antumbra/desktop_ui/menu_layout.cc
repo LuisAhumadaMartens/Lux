@@ -409,7 +409,9 @@ class SettingsPanel {
     } else if (compact_) {
       PlaceTitle(header);
     }
-    menu_.look->list_top = top_;
+    if (menu_.look) {
+      menu_.look->list_top = top_;
+    }
   }
 
   MenuLayout PlaceGroups(float header, float row) {
