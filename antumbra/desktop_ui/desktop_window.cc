@@ -328,6 +328,7 @@ class DesktopWindow::Impl final
           ApplyClockAndLayout(updated);
           updated.viewport_controls = driver_->Config().viewport_controls;
           updated.themed_menu = driver_->Config().themed_menu;
+          updated.statistics_in_menu = driver_->Config().statistics_in_menu;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
@@ -972,6 +973,7 @@ class DesktopWindow::Impl final
     ApplyClockAndLayout(config);
     config.viewport_controls = driver_->Config().viewport_controls;
     config.themed_menu = driver_->Config().themed_menu;
+    config.statistics_in_menu = driver_->Config().statistics_in_menu;
     driver_->SetConfig(std::move(config));
   }
 

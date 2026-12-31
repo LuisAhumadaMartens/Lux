@@ -35,6 +35,7 @@ constexpr float kFitTolerance = 0.5F;
 
 constexpr std::string_view kPanelStyle = "panel";
 constexpr std::string_view kMuteItem = "control:mute";
+constexpr std::string_view kStatisticsItem = "control:statistics";
 
 struct Metrics {
   const LayoutInput* input = nullptr;
@@ -120,7 +121,8 @@ std::string ValueOf(const Metrics& metrics, const MenuNode& node) {
 }
 
 bool IsCommand(const Metrics& metrics, const MenuNode& node) {
-  return !metrics.style->settings_menu.empty() && node.id == kMuteItem;
+  return node.id == kStatisticsItem ||
+         (!metrics.style->settings_menu.empty() && node.id == kMuteItem);
 }
 
 struct Draft {
@@ -535,6 +537,9 @@ class SettingsPanel {
   }
 
   static std::optional<IconId> ItemIcon(const MenuNode& item) {
+    if (item.id == kStatisticsItem) {
+      return IconId::kStats;
+    }
     if (item.id == "control:pip") {
       return IconId::kPip;
     }

@@ -245,9 +245,16 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   if (!settings_menu.ok()) {
     return settings_menu.status();
   }
+  const absl::StatusOr<umbra::theme::ThemeStatistics> statistics =
+      umbra::theme::DecodeStatisticsStyle(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!statistics.ok()) {
+    return statistics.status();
+  }
   Style style = StyleOf(*tokens, palette);
   style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
   style.settings_menu = *settings_menu;
+  style.statistics = *statistics;
   return style;
 }
 
