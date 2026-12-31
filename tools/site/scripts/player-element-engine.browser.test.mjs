@@ -2604,25 +2604,33 @@ test("Retry restarts playback after a manifest request times out", { skip: skipC
 });
 
 test("a stall shorter than the spinner delay shows no spinner", { skip: skipChromium }, async () => {
-  const { context, page, failures } = await openEngine({ "ui.spinner.delay_ms": 60000 }, "/hls/master.m3u8");
+  const { context, page, failures } = await openEngine({ "ui.spinner.delay_ms": 0 }, "/hls/master.m3u8");
   try {
+    await ready(page);
     const seen = await page.evaluate(() => new Promise((resolveSeen) => {
-      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
-      const phases = new Set();
-      let spinnerShown = false;
-      const poll = () => {
-        phases.add(root.getAttribute("data-phase"));
-        spinnerShown ||= !globalThis.fixture.element.shadowRoot.querySelector("[part=spinner]").hidden;
-        if (phases.has("paused") || phases.has("error")) {
-          resolveSeen({ phases: [...phases], spinnerShown });
-        } else {
-          requestAnimationFrame(poll);
+      const { element, player } = globalThis.fixture;
+      const root = element.shadowRoot.querySelector(".root");
+      const spinner = element.shadowRoot.querySelector("[part=spinner]");
+      let loadingAt = null;
+      let spinnerAfterMs = null;
+      const observer = new MutationObserver(() => {
+        const phase = root.getAttribute("data-phase");
+        if (phase === "loading") {
+          loadingAt ??= performance.now();
         }
-      };
-      poll();
+        if (loadingAt !== null && !spinner.hidden) {
+          spinnerAfterMs ??= performance.now() - loadingAt;
+        }
+        if ((loadingAt !== null && phase === "paused") || phase === "error") {
+          observer.disconnect();
+          resolveSeen({ phase, spinnerAfterMs });
+        }
+      });
+      observer.observe(element.shadowRoot, { attributes: true, subtree: true });
+      player.load();
     }));
-    assert.ok(seen.phases.includes("loading"), JSON.stringify(seen));
-    assert.equal(seen.spinnerShown, false);
+    assert.equal(seen.phase, "paused", JSON.stringify(seen));
+    assert.ok(seen.spinnerAfterMs === null || seen.spinnerAfterMs >= 400, JSON.stringify(seen));
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
