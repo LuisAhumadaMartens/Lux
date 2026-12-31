@@ -197,6 +197,7 @@ struct MenuPanelLook {
   float corner = 0;
   float opacity = 0;
   float list_top = 0;
+  float captions_aside = 0;
   bool television = false;
 };
 
@@ -285,6 +286,7 @@ struct CaptionConditions {
 struct CaptionPlacement {
   float shown = 0;
   float hidden = 0;
+  float card = 0;
   std::optional<float> text;
 
   friend bool operator==(const CaptionPlacement&,

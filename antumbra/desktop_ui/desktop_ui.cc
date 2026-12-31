@@ -83,7 +83,7 @@ bool ChangesVolume(const SDL_Event& event, const umbra::ui::UiState& state,
   return !inputs.empty() && event.type == SDL_EVENT_KEY_DOWN &&
          (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN) &&
          std::get_if<umbra::ui::focus::On>(&state.focus) == nullptr &&
-         !umbra::ui::MenuIsOpen(state);
+         !umbra::ui::MenuIsOpen(state) && !state.statistics.code.has_value();
 }
 
 std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
@@ -331,6 +331,7 @@ void DesktopUi::ReportAnimatedSlots() {
   config.reduced_animation_slots = reduced_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
   config.list_menu = style_.settings_menu == "list";
+  config.statistics_in_menu = style_.statistics.in_settings;
   if (config.layout == umbra::ui::Layout::kTv &&
       std::ranges::find(config.hidden_controls, "volume") ==
           config.hidden_controls.end()) {
@@ -451,6 +452,15 @@ bool DesktopUi::HandleAccessibilityRequest(
     } else {
       RunErrorAction(action);
     }
+    return true;
+  }
+  if (request.id == kAccessibleStatisticsCopyId && tree != nullptr) {
+    const AccessibleNode* node = tree->Find(request.id);
+    if (node == nullptr || !node->Supports(request.action) ||
+        !layout_.statistics_panel.has_value()) {
+      return false;
+    }
+    CopyStatistics();
     return true;
   }
   std::optional<umbra::ui::Intent> intent = accessibility_->Resolve(request);

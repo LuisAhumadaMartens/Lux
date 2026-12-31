@@ -3,10 +3,12 @@ import { test } from "node:test";
 
 import {
   STATISTICS_PANEL_STYLE,
+  placeStatisticsShade,
   statisticsPlots,
   statisticsPointAt,
   statisticsReading,
   statisticsRows,
+  statisticsSurface,
   statisticsText,
 } from "./statistics_panel.mjs";
 
@@ -170,4 +172,52 @@ test("the reading line picks one second of the shared timeline", () => {
 
 test("the panel styles keep their lengths and colours in variables", () => {
   assert.doesNotMatch(STATISTICS_PANEL_STYLE, /rgb|#[0-9a-f]{3}|\d(px|rem|em)\b/i);
+});
+
+const panelStandIn = (attributes = []) => ({
+  offsetLeft: 18, offsetTop: 18, offsetWidth: 600, offsetHeight: 220,
+  hasAttribute: (name) => attributes.includes(name),
+});
+
+const shadeStandIn = () => {
+  const attributes = new Set();
+  return {
+    hidden: false,
+    style: {},
+    attributes,
+    toggleAttribute(name, on) {
+      if (on) {
+        attributes.add(name);
+      } else {
+        attributes.delete(name);
+      }
+    },
+  };
+};
+
+test("a theme names one of four statistics surfaces and anything else is a box", () => {
+  for (const surface of ["bare", "box", "glass", "corner"]) {
+    assert.equal(statisticsSurface(surface), surface);
+  }
+  assert.equal(statisticsSurface(undefined), "box");
+  assert.equal(statisticsSurface("card"), "box");
+});
+
+test("the shade of a bare panel reaches past it on every side", () => {
+  const shade = shadeStandIn();
+  placeStatisticsShade(shade, panelStandIn(), { visible: true, portrait: false, compact: false });
+  assert.equal(shade.hidden, false);
+  assert.ok(Number.parseFloat(shade.style.left) < 18);
+  assert.ok(Number.parseFloat(shade.style.top) < 18);
+  assert.ok(Number.parseFloat(shade.style.width) > 600);
+  assert.ok(Number.parseFloat(shade.style.height) > 220);
+  assert.deepEqual([...shade.attributes], []);
+});
+
+test("the shade follows an upright or slim panel and leaves with a hidden one", () => {
+  const shade = shadeStandIn();
+  placeStatisticsShade(shade, panelStandIn(["data-slim"]), { visible: true, portrait: true, compact: false });
+  assert.deepEqual([...shade.attributes].sort(), ["data-portrait", "data-slim"]);
+  placeStatisticsShade(shade, panelStandIn(), { visible: false, portrait: false, compact: false });
+  assert.equal(shade.hidden, true);
 });

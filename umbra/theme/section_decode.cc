@@ -586,6 +586,34 @@ absl::StatusOr<AnimationMap> DecodeAnimationsSection(std::string_view body) {
   return map;
 }
 
+absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(std::string_view body) {
+  const absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(body, kAnimationLimits);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  const base::JsonValue::Object* root = AsObject(&*parsed);
+  if (root == nullptr) {
+    return Malformed();
+  }
+  ThemeStatistics statistics;
+  if (const base::JsonValue* surface = Member(*root, "statistics_surface")) {
+    const std::string* name = AsString(surface);
+    if (name == nullptr) {
+      return Malformed();
+    }
+    statistics.surface = *name;
+  }
+  if (const base::JsonValue* listed = Member(*root, "statistics_in_settings")) {
+    const std::optional<bool> flag = AsBool(listed);
+    if (!flag.has_value()) {
+      return Malformed();
+    }
+    statistics.in_settings = *flag;
+  }
+  return statistics;
+}
+
 absl::StatusOr<std::string> DecodeSettingsMenu(std::string_view body) {
   const absl::StatusOr<base::JsonValue> parsed =
       base::ParseJson(body, kAnimationLimits);

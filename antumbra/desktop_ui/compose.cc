@@ -40,6 +40,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/statistics.h"
@@ -1391,13 +1392,13 @@ umbra::text::CaptionInsets CaptionInsetsOf(const FrameInput& input,
 }
 
 void PlaceCaptions(std::vector<CaptionItem>& items, const Rect& area,
-                   const FrameInput& input,
+                   const umbra::text::CaptionInsets& insets,
                    std::span<const umbra::text::CaptionCueLayout> layouts,
                    const std::vector<std::size_t>& indices) {
   umbra::text::CaptionLayoutInput layout_input;
   layout_input.viewport_width = area.width;
   layout_input.viewport_height = area.height;
-  layout_input.safe_area = CaptionInsetsOf(input, area);
+  layout_input.safe_area = insets;
   layout_input.cues = layouts;
   for (const umbra::text::PositionedCaption& positioned :
        umbra::text::LayoutCaptions(layout_input)) {
@@ -1621,6 +1622,7 @@ void PlaceRegionFlows(std::vector<CaptionItem>& items,
 struct CaptionCollection {
   std::vector<CaptionItem> items;
   CaptionGroup plain;
+  CaptionGroup beside;
   CaptionGroup ass;
   std::vector<std::size_t> flow;
 };
@@ -1628,7 +1630,33 @@ struct CaptionCollection {
 struct CaptionAreas {
   Rect safe;
   Rect ass;
+  std::optional<Rect> beside_menu;
 };
+
+bool MovesAside(const umbra::player::TextCue& cue, const CaptionAreas& areas) {
+  return areas.beside_menu.has_value() && !cue.vertical && cue.region.empty() &&
+         cue.ass_placement == umbra::player::AssCuePlacement::kNotAss;
+}
+
+Rect SafeAreaFor(const umbra::player::TextCue& cue, const CaptionAreas& areas) {
+  return MovesAside(cue, areas) ? areas.beside_menu.value_or(areas.safe)
+                                : areas.safe;
+}
+
+std::optional<Rect> AreaBesideMenu(const FrameInput& input, const Rect& safe,
+                                   float padding) {
+  const auto& menu = input.layout->menu;
+  if (!input.caption_layout.avoid_controls || !menu.has_value() ||
+      !menu->look.has_value() || menu->look->captions_aside <= 0) {
+    return std::nullopt;
+  }
+  const MenuPanelLook& look = *menu->look;
+  const float free = (kCaptionAsideMargin * look.scale) -
+                     std::min(padding, kCaptionAsideReach * look.scale);
+  const float taken = look.captions_aside + free;
+  return Rect{input.view_model->modes.rtl ? taken : free, safe.y,
+              std::max(0.0F, input.viewport.width - free - taken), safe.height};
+}
 
 CaptionCollection CollectCaptionItems(
     const std::vector<const umbra::player::TextCue*>& active_cues,
@@ -1647,7 +1675,7 @@ CaptionCollection CollectCaptionItems(
     umbra::text::CaptionCueLayout layout = CaptionLayoutOf(cue, context);
     const bool in_flow = IsRegionFlow(cue);
     const float inline_extent =
-        cue.vertical ? areas.safe.height : areas.safe.width;
+        cue.vertical ? areas.safe.height : SafeAreaFor(cue, areas).width;
     float max_width =
         is_ass ? std::numeric_limits<float>::infinity()
                : std::max(0.0F, (inline_extent * layout.size_percent /
@@ -1667,7 +1695,9 @@ CaptionCollection CollectCaptionItems(
     layout.width = item.paint.size.width + (2 * padding);
     layout.height = item.paint.size.height + (2 * padding);
     layout.region_id = is_ass ? 0 : RegionId(cue.region, regions);
-    CaptionGroup& group = is_ass ? collection.ass : collection.plain;
+    CaptionGroup& text =
+        MovesAside(cue, areas) ? collection.beside : collection.plain;
+    CaptionGroup& group = is_ass ? collection.ass : text;
     group.layouts.push_back(layout);
     group.indices.push_back(index);
   }
@@ -1797,17 +1827,45 @@ std::vector<CueGroup> GroupCaptions(const CaptionPaintContext& context,
              existing.home.Bottom() >= bounds.y;
     });
     if (group == groups.end()) {
-      groups.push_back(
-          {.key = key,
-           .members = {&item},
-           .home = bounds,
-           .safe = is_ass ? SafeCaptionArea(input, areas.ass) : areas.safe});
+      groups.push_back({.key = key,
+                        .members = {&item},
+                        .home = bounds,
+                        .safe = is_ass ? SafeCaptionArea(input, areas.ass)
+                                       : SafeAreaFor(cue, areas)});
     } else {
       group->home = group->home.United(bounds);
       group->members.push_back(&item);
     }
   }
   return groups;
+}
+
+Point SlideBesideMenu(const FrameInput& input, const CaptionMotions::Key& key,
+                      const Rect& placed, bool beside) {
+  if (input.caption_motions == nullptr) {
+    return {};
+  }
+  auto& entry = input.caption_motions->entries[key];
+  const Point middle = placed.Centre();
+  if (entry.beside_menu != beside) {
+    entry.beside_menu = beside;
+    entry.slide =
+        entry.middle.has_value() && !input.reduced_motion
+            ? Point{entry.middle->x - middle.x, entry.middle->y - middle.y}
+            : Point{};
+    entry.slide_us = input.now_us;
+  }
+  constexpr auto kMicrosPerMillisecond = static_cast<float>(std::kilo::num);
+  const float progress = static_cast<float>(input.now_us - entry.slide_us) /
+                         (kMicrosPerMillisecond * kCaptionAsideMs);
+  Point offset;
+  if (progress < 1 && (entry.slide.x != 0 || entry.slide.y != 0)) {
+    const float left = 1 - EvaluateEasing(kMenuEnterEase, progress);
+    offset = {entry.slide.x * left, entry.slide.y * left};
+    input.caption_motions->active = true;
+  }
+  entry.middle = Point{middle.x + offset.x, middle.y + offset.y};
+  return offset;
 }
 
 void AvoidCaptionObstacles(const CaptionPaintContext& context,
@@ -1834,9 +1892,13 @@ void AvoidCaptionObstacles(const CaptionPaintContext& context,
         obstacles.push_back(AsCaptionRect(target));
       }
     }
-    const auto [delta, target] = MoveCaption(*context.input, group.key,
+    const auto [moved, target] = MoveCaption(*context.input, group.key,
                                              group.home, group.safe, obstacles);
     settled.emplace_back(group.home, target);
+    const Point slide =
+        SlideBesideMenu(*context.input, group.key, group.home.Translated(moved),
+                        MovesAside(*group.members.front()->cue, areas));
+    const Point delta{moved.x + slide.x, moved.y + slide.y};
     for (CaptionItem* item : group.members) {
       item->box = item->box.Translated(delta);
       if (item->clip.has_value()) {
@@ -1877,14 +1939,26 @@ void PaintCaptions(DrawList* list, const FrameInput& input, const Style& style,
   const double media_time = static_cast<double>(input.media_time_us) / 1.0e6;
   const float padding = style.small * scale;
   const Rect safe_area = SafeCaptionArea(input, viewport);
-  const CaptionAreas areas{.safe = safe_area, .ass = ass_area};
+  const CaptionAreas areas{
+      .safe = safe_area,
+      .ass = ass_area,
+      .beside_menu = AreaBesideMenu(input, safe_area, padding)};
   CaptionCollection collection =
       CollectCaptionItems(active_cues, context, areas, media_time);
   std::vector<CaptionItem>& items = collection.items;
   CaptionGroup& plain = collection.plain;
   CaptionGroup& ass = collection.ass;
-  PlaceCaptions(items, viewport, input, plain.layouts, plain.indices);
-  PlaceCaptions(items, ass_area, input, ass.layouts, ass.indices);
+  auto insets = CaptionInsetsOf(input, viewport);
+  PlaceCaptions(items, viewport, insets, plain.layouts, plain.indices);
+  PlaceCaptions(items, ass_area, CaptionInsetsOf(input, ass_area), ass.layouts,
+                ass.indices);
+  if (areas.beside_menu.has_value()) {
+    const Rect& beside = *areas.beside_menu;
+    insets.left = 0;
+    insets.right = 0;
+    PlaceCaptions(items, Rect{beside.x, 0, beside.width, viewport.height},
+                  insets, collection.beside.layouts, collection.beside.indices);
+  }
   PlaceRegionFlows(items, collection.flow, safe_area, padding, media_time);
   std::vector<const CaptionItem*> to_paint;
   for (const CaptionItem& item : items) {
@@ -2142,7 +2216,8 @@ class Painter {
         .now_us = input_.now_us,
         .readings_us = input_.statistics_readings_us,
         .reduced_motion = input_.reduced_motion,
-        .television = view_model_->modes.layout == umbra::ui::Layout::kTv};
+        .television = view_model_->modes.layout == umbra::ui::Layout::kTv,
+        .glass = input_.glass_surfaces};
     if (layout_->statistics_panel.has_value()) {
       Occupy(layout_->statistics_panel->panel);
       PaintStatisticsPanel(list_, *layout_->statistics_panel, paint);

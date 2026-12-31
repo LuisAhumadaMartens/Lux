@@ -10,13 +10,13 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_style.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
 namespace {
 
-constexpr CubicBezier kEnterEase{.x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
 constexpr CubicBezier kLeaveEase{.x1 = 0.4, .y1 = 0, .x2 = 0.9, .y2 = 0.6};
 constexpr float kUsPerMs = 1000;
 constexpr float kEnterMs = 180;
@@ -48,7 +48,7 @@ float Linear(float ms, float duration) {
 }
 
 float Enter(float ms, float duration) {
-  return EvaluateEasing(kEnterEase, Linear(ms, duration));
+  return EvaluateEasing(kMenuEnterEase, Linear(ms, duration));
 }
 
 float Leave(float ms) {

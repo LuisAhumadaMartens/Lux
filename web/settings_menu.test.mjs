@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyMenuStyle, menuRowText, menuStyle, panelSizes } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, panelSizes } from "./settings_menu.mjs";
 
 const WIDE = { tv: false, touch: false, portrait: false, rows: 2, fixedLive: false };
 
@@ -101,4 +101,15 @@ test("the quality page tags 4K and HD and shows the resolution beside Auto", () 
   assert.deepEqual(rows(settings(true).children[0]), [
     ["quality:auto", "2160p", undefined], ["quality:1", undefined, "HD"], ["quality:2", undefined, undefined], ["quality:3", undefined, "4K"],
   ]);
+});
+
+test("captions keep clear of the settings on the side where they open", () => {
+  const usual = { tv: false, rtl: false };
+  assert.deepEqual(captionsBeside("panel", usual), { left: 12, right: 312 });
+  assert.deepEqual(captionsBeside("panel", { ...usual, rtl: true }), { left: 312, right: 12 });
+  assert.deepEqual(captionsBeside("panel", { ...usual, tv: true }), { left: 18, right: 468 });
+  assert.deepEqual(captionsBeside("sheet", usual), { left: 12, right: 456 });
+  assert.deepEqual(captionsBeside("drawer", usual), { left: 12, right: 316 });
+  assert.equal(captionsBeside("list", usual), null);
+  assert.equal(captionsBeside(null, usual), null);
 });

@@ -324,6 +324,7 @@ struct UiConfig {
   std::uint16_t reduced_animation_slots = 0;
   bool themed_menu = false;
   bool list_menu = false;
+  bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
   bool statistics = false;
   bool error_details = false;

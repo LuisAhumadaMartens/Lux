@@ -28,6 +28,7 @@ constexpr std::string_view kTextPrefix = "captions:track:";
 constexpr std::string_view kTextOffItem = "captions:off";
 constexpr std::string_view kPictureInPictureItem = "control:pip";
 constexpr std::string_view kMuteItem = "control:mute";
+constexpr std::string_view kStatisticsItem = "control:statistics";
 constexpr std::string_view kSpeedPrefix = "speed:";
 constexpr std::string_view kSlowSpeed = "speed:0.75";
 constexpr double kRateTolerance = 1e-6;
@@ -473,6 +474,10 @@ std::shared_ptr<const MenuNode> BuildPlayerMenu(
     mute.kind = MenuItemKind::kToggle;
     root.children.push_back(std::move(mute));
   }
+  if (compact.statistics) {
+    root.children.push_back(
+        Choice(std::string(kStatisticsItem), "statistics.title", false, {}));
+  }
   return std::make_shared<const MenuNode>(std::move(root));
 }
 
@@ -483,6 +488,10 @@ PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id) {
             .rate = 0,
             .range = RangePreference::kAuto,
             .codec = QualityCodec::kUnknown};
+  }
+  if (item_id == kStatisticsItem) {
+    return {
+        .action = PlayerMenuAction::kShowStatistics, .track_id = {}, .rate = 0};
   }
   if (item_id == kMuteItem) {
     return {.action = PlayerMenuAction::kToggleMute,

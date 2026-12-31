@@ -21,6 +21,7 @@ enum class PlayerMenuAction : std::uint8_t {
   kSetRate,
   kTogglePictureInPicture,
   kToggleMute,
+  kShowStatistics,
   kSetVideoRange,
   kSetVideoCodec,
 };
@@ -29,6 +30,7 @@ struct CompactMenuControls {
   bool picture_in_picture = false;
   bool mute = false;
   bool muted = false;
+  bool statistics = false;
 };
 
 struct PlayerMenuChoice {

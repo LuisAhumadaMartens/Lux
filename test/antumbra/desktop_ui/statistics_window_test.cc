@@ -4,14 +4,25 @@
 #include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
+#include <vector>
 
+#include "absl/strings/str_cat.h"
+#include "golden_expect.h"
+#include "golden_image.h"
+#include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/accessibility_update.h"
+#include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/statistics.h"
@@ -19,6 +30,10 @@
 #include "offscreen_presenter.h"
 #include "scenarios.h"
 #include "ui_rig.h"
+#include "umbra/theme/contract.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/runtime_loader.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
@@ -110,6 +125,23 @@ StatisticsReadings SomeReadings() {
   return readings;
 }
 
+class SilentBridge : public AccessibilityBridge {
+ public:
+  void Apply(const AccessibilityTree& tree,
+             const AccessibilityUpdate& update) override {
+    static_cast<void>(tree);
+    static_cast<void>(update);
+  }
+};
+
+struct LookCase {
+  std::string_view theme;
+  StatisticsSurface surface;
+  float radius;
+  float corner_x;
+  float corner_y;
+};
+
 class DesktopUiStatisticsTest : public UiGpuTest {
  protected:
   [[nodiscard]] bool SetUpPlayer(std::int32_t width, std::int32_t height,
@@ -118,6 +150,35 @@ class DesktopUiStatisticsTest : public UiGpuTest {
     options.width = width;
     options.height = height;
     options.config.statistics = offered;
+    return SetUpRig(std::move(options));
+  }
+
+  [[nodiscard]] bool SetUpThemed(std::string_view theme, std::int32_t width,
+                                 std::int32_t height) {
+    const std::optional<std::string> bundle = ReadFile(
+        std::string(LUX_UI_THEME_DIR) + "/" + std::string(theme) + ".lux");
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    const std::shared_ptr<umbra::theme::ThemeFeed> feed =
+        bundle.has_value()
+            ? umbra::theme::LoadThemeBundle(
+                  *bundle, umbra::theme::EmbeddedContract(), {}, diagnostics)
+            : nullptr;
+    EXPECT_NE(feed, nullptr) << theme;
+    if (feed == nullptr) {
+      return false;
+    }
+    RigOptions options;
+    options.width = width;
+    options.height = height;
+    options.config.statistics = true;
+    options.config.theme_layout =
+        feed->SelectLayout("desktop", {}, diagnostics);
+    options.ui.theme = feed;
+    options.ui.contexts.scheme = "dark";
+    return SetUpRig(std::move(options));
+  }
+
+  [[nodiscard]] bool SetUpRig(RigOptions options) {
     options.ui.copy_text = [this](const std::string& text) {
       copied_ = text;
       return true;
@@ -130,6 +191,24 @@ class DesktopUiStatisticsTest : public UiGpuTest {
     Send(umbra::ui::ShowControls{});
     Draw();
     return true;
+  }
+
+  template <typename Command>
+  [[nodiscard]] std::size_t Drawn() const {
+    std::size_t count = 0;
+    for (const DrawCommand& command : rig_->ui->GetDrawList().Commands()) {
+      count += std::holds_alternative<Command>(command) ? 1U : 0U;
+    }
+    return count;
+  }
+
+  void ExpectPicture(const std::string& name) {
+    const std::string suffix =
+        GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+            ? std::string()
+            : absl::StrCat("_",
+                           penumbra::desktop::testing::BackendName(GetParam()));
+    ExpectGolden(name, rig_->Render(), suffix);
   }
 
   void Send(umbra::ui::Intent intent) {
@@ -593,6 +672,207 @@ TEST_P(DesktopUiStatisticsTest, ThePanelStaysClearOfTheControlBar) {
     ASSERT_FALSE(Current().band.Empty()) << size.width;
     EXPECT_LE(Current().statistics_panel->panel.Bottom(), Current().band.y)
         << size.width << "x" << size.height;
+  }
+}
+
+TEST_P(DesktopUiStatisticsTest, EachThemeSetsThePanelOnItsOwnSurface) {
+  constexpr std::array<LookCase, 4> kCases = {{
+      {.theme = "dawn",
+       .surface = StatisticsSurface::kBare,
+       .radius = 0,
+       .corner_x = 18,
+       .corner_y = 14},
+      {.theme = "lumen",
+       .surface = StatisticsSurface::kBox,
+       .radius = 16,
+       .corner_x = 18,
+       .corner_y = 18},
+      {.theme = "opal",
+       .surface = StatisticsSurface::kGlass,
+       .radius = 20,
+       .corner_x = 18,
+       .corner_y = 18},
+      {.theme = "laser",
+       .surface = StatisticsSurface::kCorner,
+       .radius = 14,
+       .corner_x = 0,
+       .corner_y = 0},
+  }};
+  for (const LookCase& look : kCases) {
+    SCOPED_TRACE(look.theme);
+    if (!SetUpThemed(look.theme, 960, 540)) {
+      return;
+    }
+    OpenPanel();
+    const auto& panel = Current().statistics_panel;
+    ASSERT_TRUE(panel.has_value());
+    EXPECT_EQ(panel->surface, look.surface);
+    EXPECT_FLOAT_EQ(panel->radius, look.radius);
+    EXPECT_FLOAT_EQ(panel->panel.x, look.corner_x);
+    EXPECT_FLOAT_EQ(panel->panel.y, look.corner_y);
+    EXPECT_EQ(Drawn<FadeCommand>(),
+              look.surface == StatisticsSurface::kBare ? 1U : 0U);
+    ASSERT_TRUE(panel->graphs.has_value());
+    EXPECT_EQ(panel->graphs->filled, look.surface != StatisticsSurface::kBare);
+    ASSERT_TRUE(panel->copy.has_value());
+    EXPECT_TRUE(panel->panel.Contains(panel->close.box.Centre()));
+    EXPECT_TRUE(panel->panel.Contains(panel->copy->box.Centre()));
+    rig_.reset();
+  }
+}
+
+TEST_P(DesktopUiStatisticsTest, AGlassThemeFillsTheSquaresDarker) {
+  for (const std::string_view theme : {"opal", "lumen"}) {
+    SCOPED_TRACE(theme);
+    if (!SetUpThemed(theme, 960, 540)) {
+      return;
+    }
+    ShowCode();
+    ASSERT_TRUE(Current().statistics_code.has_value());
+    EXPECT_EQ(Current().statistics_code->surface,
+              theme == std::string_view("opal") ? StatisticsSurface::kGlass
+                                                : StatisticsSurface::kBox);
+    rig_.reset();
+  }
+}
+
+TEST_P(DesktopUiStatisticsTest, ABareLookShadesPastThePanelAndFadesOut) {
+  if (!SetUpThemed("dawn", 960, 540)) {
+    return;
+  }
+  OpenPanel();
+  const auto& panel = Current().statistics_panel;
+  ASSERT_TRUE(panel.has_value());
+  EXPECT_FLOAT_EQ(panel->shade.x, 0);
+  EXPECT_FLOAT_EQ(panel->shade.y, 0);
+  EXPECT_FLOAT_EQ(panel->shade.Right(), panel->panel.Right() + 142);
+  EXPECT_FLOAT_EQ(panel->shade.Bottom(), panel->panel.Bottom() + 120);
+  EXPECT_FLOAT_EQ(panel->shade_fade_right, 170);
+  EXPECT_FLOAT_EQ(panel->shade_fade_bottom, 132);
+}
+
+TEST_P(DesktopUiStatisticsTest, AGlassLookTurnsSolidWithoutGlass) {
+  if (!SetUpThemed("opal", 960, 540)) {
+    return;
+  }
+  rig_->ui->SetGlassSurfaces(true);
+  OpenPanel();
+  const auto glass_of_the_panel = [this] {
+    for (const DrawCommand& command : rig_->ui->GetDrawList().Commands()) {
+      if (const auto* glass = std::get_if<GlassCommand>(&command);
+          glass != nullptr &&
+          glass->rect == Current().statistics_panel->panel) {
+        return std::optional<GlassCommand>(*glass);
+      }
+    }
+    return std::optional<GlassCommand>();
+  };
+  const std::optional<GlassCommand> glass = glass_of_the_panel();
+  ASSERT_TRUE(glass.has_value());
+  EXPECT_EQ(glass->blur_radius, 22.0F);
+  EXPECT_FLOAT_EQ(glass->radius, 20);
+  rig_->ui->SetGlassSurfaces(false);
+  Wait(20);
+  EXPECT_FALSE(glass_of_the_panel().has_value());
+}
+
+TEST_P(DesktopUiStatisticsTest, ASmallPlayerUsesThePlainFillInEveryTheme) {
+  if (!SetUpThemed("laser", 400, 225)) {
+    return;
+  }
+  OpenPanel();
+  const auto& panel = Current().statistics_panel;
+  ASSERT_TRUE(panel.has_value());
+  EXPECT_TRUE(panel->small);
+  EXPECT_EQ(panel->surface, StatisticsSurface::kBox);
+  EXPECT_FLOAT_EQ(panel->radius, 0);
+  EXPECT_FLOAT_EQ(panel->panel.width, 400);
+}
+
+TEST_P(DesktopUiStatisticsTest, ADetailedThemeOpensThePanelFromSettings) {
+  if (!SetUpThemed("lumen", 960, 540)) {
+    return;
+  }
+  Send(umbra::ui::OpenMenu{});
+  Draw();
+  ASSERT_TRUE(Current().menu.has_value());
+  const auto& rows = Current().menu->rows;
+  ASSERT_FALSE(rows.empty());
+  ASSERT_TRUE(rows.back().leading.has_value());
+  EXPECT_EQ(rows.back().leading->icon, IconId::kStats);
+  const Point entry = rows.back().hit.Centre();
+  Handle(Button(SDL_EVENT_MOUSE_BUTTON_DOWN, entry));
+  Handle(Button(SDL_EVENT_MOUSE_BUTTON_UP, entry));
+  rig_->ui->SetStatistics(SomeReadings());
+  Draw();
+  EXPECT_FALSE(MenuShown());
+  EXPECT_TRUE(rig_->ui->WantsStatistics());
+  EXPECT_TRUE(Current().statistics_panel.has_value());
+}
+
+TEST_P(DesktopUiStatisticsTest, AScreenReaderCanCopyThePanel) {
+  if (!SetUpPlayer(960, 540)) {
+    return;
+  }
+  rig_->ui->SetAccessibilityBridge(std::make_unique<SilentBridge>());
+  OpenPanel();
+  const AccessibilityTree tree = Tree();
+  const AccessibleNode* copy = tree.Find(kAccessibleStatisticsCopyId);
+  ASSERT_NE(copy, nullptr);
+  EXPECT_EQ(copy->name, "Copy all");
+  EXPECT_TRUE(copy->Supports(AccessibleAction::kPress));
+  Wait(20);
+  EXPECT_TRUE(
+      rig_->ui->HandleAccessibilityRequest({.id = kAccessibleStatisticsCopyId,
+                                            .action = AccessibleAction::kPress,
+                                            .value = std::nullopt}));
+  Draw();
+  EXPECT_NE(copied_.find("7f3a91c2"), std::string::npos) << copied_;
+  EXPECT_EQ(Tree().Find(kAccessibleStatisticsCopyId)->name, "Copied");
+}
+
+TEST_P(DesktopUiStatisticsTest, ThePanelMatchesItsReferencePictures) {
+  struct Shot {
+    std::string_view theme;
+    std::int32_t width;
+    std::int32_t height;
+  };
+  constexpr std::array<Shot, 7> kShots = {
+      {{.theme = "dawn", .width = 960, .height = 540},
+       {.theme = "lumen", .width = 960, .height = 540},
+       {.theme = "opal", .width = 960, .height = 540},
+       {.theme = "laser", .width = 960, .height = 540},
+       {.theme = "lumen", .width = 600, .height = 338},
+       {.theme = "lumen", .width = 400, .height = 225},
+       {.theme = "lumen", .width = 390, .height = 693}}};
+  for (const Shot& shot : kShots) {
+    const std::string name =
+        absl::StrCat("statistics_", shot.theme, "_", shot.width);
+    SCOPED_TRACE(name);
+    if (!SetUpThemed(shot.theme, shot.width, shot.height)) {
+      return;
+    }
+    OpenPanel();
+    ExpectPicture(name);
+    rig_.reset();
+  }
+}
+
+TEST_P(DesktopUiStatisticsTest, TheSquaresMatchTheirReferencePictures) {
+  constexpr std::array<std::pair<std::int32_t, std::int32_t>, 3> kSizes = {
+      {{960, 540}, {600, 338}, {390, 693}}};
+  for (const auto& [width, height] : kSizes) {
+    const std::string name = absl::StrCat("statistics_squares_", width);
+    SCOPED_TRACE(name);
+    if (!SetUpThemed("lumen", width, height)) {
+      return;
+    }
+    ShowCode();
+    Handle(Press(SDLK_UP));
+    Wait(400);
+    EXPECT_FALSE(Current().volume_hover.has_value());
+    ExpectPicture(name);
+    rig_.reset();
   }
 }
 
