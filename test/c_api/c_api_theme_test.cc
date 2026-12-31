@@ -55,8 +55,8 @@ using Json = umbra::base::JsonValue;
 using umbra::theme::testing_support::RecordingProvider;
 
 constexpr std::string_view kUrl = "https://example.test/a.mp4";
-constexpr std::string_view kClassic = "cat.lux.theme.daylight";
-constexpr std::string_view kEdge = "cat.lux.theme.laser";
+constexpr std::string_view kDawn = "cat.lux.theme.dawn";
+constexpr std::string_view kLaser = "cat.lux.theme.laser";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
 constexpr uint32_t kThemeBits =
     (1U << LUX_UI_SECTION_THEME_PALETTE) | (1U << LUX_UI_SECTION_THEME_TOKENS) |
@@ -80,11 +80,11 @@ void Replace(std::string& text, std::string_view from, std::string_view to,
 umbra::theme::ThemeFiles Files(std::string_view id, std::string_view version) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   std::optional<umbra::theme::ThemeFiles> files = umbra::theme::UnpackBundle(
-      ReadFile(LUX_OFFICIAL_THEMES "/daylight.lux"), diagnostics);
+      ReadFile(LUX_OFFICIAL_THEMES "/dawn.lux"), diagnostics);
   EXPECT_TRUE(files.has_value());
   umbra::theme::ThemeFiles theme =
       std::move(files).value_or(umbra::theme::ThemeFiles{});
-  Replace(theme["theme.json"], kClassic, id);
+  Replace(theme["theme.json"], kDawn, id);
   Replace(theme["theme.json"], R"("version":"1.0.0")",
           R"("version":")" + std::string(version) + "\"");
   return theme;
@@ -506,28 +506,28 @@ class CApiThemeTest : public ::testing::Test {
 TEST_F(CApiThemeTest, SettingTheThemeIdSwitchesTheThemeBetweenTwoFrames) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_EQ(LayoutOf(ui), "two_row");
   const int before = notifications_;
 
-  Select(kEdge);
+  Select(kLaser);
 
   EXPECT_GT(notifications_, before);
   const lux_ui_frame frame = Take(ui);
   EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_PALETTE), 0U);
   EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_SURFACES), 0U);
   EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_LAYOUT), 0U);
-  EXPECT_EQ(ThemeOf(ui), kEdge);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
   EXPECT_EQ(LayoutOf(ui), "edge");
   const Json report = Report();
   EXPECT_EQ(StringOf(report.Find("operation")), "selection");
   EXPECT_EQ(BoolOf(report.Find("applied")), true);
-  EXPECT_EQ(StringOf(report.Find("id")), kEdge);
+  EXPECT_EQ(StringOf(report.Find("id")), kLaser);
   EXPECT_EQ(report.Find("registered"), nullptr);
 
   Select("");
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_EQ(LayoutOf(ui), "two_row");
 }
 
@@ -536,7 +536,7 @@ TEST_F(CApiThemeTest, ALiveSwitchReplacesTheSettingsOfTheTheme) {
   Take(ui);
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
 
-  Select(kEdge);
+  Select(kLaser);
   EXPECT_EQ(Setting("ui.time.mode"), "remaining");
 
   Select("");
@@ -544,7 +544,7 @@ TEST_F(CApiThemeTest, ALiveSwitchReplacesTheSettingsOfTheTheme) {
 }
 
 TEST_F(CApiThemeTest, ThemeOptionsApplyLive) {
-  Select(kEdge);
+  Select(kLaser);
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   const std::string blue = Tokens(ui);
@@ -554,7 +554,7 @@ TEST_F(CApiThemeTest, ThemeOptionsApplyLive) {
   const lux_ui_frame frame = Take(ui);
   EXPECT_NE(frame.changed_sections & (1U << LUX_UI_SECTION_THEME_TOKENS), 0U);
   EXPECT_TRUE(Tokens(ui) != blue);
-  EXPECT_EQ(ThemeOf(ui), kEdge);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
 }
 
 TEST_F(CApiThemeTest, AnUnknownThemeIdKeepsTheCurrentThemeAndSaysWhy) {
@@ -565,7 +565,7 @@ TEST_F(CApiThemeTest, AnUnknownThemeIdKeepsTheCurrentThemeAndSaysWhy) {
   Select("cat.example.theme.nowhere");
 
   EXPECT_EQ(Take(ui).changed_sections & kThemeBits, 0U);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_TRUE(Tokens(ui) == tokens);
   const Json report = Report();
   EXPECT_EQ(StringOf(report.Find("operation")), "selection");
@@ -573,20 +573,28 @@ TEST_F(CApiThemeTest, AnUnknownThemeIdKeepsTheCurrentThemeAndSaysWhy) {
   EXPECT_EQ(StringOf(report.Find("id")), "cat.example.theme.nowhere");
   EXPECT_TRUE(Reports(report, "theme.registry.unknown")) << ReportText();
 
-  Select(kEdge);
+  Select(kLaser);
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kEdge);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
 }
 
-TEST_F(CApiThemeTest, AUiIsRefusedWithTheReasonWhenItsThemeIsUnknown) {
-  Select(kDusk);
-  lux_ui_handle ui = 9;
-  EXPECT_EQ(TryCreateUi(&ui), LUX_STATUS_INVALID_ARGUMENT);
-  EXPECT_EQ(ui, 0U);
+TEST_F(CApiThemeTest, AUiWithAnUnknownThemeIdDrawsTheDefaultAndSaysWhy) {
+  Select("cat.example.theme.nowhere");
+
+  lux_ui_handle ui = 0;
+  ASSERT_EQ(TryCreateUi(&ui), LUX_STATUS_OK);
+  Take(ui);
+
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   const Json report = Report();
+  EXPECT_EQ(StringOf(report.Find("operation")), "selection");
   EXPECT_EQ(BoolOf(report.Find("applied")), false);
-  EXPECT_EQ(StringOf(report.Find("id")), kDusk);
+  EXPECT_EQ(StringOf(report.Find("id")), "cat.example.theme.nowhere");
   EXPECT_TRUE(Reports(report, "theme.registry.unknown")) << ReportText();
+
+  Select(kLaser);
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
 }
 
 TEST_F(CApiThemeTest, SwitchingDuringPlaybackLeavesThePipelineAlone) {
@@ -598,10 +606,10 @@ TEST_F(CApiThemeTest, SwitchingDuringPlaybackLeavesThePipelineAlone) {
   ASSERT_EQ(paused, 0);
   const std::size_t requests = source_->queued.size();
 
-  Select(kEdge);
+  Select(kLaser);
   Take(ui);
 
-  EXPECT_EQ(ThemeOf(ui), kEdge);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
   EXPECT_FALSE(HasEvent());
   EXPECT_EQ(ports_.back()->LatestPlayer(), playing);
   EXPECT_EQ(source_->queued.size(), requests);
@@ -700,7 +708,7 @@ TEST_F(CApiThemeTest, ARegisteredThemeIsReportedAndSelectedLive) {
   EXPECT_EQ(StringOf(report.Find("id")), kDusk);
   EXPECT_EQ(StringOf(report.Find("version")), "1.2.0");
   EXPECT_EQ(Take(ui).changed_sections & kThemeBits, 0U);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
 
   Select(kDusk);
 
@@ -772,7 +780,7 @@ TEST_F(CApiThemeTest, TheDesignGuideSampleRegistersAndSelectsItsTheme) {
   Take(ui);
   const std::string refused = "not a bundle";
   EXPECT_EQ(UseDuskTheme(player_, BytesOf(refused), refused.size()), 0);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
 
   const std::string bundle = Bundle("com.example.theme.dusk", "1.0.0");
   EXPECT_EQ(UseDuskTheme(player_, BytesOf(bundle), bundle.size()), 1);
@@ -797,7 +805,7 @@ TEST_F(CApiThemeTest, ASelectionMadeBeforeItsRegistrationAppliesWithIt) {
   Take(ui);
   Select(kDusk);
   Take(ui);
-  ASSERT_EQ(ThemeOf(ui), kClassic);
+  ASSERT_EQ(ThemeOf(ui), kDawn);
   const int before = notifications_;
 
   ASSERT_TRUE(Register(Bundle(kDusk, "1.0.0"))) << ReportText();
@@ -823,10 +831,13 @@ TEST_F(CApiThemeTest, ADigestMismatchFailsRegistrationWithTheReason) {
   EXPECT_NE(ReportText().find(*digest), std::string::npos);
   Select(kDusk);
   lux_ui_handle ui = 9;
-  EXPECT_EQ(TryCreateUi(&ui), LUX_STATUS_INVALID_ARGUMENT);
+  ASSERT_EQ(TryCreateUi(&ui), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
 
   EXPECT_TRUE(Register(bundle, 0, *digest)) << ReportText();
-  EXPECT_EQ(TryCreateUi(&ui), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_EQ(ThemeOf(ui), kDusk);
 }
 
 TEST_F(CApiThemeTest, ALowerVersionFailsUnlessADowngradeIsPassed) {
@@ -867,7 +878,7 @@ TEST_F(CApiThemeTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
   Take(ui);
   const std::string tokens = Tokens(ui);
   const std::string bundle =
-      WithLightText(kClassic, "1.0.0", "{color.neutral.1000}");
+      WithLightText(kDawn, "1.0.0", "{color.neutral.1000}");
 
   EXPECT_FALSE(Register(bundle));
   EXPECT_TRUE(Reports(Report(), "theme.registry.publisher")) << ReportText();
@@ -877,7 +888,7 @@ TEST_F(CApiThemeTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
       << ReportText();
   EXPECT_EQ(BoolOf(Report().Find("applied")), true);
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_TRUE(Tokens(ui) != tokens);
 }
 
@@ -937,18 +948,18 @@ TEST_F(CApiThemeTest, RequiringASignatureReturnsToTheThemeOfTheBuild) {
   Set("ui.theme.signature", "required");
 
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   const Json report = Report();
   EXPECT_EQ(BoolOf(report.Find("applied")), true);
-  EXPECT_EQ(StringOf(report.Find("id")), kClassic);
+  EXPECT_EQ(StringOf(report.Find("id")), kDawn);
   EXPECT_TRUE(Reports(report, "theme.registry.signature")) << ReportText();
 
-  Select(kEdge);
+  Select(kLaser);
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kEdge);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
   Select(kDusk);
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kEdge);
+  EXPECT_EQ(ThemeOf(ui), kLaser);
   EXPECT_TRUE(Reports(Report(), "theme.registry.signature")) << ReportText();
 
   Set("ui.theme.signature", "optional");
@@ -970,7 +981,7 @@ TEST_F(CApiThemeTest,
   Set("ui.theme.signature", "required");
 
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_EQ(BoolOf(Report().Find("applied")), true) << ReportText();
 }
 
@@ -979,7 +990,7 @@ TEST_F(CApiThemeTest, ARequiredSignatureDrawsTheBuildsThemeUnderAReplacedId) {
   ReportLightScheme(ui);
   Take(ui);
   const std::string built_in = Tokens(ui);
-  ASSERT_TRUE(Register(WithLightText(kClassic, "1.0.0", "{color.neutral.1000}"),
+  ASSERT_TRUE(Register(WithLightText(kDawn, "1.0.0", "{color.neutral.1000}"),
                        LUX_THEME_REGISTRATION_ALLOW_PUBLISHER_CHANGE))
       << ReportText();
   Take(ui);
@@ -988,7 +999,7 @@ TEST_F(CApiThemeTest, ARequiredSignatureDrawsTheBuildsThemeUnderAReplacedId) {
   Set("ui.theme.signature", "required");
 
   Take(ui);
-  EXPECT_EQ(ThemeOf(ui), kClassic);
+  EXPECT_EQ(ThemeOf(ui), kDawn);
   EXPECT_TRUE(Tokens(ui) == built_in);
 }
 

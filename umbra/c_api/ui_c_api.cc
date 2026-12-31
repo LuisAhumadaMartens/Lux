@@ -680,6 +680,16 @@ std::string ThemeReport(std::string_view operation,
   return text.ok() ? *std::move(text) : std::string("{}");
 }
 
+bool IsUnknownTheme(const std::vector<umbra::theme::Diagnostic>& problems) {
+  for (const umbra::theme::Diagnostic& problem : problems) {
+    if (problem.rule == "theme.registry.unknown" ||
+        problem.rule == "theme.library.unknown") {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::string_view LayoutClass(umbra::ui::Layout layout) {
   switch (layout) {
     case umbra::ui::Layout::kDesktop:
@@ -1096,6 +1106,12 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   std::vector<umbra::theme::Diagnostic> problems;
   std::unique_ptr<umbra::theme::ThemeFeed> feed =
       themes->store->Open(selection, problems);
+  const bool fell_back = feed == nullptr && IsUnknownTheme(problems);
+  if (fell_back) {
+    umbra::theme::ThemeSelection fallback = selection;
+    fallback.id = {};
+    feed = themes->store->Open(fallback, problems);
+  }
   if (feed == nullptr) {
     themes->report =
         ThemeReport("selection", std::nullopt, false, selected, problems);
@@ -1145,12 +1161,12 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
       [driver = context->driver.get()](umbra::ui::EngineEvent event) {
         driver->Dispatch(std::move(event));
       });
-  context->theme_needs_signature =
-      !request.require_signature && themes->store->NeedsSignature(selected.id);
+  context->theme_needs_signature = !fell_back && !request.require_signature &&
+                                   themes->store->NeedsSignature(selected.id);
   context->theme_request = std::move(request);
   problems.insert(problems.end(), diagnostics.begin(), diagnostics.end());
   themes->report =
-      ThemeReport("selection", std::nullopt, true, selected, problems);
+      ThemeReport("selection", std::nullopt, !fell_back, selected, problems);
   context->themes = themes;
   context->theme_watch = umbra::player_ui::WatchThemeSelection(
       *bridge.player, [ui_context = context.get()] {
