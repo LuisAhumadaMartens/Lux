@@ -868,6 +868,19 @@ TEST_F(UiDriverTest, TheMenuListsAudioAndQualityFromThePlayer) {
   EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
 }
 
+TEST_F(UiDriverTest, ARefreshedTrackCatalogueReachesTheViewModelChapters) {
+  Create();
+  Load();
+  player_.tracks.chapters = {
+      {.start_us = 0, .end_us = 10'000'000, .title = "Intro"}};
+  player_.Emit(PlayerSignal::kTracksChanged);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.chapters.size(), 1U);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.chapters.front().title, "Intro");
+  player_.tracks.chapters.clear();
+  player_.Emit(PlayerSignal::kTracksChanged);
+  EXPECT_TRUE(driver_->TakeSnapshot()->seek_bar.chapters.empty());
+}
+
 TEST_F(UiDriverTest, AThemeWithItsOwnMenuNamesAndOrdersTheRows) {
   Create();
   Load();

@@ -110,8 +110,9 @@ shows its current value and a chevron, a page has a header with a back arrow, an
 rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
 29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
 The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
-player, except in an upright one. A theme without a style, or with one that the module does not draw, gets the built-in
-menu, and so do the panels of plug-ins.
+player, except in an upright one. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without
+a checked state. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
+the panels of plug-ins.
 
 ## Preferred aspect ratio
 
@@ -673,6 +674,15 @@ details fit.
 | Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
 
 The player hides captions during the break and clears the inset when the break ends.
+
+The control row shows the ad's progress beside Play: the time left and a bar that cannot be sought. It is a
+`progressbar` with the parts `ad-progress` and `ad-progress-fill`. The fill is white unless the page sets
+`--lux-color-seekbar-ad`. While the length is unknown the bar shows its rail only and has no value. A theme with a
+glass bar keeps an opaque bar during the break.
+
+With `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
+[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md), with the part
+`seekbar-chapter`.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

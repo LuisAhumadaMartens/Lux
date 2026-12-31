@@ -33,6 +33,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "umbra/player/events.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
@@ -496,7 +497,9 @@ class VastWindowConformance : public testing::Test {
     EXPECT_FLOAT_EQ(layout.provider_reserved.width, layout.viewport.width)
         << when;
     EXPECT_FLOAT_EQ(layout.provider_reserved.Bottom(), layout.band.y) << when;
-    ASSERT_TRUE(layout.ad_position.has_value()) << when;
+    EXPECT_EQ(layout.ad_position.has_value(),
+              layout.viewport.width >= kNarrowPlayerWidth)
+        << when;
     for (const umbra::ui::ControlId id :
          {umbra::ui::ControlId::kPlayPause, umbra::ui::ControlId::kSkipAd,
           umbra::ui::ControlId::kFullscreen}) {
@@ -688,6 +691,16 @@ TEST_F(VastWindowConformance,
   ASSERT_NO_FATAL_FAILURE(ActivatePlayPause("control.pause"));
   ASSERT_TRUE(PumpUntil([this] { return AdPaused(); }));
   ASSERT_TRUE(PumpUntil([this, window] { return LayoutFills(window); }));
+  ASSERT_LT(CurrentLayout().viewport.width, kNarrowPlayerWidth);
+  ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("narrow"));
+  const float narrow_width = CurrentLayout().viewport.width;
+
+  ASSERT_TRUE(SDL_SetWindowSize(window, 640, 360));
+  ASSERT_TRUE(SDL_SyncWindow(window));
+  ASSERT_TRUE(PumpUntil([this, window, narrow_width] {
+    return LayoutFills(window) && CurrentLayout().viewport.width > narrow_width;
+  }));
+  ASSERT_GE(CurrentLayout().viewport.width, kCompactPlayerWidth);
   ASSERT_NO_FATAL_FAILURE(ExpectAdBandFits("windowed"));
   const float windowed_width = CurrentLayout().viewport.width;
   const Layout windowed = CurrentLayout();

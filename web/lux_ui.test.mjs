@@ -226,7 +226,8 @@ function createModule({ withUi = true } = {}) {
     this.log.push({
       ad: [...this.HEAPU32.subarray(base, base + 6)],
       position: this.HEAPF64[(event + 24) >>> 3],
-      skipOffset: this.HEAPF64[(event + 32) >>> 3]
+      skipOffset: this.HEAPF64[(event + 32) >>> 3],
+      duration: this.HEAPF64[(event + 40) >>> 3]
     });
     return 0;
   };
@@ -489,15 +490,15 @@ test("an ad event crosses as one fixed struct", () => {
   const { module, ui } = context;
   ui.reportAdEvent({
     type: "adstart", podPosition: 1, podSize: 3, skipOffset: 5, skippable: true, providerRendersUi: true,
-    providerOwnsSkip: true, clickThrough: true
+    providerOwnsSkip: true, clickThrough: true, duration: 15
   });
   ui.reportAdEvent({ type: "adprogress", currentTime: 2.5, podPosition: -1, podSize: 1.5 });
   ui.reportAdEvent({ type: "alladscompleted", currentTime: Number.NaN });
   assert.deepEqual(module.log[0], {
-    ad: [40, LuxUiAdEvent.AD_START, 15, 1, 3, 0], position: Number.NaN, skipOffset: 5
+    ad: [48, LuxUiAdEvent.AD_START, 15, 1, 3, 0], position: Number.NaN, skipOffset: 5, duration: 15
   });
   assert.deepEqual(module.log[1], {
-    ad: [40, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN
+    ad: [48, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN, duration: Number.NaN
   });
   assert.equal(module.log[2].ad[1], LuxUiAdEvent.BREAK_END);
   assert.throws(() => ui.reportAdEvent({ type: "adquartile" }), TypeError);

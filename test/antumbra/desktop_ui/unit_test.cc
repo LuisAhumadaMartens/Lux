@@ -1881,6 +1881,45 @@ TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   }
 }
 
+TEST_F(LayoutTest, TheAdTrackSitsBesidePlayAndClearOfTheCreative) {
+  for (const std::optional<std::int64_t> duration :
+       {std::optional<std::int64_t>(15'000'000),
+        std::optional<std::int64_t>()}) {
+    harness_ = std::make_unique<umbra::ui::Harness>();
+    harness_->Prepare(true);
+    harness_->Send(
+        umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                  .skippable = false,
+                                  .countdown_seconds = 0,
+                                  .pod_index = 1,
+                                  .pod_size = 1});
+    harness_->Send(umbra::ui::AdProgressChanged{.position_us = 3'000'000,
+                                                .duration_us = duration});
+    snapshot_ = harness_->Snapshot();
+    style_ = testing::ThemeStyle();
+    catalogue_ = StringCatalogue{};
+    LayoutInput input;
+    input.viewport = Size{640, 360};
+    input.view_model = snapshot_.get();
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    const Layout layout = ComputeLayout(input);
+    ASSERT_TRUE(layout.ad_track.has_value());
+    EXPECT_EQ(layout.ad_track->clock.width > 0, duration.has_value());
+    EXPECT_FALSE(layout.IntersectsProviderReserved(layout.ad_track->track));
+    const ControlLayout* play = layout.Find(umbra::ui::ControlId::kPlayPause);
+    ASSERT_NE(play, nullptr);
+    EXPECT_GE(layout.ad_track->track.x, play->hit.Right());
+    for (const ControlLayout& control : layout.controls) {
+      const Rect& track = layout.ad_track->track;
+      EXPECT_TRUE(
+          control.hit.x >= track.Right() || control.hit.Right() <= track.x ||
+          control.hit.y >= track.Bottom() || control.hit.Bottom() <= track.y);
+    }
+  }
+}
+
 TEST_F(LayoutTest, LearnMoreIsALabelledBandControlClearOfItsNeighbours) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);
@@ -6975,6 +7014,27 @@ TEST_F(LayoutTest, TheSettingsPanelKeepsTheHighlightedRowInAShortPlayer) {
                 layout.menu->panel.Bottom());
       EXPECT_FLOAT_EQ(layout.menu->panel.Bottom(), height);
     }
+  }
+}
+
+TEST_F(LayoutTest, AShortSettingsPanelEndsWithItsLastRow) {
+  settings_menu_ = "panel";
+  const auto last_choice = [](umbra::ui::Harness& harness) {
+    MenuInQuality(harness);
+    harness.Send(umbra::ui::MenuNavigate{umbra::ui::Direction::kUp});
+  };
+  for (const Size viewport : {Size{400, 145}, Size{640, 200}}) {
+    const Layout layout = Compute(last_choice, viewport);
+    ASSERT_TRUE(layout.menu.has_value());
+    const MenuLayout& menu = *layout.menu;
+    EXPECT_FALSE(menu.more_below);
+    ASSERT_GE(menu.rows.size(), 3U);
+    EXPECT_TRUE(menu.rows.back().highlighted);
+    EXPECT_FLOAT_EQ(menu.rows.back().hit.Bottom(), menu.panel.Bottom() - 6);
+    EXPECT_FLOAT_EQ(menu.rows[1].hit.y, menu.rows[0].hit.Bottom());
+    EXPECT_LT(menu.rows[1].hit.height, 29);
+    EXPECT_FLOAT_EQ(menu.rows[2].hit.y, menu.rows[1].hit.Bottom());
+    EXPECT_FLOAT_EQ(menu.look->list_top, menu.rows[0].hit.Bottom());
   }
 }
 

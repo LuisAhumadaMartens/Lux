@@ -169,6 +169,13 @@ struct TimeRange {
   friend bool operator==(const TimeRange&, const TimeRange&) = default;
 };
 
+struct Chapter {
+  Micros start_us = 0;
+  Micros end_us = 0;
+  std::string title;
+  friend bool operator==(const Chapter&, const Chapter&) = default;
+};
+
 enum class AdMarkerStyle : std::uint8_t { kHighlight, kPrimary };
 
 struct AdTimelineMarker {

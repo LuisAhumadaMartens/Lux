@@ -159,7 +159,7 @@ const configSize = 16;
 const intentSize = 24;
 const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
-const adEventSize = 40;
+const adEventSize = 48;
 const uint32Max = 2 ** 32 - 1;
 const adEventTypes = Object.freeze({
   adbreakstart: LuxUiAdEvent.BREAK_START,
@@ -526,6 +526,7 @@ export class LuxUi extends EventTarget {
       module.HEAPU32[base + 5] = 0;
       module.HEAPF64[(pointer + 24) >>> 3] = adSeconds(event.currentTime);
       module.HEAPF64[(pointer + 32) >>> 3] = adSeconds(event.skipOffset);
+      module.HEAPF64[(pointer + 40) >>> 3] = adSeconds(event.duration);
       status = module._lux_ui_report_ad_event(this.handle, pointer);
     } finally {
       module._free(pointer);

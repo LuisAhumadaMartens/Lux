@@ -97,6 +97,7 @@ struct TrackCatalogue {
   std::vector<QualityOption> quality;
   std::vector<TextOption> text;
   double rate = 1;
+  std::vector<Chapter> chapters;
   VideoChoice video = {};
   bool hdr_output_allowed = true;
   friend bool operator==(const TrackCatalogue&,

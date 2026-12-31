@@ -309,6 +309,40 @@ void WriteMenuSection(JsonWriter& out, const ViewModel& vm) {
   out.End('}');
 }
 
+void WriteChapters(JsonWriter& out, const std::vector<Chapter>& chapters) {
+  out.Key("chapters");
+  out.Begin('[');
+  for (const Chapter& chapter : chapters) {
+    out.Begin('{');
+    out.Key("start_us");
+    out.Int(chapter.start_us);
+    out.Key("end_us");
+    out.Int(chapter.end_us);
+    out.Key("title");
+    out.String(chapter.title);
+    out.End('}');
+  }
+  out.End(']');
+}
+
+void WriteAdPlayback(JsonWriter& out, const AdPlayback& ad) {
+  out.Key("ad");
+  out.Begin('{');
+  out.Key("position_us");
+  out.Int(ad.playhead.position_us);
+  out.Key("rate");
+  out.Double(ad.playhead.rate);
+  out.Key("anchor_us");
+  out.Int(ad.playhead.anchor_us);
+  out.Key("duration_us");
+  if (ad.duration_us) {
+    out.Int(*ad.duration_us);
+  } else {
+    out.Null();
+  }
+  out.End('}');
+}
+
 void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
   const SeekBarSection& seek = vm.seek_bar;
   out.Begin('{');
@@ -362,6 +396,12 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
     out.End('}');
   }
   out.End(']');
+  if (!seek.chapters.empty()) {
+    WriteChapters(out, seek.chapters);
+  }
+  if (seek.ad) {
+    WriteAdPlayback(out, *seek.ad);
+  }
   out.Key("scrub");
   if (seek.scrub) {
     out.Begin('{');

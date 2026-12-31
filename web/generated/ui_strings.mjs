@@ -199,6 +199,14 @@ export const uiStrings = {
     "es": "Omitir anuncio",
     "ru": "Пропустить рекламу"
   },
+  "control.unmute": {
+    "ar-XB": "[Unmute]",
+    "ca": "Activa el so",
+    "en": "Unmute",
+    "en-XA": "[Úñmúté ~~~]",
+    "es": "Activar sonido",
+    "ru": "Включить звук"
+  },
   "control.volume": {
     "ar-XB": "[Volume]",
     "ca": "Volum",

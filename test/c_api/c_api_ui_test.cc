@@ -1451,7 +1451,7 @@ TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   Take(ui);
   EXPECT_EQ(lux_ui_report_ad_event(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
   auto event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
-  event.struct_size = sizeof(event) - 1U;
+  event.struct_size = offsetof(lux_ui_ad_event, duration_seconds) - 1U;
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_END + 1);
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
@@ -1460,6 +1460,21 @@ TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   EXPECT_EQ(Take(ui).changed_sections, 0U);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
   EXPECT_EQ(lux_ui_report_ad_event(0, &event), LUX_STATUS_INVALID_HANDLE);
+}
+
+TEST_F(CApiUiTest, AdEventsCarryTheDurationWhenTheStructHoldsIt) {
+  const lux_ui_handle ui = CreateUi();
+  auto event = AdEvent(LUX_UI_AD_EVENT_AD_START);
+  event.duration_seconds = 15.0;
+  event.struct_size = offsetof(lux_ui_ad_event, duration_seconds);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SEEK_BAR), R"("duration_us":null})"));
+  event.struct_size = sizeof(event);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_SEEK_BAR), R"("duration_us":15000000})"));
 }
 
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {

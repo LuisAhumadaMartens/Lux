@@ -101,6 +101,7 @@ struct MenuRowLayout {
   std::optional<MenuGlyph> trailing;
   std::optional<Rect> divider;
   std::int32_t item = -1;
+  bool command = false;
   bool header = false;
   bool selected = false;
   bool highlighted = false;
@@ -116,6 +117,7 @@ struct MenuPanelLook {
   float scale = 1;
   float corner = 0;
   float opacity = 0;
+  float list_top = 0;
   bool television = false;
   bool over_controls = false;
 };
@@ -216,6 +218,14 @@ struct CaptionPlacement {
 
 enum class TimeSide { kPrimary, kSecondary };
 
+struct AdTrackLayout {
+  Rect track;
+  Rect clock;
+  float font_size = 0;
+  float baseline = 0;
+  bool rtl = false;
+};
+
 struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
@@ -237,6 +247,7 @@ struct Layout {
   bool clock_cycle = false;
   std::optional<TextBlock> ad_position;
   std::optional<TextBlock> ad_countdown;
+  std::optional<AdTrackLayout> ad_track;
   std::optional<TextBlock> live_clock_separator;
   float time_baseline = 0;
   float secondary_time_baseline = 0;

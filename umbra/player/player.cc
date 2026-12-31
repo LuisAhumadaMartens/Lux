@@ -2704,6 +2704,10 @@ class Player::Impl {
                   tracks_.Remove(track->id());
                   return;
                 }
+                if (track->kind() == TextTrackKind::kChapters &&
+                    track->mode() == TextTrackMode::kDisabled) {
+                  track->set_mode(TextTrackMode::kHidden);
+                }
                 for (base::ErrorDetail& detail :
                      internal::TextTrackWarningDetails(*track, warnings)) {
                   machine_.Events().Push(pipeline::MediaEvent{
