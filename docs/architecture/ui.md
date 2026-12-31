@@ -517,6 +517,10 @@ the result to the renderer.
 - `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
   for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
   shows, after the end and after an error.
+- `ui.controls.volume_direction` says where the volume slider opens. With `sideways` it opens beside the mute button
+  where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
+  track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
+  mute button with room only below it.
 - `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
   a panel that appears only while the pointer is near.
 - `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when

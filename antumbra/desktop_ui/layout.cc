@@ -1060,7 +1060,8 @@ class Packer {
   }
 
   [[nodiscard]] bool VolumeFitsBeside(const Rect& popup,
-                                      const Rect& viewport) const {
+                                      const Rect& viewport,
+                                      bool touch) const {
     return popup.x >= viewport.x && popup.Right() <= viewport.Right() &&
            popup.y >= viewport.y && popup.Bottom() <= viewport.Bottom() &&
            !layout_.IntersectsProviderReserved(popup) &&
@@ -1069,8 +1070,13 @@ class Packer {
            (!layout_.secondary_time_box.has_value() ||
             layout_.secondary_time_box->Intersected(popup).Empty()) &&
            std::ranges::none_of(
-               layout_.controls, [&popup](const ControlLayout& control) {
-                 return !control.hit.Intersected(popup).Empty();
+               layout_.controls, [&popup, touch](const ControlLayout& control) {
+                 const Rect& covered = !touch &&
+                                               control.id == ControlId::kSeekBar &&
+                                               !control.track.Empty()
+                                           ? control.track
+                                           : control.hit;
+                 return !covered.Intersected(popup).Empty();
                });
   }
 
@@ -1112,7 +1118,7 @@ class Packer {
   };
 
   [[nodiscard]] VolumePlacement MeasureVolume(
-      const Rect& button, const VolumeGeometry& geometry) const {
+      const Rect& button, const VolumeGeometry& geometry, bool touch) const {
     const Rect viewport{0, 0, input_->viewport.width, input_->viewport.height};
     const Point centre = button.Centre();
     const Rect side{rtl_ ? button.Right() + geometry.side_gap
@@ -1123,7 +1129,9 @@ class Packer {
         std::max(side.height, std::min(style_->target, viewport.height));
     const Rect side_target{side.x, centre.y - (side_target_height / 2),
                            side.width, side_target_height};
-    const bool vertical = !VolumeFitsBeside(side_target, viewport);
+    const bool vertical = view_model_->layout.volume_direction ==
+                              umbra::ui::VolumeDirection::kUpwards ||
+                          !VolumeFitsBeside(side_target, viewport, touch);
     const float width = std::min(geometry.up_width, viewport.width);
     const float target_width =
         std::max(width, std::min(style_->target, viewport.width));
@@ -1152,8 +1160,8 @@ class Packer {
     const VolumeGeometry& geometry =
         input_->volume_touch ? kTouchVolume : kMouseVolume;
     const Rect button = mute->hit;
-    const VolumePlacement mouse = MeasureVolume(button, kMouseVolume);
-    const VolumePlacement touch = MeasureVolume(button, kTouchVolume);
+    const VolumePlacement mouse = MeasureVolume(button, kMouseVolume, false);
+    const VolumePlacement touch = MeasureVolume(button, kTouchVolume, true);
     if (!UsableVolumeTarget(mouse.hit) || !UsableVolumeTarget(touch.hit)) {
       return false;
     }

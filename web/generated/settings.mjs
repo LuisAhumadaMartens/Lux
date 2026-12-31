@@ -201,6 +201,7 @@ export const settingKinds = Object.freeze({
   "ui.controls.spacing.gap_px": "integer",
   "ui.controls.spacing.row_gap_px": "integer",
   "ui.controls.spacing.side_px": "integer",
+  "ui.controls.volume_direction": "enum",
   "ui.controls.volume_step": "double",
   "ui.double_tap_seek.devices": "string_list",
   "ui.fullscreen.lock_orientation": "enum",

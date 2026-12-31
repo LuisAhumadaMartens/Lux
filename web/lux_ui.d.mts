@@ -385,6 +385,7 @@ export interface LuxUiLayoutSection {
   readonly shadows?: boolean;
   readonly glass?: "inset" | "awake";
   readonly centre_play?: "bare" | "disc" | "glass";
+  readonly volume_direction?: "upwards";
   readonly spinner_size_px?: number;
 }
 

@@ -257,6 +257,9 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - `ui.controls.centre_play` (`none`, `bare`, `disc` or `glass`) adds a large play button to the middle of a paused
   video. It repeats the play button of the bar, so it is not a control of its own: focus, assistive technology and
   the layouts never see it. With touch it also pauses while the controls show. A television shows it as a sign only.
+- `ui.controls.volume_direction` (`sideways` or `upwards`) picks where the volume slider opens. `sideways`, the
+  default, opens it beside the mute button where there is free room and above it otherwise. `upwards` never opens it to
+  the side.
 - `ui.progress.ad_marks` (`block` or `dot`) picks the mark of an ad break on the track. A `dot` sits in a gap of the
   track and leaves with the gap once the break has passed. `ui.spinner.size_px` sizes the spinner.
 - `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms` give touch and a remote control their own delay
