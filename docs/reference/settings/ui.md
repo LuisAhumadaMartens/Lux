@@ -8,7 +8,7 @@
 
 ## `ui.controls.auto_hide_ms`
 
-Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97.
+Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97.
 
 | Field | Value |
 |-------|-------|
