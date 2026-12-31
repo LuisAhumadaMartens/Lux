@@ -28,6 +28,10 @@ The `web_only` list in the same file holds drawings for controls that only the w
 statistics button. They reach `web/generated/icons/` and its token map, not the other platforms, the icon sheet or the
 set a theme can replace.
 
+The `strokes` list holds drawings that a renderer strokes at its own line width, an arc and the tip that ends it, such
+as the arrow of the skip feedback. They reach a desktop header and `web/generated/icons/strokes.mjs`, so the two
+players draw the same arrow. They have no token, and a theme cannot replace them.
+
 `python3 tools/icons/generate.py --check` detects missing, changed and unexpected generated files. The icon tests
 compare platform paths and token maps to the source, compare the icon sheet against
 the reviewed golden image. `tools/icons/check_literals.py` checks renderer code for literal vector paths outside

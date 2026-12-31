@@ -14,7 +14,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97."
+description = "Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97."
 
 [[settings]]
 key = "ui.controls.auto_hide_touch_ms"
@@ -107,6 +107,25 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Seek step for one left or right press on a television remote while the scrubber is focused. Holding the button repeats the step before the seek commits. Shared with the Google TV D-pad."
+
+[[settings]]
+key = "ui.controls.skip_feedback"
+type = "enum"
+default = "icon"
+values = [
+  { value = "icon", description = "The icon of the theme's seek animation, and nothing when the theme has none." },
+  { value = "number", description = "The seconds skipped as a large signed number beside the big play button." },
+  { value = "arrow", description = "A round arrow with the seconds skipped inside it, turning a little on each skip." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "What a skip by the arrow keys or a double tap shows."
 
 [[settings]]
 key = "ui.controls.volume_direction"

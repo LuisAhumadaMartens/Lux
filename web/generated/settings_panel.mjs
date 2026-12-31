@@ -4272,7 +4272,7 @@ export const settingsPanelDescriptors = [
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Inactivity before the controls hide. Zero keeps the controls on screen. The default of 3000 ms follows #97.",
+    "description": "Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4533,6 +4533,41 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.skip_feedback",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "icon",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "icon",
+        "description": "The icon of the theme's seek animation, and nothing when the theme has none."
+      },
+      {
+        "value": "number",
+        "description": "The seconds skipped as a large signed number beside the big play button."
+      },
+      {
+        "value": "arrow",
+        "description": "A round arrow with the seconds skipped inside it, turning a little on each skip."
+      }
+    ],
+    "description": "What a skip by the arrow keys or a double tap shows.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

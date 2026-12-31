@@ -530,6 +530,13 @@ the result to the renderer.
   where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
   track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
   mute button with room only below it.
+- `ui.controls.skip_feedback` says what answers a skip with a key or a double tap. `icon`, the default, is
+  the seek animation of the theme. `number` writes the seconds with their sign and `arrow` draws them inside a round
+  arrow that turns, both on the side the skip went towards. Skips in one direction add up while they follow each other
+  within 720 ms. A change of direction starts again. The total counts only what the position moved, so a skip against
+  the start or the end of less than half a second shows nothing. Ad breaks, open menus, the error screen, a
+  television and a live stream without a rewind window show none. A skip in a narrow player sits below the statistics
+  panel, and gives way where the panel fills the player. Reduced motion keeps the picture still.
 - `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
   a panel that appears only while the pointer is near.
 - `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when
@@ -713,7 +720,7 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 
 | Field | Key | Default |
 |-------|-------------|---------|
-| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts. 0 keeps the controls on screen | 3000 |
+| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts. 0 means they never hide on their own | 3000 |
 | `hide_delays` | The same three keys, for a pointer, touch and a remote control | none |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |

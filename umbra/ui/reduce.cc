@@ -1513,8 +1513,6 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   }
   const UiState& prev = *view.prev;
   const UiState& next = *view.next;
-  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
-  const bool stays = hide_delay_ms == 0;
   const chrome::Pinned before = PinsOf(region);
   chrome::Pinned pins{.menu = MenuIsOpen(next),
                       .pointer = before.pointer,
@@ -1525,8 +1523,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   } else if (As<PointerLeft>(input) != nullptr) {
     pins.pointer = false;
   }
-  if (As<HideControls>(input) != nullptr && !stays && !pins.menu &&
-      !pins.scrub) {
+  if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);
@@ -1536,17 +1533,21 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                             pins.statistics != before.statistics;
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!stays && !activity && !pins_changed && !playing_changed) {
+  if (!activity && !pins_changed && !playing_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
     return pins;
   }
-  if (stays || !playing) {
+  if (!playing) {
     return chrome::Shown{};
   }
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
+  }
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  if (hide_delay_ms == 0) {
+    return chrome::Shown{};
   }
   const Micros delay = MillisToMicros(hide_delay_ms);
   const Micros deadline = view.now_us + delay;
@@ -1946,6 +1947,44 @@ void ReduceUpNext(UiState& next, const UiState& prev, const Input& input,
   }
 }
 
+bool SkipFeedbackFits(const UiState& state, const UiConfig& config) {
+  return config.skip_feedback != SkipFeedback::kIcon &&
+         config.layout != Layout::kTv && !MenuIsOpen(state) &&
+         !InAdBreak(state) && !Is<playback::Error>(state.playback);
+}
+
+void ReduceSkipFeedback(UiState& next, const UiState& prev,
+                        const UiConfig& config, Micros now_us,
+                        const Input& input, Fx& fx) {
+  const auto* timer = As<TimerFired>(input);
+  const bool expired = timer != nullptr && next.skip &&
+                       timer->kind == TimerKind::kSkipFeedback &&
+                       timer->generation == next.skip->timer;
+  if (expired || As<LoadStarted>(input) != nullptr ||
+      As<SourceCleared>(input) != nullptr || !SkipFeedbackFits(next, config)) {
+    next.skip.reset();
+    return;
+  }
+  const auto* steps = As<SeekSteps>(input);
+  if (steps == nullptr || steps->steps == 0 || !CanSeek(prev)) {
+    return;
+  }
+  const bool backwards = steps->steps < 0;
+  if (next.skip && next.skip->backwards != backwards) {
+    next.skip.reset();
+  }
+  const Micros moved = std::abs(next.media.playhead.position_us -
+                                ExtrapolatePlayhead(prev.media, now_us));
+  if (!next.skip && moved < kSkipSmallestMoveUs) {
+    return;
+  }
+  const Micros total = (next.skip ? next.skip->moved_us : 0) + moved;
+  next.skip =
+      SkipRun{.backwards = backwards,
+              .moved_us = total,
+              .timer = fx.Arm(TimerKind::kSkipFeedback, kSkipFeedbackHoldUs)};
+}
+
 void EmitActionEffects(const UiState& next, const Input& input, Fx& fx) {
   if (As<PassBack>(input) != nullptr) {
     fx.Emit(BackToApp{});
@@ -2036,6 +2075,7 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   ValidateMenu(next);
   next.chrome = ReduceChrome(previous.chrome, view, in, fx);
   ReduceUpNext(next, previous, in, fx);
+  ReduceSkipFeedback(next, previous, config, now_us, in, fx);
   const std::vector<ControlView> after = DeriveControls(next, config);
   view.controls = &after;
   next.focus = ReduceFocus(previous.focus, view, &in);

@@ -48,7 +48,7 @@ While a theme is attached, an app value for such a key is stored and not applied
 - the seek bar: every `ui.progress.*` key;
 - the bottom shade: every `ui.surface.bottom_shade.*` key;
 - the control appearance: `ui.controls.centre_play`, `ui.controls.glass`, `ui.controls.shadows`,
-  `ui.controls.volume_direction` and every `ui.controls.spacing.*` key;
+  `ui.controls.skip_feedback`, `ui.controls.volume_direction` and every `ui.controls.spacing.*` key;
 - `ui.controls.idle`, `ui.spinner.delay_ms` and `ui.spinner.size_px`;
 - the hide delays: `ui.controls.auto_hide_ms`, `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms`;
 - the fill: `ui.video.fill.mode` and `ui.video.fill.color`;
@@ -58,9 +58,9 @@ The other presentation keys in the table above still accept an app value over th
 is also how an app turns off a costly effect. An app fits the picture, sizes the box and hides or orders controls with
 their own settings.
 
-Two options of every official theme cover what an app could set before. `controls=always` keeps the controls on
-screen, and `fill=ambient` fills around the picture with the picture itself. An app sets either in `ui.theme.options`.
-A theme from someone else offers them only if it declares them.
+Two options of every official theme cover what an app could set before. `controls=always` stops the controls hiding
+on their own, and `fill=ambient` fills around the picture with the picture itself. An app sets either in
+`ui.theme.options`. A theme from someone else offers them only if it declares them.
 
 ## Manifest fields and declared options
 

@@ -81,8 +81,10 @@ without them, every theme looks exactly as designed.
 
 - Every official theme declares `controls` with the values `theme` and `always`, and `fill` with the values `theme` and
   `ambient`. `theme` is the default and brings no settings.
-- A hide delay of 0 in `ui.controls.auto_hide_ms` keeps the controls on screen. Neither inactivity nor a tap hides
-  them. `controls=always` sets this delay and the touch and television delays to 0.
+- A hide delay of 0 in `ui.controls.auto_hide_ms` stops the controls hiding on their own. `controls=always` sets this
+  delay and the touch and television delays to 0.
+- A viewer can still dismiss controls that stay, with a tap, Back or Escape, and the next input brings them back. Back
+  therefore still leaves a television player: the first press hides the controls and the next reaches the app.
 - The three hide delays, `ui.video.fill.mode` and `ui.video.fill.color` belong to the theme. An app value does not
   apply while a theme is attached.
 - Picture fit, the preferred box and hiding or ordering controls stay player settings.
