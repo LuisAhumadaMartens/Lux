@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
@@ -97,6 +98,8 @@ struct FrameInput {
   float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
+  AdBarPose ad_pose;
+  const AdSoundShapes* ad_sound_shapes = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);

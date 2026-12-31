@@ -2735,34 +2735,164 @@ class Painter {
       return;
     }
     const AdTrackLayout& place = *layout_->ad_track;
-    const float alpha = input_.chrome_alpha;
-    const float radius = place.track.height / 2;
-    if (!place.track.Empty()) {
-      Occupy(place.track, alpha);
+    const AdBarPose& pose = input_.ad_pose;
+    const float alpha = input_.chrome_alpha * pose.line_alpha;
+    const float radius = place.square ? 0 : place.track.height / 2;
+    const Rect track = GrownAdTrack(place);
+    if (!track.Empty()) {
+      Occupy(track, alpha);
       list_.FillRoundedRect(
-          place.track, radius,
-          Scaled(kProgressRailColour, kAdRailOpacity * alpha));
+          track, radius, Scaled(kProgressRailColour, kAdRailOpacity * alpha));
     }
     if (!ad->duration_us.has_value() || *ad->duration_us <= 0) {
       return;
     }
     const Micros position = AdElapsed(*ad, input_.now_us);
     const float played =
-        place.track.width *
-        static_cast<float>(static_cast<double>(position) /
-                           static_cast<double>(*ad->duration_us));
+        track.width * static_cast<float>(static_cast<double>(position) /
+                                         static_cast<double>(*ad->duration_us));
     if (played > 0) {
-      list_.FillRoundedRect(Rect{place.track.FromStart(0, played, place.rtl),
-                                 place.track.y, played, place.track.height},
+      list_.FillRoundedRect(Rect{track.FromStart(0, played, place.rtl), track.y,
+                                 played, track.height},
                             radius, Scaled(kProgressRailColour, alpha));
+    }
+    if (place.clock.width <= 0) {
+      return;
     }
     const ShapedText clock = input_.shaper->ShapeClock(
         FormatClock((*ad->duration_us - position + kClockSecondUs - 1) /
                         kClockSecondUs * kClockSecondUs,
                     false));
-    Occupy(place.clock, alpha);
-    PaintText(clock, Point{place.clock.x, place.baseline}, place.font_size,
-              Scaled(style_.text_primary, alpha));
+    const float time_alpha = input_.chrome_alpha * pose.time_alpha;
+    const float slid = pose.opening.has_value() && pose.opening->moves_time
+                           ? AdOpeningRoom() * pose.opening->closed
+                           : 0.0F;
+    Occupy(place.clock, time_alpha);
+    PaintText(clock,
+              Point{place.clock.x + (place.rtl ? slid : -slid), place.baseline},
+              place.font_size, Scaled(style_.text_primary, time_alpha));
+  }
+
+  [[nodiscard]] Rect GrownAdTrack(const AdTrackLayout& place) const {
+    const AdBarPose& pose = input_.ad_pose;
+    const float room = layout_->ad_bar.has_value() && pose.speaker.has_value()
+                           ? layout_->ad_bar->speaker_room * pose.speaker->line
+                           : 0.0F;
+    const float width = (place.track.width + room) * pose.line;
+    return Rect{place.track.FromStart(0, width, place.rtl), place.track.y,
+                width, place.track.height};
+  }
+
+  [[nodiscard]] std::optional<AdLabelParts> OpeningAdLabel() const {
+    if (!input_.ad_pose.opening.has_value() || !layout_->ad_bar.has_value() ||
+        !layout_->ad_bar->labels.has_value()) {
+      return std::nullopt;
+    }
+    const AdLabels& labels = *layout_->ad_bar->labels;
+    return SplitAdLabel(labels.full, labels.brief);
+  }
+
+  [[nodiscard]] TextBlock AdLabelPart(const std::string& text) const {
+    TextBlock block;
+    block.shaped = input_.shaper->Shape(text, input_.catalogue->Direction());
+    block.font_size = layout_->ad_position->font_size;
+    return block;
+  }
+
+  [[nodiscard]] static float WidthOf(const TextBlock& block) {
+    return block.shaped.advance * block.font_size;
+  }
+
+  [[nodiscard]] float AdOpeningRoom() const {
+    const std::optional<AdLabelParts> parts = OpeningAdLabel();
+    return parts.has_value() && layout_->ad_position.has_value()
+               ? WidthOf(AdLabelPart(parts->word)) -
+                     WidthOf(AdLabelPart(parts->slash))
+               : 0.0F;
+  }
+
+  void PaintAdLabel() {
+    const TextBlock& block = *layout_->ad_position;
+    const float alpha = input_.chrome_alpha * input_.ad_pose.label_alpha;
+    const auto ink = [&](float opacity) {
+      return Scaled(style_.text_primary, alpha * opacity);
+    };
+    const std::optional<AdLabelParts> parts = OpeningAdLabel();
+    if (!parts.has_value()) {
+      PaintText(block.shaped, block.origin, block.font_size, ink(1));
+      return;
+    }
+    const AdOpeningPose& pose = *input_.ad_pose.opening;
+    const Rect line{block.origin.x, 0, WidthOf(block), 0};
+    const bool rtl = layout_->ad_track.has_value() && layout_->ad_track->rtl;
+    const TextBlock head = AdLabelPart(parts->head);
+    const TextBlock word = AdLabelPart(parts->word);
+    const TextBlock slash = AdLabelPart(parts->slash);
+    const TextBlock tail = AdLabelPart(parts->tail);
+    const float room = WidthOf(word) - WidthOf(slash);
+    const float middle = WidthOf(head);
+    const auto paint = [&](const TextBlock& part, float start, float opacity) {
+      if (opacity > 0) {
+        PaintText(
+            part.shaped,
+            Point{line.FromStart(start, WidthOf(part), rtl), block.origin.y},
+            part.font_size, ink(opacity));
+      }
+    };
+    paint(head, 0, 1);
+    paint(slash, middle, pose.slash);
+    paint(word, middle - (room * pose.word_closed), pose.word);
+    paint(tail, middle + WidthOf(word) - (room * pose.closed), 1);
+  }
+
+  void PaintAdSpeaker(const AdSpeaker& speaker) {
+    if (!input_.ad_pose.speaker.has_value()) {
+      return;
+    }
+    const AdSoundPose& pose = *input_.ad_pose.speaker;
+    const float alpha = input_.chrome_alpha * pose.icon;
+    if (alpha <= 0) {
+      return;
+    }
+    const Rgba ink = Scaled(kAdBarText, alpha);
+    if (ShowsShadows()) {
+      icon_shadow_ = IconShadow{.offset = kControlShadowOffset * ControlScale(),
+                                .sigma = kIconShadowSigma * ControlScale(),
+                                .alpha = kIconShadowOpacity * alpha};
+    }
+    const AdSoundShapes* const shapes = input_.ad_sound_shapes;
+    const std::optional<AdSoundShape> shape =
+        shapes == nullptr                       ? std::nullopt
+        : speaker.icon_id == IconId::kVolumeLow ? shapes->low
+                                                : shapes->loud;
+    Occupy(speaker.icon, ink.alpha);
+    if (!shape.has_value()) {
+      list_.DrawIcon(speaker.icon, speaker.icon_id, ink, icon_shadow_);
+    } else {
+      list_.DrawShape(speaker.icon, speaker.icon_id, shape->speaker, ink,
+                      ShapeCells{.needed = 3, .stands_in = true}, icon_shadow_);
+      Pose waves;
+      waves.opacity = pose.waves;
+      waves.scale = Point{pose.waves_scale, pose.waves_scale};
+      PaintSoundPart(speaker, shape->waves, ink, waves);
+      Pose cross;
+      cross.opacity = pose.cross;
+      PaintSoundPart(speaker, shape->cross, ink, cross);
+    }
+    icon_shadow_.reset();
+  }
+
+  void PaintSoundPart(const AdSpeaker& speaker,
+                      const std::shared_ptr<const umbra::theme::SvgIcon>& shape,
+                      const Rgba& ink, const Pose& pose) {
+    if (pose.opacity <= 0) {
+      return;
+    }
+    Moved(pose, speaker.icon, [&] {
+      list_.DrawShape(speaker.icon, speaker.icon_id, shape, ink,
+                      ShapeCells{.needed = 0, .stands_in = false},
+                      icon_shadow_);
+    });
   }
 
   void PaintChapterCuts(const umbra::ui::SeekBarSection& seek_bar,
@@ -3543,8 +3673,17 @@ class Painter {
           ControlInk(kAdBarPanelLineOpacity * input_.chrome_alpha));
     }
     if (bar.badge.has_value()) {
-      list_.FillRoundedRect(*bar.badge, bar.badge_radius,
-                            ControlInk(kAdBadgeOpacity * input_.chrome_alpha));
+      const AdBarPose& pose = input_.ad_pose;
+      const float width =
+          bar.badge->width - (pose.opening.has_value()
+                                  ? AdOpeningRoom() * pose.opening->closed
+                                  : 0.0F);
+      const bool rtl = layout_->ad_track.has_value() && layout_->ad_track->rtl;
+      list_.FillRoundedRect(
+          Rect{bar.badge->FromStart(0, width, rtl), bar.badge->y, width,
+               bar.badge->height},
+          bar.badge_radius,
+          ControlInk(kAdBadgeOpacity * input_.chrome_alpha * pose.label_alpha));
     }
   }
 
@@ -3626,6 +3765,9 @@ class Painter {
     }
     PaintClock(item);
     PaintAdTrack();
+    if (layout_->ad_bar.has_value() && layout_->ad_bar->speaker.has_value()) {
+      PaintAdSpeaker(*layout_->ad_bar->speaker);
+    }
     if (!layout_->ad_bar.has_value()) {
       PaintVolumePopup();
     }
@@ -3637,9 +3779,7 @@ class Painter {
     }
     rings_.clear();
     if (layout_->ad_position.has_value()) {
-      const TextBlock& block = *layout_->ad_position;
-      PaintText(block.shaped, block.origin, block.font_size,
-                Scaled(style_.text_primary, input_.chrome_alpha));
+      PaintAdLabel();
     }
     if (layout_->ad_countdown.has_value()) {
       const TextBlock& block = *layout_->ad_countdown;

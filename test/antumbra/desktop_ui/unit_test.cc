@@ -6811,7 +6811,7 @@ TEST_F(LayoutTest, TheAdStatusTextSitsAboveTheControlsInEveryLayout) {
   }
 }
 
-TEST(AdBarTest, TheBandFollowsTheDesignAndGrowsToHoldItsControls) {
+TEST(AdBarTest, TheAdEndsJustAboveTheMeasuredBar) {
   const umbra::ui::ControlSpacing spacing{.gap_px = 16,
                                           .button_gap_px = 20,
                                           .row_gap_px = 12,
@@ -6827,22 +6827,24 @@ TEST(AdBarTest, TheBandFollowsTheDesignAndGrowsToHoldItsControls) {
     float band = 0;
   };
   for (const Case& item :
-       {Case{.viewport = {960, 540}, .rows = 2, .band = 66},
-        Case{.viewport = {960, 540}, .band = 60},
-        Case{.viewport = {960, 540}, .rows = 2, .edge = true, .band = 56},
-        Case{.viewport = {960, 540}, .glass = true, .band = 66},
-        Case{.viewport = {960, 540}, .rows = 2, .glass = true, .band = 82},
+       {Case{.viewport = {960, 540}, .rows = 2, .band = 65},
+        Case{.viewport = {960, 540}, .band = 53},
+        Case{.viewport = {960, 540}, .rows = 2, .edge = true, .band = 53},
+        Case{.viewport = {960, 540}, .glass = true, .band = 65},
+        Case{.viewport = {960, 540}, .rows = 2, .glass = true, .band = 81},
         Case{.viewport = {960, 540}, .touch = true, .rows = 2, .band = 88},
         Case{.viewport = {960, 540},
              .touch = true,
              .rows = 2,
              .edge = true,
-             .band = 94},
-        Case{.viewport = {400, 225}, .rows = 2, .band = 58},
-        Case{.viewport = {400, 225}, .band = 46},
-        Case{.viewport = {400, 225}, .glass = true, .band = 56},
-        Case{.viewport = {330, 587}, .rows = 2, .band = 66},
-        Case{.viewport = {1440, 810}, .tv = true, .rows = 2, .band = 99}}) {
+             .band = 102},
+        Case{.viewport = {400, 225}, .rows = 2, .band = 59},
+        Case{.viewport = {400, 225}, .band = 54},
+        Case{.viewport = {400, 225}, .glass = true, .band = 60},
+        Case{.viewport = {330, 587}, .rows = 2, .band = 70},
+        Case{.viewport = {1440, 810}, .tv = true, .rows = 2, .band = 97.5F},
+        Case{.viewport = {200, 113}, .rows = 2, .glass = true, .band = 47},
+        Case{.viewport = {200, 113}, .touch = true, .band = 53}}) {
     SCOPED_TRACE(::testing::Message()
                  << item.viewport.width << " rows " << item.rows << " touch "
                  << item.touch << " edge " << item.edge << " glass "

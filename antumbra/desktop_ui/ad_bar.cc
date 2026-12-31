@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/ad_bar.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
@@ -31,23 +32,27 @@ constexpr float kBadgePaddingY = 3;
 constexpr float kBadgeRadius = 7;
 constexpr float kVolumeBoxes = 3;
 
-struct Band {
-  float mouse = 0;
-  float touch = 0;
+constexpr float kClearance = 8;
+constexpr float kGlassClearance = 4;
+constexpr float kNarrowTrack = 10;
+constexpr float kRounding = 0.01F;
+constexpr float kThinGap = 6;
+constexpr float kThinButtonGap = 8;
+constexpr float kThinSide = 10;
+constexpr float kThinBottom = 11;
+constexpr float kThinPillText = 11.5F;
+constexpr float kThinPillReach = 8;
+constexpr float kThinPillAcross = 4;
+constexpr float kSoundTouchHeight = 48;
+constexpr float kSoundTouchAcross = 11;
+
+struct ThinPill {
+  float height = 0;
+  float padding = 0;
 };
 
-struct SmallBand {
-  float plain = 0;
-  float glass = 0;
-};
-
-constexpr SmallBand kSmallRows{.plain = 58, .glass = 74};
-constexpr SmallBand kSmallLine{.plain = 46, .glass = 54};
-constexpr Band kGlassRows{.mouse = 82, .touch = 106};
-constexpr Band kGlassLine{.mouse = 66, .touch = 84};
-constexpr Band kEdge{.mouse = 56, .touch = 92};
-constexpr Band kLine{.mouse = 60, .touch = 72};
-constexpr Band kRows{.mouse = 66, .touch = 88};
+constexpr ThinPill kThinMousePill{.height = 28, .padding = 7};
+constexpr ThinPill kThinTouchPill{.height = 34, .padding = 11};
 
 struct PillShape {
   float padding_x = 0;
@@ -66,6 +71,7 @@ struct WindowKind {
   bool compact = false;
   bool small = false;
   bool narrow = false;
+  bool thin = false;
 };
 
 WindowKind KindOf(Size viewport, bool tv) {
@@ -76,24 +82,8 @@ WindowKind KindOf(Size viewport, bool tv) {
   kind.compact = !kind.upright && width < kCompactPlayerWidth;
   kind.small = !kind.upright && width < kSmallPlayerWidth;
   kind.narrow = width < kNarrowPlayerWidth;
+  kind.thin = viewport.width < kMinimalPlayerWidth;
   return kind;
-}
-
-float DesignedBand(const WindowKind& kind, const AdBarConditions& conditions,
-                   bool stacked) {
-  if (kind.small) {
-    const SmallBand& band = stacked ? kSmallRows : kSmallLine;
-    return conditions.glass ? band.glass : band.plain;
-  }
-  Band band = kLine;
-  if (conditions.glass) {
-    band = stacked ? kGlassRows : kGlassLine;
-  } else if (conditions.edge) {
-    band = kEdge;
-  } else if (stacked) {
-    band = kRows;
-  }
-  return conditions.touch ? band.touch : band.mouse;
 }
 
 PillShape ShapeOf(const WindowKind& kind, bool touch) {
@@ -112,13 +102,85 @@ bool ShowsAdVolume(Size viewport, bool touch, bool tv) {
          (kSmallTouchAdVolume || !(kind.small && touch));
 }
 
+namespace {
+
+void ThinSizes(AdBarSizes& sizes, bool touch, float scale) {
+  sizes.gap = scale * kThinGap;
+  sizes.button_gap = scale * kThinButtonGap;
+  sizes.side = scale * kThinSide;
+  sizes.below = scale * kThinBottom;
+  sizes.pill_text = scale * kThinPillText;
+  const ThinPill& pill = touch ? kThinTouchPill : kThinMousePill;
+  sizes.pill.height = scale * pill.height;
+  sizes.pill.padding = scale * pill.padding;
+  sizes.icon_pill = sizes.pill;
+  sizes.learn_more_text = false;
+  sizes.shows_badge = false;
+  sizes.shows_track = true;
+}
+
+struct Reach {
+  float over = 0;
+  float under = 0;
+};
+
+Reach ReachOf(const AdBarSizes& sizes, float height, float least) {
+  const float centre = sizes.below + (sizes.row / 2);
+  Reach reach;
+  reach.over = std::clamp((least - height) / 2, 0.0F,
+                          std::max(0.0F, sizes.band - centre - (height / 2)));
+  reach.under = std::clamp(least - height - reach.over, 0.0F,
+                           std::max(0.0F, centre - (height / 2)));
+  return reach;
+}
+
+void PlaceReach(AdBarSizes& sizes, const AdBarConditions& conditions,
+                float scale) {
+  const Reach box = ReachOf(sizes, sizes.box, conditions.target);
+  sizes.over = box.over;
+  sizes.under = box.under;
+  for (AdPillSize* pill : {&sizes.pill, &sizes.icon_pill}) {
+    const Reach reach = sizes.thin
+                            ? Reach{.over = scale * kThinPillReach,
+                                    .under = scale * kThinPillReach}
+                            : ReachOf(sizes, pill->height, conditions.target);
+    pill->over = reach.over;
+    pill->under = reach.under;
+  }
+  sizes.across = std::clamp((conditions.target - sizes.box) / 2, 0.0F,
+                            sizes.button_gap / 2);
+  sizes.sound = AdSoundSize{.over = box.over,
+                            .under = box.under,
+                            .before = sizes.across,
+                            .after = sizes.across,
+                            .screen_before = sizes.across};
+  if (!conditions.touch) {
+    return;
+  }
+  const Reach sound = ReachOf(sizes, sizes.box, scale * kSoundTouchHeight);
+  const float across = scale * kSoundTouchAcross;
+  sizes.sound.over = sound.over;
+  sizes.sound.under = sound.under;
+  sizes.sound.before = across;
+  if (conditions.pills) {
+    sizes.sound.after = sizes.thin ? scale * kThinPillAcross : across;
+  } else {
+    sizes.sound.after = sizes.button_gap - across;
+    sizes.sound.screen_before = across;
+  }
+}
+
+}
+
 AdBarSizes AdBarSizesFor(const BarSpacing& usual,
                          const AdBarConditions& conditions) {
   const WindowKind kind = KindOf(conditions.viewport, conditions.tv);
   const float scale = kind.scale;
   const bool touch = conditions.touch;
   AdBarSizes sizes;
-  sizes.stacked = conditions.rows > 1 && !conditions.edge;
+  sizes.thin = kind.thin;
+  const bool glass = conditions.glass && !kind.thin;
+  sizes.stacked = conditions.rows > 1 && !conditions.edge && !kind.thin;
   sizes.gap = usual.gap;
   sizes.button_gap = usual.button_gap;
   if (kind.upright || kind.small) {
@@ -132,7 +194,7 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   sizes.edge_inset = usual.edge_inset;
   sizes.side = usual.side - usual.glass_side;
   sizes.below = usual.bottom - usual.glass_bottom;
-  if (conditions.glass) {
+  if (glass) {
     sizes.panel_side = scale * kPanelSide;
     sizes.panel_bottom = scale * kPanelBottom;
     sizes.panel_radius = usual.glass_radius;
@@ -161,6 +223,9 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   sizes.short_badge = kind.compact;
   sizes.shows_badge = kind.upright || !kind.narrow;
   sizes.shows_track = sizes.stacked || conditions.edge || !kind.upright;
+  if (kind.thin) {
+    ThinSizes(sizes, touch, scale);
+  }
   sizes.row = sizes.box;
   if (conditions.pills) {
     sizes.row = std::max(sizes.row, sizes.pill.height);
@@ -171,28 +236,18 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   if (sizes.stacked) {
     sizes.above += sizes.row_gap + conditions.track;
   }
-  sizes.band = std::max(scale * DesignedBand(kind, conditions, sizes.stacked),
-                        sizes.below + sizes.row + sizes.above);
-  const float centre = sizes.below + (sizes.row / 2);
-  const auto reach = [&](float height, float& over, float& under) {
-    over = std::clamp((conditions.target - height) / 2, 0.0F,
-                      std::max(0.0F, sizes.band - centre - (height / 2)));
-    under = std::clamp(conditions.target - height - over, 0.0F,
-                       std::max(0.0F, centre - (height / 2)));
-  };
-  reach(sizes.box, sizes.over, sizes.under);
-  for (AdPillSize* pill : {&sizes.pill, &sizes.icon_pill}) {
-    reach(pill->height, pill->over, pill->under);
-  }
-  sizes.across = std::clamp((conditions.target - sizes.box) / 2, 0.0F,
-                            sizes.button_gap / 2);
+  const float height = (sizes.below + sizes.row + sizes.above) / scale;
+  sizes.band = scale * (std::ceil(height - kRounding) +
+                        (glass ? kGlassClearance : kClearance));
+  PlaceReach(sizes, conditions, scale);
   sizes.status_gap = scale * kStatusGap;
   sizes.status_text = scale * kStatusText;
   sizes.badge_text = scale * kBadgeText;
   sizes.badge_padding_x = scale * kBadgePaddingX;
   sizes.badge_padding_y = scale * kBadgePaddingY;
   sizes.badge_radius = scale * kBadgeRadius;
-  sizes.minimum_track = scale * kMinimumAdTrackWidth;
+  sizes.minimum_track =
+      kind.narrow ? scale * kNarrowTrack : scale * kMinimumAdTrackWidth;
   sizes.volume = sizes.box * kVolumeBoxes;
   return sizes;
 }

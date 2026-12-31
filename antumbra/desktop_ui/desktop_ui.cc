@@ -127,8 +127,7 @@ absl::StatusOr<std::shared_ptr<const ThemeSources>> SourcesOf(
 }
 
 std::optional<umbra::ui::UiConfig> FittedConfig(
-    const umbra::ui::UiConfig& current, Size pixels, float density,
-    bool touch) {
+    const umbra::ui::UiConfig& current, Size pixels, float density) {
   if (!std::isfinite(density) || density <= 0 || pixels.width <= 0) {
     return std::nullopt;
   }
@@ -136,32 +135,28 @@ std::optional<umbra::ui::UiConfig> FittedConfig(
   const umbra::ui::ViewportControls controls = ViewportControlsFor(size.width);
   const bool menu_controls =
       !current.themed_menu || pixels.height <= pixels.width;
-  const bool ad_volume =
-      !current.control_spacing.has_value() ||
-      controls == umbra::ui::ViewportControls::kMinimal ||
-      ShowsAdVolume(size, touch || current.layout == umbra::ui::Layout::kMobile,
-                    current.layout == umbra::ui::Layout::kTv);
   if (current.viewport_controls == controls &&
-      current.menu_controls == menu_controls &&
-      current.ad_volume == ad_volume) {
+      current.menu_controls == menu_controls) {
     return std::nullopt;
   }
   umbra::ui::UiConfig config = current;
   config.viewport_controls = controls;
   config.menu_controls = menu_controls;
-  config.ad_volume = ad_volume;
   return config;
 }
 
 absl::Status InstallThemeIcons(UiOverlayBuilder& overlay, std::string_view body,
-                               const ThemeSources* sources) {
+                               const ThemeSources* sources,
+                               AdSoundShapes& shapes) {
   if (sources != nullptr) {
+    shapes = SplitSoundIcons(sources->icons);
     return overlay.SetIcons(sources->icons);
   }
   const auto drawings = umbra::theme::DecodeIconsSection(body);
   if (!drawings.ok()) {
     return drawings.status();
   }
+  shapes = SplitSoundIcons(*drawings);
   return overlay.SetIcons(*drawings);
 }
 
@@ -270,8 +265,8 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return sources.status();
   }
   if (icons != icons_body_) {
-    if (absl::Status drawn =
-            InstallThemeIcons(*overlay_, icons, sources->get());
+    if (absl::Status drawn = InstallThemeIcons(*overlay_, icons, sources->get(),
+                                               ad_sound_shapes_);
         !drawn.ok()) {
       return drawn;
     }
@@ -886,6 +881,23 @@ void DesktopUi::ExpireScroll() {
   }
 }
 
+void DesktopUi::ReportAdVolume(const PresentationGeometry& geometry) {
+  const auto& [pixels, video, density] = geometry;
+  if (!std::isfinite(density) || density <= 0 || pixels.width <= 0) {
+    return;
+  }
+  const umbra::ui::Layout layout = driver_.Config().layout;
+  const bool fits = ShowsAdVolume(
+      Size{static_cast<float>(pixels.width) / density,
+           static_cast<float>(pixels.height) / density},
+      translator_.UsingTouch() || layout == umbra::ui::Layout::kMobile,
+      layout == umbra::ui::Layout::kTv);
+  if (fits != driver_.State().ad_volume_fits) {
+    driver_.Dispatch(
+        umbra::ui::Intent{umbra::ui::ReportAdVolume{.fits = fits}});
+  }
+}
+
 bool DesktopUi::Frame(std::int64_t now_us) {
   ExpireScroll();
   if (translator_.ExpireVolume(now_us)) {
@@ -896,9 +908,10 @@ bool DesktopUi::Frame(std::int64_t now_us) {
           FittedConfig(driver_.Config(),
                        Size{static_cast<float>(geometry.target.width),
                             static_cast<float>(geometry.target.height)},
-                       geometry.density, translator_.UsingTouch())) {
+                       geometry.density)) {
     driver_.SetConfig(*std::move(fitted));
   }
+  ReportAdVolume(geometry);
   std::shared_ptr<const umbra::ui::ViewModel> taken = driver_.TakeSnapshot();
   if (taken != nullptr) {
     const bool opens_error =
@@ -937,10 +950,11 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
-      animator_.Active(now_us) || !volume_fade_.Settled() ||
-      !volume_motion_.Settled() || translator_.VolumeClosePending() ||
-      seek.scrub.has_value() || chrome_motion_.Active() ||
-      now_us < error_copied_until_ || StatisticsMoving() ||
+      animator_.Active(now_us) || ad_motion_.Active(now_us) ||
+      !volume_fade_.Settled() || !volume_motion_.Settled() ||
+      translator_.VolumeClosePending() || seek.scrub.has_value() ||
+      chrome_motion_.Active() || now_us < error_copied_until_ ||
+      StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -1043,7 +1057,11 @@ void DesktopUi::UpdateLayout(Size viewport) {
       (translator_.VolumeOpen() ||
        (focused != nullptr && (focused->target == ControlId::kMute ||
                                focused->target == ControlId::kVolume)));
+  ad_motion_.Follow(*snapshot_, layout_, viewport, frame_time_us_);
+  layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
+  layout_input.ad_steps = ad_motion_.HeldSteps();
   layout_ = ComputeLayout(layout_input);
+  ad_motion_.Settle(layout_, frame_time_us_, options_.contexts.reduced_motion);
   if (!layout_.volume_available) {
     translator_.CloseVolume();
   }
@@ -1104,6 +1122,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
   input.reduced_motion = options_.contexts.reduced_motion;
+  input.ad_pose = ad_motion_.PoseAt(frame_time_us_, input.reduced_motion);
+  input.ad_sound_shapes = &ad_sound_shapes_;
   FrameNotice(input);
   FrameError(input);
   const bool volume_open = layout_.volume_hover.has_value();
