@@ -16,6 +16,7 @@
 
 #include "umbra/theme/layout.h"
 #include "umbra/ui/animation.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"

@@ -64,19 +64,19 @@ struct ErrorButton {
   ErrorAction action = ErrorAction::kCopy;
   Rect hit;
   std::optional<TextBlock> text;
-  Rect icon = {};
+  Rect icon = Rect{0, 0, 0, 0};
 };
 
 enum class CardStyle { kPanel, kSheet, kDrawer, kList };
 
 struct ErrorDetailsLayout {
   bool open = false;
-  Rect box = {};
+  Rect box;
   std::optional<Rect> rule = std::nullopt;
   std::optional<TextBlock> heading = std::nullopt;
-  std::vector<TextBlock> labels = {};
-  std::vector<TextBlock> values = {};
-  std::vector<std::string> rows = {};
+  std::vector<TextBlock> labels;
+  std::vector<TextBlock> values;
+  std::vector<std::string> rows;
 };
 
 struct ErrorLayout {

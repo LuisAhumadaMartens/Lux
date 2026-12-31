@@ -898,6 +898,19 @@ PlaybackRegion EnterBuffering(const View& view, Fx& fx) {
                       MillisToMicros(view.config->spinner_delay_ms))};
 }
 
+PlaybackRegion WithSpinner(const PlaybackRegion& region,
+                           std::uint64_t generation) {
+  if (const auto* loading = std::get_if<playback::Loading>(&region);
+      loading != nullptr && loading->timer == generation) {
+    return playback::Loading{.spinner = true, .timer = loading->timer};
+  }
+  if (const auto* buffering = std::get_if<playback::Buffering>(&region);
+      buffering != nullptr && buffering->timer == generation) {
+    return playback::Buffering{.spinner = true, .timer = buffering->timer};
+  }
+  return region;
+}
+
 PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
                                    const View& view, const Input& input,
                                    Fx& fx) {
@@ -938,14 +951,7 @@ PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
   }
   if (const auto* timer = As<TimerFired>(input);
       timer != nullptr && timer->kind == TimerKind::kSpinner) {
-    if (const auto* loading = std::get_if<playback::Loading>(&region);
-        loading != nullptr && loading->timer == timer->generation) {
-      return playback::Loading{.spinner = true, .timer = loading->timer};
-    }
-    if (const auto* buffering = std::get_if<playback::Buffering>(&region);
-        buffering != nullptr && buffering->timer == timer->generation) {
-      return playback::Buffering{.spinner = true, .timer = buffering->timer};
-    }
+    return WithSpinner(region, timer->generation);
   }
   return region;
 }

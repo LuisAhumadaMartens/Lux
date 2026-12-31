@@ -4031,6 +4031,9 @@ class Painter {
 
   void PaintErrorDetailsButton(const ErrorLayout& error,
                                const ErrorButton& button, Rgba foreground) {
+    if (!button.text) {
+      return;
+    }
     if (!error.plain_retry) {
       list_.FillRoundedRect(button.hit, button.hit.height / 2,
                             kErrorDetailsActionSurface);

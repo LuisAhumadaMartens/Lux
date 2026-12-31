@@ -8,10 +8,14 @@
 
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
+#include "lux/desktop_ui/error_style.h"
+#include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/text_blocks.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "umbra/ui/error_facts.h"
+#include "umbra/ui/types.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -158,9 +162,11 @@ RowsBox BoxFor(const ErrorDetailsInput& input, const Metrics& metrics) {
       box.padding_top = kErrorDetailsDrawerRulePadding + kErrorDetailsRuleWidth;
       break;
     case CardStyle::kList:
-      box.width = input.portrait   ? input.max_width
-                  : metrics.medium ? kErrorDetailsMediumListColumn
-                                   : kErrorDetailsListColumn;
+      box.width = metrics.medium ? kErrorDetailsMediumListColumn
+                                 : kErrorDetailsListColumn;
+      if (input.portrait) {
+        box.width = input.max_width;
+      }
       break;
   }
   const float limit = input.style == CardStyle::kSheet
@@ -208,6 +214,9 @@ RowsBox MeasureRows(const ErrorDetailsInput& input, const Metrics& metrics) {
 
 void PlaceRows(ErrorLayout& error, const Metrics& metrics, RowsBox box,
                const FontMetrics& font, float x, float top, Align align) {
+  if (!error.details) {
+    return;
+  }
   ErrorDetailsLayout& details = *error.details;
   float cursor = top + box.padding_top;
   const Column column{.x = x + box.padding_x,
@@ -300,6 +309,9 @@ void PlaceActions(ErrorLayout& error, const ErrorDetailsInput& input,
   }
   for (Action& action : actions) {
     ErrorButton& button = action.button;
+    if (!button.text) {
+      continue;
+    }
     float left = 0;
     if (stacked) {
       left = Place(column, action.width, error.rtl);
@@ -352,10 +364,12 @@ Summary MeasureSummary(const ErrorLayout& error, const ErrorDetailsInput& input,
   summary.icon = metrics.medium || error.icon.Empty() ? 0 : size.icon_size;
   summary.message = !metrics.medium && !error.message.empty();
   summary.stacked_actions = metrics.medium && metrics.columns;
-  summary.action_gap =
-      summary.stacked_actions           ? kErrorDetailsMediumListActionGap
-      : input.style == CardStyle::kList ? kErrorDetailsListActionGap
-                                        : kErrorDetailsActionGap;
+  summary.action_gap = input.style == CardStyle::kList
+                           ? kErrorDetailsListActionGap
+                           : kErrorDetailsActionGap;
+  if (summary.stacked_actions) {
+    summary.action_gap = kErrorDetailsMediumListActionGap;
+  }
   for (const Action& action : summary.actions) {
     if (summary.stacked_actions) {
       summary.actions_width = std::max(summary.actions_width, action.width);
@@ -418,6 +432,9 @@ void PlaceSummary(ErrorLayout& error, const ErrorDetailsInput& input,
 
 void PlaceCode(ErrorLayout& error, const ErrorDetailsInput& input,
                ErrorButton copy, const Column& column, float top, float gap) {
+  if (!copy.text) {
+    return;
+  }
   const FontMetrics font = input.layout->shaper->Metrics();
   TextBlock& code = *copy.text;
   const float width = Width(code);
@@ -433,6 +450,9 @@ void PlaceCode(ErrorLayout& error, const ErrorDetailsInput& input,
 
 void ArrangePage(ErrorLayout& error, const ErrorDetailsInput& input,
                  const Metrics& metrics, RowsBox box, ErrorButton copy) {
+  if (!copy.text || !error.details) {
+    return;
+  }
   const auto [width, height] = input.layout->viewport;
   const TextShaper& shaper = *input.layout->shaper;
   const StringCatalogue& catalogue = *input.layout->catalogue;
@@ -496,6 +516,9 @@ void DecorateBox(ErrorDetailsLayout& details, const ErrorDetailsInput& input,
 void ArrangeColumns(ErrorLayout& error, const ErrorDetailsInput& input,
                     const Metrics& metrics, Summary summary, RowsBox box,
                     ErrorButton copy) {
+  if (!copy.text) {
+    return;
+  }
   const auto [width, height] = input.layout->viewport;
   const FontMetrics font = input.layout->shaper->Metrics();
   const float side =
@@ -531,6 +554,9 @@ void ArrangeColumns(ErrorLayout& error, const ErrorDetailsInput& input,
 void ArrangeColumn(ErrorLayout& error, const ErrorDetailsInput& input,
                    const Metrics& metrics, Summary summary, RowsBox box,
                    ErrorButton copy) {
+  if (!copy.text) {
+    return;
+  }
   const auto [width, height] = input.layout->viewport;
   const FontMetrics font = input.layout->shaper->Metrics();
   const ErrorMetrics& size = input.size;
@@ -599,7 +625,7 @@ void ArrangeColumn(ErrorLayout& error, const ErrorDetailsInput& input,
   const float summary_height = summary.height;
   PlaceSummary(error, input, std::move(summary), column, top);
   top += summary_height;
-  if (metrics.open) {
+  if (metrics.open && error.details) {
     top += between;
     const bool full = input.style == CardStyle::kDrawer;
     const float box_width = full ? column.width : box.width;
@@ -623,14 +649,15 @@ void ArrangeErrorDetails(ErrorLayout& error, const ErrorDetailsInput& input) {
     return;
   }
   const Metrics metrics = MetricsOf(input);
-  error.details = ErrorDetailsLayout{.open = metrics.open};
+  ErrorDetailsLayout& details = error.details.emplace();
+  details.open = metrics.open;
   RowsBox box;
   if (metrics.open) {
     for (const auto& [label, value] : RowTexts(input)) {
-      error.details->rows.push_back(absl::StrCat(label, ": ", value));
+      details.rows.push_back(absl::StrCat(label, ": ", value));
     }
-    error.copy_text = absl::StrCat(error.code, "\n",
-                                   absl::StrJoin(error.details->rows, "\n"));
+    error.copy_text =
+        absl::StrCat(error.code, "\n", absl::StrJoin(details.rows, "\n"));
     box = MeasureRows(input, metrics);
   }
   if (metrics.page) {

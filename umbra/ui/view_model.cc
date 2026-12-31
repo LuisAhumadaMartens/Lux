@@ -7,6 +7,7 @@
 
 #include "umbra/base/error_catalogue.h"
 #include "umbra/ui/animation.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/statistics.h"

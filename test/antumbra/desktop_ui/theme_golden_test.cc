@@ -1,4 +1,5 @@
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -31,6 +32,7 @@
 #include "player_fixture.h"
 #include "scenarios.h"
 #include "ui_rig.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/json.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"

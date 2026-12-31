@@ -196,6 +196,27 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
   }
 }
 
+std::string ErrorActionName(const ErrorLayout& error, ErrorAction action,
+                            const StringCatalogue& catalogue) {
+  const bool open = error.details && error.details->open;
+  switch (action) {
+    case ErrorAction::kRetry:
+      return catalogue.Resolve("error.retry", {});
+    case ErrorAction::kCopy:
+      return catalogue.Resolve(
+          open ? "error.copy_details" : "error.copy_code",
+          {umbra::ui::TextArg{.name = "code", .value = error.code}});
+    case ErrorAction::kLeaveFullscreen:
+      return catalogue.Resolve("error.leave_fullscreen", {});
+    case ErrorAction::kDetails:
+      return catalogue.Resolve(open ? "error.hide_details" : "error.details",
+                               {});
+    case ErrorAction::kBack:
+      return catalogue.Resolve("error.back", {});
+  }
+  return {};
+}
+
 void AddError(const Layout& layout, const StringCatalogue& catalogue,
               AccessibilityTree& tree) {
   AccessibleNode error;
@@ -225,32 +246,7 @@ void AddError(const Layout& layout, const StringCatalogue& catalogue,
       action.focusable = true;
       action.actions = ActionBits(AccessibleAction::kFocus) |
                        ActionBits(AccessibleAction::kPress);
-      switch (button.action) {
-        case ErrorAction::kRetry:
-          action.name = catalogue.Resolve("error.retry", {});
-          break;
-        case ErrorAction::kCopy:
-          action.name = catalogue.Resolve(
-              layout.error->details && layout.error->details->open
-                  ? "error.copy_details"
-                  : "error.copy_code",
-              {umbra::ui::TextArg{.name = "code",
-                                  .value = layout.error->code}});
-          break;
-        case ErrorAction::kLeaveFullscreen:
-          action.name = catalogue.Resolve("error.leave_fullscreen", {});
-          break;
-        case ErrorAction::kDetails:
-          action.name = catalogue.Resolve(
-              layout.error->details && layout.error->details->open
-                  ? "error.hide_details"
-                  : "error.details",
-              {});
-          break;
-        case ErrorAction::kBack:
-          action.name = catalogue.Resolve("error.back", {});
-          break;
-      }
+      action.name = ErrorActionName(*layout.error, button.action, catalogue);
       if (layout.error->focus == button.action) {
         tree.focus = action.id;
       }

@@ -2,13 +2,17 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <optional>
+#include <cstdint>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "absl/strings/ascii.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/error_detail.h"
 
 namespace umbra::ui {
 namespace {

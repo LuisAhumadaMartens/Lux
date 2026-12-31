@@ -1,3 +1,4 @@
+#include <array>
 #include <map>
 #include <memory>
 #include <string>
@@ -8,10 +9,14 @@
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
 #include "harness.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/base/status.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/ui/error_facts.h"
+#include "umbra/ui/input.h"
+#include "umbra/ui/types.h"
+#include "umbra/ui/view_model.h"
 #include "umbra/ui/view_model_json.h"
 
 namespace umbra::ui {
@@ -21,7 +26,7 @@ constexpr std::string_view kSecretUrl =
     "https://alice:hunter2@cdn.example.com:8443/private/master.m3u8"
     "?token=topsecret#frag";
 
-constexpr std::string_view kSecrets[] = {
+constexpr std::array<std::string_view, 7> kSecrets = {
     "alice", "hunter2", "private", "master", "topsecret", "token", "frag"};
 
 ErrorFacts FactsFor(std::map<std::string, std::string> context) {

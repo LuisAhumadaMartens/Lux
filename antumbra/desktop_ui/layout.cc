@@ -29,7 +29,6 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_blocks.h"
 #include "lux/desktop_ui/text_shaper.h"
-#include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/volume_popup_style.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/theme/layout.h"
