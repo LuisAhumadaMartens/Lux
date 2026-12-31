@@ -1018,7 +1018,7 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     await ready(page);
     assert.deepEqual(await fixture(page, ({ element }) => element.ui !== null && globalThis.fixture.errors), []);
     await openSettings(page);
-    assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Audio", "Quality", "Speed"]);
+    assert.deepEqual(await page.getByRole("menuitem").locator(":scope > .menu-label").allTextContents(), ["Quality", "Audio", "Speed"]);
     assert.equal(await page.locator("lux-player [data-control=settings]").getAttribute("aria-expanded"), "true");
 
     await page.getByRole("menuitem", { name: "Audio" }).click();
@@ -1028,7 +1028,8 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     assert.equal(await page.getByRole("menuitemradio").nth(0).getAttribute("aria-checked"), "true");
     assert.equal(await page.getByRole("menuitemradio").nth(1).getAttribute("aria-checked"), "false");
     await page.getByRole("menuitemradio").nth(1).click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { checked: true }).and(page.getByRole("menuitemradio").nth(1)).waitFor();
+    await closeSubmenu(page);
 
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Audio" }).click();
@@ -1041,12 +1042,14 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Quality" }).click();
     await page.getByRole("menuitemradio").first().waitFor();
-    const quality = await page.getByRole("menuitemradio").allTextContents();
+    const quality = await page.getByRole("menuitemradio").locator(":scope > .menu-label").allTextContents();
     assert.ok(quality.length >= 3, JSON.stringify(quality));
     assert.equal(quality[0], "Auto");
     assert.equal(await page.getByRole("menuitemradio").nth(0).getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio").nth(quality.length - 1).click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { checked: true })
+      .and(page.getByRole("menuitemradio").nth(quality.length - 1)).waitFor();
+    await closeSubmenu(page);
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Quality" }).click();
     await page.getByRole("menuitemradio").first().waitFor();
@@ -1449,7 +1452,7 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     const width = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => Number.parseFloat(node.style.width));
     await page.waitForFunction(() => Number.parseFloat(globalThis.fixture.element.shadowRoot.querySelector("[part=seekbar-played]").style.width) > 0, undefined, { timeout: 30000 });
     assert.ok((await width()) > 0);
-    assert.match(await page.locator("lux-player [part=time]").textContent(), /^0:0\d \/ 0:0[12]$/);
+    assert.match(await page.locator("lux-player [part=time]").textContent(), /^0:0\d\/0:0[12]$/);
 
     await page.locator("lux-player [part=root]").focus();
     await page.keyboard.press("k");
@@ -1680,12 +1683,13 @@ test("the shared menu selects captions and speed, and c restores the selected tr
     assert.equal(await page.getByRole("button", { name: "Speed" }).count(), 0);
     const settings = page.locator("lux-player [data-control=settings]");
     await openSettings(page);
-    await page.getByRole("menuitem", { name: "Captions" }).click();
+    await page.getByRole("menuitem", { name: "Subtitles Off", exact: true }).click();
     const off = page.getByRole("menuitemradio", { name: "Off" });
     await off.waitFor();
     assert.equal(await off.getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio", { name: "French captions" }).click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { name: "French captions", checked: true }).waitFor();
+    await closeSubmenu(page);
     await page.waitForFunction(() => globalThis.fixture.captions.mode === 2);
     const cue = page.locator("lux-player [data-caption-cue]");
     await cue.waitFor({ state: "attached", timeout: 5000 });
@@ -1701,11 +1705,12 @@ test("the shared menu selects captions and speed, and c restores the selected tr
 
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Speed" }).click();
-    const normal = page.getByRole("menuitemradio", { name: "Normal" });
+    const normal = page.getByRole("menuitemradio", { name: "1×", exact: true });
     await normal.waitFor();
     assert.equal(await normal.getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio", { name: "1.5×" }).press("Space");
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { name: "1.5×", checked: true }).waitFor();
+    await closeSubmenu(page);
     await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 1.5);
     await page.evaluate(() => globalThis.fixture.captions.dispose());
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
@@ -1742,11 +1747,14 @@ test(`${browserName} operates the settings menu with keyboard shortcuts disabled
     await slowest.waitFor({ timeout: 3000 });
     await waitForFocus(slowest);
     await page.keyboard.press("ArrowDown");
-    const slower = speedMenu.getByRole("menuitemradio", { name: "0.75×", exact: true });
-    await waitForFocus(slower);
+    await waitForFocus(speedMenu.getByRole("menuitemradio", { name: "1×", exact: true }));
+    await page.keyboard.press("ArrowDown");
+    const faster = speedMenu.getByRole("menuitemradio", { name: "1.25×", exact: true });
+    await waitForFocus(faster);
     await page.keyboard.press("Space");
-    await speedMenu.waitFor({ state: "detached" });
-    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 0.75);
+    await speedMenu.getByRole("menuitemradio", { name: "1.25×", exact: true, checked: true }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.25);
+    await closeSubmenu(page);
     await waitForFocus(settings);
 
     await page.keyboard.press("Enter");
@@ -1889,22 +1897,22 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
       assert.equal(modes.control_bar_rtl, dir === "rtl");
       const settings = await control("settings").boundingBox();
       const mute = await control("mute").boundingBox();
-      assert.equal(settings.x > mute.x, dir === "rtl");
+      assert.equal(settings.x > mute.x, dir === "ltr");
     };
     await expectDirection("rtl");
-    await control("settings").focus();
+    await control("mute").focus();
     await page.keyboard.press("ArrowLeft");
-    await focused("mute");
+    await focused("settings");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "menus-only"); });
     await expectDirection("ltr");
-    await focused("mute");
-    await page.keyboard.press("ArrowLeft");
     await focused("settings");
+    await page.keyboard.press("ArrowLeft");
+    await focused("mute");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "mirror"); });
     await expectDirection("rtl");
-    await focused("settings");
-    await page.keyboard.press("ArrowLeft");
     await focused("mute");
+    await page.keyboard.press("ArrowLeft");
+    await focused("settings");
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
@@ -1989,7 +1997,6 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.keyboard.press("Enter");
     await waitForFocus(play);
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
-    await arrow("ArrowRight", settings);
     await arrow("ArrowRight", mute);
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => globalThis.fixture.player.muted);
@@ -1998,7 +2005,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.waitForFunction(() => !globalThis.fixture.player.muted);
 
     assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
-    await arrow("ArrowLeft", settings);
+    await arrow("ArrowRight", settings);
     await arrow("ArrowUp", seek);
     await page.evaluate(() => {
       const { element } = globalThis.fixture;
@@ -2015,7 +2022,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
     assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
-    for (const control of [settings, mute, fullscreen]) {
+    for (const control of [mute, settings, fullscreen]) {
       await arrow("ArrowRight", control);
     }
     await page.keyboard.press("Enter");
@@ -2068,12 +2075,12 @@ for (const shortcuts of [true, false]) {
       await root.focus();
       const mute = page.getByRole("button", { name: "Mute", exact: true });
       await arrow("ArrowRight", play);
+      await arrow("ArrowRight", mute);
       await arrow("ArrowRight", settings);
-      await arrow("ArrowRight", mute);
-      await arrow("ArrowRight", mute);
+      await arrow("ArrowRight", settings);
       await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
-      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "mute");
-      await arrow("ArrowLeft", settings);
+      assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "settings");
+      await arrow("ArrowLeft", mute);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
@@ -2106,18 +2113,19 @@ test(`${browserName} keeps the theme order of listed controls and moves keyboard
   const { page, failures, close } = await openEngine({
     "ui.spatial_navigation": "off",
     "ui.controls.order": ["fullscreen", "settings"],
+    "ui.controls.hidden": ["volume"],
   }, "/mse/hls-fmp4.m3u8", disableFullscreen);
   try {
     await ready(page);
-    const volume = page.locator("lux-player [data-control=volume]");
+    const mute = page.locator("lux-player [data-control=mute]");
     const settings = page.getByRole("button", { name: "Settings" });
     const focus = page.locator(":focus");
-    await volume.focus();
-    await page.waitForFunction(() => globalThis.fixture.element.ui.section("focus").target === "volume");
+    await mute.focus();
+    await page.waitForFunction(() => globalThis.fixture.element.ui.section("focus").target === "mute");
     await page.keyboard.press("ArrowRight");
     await settings.and(focus).waitFor({ timeout: 3000 });
     await page.keyboard.press("ArrowLeft");
-    await volume.and(focus).waitFor({ timeout: 3000 });
+    await mute.and(focus).waitFor({ timeout: 3000 });
 
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"]); });
     const seek = page.getByRole("slider", { name: "Seek" });
@@ -2292,6 +2300,7 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await page.keyboard.press("ArrowRight");
     await waitForFocus(slowest);
     await page.locator("lux-player").evaluate((node) => { node.style.width = "140px"; });
+    await page.locator("lux-player [part=root][data-width-minimal]").waitFor();
     assert.deepEqual(await clippedControls(), [], "The TV toolbar clips visible controls at 140px");
     const menuBounds = await panel.boundingBox();
     const playerBounds = await root.boundingBox();
@@ -2300,6 +2309,10 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await page.keyboard.press("ArrowUp");
     await waitForFocus(fastest);
     await page.keyboard.press("Enter");
+    await speedMenu.getByRole("menuitemradio", { name: "2×", exact: true, checked: true }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await waitForFocus(speed);
+    await page.keyboard.press("ArrowLeft");
     await panel.waitFor({ state: "hidden", timeout: 3000 });
     await waitForFocus(page.getByRole("button", { name: /^(Play|Full screen)$/ }));
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
@@ -2349,7 +2362,8 @@ for (const input of ["TV remote", "phone touch"]) {
       "ui.spatial_navigation": remote ? "on" : "off",
     }, "/hls-controls/master.m3u8", undefined, {
       width: 240,
-      contextOptions: remote ? {} : demoContextOptions(browserName === "webkit" ? "iphone" : "android"),
+      contextOptions: remote ? {}
+        : { ...demoContextOptions(browserName === "webkit" ? "iphone" : "android"), reducedMotion: "reduce" },
       mode: parity ? parityModes.find(({ threaded }) => threaded) : defaultMode,
     });
     try {
@@ -2380,8 +2394,8 @@ for (const input of ["TV remote", "phone touch"]) {
         if (remote) {
           await waitForFocus(settings);
           await press("Enter");
-          await waitForFocus(settingsMenu.getByRole("menuitem", { name: "Audio" }));
-          if (name === "Quality") {
+          await waitForFocus(settingsMenu.getByRole("menuitem", { name: "Quality" }));
+          if (name === "Audio") {
             await press("ArrowDown");
           }
           await waitForFocus(item);
@@ -2393,9 +2407,21 @@ for (const input of ["TV remote", "phone touch"]) {
         return page.getByRole("menu", { name, exact: true });
       };
 
+      const closeMenu = async () => {
+        if (remote) {
+          await press("ArrowLeft");
+          await settingsMenu.waitFor();
+          await press("ArrowLeft");
+          await waitForFocus(settings);
+        } else {
+          await page.locator("lux-player .menu-close").tap();
+        }
+        await settingsMenu.waitFor({ state: "detached" });
+      };
+
       for (const [group, previous, next] of [
         ["Audio", "English", "Espanol"],
-        ["Quality", "Auto", "90p"],
+        ["Quality", /^Auto/, "180p"],
       ]) {
         const menu = await openMenu(group);
         const option = (name) => menu.getByRole("menuitemradio", { name, exact: true });
@@ -2410,20 +2436,13 @@ for (const input of ["TV remote", "phone touch"]) {
         } else {
           await option(next).tap();
         }
-        await menu.waitFor({ state: "detached" });
+        await checked(next).waitFor();
+        await closeMenu();
 
         await openMenu(group);
         await checked(next).waitFor();
         assert.equal(await option(previous).getAttribute("aria-checked"), "false");
-        if (remote) {
-          await press("ArrowLeft");
-          await settingsMenu.waitFor();
-          await press("ArrowLeft");
-          await waitForFocus(settings);
-        } else {
-          await checked(next).tap();
-        }
-        await settingsMenu.waitFor({ state: "detached" });
+        await closeMenu();
       }
       assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
@@ -2888,6 +2907,13 @@ test("a stall shorter than the spinner delay shows no spinner", { skip: skipChro
   }
 });
 
+async function closeSubmenu(page) {
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu", { name: "Settings", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
+}
+
 async function settingChoice(page, group, label) {
   await openSettings(page);
   await page.getByRole("menuitem", { name: group }).click();
@@ -2898,7 +2924,8 @@ async function settingChoice(page, group, label) {
 
 async function chooseSetting(page, group, label) {
   await (await settingChoice(page, group, label)).click();
-  await page.getByRole("menu").waitFor({ state: "detached" });
+  await page.getByRole("menuitemradio", { name: label, exact: true, checked: true }).waitFor();
+  await closeSubmenu(page);
 }
 
 function observeTimeline(recordFrames) {
@@ -3000,7 +3027,8 @@ test("a quality choice while playing reaches the picture within three seconds of
     await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime >= time,
       choiceAt, { timeout: 30000 });
     await choice.click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { name: "180p", exact: true, checked: true }).waitFor();
+    await closeSubmenu(page);
     const choices = await page.evaluate(() => globalThis.timeline.choices);
     assert.equal(choices.length, 1, JSON.stringify(choices));
     const [choiceTime] = choices;
@@ -3144,7 +3172,7 @@ for (const [angle, expected, managed] of rotationCases) {
       delete globalThis.MediaSource;
       delete globalThis.WebKitMediaSource;
     } : undefined;
-    const { page, failures, close } = await openEngine({}, `/rotation/clockwise-${angle}.mp4`, init);
+    const { page, failures, close } = await openEngine({ "ui.size.mode": "fixed" }, `/rotation/clockwise-${angle}.mp4`, init);
     try {
       await startPlayback(page, 0.1);
       const host = page.locator("lux-player");
