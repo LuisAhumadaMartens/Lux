@@ -255,6 +255,9 @@ std::vector<std::string> SettingsOnlyOverlays(
     std::string members =
         Joined(settings[combination],
                [&keys](const std::string& key) { return keys.contains(key); });
+    if (!members.empty()) {
+      members.insert(0, ",");
+    }
     std::optional<std::string>& value = found[axis.Value(combination)];
     if (value.has_value() && *value != members) {
       return {};
@@ -290,10 +293,15 @@ std::vector<OptionAxis> OptionAxes(const OptionDeclarations& declared,
     const bool shared = std::ranges::any_of(
         keys,
         [&overlaid](const std::string& key) { return overlaid.contains(key); });
-    if (!shared && DrawsNothing(variants, axis)) {
+    std::set<std::string> taken = overlaid;
+    taken.insert(keys.begin(), keys.end());
+    const bool leaves_a_setting = std::ranges::any_of(
+        settings.front(),
+        [&taken](const auto& member) { return !taken.contains(member.first); });
+    if (!shared && leaves_a_setting && DrawsNothing(variants, axis)) {
       axis.overlays = SettingsOnlyOverlays(settings, axis, keys);
       if (!axis.overlays.empty()) {
-        overlaid.insert(keys.begin(), keys.end());
+        overlaid = std::move(taken);
       }
     }
     axes.push_back(std::move(axis));
@@ -328,12 +336,10 @@ std::optional<std::vector<OptionAxis>> DropSettingsOnlyCombinations(
     if (dropped) {
       continue;
     }
-    drawn.push_back(absl::StrCat("{",
-                                 Joined(settings[combination],
-                                        [&overlaid](const std::string& key) {
-                                          return !overlaid.contains(key);
-                                        }),
-                                 "}"));
+    drawn.push_back(absl::StrCat(
+        "{", Joined(settings[combination], [&overlaid](const std::string& key) {
+          return !overlaid.contains(key);
+        })));
     for (size_t index = 0; index < width; ++index) {
       bodies.push_back(variants.bodies[(combination * width) + index]);
     }

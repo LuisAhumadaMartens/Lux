@@ -181,12 +181,9 @@ size_t ChosenValue(const std::string& name, const DeclaredOption& option,
 size_t CombinationIndex(const CompiledTheme& theme,
                         const std::map<std::string, std::string>& chosen) {
   size_t index = 0;
-  size_t overlaid = 0;
+  size_t position = 0;
   for (const auto& [name, option] : theme.options) {
-    if (overlaid < theme.overlays.size() &&
-        theme.overlays[overlaid].option == name) {
-      ++overlaid;
-    } else {
+    if (theme.members[position++].empty()) {
       index =
           (index * option.values.size()) + ChosenValue(name, option, chosen);
     }
@@ -210,12 +207,11 @@ bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& declared,
     return false;
   }
   declared *= option.values.size();
+  std::vector<std::string_view>& members = theme.members.emplace_back();
   if (settings_only == 1) {
-    CompiledOverlay& overlay = theme.overlays.emplace_back(
-        CompiledOverlay{.option = name, .values = {}});
-    overlay.values.reserve(option.values.size());
-    for (size_t index = 0; index < option.values.size(); ++index) {
-      overlay.values.push_back(reader.Text());
+    members.resize(option.values.size());
+    for (std::string_view& value : members) {
+      value = reader.Text();
     }
   } else {
     drawn *= option.values.size();
@@ -354,17 +350,13 @@ ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
 
 std::string ChosenSettings(const CompiledTheme& theme,
                            const std::map<std::string, std::string>& chosen) {
-  std::string settings(theme.settings.at(CombinationIndex(theme, chosen)));
-  if (settings.ends_with('}')) {
-    settings.pop_back();
-  }
-  for (const CompiledOverlay& overlay : theme.overlays) {
-    const std::string_view members = overlay.values.at(
-        ChosenValue(overlay.option, theme.options.at(overlay.option), chosen));
-    if (!members.empty() && settings.size() > 1) {
-      settings.push_back(',');
+  std::string settings(theme.settings[CombinationIndex(theme, chosen)]);
+  size_t position = 0;
+  for (const auto& [name, option] : theme.options) {
+    const std::vector<std::string_view>& members = theme.members[position++];
+    if (!members.empty()) {
+      settings.append(members[ChosenValue(name, option, chosen)]);
     }
-    settings.append(members);
   }
   settings.push_back('}');
   return settings;

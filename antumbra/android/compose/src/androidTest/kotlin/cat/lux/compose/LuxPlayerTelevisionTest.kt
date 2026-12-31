@@ -286,6 +286,10 @@ class LuxPlayerTelevisionTest {
 
     @Test
     fun mediaKeysSeekAndTogglePlaybackStartingWithTheOverlayHidden() = withLoadedMedia {
+        compose.runOnUiThread {
+            player.setSetting(LuxSettings.UI_THEME_OPTIONS, listOf("controls=theme"))
+        }
+
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
         awaitPosition(2.0)
         pressMediaKeyWithHiddenControls(KeyEvent.KEYCODE_MEDIA_REWIND)

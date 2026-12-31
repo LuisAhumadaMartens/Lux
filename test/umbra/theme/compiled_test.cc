@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -118,7 +119,7 @@ Blob& Body(Blob& blob) {
 Blob& Settings(Blob& blob, std::uint32_t combinations) {
   blob.Number(combinations);
   for (std::uint32_t index = 0; index < combinations; ++index) {
-    blob.Text("{}");
+    blob.Text("{");
   }
   return blob;
 }
@@ -328,8 +329,12 @@ TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
   const std::optional<CompiledTheme> theme = ReadCompiledTheme(Bytes(data));
   ASSERT_TRUE(theme.has_value());
   const auto overlaid = [&theme](std::string_view name) {
-    return std::ranges::find(theme->overlays, name, &CompiledOverlay::option) !=
-           theme->overlays.end();
+    const auto found = theme->options.find(std::string(name));
+    return found != theme->options.end() &&
+           !theme->members
+                .at(static_cast<size_t>(
+                    std::distance(theme->options.begin(), found)))
+                .empty();
   };
   EXPECT_TRUE(overlaid("controls"));
   EXPECT_TRUE(overlaid("fill"));

@@ -127,12 +127,13 @@ a text is its length followed by its bytes.
    which leaves out fonts, and the positions of the fragments (8) and of the structure (9 to 11) in the file.
 2. The theme identifier.
 3. The number of options, then for each option, in order of name, its name, its values, the position of its default and
-   whether it only sets settings. Such an option is followed by one text for each value: the JSON members, without
-   braces, that the value gives to the settings it controls.
+   whether it only sets settings. Such an option is followed by one text for each value: the JSON members that the
+   value gives to the settings it controls, each with its leading comma.
 4. The schemes, then the densities, each a count and that many texts.
 5. The settings: one text for each combination of the values of the other options, ordered with the last option changing
    fastest. Each is a JSON object of the values the theme layer takes from the theme under that combination, without the
-   settings that a settings-only option controls. The player appends the members of the chosen values to it.
+   settings that a settings-only option controls and without its closing brace. The player appends the members of the
+   chosen values and the brace. An option that would leave the object empty is not treated as settings-only.
 6. The layouts: for each its name, classes, slots (name and controls), rest slot and regions (name, surface and rows of
    items, each a kind, a slot name and a grow flag), then the default layout of each class, in order of class.
 7. The body of the [fonts section](ui-projection.md#theme_fonts) as one text of at most 1 MiB, which is empty for a
