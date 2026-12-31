@@ -1,5 +1,6 @@
 #include "umbra/theme/compiled.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -164,7 +165,7 @@ void Variants(Blob& blob, std::uint32_t count, std::uint32_t text) {
 Blob SettingsOnlyTheme(std::uint32_t flag) {
   Blob blob = Header();
   blob.Number(1).Text("tone").Number(2).Text("a").Text("b").Number(0);
-  blob.Number(flag).Text("{}").Text(R"({"k":1})");
+  blob.Number(flag).Text("").Text(R"("k":1)");
   Tables(blob);
   Variants(blob, 24, 0);
   return blob;
@@ -274,7 +275,8 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
       EXPECT_EQ(feed->Bodies(), ProjectTheme(*expected))
           << absl::StrCat(entries.front(), " ", entries.back(), " ",
                           PaletteIdentifier(palette));
-      EXPECT_EQ(feed->Settings(), ProjectThemeSettings(*expected))
+      EXPECT_EQ(Serialise(Parse(feed->Settings())),
+                ProjectThemeSettings(*expected))
           << absl::StrCat(entries.front(), " ", entries.back());
     }
 
@@ -313,6 +315,9 @@ TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
   Edit(manifest_, "set", "/options/controls",
        Parse(R"({"values":["theme","always"],"default":"theme",)"
              R"("settings":{"always":{"ui.controls.auto_hide_ms":0}}})"));
+  Edit(manifest_, "set", "/options/fill",
+       Parse(R"({"values":["theme","ambient"],"default":"theme",)"
+             R"("settings":{"ambient":{"ui.video.fill.mode":"ambient"}}})"));
   Edit(manifest_, "set", "/options/pace",
        Parse(R"({"values":["theme","slow"],"default":"theme",)"
              R"("settings":{"slow":{"ui.spinner.delay_ms":900}}})"));
@@ -322,10 +327,15 @@ TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
   const std::string data = Compiled();
   const std::optional<CompiledTheme> theme = ReadCompiledTheme(Bytes(data));
   ASSERT_TRUE(theme.has_value());
-  EXPECT_TRUE(theme->overlays.contains("controls"));
-  EXPECT_TRUE(theme->overlays.contains("tempo"));
-  EXPECT_FALSE(theme->overlays.contains("pace"));
-  EXPECT_EQ(theme->variants.size(), plain->variants.size() * 2);
+  const auto overlaid = [&theme](std::string_view name) {
+    return std::ranges::find(theme->overlays, name, &CompiledOverlay::option) !=
+           theme->overlays.end();
+  };
+  EXPECT_TRUE(overlaid("controls"));
+  EXPECT_TRUE(overlaid("fill"));
+  EXPECT_FALSE(overlaid("pace"));
+  EXPECT_FALSE(overlaid("tempo"));
+  EXPECT_EQ(theme->variants.size(), plain->variants.size() * 4);
 
   const std::unique_ptr<ThemeResolver> resolver = Resolver();
   ASSERT_NE(resolver, nullptr);
@@ -343,7 +353,9 @@ TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
       absl::StrAppend(&chosen, entry, " ");
     }
     EXPECT_EQ(feed->Bodies(), ProjectTheme(*expected)) << chosen;
-    EXPECT_EQ(feed->Settings(), ProjectThemeSettings(*expected)) << chosen;
+    EXPECT_EQ(Serialise(Parse(feed->Settings())),
+              ProjectThemeSettings(*expected))
+        << chosen;
   }
 }
 

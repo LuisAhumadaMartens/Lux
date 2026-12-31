@@ -33,13 +33,18 @@ inline constexpr size_t kMaxCompiledAxisValues = 8;
 inline constexpr size_t kMaxCompiledChunkFragments = 8;
 inline constexpr size_t kCompiledSectionCount = kResolvedSectionCount - 1;
 
+struct CompiledOverlay {
+  std::string option;
+  std::vector<std::string_view> values;
+};
+
 struct CompiledTheme {
   std::string_view id;
   OptionDeclarations options;
   std::vector<std::string_view> schemes;
   std::vector<std::string_view> densities;
   std::vector<std::string_view> settings;
-  std::map<std::string, std::vector<std::string_view>> overlays;
+  std::vector<CompiledOverlay> overlays;
   LayoutSet layouts;
   std::vector<std::string_view> fragments;
   std::vector<std::vector<std::uint32_t>> chunks;
@@ -50,9 +55,6 @@ struct CompiledTheme {
 
 [[nodiscard]] std::optional<CompiledTheme> ReadCompiledTheme(
     std::span<const std::uint8_t> bytes, const SharedThemeData& shared = {});
-
-[[nodiscard]] std::optional<std::string> OverlaySettings(
-    std::string_view settings, std::span<const std::string_view> overlays);
 
 [[nodiscard]] size_t CompiledVariantCount(size_t combinations, size_t schemes,
                                           size_t densities);

@@ -127,12 +127,12 @@ a text is its length followed by its bytes.
    which leaves out fonts, and the positions of the fragments (8) and of the structure (9 to 11) in the file.
 2. The theme identifier.
 3. The number of options, then for each option, in order of name, its name, its values, the position of its default and
-   whether it only sets settings. Such an option is followed by one JSON object for each value: the settings that the
-   value changes, which is empty for the default.
+   whether it only sets settings. Such an option is followed by one text for each value: the JSON members, without
+   braces, that the value gives to the settings it controls.
 4. The schemes, then the densities, each a count and that many texts.
 5. The settings: one text for each combination of the values of the other options, ordered with the last option changing
-   fastest. Each is a JSON object of the values the theme layer takes from the theme under that combination. The player
-   lays the objects of the chosen settings-only values over it, in order of option name.
+   fastest. Each is a JSON object of the values the theme layer takes from the theme under that combination, without the
+   settings that a settings-only option controls. The player appends the members of the chosen values to it.
 6. The layouts: for each its name, classes, slots (name and controls), rest slot and regions (name, surface and rows of
    items, each a kind, a slot name and a grow flag), then the default layout of each class, in order of class.
 7. The body of the [fonts section](ui-projection.md#theme_fonts) as one text of at most 1 MiB, which is empty for a
@@ -149,9 +149,9 @@ a text is its length followed by its bytes.
 
 Contexts differ in a few tokens, so sharing fragments keeps the data small.
 
-An option only sets settings when the compiler finds that, in every combination, changing it leaves each section as it
-was and changes the same settings to the same values. Such an option adds no variants, so it costs a few bytes. The
-limit of 64 combinations still counts it.
+An option only sets settings when the compiler finds that changing it leaves each section as it was, that each value
+gives the settings it controls the same text in every combination, and that no earlier such option controls them. Such
+an option adds no variants, so it costs a few bytes. The limit of 64 combinations still counts it.
 
 Themes share most of their fragments too. When a build embeds several themes, `cmake/LuxEmbedThemes.cmake` stores each
 fragment that two of them hold once, in one table, and each theme refers to it by position. Themes with the same

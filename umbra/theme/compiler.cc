@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
@@ -157,43 +159,42 @@ struct Variants {
   }
 };
 
-std::optional<base::JsonValue> SettingsObject(std::string_view text) {
+using Members = std::map<std::string, std::string>;
+
+std::optional<Members> SettingsMembers(std::string_view text) {
   absl::StatusOr<base::JsonValue> parsed =
       base::ParseJson(text, {.max_nesting = base::JsonLimits{}.max_nesting,
                              .max_entries = kMaxCompiledBodyBytes});
-  if (!parsed.ok() ||
-      !std::holds_alternative<base::JsonValue::Object>(parsed->value)) {
+  auto* object = parsed.ok()
+                     ? std::get_if<base::JsonValue::Object>(&parsed->value)
+                     : nullptr;
+  if (object == nullptr) {
     return std::nullopt;
   }
-  return *std::move(parsed);
+  Members members;
+  for (base::JsonMember& member : *object) {
+    const std::string key = member.key;
+    base::JsonValue::Object alone;
+    alone.push_back(std::move(member));
+    const absl::StatusOr<std::string> written = base::SerializeCanonicalJson(
+        base::JsonValue{.value = std::move(alone)});
+    if (!written.ok()) {
+      return std::nullopt;
+    }
+    members.emplace(key, written->substr(1, written->size() - 2));
+  }
+  return members;
 }
 
-std::optional<std::string> SettingsChange(std::string_view from,
-                                          std::string_view to) {
-  const std::optional<base::JsonValue> before = SettingsObject(from);
-  const std::optional<base::JsonValue> after = SettingsObject(to);
-  if (!before || !after) {
-    return std::nullopt;
-  }
-  base::JsonValue::Object changed;
-  for (const base::JsonMember& member :
-       std::get<base::JsonValue::Object>(after->value)) {
-    const base::JsonValue* old = before->Find(member.key);
-    if (old == nullptr || base::SerializeCanonicalJson(*old) !=
-                              base::SerializeCanonicalJson(member.value)) {
-      changed.push_back(member);
+template <typename Keep>
+std::string Joined(const Members& members, Keep keep) {
+  std::string joined;
+  for (const auto& [key, member] : members) {
+    if (keep(key)) {
+      absl::StrAppend(&joined, joined.empty() ? "" : ",", member);
     }
   }
-  absl::StatusOr<std::string> change = base::SerializeCanonicalJson(
-      base::JsonValue{.value = std::move(changed)});
-  if (!change.ok()) {
-    return std::nullopt;
-  }
-  const std::array<std::string_view, 1> overlays{*change};
-  if (OverlaySettings(from, overlays) != to) {
-    return std::nullopt;
-  }
-  return *std::move(change);
+  return joined;
 }
 
 struct OptionAxis {
@@ -211,35 +212,67 @@ struct OptionAxis {
   }
 };
 
-std::vector<std::string> SettingsOnlyOverlays(const Variants& variants,
-                                              const OptionAxis& axis) {
+bool DrawsNothing(const Variants& variants, const OptionAxis& axis) {
   const size_t combinations = variants.settings.size();
   const size_t width = variants.bodies.size() / combinations;
   const std::span<const size_t> bodies(variants.bodies);
-  std::vector<std::string> overlays(axis.values);
-  overlays[axis.initial] = "{}";
   for (size_t combination = 0; combination < combinations; ++combination) {
-    const size_t value = axis.Value(combination);
-    if (value == axis.initial) {
-      continue;
+    if (!std::ranges::equal(
+            bodies.subspan(axis.AtInitial(combination) * width, width),
+            bodies.subspan(combination * width, width))) {
+      return false;
     }
-    const size_t base = axis.AtInitial(combination);
-    if (!std::ranges::equal(bodies.subspan(base * width, width),
-                            bodies.subspan(combination * width, width))) {
+  }
+  return true;
+}
+
+std::set<std::string> ChangedKeys(const std::vector<Members>& settings,
+                                  const OptionAxis& axis) {
+  std::set<std::string> changed;
+  for (size_t combination = 0; combination < settings.size(); ++combination) {
+    const Members& before = settings[axis.AtInitial(combination)];
+    const Members& after = settings[combination];
+    for (const auto& [key, member] : before) {
+      const auto found = after.find(key);
+      if (found == after.end() || found->second != member) {
+        changed.insert(key);
+      }
+    }
+    for (const auto& [key, member] : after) {
+      if (!before.contains(key)) {
+        changed.insert(key);
+      }
+    }
+  }
+  return changed;
+}
+
+std::vector<std::string> SettingsOnlyOverlays(
+    const std::vector<Members>& settings, const OptionAxis& axis,
+    const std::set<std::string>& keys) {
+  std::vector<std::optional<std::string>> found(axis.values);
+  for (size_t combination = 0; combination < settings.size(); ++combination) {
+    std::string members =
+        Joined(settings[combination],
+               [&keys](const std::string& key) { return keys.contains(key); });
+    std::optional<std::string>& value = found[axis.Value(combination)];
+    if (value.has_value() && *value != members) {
       return {};
     }
-    const std::optional<std::string> change =
-        SettingsChange(variants.settings[base], variants.settings[combination]);
-    if (!change || (!overlays[value].empty() && overlays[value] != *change)) {
-      return {};
-    }
-    overlays[value] = *change;
+    value = std::move(members);
+  }
+  std::vector<std::string> overlays;
+  overlays.reserve(found.size());
+  for (std::optional<std::string>& value : found) {
+    overlays.push_back(std::move(value).value_or(""));
   }
   return overlays;
 }
 
 std::vector<OptionAxis> OptionAxes(const OptionDeclarations& declared,
-                                   const Variants& variants) {
+                                   const std::vector<Members>& settings,
+                                   const Variants& variants,
+                                   std::set<std::string>& overlaid) {
   std::vector<OptionAxis> axes;
   size_t stride = variants.settings.size();
   for (const auto& [name, option] : declared) {
@@ -253,17 +286,38 @@ std::vector<OptionAxis> OptionAxes(const OptionDeclarations& declared,
         axis.initial = index;
       }
     }
-    axis.overlays = SettingsOnlyOverlays(variants, axis);
+    const std::set<std::string> keys = ChangedKeys(settings, axis);
+    const bool shared = std::ranges::any_of(
+        keys,
+        [&overlaid](const std::string& key) { return overlaid.contains(key); });
+    if (!shared && DrawsNothing(variants, axis)) {
+      axis.overlays = SettingsOnlyOverlays(settings, axis, keys);
+      if (!axis.overlays.empty()) {
+        overlaid.insert(keys.begin(), keys.end());
+      }
+    }
     axes.push_back(std::move(axis));
   }
   return axes;
 }
 
-void DropSettingsOnlyCombinations(const std::vector<OptionAxis>& axes,
-                                  Variants& variants) {
+std::optional<std::vector<OptionAxis>> DropSettingsOnlyCombinations(
+    const OptionDeclarations& declared, Variants& variants) {
+  std::vector<Members> settings;
+  settings.reserve(variants.settings.size());
+  for (const std::string& text : variants.settings) {
+    std::optional<Members> members = SettingsMembers(text);
+    if (!members.has_value()) {
+      return std::nullopt;
+    }
+    settings.push_back(*std::move(members));
+  }
+  std::set<std::string> overlaid;
+  std::vector<OptionAxis> axes =
+      OptionAxes(declared, settings, variants, overlaid);
   const size_t combinations = variants.settings.size();
   const size_t width = variants.bodies.size() / combinations;
-  std::vector<std::string> settings;
+  std::vector<std::string> drawn;
   std::vector<size_t> bodies;
   for (size_t combination = 0; combination < combinations; ++combination) {
     const bool dropped =
@@ -274,13 +328,19 @@ void DropSettingsOnlyCombinations(const std::vector<OptionAxis>& axes,
     if (dropped) {
       continue;
     }
-    settings.push_back(variants.settings[combination]);
+    drawn.push_back(absl::StrCat("{",
+                                 Joined(settings[combination],
+                                        [&overlaid](const std::string& key) {
+                                          return !overlaid.contains(key);
+                                        }),
+                                 "}"));
     for (size_t index = 0; index < width; ++index) {
       bodies.push_back(variants.bodies[(combination * width) + index]);
     }
   }
-  variants.settings = std::move(settings);
+  variants.settings = std::move(drawn);
   variants.bodies = std::move(bodies);
+  return axes;
 }
 
 void AppendTexts(std::string& output, const std::vector<std::string>& texts) {
@@ -392,13 +452,18 @@ std::optional<std::string> CompileTheme(const ThemeResolver& resolver,
       }
     }
   }
-  const std::vector<OptionAxis> axes = OptionAxes(declared, variants);
-  DropSettingsOnlyCombinations(axes, variants);
+  const std::optional<std::vector<OptionAxis>> axes =
+      DropSettingsOnlyCombinations(declared, variants);
+  if (!axes.has_value()) {
+    Report(diagnostics, Severity::kError, "theme.compile.size", "theme.json",
+           "/settings", "the settings cannot be read back");
+    return std::nullopt;
+  }
   std::string output;
   AppendText(output, id);
   AppendNumber(output, declared.size());
   for (size_t position = 0; const auto& [name, option] : declared) {
-    const OptionAxis& axis = axes[position++];
+    const OptionAxis& axis = (*axes)[position++];
     AppendText(output, name);
     AppendNumber(output, option.values.size());
     for (const std::string& value : option.values) {

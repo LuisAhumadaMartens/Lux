@@ -181,8 +181,12 @@ size_t ChosenValue(const std::string& name, const DeclaredOption& option,
 size_t CombinationIndex(const CompiledTheme& theme,
                         const std::map<std::string, std::string>& chosen) {
   size_t index = 0;
+  size_t overlaid = 0;
   for (const auto& [name, option] : theme.options) {
-    if (!theme.overlays.contains(name)) {
+    if (overlaid < theme.overlays.size() &&
+        theme.overlays[overlaid].option == name) {
+      ++overlaid;
+    } else {
       index =
           (index * option.values.size()) + ChosenValue(name, option, chosen);
     }
@@ -207,10 +211,11 @@ bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& declared,
   }
   declared *= option.values.size();
   if (settings_only == 1) {
-    std::vector<std::string_view>& overlays = theme.overlays[name];
-    overlays.reserve(option.values.size());
+    CompiledOverlay& overlay = theme.overlays.emplace_back(
+        CompiledOverlay{.option = name, .values = {}});
+    overlay.values.reserve(option.values.size());
     for (size_t index = 0; index < option.values.size(); ++index) {
-      overlays.push_back(reader.Text());
+      overlay.values.push_back(reader.Text());
     }
   } else {
     drawn *= option.values.size();
@@ -354,18 +359,19 @@ class CompiledFeed final : public ThemeFeed {
         chosen_(std::move(chosen)),
         layouts_(std::move(theme_.layouts)) {
     bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
-    std::vector<std::string_view> overlays;
-    for (const auto& [name, values] : theme_.overlays) {
-      const std::string_view overlay =
-          values.at(ChosenValue(name, theme_.options.at(name), chosen_));
-      if (overlay != "{}") {
-        overlays.push_back(overlay);
+    settings_ = theme_.settings.at(CombinationIndex(theme_, chosen_));
+    if (settings_.ends_with('}')) {
+      settings_.pop_back();
+    }
+    for (const CompiledOverlay& overlay : theme_.overlays) {
+      const std::string_view members = overlay.values.at(ChosenValue(
+          overlay.option, theme_.options.at(overlay.option), chosen_));
+      if (!members.empty() && settings_.size() > 1) {
+        settings_.push_back(',');
       }
+      settings_.append(members);
     }
-    if (!overlays.empty()) {
-      overlaid_ = OverlaySettings(
-          theme_.settings.at(CombinationIndex(theme_, chosen_)), overlays);
-    }
+    settings_.push_back('}');
   }
 
   bool Select(Palette palette, const Contexts& contexts,
@@ -419,12 +425,7 @@ class CompiledFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
-  [[nodiscard]] std::string_view Settings() const override {
-    if (overlaid_) {
-      return *overlaid_;
-    }
-    return theme_.settings.at(CombinationIndex(theme_, chosen_));
-  }
+  [[nodiscard]] std::string_view Settings() const override { return settings_; }
 
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
@@ -481,7 +482,7 @@ class CompiledFeed final : public ThemeFeed {
   LayoutSelector layouts_;
   Contexts defaults_;
   SectionBodies bodies_;
-  std::optional<std::string> overlaid_;
+  std::string settings_;
   std::optional<size_t> selected_;
   std::optional<size_t> selected_srgb_;
   ThemeColours colours_;
@@ -556,40 +557,6 @@ std::optional<CompiledTheme> ReadCompiledTheme(
     return std::nullopt;
   }
   return theme;
-}
-
-std::optional<std::string> OverlaySettings(
-    std::string_view settings, std::span<const std::string_view> overlays) {
-  std::map<std::string, base::JsonValue> merged;
-  const auto add = [&merged](std::string_view text) {
-    absl::StatusOr<base::JsonValue> parsed =
-        base::ParseJson(text, {.max_nesting = base::JsonLimits{}.max_nesting,
-                               .max_entries = kMaxTokenEntries});
-    auto* members = parsed.ok()
-                        ? std::get_if<base::JsonValue::Object>(&parsed->value)
-                        : nullptr;
-    if (members == nullptr) {
-      return false;
-    }
-    for (base::JsonMember& member : *members) {
-      merged.insert_or_assign(std::move(member.key), std::move(member.value));
-    }
-    return true;
-  };
-  if (!add(settings) || !std::ranges::all_of(overlays, add)) {
-    return std::nullopt;
-  }
-  base::JsonValue::Object members;
-  members.reserve(merged.size());
-  for (auto& [key, value] : merged) {
-    members.push_back(base::JsonMember{.key = key, .value = std::move(value)});
-  }
-  absl::StatusOr<std::string> text = base::SerializeCanonicalJson(
-      base::JsonValue{.value = std::move(members)});
-  if (!text.ok()) {
-    return std::nullopt;
-  }
-  return *std::move(text);
 }
 
 size_t CompiledVariantCount(size_t combinations, size_t schemes,
