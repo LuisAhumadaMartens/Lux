@@ -777,7 +777,13 @@ std::uint64_t UiOverlayBuilder::ImageKeyFor(
   return resident.key;
 }
 
-void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density) {
+void UiOverlayBuilder::AppendImage(const ImageCommand& image, float density,
+                                   const PixelRect& scissor) {
+  const std::uint64_t key = ImageKeyFor(image.image);
+  if (key == penumbra::desktop::kNoOverlayImage) {
+    return;
+  }
+  SelectImage(key, scissor);
   const float width = image.rect.width * density;
   const float height = image.rect.height * density;
   if (width <= 0 || height <= 0) {
@@ -1077,11 +1083,7 @@ bool UiOverlayBuilder::Build(const OverlayTargetInfo& target,
       SelectImage(0, current());
       AppendIcon(*icon, density);
     } else if (const auto* image = std::get_if<ImageCommand>(&command)) {
-      const std::uint64_t key = ImageKeyFor(image->image);
-      if (key != penumbra::desktop::kNoOverlayImage) {
-        SelectImage(key, current());
-        AppendImage(*image, density);
-      }
+      AppendImage(*image, density, current());
     } else if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
       SelectImage(0, current());
       if (!AppendGlyph(*glyph, density, allow_failure)) {
