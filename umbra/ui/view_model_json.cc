@@ -17,6 +17,7 @@
 #include "umbra/theme/layout.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 

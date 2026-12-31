@@ -9,6 +9,7 @@
 #include "umbra/ui/animation.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/statistics_reduce.h"
 #include "umbra/ui/types.h"
 

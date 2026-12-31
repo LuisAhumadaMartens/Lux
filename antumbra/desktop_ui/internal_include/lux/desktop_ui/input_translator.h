@@ -148,6 +148,14 @@ class InputTranslator {
   void PressStatistics(const SDL_MouseButtonEvent& button, Point point,
                        std::vector<umbra::ui::Input>& out);
   void EndStatisticsPress(std::vector<umbra::ui::Input>& out);
+  void MoveStatisticsPress(const SDL_MouseMotionEvent& motion,
+                           std::vector<umbra::ui::Input>& out);
+  void EndMouseStatisticsPress(std::vector<umbra::ui::Input>& out);
+  void EndStatisticsKey(const SDL_KeyboardEvent& key,
+                        std::vector<umbra::ui::Input>& out);
+  void OnScroll(const SDL_MouseWheelEvent& wheel, const Layout& layout,
+                bool chrome_visible, bool seek_on_horizontal_scroll,
+                std::vector<umbra::ui::Input>& out);
   bool ReleaseStatistics(Point point, const Layout& layout,
                          std::vector<umbra::ui::Input>& out);
   void SwipeByWheel(const SDL_MouseWheelEvent& wheel, bool touch,

@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -45,12 +44,12 @@ IconId ArrowOf(umbra::ui::Direction direction) {
 
 class Writer {
  public:
-  explicit Writer(const StatisticsInput& input) : input_(input) {}
+  explicit Writer(const StatisticsInput& input) : input_(&input) {}
 
   [[nodiscard]] StatisticsText Make(std::string text, float font,
                                     float alpha = 1) const {
     StatisticsText made;
-    made.shaped = input_.shaper->Shape(text, input_.catalogue->Direction());
+    made.shaped = input_->shaper->Shape(text, input_->catalogue->Direction());
     made.text = std::move(text);
     made.font_size = font;
     made.alpha = alpha;
@@ -68,25 +67,25 @@ class Writer {
   }
 
   [[nodiscard]] float Baseline(float font, float top, float height) const {
-    const FontMetrics metrics = input_.shaper->Metrics();
+    const FontMetrics metrics = input_->shaper->Metrics();
     const float line = (metrics.ascent + metrics.descent) * font;
     return top + ((height - line) / 2) + (metrics.ascent * font);
   }
 
   [[nodiscard]] std::vector<std::string> Wrap(const std::string& text,
                                               float font, float width) const {
-    return WrapText(*input_.shaper, input_.catalogue->Direction(), text, font,
+    return WrapText(*input_->shaper, input_->catalogue->Direction(), text, font,
                     width);
   }
 
   [[nodiscard]] std::string Resolve(
       std::string_view key,
       const std::vector<umbra::ui::TextArg>& args = {}) const {
-    return input_.catalogue->Resolve(key, args);
+    return input_->catalogue->Resolve(key, args);
   }
 
  private:
-  const StatisticsInput& input_;
+  const StatisticsInput* input_;
 };
 
 struct PanelShape {
@@ -221,18 +220,18 @@ struct PlotScale {
 
   [[nodiscard]] float X(double x) const {
     return plot.x +
-           static_cast<float>(x / kStatisticsWindowSeconds) * plot.width;
+           (static_cast<float>(x / kStatisticsWindowSeconds) * plot.width);
   }
   [[nodiscard]] float Y(double value) const {
     const double share = std::clamp(value / top, 0.0, 1.0);
     return plot.Bottom() -
-           static_cast<float>(share) * plot.height * kStatisticsPlotRise;
+           (static_cast<float>(share) * plot.height * kStatisticsPlotRise);
   }
   [[nodiscard]] std::vector<Point> Line(const Run& run) const {
     std::vector<Point> points;
     points.reserve(run.size());
     for (const Sample& sample : run) {
-      points.push_back({X(sample.x), Y(sample.value)});
+      points.emplace_back(X(sample.x), Y(sample.value));
     }
     return points;
   }
@@ -241,9 +240,9 @@ struct PlotScale {
     points.reserve(run.size() * 2);
     for (const Sample& sample : run) {
       if (!points.empty()) {
-        points.push_back({X(sample.x), points.back().y});
+        points.emplace_back(X(sample.x), points.back().y);
       }
-      points.push_back({X(sample.x), Y(sample.value)});
+      points.emplace_back(X(sample.x), Y(sample.value));
     }
     return points;
   }
@@ -269,7 +268,7 @@ void FillGraphs(StatisticsGraphs& graphs, const StatisticsReadings& readings) {
   };
 
   auto& [first, second, third] = graphs.graphs;
-  const PlotScale held{first.plot, Largest(ordered, 34, buffer)};
+  const PlotScale held{.plot = first.plot, .top = Largest(ordered, 34, buffer)};
   for (const Run& run : Segments(ordered, buffer)) {
     first.areas.push_back(held.Line(run));
     first.lines.push_back(held.Line(run));
@@ -278,14 +277,15 @@ void FillGraphs(StatisticsGraphs& graphs, const StatisticsReadings& readings) {
   for (const StatisticsPoint& point : ordered) {
     if (point.stalled) {
       const float x = held.X(kRightEdge - point.age_s - 1);
-      first.stalls.push_back({x, first.plot.y,
-                              held.X(kRightEdge - point.age_s) - x,
-                              first.plot.height});
+      first.stalls.emplace_back(x, first.plot.y,
+                                held.X(kRightEdge - point.age_s) - x,
+                                first.plot.height);
     }
   }
 
-  const PlotScale flow{second.plot, std::max(Largest(ordered, 20, network),
-                                             Largest(ordered, 20, quality))};
+  const PlotScale flow{.plot = second.plot,
+                       .top = std::max(Largest(ordered, 20, network),
+                                       Largest(ordered, 20, quality))};
   for (const Run& run : Segments(ordered, quality)) {
     second.areas.push_back(flow.Steps(run));
   }
@@ -295,7 +295,8 @@ void FillGraphs(StatisticsGraphs& graphs, const StatisticsReadings& readings) {
   second.area_alpha = kStatisticsQualityAlpha;
 
   if (readings.live) {
-    const PlotScale delay{third.plot, Largest(ordered, 10, latency)};
+    const PlotScale delay{.plot = third.plot,
+                          .top = Largest(ordered, 10, latency)};
     for (const Run& run : Segments(ordered, latency)) {
       third.lines.push_back(delay.Line(run));
     }
@@ -305,13 +306,14 @@ void FillGraphs(StatisticsGraphs& graphs, const StatisticsReadings& readings) {
   for (const StatisticsPoint& point : ordered) {
     most = std::max(most, point.dropped.value_or(0));
   }
-  const PlotScale frames{third.plot, most};
+  const PlotScale frames{.plot = third.plot, .top = most};
   for (const StatisticsPoint& point : ordered) {
     if (point.dropped.value_or(0) > 0) {
       const float x = frames.X(kRightEdge - point.age_s - 0.85);
-      const float y = frames.Y(*point.dropped);
-      third.bars.push_back({x, y, frames.X(kRightEdge - point.age_s - 0.15) - x,
-                            third.plot.Bottom() - y});
+      const float y = frames.Y(point.dropped.value_or(0));
+      third.bars.emplace_back(x, y,
+                              frames.X(kRightEdge - point.age_s - 0.15) - x,
+                              third.plot.Bottom() - y);
     }
   }
 }
@@ -320,22 +322,22 @@ class GraphsBuilder {
  public:
   GraphsBuilder(const StatisticsInput& input, const Writer& writer,
                 const PanelShape& shape, StatisticsPanelLayout& panel)
-      : input_(input),
-        writer_(writer),
+      : input_(&input),
+        writer_(&writer),
         metrics_(shape.metrics),
         compact_(shape.compact),
-        panel_(panel) {}
+        panel_(&panel) {}
 
   float Place(Point origin, float width) {
-    const StatisticsReadings& readings = *input_.readings;
+    const StatisticsReadings& readings = *input_->readings;
     StatisticsGraphs graphs;
     const StatisticsPoint* point =
-        StatisticsPointAt(readings.points, input_.seconds_back);
+        StatisticsPointAt(readings.points, input_->seconds_back);
     const float label_height = metrics_.label_font * metrics_.line_height;
     float y = origin.y;
     for (std::size_t index = 0; index < graphs.graphs.size(); ++index) {
       y += index == 0 ? 0 : metrics_.graph_gap;
-      baseline_ = writer_.Baseline(metrics_.label_font, y, label_height);
+      baseline_ = writer_->Baseline(metrics_.label_font, y, label_height);
       middle_ = y + (label_height / 2);
       x_ = origin.x;
       right_ = origin.x + width;
@@ -347,29 +349,29 @@ class GraphsBuilder {
     }
     const float axis_height = kStatisticsAxisFont * metrics_.line_height;
     y += metrics_.graph_gap - kStatisticsAxisLift;
-    Axis(origin, width, writer_.Baseline(kStatisticsAxisFont, y, axis_height));
+    Axis(origin, width, writer_->Baseline(kStatisticsAxisFont, y, axis_height));
     y += axis_height;
     graphs.area = Rect{origin.x, origin.y, width, y - origin.y};
     graphs.second_width = width / static_cast<float>(kStatisticsWindowSeconds);
-    if (input_.seconds_back.has_value()) {
+    if (input_->seconds_back.has_value()) {
       graphs.reading_x =
           origin.x + (width * static_cast<float>((kStatisticsWindowSeconds -
-                                                  *input_.seconds_back) /
+                                                  *input_->seconds_back) /
                                                  kStatisticsWindowSeconds));
     }
     FillGraphs(graphs, readings);
-    panel_.graphs = std::move(graphs);
+    panel_->graphs = std::move(graphs);
     return y - origin.y;
   }
 
  private:
   void Put(std::string text, float alpha) {
     StatisticsText made =
-        alpha == 1 ? writer_.Value(std::move(text), metrics_.label_font)
-                   : writer_.Make(std::move(text), metrics_.label_font, alpha);
+        alpha == 1 ? writer_->Value(std::move(text), metrics_.label_font)
+                   : writer_->Make(std::move(text), metrics_.label_font, alpha);
     made.origin = {x_, baseline_};
     x_ += Writer::Width(made) + metrics_.label_gap;
-    panel_.labels.push_back(std::move(made));
+    panel_->labels.push_back(std::move(made));
   }
 
   void Mark(StatisticsGraphs& graphs, StatisticsMarkKind kind, float width,
@@ -385,16 +387,16 @@ class GraphsBuilder {
       if (!value.has_value()) {
         return std::string("–");
       }
-      return absl::StrCat(absl::StrFormat("%.1f", *value), unit);
+      return absl::StrCat(StatisticsDecimal(*value), unit);
     };
     if (index == 0) {
-      Put(writer_.Resolve("statistics.buffer"), kStatisticsNameAlpha);
+      Put(writer_->Resolve("statistics.buffer"), kStatisticsNameAlpha);
       Put(one(point == nullptr ? std::nullopt : point->buffer_s, " s"), 1);
-      if (std::ranges::any_of(input_.readings->points,
+      if (std::ranges::any_of(input_->readings->points,
                               &StatisticsPoint::stalled)) {
-        const std::string stall = writer_.Resolve("statistics.stall");
+        const std::string stall = writer_->Resolve("statistics.stall");
         const float width =
-            Writer::Width(writer_.Make(stall, metrics_.label_font));
+            Writer::Width(writer_->Make(stall, metrics_.label_font));
         x_ = std::max(
             x_, right_ - width - kStatisticsStallWidth - metrics_.label_gap);
         Mark(graphs, StatisticsMarkKind::kStallKey, kStatisticsStallWidth,
@@ -406,18 +408,18 @@ class GraphsBuilder {
     if (index == 1) {
       Mark(graphs, StatisticsMarkKind::kLineKey, kStatisticsMarkWidth,
            kStatisticsMarkLine);
-      Put(writer_.Resolve("statistics.network"), kStatisticsNameAlpha);
+      Put(writer_->Resolve("statistics.network"), kStatisticsNameAlpha);
       Put(one(point == nullptr ? std::nullopt : Megabits(point->bandwidth_bps),
               ""),
           1);
-      const std::string name = writer_.Resolve("statistics.quality");
+      const std::string name = writer_->Resolve("statistics.quality");
       const std::string value = one(
           point == nullptr ? std::nullopt : Megabits(point->quality_bps), "");
       const std::string unit = compact_ ? "" : " Mbit/s";
       const float needed =
           kStatisticsMarkWidth + (2 * metrics_.label_gap) +
-          Writer::Width(writer_.Make(name, metrics_.label_font)) +
-          Writer::Width(writer_.Make(value + unit, metrics_.label_font));
+          Writer::Width(writer_->Make(name, metrics_.label_font)) +
+          Writer::Width(writer_->Make(value + unit, metrics_.label_font));
       x_ = std::max(x_, right_ - needed);
       Mark(graphs, StatisticsMarkKind::kAreaKey, kStatisticsMarkWidth,
            kStatisticsMarkArea);
@@ -425,12 +427,12 @@ class GraphsBuilder {
       Put(value + unit, 1);
       return;
     }
-    if (input_.readings->live) {
-      Put(writer_.Resolve("statistics.live_delay"), kStatisticsNameAlpha);
+    if (input_->readings->live) {
+      Put(writer_->Resolve("statistics.live_delay"), kStatisticsNameAlpha);
       Put(one(point == nullptr ? std::nullopt : point->latency_s, " s"), 1);
       return;
     }
-    Put(writer_.Resolve("statistics.dropped_frames"), kStatisticsNameAlpha);
+    Put(writer_->Resolve("statistics.dropped_frames"), kStatisticsNameAlpha);
     Put(point == nullptr || !point->dropped.has_value()
             ? std::string("–")
             : absl::StrCat(*point->dropped, "/s"),
@@ -440,31 +442,31 @@ class GraphsBuilder {
   void Axis(Point origin, float width, float baseline) {
     const auto put = [this, baseline](StatisticsText text, float x) {
       text.origin = {x, baseline};
-      panel_.labels.push_back(std::move(text));
+      panel_->labels.push_back(std::move(text));
     };
-    put(writer_.Make("-60 s", kStatisticsAxisFont, kStatisticsAxisAlpha),
+    put(writer_->Make("-60 s", kStatisticsAxisFont, kStatisticsAxisAlpha),
         origin.x);
-    const std::string now = writer_.Resolve("statistics.now");
+    const std::string now = writer_->Resolve("statistics.now");
     StatisticsText end =
-        writer_.Make(now, kStatisticsAxisFont, kStatisticsAxisAlpha);
+        writer_->Make(now, kStatisticsAxisFont, kStatisticsAxisAlpha);
     const float end_width = Writer::Width(end);
     put(std::move(end), origin.x + width - end_width);
-    if (input_.seconds_back.has_value()) {
+    if (input_->seconds_back.has_value()) {
       StatisticsText reading =
-          writer_.Make(*input_.seconds_back > 0
-                           ? absl::StrCat("-", *input_.seconds_back, " s")
-                           : now,
-                       kStatisticsAxisFont, kStatisticsAxisAlpha);
+          writer_->Make(*input_->seconds_back > 0
+                            ? absl::StrCat("-", *input_->seconds_back, " s")
+                            : now,
+                        kStatisticsAxisFont, kStatisticsAxisAlpha);
       const float reading_width = Writer::Width(reading);
       put(std::move(reading), origin.x + ((width - reading_width) / 2));
     }
   }
 
-  const StatisticsInput& input_;
-  const Writer& writer_;
+  const StatisticsInput* input_;
+  const Writer* writer_;
   StatisticsMetrics metrics_;
   bool compact_;
-  StatisticsPanelLayout& panel_;
+  StatisticsPanelLayout* panel_;
   float baseline_ = 0;
   float middle_ = 0;
   float x_ = 0;
@@ -510,6 +512,20 @@ void Shift(StatisticsPanelLayout& panel, float amount) {
       }
     }
   }
+}
+
+float ValueWidth(const PanelShape& shape, float room, bool columns) {
+  if (shape.small) {
+    return room - kStatisticsActionSpace;
+  }
+  if (shape.portrait) {
+    return room;
+  }
+  if (!columns) {
+    return 0;
+  }
+  return std::min(shape.metrics.value,
+                  room - shape.metrics.column_gap - shape.metrics.graph_width);
 }
 
 struct CodeShape {
@@ -655,16 +671,7 @@ std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
     }
   }
   const bool columns = !shape->small && !shape->portrait && !shape->slim;
-  float value_width = 0;
-  if (shape->small) {
-    value_width = room - padding - kStatisticsActionSpace - terms;
-  } else if (shape->portrait) {
-    value_width = room - padding - terms;
-  } else if (columns) {
-    value_width =
-        std::min(metrics.value, room - padding - terms - metrics.column_gap -
-                                    metrics.graph_width);
-  }
+  const float value_width = ValueWidth(*shape, room - padding - terms, columns);
   float panel_width = room;
   if (shape->slim) {
     panel_width = std::min(room, padding + metrics.graph_width);

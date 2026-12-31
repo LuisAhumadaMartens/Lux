@@ -2,13 +2,14 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "umbra/ui/types.h"
@@ -19,9 +20,8 @@ namespace {
 constexpr std::string_view kMissing = "–";
 
 std::string OneDecimal(std::optional<double> value) {
-  return value.has_value() && std::isfinite(*value)
-             ? absl::StrFormat("%.1f", *value)
-             : std::string(kMissing);
+  return value.has_value() && std::isfinite(*value) ? StatisticsDecimal(*value)
+                                                    : std::string(kMissing);
 }
 
 std::string Trimmed(double value) {
@@ -35,9 +35,10 @@ std::string WithUnit(const std::string& value, std::string_view unit) {
 std::string Grouped(std::uint64_t value, Locale locale) {
   const bool comma = locale != Locale::kSpanish && locale != Locale::kRussian &&
                      locale != Locale::kCatalan;
-  const std::string_view mark = comma                        ? ","
-                                : locale == Locale::kRussian ? "\u00A0"
-                                                             : ".";
+  std::string_view mark = locale == Locale::kRussian ? "\u00A0" : ".";
+  if (comma) {
+    mark = ",";
+  }
   const std::uint64_t first_grouped =
       locale == Locale::kSpanish || locale == Locale::kRussian ? 10'000 : 1'000;
   std::string digits = absl::StrCat(value);
@@ -97,11 +98,18 @@ std::string CodecValue(const StatisticsReadings& readings) {
 
 }
 
+std::string StatisticsDecimal(double value) {
+  const std::int64_t tenths = std::llround(value * 10);
+  const std::int64_t size = std::abs(tenths);
+  return absl::StrCat(tenths < 0 ? "-" : "", size / 10, ".", size % 10);
+}
+
 StatisticsGroups StatisticsRows(const StatisticsReadings& readings,
                                 const StringCatalogue& catalogue,
                                 std::optional<int> last_code, bool all) {
-  const auto text = [&catalogue](std::string_view key,
-                                 std::vector<umbra::ui::TextArg> args = {}) {
+  const auto text = [&catalogue](
+                        std::string_view key,
+                        const std::vector<umbra::ui::TextArg>& args = {}) {
     return catalogue.Resolve(key, args);
   };
   const auto row = [&text](std::string_view key, std::string value) {
@@ -174,10 +182,12 @@ StatisticsGroups StatisticsRows(const StatisticsReadings& readings,
   playback.push_back(row("statistics.stalls", stalls));
   playback.push_back(row("statistics.quality_changes", switches));
   playback.push_back(row("statistics.dropped", dropped));
-  playback.push_back(row("statistics.decoder",
-                         !readings.hardware.has_value() ? std::string(kMissing)
-                         : *readings.hardware ? text("statistics.hardware")
-                                              : text("statistics.software")));
+  std::string decoder(kMissing);
+  if (readings.hardware.has_value()) {
+    decoder = text(*readings.hardware ? "statistics.hardware"
+                                      : "statistics.software");
+  }
+  playback.push_back(row("statistics.decoder", std::move(decoder)));
 
   session.push_back(row("statistics.time_to_start",
                         WithUnit(OneDecimal(readings.startup_s), "s")));

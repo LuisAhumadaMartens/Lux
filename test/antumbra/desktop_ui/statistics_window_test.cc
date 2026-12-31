@@ -6,14 +6,19 @@
 #include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
 #include "lux/desktop_ui/accessibility_tree.h"
+#include "lux/desktop_ui/geometry.h"
+#include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
+#include "offscreen_presenter.h"
 #include "scenarios.h"
 #include "ui_rig.h"
 #include "umbra/ui/input.h"
@@ -387,9 +392,26 @@ TEST_P(DesktopUiStatisticsTest, TheSquaresShrinkWithThePlayer) {
     float gap;
     bool upright;
   };
-  for (const Case& size :
-       {Case{960, 540, 58, 10, false}, Case{400, 225, 38, 6, false},
-        Case{300, 169, 32, 6, false}, Case{360, 640, 50, 10, true}}) {
+  for (const Case& size : {Case{.width = 960,
+                                .height = 540,
+                                .side = 58,
+                                .gap = 10,
+                                .upright = false},
+                           Case{.width = 400,
+                                .height = 225,
+                                .side = 38,
+                                .gap = 6,
+                                .upright = false},
+                           Case{.width = 300,
+                                .height = 169,
+                                .side = 32,
+                                .gap = 6,
+                                .upright = false},
+                           Case{.width = 360,
+                                .height = 640,
+                                .side = 50,
+                                .gap = 10,
+                                .upright = true}}) {
     if (!SetUpPlayer(size.width, size.height)) {
       return;
     }

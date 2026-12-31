@@ -2592,14 +2592,8 @@ class Painter {
           (themed_disc || replay_disc.has_value() || bare_replay)
               ? kReplayForeground
               : colours.foreground;
-      if (icon_turn_ != 0) {
-        list_.PushMotion(RotationAbout(icon.Centre(), icon_turn_), 1.0F);
-      }
-      PaintIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
-                icon_alpha, motion);
-      if (icon_turn_ != 0) {
-        list_.PopMotion();
-      }
+      PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
+                      icon_alpha, motion);
     }
     icon_shadow_.reset();
     if (Focused(control.id)) {
@@ -3522,13 +3516,7 @@ class Painter {
 
   void PaintChrome(bool ended) {
     PaintSurfaces(ended);
-    const bool holding = layout_->statistics_holding;
-    const float held = HoldProgress();
-    if (holding) {
-      const float faded = EvaluateEasing(kStatisticsHoldEase, held);
-      list_.PushMotion(Affine{}, 1 - ((1 - kStatisticsHoldFade) * faded));
-    }
-    const ControlLayout* held_settings = nullptr;
+    PushHoldFade();
     if (layout_->minimal_track) {
       PaintRestingTrack();
     }
@@ -3540,17 +3528,10 @@ class Painter {
       }
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
-      if (view == nullptr) {
-        continue;
-      }
-      if (holding && control.id == ControlId::kSettings) {
-        held_settings = &control;
+      if (view == nullptr || LeftOutOfChrome(control.id)) {
         continue;
       }
       if (control.id == ControlId::kReplayCentre) {
-        if (StatisticsShown()) {
-          continue;
-        }
         const Pose pose = input_.animator == nullptr
                               ? Pose{}
                               : input_.animator->Replay(input_.now_us);
@@ -3590,16 +3571,53 @@ class Painter {
       PaintText(block.shaped, block.origin, block.font_size,
                 Scaled(style_.text_primary, input_.chrome_alpha));
     }
-    if (holding) {
-      list_.PopMotion();
+    PopHoldFade();
+  }
+
+  [[nodiscard]] bool LeftOutOfChrome(ControlId id) const {
+    return (layout_->statistics_holding && id == ControlId::kSettings) ||
+           (StatisticsShown() && id == ControlId::kReplayCentre);
+  }
+
+  void PushHoldFade() {
+    if (!layout_->statistics_holding) {
+      return;
     }
-    if (held_settings != nullptr) {
-      const ControlView* view = umbra::ui::FindControl(
-          view_model_->controls.controls, ControlId::kSettings);
-      icon_turn_ =
-          input_.reduced_motion ? 0.0F : held * 2 * std::numbers::pi_v<float>;
-      PaintButton(*held_settings, *view);
-      icon_turn_ = 0;
+    const float faded = EvaluateEasing(kStatisticsHoldEase, HoldProgress());
+    list_.PushMotion(Affine{}, 1 - ((1 - kStatisticsHoldFade) * faded));
+  }
+
+  void PopHoldFade() {
+    if (!layout_->statistics_holding) {
+      return;
+    }
+    list_.PopMotion();
+    PaintHeldSettings();
+  }
+
+  void PaintHeldSettings() {
+    const auto found = std::ranges::find(
+        layout_->controls, ControlId::kSettings, &ControlLayout::id);
+    const ControlView* view = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kSettings);
+    if (found == layout_->controls.end() || view == nullptr) {
+      return;
+    }
+    icon_turn_ = input_.reduced_motion
+                     ? 0.0F
+                     : HoldProgress() * 2 * std::numbers::pi_v<float>;
+    PaintButton(*found, *view);
+    icon_turn_ = 0;
+  }
+
+  void PaintTurnedIcon(const Rect& icon, IconId icon_id, const Rgba& colour,
+                       float alpha, const std::optional<IconMotion>& motion) {
+    if (icon_turn_ != 0) {
+      list_.PushMotion(RotationAbout(icon.Centre(), icon_turn_), 1.0F);
+    }
+    PaintIcon(icon, icon_id, colour, alpha, motion);
+    if (icon_turn_ != 0) {
+      list_.PopMotion();
     }
   }
 

@@ -7,6 +7,7 @@
 
 #include "absl/time/time.h"
 #include "lux/desktop_ui/statistics.h"
+#include "penumbra/interface/stream_info.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
 #include "umbra/player/statistics.h"

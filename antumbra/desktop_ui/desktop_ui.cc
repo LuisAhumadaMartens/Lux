@@ -469,25 +469,25 @@ void DesktopUi::ReportInputKind(const SDL_Event& event) {
   }
 }
 
+bool DesktopUi::TrackWindowFocus(const SDL_Event& event) {
+  const bool gained = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
+  if (!gained && event.type != SDL_EVENT_WINDOW_FOCUS_LOST) {
+    return false;
+  }
+  window_focused_ = gained;
+  return true;
+}
+
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_on_horizontal_scroll) {
-  const bool focus_changed = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED ||
-                             event.type == SDL_EVENT_WINDOW_FOCUS_LOST;
-  if (focus_changed) {
-    window_focused_ = event.type == SDL_EVENT_WINDOW_FOCUS_GAINED;
-  }
+  const bool focus_changed = TrackWindowFocus(event);
   if (layout_.error.has_value()) {
     HandleErrorInput(event, *layout_.error);
     return true;
   }
   ReportInputKind(event);
-  if (layout_.statistics_panel.has_value() &&
-      !layout_.statistics_code.has_value() &&
-      HandleStatisticsInput(event, *layout_.statistics_panel)) {
-    if (snapshot_ != nullptr) {
-      UpdateLayout(layout_.viewport);
-    }
+  if (TakenByStatistics(event)) {
     return true;
   }
   const bool chrome_visible =
@@ -526,8 +526,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   std::vector<umbra::ui::Input> inputs = translator_.Translate(
       event, layout_, chrome_visible, fullscreen, seek_devices,
-      seek_on_horizontal_scroll, volume_focused, now_us,
-      focused != nullptr && focused->target == umbra::ui::ControlId::kSettings);
+      seek_on_horizontal_scroll, volume_focused, now_us, SettingsFocused());
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }
@@ -633,6 +632,25 @@ void DesktopUi::StepErrorFocus(std::span<const ErrorButton> buttons,
                        ? buttons.front().action
                        : (found + 1)->action;
   }
+}
+
+bool DesktopUi::SettingsFocused() const {
+  const auto* focused =
+      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
+  return focused != nullptr &&
+         focused->target == umbra::ui::ControlId::kSettings;
+}
+
+bool DesktopUi::TakenByStatistics(const SDL_Event& event) {
+  if (!layout_.statistics_panel.has_value() ||
+      layout_.statistics_code.has_value() ||
+      !HandleStatisticsInput(event, *layout_.statistics_panel)) {
+    return false;
+  }
+  if (snapshot_ != nullptr) {
+    UpdateLayout(layout_.viewport);
+  }
+  return true;
 }
 
 bool DesktopUi::WantsStatistics() const {

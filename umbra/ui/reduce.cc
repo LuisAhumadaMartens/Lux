@@ -19,6 +19,7 @@
 #include "umbra/ui/input.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/statistics_reduce.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -290,6 +291,46 @@ std::optional<Input> NormalizeCodeKey(const StatisticsCode& code,
   return std::nullopt;
 }
 
+bool ControlEnabled(const View& view, ControlId id) {
+  const ControlView* control = FindControl(*view.controls, id);
+  return control != nullptr && control->enabled;
+}
+
+std::optional<Input> ResolvePress(const View& view, ControlId id) {
+  if (id == ControlId::kSettings && HoldCompleted(*view.prev)) {
+    return std::nullopt;
+  }
+  return ResolveActivate(view, id);
+}
+
+std::optional<Input> ResolveStatisticsHold(const View& view,
+                                           const BeginStatisticsHold& begin) {
+  if (StatisticsAllowed(*view.prev, *view.config) &&
+      !view.prev->statistics.code &&
+      ControlEnabled(view, ControlId::kSettings)) {
+    return Input{Intent{begin}};
+  }
+  return begin.key ? ResolveActivate(view, ControlId::kSettings) : std::nullopt;
+}
+
+std::optional<Input> ResolveStatisticsRelease(const View& view) {
+  const auto& hold = view.prev->statistics.hold;
+  if (hold && hold->key && !hold->completed) {
+    return ResolveActivate(view, ControlId::kSettings);
+  }
+  return Input{Intent{EndStatisticsHold{}}};
+}
+
+bool AllowsStatisticsCode(const View& view) {
+  return StatisticsAllowed(*view.prev, *view.config) &&
+         ControlEnabled(view, ControlId::kSettings);
+}
+
+bool AllowsMenuToggle(const View& view) {
+  return !HoldCompleted(*view.prev) &&
+         (MenuIsOpen(*view.prev) || ControlEnabled(view, ControlId::kSettings));
+}
+
 std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
   const UiState& prev = *view.prev;
   const Input same{intent};
@@ -297,8 +338,7 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
     return allowed ? std::optional<Input>(same) : std::nullopt;
   };
   const auto control_enabled = [&view](ControlId id) {
-    const ControlView* control = FindControl(*view.controls, id);
-    return control != nullptr && control->enabled;
+    return ControlEnabled(view, id);
   };
   const bool can_play_pause =
       InAdBreak(prev) ||
@@ -366,33 +406,19 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return std::optional<Input>();
           },
           [&](const Activate& activate) {
-            if (activate.id == ControlId::kSettings && HoldCompleted(prev)) {
-              return std::optional<Input>();
-            }
-            return ResolveActivate(view, activate.id);
+            return ResolvePress(view, activate.id);
           },
           [&](const BeginStatisticsHold& begin) {
-            if (StatisticsAllowed(prev, *view.config) &&
-                !prev.statistics.code &&
-                control_enabled(ControlId::kSettings)) {
-              return allow(true);
-            }
-            return begin.key ? ResolveActivate(view, ControlId::kSettings)
-                             : std::optional<Input>();
+            return ResolveStatisticsHold(view, begin);
           },
           [&](const ShowStatisticsCode&) {
-            return allow(StatisticsAllowed(prev, *view.config) &&
-                         control_enabled(ControlId::kSettings));
+            return allow(AllowsStatisticsCode(view));
           },
           [&](const EnterStatisticsCode&) {
             return allow(StatisticsAllowed(prev, *view.config));
           },
           [&](const EndStatisticsHold&) {
-            const auto& hold = prev.statistics.hold;
-            if (hold && hold->key && !hold->completed) {
-              return ResolveActivate(view, ControlId::kSettings);
-            }
-            return allow(true);
+            return ResolveStatisticsRelease(view);
           },
           [&](const FocusControl& focus_control) {
             const ControlView* control =
@@ -400,11 +426,7 @@ std::optional<Input> NormalizeIntent(const View& view, const Intent& intent) {
             return allow(control != nullptr && control->focusable);
           },
           [&](const FocusTraverse&) { return allow(!MenuIsOpen(prev)); },
-          [&](const OpenMenu&) {
-            return allow(
-                !HoldCompleted(prev) &&
-                (MenuIsOpen(prev) || control_enabled(ControlId::kSettings)));
-          },
+          [&](const OpenMenu&) { return allow(AllowsMenuToggle(view)); },
           [&](const MenuNavigate&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuBack&) { return allow(MenuIsOpen(prev)); },
           [&](const MenuActivate&) { return allow(MenuIsOpen(prev)); },

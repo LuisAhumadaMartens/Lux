@@ -2,20 +2,21 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <vector>
 
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/statistics_style.h"
+#include "lux/desktop_ui/text_shaper.h"
 #include "umbra/ui/statistics.h"
 
 namespace lux::desktop_ui {
 namespace {
 
-constexpr float kShadowSteps = 6;
+constexpr int kShadowSteps = 6;
 constexpr float kMicrosPerSecond = 1'000'000;
 
 Rgba Faded(Rgba colour, float alpha) {
@@ -89,9 +90,10 @@ void PaintShade(DrawList& list, const Rect& area) {
 void PaintSquare(DrawList& list, const StatisticsSquare& square, float radius,
                  umbra::ui::StatisticsCodeResult result) {
   const bool wrong = result == umbra::ui::StatisticsCodeResult::kWrong;
-  const Rgba edge = wrong            ? kStatisticsWrong
-                    : square.entered ? kStatisticsInk
-                                     : kStatisticsEdge;
+  Rgba edge = square.entered ? kStatisticsInk : kStatisticsEdge;
+  if (wrong) {
+    edge = kStatisticsWrong;
+  }
   list.FillAndStrokeRoundedRect(
       square.box, radius,
       square.entered ? kStatisticsInk : kStatisticsSquareFill,
@@ -129,8 +131,10 @@ void PaintArea(DrawList& list, const std::vector<Point>& points, float bottom,
     return;
   }
   const float last = points.back().x - shift;
-  for (float column = std::floor(points.front().x - shift); column < last;
-       column += 1) {
+  const float first = std::floor(points.front().x - shift);
+  const int columns = static_cast<int>(std::ceil(last - first));
+  for (int step = 0; step < columns; ++step) {
+    const float column = first + static_cast<float>(step);
     const float middle = column + 0.5F + shift;
     while (segment + 2 < points.size() && points[segment + 1].x <= middle) {
       ++segment;
@@ -204,7 +208,8 @@ void PaintGraphs(DrawList& list, const StatisticsGraphs& graphs, float shift) {
 void PaintFadeOut(DrawList& list, const Rect& panel, const Rgba& fill) {
   constexpr float kHeight = 34;
   constexpr float kStep = 2;
-  for (float offset = 0; offset < kHeight; offset += kStep) {
+  for (int band = 0; band < static_cast<int>(kHeight / kStep); ++band) {
+    const float offset = static_cast<float>(band) * kStep;
     list.FillRoundedRect(
         {panel.x, panel.Bottom() - kHeight + offset, panel.width, kStep}, 0,
         Faded(fill, (offset + (kStep / 2)) / kHeight));
@@ -242,8 +247,9 @@ void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
     }
     list.PushMotion(motion, 1.0F);
     if (glow > 0) {
-      for (float step = kShadowSteps; step > 0; --step) {
-        const float reach = kStatisticsWinGlow * step / kShadowSteps;
+      for (int step = kShadowSteps; step > 0; --step) {
+        const float reach = kStatisticsWinGlow * static_cast<float>(step) /
+                            static_cast<float>(kShadowSteps);
         list.FillRoundedRect(square.box.Inflated(reach), code.radius + reach,
                              Faded(kStatisticsInk, 0.7F * glow / 12));
       }

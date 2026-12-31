@@ -14,17 +14,21 @@ namespace umbra::ui {
 namespace {
 
 struct StatisticsContext {
-  UiState& next;
+  UiState* next;
   Micros now_us;
-  const ArmTimer& arm;
+  const ArmTimer* arm;
+
+  [[nodiscard]] std::uint64_t Arm(TimerKind kind, Micros delay_us) const {
+    return (*arm)(kind, delay_us);
+  }
 };
 
 void ShowCode(const StatisticsContext& context, bool touch) {
-  StatisticsState& statistics = context.next.statistics;
+  StatisticsState& statistics = context.next->statistics;
   if (statistics.code) {
     return;
   }
-  context.next.menu = menu::Closed{};
+  context.next->menu = menu::Closed{};
   statistics.code = StatisticsCode{.entered = {},
                                    .result = StatisticsCodeResult::kPending,
                                    .touch = touch,
@@ -42,7 +46,7 @@ bool ClosesShownPanel(UiState& next) {
 
 void BeginHold(const StatisticsContext& context,
                const BeginStatisticsHold& begin) {
-  StatisticsState& statistics = context.next.statistics;
+  StatisticsState& statistics = context.next->statistics;
   if (statistics.hold) {
     statistics.hold.reset();
     return;
@@ -54,24 +58,25 @@ void BeginHold(const StatisticsContext& context,
       .completed = false,
       .started_us = context.now_us,
       .reveal_timer =
-          context.arm(TimerKind::kStatisticsReveal, kStatisticsRevealUs),
-      .hold_timer = context.arm(TimerKind::kStatisticsHold, kStatisticsHoldUs)};
+          context.Arm(TimerKind::kStatisticsReveal, kStatisticsRevealUs),
+      .hold_timer = context.Arm(TimerKind::kStatisticsHold, kStatisticsHoldUs)};
 }
 
 void EnterDirection(const StatisticsContext& context,
                     const EnterStatisticsCode& enter) {
-  StatisticsState& statistics = context.next.statistics;
+  StatisticsState& statistics = context.next->statistics;
   if (!statistics.code) {
-    if (ClosesShownPanel(context.next)) {
+    if (ClosesShownPanel(*context.next)) {
       return;
     }
     ShowCode(context, enter.touch);
   }
-  StatisticsCode& code = *statistics.code;
-  code.touch = code.touch || enter.touch;
-  if (code.result != StatisticsCodeResult::kPending) {
+  if (!statistics.code ||
+      statistics.code->result != StatisticsCodeResult::kPending) {
     return;
   }
+  StatisticsCode& code = *statistics.code;
+  code.touch = code.touch || enter.touch;
   const Direction expected = kStatisticsCode.at(code.entered.size());
   code.entered.push_back(enter.direction);
   code.changed_us = context.now_us;
@@ -83,20 +88,22 @@ void EnterDirection(const StatisticsContext& context,
     code.result = StatisticsCodeResult::kAccepted;
     delay = kStatisticsAcceptedUs;
   }
-  code.timer = context.arm(TimerKind::kStatisticsCode, delay);
+  code.timer = context.Arm(TimerKind::kStatisticsCode, delay);
 }
 
-void CompleteHold(const StatisticsContext& context) {
-  StatisticsHold& hold = *context.next.statistics.hold;
+void CompleteHold(const StatisticsContext& context, StatisticsHold& hold) {
   hold.completed = true;
   hold.revealed = false;
-  if (!ClosesShownPanel(context.next)) {
+  if (!ClosesShownPanel(*context.next)) {
     ShowCode(context, hold.touch);
   }
 }
 
-void ExpireCode(const StatisticsContext& context) {
-  StatisticsState& statistics = context.next.statistics;
+void ExpireCode(const StatisticsContext& context, std::uint64_t generation) {
+  StatisticsState& statistics = context.next->statistics;
+  if (!statistics.code || statistics.code->timer != generation) {
+    return;
+  }
   if (statistics.code->result == StatisticsCodeResult::kAccepted) {
     statistics.code.reset();
     statistics.panel = true;
@@ -109,31 +116,46 @@ void ExpireCode(const StatisticsContext& context) {
 }
 
 void ReduceTimer(const StatisticsContext& context, const TimerFired& timer) {
-  StatisticsState& statistics = context.next.statistics;
-  auto& hold = statistics.hold;
-  if (timer.kind == TimerKind::kStatisticsReveal && hold && !hold->completed &&
+  if (timer.kind == TimerKind::kStatisticsCode) {
+    ExpireCode(context, timer.generation);
+    return;
+  }
+  auto& hold = context.next->statistics.hold;
+  if (!hold || hold->completed) {
+    return;
+  }
+  if (timer.kind == TimerKind::kStatisticsReveal &&
       timer.generation == hold->reveal_timer) {
     hold->revealed = true;
-  } else if (timer.kind == TimerKind::kStatisticsHold && hold &&
-             !hold->completed && timer.generation == hold->hold_timer) {
-    CompleteHold(context);
-  } else if (timer.kind == TimerKind::kStatisticsCode && statistics.code &&
-             timer.generation == statistics.code->timer) {
-    ExpireCode(context);
+  } else if (timer.kind == TimerKind::kStatisticsHold &&
+             timer.generation == hold->hold_timer) {
+    CompleteHold(context, *hold);
+  }
+}
+
+void MoveHold(StatisticsState& statistics, double distance_px) {
+  const auto& hold = statistics.hold;
+  if (hold && !hold->completed && !hold->key &&
+      distance_px >
+          (hold->touch ? kStatisticsFingerDrift : kStatisticsPointerDrift)) {
+    statistics.hold.reset();
+  }
+}
+
+void Close(StatisticsState& statistics) {
+  if (statistics.code) {
+    statistics.code.reset();
+  } else {
+    statistics.panel = false;
   }
 }
 
 void ReduceIntent(const StatisticsContext& context, const Intent& intent) {
-  StatisticsState& statistics = context.next.statistics;
+  StatisticsState& statistics = context.next->statistics;
   if (const auto* begin = std::get_if<BeginStatisticsHold>(&intent)) {
     BeginHold(context, *begin);
   } else if (const auto* move = std::get_if<MoveStatisticsHold>(&intent)) {
-    const auto& hold = statistics.hold;
-    if (hold && !hold->completed && !hold->key &&
-        move->distance_px >
-            (hold->touch ? kStatisticsFingerDrift : kStatisticsPointerDrift)) {
-      statistics.hold.reset();
-    }
+    MoveHold(statistics, move->distance_px);
   } else if (std::holds_alternative<EndStatisticsHold>(intent) ||
              std::holds_alternative<CancelStatisticsHold>(intent) ||
              std::holds_alternative<OpenMenu>(intent)) {
@@ -144,11 +166,7 @@ void ReduceIntent(const StatisticsContext& context, const Intent& intent) {
   } else if (const auto* enter = std::get_if<EnterStatisticsCode>(&intent)) {
     EnterDirection(context, *enter);
   } else if (std::holds_alternative<CloseStatistics>(intent)) {
-    if (statistics.code) {
-      statistics.code.reset();
-    } else {
-      statistics.panel = false;
-    }
+    Close(statistics);
   }
 }
 
@@ -178,7 +196,7 @@ void ReduceStatistics(UiState& next, const UiConfig& config, Micros now_us,
     next.statistics.panel = next.statistics.panel && config.statistics;
     return;
   }
-  const StatisticsContext context{.next = next, .now_us = now_us, .arm = arm};
+  const StatisticsContext context{.next = &next, .now_us = now_us, .arm = &arm};
   if (const auto* timer = std::get_if<TimerFired>(&input)) {
     ReduceTimer(context, *timer);
   } else if (const auto* intent = std::get_if<Intent>(&input)) {

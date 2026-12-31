@@ -71,6 +71,8 @@ struct StatisticsRow {
 
 using StatisticsGroups = std::array<std::vector<StatisticsRow>, 3>;
 
+[[nodiscard]] std::string StatisticsDecimal(double value);
+
 [[nodiscard]] StatisticsGroups StatisticsRows(
     const StatisticsReadings& readings, const StringCatalogue& catalogue,
     std::optional<int> last_code, bool all);
