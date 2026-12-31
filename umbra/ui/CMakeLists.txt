@@ -3,6 +3,7 @@ add_library(umbra_ui STATIC
   controls.cc
   driver.cc
   error_facts.cc
+  flat_menu.cc
   invariants.cc
   keyboard_map.cc
   layout.cc

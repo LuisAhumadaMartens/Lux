@@ -1234,6 +1234,82 @@ test("a list theme shows its categories beside their choices and closes in one s
   }
 });
 
+test("a sheet theme shows every section at once and opens a page for a long list of tracks", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.lantern" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    await fixture(page, ({ player }) => {
+      player.addTextTrack(1, "English captions", "en");
+      player.addTextTrack(1, "French captions", "fr");
+    });
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=sheet]");
+    const section = (name) => menu.getByRole("group", { name, exact: true });
+    const radio = (group, name) => section(group).getByRole("menuitemradio", { name, exact: true });
+    const focused = (group, name) => section(group).locator("[role^=menuitem]:focus").getByText(name, { exact: true }).waitFor();
+    await settings.click();
+    for (const name of [/^Quality/, "Audio", "Subtitles", "Speed"]) {
+      await menu.getByRole("group", { name, exact: typeof name === "string" }).waitFor();
+    }
+    await focused("Quality", "Auto");
+    await page.keyboard.press("ArrowDown");
+    await focused("Audio", "English");
+    await page.keyboard.press("ArrowRight");
+    await focused("Audio", "Espanol");
+    await page.keyboard.press("Enter");
+    await section("Audio").locator("[aria-checked=true]", { hasText: "Espanol" }).waitFor();
+
+    await radio("Speed", "1.5×").click();
+    await section("Speed").locator("[aria-checked=true]", { hasText: "1.5×" }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
+    await radio("Audio", "English").click();
+    await section("Audio").locator("[aria-checked=true]", { hasText: "English" }).waitFor();
+
+    await menu.getByRole("menuitem", { name: "Subtitles, Off", exact: true }).click();
+    await menu.getByRole("menuitemradio", { name: "French captions", exact: true }).click();
+    await menu.locator("[aria-checked=true]", { hasText: "French captions" }).waitFor();
+    await page.keyboard.press("Escape");
+    await section("Speed").waitFor();
+    await menu.getByRole("menuitem", { name: "Subtitles, French captions", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await settings.waitFor();
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a drawer theme stands on the whole right edge with its own close button", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.beam" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=drawer]");
+    const quality = menu.getByRole("group", { name: "Quality", exact: true });
+    const focused = () => quality.locator("[role=menuitemradio]:focus");
+    await settings.click();
+    await focused().getByText("Auto", { exact: true }).waitFor();
+    await page.keyboard.press("ArrowDown");
+    await focused().getByText("180p", { exact: true }).waitFor();
+    await page.keyboard.press("Enter");
+    await quality.locator("[aria-checked=true]", { hasText: "180p" }).waitFor();
+    await page.waitForFunction(() => {
+      const root = globalThis.fixture.element.shadowRoot;
+      const panel = root.querySelector("[data-menu-style=drawer]");
+      return panel.getAnimations().length === 0;
+    });
+    const [drawer, player] = await Promise.all([menu.boundingBox(), page.locator("lux-player").boundingBox()]);
+    assert.deepEqual([Math.round(drawer.width), Math.round(drawer.height), Math.round(drawer.x + drawer.width)],
+      [304, Math.round(player.height), Math.round(player.x + player.width)]);
+    await menu.getByRole("button", { name: "Close", exact: true }).click();
+    await menu.waitFor({ state: "hidden" });
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the settings panel lists the speeds of the theme and names what the mute row does", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
   try {

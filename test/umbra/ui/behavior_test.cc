@@ -1635,6 +1635,178 @@ TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
   EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
 }
 
+MenuNode FlatSection(std::string id, std::vector<std::string> choices,
+                     std::size_t chosen) {
+  MenuNode node{.id = id,
+                .label_key = "menu.literal",
+                .kind = MenuItemKind::kSubmenu,
+                .selected = false,
+                .children = {},
+                .label_args = {}};
+  for (std::size_t index = 0; index < choices.size(); ++index) {
+    node.children.push_back(MenuNode{.id = id + "." + choices[index],
+                                     .label_key = "menu.literal",
+                                     .kind = MenuItemKind::kChoice,
+                                     .selected = index == chosen,
+                                     .children = {},
+                                     .label_args = {}});
+  }
+  return node;
+}
+
+std::shared_ptr<const MenuNode> FlatRoot(std::size_t audio_choices) {
+  std::vector<std::string> audio = {"a", "b", "c"};
+  audio.resize(audio_choices);
+  MenuNode root;
+  root.children.push_back(FlatSection("quality", {"auto", "high", "low"}, 1));
+  root.children.push_back(FlatSection("audio", audio, 0));
+  root.children.push_back(FlatSection("captions", {"off", "en", "es"}, 2));
+  root.children.push_back(MenuNode{.id = "control:pip",
+                                   .label_key = "control.pip",
+                                   .kind = MenuItemKind::kChoice,
+                                   .selected = false,
+                                   .children = {},
+                                   .label_args = {}});
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+UiConfig FlatConfig(FlatMenu kind, bool rtl) {
+  UiConfig config;
+  config.themed_menu = true;
+  config.flat_menu = kind;
+  config.rtl = rtl;
+  return config;
+}
+
+void OpenFlat(Harness& harness, std::size_t audio_choices) {
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = FlatRoot(audio_choices)});
+  harness.Send(OpenMenu{});
+}
+
+void ExpectAt(Harness& harness, const std::vector<std::uint32_t>& path,
+              std::uint32_t highlighted) {
+  EXPECT_TRUE(harness.Snapshot()->menu.open);
+  EXPECT_EQ(harness.Snapshot()->menu.path, path);
+  EXPECT_EQ(harness.Snapshot()->menu.highlighted, highlighted);
+}
+
+TEST(Menu, ASheetMovesAlongItsSectionsAndAcrossTheirChoices) {
+  for (const bool rtl : {false, true}) {
+    const Direction on = rtl ? Direction::kLeft : Direction::kRight;
+    const Direction back = rtl ? Direction::kRight : Direction::kLeft;
+    Harness harness(FlatConfig(FlatMenu::kSheet, rtl));
+    OpenFlat(harness, 2);
+    ExpectAt(harness, {0}, 1);
+    harness.Send(MenuNavigate{.direction = on});
+    ExpectAt(harness, {0}, 2);
+    harness.Send(MenuNavigate{.direction = on});
+    ExpectAt(harness, {1}, 0);
+    harness.Send(MenuNavigate{.direction = back});
+    ExpectAt(harness, {0}, 2);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {1}, 0);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {}, 2);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {}, 3);
+    harness.Send(MenuNavigate{.direction = on});
+    ExpectAt(harness, {}, 3);
+    harness.Send(MenuNavigate{.direction = Direction::kDown});
+    ExpectAt(harness, {0}, 1);
+    harness.Send(MenuNavigate{.direction = Direction::kUp});
+    ExpectAt(harness, {}, 3);
+  }
+}
+
+TEST(Menu, ADrawerStacksItsQualities) {
+  Harness harness(FlatConfig(FlatMenu::kDrawer, false));
+  OpenFlat(harness, 2);
+  ExpectAt(harness, {0}, 1);
+  harness.Send(MenuNavigate{.direction = Direction::kRight});
+  ExpectAt(harness, {0}, 1);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {0}, 2);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {1}, 0);
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  ExpectAt(harness, {0}, 2);
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  harness.Send(MenuNavigate{.direction = Direction::kUp});
+  ExpectAt(harness, {}, 3);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {0}, 0);
+}
+
+TEST(Menu, ASheetOpensAPageForALongTrackListAndBackReturnsToIt) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 3);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {}, 1);
+  harness.Send(MenuActivate{});
+  ExpectAt(harness, {1}, 0);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {1}, 1);
+  harness.Send(MenuActivate{});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.b");
+  ExpectAt(harness, {1}, 1);
+  harness.Send(MenuBack{});
+  ExpectAt(harness, {}, 1);
+  harness.Send(MenuBack{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(Menu, ASheetTakesAPickFromAnySectionAndStaysOpen) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 2);
+  const auto root = harness.Snapshot()->menu.root;
+  const auto presented = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+  harness.Send(MenuPick{.index = 1, .presented_item = nullptr, .section = 1U});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "audio.b");
+  ExpectAt(harness, {1}, 1);
+  harness.Send(MenuPick{
+      .index = 2, .presented_item = presented(root->children[0].children[2])});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "quality.low");
+  ExpectAt(harness, {0}, 2);
+  harness.Send(MenuBack{});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+  harness.Send(OpenMenu{});
+  harness.Send(MenuPick{.index = 0, .presented_item = nullptr, .section = 7U});
+  harness.Send(MenuPick{.index = 9, .presented_item = nullptr, .section = 0U});
+  harness.Send(MenuPick{.index = 0, .presented_item = nullptr, .section = 2U});
+  EXPECT_EQ(Count<MenuChoice>(harness), 2U);
+  harness.Send(
+      MenuPick{.index = 2, .presented_item = presented(root->children[2])});
+  ExpectAt(harness, {2}, 2);
+  harness.Send(MenuPick{.index = 0, .presented_item = nullptr, .section = 0U});
+  ExpectAt(harness, {2}, 2);
+  harness.Send(MenuPick{.index = 0});
+  EXPECT_EQ(LastOf<MenuChoice>(harness)->item_id, "captions.off");
+}
+
+TEST(Menu, ASheetCloseButtonClosesItWhileASectionHasTheHighlight) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 2);
+  ExpectAt(harness, {0}, 1);
+  const auto root = harness.Snapshot()->menu.root;
+  harness.Send(OpenMenu{.presented_page = root});
+  EXPECT_FALSE(harness.Snapshot()->menu.open);
+}
+
+TEST(Menu, ASheetFollowsATrackListThatGrowsIntoAPage) {
+  Harness harness(FlatConfig(FlatMenu::kSheet, false));
+  OpenFlat(harness, 2);
+  harness.Send(MenuNavigate{.direction = Direction::kDown});
+  ExpectAt(harness, {1}, 0);
+  harness.Send(SetMenu{.root = FlatRoot(3)});
+  ExpectAt(harness, {}, 1);
+  harness.Send(SetMenu{.root = FlatRoot(2)});
+  ExpectAt(harness, {1}, 0);
+}
+
 TEST(Menu, AThemedMenuStaysOpenAfterAChoiceOnAPage) {
   UiConfig config;
   config.themed_menu = true;

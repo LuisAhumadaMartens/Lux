@@ -31,7 +31,7 @@ const sdkFiles = [
   "lux_player_element.d.mts", "lux_player_element.mjs", "lux_ui.d.mts", "lux_ui.mjs",
   "lux_ui_schema.mjs", "media_output.mjs", "media_source_driver.mjs", "notice_card.mjs", "output_commit.mjs", "presentation.mjs",
   "settings_panel.d.mts", "settings_panel.mjs", "source_buffer_queue.mjs", "statistics_entry.mjs", "statistics_panel.mjs", "swipe_gesture.mjs", "theme_animator.mjs", "theme_fonts.mjs",
-  "ad_bar.mjs", "ad_dots.mjs", "ad_sound.mjs", "centre_play.mjs", "control_spacing.mjs", "error_details.mjs", "menu_list.mjs", "menu_motion.mjs", "settings_menu.mjs", "skip_feedback.mjs", "theme_icons.mjs", "theme_layout.mjs", "theme_motion.mjs", "theme_stage.mjs", "themed_cards.mjs",
+  "ad_bar.mjs", "ad_dots.mjs", "ad_sound.mjs", "centre_play.mjs", "control_spacing.mjs", "error_details.mjs", "menu_list.mjs", "menu_motion.mjs", "menu_sheet.mjs", "settings_menu.mjs", "skip_feedback.mjs", "theme_icons.mjs", "theme_layout.mjs", "theme_motion.mjs", "theme_stage.mjs", "themed_cards.mjs",
   "theme_values.mjs", "timecode.mjs", "ui_format.d.mts",
   "ui_format.mjs", "webcodecs_decoder.mjs",
 ];
