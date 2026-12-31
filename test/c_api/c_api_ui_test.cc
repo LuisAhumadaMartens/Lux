@@ -577,7 +577,10 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_REPORT_UP_NEXT + 1U),
+      Intent(LUX_UI_INTENT_STATISTICS_CLOSE + 1U),
+      Intent(LUX_UI_INTENT_STATISTICS_HOLD_BEGIN, 4),
+      Intent(LUX_UI_INTENT_STATISTICS_HOLD_MOVE, 0, nan),
+      Intent(LUX_UI_INTENT_STATISTICS_ENTER_CODE, -1),
       Intent(LUX_UI_INTENT_USE_INPUT, -1),
       Intent(LUX_UI_INTENT_USE_INPUT, 3),
       Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT + 1),
@@ -621,7 +624,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_REPORT_UP_NEXT; ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_STATISTICS_CLOSE; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {
@@ -2457,14 +2460,16 @@ TEST_F(CApiUiThemeTest, ANewUiFallsBackFromALayoutTheThemeLacks) {
   EXPECT_EQ(LayoutName(ui), "two_row");
 }
 
-TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsSettings) {
+TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsThemeNotTheApp) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "buffered");
   SetApp("ui.progress.rest", "line");
-  const lux_ui_frame frame = Take(ui);
-  EXPECT_EQ(frame.changed_sections, Bit(LUX_UI_SECTION_PROGRESS));
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "line");
 }
@@ -2509,21 +2514,22 @@ TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
             penumbra::VideoFillMode::kSolid);
 }
 
-TEST_F(CApiUiThemeTest, IntegratorAndUserValuesOutrankTheThemeOfAUi) {
+TEST_F(CApiUiThemeTest, AppValuesOutrankTheThemeOnlyOutsideWhatItOwns) {
   SetApp("ui.theme.id", "cat.lux.theme.edge");
   SetApp("ui.time.mode", "elapsed_total");
-  constexpr std::string_view kKey = "ui.progress.rest";
-  constexpr std::string_view kValue = "hidden";
-  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
-                             kValue.data(), kValue.size()),
-            LUX_STATUS_OK);
+  SetApp("ui.progress.rest", "hidden");
+  SetApp("ui.video.fill.mode", "solid");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
-  EXPECT_EQ(Setting("ui.progress.rest"), "hidden");
+  EXPECT_EQ(Setting("ui.video.fill.mode"), "solid");
+  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  EXPECT_EQ(Setting("ui.progress.rest"), "line");
   EXPECT_EQ(Setting("ui.progress.knob"), "never");
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
-            "hidden");
+            "line");
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "hidden");
 }
 
 TEST_F(CApiUiThemeTest, AThemeOwnsTheClockDespiteAppSettings) {

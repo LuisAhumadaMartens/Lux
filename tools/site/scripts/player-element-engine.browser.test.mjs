@@ -1151,6 +1151,44 @@ test("the settings panel opens and closes with a short press and gives way to th
   }
 });
 
+test("the settings panel lists the speeds of the theme and names what the mute row does", { skip: skipChromium }, async () => {
+  const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const menu = page.locator("lux-player [data-menu-style=panel]");
+    const speeds = async () => {
+      await settings.click();
+      await menu.getByRole("menuitem", { name: /^Speed/ }).click();
+      await menu.getByRole("menuitemradio").first().waitFor();
+      const labels = await menu.getByRole("menuitemradio").allTextContents();
+      const chosen = await menu.locator("[aria-checked=true]").textContent();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await menu.waitFor({ state: "hidden" });
+      return { labels, chosen };
+    };
+    assert.deepEqual(await speeds(), { labels: ["0.5×", "1×", "1.25×", "1.5×", "2×"], chosen: "1×" });
+    await fixture(page, ({ player }) => { player.playbackRate = 0.75; });
+    assert.deepEqual(await speeds(), { labels: ["0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"], chosen: "0.75×" });
+
+    await fixture(page, ({ element }) => { element.style.width = "300px"; });
+    await page.locator("lux-player [data-width-narrow]").waitFor();
+    await settings.click();
+    const row = (name) => menu.getByRole("menuitem", { name, exact: true });
+    await row("Mute").click();
+    await row("Unmute").waitFor();
+    assert.equal(await row("Unmute").getAttribute("aria-checked"), null);
+    assert.equal(await fixture(page, ({ player }) => player.muted), true);
+    await row("Unmute").click();
+    await row("Mute").waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.muted), false);
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a click and the shared keys play, pause and seek through the machine, and the seek bar follows", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({}, "/hls/master.m3u8");
   try {
@@ -2016,6 +2054,33 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
     assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} resizes across every width tier without a page error`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8",
+    undefined, { width: 500 });
+  try {
+    await page.evaluate(() => { document.documentElement.dataset.luxDensity = "tv"; });
+    await ready(page);
+    const player = page.locator("lux-player");
+    const narrow = () => player.locator("[part=root]").evaluate((node) => node.hasAttribute("data-width-narrow"));
+    const sweep = async () => {
+      for (const width of [700, 520, 440, 380, 330, 290, 250, 210, 170, 140, 100, 180, 320, 700, 140, 500]) {
+        await player.evaluate((node, value) => new Promise((resolveFrames) => {
+          node.style.width = `${value}px`;
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolveFrames)));
+        }), width);
+        assert.equal(await narrow(), width < 340, `The width tier did not follow ${width}px`);
+      }
+    };
+    await sweep();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("menu", { name: "Settings" }).waitFor({ timeout: 3000 });
+    await sweep();
     assert.deepEqual(failures, []);
   } finally {
     await close();

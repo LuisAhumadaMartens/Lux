@@ -43,6 +43,9 @@ internal object LuxUiDecoder {
                 section["scrub"]?.members()?.let {
                     LuxUiScrub(it.number("fraction"), it.long("position_us"))
                 },
+            chapters =
+                if ("chapters" in section) section.list("chapters").map { chapter(it.members()) } else emptyList(),
+            ad = section["ad"]?.let { adPlayback(it.members()) },
         ).also { bar ->
             bar.liveOffsetUs = section["live_offset_us"]?.let { section.long("live_offset_us") }
         }
@@ -173,6 +176,17 @@ internal object LuxUiDecoder {
             codec = video.text("codec"),
             range = video.text("range"),
             bitrateBitsPerSecond = video.long("bitrate_bps"),
+        )
+
+    private fun chapter(chapter: Map<String, Any?>): LuxUiChapter =
+        LuxUiChapter(chapter.long("start_us"), chapter.long("end_us"), chapter.text("title"))
+
+    private fun adPlayback(ad: Map<String, Any?>): LuxUiAdPlayback =
+        LuxUiAdPlayback(
+            positionUs = ad.long("position_us"),
+            rate = ad.number("rate"),
+            anchorUs = ad.long("anchor_us"),
+            durationUs = ad["duration_us"]?.let { ad.long("duration_us") },
         )
 
     private fun adMarker(marker: Map<String, Any?>): LuxUiAdMarker =

@@ -25,6 +25,7 @@
   <string name="control_seek" formatted="false">Перемотка</string>
   <string name="control_settings" formatted="false">Настройки</string>
   <string name="control_skip_ad" formatted="false">Пропустить рекламу</string>
+  <string name="control_unmute" formatted="false">Включить звук</string>
   <string name="control_volume" formatted="false">Громкость</string>
   <string name="error_code_1001_advice" formatted="false">Проверьте подключение и попробуйте ещё раз.</string>
   <string name="error_code_1001_title" formatted="false">Не удалось подключиться</string>
@@ -97,6 +98,7 @@
   <string name="statistics_stalls" formatted="false">Остановки</string>
   <string name="statistics_swipe" formatted="false">Смахните</string>
   <string name="statistics_time_to_start" formatted="false">До запуска</string>
+  <string name="statistics_title" formatted="false">Статистика</string>
   <string name="statistics_value_ahead" formatted="false">{value} с впереди</string>
   <string name="statistics_value_average" formatted="false">{value} Mbit/s в среднем</string>
   <string name="statistics_value_dropped" formatted="false">{dropped} из {frames} кадров</string>

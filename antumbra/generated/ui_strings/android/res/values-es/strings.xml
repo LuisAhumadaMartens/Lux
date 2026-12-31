@@ -25,6 +25,7 @@
   <string name="control_seek" formatted="false">Posición</string>
   <string name="control_settings" formatted="false">Configuración</string>
   <string name="control_skip_ad" formatted="false">Omitir anuncio</string>
+  <string name="control_unmute" formatted="false">Activar sonido</string>
   <string name="control_volume" formatted="false">Volumen</string>
   <string name="error_code_1001_advice" formatted="false">Revisa tu conexión y vuelve a intentarlo.</string>
   <string name="error_code_1001_title" formatted="false">No hay conexión</string>
@@ -97,6 +98,7 @@
   <string name="statistics_stalls" formatted="false">Cortes</string>
   <string name="statistics_swipe" formatted="false">Desliza</string>
   <string name="statistics_time_to_start" formatted="false">Inicio</string>
+  <string name="statistics_title" formatted="false">Estadísticas</string>
   <string name="statistics_value_ahead" formatted="false">{value} s por delante</string>
   <string name="statistics_value_average" formatted="false">{value} Mbit/s promedio</string>
   <string name="statistics_value_dropped" formatted="false">{dropped} de {frames} cuadros</string>

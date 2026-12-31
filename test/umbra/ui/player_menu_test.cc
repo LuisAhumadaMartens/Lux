@@ -233,6 +233,45 @@ TEST(PlayerMenuTest, ARateOutsideTheListSelectsNoSpeed) {
   }
 }
 
+std::vector<std::string> ThemedSpeeds(double rate) {
+  TrackCatalogue tracks;
+  tracks.rate = rate;
+  const auto menu = BuildPlayerMenu(tracks, "", {}, false, true);
+  std::vector<std::string> labels;
+  for (const MenuNode& item : menu->children.back().children) {
+    labels.push_back((item.selected ? "*" : "") + Text(item));
+  }
+  return labels;
+}
+
+TEST(PlayerMenuTest, AThemedMenuListsFiveSpeedsAndTheOneAnAppHasSet) {
+  using Labels = std::vector<std::string>;
+  EXPECT_EQ(ThemedSpeeds(1), (Labels{"0.5\u00d7", "*1\u00d7", "1.25\u00d7",
+                                     "1.5\u00d7", "2\u00d7"}));
+  EXPECT_EQ(ThemedSpeeds(0.75), (Labels{"0.5\u00d7", "*0.75\u00d7", "1\u00d7",
+                                        "1.25\u00d7", "1.5\u00d7", "2\u00d7"}));
+  EXPECT_EQ(ThemedSpeeds(3), (Labels{"0.5\u00d7", "1\u00d7", "1.25\u00d7",
+                                     "1.5\u00d7", "2\u00d7", "*3\u00d7"}));
+  EXPECT_EQ(ThemedSpeeds(4.0 / 3).at(3), "*1.33\u00d7");
+  EXPECT_EQ(ThemedSpeeds(0).size(), 5U);
+}
+
+TEST(PlayerMenuTest, AThemedMuteRowNamesWhatItDoes) {
+  for (const bool themed : {false, true}) {
+    const auto muted = BuildPlayerMenu(
+        {}, "", {.picture_in_picture = false, .mute = true, .muted = true},
+        false, themed);
+    EXPECT_EQ(muted->children.back().label_key,
+              themed ? "control.unmute" : "control.mute");
+    EXPECT_EQ(muted->children.back().selected, !themed);
+    const auto loud = BuildPlayerMenu(
+        {}, "", {.picture_in_picture = false, .mute = true, .muted = false},
+        false, themed);
+    EXPECT_EQ(loud->children.back().label_key, "control.mute");
+    EXPECT_FALSE(loud->children.back().selected);
+  }
+}
+
 TEST(PlayerMenuTest, QualityLabelPrefersHeightThenBitrateThenLabel) {
   EXPECT_EQ(
       QualityLabel({.id = "x", .label = "L", .height = 1080, .bitrate_bps = 1}),

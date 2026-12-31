@@ -2288,6 +2288,42 @@ Position of the thumb from 0 to 1.
 
 Media position under the thumb, in microseconds.
 
+## `core.LuxUiChapter`
+
+A chapter on the seek bar.
+
+## `core.LuxUiChapter.startUs`
+
+Start in microseconds.
+
+## `core.LuxUiChapter.endUs`
+
+End in microseconds.
+
+## `core.LuxUiChapter.title`
+
+Title of the chapter.
+
+## `core.LuxUiAdPlayback`
+
+The clock of the advertisement in progress.
+
+## `core.LuxUiAdPlayback.positionUs`
+
+Position in the advertisement in microseconds at the anchor.
+
+## `core.LuxUiAdPlayback.rate`
+
+Advertisement seconds for each second of the clock.
+
+## `core.LuxUiAdPlayback.anchorUs`
+
+Clock time of the position, in microseconds, on the clock of `LuxUi.nowUs`.
+
+## `core.LuxUiAdPlayback.durationUs`
+
+Duration of the advertisement in microseconds, or `null` when it is not known.
+
 ## `core.LuxUiSeekBar`
 
 The seek bar section.
@@ -2331,6 +2367,18 @@ Advertising markers.
 ## `core.LuxUiSeekBar.scrub`
 
 The drag in progress, or `null`.
+
+## `core.LuxUiSeekBar.chapters`
+
+Chapters of the media, empty when there are none.
+
+## `core.LuxUiSeekBar.ad`
+
+The clock of the advertisement in progress, or `null` outside an advertisement.
+
+## `core.LuxUiSeekBar.copy`
+
+Copy with the given members replaced that keeps the chapters and the advertisement clock.
 
 ## `core.LuxUiSeekBar.positionUsAt`
 

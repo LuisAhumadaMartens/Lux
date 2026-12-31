@@ -4359,7 +4359,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.glass",
@@ -4393,7 +4394,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.hidden",
@@ -4443,7 +4445,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.order",
@@ -4533,7 +4536,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.spacing.bottom_px",
@@ -4554,7 +4558,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.spacing.button_gap_px",
@@ -4575,7 +4580,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.spacing.captions_px",
@@ -4596,7 +4602,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.spacing.gap_px",
@@ -4617,7 +4624,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.spacing.row_gap_px",
@@ -4638,7 +4646,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.spacing.side_px",
@@ -4659,7 +4668,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.volume_step",
@@ -5018,7 +5028,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.awake_height_px",
@@ -5039,7 +5050,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.knob",
@@ -5073,7 +5085,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.near_opacity",
@@ -5094,7 +5107,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.preview",
@@ -5128,7 +5142,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.proximity_px",
@@ -5149,7 +5164,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.rest",
@@ -5183,7 +5199,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.rest_height_px",
@@ -5204,7 +5221,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.rest_opacity",
@@ -5225,7 +5243,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.segments",
@@ -5255,7 +5274,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.show_buffered",
@@ -5276,7 +5296,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.wake",
@@ -5310,7 +5331,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.seek_on_horizontal_scroll",
@@ -5518,7 +5540,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.statistics.enabled",
@@ -5559,7 +5582,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.surface.bottom_shade.near_strength",
@@ -5580,7 +5604,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.surface.bottom_shade.rest_strength",
@@ -5601,7 +5626,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.surface.bottom_shade.smallest_height",
@@ -5622,7 +5648,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.surface.glass.enabled",
@@ -5814,7 +5841,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.time.separator",
@@ -5848,7 +5876,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.time.toggle",
@@ -5869,7 +5898,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.video.fill.color",

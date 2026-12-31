@@ -307,6 +307,32 @@ TEST(AccessibilityTreeTest, OpenMenuExposesItemsAndTakesFocus) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::MenuBack>(*back));
 }
 
+TEST(AccessibilityTreeTest, AMenuRowThatNamesItsActionHasNoCheckedState) {
+  for (const bool command : {false, true}) {
+    Fixture fixture;
+    auto root = std::make_shared<MenuNode>();
+    MenuNode mute;
+    mute.kind = MenuItemKind::kToggle;
+    root->children = {mute};
+    fixture.view_model.menu.open = true;
+    fixture.view_model.menu.root = root;
+    MenuLayout menu;
+    MenuRowLayout row;
+    row.item = 0;
+    row.command = command;
+    row.label.text = "Unmute";
+    menu.rows = {row};
+    fixture.layout.menu = menu;
+    const AccessibilityTree tree = fixture.Build();
+    const AccessibleNode* node = tree.Find(kAccessibleMenuItemBase);
+    ASSERT_NE(node, nullptr);
+    EXPECT_EQ(node->role, command ? AccessibleRole::kMenuItem
+                                  : AccessibleRole::kMenuItemCheckbox);
+    EXPECT_EQ(node->checked.has_value(), !command);
+    EXPECT_FALSE(node->expanded.has_value());
+  }
+}
+
 TEST(AccessibilityTreeTest, ErrorPanelIsAnAlertAndSpinnerMarksTheRootBusy) {
   Fixture fixture;
   fixture.view_model.modes.spinner = true;

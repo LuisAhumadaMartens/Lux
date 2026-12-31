@@ -322,6 +322,18 @@
         "ru": "Пропустить рекламу"
       }
     },
+    "control.unmute": {
+      "arguments": {},
+      "description": "Settings menu entry that turns the sound back on while the player is muted.",
+      "locales": {
+        "ar-XB": "[Unmute]",
+        "ca": "Activa el so",
+        "en": "Unmute",
+        "en-XA": "[Úñmúté ~~~]",
+        "es": "Activar sonido",
+        "ru": "Включить звук"
+      }
+    },
     "control.volume": {
       "arguments": {},
       "description": "Accessible label for the volume control.",
@@ -1198,6 +1210,18 @@
         "en-XA": "[Tímé tó stárt ~~~]",
         "es": "Inicio",
         "ru": "До запуска"
+      }
+    },
+    "statistics.title": {
+      "arguments": {},
+      "description": "Name of the playback statistics panel.",
+      "locales": {
+        "ar-XB": "[Statistics]",
+        "ca": "Estadístiques",
+        "en": "Statistics",
+        "en-XA": "[Státístíçs ~~~]",
+        "es": "Estadísticas",
+        "ru": "Статистика"
       }
     },
     "statistics.value_ahead": {

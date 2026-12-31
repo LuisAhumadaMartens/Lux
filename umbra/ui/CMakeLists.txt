@@ -10,6 +10,7 @@ add_library(umbra_ui STATIC
   reduce.cc
   sizing.cc
   state.cc
+  statistics.cc
   ui.cc
   view_model.cc
   view_model_json.cc)

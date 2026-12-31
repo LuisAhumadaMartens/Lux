@@ -11,6 +11,7 @@
 
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -101,6 +102,7 @@ struct MenuRowLayout {
   std::optional<MenuGlyph> trailing;
   std::optional<Rect> divider;
   std::int32_t item = -1;
+  bool command = false;
   bool header = false;
   bool selected = false;
   bool highlighted = false;
@@ -116,6 +118,7 @@ struct MenuPanelLook {
   float scale = 1;
   float corner = 0;
   float opacity = 0;
+  float list_top = 0;
   bool television = false;
   bool over_controls = false;
 };
@@ -254,6 +257,9 @@ struct Layout {
   float time_separator_margin = 0;
   std::optional<ErrorLayout> error;
   std::optional<NoticeLayout> notice;
+  std::optional<StatisticsCodeLayout> statistics_code;
+  std::optional<StatisticsPanelLayout> statistics_panel;
+  bool statistics_holding = false;
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;
@@ -279,6 +285,11 @@ struct LayoutInput {
   bool error_code_copied = false;
   bool volume_open = false;
   bool volume_touch = false;
+  const StatisticsReadings* statistics_readings = nullptr;
+  std::optional<int> statistics_seconds_back = std::nullopt;
+  std::optional<int> statistics_last_code = std::nullopt;
+  float statistics_scroll = 0;
+  bool statistics_copied = false;
 };
 
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);

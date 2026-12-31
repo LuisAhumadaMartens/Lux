@@ -38,6 +38,8 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/statistics.h"
+#include "lux/desktop_ui/statistics_style.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
@@ -57,6 +59,7 @@
 #include "umbra/theme/replay_defaults.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -2046,6 +2049,7 @@ class Painter {
         layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
     const bool captions =
         !ended && !menu_covers_chrome && !minimal &&
+        !StatisticsCoverCaptions() &&
         input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
@@ -2062,7 +2066,7 @@ class Painter {
     const auto background = list_.Size();
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
-    } else {
+    } else if (!StatisticsFillPlayer()) {
       PaintControls(ended);
     }
     if (input_.caption_motions != nullptr) {
@@ -2085,23 +2089,67 @@ class Painter {
         entry.seen = false;
       }
     }
+    PaintStatistics();
     if (layout_->notice.has_value()) {
       PaintNotice(*layout_->notice);
-    } else if (input_.leaving_notice != nullptr) {
+    } else if (input_.leaving_notice != nullptr && !StatisticsFillPlayer()) {
       PaintNotice(*input_.leaving_notice);
     }
     return std::move(list_);
   }
 
  private:
+  [[nodiscard]] bool StatisticsFillPlayer() const {
+    return layout_->statistics_panel.has_value() &&
+           layout_->statistics_panel->small;
+  }
+
+  [[nodiscard]] bool StatisticsCoverCaptions() const {
+    return layout_->statistics_panel.has_value() &&
+           layout_->viewport.width < kCompactPlayerWidth;
+  }
+
+  [[nodiscard]] bool StatisticsShown() const {
+    return layout_->statistics_panel.has_value() ||
+           layout_->statistics_code.has_value();
+  }
+
+  void PaintStatistics() {
+    const StatisticsPaint paint{
+        .now_us = input_.now_us,
+        .readings_us = input_.statistics_readings_us,
+        .reduced_motion = input_.reduced_motion,
+        .television = view_model_->modes.layout == umbra::ui::Layout::kTv};
+    if (layout_->statistics_panel.has_value()) {
+      Occupy(layout_->statistics_panel->panel);
+      PaintStatisticsPanel(list_, *layout_->statistics_panel, paint);
+    }
+    if (layout_->statistics_code.has_value()) {
+      PaintStatisticsCode(list_, *layout_->statistics_code, paint);
+    }
+  }
+
+  [[nodiscard]] float HoldProgress() const {
+    const auto& statistics = view_model_->modes.statistics;
+    if (!statistics.has_value() || !statistics->holding) {
+      return 0;
+    }
+    const auto since =
+        static_cast<float>(input_.now_us - statistics->hold_started_us -
+                           umbra::ui::kStatisticsRevealUs);
+    return std::clamp(since / kStatisticsHoldAnimationUs, 0.0F, 1.0F);
+  }
+
   void PaintControls(bool ended) {
     const bool menu_covers_chrome = layout_->MenuCoversChrome();
-    if (layout_->spinner.has_value()) {
+    if (layout_->spinner.has_value() && !StatisticsCoverCaptions()) {
       PaintSpinner(*layout_->spinner);
     }
     if (!menu_covers_chrome) {
       PaintSeekFeedback();
-      PaintCentrePlay();
+      if (!StatisticsShown()) {
+        PaintCentrePlay();
+      }
     }
     if (input_.chrome_alpha > 0) {
       const bool hold_to_band = view_model_->modes.ad_active &&
@@ -2544,8 +2592,8 @@ class Painter {
           (themed_disc || replay_disc.has_value() || bare_replay)
               ? kReplayForeground
               : colours.foreground;
-      PaintIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
-                icon_alpha, motion);
+      PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, icon_alpha),
+                      icon_alpha, motion);
     }
     icon_shadow_.reset();
     if (Focused(control.id)) {
@@ -3468,6 +3516,7 @@ class Painter {
 
   void PaintChrome(bool ended) {
     PaintSurfaces(ended);
+    PushHoldFade();
     if (layout_->minimal_track) {
       PaintRestingTrack();
     }
@@ -3479,7 +3528,7 @@ class Painter {
       }
       const ControlView* view =
           umbra::ui::FindControl(view_model_->controls.controls, control.id);
-      if (view == nullptr) {
+      if (view == nullptr || LeftOutOfChrome(control.id)) {
         continue;
       }
       if (control.id == ControlId::kReplayCentre) {
@@ -3521,6 +3570,54 @@ class Painter {
       const TextBlock& block = *layout_->ad_countdown;
       PaintText(block.shaped, block.origin, block.font_size,
                 Scaled(style_.text_primary, input_.chrome_alpha));
+    }
+    PopHoldFade();
+  }
+
+  [[nodiscard]] bool LeftOutOfChrome(ControlId id) const {
+    return (layout_->statistics_holding && id == ControlId::kSettings) ||
+           (StatisticsShown() && id == ControlId::kReplayCentre);
+  }
+
+  void PushHoldFade() {
+    if (!layout_->statistics_holding) {
+      return;
+    }
+    const float faded = EvaluateEasing(kStatisticsHoldEase, HoldProgress());
+    list_.PushMotion(Affine{}, 1 - ((1 - kStatisticsHoldFade) * faded));
+  }
+
+  void PopHoldFade() {
+    if (!layout_->statistics_holding) {
+      return;
+    }
+    list_.PopMotion();
+    PaintHeldSettings();
+  }
+
+  void PaintHeldSettings() {
+    const auto found = std::ranges::find(
+        layout_->controls, ControlId::kSettings, &ControlLayout::id);
+    const ControlView* view = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kSettings);
+    if (found == layout_->controls.end() || view == nullptr) {
+      return;
+    }
+    icon_turn_ = input_.reduced_motion
+                     ? 0.0F
+                     : HoldProgress() * 2 * std::numbers::pi_v<float>;
+    PaintButton(*found, *view);
+    icon_turn_ = 0;
+  }
+
+  void PaintTurnedIcon(const Rect& icon, IconId icon_id, const Rgba& colour,
+                       float alpha, const std::optional<IconMotion>& motion) {
+    if (icon_turn_ != 0) {
+      list_.PushMotion(RotationAbout(icon.Centre(), icon_turn_), 1.0F);
+    }
+    PaintIcon(icon, icon_id, colour, alpha, motion);
+    if (icon_turn_ != 0) {
+      list_.PopMotion();
     }
   }
 
@@ -3706,6 +3803,7 @@ class Painter {
   std::vector<Point> track_cuts_;
   float cut_radius_ = 0;
   std::optional<IconShadow> icon_shadow_;
+  float icon_turn_ = 0;
   bool bottom_shade_eligible_ = false;
   std::vector<umbra::text::CaptionRect> occupied_;
   std::array<Rect, kRegions.size()> region_bounds_{};

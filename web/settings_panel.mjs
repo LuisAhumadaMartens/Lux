@@ -468,6 +468,9 @@ export function renderSettingsPanel(model, container) {
       if (descriptor.deprecated) {
         notes.push(element(document, "p", { class: "lux-setting__deprecated", text: descriptor.replacement ? `Deprecated; use ${descriptor.replacement}.` : "Deprecated." }));
       }
+      if (descriptor.themeOwned) {
+        notes.push(element(document, "p", { class: "lux-setting__theme", text: "The active theme decides this value." }));
+      }
       for (const input of control.inputs) {
         input.setAttribute("aria-describedby", `${identifier}-description ${identifier}-message`);
       }

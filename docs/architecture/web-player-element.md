@@ -110,8 +110,9 @@ shows its current value and a chevron, a page has a header with a back arrow, an
 rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
 29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
 The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
-player, except in an upright one. A theme without a style, or with one that the module does not draw, gets the built-in
-menu, and so do the panels of plug-ins.
+player, except in an upright one. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without
+a checked state. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
+the panels of plug-ins.
 
 ## Preferred aspect ratio
 
@@ -550,6 +551,12 @@ moves outside the grab area. On contact, the track grows and any parked mouse ho
 follows the finger while scrubbing.
 The bar returns to its resting height immediately at the end of the gesture. The controls then stay visible for
 the configured [inactivity period](../reference/settings/ui.md#ui.controls.auto_hide_ms), 3 seconds by default.
+
+A touch screen that sends pointer events uses the same grab area while the controls are visible. A finger that
+lands there starts the seek on contact, keeps it until it lifts and does not scroll the page. Buttons and other
+controls inside the area keep their own presses. With hidden controls, a touch beside the bar is a touch on the
+picture. An open menu, an ad, a card over the picture and the minimal player also leave touches beside the bar
+alone. A mouse press more than 4 px from the last known pointer position counts as a finger here too.
 
 The element compares the scroll location with the latest mouse position it observed more than 8 ms earlier
 anywhere in its window. A scroll more than 4 px away counts as a finger drag. A scroll at the same point or

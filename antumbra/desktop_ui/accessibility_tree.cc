@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/strings/str_join.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/strings.h"
@@ -165,6 +166,10 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
           node.checked = item.selected;
           break;
       }
+      if (row.command) {
+        node.role = AccessibleRole::kMenuItem;
+        node.checked.reset();
+      }
     }
     if (node.focused) {
       tree.focus = node.id;
@@ -260,6 +265,40 @@ void AddNotice(const NoticeLayout& notice, const StringCatalogue& catalogue,
   tree.nodes.push_back(std::move(dismiss));
 }
 
+void AddStatistics(const Layout& layout, const StringCatalogue& catalogue,
+                   AccessibilityTree& tree) {
+  if (layout.statistics_code.has_value()) {
+    AccessibleNode code;
+    code.id = kAccessibleStatisticsCodeId;
+    code.role = AccessibleRole::kGroup;
+    code.name = layout.statistics_code->label;
+    code.value_text = layout.statistics_code->progress;
+    code.bounds = layout.statistics_code->area;
+    tree.nodes.front().children.push_back(code.id);
+    tree.nodes.push_back(std::move(code));
+  }
+  if (!layout.statistics_panel.has_value()) {
+    return;
+  }
+  AccessibleNode panel;
+  panel.id = kAccessibleStatisticsId;
+  panel.role = AccessibleRole::kGroup;
+  panel.name = layout.statistics_panel->label;
+  panel.description = absl::StrJoin(layout.statistics_panel->spoken, "\n");
+  panel.bounds = layout.statistics_panel->panel;
+  tree.nodes.front().children.push_back(panel.id);
+  tree.nodes.push_back(std::move(panel));
+  AccessibleNode close;
+  close.id = kAccessibleStatisticsCloseId;
+  close.role = AccessibleRole::kButton;
+  close.name = catalogue.Resolve("statistics.close", {});
+  close.bounds = layout.statistics_panel->close.hit;
+  close.focusable = true;
+  close.actions = ActionBits(AccessibleAction::kPress);
+  tree.nodes.front().children.push_back(close.id);
+  tree.nodes.push_back(std::move(close));
+}
+
 void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,
                  const StringCatalogue& catalogue, AccessibilityTree& tree) {
   const bool hidden = !view_model.modes.chrome_visible;
@@ -338,7 +377,11 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
     AddNotice(*layout.notice, catalogue, tree);
   }
 
-  if (!layout.error.has_value()) {
+  AddStatistics(layout, catalogue, tree);
+
+  const bool covered =
+      layout.statistics_panel.has_value() && layout.statistics_panel->small;
+  if (!layout.error.has_value() && !covered) {
     AddControls(view_model, layout, catalogue, tree);
   }
 
@@ -373,6 +416,11 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
   if (id == kAccessibleNoticeCloseId) {
     return action == AccessibleAction::kPress
                ? std::optional<umbra::ui::Intent>(umbra::ui::DismissNotice{})
+               : std::nullopt;
+  }
+  if (id == kAccessibleStatisticsCloseId) {
+    return action == AccessibleAction::kPress
+               ? std::optional<umbra::ui::Intent>(umbra::ui::CloseStatistics{})
                : std::nullopt;
   }
   if (id == kAccessibleMenuCloseId) {

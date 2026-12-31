@@ -203,6 +203,17 @@
       }
     },
     {
+      "key": "control.unmute",
+      "description": "Settings menu entry that turns the sound back on while the player is muted.",
+      "arguments": {},
+      "locales": {
+        "en": "Unmute",
+        "ru": "Включить звук",
+        "es": "Activar sonido",
+        "ca": "Activa el so"
+      }
+    },
+    {
       "key": "control.pause",
       "description": "Accessible label for the pause control.",
       "arguments": {},
@@ -1120,6 +1131,17 @@
         "es": "{value} Mbit/s promedio",
         "ca": "{value} Mbit/s de mitjana",
         "ru": "{value} Mbit/s в среднем"
+      }
+    },
+    {
+      "key": "statistics.title",
+      "description": "Name of the playback statistics panel.",
+      "arguments": {},
+      "locales": {
+        "en": "Statistics",
+        "es": "Estadísticas",
+        "ca": "Estadístiques",
+        "ru": "Статистика"
       }
     },
     {

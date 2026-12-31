@@ -199,6 +199,14 @@ export const uiStrings = {
     "es": "Omitir anuncio",
     "ru": "Пропустить рекламу"
   },
+  "control.unmute": {
+    "ar-XB": "[Unmute]",
+    "ca": "Activa el so",
+    "en": "Unmute",
+    "en-XA": "[Úñmúté ~~~]",
+    "es": "Activar sonido",
+    "ru": "Включить звук"
+  },
   "control.volume": {
     "ar-XB": "[Volume]",
     "ca": "Volum",
@@ -774,6 +782,14 @@ export const uiStrings = {
     "en-XA": "[Tímé tó stárt ~~~]",
     "es": "Inicio",
     "ru": "До запуска"
+  },
+  "statistics.title": {
+    "ar-XB": "[Statistics]",
+    "ca": "Estadístiques",
+    "en": "Statistics",
+    "en-XA": "[Státístíçs ~~~]",
+    "es": "Estadísticas",
+    "ru": "Статистика"
   },
   "statistics.value_ahead": {
     "ar-XB": "[{value} s ahead]",
