@@ -309,6 +309,7 @@ TEST_F(CompiledThemeTest, EveryOptionAndPaletteMatchesTheResolver) {
 }
 
 TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
+  Edit(manifest_, "remove", "/options/dock", {});
   const std::string before = Compiled();
   const std::optional<CompiledTheme> plain = ReadCompiledTheme(Bytes(before));
   ASSERT_TRUE(plain.has_value());
