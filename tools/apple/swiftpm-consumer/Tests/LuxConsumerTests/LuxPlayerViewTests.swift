@@ -168,8 +168,8 @@ final class LuxPlayerStageTests: XCTestCase {
 
     @MainActor
     func testTheStageShowsTheAppsFitAndTheThemesFill() throws {
-        let (player, model, stage) = try makeStage(settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
-        let backdrop = try XCTUnwrap(model.viewModel.theme.color(.playerVideoBackdrop))
+        let (player, model, stage) = try makeStage(
+            settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
         let controller = LuxPlayerStageController(rootView: stage)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         window.rootViewController = controller
@@ -178,6 +178,7 @@ final class LuxPlayerStageTests: XCTestCase {
         settle(controller.view)
 
         let presentation = try video(in: controller.view).presentation
+        let backdrop = try XCTUnwrap(model.viewModel.theme.color(.playerVideoBackdrop))
         XCTAssertEqual(presentation.fit, .cover)
         XCTAssertNotEqual(backdrop, LuxUIThemeColor(hex: "#112233"))
         XCTAssertEqual(presentation.fill, backdrop)
