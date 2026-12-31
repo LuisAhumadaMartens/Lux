@@ -59,9 +59,9 @@ const panelTargets = {
   tv: { row: 43.5, header: 48, list: 31.6 },
 };
 const buttonAreas = {
-  desktop: { icon: 24, reach: 10, scale: 1 },
-  phone: { icon: 24, reach: 12, scale: 1, bottom: 10, buttonGap: 20, rows: 0.75 },
-  tv: { icon: 36, reach: 18, scale: 1.5 },
+  desktop: { icon: 24, above: 10, across: 8, below: [10], scale: 1 },
+  phone: { icon: 24, above: 10, across: 11, below: [10, 14], scale: 1, buttonGap: 20 },
+  tv: { icon: 36, above: 18, across: 18, below: [18], scale: 1.5 },
 };
 
 const classes = [
@@ -251,10 +251,10 @@ function inspectTargets(tab, selector) {
 }
 
 function buttonArea(theme, density, { stacked, below }) {
-  const { icon, reach, scale, bottom = reach, buttonGap = theme.buttonGap, rows = 1 } = buttonAreas[density];
-  assert.ok(below === reach || below === bottom, `${theme.name}: ${below} px under the icon`);
-  const above = stacked ? Math.min(reach, Math.floor(Math.round(theme.rowGap * rows) * scale / 2)) : reach;
-  return { width: icon + Math.min(reach * 2, buttonGap * scale), height: above + icon + below };
+  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
+  assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
+  const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
+  return { width: icon + Math.min(across * 2, buttonGap * scale), height: above + icon + below };
 }
 
 function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
@@ -453,10 +453,11 @@ async function auditLiveRewind(tab, variant, where) {
   await tab.locator('lux-player [data-control="live"]').waitFor({ state: "visible", ...stateTimeout });
   const ownRow = await tab.evaluate(() => {
     const shadow = globalThis.fixture.element.shadowRoot;
-    const bar = shadow.querySelector(".seekbar").getBoundingClientRect();
+    const bar = shadow.querySelector(".seekbar .track").getBoundingClientRect();
     const barControls = ".controls button:not([hidden]), .controls input.volume:not([hidden], [data-volume-popup])";
     const controls = [...shadow.querySelectorAll(barControls)]
-      .map((control) => control.getBoundingClientRect()).filter(({ width, height }) => width > 0 && height > 0);
+      .map((control) => (control.querySelector("svg, .label:not(:empty)") ?? control).getBoundingClientRect())
+      .filter(({ width, height }) => width > 0 && height > 0);
     return bar.width > 0 && bar.height > 0 && controls.length > 0
       && controls.every((control) => control.top >= bar.bottom);
   });

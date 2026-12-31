@@ -1682,7 +1682,7 @@ input.volume {
   pointer-events: auto;
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button {
-  --control-button-above: var(--control-overhang);
+  --control-button-above: var(--control-button-reach);
 
   z-index: 1;
   box-sizing: border-box;
@@ -1723,7 +1723,7 @@ input.volume {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .seekbar {
-  --seek-shift: calc(var(--control-overhang) - var(--control-button-below));
+  --seek-shift: calc(var(--control-overhang) - min(var(--control-button-below), var(--control-overhang)));
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .seekbar:is(.row:has(+ .row) > .progress:only-child > *, .row[data-wrapped] > .progress > *) {
   --seek-shift: calc(var(--seek-spare) - var(--control-seek-reach));
@@ -4654,8 +4654,8 @@ export class LuxPlayerElement extends HTMLElement {
     }
     for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
-      ["button-across", sizes.buttonAcross], ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach],
-      ["seek-reach", sizes.seekReach],
+      ["button-reach", sizes.buttonAbove], ["button-across", sizes.buttonAcross],
+      ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
