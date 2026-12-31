@@ -8,7 +8,9 @@ const WIDE = { tv: false, touch: false, portrait: false, rows: 2, fixedLive: fal
 test("only a style that the player draws replaces the built-in menu", () => {
   assert.equal(menuStyle("panel"), "panel");
   assert.equal(menuStyle("list"), "list");
-  for (const name of [undefined, "", "sheet", "drawer", "grid"]) {
+  assert.equal(menuStyle("sheet"), "sheet");
+  assert.equal(menuStyle("drawer"), "drawer");
+  for (const name of [undefined, "", "Sheet", "tray", "grid"]) {
     assert.equal(menuStyle(name), null);
   }
 });

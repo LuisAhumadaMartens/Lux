@@ -1,5 +1,5 @@
 export const MENU_TV_SCALE = 1.5;
-const STYLES = new Set(["panel", "list"]);
+const STYLES = new Set(["panel", "list", "sheet", "drawer"]);
 const PANEL = Object.freeze({
   font: 13.5, corner: 16, "portrait-corner": 20, width: 286, end: 16, top: 12, padding: 6, row: 29, "row-y": 4, "row-x": 10, gap: 10, radius: 9,
   icon: 17, "value-gap": 6, header: 32, "header-gap": 8, "header-icon": 18, "break": 13, "break-line": 7,

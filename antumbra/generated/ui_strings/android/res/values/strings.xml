@@ -73,6 +73,7 @@
   <string name="menu_quality" formatted="false">Quality</string>
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>
+  <string name="menu_quality_now" formatted="false">Quality, now {value}</string>
   <string name="menu_speed" formatted="false">Speed</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtitles</string>
@@ -112,6 +113,7 @@
   <string name="statistics_quality_auto_size" formatted="false">Auto, limited by player size</string>
   <string name="statistics_quality_changes" formatted="false">Quality changes</string>
   <string name="statistics_quality_chosen" formatted="false">Chosen by the viewer</string>
+  <string name="statistics_short" formatted="false">Stats</string>
   <string name="statistics_software" formatted="false">Software</string>
   <string name="statistics_stall" formatted="false">Stall</string>
   <string name="statistics_stalls" formatted="false">Stalls</string>
