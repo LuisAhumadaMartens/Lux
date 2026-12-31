@@ -59,19 +59,17 @@ SkipRing Ring(const StrokedDrawing& path, float width) {
   std::string halo;
   for (int layer = 0; layer < kSkipLayers; ++layer) {
     const auto step = static_cast<float>(layer);
-    absl::StrAppend(&halo, R"(<path d=")", path.arc, path.tip,
-                    R"(" fill="none" stroke="currentColor")",
-                    R"( stroke-linecap="round" stroke-linejoin="round")",
-                    R"( stroke-width=")",
-                    width + kSkipHaloWidening - (step * kSkipHaloStep),
-                    R"(" opacity=")",
-                    kSkipHaloOpacity + (step * kSkipHaloOpacityStep), R"("/>)");
+    absl::StrAppend(
+        &halo, path.outline, R"( fill="none" stroke="currentColor")",
+        R"( stroke-linecap="round" stroke-linejoin="round")",
+        R"( stroke-width=")",
+        width + kSkipHaloWidening - (step * kSkipHaloStep), R"(" opacity=")",
+        kSkipHaloOpacity + (step * kSkipHaloOpacityStep), R"("/>)");
   }
   const std::string ring = absl::StrCat(
-      R"(<path d=")", path.arc, R"(" fill="none" stroke="currentColor")",
-      R"( stroke-width=")", width, R"(" stroke-linecap="round"/>)",
-      R"(<path d=")", path.tip,
-      R"(" fill="currentColor" stroke="currentColor" stroke-width=")",
+      path.arc, R"( fill="none" stroke="currentColor")", R"( stroke-width=")",
+      width, R"(" stroke-linecap="round"/>)", path.tip,
+      R"( fill="currentColor" stroke="currentColor" stroke-width=")",
       width * 0.65F, R"(" stroke-linejoin="round"/>)");
   return SkipRing{.halo = Read(halo, kSkipHaloBleed), .ring = Read(ring, 0)};
 }

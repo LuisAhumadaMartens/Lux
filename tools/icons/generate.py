@@ -94,15 +94,20 @@ def load_strokes(root):
     return strokes
 
 
+def path_element(data):
+    return f'R"(<path d="{data}")"'
+
+
 def stroke_outputs(strokes):
     constants = ''.join(
         f'inline constexpr StrokedDrawing k{"".join(word.capitalize() for word in stroke["name"].split("_"))}{{\n'
-        f'    .arc = "{stroke["arc"]}",\n    .tip = "{stroke["tip"]}"}};\n'
+        f'    .arc = {path_element(stroke["arc"])},\n    .tip = {path_element(stroke["tip"])},\n'
+        f'    .outline = {path_element(stroke["arc"] + stroke["tip"])}}};\n'
         for stroke in strokes
     )
     header = ('#ifndef LUX_DESKTOP_UI_GENERATED_STROKED_DRAWINGS_H_\n#define LUX_DESKTOP_UI_GENERATED_STROKED_DRAWINGS_H_\n\n'
               '#include <string_view>\n\nnamespace lux::desktop_ui {\n\nstruct StrokedDrawing {\n  std::string_view arc;\n'
-              '  std::string_view tip;\n};\n\n' + constants + '\n}\n\n#endif\n')
+              '  std::string_view tip;\n  std::string_view outline;\n};\n\n' + constants + '\n}\n\n#endif\n')
     values = {stroke['name']: {'arc': stroke['arc'], 'tip': stroke['tip']} for stroke in strokes}
     module = f'export const STROKES = {json.dumps(values, indent=2)};\n'
     return {HEADERS / 'stroked_drawings.h': header.encode(), WEB / 'strokes.mjs': module.encode()}

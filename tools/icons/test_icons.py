@@ -96,7 +96,7 @@ class IconGoldenTest(unittest.TestCase):
         for stroke in strokes:
             for part in (stroke['arc'], stroke['tip']):
                 self.assertIn(f'"{part}"', module)
-                self.assertIn(f'"{part}"', header)
+                self.assertIn(f'<path d="{part}"', header)
         with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             (root / generate.SOURCE).parent.mkdir(parents=True)

@@ -530,7 +530,7 @@ the result to the renderer.
   where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
   track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
   mute button with room only below it.
-- `ui.controls.skip_feedback` says what answers a skip with a key, a button or a double tap. `icon`, the default, is
+- `ui.controls.skip_feedback` says what answers a skip with a key or a double tap. `icon`, the default, is
   the seek animation of the theme. `number` writes the seconds with their sign and `arrow` draws them inside a round
   arrow that turns, both on the side the skip went towards. Skips in one direction add up while they follow each other
   within 720 ms. A change of direction starts again. The total counts only what the position moved, so a skip against
