@@ -2190,7 +2190,11 @@ TEST_F(CApiUiThemeTest, AThemeWithoutAnimationsSchedulesNothing) {
   ASSERT_NE(start, std::string::npos);
   std::size_t end = fixture.find('{', start);
   for (int depth = 0; end < fixture.size(); ++end) {
-    depth += fixture[end] == '{' ? 1 : (fixture[end] == '}' ? -1 : 0);
+    if (fixture[end] == '{') {
+      ++depth;
+    } else if (fixture[end] == '}') {
+      --depth;
+    }
     if (depth == 0) {
       break;
     }

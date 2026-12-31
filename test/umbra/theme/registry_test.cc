@@ -16,7 +16,6 @@
 #include "theme_test_support.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
-#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"

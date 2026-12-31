@@ -695,13 +695,11 @@ std::string ThemeReport(std::string_view operation,
 }
 
 bool IsUnknownTheme(const std::vector<umbra::theme::Diagnostic>& problems) {
-  for (const umbra::theme::Diagnostic& problem : problems) {
-    if (problem.rule == "theme.registry.unknown" ||
-        problem.rule == "theme.library.unknown") {
-      return true;
-    }
-  }
-  return false;
+  return std::ranges::any_of(
+      problems, [](const umbra::theme::Diagnostic& problem) {
+        return problem.rule == "theme.registry.unknown" ||
+               problem.rule == "theme.library.unknown";
+      });
 }
 
 std::string_view LayoutClass(umbra::ui::Layout layout) {
