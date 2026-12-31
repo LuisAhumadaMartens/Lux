@@ -5,7 +5,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -329,12 +328,14 @@ TEST_F(CompiledThemeTest, AnOptionThatOnlySetsSettingsAddsNoVariants) {
   const std::optional<CompiledTheme> theme = ReadCompiledTheme(Bytes(data));
   ASSERT_TRUE(theme.has_value());
   const auto overlaid = [&theme](std::string_view name) {
-    const auto found = theme->options.find(std::string(name));
-    return found != theme->options.end() &&
-           !theme->members
-                .at(static_cast<size_t>(
-                    std::distance(theme->options.begin(), found)))
-                .empty();
+    size_t first = 0;
+    for (const auto& [option, declared] : theme->options) {
+      if (option == name) {
+        return theme->members.at(first).data() != nullptr;
+      }
+      first += declared.values.size();
+    }
+    return false;
   };
   EXPECT_TRUE(overlaid("controls"));
   EXPECT_TRUE(overlaid("fill"));

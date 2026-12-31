@@ -39,7 +39,7 @@ struct CompiledTheme {
   std::vector<std::string_view> schemes;
   std::vector<std::string_view> densities;
   std::vector<std::string_view> settings;
-  std::vector<std::vector<std::string_view>> members;
+  std::vector<std::string_view> members;
   LayoutSet layouts;
   std::vector<std::string_view> fragments;
   std::vector<std::vector<std::uint32_t>> chunks;
