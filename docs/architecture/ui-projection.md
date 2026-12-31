@@ -344,6 +344,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `USE_INPUT` | The last input: 0 mouse, pen or trackpad, 1 touch, 2 remote control | — |
 | `PLAY_NEXT`, `CANCEL_UP_NEXT` | — | — |
 | `REPORT_UP_NEXT` | — | Above zero when the host has a next video |
+| `REPORT_AD_VOLUME` | — | Zero when the ad bar has no room for the volume control, above zero when it has |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
@@ -590,7 +591,8 @@ When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carr
 height of the captions. `shadows` is `true` when the theme puts
 shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
 `centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. `spinner_size_px` is the size
-of the spinner when the theme sets one. Each is absent otherwise.
+of the spinner when the theme sets one. `volume_direction` is `upwards` when the volume slider must not open sideways.
+Each is absent otherwise.
 
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`

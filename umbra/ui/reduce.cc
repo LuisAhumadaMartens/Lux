@@ -102,6 +102,7 @@ bool IsActivity(const Input& input) {
            std::holds_alternative<PointerLeft>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
            std::holds_alternative<ReportUpNext>(*intent) ||
+           std::holds_alternative<ReportAdVolume>(*intent) ||
            std::holds_alternative<UseInput>(*intent) ||
            std::holds_alternative<DismissNotice>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
@@ -203,7 +204,8 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<AppForegrounded>(intent) ||
          std::holds_alternative<PlayNext>(intent) ||
          std::holds_alternative<CancelUpNext>(intent) ||
-         std::holds_alternative<ReportUpNext>(intent);
+         std::holds_alternative<ReportUpNext>(intent) ||
+         std::holds_alternative<ReportAdVolume>(intent);
 }
 
 std::optional<Input> NormalizePip(const UiState& prev, const UiConfig& config,
@@ -1597,7 +1599,8 @@ FocusRegion ReduceFocus(const FocusRegion& region, const View& view,
   if (target && !Focusable(controls, *target)) {
     target = *target == ControlId::kReplayCentre ||
                      *target == ControlId::kUpNextPlay ||
-                     *target == ControlId::kUpNextCancel
+                     *target == ControlId::kUpNextCancel ||
+                     (*target == ControlId::kMute && InAdBreak(*view.next))
                  ? Primary(controls)
                  : NearestFocusable(controls, *target);
   }
@@ -1918,6 +1921,9 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   ReduceTrackPointer(next, in);
   if (const auto* use = As<UseInput>(in)) {
     next.input = use->kind;
+  }
+  if (const auto* report = As<ReportAdVolume>(in)) {
+    next.ad_volume_fits = report->fits;
   }
   ReduceTimeChoice(next, previous, config, in);
   next.media = ReduceMedia(previous.media, in, view, fx);

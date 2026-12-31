@@ -379,8 +379,12 @@ keyboard shortcut: Tab and Enter, or focus navigation on a remote, reach it unde
 its label, like the live badge, and the web component gives it the part `ad-learn-more-button`.
 
 In a theme with `ui.controls.spacing`, Learn more and Skip are not in the ad band. They stand at the start of the slot
-that closes the row of Play, and Tab and the arrow keys follow that order. `UiConfig::ad_volume` hides mute and the
-volume slider during a break where the renderer has no room for them.
+that closes the row of Play, and Tab and the arrow keys follow that order.
+
+A renderer without room for the volume button sends `ReportAdVolume` with `fits` set to false. The machine then hides
+the volume slider, and shows mute only while the sound is off or the volume is zero. The button is named “Unmute”, leads
+the ad buttons (`ControlView::leads_ads`) and never appears on a television. When it goes, focus moves to Play. The report
+is not viewer activity, so it does not wake the controls.
 
 ## Input
 
@@ -521,6 +525,10 @@ the result to the renderer.
 - `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
   for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
   shows, after the end and after an error.
+- `ui.controls.volume_direction` says where the volume slider opens. With `sideways` it opens beside the mute button
+  where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
+  track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
+  mute button with room only below it.
 - `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
   a panel that appears only while the pointer is near.
 - `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when

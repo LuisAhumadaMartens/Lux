@@ -104,8 +104,8 @@ ${LIST}[dir="rtl"]${MOVING} .error-body { animation-name: error-nudge-rtl; }
 @keyframes error-scrim { from { background-color: transparent; } }
 @keyframes error-slide { from { translate: 100% 0; } }
 @keyframes error-slide-rtl { from { translate: -100% 0; } }
-@keyframes error-nudge { from { translate: 24px 0; } }
-@keyframes error-nudge-rtl { from { translate: -24px 0; } }
+@keyframes error-nudge { from { translate: var(--lux-error-list-arrival) 0; } }
+@keyframes error-nudge-rtl { from { translate: calc(-1 * var(--lux-error-list-arrival)) 0; } }
 `;
 
 export const THEMED_NOTICE_STYLE = `

@@ -205,6 +205,10 @@ On a touchscreen, tap once to open the slider. Tap again to toggle mute. When th
 the volume with no control focused, the slider shows for 1.2 seconds. Television layouts keep the mute
 button and omit the slider. The slider stays in the control row if the layout omits mute or an ad is playing.
 
+A theme picks the direction with `ui.controls.volume_direction` in its `settings`. `sideways` is the default and
+behaves as described above. `upwards` always opens the slider vertically, on the web and on desktop, even where there
+is room beside the button. It suits a bar whose mute button has other parts beside it.
+
 This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.
 
 ```json title="test/fixtures/theme_design/layout.json"

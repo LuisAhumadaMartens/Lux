@@ -38,7 +38,7 @@ template <typename Player, typename Queue, typename PumpWindow,
 int RunPlaybackLoop(Player& player, Queue& queue,
                     const std::optional<double>& start_seconds, bool windowed,
                     PumpWindow pump_window, std::ostream& errors,
-                    Interrupted interrupted = {}) {
+                    Interrupted interrupted = {}, bool stay_at_end = false) {
   bool started = false;
   const auto completion = [&]() -> std::optional<int> {
     if (const auto error = player.error()) {
@@ -46,7 +46,7 @@ int RunPlaybackLoop(Player& player, Queue& queue,
       ReportErrorDetail(error->detail(), error->message(), errors);
       return 10 + static_cast<int>(error->code());
     }
-    if (player.ended()) {
+    if (player.ended() && !(windowed && stay_at_end)) {
       return 0;
     }
     return std::nullopt;

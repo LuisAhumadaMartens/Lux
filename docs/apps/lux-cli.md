@@ -36,6 +36,8 @@ These cases play ten-second HLS and DASH ladders through the desktop headless pl
 300 frames in order at the video sink, zero drops, an `ended` event and zero `waiting` events after playback starts.
 For DASH presentation evidence, use an `ffprobe` with the DASH demuxer when configuring and running the tests.
 
+A windowed run normally exits when playback ends. `--next <url-or-path>` offers that video on the "Up next" card instead and keeps the window open at the end, so the card, Replay and the countdown can be used; close the window to exit. `--next-title <text>` sets the title on the card, which is otherwise the file name. Both need a window, so they cannot be combined with `--headless`.
+
 `--display-size <width>x<height>` gives a headless run a display of that many pixels, so that the player reports it as the video area in `PlaybackSnapshot::output` and rendition selection is capped as it would be in a window of that size ([adaptation limits](../architecture/adaptation-limits.md)). Both values must be positive integers, and the option requires `--headless`. Without it a headless run reports an unknown display and selection is not capped by display size. A windowed run reports its own drawable size.
 
 `--wall-clock-offset-ms <n>` sets the clock that live DASH playback reads `n` milliseconds ahead of the host

@@ -971,6 +971,7 @@
       "ui.controls.spacing.gap_px": "optional",
       "ui.controls.spacing.row_gap_px": "optional",
       "ui.controls.spacing.side_px": "optional",
+      "ui.controls.volume_direction": "optional",
       "ui.layout.desktop": "optional",
       "ui.layout.mobile": "optional",
       "ui.layout.tv": "optional",

@@ -107,12 +107,14 @@ track, not in it, and cuts the gaps out of the track with a mask, so that the pi
 
 `settings_menu.mjs` draws the settings menu in the style that `theme_animations` names. It has the `panel` style: a row
 shows its current value and a chevron, a page has a header with a back arrow, and a check marks the choice. The panel
-rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is
-29 pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
-The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a small
-player, except in an upright one. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without
-a checked state. A theme without a style, or with one that the module does not draw, gets the built-in menu, and so do
-the panels of plug-ins.
+rests above the controls, fills the player below 480 pixels and spans the width of an upright player. A row is 29
+pixels high and a page header 32, both 42 on `mobile` and 1.5 times as high on `tv`, whatever `target.minimum` says.
+The panel starts with Quality, then lists Audio, Subtitles and Speed. Picture-in-picture and Mute follow them in a
+small player, except in an upright one. `menuRowText` gives each row its text: Quality shows "Auto, 1080p" with an HDR
+tag, Picture shows "Auto, HDR", and the quality page tags 2160p and 1080p with 4K and HD and shows the resolution that
+plays beside Auto. The page starts with the highest resolution. Its data is the `video` member of the menu entries.
+While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked state. A theme without
+a style, or with one that the module does not draw, gets the built-in menu, and so do the panels of plug-ins.
 
 ## Preferred aspect ratio
 
@@ -687,20 +689,28 @@ The control row shows the ad's progress beside Play: the time left and a bar tha
 glass bar keeps an opaque bar during the break.
 
 A theme with `ui.controls.spacing` draws one row instead of the ad band and the control bar, laid out by
-`web/ad_bar.mjs`. `data-ad-bar` on the root is `line`, `rows` or `edge` after the shape of the theme's bar.
+`web/ad_bar.mjs`. `data-ad-bar` on the root is `line`, `rows` or `edge` after the shape of the theme's bar, or `thin`
+below 240 px.
 
 - The row holds Play, the parts `ad-status` (the pod position, part `ad-badge`, and the time left) and `ad-progress`,
   then Learn more, Skip, the volume and fullscreen. While Skip waits, its text counts down.
-- The bar stands on an opaque strip. The strip has a set height for each kind of player and grows when the controls
-  need more, so the ad container always ends above it. A glass theme keeps its panel 10 px off the sides and 8 px off
-  the lower edge.
+- The bar stands on an opaque strip. The strip is measured: it ends 8 px above the controls, or 4 px above a glass
+  panel, and the ad container ends where the strip starts. A glass theme keeps its panel 10 px off the sides and 8 px
+  off the lower edge.
 - The volume slider opens inside the row, left of the mute button. A pop-up would cover the ad.
 - Upright players, players narrower than 340 px and touch players narrower than 480 px have no volume button during a
-  break. `AD_VOLUME` holds one condition for each case.
+  break. `AD_VOLUME` holds one condition for each case, and `ReportAdVolume` tells the shared interface about it.
+- Such a player offers **Unmute** while the sound is off or the volume is zero. The button comes first in the group on
+  the right, so the other buttons and the ad keep their places when it goes. A television never shows it.
+- `web/ad_sound.mjs` plays its exit: the cross fades, the waves grow, the icon fades after 700 ms, and then the progress
+  bar takes its place. The label opens from “Ad 1/2” to “Ad 1 of 2” when that makes room for it. A countdown tick does
+  not restart it. With reduced motion the same steps happen without movement.
 - An upright player shows Learn more as an icon. Its one-row bar has no progress bar.
-- Contents that do not fit leave in a fixed order, listed in `data-ad-fit`: the long pod position, the pod position, the
-  progress bar and Learn more.
-- Below 240 px the reduced ad band described above stays, so that Skip remains within reach.
+- Contents that do not fit leave in a fixed order, listed in `data-ad-fit`: the progress bar where it shares the row, the
+  long pod position, the time left and the pod position. Play, Unmute, Learn more, Skip and fullscreen never give way.
+  The bar is fitted again when the length of the clock text changes.
+- Below 240 px the bar holds Play, Unmute, Skip and fullscreen over a 3 px progress line at the lower edge. Learn more,
+  the pod position and the time leave it.
 
 With `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
 [chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md), with the part

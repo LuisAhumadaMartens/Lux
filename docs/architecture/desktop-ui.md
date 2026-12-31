@@ -249,7 +249,9 @@ every theme layout:
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
 - The volume slider opens beside the mute button without taking up space in the control row. It opens towards
-  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  inline start if there is room and otherwise opens upwards. With a mouse, the slider may lie over the area around
+  the painted seek track while it is open; with touch, the whole touch area of the seek bar stays clear. A theme that sets `ui.controls.volume_direction` to
+  `upwards` never opens it sideways. A mute button in the top region can open the slider
   below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
   when the mute button is hidden or when there is too little room to open without covering another button.
   TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
@@ -287,6 +289,8 @@ every theme layout:
 |-------|---------------|
 | Playing, paused | The band, with buffered ranges, the played part and a thumb on hover, focus or scrub; play or pause, mute and fullscreen buttons, the volume popup and the clock |
 | On-demand video ended | A full-window shade, in place of the bottom shade, and Replay in the centre and in the bar. In short windows the centre button needs space clear of the controls |
+| Ended with a next video | The above and the "Up next" card |
+| Live stream finished | The full-window shade and "This live stream has ended", with Replay only if the stream could rewind |
 | Buffering, loading | The spinner after `ui.spinner.delay_ms`, plus the controls |
 | Error | The centred error panel with its icon, localised heading and advice, and the available actions |
 | Controls hidden | Nothing, so the video is untouched |
@@ -297,6 +301,27 @@ Replay uses built-in theme defaults for the shade, centre placement, and entranc
 A theme with a disc or glass centre play button puts Replay on the same disc, with the smaller glyph. A solid theme
 surface named `replay-disc` overrides the disc colour.
 While a post-roll ad is active, the ad overlay takes over from Replay.
+
+### Up next
+
+The application names the next video with `DesktopWindow::SetNextVideo`. The shared UI owns the eight-second
+countdown, its cancellation and the focus moves; the window keeps the title, duration and picture, and on
+`PlayNextRequested` offers the video to the handler of `SetPlayNextHandler` before loading the source itself. A load
+destroys the presenter, so a frame drawn from the display refresh leaves host effects queued for the next
+`RenderFrame`. The countdown holds while a menu is open or during a scrub. The card uses the values of `ui/up_next.json`, the same ones
+as the web element:
+
+| Window width | Card |
+|--------------|------|
+| 620 and wider | Panel with thumbnail and countdown ring, above the bar at its end side, with the centre Replay button |
+| Under 620 | The same panel without the centre Replay button |
+| Under 480 | Centred text and buttons, no thumbnail |
+| Under 340 | Also no duration and no seek bar |
+| Under 240 | The title and Play now |
+
+The card slides in and the line of a finished live stream rises, unless motion is reduced. The card stays when the
+rest of the chrome is hidden, and clicks on it never reach the video. `lux-cli` offers a next video with `--next` and
+`--next-title`.
 
 The chrome fades with `motion.duration.medium` and `motion.easing.standard`, and the spinner turns once every
 three `motion.duration.long`. In reduced motion mode those durations are zero, so the chrome appears and disappears
@@ -335,6 +360,8 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
 - The speeds are 0.5×, 1×, 1.25×, 1.5× and 2×. Another speed that an app has set, such as 0.75×, has a row of its own
   while it is in use. While the sound is off, the Mute row says "Unmute", so it is a plain menu item without a checked
   state. Both apply to every theme with a menu style, on the web too.
+- `MenuRowTextOf` (`menu_values.cc`) gives each row its text, as on the web: "Auto, 1080p" with an HDR tag for Quality,
+  "Auto, HDR" for Picture, and the tags 4K and HD on the quality page.
 - When the rows do not fit, the panel takes all the room that it may, and the row after the last whole one shows as far
   as it fits. At the end of the list, the row before the first whole one does.
 - After a click or a tap no row has a focus ring until a key is pressed. On a television the current row is always white.
@@ -640,8 +667,8 @@ tree on every snapshot and compare it with the last one.
   highlighted row has focus while the menu is open; otherwise focus follows the machine's focus target.
 - A playback notice is a status named by its text, with a Dismiss button when the card has one.
 - Node identifiers are stable across builds: 1 is the root, 2 the error, 3 the menu, 4 the ad status, 6 and 7 the
-  notice and its button, 256 plus the control identifier for a control, 65536 for the menu header and 65537 plus the
-  item index for a menu item.
+  notice and its button, 8 the line of a finished live stream, 9 the "Up next" card, 256 plus the control identifier
+  for a control, 65536 for the menu header and 65537 plus the item index for a menu item.
 - Announcements newer than the sequence the bridge last announced are resolved through the catalogue with their
   politeness, so a bridge posts each one once as a polite or assertive announcement.
 - `IntentForAction` and `IntentForValue` turn a platform action back into a machine intent: press becomes `Activate`,
@@ -762,8 +789,11 @@ The row that holds Play also shows the ad's progress: the time left and a bar th
 
 A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
 Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the
-[rules of the web player](web-player-element.md#ad-geometry): the opaque strip grows with its controls, so nothing
-reaches over the ad, and `ShowsAdVolume` decides where the volume button appears.
+[rules of the web player](web-player-element.md#ad-geometry): the opaque strip is measured from its controls, so
+nothing reaches over the ad, and `ShowsAdVolume` decides where the volume button appears. Elsewhere a muted ad offers
+Unmute first in the group on the right. `AdBarMotion` in `ad_motion.h` keeps the speaker and the fitted contents in place
+while the button fades, and gives `FrameInput::ad_pose` to the composer. Below 240 px the bar keeps Play, Unmute, Skip
+and fullscreen over a 3 px progress line.
 
 In every other theme the ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to
 “Ad 1/2” and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves

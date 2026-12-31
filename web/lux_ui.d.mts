@@ -156,6 +156,7 @@ export declare const LuxUiIntent: Readonly<{
   STATISTICS_SHOW_CODE: 55;
   STATISTICS_ENTER_CODE: 56;
   STATISTICS_CLOSE: 57;
+  REPORT_AD_VOLUME: 58;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -225,12 +226,22 @@ export interface LuxUiControlsSection {
   readonly items: readonly LuxUiControl[];
 }
 
+export interface LuxUiMenuVideo {
+  readonly width: number;
+  readonly height: number;
+  readonly frame_rate: number;
+  readonly codec: "unknown" | "h264" | "hevc" | "av1" | "vp9" | "vp8" | "theora";
+  readonly range: "sdr" | "pq" | "hlg" | "dolby-vision";
+  readonly bitrate_bps: number;
+}
+
 export interface LuxUiMenuNode {
   readonly id: string;
   readonly label_key: string;
   readonly kind: "submenu" | "choice" | "toggle";
   readonly selected: boolean;
   readonly label_args?: LuxUiTextArgs;
+  readonly video?: LuxUiMenuVideo;
   readonly children: readonly LuxUiMenuNode[];
 }
 
@@ -385,6 +396,7 @@ export interface LuxUiLayoutSection {
   readonly shadows?: boolean;
   readonly glass?: "inset" | "awake";
   readonly centre_play?: "bare" | "disc" | "glass";
+  readonly volume_direction?: "upwards";
   readonly spinner_size_px?: number;
 }
 

@@ -83,7 +83,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
 | `settings` | `panel` | Style of the settings menu | `panel` drawn; the other styles use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `skip` | `arrow` | Look of the skip feedback | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
-| `volume` | `sideways` | Direction in which the volume slider opens | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
+| `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
 | `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |
 
 *Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a

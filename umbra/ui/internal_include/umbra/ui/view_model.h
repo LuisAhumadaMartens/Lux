@@ -30,6 +30,7 @@ struct ControlView {
   bool visible = false;
   bool enabled = false;
   bool focusable = false;
+  bool leads_ads = false;
   std::optional<bool> pressed;
   std::optional<bool> expanded;
   std::string label_key;
@@ -145,6 +146,7 @@ struct LayoutSection {
   bool shadows = false;
   ControlGlass glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  VolumeDirection volume_direction = VolumeDirection::kSideways;
   std::int64_t spinner_size_px = 0;
   friend bool operator==(const LayoutSection&, const LayoutSection&) = default;
 };

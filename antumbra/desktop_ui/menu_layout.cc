@@ -13,11 +13,13 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_style.h"
+#include "lux/desktop_ui/menu_values.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/text_wrap.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -90,37 +92,13 @@ float WidthOf(const TextBlock& block) {
   return block.shaped.advance * block.font_size;
 }
 
-bool IsContinuationByte(char byte) {
-  return (static_cast<unsigned char>(byte) & 0xC0U) == 0x80U;
-}
-
 void FitBlock(const Metrics& metrics, TextBlock& block, float budget) {
   if (WidthOf(block) <= budget + kFitTolerance) {
     return;
   }
-  std::vector<std::size_t> ends;
-  for (std::size_t end = 0; end < block.text.size(); ++end) {
-    if (!IsContinuationByte(block.text[end])) {
-      ends.push_back(end);
-    }
-  }
-  std::size_t low = 0;
-  std::size_t high = ends.size();
-  while (low < high) {
-    const std::size_t middle = low + ((high - low) / 2);
-    block.shaped = metrics.input->shaper->Shape(
-        block.text.substr(0, ends[middle]) + "\u2026",
-        metrics.input->catalogue->Direction());
-    if (WidthOf(block) <= budget) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-  block.shaped = metrics.input->shaper->Shape(
-      (low == 0 ? std::string() : block.text.substr(0, ends[low - 1])) +
-          "\u2026",
-      metrics.input->catalogue->Direction());
+  block.shaped = ElideToWidth(*metrics.input->shaper,
+                              metrics.input->catalogue->Direction(), block.text,
+                              block.font_size, budget);
 }
 
 float BaselineOf(const Metrics& metrics, float top, float height) {
@@ -608,7 +586,9 @@ class SettingsPanel {
           Rect{row.hit.x + padding, row.hit.y - (kPanelBreakLine * scale_),
                row.hit.width - (2 * padding), 1};
     }
-    row.label = Text(LabelOf(*metrics_, item));
+    const MenuRowText text =
+        MenuRowTextOf(item, *level_->node, *metrics_->input->catalogue);
+    row.label = Text(text.label);
     const float side = kPanelIcon * scale_;
     float label = padding;
     if (item.kind == MenuItemKind::kSubmenu) {
@@ -616,14 +596,13 @@ class SettingsPanel {
           .box = Rect{EndX(*metrics_, row.hit, padding, side),
                       row.hit.Centre().y - (side / 2), side, side},
           .icon = metrics_->mirrored ? IconId::kBack : IconId::kChevron};
-      PlaceValue(row, item, padding + side + (kPanelValueGap * scale_));
+      PlaceValue(row, text, padding + side + (kPanelValueGap * scale_));
     } else {
       if (const std::optional<IconId> icon = ItemIcon(item)) {
         row.leading = MenuGlyph{.box = StartBox(row.hit, side), .icon = *icon};
       }
       label += side + (kPanelGap * scale_);
-      FitBlock(*metrics_, row.label,
-               std::max(0.0F, row.hit.width - label - padding));
+      PlaceChoice(row, text, label);
     }
     Align(row.label, row.hit,
           StartX(*metrics_, row.hit, label, WidthOf(row.label)));
@@ -631,15 +610,67 @@ class SettingsPanel {
     menu_.rows.push_back(std::move(row));
   }
 
-  void PlaceValue(MenuRowLayout& row, const MenuNode& item, float end) const {
-    std::string text = ValueOf(*metrics_, item);
-    const float room = std::max(
-        0.0F, row.hit.width - end - ((kPanelRowPadding + kPanelGap) * scale_));
-    if (text.empty()) {
+  [[nodiscard]] MenuTagLayout Tag(const std::string& text) const {
+    MenuTagLayout tag;
+    tag.text = BlockOf(*metrics_, text, kPanelTagText * scale_);
+    for (ShapedGlyph& glyph : tag.text.shaped.glyphs) {
+      glyph.x_advance += kPanelTagTracking;
+      tag.text.shaped.advance += kPanelTagTracking;
+    }
+    tag.box.width = WidthOf(tag.text) + (2 * kPanelTagPaddingX * scale_);
+    tag.box.height =
+        scale_ * ((kPanelTagText * kPanelTagLine) + (2 * kPanelTagPaddingY));
+    return tag;
+  }
+
+  void PlaceTag(MenuRowLayout& row, MenuTagLayout tag, float x) const {
+    tag.box.x = x;
+    tag.box.y = row.hit.Centre().y - (tag.box.height / 2);
+    Align(tag.text, tag.box, x + (kPanelTagPaddingX * scale_));
+    row.tag = std::move(tag);
+  }
+
+  void PlaceChoice(MenuRowLayout& row, const MenuRowText& text,
+                   float start) const {
+    const float padding = kPanelRowPadding * scale_;
+    const float gap = kPanelGap * scale_;
+    float room = std::max(0.0F, row.hit.width - start - padding);
+    if (!text.value.empty()) {
+      TextBlock value = Text(text.value);
+      FitBlock(*metrics_, value, room / 2);
+      Align(value, row.hit, EndX(*metrics_, row.hit, padding, WidthOf(value)));
+      room -= WidthOf(value) + gap;
+      row.value = std::move(value);
+    }
+    if (text.tag.empty()) {
       FitBlock(*metrics_, row.label, room);
       return;
     }
-    TextBlock value = Text(std::move(text));
+    MenuTagLayout tag = Tag(text.tag);
+    const float width = tag.box.width;
+    FitBlock(*metrics_, row.label, room - gap - width);
+    PlaceTag(
+        row, std::move(tag),
+        StartX(*metrics_, row.hit, start + WidthOf(row.label) + gap, width));
+  }
+
+  void PlaceValue(MenuRowLayout& row, const MenuRowText& text,
+                  float end) const {
+    float room = std::max(
+        0.0F, row.hit.width - end - ((kPanelRowPadding + kPanelGap) * scale_));
+    if (text.value.empty()) {
+      FitBlock(*metrics_, row.label, room);
+      return;
+    }
+    if (!text.tag.empty()) {
+      MenuTagLayout tag = Tag(text.tag);
+      const float width = tag.box.width;
+      PlaceTag(row, std::move(tag), EndX(*metrics_, row.hit, end, width));
+      const float taken = width + (kPanelValueGap * scale_);
+      end += taken;
+      room = std::max(0.0F, room - taken);
+    }
+    TextBlock value = Text(text.value);
     FitBlock(*metrics_, value, std::max(room - WidthOf(row.label), room / 2));
     FitBlock(*metrics_, row.label, room - WidthOf(value));
     Align(value, row.hit, EndX(*metrics_, row.hit, end, WidthOf(value)));

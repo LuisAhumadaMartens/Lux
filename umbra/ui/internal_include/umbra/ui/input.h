@@ -120,6 +120,9 @@ struct EnterStatisticsCode {
   bool touch = false;
 };
 struct CloseStatistics {};
+struct ReportAdVolume {
+  bool fits = true;
+};
 
 using Intent = std::variant<
     TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
@@ -133,7 +136,7 @@ using Intent = std::variant<
     UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext,
     BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
     CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
-    CloseStatistics>;
+    CloseStatistics, ReportAdVolume>;
 
 struct KeyboardInput {
   Intent intent;

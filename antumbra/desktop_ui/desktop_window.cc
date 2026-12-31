@@ -36,11 +36,13 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/playback_pressure.h"
 #include "lux/desktop_ui/statistics_readings.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/structure.h"
+#include "lux/desktop_ui/up_next.h"
 #include "lux/desktop_ui/video_effects.h"
 #include "lux/desktop_ui/window_sizing.h"
 #include "lux/desktop_ui/window_theme_store.h"
@@ -85,6 +87,8 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+constexpr double kLongestSeconds = 1e9;
 
 #include "brand_assets/generated/window_icon.inc"
 
@@ -325,7 +329,6 @@ class DesktopWindow::Impl final
           updated.themed_menu = driver_->Config().themed_menu;
           updated.statistics_in_menu = driver_->Config().statistics_in_menu;
           updated.menu_controls = driver_->Config().menu_controls;
-          updated.ad_volume = driver_->Config().ad_volume;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
@@ -438,7 +441,8 @@ class DesktopWindow::Impl final
     if (alive.Expired()) {
       return false;
     }
-    const std::optional<PreparedFrame> prepared = PrepareFrame();
+    const std::optional<PreparedFrame> prepared =
+        PrepareFrame(HostEffects::kApply);
     if (!prepared.has_value()) {
       return false;
     }
@@ -521,6 +525,7 @@ class DesktopWindow::Impl final
 
   [[nodiscard]] std::uint64_t RefreshCount() const { return refresh_count_; }
   [[nodiscard]] std::uint64_t EventCount() const { return event_count_; }
+  void RefreshDue() { OnRefreshDue({}); }
 
   [[nodiscard]] umbra::ui::UiDriver& Driver() { return *driver_; }
 
@@ -532,6 +537,30 @@ class DesktopWindow::Impl final
 
   using PanelChoiceHandler =
       std::function<void(std::string_view, std::string_view)>;
+
+  using PlayNextHandler = std::function<bool(const NextVideo&)>;
+
+  void SetNextVideo(std::optional<NextVideo> next) {
+    if (!OnControlSequence()) {
+      return;
+    }
+    if (next && next->title.empty()) {
+      next.reset();
+    }
+    next_video_ = std::move(next);
+    ShowNextVideo();
+    driver_->Dispatch(umbra::ui::Intent{
+        umbra::ui::ReportUpNext{.available = next_video_.has_value()}});
+  }
+
+  void SetPlayNextHandler(PlayNextHandler handler) {
+    if (!OnControlSequence()) {
+      return;
+    }
+    on_play_next_ =
+        handler ? std::make_shared<const PlayNextHandler>(std::move(handler))
+                : nullptr;
+  }
 
   void SetPanelChoiceHandler(PanelChoiceHandler handler) {
     if (!OnControlSequence()) {
@@ -608,6 +637,8 @@ class DesktopWindow::Impl final
   }
 
  private:
+  enum class HostEffects { kApply, kKeep };
+
   struct PreparedFrame {
     bool animated = false;
     bool presentable = false;
@@ -677,7 +708,7 @@ class DesktopWindow::Impl final
   }
 #endif
 
-  std::optional<PreparedFrame> PrepareFrame() {
+  std::optional<PreparedFrame> PrepareFrame(HostEffects effects) {
     const HostLifetime alive = lifetime_;
     if (alive.Expired() || ui_ == nullptr) {
       return std::nullopt;
@@ -737,7 +768,9 @@ class DesktopWindow::Impl final
         return std::nullopt;
       }
     }
-    DrainHostEffects();
+    if (effects == HostEffects::kApply) {
+      DrainHostEffects();
+    }
     if (alive.Expired()) {
       return std::nullopt;
     }
@@ -942,7 +975,6 @@ class DesktopWindow::Impl final
     config.themed_menu = driver_->Config().themed_menu;
     config.statistics_in_menu = driver_->Config().statistics_in_menu;
     config.menu_controls = driver_->Config().menu_controls;
-    config.ad_volume = driver_->Config().ad_volume;
     driver_->SetConfig(std::move(config));
   }
 
@@ -1028,7 +1060,8 @@ class DesktopWindow::Impl final
       return;
     }
     const HostLifetime alive = lifetime_;
-    const std::optional<PreparedFrame> prepared = PrepareFrame();
+    const std::optional<PreparedFrame> prepared =
+        PrepareFrame(HostEffects::kKeep);
     if (!prepared.has_value() || alive.Expired() || !prepared->presentable) {
       return;
     }
@@ -1164,6 +1197,7 @@ class DesktopWindow::Impl final
       return;
     }
     ui_ = std::move(*created);
+    ShowNextVideo();
     ShareTheme();
     DesktopUi* const ui = ui_.get();
     ui_->SetAccessibilityBridge(CreatePlatformAccessibilityBridge(
@@ -1191,7 +1225,53 @@ class DesktopWindow::Impl final
     }
   }
 
+  void ShowNextVideo() {
+    if (ui_ == nullptr) {
+      return;
+    }
+    if (!next_video_) {
+      ui_->SetNextVideo(std::nullopt);
+      return;
+    }
+    const double seconds = next_video_->duration_seconds;
+    ui_->SetNextVideo(NextVideoCard{
+        .title = next_video_->title,
+        .duration_us =
+            std::isfinite(seconds) && seconds > 0 && seconds < kLongestSeconds
+                ? static_cast<std::int64_t>(seconds * 1'000'000)
+                : 0,
+        .poster =
+            UpNextPoster(next_video_->poster_rgba, next_video_->poster_width,
+                         next_video_->poster_height)});
+  }
+
+  void PlayNext() {
+    if (!next_video_) {
+      return;
+    }
+    const NextVideo next = std::move(*next_video_);
+    const HostLifetime alive = lifetime_;
+    SetNextVideo(std::nullopt);
+    if (const auto notify = on_play_next_) {
+      const bool handled = (*notify)(next);
+      if (handled || alive.Expired()) {
+        return;
+      }
+    }
+    if (next.source.empty()) {
+      return;
+    }
+    player_.set_src(next.source);
+    if (!alive.Expired() && player_.src() == next.source) {
+      player_.Play({});
+    }
+  }
+
   void ApplyHostEffect(const umbra::ui::Effect& effect) {
+    if (std::holds_alternative<umbra::ui::PlayNextRequested>(effect)) {
+      PlayNext();
+      return;
+    }
     if (const auto* choice = std::get_if<umbra::ui::PluginChoice>(&effect)) {
       if (const auto notify = on_panel_choice_) {
         (*notify)(choice->panel_id, choice->item_id);
@@ -1281,6 +1361,8 @@ class DesktopWindow::Impl final
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
   penumbra::desktop::WindowPresenter* presenter_ = nullptr;
   std::shared_ptr<const PanelChoiceHandler> on_panel_choice_;
+  std::shared_ptr<const PlayNextHandler> on_play_next_;
+  std::optional<NextVideo> next_video_;
   VideoEffectRegistry video_effects_;
   umbra::player_ui::PlayerUiAdapter adapter_;
   WindowAspectKeeper aspect_;
@@ -1369,6 +1451,17 @@ bool DesktopWindow::PlayVast(std::string_view response,
                          });
 }
 
+void DesktopWindow::SetNextVideo(std::optional<NextVideo> next) {
+  const std::shared_ptr<Impl> impl = impl_;
+  impl->SetNextVideo(std::move(next));
+}
+
+void DesktopWindow::SetPlayNextHandler(
+    std::function<bool(const NextVideo&)> handler) {
+  const std::shared_ptr<Impl> impl = impl_;
+  impl->SetPlayNextHandler(std::move(handler));
+}
+
 void DesktopWindow::SetPanelChoiceHandler(
     std::function<void(std::string_view, std::string_view)> handler) {
   const std::shared_ptr<Impl> impl = impl_;
@@ -1422,6 +1515,10 @@ void internal::DesktopWindowAccess::InstallThemeStore(
 internal::ActiveTheme internal::DesktopWindowAccess::Theme(
     const DesktopWindow& window) {
   return window.impl_->Theme();
+}
+
+void internal::DesktopWindowAccess::RefreshDue(DesktopWindow& window) {
+  window.impl_->RefreshDue();
 }
 
 const DesktopUi* internal::DesktopWindowAccess::Ui(
