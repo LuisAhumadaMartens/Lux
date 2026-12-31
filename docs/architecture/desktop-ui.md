@@ -249,7 +249,9 @@ every theme layout:
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
 - The volume slider opens beside the mute button without taking up space in the control row. It opens towards
-  inline start if there is room and otherwise opens upwards. A mute button in the top region can open the slider
+  inline start if there is room and otherwise opens upwards. With a mouse, the slider may lie over the area around
+  the painted seek track while it is open; with touch, the whole touch area of the seek bar stays clear. A theme that sets `ui.controls.volume_direction` to
+  `upwards` never opens it sideways. A mute button in the top region can open the slider
   below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
   when the mute button is hidden or when there is too little room to open without covering another button.
   TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
