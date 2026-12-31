@@ -210,7 +210,7 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   sizes.pill_icon = scale * kPillIcon;
   sizes.pill_gap = scale * kPillGap;
   const PillShape shape = ShapeOf(kind, touch);
-  const PillShape icon_shape = touch ? shape : kIconPill;
+  const PillShape icon_shape = touch ? kCompactTouchPill : kIconPill;
   const float least = touch ? scale * kTouchTarget : 0.0F;
   sizes.pill.height = std::max(least, (sizes.pill_text * kTimeLineHeight) +
                                           (2 * scale * shape.padding_y));

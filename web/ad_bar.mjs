@@ -23,6 +23,7 @@ const PILL = Object.freeze({
   compactTouch: Object.freeze({ text: 12.5, block: 9, inline: 11 }),
   smallTouch: Object.freeze({ text: 12, block: 9, inline: 11 }),
   icon: Object.freeze({ block: 6, inline: 8 }),
+  touchIcon: Object.freeze({ block: 9, inline: 11 }),
   iconSize: 16,
 });
 const CLEARANCE = Object.freeze({ plain: 8, glass: 4 });
@@ -91,7 +92,7 @@ export function adBarSpacing(spacing, player) {
     : floating || stacked ? usual.bottom / scale : ONE_ROW_BOTTOM + (edge && touch ? TOUCH_EDGE_LIFT : 0);
   const thinShape = THIN[touch ? "touch" : "mouse"];
   const shape = thin ? { text: THIN.text, inline: thinShape.inline } : pillShape(size);
-  const iconShape = touch ? shape : PILL.icon;
+  const iconShape = touch ? PILL.touchIcon : PILL.icon;
   const height = ({ block }, content) => Math.max(content + block * 2, touch ? TOUCH_TARGET : 0);
   const pillHeight = thin ? thinShape.height : height(shape, shape.text * LINE_HEIGHT);
   const iconPillHeight = thin ? thinShape.height : height(iconShape, PILL.iconSize);
@@ -392,10 +393,15 @@ export const AD_BAR_STYLE = `.ad-status {
   color: var(--ad-bar-text);
   pointer-events: none;
 }
-.root[data-ad-bar="thin"] .controls .region {
+.root[data-ad-bar="thin"][data-ad] .controls .region[data-region] {
   position: static;
   gap: 0;
+  margin: 0;
+  padding: 0 var(--ad-bar-side) var(--ad-bar-bottom);
+  border: 0;
+  background: transparent !important;
 }
+.root[data-ad-bar="thin"][data-ad] .controls .region[data-region]:not(:has([data-control="play_pause"])),
 .root[data-ad-bar="thin"] .ad-status {
   display: none;
 }
