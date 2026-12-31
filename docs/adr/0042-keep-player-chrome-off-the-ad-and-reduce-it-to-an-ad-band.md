@@ -106,8 +106,8 @@ each platform registers the same elements the same way.
 A theme with `ui.controls.spacing` draws the band as one bar on an opaque strip, and Learn more, Skip and the ad's
 progress stand in the row of Play. The rule above does not change: the ad ends where the strip starts.
 
-- **The strip gives way to its controls.** Each kind of player has a set height for the strip. It grows when the controls
-  need more, as in small players with a glass panel or touch input, because nothing may cover the ad.
+- **The strip gives way to its controls.** Each kind of player has a set height for the strip. It grows when the
+  controls need more, as in small players with a glass panel or touch input, because nothing may cover the ad.
 - **No volume button where the bar is narrow.** Upright players, players under 340 px and touch players under 480 px
   leave it out. This narrows the list of allowed controls above. The volume slider opens inside the bar elsewhere.
 - **Under 240 px the earlier reduced band stays**, so that an ad that can be skipped keeps its Skip button.

@@ -760,12 +760,11 @@ Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `P
 [rules of the web player](web-player-element.md#ad-geometry): the opaque strip grows with its controls, so nothing
 reaches over the ad, and `ShowsAdVolume` decides where the volume button appears.
 
-In every other theme the ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to “Ad 1/2”
-and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
-a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute.
-Below 240 px it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen
-and available Skip remain in the band and keep their minimum hit areas. The built-in provider's input area
-ends at the band's upper edge.
+In every other theme the ad band uses the player width in logical pixels. Below 620 px it shortens the pod position to
+“Ad 1/2” and uses the Learn more icon with its full accessible name. Below 480 px it tightens the insets and reserves
+a line of text for status. Below 340 px it drops the pod position and volume slider while keeping mute. Below 240 px
+it drops Learn more and shortens the waiting message to “Skip in 3”. Play, mute, fullscreen and available Skip remain
+in the band and keep their minimum hit areas. The built-in provider's input area ends at the band's upper edge.
 
 | Scenario | What the desktop cases prove |
 |----------|------------------------------|

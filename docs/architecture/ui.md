@@ -379,8 +379,8 @@ keyboard shortcut: Tab and Enter, or focus navigation on a remote, reach it unde
 its label, like the live badge, and the web component gives it the part `ad-learn-more-button`.
 
 In a theme with `ui.controls.spacing`, Learn more and Skip are not in the ad band. They stand at the start of the slot
-that closes the row of Play, and Tab and the arrow keys follow that order. `UiConfig::ad_volume` hides mute and the volume
-slider during a break where the renderer has no room for them.
+that closes the row of Play, and Tab and the arrow keys follow that order. `UiConfig::ad_volume` hides mute and the
+volume slider during a break where the renderer has no room for them.
 
 ## Input
 
