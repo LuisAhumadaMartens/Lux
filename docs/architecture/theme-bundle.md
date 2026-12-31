@@ -416,7 +416,8 @@ manifest members `fit`, `sizing` and `aspectRatio` under the keys the contract n
 option has in the selection, which wins over the theme's own value. A member the theme leaves out has no entry, so
 the lower layers decide. A `ThemeFeed` hands the entries over as JSON, from compiled data as well as from a resolver.
 `Store::ReplaceThemeJson` reads them by each setting's type and passes them to `Store::ReplaceTheme`, and an integrator
-or user value outranks them key by key, as [settings](settings.md) describes. The desktop window installs the layer
+or user value outranks them key by key, except for a
+[setting the theme owns](settings-ownership.md#what-the-registry-enforces), as [settings](settings.md) describes. The desktop window installs the layer
 when it opens a theme. The C ABI installs it when `lux_ui_create` attaches a UI, so the web, Apple and Android players
 follow the same settings, and `lux_ui_destroy` removes it. The playback clock follows the active theme feed.
 

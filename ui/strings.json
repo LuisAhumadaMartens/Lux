@@ -1145,6 +1145,17 @@
       }
     },
     {
+      "key": "statistics.title",
+      "description": "Name of the playback statistics panel.",
+      "arguments": {},
+      "locales": {
+        "en": "Statistics",
+        "es": "Estadísticas",
+        "ca": "Estadístiques",
+        "ru": "Статистика"
+      }
+    },
+    {
       "key": "statistics.value_dropped",
       "description": "Dropped frames out of all frames.",
       "arguments": {

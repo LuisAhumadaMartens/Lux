@@ -200,6 +200,8 @@ class Store {
  private:
   [[nodiscard]] Value GetValue(std::size_t index) const;
   [[nodiscard]] bool IsExplicitlySetValue(std::size_t index) const;
+  [[nodiscard]] bool DecidedByTheme(std::size_t index) const
+      ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
   [[nodiscard]] bool ExplicitValue(std::size_t index) const
       ABSL_EXCLUSIVE_LOCKS_REQUIRED(lock_);
   [[nodiscard]] std::vector<bool> ExplicitValues() const

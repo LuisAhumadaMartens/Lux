@@ -98,6 +98,7 @@ export type UiStringKey =
   | "statistics.stalls"
   | "statistics.swipe"
   | "statistics.time_to_start"
+  | "statistics.title"
   | "statistics.value_ahead"
   | "statistics.value_average"
   | "statistics.value_dropped"
@@ -900,6 +901,14 @@ export const uiStrings = {
     "en-XA": "[Tímé tó stárt ~~~]",
     "es": "Inicio",
     "ru": "До запуска"
+  },
+  "statistics.title": {
+    "ar-XB": "[Statistics]",
+    "ca": "Estadístiques",
+    "en": "Statistics",
+    "en-XA": "[Státístíçs ~~~]",
+    "es": "Estadísticas",
+    "ru": "Статистика"
   },
   "statistics.value_ahead": {
     "ar-XB": "[{value} s ahead]",

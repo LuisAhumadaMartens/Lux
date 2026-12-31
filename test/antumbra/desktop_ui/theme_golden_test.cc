@@ -222,7 +222,9 @@ class ThemeMatrixTest : public UiGpuTest {
       const SharedState& state,
       std::optional<penumbra::desktop::PixelSize> window = std::nullopt,
       Rect* seek_track = nullptr,
-      const std::function<void(testing::DriverHarness&)>& prepare = nullptr) {
+      const std::function<void(testing::DriverHarness&)>& prepare = nullptr,
+      std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>*
+          presenter = nullptr) {
     const JsonValue& size = Member(state.frames, frame.name);
     const std::int64_t width =
         window.has_value() ? window->width : Integer(Member(size, "width"));
@@ -245,9 +247,13 @@ class ThemeMatrixTest : public UiGpuTest {
     options.ui.theme = feed;
     options.ui.contexts.scheme = scheme;
     options.ui.contexts.density = Text(Member(size, "density"));
-    std::unique_ptr<Rig> rig = MakeRig(options);
+    std::unique_ptr<Rig> rig =
+        MakeRig(options, presenter != nullptr ? *presenter : nullptr);
     if (rig == nullptr) {
       return std::nullopt;
+    }
+    if (presenter != nullptr) {
+      *presenter = rig->presenter;
     }
     Present(rig->harness, state);
     rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
@@ -394,16 +400,18 @@ TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
                  {kMobile, {.width = 640, .height = 360}},
                  {kMobile, {.width = 384, .height = 216}},
                  {kTv, {.width = 1920, .height = 1080}}};
-  for (const OfficialTheme& theme : OfficialThemes()) {
-    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
-        ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
-    ASSERT_TRUE(opened.ok()) << opened.status();
-    for (const auto& [frame, window] : windows) {
+  for (const auto& [frame, window] : windows) {
+    std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
+    for (const OfficialTheme& theme : OfficialThemes()) {
       SCOPED_TRACE(GoldenName(theme, frame, "dark") + " " +
                    std::to_string(window.width));
+      const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+          ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+      ASSERT_TRUE(opened.ok()) << opened.status();
       Rect track;
       const std::optional<RgbaImage> image =
-          RenderFrame(opened->feed, frame, "dark", state, window, &track);
+          RenderFrame(opened->feed, frame, "dark", state, window, &track,
+                      nullptr, &presenter);
       if (!image.has_value()) {
         return;
       }

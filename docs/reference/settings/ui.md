@@ -77,6 +77,7 @@ The large play button in the middle of a paused video. With touch it also pauses
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -101,6 +102,7 @@ Shape of the glass behind the bottom controls, for a theme that puts them on gla
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -141,6 +143,7 @@ What remains of the control layer after the controls auto-hide.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -221,6 +224,7 @@ Whether icons, the time, the played line and the knob have a soft shadow that ke
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.spacing.bottom_px"></a>
 
@@ -240,6 +244,7 @@ Distance in logical pixels from the bottom of the player to the controls.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.spacing.button_gap_px"></a>
 
@@ -259,6 +264,7 @@ Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spaci
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.spacing.captions_px"></a>
 
@@ -278,6 +284,7 @@ Distance in logical pixels from the bottom of the player to the captions while t
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.spacing.gap_px"></a>
 
@@ -297,6 +304,7 @@ Gap in logical pixels between the items of a control row at the bottom of the pl
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.spacing.row_gap_px"></a>
 
@@ -316,6 +324,7 @@ Gap in logical pixels between two control rows.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.spacing.side_px"></a>
 
@@ -335,6 +344,7 @@ Distance in logical pixels from the sides of the player to the controls.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.volume_step"></a>
 
@@ -635,6 +645,7 @@ How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -659,6 +670,7 @@ Height in logical pixels of the awake progress track. Zero uses the resting heig
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.progress.knob"></a>
 
@@ -676,6 +688,7 @@ When the progress track shows its knob.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -700,6 +713,7 @@ Opacity of the unplayed track while the pointer is in the lower third of the pla
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.progress.preview"></a>
 
@@ -717,6 +731,7 @@ What the progress track previews at the pointer or scrub position.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -742,6 +757,7 @@ Distance in logical pixels from the progress track within which the pointer wake
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.progress.rest"></a>
 
@@ -759,6 +775,7 @@ How the progress track looks while it is not awake.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -784,6 +801,7 @@ Height in logical pixels of the progress track at rest or with the pointer near.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.progress.rest_opacity"></a>
 
@@ -802,6 +820,7 @@ Opacity of the unplayed track at rest when a resting height is set. The played l
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.progress.segments"></a>
 
@@ -819,6 +838,7 @@ Whether the progress track is split into segments.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -841,6 +861,7 @@ Whether a track with a custom resting height draws the buffered range in states 
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.progress.wake"></a>
 
@@ -858,6 +879,7 @@ What wakes the progress track from its resting look. On touch and television lay
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -1035,6 +1057,7 @@ Width of the buffering spinner in logical pixels. Zero uses the size of the rend
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.statistics.enabled"></a>
 
@@ -1046,7 +1069,7 @@ Whether playback statistics can be opened. When off there is no hold on the sett
 |-------|-------|
 | Type | `boolean` |
 | Default | `true` |
-| Platforms | Web |
+| Platforms | Linux, macOS, Windows, Web |
 | Mutability | Live |
 | Audience | End user |
 | Stability | Experimental |
@@ -1070,6 +1093,7 @@ Fraction of player height covered by the bottom shade. Zero keeps the existing c
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.surface.bottom_shade.near_strength"></a>
 
@@ -1088,6 +1112,7 @@ Strength of the bottom shade while the pointer is near, as a fraction of the gra
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.surface.bottom_shade.rest_strength"></a>
 
@@ -1106,6 +1131,7 @@ Strength of the bottom shade at rest, as a fraction of the gradient opacity.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.surface.bottom_shade.smallest_height"></a>
 
@@ -1124,6 +1150,7 @@ Fraction of player height covered by the bottom shade in the smallest layout. Ze
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.surface.glass.enabled"></a>
 
@@ -1267,6 +1294,7 @@ Legacy clock mode for older theme manifests. The active theme supplies its own c
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `required` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -1292,6 +1320,7 @@ The mark between the two times when the time display shows both.
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 | Value | Meaning |
 |-------|---------|
@@ -1315,6 +1344,7 @@ Legacy clock cycle for older theme manifests. The active theme declares the cycl
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.tv.seek_step_ms"></a>
 

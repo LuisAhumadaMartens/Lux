@@ -107,7 +107,10 @@ enum class TimerKind {
   kLateFrame,
   kDragFrame,
   kNotice,
-  kUpNext
+  kUpNext,
+  kStatisticsReveal,
+  kStatisticsHold,
+  kStatisticsCode
 };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
 enum class SizeMode { kFixed, kDynamic };
@@ -321,6 +324,7 @@ struct UiConfig {
   bool menu_controls = true;
   bool ad_volume = true;
   MotionPreference motion = MotionPreference::kPlatform;
+  bool statistics = false;
   bool pip_enabled = true;
   bool pip_auto_enter = false;
   bool pip_mirror_captions = true;

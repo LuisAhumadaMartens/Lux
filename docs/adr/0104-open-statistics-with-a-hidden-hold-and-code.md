@@ -24,8 +24,8 @@ that arrives as a right click shows the squares at once, because such a press ca
 It is independent of `qoe.enabled`. A player narrower than 240 CSS pixels and an ad break never offer statistics.
 Applications open the panel through their renderer's API.
 
-The hold and the code belong to each renderer's input handling, not to a theme. The web renderer implements them
-first. The desktop, native and television renderers follow with their statistics panels.
+The hold and the code belong to each renderer's input handling, not to a theme. The web and desktop renderers
+implement them. The native and television renderers follow with their statistics panels.
 
 ## Consequences
 
@@ -41,3 +41,12 @@ chosen streams. The C ABI gains `lux_player_set_playback_report_enabled` and `lu
 returns that report as JSON. JSON keeps the set of rows free to grow without a new struct in the ABI. The report stays on
 the device.
 
+
+## Amendment, 2026-12-30: the desktop panel
+
+The desktop renderer draws the same panel from the same report, which it reads once a second while the panel is open.
+Escape closes the panel and the copy shortcut, Ctrl+C or Command+C, copies every row as text. A screen reader reads the
+rows from one group and closes the panel with its button. While the squares are shown, keys enter the code and do not
+reach playback. In a player narrower than 480 pixels the squares are smaller, as are the gaps and the word "Swipe", and
+smaller again under 340; the web renderer uses the same sizes. A player narrower than 480 pixels shows only the numbers,
+unless it is upright: there the graphs stay below the numbers, on the web and on desktop.

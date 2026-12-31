@@ -791,6 +791,14 @@ export const uiStrings = {
     "es": "Inicio",
     "ru": "До запуска"
   },
+  "statistics.title": {
+    "ar-XB": "[Statistics]",
+    "ca": "Estadístiques",
+    "en": "Statistics",
+    "en-XA": "[Státístíçs ~~~]",
+    "es": "Estadísticas",
+    "ru": "Статистика"
+  },
   "statistics.value_ahead": {
     "ar-XB": "[{value} s ahead]",
     "ca": "{value} s per endavant",

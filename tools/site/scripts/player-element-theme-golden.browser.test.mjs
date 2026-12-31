@@ -167,7 +167,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
-      const { LuxUi } = await import("/web/lux_ui.mjs");
+      const { LuxUi, LuxUiViewSection } = await import("/web/lux_ui.mjs");
       const { FakeMediaPlayer } = await import("/scripts/fake-media-player.mjs");
       const { FakeLuxUi, defaultSections } = await import("/scripts/fake-ui.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -188,22 +188,22 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         volume: shared.volume_percent / 100,
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+      const barStates = progressState === undefined ? {} : {
+        rest: "line",
+        wake: "hover",
+        knob: "awake",
+        rest_height_px: 4,
+        awake_height_px: 8,
+        rest_opacity: 0,
+        near_opacity: .2,
+        show_buffered: false,
+        bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
+      };
+      let barStateChanges = 0;
       if (menu !== undefined) {
         fixedSections.menu = { ...fixedSections.menu, ...menu, open: true };
       }
       if (progressState !== undefined) {
-        engine.setSetting("ui.progress.rest", "line");
-        engine.setSetting("ui.progress.wake", "hover");
-        engine.setSetting("ui.progress.knob", "awake");
-        engine.setSetting("ui.progress.rest_height_px", 4);
-        engine.setSetting("ui.progress.awake_height_px", 8);
-        engine.setSetting("ui.progress.rest_opacity", 0);
-        engine.setSetting("ui.progress.near_opacity", .2);
-        engine.setSetting("ui.progress.show_buffered", false);
-        engine.setSetting("ui.surface.bottom_shade.height", .42);
-        engine.setSetting("ui.surface.bottom_shade.rest_strength", .85);
-        engine.setSetting("ui.surface.bottom_shade.near_strength", 1);
-        engine.setSetting("ui.surface.bottom_shade.smallest_height", .6);
         fixedSections.seek_bar.ad_markers = [{
           start_us: microseconds(450), duration_us: 0, style: "highlight", occupies: "point", played: false,
         }];
@@ -252,6 +252,9 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
             return super.section(name);
           }
           const section = this.engineUi.section(name);
+          if (name === "progress" && progressState !== undefined) {
+            return { ...section, ...barStates, version: section.version + barStateChanges };
+          }
           if (name === "theme_tokens" && themeId === changedTheme && wantedScheme === "dark") {
             const tokens = structuredClone(section);
             tokens.tokens["player.seekbar.played"].value = { space: "srgb", red: 1, green: 0, blue: 1, alpha: 1 };
@@ -334,6 +337,11 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       element.player = media;
       globalThis.fixture = { element, errors, engine, changeAd(active) {
         ui.update({ modes: { ad: { ...ui.section("modes").ad, active, owner: active ? "ui" : "none" } } });
+      }, changeProgress(values) {
+        Object.assign(barStates, values);
+        barStateChanges += 1;
+        ui.pendingChanged |= 1 << LuxUiViewSection.PROGRESS;
+        ui.emitFrame();
       } };
     }, {
       themeId: theme.id,
@@ -434,12 +442,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     if (progressState === "near") {
       const seekbar = tab.locator("lux-player .seekbar");
       const rail = seekbar.locator(".track");
-      await tab.evaluate(() => {
-        const { engine } = globalThis.fixture;
-        engine.setSetting("ui.progress.rest", "hidden");
-        engine.setSetting("ui.progress.wake", "proximity");
-        engine.setSetting("ui.progress.proximity_px", 24);
-      });
+      await tab.evaluate(() => globalThis.fixture.changeProgress({ rest: "hidden", wake: "proximity", proximity_px: 24 }));
       await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
         .querySelector(".seekbar").dataset.progressRest === "hidden");
       await tab.mouse.move(track.x + track.width / 2, track.y - 18);
@@ -466,7 +469,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       assert.ok(Math.abs(current.knob - 1.6) < .001);
       await seekbar.dispatchEvent("pointercancel", touch);
       assert.equal((await visual()).height, "4px");
-      await tab.evaluate(() => globalThis.fixture.engine.setSetting("ui.progress.knob", "never"));
+      await tab.evaluate(() => globalThis.fixture.changeProgress({ knob: "never" }));
       await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
         .querySelector(".seekbar").dataset.knob === "never");
       await seekbar.dispatchEvent("pointerdown", touch);
@@ -532,7 +535,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
       await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
         .querySelector(".root").hasAttribute("data-bottom-shade"));
-      await tab.evaluate(() => globalThis.fixture.engine.setSetting("ui.progress.rest_height_px", 0));
+      await tab.evaluate(() => globalThis.fixture.changeProgress({ rest_height_px: 0, awake_height_px: 0, bottom_shade: undefined }));
       await tab.waitForFunction(() => {
         const shadow = globalThis.fixture.element.shadowRoot;
         return !shadow.querySelector(".root").hasAttribute("data-progress-states")

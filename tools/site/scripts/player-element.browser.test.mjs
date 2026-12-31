@@ -1434,6 +1434,199 @@ test("a finger can start within the seek track margins on all four sides", async
   });
 });
 
+const seekGrabPoint = (track, at, side, distance) => ({
+  x: track.x + track.width * at + (side === "start" ? -distance : side === "end" ? distance : 0),
+  y: side === "above" ? track.y - distance : side === "below" ? track.y + track.height + distance : track.y + track.height / 2,
+});
+
+const withTouchScreen = (body) => withPlayer({ hasTouch: true }, {
+  settings: defaults, state: playing, sections: { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100 },
+}, async (page) => {
+  const track = page.locator("lux-player [part=seekbar-track]");
+  await track.evaluate((node) => { node.parentElement.style.marginInline = "24px"; });
+  await clearCalls(page);
+  await body(page, await track.boundingBox());
+});
+
+test("a real touch can start within the seek track margins on all four sides", async () => {
+  await withTouchScreen(async (page, track) => {
+    const cases = [
+      [0.25, "above", 29, 31, "0.25"],
+      [0.25, "below", 17, 19, "0.25"],
+      [0, "start", 11, 13, "0.00"],
+      [1, "end", 11, 13, "1.00"],
+    ];
+    for (const [at, side, inside, outside, position] of cases) {
+      await clearCalls(page);
+      const missed = seekGrabPoint(track, at, side, outside);
+      await page.touchscreen.tap(missed.x, missed.y);
+      assert.ok(!(await scrubbed(page)).some((entry) => entry.startsWith("SCRUB") || entry.startsWith("SEEK")), `${side} ${outside}`);
+      await clearCalls(page);
+      const taken = seekGrabPoint(track, at, side, inside);
+      await page.touchscreen.tap(taken.x, taken.y);
+      assert.deepEqual(await scrubbed(page), [`SCRUB_BEGIN ${position}`, "SCRUB_END"], `${side} ${inside}`);
+    }
+  });
+});
+
+test("a real finger that lands above the bar keeps the drag and the page", { skip: browserName !== "chromium" }, async () => {
+  await withTouchScreen(async (page, track) => {
+    await page.evaluate(() => {
+      document.body.style.minHeight = "4000px";
+      scrollTo(0, 200);
+    });
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const start = seekGrabPoint(box, 0.25, "above", 26);
+    const session = await page.context().newCDPSession(page);
+    try {
+      const touch = (type, points) => session.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+      await touch("touchStart", [start]);
+      for (const step of [1, 2, 3, 4]) {
+        await touch("touchMove", [{ x: start.x, y: start.y - 30 * step }]);
+      }
+      await touch("touchMove", [{ x: start.x + track.width / 4, y: start.y - 120 }]);
+      await touch("touchEnd", []);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    } finally {
+      await session.detach();
+    }
+    const sent = await scrubbed(page);
+    assert.equal(sent[0], "SCRUB_BEGIN 0.25");
+    assert.equal(sent.at(-2), "SCRUB_MOVE 0.50");
+    assert.equal(sent.at(-1), "SCRUB_END");
+    assert.equal(await page.evaluate(() => scrollY), 200);
+  });
+});
+
+test("controls beside the seek bar and hidden controls keep their own touches", async () => {
+  await withTouchScreen(async (page) => {
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const button = await fixture(page, ({ element }) => {
+      const node = element.shadowRoot.querySelector('[data-control="play_pause"]');
+      const bar = element.shadowRoot.querySelector("[part=seekbar-track]").getBoundingClientRect();
+      const from = node.getBoundingClientRect();
+      Object.assign(node.style, {
+        position: "relative", zIndex: "9", left: `${bar.left + 40 - from.left}px`, top: `${bar.top - 28 - from.top}px`,
+      });
+      const to = node.getBoundingClientRect();
+      return { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+    });
+    assert.ok(button.y > track.y - 30 && button.y < track.y);
+    await page.touchscreen.tap(button.x, button.y);
+    assert.ok(!(await scrubbed(page)).some((entry) => entry.startsWith("SCRUB") || entry.startsWith("SEEK")));
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await page.locator("lux-player .root").getAttribute("data-controls"), "hidden");
+    await clearCalls(page);
+    await page.touchscreen.tap(track.x + track.width / 2, track.y - 24);
+    assert.ok(!(await scrubbed(page)).some((entry) => entry.startsWith("SCRUB") || entry.startsWith("SEEK")));
+  });
+});
+
+test("a finger press reported as mouse beside the bar seeks on contact and a parked cursor does not", { skip: browserName !== "chromium" }, async () => {
+  await withTouchedSeekBar(async (page) => {
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const start = seekGrabPoint(track, 0.25, "above", 26);
+    const session = await page.context().newCDPSession(page);
+    const mouse = (type, point, buttons) => session.send("Input.dispatchMouseEvent", {
+      type, x: point.x, y: point.y, button: "left", buttons, clickCount: 1,
+    });
+    const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    try {
+      const end = { x: start.x + track.width / 4, y: start.y - 60 };
+      await mouse("mousePressed", start, 1);
+      await frame();
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+      await mouse("mouseMoved", end, 1);
+      await mouse("mouseReleased", end, 0);
+      await frame();
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.50", "SCRUB_END"]);
+      await page.mouse.move(start.x, start.y);
+      await frame();
+      await clearCalls(page);
+      await page.mouse.down();
+      await page.mouse.up();
+      assert.ok(!(await scrubbed(page)).some((call) => call.startsWith("SCRUB") || call.startsWith("SEEK_TO")));
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
+test("a real finger beside the bar keeps the drag through turns, flicks, slow stops and pauses", { skip: browserName !== "chromium" }, async () => {
+  const paths = {
+    "diagonal start": [[0.05, -40], [0.1, -80], [0.25, -90]],
+    "turn": [[0.2, 0], [0.4, 0], [0.1, 60], [0.25, 60]],
+    "flick": [[0.5, -10], [0.25, -20]],
+    "slow stop": [[0.15, 0], [0.22, 0], [0.245, 0], [0.249, 0], [0.25, 0]],
+  };
+  await withTouchScreen(async (page, track) => {
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, points) => session.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    try {
+      for (const [name, path] of Object.entries(paths)) {
+        await clearCalls(page);
+        const start = seekGrabPoint(track, 0.25, "below", 12);
+        await touch("touchStart", [start]);
+        await frame();
+        assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"], name);
+        for (const [across, down] of path) {
+          await touch("touchMove", [{ x: start.x + track.width * across, y: start.y + down }]);
+          await frame();
+        }
+        await touch("touchEnd", []);
+        await frame();
+        const sent = await scrubbed(page);
+        assert.equal(sent.at(-2), "SCRUB_MOVE 0.50", name);
+        assert.equal(sent.at(-1), "SCRUB_END", name);
+        assert.equal(sent.filter((call) => call.startsWith("SCRUB_BEGIN")).length, 1, name);
+        assert.equal(sent.filter((call) => call === "SCRUB_END").length, 1, name);
+      }
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
+test("a touch beside the seek bar is left alone behind a menu, an ad, a card or a minimal player", async () => {
+  await withTouchScreen(async (page, track) => {
+    const point = seekGrabPoint(track, 0.25, "above", 24);
+    const arrange = {
+      "menu": (root) => { root.querySelector(".menu").hidden = false; },
+      "ad": (root) => { root.querySelector(".root").setAttribute("data-ad", ""); },
+      "minimal": (root) => { root.querySelector(".root").setAttribute("data-width-minimal", ""); },
+      "card": (root) => {
+        const card = root.ownerDocument.createElement("div");
+        card.id = "card";
+        card.style.cssText = "position:absolute;inset:0;z-index:99";
+        root.querySelector(".root").append(card);
+      },
+    };
+    const restore = {
+      "menu": (root) => { root.querySelector(".menu").hidden = true; },
+      "ad": (root) => { root.querySelector(".root").removeAttribute("data-ad"); },
+      "minimal": (root) => { root.querySelector(".root").removeAttribute("data-width-minimal"); },
+      "card": (root) => { root.querySelector("#card").remove(); },
+    };
+    const root = await page.evaluateHandle(() => globalThis.fixture.element.shadowRoot);
+    try {
+      for (const name of Object.keys(arrange)) {
+        await root.evaluate(arrange[name]);
+        await clearCalls(page);
+        await page.touchscreen.tap(point.x, point.y);
+        assert.ok(!(await scrubbed(page)).some((call) => call.startsWith("SCRUB") || call.startsWith("SEEK_TO")), name);
+        await root.evaluate(restore[name]);
+      }
+    } finally {
+      await root.dispose();
+    }
+    await update(page, { modes: { chrome_visible: true } });
+    await clearCalls(page);
+    await page.touchscreen.tap(point.x, point.y);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
+  });
+});
+
 test("a finger wheel scrub wakes a themed track immediately and clears parked mouse hover on lift", async () => {
   await withSeekBar(async (page) => {
     await fixture(page, async ({ ui }) => {
@@ -2888,8 +3081,35 @@ test("the statistics overlay shows the designed rows and graphs and copies integ
   });
 });
 
+test("an upright phone keeps the graphs below the numbers", async () => {
+  await withReport({ viewport: { width: 430, height: 760 } }, async (page) => {
+    await fixture(page, ({ element }) => {
+      element.style.width = "390px";
+      element.style.height = "693px";
+      element.statsVisible = true;
+    });
+    const panel = page.locator("lux-player [part=stats]");
+    await panel.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+      .hasAttribute("data-width-small"));
+    const root = await page.locator("lux-player [part=root]").boundingBox();
+    const box = await panel.boundingBox();
+    assert.deepEqual([box.x - root.x, box.y - root.y, box.width].map(Math.round), [10, 10, 370]);
+    const plots = await panel.locator(".stats-plot").evaluateAll((nodes) => nodes.map((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return [Math.round(width), Math.round(height)];
+    }));
+    assert.deepEqual(plots, [[322, 26], [322, 26], [322, 26]]);
+    const labels = (await panelRows(page)).map(([label]) => label);
+    assert.deepEqual(labels.filter((label) => ["Network", "Buffer"].includes(label)), []);
+    const controls = page.locator("lux-player .controls");
+    assert.equal(await controls.isVisible(), true);
+    assert.ok(box.y + box.height <= (await controls.boundingBox()).y);
+  });
+});
+
 test("a player under 480 wide fills itself with the numbers and drops the graphs", async () => {
-  await withReport({ viewport: { width: 400, height: 640 } }, async (page) => {
+  await withReport({ viewport: { width: 400, height: 225 } }, async (page) => {
     await fixture(page, ({ element }) => { element.style.width = "400px"; element.statsVisible = true; });
     const panel = page.locator("lux-player [part=stats]");
     await panel.waitFor();
@@ -5324,6 +5544,38 @@ test("the code squares stay inside a narrow and a portrait player", async () => 
           && box.x + box.width <= player.x + player.width + 1 && box.y + box.height <= player.y + player.height + 1,
           `${width}: ${JSON.stringify({ box, player })}`);
       }
+    });
+  }
+});
+
+test("the code squares shrink with a small player and keep their size upright", async () => {
+  const sizes = [
+    [960, 540, 58, 10, 32],
+    [400, 225, 38, 6, 22],
+    [300, 169, 32, 6, 22],
+    [360, 640, 50, 10, 32],
+  ];
+  for (const [width, height, side, gap, arrow] of sizes) {
+    await withStatistics({}, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.style.aspectRatio = "auto";
+      }, [width, height]);
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      const squares = page.locator("lux-player .statistics-square");
+      const measured = await squares.nth(1).evaluate((second) => {
+        const first = second.previousElementSibling;
+        const size = (node) => ({ left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth });
+        return { first: size(first), second: size(second), arrow: parseFloat(getComputedStyle(second.querySelector(".icon")).width) };
+      });
+      const upright = height > width;
+      const between = upright
+        ? measured.second.top - measured.first.top - measured.first.width
+        : measured.second.left - measured.first.left - measured.first.width;
+      assert.deepEqual([measured.first.width, between, Math.round(measured.arrow)], [side, gap, arrow], `${width}x${height}`);
     });
   }
 });
