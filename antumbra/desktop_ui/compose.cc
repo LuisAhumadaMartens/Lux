@@ -2421,6 +2421,17 @@ class Painter {
                               input_.reduced_motion ? 0 : duration_us);
   }
 
+  [[nodiscard]] float CaptionsInk(const ControlView& view) const {
+    return view.pressed == true || Focused(view.id) ? 1 : kCaptionsOffOpacity;
+  }
+
+  [[nodiscard]] Rect CaptionsIcon(const Rect& icon,
+                                  const ControlView& view) const {
+    const float side = icon.width * CaptionsPopScale(view);
+    return Rect{icon.Centre().x - (side / 2), icon.Centre().y - (side / 2),
+                side, side};
+  }
+
   [[nodiscard]] float CaptionsPopScale(const ControlView& view) const {
     ThemedChromeMotion* motion = input_.chrome_motion;
     if (motion == nullptr || input_.reduced_motion) {
@@ -2781,12 +2792,8 @@ class Painter {
       }
       float ink_alpha = icon_alpha;
       if (control.id == ControlId::kCaptions) {
-        const float side = icon.width * CaptionsPopScale(view);
-        icon = Rect{icon.Centre().x - (side / 2), icon.Centre().y - (side / 2),
-                    side, side};
-        if (view.pressed != true && !Focused(control.id)) {
-          ink_alpha *= kCaptionsOffOpacity;
-        }
+        icon = CaptionsIcon(icon, view);
+        ink_alpha *= CaptionsInk(view);
       }
       Moved(turned, icon, [&] {
         PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, ink_alpha),
