@@ -1,6 +1,5 @@
 #include "umbra/theme/compiled.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
