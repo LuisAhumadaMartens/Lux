@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/accessibility_publisher.h"
 #include "lux/desktop_ui/accessibility_tree.h"
 #include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"

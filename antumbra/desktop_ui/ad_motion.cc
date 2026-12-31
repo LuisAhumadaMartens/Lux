@@ -12,8 +12,8 @@
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
-#include "lux/desktop_ui/icon_ids.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/layout.h"
 #include "umbra/theme/svg_icon.h"

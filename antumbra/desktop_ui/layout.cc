@@ -1285,8 +1285,10 @@ class Packer {
     ControlLayout placed = PlaceControl(*item.control, box, *style_, rtl_);
     if (item.control->leads_ads) {
       if (!item.control->visible) {
-        layout_.ad_bar->speaker =
-            AdSpeaker{.icon = placed.icon, .icon_id = placed.icon_id};
+        if (layout_.ad_bar.has_value()) {
+          layout_.ad_bar->speaker =
+              AdSpeaker{.icon = placed.icon, .icon_id = placed.icon_id};
+        }
         return;
       }
       const AdSoundSize& sound = sizes.sound;
@@ -1599,7 +1601,8 @@ class Packer {
     content.shows_track = plays && sizes.shows_track;
     const bool line = content.shows_track;
     const int steps = FitAdContent(content, sizes);
-    AdBarLayout& bar = *layout_.ad_bar;
+    AdBarLayout& bar =
+        layout_.ad_bar.has_value() ? *layout_.ad_bar : layout_.ad_bar.emplace();
     bar.labels = content.labels;
     bar.steps = steps;
     bar.gave_way = steps > 1 || line != content.shows_track;

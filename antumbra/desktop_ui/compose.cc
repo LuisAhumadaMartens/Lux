@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
@@ -60,6 +61,7 @@
 #include "umbra/text/vertical_orientation.h"
 #include "umbra/theme/replay_defaults.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/svg_icon.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
@@ -2784,18 +2786,20 @@ class Painter {
   }
 
   [[nodiscard]] std::optional<AdLabelParts> OpeningAdLabel() const {
-    if (!input_.ad_pose.opening.has_value() || !layout_->ad_bar.has_value() ||
-        !layout_->ad_bar->labels.has_value()) {
+    const std::optional<AdBarLayout>& bar = layout_->ad_bar;
+    if (!input_.ad_pose.opening.has_value() || !bar.has_value()) {
       return std::nullopt;
     }
-    const AdLabels& labels = *layout_->ad_bar->labels;
-    return SplitAdLabel(labels.full, labels.brief);
+    const std::optional<AdLabels>& labels = bar->labels;
+    return labels.has_value() ? SplitAdLabel(labels->full, labels->brief)
+                              : std::nullopt;
   }
 
-  [[nodiscard]] TextBlock AdLabelPart(const std::string& text) const {
+  [[nodiscard]] TextBlock AdLabelPart(const std::string& text,
+                                      float font_size) const {
     TextBlock block;
     block.shaped = input_.shaper->Shape(text, input_.catalogue->Direction());
-    block.font_size = layout_->ad_position->font_size;
+    block.font_size = font_size;
     return block;
   }
 
@@ -2805,30 +2809,36 @@ class Painter {
 
   [[nodiscard]] float AdOpeningRoom() const {
     const std::optional<AdLabelParts> parts = OpeningAdLabel();
-    return parts.has_value() && layout_->ad_position.has_value()
-               ? WidthOf(AdLabelPart(parts->word)) -
-                     WidthOf(AdLabelPart(parts->slash))
+    const std::optional<TextBlock>& label = layout_->ad_position;
+    return parts.has_value() && label.has_value()
+               ? WidthOf(AdLabelPart(parts->word, label->font_size)) -
+                     WidthOf(AdLabelPart(parts->slash, label->font_size))
                : 0.0F;
   }
 
   void PaintAdLabel() {
-    const TextBlock& block = *layout_->ad_position;
+    const std::optional<TextBlock>& label = layout_->ad_position;
+    if (!label.has_value()) {
+      return;
+    }
+    const TextBlock& block = *label;
     const float alpha = input_.chrome_alpha * input_.ad_pose.label_alpha;
     const auto ink = [&](float opacity) {
       return Scaled(style_.text_primary, alpha * opacity);
     };
     const std::optional<AdLabelParts> parts = OpeningAdLabel();
-    if (!parts.has_value()) {
+    const std::optional<AdOpeningPose>& opening = input_.ad_pose.opening;
+    if (!parts.has_value() || !opening.has_value()) {
       PaintText(block.shaped, block.origin, block.font_size, ink(1));
       return;
     }
-    const AdOpeningPose& pose = *input_.ad_pose.opening;
+    const AdOpeningPose& pose = *opening;
     const Rect line{block.origin.x, 0, WidthOf(block), 0};
     const bool rtl = layout_->ad_track.has_value() && layout_->ad_track->rtl;
-    const TextBlock head = AdLabelPart(parts->head);
-    const TextBlock word = AdLabelPart(parts->word);
-    const TextBlock slash = AdLabelPart(parts->slash);
-    const TextBlock tail = AdLabelPart(parts->tail);
+    const TextBlock head = AdLabelPart(parts->head, block.font_size);
+    const TextBlock word = AdLabelPart(parts->word, block.font_size);
+    const TextBlock slash = AdLabelPart(parts->slash, block.font_size);
+    const TextBlock tail = AdLabelPart(parts->tail, block.font_size);
     const float room = WidthOf(word) - WidthOf(slash);
     const float middle = WidthOf(head);
     const auto paint = [&](const TextBlock& part, float start, float opacity) {
@@ -2845,10 +2855,13 @@ class Painter {
     paint(tail, middle + WidthOf(word) - (room * pose.closed), 1);
   }
 
-  void PaintAdSpeaker(const AdSpeaker& speaker) {
-    if (!input_.ad_pose.speaker.has_value()) {
+  void PaintAdSpeaker() {
+    const std::optional<AdBarLayout>& bar = layout_->ad_bar;
+    if (!bar.has_value() || !bar->speaker.has_value() ||
+        !input_.ad_pose.speaker.has_value()) {
       return;
     }
+    const AdSpeaker& speaker = *bar->speaker;
     const AdSoundPose& pose = *input_.ad_pose.speaker;
     const float alpha = input_.chrome_alpha * pose.icon;
     if (alpha <= 0) {
@@ -2861,10 +2874,11 @@ class Painter {
                                 .alpha = kIconShadowOpacity * alpha};
     }
     const AdSoundShapes* const shapes = input_.ad_sound_shapes;
-    const std::optional<AdSoundShape> shape =
-        shapes == nullptr                       ? std::nullopt
-        : speaker.icon_id == IconId::kVolumeLow ? shapes->low
-                                                : shapes->loud;
+    std::optional<AdSoundShape> shape;
+    if (shapes != nullptr) {
+      shape =
+          speaker.icon_id == IconId::kVolumeLow ? shapes->low : shapes->loud;
+    }
     Occupy(speaker.icon, ink.alpha);
     if (!shape.has_value()) {
       list_.DrawIcon(speaker.icon, speaker.icon_id, ink, icon_shadow_);
@@ -3765,9 +3779,7 @@ class Painter {
     }
     PaintClock(item);
     PaintAdTrack();
-    if (layout_->ad_bar.has_value() && layout_->ad_bar->speaker.has_value()) {
-      PaintAdSpeaker(*layout_->ad_bar->speaker);
-    }
+    PaintAdSpeaker();
     if (!layout_->ad_bar.has_value()) {
       PaintVolumePopup();
     }
@@ -3778,9 +3790,7 @@ class Painter {
       PaintRing(around, radius);
     }
     rings_.clear();
-    if (layout_->ad_position.has_value()) {
-      PaintAdLabel();
-    }
+    PaintAdLabel();
     if (layout_->ad_countdown.has_value()) {
       const TextBlock& block = *layout_->ad_countdown;
       PaintText(block.shaped, block.origin, block.font_size,
