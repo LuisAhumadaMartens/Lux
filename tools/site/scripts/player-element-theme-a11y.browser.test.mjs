@@ -243,8 +243,9 @@ function inspectTargets(tab, selector) {
           [above, below] = [12, 16];
         }
         const rows = [line.top - above + 1, (line.top + line.bottom) / 2, line.bottom + below - 1];
-        reachable = [box.left + minimum / 2, centre[0], box.right - minimum / 2]
-          .some((x) => rows.every((y) => hit(x, y)));
+        const whole = (x) => [0, 12, 23].every((dx) => rows.every((y) => hit(x + dx, y)));
+        reachable = Array.from({ length: Math.floor((box.width - 24) / 4) + 1 }, (_, step) => box.left + 0.5 + step * 4)
+          .some(whole);
       } else if (node === openVolume && node.getAttribute("aria-orientation") === "vertical") {
         reachable = [box.top + minimum / 2, centre[1], box.bottom - minimum / 2]
           .some((y) => targetAt(centre[0], y));
