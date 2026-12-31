@@ -75,11 +75,15 @@
   <string name="menu_speed" formatted="false">[Speed]</string>
   <string name="menu_speed_normal" formatted="false">[Normal]</string>
   <string name="menu_subtitles" formatted="false">[Subtitles]</string>
+  <string name="notice_attempt" formatted="false">[Attempt {attempt} of {attempts}]</string>
   <string name="notice_behind_live" formatted="false">[That part is no longer available. Playing the oldest one.]</string>
+  <string name="notice_connection_lost" formatted="false">[Connection lost. Playing what is already loaded.]</string>
+  <string name="notice_connection_restored" formatted="false">[Connected again.]</string>
   <string name="notice_dismiss" formatted="false">[Dismiss]</string>
   <string name="notice_hdr_lost" formatted="false">[HDR isn’t available on this screen now. Playing in SDR.]</string>
   <string name="notice_incomplete" formatted="false">[This video is incomplete. It ends at {time}.]</string>
   <string name="notice_live_ended" formatted="false">[This live stream has ended]</string>
+  <string name="notice_reconnecting" formatted="false">[Reconnecting…]</string>
   <string name="notice_subtitles" formatted="false">[Subtitles can’t be shown.]</string>
   <string name="notice_up_next" formatted="false">[Up next]</string>
   <string name="notice_up_next_in" formatted="false">[Up next in {seconds}]</string>

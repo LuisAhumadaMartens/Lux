@@ -329,6 +329,7 @@ export interface LuxUiWarning {
 export interface LuxUiNotice {
   readonly code: number;
   readonly sequence: number;
+  readonly kind?: "connection_lost" | "connection_restored";
 }
 
 export interface LuxUiModesSection {
@@ -345,6 +346,7 @@ export interface LuxUiModesSection {
   } | null;
   readonly warning?: LuxUiWarning | null;
   readonly notice?: LuxUiNotice | null;
+  readonly reconnecting?: { readonly attempt: number; readonly attempts: number };
   readonly skip?: {
     readonly side: "back" | "forward";
     readonly seconds: number;
@@ -516,6 +518,7 @@ export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
   readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
   readonly statistics_surface?: "bare" | "box" | "glass" | "corner";
   readonly statistics_in_settings?: boolean;
+  readonly detailed?: boolean;
   readonly palette: LuxUiThemeColour["space"];
   readonly animations: Readonly<Record<string, unknown>>;
 }

@@ -201,6 +201,9 @@ It also reads the theme sections that the next part describes, and the `layout` 
 `modes.notice` draws the [default notice](theme-bundle.md#notices) in a polite live region. The card is the `notice`
 part and its button the `notice-close` part. The button sends `DISMISS_NOTICE`.
 
+`modes.reconnecting` is present while playback waits for a dropped connection. The player dims the picture and draws
+the `reconnecting` part, a status under the spinner.
+
 ### Playback errors
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice

@@ -449,6 +449,11 @@ class RecordingSink : public SampleSink {
   void OnSourceError(base::ErrorDetail value) override {
     error = std::move(value);
   }
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss) override {
+    connection_changes.push_back(loss);
+  }
+
+  std::vector<std::optional<ConnectionLoss>> connection_changes;
 
   struct Delivery {
     penumbra::SeekTicket ticket;
@@ -1015,6 +1020,82 @@ TEST_F(HlsPlaylistFailureTest, ServerErrorRetriesWithBackoffThenFails) {
   EXPECT_EQ(sink->error->context.at("attempts"), "3");
   environment.FastForwardBy(absl::Minutes(1));
   EXPECT_EQ(transport->audio->Requests().size(), 4U);
+}
+
+penumbra::test::HttpScript UnreachableScript() {
+  penumbra::test::HttpScript script;
+  script.status = 0;
+  script.failure = absl::UnavailableError("the network is unreachable");
+  return script;
+}
+
+TEST_F(HlsPlaylistFailureTest, AnUnreachableServerIsALostConnection) {
+  Start(false, 503);
+  ASSERT_TRUE(transport->audio->SetScript(UnreachableScript()).ok());
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  environment.FastForwardBy(absl::Milliseconds(500));
+  ASSERT_EQ(transport->audio->Requests().size(), 2U);
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  ASSERT_FALSE(sink->connection_changes.empty());
+  EXPECT_EQ(sink->connection_changes.back(),
+            (ConnectionLoss{.attempt = 2, .attempt_limit = 3}));
+
+  ASSERT_TRUE(transport->audio
+                  ->SetScript(BodyScript(
+                      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                      "#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:4,\nsegment.ts\n"))
+                  .ok());
+  environment.FastForwardBy(absl::Seconds(1));
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  EXPECT_EQ(sink->connection_changes.back(), std::nullopt);
+}
+
+TEST_F(HlsPlaylistFailureTest, ABusyServerIsNotALostConnection) {
+  Start(false, 503);
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  environment.FastForwardBy(absl::Milliseconds(500));
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  EXPECT_TRUE(sink->connection_changes.empty());
+}
+
+TEST_F(HlsPlaylistFailureTest,
+       AnUnreachableSegmentIsALostConnectionUntilItLands) {
+  const std::string playlist =
+      "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:0\n"
+      "#EXTINF:4,\nsegment.ts\n";
+  Start(false, 503);
+  ASSERT_TRUE(transport->audio->SetScript(BodyScript(playlist)).ok());
+  const auto fixture = ReadFixture("h264_aac.ts");
+  ASSERT_TRUE(transport->media->SetScript(UnreachableScript()).ok());
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  environment.FastForwardBy(absl::Milliseconds(500));
+  ASSERT_GT(transport->audio->Pump(), 0U);
+  environment.RunUntilIdle();
+  runner->PostTask([this] {
+    source->RequestSamples(1, 1, std::numeric_limits<size_t>::max());
+  });
+  environment.RunUntilIdle();
+  ASSERT_GT(transport->media->Pump(), 0U);
+  environment.RunUntilIdle();
+  ASSERT_FALSE(sink->connection_changes.empty());
+  ASSERT_TRUE(sink->connection_changes.back().has_value());
+  EXPECT_EQ(sink->connection_changes.back()->attempt, 1);
+
+  ASSERT_TRUE(
+      transport->media
+          ->SetScript(BodyScript(std::string(fixture.begin(), fixture.end())))
+          .ok());
+  environment.FastForwardBy(absl::Seconds(2));
+  ASSERT_GT(transport->media->Pump(), 0U);
+  environment.RunUntilIdle();
+  EXPECT_EQ(sink->connection_changes.back(), std::nullopt);
+  EXPECT_FALSE(sink->error.has_value());
 }
 
 TEST_F(HlsPlaylistFailureTest, VideoFailoverRequestsAlternatePlaylist) {

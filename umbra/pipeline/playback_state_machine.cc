@@ -466,6 +466,12 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     }
   }
 
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss) override {
+    if (PlaybackStateMachine* machine = Live()) {
+      machine->OnConnectionChanged(loss);
+    }
+  }
+
  private:
   [[nodiscard]] PlaybackStateMachine* Live() const {
     if (machine_->machine == nullptr ||
@@ -4067,6 +4073,12 @@ void PlaybackStateMachine::OnSourceEndOfStream(penumbra::SeekTicket ticket,
     return;
   }
   Reevaluate();
+}
+
+void PlaybackStateMachine::OnConnectionChanged(
+    std::optional<ConnectionLoss> loss) {
+  assert(sequence_.CalledOnValidSequence());
+  events_.Push(ConnectionChange{.loss = loss});
 }
 
 void PlaybackStateMachine::OnSourceError(base::ErrorDetail detail) {

@@ -65,11 +65,20 @@ std::optional<Notice> NoticeOf(const UiState& state) {
       MenuIsOpen(state) || InPip(state)) {
     return std::nullopt;
   }
-  if (state.notice->code == base::ErrorCode::kMediaCorrupt &&
+  if (state.notice->kind == NoticeKind::kWarning &&
+      state.notice->code == base::ErrorCode::kMediaCorrupt &&
       (state.media.live || !state.media.duration_known)) {
     return std::nullopt;
   }
-  return Notice{.code = state.notice->code, .sequence = state.notice->sequence};
+  return state.notice;
+}
+
+std::optional<ConnectionLoss> ReconnectingOf(const UiState& state) {
+  if (!state.connection_announced || !SpinnerVisible(state.playback) ||
+      InAdBreak(state)) {
+    return std::nullopt;
+  }
+  return state.connection;
 }
 
 MenuSection MenuOf(const UiState& state) {
@@ -168,6 +177,7 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.error = ErrorOf(state.playback, config);
   section.warning = WarningOf(state);
   section.notice = NoticeOf(state);
+  section.reconnecting = ReconnectingOf(state);
   section.live_ended = LiveEnded(state);
   if (UpNextShown(state)) {
     section.up_next_seconds = state.up_next.remaining_seconds;
