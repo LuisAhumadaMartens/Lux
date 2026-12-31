@@ -1321,6 +1321,23 @@ test("a seek drag ends by every way its release can go missing", async () => {
   });
 });
 
+test("a held finger that a touch screen reports as a mouse keeps its drag through the menu request", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await fixture(page, ({ element }) => {
+      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      seekbar.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1,
+        clientX: rect.left + rect.width * 0.25, clientY: rect.top + rect.height / 2,
+      }));
+      window.dispatchEvent(new MouseEvent("contextmenu"));
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent("blur")));
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
+  });
+});
+
 test("the seek line shows where you point and glides to where you press", async () => {
   const progress = { rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "always" };
   await withPlayer({}, {

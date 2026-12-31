@@ -7306,7 +7306,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#finishWheel();
     const press = this.#fractionAt(event.clientX);
     const fraction = finger ? press : null;
-    this.#pointer = { id: event.pointerId, type: event.pointerType, x: event.clientX, finger, fraction, press };
+    this.#pointer = { id: event.pointerId, type: finger ? "touch" : event.pointerType, x: event.clientX, finger, fraction, press };
     this.#setSeekContact(finger ? "touch" : event.pointerType);
     if (finger) {
       this.#clearProgressPointer();
