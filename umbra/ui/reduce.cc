@@ -1281,6 +1281,24 @@ MenuRegion ShowPluginPanel(const MenuRegion& region, const UiState& state,
   return followed;
 }
 
+MenuRegion PickMenuItem(const MenuRegion& region, const menu::Open& open,
+                        const View& view, const std::vector<MenuNode>* items,
+                        const MenuPick& pick, Fx& fx) {
+  menu::Open picked = open;
+  if (pick.presented_item && ShowsColumns(*view.config, picked) &&
+      view.next->menu_root) {
+    picked = ColumnHolding(picked, *view.next->menu_root, pick);
+    items = MenuItems(*view.next, picked);
+  }
+  if (items == nullptr || pick.index >= items->size() ||
+      (pick.presented_item &&
+       pick.presented_item.get() != &(*items)[pick.index])) {
+    return region;
+  }
+  picked.highlighted = pick.index;
+  return ActivateMenuItem(picked, (*items)[pick.index], *view.config, fx);
+}
+
 MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                       const Input& input, Fx& fx) {
   if (const auto* panel = As<OpenPluginPanel>(input)) {
@@ -1307,10 +1325,8 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
     if (back->presented_page && &back->presented_page->children != items) {
       return region;
     }
-    if (ShowsColumns(*view.config, *open)) {
-      return menu::Closed{};
-    }
-    return CloseOrPop(*open);
+    return ShowsColumns(*view.config, *open) ? MenuRegion{menu::Closed{}}
+                                             : CloseOrPop(*open);
   }
   if (items == nullptr || open->highlighted >= items->size()) {
     return menu::Closed{};
@@ -1323,19 +1339,7 @@ MenuRegion ReduceMenu(const MenuRegion& region, const View& view,
                             fx);
   }
   if (const auto* pick = As<MenuPick>(input)) {
-    menu::Open picked = *open;
-    if (pick->presented_item && ShowsColumns(*view.config, picked) &&
-        view.next->menu_root) {
-      picked = ColumnHolding(picked, *view.next->menu_root, *pick);
-      items = MenuItems(*view.next, picked);
-    }
-    if (items == nullptr || pick->index >= items->size() ||
-        (pick->presented_item &&
-         pick->presented_item.get() != &(*items)[pick->index])) {
-      return region;
-    }
-    picked.highlighted = pick->index;
-    return ActivateMenuItem(picked, (*items)[pick->index], *view.config, fx);
+    return PickMenuItem(region, *open, view, items, *pick, fx);
   }
   return region;
 }

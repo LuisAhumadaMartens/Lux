@@ -423,15 +423,15 @@ void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
 }
 
 struct RowPaint {
-  const MenuPanelLook& look;
-  const Style& style;
+  MenuPanelLook look;
+  Rgba focus_ring;
   float alpha = 1;
   bool focus = false;
   float dot_travel = 0;
 };
 
 void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
-  const auto& [look, style, alpha, focus, dot_travel] = paint;
+  const auto& [look, focus_ring, alpha, focus, dot_travel] = paint;
   const float corner = kRadius * look.scale;
   Rgba ink = kInk;
   float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
@@ -447,7 +447,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   } else if (focus) {
     list.StrokeRoundedRect(row.hit.Inflated(kRingOffset + kRing),
                            kRingRadius + kRingOffset + kRing, kRing,
-                           Scaled(style.focus_ring, alpha));
+                           Scaled(focus_ring, alpha));
   }
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;
@@ -458,40 +458,41 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
 }
 
 struct ColumnPaint {
-  const MenuLayout& menu;
-  const Style& style;
-  const Interaction& interaction;
+  const MenuLayout* menu = nullptr;
+  MenuPanelLook look;
+  Rgba focus_ring;
+  const Interaction* interaction = nullptr;
   float alpha = 1;
 };
 
 bool Focused(const ColumnPaint& paint, std::size_t index) {
-  const MenuRowLayout& row = paint.menu.rows[index];
-  return row.highlighted && !paint.interaction.menu_row.has_value() &&
-         (paint.menu.look->television || paint.interaction.keyboard);
+  const MenuRowLayout& row = paint.menu->rows[index];
+  return row.highlighted && !paint.interaction->menu_row.has_value() &&
+         (paint.look.television || paint.interaction->keyboard);
 }
 
-float BelowFade(const MenuLayout& menu, const MenuRowLayout& row) {
+float BelowFade(const MenuLayout& menu, float scale, const MenuRowLayout& row) {
   if (!menu.more_below) {
     return 1;
   }
   return std::clamp((menu.panel.Bottom() - row.hit.Centre().y) /
-                        ((kFade + (row.hit.height / 2)) * menu.look->scale),
+                        ((kFade + (row.hit.height / 2)) * scale),
                     0.0F, 1.0F);
 }
 
 void PaintCategories(DrawList& list, const ColumnPaint& paint) {
-  const auto& [menu, style, interaction, alpha] = paint;
+  const MenuLayout& menu = *paint.menu;
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     if (menu.rows[index].category) {
       PaintRow(list, menu.rows[index],
-               RowPaint{.look = *menu.look,
-                        .style = style,
-                        .alpha = alpha,
+               RowPaint{.look = paint.look,
+                        .focus_ring = paint.focus_ring,
+                        .alpha = paint.alpha,
                         .focus = Focused(paint, index)});
     }
   }
   if (menu.title) {
-    PaintBlock(list, *menu.title, Scaled(kInk, alpha));
+    PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha));
   }
 }
 
@@ -504,7 +505,7 @@ float TurnDelay(std::size_t order, std::size_t count) {
 
 void PaintChoices(DrawList& list, const ColumnPaint& paint,
                   const MenuPageMotion& motion) {
-  const auto& [menu, style, interaction, alpha] = paint;
+  const MenuLayout& menu = *paint.menu;
   const auto count = static_cast<std::size_t>(
       std::ranges::count(menu.rows, false, &MenuRowLayout::category));
   std::size_t order = 0;
@@ -521,17 +522,18 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
           kEnterEase,
           std::clamp((*motion.turn_ms - TurnDelay(place, count)) / kTurnMs,
                      0.0F, 1.0F));
-      shift = motion.turn_way * kTurnShift * menu.look->scale * (1 - progress);
+      shift = motion.turn_way * kTurnShift * paint.look.scale * (1 - progress);
       opacity = progress;
     }
     ++order;
     list.PushMotion(Affine::Translation(0, shift), opacity);
-    PaintRow(list, row,
-             RowPaint{.look = *menu.look,
-                      .style = style,
-                      .alpha = alpha * BelowFade(menu, row),
-                      .focus = Focused(paint, index),
-                      .dot_travel = motion.dot_travel});
+    PaintRow(
+        list, row,
+        RowPaint{.look = paint.look,
+                 .focus_ring = paint.focus_ring,
+                 .alpha = paint.alpha * BelowFade(menu, paint.look.scale, row),
+                 .focus = Focused(paint, index),
+                 .dot_travel = motion.dot_travel});
     list.PopMotion();
   }
 }
@@ -598,8 +600,11 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
   const bool mirrored = menu.close && menu.close->hit.x < menu.panel.Centre().x;
   PaintBackdrop(list, menu.panel, mirrored, alpha);
   list.PushClip(menu.panel);
-  const ColumnPaint paint{
-      .menu = menu, .style = style, .interaction = interaction, .alpha = alpha};
+  const ColumnPaint paint{.menu = &menu,
+                          .look = menu.look.value_or(MenuPanelLook{}),
+                          .focus_ring = style.focus_ring,
+                          .interaction = &interaction,
+                          .alpha = alpha};
   list.PushMotion(Affine::Translation(motion.categories_shift, 0),
                   motion.categories_opacity);
   PaintCategories(list, paint);
@@ -610,9 +615,10 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     list.PushMotion(Affine::Translation(0, motion.past_shift),
                     motion.past_opacity);
     PaintChoices(list,
-                 ColumnPaint{.menu = *motion.past,
-                             .style = style,
-                             .interaction = calm,
+                 ColumnPaint{.menu = motion.past,
+                             .look = *motion.past->look,
+                             .focus_ring = style.focus_ring,
+                             .interaction = &calm,
                              .alpha = alpha},
                  MenuPageMotion{});
     list.PopMotion();

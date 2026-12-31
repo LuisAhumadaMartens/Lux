@@ -124,6 +124,36 @@ std::string MenuValue(const MenuRowLayout& row) {
   return value;
 }
 
+void DescribeMenuItem(const MenuRowLayout& row, const MenuNode& item,
+                      AccessibleNode& node) {
+  node.value_text = MenuValue(row);
+  switch (item.kind) {
+    case MenuItemKind::kSubmenu:
+      node.role = AccessibleRole::kMenuItem;
+      node.expanded = row.category && row.selected;
+      break;
+    case MenuItemKind::kChoice:
+      node.role = AccessibleRole::kMenuItemRadio;
+      node.checked = item.selected;
+      break;
+    case MenuItemKind::kToggle:
+      node.role = AccessibleRole::kMenuItemCheckbox;
+      node.checked = item.selected;
+      break;
+  }
+  if (row.command) {
+    node.role = AccessibleRole::kMenuItem;
+    node.checked.reset();
+  }
+}
+
+umbra::ui::MenuPick MenuRowPick(std::uint32_t id, const AccessibleNode& node) {
+  const std::uint32_t base = id >= kAccessibleMenuCategoryBase
+                                 ? kAccessibleMenuCategoryBase
+                                 : kAccessibleMenuItemBase;
+  return {.index = id - base, .presented_item = node.menu_target};
+}
+
 bool IsListLook(const MenuLayout& placed) {
   return placed.look.has_value() && placed.look->kind == MenuLookKind::kList;
 }
@@ -179,25 +209,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
                 index;
       node.position = index + 1;
       node.set_size = static_cast<std::uint32_t>(column->children.size());
-      node.value_text = MenuValue(row);
-      switch (item.kind) {
-        case MenuItemKind::kSubmenu:
-          node.role = AccessibleRole::kMenuItem;
-          node.expanded = row.category && row.selected;
-          break;
-        case MenuItemKind::kChoice:
-          node.role = AccessibleRole::kMenuItemRadio;
-          node.checked = item.selected;
-          break;
-        case MenuItemKind::kToggle:
-          node.role = AccessibleRole::kMenuItemCheckbox;
-          node.checked = item.selected;
-          break;
-      }
-      if (row.command) {
-        node.role = AccessibleRole::kMenuItem;
-        node.checked.reset();
-      }
+      DescribeMenuItem(row, item, node);
     }
     if (node.focused) {
       tree.focus = node.id;
@@ -510,20 +522,10 @@ std::optional<umbra::ui::Intent> IntentForAction(const AccessibilityTree& tree,
                      umbra::ui::MenuBack{.presented_page = node->menu_target})
                : std::nullopt;
   }
-  if (id >= kAccessibleMenuCategoryBase) {
-    return action == AccessibleAction::kPress
-               ? std::optional<umbra::ui::Intent>(umbra::ui::MenuPick{
-                     .index = id - kAccessibleMenuCategoryBase,
-                     .presented_item = node->menu_target})
-               : std::nullopt;
-  }
   if (id >= kAccessibleMenuItemBase) {
-    if (action != AccessibleAction::kPress) {
-      return std::nullopt;
-    }
-    return umbra::ui::Intent{
-        umbra::ui::MenuPick{.index = id - kAccessibleMenuItemBase,
-                            .presented_item = node->menu_target}};
+    return action == AccessibleAction::kPress
+               ? std::optional<umbra::ui::Intent>(MenuRowPick(id, *node))
+               : std::nullopt;
   }
   const std::optional<ControlId> control = ControlOf(id);
   if (!control.has_value()) {

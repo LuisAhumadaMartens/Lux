@@ -1347,7 +1347,7 @@ TEST(Menu, ChoicesNotifyTheAppAndCloseTheMenu) {
 }
 
 std::shared_ptr<const MenuNode> ColumnMenu(std::string_view first) {
-  const auto page = [](std::string id, std::string chosen) {
+  const auto page = [](const std::string& id, const std::string& chosen) {
     MenuNode node{.id = id,
                   .label_key = "menu.literal",
                   .kind = MenuItemKind::kSubmenu,
