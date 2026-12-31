@@ -148,13 +148,12 @@ StatisticsGroups StatisticsRows(const StatisticsReadings& readings,
     }
     playback.push_back(
         row("statistics.network", WithUnit(OneDecimal(network), "Mbit/s")));
-    const std::string ahead = OneDecimal(buffer);
-    playback.push_back(
-        row("statistics.buffer",
-            ahead == kMissing
-                ? ahead
-                : text("statistics.value_ahead",
-                       {umbra::ui::TextArg{.name = "value", .value = ahead}})));
+    std::string ahead = OneDecimal(buffer);
+    if (ahead != kMissing) {
+      ahead = text("statistics.value_ahead",
+                   {umbra::ui::TextArg{.name = "value", .value = ahead}});
+    }
+    playback.push_back(row("statistics.buffer", std::move(ahead)));
   }
   std::string stalls(kMissing);
   std::string switches(kMissing);

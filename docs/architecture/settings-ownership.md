@@ -49,12 +49,13 @@ While a theme is attached, an app value for such a key is stored and not applied
 - the bottom shade: every `ui.surface.bottom_shade.*` key;
 - the control appearance: `ui.controls.centre_play`, `ui.controls.glass`, `ui.controls.shadows` and every
   `ui.controls.spacing.*` key;
-- `ui.controls.idle` and `ui.spinner.size_px`;
+- `ui.controls.idle`, `ui.spinner.delay_ms` and `ui.spinner.size_px`;
 - the clock: `ui.time.mode`, `ui.time.toggle` and `ui.time.separator`.
 
 The other presentation keys in the table above still accept an app value over the theme. `ui.surface.glass.enabled`
-is also how an app turns off a costly effect, and layout, control visibility, picture, preferred box, hide delays and
-the spinner delay wait for their theme options or format members.
+is also how an app turns off a costly effect. An app can keep the controls on screen with the hide delays, choose the
+ambient fill, fit the picture, size the box and hide or order controls. Those keys move when themes can offer the same
+choices to an app.
 
 ## Manifest fields and declared options
 

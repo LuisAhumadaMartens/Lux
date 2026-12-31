@@ -1475,6 +1475,7 @@
     },
     "ui.spinner.delay_ms": {
       "default": 500,
+      "themeable": "optional",
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
     },

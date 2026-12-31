@@ -36,6 +36,7 @@ enum SettingThemeability {
         case "ui.size.dynamic.max_aspect_ratio": .optional
         case "ui.size.dynamic.min_aspect_ratio": .optional
         case "ui.size.mode": .optional
+        case "ui.spinner.delay_ms": .optional
         case "ui.spinner.size_px": .optional
         case "ui.surface.bottom_shade.height": .optional
         case "ui.surface.bottom_shade.near_strength": .optional

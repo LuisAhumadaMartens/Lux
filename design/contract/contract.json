@@ -985,6 +985,7 @@
       "ui.size.dynamic.follow_ads": "optional",
       "ui.size.dynamic.max_aspect_ratio": "optional",
       "ui.size.dynamic.min_aspect_ratio": "optional",
+      "ui.spinner.delay_ms": "optional",
       "ui.spinner.size_px": "optional",
       "ui.surface.bottom_shade.height": "optional",
       "ui.surface.bottom_shade.near_strength": "optional",

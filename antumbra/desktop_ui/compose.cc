@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/statistics.h"
@@ -2166,6 +2167,9 @@ class Painter {
         list_.PopClip();
         clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
       }
+      if (!menu_covers_chrome) {
+        PaintLiveEnded();
+      }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
         PaintMenu(list_, *layout_->menu, style_, input_.interaction,
@@ -2173,6 +2177,17 @@ class Painter {
       }
     } else if (!menu_covers_chrome) {
       PaintRestingTrack();
+      PaintLiveEnded();
+    }
+  }
+
+  void PaintLiveEnded() {
+    if (!layout_->live_ended.has_value()) {
+      return;
+    }
+    for (const TextBlock& line : layout_->live_ended->lines) {
+      PaintText(line.shaped, line.origin, line.font_size, kLiveEndedText,
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
     }
   }
 
