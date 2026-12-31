@@ -224,7 +224,9 @@ seek bar, and below 240 px it keeps the title and Play now. It is never shown ov
 says "This live stream has ended" in place of the card.
 
 From 480 px the theme's `settingsMenu` sets the look: a panel above the bar, a wider glass sheet, a drawer over the
-full height, or a plain list at the end side. On an upright themed player the card lies along the bottom. On a
+full height, or a plain list at the end side. On an upright themed player from 240 px the card lies along the bottom
+instead, under a Replay button of full size. The card rests where the theme's captions do
+(`ui.controls.spacing.captions_px`), 6 px higher on an upright player. On a
 television Play now is dimmed until it has focus. The layout follows the [desktop card](desktop-ui.md#up-next). The
 card slides in and the ended line rises, unless motion is reduced.
 

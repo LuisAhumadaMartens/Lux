@@ -31,7 +31,8 @@ import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
 import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
 import {
-  THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, applyThemeStyle,
+  NARROW_UP_NEXT, STACKED_UP_NEXT, THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, UP_NEXT_CLEARANCE,
+  applyThemeStyle,
 } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
@@ -486,7 +487,7 @@ const STYLE = `
   position: absolute;
   z-index: var(--lux-layer-controls);
   right: var(--lux-up-next-inset);
-  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  bottom: ${UP_NEXT_CLEARANCE};
   box-sizing: border-box;
   width: var(--lux-up-next-width);
   display: grid;
@@ -573,12 +574,12 @@ const STYLE = `
 }
 .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-notice-alone-rise)); }
 .root[data-width-compact] .live-ended { top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-compact-offset)); }
-.root[data-width-compact][data-up-next] .replay-overlay > button[data-control="replay_centre"] { display: none; }
-.root[data-width-small] .up-next {
+.root[data-width-compact][data-up-next]:not([data-theme-portrait]) .replay-overlay > button[data-control="replay_centre"] { display: none; }
+${STACKED_UP_NEXT} .up-next {
   top: 0;
   right: 0;
   left: 0;
-  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  bottom: ${UP_NEXT_CLEARANCE};
   width: auto;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
@@ -590,19 +591,19 @@ const STYLE = `
   box-shadow: none;
   text-align: center;
 }
-.root[data-width-small] .up-next-art { display: none; }
-.root[data-width-small] .up-next-title { font-size: var(--lux-up-next-small-title-size); }
-.root[data-width-small] .up-next-actions { grid-column: auto; }
-.root[data-width-small] .up-next-actions > button { flex: none; }
+${STACKED_UP_NEXT} .up-next-art { display: none; }
+${STACKED_UP_NEXT} .up-next-title { font-size: var(--lux-up-next-small-title-size); }
+${STACKED_UP_NEXT} .up-next-actions { grid-column: auto; }
+${STACKED_UP_NEXT} .up-next-actions > button { flex: none; }
 .root[data-width-small] .live-ended {
   top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-small-offset));
   font-size: var(--lux-up-next-small-notice-size);
 }
 .root[data-width-small] .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-small-notice-alone-rise)); }
-.root[data-width-narrow] .up-next { gap: var(--lux-up-next-narrow-gap); bottom: calc(var(--lux-target-minimum) + var(--lux-spacing-large)); }
-.root[data-width-narrow][data-up-next] :is(.progress, .seekbar) { visibility: hidden; }
-.root[data-width-narrow] .up-next:not([data-held]) { z-index: calc(var(--lux-layer-controls) + 1); }
-.root[data-width-narrow] .up-next-duration { display: none; }
+${NARROW_UP_NEXT} .up-next { gap: var(--lux-up-next-narrow-gap); bottom: var(--up-next-clearance, calc(var(--lux-target-minimum) + var(--lux-spacing-large))); }
+${NARROW_UP_NEXT}[data-up-next] :is(.progress, .seekbar) { visibility: hidden; }
+${NARROW_UP_NEXT} .up-next:not([data-held]) { z-index: calc(var(--lux-layer-controls) + 1); }
+${NARROW_UP_NEXT} .up-next-duration { display: none; }
 .root[data-width-minimal] .up-next { bottom: var(--lux-up-next-minimal-bottom); padding: var(--lux-up-next-minimal-padding); }
 .root[data-width-minimal] .up-next-label,
 .root[data-width-minimal] .up-next-actions > button[data-control="up_next_cancel"] { display: none; }
@@ -4564,6 +4565,15 @@ export class LuxPlayerElement extends HTMLElement {
     });
   }
 
+  #syncUpNextClearance() {
+    const card = this.#captionPlacement()?.card;
+    if (card === undefined) {
+      this.#root.style.removeProperty("--up-next-clearance");
+    } else {
+      this.#root.style.setProperty("--up-next-clearance", `${card}px`);
+    }
+  }
+
   #applyCaptionSize() {
     const { captions } = this.#parts;
     const token = "--lux-player-captions-font_size";
@@ -4638,6 +4648,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#applyControlSpacing();
     this.#syncAdBar();
     this.#applyCaptionSize();
+    this.#syncUpNextClearance();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
@@ -7507,6 +7518,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (parts.upNext.hidden) {
       return;
     }
+    this.#syncUpNextClearance();
     const seconds = card.countdown_seconds;
     parts.upNext.setAttribute("aria-label", this.#text("notice.up_next"));
     parts.upNext.toggleAttribute("data-stopped", seconds === 0);
