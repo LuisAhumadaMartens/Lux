@@ -35,7 +35,6 @@ namespace {
 using umbra::ui::MenuItemKind;
 using umbra::ui::MenuNode;
 
-constexpr float kTelevisionScale = 1.5F;
 constexpr float kNarrowWidth = 340;
 constexpr float kFont = 13.5F;
 constexpr float kSmallFont = 12.5F;
@@ -82,6 +81,7 @@ constexpr float kTouchSheetWidth = 470;
 constexpr float kSheetEnd = 20;
 constexpr float kSheetBottom = 84;
 constexpr float kSheetTallBottom = 98;
+constexpr float kTelevisionBar = 1.5F;
 constexpr float kSheetTop = 12;
 constexpr float kCompactInset = 10;
 constexpr float kPortraitInset = 8;
@@ -173,7 +173,6 @@ class SheetMenu {
         mirrored_(view_model_->modes.rtl),
         touch_(input.volume_touch ||
                view_model_->modes.layout == umbra::ui::Layout::kMobile),
-        scale_(television_ ? kTelevisionScale : 1.0F),
         portrait_(input.viewport.height > input.viewport.width),
         small_(!portrait_ && input.viewport.width < kSmallPlayerWidth),
         compact_(!portrait_ && input.viewport.width < kCompactPlayerWidth) {}
@@ -218,8 +217,6 @@ class SheetMenu {
     return {view_model_->menu.root, &node};
   }
 
-  [[nodiscard]] float U(float value) const { return value * scale_; }
-
   [[nodiscard]] bool Full() const { return small_; }
 
   [[nodiscard]] bool Headed() const { return drawer_ || compact_; }
@@ -229,37 +226,37 @@ class SheetMenu {
     if (Full()) {
       width_ = width;
     } else if (portrait_) {
-      width_ = width - (2 * U(kPortraitInset));
+      width_ = width - (2 * kPortraitInset);
     } else if (drawer_) {
-      width_ = std::min(U(kDrawerWidth), width);
+      width_ = std::min(kDrawerWidth, width);
     } else {
-      width_ = std::min(U(touch_ ? kTouchSheetWidth : kSheetWidth),
-                        width - (2 * U(kSheetEnd)));
+      width_ = std::min(touch_ ? kTouchSheetWidth : kSheetWidth,
+                        width - (2 * kSheetEnd));
     }
     if (drawer_) {
-      pad_x_ = U(12);
-      pad_top_ = U(14);
-      pad_bottom_ = U(16);
+      pad_x_ = 12.0F;
+      pad_top_ = 14.0F;
+      pad_bottom_ = 16.0F;
       return;
     }
-    pad_x_ = U(Full() || touch_ ? 14.0F : 16.0F);
+    pad_x_ = Full() || touch_ ? 14.0F : 16.0F;
     float top = touch_ ? 12.0F : 14.0F;
     if (Full()) {
       top = 10.0F;
     }
-    pad_top_ = U(top);
+    pad_top_ = top;
     pad_bottom_ = pad_top_;
   }
 
   [[nodiscard]] float Content() const { return width_ - (2 * pad_x_); }
 
-  [[nodiscard]] float BlockGap() const { return U(touch_ ? 8 : 10); }
+  [[nodiscard]] float BlockGap() const { return touch_ ? 8.0F : 10.0F; }
 
   [[nodiscard]] TextBlock Text(std::string text, float size) const {
     TextBlock block;
     block.shaped = input_->shaper->Shape(text, input_->catalogue->Direction());
     block.text = std::move(text);
-    block.font_size = U(size);
+    block.font_size = size;
     return block;
   }
 
@@ -325,10 +322,10 @@ class SheetMenu {
   void Label(std::string text, float x, float width) {
     TextBlock block = Text(std::move(text), kLabelFont);
     Fit(block, width);
-    const float height = U(kLabelFont * kLineHeight);
+    const float height = kLabelFont * kLineHeight;
     Set(block, x, y_, height);
     menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
-    y_ += height + U(kLabelGap);
+    y_ += height + kLabelGap;
   }
 
   [[nodiscard]] std::string SectionTitle(const MenuNode& section) const {
@@ -369,8 +366,8 @@ class SheetMenu {
     return chip;
   }
 
-  [[nodiscard]] float ChipHeight(const ChipMetrics& chip) const {
-    return U((chip.font * kLineHeight) + (2 * chip.pad_y));
+  [[nodiscard]] static float ChipHeight(const ChipMetrics& chip) {
+    return (chip.font * kLineHeight) + (2.0F * chip.pad_y);
   }
 
   [[nodiscard]] std::vector<MenuRowLayout> Chips(const MenuNode& section,
@@ -383,8 +380,8 @@ class SheetMenu {
           Row(node, {.section = at, .item = static_cast<std::int32_t>(index)},
               MenuRowShape::kChip);
       row.label = Text(ChoiceLabel(node, section), chip.font);
-      Fit(row.label, Content() - (2 * U(chip.pad_x)));
-      row.hit = {0, 0, WidthOf(row.label) + (2 * U(chip.pad_x)),
+      Fit(row.label, Content() - (2 * (chip.pad_x)));
+      row.hit = {0, 0, WidthOf(row.label) + (2 * (chip.pad_x)),
                  ChipHeight(chip)};
       chips.push_back(std::move(row));
     }
@@ -432,13 +429,14 @@ class SheetMenu {
     if (touch_) {
       pad_y = 13.0F;
     }
-    return U((SegmentFont() * kLineHeight) + (2 * pad_y) + (2 * kSegmentPad));
+    return (SegmentFont() * kLineHeight) + (2.0F * pad_y) +
+           (2.0F * kSegmentPad);
   }
 
   void Segments(const MenuNode& section, std::int32_t at, const Rect& box) {
-    Plate(box, U(kSegmentOuterCorner), kSegmentFill);
+    Plate(box, kSegmentOuterCorner, kSegmentFill);
     const auto count = static_cast<float>(section.children.size());
-    const float gap = U(kSegmentPad);
+    const float gap = kSegmentPad;
     const float width = (box.width - (2 * gap) - (gap * (count - 1))) / count;
     float x = box.x + gap;
     for (std::size_t index = 0; index < section.children.size(); ++index) {
@@ -459,8 +457,8 @@ class SheetMenu {
   }
 
   void Opener(const MenuNode& section, std::int32_t at, const Rect& box) {
-    Plate(box, U(kSegmentOuterCorner), kSegmentFill);
-    const float gap = U(kSegmentPad);
+    Plate(box, kSegmentOuterCorner, kSegmentFill);
+    const float gap = kSegmentPad;
     MenuRowLayout row =
         Row(section, {.section = -1, .item = at}, MenuRowShape::kOpener);
     row.hit = box.Inflated(-gap);
@@ -471,9 +469,9 @@ class SheetMenu {
       }
     }
     row.label = Text(std::move(chosen), SegmentFont());
-    const float inset = U(8);
-    const float side = U(kChevron);
-    Fit(row.label, row.hit.width - (2 * inset) - side - U(kHeaderGap));
+    const float inset = 8.0F;
+    const float side = kChevron;
+    Fit(row.label, row.hit.width - (2 * inset) - side - kHeaderGap);
     Set(row.label, row.hit.x + inset, row.hit.y, row.hit.height);
     row.trailing =
         MenuGlyph{.box = {row.hit.Right() - inset - side,
@@ -531,9 +529,9 @@ class SheetMenu {
   }
 
   void Header(std::string text, float inset) {
-    const float height = U(touch_ ? kTouchHeader : kHeader);
+    const float height = touch_ ? kTouchHeader : kHeader;
     TextBlock title = Text(std::move(text), kFont);
-    Fit(title, Content() - (2 * inset) - U(kClose));
+    Fit(title, Content() - (2 * inset) - kClose);
     Set(title, pad_x_ + inset, y_, height);
     menu_.title = std::move(title);
     y_ += height;
@@ -552,7 +550,7 @@ class SheetMenu {
     }
     const bool stacked = portrait_ || input_->viewport.width < kNarrowWidth;
     const auto columns = static_cast<std::size_t>(stacked ? 1 : present.size());
-    const float gap = U(kColumnGap);
+    const float gap = kColumnGap;
     const float width = (Content() - (gap * static_cast<float>(columns - 1))) /
                         static_cast<float>(columns);
     const float top = y_;
@@ -583,16 +581,16 @@ class SheetMenu {
                          : Resolved(node),
                      kSmallFont);
     const std::optional<IconId> icon = ItemIcon(node);
-    const float pad = U(touch_ ? 14 : 11);
-    const float side = icon.has_value() ? U(kPillIcon) + U(kPillGap) : 0;
+    const float pad = touch_ ? 14.0F : 11.0F;
+    const float side = icon.has_value() ? kPillIcon + kPillGap : 0;
     Fit(row.label, Content() - (2 * pad) - side);
-    const float height =
-        std::max(U((kSmallFont * kLineHeight) + (2 * (touch_ ? 11.0F : 5.0F))),
-                 touch_ ? U(kTouchPill) : 0.0F);
+    const float height = std::max(
+        ((kSmallFont * kLineHeight) + (2.0F * (touch_ ? 11.0F : 5.0F))),
+        touch_ ? kTouchPill : 0.0F);
     row.hit = {0, 0, WidthOf(row.label) + (2 * pad) + side, height};
     if (icon.has_value()) {
       row.leading =
-          MenuGlyph{.box = {0, 0, U(kPillIcon), U(kPillIcon)}, .icon = *icon};
+          MenuGlyph{.box = {0, 0, kPillIcon, kPillIcon}, .icon = *icon};
     }
     return row;
   }
@@ -616,10 +614,10 @@ class SheetMenu {
     row.hit.y = y;
     float label = x + ((row.hit.width - WidthOf(row.label)) / 2);
     if (row.leading.has_value()) {
-      const float pad = U(touch_ ? 14 : 11);
+      const float pad = touch_ ? 14.0F : 11.0F;
       row.leading->box.x = x + pad;
       row.leading->box.y = row.hit.Centre().y - (row.leading->box.height / 2);
-      label = row.leading->box.Right() + U(kPillGap);
+      label = row.leading->box.Right() + kPillGap;
     }
     Set(row.label, label, y, row.hit.height);
     menu_.rows.push_back(std::move(row));
@@ -643,23 +641,23 @@ class SheetMenu {
       speeds = Chips(speed, *sections.speed, chip);
       label = Text(Resolved(speed), kLabelFont);
     }
-    const float gap = U(chip.gap);
+    const float gap = chip.gap;
     const float run = RunWidth(speeds, gap);
     const float leading = label.has_value() ? WidthOf(*label) : 0;
     const float trailing = RunWidth(pills, gap);
     const float spare = Content() - leading - run - trailing;
-    const bool wraps = spare < 2 * U(kHeaderGap);
+    const bool wraps = spare < 2 * kHeaderGap;
     float height = speeds.empty() ? 0 : ChipHeight(chip);
     for (const MenuRowLayout& pill : pills) {
       height = std::max(height, pill.hit.height);
     }
     if (label.has_value()) {
-      const float line = wraps ? U(kLabelFont * kLineHeight) : height;
+      const float line = wraps ? (kLabelFont * kLineHeight) : height;
       Set(*label, pad_x_, y_, line);
       menu_.texts.push_back(
           {.text = std::move(*label), .alpha = kLabelOpacity});
       if (wraps) {
-        y_ += line + U(kHeaderGap);
+        y_ += line + kHeaderGap;
       }
     }
     const float top = y_;
@@ -675,7 +673,7 @@ class SheetMenu {
       x += used + gap;
     }
     if (!pills.empty() && wraps && !speeds.empty()) {
-      y_ += height + U(kHeaderGap);
+      y_ += height + kHeaderGap;
     }
     float end = pad_x_ + Content() - trailing;
     for (MenuRowLayout& pill : pills) {
@@ -691,7 +689,7 @@ class SheetMenu {
     if (sections.extra.empty()) {
       return;
     }
-    const float gap = U(kPillGap);
+    const float gap = kPillGap;
     float x = pad_x_;
     float height = 0;
     for (const std::int32_t at : sections.extra) {
@@ -712,14 +710,14 @@ class SheetMenu {
   void PlaceSections(const MenuNode& root) {
     const Sections sections = Sorted(root);
     if (Headed()) {
-      Header(input_->catalogue->Resolve("control.settings", {}), U(4));
+      Header(input_->catalogue->Resolve("control.settings", {}), 4.0F);
       y_ += BlockGap();
     }
     const auto chips = [&](std::int32_t at) {
       const MenuNode& section = root.children[static_cast<std::size_t>(at)];
       const ChipMetrics chip = ChipsFor(false);
       Label(SectionTitle(section), pad_x_, Content());
-      Flow(Chips(section, at, chip), pad_x_, Content(), U(chip.gap));
+      Flow(Chips(section, at, chip), pad_x_, Content(), (chip.gap));
       y_ += BlockGap();
     };
     if (sections.quality.has_value()) {
@@ -737,27 +735,27 @@ class SheetMenu {
 
   [[nodiscard]] float RowHeight() const {
     if (touch_) {
-      return U(kTouchRow);
+      return kTouchRow;
     }
-    return U(drawer_ ? kDrawerRow : kRow);
+    return drawer_ ? kDrawerRow : kRow;
   }
 
   void Tag(MenuRowLayout& row, std::string text, float x) const {
     MenuTagLayout tag;
     tag.text = Text(std::move(text), kTagFont);
-    tag.box = {x, 0, WidthOf(tag.text) + (2 * U(kTagPaddingX)),
-               U((kTagFont * 1.1F) + (2 * kTagPaddingY))};
+    tag.box = {x, 0, WidthOf(tag.text) + (2 * kTagPaddingX),
+               ((kTagFont * 1.1F) + (2.0F * kTagPaddingY))};
     tag.box.y = row.hit.Centre().y - (tag.box.height / 2);
-    Set(tag.text, x + U(kTagPaddingX), tag.box.y, tag.box.height);
+    Set(tag.text, x + kTagPaddingX, tag.box.y, tag.box.height);
     row.tag = std::move(tag);
   }
 
   void Item(MenuRowLayout row, const Rect& box, const std::string& label,
             std::string value, std::string tag) {
     row.hit = box;
-    const float inset = U(kRowPadding);
-    const float lead = inset + U(kCheckColumn) + U(kRowGap);
-    const float side = U(kIcon);
+    const float inset = kRowPadding;
+    const float lead = inset + kCheckColumn + kRowGap;
+    const float side = kIcon;
     const Rect mark{box.x + inset, box.Centre().y - (side / 2), side, side};
     if (const std::optional<IconId> icon = ItemIcon(*row.target)) {
       row.leading = MenuGlyph{.box = mark, .icon = *icon};
@@ -769,27 +767,26 @@ class SheetMenu {
       TextBlock block = Text(std::move(value), kFont);
       Fit(block, room / 2);
       Set(block, box.Right() - inset - WidthOf(block), box.y, box.height);
-      room -= WidthOf(block) + U(kRowGap);
+      room -= WidthOf(block) + kRowGap;
       row.value = std::move(block);
     }
     row.label = Text(label, kFont);
-    const float tagged = tag.empty()
-                             ? 0
-                             : WidthOf(Text(tag, kTagFont)) +
-                                   (2 * U(kTagPaddingX)) + U(kRowContentGap);
+    const float tagged = tag.empty() ? 0
+                                     : WidthOf(Text(tag, kTagFont)) +
+                                           (2 * kTagPaddingX) + kRowContentGap;
     Fit(row.label, room - tagged);
     Set(row.label, box.x + lead, box.y, box.height);
     if (!tag.empty()) {
       Tag(row, std::move(tag),
-          box.x + lead + WidthOf(row.label) + U(kRowContentGap));
+          box.x + lead + WidthOf(row.label) + kRowContentGap);
     }
     menu_.rows.push_back(std::move(row));
   }
 
   void Quality(const MenuNode& section, std::int32_t at) {
-    y_ += U(6);
-    Label(Resolved(section), pad_x_ + U(kRowPadding),
-          Content() - (2 * U(kRowPadding)));
+    y_ += 6.0F;
+    Label(Resolved(section), pad_x_ + kRowPadding,
+          Content() - (2 * kRowPadding));
     for (std::size_t index = 0; index < section.children.size(); ++index) {
       const MenuNode& node = section.children[index];
       const int height = node.video.has_value() ? node.video->height : 0;
@@ -811,30 +808,30 @@ class SheetMenu {
   }
 
   void Divider() {
-    y_ += U(kDividerSpace);
-    Plate({pad_x_ + U(kRowPadding), y_, Content() - (2 * U(kRowPadding)), 1}, 0,
+    y_ += kDividerSpace;
+    Plate({pad_x_ + kRowPadding, y_, Content() - (2 * kRowPadding), 1}, 0,
           kRuleFill);
-    y_ += 1 + U(kDividerSpace);
+    y_ += 1 + kDividerSpace;
   }
 
   void Line(const MenuNode& section, std::int32_t at) {
-    const float inset = U(kRowPadding);
-    const float height = SegmentHeight() + (2 * U(3));
+    const float inset = kRowPadding;
+    const float height = SegmentHeight() + (2 * 3.0F);
     const float width =
-        std::min(U(kDrawerSegments), Content() - (2 * inset) - U(60));
+        std::min(kDrawerSegments, Content() - (2 * inset) - 60.0F);
     TextBlock label = Text(Resolved(section), kLabelFont);
-    Fit(label, Content() - (2 * inset) - width - U(kDrawerLineGap));
+    Fit(label, Content() - (2 * inset) - width - kDrawerLineGap);
     Set(label, pad_x_ + inset, y_, height);
     menu_.texts.push_back({.text = std::move(label), .alpha = kLabelOpacity});
     Field(section, at,
-          {pad_x_ + Content() - inset - width, y_ + U(3), width,
+          {pad_x_ + Content() - inset - width, y_ + 3.0F, width,
            SegmentHeight()});
     y_ += height;
   }
 
   void PlaceDrawer(const MenuNode& root) {
     const Sections sections = Sorted(root);
-    Header(input_->catalogue->Resolve("control.settings", {}), U(kRowPadding));
+    Header(input_->catalogue->Resolve("control.settings", {}), kRowPadding);
     if (sections.quality.has_value()) {
       Quality(root.children[static_cast<std::size_t>(*sections.quality)],
               *sections.quality);
@@ -868,25 +865,25 @@ class SheetMenu {
   }
 
   void PlacePage(const MenuNode& page) {
-    const float height = U(touch_ ? kTouchHeader : kHeader);
-    const float inset = U(drawer_ ? kRowPadding : 4);
+    const float height = touch_ ? kTouchHeader : kHeader;
+    const float inset = drawer_ ? kRowPadding : 4.0F;
     MenuRowLayout header;
     header.header = true;
     header.target = Shared(page);
-    header.hit = {pad_x_, y_, Content() - U(kClose), height};
-    const float side = U(kHeaderIcon);
+    header.hit = {pad_x_, y_, Content() - kClose, height};
+    const float side = kHeaderIcon;
     header.leading = MenuGlyph{
         .box = {pad_x_ + inset, y_ + ((height - side) / 2), side, side},
         .icon = mirrored_ ? IconId::kChevron : IconId::kBack};
     header.label = Text(Resolved(page), kFont);
-    const float lead = inset + side + U(kHeaderGap);
+    const float lead = inset + side + kHeaderGap;
     Fit(header.label, header.hit.width - lead);
     Set(header.label, pad_x_ + lead, y_, height);
     menu_.rows.push_back(std::move(header));
-    y_ += height + U(drawer_ ? 0 : 4);
+    y_ += height + (drawer_ ? 0.0F : 4.0F);
     const bool stacked = drawer_ || portrait_;
     const std::size_t columns = stacked ? 1 : 2;
-    const float gap = U(kPageColumnGap);
+    const float gap = kPageColumnGap;
     const float width = (Content() - (gap * static_cast<float>(columns - 1))) /
                         static_cast<float>(columns);
     for (std::size_t index = 0; index < page.children.size(); ++index) {
@@ -927,7 +924,7 @@ class SheetMenu {
       return {0, 0, width, height};
     }
     if (portrait_) {
-      const float inset = U(kPortraitInset);
+      const float inset = kPortraitInset;
       const float tall = std::min(content, height * kPortraitHeight);
       return {inset, height - inset - tall, width_, tall};
     }
@@ -935,10 +932,10 @@ class SheetMenu {
     if (drawer_) {
       return {x, 0, width_, height};
     }
-    const float end = U(kSheetEnd);
-    const float rest = compact_ ? U(kCompactInset) : U(BottomOffset());
-    const float room =
-        height - rest - (compact_ ? U(kCompactInset) : U(kSheetTop));
+    const float bar = television_ ? kTelevisionBar : 1.0F;
+    const float end = kSheetEnd * bar;
+    const float rest = compact_ ? kCompactInset : BottomOffset() * bar;
+    const float room = height - rest - (compact_ ? kCompactInset : kSheetTop);
     const float tall = std::min(content, std::max(0.0F, room));
     return {mirrored_ ? end : width - end - width_, height - rest - tall,
             width_, tall};
@@ -1008,19 +1005,23 @@ class SheetMenu {
     menu_.full_player = Full();
     menu_.more_below = content - scroll > panel.height + kFitTolerance;
     const bool covers = Full() || portrait_;
+    float aside = drawer_ ? kDrawerWidth : kSheetWidth;
+    if (covers) {
+      aside = 0;
+    }
     menu_.look = MenuPanelLook{
         .kind = drawer_ ? MenuLookKind::kDrawer : MenuLookKind::kSheet,
-        .scale = scale_,
-        .corner = Full() || (drawer_ && !portrait_) ? 0 : U(kCorner),
-        .captions_aside = covers ? 0 : U(drawer_ ? kDrawerWidth : kSheetWidth),
+        .scale = 1,
+        .corner = Full() || (drawer_ && !portrait_) ? 0 : kCorner,
+        .captions_aside = aside,
         .television = television_};
     if (Headed()) {
-      const float side = U(kClose);
-      const float icon = U(kCloseIcon);
-      const Rect box{mirrored_ ? panel.x + U(kCloseEnd)
-                               : panel.Right() - U(kCloseEnd) - side,
-                     panel.y + U(kCloseEnd) - scroll, side, side};
-      menu_.close = MenuCloseLayout{.hit = box.Inflated(U(kCloseReach)),
+      const float side = kClose;
+      const float icon = kCloseIcon;
+      const Rect box{
+          mirrored_ ? panel.x + kCloseEnd : panel.Right() - kCloseEnd - side,
+          panel.y + kCloseEnd - scroll, side, side};
+      menu_.close = MenuCloseLayout{.hit = box.Inflated(kCloseReach),
                                     .glyph = {},
                                     .icon = box.Inflated((icon - side) / 2)};
     }
@@ -1032,7 +1033,6 @@ class SheetMenu {
   bool television_;
   bool mirrored_;
   bool touch_;
-  float scale_;
   bool portrait_;
   bool small_;
   bool compact_;

@@ -400,30 +400,27 @@ class ThemeAuditTest : public ::testing::Test {
   [[nodiscard]] float SheetRow(const MenuRowLayout& row, MenuLookKind kind,
                                Size window) const {
     const umbra::ui::Layout mode = snapshot_->modes.layout;
-    const float scale = mode == umbra::ui::Layout::kTv ? 1.5F : 1.0F;
     const bool touch = mode == umbra::ui::Layout::kMobile;
     const bool drawer = kind == MenuLookKind::kDrawer;
     const bool upright = window.height > window.width;
     if (row.header) {
-      return (touch ? 42.0F : 32.0F) * scale;
+      return touch ? 42.0F : 32.0F;
     }
     switch (row.shape) {
       case MenuRowShape::kRow:
-        return (touch ? 42.0F : drawer ? 26.0F : kPanelRow) * scale;
+        return touch ? 42.0F : drawer ? 26.0F : kPanelRow;
       case MenuRowShape::kPill:
-        return (touch ? 44.0F : 26.875F) * scale;
+        return touch ? 44.0F : 26.875F;
       case MenuRowShape::kChip:
         if (touch) {
-          return 42.875F * scale;
+          return 42.875F;
         }
-        return (upright && row.label.font_size < 12.5F * scale ? 23.525F
-                                                               : 24.875F) *
-               scale;
+        return upright && row.label.font_size < 12.5F ? 23.525F : 24.875F;
       case MenuRowShape::kSegment:
       case MenuRowShape::kOpener:
         break;
     }
-    return (touch ? 42.875F : drawer ? 22.875F : 24.875F) * scale;
+    return touch ? 42.875F : drawer ? 22.875F : 24.875F;
   }
 
   void ExpectMenuRows(Size window, std::set<std::int32_t>& reached,

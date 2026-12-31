@@ -1,5 +1,6 @@
-const TV_SCALE = 1.5;
 const SHEET_BOTTOM = Object.freeze({ usual: 84, tall: 98 });
+const SHEET_END = 20;
+const TV_BAR = 1.5;
 const INLINE_CHOICES = 2;
 const PAGED_SECTIONS = new Set(["audio", "captions"]);
 const PAIRS = Object.freeze([["picture", "codec"], ["audio", "captions"]]);
@@ -13,18 +14,18 @@ const TIMES = "\u00d7";
 
 const ROOT = ".root .menu[data-menu-sheet][data-menu-style][data-menu-style]";
 const TV = `.root[data-layout="tv"] .menu[data-menu-sheet][data-menu-style][data-menu-style]`;
-const px = (value) => `calc(${value}px * var(--menu-scale))`;
+const px = (value) => `${value}px`;
 
 export const SHEET_MENU_STYLE = `${ROOT} {
   position: absolute;
-  inset: auto ${px(20)} calc(var(--menu-rest) * 1px * var(--menu-scale)) auto;
+  inset: auto calc(var(--menu-end) * 1px) calc(var(--menu-rest) * 1px) auto;
   z-index: calc(var(--lux-layer-controls) + 1);
   display: block;
   box-sizing: border-box;
   width: ${px(424)};
   min-width: 0;
   max-width: calc(100% - ${px(40)});
-  max-height: calc(100% - var(--menu-rest) * 1px * var(--menu-scale) - ${px(12)});
+  max-height: calc(100% - var(--menu-rest) * 1px - 12px);
   margin: 0;
   padding: ${px(14)} ${px(16)};
   overflow: auto;
@@ -58,7 +59,7 @@ ${ROOT}[data-compact] {
 }
 ${ROOT}[data-mirrored] {
   right: auto;
-  left: ${px(20)};
+  left: calc(var(--menu-end) * 1px);
 }
 ${ROOT}[data-menu-style="drawer"] {
   inset: 0 0 0 auto;
@@ -385,7 +386,7 @@ ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-close {
 ${ROOT} .menu-close::before {
   content: "";
   position: absolute;
-  inset: ${px(-10)};
+  inset: -10px;
 }
 ${ROOT} .menu-close .icon {
   width: ${px(22)};
@@ -444,8 +445,10 @@ export function applySheetMenu(menu, style, context) {
     narrow: context.narrow, mirrored: context.mirrored,
   };
   for (const [name, applies] of Object.entries(flags)) menu.toggleAttribute(`data-${name}`, applies);
-  menu.style.setProperty("--menu-scale", String(context.tv ? TV_SCALE : 1));
-  menu.style.setProperty("--menu-rest", String(context.rows >= 2 && !context.fixedLive ? SHEET_BOTTOM.tall : SHEET_BOTTOM.usual));
+  const bar = context.tv ? TV_BAR : 1;
+  const bottom = context.rows >= 2 && !context.fixedLive ? SHEET_BOTTOM.tall : SHEET_BOTTOM.usual;
+  menu.style.setProperty("--menu-rest", String(bottom * bar));
+  menu.style.setProperty("--menu-end", String(SHEET_END * bar));
 }
 
 export function clearSheetMenu(menu) {

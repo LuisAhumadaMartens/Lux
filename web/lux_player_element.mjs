@@ -6437,7 +6437,8 @@ export class LuxPlayerElement extends HTMLElement {
     } else if (turn !== null) {
       this.#menuMotion.turn({
         menu, ...turn, content: [...this.#menuHeader(), menuList],
-        mirrored: this.#sections.modes?.rtl === true, scale: this.#layout === "tv" ? MENU_TV_SCALE : 1,
+        mirrored: this.#sections.modes?.rtl === true,
+        scale: this.#layout === "tv" && !isSheetStyle(menu.getAttribute("data-menu-style")) ? MENU_TV_SCALE : 1,
       });
     } else if (shown.chosen >= 0 && shown.chosen !== this.#menuShown?.chosen) {
       this.#menuMotion.choose(menuList.children[shown.chosen].querySelector(".icon"));

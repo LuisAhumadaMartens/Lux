@@ -121,7 +121,7 @@ built-in menu too.
 with its name, and each choice a `menuitemradio`, so a screen reader reads the section with the choice. The sheet is a
 glass card above the bar at the end side. The drawer covers the whole height of that side and has a header with a close
 button. Below 620 pixels both get the header, below 480 they fill the player, and in an upright player they lie along
-the bottom in one column. The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
+the bottom in one column. A television keeps these sizes, fills the focused choice with white and moves the sheet 1.5 times as far from the edges, clear of its larger bar. The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
 with the section above the low 16 bits of its argument. Audio or subtitles with more than two choices open a page.
 Panels of plug-ins use the same card with one page at a time. With more contrast or less transparency the sheet is
 nearly opaque.
