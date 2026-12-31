@@ -59,6 +59,7 @@ def render_css():
     })
     properties.update({name: f"{value}em" for name, value in EM.items()})
     properties["code-text"] = f'rgb(255 255 255 / {NUMBERS["code-opacity"]:.0%})'
+    properties["list-arrival"] = f"{CARD['list-arrival']}px"
     responsive_properties = {
         "": Metrics._fields,
         "compact-": ("padding", "gap", "title_size", "advice_size", "icon_size", "code_margin", "retry_margin"),

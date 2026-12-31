@@ -44,6 +44,7 @@
   --lux-error-list-scrim-far: rgb(4 6 14 / 40%);
   --lux-error-list-title-tracking: -0.01em;
   --lux-error-code-text: rgb(255 255 255 / 62%);
+  --lux-error-list-arrival: 24px;
   --lux-error-padding: 20px;
   --lux-error-gap: 8px;
   --lux-error-title-size: 18px;
