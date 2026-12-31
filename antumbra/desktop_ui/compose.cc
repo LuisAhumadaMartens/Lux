@@ -1636,9 +1636,9 @@ bool MovesAside(const umbra::player::TextCue& cue, const CaptionAreas& areas) {
          cue.ass_placement == umbra::player::AssCuePlacement::kNotAss;
 }
 
-const Rect& SafeAreaFor(const umbra::player::TextCue& cue,
-                        const CaptionAreas& areas) {
-  return MovesAside(cue, areas) ? *areas.beside_menu : areas.safe;
+Rect SafeAreaFor(const umbra::player::TextCue& cue, const CaptionAreas& areas) {
+  return MovesAside(cue, areas) ? areas.beside_menu.value_or(areas.safe)
+                                : areas.safe;
 }
 
 std::optional<Rect> AreaBesideMenu(const FrameInput& input, const Rect& safe,
@@ -1693,9 +1693,9 @@ CaptionCollection CollectCaptionItems(
     layout.width = item.paint.size.width + (2 * padding);
     layout.height = item.paint.size.height + (2 * padding);
     layout.region_id = is_ass ? 0 : RegionId(cue.region, regions);
-    CaptionGroup& group = is_ass                   ? collection.ass
-                          : MovesAside(cue, areas) ? collection.beside
-                                                   : collection.plain;
+    CaptionGroup& text =
+        MovesAside(cue, areas) ? collection.beside : collection.plain;
+    CaptionGroup& group = is_ass ? collection.ass : text;
     group.layouts.push_back(layout);
     group.indices.push_back(index);
   }
