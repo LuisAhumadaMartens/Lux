@@ -2428,11 +2428,16 @@ class Painter {
   }
 
   [[nodiscard]] float CaptionsInk(const ControlView& view) const {
-    return view.pressed == true || Focused(view.id) ? 1 : kCaptionsOffOpacity;
+    const bool full = view.id != ControlId::kCaptions || view.pressed == true ||
+                      Focused(view.id);
+    return full ? 1 : kCaptionsOffOpacity;
   }
 
   [[nodiscard]] Rect CaptionsIcon(const Rect& icon,
                                   const ControlView& view) const {
+    if (view.id != ControlId::kCaptions) {
+      return icon;
+    }
     const float side = icon.width * CaptionsPopScale(view);
     return Rect{icon.Centre().x - (side / 2), icon.Centre().y - (side / 2),
                 side, side};
@@ -2796,11 +2801,8 @@ class Painter {
       if (control.id == ControlId::kSettings) {
         turned.rotate = input_.menu_pose.gear_turn;
       }
-      float ink_alpha = icon_alpha;
-      if (control.id == ControlId::kCaptions) {
-        icon = CaptionsIcon(icon, view);
-        ink_alpha *= CaptionsInk(view);
-      }
+      icon = CaptionsIcon(icon, view);
+      const float ink_alpha = icon_alpha * CaptionsInk(view);
       Moved(turned, icon, [&] {
         PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, ink_alpha),
                         icon_alpha, motion);
