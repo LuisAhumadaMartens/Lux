@@ -54,9 +54,9 @@ const contract = JSON.parse(readFileSync(resolve(repositoryRoot, "design/contrac
 const targetRanges = contract.dimensionRanges["target.minimum"];
 const smallestTarget = 24;
 const panelTargets = {
-  desktop: { row: 29, header: 32 },
-  phone: { row: 42, header: 42 },
-  tv: { row: 43.5, header: 48 },
+  desktop: { row: 29, header: 32, list: 29.6 },
+  phone: { row: 42, header: 42, list: 34.9 },
+  tv: { row: 43.5, header: 48, list: 47.4 },
 };
 const buttonAreas = {
   desktop: { icon: 24, reach: 10, scale: 1 },
@@ -192,7 +192,7 @@ function inspectTargets(tab, selector) {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const minimum = Number.parseFloat(getComputedStyle(element).getPropertyValue("--lux-target-minimum"));
-    const panel = shadow.querySelector('.menu[data-menu-style="panel"]');
+    const panel = shadow.querySelector('.menu:is([data-menu-style="panel"], [data-menu-style="list"])');
     const spaced = shadow.querySelector(".root[data-control-spacing]:not([data-ad])");
     const lowest = Number.parseFloat(spaced === null ? 0 : getComputedStyle(spaced).getPropertyValue("--control-button-below"));
     const nodes = [...shadow.querySelectorAll(wanted)]
@@ -226,7 +226,8 @@ function inspectTargets(tab, selector) {
       }
       return {
         label: label(node),
-        part: button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null : node.matches(".menu-back") ? "header" : "row",
+        part: button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
+          : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header" : "row",
         below: button ? lowest : 0,
         stacked: button && (row.hasAttribute("data-wrapped")
           || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),
@@ -289,7 +290,26 @@ async function openSettings(tab, where) {
     .catch((error) => assert.fail(`${where}: the settings menu did not open: ${error.message}`));
 }
 
+async function forEachCategory(tab, where, body) {
+  const categories = await tab.evaluate(() => [...globalThis.fixture.element.shadowRoot
+    .querySelectorAll('.menu [data-category][aria-haspopup="menu"]')].map((node) => node.dataset.category));
+  assert.ok(categories.length > 0, `${where}: the settings menu has categories`);
+  for (const index of categories) {
+    await tab.evaluate((wanted) => globalThis.fixture.element.shadowRoot
+      .querySelector(`.menu [data-category="${wanted}"]`).click(), index);
+    await tab.waitForFunction((wanted) => globalThis.fixture.element.shadowRoot
+      .querySelector(`.menu [data-category="${wanted}"][data-shown]`) !== null, index, { timeout: 5000 });
+    await body(index);
+  }
+}
+
 async function forEachSubmenu(tab, where, body) {
+  const list = await tab.evaluate(() => globalThis.fixture.element.shadowRoot
+    .querySelector('.menu[data-menu-style="list"]') !== null);
+  if (list) {
+    await forEachCategory(tab, where, body);
+    return;
+  }
   const submenus = await tab.evaluate(() => [...globalThis.fixture.element.shadowRoot
     .querySelectorAll('.menu [aria-haspopup="menu"]')].map((node) => node.dataset.index));
   assert.ok(submenus.length > 0, `${where}: the settings menu has submenus`);

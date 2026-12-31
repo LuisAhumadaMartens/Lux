@@ -2302,6 +2302,7 @@ class Painter {
     pose.opacity = motion.opacity;
     pose.scale = {motion.scale, motion.scale};
     pose.scale_origin = {motion.origin, 1};
+    pose.translate = {motion.shift_x, motion.shift_y};
     Moved(pose, menu.panel, [&] {
       PaintMenu(list_, menu, style_, input_.interaction, input_.chrome_alpha,
                 motion.page);

@@ -19,12 +19,21 @@ struct MenuPageMotion {
   std::optional<float> height;
   float check_scale = 1;
   float check_opacity = 1;
+  float categories_shift = 0;
+  float categories_opacity = 1;
+  float options_shift = 0;
+  float options_opacity = 1;
+  std::optional<float> turn_ms;
+  float turn_way = 1;
+  float dot_travel = 0;
 };
 
 struct MenuPose {
   const MenuLayout* leaving = nullptr;
   float scale = 1;
   float opacity = 1;
+  float shift_x = 0;
+  float shift_y = 0;
   float origin = 0.5F;
   float gear_turn = 0;
   bool shows_covered = false;
@@ -65,6 +74,9 @@ class MenuMotion {
   std::optional<MenuLayout> past_;
   std::optional<CentrePlayLayout> centre_;
   std::vector<std::uint32_t> path_;
+  std::uint32_t category_ = 0;
+  float dot_from_ = 0;
+  bool mirrored_ = false;
   std::optional<std::int64_t> opened_us_;
   std::optional<std::int64_t> closed_us_;
   std::optional<std::int64_t> turned_us_;
