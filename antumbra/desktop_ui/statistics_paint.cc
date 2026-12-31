@@ -12,6 +12,7 @@
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/statistics_style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "penumbra/interface/port_types.h"
 #include "umbra/ui/statistics.h"
 
 namespace lux::desktop_ui {
@@ -89,16 +90,15 @@ void PaintShade(DrawList& list, const Rect& area) {
 }
 
 void PaintSquare(DrawList& list, const StatisticsSquare& square, float radius,
-                 umbra::ui::StatisticsCodeResult result) {
+                 const Rgba& fill, umbra::ui::StatisticsCodeResult result) {
   const bool wrong = result == umbra::ui::StatisticsCodeResult::kWrong;
   Rgba edge = square.entered ? kStatisticsInk : kStatisticsEdge;
   if (wrong) {
     edge = kStatisticsWrong;
   }
-  list.FillAndStrokeRoundedRect(
-      square.box, radius,
-      square.entered ? kStatisticsInk : kStatisticsSquareFill,
-      kStatisticsSquareBorder, edge);
+  list.FillAndStrokeRoundedRect(square.box, radius,
+                                square.entered ? kStatisticsInk : fill,
+                                kStatisticsSquareBorder, edge);
   list.DrawIcon(square.icon, square.arrow,
                 square.entered ? kStatisticsMarkInk : kStatisticsHint);
 }
@@ -125,19 +125,19 @@ void PaintSegment(DrawList& list, Point from, Point to, const Rgba& colour) {
   list.PopMotion();
 }
 
-float CornerBase(const Rect& plot, float x) {
+float CornerBase(const Rect& plot, float radius, float x) {
   const float edge = std::min(x - plot.x, plot.Right() - x);
-  if (edge >= kStatisticsPlotRadius) {
+  if (edge >= radius) {
     return plot.Bottom();
   }
-  const float inward = kStatisticsPlotRadius - std::max(edge, 0.0F);
-  return plot.Bottom() - kStatisticsPlotRadius +
-         std::sqrt((kStatisticsPlotRadius * kStatisticsPlotRadius) -
-                   (inward * inward));
+  const float inward = radius - std::max(edge, 0.0F);
+  return plot.Bottom() - radius +
+         std::sqrt((radius * radius) - (inward * inward));
 }
 
 void PaintArea(DrawList& list, const std::vector<Point>& points,
-               const Rect& plot, float shift, const Rgba& colour) {
+               const Rect& plot, float radius, float shift,
+               const Rgba& colour) {
   std::size_t segment = 0;
   if (points.size() < 2) {
     return;
@@ -158,7 +158,7 @@ void PaintArea(DrawList& list, const std::vector<Point>& points,
             ? std::clamp((middle - from.x) / (to.x - from.x), 0.0F, 1.0F)
             : 1.0F;
     const float top = from.y + ((to.y - from.y) * share);
-    const float base = CornerBase(plot, column + 0.5F);
+    const float base = CornerBase(plot, radius, column + 0.5F);
     if (base > top) {
       list.FillRoundedRect({column, top, 1, base - top}, 0, colour);
     }
@@ -208,11 +208,14 @@ void PaintLine(DrawList& list, const std::vector<Point>& points, float shift,
   }
 }
 
-void PaintGraph(DrawList& list, const StatisticsGraph& graph, float shift) {
+void PaintGraph(DrawList& list, const StatisticsGraphs& graphs,
+                const StatisticsGraph& graph, float shift) {
   const Rect& plot = graph.plot;
-  list.FillRoundedRect(plot, kStatisticsPlotRadius,
-                       Faded(kStatisticsInk, kStatisticsPlotFill));
-  const float inset = kStatisticsPlotRadius / 2;
+  if (graphs.filled) {
+    list.FillRoundedRect(plot, graphs.radius,
+                         Faded(kStatisticsInk, kStatisticsPlotFill));
+  }
+  const float inset = graphs.radius / 2;
   list.FillRoundedRect(
       {plot.x + inset, plot.Bottom() - 1, plot.width - (2 * inset), 1}, 0,
       Faded(kStatisticsInk, kStatisticsPlotBase));
@@ -226,7 +229,8 @@ void PaintGraph(DrawList& list, const StatisticsGraph& graph, float shift) {
                          Faded(kStatisticsInk, kStatisticsLineAlpha));
   }
   for (const std::vector<Point>& area : graph.areas) {
-    PaintArea(list, area, plot, shift, Faded(kStatisticsInk, graph.area_alpha));
+    PaintArea(list, area, plot, graphs.radius, shift,
+              Faded(kStatisticsInk, graph.area_alpha));
   }
   for (const std::vector<Point>& line : graph.lines) {
     PaintLine(list, line, shift, Faded(kStatisticsInk, kStatisticsLineAlpha));
@@ -236,7 +240,7 @@ void PaintGraph(DrawList& list, const StatisticsGraph& graph, float shift) {
 
 void PaintGraphs(DrawList& list, const StatisticsGraphs& graphs, float shift) {
   for (const StatisticsGraph& graph : graphs.graphs) {
-    PaintGraph(list, graph, shift);
+    PaintGraph(list, graphs, graph, shift);
   }
   for (const StatisticsMark& mark : graphs.marks) {
     Rgba colour = Faded(kStatisticsInk, kStatisticsLineAlpha);
@@ -266,6 +270,74 @@ void PaintFadeOut(DrawList& list, const Rect& panel, const Rgba& fill) {
     list.FillRoundedRect(
         {panel.x, panel.Bottom() - kHeight + offset, panel.width, kStep}, 0,
         Faded(fill, (offset + (kStep / 2)) / kHeight));
+  }
+}
+
+Rgba PaintSurface(DrawList& list, const StatisticsPanelLayout& panel,
+                  bool glass) {
+  if (panel.small) {
+    list.FillRoundedRect(panel.panel, panel.radius, kStatisticsFillSmall);
+    return kStatisticsFillSmall;
+  }
+  switch (panel.surface) {
+    case StatisticsSurface::kBox:
+      break;
+    case StatisticsSurface::kBare:
+      list.DrawFade(FadeCommand{.rect = panel.shade,
+                                .colour = kStatisticsBareShade,
+                                .fade_right = panel.shade_fade_right,
+                                .fade_bottom = panel.shade_fade_bottom});
+      return kStatisticsBareShade;
+    case StatisticsSurface::kGlass: {
+      if (glass) {
+        penumbra::VideoFilterStack filter;
+        filter.operation_count = 1;
+        filter.operations.front() = {
+            .kind = penumbra::VideoFilterKind::kSaturate,
+            .amount = kStatisticsGlassSaturation,
+            .colour = {}};
+        list.DrawGlass(GlassCommand{.rect = panel.panel,
+                                    .filter = filter,
+                                    .blur_radius = kStatisticsGlassBlur,
+                                    .tint = kStatisticsGlassFill,
+                                    .fallback = kStatisticsFill,
+                                    .opacity = 1.0F,
+                                    .radius = panel.radius});
+      } else {
+        list.FillRoundedRect(panel.panel, panel.radius, kStatisticsFill);
+      }
+      list.StrokeRoundedRect(panel.panel, panel.radius, kStatisticsGlassBorder,
+                             kStatisticsGlassEdge);
+      return glass ? kStatisticsGlassFill : kStatisticsFill;
+    }
+    case StatisticsSurface::kCorner: {
+      const float reach = panel.radius;
+      list.FillRoundedRect(
+          {panel.panel.x - reach, panel.panel.y - reach,
+           panel.panel.width + reach, panel.panel.height + reach},
+          reach, kStatisticsCornerFill);
+      return kStatisticsCornerFill;
+    }
+  }
+  list.FillRoundedRect(panel.panel, panel.radius, kStatisticsFill);
+  return kStatisticsFill;
+}
+
+void PaintPanelText(DrawList& list, const std::vector<StatisticsText>& texts,
+                    bool shadowed) {
+  for (const StatisticsText& text : texts) {
+    if (shadowed) {
+      float x = text.origin.x;
+      for (const ShapedGlyph& glyph : text.shaped.glyphs) {
+        list.DrawGlyphShadow(
+            glyph.glyph, Point{x, text.origin.y + kStatisticsTextShadowOffset},
+            text.font_size,
+            Rgba{0, 0, 0, kStatisticsTextShadowAlpha * text.alpha},
+            glyph.face_id, kStatisticsTextShadowSigma);
+        x += glyph.x_advance * text.font_size;
+      }
+    }
+    PaintText(list, text, kStatisticsInk);
   }
 }
 
@@ -307,7 +379,11 @@ void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
                              Faded(kStatisticsInk, 0.7F * glow / 12));
       }
     }
-    PaintSquare(list, square, code.radius, code.result);
+    PaintSquare(list, square, code.radius,
+                code.surface == StatisticsSurface::kGlass
+                    ? kStatisticsSquareGlassFill
+                    : kStatisticsSquareFill,
+                code.result);
     list.PopMotion();
   }
   if (code.swipe.has_value()) {
@@ -318,15 +394,12 @@ void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
 
 void PaintStatisticsPanel(DrawList& list, const StatisticsPanelLayout& panel,
                           const StatisticsPaint& paint) {
-  const Rgba fill = panel.small ? kStatisticsFillSmall : kStatisticsFill;
-  list.FillRoundedRect(panel.panel, panel.radius, fill);
+  const Rgba fill = PaintSurface(list, panel, paint.glass);
+  const bool shadowed =
+      !panel.small && panel.surface == StatisticsSurface::kBare;
   list.PushClip(panel.panel);
-  for (const StatisticsText& text : panel.rows) {
-    PaintText(list, text, kStatisticsInk);
-  }
-  for (const StatisticsText& text : panel.labels) {
-    PaintText(list, text, kStatisticsInk);
-  }
+  PaintPanelText(list, panel.rows, shadowed);
+  PaintPanelText(list, panel.labels, shadowed);
   if (panel.graphs.has_value()) {
     const float elapsed =
         paint.reduced_motion

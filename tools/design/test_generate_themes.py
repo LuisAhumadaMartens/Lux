@@ -237,6 +237,19 @@ class GenerateThemesTest(unittest.TestCase):
                 if issue is not None:
                     self.assertIn(f"/issues/{issue})", rows[trait])
 
+    def test_the_statistics_look_follows_glass_layout_and_details(self):
+        for traits, surface, listed in (
+            ({"glass": "never", "layout": "two", "details": False}, "bare", False),
+            ({"glass": "never", "layout": "two", "details": True}, "box", True),
+            ({"glass": "never", "layout": "edge", "details": False}, "corner", False),
+            ({"glass": "never", "layout": "edge", "details": True}, "corner", True),
+            ({"glass": "always", "layout": "edge", "details": True}, "glass", True),
+            ({"glass": "wake", "layout": "inline", "details": False}, "glass", False),
+        ):
+            with self.subTest(traits=traits):
+                self.assertEqual({"surface": surface, "inSettings": listed},
+                                 generate_themes.statistics_of(traits))
+
     def test_an_unknown_trait_fails(self):
         self.add("Alpha", colour="#ffffff")
         self.assert_render_fails("alpha.json")

@@ -197,6 +197,14 @@ void ReduceStatistics(UiState& next, const UiConfig& config, Micros now_us,
     return;
   }
   const StatisticsContext context{.next = &next, .now_us = now_us, .arm = &arm};
+  if (const auto* event = std::get_if<EngineEvent>(&input);
+      event != nullptr && std::holds_alternative<StatisticsRequested>(*event)) {
+    next.menu = menu::Closed{};
+    next.statistics.hold.reset();
+    next.statistics.code.reset();
+    next.statistics.panel = true;
+    return;
+  }
   if (const auto* timer = std::get_if<TimerFired>(&input)) {
     ReduceTimer(context, *timer);
   } else if (const auto* intent = std::get_if<Intent>(&input)) {

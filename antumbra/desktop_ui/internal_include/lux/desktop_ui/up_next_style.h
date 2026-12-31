@@ -73,6 +73,7 @@ inline constexpr float kUpNextFocusShadowBlur = 16;
 inline constexpr float kUpNextUprightLift = 6;
 inline constexpr float kUpNextUprightRadius = 18;
 inline constexpr float kUpNextUprightPadding = 16;
+inline constexpr float kUpNextLeading = 1.35F;
 inline constexpr float kUpNextSheetSaturation = 1.65F;
 inline constexpr float kUpNextListWidth = 0.46F;
 inline constexpr float kUpNextListScrimStop = 0.3F;

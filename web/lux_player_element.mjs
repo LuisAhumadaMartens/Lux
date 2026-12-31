@@ -1,5 +1,5 @@
 import { AmbientFill, ambientEffectRegistration, inlineVideoGeometry } from "./ambient_fill.mjs";
-import { GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
+import { GLASS_QUERIES, GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { LuxCaptions } from "./lux_captions.mjs";
@@ -8,7 +8,8 @@ import { resolveSourceUrl } from "./media_output.mjs";
 import { isPhone, PresentationController } from "./presentation.mjs";
 import { STATISTICS_STYLE, StatisticsEntry } from "./statistics_entry.mjs";
 import {
-  STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, readStatistics, statisticsDiagnostics,
+  STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, placeStatisticsShade, readStatistics,
+  statisticsDiagnostics, statisticsSurface,
   statisticsRows, statisticsText,
 } from "./statistics_panel.mjs";
 import { SlideMotion, SwipeGesture } from "./swipe_gesture.mjs";
@@ -31,7 +32,8 @@ import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
 import { NOTICE_STYLE, NoticeCard } from "./notice_card.mjs";
 import {
-  THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, applyThemeStyle,
+  NARROW_UP_NEXT, STACKED_UP_NEXT, THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, UP_NEXT_CLEARANCE,
+  applyThemeStyle,
 } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
@@ -77,6 +79,7 @@ export const DEFAULT_LABELS = Object.freeze({
 });
 
 const AD_CLOCK_SIZE = "13px";
+const STATISTICS_MENU_ITEM = "control:statistics";
 const DEFAULT_TRACK_PX = 4;
 const CHAPTER_CUT = Object.freeze({
   top: "-1px", bottom: "-1px", width: "4px", marginInlineStart: "-2px", background: "rgb(10 12 22 / .92)",
@@ -486,7 +489,7 @@ const STYLE = `
   position: absolute;
   z-index: var(--lux-layer-controls);
   right: var(--lux-up-next-inset);
-  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  bottom: ${UP_NEXT_CLEARANCE};
   box-sizing: border-box;
   width: var(--lux-up-next-width);
   display: grid;
@@ -573,12 +576,12 @@ const STYLE = `
 }
 .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-notice-alone-rise)); }
 .root[data-width-compact] .live-ended { top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-compact-offset)); }
-.root[data-width-compact][data-up-next] .replay-overlay > button[data-control="replay_centre"] { display: none; }
-.root[data-width-small] .up-next {
+.root[data-width-compact][data-up-next]:not([data-theme-portrait]) .replay-overlay > button[data-control="replay_centre"] { display: none; }
+${STACKED_UP_NEXT} .up-next {
   top: 0;
   right: 0;
   left: 0;
-  bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  bottom: ${UP_NEXT_CLEARANCE};
   width: auto;
   grid-template-columns: minmax(0, 1fr);
   justify-items: center;
@@ -590,19 +593,19 @@ const STYLE = `
   box-shadow: none;
   text-align: center;
 }
-.root[data-width-small] .up-next-art { display: none; }
-.root[data-width-small] .up-next-title { font-size: var(--lux-up-next-small-title-size); }
-.root[data-width-small] .up-next-actions { grid-column: auto; }
-.root[data-width-small] .up-next-actions > button { flex: none; }
+${STACKED_UP_NEXT} .up-next-art { display: none; }
+${STACKED_UP_NEXT} .up-next-title { font-size: var(--lux-up-next-small-title-size); }
+${STACKED_UP_NEXT} .up-next-actions { grid-column: auto; }
+${STACKED_UP_NEXT} .up-next-actions > button { flex: none; }
 .root[data-width-small] .live-ended {
   top: calc(var(--replay-centre, var(--lux-replay-centre)) + var(--lux-up-next-notice-small-offset));
   font-size: var(--lux-up-next-small-notice-size);
 }
 .root[data-width-small] .live-ended[data-alone] { top: calc(50% - var(--lux-up-next-small-notice-alone-rise)); }
-.root[data-width-narrow] .up-next { gap: var(--lux-up-next-narrow-gap); bottom: calc(var(--lux-target-minimum) + var(--lux-spacing-large)); }
-.root[data-width-narrow][data-up-next] :is(.progress, .seekbar) { visibility: hidden; }
-.root[data-width-narrow] .up-next:not([data-held]) { z-index: calc(var(--lux-layer-controls) + 1); }
-.root[data-width-narrow] .up-next-duration { display: none; }
+${NARROW_UP_NEXT} .up-next { gap: var(--lux-up-next-narrow-gap); bottom: var(--up-next-clearance, calc(var(--lux-target-minimum) + var(--lux-spacing-large))); }
+${NARROW_UP_NEXT}[data-up-next] :is(.progress, .seekbar) { visibility: hidden; }
+${NARROW_UP_NEXT} .up-next:not([data-held]) { z-index: calc(var(--lux-layer-controls) + 1); }
+${NARROW_UP_NEXT} .up-next-duration { display: none; }
 .root[data-width-minimal] .up-next { bottom: var(--lux-up-next-minimal-bottom); padding: var(--lux-up-next-minimal-padding); }
 .root[data-width-minimal] .up-next-label,
 .root[data-width-minimal] .up-next-actions > button[data-control="up_next_cancel"] { display: none; }
@@ -758,7 +761,7 @@ video[data-lux-mse-rotation="270"] {
   background: var(--lux-error-scrim);
   z-index: var(--lux-layer-controls);
 }
-.error:not([hidden]) ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .ad-band),
+.error:not([hidden]) ~ :is(.controls, .region-host, .minimal-chrome, .menu, .stats, .stats-shade, .ad-band),
 .root:has(.error:not([hidden])) :is(.captions, .bottom-shade) {
   display: none;
 }
@@ -3967,6 +3970,7 @@ export class LuxPlayerElement extends HTMLElement {
     const statsCopy = element("button", { part: "button stats-copy-button", type: "button", class: "stats-action copy" });
     statsClose.append(iconNode());
     statsCopy.append(iconNode());
+    const statsShade = element("div", { class: "stats-shade", hidden: "", "aria-hidden": "true" });
     const stats = element("div", { part: "stats", class: "stats", hidden: "", tabindex: "0", role: "group" }, [
       statsClose, statsCopy, statsRows,
     ]);
@@ -4019,7 +4023,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, adBand, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, adBand, statsShade, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -4043,7 +4047,7 @@ export class LuxPlayerElement extends HTMLElement {
       dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
       error, errorBody: errorSummary, errorDetails, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
-      adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, stats, statsRows, statsClose, statsCopy,
+      adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, statsShade, stats, statsRows, statsClose, statsCopy,
       rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
@@ -4565,6 +4569,15 @@ export class LuxPlayerElement extends HTMLElement {
     });
   }
 
+  #syncUpNextClearance() {
+    const card = this.#captionPlacement()?.card;
+    if (card === undefined) {
+      this.#root.style.removeProperty("--up-next-clearance");
+    } else {
+      this.#root.style.setProperty("--up-next-clearance", `${card}px`);
+    }
+  }
+
   #applyCaptionSize() {
     const { captions } = this.#parts;
     const token = "--lux-player-captions-font_size";
@@ -4639,6 +4652,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#applyControlSpacing();
     this.#syncAdBar();
     this.#applyCaptionSize();
+    this.#syncUpNextClearance();
     if (this.#themeLayout.active) {
       const focused = this.#root.getRootNode().activeElement;
       this.#themeLayout.fit(this.#root, this.#parts.controls, () => this.#visibleHeight());
@@ -6037,10 +6051,15 @@ export class LuxPlayerElement extends HTMLElement {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
       usualSpeed: () => this.#text("menu.speed.normal"),
     };
-    const entries = level.node.children.map((child) => ({
-      kind: child.kind, selected: child.selected,
-      ...(style === null ? { label: this.#nodeLabel(child) } : menuRowText(child, level.node, texts)),
-    }));
+    const entries = level.node.children.map((child) => {
+      if (child.id === STATISTICS_MENU_ITEM) {
+        return { kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
+      }
+      return {
+        kind: child.kind, selected: child.selected,
+        ...(style === null ? { label: this.#nodeLabel(child) } : menuRowText(child, level.node, texts)),
+      };
+    });
     if (level.trail.length === 0 && this.#sections.menu.plugin !== true) {
       const controls = this.#sections.controls?.items ?? [];
       for (const name of this.#menuControls()) {
@@ -6373,6 +6392,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#setCaptionMirroring(effect.enabled);
     } else if (effect.kind === LuxUiEffect.PLAY_NEXT) {
       this.#playNext();
+    } else if (effect.kind === LuxUiEffect.MENU_CHOICE && effect.text === STATISTICS_MENU_ITEM) {
+      this.#send("STATISTICS_CLOSE");
+      this.#showStatistics(true);
     }
     this.dispatchEvent(new CustomEvent("uieffect", { detail: effect }));
   }
@@ -7512,6 +7534,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (parts.upNext.hidden) {
       return;
     }
+    this.#syncUpNextClearance();
     const seconds = card.countdown_seconds;
     parts.upNext.setAttribute("aria-label", this.#text("notice.up_next"));
     parts.upNext.toggleAttribute("data-stopped", seconds === 0);
@@ -7649,6 +7672,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderStats() {
     this.#statisticsEntry.sync();
+    this.#statisticsEntry.element.toggleAttribute("data-glass",
+      statisticsSurface(this.#sections.theme_animations?.statistics_surface) === "glass");
     this.#collectStatistics();
     const { stats, statsClose, statsCopy } = this.#parts;
     const root = this.#root;
@@ -7657,10 +7682,12 @@ export class LuxPlayerElement extends HTMLElement {
     stats.hidden = !this.#statsOn || !this.#statisticsAllowed()
       || (menuOpen && (portrait || root.hasAttribute("data-width-compact")));
     if (stats.hidden) {
+      this.#placeStatisticsShade(false, portrait);
       this.#statisticsPanel.clear();
       this.#resetStatisticsCopy();
       return;
     }
+    this.#applyStatisticsSurface(portrait);
     stats.toggleAttribute("data-slim", menuOpen);
     stats.toggleAttribute("data-portrait", portrait);
     stats.setAttribute("aria-label", this.#labels.stats);
@@ -7673,6 +7700,28 @@ export class LuxPlayerElement extends HTMLElement {
     this.#setIcon(statsCopy.firstChild, statsCopy.hasAttribute("data-copied") ? "icon.check" : "icon.copy");
     this.#refreshStatistics();
     this.#statisticsPanel.follow(() => this.#refreshStatistics());
+  }
+
+  #applyStatisticsSurface(portrait) {
+    const { stats } = this.#parts;
+    if (!portrait && this.#root.hasAttribute("data-width-small")) {
+      stats.removeAttribute("data-surface");
+      stats.removeAttribute("data-backdrop");
+      return;
+    }
+    const surface = statisticsSurface(this.#sections.theme_animations?.statistics_surface);
+    stats.setAttribute("data-surface", surface);
+    stats.toggleAttribute("data-backdrop", surface === "glass"
+      && this.#setting("ui.surface.glass.enabled") !== false && this.#contexts().contrast !== "high"
+      && !GLASS_QUERIES.some((query) => globalThis.matchMedia?.(query).matches === true));
+  }
+
+  #placeStatisticsShade(visible, portrait) {
+    const { stats, statsShade } = this.#parts;
+    placeStatisticsShade(statsShade, stats, {
+      visible: visible && stats.getAttribute("data-surface") === "bare", portrait,
+      compact: this.#root.hasAttribute("data-width-compact"),
+    });
   }
 
   #refreshStatistics() {
@@ -7689,6 +7738,7 @@ export class LuxPlayerElement extends HTMLElement {
       still: motion === "reduced"
         || (motion === null && globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true),
     });
+    this.#placeStatisticsShade(true, this.#root.clientHeight > this.#root.clientWidth);
   }
 
   #render() {

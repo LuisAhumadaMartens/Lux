@@ -128,6 +128,7 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadSettingsMenu(manifest);
+    ReadStatistics(manifest);
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -165,6 +166,19 @@ class Loader {
     const std::string* style = AsString(Member(manifest, "settingsMenu"));
     data_->settings_menu =
         style == nullptr ? data_->contract.default_settings_menu : *style;
+  }
+
+  void ReadStatistics(const base::JsonValue::Object& manifest) {
+    const auto* statistics = AsObject(Member(manifest, "statistics"));
+    if (statistics == nullptr) {
+      return;
+    }
+    const std::string* surface = AsString(Member(*statistics, "surface"));
+    if (surface != nullptr) {
+      data_->statistics.surface = *surface;
+    }
+    data_->statistics.in_settings =
+        AsBool(Member(*statistics, "inSettings")).value_or(false);
   }
 
   void ReadContexts(const base::JsonValue::Object& tokens) {
@@ -831,6 +845,7 @@ class Resolution {
     theme->contexts = selection_->contexts;
     theme->options = options_;
     theme->settings_menu = data_->settings_menu;
+    theme->statistics = data_->statistics;
     theme->animations = std::move(animations);
     for (const auto& [slot, animation] : data_->animations) {
       theme->animated_slots.push_back(slot);

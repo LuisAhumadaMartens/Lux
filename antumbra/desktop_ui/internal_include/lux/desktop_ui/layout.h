@@ -282,6 +282,7 @@ struct CaptionConditions {
 struct CaptionPlacement {
   float shown = 0;
   float hidden = 0;
+  float card = 0;
   std::optional<float> text;
 
   friend bool operator==(const CaptionPlacement&,

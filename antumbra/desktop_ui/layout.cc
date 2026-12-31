@@ -771,10 +771,13 @@ const umbra::theme::ReplaySize& ReplaySizeFor(float width) {
 }
 
 float LiveEndedTop(Size viewport, bool under_replay, bool upright) {
-  const auto [width, height] = viewport;
-  const float centre = height * (upright && width >= kCompactPlayerWidth
-                                     ? kUpNextUprightReplayCentre
-                                     : ReplaySizeFor(width).centre_fraction);
+  const float height = viewport.height;
+  const float width = upright
+                          ? std::max(viewport.width, float{kCompactPlayerWidth})
+                          : viewport.width;
+  const float centre =
+      height * (upright ? kUpNextUprightReplayCentre
+                        : ReplaySizeFor(width).centre_fraction);
   if (width < kSmallPlayerWidth) {
     if (under_replay) {
       return centre + kLiveEndedSmallOffset;
@@ -805,7 +808,7 @@ std::optional<LiveEndedLayout> PlaceLiveEnded(const Layout& layout,
   float font = kLiveEndedFontSize;
   if (width < kMinimalPlayerWidth) {
     font = kLiveEndedMinimalFontSize;
-  } else if (width < kSmallPlayerWidth) {
+  } else if (width < kSmallPlayerWidth && !ThemedUpright(input)) {
     font = kLiveEndedSmallFontSize;
   }
   const float line_height = font * kLiveEndedLeading;
@@ -1720,16 +1723,17 @@ class Packer {
       return;
     }
     const auto [width, height] = input_->viewport;
-    if (width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
+    const bool upright = ThemedUpright(*input_);
+    if (!upright && width < kCompactPlayerWidth && UpNextCardWanted(*input_)) {
       return;
     }
-    const umbra::theme::ReplaySize& size = ReplaySizeFor(width);
+    const umbra::theme::ReplaySize& size =
+        upright ? umbra::theme::kDefaultReplaySize : ReplaySizeFor(width);
     const bool narrow =
-        width < umbra::theme::kNarrowReplaySizes.back().below_width;
+        !upright && width < umbra::theme::kNarrowReplaySizes.back().below_width;
     const float target = std::max(size.target, style_->target);
     const float centre_y =
-        height * (ThemedUpright(*input_) ? kUpNextUprightReplayCentre
-                                         : size.centre_fraction);
+        height * (upright ? kUpNextUprightReplayCentre : size.centre_fraction);
     float icon = size.icon;
     const auto kind = view_model_->layout.centre_play;
     if (style_->ReplayDiscColour().has_value() ||
@@ -2801,6 +2805,7 @@ CardStyle CardStyleOf(const Style& style) {
 
 bool ThemedUpright(const LayoutInput& input) {
   return input.style != nullptr && !input.style->settings_menu.empty() &&
+         input.viewport.width >= kMinimalPlayerWidth &&
          input.viewport.height > input.viewport.width;
 }
 
@@ -3049,12 +3054,16 @@ CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
   CaptionPlacement placement{
       .shown = resting + CaptionLift(conditions, width, portrait),
       .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
+      .card = resting + (small && conditions.touch && conditions.edge
+                             ? kTouchEdgeCaptionLift
+                             : 0),
       .text = CaptionTextSize(width, portrait)};
   if (placement.text.has_value()) {
     *placement.text *= scale;
   }
   placement.shown *= scale;
   placement.hidden *= scale;
+  placement.card *= scale;
   return placement;
 }
 
@@ -3077,17 +3086,19 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
   }
   const auto& statistics = input.view_model->modes.statistics;
   layout.statistics_holding = statistics.has_value() && statistics->holding;
-  const StatisticsInput placement{.viewport = input.viewport,
-                                  .band = layout.band,
-                                  .view_model = input.view_model,
-                                  .shaper = input.shaper,
-                                  .catalogue = input.catalogue,
-                                  .readings = input.statistics_readings,
-                                  .seconds_back = input.statistics_seconds_back,
-                                  .last_code = input.statistics_last_code,
-                                  .scroll = input.statistics_scroll,
-                                  .copied = input.statistics_copied,
-                                  .touch = input.volume_touch};
+  const StatisticsInput placement{
+      .viewport = input.viewport,
+      .band = layout.band,
+      .view_model = input.view_model,
+      .shaper = input.shaper,
+      .catalogue = input.catalogue,
+      .readings = input.statistics_readings,
+      .seconds_back = input.statistics_seconds_back,
+      .last_code = input.statistics_last_code,
+      .scroll = input.statistics_scroll,
+      .copied = input.statistics_copied,
+      .touch = input.volume_touch,
+      .surface = StatisticsSurfaceNamed(input.style->statistics.surface)};
   layout.statistics_code = PlaceStatisticsCode(placement);
   layout.statistics_panel = PlaceStatisticsPanel(placement);
   if (!layout.statistics_panel.has_value() || !layout.notice.has_value()) {

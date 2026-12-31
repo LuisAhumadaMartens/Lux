@@ -98,6 +98,7 @@
     "focus_shadow": "rgb(0 0 0 / 35%)"
   },
   "numbers": {
+    "leading": 1.35,
     "sheet_saturation": 1.65,
     "list_width": 0.46,
     "list_scrim_stop": 0.3,

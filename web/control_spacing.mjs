@@ -116,18 +116,20 @@ export function captionPlacement(captions, { width, height, touch, tv, edge, row
   const kind = glass === "full" ? "plain" : "glass";
   const inline = rows === 1 && !edge;
   const wraps = inline && live === "rewind";
-  let bottom = captions;
-  if (!shown) {
-    bottom = small && !touch ? CAPTIONS.smallRest : CAPTIONS.rest;
-  } else if (small) {
-    bottom = rows > 2 ? CAPTIONS.smallThreeRows
+  let bar = captions;
+  if (small) {
+    bar = rows > 2 ? CAPTIONS.smallThreeRows
       : (rows === 2 || wraps ? CAPTIONS.smallTwoRows : CAPTIONS.smallOneRow)[kind];
   } else if (live === "fixed" && !inline) {
-    bottom = CAPTIONS.fixedLive[kind];
+    bar = CAPTIONS.fixedLive[kind];
   } else if (wraps && (portrait || compact)) {
-    bottom = (portrait ? CAPTIONS.portraitRewind : CAPTIONS.compactRewind)[kind];
+    bar = (portrait ? CAPTIONS.portraitRewind : CAPTIONS.compactRewind)[kind];
   } else if (compact && rows === 2 && kind === "glass") {
-    bottom = CAPTIONS.compactGlassRows;
+    bar = CAPTIONS.compactGlassRows;
+  }
+  let bottom = bar;
+  if (!shown) {
+    bottom = small && !touch ? CAPTIONS.smallRest : CAPTIONS.rest;
   }
   if (shown) {
     bottom += touch && edge ? CAPTIONS.touchEdge : 0;
@@ -136,5 +138,6 @@ export function captionPlacement(captions, { width, height, touch, tv, edge, row
   }
   const text = narrow ? CAPTION_TEXT.narrow : small ? CAPTION_TEXT.small
     : compact || portrait ? CAPTION_TEXT.compact : null;
-  return { bottom: bottom * scale, text: text === null ? null : text * scale };
+  const card = bar + (small && touch && edge ? CAPTIONS.touchEdge : 0);
+  return { bottom: bottom * scale, card: card * scale, text: text === null ? null : text * scale };
 }

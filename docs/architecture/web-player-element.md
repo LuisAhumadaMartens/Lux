@@ -229,7 +229,9 @@ seek bar, and below 240 px it keeps the title and Play now. It is never shown ov
 says "This live stream has ended" in place of the card.
 
 From 480 px the theme's `settingsMenu` sets the look: a panel above the bar, a wider glass sheet, a drawer over the
-full height, or a plain list at the end side. On an upright themed player the card lies along the bottom. On a
+full height, or a plain list at the end side. On an upright themed player from 240 px the card lies along the bottom
+instead, under a Replay button of full size. The card rests where the theme's captions do
+(`ui.controls.spacing.captions_px`), 6 px higher on an upright player. On a
 television Play now is dimmed until it has focus. The layout follows the [desktop card](desktop-ui.md#up-next). The
 card slides in and the ended line rises, unless motion is reduced.
 
@@ -860,12 +862,15 @@ display box, the rendition cap, the output path with its reason from the
 while it is open and reads nothing while it is closed. It is the one place that reads playback state from the player.
 The player collects the report from the moment it is attached while `ui.statistics.enabled` is on.
 
-The panel has one look for now: white on a dark box. Themes will set its surface once the theme format has a slot for
-it. The desktop, native and television renderers do not have the panel yet.
+A theme sets the ground the panel stands on with its
+[`statistics.surface`](../guides/designing-a-theme.md#statistics): a dark box, bare text over a fading shade, a frosted
+box or a flush corner. The frosted box is solid when the browser cannot blur, and under reduced transparency, raised
+contrast or forced colours. A player too narrow for graphs uses one plain dark fill in every theme. The desktop renderer
+draws the same four looks. The native and television renderers do not have the panel yet.
 
 ### Opening statistics
 
-The control bar has no statistics button. Holding the settings button for five seconds, by mouse, finger, Enter or
+The control bar has no statistics button. A theme may list Statistics in its settings menu. Holding the settings button for five seconds, by mouse, finger, Enter or
 Space, shows five squares, and entering up, right, down, left and up opens the panel
 ([ADR-0104](../adr/0104-open-statistics-with-a-hidden-hold-and-code.md)). Arrow keys enter a direction while the squares
 show, and swipes of more than 26 CSS pixels do by touch, where the word Swipe appears under the squares. Alt with the
