@@ -7721,6 +7721,14 @@ TEST_F(LayoutTest, TheQualityAndPictureRowsNameWhatPlays) {
   const MenuRowLayout& speed = RowNamed(*automatic.menu, "Speed");
   ASSERT_TRUE(speed.value.has_value());
   EXPECT_EQ(speed.value->text, "Normal");
+  const AccessibilityTree tree =
+      BuildAccessibilityTree({.view_model = snapshot_.get(),
+                              .layout = &automatic,
+                              .catalogue = &catalogue_});
+  const auto spoken = std::ranges::find(tree.nodes, std::string("Quality"),
+                                        &AccessibleNode::name);
+  ASSERT_NE(spoken, tree.nodes.end());
+  EXPECT_EQ(spoken->value_text, "Auto, 2160p HDR");
   const Layout manual =
       Compute([](umbra::ui::Harness& harness) { VideoMenu(harness, "v1"); },
               Size{960, 540});

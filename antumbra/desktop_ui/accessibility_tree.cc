@@ -113,6 +113,15 @@ AccessibleNode ControlNode(const ControlView& control, const Layout& layout,
   return node;
 }
 
+std::string MenuValue(const MenuRowLayout& row) {
+  std::string value = row.value.has_value() ? row.value->text : "";
+  if (row.tag.has_value()) {
+    value += value.empty() ? "" : " ";
+    value += row.tag->text.text;
+  }
+  return value;
+}
+
 void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
              const StringCatalogue& catalogue, AccessibilityTree& tree) {
   const MenuNode* level = MenuLevel(menu);
@@ -149,13 +158,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
       node.id = kAccessibleMenuItemBase + index;
       node.position = index + 1;
       node.set_size = set_size;
-      if (row.value.has_value()) {
-        node.value_text = row.value->text;
-      }
-      if (row.tag.has_value()) {
-        node.value_text += node.value_text.empty() ? "" : " ";
-        node.value_text += row.tag->text.text;
-      }
+      node.value_text = MenuValue(row);
       switch (item.kind) {
         case MenuItemKind::kSubmenu:
           node.role = AccessibleRole::kMenuItem;

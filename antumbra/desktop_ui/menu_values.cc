@@ -5,7 +5,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/strings.h"
@@ -100,7 +99,7 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
           ? choice
           : catalogue.Resolve(
                 "menu.quality.auto_now",
-                {umbra::ui::TextArg{.name = "value", .value = std::move(now)}});
+                {umbra::ui::TextArg{.name = "value", .value = now}});
   if (item.id == kQuality && range == "HDR") {
     text.tag = range;
   }

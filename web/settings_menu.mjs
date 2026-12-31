@@ -103,7 +103,7 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   font-size: var(--menu-tag-text);
   font-weight: 700;
   line-height: 1.1;
-  letter-spacing: .03em;
+  letter-spacing: calc(.03 * var(--menu-tag-text));
 }
 .menu[data-menu-style="panel"] [data-break] {
   position: relative;
