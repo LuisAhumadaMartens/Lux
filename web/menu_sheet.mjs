@@ -14,31 +14,115 @@ const TIMES = "\u00d7";
 
 const ROOT = ".root .menu[data-menu-sheet][data-menu-style][data-menu-style]";
 const TV = `.root[data-layout="tv"] .menu[data-menu-sheet][data-menu-style][data-menu-style]`;
-const px = (value) => `${value}px`;
+const SHEET_VALUES = Object.freeze({
+  "clearance": "12px",
+  "width": "424px",
+  "max-width": "calc(100% - 40px)",
+  "pad": "14px 16px",
+  "border": "1px solid rgb(255 255 255 / 16%)",
+  "radius": "20px",
+  "glass": "rgb(16 18 30 / 66%)",
+  "blur": "blur(26px) saturate(165%)",
+  "shadow": "0 14px 40px rgb(0 0 0 / 45%)",
+  "ink": "#fff",
+  "font": "13.5px",
+  "touch-width": "470px",
+  "touch-pad": "12px 14px",
+  "compact-bottom": "10px",
+  "compact-height": "calc(100% - 20px)",
+  "drawer-width": "304px",
+  "drawer-pad": "14px 12px 16px",
+  "drawer-fill": "rgb(8 10 20 / 94%)",
+  "small-pad": "10px 14px",
+  "small-glass": "rgb(16 18 30 / 86%)",
+  "portrait-inset": "auto 8px 8px",
+  "solid-glass": "rgb(16 18 30 / 96%)",
+  "more-mask": "linear-gradient(currentcolor calc(100% - 36px), rgb(0 0 0 / 20%))",
+  "gap": "10px",
+  "small-gap": "8px",
+  "item-gap": "6px",
+  "label-margin": "0 0 5px",
+  "label-font": "11.5px",
+  "chip-gap": "5px",
+  "chip-pad": "4px 9px",
+  "round": "99px",
+  "chip-fill": "rgb(255 255 255 / 11%)",
+  "choice-font": "12.5px",
+  "touch-chip-pad": "13px 13px",
+  "portrait-chip-pad": "13px 11px",
+  "tight-gap": "3px",
+  "tight-pad": "4px 6px",
+  "column-gap": "12px",
+  "hair-gap": "2px",
+  "segments-pad": "2px",
+  "segments-radius": "10px",
+  "faint-fill": "rgb(255 255 255 / 10%)",
+  "segment-pad": "4px 8px",
+  "segment-radius": "8px",
+  "touch-segment-pad": "13px 8px",
+  "chevron": "15px",
+  "chosen-fill": "#fff",
+  "chosen-ink": "#0c1020",
+  "pill-pad": "5px 11px",
+  "pill-fill": "rgb(255 255 255 / 14%)",
+  "touch-pill-height": "44px",
+  "touch-pill-pad": "11px 14px",
+  "pill-icon": "16px",
+  "row-height": "29px",
+  "row-pad": "4px 10px",
+  "row-radius": "9px",
+  "drawer-row-height": "26px",
+  "drawer-row-pad": "2px 10px",
+  "touch-row-height": "42px",
+  "row-icon": "17px",
+  "tag-pad": "2px 5px",
+  "tag-radius": "5px",
+  "tag-fill": "rgb(255 255 255 / 16%)",
+  "tag-font": "10px",
+  "tag-tracking": ".03em",
+  "inline-pad": "0 10px",
+  "rule-margin": "6px 10px",
+  "rule-fill": "rgb(255 255 255 / 13%)",
+  "line-pad": "3px 10px",
+  "line-width": "200px",
+  "line-segment-pad": "3px 4px",
+  "touch-line-segment-pad": "13px 4px",
+  "back-height": "32px",
+  "back-pad": "0 4px",
+  "back-icon": "18px",
+  "close-edge": "14px",
+  "close": "26px",
+  "close-reach": "-10px",
+  "close-icon": "22px",
+  "ring": "2px solid var(--lux-player-focus-ring)",
+  "ring-offset": "3px",
+  "tv-chosen-fill": "rgb(255 255 255 / 30%)",
+  "tv-tag-fill": "rgb(12 16 32 / 14%)",
+});
 
 export const SHEET_MENU_STYLE = `${ROOT} {
   position: absolute;
-  inset: auto calc(var(--menu-end) * 1px) calc(var(--menu-rest) * 1px) auto;
+  inset: auto var(--menu-end) var(--menu-rest) auto;
   z-index: calc(var(--lux-layer-controls) + 1);
   display: block;
   box-sizing: border-box;
-  width: ${px(424)};
+  width: var(--sheet-width);
   min-width: 0;
-  max-width: calc(100% - ${px(40)});
-  max-height: calc(100% - var(--menu-rest) * 1px - 12px);
+  max-width: var(--sheet-max-width);
+  max-height: calc(100% - var(--menu-rest) - var(--sheet-clearance));
   margin: 0;
-  padding: ${px(14)} ${px(16)};
+  padding: var(--sheet-pad);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  border: ${px(1)} solid rgb(255 255 255 / 16%);
-  border-radius: ${px(20)};
-  background: rgb(16 18 30 / 66%);
-  -webkit-backdrop-filter: blur(${px(26)}) saturate(165%);
-  backdrop-filter: blur(${px(26)}) saturate(165%);
-  box-shadow: 0 ${px(14)} ${px(40)} rgb(0 0 0 / 45%);
-  color: #fff;
-  font-size: ${px(13.5)};
+  border: var(--sheet-border);
+  border-radius: var(--sheet-radius);
+  background: var(--sheet-glass);
+  -webkit-backdrop-filter: var(--sheet-blur);
+  backdrop-filter: var(--sheet-blur);
+  box-shadow: var(--sheet-shadow);
+  color: var(--sheet-ink);
+  font-size: var(--sheet-font);
   font-weight: 500;
   line-height: 1.35;
   text-align: start;
@@ -47,29 +131,29 @@ ${ROOT}[hidden] {
   display: none;
 }
 ${ROOT}[data-touch] {
-  width: ${px(470)};
-  padding: ${px(12)} ${px(14)};
+  width: var(--sheet-touch-width);
+  padding: var(--sheet-touch-pad);
 }
 .root .controls[dir="rtl"] + .menu[data-menu-sheet] {
   direction: rtl;
 }
 ${ROOT}[data-compact] {
-  bottom: ${px(10)};
-  max-height: calc(100% - ${px(20)});
+  bottom: var(--sheet-compact-bottom);
+  max-height: var(--sheet-compact-height);
 }
 ${ROOT}[data-mirrored] {
   right: auto;
-  left: calc(var(--menu-end) * 1px);
+  left: var(--menu-end);
 }
 ${ROOT}[data-menu-style="drawer"] {
   inset: 0 0 0 auto;
-  width: ${px(304)};
+  width: var(--sheet-drawer-width);
   max-width: 100%;
   max-height: none;
-  padding: ${px(14)} ${px(12)} ${px(16)};
+  padding: var(--sheet-drawer-pad);
   border: 0;
   border-radius: 0;
-  background: rgb(8 10 20 / 94%);
+  background: var(--sheet-drawer-fill);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
@@ -82,30 +166,30 @@ ${ROOT}[data-small] {
   width: auto;
   max-width: none;
   max-height: none;
-  padding: ${px(10)} ${px(14)};
+  padding: var(--sheet-small-pad);
   border: 0;
   border-radius: inherit;
   box-shadow: none;
 }
 ${ROOT}[data-menu-style="sheet"][data-small] {
-  background: rgb(16 18 30 / 86%);
+  background: var(--sheet-small-glass);
 }
 ${ROOT}[data-portrait] {
-  inset: auto ${px(8)} ${px(8)};
+  inset: var(--sheet-portrait-inset);
   width: auto;
   max-width: none;
   max-height: 84%;
-  border-radius: ${px(20)};
+  border-radius: var(--sheet-radius);
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   ${ROOT}[data-menu-style="sheet"] {
-    background: rgb(16 18 30 / 96%);
+    background: var(--sheet-solid-glass);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 ${ROOT}[data-more] {
-  mask-image: linear-gradient(currentcolor calc(100% - ${px(36)}), rgb(0 0 0 / 20%));
+  mask-image: var(--sheet-more-mask);
 }
 ${ROOT} ul {
   display: block;
@@ -116,10 +200,10 @@ ${ROOT} ul {
 }
 ${ROOT} .menu-blocks {
   display: grid;
-  gap: ${px(10)};
+  gap: var(--sheet-gap);
 }
 ${ROOT}[data-touch] .menu-blocks {
-  gap: ${px(8)};
+  gap: var(--sheet-small-gap);
 }
 ${ROOT}[data-menu-style="drawer"] .menu-blocks {
   gap: 0;
@@ -131,7 +215,7 @@ ${ROOT} :is([role^="menuitem"], .menu-back) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: ${px(6)};
+  gap: var(--sheet-item-gap);
   box-sizing: border-box;
   width: auto;
   min-width: 0;
@@ -153,39 +237,39 @@ ${ROOT} .menu-label {
 }
 ${ROOT} .menu-lab {
   display: block;
-  margin: 0 0 ${px(5)};
-  font-size: ${px(11.5)};
+  margin: var(--sheet-label-margin);
+  font-size: var(--sheet-label-font);
   opacity: .68;
 }
 ${ROOT} .menu-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: ${px(5)};
+  gap: var(--sheet-chip-gap);
 }
 ${ROOT} .menu-chips [role^="menuitem"] {
-  padding: ${px(4)} ${px(9)};
-  border-radius: 99px;
-  background: rgb(255 255 255 / 11%);
-  font-size: ${px(12.5)};
+  padding: var(--sheet-chip-pad);
+  border-radius: var(--sheet-round);
+  background: var(--sheet-chip-fill);
+  font-size: var(--sheet-choice-font);
 }
 ${ROOT}[data-touch] .menu-chips [role^="menuitem"] {
-  padding: ${px(13)} ${px(13)};
+  padding: var(--sheet-touch-chip-pad);
 }
 ${ROOT}[data-touch][data-portrait] .menu-chips [role^="menuitem"] {
-  padding: ${px(13)} ${px(11)};
+  padding: var(--sheet-portrait-chip-pad);
 }
 ${ROOT}[data-portrait]:not([data-touch]) .menu-foot .menu-chips {
   flex-wrap: nowrap;
-  gap: ${px(3)};
+  gap: var(--sheet-tight-gap);
 }
 ${ROOT}[data-portrait]:not([data-touch]) .menu-foot .menu-chips [role^="menuitem"] {
-  padding: ${px(4)} ${px(6)};
-  font-size: ${px(11.5)};
+  padding: var(--sheet-tight-pad);
+  font-size: var(--sheet-label-font);
 }
 ${ROOT} .menu-two {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: ${px(12)};
+  gap: var(--sheet-column-gap);
 }
 ${ROOT} .menu-two > :only-child {
   grid-column: 1 / -1;
@@ -195,41 +279,41 @@ ${ROOT}:is([data-portrait], [data-narrow]) .menu-two {
 }
 ${ROOT} .menu-seg {
   display: flex;
-  gap: ${px(2)};
-  padding: ${px(2)};
-  border-radius: ${px(10)};
-  background: rgb(255 255 255 / 10%);
+  gap: var(--sheet-hair-gap);
+  padding: var(--sheet-segments-pad);
+  border-radius: var(--sheet-segments-radius);
+  background: var(--sheet-faint-fill);
 }
 ${ROOT} .menu-seg > li {
   flex: 1;
-  padding: ${px(4)} ${px(8)};
-  border-radius: ${px(8)};
-  font-size: ${px(12.5)};
+  padding: var(--sheet-segment-pad);
+  border-radius: var(--sheet-segment-radius);
+  font-size: var(--sheet-choice-font);
 }
 ${ROOT}[data-touch] .menu-seg > li {
-  padding: ${px(13)} ${px(8)};
+  padding: var(--sheet-touch-segment-pad);
 }
 ${ROOT} .menu-seg > li[aria-haspopup="menu"] {
   justify-content: space-between;
 }
 ${ROOT} .menu-seg .icon {
   flex: none;
-  width: ${px(15)};
-  height: ${px(15)};
+  width: var(--sheet-chevron);
+  height: var(--sheet-chevron);
 }
 ${ROOT} :is(.menu-chips, .menu-seg) [aria-checked="true"] {
-  background: #fff;
-  color: #0c1020;
+  background: var(--sheet-chosen-fill);
+  color: var(--sheet-chosen-ink);
 }
 ${ROOT} .menu-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: ${px(10)};
+  gap: var(--sheet-gap);
 }
 ${ROOT}[data-portrait] .menu-foot {
   flex-wrap: wrap;
-  gap: ${px(8)};
+  gap: var(--sheet-small-gap);
 }
 ${ROOT} .menu-foot .menu-lab {
   margin: 0;
@@ -237,50 +321,50 @@ ${ROOT} .menu-foot .menu-lab {
 ${ROOT} .menu-pills {
   display: flex;
   flex-wrap: wrap;
-  gap: ${px(6)};
+  gap: var(--sheet-item-gap);
 }
 ${ROOT} .menu-pills [role^="menuitem"] {
-  padding: ${px(5)} ${px(11)};
-  border-radius: 99px;
-  background: rgb(255 255 255 / 14%);
-  font-size: ${px(12.5)};
+  padding: var(--sheet-pill-pad);
+  border-radius: var(--sheet-round);
+  background: var(--sheet-pill-fill);
+  font-size: var(--sheet-choice-font);
 }
 ${ROOT}[data-touch] .menu-pills [role^="menuitem"] {
-  min-height: ${px(44)};
-  padding: ${px(11)} ${px(14)};
+  min-height: var(--sheet-touch-pill-height);
+  padding: var(--sheet-touch-pill-pad);
 }
 ${ROOT} .menu-pills .icon {
-  width: ${px(16)};
-  height: ${px(16)};
+  width: var(--sheet-pill-icon);
+  height: var(--sheet-pill-icon);
 }
 ${ROOT} .menu-rows > li {
   justify-content: flex-start;
-  gap: ${px(10)};
-  min-height: ${px(29)};
-  padding: ${px(4)} ${px(10)};
-  border-radius: ${px(9)};
+  gap: var(--sheet-gap);
+  min-height: var(--sheet-row-height);
+  padding: var(--sheet-row-pad);
+  border-radius: var(--sheet-row-radius);
 }
 ${ROOT}[data-menu-style="drawer"] .menu-rows > li {
-  min-height: ${px(26)};
-  padding: ${px(2)} ${px(10)};
+  min-height: var(--sheet-drawer-row-height);
+  padding: var(--sheet-drawer-row-pad);
 }
 ${ROOT}[data-touch] .menu-rows > li {
-  min-height: ${px(42)};
+  min-height: var(--sheet-touch-row-height);
 }
 @media (hover: hover) {
   ${ROOT} .menu-rows > li:hover {
-    background: rgb(255 255 255 / 10%);
+    background: var(--sheet-faint-fill);
   }
 }
 ${ROOT} .menu-check {
   display: flex;
   flex: none;
-  width: ${px(17)};
+  width: var(--sheet-row-icon);
 }
 ${ROOT} .menu-rows .icon {
   flex: none;
-  width: ${px(17)};
-  height: ${px(17)};
+  width: var(--sheet-row-icon);
+  height: var(--sheet-row-icon);
 }
 ${ROOT} .menu-value {
   margin-inline-start: auto;
@@ -288,48 +372,48 @@ ${ROOT} .menu-value {
 }
 ${ROOT} .menu-tag {
   flex: none;
-  padding: ${px(2)} ${px(5)};
-  border-radius: ${px(5)};
-  background: rgb(255 255 255 / 16%);
-  font-size: ${px(10)};
+  padding: var(--sheet-tag-pad);
+  border-radius: var(--sheet-tag-radius);
+  background: var(--sheet-tag-fill);
+  font-size: var(--sheet-tag-font);
   font-weight: 700;
-  letter-spacing: .03em;
+  letter-spacing: var(--sheet-tag-tracking);
   line-height: 1.1;
 }
 ${ROOT} .menu-quality .menu-lab {
-  margin-top: ${px(6)};
-  padding: 0 ${px(10)};
+  margin-top: var(--sheet-item-gap);
+  padding: var(--sheet-inline-pad);
 }
 ${ROOT} .menu-rule {
   height: 1px;
-  margin: ${px(6)} ${px(10)};
-  background: rgb(255 255 255 / 13%);
+  margin: var(--sheet-rule-margin);
+  background: var(--sheet-rule-fill);
 }
 ${ROOT} .menu-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: ${px(12)};
-  padding: ${px(3)} ${px(10)};
+  gap: var(--sheet-column-gap);
+  padding: var(--sheet-line-pad);
 }
 ${ROOT} .menu-line .menu-lab {
   margin: 0;
 }
 ${ROOT} .menu-line .menu-seg {
   flex: none;
-  width: ${px(200)};
+  width: var(--sheet-line-width);
   max-width: 75%;
 }
 ${ROOT} .menu-line .menu-seg > li {
-  padding: ${px(3)} ${px(4)};
+  padding: var(--sheet-line-segment-pad);
 }
 ${ROOT}[data-touch] .menu-line .menu-seg > li {
-  padding: ${px(13)} ${px(4)};
+  padding: var(--sheet-touch-line-segment-pad);
 }
 ${ROOT} .menu-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: ${px(2)};
+  gap: var(--sheet-hair-gap);
 }
 ${ROOT}[data-menu-style="drawer"] .menu-page,
 ${ROOT}[data-portrait] .menu-page {
@@ -337,19 +421,19 @@ ${ROOT}[data-portrait] .menu-page {
 }
 ${ROOT} :is(.menu-back, .menu-title) {
   justify-content: flex-start;
-  gap: ${px(8)};
-  height: ${px(32)};
+  gap: var(--sheet-small-gap);
+  height: var(--sheet-back-height);
   margin: 0;
-  padding: 0 ${px(4)};
+  padding: var(--sheet-back-pad);
   font: inherit;
   font-weight: 600;
 }
 ${ROOT}[data-touch] :is(.menu-back, .menu-title) {
-  height: ${px(42)};
+  height: var(--sheet-touch-row-height);
 }
 ${ROOT} .menu-back .icon {
-  width: ${px(18)};
-  height: ${px(18)};
+  width: var(--sheet-back-icon);
+  height: var(--sheet-back-icon);
 }
 .root .controls[dir="rtl"] + .menu[data-menu-sheet] .icon-mirrors {
   transform: scaleX(-1);
@@ -359,7 +443,7 @@ ${ROOT} .menu-title {
   align-items: center;
 }
 ${ROOT}[data-menu-style="drawer"] :is(.menu-back, .menu-title) {
-  padding: 0 ${px(10)};
+  padding: var(--sheet-inline-pad);
 }
 ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-title {
   display: flex;
@@ -371,11 +455,11 @@ ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-close {
   position: absolute;
   display: grid;
   place-items: center;
-  top: ${px(14)};
-  inset-inline-end: ${px(14)};
+  top: var(--sheet-close-edge);
+  inset-inline-end: var(--sheet-close-edge);
   z-index: 1;
-  width: ${px(26)};
-  height: ${px(26)};
+  width: var(--sheet-close);
+  height: var(--sheet-close);
   min-width: 0;
   min-height: 0;
   margin: 0;
@@ -386,33 +470,33 @@ ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-close {
 ${ROOT} .menu-close::before {
   content: "";
   position: absolute;
-  inset: -10px;
+  inset: var(--sheet-close-reach);
 }
 ${ROOT} .menu-close .icon {
-  width: ${px(22)};
-  height: ${px(22)};
+  width: var(--sheet-close-icon);
+  height: var(--sheet-close-icon);
 }
 ${ROOT} :is([role^="menuitem"], .menu-back, .menu-close):focus-visible {
-  outline: ${px(2)} solid var(--lux-player-focus-ring);
-  outline-offset: ${px(3)};
+  outline: var(--sheet-ring);
+  outline-offset: var(--sheet-ring-offset);
 }
 ${ROOT} [data-highlighted]:not(:focus-visible) {
   outline: none;
 }
 ${TV} [data-highlighted] {
   outline: none;
-  background: #fff;
-  color: #0c1020;
+  background: var(--sheet-chosen-fill);
+  color: var(--sheet-chosen-ink);
 }
 ${TV} .menu-seg [aria-checked="true"]:not([data-highlighted]) {
-  background: rgb(255 255 255 / 30%);
-  color: #fff;
+  background: var(--sheet-tv-chosen-fill);
+  color: var(--sheet-ink);
 }
 ${TV} :is(.menu-chips, .menu-pills) [data-highlighted] {
   scale: 1.07;
 }
 ${TV} [data-highlighted] .menu-tag {
-  background: rgb(12 16 32 / 14%);
+  background: var(--sheet-tv-tag-fill);
 }`;
 
 export function isSheetStyle(style) {
@@ -447,8 +531,9 @@ export function applySheetMenu(menu, style, context) {
   for (const [name, applies] of Object.entries(flags)) menu.toggleAttribute(`data-${name}`, applies);
   const bar = context.tv ? TV_BAR : 1;
   const bottom = context.rows >= 2 && !context.fixedLive ? SHEET_BOTTOM.tall : SHEET_BOTTOM.usual;
-  menu.style.setProperty("--menu-rest", String(bottom * bar));
-  menu.style.setProperty("--menu-end", String(SHEET_END * bar));
+  for (const [name, value] of Object.entries(SHEET_VALUES)) menu.style.setProperty(`--sheet-${name}`, value);
+  menu.style.setProperty("--menu-rest", `${bottom * bar}px`);
+  menu.style.setProperty("--menu-end", `${SHEET_END * bar}px`);
 }
 
 export function clearSheetMenu(menu) {

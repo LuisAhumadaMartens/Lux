@@ -130,9 +130,9 @@ test("the sheet takes its size from the player and rests above the controls", ()
   };
   const wide = { tv: false, touch: false, portrait: false, small: false, compact: false, narrow: false, mirrored: false, rows: 1, fixedLive: false };
   applySheetMenu(menu, "sheet", wide);
-  assert.deepEqual([...styles], [["--menu-rest", "84"], ["--menu-end", "20"]]);
+  assert.deepEqual([styles.get("--menu-rest"), styles.get("--menu-end")], ["84px", "20px"]);
   applySheetMenu(menu, "sheet", { ...wide, tv: true, rows: 2 });
-  assert.deepEqual([...styles], [["--menu-rest", "147"], ["--menu-end", "30"]]);
+  assert.deepEqual([styles.get("--menu-rest"), styles.get("--menu-end")], ["147px", "30px"]);
   applySheetMenu(menu, "sheet", { ...wide, portrait: true, small: true, compact: true });
   assert.deepEqual(["data-portrait", "data-small", "data-compact"].map((name) => attributes.has(name)), [true, false, false]);
 });
