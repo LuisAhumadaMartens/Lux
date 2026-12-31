@@ -44,6 +44,8 @@ using AnimationMap = std::map<std::string, ResolvedAnimation>;
 [[nodiscard]] absl::StatusOr<std::string> DecodeSettingsMenu(
     std::string_view body);
 
+[[nodiscard]] absl::StatusOr<bool> DecodeDetailed(std::string_view body);
+
 [[nodiscard]] absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(
     std::string_view body);
 

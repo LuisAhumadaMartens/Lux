@@ -48,14 +48,35 @@ inline constexpr float kNoticeListHaloBottom = 50;
 inline constexpr float kNoticeListShadowOffset = 1;
 inline constexpr float kNoticeListShadowBlur = 3;
 inline constexpr float kNoticeListGlowBlur = 16;
+inline constexpr float kNoticeCodeFontSize = 11.5F;
 inline constexpr float kNoticeLeading = 1.35F;
 inline constexpr float kNoticeCloseOpacity = 0.7F;
 inline constexpr float kNoticeSheetSaturation = 1.65F;
+inline constexpr float kNoticeCodeOpacity = 0.62F;
 inline constexpr float kNoticeListHaloCore = 0.4F;
 inline constexpr float kNoticeEnterMs = 200;
 inline constexpr float kNoticeEnterOffset = 10;
 inline constexpr float kNoticeLeaveMs = 120;
 inline constexpr float kNoticeLeaveOffset = 6;
+inline constexpr float kReconnectInset = 16;
+inline constexpr float kReconnectOffset = 38;
+inline constexpr float kReconnectFontSize = 14;
+inline constexpr float kReconnectDetailFontSize = 12;
+inline constexpr float kReconnectCompactOffset = 14;
+inline constexpr float kReconnectCompactFontSize = 12.5F;
+inline constexpr float kReconnectShortOffset = 24;
+inline constexpr float kReconnectTinyFontSize = 11;
+inline constexpr float kReconnectTinySpinnerSize = 28;
+inline constexpr float kReconnectShadowOffset = 1;
+inline constexpr float kReconnectShadowBlur = 4;
+inline constexpr float kReconnectStatisticsWidth = 620;
+inline constexpr float kReconnectLeading = 1.35F;
+inline constexpr float kReconnectDetailOpacity = 0.75F;
+inline constexpr float kReconnectBrightness = 0.62F;
+inline constexpr float kReconnectShortSpinnerCentre = 0.32F;
+inline constexpr float kReconnectStatisticsSpinnerCentre = 0.83F;
+inline constexpr float kReconnectStatisticsTextCentre = 0.68F;
+inline constexpr float kReconnectTelevisionScale = 1.5F;
 
 inline constexpr Rgba kNoticeSurface{14 / 255.0F, 17 / 255.0F, 30 / 255.0F,
                                      0.93F};
@@ -70,6 +91,8 @@ inline constexpr Rgba kNoticeListHalo{4 / 255.0F, 6 / 255.0F, 14 / 255.0F,
                                       0.72F};
 inline constexpr Rgba kNoticeListShadow{0, 0, 0, 0.8F};
 inline constexpr Rgba kNoticeListGlow{0, 0, 0, 0.6F};
+inline constexpr Rgba kReconnectShadow{0, 0, 0, 0.7F};
+inline constexpr Rgba kReconnectPictureShade{0, 0, 0, 0.38F};
 
 }
 

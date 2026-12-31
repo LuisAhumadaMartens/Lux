@@ -3151,6 +3151,48 @@
         }
       }
     },
+    "notice.attempt": {
+      "comment": "The attempt to reconnect that is running, shown by detailed themes under the reconnecting text.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attempt {attempt} of {attempts}"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intento {attempt} de {attempts}"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intent {attempt} de {attempts}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Попытка {attempt} из {attempts}"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Áttémpt {attempt} óf {attempts} ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Attempt {attempt} of {attempts}]"
+          }
+        }
+      }
+    },
     "notice.behind_live": {
       "comment": "Notice that playback fell behind the live window and continues from the oldest part.",
       "extractionState": "manual",
@@ -3189,6 +3231,90 @@
           "stringUnit": {
             "state": "translated",
             "value": "[That part is no longer available. Playing the oldest one.]"
+          }
+        }
+      }
+    },
+    "notice.connection_lost": {
+      "comment": "Notice that the connection dropped while the loaded part keeps playing.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection lost. Playing what is already loaded."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se perdió la conexión. Se reproduce lo que ya está cargado."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’ha perdut la connexió. Es reprodueix el que ja està carregat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединение потеряно. Воспроизводится то, что уже загружено."
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çóññéçtíóñ lóst. Pláýíñg whát ís álréádý lóádéd. ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Connection lost. Playing what is already loaded.]"
+          }
+        }
+      }
+    },
+    "notice.connection_restored": {
+      "comment": "Notice that a dropped connection is back.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connected again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conexión recuperada."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connexió recuperada."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Соединение восстановлено."
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Çóññéçtéd ágáíñ. ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Connected again.]"
           }
         }
       }
@@ -3357,6 +3483,48 @@
           "stringUnit": {
             "state": "translated",
             "value": "[This live stream has ended]"
+          }
+        }
+      }
+    },
+    "notice.reconnecting": {
+      "comment": "Text under the spinner while playback waits for the connection to return.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconnecting…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconectando…"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’està reconnectant…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переподключение…"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Réçóññéçtíñg… ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Reconnecting…]"
           }
         }
       }

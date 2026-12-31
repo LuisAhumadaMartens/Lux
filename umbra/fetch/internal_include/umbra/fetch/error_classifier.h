@@ -23,6 +23,8 @@ struct Classification {
   bool allows_rendition_step = true;
 };
 
+[[nodiscard]] bool IsConnectionFailure(const absl::Status& status);
+
 [[nodiscard]] Classification ClassifyFailure(
     const absl::Status& status, const std::optional<FetchFailure>& failure,
     LivePosition live, const BackoffPolicy& policy);
