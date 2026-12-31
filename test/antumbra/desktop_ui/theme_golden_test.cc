@@ -1,4 +1,5 @@
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keycode.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -31,6 +32,7 @@
 #include "player_fixture.h"
 #include "scenarios.h"
 #include "ui_rig.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/json.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
@@ -721,6 +723,106 @@ TEST_P(ThemeMatrixTest, ErrorsAndNoticesFollowTheMenuStyle) {
       const RgbaImage image = rig->Render();
       testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
     }
+  }
+}
+
+void ExpectDetailsFit(const ErrorLayout& error, Size viewport) {
+  ASSERT_TRUE(error.details.has_value());
+  EXPECT_FALSE(error.details->labels.empty());
+  for (const std::vector<TextBlock>* texts :
+       {&error.details->labels, &error.details->values}) {
+    for (const TextBlock& text : *texts) {
+      const float right =
+          text.origin.x + (text.shaped.advance * text.font_size);
+      EXPECT_GE(text.origin.x, 0) << text.text;
+      EXPECT_LE(right, viewport.width + 0.5F) << text.text;
+      EXPECT_GE(text.origin.y - text.font_size, 0) << text.text;
+      EXPECT_LE(text.origin.y, viewport.height) << text.text;
+      for (const ErrorButton& button : error.buttons) {
+        const bool across =
+            text.origin.x < button.hit.Right() && right > button.hit.x;
+        const bool down =
+            text.origin.y - (text.font_size / 2) > button.hit.y &&
+            text.origin.y - (text.font_size / 2) < button.hit.Bottom();
+        EXPECT_FALSE(across && down) << text.text;
+      }
+    }
+  }
+}
+
+TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Picture {
+    std::string theme;
+    int width = 0;
+    int height = 0;
+  };
+  const std::array<Picture, 8> pictures = {
+      {{.theme = "lumen", .width = 960, .height = 540},
+       {.theme = "lantern", .width = 960, .height = 540},
+       {.theme = "beam", .width = 960, .height = 540},
+       {.theme = "comet", .width = 960, .height = 540},
+       {.theme = "lumen", .width = 600, .height = 338},
+       {.theme = "comet", .width = 600, .height = 338},
+       {.theme = "lantern", .width = 400, .height = 225},
+       {.theme = "beam", .width = 390, .height = 693}}};
+  for (const Picture& picture : pictures) {
+    const std::string name =
+        "error_details_" + picture.theme + "_" + std::to_string(picture.width);
+    SCOPED_TRACE(name);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + picture.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = picture.width;
+    options.height = picture.height;
+    options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                  umbra::ui::Layout::kDesktop);
+    options.config.theme_layout =
+        opened->feed->SelectLayout("desktop", {}, diagnostics);
+    options.config.error_details = true;
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->harness.Send(umbra::ui::PlaybackFailed{
+        .code = umbra::base::ErrorCode::kNetworkServerError,
+        .facts = {.server_reply = 503,
+                  .server = "cdn.example.com",
+                  .attempts = 3,
+                  .attempt_limit = 3,
+                  .codec = {}}});
+    static_cast<void>(rig->Render());
+    const Size viewport{static_cast<float>(picture.width),
+                        static_cast<float>(picture.height)};
+    ASSERT_TRUE(rig->ui->GetLayout().error.has_value());
+    EXPECT_EQ(rig->ui->GetLayout().error->copy_text, "LUX-1010");
+    rig->harness.Send(umbra::ui::Intent{umbra::ui::ToggleErrorDetails{}});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(250);
+    const RgbaImage image = rig->Render();
+    const ErrorLayout& error = *rig->ui->GetLayout().error;
+    ExpectDetailsFit(error, viewport);
+    EXPECT_TRUE(error.copy_text.starts_with("LUX-1010\nError: "))
+        << error.copy_text;
+    EXPECT_NE(error.copy_text.find("\nServer: cdn.example.com"),
+              std::string::npos);
+    EXPECT_NE(error.copy_text.find("\nAttempts: 3 of 3"), std::string::npos);
+    testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+
+    SDL_Event escape{};
+    escape.type = SDL_EVENT_KEY_DOWN;
+    escape.key.key = SDLK_ESCAPE;
+    rig->ui->HandleEvent(escape);
+    static_cast<void>(rig->Render());
+    ASSERT_TRUE(rig->ui->GetLayout().error->details.has_value());
+    EXPECT_FALSE(rig->ui->GetLayout().error->details->open);
   }
 }
 

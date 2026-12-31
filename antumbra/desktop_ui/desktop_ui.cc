@@ -627,7 +627,9 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
       if (key == "Tab" || key == "Shift+Tab") {
         StepErrorFocus(error.buttons, key == "Shift+Tab");
       } else if (key == "Escape") {
-        RunErrorAction(ErrorAction::kLeaveFullscreen);
+        RunErrorAction(error.details && error.details->open
+                           ? ErrorAction::kDetails
+                           : ErrorAction::kLeaveFullscreen);
       } else if ((key == "Enter" || key == "Space") && error_focus_) {
         RunErrorAction(*error_focus_);
       }
@@ -847,10 +849,15 @@ void DesktopUi::RunErrorAction(ErrorAction action) {
       }
       return;
     case ErrorAction::kCopy:
-      if (CopyText(layout_.error->code)) {
+      if (CopyText(layout_.error->copy_text)) {
         constexpr std::int64_t kCopiedMicros = 1'400'000;
         error_copied_until_ = driver_.NowMicros() + kCopiedMicros;
       }
+      return;
+    case ErrorAction::kDetails:
+    case ErrorAction::kBack:
+      driver_.Dispatch(
+          umbra::ui::Input{umbra::ui::Intent{umbra::ui::ToggleErrorDetails{}}});
       return;
     case ErrorAction::kLeaveFullscreen:
       if (std::holds_alternative<umbra::ui::presentation::Fullscreen>(
@@ -1097,6 +1104,18 @@ void DesktopUi::UpdateLayout(Size viewport) {
     translator_.CloseVolume();
   }
   if (layout_.error.has_value()) {
+    const auto shown = [&buttons = layout_.error->buttons](ErrorAction action) {
+      return std::ranges::any_of(buttons, [action](const auto& button) {
+        return button.action == action;
+      });
+    };
+    if (error_focus_ == ErrorAction::kDetails && !shown(*error_focus_) &&
+        shown(ErrorAction::kBack)) {
+      error_focus_ = ErrorAction::kBack;
+    } else if (error_focus_ == ErrorAction::kBack && !shown(*error_focus_) &&
+               shown(ErrorAction::kDetails)) {
+      error_focus_ = ErrorAction::kDetails;
+    }
     if (error_focus_ && std::ranges::none_of(
                             layout_.error->buttons, [this](const auto& button) {
                               return button.action == error_focus_;
