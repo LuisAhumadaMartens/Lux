@@ -2896,6 +2896,24 @@ lux_status lux_player_add_text_track_from_url(
   return LUX_STATUS_OK;
 }
 
+lux_status lux_player_remove_text_track(lux_handle player,
+                                        lux_track_handle track) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const auto reference = FindTrack(track);
+  if (reference.track == nullptr || reference.context != context) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  return context->player->RemoveTextTrack(reference.track)
+             ? LUX_STATUS_OK
+             : LUX_STATUS_INVALID_ARGUMENT;
+}
+
 lux_status lux_text_track_release(lux_track_handle track) {
   const auto reference = FindTrack(track);
   if (reference.context == nullptr || reference.track == nullptr) {

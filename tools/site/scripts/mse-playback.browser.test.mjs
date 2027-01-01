@@ -579,10 +579,20 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
           }
         })(),
       };
+      player.src = new URL("/clip.webm?again", location.href).href;
+      const labels = () => player.getTextTracks().map((track) => track.label);
+      state.afterSource = labels();
+      player.removeTextTrack(vtt);
+      state.afterRemoval = labels();
+      player.removeTextTrack(srt);
+      state.afterAll = labels();
       player.dispose();
       return state;
     });
     assert.deepEqual(failures, []);
+    assert.deepEqual(result.afterSource, ["English", "Deutsch"]);
+    assert.deepEqual(result.afterRemoval, ["Deutsch"]);
+    assert.deepEqual(result.afterAll, []);
     assert.deepEqual(result.immediate, [[0, "English", "en"], [1, "Deutsch", "de"], [0, "Broken", ""], [0, "Missing", ""]]);
     assert.deepEqual(result.remaining, [[0, "English", "en"], [1, "Deutsch", "de"]]);
     assert.deepEqual(result.vtt, ["Hello from a sideloaded file"]);
