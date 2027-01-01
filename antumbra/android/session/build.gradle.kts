@@ -7,7 +7,6 @@ base.archivesName.set("lux-session")
 android {
     namespace = "cat.lux.session"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
-    compileSdkExtension = providers.gradleProperty("lux.compileSdkExtension").get().toInt()
 
     defaultConfig {
         minSdk = providers.gradleProperty("lux.minSdk").get().toInt()

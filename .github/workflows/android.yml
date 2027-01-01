@@ -163,13 +163,8 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
           fi
           compile_sdk="$(sed -n 's/^lux.compileSdk=//p' antumbra/android/gradle.properties)"
-          compile_sdk_extension="$(sed -n 's/^lux.compileSdkExtension=//p' antumbra/android/gradle.properties)"
-          compile_sdk_platform="android-$compile_sdk"
-          if [[ "$compile_sdk_extension" != "0" ]]; then
-            compile_sdk_platform="$compile_sdk_platform-ext$compile_sdk_extension"
-          fi
-          if [[ ! -d "$ANDROID_HOME/platforms/$compile_sdk_platform" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;$compile_sdk_platform"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-$compile_sdk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$compile_sdk"
           fi
           mkdir -p "$RUNNER_TEMP/cmake/bin"
           ln -sf "$(command -v cmake)" "$RUNNER_TEMP/cmake/bin/cmake"
@@ -471,13 +466,8 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk"
           fi
           compile_sdk="$(sed -n 's/^lux.compileSdk=//p' antumbra/android/gradle.properties)"
-          compile_sdk_extension="$(sed -n 's/^lux.compileSdkExtension=//p' antumbra/android/gradle.properties)"
-          compile_sdk_platform="android-$compile_sdk"
-          if [[ "$compile_sdk_extension" != "0" ]]; then
-            compile_sdk_platform="$compile_sdk_platform-ext$compile_sdk_extension"
-          fi
-          if [[ ! -d "$ANDROID_HOME/platforms/$compile_sdk_platform" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;$compile_sdk_platform"
+          if [[ ! -d "$ANDROID_HOME/platforms/android-$compile_sdk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-$compile_sdk"
           fi
           mkdir -p "$RUNNER_TEMP/cmake/bin"
           ln -sf "$(command -v cmake)" "$RUNNER_TEMP/cmake/bin/cmake"
