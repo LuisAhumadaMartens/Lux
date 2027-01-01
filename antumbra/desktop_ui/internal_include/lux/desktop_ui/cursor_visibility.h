@@ -4,15 +4,13 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
 
-#include <functional>
-#include <utility>
-
 namespace lux::desktop_ui {
 
 class CursorVisibility {
  public:
-  explicit CursorVisibility(std::function<bool(bool)> set_visible)
-      : set_visible_(std::move(set_visible)) {}
+  using SetVisible = bool (*)(void*, bool);
+  explicit CursorVisibility(SetVisible set_visible, void* context = nullptr)
+      : set_visible_(set_visible), context_(context) {}
 
   ~CursorVisibility() { Show(); }
   CursorVisibility(const CursorVisibility&) = delete;
@@ -67,7 +65,7 @@ class CursorVisibility {
     } else if (chrome_visible) {
       can_hide_ = true;
     } else if (inside_ && focused_ && can_hide_ && !hidden_) {
-      hidden_ = set_visible_(false);
+      hidden_ = set_visible_(context_, false);
       can_hide_ = hidden_;
     }
   }
@@ -81,12 +79,13 @@ class CursorVisibility {
   }
 
   void Show() {
-    if (hidden_ && set_visible_(true)) {
+    if (hidden_ && set_visible_(context_, true)) {
       hidden_ = false;
     }
   }
 
-  std::function<bool(bool)> set_visible_;
+  SetVisible set_visible_;
+  void* context_;
   bool inside_ = false;
   bool focused_ = true;
   bool chrome_visible_ = true;
