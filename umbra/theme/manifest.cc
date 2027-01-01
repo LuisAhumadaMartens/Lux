@@ -26,15 +26,15 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 30> kKnownMembers = {
-    "$schema",       "format",      "id",       "name",
-    "version",       "description", "authors",  "licence",
-    "requires",      "schemes",     "fit",      "sizing",
-    "aspectRatio",   "tokens",      "options",  "icons",
-    "routeControls", "decorations", "fonts",    "settingsMenu",
-    "animations",    "filters",     "surfaces", "layoutDefaults",
-    "layouts",       "settings",    "clock",    "preview",
-    "statistics",    "detailed"};
+constexpr std::array<std::string_view, 31> kKnownMembers = {
+    "$schema",        "format",        "id",          "name",
+    "version",        "description",   "authors",     "licence",
+    "requires",       "schemes",       "fit",         "sizing",
+    "aspectRatio",    "captionStyle",  "tokens",      "options",
+    "icons",          "routeControls", "decorations", "fonts",
+    "settingsMenu",   "animations",    "filters",     "surfaces",
+    "layoutDefaults", "layouts",       "settings",    "clock",
+    "preview",        "statistics",    "detailed"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -213,7 +213,7 @@ struct NamedSetting {
   std::string_view problem;
 };
 
-constexpr std::array<NamedSetting, 7> kNamedSettings{{
+constexpr std::array<NamedSetting, 8> kNamedSettings{{
     {.key = "ui.controls.centre_play",
      .names = {"none", "bare", "disc", "glass"},
      .problem = "the centre play button is none, bare, disc or glass"},
@@ -229,6 +229,9 @@ constexpr std::array<NamedSetting, 7> kNamedSettings{{
     {.key = "ui.controls.volume_direction",
      .names = {"sideways", "upwards"},
      .problem = "the volume direction is sideways or upwards"},
+    {.key = "ui.controls.volume_side",
+     .names = {"layout", "beside_play"},
+     .problem = "the volume side is layout or beside_play"},
     {.key = "ui.controls.skip_feedback",
      .names = {"icon", "number", "arrow"},
      .problem = "the skip feedback is icon, number or arrow"},
@@ -309,6 +312,13 @@ std::optional<std::string> SettingValueProblem(std::string_view key,
   if (key == "ui.size.mode") {
     if (!IsOneOf(value, {"fixed", "dynamic"})) {
       return std::string("sizing is fixed or dynamic");
+    }
+  } else if (key == "text.caption_style.id") {
+    const std::string* text = AsString(value);
+    if (text == nullptr || !IsThemeId(*text)) {
+      return std::string(
+          "a caption style is a reverse-DNS identifier of three to eight "
+          "lower-case labels");
     }
   } else if (key == "ui.video.fit") {
     if (!IsOneOf(value, {"contain", "cover", "stretch"})) {

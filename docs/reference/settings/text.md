@@ -84,7 +84,7 @@ Preferred caption background opacity from transparent to opaque. The default is 
 
 ## `text.caption_style.id`
 
-Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered.
+Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered. A theme may suggest a style with its `captionStyle` member, which is this setting's theme layer, so the app's and the viewer's values replace it.
 
 | Field | Value |
 |-------|-------|

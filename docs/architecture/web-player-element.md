@@ -222,6 +222,36 @@ part and its button the `notice-close` part. The button sends `DISMISS_NOTICE`.
 `modes.reconnecting` is present while playback waits for a dropped connection. The player dims the picture and draws
 the `reconnecting` part, a status under the spinner.
 
+#### The loading ring
+
+In a theme with a centre play button, the loading and buffering ring stands exactly where the triangle of the big play
+button is, with the same centre and the same drawing area of 24 units. In those units the ring has radius 7, a line of
+2.4, round ends and an arc of 288°.
+
+| Player width | Drawing area | Ring height | Line | Centre |
+|---|---|---|---|---|
+| 620 and up, or upright | 72 (Laser and Beam 60) | 49 (41) | 7.2 (6) | 50% |
+| 480 to 620 | 54 | 37 | 5.4 | 50% |
+| 340 to 480 | 52 | 36 | 5.2 | 41% |
+| 240 to 340 | 42 | 29 | 4.2 | 37%, or 28% where the bar is tall |
+| Under 240 | 36 | 25 | 3.6 | 46%, where the small play button is |
+
+With a disc (Lantern, Haze, Opal, Firefly and Daylight) the drawing area is 36, 30, then 28 below 480 px. From 240 to
+340 px there is no big play button, and the bar is tall in Opal and, while a live stream can rewind, in the glass themes
+and Horizon. The player works that out from the layout: a glass bar with two rows, or a live stream that can rewind with
+a glass bar or three rows.
+
+- A theme with a disc keeps the same disc behind the ring. When play turns into loading the disc neither moves nor
+  blinks; only the drawing inside changes, in 0.16 s. Without a disc, the ring and its still soft shadow fade in
+  together in 0.16 s, and out again the same way.
+- The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
+  still.
+- "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
+  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+- The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
+
+`web/loading_ring.mjs` places the ring and its shadow, and `web/centre_play.mjs` keeps the disc while the ring turns.
+
 ### Playback errors
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice
@@ -569,6 +599,11 @@ The element translates input into intents and keys and does not decide what they
   leaves the bar. The first pointer keeps control until the drag ends. Release applies the final pointer position
   before sending `SCRUB_END`. A fraction of zero is at the right edge of a mirrored bar and at the left edge
   otherwise. See [When a drag ends](#when-a-drag-ends).
+- During a finger drag, the player stops pointer and gesture events from bubbling to a page carousel. The first
+  finger keeps control while the player ignores other fingers. While a seek or volume drag is active, the player
+  cancels `touchmove`. Long presses keep the drag active and open no context menu. A finger on the picture still
+  lets the browser scroll the page.
+- A tap outside an open volume popover closes it without activating the tapped control.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - For a primary mouse press on the seek control, the element starts finger scrubbing if the press is more
@@ -788,8 +823,8 @@ details fit.
 | Player width | Change to the ad band |
 | --- | --- |
 | Below 620 CSS px | The pod position reads “Ad 1/2”. Lux's Learn more action uses an icon and keeps its accessible name. |
-| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. With finger input, mute takes the place of the inline volume slider. |
-| Below 340 CSS px | The pod position and inline volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
+| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. A touch player has no volume slider. |
+| Below 340 CSS px | The pod position and the volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
 | Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
 
 The player hides captions during the break and clears the inset when the break ends.
@@ -808,7 +843,8 @@ below 240 px.
 - The bar stands on an opaque strip. The strip is measured: it ends 8 px above the controls, or 4 px above a glass
   panel, and the ad container ends where the strip starts. A glass theme keeps its panel 10 px off the sides and 8 px
   off the lower edge.
-- The volume slider opens inside the row, left of the mute button. A pop-up would cover the ad.
+- The volume slider opens sideways inside the row, on the theme's side of the bar: mute comes after Play, or before
+  Learn more and Skip, which never move. A slider above the bar would cover the ad.
 - Upright players, players narrower than 340 px and touch players narrower than 480 px have no volume button during a
   break. `AD_VOLUME` holds one condition for each case, and `ReportAdVolume` tells the shared interface about it.
 - Such a player offers **Unmute** while the sound is off or the volume is zero. The button comes first in the group on
@@ -823,9 +859,40 @@ below 240 px.
 - Below 240 px the bar holds Play, Unmute, Skip and fullscreen over a 3 px progress line at the lower edge. Learn more,
   the pod position and the time leave it.
 
-With `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
-[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md), with the part
-`seekbar-chapter`.
+With `ui.progress.segments` set to `chapters`, which every official theme sets, the seek bar is cut at each boundary of
+the [chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) with a real
+gap: a mask on the track lets the picture show through, and nothing is painted over it. The gap runs through the empty,
+buffered, soft and filled parts. It is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. The
+cut ends are straight; only the ends of the whole line are round. `web/chapter_gaps.mjs` works out the gaps and the
+mask.
+
+- At least 16 px of line stay between a cut and the clear space around an ad mark, dot or dash. With less, the cut is
+  left out and returns once that ad has played, so no short piece of line stands between them.
+- There are no chapters on a live stream, during an ad, in a player under 240 px or on the volume.
+- The time above the seek bar is headed by the chapter's name, on one line of at most 148 px that ends in an
+  ellipsis. A chapter without a title shows no name.
+
+The `seekbar-chapter` part is gone, since no element is drawn at a cut.
+
+### Time above the seek bar
+
+While a mouse or pen points at the seek bar, while any pointer drags it and on a television while it seeks, the time
+of the place pointed at is drawn above the line. `web/seek_preview.mjs` holds its numbers and its style, and the look is
+the same in every theme:
+
+- The time follows the pointer, not the playhead. On a live stream with rewind it is the time behind live.
+- The text is 12 px with tabular figures, white with a `0 1px 3px #000` shadow and no box. The chapter's name, weight
+  650, stands 1 px above the time.
+- The label is centred over the pointer, its lower edge 14 px above the line, and 34 px while a finger drags. Where
+  the line runs along the lower edge of the player, the label clears the buttons: 50 px, and 57 px under a finger. Its
+  centre stays at least 60 px from either end of the line, and 80 px while a finger drags.
+- Over an ad mark that has not played yet, a bold "Ad" in `#ffc83d` stands beside the time.
+- It appears and goes in 0.12 s, at once with reduced motion, and takes no presses. It goes when the pointer leaves,
+  when the controls hide and when a drag ends or is cancelled.
+- Captions keep at least 5 px away from it. In a player under 480 px they hide while a finger drags.
+
+No preview picture is drawn yet ([#2477](https://github.com/LuisAhumadaMartens/lux/issues/2477)). Its place, 120 px
+wide at 16:9 with 10 px corners and a 1.5 px border, 5 px above the name, is left clear in the design.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
@@ -897,10 +964,11 @@ The real-device check belongs to the checklist in #22.
 
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
-The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
-the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
-density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
-When the up or down arrow changes the volume with no control focused, the popover shows for 1.2 seconds.
+The volume slider follows [Volume](ui.md#volume). `web/volume_slider.mjs` holds its styles and measurements: it draws
+the line, the dot and, for a glass theme, the capsule, and keeps the range input, transparent, on top for the pointer,
+the keyboard and screen readers. Keyboard focus opens it at once. When the up or down arrow changes the volume with no
+control focused, it shows for 1.2 seconds. On a page that cannot set the volume, on a phone or tablet and on a
+television, the input leaves the page and the accessibility tree.
 
 The mute button shows `volume_off` when the player is muted or its volume is zero, `volume_low` below half
 volume and `volume_on` from half volume up. Unmuting a player whose volume is below 0.05 sets it to 0.5, so
@@ -1005,7 +1073,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `tools/site/scripts/theme-animation.browser.test.mjs` samples every primitive at fixed times in Chromium and WebKit
   under a strict content security policy, against values computed from the resolved form. It measures interface and
   video presentation cadence with twelve animated icons over a 1920 by 1080, 60 fps clip generated by FFmpeg when
-  `LUX_THEME_ANIMATION_CADENCE=1`. It also measures the cost of the script morph and plays the Edge theme on the built engine.
+  `LUX_THEME_ANIMATION_CADENCE=1`. It also measures the cost of the script morph and plays the Laser theme on the built engine.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
   with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
@@ -1037,7 +1105,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
-  content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the edge theme's
+  content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the Laser theme's
   glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly

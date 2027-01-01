@@ -389,6 +389,7 @@ struct UiConfig {
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
+  bool volume_beside_play = false;
   SkipFeedback skip_feedback = SkipFeedback::kIcon;
   AdMarks ad_marks = AdMarks::kBlock;
   std::int64_t spinner_size_px = 0;

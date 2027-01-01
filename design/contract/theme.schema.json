@@ -73,6 +73,12 @@
       "$ref": "#/$defs/aspectRatio",
       "default": "16:9"
     },
+    "captionStyle": {
+      "description": "The identifier of a caption style the theme suggests. The theme layer's value of text.caption_style.id: the app's and the viewer's choice replace it, and a style the player does not hold attaches nothing.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$",
+      "maxLength": 128
+    },
     "tokens": { "$ref": "#/$defs/tokenSources" },
     "options": {
       "description": "Options the theme reads. The app supplies values through ui.theme.options.",
@@ -199,7 +205,7 @@
       "$ref": "#/$defs/clock"
     },
     "settings": {
-      "description": "Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys.",
+      "description": "Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing, aspectRatio and captionStyle set the other four themeable keys.",
       "type": "object",
       "maxProperties": 128,
       "required": [
@@ -290,7 +296,7 @@
         "stats"
       ]
     },
-    "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"] },
+    "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio", "text.caption_style.id"] },
     "themeableSetting": {
       "enum": [
         "ui.controls.auto_hide_ms",
@@ -310,6 +316,7 @@
         "ui.controls.quality_menu",
         "ui.controls.skip_feedback",
         "ui.controls.volume_direction",
+        "ui.controls.volume_side",
         "ui.layout.desktop",
         "ui.layout.mobile",
         "ui.layout.tv",
@@ -721,6 +728,7 @@
         "ui.controls.quality_menu": { "enum": ["list", "bars"] },
         "ui.controls.skip_feedback": { "enum": ["icon", "number", "arrow"] },
         "ui.controls.volume_direction": { "enum": ["sideways", "upwards"] },
+        "ui.controls.volume_side": { "enum": ["layout", "beside_play"] },
         "ui.controls.spacing.bottom_px": { "type": "integer", "minimum": 0, "maximum": 256 },
         "ui.controls.spacing.captions_px": { "type": "integer", "minimum": 0, "maximum": 256 },
         "ui.controls.spacing.button_gap_px": { "type": "integer", "minimum": 0, "maximum": 256 },
@@ -744,6 +752,7 @@
         "ui.time.separator": { "enum": ["slash", "bar", "dot"] },
         "ui.size.mode": { "$ref": "#/properties/sizing" },
         "ui.size.aspect_ratio": { "$ref": "#/$defs/aspectRatio" },
+        "text.caption_style.id": { "$ref": "#/properties/captionStyle" },
         "ui.size.dynamic.follow_ads": { "type": "boolean" },
         "ui.size.dynamic.max_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
         "ui.size.dynamic.min_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },

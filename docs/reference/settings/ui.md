@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-78 settings in the `ui` namespace. See the [settings reference index](README.md).
+79 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -434,8 +434,31 @@ The direction in which the volume slider opens.
 
 | Value | Meaning |
 |-------|---------|
-| `sideways` | Beside the mute button where there is free room, and upwards otherwise. |
-| `upwards` | Always above the mute button, or below it where only that side has room. |
+| `sideways` | To the right of the mute button, or to its left in a mirrored bar. What is in the way slides over. |
+| `upwards` | Above the mute button. Small players, ads, a bar with a live seek line on its own row, and players without the height open it sideways instead. |
+
+<a id="ui.controls.volume_side"></a>
+
+## `ui.controls.volume_side`
+
+The side of the control bar that holds the volume.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"layout"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `layout` | The mute button stays where the theme's layout puts it, which in the official themes is the right group of the bar. |
+| `beside_play` | The mute button and its slider sit in the left group, straight after play and pause. |
 
 <a id="ui.controls.volume_step"></a>
 

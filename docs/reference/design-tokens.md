@@ -1,6 +1,6 @@
 # Design token reference
 
-Generated from [`themes/classic/tokens/`](../../themes/classic/tokens/) by `python3 tools/design/generate_tokens.py`;
+Generated from [`tools/design/tokens/`](../../tools/design/tokens/) by `python3 tools/design/generate_tokens.py`;
 do not edit it by hand. [Generated outputs](../../design/README.md#generated-outputs) explains the
 output files, the unit mapping and colour handling.
 

@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/display_hdr.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
@@ -71,6 +72,7 @@
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
 #include "umbra/text/caption_preferences.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/store.h"
@@ -189,9 +191,32 @@ struct WindowLifetime {
 
 }
 
+namespace {
+
+CaptionStyleReport PublicCaptionStyleReport(
+    const umbra::text::CaptionStyleReport& report) {
+  CaptionStyleReport result{
+      .registered = report.registered, .id = report.id, .diagnostics = {}};
+  for (const umbra::text::CaptionStyleDiagnostic& diagnostic :
+       report.diagnostics) {
+    result.diagnostics.push_back(CaptionStyleDiagnostic{
+        .severity =
+            diagnostic.severity == umbra::text::CaptionStyleSeverity::kWarning
+                ? CaptionStyleSeverity::kWarning
+                : CaptionStyleSeverity::kError,
+        .rule = diagnostic.rule,
+        .member = diagnostic.member,
+        .message = diagnostic.message});
+  }
+  return result;
+}
+
+}
+
 void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
                          DesktopUi& ui, double media_time,
-                         penumbra::CaptionPreferences& platform_preferences) {
+                         penumbra::CaptionPreferences& platform_preferences,
+                         const umbra::text::CaptionStyleStore& styles) {
   const auto platform = port.GetCaptionPreferences();
   if (platform.ok()) {
     platform_preferences = *platform;
@@ -211,6 +236,8 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
   ui.SetCaptionFonts(umbra::player::internal::GetCaptionFonts(player));
   ui.SetCaptionPreferences(
       umbra::text::ResolveCaptionPreferences(settings, platform_preferences));
+  ui.SetCaptionAppearance(umbra::text::ResolveCaptionAppearance(
+      settings, styles, platform_preferences.defaults));
   ui.SetCaptionLayout(CaptionLayoutOptions{
       .avoid_controls = settings.Get(umbra::settings::kTextLayoutAvoidControls),
       .safe_area_percent = static_cast<int>(
@@ -636,6 +663,10 @@ class DesktopWindow::Impl final
     return true;
   }
 
+  CaptionStyleReport RegisterCaptionStyle(std::string_view json) {
+    return PublicCaptionStyleReport(caption_styles_.Register(json));
+  }
+
   ThemeReport RegisterTheme(const ThemeRegistration& registration) {
     FollowThemeSettings();
     const std::string bundle(registration.bundle.begin(),
@@ -803,7 +834,7 @@ class DesktopWindow::Impl final
       ui_->SetCaptionCues({}, ToMicros(frame.media_time));
     } else {
       RefreshCaptionFrame(player_, *port_, *ui_, frame.media_time,
-                          platform_preferences_);
+                          platform_preferences_, caption_styles_);
     }
     RefreshAppearance();
     const std::string density = ui_->Contexts().density;
@@ -1049,6 +1080,9 @@ class DesktopWindow::Impl final
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
+    if (presenter_ != nullptr) {
+      driver_->SetDisplayHdr(DisplayShowsHdr(presenter_->Capabilities()));
+    }
     pressure_.Report(*driver_,
                      umbra::player::internal::ReadPlaybackPressure(player_));
     ui_->SetGlassSurfaces(
@@ -1487,6 +1521,7 @@ class DesktopWindow::Impl final
   std::shared_ptr<WindowLifetime> window_;
   std::shared_ptr<penumbra::Port> port_;
   penumbra::CaptionPreferences platform_preferences_;
+  umbra::text::CaptionStyleStore caption_styles_;
   SystemMotionPreference system_motion_;
   PlaybackPressureReporter pressure_;
   penumbra::desktop::DesktopWindowControl* control_ = nullptr;
@@ -1613,6 +1648,11 @@ ThemeReport DesktopWindow::RegisterTheme(
     const ThemeRegistration& registration) {
   const std::shared_ptr<Impl> impl = impl_;
   return impl->RegisterTheme(registration);
+}
+
+CaptionStyleReport DesktopWindow::RegisterCaptionStyle(std::string_view json) {
+  const std::shared_ptr<Impl> impl = impl_;
+  return impl->RegisterCaptionStyle(json);
 }
 
 ThemeReport DesktopWindow::LatestThemeReport() {

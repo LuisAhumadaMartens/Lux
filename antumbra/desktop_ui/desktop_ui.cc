@@ -45,7 +45,7 @@
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/theme_animator.h"
 #include "lux/desktop_ui/up_next_style.h"
-#include "lux/desktop_ui/volume_popup_style.h"
+#include "lux/desktop_ui/volume_slider.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -53,6 +53,7 @@
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
@@ -457,6 +458,11 @@ void DesktopUi::SetCaptionPreferences(
   caption_preferences_ = preferences;
 }
 
+void DesktopUi::SetCaptionAppearance(
+    std::optional<umbra::text::CaptionAppearance> appearance) {
+  caption_appearance_ = std::move(appearance);
+}
+
 void DesktopUi::SetCaptionLayout(const CaptionLayoutOptions& options) {
   caption_layout_ = options;
 }
@@ -615,10 +621,29 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const bool handled = !inputs.empty();
   const bool volume_key = ChangesVolume(event, driver_.State(), inputs);
   for (umbra::ui::Input& input : inputs) {
-    driver_.Dispatch(std::move(input));
+    DispatchPastHiddenVolume(std::move(input));
   }
   RevealVolume(volume_key, now_us);
   return handled;
+}
+
+void DesktopUi::DispatchPastHiddenVolume(umbra::ui::Input input) {
+  const auto* keyboard = std::get_if<umbra::ui::KeyboardInput>(&input);
+  const bool steps =
+      keyboard != nullptr &&
+      (std::holds_alternative<umbra::ui::FocusTraverse>(keyboard->intent) ||
+       std::holds_alternative<umbra::ui::MoveFocus>(keyboard->intent));
+  if (!steps) {
+    driver_.Dispatch(std::move(input));
+    return;
+  }
+  driver_.Dispatch(input);
+  const auto* focused =
+      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
+  if (!layout_.volume_available && focused != nullptr &&
+      focused->target == umbra::ui::ControlId::kVolume) {
+    driver_.Dispatch(std::move(input));
+  }
 }
 
 void DesktopUi::HandleErrorBoundary(const SDL_Event& event) {
@@ -1031,9 +1056,9 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       animator_.Active(now_us) || ad_motion_.Active(now_us) ||
       menu_motion_.Active(now_us) || skip_motion_.Active(now_us) ||
       !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      translator_.VolumeClosePending() || seek.scrub.has_value() ||
-      chrome_motion_.Active() || now_us < error_copied_until_ ||
-      EndingMoving() || StatisticsMoving() ||
+      !volume_thicken_.Settled() || translator_.VolumeClosePending() ||
+      seek.scrub.has_value() || chrome_motion_.Active() ||
+      now_us < error_copied_until_ || EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -1132,6 +1157,33 @@ DesktopUi::PresentationGeometry DesktopUi::Geometry() const {
           .density = presenter_.PixelDensity()};
 }
 
+void DesktopUi::AdvanceVolume(LayoutInput& layout_input) {
+  using umbra::ui::ControlId;
+  const auto* focused =
+      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
+  layout_input.volume_open =
+      window_focused_ && snapshot_->modes.chrome_visible &&
+      (translator_.VolumeOpen() ||
+       (focused != nullptr && (focused->target == ControlId::kMute ||
+                               focused->target == ControlId::kVolume)));
+  layout_input.volume_pointed =
+      translator_.VolumePointed() ||
+      (focused != nullptr && focused->target == ControlId::kVolume);
+  const bool volume_thick =
+      layout_input.volume_pointed || translator_.UsingTouch();
+  if (options_.contexts.reduced_motion || !layout_.volume_available ||
+      !snapshot_->modes.chrome_visible) {
+    volume_fade_.Snap(layout_input.volume_open);
+    volume_motion_.Snap(layout_input.volume_open);
+    volume_thicken_.Snap(volume_thick);
+  }
+  layout_input.volume_openness = volume_motion_.Advance(
+      layout_input.volume_open, frame_time_us_, kVolumeMotionUs, kVolumeEase);
+  layout_input.volume_thickening = volume_thicken_.Advance(
+      volume_thick, frame_time_us_, kVolumeThickenUs, kVolumeEase);
+  volume_shown_ = layout_input.volume_open;
+}
+
 void DesktopUi::UpdateLayout(Size viewport) {
   using umbra::ui::ControlId;
   if (!snapshot_->modes.chrome_visible || snapshot_->menu.open ||
@@ -1153,13 +1205,7 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.statistics_scroll = statistics_scroll_;
   layout_input.statistics_copied = frame_time_us_ < statistics_copied_until_;
   layout_input.next_video = next_video_ ? &*next_video_ : nullptr;
-  const auto* focused =
-      std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
-  layout_input.volume_open =
-      window_focused_ && snapshot_->modes.chrome_visible &&
-      (translator_.VolumeOpen() ||
-       (focused != nullptr && (focused->target == ControlId::kMute ||
-                               focused->target == ControlId::kVolume)));
+  AdvanceVolume(layout_input);
   ad_motion_.Follow(*snapshot_, layout_, viewport, frame_time_us_);
   layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
   layout_input.ad_steps = ad_motion_.HeldSteps();
@@ -1226,6 +1272,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
+  input.volume_touch = translator_.UsingTouch();
+  input.volume_held = translator_.VolumeDragging();
   input.animator = &animator_;
   input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();
@@ -1250,23 +1298,15 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.skip_shapes = &skip_shapes_;
   FrameNotice(input);
   FrameError(input);
-  const bool volume_open = layout_.volume_hover.has_value();
-  if (input.reduced_motion || !layout_.volume_available ||
-      !snapshot_->modes.chrome_visible) {
-    volume_fade_.Snap(volume_open);
-    volume_motion_.Snap(volume_open);
-  }
-  input.volume_alpha = volume_fade_.Advance(volume_open, frame_time_us_,
-                                            kVolumeFadeUs, kVolumeFadeEase);
-  input.volume_slide =
-      1 - volume_motion_.Advance(volume_open, frame_time_us_, kVolumeMotionUs,
-                                 kVolumeSlideEase);
+  input.volume_alpha = volume_fade_.Advance(volume_shown_, frame_time_us_,
+                                            kVolumeFadeUs, kVolumeEase);
   input.caption_tracks = caption_tracks_;
   input.caption_languages = caption_languages_;
   input.captions = &caption_cues_;
   input.caption_bitmaps = &caption_bitmaps_;
   input.media_time_us = caption_media_time_us_;
   input.caption_preferences = caption_preferences_;
+  input.caption_appearance = caption_appearance_;
   input.caption_layout = caption_layout_;
   draw_list_ = Compose(input);
   overlay_->SetDrawList(draw_list_, caption_fonts_);

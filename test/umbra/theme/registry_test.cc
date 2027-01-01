@@ -16,7 +16,6 @@
 #include "theme_test_support.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
-#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
@@ -32,7 +31,7 @@ using testing_support::Describe;
 using testing_support::HasRule;
 using testing_support::RecordingProvider;
 
-constexpr std::string_view kClassic = "cat.lux.theme.classic";
+constexpr std::string_view kDaylight = "cat.lux.theme.daylight";
 constexpr std::string_view kDusk = "cat.example.theme.dusk";
 
 std::string ReadOfficial(std::string_view name) {
@@ -49,10 +48,10 @@ void Replace(std::string& text, std::string_view from, std::string_view to,
   text.replace(found, from.size(), to);
 }
 
-ThemeFiles ClassicFiles() {
+ThemeFiles OfficialFiles() {
   std::vector<Diagnostic> diagnostics;
   const std::optional<ThemeFiles> files =
-      UnpackBundle(ReadOfficial("classic.lux"), diagnostics);
+      UnpackBundle(ReadOfficial("daylight.lux"), diagnostics);
   EXPECT_TRUE(files.has_value()) << Describe(diagnostics);
   return files.value_or(ThemeFiles{});
 }
@@ -65,9 +64,9 @@ std::string Pack(const ThemeFiles& files) {
 }
 
 ThemeFiles Files(std::string_view id, std::string_view version) {
-  ThemeFiles files = ClassicFiles();
-  Replace(files["theme.json"], kClassic, id);
-  Replace(files["theme.json"], R"("version":"1.0.0")",
+  ThemeFiles files = OfficialFiles();
+  Replace(files["theme.json"], kDaylight, id);
+  Replace(files["theme.json"], R"("version":"0.1.0")",
           R"("version":")" + std::string(version) + "\"");
   return files;
 }
@@ -76,24 +75,22 @@ std::string Bundle(std::string_view id, std::string_view version) {
   return Pack(Files(id, version));
 }
 
-std::string WithLightText(std::string_view id, std::string_view version,
-                          std::string_view colour) {
+std::string WithTextColour(std::string_view id, std::string_view version,
+                           std::string_view colour) {
   ThemeFiles files = Files(id, version);
-  std::string& scheme = files["tokens/scheme-light.tokens.json"];
-  Replace(scheme, "{color.neutral.900}", colour,
-          scheme.find("\"text_primary\""));
+  std::string& semantic = files["tokens/semantic.tokens.json"];
+  Replace(semantic, "{color.white}", colour, semantic.find("\"text\""));
   return Pack(files);
 }
 
-SectionBodies InLight(ThemeFeed* feed) {
+SectionBodies Sections(ThemeFeed* feed) {
   EXPECT_NE(feed, nullptr);
   if (feed == nullptr) {
     return {};
   }
-  Contexts light;
-  light.scheme = "light";
   std::vector<Diagnostic> diagnostics;
-  EXPECT_TRUE(feed->Select(Palette::kSrgb, light, diagnostics))
+  EXPECT_TRUE(
+      feed->Select(Palette::kSrgb, feed->DefaultContexts(), diagnostics))
       << Describe(diagnostics);
   return feed->Bodies();
 }
@@ -102,11 +99,11 @@ class ThemeRegistryTest : public testing::Test {
  protected:
   ThemeLibrary BuiltIn() {
     if (compiled_.empty()) {
-      const std::string compiled = ReadOfficial("classic.luxc");
+      const std::string compiled = ReadOfficial("daylight.luxc");
       compiled_.assign(compiled.begin(), compiled.end());
     }
     const std::vector<EmbeddedTheme> themes = {
-        EmbeddedTheme{.id = kClassic, .compiled = compiled_}};
+        EmbeddedTheme{.id = kDaylight, .compiled = compiled_}};
     ThemeLibrary library;
     EXPECT_TRUE(library.AddEmbedded(themes, diagnostics_));
     return library;
@@ -152,11 +149,11 @@ TEST_F(ThemeRegistryTest, ARegisteredThemeIsListedAsUnverifiedAfterTheBuilds) {
 
   const std::vector<ThemeInfo> themes = registry_.Themes();
   ASSERT_EQ(themes.size(), 2U);
-  EXPECT_EQ(themes[0].id, kClassic);
+  EXPECT_EQ(themes[0].id, kDaylight);
   EXPECT_EQ(themes[0].publisher, PublisherState::kEmbedded);
   EXPECT_EQ(themes[1].id, kDusk);
   EXPECT_EQ(themes[1].publisher, PublisherState::kUnverified);
-  EXPECT_EQ(registry_.DefaultId(), kClassic);
+  EXPECT_EQ(registry_.DefaultId(), kDaylight);
 }
 
 TEST_F(ThemeRegistryTest, ARegisteredThemeGivesTheFeedOfTheRuntimeLoader) {
@@ -174,7 +171,7 @@ TEST_F(ThemeRegistryTest, ARegisteredThemeGivesTheFeedOfTheRuntimeLoader) {
 TEST_F(ThemeRegistryTest, TheBuildsThemesStillOpen) {
   ASSERT_TRUE(Register(Bundle(kDusk, "1.0.0"))) << Describe(diagnostics_);
 
-  EXPECT_NE(Open(kClassic), nullptr) << Describe(diagnostics_);
+  EXPECT_NE(Open(kDaylight), nullptr) << Describe(diagnostics_);
   EXPECT_NE(Open(""), nullptr) << Describe(diagnostics_);
 }
 
@@ -337,7 +334,7 @@ TEST_F(ThemeRegistryTest, ALowerVersionFailsUnlessTheAppAsksForADowngrade) {
 TEST_F(ThemeRegistryTest, ARefusedReplacementStillNamesItsBundle) {
   ASSERT_TRUE(Register(Bundle(kDusk, "2.0.0"))) << Describe(diagnostics_);
   const std::string lower = Bundle(kDusk, "1.0.0");
-  const std::string builtin = Bundle(kClassic, "3.0.0");
+  const std::string builtin = Bundle(kDaylight, "3.0.0");
   const auto refuse = [this](std::string_view bundle) {
     RegisteredTheme refused;
     diagnostics_.clear();
@@ -358,7 +355,7 @@ TEST_F(ThemeRegistryTest, ARefusedReplacementStillNamesItsBundle) {
       << Describe(diagnostics_);
 
   const RegisteredTheme publisher = refuse(builtin);
-  EXPECT_EQ(publisher.id, kClassic);
+  EXPECT_EQ(publisher.id, kDaylight);
   EXPECT_EQ(publisher.version, "3.0.0");
   EXPECT_TRUE(HasRule(diagnostics_, "theme.registry.publisher"))
       << Describe(diagnostics_);
@@ -370,14 +367,14 @@ TEST_F(ThemeRegistryTest, ARefusedReplacementStillNamesItsBundle) {
 
 TEST_F(ThemeRegistryTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
   const std::string bundle =
-      WithLightText(kClassic, "1.0.0", "{color.neutral.1000}");
-  const std::unique_ptr<ThemeFeed> builtin = Open(kClassic);
-  const SectionBodies embedded = InLight(builtin.get());
+      WithTextColour(kDaylight, "1.0.0", "{color.muted}");
+  const std::unique_ptr<ThemeFeed> builtin = Open(kDaylight);
+  const SectionBodies embedded = Sections(builtin.get());
 
   EXPECT_FALSE(Register(bundle));
   EXPECT_TRUE(HasRule(diagnostics_, "theme.registry.publisher"))
       << Describe(diagnostics_);
-  EXPECT_EQ(PublisherOf(kClassic), PublisherState::kEmbedded);
+  EXPECT_EQ(PublisherOf(kDaylight), PublisherState::kEmbedded);
 
   EXPECT_TRUE(Register({.bundle = bundle,
                         .expected_digest = {},
@@ -385,13 +382,13 @@ TEST_F(ThemeRegistryTest, ReplacingABuiltInThemeNeedsAChangeOfPublisher) {
                         .allow_downgrade = false,
                         .allow_publisher_change = true}))
       << Describe(diagnostics_);
-  EXPECT_EQ(PublisherOf(kClassic), PublisherState::kUnverified);
+  EXPECT_EQ(PublisherOf(kDaylight), PublisherState::kUnverified);
   EXPECT_EQ(registry_.Themes().size(), 1U);
   const std::unique_ptr<ThemeFeed> replaced = Open("");
   const std::unique_ptr<ThemeFeed> loaded =
       LoadThemeBundle(bundle, EmbeddedContract(), {}, diagnostics_);
-  const SectionBodies shown = InLight(replaced.get());
-  EXPECT_EQ(shown, InLight(loaded.get()));
+  const SectionBodies shown = Sections(replaced.get());
+  EXPECT_EQ(shown, Sections(loaded.get()));
   EXPECT_NE(shown, embedded);
 }
 
@@ -401,7 +398,7 @@ TEST_F(ThemeRegistryTest, AThemeThatFailsContrastLeavesTheCurrentOneActive) {
   ASSERT_NE(current, nullptr) << Describe(diagnostics_);
   const SectionBodies shown = current->Bodies();
 
-  EXPECT_FALSE(Register(WithLightText(kDusk, "2.0.0", "{color.neutral.0}")));
+  EXPECT_FALSE(Register(WithTextColour(kDusk, "2.0.0", "{color.black}")));
   EXPECT_TRUE(HasRule(diagnostics_, "theme.contrast.error"))
       << Describe(diagnostics_);
 
@@ -415,14 +412,14 @@ TEST_F(ThemeRegistryTest, AThemeThatFailsContrastLeavesTheCurrentOneActive) {
 TEST_F(ThemeRegistryTest, AnOpenFeedOutlivesTheReplacementOfItsTheme) {
   ASSERT_TRUE(Register(Bundle(kDusk, "1.0.0"))) << Describe(diagnostics_);
   const std::unique_ptr<ThemeFeed> first = Open(kDusk);
-  const SectionBodies before = InLight(first.get());
+  const SectionBodies before = Sections(first.get());
 
-  ASSERT_TRUE(Register(WithLightText(kDusk, "1.1.0", "{color.neutral.1000}")))
+  ASSERT_TRUE(Register(WithTextColour(kDusk, "1.1.0", "{color.muted}")))
       << Describe(diagnostics_);
 
-  EXPECT_EQ(InLight(first.get()), before);
+  EXPECT_EQ(Sections(first.get()), before);
   const std::unique_ptr<ThemeFeed> second = Open(kDusk);
-  EXPECT_NE(InLight(second.get()), before);
+  EXPECT_NE(Sections(second.get()), before);
 }
 
 }

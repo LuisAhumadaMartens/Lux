@@ -46,6 +46,8 @@ export class LineMotion {
     if (fresh || still) {
       this.#glideOffset = 0;
       this.#softOffset = 0;
+    } else if (held && this.#held && value !== this.#value) {
+      this.#glideOffset = 0;
     } else {
       const since = nowUs - this.#seenAt;
       const expected = this.#value + this.#rate * since;
@@ -113,8 +115,14 @@ export function watchDragEnds({ view, document, signal, drag, lose }) {
     if (event.pointerType === "touch" || (event.buttons & 1) !== 0) return;
     if (mouse()?.id === event.pointerId) lose();
   }, capture);
-  view.addEventListener("contextmenu", () => {
-    if (mouse() !== null) lose();
+  view.addEventListener("contextmenu", (event) => {
+    const held = drag();
+    if (held?.type === "touch") {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (mouse() !== null) {
+      lose();
+    }
   }, capture);
   view.addEventListener("pagehide", end, capture);
   view.addEventListener("dragstart", end, capture);

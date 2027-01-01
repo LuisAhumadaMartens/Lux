@@ -324,8 +324,8 @@ class ClassifyChangesTest(unittest.TestCase):
                 self.assertEqual(self.decisions()["wasm"], "true")
 
     def test_wasm_classifier_selects_theme_screenshot_inputs(self):
-        for path in ("themes/inline/theme.json", "themes/inline.luxc",
-                     "test/web/theme_golden/theme_inline_tv_dark.png",
+        for path in ("themes/comet/theme.json", "themes/comet.luxc",
+                     "test/web/theme_golden/theme_comet_tv_dark.png",
                      "test/fixtures/themes/golden_state.json",
                      "tools/site/scripts/block-font.mjs",
                      "tools/site/scripts/fake-media-player.mjs",
@@ -370,7 +370,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_design_token_path_filter(self):
         tokens = [
-            "themes/classic/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
+            "tools/design/tokens/semantic.tokens.json", "tools/design/generate_tokens.py",
             "antumbra/generated/DesignTokens.ts", "antumbra/design_tokens/CMakeLists.txt",
             ".github/workflows/ci.yml", "tools/ci/require_ci_jobs.py",
             "docs/reference/design-tokens.md", "web/lux_player_element.mjs",
@@ -393,7 +393,7 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(
             self.output(),
             "cxx=false\ntokens=true\ncpp_reference=false\nav_sync=false\nshaders=false\n")
-        self.write("themes/classic/tokens/semantic.tokens.json")
+        self.write("tools/design/tokens/semantic.tokens.json")
         self.compare(self.commit())
         self.assertEqual(
             self.output(),
@@ -402,7 +402,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_site_path_filters(self):
         site = [
             "docs/guide.md", "docs/cpp-features.md", "docs/api/cpp/base.md",
-            "brand/lux-badge.svg", "themes/classic/tokens/resolver.json", "design/contract/contract.json",
+            "brand/lux-badge.svg", "tools/design/tokens/resolver.json", "design/contract/contract.json",
             "tools/site/astro.config.mjs", "tools/site/pnpm-lock.yaml",
             "tools/vale/styles/config/vocabularies/Lux/accept.txt",
             ".typos.toml", ".vale.ini", "settings/schema/player.toml",
@@ -503,7 +503,7 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("penumbra/protocol/flv.cc", True),
                 ("test/umbra/demux/demux_benchmark.cc", True),
                 ("test/umbra/theme/embedded_theme_benchmark.cc", True),
-                ("themes/classic.luxc", True),
+                ("themes/daylight.luxc", True),
                 ("perf/budgets.yaml", True),
                 ("tools/perf/instruction_count.py", True),
                 ("settings/schema/abr.toml", True),

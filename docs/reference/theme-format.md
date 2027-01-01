@@ -39,6 +39,7 @@ at the location where they appear.
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
 | `#/properties/sizing` | Whether the preferred aspect ratio is configured or follows the picture. The theme layer's value of ui.size.mode. | `enum` `["fixed", "dynamic"]`<br>`default` `"fixed"` |
 | `#/properties/aspectRatio` | The preferred ratio in fixed sizing and the placeholder in dynamic sizing. The theme layer's value of ui.size.aspect_ratio. | [`aspectRatio`](#definition-aspectratio)<br>`default` `"16:9"` |
+| `#/properties/captionStyle` | The identifier of a caption style the theme suggests. The theme layer's value of text.caption_style.id: the app's and the viewer's choice replace it, and a style the player does not hold attaches nothing. | `type` `"string"`<br>`pattern` `"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$"`<br>`maxLength` `128` |
 | `#/properties/tokens` |  | Required<br>[`tokenSources`](#definition-tokensources) |
 | `#/properties/options` | Options the theme reads. The app supplies values through ui.theme.options. | `type` `"object"`<br>`maxProperties` `16` |
 | `#/properties/options/propertyNames` |  | [`name`](#definition-name) |
@@ -93,7 +94,7 @@ at the location where they appear.
 | `#/properties/layouts/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/layouts/additionalProperties` |  | [`layout`](#definition-layout) |
 | `#/properties/clock` | Initial playback clock mode and the modes the viewer can cycle through. | [`clock`](#definition-clock) |
-| `#/properties/settings` | Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys. | Required<br>`type` `"object"`<br>`maxProperties` `128`<br>`required` `["ui.progress.rest", "ui.progress.wake", "ui.progress.knob", "ui.progress.segments", "ui.progress.preview", "ui.video.fill.mode", "ui.video.fill.color"]` |
+| `#/properties/settings` | Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing, aspectRatio and captionStyle set the other four themeable keys. | Required<br>`type` `"object"`<br>`maxProperties` `128`<br>`required` `["ui.progress.rest", "ui.progress.wake", "ui.progress.knob", "ui.progress.segments", "ui.progress.preview", "ui.video.fill.mode", "ui.video.fill.color"]` |
 | `#/properties/settings/propertyNames` |  | [`themeableSetting`](#definition-themeablesetting) |
 | `#/properties/settings/allOf/0` |  | [`typedSettings`](#definition-typedsettings) |
 | `#/properties/settings/additionalProperties` |  | [`settingValue`](#definition-settingvalue) |
@@ -167,13 +168,13 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"]` |
+| `#` |  | `enum` `["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio", "text.caption_style.id"]` |
 
 ### Definition `themeableSetting`
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.captions_button", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.quality_menu", "ui.controls.skip_feedback", "ui.controls.volume_direction", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
+| `#` |  | `enum` `["ui.controls.auto_hide_ms", "ui.controls.auto_hide_touch_ms", "ui.controls.auto_hide_tv_ms", "ui.controls.captions_button", "ui.controls.centre_play", "ui.controls.glass", "ui.controls.idle", "ui.controls.shadows", "ui.controls.spacing.bottom_px", "ui.controls.spacing.captions_px", "ui.controls.spacing.button_gap_px", "ui.controls.spacing.gap_px", "ui.controls.spacing.row_gap_px", "ui.controls.spacing.side_px", "ui.controls.quality_menu", "ui.controls.skip_feedback", "ui.controls.volume_direction", "ui.controls.volume_side", "ui.layout.desktop", "ui.layout.mobile", "ui.layout.tv", "ui.progress.ad_marks", "ui.progress.awake_height_px", "ui.progress.knob", "ui.progress.near_opacity", "ui.progress.preview", "ui.progress.proximity_px", "ui.progress.rest", "ui.progress.rest_height_px", "ui.progress.rest_opacity", "ui.progress.segments", "ui.progress.show_buffered", "ui.progress.wake", "ui.size.dynamic.follow_ads", "ui.size.dynamic.max_aspect_ratio", "ui.size.dynamic.min_aspect_ratio", "ui.spinner.delay_ms", "ui.spinner.size_px", "ui.surface.bottom_shade.height", "ui.surface.bottom_shade.near_strength", "ui.surface.bottom_shade.rest_strength", "ui.surface.bottom_shade.smallest_height", "ui.surface.glass.enabled", "ui.time.mode", "ui.time.separator", "ui.time.toggle", "ui.video.fill.color", "ui.video.fill.filter", "ui.video.fill.mode"]` |
 
 ### Definition `themeAssetName`
 
@@ -475,6 +476,7 @@ at the location where they appear.
 | `#/properties/ui.controls.quality_menu` |  | `enum` `["list", "bars"]` |
 | `#/properties/ui.controls.skip_feedback` |  | `enum` `["icon", "number", "arrow"]` |
 | `#/properties/ui.controls.volume_direction` |  | `enum` `["sideways", "upwards"]` |
+| `#/properties/ui.controls.volume_side` |  | `enum` `["layout", "beside_play"]` |
 | `#/properties/ui.controls.spacing.bottom_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
 | `#/properties/ui.controls.spacing.captions_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
 | `#/properties/ui.controls.spacing.button_gap_px` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `256` |
@@ -498,6 +500,7 @@ at the location where they appear.
 | `#/properties/ui.time.separator` |  | `enum` `["slash", "bar", "dot"]` |
 | `#/properties/ui.size.mode` |  | `$ref` `"#/properties/sizing"` |
 | `#/properties/ui.size.aspect_ratio` |  | [`aspectRatio`](#definition-aspectratio) |
+| `#/properties/text.caption_style.id` |  | `$ref` `"#/properties/captionStyle"` |
 | `#/properties/ui.size.dynamic.follow_ads` |  | `type` `"boolean"` |
 | `#/properties/ui.size.dynamic.max_aspect_ratio` |  |  |
 | `#/properties/ui.size.dynamic.max_aspect_ratio/anyOf/0` |  | `const` `""` |
@@ -1197,6 +1200,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/themeable/ui.controls.spacing.row_gap_px` | `"optional"` |
 | `/settings/themeable/ui.controls.spacing.side_px` | `"optional"` |
 | `/settings/themeable/ui.controls.volume_direction` | `"optional"` |
+| `/settings/themeable/ui.controls.volume_side` | `"optional"` |
 | `/settings/themeable/ui.layout.desktop` | `"optional"` |
 | `/settings/themeable/ui.layout.mobile` | `"optional"` |
 | `/settings/themeable/ui.layout.tv` | `"optional"` |
@@ -1231,6 +1235,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/members/fit` | `"ui.video.fit"` |
 | `/settings/members/sizing` | `"ui.size.mode"` |
 | `/settings/members/aspectRatio` | `"ui.size.aspect_ratio"` |
+| `/settings/members/captionStyle` | `"text.caption_style.id"` |
 | `/settings/neverThemeable` | `"ui.theme.signature"`, `"ui.theme.publishers"`, `"ui.theme.trust.max_age_days"`, `"ui.theme.trust.update_url"` |
 
 ## Validation and diagnostics

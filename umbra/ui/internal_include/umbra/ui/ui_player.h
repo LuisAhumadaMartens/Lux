@@ -39,6 +39,7 @@ enum class PlayerSignal : std::uint8_t {
 
 struct PlayerSample {
   bool has_source = false;
+  bool loading = true;
   bool can_play = false;
   bool paused = true;
   bool ended = false;

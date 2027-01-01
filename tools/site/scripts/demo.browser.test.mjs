@@ -371,8 +371,12 @@ const themeSettings = async (page) => (await calls(page))
 test("the theme switcher sets the theme and keeps it in the permalink", async () => {
   await withDemo("", {}, async ({ page }) => {
     const select = page.getByLabel("Theme", { exact: true });
-    assert.deepEqual(await select.locator("option").allInnerTexts(), themes.map(({ name }) => name));
-    assert.equal(await select.inputValue(), themes[0].id);
+    const names = await select.locator("option").allInnerTexts();
+    assert.equal(themes.length, 17);
+    assert.equal(themes[0].id, "cat.lux.theme.dawn");
+    assert.deepEqual(names, themes.map(({ name }) => name));
+    assert.doesNotMatch(names.join("\n"), /\b(?:classic|edge|inline)\b/i);
+    assert.equal(await select.inputValue(), "cat.lux.theme.dawn");
     await select.selectOption(themes[1].id);
     await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
     await select.selectOption(themes[0].id);
@@ -389,7 +393,7 @@ test("a permalink with a theme selects it in the switcher", async () => {
 });
 
 test("theme options and preview settings round-trip and reset without changing the stream", async () => {
-  const edge = themes.find(({ id }) => id === "cat.lux.theme.edge");
+  const laser = themes.find(({ id }) => id === "cat.lux.theme.laser");
   let link;
   await withDemo("", { options: contextOptions("iphone") }, async ({ page }) => {
     await page.locator('button[data-preset="av-markers"]').click();
@@ -405,19 +409,17 @@ test("theme options and preview settings round-trip and reset without changing t
     await previous.click();
     await previous.click();
     assert.equal(await select.inputValue(), themes.at(-1).id);
-    await select.selectOption(edge.id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "blue");
-    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "floating");
-    await page.getByLabel("Accent", { exact: true }).selectOption("amber");
-    await page.getByLabel("Dock", { exact: true }).selectOption("bare");
-    await select.selectOption(themes[0].id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).count(), 0);
-    assert.equal(await page.getByLabel("Dock", { exact: true }).count(), 0);
+    await select.selectOption(laser.id);
     assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "theme");
     assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "theme");
-    await select.selectOption(edge.id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
-    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+    await page.getByLabel("Controls", { exact: true }).selectOption("always");
+    await page.getByLabel("Fill", { exact: true }).selectOption("ambient");
+    await select.selectOption(themes[0].id);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "always");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
+    await select.selectOption(laser.id);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "always");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
 
     const skip = page.getByLabel("Skip seconds");
     await skip.fill("12.5");
@@ -439,7 +441,7 @@ test("theme options and preview settings round-trip and reset without changing t
     assert.equal(applied.get("ui.statistics.enabled"), false);
     assert.equal(applied.get("ui.fullscreen.swipe_gesture"), true);
     assert.equal(applied.get("ui.fullscreen.lock_orientation"), "none");
-    assert.deepEqual(applied.get("ui.theme.options"), ["accent=amber", "dock=bare"]);
+    assert.deepEqual(applied.get("ui.theme.options"), ["controls=always", "fill=ambient"]);
 
     await page.getByRole("button", { name: "Reset preview settings" }).click();
     await page.waitForFunction(() => globalThis.location.hash === "");
@@ -456,9 +458,9 @@ test("theme options and preview settings round-trip and reset without changing t
       .map(([, , value]) => value), ["mse", "auto"]);
   });
   await withDemo(link, {}, async ({ page }) => {
-    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), edge.id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
-    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), laser.id);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "always");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
     assert.equal(await page.getByLabel("Skip seconds").inputValue(), "12.5");
     assert.equal(await page.getByLabel("Allow statistics").isChecked(), false);
     assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), true);
@@ -529,15 +531,11 @@ test("every official theme renders through the switcher while playback carries o
         ]))) === expected;
       }, { expected: JSON.stringify(themeRows[id]) });
       assert.deepEqual(await drawnRows(page), themeRows[id], id);
-      if (id === "cat.lux.theme.edge") {
-        const previousColour = await page.locator("lux-player").evaluate((element) =>
-          getComputedStyle(element).getPropertyValue("--lux-color-accent-played"));
-        assert.ok(previousColour);
-        await page.getByLabel("Accent", { exact: true }).selectOption("amber");
-        await page.waitForFunction(() => globalThis.location.hash.includes("accent%3Damber"));
-        await page.waitForFunction((colour) =>
-          getComputedStyle(document.querySelector("lux-player")).getPropertyValue("--lux-color-accent-played") !== colour,
-        previousColour);
+      if (id === "cat.lux.theme.laser") {
+        await page.getByLabel("Fill", { exact: true }).selectOption("ambient");
+        await page.waitForFunction(() => globalThis.location.hash.includes("fill%3Dambient"));
+        await page.waitForFunction(() => document.querySelector("lux-player").player
+          .getSetting("ui.theme.options").includes("fill=ambient"));
       }
       assert.equal(await speed.isVisible(), true);
       await page.waitForFunction(() => [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".row > .time")]
@@ -798,16 +796,16 @@ const guideCases = {
 };
 
 async function guideTheme(example) {
-  const classic = join(repositoryRoot, "themes/classic");
-  const paths = ["theme.json", "LICENCE", "preview.svg"];
+  const start = join(repositoryRoot, "themes/daylight");
+  const paths = ["theme.json", "LICENCE"];
   for (const directory of ["icons", "tokens"]) {
-    for (const name of await readdir(join(classic, directory))) {
+    for (const name of await readdir(join(start, directory))) {
       paths.push(`${directory}/${name}`);
     }
   }
   const files = {};
   for (const path of paths) {
-    const content = await readFile(join(classic, path), "utf8");
+    const content = await readFile(join(start, path), "utf8");
     files[path] = path.endsWith(".json") ? JSON.parse(content) : content;
   }
   for (const icon of await readdir(join(guideExamples, "icons"))) {

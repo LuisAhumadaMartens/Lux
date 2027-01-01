@@ -4,6 +4,7 @@
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
+- **Amended:** 2026-12-31, the first three themes are removed and Dawn is the default (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -125,7 +126,7 @@ never decides whether the theme is safe.
   metadata. Together they name one release of a theme.
 - Token files stay pure DTCG, so DTCG tools read them. Colours are DTCG colour values and are authored in
   OKLCH: `{"colorSpace": "oklch", "components": [0.662, 0.187, 249.8]}` is the blue the maintainer chose for the
-  classic two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
+  original two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
   must give every semantic token a value and may override component tokens.
 - The contract, not a theme, owns token names, types, descriptions, stability levels, the ranges of dimension
   tokens such as `target.minimum` for each density, the contrast pairs of #58 with their roles, the default
@@ -264,8 +265,11 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   settings menu keeps the choice. It is off unless a theme or an application turns it on, so a theme written before it
   looks as it did. Only a view that draws the theme's layout offers the control.
 - `ui.controls.volume_direction` (`sideways` or `upwards`) picks where the volume slider opens. `sideways`, the
-  default, opens it beside the mute button where there is free room and above it otherwise. `upwards` never opens it to
-  the side.
+  default, opens it beside the mute button, and what is in the way slides over. `upwards` opens it above the button and
+  moves nothing, except where the player has no room above.
+- `ui.controls.volume_side` (`layout` or `beside_play`) picks the side of the bar that holds the volume. `layout`, the
+  default, keeps mute where the layout lists it; `beside_play` puts it after play. It is a new value in the theme
+  format, added on 2026-12-31 with the volume of the official themes.
 - `ui.controls.quality_menu` (`list` or `bars`) picks how a `panel` settings menu draws the quality levels. `list`,
   the default, is one row each. `bars` is a bar for each level, from the lowest to the highest, with Auto and what plays
   now under them, followed by the Picture and Codec choices as segmented controls. A theme sets it in the `settings`
@@ -462,10 +466,10 @@ it.
 
 ### Volume popover
 
-The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
-volume control and leave the control row in place. Until the theme contract exposes the direction,
-the web and desktop renderers open towards inline start if there is room and otherwise open vertically.
-An ad break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+The theme chooses the side of the bar that holds the volume and whether the slider opens sideways or upwards, so
+the four positions of the official themes need no renderer change. The renderers draw the slider as a short piece of the
+theme's seek line and open it only on request. TV layouts of a theme show neither mute nor a slider.
+[Volume](../architecture/ui.md#volume) describes the behaviour.
 
 ### Icons and decorations
 
@@ -941,6 +945,19 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
   inherited font in the font order above.
 - Theme output follows the colour rules above. The generated-token proposal in #1682 can share mapping test
   vectors with the resolver independently of its rules for generated style sheets.
+
+### Amendment, 2026-12-31: the official set replaces the first three themes
+
+The first three themes are removed, and their identifiers are not reused. Daylight, Comet and Laser serve their
+respective purposes. `dawn` is first in `themes/index.json`, so an empty `ui.theme.id` selects it on every platform.
+The token sources formerly held by the original default move to `tools/design/tokens/`; they feed the generated token
+outputs and are not a theme.
+
+An identifier that no theme of the build or the application holds, such as one that an application saved before this
+change, draws the default theme when a UI is created, and the selection report says that the request was not applied.
+No code names a removed identifier. The other refusals are unchanged: a signature that is required and missing, or a
+theme that cannot be resolved, still fails the call in the C ABI. The drawing code that works without a theme remains
+only as the fallback for a theme that cannot be loaded.
 
 ## Consequences
 

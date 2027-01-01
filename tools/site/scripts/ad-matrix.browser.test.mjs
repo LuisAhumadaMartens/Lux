@@ -416,7 +416,7 @@ const probe = (page) => page.evaluate(async () => {
 async function assertAdMode(page) {
   await page.waitForFunction(() => globalThis.matrix.element.shadowRoot.querySelector(".root").hasAttribute("data-ad"),
     undefined, { timeout: AD_TIMEOUT });
-  await page.locator("lux-player [part=ad-band]").waitFor({ state: "visible", timeout: AD_TIMEOUT });
+  await page.locator("lux-player .root[data-ad-bar] [part=controls]").waitFor({ state: "visible", timeout: AD_TIMEOUT });
 }
 
 async function assertAdKeepsItsSize(page) {
@@ -608,13 +608,14 @@ const bodies = {
   async remote(run) {
     await playByKey(run);
     await waitForSkipFocus(run.page);
-    await control(run.page, "mute").focus();
+    assert.equal(await control(run.page, "mute").isVisible(), false, "a television shows no speaker");
+    await control(run.page, "fullscreen").focus();
     await run.page.keyboard.press("ArrowUp");
     await waitForSkipFocus(run.page);
     await run.page.keyboard.press("Enter");
     await waitForAdEvent(run.page, "adskip");
     await waitForAdEvent(run.page, "adbreakend");
-    await waitForControlFocus(run.page, "mute");
+    await waitForControlFocus(run.page, "fullscreen");
     await assertContentPlays(run.page, 0);
   },
 
@@ -631,6 +632,9 @@ const bodies = {
   },
 
   async controls(run) {
+    if (run.profile.touch) {
+      await run.page.setViewportSize({ width: 800, height: 600 });
+    }
     await startPreroll(run);
     await assertAdMode(run.page);
     await assertAdKeepsItsSize(run.page);
@@ -644,10 +648,18 @@ const bodies = {
     await assertContentHeld(run.page);
     await press(run, control(run.page, "play_pause"));
     await waitForAdEvent(run.page, "adresume");
-    await press(run, control(run.page, "mute"));
+    const toggleMute = async () => {
+      const slider = run.page.locator("lux-player [data-volume-open]");
+      if (run.profile.touch && await slider.count() === 0) {
+        await press(run, control(run.page, "mute"));
+        await slider.waitFor({ state: "attached", timeout: AD_TIMEOUT });
+      }
+      await press(run, control(run.page, "mute"));
+    };
+    await toggleMute();
     await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() === 0, undefined,
       { timeout: AD_TIMEOUT });
-    await press(run, control(run.page, "mute"));
+    await toggleMute();
     await run.page.waitForFunction(() => globalThis.matrix.session.ads.adsManager.getVolume() > 0, undefined,
       { timeout: AD_TIMEOUT });
     const presentation = (name) => run.page.waitForFunction((wanted) => globalThis.matrix.element.shadowRoot

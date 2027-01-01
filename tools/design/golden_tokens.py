@@ -12,6 +12,7 @@ import notice_defaults
 import skip_defaults
 import replay_defaults
 import up_next_defaults
+import volume_defaults
 from token_languages import override_chain
 from token_model import CSS_FAMILIES
 from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
@@ -454,7 +455,7 @@ def check_css(catalogue, text, fixed_properties=None):
     problems = []
     fixed = (
         error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
-        + skip_defaults.render_css())
+        + skip_defaults.render_css() + volume_defaults.render_css())
     if text.startswith(fixed):
         text = error_defaults.CSS_BASE + text.removeprefix(fixed)
     else:
@@ -511,7 +512,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        catalogue = load(root / "themes/classic/tokens")
+        catalogue = load(root / "tools/design/tokens")
         if args.css is not None:
             label = "css"
             css = root / CSS_PATH if args.css is True else args.css

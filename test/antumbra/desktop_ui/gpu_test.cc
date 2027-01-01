@@ -58,6 +58,7 @@
 #include "umbra/player/player_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
@@ -390,7 +391,8 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
   testing::Playing(rig->harness);
   penumbra::test::FakePort preferences_port(nullptr);
   penumbra::CaptionPreferences cached;
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  const umbra::text::CaptionStyleStore styles;
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   const auto boxes = [&] {
     std::vector<Rect> result;
@@ -427,7 +429,7 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
   penumbra::desktop::testing::TestFrame wide(penumbra::PixelFormat::kI420, 480,
                                              120, color);
   request.frame = &wide.Frame();
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
   const auto letterboxed = boxes();
@@ -437,11 +439,11 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
 
   const std::size_t with_ass = rig->ui->GetDrawList().Commands().size();
   ASSERT_FALSE(player->settings().Set("text.ass.enabled", false));
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   EXPECT_LT(rig->ui->GetDrawList().Commands().size(), with_ass);
   ASSERT_FALSE(player->settings().Set("text.ass.enabled", true));
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   EXPECT_EQ(rig->ui->GetDrawList().Commands().size(), with_ass);
 }
@@ -476,9 +478,10 @@ TEST_P(DesktopUiGoldenTest, CaptionFramePollsPlatformAndPlayerSettings) {
   });
   changed.join();
   penumbra::CaptionPreferences cached;
+  const umbra::text::CaptionStyleStore styles;
   const auto refresh = [&] {
     RefreshCaptionFrame(*player, preferences_port, *rig->ui,
-                        player->current_time(), cached);
+                        player->current_time(), cached, styles);
     rig->ui->Frame(0);
   };
   const auto glyph = [&]() -> const GlyphCommand* {
@@ -538,9 +541,10 @@ TEST_P(DesktopUiGoldenTest, CaptionLayoutSettingsReachTheCompositor) {
   testing::Playing(rig->harness);
   penumbra::test::FakePort preferences_port(nullptr);
   penumbra::CaptionPreferences cached;
+  const umbra::text::CaptionStyleStore styles;
   const auto bottom = [&] {
     RefreshCaptionFrame(*player, preferences_port, *rig->ui,
-                        player->current_time(), cached);
+                        player->current_time(), cached, styles);
     rig->ui->Frame(0);
     for (const auto& command : rig->ui->GetDrawList().Commands()) {
       if (const auto* rect = std::get_if<RoundedRectCommand>(&command)) {
@@ -1299,7 +1303,9 @@ class DesktopUiInputTest : public UiGpuTest {
     RigOptions options = Options();
     options.width = width;
     options.height = height;
-    if (!vertical) {
+    if (vertical) {
+      options.config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+    } else {
       auto theme = std::make_shared<umbra::theme::ThemeLayout>(
           *testing::DefaultTheme().layout);
       auto& leading = theme->slots.at(0).controls;

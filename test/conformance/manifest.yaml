@@ -2234,3 +2234,33 @@ text_golden_cases:
     source: api
     golden: caption_style_disabled.png
     style_keys: []
+  - id: text-golden-style-attached-webvtt
+    format: webvtt
+    source: sidecar
+    golden: caption_style_attached_webvtt.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-attached-webvtt-authored
+    format: webvtt
+    source: sidecar
+    golden: caption_style_attached_webvtt_authored.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-attached-imsc
+    format: imsc-text
+    source: sidecar
+    golden: caption_style_attached_imsc.png
+    style_keys: [text.style_source]
+  - id: text-golden-style-attached-text-preference
+    format: cue
+    source: api
+    golden: caption_style_attached_text_preference.png
+    style_keys: [text.text_colour]
+  - id: text-golden-style-attached-background-preference
+    format: cue
+    source: api
+    golden: caption_style_attached_background_preference.png
+    style_keys: [text.background_colour, text.background_opacity_percent]
+  - id: text-golden-style-attached-edge-preference
+    format: cue
+    source: api
+    golden: caption_style_attached_edge_preference.png
+    style_keys: [text.edge]
