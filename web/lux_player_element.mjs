@@ -6508,7 +6508,9 @@ export class LuxPlayerElement extends HTMLElement {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
       usualSpeed: () => this.#text("menu.speed.normal"), detailed: this.#showsDetail(),
     };
-    const entries = (columns === null ? level.node : this.#sections.menu.root).children.map((child) => {
+    const children = (columns === null ? level.node : this.#sections.menu.root).children;
+    const statisticsIndex = children.findIndex((child) => child.id === STATISTICS_MENU_ITEM);
+    const entries = children.map((child) => {
       if (child.id === STATISTICS_MENU_ITEM) {
         return { kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
       }
@@ -6523,7 +6525,12 @@ export class LuxPlayerElement extends HTMLElement {
       kind: child.kind, selected: child.selected, label: listChoiceLabel(child, texts.label),
     }));
     if ((columns !== null || level.trail.length === 0) && this.#sections.menu.plugin !== true) {
-      entries.push(...this.#menuCommands());
+      const commands = this.#menuCommands();
+      if (style === "panel" && columns === null && statisticsIndex >= 0) {
+        entries.splice(statisticsIndex, 0, ...commands);
+      } else {
+        entries.push(...commands);
+      }
     }
     const menu = this.#sections.menu;
     const showBack = columns === null && (level.trail.length > 0 || menu.plugin === true);
