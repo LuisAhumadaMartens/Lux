@@ -71,17 +71,17 @@ class RowAccumulator {
       return;
     }
     constexpr float kWeight = 1.0F / kRasterSubScanlines;
+    const float weight = static_cast<float>(samples) * kWeight;
     const int first = static_cast<int>(from);
     const int last = static_cast<int>(to);
     first_ = std::min(first_, first);
     last_ = std::max(last_, last);
     if (first == last) {
-      partial_[first] += static_cast<float>(to - from) * kWeight;
+      partial_[first] += static_cast<float>(to - from) * weight;
       return;
     }
-    const float weight = static_cast<float>(samples) * kWeight;
     partial_[first] += static_cast<float>(first + 1 - from) * weight;
-    partial_[last] += static_cast<float>(to - last) * kWeight;
+    partial_[last] += static_cast<float>(to - last) * weight;
     runs_[first + 1] += weight;
     runs_[last] -= weight;
   }
@@ -174,14 +174,9 @@ bool AccumulateSpans(const std::vector<Crossing>& crossings, FillRule rule,
   return touched;
 }
 
-bool CanReuseCrossings(const std::vector<Crossing>& active, double last_y,
-                       int width) {
-  return std::ranges::all_of(active, [last_y, width](const Crossing& crossing) {
-    if (crossing.edge->bottom <= last_y || crossing.edge->slope != 0) {
-      return false;
-    }
-    const double x = std::clamp(crossing.x, 0.0, static_cast<double>(width));
-    return x == static_cast<int>(x);
+bool CanReuseCrossings(const std::vector<Crossing>& active, double last_y) {
+  return std::ranges::all_of(active, [last_y](const Crossing& crossing) {
+    return crossing.edge->bottom > last_y && crossing.edge->slope == 0;
   });
 }
 
@@ -213,7 +208,7 @@ PixelBounds ScanRings(const Rings& rings, FillRule rule, int width, int height,
       const double last_y = row + (1.0 - (0.5 / kRasterSubScanlines));
       const bool reuse = sub == 0 &&
                          (next == edges.size() || edges[next].top > last_y) &&
-                         CanReuseCrossings(active, last_y, width);
+                         CanReuseCrossings(active, last_y);
       if (AccumulateSpans(active, rule, accumulator,
                           reuse ? kRasterSubScanlines : 1)) {
         touched = true;

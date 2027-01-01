@@ -119,6 +119,30 @@ TEST(RasteriseIcon, ScanCrossingsMatchBaselineCoverage) {
   }
 }
 
+TEST(RasteriseIcon, ReusesFractionalHorizontalCrossingsForEverySubscanline) {
+  const Rings rings = {{{1.25, 1.25}, {5.75, 1.25}, {5.75, 3.5}, {1.25, 3.5}}};
+  std::vector<float> coverage;
+  const PixelBounds bounds =
+      ScanRings(rings, FillRule::kNonZero, 8, 4, coverage);
+  EXPECT_EQ(bounds.left, 1);
+  EXPECT_EQ(bounds.top, 1);
+  EXPECT_EQ(bounds.right, 6);
+  EXPECT_EQ(bounds.bottom, 4);
+  EXPECT_FLOAT_EQ(coverage[(1 * 8) + 1], 0.5625F);
+  EXPECT_FLOAT_EQ(coverage[(1 * 8) + 2], 0.75F);
+  EXPECT_FLOAT_EQ(coverage[(1 * 8) + 5], 0.5625F);
+  EXPECT_FLOAT_EQ(coverage[(2 * 8) + 1], 0.75F);
+  EXPECT_FLOAT_EQ(coverage[(2 * 8) + 2], 1.0F);
+  EXPECT_FLOAT_EQ(coverage[(3 * 8) + 1], 0.375F);
+  EXPECT_FLOAT_EQ(coverage[(3 * 8) + 2], 0.5F);
+
+  const Rings narrow = {{{2.25, 1.25}, {2.75, 1.25}, {2.75, 3.0}, {2.25, 3.0}}};
+  std::vector<float> narrow_coverage;
+  ScanRings(narrow, FillRule::kNonZero, 8, 4, narrow_coverage);
+  EXPECT_FLOAT_EQ(narrow_coverage[(1 * 8) + 2], 0.375F);
+  EXPECT_FLOAT_EQ(narrow_coverage[(2 * 8) + 2], 0.5F);
+}
+
 TEST(RasteriseIcon, FillsAlignedRectangleExactly) {
   const auto bitmap =
       Render(Svg("0 0 8 8", "<rect x='2' y='2' width='4' height='4'/>"), 8, 8);
