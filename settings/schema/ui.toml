@@ -142,6 +142,24 @@ since = "0.1.0"
 description = "What a skip by the arrow keys or a double tap shows."
 
 [[settings]]
+key = "ui.controls.quality_menu"
+type = "enum"
+default = "list"
+values = [
+  { value = "list", description = "One row for each quality level." },
+  { value = "bars", description = "One bar for each quality level, from the lowest to the highest, with what plays now written under them." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "How the themed settings panel draws the quality levels."
+
+[[settings]]
 key = "ui.controls.volume_direction"
 type = "enum"
 default = "sideways"

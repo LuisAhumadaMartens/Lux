@@ -1635,6 +1635,62 @@ TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
   EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
 }
 
+std::shared_ptr<const MenuNode> SegmentedMenu() {
+  MenuNode page{.id = "picture",
+                .label_key = "menu.picture",
+                .kind = MenuItemKind::kSubmenu,
+                .selected = false,
+                .children = {},
+                .label_args = {}};
+  for (const auto& [id, group, selected] :
+       {std::tuple{"row", "", false}, std::tuple{"a", "menu.codec", false},
+        std::tuple{"b", "menu.codec", true},
+        std::tuple{"c", "menu.codec", false}}) {
+    page.children.push_back(MenuNode{.id = id,
+                                     .label_key = "menu.literal",
+                                     .kind = MenuItemKind::kChoice,
+                                     .selected = selected,
+                                     .children = {},
+                                     .label_args = {},
+                                     .video = std::nullopt,
+                                     .group = group});
+  }
+  MenuNode root;
+  root.children.push_back(std::move(page));
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+TEST(Menu, ASegmentIsOneLineThatLeftAndRightWalk) {
+  UiConfig config;
+  config.themed_menu = true;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SegmentedMenu()});
+  harness.Send(OpenMenu{});
+  harness.Send(MenuActivate{});
+  const auto at = [&harness] { return harness.Snapshot()->menu.highlighted; };
+  const auto go = [&harness](Direction direction) {
+    harness.Send(MenuNavigate{.direction = direction});
+  };
+  go(Direction::kDown);
+  EXPECT_EQ(at(), 2U);
+  go(Direction::kRight);
+  EXPECT_EQ(at(), 3U);
+  go(Direction::kRight);
+  EXPECT_EQ(at(), 3U);
+  go(Direction::kLeft);
+  go(Direction::kLeft);
+  EXPECT_EQ(at(), 1U);
+  go(Direction::kDown);
+  EXPECT_EQ(at(), 0U);
+  go(Direction::kUp);
+  EXPECT_EQ(at(), 2U);
+  go(Direction::kLeft);
+  EXPECT_EQ(at(), 1U);
+  go(Direction::kLeft);
+  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+}
+
 MenuNode FlatSection(const std::string& id, std::vector<std::string> choices,
                      std::size_t chosen) {
   MenuNode node{.id = id,

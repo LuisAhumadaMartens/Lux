@@ -33,6 +33,12 @@ struct CompactMenuControls {
   bool statistics = false;
 };
 
+struct MenuDetail {
+  bool detailed = false;
+  bool panel = false;
+  bool quality_bars = false;
+};
+
 struct PlayerMenuChoice {
   PlayerMenuAction action = PlayerMenuAction::kNone;
   std::string track_id;
@@ -50,7 +56,7 @@ struct PlayerMenuChoice {
 [[nodiscard]] std::shared_ptr<const MenuNode> BuildPlayerMenu(
     const TrackCatalogue& tracks, std::string_view manual_quality_id,
     CompactMenuControls compact = {}, bool live = false, bool themed = false,
-    bool display_hdr = false);
+    bool display_hdr = false, MenuDetail detail = {});
 [[nodiscard]] PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id);
 
 }
