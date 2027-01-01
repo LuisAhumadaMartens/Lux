@@ -3031,6 +3031,31 @@ TEST_F(LayoutTest, ASmallPlayerOpensAnUpwardThemesVolumeSideways) {
   EXPECT_FLOAT_EQ(volume->track.width, 58);
 }
 
+TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("beam");
+  ASSERT_TRUE(theme.has_value());
+  theme_layout_ = theme->layout;
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 14,
+                                                       .button_gap_px = 22,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 24,
+                                                       .bottom_px = 20};
+  };
+  volume_open_ = true;
+  const Layout layout = Compute(PlayingWithMenu, Size{479, 270});
+  const ControlLayout* volume = layout.Find(umbra::ui::ControlId::kVolume);
+  ASSERT_NE(volume, nullptr);
+  ASSERT_FALSE(volume->vertical);
+  const Point middle = volume->track.Centre();
+  EXPECT_EQ(layout.HitTest(middle), umbra::ui::ControlId::kVolume);
+  for (float above = 1; above <= 18; ++above) {
+    EXPECT_EQ(layout.HitTest({middle.x, 270 - above}),
+              umbra::ui::ControlId::kSeekBar)
+        << above;
+  }
+}
+
 TEST(VolumeSliderTest, ShortensInStepsOfFourAndThenGivesUp) {
   EXPECT_FLOAT_EQ(PreferredVolumeLength(960, false), 96);
   EXPECT_FLOAT_EQ(PreferredVolumeLength(960, true), 84);

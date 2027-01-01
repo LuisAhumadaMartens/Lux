@@ -1,3 +1,6 @@
+import json
+
+WEB_PATH = "web/generated/volume_defaults.mjs"
 CSS = {
     "side-height": "24px",
     "side-before": "13px",
@@ -39,3 +42,7 @@ CSS = {
 
 def render_css():
     return "".join(f"  --lux-volume-{name}: {value};\n" for name, value in CSS.items())
+
+
+def render_web():
+    return f"export const VOLUME_DEFAULTS = {json.dumps(CSS, indent=2)};\n"

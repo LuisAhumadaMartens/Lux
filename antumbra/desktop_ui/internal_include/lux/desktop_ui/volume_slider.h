@@ -32,6 +32,7 @@ inline constexpr float kVolumeUpEnd = 14;
 inline constexpr float kVolumeKnob = 14;
 inline constexpr float kVolumeGrab = 40;
 inline constexpr float kVolumeGrabEnd = 10;
+inline constexpr float kVolumeEdgeSeekArea = 19;
 inline constexpr float kVolumeRestTrack = 4;
 inline constexpr float kVolumeAwakeTrack = 8;
 inline constexpr float kVolumeStayMousePx = 5.5F;

@@ -151,6 +151,7 @@ def render_outputs(root):
     outputs[up_next_defaults.CARD_HEADER_PATH] = up_next_defaults.render_card_header(up_next)
     outputs[skip_defaults.HEADER_PATH] = skip_defaults.render_header()
     outputs[skip_defaults.WEB_PATH] = skip_defaults.render_web()
+    outputs[volume_defaults.WEB_PATH] = volume_defaults.render_web()
     return outputs
 
 

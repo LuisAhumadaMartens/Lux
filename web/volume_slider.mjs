@@ -1,3 +1,5 @@
+import { VOLUME_DEFAULTS } from "./generated/volume_defaults.mjs";
+
 const COMPACT_WIDTH = 620;
 const SMALL_WIDTH = 480;
 const LENGTH = Object.freeze({ usual: 96, inLine: 84, compact: 72, small: 58, least: 44, step: 4 });
@@ -110,10 +112,10 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   width: var(--lux-volume-input-capsule-width);
   height: var(--lux-volume-input-capsule-height);
 }
-.root .region:has(~ .region[data-region="edge"]) .volume-frame[data-volume-mode="side"]:has(> [data-volume-open]) {
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"]:has(~ .region[data-region="edge"]) .volume-frame[data-volume-mode="side"]:has(> [data-volume-open]) {
   pointer-events: none;
 }
-.root .region:has(~ .region[data-region="edge"]) .volume-frame[data-volume-mode="side"] > input.volume {
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"]:has(~ .region[data-region="edge"]) .volume-frame[data-volume-mode="side"] > input.volume {
   clip-path: var(--lux-volume-input-edge-clip);
 }
 .volume-track {
@@ -221,6 +223,11 @@ button[data-volume-bridge="sideways"]::after {
   transition: none !important;
 }
 `;
+
+export function withVolumeDefaults(css) {
+  return css.replace(/var\(--lux-volume-([a-z-]+)\)/g, (use, name) => (
+    Object.hasOwn(VOLUME_DEFAULTS, name) ? `var(--lux-volume-${name}, ${VOLUME_DEFAULTS[name]})` : use));
+}
 
 export function volumeTrack(element) {
   return element("span", { class: "volume-track", "aria-hidden": "true" }, [
