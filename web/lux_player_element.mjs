@@ -47,6 +47,7 @@ import {
 } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
+import { WheelOrigin } from "./wheel_origin.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -2547,6 +2548,7 @@ export class LuxPlayerElement extends HTMLElement {
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
+  #wheelOrigin = new WheelOrigin();
   #hiddenSeekInsets = null;
   #wheelFrame = null;
   #nextVideo = null;
@@ -4277,7 +4279,12 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
-    root.addEventListener("wheel", (event) => this.#onSeekWheel(event), { passive: false });
+    root.addEventListener("wheel", (event) => {
+      this.#onSeekWheel(event);
+      if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
+        this.#wheelOrigin.use();
+      }
+    }, { passive: false });
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
@@ -7443,6 +7450,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cursorWatch = new AbortController();
     const options = { capture: true, passive: true, signal: this.#cursorWatch.signal };
     this.ownerDocument.defaultView?.addEventListener("pointermove", (event) => this.#rememberCursor(event), options);
+    this.ownerDocument.defaultView?.addEventListener("wheel", (event) => this.#wheelOrigin.observe(event), options);
     this.ownerDocument.addEventListener("visibilitychange", () => { this.#cursorMoves = []; }, options);
   }
 
@@ -7450,6 +7458,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cursorWatch?.abort();
     this.#cursorWatch = null;
     this.#cursorMoves = [];
+    this.#wheelOrigin = new WheelOrigin();
   }
 
   #rememberCursor(event) {
@@ -7515,6 +7524,9 @@ export class LuxPlayerElement extends HTMLElement {
       }
       if (!finger && wheel?.state === "page" && age < FINGER_WHEEL_IDLE_MS) {
         wheel.time = event.timeStamp;
+        return;
+      }
+      if (!finger && !this.#wheelOrigin.fresh) {
         return;
       }
       if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {

@@ -1943,7 +1943,9 @@ test("a scroll before the mouse has been seen stays with the page unless the set
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: -0.1 }]), [false, false]);
     assert.deepEqual(await scrubbed(page), []);
     await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = true; });
-    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }, { x: 0, momentum: true }]), [true, true]);
+    assert.deepEqual(await scrollSeekBar(page, [
+      { x: -0.1, inverted: true, time: 301 }, { x: 0, momentum: true, time: 317 },
+    ]), [true, true]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
   });
 });
@@ -1963,6 +1965,40 @@ test("momentum left over from a scroll elsewhere never starts a drag", async () 
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.2, momentum: true }]), [false]);
     assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("page scrolling past the seek bar stays with the page until a 300 ms pause", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    const prevented = await fixture(page, ({ element }) => {
+      const rect = element.shadowRoot.querySelector("[part=seekbar-track]").getBoundingClientRect();
+      const x = rect.left + rect.width * 0.7;
+      const y = rect.top + rect.height / 2;
+      const now = performance.now();
+      const fire = (target, time) => {
+        const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, deltaX: 40, clientX: x, clientY: y });
+        Object.defineProperty(event, "timeStamp", { value: now + time });
+        Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const bar = element.shadowRoot.elementFromPoint(x, y);
+      return [fire(document.body, 0), fire(bar, 100), fire(bar, 400), fire(bar, 701), fire(bar, 717)];
+    });
+    assert.deepEqual(prevented, [false, false, false, true, true]);
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE"]);
+  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+});
+
+test("a finger can start seeking without waiting for a preceding page scroll", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await fixture(page, () => {
+      document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { momentum: true }]), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
