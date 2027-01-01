@@ -2575,7 +2575,7 @@ export class LuxPlayerElement extends HTMLElement {
   #slideHeight = 0;
   #slideContact = null;
   #slideWheel = null;
-  #slideWheelTimer = null;
+  #slideWheelFrame = null;
   #slideScrollEnabled = false;
   #fullscreenFromSlide = false;
   #slideTransition = null;
@@ -7202,8 +7202,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #cancelSlide(timeStamp) {
-    globalThis.clearTimeout(this.#slideWheelTimer);
-    this.#slideWheelTimer = null;
+    this.#stopWatchingSlideWheel();
     this.#slideWheel = null;
     const wasSliding = this.#slide !== null;
     if (wasSliding) {
@@ -7216,8 +7215,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #resetSlide() {
-    globalThis.clearTimeout(this.#slideWheelTimer);
-    this.#slideWheelTimer = null;
+    this.#stopWatchingSlideWheel();
     this.#slideWheel = null;
     this.#swipe.cancel();
     this.#finishSlide();
@@ -7313,8 +7311,8 @@ export class LuxPlayerElement extends HTMLElement {
     const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
     const dx = event.deltaX * unit;
     const dy = event.deltaY * unit;
-    globalThis.clearTimeout(this.#slideWheelTimer);
-    this.#slideWheelTimer = globalThis.setTimeout(() => this.#endSlideWheel(), FINGER_WHEEL_IDLE_MS);
+    wheel.deadline = globalThis.performance.now() + FINGER_WHEEL_IDLE_MS;
+    this.#watchSlideWheel();
     if (this.#swipe.sliding && typeof event.momentum !== "boolean" && dy && gliding(wheel, dy)) {
       this.#swipe.cancel();
       this.#swipe.begin({ pointerType: "touch", pointerId: -1, clientX: 0, clientY: 0 }, wheel.fullscreen,
@@ -7340,9 +7338,26 @@ export class LuxPlayerElement extends HTMLElement {
     else if (!this.#swipe.tracking) wheel.rejected = true;
   }
 
+  #watchSlideWheel() {
+    this.#slideWheelFrame ??= globalThis.requestAnimationFrame((now) => {
+      this.#slideWheelFrame = null;
+      if (now >= this.#slideWheel?.deadline) {
+        this.#endSlideWheel();
+      } else if (this.#slideWheel !== null) {
+        this.#watchSlideWheel();
+      }
+    });
+  }
+
+  #stopWatchingSlideWheel() {
+    if (this.#slideWheelFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#slideWheelFrame);
+      this.#slideWheelFrame = null;
+    }
+  }
+
   #endSlideWheel() {
-    globalThis.clearTimeout(this.#slideWheelTimer);
-    this.#slideWheelTimer = null;
+    this.#stopWatchingSlideWheel();
     const wheel = this.#slideWheel;
     if (!wheel || wheel.done || wheel.rejected) return;
     wheel.done = true;
