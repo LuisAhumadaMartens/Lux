@@ -3505,7 +3505,7 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
         const Rect clock = *touch.time_box;
         const Rect hit = *touch.time_touch;
         const float height = touch.time_font_size * kTimeLineHeight;
-        EXPECT_NEAR(clock.Centre().y - height / 2 - hit.y, 20, 0.001);
+        EXPECT_NEAR(clock.Centre().y - (height / 2) - hit.y, 20, 0.001);
         EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + height / 2), 4, 0.001);
         EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
         EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
