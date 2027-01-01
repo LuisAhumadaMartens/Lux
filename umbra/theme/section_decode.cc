@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -401,6 +402,21 @@ absl::StatusOr<ResolvedTrack> ReadTrack(const base::JsonValue& entry) {
   if (!ReadValues(Member(*object, "origin"), track.origin)) {
     return Malformed();
   }
+  if (const auto* height = Member(*object, "bottom_height")) {
+    const auto* options = AsObject(height);
+    if (options == nullptr || track.property != AnimationProperty::kTranslate ||
+        (track.target != "region.bottom" && track.target != "region.edge")) {
+      return Malformed();
+    }
+    const auto scale = AsNumber(Member(*options, "desktop_scale"));
+    const auto extra = AsNumber(Member(*options, "extra_px"));
+    if (!scale || *scale < 0.01 || *scale > 4 || !extra || *extra < 0 ||
+        *extra > 1000) {
+      return Malformed();
+    }
+    track.bottom_height =
+        BottomTranslationHeight{.desktop_scale = *scale, .extra_px = *extra};
+  }
   track.keyframes.reserve(keyframes->size());
   for (const base::JsonValue& item : *keyframes) {
     absl::StatusOr<ResolvedKeyframe> keyframe = ReadKeyframe(item, *property);
@@ -413,7 +429,8 @@ absl::StatusOr<ResolvedTrack> ReadTrack(const base::JsonValue& entry) {
 }
 
 absl::StatusOr<ResolvedAnimation> ReadAnimation(const std::string& slot,
-                                                const base::JsonValue& entry) {
+                                                const base::JsonValue& entry,
+                                                bool allow_tv = true) {
   const base::JsonValue::Object* object = AsObject(&entry);
   if (object == nullptr) {
     return Malformed();
@@ -442,6 +459,17 @@ absl::StatusOr<ResolvedAnimation> ReadAnimation(const std::string& slot,
       return track.status();
     }
     animation.tracks.push_back(*std::move(track));
+  }
+  if (const auto* tv = Member(*object, "tv")) {
+    if (!allow_tv) {
+      return Malformed();
+    }
+    auto variant = ReadAnimation(slot, *tv, false);
+    if (!variant.ok() || variant->is_loop != animation.is_loop) {
+      return Malformed();
+    }
+    animation.tv =
+        std::make_shared<const ResolvedAnimation>(*std::move(variant));
   }
   return animation;
 }

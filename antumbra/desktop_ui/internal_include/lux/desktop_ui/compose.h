@@ -105,6 +105,7 @@ struct FrameInput {
   std::optional<umbra::text::CaptionAppearance> caption_appearance;
   CaptionLayoutOptions caption_layout;
   CaptionMotions* caption_motions = nullptr;
+  std::optional<float> tv_caption_drop = std::nullopt;
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
   const NoticeLayout* leaving_notice = nullptr;

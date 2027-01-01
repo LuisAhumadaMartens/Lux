@@ -675,6 +675,10 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);
+  if (modes.chrome_waiting_for_tv_input) {
+    out.Key("chrome_waiting_for_tv_input");
+    out.Bool(true);
+  }
   if (modes.statistics) {
     WriteStatistics(out, *modes.statistics);
   }
@@ -1089,6 +1093,10 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.Bool(start.at_end);
     out.Key("reduced");
     out.Bool(start.reduced);
+    if (start.tv) {
+      out.Key("tv");
+      out.Bool(true);
+    }
     out.Key("at_us");
     out.Int(start.at_us);
     out.Key("control");
@@ -1114,6 +1122,10 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.Bool(loop.static_icon);
     out.Key("reduced");
     out.Bool(loop.reduced);
+    if (loop.tv) {
+      out.Key("tv");
+      out.Bool(true);
+    }
     out.End('}');
   }
   out.End(']');

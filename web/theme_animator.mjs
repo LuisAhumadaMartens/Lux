@@ -15,6 +15,10 @@ const SLOT_ICONS = Object.freeze({
 
 let clips = 0;
 
+function selectedAnimation(definition, playback) {
+  return playback.tv && !playback.reduced ? definition?.tv ?? definition : definition;
+}
+
 function geometryNodes(node) {
   if (typeof node.getTotalLength === "function") {
     return [node];
@@ -72,6 +76,16 @@ export class ThemeAnimator {
     return [...this.#runs.keys()];
   }
 
+  captionDrop() {
+    for (const run of this.#runs.values()) {
+      if (!run.caption) continue;
+      const { track, animation } = run.caption;
+      const { progress } = animation.effect.getComputedTiming();
+      if (progress !== null) return Math.min(1, Math.max(0, valueAt(track, progress)[1]));
+    }
+    return null;
+  }
+
   skip(section) {
     this.#sequence = Math.max(this.#sequence, ...section.starts.map((start) => start.sequence));
   }
@@ -94,9 +108,9 @@ export class ThemeAnimator {
       this.#sequence = start.sequence;
       this.cancel(start.slot);
       this.cancel(OPPOSITES[start.slot]);
-      const definition = definitions?.[start.slot];
+      const definition = selectedAnimation(definitions?.[start.slot], start);
       if (!start.at_end && definition !== undefined) {
-        this.#play(start.slot, definition, start);
+        this.#play(start.slot, definition, start, definition === definitions[start.slot].tv);
       }
     }
     if (chromeVisible !== undefined) {
@@ -147,7 +161,7 @@ export class ThemeAnimator {
     }
     const wanted = new Map(loops
       .filter((loop) => !loop.static_icon && definitions?.[loop.slot] !== undefined)
-      .map((loop) => [loop.slot, definitions[loop.slot]]));
+      .map((loop) => [loop.slot, selectedAnimation(definitions[loop.slot], loop)]));
     for (const [slot, run] of this.#runs) {
       if (run.loop && wanted.get(slot) !== run.definition) {
         this.cancel(slot);
@@ -160,10 +174,11 @@ export class ThemeAnimator {
     }
   }
 
-  #play(slot, definition, start) {
+  #play(slot, definition, start, tv = false) {
     const run = {
       loop: definition.loop, definition, animations: [], jobs: [], restores: [], nodes: [], targets: new Map(),
       trimmed: new Set(),
+      followsCaptions: tv && Object.hasOwn(OPPOSITES, slot),
     };
     this.#runs.set(slot, run);
     try {
@@ -192,12 +207,21 @@ export class ThemeAnimator {
         this.#animate(run, node, HELD, { duration: total, fill: "none" });
       }
     }
+    const bottom = tracks.some((track) => track.bottom_height !== undefined)
+      ? this.#targets(run, slot, start, "region.bottom")[0]?.node : undefined;
+    const bottomHeight = bottom === undefined ? undefined : this.#rect(bottom).height;
     const planned = tracks.flatMap((track) => this.#targets(run, slot, start, track.target).map((target, index) => ({
       target,
       track,
       delay: definition.delay_ms + staggerDelay(track.stagger_ms, index),
       pivots: Object.hasOwn(TRANSFORMS, track.property)
-        ? (target.drawn ?? [target.node]).map((drawn) => [drawn, transformGeometry(target.node, drawn, track.origin, this.#rect)])
+        ? (target.drawn ?? [target.node]).map((drawn) => {
+          const geometry = transformGeometry(target.node, drawn, track.origin, this.#rect);
+          if (track.bottom_height !== undefined) {
+            geometry.size[1] = (bottomHeight ?? geometry.size[1]) + track.bottom_height.extra_px;
+          }
+          return [drawn, geometry];
+        })
         : [],
     })));
     for (const { target, track, delay, pivots } of planned) {
@@ -234,14 +258,16 @@ export class ThemeAnimator {
   }
 
   #animate(run, node, keyframes, timing) {
-    run.animations.push(node.animate(keyframes, timing));
+    const animation = node.animate(keyframes, timing);
+    run.animations.push(animation);
+    return animation;
   }
 
   #frames(run, node, track, timing, geometry, composite = "replace") {
     const keyframes = sampledKeyframes(track.keyframes,
       (from, to, amount) => interpolateValue(track.property, from, to, amount))
       .map(({ offset, value, easing }) => ({ offset, easing, ...declarations(track.property, value, geometry) }));
-    this.#animate(run, node, keyframes, { ...timing, composite });
+    return this.#animate(run, node, keyframes, { ...timing, composite });
   }
 
   #script(run, node, timing, apply, restore) {
@@ -259,7 +285,10 @@ export class ThemeAnimator {
       case "rotate":
       case "scale":
         for (const [drawn, geometry] of pivots) {
-          this.#frames(run, drawn, track, timing, geometry, "add");
+          const animation = this.#frames(run, drawn, track, timing, geometry, "add");
+          if (run.followsCaptions && !run.caption && track.target === "region.bottom" && track.bottom_height !== undefined) {
+            run.caption = { track, animation };
+          }
         }
         break;
       case "trim":

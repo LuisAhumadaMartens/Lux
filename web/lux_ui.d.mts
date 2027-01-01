@@ -355,6 +355,7 @@ export interface LuxUiModesSection {
     readonly sequence: number;
   };
   readonly chrome_visible: boolean;
+  readonly chrome_waiting_for_tv_input?: boolean;
   readonly ad: {
     readonly active: boolean;
     readonly owner: "ui" | "provider";
@@ -457,6 +458,7 @@ export interface LuxUiAnimationStart {
   readonly mirrored: boolean;
   readonly at_end: boolean;
   readonly reduced: boolean;
+  readonly tv?: boolean;
   readonly at_us: number;
   readonly control: string | null;
   readonly from: string;
@@ -467,6 +469,7 @@ export interface LuxUiAnimationLoop {
   readonly slot: LuxUiAnimationSlot;
   readonly static_icon: boolean;
   readonly reduced: boolean;
+  readonly tv?: boolean;
 }
 
 export interface LuxUiAnimationSection {

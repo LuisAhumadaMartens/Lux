@@ -67,11 +67,20 @@ def animation_target_errors(manifest, animations):
     for slot, animation in sorted(manifest.get("animations", {}).items()):
         location = f"/animations/{slot}"
         variants = [(location, animation)]
-        if "reduced" in animation:
-            variants.append((f"{location}/reduced", animation["reduced"]))
+        for name in ("reduced", "tv"):
+            if name in animation:
+                variants.append((f"{location}/{name}", animation[name]))
+        contract = manifest["requires"]["contract"]
+        if "tv" in animation and contract < animations["tvContract"]:
+            found.append((f"{location}/tv", "a television variant needs contract 3"))
         for path, variant in variants:
             for index, track in enumerate(variant["tracks"]):
                 target = track["target"]
+                if "bottom_height" in track and (
+                        contract < animations["tvContract"] or track["property"] != "translate"
+                        or target not in ("region.bottom", "region.edge")):
+                    found.append((f"{path}/tracks/{index}/bottom_height",
+                                  "a bottom height needs contract 3 and a bottom or edge translate track"))
                 base = target.partition(".")[0]
                 if base == "menu":
                     base = target
@@ -79,7 +88,7 @@ def animation_target_errors(manifest, animations):
                     found.append((
                         f"{path}/tracks/{index}/target",
                         f"animation target {target!r} has unknown contract target {base!r}"))
-                elif ((slot.startswith("menu.") or base.partition(".")[0] == "menu")
+                elif ((path.endswith("/tv") or slot.startswith("menu.") or base.partition(".")[0] == "menu")
                       and base not in slots[slot]["targets"]):
                     found.append((
                         f"{path}/tracks/{index}/target",

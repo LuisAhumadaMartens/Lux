@@ -26,8 +26,14 @@ function node({ name = "", box = { x: 0, width: 0 }, height = 0 } = {}) {
 }
 
 function motion() {
-  const view = { getComputedStyle: ({ height }) => ({ height: `${height}px` }) };
-  return { moves: new MenuMotion({ view }) };
+  const timers = new Map();
+  let next = 0;
+  const view = {
+    setTimeout: (run, delay) => { timers.set(++next, { run, delay }); return next; },
+    clearTimeout: (id) => timers.delete(id),
+    getComputedStyle: ({ height }) => ({ height: `${height}px` }),
+  };
+  return { timers, moves: new MenuMotion({ view }) };
 }
 
 const starts = ({ animations }) => animations.map(({ keyframes, timing }) => [keyframes[0], timing.duration, timing.delay ?? 0]);
@@ -83,16 +89,21 @@ test("without a visible gear the panel opens from its middle", () => {
   assert.equal(menu.style.transformOrigin, "50% 100%");
 });
 
-test("a closing panel is inert until its motion finishes or is cancelled", () => {
-  for (const event of ["onfinish", "oncancel"]) {
-    const { moves } = motion();
+test("a closing panel is inert until its motion finishes, is cancelled or is never reported", () => {
+  for (const event of ["onfinish", "oncancel", "late"]) {
+    const { moves, timers } = motion();
     const menu = node();
     let done = 0;
     moves.close({ menu, style: "panel", gear: null, appeared: [], done: () => { done += 1; } });
     assert.deepEqual([moves.leaving, menu.inert, menu.attributes.has("data-leaving"), done], [true, true, true, 0]);
-    menu.animations[0][event]();
+    if (event === "late") {
+      [...timers.values()][0].run();
+    } else {
+      menu.animations[0][event]();
+    }
     assert.deepEqual([moves.leaving, menu.inert, menu.attributes.has("data-leaving"), done], [false, false, false, 1]);
     assert.equal(menu.animations[0].cancelled, true);
+    assert.equal(timers.size, 0);
     moves.stop();
     assert.equal(done, 1);
   }

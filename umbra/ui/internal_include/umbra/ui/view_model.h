@@ -179,6 +179,7 @@ struct AnimationLoop {
   AnimationSlot slot = AnimationSlot::kLoading;
   bool static_icon = false;
   bool reduced = false;
+  bool tv = false;
   friend bool operator==(const AnimationLoop&, const AnimationLoop&) = default;
 };
 
@@ -247,6 +248,7 @@ struct ModesSection {
   std::optional<Notice> notice;
   std::optional<ConnectionLoss> reconnecting;
   bool chrome_visible = false;
+  bool chrome_waiting_for_tv_input = false;
   bool live_ended = false;
   std::optional<std::int64_t> up_next_seconds;
   std::optional<StatisticsView> statistics;

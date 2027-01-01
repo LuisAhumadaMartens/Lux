@@ -59,7 +59,7 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, ANIMATIONS), [])
 
     def test_the_schema_and_contract_share_one_version(self):
-        self.assertEqual(CONTRACT["contract"], 2)
+        self.assertEqual(CONTRACT["contract"], 3)
         self.assertEqual(CONTRACT["format"], 1)
         self.assertTrue(SCHEMA["$id"].endswith(f"/theme/{CONTRACT['format']}/theme.schema.json"))
 
@@ -255,8 +255,26 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems("thread", ("remove", "/settings/ui.time.mode")))
         self.assertFalse(problems("thread", ("remove", "/settings/ui.controls.idle")))
 
+    def test_television_variants_need_contract_three_and_cannot_nest(self):
+        tv = {"duration_ms": 360, "tracks": [{
+            "target": "region.bottom", "property": "translate",
+            "bottom_height": {"extra_px": 45},
+            "keyframes": [{"at": 0, "value": [0, 1]}, {"at": 1, "value": [0, 0]}],
+        }]}
+        edit = ("set", "/animations", {"controls.show": {
+            "duration_ms": 250, "tracks": tv["tracks"], "tv": tv,
+        }})
+        contract = ("set", "/requires/contract", 3)
+        self.assertTrue(problems("thread", edit))
+        self.assertFalse(problems("thread", edit, contract))
+        self.assertTrue(problems("thread", edit, contract,
+                                 ("set", "/animations/controls.show/tv/tv", tv)))
+        self.assertTrue(problems("thread", edit, contract,
+                                 ("set", "/animations/controls.show/tv/tracks/0/target", "items")))
+
     def test_a_newer_contract_is_refused(self):
-        self.assertTrue(problems("thread", ("set", "/requires/contract", 3)))
+        self.assertTrue(problems("thread", ("set", "/requires/contract", 4)))
+        self.assertFalse(problems("thread", ("set", "/requires/contract", 3)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 2)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 1)))
 
@@ -355,7 +373,7 @@ class AgreementTest(unittest.TestCase):
 
     def test_versions(self):
         self.expect("format", lambda c: c.update(format=2))
-        self.expect("requires.contract", lambda c: c.update(contract=3))
+        self.expect("requires.contract", lambda c: c.update(contract=4))
         self.expect("schemes", lambda c: c["schemes"].append("sepia"))
 
     def test_token_context_dimensions_and_values(self):

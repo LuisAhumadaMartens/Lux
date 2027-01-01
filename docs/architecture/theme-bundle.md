@@ -151,7 +151,7 @@ token path. It returns false when it reports an error. A warning does not change
 | Settings | `theme.settings.key` names a key that is not themeable; `theme.settings.member` rejects `ui.video.fit`, `ui.size.mode` and `ui.size.aspect_ratio` in `settings`; `theme.settings.required`, `value` and `limit`; `theme.option.*` check option names, declared values, defaults and overlays |
 | Layouts | `theme.layout.class`, `slots`, `slot`, `rest`, `region`, `item`, `control`, `unplaceable`, `limit`, `surface`, `name` and `defaults`; `theme.layout.progress` allows progress once; `theme.layout.grow` allows one growing item in a row; `theme.layout.placement` requires each declared slot and the rest slot exactly once |
 | Filter stacks | `theme.filter.length`, `operation`, `member`, `parameter`, `range`, `colour`, `name`, `limit`, `stack`; `theme.filter.blur.position` and `blur.unit`; `theme.filter.effect.stack`, `nested`, `fallback`, `name` and `parameters`; `theme.filter.unknown` and `ambient` check the stack that `ui.video.fill.filter` names, in `settings` or in an option overlay |
-| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
+| Animations | `theme.animation.slot`, `member`, `type`, `timing`, `track`, `target`, `property`, `stop`, `stagger`, `origin`, `keyframe`, `value`, `easing`, `reduced`, `tv`, `bottom_height`, `source`, `topology`, `morph.limit` and `rest` check the structure, the bounds and the references of each slot's animation; the resolver adds `theme.animation.token`, `flash` and `contrast` |
 | Settings menu | `theme.menu.style` reports an unknown or wrongly typed `settingsMenu`. Menu transition tracks follow the slot rules below. |
 | Statistics | `theme.statistics` reports an unknown or wrongly typed member of `statistics`. |
 | Icons and assets | `theme.icon.unknown` and `route` reject names outside the replaceable set; `theme.icon.omitted` warns when a theme leaves out a replaceable icon in its declared contract version; `theme.icon.required` replaces that warning when `ValidationOptions::official` is set; `theme.icon.token` and `theme.decoration.token` reject a `data-token` that names no colour token of the contract; `theme.surface.*`, `theme.decoration.*` and `theme.route.*` check the other sections |
@@ -283,6 +283,9 @@ the schema cannot:
   `error`) is checked at its end only. `controls.hide`, `seek` and every loop have no end state to check, and the
   `preview` of `scrub` is not drawn before scrubbing. Colour keyframes are not checked against the target's own token,
   which depends on the renderer.
+- **Television.** Contract 3 adds a `tv` variant to playback slots. It has the timing and track rules of the base
+  animation. Each renderer looks for the variant when playback requests television motion and falls back to the base
+  animation. A bottom or edge `translate` track can share the bottom region's height using `bottom_height`.
 - **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
   lasts at most 200 ms and a loop at least 1000 ms.
 
@@ -291,7 +294,9 @@ On web and desktop, `menu.open`, `menu.page`, `menu.choice` and `menu.close` ena
 
 The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
 that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
-the static icon. Each resolved animation holds explicit values:
+the static icon. The normal motion context also stores the resolved `tv` variant when supplied. Compiled themes
+keep it in the existing animation section with the same projection schema and compiled format.
+Each resolved animation holds explicit values:
 
 | Part | Resolved form |
 |------|---------------|

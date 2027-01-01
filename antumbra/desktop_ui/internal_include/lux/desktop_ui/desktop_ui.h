@@ -223,6 +223,7 @@ class DesktopUi {
   PresentationGeometry geometry_;
   std::uint16_t animated_slots_ = 0;
   std::uint16_t reduced_animation_slots_ = 0;
+  std::uint16_t tv_animation_slots_ = 0;
   penumbra::desktop::OverlayGamut gamut_ =
       penumbra::desktop::OverlayGamut::kSrgb;
   bool glass_surfaces_ = false;

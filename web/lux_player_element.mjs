@@ -690,6 +690,9 @@ ${NARROW_UP_NEXT} .up-next-duration { display: none; }
 .root[data-bottom-shade][data-layout="tv"][data-controls="hidden"] .bottom-shade {
   --bottom-shade-transition: 240ms;
 }
+.root[data-tv-waiting][data-controls="hidden"] :is(.controls, .region, .bottom-shade) {
+  transition: none;
+}
 .root[data-bottom-shade]:is([data-ad], [data-pip-suspended], [data-shade-covered]) .bottom-shade {
   display: none;
 }
@@ -3641,7 +3644,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
       source, observeResize: false, occupiedRects: () => this.#captionObstacles(),
       rect: this.#playerRect,
-      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true,
+      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true
+        || this.#themeAnimator?.captionDrop() != null,
       pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
@@ -3738,10 +3742,13 @@ export class LuxPlayerElement extends HTMLElement {
       const clearance = captionClearance(this.#playerRect(parts.scrubTime));
       if (clearance !== null) addBox(clearance);
     }
-    const placement = this.#captionPlacement();
+    const drop = this.#themeAnimator?.captionDrop();
+    const placement = this.#captionPlacement(drop == null ? undefined : true);
     if (placement !== null) {
-      rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
-        width: parts.captions.clientWidth, height: placement.bottom });
+      const rest = drop == null ? placement.bottom : this.#captionPlacement(false).bottom;
+      const bottom = placement.bottom + (rest - placement.bottom) * (drop ?? 0);
+      rectangles.push({ x: 0, y: parts.captions.clientHeight - bottom,
+        width: parts.captions.clientWidth, height: bottom });
     }
     const publishGroup = (group, selector) => {
       const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
@@ -3756,6 +3763,7 @@ export class LuxPlayerElement extends HTMLElement {
       };
       const low = ["bottom", "edge"].includes(group.dataset.region);
       const shaded = this.#root.hasAttribute("data-bottom-shade") && low;
+      if (drop != null && low) return;
       if (placement !== null && low) {
         selector = ".glass, .decoration svg, button .icon, .track, .volume:not([data-volume-popup]) .icon, .time";
       } else if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
@@ -4583,6 +4591,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#reportFullscreenAvailability();
     const parts = this.#parts;
     const modes = this.#sections.modes;
+    this.#root.toggleAttribute("data-tv-waiting", modes?.chrome_waiting_for_tv_input === true);
     if (modes === undefined || this.#fault !== null) {
       parts.spinner.hidden = true;
       parts.adBand.hidden = true;

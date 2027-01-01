@@ -19,6 +19,7 @@ const PAGE = Object.freeze({
   shift: 32, enter: 200, fade: 130, fadeDelay: 45, leaveShift: 14, leave: 50, height: 190, clip: 240,
 });
 const CHOICE = Object.freeze({ from: { opacity: 0, scale: ".4" }, ms: 170 });
+const LATE_MS = 250;
 
 export const MENU_MOTION_STYLE = `.menu[data-turning] > .menu-scroll {
   --menu-scroll-side: var(--menu-scroll-inset);
@@ -159,10 +160,12 @@ export class MenuMotion {
 
   #run(node, keyframes, timing, done = () => {}) {
     const animation = node.animate(keyframes, timing);
+    let late = null;
     const finish = () => {
       if (!this.#runs.delete(finish)) {
         return;
       }
+      this.#view.clearTimeout(late);
       animation.onfinish = null;
       animation.oncancel = null;
       animation.cancel();
@@ -171,5 +174,6 @@ export class MenuMotion {
     this.#runs.add(finish);
     animation.onfinish = finish;
     animation.oncancel = finish;
+    late = this.#view.setTimeout(finish, (timing.delay ?? 0) + timing.duration + LATE_MS);
   }
 }

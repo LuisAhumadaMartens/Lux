@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
   "title": "Lux theme manifest",
-  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
+  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 3. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
@@ -46,7 +46,7 @@
           "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 2
+          "maximum": 3
         }
       }
     },
@@ -429,7 +429,7 @@
     "fontWeight": { "type": "integer", "minimum": 1, "maximum": 1000 },
     "menuTransition": {
       "$ref": "#/$defs/transition",
-      "properties": { "reduced": false }
+      "properties": { "reduced": false, "tv": false }
     },
     "transition": {
       "description": "An animation that plays once between two states. Its delay and duration total at most 2000 ms, which the validator checks.",
@@ -440,7 +440,8 @@
         "duration_ms": { "type": "integer", "minimum": 1, "maximum": 2000 },
         "delay_ms": { "type": "integer", "minimum": 0, "maximum": 1000 },
         "tracks": { "$ref": "#/$defs/trackList" },
-        "reduced": { "$ref": "#/$defs/reducedTransition" }
+        "reduced": { "$ref": "#/$defs/reducedTransition" },
+        "tv": { "$ref": "#/$defs/tvTransition" }
       }
     },
     "loop": {
@@ -452,7 +453,27 @@
         "duration_ms": { "type": "integer", "minimum": 250, "maximum": 10000 },
         "direction": { "enum": ["normal", "alternate"] },
         "tracks": { "$ref": "#/$defs/trackList" },
-        "reduced": { "$ref": "#/$defs/reducedLoop" }
+        "reduced": { "$ref": "#/$defs/reducedLoop" },
+        "tv": { "$ref": "#/$defs/tvLoop" }
+      }
+    },
+    "tvTransition": {
+      "description": "The television transition for normal motion. It uses the same timing and tracks as the base transition.",
+      "$ref": "#/$defs/transition",
+      "properties": { "tv": false, "reduced": false }
+    },
+    "tvLoop": {
+      "description": "The television loop for normal motion. It uses the same timing and tracks as the base loop.",
+      "$ref": "#/$defs/loop",
+      "properties": { "tv": false, "reduced": false }
+    },
+    "bottomTranslationHeight": {
+      "description": "Use the bottom region's height for vertical translation. Optionally scale that height on desktop and add a fixed length after scaling.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "desktop_scale": { "type": "number", "minimum": 0.01, "maximum": 4 },
+        "extra_px": { "type": "number", "minimum": 0, "maximum": 1000 }
       }
     },
     "reducedTransition": {
@@ -544,6 +565,7 @@
       "required": ["target", "property", "keyframes"],
       "properties": {
         "target": { "$ref": "#/$defs/target" },
+        "bottom_height": { "$ref": "#/$defs/bottomTranslationHeight" },
         "property": {
           "enum": ["opacity", "translate", "scale", "rotate", "path", "trim", "dash_offset", "clip", "fill", "stroke", "stop_color", "stop_offset"]
         },

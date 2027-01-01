@@ -1794,8 +1794,9 @@ CaptionDestination MoveCaption(
     constexpr double kMicrosPerMillisecond = std::kilo::num;
     const double now =
         static_cast<double>(input.now_us) / kMicrosPerMillisecond;
-    placed =
-        entry.motion.Update(box, area, obstacles, now, input.reduced_motion);
+    placed = entry.motion.Update(
+        box, area, obstacles, now,
+        input.reduced_motion || input.tv_caption_drop.has_value());
     target = entry.motion.Target(box, area);
     input.caption_motions->active |= entry.motion.Active(now);
   }
@@ -2215,6 +2216,9 @@ class Painter {
           !input_.caption_bitmaps->empty()));
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
+    if (input_.animator != nullptr) {
+      bottom_region_height_ = RegionBox("bottom").height;
+    }
     UpdateThemedTrack();
     UpdateVolumeLine();
     if (view_model_->modes.reconnecting.has_value()) {
@@ -2474,9 +2478,10 @@ class Painter {
       return;
     }
     const auto [width, height] = input_.viewport;
+    const float drop =
+        input_.tv_caption_drop.value_or(input_.chrome_alpha > 0 ? 0 : 1);
     const float top =
-        height + padding -
-        (input_.chrome_alpha > 0 ? placement->shown : placement->hidden);
+        height + padding - std::lerp(placement->shown, placement->hidden, drop);
     occupied_.push_back(AsCaptionRect(Rect{0, top, width, height - top}));
     paint();
     occupied_.pop_back();
@@ -3993,7 +3998,12 @@ class Painter {
     if (input_.animator == nullptr) {
       paint();
     } else {
-      const Pose pose = input_.animator->Region(region, index, input_.now_us);
+      const float reference_height =
+          bottom_region_height_ > 0 || !BottomRegion(region)
+              ? bottom_region_height_
+              : RegionBox(region).height;
+      const Pose pose = input_.animator->Region(region, index, input_.now_us,
+                                                reference_height);
       if (pose.Still()) {
         paint();
       } else {
@@ -4130,7 +4140,9 @@ class Painter {
     const float strength =
         input_.slide_chrome_opacity *
         Animate(&ThemedChromeMotion::shade_strength, visible ? target : 0.0F,
-                visible ? show_duration : hide_duration);
+                view_model_->modes.chrome_waiting_for_tv_input ? 0
+                : visible                                      ? show_duration
+                                                               : hide_duration);
     if (strength > 0) {
       const auto size = input_.viewport;
       const bool smallest = size.width < kSmallestChromeWidth &&
@@ -5372,6 +5384,7 @@ class Painter {
   Affine transform_;
   float opacity_ = 1;
   bool collect_occupied_ = false;
+  float bottom_region_height_ = 0;
   int moving_ = 0;
   std::vector<std::pair<Rect, float>> rings_;
 };

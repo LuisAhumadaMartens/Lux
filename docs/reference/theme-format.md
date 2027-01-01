@@ -19,7 +19,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
+| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 3. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
 | `#/allOf/0` |  |  |
 | `#/allOf/0/anyOf/0` |  | `required` `["clock"]` |
 | `#/allOf/0/anyOf/1` |  | [`legacyClockSettings`](#definition-legacyclocksettings) |
@@ -33,7 +33,7 @@ at the location where they appear.
 | `#/properties/authors/items` |  | `type` `"string"`<br>`minLength` `1`<br>`maxLength` `128` |
 | `#/properties/licence` | SPDX licence expression for the folder's contents. | `type` `"string"`<br>`maxLength` `128` |
 | `#/properties/requires` |  | Required<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["contract"]` |
-| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `2` |
+| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `3` |
 | `#/properties/schemes` | Colour schemes the theme provides. The first is its default. | Required<br>`type` `"array"`<br>`minItems` `1`<br>`maxItems` `2`<br>`uniqueItems` `true` |
 | `#/properties/schemes/items` |  | `enum` `["dark", "light"]` |
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
@@ -248,6 +248,7 @@ at the location where they appear.
 | --- | --- | --- |
 | `#` |  | [`transition`](#definition-transition) |
 | `#/properties/reduced` |  | `false` |
+| `#/properties/tv` |  | `false` |
 
 ### Definition `transition`
 
@@ -258,6 +259,7 @@ at the location where they appear.
 | `#/properties/delay_ms` |  | `type` `"integer"`<br>`minimum` `0`<br>`maximum` `1000` |
 | `#/properties/tracks` |  | Required<br>[`trackList`](#definition-tracklist) |
 | `#/properties/reduced` |  | [`reducedTransition`](#definition-reducedtransition) |
+| `#/properties/tv` |  | [`tvTransition`](#definition-tvtransition) |
 
 ### Definition `loop`
 
@@ -268,6 +270,31 @@ at the location where they appear.
 | `#/properties/direction` |  | `enum` `["normal", "alternate"]` |
 | `#/properties/tracks` |  | Required<br>[`trackList`](#definition-tracklist) |
 | `#/properties/reduced` |  | [`reducedLoop`](#definition-reducedloop) |
+| `#/properties/tv` |  | [`tvLoop`](#definition-tvloop) |
+
+### Definition `tvTransition`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` | The television transition for normal motion. It uses the same timing and tracks as the base transition. | [`transition`](#definition-transition) |
+| `#/properties/tv` |  | `false` |
+| `#/properties/reduced` |  | `false` |
+
+### Definition `tvLoop`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` | The television loop for normal motion. It uses the same timing and tracks as the base loop. | [`loop`](#definition-loop) |
+| `#/properties/tv` |  | `false` |
+| `#/properties/reduced` |  | `false` |
+
+### Definition `bottomTranslationHeight`
+
+| Location | Description | Constraints |
+| --- | --- | --- |
+| `#` | Use the bottom region's height for vertical translation. Optionally scale that height on desktop and add a fixed length after scaling. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/desktop_scale` |  | `type` `"number"`<br>`minimum` `0.01`<br>`maximum` `4` |
+| `#/properties/extra_px` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1000` |
 
 ### Definition `reducedTransition`
 
@@ -338,6 +365,7 @@ at the location where they appear.
 | --- | --- | --- |
 | `#` | One property of one target through 2 to 16 keyframes. Offsets rise from 0 to 1, which the validator checks. In path and clip keyframes the names from and to stand for the outgoing and incoming icon. | `type` `"object"`<br>`required` `["target", "property", "keyframes"]`<br>`unevaluatedProperties` `false` |
 | `#/properties/target` |  | Required<br>[`target`](#definition-target) |
+| `#/properties/bottom_height` |  | [`bottomTranslationHeight`](#definition-bottomtranslationheight) |
 | `#/properties/property` |  | Required<br>`enum` `["opacity", "translate", "scale", "rotate", "path", "trim", "dash_offset", "clip", "fill", "stroke", "stop_color", "stop_offset"]` |
 | `#/properties/origin` | Centre of scale and rotate, as fractions of the target's box. The default is the centre. | [`pair`](#definition-pair) |
 | `#/properties/origin/items` |  | `type` `"number"`<br>`minimum` `0`<br>`maximum` `1` |
@@ -705,7 +733,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/contract` | `2` |
+| `/contract` | `3` |
 
 ### Contract entry `format`
 
@@ -1076,6 +1104,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
+| `/animations/tvContract` | `3` |
 | `/animations/limits/transitionMs` | `2000` |
 | `/animations/limits/delayMs` | `1000` |
 | `/animations/limits/loopMinMs` | `250` |
@@ -1131,21 +1160,25 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/animations/slots/menu.open/kind` | `"transition"` |
 | `/animations/slots/menu.open/direction` | `"forwards"` |
 | `/animations/slots/menu.open/reduced` | `false` |
+| `/animations/slots/menu.open/tv` | `false` |
 | `/animations/slots/menu.open/icons` | `[]` |
 | `/animations/slots/menu.open/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/menu.page/kind` | `"transition"` |
 | `/animations/slots/menu.page/direction` | `"forwards"` |
 | `/animations/slots/menu.page/reduced` | `false` |
+| `/animations/slots/menu.page/tv` | `false` |
 | `/animations/slots/menu.page/icons` | `[]` |
 | `/animations/slots/menu.page/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/menu.choice/kind` | `"transition"` |
 | `/animations/slots/menu.choice/direction` | `"forwards"` |
 | `/animations/slots/menu.choice/reduced` | `false` |
+| `/animations/slots/menu.choice/tv` | `false` |
 | `/animations/slots/menu.choice/icons` | `[]` |
 | `/animations/slots/menu.choice/targets` | `"menu.selection"` |
 | `/animations/slots/menu.close/kind` | `"transition"` |
 | `/animations/slots/menu.close/direction` | `"forwards"` |
 | `/animations/slots/menu.close/reduced` | `false` |
+| `/animations/slots/menu.close/tv` | `false` |
 | `/animations/slots/menu.close/icons` | `[]` |
 | `/animations/slots/menu.close/targets` | `"menu"`, `"menu.header"`, `"menu.categories"`, `"menu.page"`, `"menu.rows"` |
 | `/animations/slots/error/kind` | `"transition"` |
@@ -1267,7 +1300,7 @@ for when each rule applies.
 | Missing icons | An omitted replaceable icon uses the embedded glyph. It reports a warning if the icon was part of the declared contract version. Official themes must supply the replaceable icons in their declared version. |
 | Contrast | Check the resolved pairs in every output palette. A ratio below AA rejects the selection. A ratio between AA and AAA produces a warning where the role defines an AAA threshold. The diagnostic names the token pair, backdrop, ratios, palette, options, and contexts. |
 | Settings menus | Use a supported style, or omit the style for the panel. The menu transition slots accept role targets and play no reduced-motion variant. |
-| Animation | Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
+| Animation | Contract 3 adds optional television variants to playback slots. Reduced motion takes precedence. Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
 | Fonts | Bundled faces must meet the count, asset, and sanitiser limits. Font family tokens must end with `system`. |
 
 The design checker checks the schema, layout defaults, and ambient filter settings. The runtime

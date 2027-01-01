@@ -157,15 +157,28 @@ def animation_errors(contract, schema):
         found += [
             f"animation slot {name}: {target} is not a contract target"
             for target in slot["targets"] if target not in animations["targets"]]
-    menu_transition = defs(schema)["menuTransition"]
+    definitions = defs(schema)
+    for kind in ("transition", "loop"):
+        tv = "tv" + kind.title()
+        found += value_differs(f"{kind} television variant", f"#/$defs/{tv}",
+                               definitions[kind]["properties"]["tv"]["$ref"])
+        found += value_differs(f"{tv} base", f"#/$defs/{kind}", definitions[tv]["$ref"])
+        for variant in ("tv", "reduced"):
+            found += value_differs(f"{tv} nested {variant}", False,
+                                   definitions[tv]["properties"][variant])
+    found += value_differs("television variant contract", contract["contract"], animations["tvContract"])
+    menu_transition = definitions["menuTransition"]
     found += value_differs("menu transition base", "#/$defs/transition", menu_transition["$ref"])
     found += value_differs("menu reduced variant", False, menu_transition["properties"]["reduced"])
-    track = defs(schema)["track"]["properties"]
+    found += value_differs("menu television variant", False, menu_transition["properties"]["tv"])
+    for name, slot in slots.items():
+        found += value_differs(f"animation slot {name} permits television variants",
+                               not name.startswith("menu."), slot.get("tv", True))
+    track = definitions["track"]["properties"]
     found += sets_differ("animation properties", animations["properties"], enum_of(track["property"]))
     reduced = defs(schema)["reducedTrackList"]["items"]["properties"]["property"]
     found += sets_differ("reduced animation properties", animations["reducedProperties"], enum_of(reduced))
     limits = animations["limits"]
-    definitions = defs(schema)
     pairs = (
         ("transition duration", limits["transitionMs"], definitions["transition"]["properties"]["duration_ms"]["maximum"]),
         ("transition delay", limits["delayMs"], definitions["transition"]["properties"]["delay_ms"]["maximum"]),
