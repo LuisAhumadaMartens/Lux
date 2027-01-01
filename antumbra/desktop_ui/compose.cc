@@ -2682,7 +2682,7 @@ class Painter {
         line.Update(LineSample{.target = fraction,
                                .value = fraction,
                                .rate_per_us = 0,
-                               .tolerance = 0.001,
+                               .tolerance = kVolumeJump,
                                .fraction_per_unit = 1,
                                .pointer = pointer,
                                .held = input_.volume_held,

@@ -9,6 +9,7 @@ namespace lux::desktop_ui {
 inline constexpr std::int64_t kLineGlideUs = 170'000;
 inline constexpr float kLineSoftOpacity = 0.5F;
 inline constexpr double kSeekJumpUs = 750'000;
+inline constexpr double kVolumeJump = 0.001;
 
 struct LineSample {
   double target = 0;
