@@ -1640,7 +1640,7 @@ Adds an application-created text track with the specified purpose, label and lan
 
 ## `LuxPlayer.addTextTrackFromUrl`
 
-Adds a text track and loads its cues from the supplied URL.
+Adds a text track and loads its cues from the supplied URL. A relative URL is resolved against the page, as for `src`.
 
 ## `LuxPlayer.getSetting`
 
