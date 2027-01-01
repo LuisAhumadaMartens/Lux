@@ -180,10 +180,10 @@ class TokenTree:
         shutil.copyfile(REPOSITORY / contract, self.root / contract)
 
     def edit_resolver(self, change):
-        self.edit_file(self.root / "tools/design/classic.resolver.json", change)
+        self.edit_file(self.root / "tools/design/tokens.resolver.json", change)
 
     def edit(self, name, change):
-        self.edit_file(self.root / "themes/classic/tokens" / name, change)
+        self.edit_file(self.root / "tools/design/tokens" / name, change)
 
     def edit_file(self, path, change):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -213,9 +213,9 @@ class TokenFailureFixturesTest(unittest.TestCase):
 
     def test_legacy_modifier_warns_once_per_file_and_generates_identical_outputs(self):
         tree = self.tree()
-        tokens = tree.root / "themes/classic/tokens"
+        tokens = tree.root / "tools/design/tokens"
         expected = generate_tokens.render(token_model.load(tokens))
-        path = tree.root / "tools/design/classic.resolver.json"
+        path = tree.root / "tools/design/tokens.resolver.json"
         path.write_text(path.read_text().replace('"scheme"', '"theme"').replace(
             "#/modifiers/scheme", "#/modifiers/theme"), encoding="utf-8")
         errors = io.StringIO()

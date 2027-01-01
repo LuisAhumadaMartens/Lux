@@ -20,6 +20,8 @@ class ValidationError(ValueError):
     pass
 
 
+THEME_SUGGESTED = frozenset({"text.caption_style.id"})
+
 def require(condition, message):
     if not condition:
         raise ValidationError(message)
@@ -96,8 +98,9 @@ def validate_setting(record, release):
     themeable = record.get("themeable", "no")
     require(themeable in META["themeability"], f"unknown themeable: {themeable!r}")
     if themeable != "no":
-        require(record["key"].startswith("ui.") and not record["key"].startswith("ui.theme."),
-                "only UI settings outside ui.theme may be themeable")
+        require((record["key"].startswith("ui.") and not record["key"].startswith("ui.theme."))
+                or record["key"] in THEME_SUGGESTED,
+                "only UI settings outside ui.theme, and the caption style a theme suggests, may be themeable")
     if "theme_owned" in record:
         require(type(record["theme_owned"]) is bool,
                 "theme_owned must be a boolean")

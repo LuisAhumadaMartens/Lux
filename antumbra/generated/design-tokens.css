@@ -368,7 +368,7 @@
   --lux-target-size-minimum: 44px;
   --lux-typography-font_family-android: "Roboto";
   --lux-typography-font_family-apple: "SF Pro Text", "SF Pro Display";
-  --lux-typography-font_family-system_ui: system-ui;
+  --lux-typography-font_family-system_ui: inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif;
   --lux-typography-leading-body: 1.5;
   --lux-typography-leading-compact: 1.2;
   --lux-typography-scale-body: 16px;

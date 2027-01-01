@@ -544,10 +544,15 @@ or out, their opacity makes them that ancestor, so the blur appears when the fad
 
 ## Fonts and the time display
 
-For a theme with no bundled font the element sets no `font-family`, so its text uses the font of the host page,
-which is the inherited font of
+For a theme whose font order starts with `inherit` and that bundles no font, the element sets no `font-family`, so its
+text uses the font of the host page, which is the inherited font of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
-system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
+system fonts. The official themes instead name their own order, `Inter, -apple-system, BlinkMacSystemFont,
+"Segoe UI", sans-serif`, at weight 500, so a page without any font or one that sets `font-family: serif` still shows
+their text in a sans-serif. The browser downloads no fonts. If the system lacks Inter, the platform's interface font
+fills in.
+An app that wants the page's font sets `--lux-typography-font_family-ui: inherit` on the element, which wins over the
+theme's value on `:host`, or uses a theme that starts with `inherit`. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
 shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
 changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
 `web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
@@ -565,10 +570,14 @@ inline frame with its own copy, therefore never share a name. When a document ad
 its faces again with that document's `FontFace` and registers them in that document's `document.fonts`.
 
 A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
-`inherit`, and `system-ui` for `system`. A key with no accepted font is left out, so it can never select an installed
-font of the same name. While a font is bundled, the controls, title, menu, statistics, error, ad band, spinner and
-rotate hint take `--lux-typography-font_family-ui`. Captions, the `overlay` slot and the ad container keep the page
-font.
+`inherit`, and `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` for `system`. A key with no accepted
+font is left out, so it can never select an installed font of the same name. While a font is bundled, or the theme's
+order does not start with `inherit`, the controls, title, menu, statistics, error, notices, ad band, spinner, and rotate
+hint take `--lux-typography-font_family-ui`, and all of them but the error take the weight
+`--lux-typography-font_weight-regular`. The time probe takes the same font, so the widths the player measures follow
+it. The player measures them again when Inter arrives late. Captions, the `overlay` slot, and the ad container keep the page
+font, and captions keep the rule of
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md).
 
 CSS cannot write `inherit` inside a list of families, so the element copies the host's computed `font-family` into
 the token and has to copy it again whenever the page changes it. A second hidden probe in the shadow root keeps the
@@ -599,6 +608,11 @@ The element translates input into intents and keys and does not decide what they
   leaves the bar. The first pointer keeps control until the drag ends. Release applies the final pointer position
   before sending `SCRUB_END`. A fraction of zero is at the right edge of a mirrored bar and at the left edge
   otherwise. See [When a drag ends](#when-a-drag-ends).
+- During a finger drag, the player stops pointer and gesture events from bubbling to a page carousel. The first
+  finger keeps control while the player ignores other fingers. While a seek or volume drag is active, the player
+  cancels `touchmove`. Long presses keep the drag active and open no context menu. A finger on the picture still
+  lets the browser scroll the page.
+- A tap outside an open volume popover closes it without activating the tapped control.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - For a primary mouse press on the seek control, the element starts finger scrubbing if the press is more
@@ -864,10 +878,30 @@ mask.
 - At least 16 px of line stay between a cut and the clear space around an ad mark, dot or dash. With less, the cut is
   left out and returns once that ad has played, so no short piece of line stands between them.
 - There are no chapters on a live stream, during an ad, in a player under 240 px or on the volume.
-- While a finger drags the seek bar, the time above it is headed by the chapter's name in bold, on one line of at most
-  148 px that ends in an ellipsis. A chapter without a title shows no name.
+- The time above the seek bar is headed by the chapter's name, on one line of at most 148 px that ends in an
+  ellipsis. A chapter without a title shows no name.
 
 The `seekbar-chapter` part is gone, since no element is drawn at a cut.
+
+### Time above the seek bar
+
+While a mouse or pen points at the seek bar, while any pointer drags it and on a television while it seeks, the time
+of the place pointed at is drawn above the line. `web/seek_preview.mjs` holds its numbers and its style, and the look is
+the same in every theme:
+
+- The time follows the pointer, not the playhead. On a live stream with rewind it is the time behind live.
+- The text is 12 px with tabular figures, white with a `0 1px 3px #000` shadow and no box. The chapter's name, weight
+  650, stands 1 px above the time.
+- The label is centred over the pointer, its lower edge 14 px above the line, and 34 px while a finger drags. Where
+  the line runs along the lower edge of the player, the label clears the buttons: 50 px, and 57 px under a finger. Its
+  centre stays at least 60 px from either end of the line, and 80 px while a finger drags.
+- Over an ad mark that has not played yet, a bold "Ad" in `#ffc83d` stands beside the time.
+- It appears and goes in 0.12 s, at once with reduced motion, and takes no presses. It goes when the pointer leaves,
+  when the controls hide and when a drag ends or is cancelled.
+- Captions keep at least 5 px away from it. In a player under 480 px they hide while a finger drags.
+
+No preview picture is drawn yet ([#2477](https://github.com/LuisAhumadaMartens/lux/issues/2477)). Its place, 120 px
+wide at 16:9 with 10 px corners and a 1.5 px border, 5 px above the name, is left clear in the design.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
@@ -1048,7 +1082,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
 - `tools/site/scripts/theme-animation.browser.test.mjs` samples every primitive at fixed times in Chromium and WebKit
   under a strict content security policy, against values computed from the resolved form. It measures interface and
   video presentation cadence with twelve animated icons over a 1920 by 1080, 60 fps clip generated by FFmpeg when
-  `LUX_THEME_ANIMATION_CADENCE=1`. It also measures the cost of the script morph and plays the Edge theme on the built engine.
+  `LUX_THEME_ANIMATION_CADENCE=1`. It also measures the cost of the script morph and plays the Laser theme on the built engine.
 - `web/ambient_fill.test.mjs` (CTest `web_ambient_fill_test`) covers the working size and blur radius, the reading of
   a filter stack, the sampling and fading schedule, every fallback condition and a protected load between clear ones,
   with a fake clock and a fake renderer. It also covers each result of an effect registration, the parameter slots,
@@ -1080,7 +1114,7 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   gamut choice, the clock texts, the growing item of a row and the elements an icon may contain.
 - `tools/site/scripts/player-element-theme.browser.test.mjs` runs the element on the real `wasm-release` module. It
   compares the rows of each official layout, the default theme's colours with the generated token stylesheet, a strict
-  content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the edge theme's
+  content security policy, a Display P3 screen, page overrides and `page-tokens`. It checks that the Laser theme's
   glass dock blurs the picture and turns solid for high contrast, reduced transparency and protected media. It
   checks that controls fit at desktop, phone and TV sizes and that the centre controls move as the player resizes.
   It also switches an idle player between every ordered pair of official themes, compares each result with a newly

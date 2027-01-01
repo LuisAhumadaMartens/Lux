@@ -4,6 +4,7 @@
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
+- **Amended:** 2026-12-31, the first three themes are removed and Dawn is the default (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -125,7 +126,7 @@ never decides whether the theme is safe.
   metadata. Together they name one release of a theme.
 - Token files stay pure DTCG, so DTCG tools read them. Colours are DTCG colour values and are authored in
   OKLCH: `{"colorSpace": "oklch", "components": [0.662, 0.187, 249.8]}` is the blue the maintainer chose for the
-  classic two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
+  original two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
   must give every semantic token a value and may override component tokens.
 - The contract, not a theme, owns token names, types, descriptions, stability levels, the ranges of dimension
   tokens such as `target.minimum` for each density, the contrast pairs of #58 with their roles, the default
@@ -619,9 +620,16 @@ Every piece of interface text resolves its font in one order:
 1. the theme's bundled font, only if the theme declares one and it passes the checks below;
 2. the inherited font: on the web, the font the page gives the player element; in a native app, the font the
    app registers with the UI module;
-3. the system interface font.
+3. the system interface font: on the web `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`, that is
+   Inter where it is installed and otherwise the platform's interface font, with nothing downloaded; on the desktop
+   the Inter that the UI module embeds, or the system font the app registers, and then the fonts the system has.
 
 A character the first font lacks falls to the next, so a title in another script still renders.
+
+The official themes name their own order, `["system"]`, at weight 500 (their `typography.font_weight.regular`), so
+their time, chapter and preview text, menus, errors, notices, statistics, ad band and live label are a sans-serif on
+any page. They leave out the inherited font on purpose. A theme can still start with `inherit`, and an app that wants
+the page's font can still choose it.
 
 - A DTCG `fontFamily` token is a list drawn from three kinds of entry: a key of the manifest's `fonts` section,
   `inherit` and `system`. It must end with `system`, and the contract's default is `["inherit", "system"]`. A theme
@@ -944,6 +952,19 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
   inherited font in the font order above.
 - Theme output follows the colour rules above. The generated-token proposal in #1682 can share mapping test
   vectors with the resolver independently of its rules for generated style sheets.
+
+### Amendment, 2026-12-31: the official set replaces the first three themes
+
+The first three themes are removed, and their identifiers are not reused. Daylight, Comet and Laser serve their
+respective purposes. `dawn` is first in `themes/index.json`, so an empty `ui.theme.id` selects it on every platform.
+The token sources formerly held by the original default move to `tools/design/tokens/`; they feed the generated token
+outputs and are not a theme.
+
+An identifier that no theme of the build or the application holds, such as one that an application saved before this
+change, draws the default theme when a UI is created, and the selection report says that the request was not applied.
+No code names a removed identifier. The other refusals are unchanged: a signature that is required and missing, or a
+theme that cannot be resolved, still fails the call in the C ABI. The drawing code that works without a theme remains
+only as the fallback for a theme that cannot be loaded.
 
 ## Consequences
 

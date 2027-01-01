@@ -74,6 +74,10 @@ internal class FakeMediaBindings : LuxMediaBindings {
         language: ByteArray,
     ): Int = 0
 
+    override fun removeTextTrack(handle: Long, index: Int) {
+        textItems.removeAt(index)
+    }
+
     override fun activeCueCount(handle: Long, index: Int): Int = 0
 
     override fun activeCue(handle: Long, index: Int, cue: Int, longs: LongArray, doubles: DoubleArray): ByteArray =

@@ -26,8 +26,12 @@ import {
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
-import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
+import {
+  adMarkAt, captionClearance, hidesCaptionsWhileDragging, placeSeekPreview, SEEK_PREVIEW_STYLE, seekPreviewBottom,
+  seekPreviewLeft, writeSeekPreview,
+} from "./seek_preview.mjs";
 import { groupedRows, playingText } from "./menu_groups.mjs";
 import { SKIP_FEEDBACK_STYLE, SkipFeedback } from "./skip_feedback.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
@@ -38,7 +42,8 @@ import {
 } from "./volume_slider.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
-  clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
+  clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, drawsThemeFont, preferredGamut, surfaceColor, themeContexts,
+  tokenProperties,
 } from "./theme_values.mjs";
 import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import {
@@ -432,7 +437,6 @@ const STYLE = `
 }
 .replay-overlay[data-disc] > button[data-control="replay_centre"] {
   --replay-icon: var(--lux-replay-disc-icon);
-  overflow: hidden;
 }
 .replay-overlay[data-glass] > button[data-control="replay_centre"] {
   isolation: isolate;
@@ -1032,6 +1036,7 @@ ${GLASS_STYLE}
 ${CENTRE_PLAY_STYLE}
 ${AD_DOTS_STYLE}
 ${CHAPTER_GAPS_STYLE}
+${SEEK_PREVIEW_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -1327,6 +1332,9 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-lux-fonts] :is(.region-host, .controls, .menu, .stats, .error, .ad-band, .rotate-hint, .spinner, .time-probe) {
   font-family: var(--lux-typography-font_family-ui);
 }
+.root[data-lux-fonts] :is(.region-host, .controls, .menu, .stats, .ad-band, .rotate-hint, .spinner, .time-probe) {
+  font-weight: var(--lux-typography-font_weight-regular);
+}
 .seekbar {
   position: relative;
   height: var(--lux-target-minimum);
@@ -1334,6 +1342,10 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   align-items: center;
   touch-action: none;
   cursor: pointer;
+}
+.root [data-control="mute"],
+.root input.volume[data-volume-open] {
+  touch-action: none;
 }
 .seekbar input[type="range"] {
   pointer-events: none;
@@ -1349,21 +1361,6 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 }
 .seekbar[data-finger-scrub] .track {
   height: calc(var(--lux-spacing-small) + 0.75 * var(--lux-spacing-tight));
-}
-.scrub-time {
-  position: absolute;
-  bottom: calc(50% + var(--lux-spacing-small) + 0.75 * var(--lux-spacing-tight));
-  transform: translateX(-50%);
-  padding: var(--lux-spacing-tight) var(--lux-spacing-small);
-  border-radius: var(--lux-radius-small);
-  color: var(--lux-color-neutral-0);
-  background: var(--lux-color-surface-scrim);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.region[data-region="edge"] .scrub-time {
-  bottom: calc(var(--lux-spacing-tight) + var(--lux-spacing-small) + 1.5 * var(--lux-spacing-tight));
 }
 .buffered, .played, .marker {
   position: absolute;
@@ -1743,9 +1740,6 @@ input.volume {
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .track {
   margin-top: calc(var(--seek-shift) * 2);
 }
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
-  margin-bottom: calc(var(--seek-shift) * -1);
-}
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
 
@@ -1872,20 +1866,43 @@ ${VOLUME_STYLE}.root[data-tight] .region {
 }
 .menu {
   --menu-bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  --menu-pad-block: var(--lux-spacing-small);
+  --menu-pad-inline: var(--lux-spacing-small);
+  --menu-corner-radius: var(--lux-radius-medium);
+  display: flex;
+  flex-direction: column;
   position: absolute;
   right: var(--lux-spacing-medium);
   bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
   max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small) * 3);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   margin: 0;
-  padding: var(--lux-spacing-small);
+  padding-block: var(--menu-pad-block) var(--menu-pad-bottom, var(--menu-pad-block));
+  padding-inline: var(--menu-pad-inline) var(--menu-pad-end, var(--menu-pad-inline));
   list-style: none;
-  border-radius: var(--lux-radius-medium);
+  border-radius: var(--menu-corner-radius);
   background: var(--lux-color-surface-overlay);
   box-shadow: var(--lux-elevation-panel);
+}
+.menu-scroll {
+  --menu-scroll-inset: var(--lux-spacing-none);
+  --menu-scroll-block: calc(var(--menu-pad-block) - var(--menu-scroll-inset));
+  --menu-scroll-bottom: calc(var(--menu-pad-bottom, var(--menu-pad-block)) - var(--menu-scroll-inset));
+  --menu-scroll-start: calc(var(--menu-pad-inline) - var(--menu-scroll-side, var(--lux-spacing-none)));
+  --menu-scroll-end: calc(var(--menu-pad-end, var(--menu-pad-inline)) - var(--menu-scroll-side, var(--lux-spacing-none)));
+  position: relative;
+  flex: auto;
+  min-height: 0;
+  margin-block: calc(-1 * var(--menu-scroll-block)) calc(-1 * var(--menu-scroll-bottom));
+  margin-inline: calc(-1 * var(--menu-scroll-start)) calc(-1 * var(--menu-scroll-end));
+  padding-block: var(--menu-scroll-block) var(--menu-scroll-bottom);
+  padding-inline: var(--menu-scroll-start) var(--menu-scroll-end);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.menu-scroll[data-scrollable], .menu[data-turning] > .menu-scroll {
+  --menu-scroll-inset: min(var(--menu-pad-block), calc(var(--menu-corner-radius) * .3));
 }
 .menu[data-plugin] {
   z-index: calc(var(--lux-layer-controls) + 1);
@@ -1903,8 +1920,6 @@ ${VOLUME_STYLE}.root[data-tight] .region {
   min-width: min(calc(var(--lux-target-minimum) * 3), var(--menu-width));
   max-width: var(--menu-width);
   box-sizing: border-box;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .menu ul {
   margin: 0;
@@ -1956,8 +1971,6 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   z-index: calc(var(--lux-layer-controls) + 1);
   max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
   box-sizing: border-box;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .root[data-width-compact]:not([data-width-small], [data-ad]) .menu {
   right: var(--lux-width-compact-menu-end-inset);
@@ -1968,6 +1981,7 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   right: auto;
 }
 .root[data-width-small]:not([data-ad]) .menu {
+  --menu-corner-radius: var(--lux-spacing-none);
   --menu-close-top: var(--lux-width-small-menu-close-top);
   --menu-close-end: var(--lux-width-small-menu-close-end);
   inset: 0;
@@ -1976,11 +1990,16 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   max-height: none;
   border-radius: inherit;
   background: var(--lux-color-surface-overlay);
+}
+.root[data-width-small]:not([data-ad]) .menu-scroll {
   scrollbar-width: thin;
 }
-.root:not([data-ad]) .menu[data-more] {
+.root:not([data-ad]) .menu-scroll[data-more],
+.menu[data-menu-style="panel"] > .menu-scroll[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
+  mask-size: 100% calc(100% + 2 * var(--menu-scroll-inset));
+  mask-position: center;
 }
 .menu-close {
   display: none;
@@ -1988,7 +2007,7 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
 .root[data-width-compact]:not([data-ad]) .menu-close {
   display: flex;
   position: sticky;
-  top: calc(var(--menu-close-top) - var(--lux-spacing-small));
+  top: calc(var(--menu-close-top) - var(--lux-spacing-small) - var(--menu-scroll-inset));
   margin-inline: auto calc(var(--menu-close-end) - var(--lux-spacing-small));
   margin-block-end: var(--lux-spacing-small);
   width: var(--lux-width-small-menu-close-size);
@@ -2495,6 +2514,7 @@ export class LuxPlayerElement extends HTMLElement {
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #seekLine = new LineMotion();
   #seekPoint = null;
+  #previewPoint = null;
   #seekLanding = null;
   #lineFrame = null;
   #dragWatch = null;
@@ -3109,7 +3129,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#themeSheet.cssRules[0].style.cssText = "";
       this.#useThemeSheet(this.#themeSheet);
     }
-    this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
+    this.#root.toggleAttribute("data-lux-fonts", themed && drawsThemeFont(this.#sections.theme_tokens?.tokens, families));
     this.#syncInheritedFontWatch();
     if (!themed) {
       return;
@@ -3586,7 +3606,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
-      source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      source, observeResize: false, occupiedRects: () => this.#captionObstacles(),
+      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true,
       pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
@@ -3679,6 +3700,10 @@ export class LuxPlayerElement extends HTMLElement {
       publish(node);
     }
     if (this.#skipFeedback?.node) publish(this.#skipFeedback.node);
+    if (!parts.scrubTime.hidden) {
+      const clearance = captionClearance(parts.scrubTime.getBoundingClientRect());
+      if (clearance !== null) addBox(clearance);
+    }
     const placement = this.#captionPlacement();
     if (placement !== null) {
       rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
@@ -3959,7 +3984,8 @@ export class LuxPlayerElement extends HTMLElement {
     const menuList = element("ul", { role: "menu" });
     const menuClose = element("button", { class: "menu-close", type: "button", text: "×" });
     const menuOptions = element("ul", { role: "menu", class: "menu-options" });
-    const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuClose, menuList]);
+    const menuScroll = element("div", { class: "menu-scroll" }, [menuClose, menuList]);
+    const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuScroll]);
     const politeLive = element("div", { class: "sr-only", role: "status", "aria-live": "polite" });
     const assertiveLive = element("div", { class: "sr-only", "aria-live": "assertive", "aria-atomic": "true" });
 
@@ -3992,11 +4018,11 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
+      dialog, surface, picture, video, canvas, poster, shade, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
       error, errorBody: errorSummary, errorDetails, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, statsShade, stats, statsRows, statsClose, statsCopy,
-      rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, menuOptions, politeLive,
+      rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuScroll, menuClose, menuList, menuOptions, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
     };
@@ -4060,6 +4086,13 @@ export class LuxPlayerElement extends HTMLElement {
       if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
         this.#rejectedPointerRelease = null;
       }
+      const volumeTouchPointerId = this.#volumeDrag?.type === "touch" ? this.#volumeDragPointer
+        : this.#volumePress?.type === "touch" ? this.#volumePress.id : null;
+      if (event.pointerType === "touch" && volumeTouchPointerId !== null && volumeTouchPointerId !== event.pointerId) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
         event.preventDefault();
         event.stopPropagation();
@@ -4078,6 +4111,11 @@ export class LuxPlayerElement extends HTMLElement {
         this.#cancelVolumeOpen();
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
+      }
+      const volumeInput = this.#controlNodes.get("volume")?.input;
+      if (event.pointerType === "touch" && volumeInput?.hasAttribute("data-volume-open")
+        && !this.#isVolumeControl(event.target)) {
+        this.#volumeSwallowClick = true;
       }
       if (!this.#isVolumeControl(event.target)) {
         this.#volumeTapped = false;
@@ -4123,6 +4161,12 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
+      if (this.#volumeSwallowClick) {
+        this.#volumeSwallowClick = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (event.detail === 0) {
         return;
       }
@@ -4151,6 +4195,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#surfaceTap = null;
       this.#releasedPointerType = "";
       this.#volumeMousePressFromTouch = false;
+      this.#volumeSwallowClick = false;
     });
     for (const label of [time, timeSecondary]) {
       label.addEventListener("click", () => {
@@ -4181,12 +4226,30 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     root.addEventListener("wheel", (event) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented) {
+        event.stopPropagation();
+        return;
+      }
       this.#onSeekWheel(event);
-      if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
-        this.#wheelOrigin.use("seek");
+      if (event.defaultPrevented) {
+        event.stopPropagation();
+        if (this.#wheel?.state !== "page" && this.#wheel !== null) {
+          this.#wheelOrigin.use("seek");
+        }
       }
     }, { passive: false });
+    const stopTouchEvents = (event) => {
+      const touch = event.type.startsWith("touch") || event.pointerType === "touch";
+      if (!touch) return;
+      if (event.type === "touchmove" && this.#hasTouchDrag() && event.cancelable) {
+        event.preventDefault();
+      }
+      event.stopPropagation();
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel",
+      "touchstart", "touchmove", "touchend", "touchcancel"]) {
+      root.addEventListener(type, stopTouchEvents, type === "touchmove" ? { passive: false } : undefined);
+    }
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
@@ -4499,6 +4562,7 @@ export class LuxPlayerElement extends HTMLElement {
       } : null;
     }
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
+    if (!visible) this.#showSeekPreview(false);
     this.#root.setAttribute("data-phase", modes.phase);
     this.#renderEnding();
     this.#renderLayout();
@@ -4661,7 +4725,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const [name, value] of Object.entries(sizes.glass ?? {})) {
       root.style.setProperty(`--control-glass-${name}`, `${value}px`);
     }
-    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
+    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap], ["mute-gap", sizes.muteGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
       ["button-reach", sizes.buttonAbove], ["button-across", sizes.buttonAcross],
       ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
@@ -4805,8 +4869,13 @@ export class LuxPlayerElement extends HTMLElement {
       if (player !== undefined && this.#applyPlayerWidth(player.contentRect.width)) {
         this.#observePlayerAgain();
       }
+      this.#syncMenuScroll();
       this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
+      if (this.#adBar !== null) {
+        this.#fitThemeLayout();
+        this.#syncAdInset();
+      }
       this.#scheduleFit();
     });
     this.#fitFrame = globalThis.requestAnimationFrame(() => {
@@ -5228,6 +5297,10 @@ export class LuxPlayerElement extends HTMLElement {
   #isVolumeControl(node) {
     return node instanceof Element
       && node.closest('[data-control="mute"], [data-control="volume"], .volume-frame') !== null;
+  }
+
+  #hasTouchDrag() {
+    return this.#pointer?.finger === true || this.#volumeDrag?.type === "touch" || this.#volumePress?.type === "touch";
   }
 
   #listenVolumeHover(node) {
@@ -6242,6 +6315,7 @@ export class LuxPlayerElement extends HTMLElement {
     const ui = this.#ui;
     if (range === null || ui === null) {
       this.#resetSeekLine();
+      this.#showSeekPreview(false);
       return;
     }
     const { bar } = range;
@@ -6273,16 +6347,7 @@ export class LuxPlayerElement extends HTMLElement {
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (seekPosition - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
-    parts.scrubTime.hidden = fingerFraction == null;
-    if (fingerFraction != null) {
-      const visualFraction = parts.controls.dir === "rtl" ? 1 - fraction : fraction;
-      parts.scrubTime.style.left = `clamp(2em, ${visualFraction * 100}%, 100% - 2em)`;
-      parts.scrubTime.textContent = bar.live
-        ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
-        : formatClock(Math.round(seconds));
-      labelChapter(parts.scrubTime, parts.seekbar.hasAttribute("data-chapter-gaps")
-        ? chapterTitleAt(bar.chapters ?? [], seekPosition) : "", this.ownerDocument);
-    }
+    this.#paintSeekPreview(range, fingerFraction);
     let text;
     let secondary = "";
     if (bar.live) {
@@ -6311,6 +6376,64 @@ export class LuxPlayerElement extends HTMLElement {
       text = formatClock(seconds);
     }
     this.#renderTime(text, secondary);
+  }
+
+  #seekPreviewFraction(range, fingerFraction) {
+    if (fingerFraction != null) return { fraction: fingerFraction, finger: true };
+    if (this.#pointer !== null && this.#pointer.fraction !== null) return { fraction: this.#pointer.fraction, finger: false };
+    const tv = this.#layout === "tv";
+    const showing = this.#chromeVisible();
+    if (showing && this.#pointer === null && this.#seekPoint !== null && this.#previewPoint !== null) {
+      return { fraction: this.#previewPoint, finger: false };
+    }
+    const scrub = range.bar.scrub;
+    if (showing && tv && scrub !== null && range.length > 0) {
+      return { fraction: clamp((scrub.position_us - range.start) / range.length, 0, 1), finger: false };
+    }
+    return null;
+  }
+
+  #showSeekPreview(shown, finger = false) {
+    const node = this.#parts.scrubTime;
+    this.#root.toggleAttribute("data-preview-hides-captions",
+      shown && hidesCaptionsWhileDragging({ finger, width: this.#root.clientWidth }));
+    if (node.hidden === shown) {
+      node.hidden = !shown;
+      this.#captionLayer?.relayout();
+    }
+  }
+
+  #paintSeekPreview(range, fingerFraction) {
+    const parts = this.#parts;
+    const node = parts.scrubTime;
+    const found = this.#seekPreviewFraction(range, fingerFraction);
+    const shown = found !== null && !this.#root.hasAttribute("data-ad");
+    this.#showSeekPreview(shown, shown && found.finger);
+    if (!shown) return;
+    const { bar } = range;
+    const position = range.start + found.fraction * range.length;
+    const tv = this.#layout === "tv";
+    const document = this.ownerDocument;
+    const time = bar.live
+      ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
+      : formatClock(Math.round((position - range.start) / 1e6));
+    const line = parts.seekbar.getBoundingClientRect();
+    const ad = !bar.live && adMarkAt(bar.ad_markers ?? [], {
+      position, playhead: bar.playhead.position_us, start: range.start, end: range.end, width: line.width,
+    });
+    writeSeekPreview(node, { time, ad: ad ? this.#text("seek.ad_mark") : "" }, document);
+    labelChapter(node, parts.seekbar.hasAttribute("data-chapter-gaps")
+      ? chapterTitleAt(bar.chapters ?? [], position) : "", document);
+    placeSeekPreview(node, {
+      left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv, finger: found.finger }),
+      bottom: seekPreviewBottom({
+        seekbarBottom: line.bottom, lineTop: parts.track.getBoundingClientRect().top, tv, finger: found.finger,
+        edge: parts.seekbar.closest('[data-region="edge"]') !== null,
+      }),
+      tv,
+      reducedMotion: this.#reducesMotion(),
+    });
+    this.#captionLayer?.updateAvoidance();
   }
 
   #drawSeekLine(fraction, position, range, held) {
@@ -6430,8 +6553,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderMenu() {
-    const container = this.#parts.menu;
-    const list = this.#parts.menuList;
+    const { menu: container, menuScroll, menuList: list } = this.#parts;
     const level = this.#menuLevel();
     this.#syncVolumePopup();
     if (level === null) {
@@ -6455,12 +6577,14 @@ export class LuxPlayerElement extends HTMLElement {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
       usualSpeed: () => this.#text("menu.speed.normal"), detailed: this.#showsDetail(),
     };
-    const entries = (columns === null ? level.node : this.#sections.menu.root).children.map((child) => {
+    const children = (columns === null ? level.node : this.#sections.menu.root).children;
+    const statisticsIndex = children.findIndex((child) => child.id === STATISTICS_MENU_ITEM);
+    const entries = children.map((child, menuIndex) => {
       if (child.id === STATISTICS_MENU_ITEM) {
-        return { kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
+        return { menuIndex, kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
       }
       return {
-        kind: child.kind, selected: child.selected,
+        menuIndex, kind: child.kind, selected: child.selected,
         ...(style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
         ...(style === "panel" ? menuRowText(child, level.node, texts)
           : { label: style === "list" ? listChoiceLabel(child, texts.label) : this.#nodeLabel(child) }),
@@ -6470,7 +6594,12 @@ export class LuxPlayerElement extends HTMLElement {
       kind: child.kind, selected: child.selected, label: listChoiceLabel(child, texts.label),
     }));
     if ((columns !== null || level.trail.length === 0) && this.#sections.menu.plugin !== true) {
-      entries.push(...this.#menuCommands());
+      const commands = this.#menuCommands();
+      if (style === "panel" && columns === null && statisticsIndex >= 0) {
+        entries.splice(statisticsIndex, 0, ...commands);
+      } else {
+        entries.push(...commands);
+      }
     }
     const menu = this.#sections.menu;
     const showBack = columns === null && (level.trail.length > 0 || menu.plugin === true);
@@ -6502,16 +6631,16 @@ export class LuxPlayerElement extends HTMLElement {
     const dot = moves && columns !== null && !opening && !turns ? chosenDot(options)?.top ?? null : null;
     if (rebuilt) {
       this.#menuKey = key;
-      container.scrollTop = 0;
+      menuScroll.scrollTop = 0;
       this.#removeMenuHeader();
       if (showBack) {
         const back = element("button", { part: "button menu-back", class: "menu-back", type: "button", "aria-label": title, text: `‹ ${title}` });
         if (style !== null) {
           back.replaceChildren(this.#menuIcon("icon.back"), element("span", { class: "menu-label", text: title }));
         }
-        container.insertBefore(back, list);
+        menuScroll.insertBefore(back, list);
       } else if (style !== null && columns === null) {
-        container.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
+        menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
       this.#renderMenuClose(style);
       const made = entries.map((entry, index) => {
@@ -6521,7 +6650,7 @@ export class LuxPlayerElement extends HTMLElement {
         if (entry.control !== undefined) {
           properties["data-menu-control"] = String(entry.control);
         } else {
-          properties[columns === null ? "data-index" : "data-category"] = String(index);
+          properties[columns === null ? "data-index" : "data-category"] = String(entry.menuIndex);
         }
         if (entry.kind === "submenu") {
           properties["aria-haspopup"] = "menu";
@@ -6557,7 +6686,9 @@ export class LuxPlayerElement extends HTMLElement {
     const kept = this.#menuHighlight === level.highlighted
       ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
       : undefined;
-    const highlighted = kept ?? (columns?.inside ? options.children : items)[level.highlighted];
+    const engineHighlighted = style === "panel"
+      ? items.find((item) => item.dataset.index === String(level.highlighted)) : undefined;
+    const highlighted = kept ?? engineHighlighted ?? (columns?.inside ? options.children : items)[level.highlighted];
     rows.forEach((item) => {
       item.toggleAttribute("data-highlighted", item === highlighted);
       item.setAttribute("tabindex", item === highlighted ? "0" : "-1");
@@ -6569,7 +6700,8 @@ export class LuxPlayerElement extends HTMLElement {
       highlighted?.focus({ preventScroll: true });
     }
     const current = this.#root.getRootNode().activeElement;
-    const scroller = style === "list" ? current?.parentElement : container;
+    this.#syncMenuScroll();
+    const scroller = style === "list" ? current?.parentElement : menuScroll;
     if (list.contains(current) || options.contains(current)) {
       const panel = scroller.getBoundingClientRect();
       const item = current.getBoundingClientRect();
@@ -6595,8 +6727,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #groupMenuRows(items, entries, page) {
-    const nodes = entries.map((entry, index) => index < page.children.length
-      ? { ...page.children[index], label: entry.label } : undefined);
+    const nodes = entries.map((entry) => entry.menuIndex === undefined
+      ? undefined : { ...page.children[entry.menuIndex], label: entry.label });
     return groupedRows(items, nodes, {
       title: (key) => this.#text(key),
       nowLine: (node) => this.#text("menu.quality.playing_now", { value: playingText(node?.video) }),
@@ -6624,7 +6756,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderSheetMenu(style) {
-    const { menu: container, menuList: list, menuOptions, menuClose } = this.#parts;
+    const { menu: container, menuScroll, menuList: list, menuOptions, menuClose } = this.#parts;
     const menu = this.#sections.menu;
     const view = sheetView(menu);
     if (view === null) return;
@@ -6650,7 +6782,7 @@ export class LuxPlayerElement extends HTMLElement {
     const turn = moves && turns ? { ...this.#takeMenuPage(shown.path), forwards: view.paged } : null;
     if (rebuilt) {
       this.#menuKey = key;
-      const scrolled = turns || opening ? 0 : container.scrollTop;
+      const scrolled = turns || opening ? 0 : menuScroll.scrollTop;
       this.#removeMenuHeader();
       menuOptions.remove();
       const icon = (token) => this.#menuIcon(token);
@@ -6662,14 +6794,14 @@ export class LuxPlayerElement extends HTMLElement {
           this.#menuIcon("icon.back"), element("span", { class: "menu-label", text: title }),
         ]);
         back.firstChild.classList.add("icon-mirrors");
-        container.insertBefore(back, list);
+        menuScroll.insertBefore(back, list);
       } else {
-        container.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
+        menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
       this.#renderMenuClose(style);
       list.classList.toggle("menu-blocks", !view.paged);
       list.replaceChildren(...(view.paged ? sheetPageContent(view.node, tools) : sheetContent(view.node, commands, tools)));
-      container.scrollTop = scrolled;
+      menuScroll.scrollTop = scrolled;
     }
     const items = [...list.querySelectorAll('[role^="menuitem"]')];
     const spot = `${menu.path.join()}:${menu.highlighted}`;
@@ -6686,10 +6818,11 @@ export class LuxPlayerElement extends HTMLElement {
     if (moved || !this.#menuContainsFocus()) {
       highlighted?.focus({ preventScroll: true });
     }
+    this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
-      const panel = container.getBoundingClientRect();
+      const panel = menuScroll.getBoundingClientRect();
       const item = highlighted.getBoundingClientRect();
-      container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
+      menuScroll.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
         + Math.ceil(Math.max(0, item.bottom - panel.bottom));
     }
     this.#menuHighlight = spot;
@@ -6725,7 +6858,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #moveColumns(opening, turn, shown) {
-    const { menu, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const motion = this.#menuMotion;
     if (opening) {
       this.#menuToggled = true;
@@ -6735,7 +6868,7 @@ export class LuxPlayerElement extends HTMLElement {
       });
     } else if (turn !== null) {
       turnList(motion, {
-        menu, categories: menuList, options: menuOptions, past: turn.past,
+        scroller: menuScroll, categories: menuList, options: menuOptions, past: turn.past,
         down: shown.category > this.#menuShown.category, from: this.#menuShown.category,
       });
     }
@@ -6804,7 +6937,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #menuHeader() {
-    return [...this.#parts.menu.querySelectorAll(":scope > :is(.menu-back, .menu-title)")];
+    return [...this.#parts.menuScroll.querySelectorAll(":scope > :is(.menu-back, .menu-title)")];
   }
 
   #removeMenuHeader() {
@@ -6818,9 +6951,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #takeMenuPage(path) {
-    const { menu, menuList } = this.#parts;
+    const { menu, menuScroll, menuList } = this.#parts;
     const height = this.#menuMotion.height(menu);
-    const top = `${-menu.scrollTop}px`;
+    const top = `${-menuScroll.scrollTop}px`;
     const rows = menuList.cloneNode(false);
     rows.append(...menuList.children);
     const past = element("div", { class: "menu-past", "aria-hidden": "true", inert: "" },
@@ -6830,7 +6963,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #moveMenu(opening, turn, shown) {
-    const { menu, menuList } = this.#parts;
+    const { menu, menuScroll, menuList } = this.#parts;
     if (opening) {
       this.#menuToggled = true;
       this.#menuMotion.open({
@@ -6838,9 +6971,11 @@ export class LuxPlayerElement extends HTMLElement {
       });
     } else if (turn !== null) {
       this.#menuMotion.turn({
-        menu, ...turn, content: [...this.#menuHeader(), menuList],
+        menu, scroller: menuScroll, ...turn, content: [...this.#menuHeader(), menuList],
         mirrored: this.#sections.modes?.rtl === true,
-        scale: this.#layout === "tv" && !isSheetStyle(menu.getAttribute("data-menu-style")) ? MENU_TV_SCALE : 1,
+        scale: menuTransitionScale({
+          tv: this.#layout === "tv", style: menu.getAttribute("data-menu-style"),
+        }),
       });
     } else if (shown.chosen >= 0 && shown.chosen !== this.#menuShown?.chosen) {
       this.#menuMotion.choose(this.#menuItems()[shown.chosen]?.querySelector(".icon"));
@@ -6853,7 +6988,6 @@ export class LuxPlayerElement extends HTMLElement {
     const style = this.#sections.menu.plugin === true && themed === "panel" ? null : themed;
     const menu = this.#parts.menu;
     if (isSheetStyle(style)) {
-      menu.removeAttribute("data-more");
       applySheetMenu(menu, style, {
         tv: this.#layout === "tv", touch: this.#layout === "mobile",
         portrait: this.#visibleHeight() > root.clientWidth,
@@ -6923,11 +7057,17 @@ export class LuxPlayerElement extends HTMLElement {
     item.toggleAttribute("data-break", previous?.kind === "submenu");
   }
 
+  #syncMenuScroll() {
+    const { menu, menuScroll } = this.#parts;
+    menuScroll.toggleAttribute("data-scrollable", !menu.hidden && menu.getAttribute("data-menu-style") !== "list"
+      && menuScroll.scrollHeight > menuScroll.clientHeight);
+  }
+
   #syncMenuFade() {
-    const { menu, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const columns = menu.getAttribute("data-menu-style") === "list";
-    for (const node of [menu, menuList, menuOptions]) {
-      node.toggleAttribute("data-more", (node === menu) !== columns
+    for (const node of [menuScroll, menuList, menuOptions]) {
+      node.toggleAttribute("data-more", (node === menuScroll) !== columns
         && node.scrollHeight > node.scrollTop + node.clientHeight + 1);
     }
   }
@@ -6990,8 +7130,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const offset = direction === 0 ? -1 : 1;
     const next = items[(index + offset + items.length) % items.length];
+    const engineHighlighted = style === "panel"
+      ? items.find((item) => item.dataset.index === String(this.#menuHighlight)) : items[this.#menuHighlight];
     const local = next.hasAttribute("data-menu-control")
-      || (target.hasAttribute("data-menu-control") && next === items[this.#menuHighlight]);
+      || (target.hasAttribute("data-menu-control") && next === engineHighlighted);
     if (!local) {
       return false;
     }
@@ -7617,6 +7759,7 @@ export class LuxPlayerElement extends HTMLElement {
   #clearProgressPointer() {
     this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
+    this.#previewPoint = null;
     this.#pointAtSeek(null);
   }
 
@@ -7650,7 +7793,14 @@ export class LuxPlayerElement extends HTMLElement {
       && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
     seekbar.toggleAttribute("data-hover", over);
-    this.#pointAtSeek(over ? this.#fractionAt(event.clientX) : null);
+    const onLine = over && x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
+    const fraction = over ? this.#fractionAt(event.clientX) : null;
+    const previewChanged = this.#previewPoint !== (onLine ? fraction : null);
+    this.#previewPoint = onLine ? fraction : null;
+    if (this.#seekPoint === fraction && previewChanged) {
+      this.#paintSeek();
+    }
+    this.#pointAtSeek(fraction);
   }
 
   #setSeekContact(pointerType) {
@@ -7736,7 +7886,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #endFingerFeedback() {
     this.#parts.seekbar.removeAttribute("data-finger-scrub");
-    this.#parts.scrubTime.hidden = true;
+    this.#showSeekPreview(false);
   }
 
   #onSeekPointerCancel(event) {
@@ -8426,6 +8576,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]) {
       chrome.hidden = !this.controls;
     }
+    parts.shade.hidden = !this.controls;
     this.#renderReplay();
     this.#renderCentrePlay();
     parts.controls.setAttribute("aria-label", this.#labels.player);

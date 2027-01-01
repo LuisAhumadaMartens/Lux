@@ -37,6 +37,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
 #include "lux/desktop_ui/display_hdr.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/playback_pressure.h"
@@ -82,6 +83,10 @@
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
+
+#ifdef __APPLE__
+#include "lux/desktop_ui/fullscreen_slide_mac.h"
+#endif
 
 #ifdef LUX_DESKTOP_ADS
 #include "lux/desktop_ui/desktop_ad_session.h"
@@ -186,6 +191,8 @@ struct WindowLifetime {
 
 }
 
+namespace {
+
 CaptionStyleReport PublicCaptionStyleReport(
     const umbra::text::CaptionStyleReport& report) {
   CaptionStyleReport result{
@@ -202,6 +209,8 @@ CaptionStyleReport PublicCaptionStyleReport(
         .message = diagnostic.message});
   }
   return result;
+}
+
 }
 
 void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
@@ -354,6 +363,12 @@ class DesktopWindow::Impl final
     };
     driver_ = std::make_unique<umbra::ui::UiDriver>(clock, adapter_,
                                                     std::move(options));
+#ifdef __APPLE__
+    fullscreen_slide_ = CreateFullscreenSlideMac(
+        window_->window->get(), [this](Point point, bool fullscreen) {
+          return CanSlideFullscreen(point, fullscreen);
+        });
+#endif
     config_watch_ = umbra::player_ui::WatchUiConfig(
         player, umbra::ui::Layout::kDesktop, rtl,
         [this](umbra::ui::UiConfig updated) {
@@ -374,6 +389,9 @@ class DesktopWindow::Impl final
 
   ~Impl() override {
     alive_.reset();
+#ifdef __APPLE__
+    fullscreen_slide_.reset();
+#endif
     refresh_observer_->Detach();
 #ifdef LUX_DESKTOP_ADS
     ad_session_.reset();
@@ -438,6 +456,11 @@ class DesktopWindow::Impl final
 
   bool PumpEvents() {
     const HostLifetime alive = lifetime_;
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr && ui_ != nullptr) {
+      fullscreen_slide_->SetMotionEnabled(!ui_->Contexts().reduced_motion);
+    }
+#endif
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (alive.Expired() || !HandleWindowEvent(event)) {
@@ -451,6 +474,27 @@ class DesktopWindow::Impl final
     if (alive.Expired() || (received && !HandleWindowEvent(event))) {
       return false;
     }
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr) {
+      fullscreen_slide_->Tick();
+      if (presenter_ != nullptr) {
+        presenter_->SetPictureOffset(fullscreen_slide_->PictureOffset());
+      }
+      const auto completion = fullscreen_slide_->TakeCompletion();
+      if (completion &&
+          CanSlideFullscreen(completion->origin, completion->fullscreen)) {
+        fullscreen_slide_->Cancel();
+        if (presenter_ != nullptr) {
+          presenter_->SetPictureOffset(0);
+        }
+        driver_->Dispatch(umbra::ui::Intent{umbra::ui::ToggleFullscreen {}});
+        if (alive.Expired()) {
+          return false;
+        }
+        DrainHostEffects();
+      }
+    }
+#endif
 #ifdef LUX_DESKTOP_ADS
     if (!alive.Expired()) {
       TickAd();
@@ -1122,10 +1166,17 @@ class DesktopWindow::Impl final
       return;
     }
     const bool on_screen = OnScreen();
+#ifdef __APPLE__
+    const bool slide_animating =
+        fullscreen_slide_ != nullptr && fullscreen_slide_->IsAnimating();
+#else
+    constexpr bool slide_animating = false;
+#endif
     if (!on_screen) {
       drawn_.reset();
     }
-    if (on_screen && (prepared.animated || prepared.playing)) {
+    if (on_screen &&
+        (prepared.animated || prepared.playing || slide_animating)) {
       if (!requested_continuous_) {
         requested_continuous_ = true;
         presenter_->RequestRefresh(
@@ -1143,8 +1194,33 @@ class DesktopWindow::Impl final
     }
   }
 
+#ifdef __APPLE__
+  void CancelFullscreenSlideForEvent(const SDL_Event& event) {
+    if (fullscreen_slide_ != nullptr &&
+        (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
+         event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN ||
+         event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+         event.type == SDL_EVENT_WINDOW_HIDDEN ||
+         event.type == SDL_EVENT_WINDOW_MINIMIZED ||
+         event.type == SDL_EVENT_WINDOW_MOVED ||
+         event.type == SDL_EVENT_WINDOW_RESIZED ||
+         event.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ||
+         event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+         event.type == SDL_EVENT_FINGER_DOWN ||
+         event.type == SDL_EVENT_KEY_DOWN)) {
+      fullscreen_slide_->Cancel();
+      if (presenter_ != nullptr) {
+        presenter_->SetPictureOffset(0);
+      }
+    }
+  }
+#endif
+
   bool HandleWindowEvent(const SDL_Event& event) {
     const HostLifetime alive = lifetime_;
+#ifdef __APPLE__
+    CancelFullscreenSlideForEvent(event);
+#endif
     ++event_count_;
     if (event.type == SDL_EVENT_QUIT ||
         event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
@@ -1203,6 +1279,53 @@ class DesktopWindow::Impl final
     }
     return true;
   }
+
+#ifdef __APPLE__
+  bool CanSlideFullscreen(Point point, bool fullscreen) const {
+    if (ui_ == nullptr || presenter_ == nullptr || fullscreen_ != fullscreen ||
+        !umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
+             .Get(umbra::settings::kUiFullscreenSwipeGesture)) {
+      return false;
+    }
+    const auto& state = driver_->State();
+    if (fullscreen != umbra::ui::Is<umbra::ui::presentation::Fullscreen>(
+                          state.presentation)) {
+      return false;
+    }
+    const bool playback_allows_slide =
+        umbra::ui::Is<umbra::ui::playback::Playing>(state.playback) ||
+        umbra::ui::Is<umbra::ui::playback::Paused>(state.playback) ||
+        (umbra::ui::Is<umbra::ui::playback::Buffering>(state.playback) &&
+         !std::get<umbra::ui::playback::Buffering>(state.playback).spinner);
+    if (umbra::ui::InAdBreak(state) || umbra::ui::InPip(state) ||
+        umbra::ui::MenuIsOpen(state) || state.notice || state.warning ||
+        state.connection || state.skip || umbra::ui::UpNextShown(state) ||
+        !playback_allows_slide) {
+      return false;
+    }
+    const Layout& layout = ui_->GetLayout();
+    if (layout.menu || layout.error || layout.notice || layout.reconnecting ||
+        layout.live_ended || layout.statistics_code ||
+        layout.statistics_panel || layout.up_next || layout.spinner ||
+        layout.provider_reserved.Contains(point) ||
+        layout.HitTest(point).has_value() ||
+        (layout.centre_play && layout.centre_play->shown &&
+         layout.centre_play->box.Contains(point)) ||
+        (layout.volume_body && layout.volume_body->Contains(point))) {
+      return false;
+    }
+    if (fullscreen && (point.y < 24 || point.y > layout.viewport.height - 24)) {
+      return false;
+    }
+    const float density = presenter_->PixelDensity();
+    const auto video = presenter_->VideoRect();
+    return density > 0 && Rect{static_cast<float>(video.x) / density,
+                               static_cast<float>(video.y) / density,
+                               static_cast<float>(video.width) / density,
+                               static_cast<float>(video.height) / density}
+                              .Contains(point);
+  }
+#endif
 
   void RetryPlayback() {
     const HostLifetime alive = lifetime_;
@@ -1426,6 +1549,9 @@ class DesktopWindow::Impl final
   umbra::player::Subscription config_watch_;
   std::shared_ptr<RefreshObserver> refresh_observer_;
   std::unique_ptr<DesktopUi> ui_;
+#ifdef __APPLE__
+  std::unique_ptr<FullscreenSlideMac> fullscreen_slide_;
+#endif
   std::optional<umbra::ui::Micros> statistics_read_us_;
   std::uint64_t ui_generation_ = 0;
   bool link_driven_ = false;

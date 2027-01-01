@@ -14,7 +14,7 @@ import token_fixture
 import token_model
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-TOKENS = ROOT / "themes/classic/tokens"
+TOKENS = ROOT / "tools/design/tokens"
 DESCRIPTION = "Fixture token used by the generator tests."
 
 
@@ -29,7 +29,7 @@ class Fixture:
     def __init__(self):
         self.directory = tempfile.TemporaryDirectory()
         self.base = pathlib.Path(self.directory.name)
-        self.root = self.base / "themes/classic/tokens"
+        self.root = self.base / "tools/design/tokens"
         token_fixture.copy_sources(self.base)
 
     def edit(self, name, change):

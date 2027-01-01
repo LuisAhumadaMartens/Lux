@@ -896,10 +896,16 @@ test("Chromium enters picture-in-picture by touch in a compact phone player", { 
     const button = page.getByRole("menuitemcheckbox", { name: "Picture in picture", exact: true });
     assert.equal(await page.getByRole("button", { name: "Picture in picture", exact: true }).count(), 0);
     await settings.tap();
+    await button.waitFor();
+    const ringed = () => fixture(page, ({ element }) => element.shadowRoot.querySelectorAll(".menu :focus-visible").length);
+    assert.equal(await ringed(), 0);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await ringed(), 1);
     await button.scrollIntoViewIfNeeded();
     const bounds = await root.boundingBox();
     const target = await button.boundingBox();
-    assert.ok(target.width >= 48 && target.height >= 48, JSON.stringify(target));
+    const menuBounds = await page.getByRole("menu").boundingBox();
+    assert.ok(target.width >= menuBounds.width - 1 && target.height >= 42, JSON.stringify({ target, menuBounds }));
     assert.ok(target.x >= bounds.x && target.x + target.width <= bounds.x + bounds.width &&
       target.y >= bounds.y && target.y + target.height <= bounds.y + bounds.height,
     JSON.stringify({ target, bounds }));
@@ -1018,7 +1024,7 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     await ready(page);
     assert.deepEqual(await fixture(page, ({ element }) => element.ui !== null && globalThis.fixture.errors), []);
     await openSettings(page);
-    assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Audio", "Quality", "Speed"]);
+    assert.deepEqual(await page.getByRole("menuitem").locator(":scope > .menu-label").allTextContents(), ["Quality", "Audio", "Speed"]);
     assert.equal(await page.locator("lux-player [data-control=settings]").getAttribute("aria-expanded"), "true");
 
     await page.getByRole("menuitem", { name: "Audio" }).click();
@@ -1028,7 +1034,8 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     assert.equal(await page.getByRole("menuitemradio").nth(0).getAttribute("aria-checked"), "true");
     assert.equal(await page.getByRole("menuitemradio").nth(1).getAttribute("aria-checked"), "false");
     await page.getByRole("menuitemradio").nth(1).click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { checked: true }).and(page.getByRole("menuitemradio").nth(1)).waitFor();
+    await closeSubmenu(page);
 
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Audio" }).click();
@@ -1041,12 +1048,14 @@ test("the settings menu lists audio and quality, and a choice changes the track 
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Quality" }).click();
     await page.getByRole("menuitemradio").first().waitFor();
-    const quality = await page.getByRole("menuitemradio").allTextContents();
+    const quality = await page.getByRole("menuitemradio").locator(":scope > .menu-label").allTextContents();
     assert.ok(quality.length >= 3, JSON.stringify(quality));
     assert.equal(quality[0], "Auto");
     assert.equal(await page.getByRole("menuitemradio").nth(0).getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio").nth(quality.length - 1).click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { checked: true })
+      .and(page.getByRole("menuitemradio").nth(quality.length - 1)).waitFor();
+    await closeSubmenu(page);
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Quality" }).click();
     await page.getByRole("menuitemradio").first().waitFor();
@@ -1175,11 +1184,38 @@ test("a list theme shows its categories beside their choices and closes in one s
         return [Math.round(box.width), Math.round(box.left - category.right)];
       });
     });
-    assert.deepEqual([...new Set((await columns()).map(String))], ["200,34"]);
+    assert.deepEqual([...new Set((await columns()).map(String))], ["200,14"]);
     await page.keyboard.press("ArrowRight");
     await choices("Quality").locator("[aria-checked=true]:focus").waitFor();
     await page.keyboard.press("ArrowLeft");
     await focused("Quality");
+    const rows = () => fixture(page, ({ element }) => {
+      const list = element.shadowRoot.querySelector(".menu-scroll > ul:not(.menu-options)");
+      return [...list.children].map((row) => {
+        const box = row.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(row);
+        const word = text.getBoundingClientRect();
+        const style = getComputedStyle(row);
+        const pressed = element.shadowRoot.elementFromPoint(box.left - 30, box.top + box.height / 2);
+        return {
+          start: word.left - box.left, end: box.right - word.right, right: box.right, width: box.width,
+          ring: row.matches(":focus-visible") ? [style.outlineWidth, style.outlineOffset, style.borderRadius] : null,
+          reaches: pressed?.closest("[role^=menuitem]") === row,
+        };
+      });
+    });
+    const even = (measured) => {
+      for (const row of measured) {
+        assert.ok(Math.abs(row.start - 10) < .6 && Math.abs(row.end - 10) < .6, JSON.stringify(row));
+        assert.ok(Math.abs(row.right - measured[0].right) < .1);
+        assert.equal(row.reaches, true);
+      }
+      assert.ok(new Set(measured.map(({ width }) => Math.round(width))).size > 1);
+    };
+    const measured = await rows();
+    even(measured);
+    assert.deepEqual(measured.filter(({ ring }) => ring !== null).map(({ ring }) => ring), [["2px", "-2px", "11px"]]);
 
     await category("Speed").click();
     await choices("Speed").waitFor();
@@ -1188,7 +1224,27 @@ test("a list theme shows its categories beside their choices and closes in one s
     await choices("Speed").locator("[aria-checked=true]", { hasText: "1.5×" }).waitFor();
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
 
-    await category("Quality").click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const turn = await fixture(page, async ({ element }) => {
+      const shadow = element.shadowRoot;
+      const box = () => {
+        const { left, width } = shadow.querySelector('.menu-options:not(.menu-past) [role^="menuitem"]').getBoundingClientRect();
+        return [left, width];
+      };
+      [...shadow.querySelectorAll(".menu-scroll > ul:first-of-type > li, .menu-scroll > ul:first-of-type > button")]
+        .find((row) => row.textContent.includes("Quality")).click();
+      const frames = [];
+      let turned = false;
+      const end = performance.now() + 400;
+      while (performance.now() < end) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        turned ||= shadow.querySelector(".menu-past") !== null;
+        frames.push(box().map(Math.round).join());
+      }
+      return { turned, frames: [...new Set(frames)].length };
+    });
+    assert.deepEqual(turn, { turned: true, frames: 1 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await choices("Quality").waitFor();
     await category("Speed").click();
     await choices("Speed").waitFor();
@@ -1227,7 +1283,16 @@ test("a list theme shows its categories beside their choices and closes in one s
     await near.waitFor();
     await settings.click();
     await choices("Quality").waitFor();
-    assert.deepEqual([...new Set((await columns()).map(String))], ["140,20"]);
+    assert.deepEqual([...new Set((await columns()).map(String))], ["140,0"]);
+    assert.deepEqual(await fixture(page, ({ element }) => {
+      const shadow = element.shadowRoot;
+      const rows = [...shadow.querySelectorAll('.menu-options:not(.menu-past) [role^="menuitem"]')];
+      return rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        const inside = box.bottom < element.getBoundingClientRect().bottom;
+        return inside && !row.contains(shadow.elementFromPoint(box.left + 1, box.top + box.height / 2));
+      }).map((row) => row.textContent);
+    }), []);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
@@ -1309,6 +1374,73 @@ test("a drawer theme stands on the whole right edge with its own close button", 
     await context.close();
   }
 });
+
+for (const [style, theme] of [
+  ["panel", "dawn"], ["list", "comet"], ["sheet", "lantern"], ["drawer", "beam"],
+]) {
+  test(`the ${style} settings scroll without a rounded clip over the video`, { skip: skipChromium }, async () => {
+    const { page, failures, close } = await openEngine({ "ui.theme.id": `cat.lux.theme.${theme}` }, "/hls/master.m3u8", undefined, {
+      width: 400, contextOptions: { reducedMotion: "reduce" },
+    });
+    try {
+      await ready(page);
+      await page.addStyleTag({ content: `
+        lux-player { height: 225px; border-radius: 18px; overflow: clip; }
+        lux-player::part(menu) { border-radius: 18px; }
+      ` });
+      await fixture(page, ({ player }) => {
+        for (let track = 1; track <= 16; track += 1) {
+          player.addTextTrack(1, `Caption track ${String(track).padStart(2, "0")}`, "en");
+        }
+      });
+      const { width, height } = await page.locator("lux-player").boundingBox();
+      assert.deepEqual([width, height], [400, 225]);
+      const menu = page.locator("lux-player [part=menu]");
+      await page.locator("lux-player [data-control=settings]").click();
+      await menu.waitFor();
+      assert.equal(await menu.getAttribute("data-menu-style"), style);
+      assert.equal(await menu.evaluate((node) => getComputedStyle(node).borderTopLeftRadius), "18px");
+      const roundedClips = () => fixture(page, ({ element }) => {
+        const video = element.videoElement;
+        const picture = video.getBoundingClientRect();
+        return [...element.shadowRoot.querySelectorAll("*")].filter((node) => {
+          if (node.contains(video) || !node.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+          const box = node.getBoundingClientRect();
+          if (Math.min(picture.right, box.right) <= Math.max(picture.left, box.left)
+              || Math.min(picture.bottom, box.bottom) <= Math.max(picture.top, box.top)) return false;
+          const css = getComputedStyle(node);
+          return (css.overflowX !== "visible" || css.overflowY !== "visible")
+            && [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius]
+              .some((radius) => radius.split(" ").some((length) => Number.parseFloat(length) > 0));
+        }).map((node) => node.getAttribute("class") ?? node.localName);
+      });
+      assert.deepEqual(await roundedClips(), []);
+      await menu.getByRole("menuitem", { name: /^Subtitles\b/ }).click();
+      const last = menu.getByRole("menuitemradio", { name: "Caption track 16", exact: true });
+      await last.waitFor();
+      assert.deepEqual(await roundedClips(), []);
+      const scroller = menu.locator(style === "list" ? ".menu-options" : ".menu-scroll");
+      const scroll = await scroller.evaluate((node) => ({
+        distance: node.scrollHeight - node.clientHeight, mask: getComputedStyle(node).maskImage,
+      }));
+      assert.ok(scroll.distance > 0);
+      assert.notEqual(scroll.mask, "none");
+      const viewport = await scroller.boundingBox();
+      assert.ok((await last.boundingBox()).y >= viewport.y + viewport.height);
+      await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+      await page.mouse.wheel(0, scroll.distance + 20);
+      await page.waitForFunction(([node, row]) => {
+        const viewport = node.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        return node.scrollTop > 0 && box.top >= viewport.top && box.bottom <= viewport.bottom
+          && getComputedStyle(node).maskImage === "none";
+      }, [await scroller.elementHandle(), await last.elementHandle()]);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test("the settings panel lists the speeds of the theme and names what the mute row does", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
@@ -1449,7 +1581,7 @@ test("a click and the shared keys play, pause and seek through the machine, and 
     const width = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => Number.parseFloat(node.style.width));
     await page.waitForFunction(() => Number.parseFloat(globalThis.fixture.element.shadowRoot.querySelector("[part=seekbar-played]").style.width) > 0, undefined, { timeout: 30000 });
     assert.ok((await width()) > 0);
-    assert.match(await page.locator("lux-player [part=time]").textContent(), /^0:0\d \/ 0:0[12]$/);
+    assert.match(await page.locator("lux-player [part=time]").textContent(), /^0:0\d\/0:0[12]$/);
 
     await page.locator("lux-player [part=root]").focus();
     await page.keyboard.press("k");
@@ -1727,12 +1859,13 @@ test("the shared menu selects captions and speed, and c restores the selected tr
     assert.equal(await page.getByRole("button", { name: "Speed" }).count(), 0);
     const settings = page.locator("lux-player [data-control=settings]");
     await openSettings(page);
-    await page.getByRole("menuitem", { name: "Captions" }).click();
+    await page.getByRole("menuitem", { name: "Subtitles Off", exact: true }).click();
     const off = page.getByRole("menuitemradio", { name: "Off" });
     await off.waitFor();
     assert.equal(await off.getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio", { name: "French captions" }).click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { name: "French captions", checked: true }).waitFor();
+    await closeSubmenu(page);
     await page.waitForFunction(() => globalThis.fixture.captions.mode === 2);
     const cue = page.locator("lux-player [data-caption-cue]");
     await cue.waitFor({ state: "attached", timeout: 5000 });
@@ -1748,11 +1881,12 @@ test("the shared menu selects captions and speed, and c restores the selected tr
 
     await openSettings(page);
     await page.getByRole("menuitem", { name: "Speed" }).click();
-    const normal = page.getByRole("menuitemradio", { name: "Normal" });
+    const normal = page.getByRole("menuitemradio", { name: "1×", exact: true });
     await normal.waitFor();
     assert.equal(await normal.getAttribute("aria-checked"), "true");
     await page.getByRole("menuitemradio", { name: "1.5×" }).press("Space");
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { name: "1.5×", checked: true }).waitFor();
+    await closeSubmenu(page);
     await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 1.5);
     await page.evaluate(() => globalThis.fixture.captions.dispose());
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
@@ -1789,11 +1923,14 @@ test(`${browserName} operates the settings menu with keyboard shortcuts disabled
     await slowest.waitFor({ timeout: 3000 });
     await waitForFocus(slowest);
     await page.keyboard.press("ArrowDown");
-    const slower = speedMenu.getByRole("menuitemradio", { name: "0.75×", exact: true });
-    await waitForFocus(slower);
+    await waitForFocus(speedMenu.getByRole("menuitemradio", { name: "1×", exact: true }));
+    await page.keyboard.press("ArrowDown");
+    const faster = speedMenu.getByRole("menuitemradio", { name: "1.25×", exact: true });
+    await waitForFocus(faster);
     await page.keyboard.press("Space");
-    await speedMenu.waitFor({ state: "detached" });
-    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 0.75);
+    await speedMenu.getByRole("menuitemradio", { name: "1.25×", exact: true, checked: true }).waitFor();
+    assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.25);
+    await closeSubmenu(page);
     await waitForFocus(settings);
 
     await page.keyboard.press("Enter");
@@ -1948,8 +2085,10 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
     await focused("fullscreen");
     await page.keyboard.press("ArrowLeft");
     await focused("settings");
+    await page.keyboard.press("ArrowLeft");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "mirror"); });
     await expectDirection("rtl");
+    await control("settings").focus();
     await focused("settings");
     await page.keyboard.press("ArrowLeft");
     await focused("fullscreen");
@@ -2111,6 +2250,7 @@ for (const shortcuts of [true, false]) {
       await root.focus();
       const mute = page.getByRole("button", { name: "Mute", exact: true });
       await arrow("ArrowRight", play);
+      await arrow("ArrowRight", settings);
       await arrow("ArrowRight", settings);
       await arrow("ArrowRight", settings);
       assert.equal(await mute.isVisible(), false);
@@ -2347,6 +2487,7 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await page.keyboard.press("ArrowRight");
     await waitForFocus(slowest);
     await page.locator("lux-player").evaluate((node) => { node.style.width = "140px"; });
+    await page.locator("lux-player [part=root][data-width-minimal]").waitFor();
     assert.deepEqual(await clippedControls(), [], "The TV toolbar clips visible controls at 140px");
     const menuBounds = await panel.boundingBox();
     const playerBounds = await root.boundingBox();
@@ -2355,6 +2496,10 @@ test(`${browserName} keeps TV remote focus visible in a compact settings menu`, 
     await page.keyboard.press("ArrowUp");
     await waitForFocus(fastest);
     await page.keyboard.press("Enter");
+    await speedMenu.getByRole("menuitemradio", { name: "2×", exact: true, checked: true }).waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await waitForFocus(speed);
+    await page.keyboard.press("ArrowLeft");
     await panel.waitFor({ state: "hidden", timeout: 3000 });
     await waitForFocus(page.getByRole("button", { name: /^(Play|Full screen)$/ }));
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
@@ -2404,7 +2549,8 @@ for (const input of ["TV remote", "phone touch"]) {
       "ui.spatial_navigation": remote ? "on" : "off",
     }, "/hls-controls/master.m3u8", undefined, {
       width: 240,
-      contextOptions: remote ? {} : demoContextOptions(browserName === "webkit" ? "iphone" : "android"),
+      contextOptions: remote ? {}
+        : { ...demoContextOptions(browserName === "webkit" ? "iphone" : "android"), reducedMotion: "reduce" },
       mode: parity ? parityModes.find(({ threaded }) => threaded) : defaultMode,
     });
     try {
@@ -2435,8 +2581,8 @@ for (const input of ["TV remote", "phone touch"]) {
         if (remote) {
           await waitForFocus(settings);
           await press("Enter");
-          await waitForFocus(settingsMenu.getByRole("menuitem", { name: "Audio" }));
-          if (name === "Quality") {
+          await waitForFocus(settingsMenu.getByRole("menuitem", { name: "Quality" }));
+          if (name === "Audio") {
             await press("ArrowDown");
           }
           await waitForFocus(item);
@@ -2448,9 +2594,21 @@ for (const input of ["TV remote", "phone touch"]) {
         return page.getByRole("menu", { name, exact: true });
       };
 
+      const closeMenu = async () => {
+        if (remote) {
+          await press("ArrowLeft");
+          await settingsMenu.waitFor();
+          await press("ArrowLeft");
+          await waitForFocus(settings);
+        } else {
+          await page.locator("lux-player .menu-close").tap();
+        }
+        await settingsMenu.waitFor({ state: "detached" });
+      };
+
       for (const [group, previous, next] of [
         ["Audio", "English", "Espanol"],
-        ["Quality", "Auto", "90p"],
+        ["Quality", /^Auto/, "180p"],
       ]) {
         const menu = await openMenu(group);
         const option = (name) => menu.getByRole("menuitemradio", { name, exact: true });
@@ -2465,20 +2623,13 @@ for (const input of ["TV remote", "phone touch"]) {
         } else {
           await option(next).tap();
         }
-        await menu.waitFor({ state: "detached" });
+        await checked(next).waitFor();
+        await closeMenu();
 
         await openMenu(group);
         await checked(next).waitFor();
         assert.equal(await option(previous).getAttribute("aria-checked"), "false");
-        if (remote) {
-          await press("ArrowLeft");
-          await settingsMenu.waitFor();
-          await press("ArrowLeft");
-          await waitForFocus(settings);
-        } else {
-          await checked(next).tap();
-        }
-        await settingsMenu.waitFor({ state: "detached" });
+        await closeMenu();
       }
       assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
@@ -2507,9 +2658,10 @@ test("phone touch targets stay inside the player and operate the playback contro
     const mute = page.getByRole("button", { name: "Mute" });
     const play = page.getByRole("button", { name: "Play", exact: true });
     const seek = page.locator("lux-player [part=seekbar]");
+    const touchSize = 44;
     for (const control of [play, seek, mute, settings, fullscreen]) {
       const box = await control.boundingBox();
-      assert.ok(box && box.width >= 48 && box.height >= 48, `Undersized touch target: ${JSON.stringify(box)}`);
+      assert.ok(box && box.width >= touchSize && box.height >= touchSize, `Undersized touch target: ${JSON.stringify(box)}`);
       assert.ok(box.x >= rootBox.x && box.x + box.width <= rootBox.x + rootBox.width &&
         box.y >= rootBox.y && box.y + box.height <= rootBox.y + rootBox.height,
         `Touch target outside the player: ${JSON.stringify(box)}`);
@@ -2560,17 +2712,19 @@ test("phone touch targets stay inside the player and operate the playback contro
       const choice = menu.getByRole("menuitemradio").last();
       assert.equal(await choice.getAttribute("aria-checked"), "false");
       await choice.tap();
-      await menu.waitFor({ state: "detached" });
+      await page.locator("lux-player .menu-close").tap();
+      await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
       await openGroup(name);
       assert.equal(await choice.getAttribute("aria-checked"), "true");
       await page.getByRole("button", { name, exact: true }).tap();
       await page.locator("lux-player .menu-close").tap();
-      await menu.waitFor({ state: "detached" });
+      await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
     }
-    await openGroup("Captions");
+    await openGroup("Subtitles");
     await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
-    await menu.waitFor({ state: "detached" });
     assert.equal(await fixture(page, () => globalThis.fixture.captions.mode), 2);
+    await page.locator("lux-player .menu-close").tap();
+    await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
     await openGroup("Speed");
     const menuPanel = page.locator("lux-player [part=menu]");
     const panelBox = await menuPanel.boundingBox();
@@ -2581,8 +2735,9 @@ test("phone touch targets stay inside the player and operate the playback contro
     const initialBox = await fastest.boundingBox();
     const panelBottom = panelBox.y + panelBox.height;
     assert.ok(initialBox.y >= panelBottom);
-    const distance = await menuPanel.evaluate((node) => node.scrollHeight - node.clientHeight);
-    await menuPanel.evaluate((node) => {
+    const scroller = menuPanel.locator(".menu-scroll");
+    const distance = await scroller.evaluate((node) => node.scrollHeight - node.clientHeight);
+    await scroller.evaluate((node) => {
       globalThis.fixture.menuScrolls = 0;
       node.addEventListener("scroll", () => { globalThis.fixture.menuScrolls += 1; });
     });
@@ -2604,7 +2759,7 @@ test("phone touch targets stay inside the player and operate the playback contro
     } finally {
       await cdp.detach();
     }
-    const handles = [await menuPanel.elementHandle(), await fastest.elementHandle()];
+    const handles = [await scroller.elementHandle(), await fastest.elementHandle()];
     await page.waitForFunction(([panel, item]) => {
       const panelRect = panel.getBoundingClientRect();
       const itemRect = item.getBoundingClientRect();
@@ -2612,7 +2767,7 @@ test("phone touch targets stay inside the player and operate the playback contro
       return middle > panelRect.top && middle < panelRect.bottom;
     }, handles)
       .catch(async (error) => {
-        const state = await menuPanel.evaluate((node) => ({
+        const state = await scroller.evaluate((node) => ({
           scrollTop: node.scrollTop,
           scrolls: globalThis.fixture.menuScrolls,
           pageY: window.scrollY,
@@ -2626,8 +2781,10 @@ test("phone touch targets stay inside the player and operate the playback contro
     const tapY = choiceBox.y + choiceBox.height / 2;
     assert.ok(tapY > panelBox.y && tapY < panelBottom, JSON.stringify({ choiceBox, panelBox }));
     await page.touchscreen.tap(choiceBox.x + choiceBox.width / 2, tapY);
-    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 2);
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
 
     await openGroup("Speed");
     await page.keyboard.press("ArrowUp");
@@ -2642,7 +2799,8 @@ test("phone touch targets stay inside the player and operate the playback contro
       return bounds.top >= panel.top && bounds.bottom <= panel.bottom;
     });
     await page.keyboard.press("Enter");
-    await menu.waitFor({ state: "detached" });
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
     assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
     await fullscreen.tap();
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
@@ -2668,7 +2826,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     const rootBox = await root.boundingBox();
     const controls = root.locator("[part=controls]");
     const controlsBox = await controls.boundingBox();
-    const touchSize = 48;
+    const touchSize = 44;
     const targets = await controls.locator("button:visible, input:not([data-volume-popup]):visible, [part=seekbar]:visible").all();
     for (const target of targets) {
       const box = await target.boundingBox();
@@ -2687,22 +2845,35 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     });
     const settings = page.getByRole("button", { name: "Settings" });
     const menu = page.getByRole("menu");
+    const menuPanel = page.locator("lux-player [part=menu]");
     await settings.tap();
-    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    await menu.getByRole("menuitem", { name: "Subtitles" }).tap();
     await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
-    await menu.waitFor({ state: "detached" });
     await page.waitForFunction(() => globalThis.fixture.captions.mode === 2);
+    await page.waitForFunction(() => {
+      const item = [...globalThis.fixture.element.shadowRoot.querySelectorAll('[role="menuitemradio"]')]
+        .find((candidate) => candidate.textContent.trim() === "English captions");
+      return item?.getAttribute("aria-checked") === "true";
+    });
+    assert.equal(await menu.getByRole("menuitemradio", { name: "English captions" }).getAttribute("aria-checked"), "true");
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.5);
     const cue = root.locator("[data-caption-cue]");
     await cue.waitFor({ state: "visible" });
     assert.equal(await cue.textContent(), "WebVTT sidecar caption");
+    await page.getByRole("button", { name: "Pause", exact: true }).tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
 
     await settings.tap();
-    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    await menu.getByRole("menuitem", { name: "Subtitles" }).tap();
     assert.equal(await menu.getByRole("menuitemradio", { name: "English captions" }).getAttribute("aria-checked"), "true");
     await menu.getByRole("menuitemradio", { name: "Off", exact: true }).tap();
-    await menu.waitFor({ state: "detached" });
     await page.waitForFunction(() => globalThis.fixture.captions.mode === 0);
     await cue.waitFor({ state: "detached" });
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
 
     const play = page.getByRole("button", { name: "Play", exact: true });
     await play.tap();
@@ -2732,8 +2903,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     await settings.tap();
     await menu.getByRole("menuitem", { name: "Speed" }).tap();
     await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
-    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 1.5);
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
+    await page.locator("lux-player .menu-close").tap();
+    await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
 
     const surface = root.locator("[part=surface]");
     const position = { x: touchSize / 2, y: touchSize / 2 };
@@ -2927,6 +3100,13 @@ test("a stall shorter than the spinner delay shows no spinner", { skip: skipChro
   }
 });
 
+async function closeSubmenu(page) {
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu", { name: "Settings", exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "detached" });
+}
+
 async function settingChoice(page, group, label) {
   await openSettings(page);
   await page.getByRole("menuitem", { name: group }).click();
@@ -2937,7 +3117,8 @@ async function settingChoice(page, group, label) {
 
 async function chooseSetting(page, group, label) {
   await (await settingChoice(page, group, label)).click();
-  await page.getByRole("menu").waitFor({ state: "detached" });
+  await page.getByRole("menuitemradio", { name: label, exact: true, checked: true }).waitFor();
+  await closeSubmenu(page);
 }
 
 function observeTimeline(recordFrames) {
@@ -3039,7 +3220,8 @@ test("a quality choice while playing reaches the picture within three seconds of
     await page.waitForFunction((time) => globalThis.fixture.element.videoElement.currentTime >= time,
       choiceAt, { timeout: 30000 });
     await choice.click();
-    await page.getByRole("menu").waitFor({ state: "detached" });
+    await page.getByRole("menuitemradio", { name: "180p", exact: true, checked: true }).waitFor();
+    await closeSubmenu(page);
     const choices = await page.evaluate(() => globalThis.timeline.choices);
     assert.equal(choices.length, 1, JSON.stringify(choices));
     const [choiceTime] = choices;
@@ -3183,7 +3365,7 @@ for (const [angle, expected, managed] of rotationCases) {
       delete globalThis.MediaSource;
       delete globalThis.WebKitMediaSource;
     } : undefined;
-    const { page, failures, close } = await openEngine({}, `/rotation/clockwise-${angle}.mp4`, init);
+    const { page, failures, close } = await openEngine({ "ui.size.mode": "fixed" }, `/rotation/clockwise-${angle}.mp4`, init);
     try {
       await startPlayback(page, 0.1);
       const host = page.locator("lux-player");
@@ -4081,9 +4263,9 @@ test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path t
 }
 
 const liveSwitches = [
-  { id: "cat.lux.theme.inline", after: 0.4, rows: { bottom: 1 } },
-  { id: "cat.lux.theme.edge", after: 0.9, rows: { bottom: 1, edge: 1 } },
-  { id: "cat.lux.theme.classic", after: 1.4, rows: { bottom: 2 } },
+  { id: "cat.lux.theme.comet", after: 0.4, rows: { bottom: 1 } },
+  { id: "cat.lux.theme.laser", after: 0.9, rows: { bottom: 1, edge: 1 } },
+  { id: "cat.lux.theme.daylight", after: 1.4, rows: { bottom: 2 } },
 ];
 
 test("switching themes during WebCodecs playback keeps every frame coming and leaves the pipeline alone", {

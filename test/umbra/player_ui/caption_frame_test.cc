@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "penumbra/interface/port_types.h"
 #include "player_fixture.h"
@@ -89,6 +90,29 @@ class CaptionFrameTest : public player::test::PlayerFixture {
   void SetUser(std::string_view key, std::string_view value) {
     Do([&] {
       ASSERT_TRUE(player::internal::SettingsAccess::SetUserFromString(
+                      player_->settings(), key, value)
+                      .ok())
+          << key;
+    });
+  }
+
+  void SuggestStyle(std::string_view id) {
+    const std::string theme = absl::StrCat(
+        R"({"ui.progress.rest":"line","ui.progress.wake":"hover",)",
+        R"("ui.progress.knob":"awake","ui.progress.segments":"none",)",
+        R"("ui.progress.preview":"time","ui.time.mode":"elapsed_total",)",
+        R"("ui.video.fill.mode":"solid","ui.video.fill.color":"#000000",)",
+        R"("text.caption_style.id":")", id, R"("})");
+    Do([&] {
+      ASSERT_TRUE(player::internal::SettingsAccess::ReplaceTheme(
+                      player_->settings(), theme)
+                      .ok());
+    });
+  }
+
+  void SetApp(std::string_view key, std::string_view value) {
+    Do([&] {
+      ASSERT_TRUE(player::internal::SettingsAccess::SetAppFromString(
                       player_->settings(), key, value)
                       .ok())
           << key;
@@ -293,6 +317,44 @@ TEST_F(CaptionFrameTest, ARegisteredStyleIsAttachedThroughItsSetting) {
       << Json();
   SetUser("text.caption_style.id", "");
   EXPECT_TRUE(Take().changed);
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest, AThemeSuggestsAStyleWhenTheAppAndViewerSetNone) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  Take();
+  SuggestStyle("com.example.captions.yellow");
+  EXPECT_TRUE(Take().changed);
+  EXPECT_TRUE(Contains(Json(), R"("id":"com.example.captions.yellow")"))
+      << Json();
+}
+
+TEST_F(CaptionFrameTest, TheAppAndTheViewerReplaceTheThemesSuggestion) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  Do([this] {
+    EXPECT_TRUE(projector_->CaptionStyles().Register(kYellowStyle).registered);
+  });
+  SuggestStyle("com.example.captions.yellow");
+  SetApp("text.caption_style.id", "cat.lux.captions.default");
+  Take();
+  EXPECT_TRUE(Contains(Json(), R"("id":"cat.lux.captions.default")")) << Json();
+  SetUser("text.caption_style.id", "com.example.captions.yellow");
+  Take();
+  EXPECT_TRUE(Contains(Json(), R"("id":"com.example.captions.yellow")"))
+      << Json();
+  SetUser("text.caption_style.id", "");
+  Take();
+  EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest,
+       AThemeSuggestingAStyleThePlayerDoesNotHoldAttachesNone) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  SuggestStyle("com.example.captions.missing");
+  Take();
   EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
 }
 

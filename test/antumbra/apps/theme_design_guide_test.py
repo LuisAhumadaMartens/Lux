@@ -65,7 +65,7 @@ class ThemeDesignGuideTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.work = pathlib.Path(directory.name)
-        shutil.copytree(ROOT / "themes/classic", self.work / "themes/classic")
+        shutil.copytree(ROOT / "themes/daylight", self.work / "themes/daylight")
 
     def lux_theme(self, *arguments):
         return subprocess.run([tool, *arguments], cwd=self.work,
@@ -161,7 +161,7 @@ class ThemeDesignGuideTest(unittest.TestCase):
             sorted(STEPS))
         self.assertGreater(commands, 0)
         self.assertEqual(self.embedded,
-                         ["com.example.theme.dusk", "cat.lux.theme.classic"])
+                         ["com.example.theme.dusk", "cat.lux.theme.daylight"])
         bundle = (self.work / "dusk.lux").read_text(encoding="utf-8")
         for expected in ("com.example.theme.dusk", "one_row",
                          "tokens/accent-amber.tokens.json"):

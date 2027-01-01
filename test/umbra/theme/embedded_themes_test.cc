@@ -33,7 +33,7 @@ std::string ReadFile(const std::string& path) {
 TEST(EmbeddedThemesTest, TheBuildListsTheThemesInOrder) {
   const std::span<const EmbeddedTheme> themes = EmbeddedThemes();
   ASSERT_EQ(themes.size(), 2U);
-  EXPECT_EQ(themes[0].id, "cat.lux.theme.classic");
+  EXPECT_EQ(themes[0].id, "cat.lux.theme.daylight");
   EXPECT_EQ(themes[1].id, "cat.lux.theme.second");
   EXPECT_FALSE(themes[0].compiled.empty());
   EXPECT_FALSE(themes[1].compiled.empty());
@@ -43,14 +43,14 @@ TEST(EmbeddedThemesTest, TheFirstThemeIsTheDefaultAndTheSecondIsSelectable) {
   ThemeLibrary library;
   std::vector<Diagnostic> diagnostics;
   ASSERT_TRUE(library.AddEmbedded(EmbeddedThemes(), diagnostics));
-  EXPECT_EQ(library.DefaultId(), "cat.lux.theme.classic");
+  EXPECT_EQ(library.DefaultId(), "cat.lux.theme.daylight");
   const std::unique_ptr<ThemeFeed> first =
       library.Open("", {}, Palette::kSrgb, diagnostics);
   const std::unique_ptr<ThemeFeed> second =
       library.Open("cat.lux.theme.second", {}, Palette::kSrgb, diagnostics);
   ASSERT_NE(first, nullptr);
   ASSERT_NE(second, nullptr);
-  EXPECT_NE(first->Bodies()[0].find("\"theme\":\"cat.lux.theme.classic\""),
+  EXPECT_NE(first->Bodies()[0].find("\"theme\":\"cat.lux.theme.daylight\""),
             std::string::npos);
   EXPECT_NE(second->Bodies()[0].find("\"theme\":\"cat.lux.theme.second\""),
             std::string::npos);
@@ -58,7 +58,7 @@ TEST(EmbeddedThemesTest, TheFirstThemeIsTheDefaultAndTheSecondIsSelectable) {
 
 TEST(EmbeddedThemesTest, AnEmbeddedThemeMatchesTheSameBundleLoadedAtRunTime) {
   const std::string bundle =
-      ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/classic.lux");
+      ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/daylight.lux");
   ASSERT_FALSE(bundle.empty());
   std::vector<Diagnostic> diagnostics;
   ThemeLibrary library;
@@ -69,7 +69,7 @@ TEST(EmbeddedThemesTest, AnEmbeddedThemeMatchesTheSameBundleLoadedAtRunTime) {
     const std::unique_ptr<ThemeFeed> loaded = LoadThemeBundle(
         bundle, EmbeddedContract(), std::move(selection), diagnostics);
     const std::unique_ptr<ThemeFeed> embedded =
-        library.Open("cat.lux.theme.classic", {}, palette, diagnostics);
+        library.Open("cat.lux.theme.daylight", {}, palette, diagnostics);
     ASSERT_NE(loaded, nullptr);
     ASSERT_NE(embedded, nullptr);
     EXPECT_EQ(embedded->Bodies(), loaded->Bodies())
@@ -86,7 +86,7 @@ TEST(EmbeddedThemesTest, ACorruptBundleIsNotLoadedAtRunTime) {
 
 TEST(EmbeddedThemesTest, TheEmbeddedThemeReadsAsTheCommittedCompiledTheme) {
   const std::string compiled =
-      ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/classic.luxc");
+      ReadFile(std::string(LUX_OFFICIAL_THEMES) + "/daylight.luxc");
   const std::span<const EmbeddedTheme> themes = EmbeddedThemes();
   ASSERT_FALSE(themes.empty());
   const std::optional<CompiledTheme> committed = ReadCompiledTheme(std::span(

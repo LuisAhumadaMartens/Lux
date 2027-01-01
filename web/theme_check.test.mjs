@@ -26,8 +26,8 @@ function fakeModule(answer) {
 }
 
 test("paths are relative to the chosen folder", () => {
-  assert.equal(selectedPath(file("classic/theme.json")), "theme.json");
-  assert.equal(selectedPath(file("classic/icons/play.svg")), "icons/play.svg");
+  assert.equal(selectedPath(file("daylight/theme.json")), "theme.json");
+  assert.equal(selectedPath(file("daylight/icons/play.svg")), "icons/play.svg");
   assert.equal(selectedPath({ name: "theme.json", webkitRelativePath: "" }), "theme.json");
 });
 

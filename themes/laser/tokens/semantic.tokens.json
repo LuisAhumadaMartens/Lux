@@ -135,8 +135,8 @@
     "font_family": {
       "$type": "fontFamily",
       "ui": {
-        "$value": "{typography.font_family.system_ui}",
-        "$description": "Platform-neutral system UI font family.",
+        "$value": "{typography.font_family.player}",
+        "$description": "The official themes' own sans-serif order.",
         "$extensions": {
           "com.lux": {
             "tier": "semantic"
@@ -165,8 +165,8 @@
     "font_weight": {
       "$type": "fontWeight",
       "regular": {
-        "$value": "{typography.weight.regular}",
-        "$description": "Default text weight."
+        "$value": "{typography.weight.medium}",
+        "$description": "Default text weight, 500 in the official themes."
       },
       "medium": {
         "$value": "{typography.weight.medium}",

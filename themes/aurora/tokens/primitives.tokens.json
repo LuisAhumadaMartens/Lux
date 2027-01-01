@@ -187,6 +187,11 @@
         "$value": ["inherit", "system"],
         "$description": "The contract default: the inherited font, then the system interface font."
       },
+      "player": {
+        "$type": "fontFamily",
+        "$value": ["system"],
+        "$description": "The official themes' own order: Inter where installed, then the platform's interface font, without the page's font."
+      },
       "apple": {
         "$type": "fontFamily",
         "$value": ["SF Pro Text", "SF Pro Display"],

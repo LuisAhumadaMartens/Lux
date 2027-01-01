@@ -5,7 +5,7 @@ hold is the same in all of them. `tools/design/official_themes/` keeps that shar
 each theme, and `tools/design/generate_themes.py` writes the complete folders under `themes/`. A generated folder does
 not refer to its sources. It is packed, compiled, copied and checked like any other theme.
 
-`themes/classic/`, `themes/inline/` and `themes/edge/` are not generated.
+Every folder under `themes/` is generated. `dawn` comes first in `themes/index.json` and is the default look.
 
 | Path under `tools/design/official_themes/` | Contents |
 |------|----------|
@@ -15,6 +15,11 @@ not refer to its sources. It is packed, compiled, copied and checked like any ot
 | `base/defaults.json` | The value of every trait that a recipe does not mention |
 | `recipes/<name>.json` | What one theme changes |
 | `recipe.schema.json` | The traits a recipe can hold, with their types and bounds |
+
+The base names the official themes' own font order. `typography.font_family.ui` is the primitive
+`typography.font_family.player`, which is `["system"]`, so the player's text never takes the page's font, and
+`typography.font_weight.regular` is 500. The web uses `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+sans-serif`. The desktop uses the Inter font embedded by the UI module. Captions keep their own rule.
 
 ## Change the base
 

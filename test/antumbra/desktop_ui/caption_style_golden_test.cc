@@ -1,11 +1,13 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -15,6 +17,7 @@
 #include "lux/desktop_ui/caption_frame.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "offscreen_presenter.h"
 #include "penumbra/desktop/desktop_port.h"
 #include "penumbra/interface/port_types.h"
 #include "scenarios.h"

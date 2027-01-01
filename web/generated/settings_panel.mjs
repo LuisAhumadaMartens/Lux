@@ -3672,13 +3672,14 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered.",
+    "description": "Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered. A theme may suggest a style with its `captionStyle` member, which is this setting's theme layer, so the app's and the viewer's values replace it.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
-    "replacement": ""
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "text.cea608.default_channel",
@@ -4989,7 +4990,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. Off by default. Other directions leave page scrolling available.",
+    "description": "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. On macOS the gesture works with or without reduced motion. Off by default. Other directions leave page scrolling available.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

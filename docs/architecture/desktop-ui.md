@@ -30,6 +30,8 @@ platform headers. It is built when
   press state and the chrome's fade value. It reads no clock and no GPU state, so its output is deterministic.
 - The playhead is extrapolated per frame with `position + rate × (t − anchor)`, clamped to the seekable window,
   as ADR-0028 specifies. The seek bar therefore moves smoothly at 120 and 144 Hz without a snapshot per refresh.
+- On macOS, the opt-in fullscreen slide applies a resistive vertical offset to the video placement. The presenter
+  clips the translated picture to the fixed target; reduced motion leaves it at rest.
 - `UiOverlayBuilder` implements `penumbra::desktop::OverlaySource`. It turns the draw list into an `OverlayFrame`
   (vertices, batches and atlas updates) and includes no GPU header, so any presenter can draw it. `DesktopUi` passes
   it to `Presenter::SetOverlaySource`; the presenter calls `BuildOverlay` once per `Present` after it has acquired
@@ -164,7 +166,7 @@ atlas holds coverage only, so a `stop_color` track changes the stop's opacity an
 [performance budgets](performance-budgets.md#theme-animation).
 
 The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
-with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
+with every entry. They also put that section into the `laser` theme and, for every slot, draw it playing, skipped,
 giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
 `captionsToggle`, because the default controls have none. They also publish loading, playing and buffering to a
 recording accessibility bridge, and check that the accessibility tree and announcements are the same with and without
@@ -557,8 +559,8 @@ stays in Display P3 ([palette and gamut](#palette-and-gamut)).
 
 The window differs from the C ABI in three ways:
 
-- A window cannot refuse to exist, so at creation an unknown or unusable theme falls back to the default theme, with
-  `applied` false in the report and a logged warning.
+- A window cannot refuse to exist, so at creation an unusable theme falls back to the default theme as an unknown one
+  does, with `applied` false in the report and a logged warning.
 - `RegisterTheme` takes the themes into the window, not into the player.
 - The call returns the report as a `ThemeReport` value.
 
@@ -648,6 +650,18 @@ backend and forwards finger and trackpad scrolls with the same mouse ID and the 
 carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
 same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
 `SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
+
+With [`ui.fullscreen.swipe_gesture`](../reference/settings/ui.md#ui.fullscreen.swipe_gesture) enabled, slide up on
+the picture to enter real fullscreen on macOS or down to leave it. The picture follows the slide after 14 points
+and stays clipped to the player. The gesture arms at 72 points with a soft pull, disarms below 52 points and
+springs back on an early release. With reduced motion the same gesture works while the picture stays still.
+
+The AppKit bridge compares the scroll location with a settled cursor location, using the same 12-sample history,
+8 ms settling time and 4-point displacement as the web player. It leaves other wheel events to SDL, excludes
+controls and overlays, and finishes at momentum or after 420 ms. For phase-less events, a bounded decay
+estimator also ends the slide at an inferred lift. Both heuristics can misclassify input. Testing on a physical
+touchscreen would verify how scroll events map to AppKit locations. SDL's Cocoa backend skips direct touches
+and can emit finger events for a trackpad.
 
 ## Window and driver
 
@@ -825,7 +839,7 @@ whole string. Non-desktop outputs are catalogue data only; their runtime formatt
 | Target | Covers |
 |--------|--------|
 | `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, narrowing and wrapping in small windows, mirrored controls and slider coordinates, token density), the accessibility audit of every official theme, the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism the extrapolated playhead at 144 Hz and theme animation timing, state, posing and the reference vectors. No GPU |
-| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; `edge` theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
+| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; Laser theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 | `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 
@@ -882,6 +896,16 @@ whole line stay round. The soft shadow under the filled part is clipped the same
 gap unshaded. The gap is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. A cut
 closer than 16 px to the clear space around an ad mark, dot or dash is left out until that ad has played. There are no
 chapters on a live stream, during an ad, in a window under 240 px or on the volume.
+
+While the mouse points at the seek bar, while a pointer drags it and on a television while it seeks, the time of the
+place pointed at is drawn above the line with the same numbers as the web element: 12 px tabular figures, white with a
+1 px shadow blurred over 3 px and no box, the chapter's name in bold 1 px above it and cut with an ellipsis at 148 px,
+its lower edge 14 px above the line and its centre at least 60 px from either end. While a finger drags these are 34 px
+and 80 px, and over a line along the lower edge of the window 50 px, or 57 px under a finger. Over an ad mark not yet played a bold
+"Ad" in the ad mark colour stands beside the time, and on a live stream it shows the time behind live. It fades in and
+out in 0.12 s, at once with reduced motion. Captions keep 5 px away from it, and in a window under 480 px they hide while
+a finger drags. `seek_preview.cc` holds its placement, and `compose.cc` draws it. The desktop font has one bold weight,
+which stands in for the design's 650.
 
 A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
 Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the

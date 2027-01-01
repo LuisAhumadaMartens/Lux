@@ -138,6 +138,22 @@ VideoPlacement PlaceVideoInTarget(PixelSize frame_size, PixelSize target,
                         .visible = IntersectPixelRects(picture, area)};
 }
 
+VideoPlacement OffsetVideoPlacement(VideoPlacement placement,
+                                    int32_t vertical_offset, PixelSize target,
+                                    const std::optional<PixelRect>& bounds) {
+  const int64_t shifted_y =
+      static_cast<int64_t>(placement.picture.y) + vertical_offset;
+  placement.picture.y = static_cast<int32_t>(std::clamp(
+      shifted_y, static_cast<int64_t>(std::numeric_limits<int32_t>::min()),
+      static_cast<int64_t>(std::numeric_limits<int32_t>::max())));
+  const PixelRect target_bounds{
+      .x = 0, .y = 0, .width = target.width, .height = target.height};
+  const PixelRect clip =
+      IntersectPixelRects(bounds.value_or(target_bounds), target_bounds);
+  placement.visible = IntersectPixelRects(placement.picture, clip);
+  return placement;
+}
+
 PixelRect FitVideoInTarget(PixelSize frame_size, PixelSize target,
                            Rational sample_aspect_ratio,
                            const std::optional<PixelRect>& bounds) {

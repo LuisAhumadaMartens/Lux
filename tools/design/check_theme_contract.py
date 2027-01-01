@@ -248,6 +248,7 @@ def setting_errors(contract, schema):
         "fit": "#/properties/fit",
         "sizing": "#/properties/sizing",
         "aspectRatio": "#/$defs/aspectRatio",
+        "captionStyle": "#/properties/captionStyle",
     }
     found += sets_differ("named members", members, [
         name for name in member_references if name in schema["properties"]])
@@ -445,7 +446,7 @@ def run(root):
     cases = load_json(root / CASES)
     found = design_value_errors(root / "design")
     found += agreement_errors(contract, schema)
-    found += token_errors(contract, token_model.load(root / "themes/classic/tokens"))
+    found += token_errors(contract, token_model.load(root / "tools/design/tokens"))
     found += icon_set_errors(contract, load_json(root / "design" / "icons" / "icons.json"))
     try:
         validator = Validator(schema)

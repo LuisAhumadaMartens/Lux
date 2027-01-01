@@ -1,0 +1,13 @@
+{
+  "description": "A suggested caption style that is not a reverse-DNS identifier.",
+  "official": false,
+  "delete": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "theme.settings.value",
+      "file": "theme.json",
+      "member": "/captionStyle"
+    }
+  ]
+}
