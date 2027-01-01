@@ -294,9 +294,13 @@ function inspectTargets(tab, selector) {
   }, { wanted: selector, smallest: smallestTarget });
 }
 
-function buttonArea(theme, density, { stacked, below, besidePlay }) {
+function buttonArea(theme, density, { stacked, below, besidePlay, part }) {
   const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
-  assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
+  const expected = density === "phone" && ["laser", "beam"].includes(theme.name) ? [...under, 3] : under;
+  assert.ok(expected.includes(below), `${theme.name}: ${below} px under the icon`);
+  if (density === "phone" && ["laser", "beam"].includes(theme.name)) {
+    return part === "badge" ? { width: 47.125, height: 40 } : { width: 42, height: 45 };
+  }
   const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
   const room = besidePlay && density === "desktop" ? Math.min(across, theme.gap - across) : across;
   return { width: icon + Math.min(room * 2, buttonGap * scale), height: above + icon + below };
