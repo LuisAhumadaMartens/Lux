@@ -89,6 +89,24 @@ TEST(PlaneLayoutTest, RejectsUnsupportedFormatsAndSizes) {
   EXPECT_FALSE(DescribePlanes(PixelFormat::kI420, 0, 16).has_value());
 }
 
+TEST(VideoGeometryTest, OffsetsPictureAndClipsToFixedBounds) {
+  const VideoPlacement original{
+      .picture = {.x = 0, .y = 80, .width = 320, .height = 240},
+      .visible = {.x = 0, .y = 80, .width = 320, .height = 240}};
+  const VideoPlacement moved = OffsetVideoPlacement(
+      original, -100, PixelSize{.width = 320, .height = 240}, std::nullopt);
+  EXPECT_EQ(moved.picture,
+            (PixelRect{.x = 0, .y = -20, .width = 320, .height = 240}));
+  EXPECT_EQ(moved.visible,
+            (PixelRect{.x = 0, .y = 0, .width = 320, .height = 220}));
+
+  const VideoPlacement bounded = OffsetVideoPlacement(
+      original, 20, PixelSize{.width = 320, .height = 240},
+      PixelRect{.x = 40, .y = 60, .width = 200, .height = 100});
+  EXPECT_EQ(bounded.visible,
+            (PixelRect{.x = 40, .y = 100, .width = 200, .height = 60}));
+}
+
 struct ConversionCase {
   PixelFormat format;
   MatrixStandard standard;
