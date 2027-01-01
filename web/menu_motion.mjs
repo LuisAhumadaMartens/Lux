@@ -20,8 +20,8 @@ const PAGE = Object.freeze({
 const CHOICE = Object.freeze({ from: { opacity: 0, scale: ".4" }, ms: 170 });
 const LATE_MS = 250;
 
-export const MENU_MOTION_STYLE = `.menu:is([data-leaving], [data-turning]) {
-  overflow: hidden;
+export const MENU_MOTION_STYLE = `.menu[data-turning] > .menu-scroll {
+  --menu-scroll-side: var(--menu-scroll-inset);
 }
 .menu-past {
   position: absolute;
@@ -85,7 +85,7 @@ export class MenuMotion {
     this.#run(node, [{}, to], { duration, easing: "linear", fill: "forwards" }, () => node.remove());
   }
 
-  turn({ menu, content, past, height, forwards, mirrored, scale }) {
+  turn({ menu, scroller, content, past, height, forwards, mirrored, scale }) {
     const direction = (forwards === mirrored ? -1 : 1) * scale;
     for (const node of content) {
       this.#enter(node, { translate: `${direction * PAGE.shift}px 0` }, PAGE.enter);
@@ -93,7 +93,7 @@ export class MenuMotion {
     }
     const next = this.height(menu);
     menu.setAttribute("data-turning", "");
-    menu.append(past);
+    scroller.append(past);
     this.#run(past, [{}, { opacity: 0, translate: `${-direction * PAGE.leaveShift}px 0` }],
       { duration: PAGE.leave, easing: "linear", fill: "forwards" }, () => past.remove());
     if (Math.abs(next - height) > 1) {
