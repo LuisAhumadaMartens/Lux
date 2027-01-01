@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/menu_list.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -37,7 +38,8 @@ struct ListSizes {
   float font = 16;
   float row_gap = 3;
   float row_y = 4;
-  float row_x = 0;
+  float row_x = 10;
+  float lead = 10;
   float column_gap = 34;
   float pad_y = 20;
   float pad_end = 40;
@@ -51,8 +53,7 @@ constexpr float kDot = 7;
 constexpr float kDotGap = 9;
 constexpr float kRadius = 11;
 constexpr float kRing = 2;
-constexpr float kRingOffset = 3;
-constexpr float kRingRadius = 8;
+constexpr float kCategoryReach = 34;
 constexpr float kClose = 26;
 constexpr float kCloseIcon = 22;
 constexpr float kCloseReach = 10;
@@ -68,11 +69,19 @@ constexpr Rgba kShade{4.0F / 255, 6.0F / 255, 14.0F / 255, 1};
 constexpr Rgba kInk{1, 1, 1, 1};
 constexpr Rgba kFocusFill{1, 1, 1, 1};
 constexpr Rgba kFocusInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
-constexpr float kShadeEnd = 0.93F;
-constexpr float kShadeMiddle = 0.62F;
-constexpr float kShadeStart = 0.1F;
-constexpr float kShadeEndStop = 0.3F;
-constexpr float kShadeMiddleStop = 0.62F;
+struct ShadeStop {
+  float at = 0;
+  float opacity = 0;
+};
+constexpr std::array<ShadeStop, 9> kShadeStops{{{.at = 0, .opacity = 0.93F},
+                                                {.at = 0.2F, .opacity = 0.925F},
+                                                {.at = 0.3F, .opacity = 0.905F},
+                                                {.at = 0.4F, .opacity = 0.85F},
+                                                {.at = 0.5F, .opacity = 0.76F},
+                                                {.at = 0.62F, .opacity = 0.62F},
+                                                {.at = 0.75F, .opacity = 0.42F},
+                                                {.at = 0.88F, .opacity = 0.22F},
+                                                {.at = 1, .opacity = 0.1F}}};
 constexpr float kPortraitShade = 0.86F;
 constexpr float kSmallShade = 0.9F;
 
@@ -102,7 +111,6 @@ ListSizes SizesFor(Size viewport, bool television, bool touch) {
     sizes = {.font = 14,
              .row_gap = 1,
              .row_y = 3,
-             .row_x = 0,
              .column_gap = 18,
              .pad_y = 12,
              .pad_end = 44,
@@ -118,6 +126,7 @@ ListSizes SizesFor(Size viewport, bool television, bool touch) {
   if (television) {
     sizes.row_y = 5;
     sizes.row_x = 13;
+    sizes.lead = 0;
     sizes.column_gap = 16;
   } else if (touch) {
     sizes.row_y = small ? 8 : 9;
@@ -186,13 +195,15 @@ class ListMenu {
     menu_.look = MenuPanelLook{
         .kind = MenuLookKind::kList, .scale = 1, .television = television_};
     const float choices_x =
-        input_->viewport.width - sizes_.pad_end - sizes_.width;
+        input_->viewport.width - sizes_.pad_end - sizes_.width - sizes_.lead;
+    const float categories_end =
+        choices_x + (2 * sizes_.lead) - sizes_.column_gap;
     if (menu.plugin) {
-      PlacePluginTitle(*level, choices_x - sizes_.column_gap);
+      PlacePluginTitle(*level, categories_end);
       PlaceChoices(*level, choices_x, menu.highlighted, true);
     } else {
       const std::uint32_t shown = ShownCategory(menu);
-      PlaceCategories(choices_x - sizes_.column_gap, shown);
+      PlaceCategories(categories_end, shown);
       if (shown < menu.root->children.size()) {
         const MenuNode& category = menu.root->children[shown];
         const bool inside = !menu.path.empty();
@@ -277,14 +288,11 @@ class ListMenu {
     const std::size_t anchor = focused ? view_model_->menu.highlighted : shown;
     const auto [first, last] = Window(root.children.size(), Capacity(), anchor);
     std::vector<TextBlock> labels;
-    float widest = 0;
     for (std::size_t index = first; index < last; ++index) {
       TextBlock label = Text(LabelOf(root.children[index], root));
       Fit(label, std::max(0.0F, right - (2 * sizes_.row_x)));
-      widest = std::max(widest, WidthOf(label));
       labels.push_back(std::move(label));
     }
-    const float width = widest + (2 * sizes_.row_x);
     float top = ColumnTop(last - first);
     for (std::size_t index = first; index < last; ++index) {
       const MenuNode& node = root.children[index];
@@ -295,9 +303,12 @@ class ListMenu {
       row.selected = index == shown;
       row.command = node.kind != MenuItemKind::kSubmenu;
       row.highlighted = focused && index == view_model_->menu.highlighted;
-      row.hit = Placed(right - width, top, width, RowHeight(sizes_));
       row.label = std::move(labels[index - first]);
-      SetText(row, width - sizes_.row_x - WidthOf(row.label));
+      const float width = WidthOf(row.label) + (2 * sizes_.row_x);
+      row.hit = Placed(right - width, top, width, RowHeight(sizes_));
+      row.press = Placed(right - width - kCategoryReach, top,
+                         width + kCategoryReach, RowHeight(sizes_));
+      SetText(row, sizes_.row_x);
       top += RowHeight(sizes_) + sizes_.row_gap;
       menu_.rows.push_back(std::move(row));
     }
@@ -367,16 +378,15 @@ class ListMenu {
 };
 
 float ShadeAlpha(float from_end) {
-  if (from_end <= kShadeEndStop) {
-    return kShadeEnd;
+  for (std::size_t index = 1; index < kShadeStops.size(); ++index) {
+    const ShadeStop& from = kShadeStops.at(index - 1);
+    const ShadeStop& to = kShadeStops.at(index);
+    if (from_end <= to.at) {
+      const float part = (from_end - from.at) / (to.at - from.at);
+      return std::lerp(from.opacity, to.opacity, part);
+    }
   }
-  if (from_end <= kShadeMiddleStop) {
-    const float part =
-        (from_end - kShadeEndStop) / (kShadeMiddleStop - kShadeEndStop);
-    return kShadeEnd + ((kShadeMiddle - kShadeEnd) * part);
-  }
-  const float part = (from_end - kShadeMiddleStop) / (1 - kShadeMiddleStop);
-  return kShadeMiddle + ((kShadeStart - kShadeMiddle) * part);
+  return kShadeStops.back().opacity;
 }
 
 void PaintBackdrop(DrawList& list, const Rect& panel, bool mirrored,
@@ -437,9 +447,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   } else if (look.television && row.category && row.selected) {
     list.FillRoundedRect(row.hit, corner, Scaled(kInk, alpha * kShownFill));
   } else if (focus) {
-    list.StrokeRoundedRect(row.hit.Inflated(kRingOffset + kRing),
-                           kRingRadius + kRingOffset + kRing, kRing,
-                           Scaled(focus_ring, alpha));
+    list.StrokeRoundedRect(row.hit, corner, kRing, Scaled(focus_ring, alpha));
   }
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;

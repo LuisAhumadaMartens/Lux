@@ -408,7 +408,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       element.style.height = `${size.height}px`;
       document.body.append(element);
       const textSheet = new CSSStyleSheet();
-      textSheet.replaceSync("*, *::before, *::after { font-family: LuxBlocks !important; }");
+      textSheet.replaceSync(`*, *::before, *::after { font-family: LuxBlocks !important; }
+        .scrub-time { text-decoration: line-through solid 0.4em !important; }`);
       element.shadowRoot.adoptedStyleSheets = [...element.shadowRoot.adoptedStyleSheets, textSheet];
       element.videoElement.style.backgroundColor = "#5f7385";
       const errors = [];
@@ -689,7 +690,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       }, { width: frame.width, height: frame.height });
       const restoredTrack = await player.locator(".track").boundingBox();
       await tab.mouse.move(restoredTrack.x + restoredTrack.width / 2, restoredTrack.y + restoredTrack.height / 2);
-      assert.equal(await seekbar.getAttribute("data-hover"), "");
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".seekbar").getAttribute("data-hover") === "");
       const rootHas = (name) => tab.evaluate((attribute) =>
         globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
       await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));

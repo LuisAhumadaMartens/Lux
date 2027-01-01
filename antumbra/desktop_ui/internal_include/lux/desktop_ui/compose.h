@@ -36,7 +36,7 @@ struct Interaction {
   std::optional<umbra::ui::ControlId> pressed;
   std::optional<std::size_t> menu_row;
   std::optional<Point> pointer;
-  bool keyboard = true;
+  bool keyboard = false;
 };
 
 struct ThemedChromeMotion {

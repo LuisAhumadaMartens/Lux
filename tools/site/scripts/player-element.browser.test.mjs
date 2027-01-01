@@ -218,6 +218,36 @@ test("a themed Replay disc keeps its smaller glyph across the responsive widths"
   });
 });
 
+test("the Replay circle and its button share one centre", async () => {
+  const drawing = await readFile(new URL("../../../web/generated/icons/replay.svg", import.meta.url), "utf8");
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended" },
+  }, async (page) => {
+    const centre = page.locator('lux-player button[data-control="replay_centre"]');
+    for (const width of [640, 400, 300]) {
+      await page.locator("lux-player").evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+      const offsets = await centre.evaluate((button, source) => {
+        const middle = (box) => [box.left + box.width / 2, box.top + box.height / 2];
+        const icon = button.querySelector(".icon").getBoundingClientRect();
+        const at = middle(button.getBoundingClientRect());
+        const path = new DOMParser().parseFromString(source, "image/svg+xml").querySelector("path").getAttribute("d");
+        const ring = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        ring.setAttribute("d", path.slice(path.lastIndexOf("M")));
+        const canvas = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        canvas.append(ring);
+        document.body.append(canvas);
+        const box = ring.getBBox();
+        canvas.remove();
+        const scale = icon.width / 24;
+        return [icon.left + (box.x + box.width / 2) * scale - at[0], icon.top + (box.y + box.height / 2) * scale - at[1]];
+      }, drawing);
+      assert.ok(offsets.every((offset) => Math.abs(offset) < .3), `${width}: ${offsets}`);
+    }
+  });
+});
+
 test("the skip feedback draws each look, adds up, and leaves", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const player = page.locator("lux-player");
@@ -275,6 +305,49 @@ test("the skip feedback draws each look, adds up, and leaves", async () => {
     await skip("forward", 5, 5);
     await update(page, { layout: { active: true, regions: [], centre_play: "bare" } });
     assert.equal(await feedback.count(), 0);
+  });
+});
+
+test("the skip circle stays around its number while it turns", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    await player.evaluate((element) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+    });
+    const layout = { active: true, regions: [], skip_feedback: "arrow" };
+    let sequence = 0;
+    for (const kind of ["bare", "disc"]) {
+      for (const side of ["forward", "back"]) {
+        await update(page, { layout: { ...layout, centre_play: kind }, modes: { skip: { side, seconds: 5, sequence: sequence += 1 } } });
+        await update(page, { modes: { skip: { side, seconds: 10, sequence: sequence += 1 } } });
+        const middles = await player.locator(".skip-feedback").evaluate((feedback) => {
+          const face = feedback.querySelector(".skip-face");
+          const ring = face.querySelector("svg");
+          const turn = ring.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
+          for (const animation of face.getAnimations()) animation.finish();
+          turn.pause();
+          const around = (selector) => {
+            const box = selector.getBoundingClientRect();
+            return [box.left + box.width / 2, box.top + box.height / 2];
+          };
+          const arc = [...ring.querySelectorAll(":scope > path")][0];
+          const points = [0, .25, .5, .75].map((part) => arc.getPointAtLength(arc.getTotalLength() * part));
+          return [0, .1, .25, .4, .7, .95].map((part) => {
+            turn.currentTime = part * turn.effect.getTiming().duration;
+            const centre = around(face);
+            const matrix = arc.getScreenCTM();
+            return points.map((point) => {
+              const placed = new DOMPoint(point.x, point.y).matrixTransform(matrix);
+              return Math.hypot(placed.x - centre[0], placed.y - centre[1]);
+            });
+          });
+        });
+        const radii = middles.flat();
+        assert.ok(radii[0] > 10, String(radii[0]));
+        assert.ok(radii.every((radius) => Math.abs(radius - radii[0]) < .1), `${kind} ${side}: ${radii.map((radius) => radius.toFixed(2))}`);
+      }
+    }
   });
 });
 

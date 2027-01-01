@@ -783,7 +783,7 @@ class SettingsPanel {
 
 std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
   for (std::size_t index = 0; index < rows.size(); ++index) {
-    if (rows[index].hit.Contains(point)) {
+    if (rows[index].press.value_or(rows[index].hit).Contains(point)) {
       return index;
     }
   }
