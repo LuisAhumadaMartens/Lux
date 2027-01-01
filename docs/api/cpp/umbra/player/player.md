@@ -663,6 +663,13 @@ Creates a text track and loads its payload from a `file:`, `http:` or `https:` U
 
 Lux extension for side-loaded text tracks. The track's kind, label and language are supplied by the caller.
 
+\fn bool umbra::player::Player::RemoveTextTrack(const std::shared_ptr<TextTrack>& track)
+Removes a text track that AddTextTrack() or AddTextTrackFromUrl() added, and returns whether it did. An added track
+otherwise stays when the source changes. A read that is still running for the track is ignored when it ends and reports
+no warning. A track of the source, a track that is already removed and a null pointer return false.
+
+Lux extension with no HTML counterpart.
+
 \fn Subscription umbra::player::Player::AddTimedMetadataListener(std::function<void(const TimedMetadata&)> listener)
 Adds a listener for the `emsg` boxes and ID3 tags that the demuxers find in the media. The demuxers usually find each
 item ahead of playback, so the player holds it until playback reaches its stream time, and Player::DispatchEvents()

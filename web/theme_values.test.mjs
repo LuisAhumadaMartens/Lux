@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { themeIcon } from "./theme_icons.mjs";
 import { growingItem, layoutKey } from "./theme_layout.mjs";
 import {
-  clockTexts, cssColor, preferredGamut, propertyName, surfaceColor, themeContexts, tokenProperties,
+  clockTexts, cssColor, preferredGamut, propertyName, surfaceColor, SYSTEM_FONTS, themeContexts,
+  tokenProperties,
 } from "./theme_values.mjs";
 
 const blue = { space: "srgb", red: 0, green: 0.5, blue: 1, alpha: 1 };
@@ -35,7 +36,7 @@ test("turns tokens into custom properties and drops what it cannot write safely"
     ["--lux-spacing-small", "8px"],
     ["--lux-motion-duration-short", "120ms"],
     ["--lux-opacity-disabled", "0.4"],
-    ["--lux-typography-font_family-ui", "system-ui"],
+    ["--lux-typography-font_family-ui", 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif'],
     ["--lux-motion-easing-standard", "cubic-bezier(0.2, 0, 0, 1)"],
     ["--lux-elevation-raised", "none"],
     ["--lux-elevation-panel", "inset 0px 2px 4px 0px rgb(0% 50% 100%)"],
@@ -48,8 +49,9 @@ test("names a bundled font, then the page font, and never a font the theme could
   const families = new Map([["hebrew", "lux-theme-font-1-0"]]);
   const write = (value, fonts) => tokenProperties({ "font.ui": { type: "fontFamily", value } }, fonts)[0][1];
   const fonts = { families, inherited: "Georgia, serif" };
-  assert.equal(write(["hebrew", "inherit", "system"], fonts), "\"lux-theme-font-1-0\", Georgia, serif, system-ui");
-  assert.equal(write(["skipped", "hebrew", "system"], fonts), "\"lux-theme-font-1-0\", system-ui");
+  assert.equal(write(["hebrew", "inherit", "system"], fonts),
+    `"lux-theme-font-1-0", Georgia, serif, ${SYSTEM_FONTS}`);
+  assert.equal(write(["skipped", "hebrew", "system"], fonts), `"lux-theme-font-1-0", ${SYSTEM_FONTS}`);
   assert.equal(write(["Arial"], fonts), "inherit");
 });
 
