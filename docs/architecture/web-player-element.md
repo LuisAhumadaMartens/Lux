@@ -636,7 +636,7 @@ The player listens for `wheel` across its surface and uses the point where the g
 | Input | What happens |
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
-| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
+| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
 | A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
