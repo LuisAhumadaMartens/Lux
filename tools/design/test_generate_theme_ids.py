@@ -35,7 +35,7 @@ class ThemeIdentifierTest(unittest.TestCase):
             list(self.contract["tokens"]["semantic"]) + list(self.contract["tokens"]["component"])
             + self.contract["icons"]["replaceable"] + self.contract["icons"]["route"]
             + self.contract["controls"]["placeable"] + self.contract["controls"]["unplaceable"])
-        self.assertEqual(len(names), 75 + 31 + 11)
+        self.assertEqual(len(names), 75 + 32 + 11)
         for path in (ids.TS_PATH, ids.SWIFT_PATH, ids.KOTLIN_PATH, ids.CPP_PATH):
             for name in names:
                 with self.subTest(path=path, name=name):

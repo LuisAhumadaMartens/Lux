@@ -118,7 +118,8 @@
     "close": "icons/close.svg",
     "copy": "icons/copy.svg",
     "captions_on": "icons/captions-on.svg",
-    "stats": "icons/stats.svg"
+    "stats": "icons/stats.svg",
+    "replay": "icons/replay.svg"
   },
   "animations": {
     "controls.show": {

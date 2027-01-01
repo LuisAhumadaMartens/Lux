@@ -469,9 +469,10 @@ enum class IconId : std::uint16_t {
   kClose,
   kCopy,
   kStats,
+  kReplay,
 };
 
-inline constexpr std::array<IconId, 31> kIconIds = {{
+inline constexpr std::array<IconId, 32> kIconIds = {{
     IconId::kAirplay,
     IconId::kCaptions,
     IconId::kCast,
@@ -503,6 +504,7 @@ inline constexpr std::array<IconId, 31> kIconIds = {{
     IconId::kClose,
     IconId::kCopy,
     IconId::kStats,
+    IconId::kReplay,
 }};
 
 [[nodiscard]] constexpr std::string_view IconName(IconId id) {
@@ -569,6 +571,8 @@ inline constexpr std::array<IconId, 31> kIconIds = {{
       return "copy";
     case IconId::kStats:
       return "stats";
+    case IconId::kReplay:
+      return "replay";
   }
   return {};
 }

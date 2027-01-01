@@ -353,7 +353,7 @@ def token_errors(contract, catalogue):
 
 
 def icon_set_errors(contract, icon_document):
-    names = [icon["name"] for icon in icon_document["icons"] if not icon.get("fixed", False)]
+    names = [icon["name"] for icon in icon_document["icons"]]
     return sets_differ("icon set", contract["icons"]["replaceable"], names)
 
 

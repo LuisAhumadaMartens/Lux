@@ -121,6 +121,7 @@ enum class ThemeIconId(val id: String) {
     Close("close"),
     Copy("copy"),
     Stats("stats"),
+    Replay("replay"),
 }
 
 enum class ThemeControlId(val id: String) {

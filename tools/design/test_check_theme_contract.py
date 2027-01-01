@@ -171,16 +171,17 @@ class AcceptanceTest(unittest.TestCase):
                 self.assertTrue(problems("slate", ("set", path, {
                     **animation, "reduced": animation}), version_two))
 
-    def test_contract_two_icons_need_the_new_contract(self):
-        for name in CONTRACT["icons"]["introduced"]:
+    def test_icons_need_the_contract_that_introduced_them(self):
+        for name, version in CONTRACT["icons"]["introduced"].items():
             with self.subTest(name=name):
                 edit = ("set", f"/icons/{name}", "icons/play.svg")
-                self.assertTrue(problems("slate", edit))
-                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
+                self.assertTrue(problems("slate", edit, ("set", "/requires/contract", version - 1)))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", version)))
 
     def test_strict_schema_rejects_bad_contract_two_slots_by_path(self):
         cases = {
-            **{f"/icons/{name}": False for name in CONTRACT["icons"]["introduced"]},
+            **{f"/icons/{name}": False for name, version in CONTRACT["icons"]["introduced"].items()
+               if version == 2},
             "/settings/ui.controls.skip_feedback": "seconds",
             "/statistics/surface": "glassless",
             "/detailed": 0,
