@@ -234,7 +234,7 @@ class ThemeMatrixTest : public UiGpuTest {
       const std::function<void(testing::DriverHarness&)>& prepare = nullptr,
       std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>*
           presenter = nullptr,
-      std::optional<bool>* volume_vertical = nullptr) {
+      std::optional<bool>* volume_vertical = nullptr, bool caption = true) {
     const JsonValue& size = Member(state.frames, frame.name);
     const std::int64_t width =
         window.has_value() ? window->width : Integer(Member(size, "width"));
@@ -266,7 +266,9 @@ class ThemeMatrixTest : public UiGpuTest {
       *presenter = rig->presenter;
     }
     Present(rig->harness, state);
-    rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
+    if (caption) {
+      rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
+    }
     if (prepare) {
       prepare(rig->harness);
     }
@@ -859,7 +861,7 @@ TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
       Rect track;
       const std::optional<RgbaImage> image =
           RenderFrame(opened->feed, frame, "dark", state, window, &track,
-                      nullptr, &presenter);
+                      nullptr, &presenter, nullptr, false);
       if (!image.has_value()) {
         return;
       }

@@ -968,9 +968,12 @@ holds one field at a time: a caption preference wins, then the author's colour, 
 appearance. A `preferences.edge_style` replaces the outline, the shadow and the appearance's edge style together.
 
 With no style attached and no device default, the appearance is the bundled style: near-white text and a black box at
-72 per cent, padded by 0.667 em with corners of 0.333 em. At the default density the caption font is 24 pixels, so the
-box keeps its 16-pixel padding and 8-pixel radius. At other densities the box now follows the caption font size
-instead of the spacing tokens. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
+72 per cent, padded by 0.667 em with corners of 0.333 em, each rounded to a whole pixel. In the default theme at the
+default density that is the padding and radius the spacing and radius tokens gave, so its caption frames are
+unchanged. At other densities, and in themes whose caption font, text colour or scrim differ from the default theme,
+the box now follows the caption font size and the bundled colours instead of the theme's tokens, as
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md#consequences)
+expects. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
 a transparent box over plain WebVTT, styled WebVTT and IMSC, and with a text, box and edge preference on top.
 
 ## Cue placement

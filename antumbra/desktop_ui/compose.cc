@@ -370,11 +370,11 @@ struct CaptionPaintContext {
 };
 
 float CaptionPadding(const CaptionPaintContext& context) {
-  return context.look->padding_em * context.font * context.scale;
+  return std::round(context.look->padding_em * context.font * context.scale);
 }
 
 float CaptionRadius(const CaptionPaintContext& context) {
-  return context.look->radius_em * context.font * context.scale;
+  return std::round(context.look->radius_em * context.font * context.scale);
 }
 
 struct CaptionRun {

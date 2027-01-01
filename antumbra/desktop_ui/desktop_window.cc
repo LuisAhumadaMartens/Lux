@@ -187,7 +187,8 @@ struct WindowLifetime {
 
 CaptionStyleReport PublicCaptionStyleReport(
     const umbra::text::CaptionStyleReport& report) {
-  CaptionStyleReport result{.registered = report.registered, .id = report.id};
+  CaptionStyleReport result{
+      .registered = report.registered, .id = report.id, .diagnostics = {}};
   for (const umbra::text::CaptionStyleDiagnostic& diagnostic :
        report.diagnostics) {
     result.diagnostics.push_back(CaptionStyleDiagnostic{
