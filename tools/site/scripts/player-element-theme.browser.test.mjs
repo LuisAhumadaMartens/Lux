@@ -54,6 +54,8 @@ const DECORATION = {
     { element: "path", parent: 0, attributes: {}, commands: [["M", 0, 0], ["L", 160, 0], ["L", 160, 1], ["L", 0, 1], ["Z"]] },
   ],
 };
+const PANEL_THEMES = ["dawn", "lumen", "daylight", "spectrum", "twilight", "horizon"]
+  .map((name) => `cat.lux.theme.${name}`);
 
 let browser;
 let server;
@@ -1947,6 +1949,46 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.equal(measured.scrolls, true);
     assert.equal(measured.fades, true);
   });
+});
+
+test("a touch panel menu covers chrome from 620 through 800 px", { skip }, async () => {
+  const cases = [
+    { width: 620, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 700, themes: PANEL_THEMES, expected: "hidden" },
+    { width: 800, themes: [PANEL_THEMES[0]], expected: "hidden" },
+    { width: 801, themes: [PANEL_THEMES[0]], expected: "visible" },
+  ];
+  for (const { width, themes, expected } of cases) {
+    const size = { width, height: Math.round(width * 9 / 16) };
+    for (const theme of themes) {
+      await withPlayer({
+        settings: { "ui.theme.id": theme },
+        context: { hasTouch: true, isMobile: true, viewport: size },
+        size,
+      }, async (tab) => {
+        const settings = await tab.locator("lux-player [data-control=settings]").boundingBox();
+        assert.ok(settings);
+        await tab.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
+        await tab.waitForFunction(() => {
+          const menu = globalThis.fixture.element.shadowRoot.querySelector(".menu");
+          return menu !== null && !menu.hidden;
+        });
+        await tab.waitForTimeout(250);
+        const visibility = await tab.evaluate(() => {
+          const shadow = globalThis.fixture.element.shadowRoot;
+          const root = shadow.querySelector(".root");
+          return {
+            touch: root.hasAttribute("data-touch-input"),
+            controls: getComputedStyle(shadow.querySelector(".controls")).visibility,
+            captions: getComputedStyle(shadow.querySelector(".captions")).visibility,
+          };
+        });
+        assert.equal(visibility.touch, true);
+        assert.equal(visibility.controls, expected, `${theme} at ${width}px`);
+        assert.equal(visibility.captions, expected, `${theme} captions at ${width}px`);
+      });
+    }
+  }
 });
 
 for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare", false]]) {

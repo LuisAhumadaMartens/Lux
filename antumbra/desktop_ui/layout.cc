@@ -3000,9 +3000,14 @@ std::optional<ControlId> Layout::HitUpNext(Point point) const {
 }
 
 bool Layout::MenuCoversChrome() const {
-  return menu.has_value() &&
-         (viewport_controls != ViewportControls::kWide ||
-          (menu->look.has_value() && menu->look->kind == MenuLookKind::kList));
+  if (!menu.has_value()) {
+    return false;
+  }
+  const bool touch_panel = touch_input && viewport.width >= 620 &&
+                           viewport.width <= 800 && menu->look.has_value() &&
+                           menu->look->kind == MenuLookKind::kPanel;
+  return viewport_controls != ViewportControls::kWide || touch_panel ||
+         (menu->look.has_value() && menu->look->kind == MenuLookKind::kList);
 }
 
 std::optional<TimeSide> Layout::HitClock(Point point) const {
@@ -3315,6 +3320,7 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
 
 Layout ComputeLayout(const LayoutInput& input) {
   Layout layout = Packer(input).Run();
+  layout.touch_input = input.volume_touch;
   PlaceStatistics(layout, input);
   PlaceReconnect(layout, input);
   PlaceUpNext(layout, input);

@@ -390,6 +390,7 @@ struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
       umbra::ui::ViewportControls::kWide;
+  bool touch_input = false;
   Rect band;
   Rect provider_reserved;
   std::vector<SurfaceArea> surfaces;
