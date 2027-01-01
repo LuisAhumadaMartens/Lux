@@ -26,12 +26,33 @@ const contentSecurityPolicy = "default-src 'self'; style-src 'self'; img-src 'se
 const fontFile = resolve(repositoryRoot, "antumbra/desktop_ui/fonts/Inter-Regular.ttf");
 const fontlessPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'";
 
-const CLASSIC = "cat.lux.theme.classic";
-const INLINE = "cat.lux.theme.inline";
+const DAYLIGHT = "cat.lux.theme.daylight";
+const COMET = "cat.lux.theme.comet";
+const LASER = "cat.lux.theme.laser";
+const DAWN = "cat.lux.theme.dawn";
+const HORIZON = "cat.lux.theme.horizon";
+const FIREFLY = "cat.lux.theme.firefly";
 const OFFICIAL = JSON.parse(await readFile(new URL("../../../themes/index.json", import.meta.url), "utf8")).themes
-  .filter(({ path }) => !["classic", "edge", "inline"].includes(path))
   .map(({ id }) => id);
-const EDGE = "cat.lux.theme.edge";
+const slot = (name, controls) => ({ item: "slot", slot: name, grow: false, controls });
+const HYBRID_LAYOUT = {
+  name: "hybrid",
+  regions: [
+    { region: "top", surface: null, rows: [[{ item: "title", grow: false }, { item: "spacer", grow: true },
+      slot("top_trailing", ["settings", "volume"])]] },
+    { region: "centre", surface: null, rows: [[slot("centre", ["play_pause"])]] },
+    { region: "bottom", surface: null, rows: [[slot("leading", ["live"]), { item: "spacer", grow: true },
+      { item: "time_secondary", grow: false }, slot("trailing", ["mute", "pip", "fullscreen"])]] },
+    { region: "edge", surface: null, rows: [[{ item: "progress", grow: true, controls: ["seek_bar"] }]] },
+  ],
+};
+const DECORATION = {
+  view_box: [0, 0, 160, 4],
+  nodes: [
+    { element: "svg", parent: null, attributes: { viewBox: "0 0 160 4" }, commands: [] },
+    { element: "path", parent: 0, attributes: {}, commands: [["M", 0, 0], ["L", 160, 0], ["L", 160, 1], ["L", 0, 1], ["Z"]] },
+  ],
+};
 
 let browser;
 let server;
@@ -96,7 +117,8 @@ after(async () => {
 
 async function withPlayer(options, body) {
   const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
-    size = { width: 800, height: 450 }, playback = null, font = null, discreteFontTransition = true } = options;
+    size = { width: 800, height: 450 }, playback = null, font = null, discreteFontTransition = true,
+    reshape = null } = options;
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
     const tab = await context.newPage();
@@ -119,7 +141,7 @@ async function withPlayer(options, body) {
       });
     });
     await tab.goto(`${origin}${path}`);
-    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled }) => {
+    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled, reshaped }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -155,11 +177,40 @@ async function withPlayer(options, body) {
           return ui;
         };
       }
+      const reshapeSections = () => {
+        if (reshaped === null) {
+          return;
+        }
+        const create = element.uiFactory;
+        element.uiFactory = (target, uiOptions) => {
+          const ui = create(target, uiOptions);
+          const read = ui.section.bind(ui);
+          ui.section = (name) => {
+            const section = read(name);
+            if (name === "theme_surfaces" && reshaped.noise !== undefined && section.filters.bar_glass !== undefined) {
+              const operations = [...section.filters.bar_glass.operations, { op: "noise", amount: reshaped.noise }];
+              return { ...section, filters: { ...section.filters, bar_glass: { operations } } };
+            }
+            if (name === "layout" && reshaped.layout !== undefined) {
+              return { ...section, ...reshaped.layout };
+            }
+            if (name === "theme_surfaces" && reshaped.decoration !== undefined) {
+              return { ...section, surfaces: { ...section.surfaces, bar: { ...section.surfaces.bar, decoration: "added" } } };
+            }
+            if (name === "theme_icons" && reshaped.decoration !== undefined) {
+              return { ...section, decorations: { added: reshaped.decoration } };
+            }
+            return section;
+          };
+          return ui;
+        };
+      };
       const player = LuxPlayer.create(module, { video: element.videoElement });
       for (const [key, value] of Object.entries(values)) {
         player.setSetting(key, value);
       }
       if (shared === null) {
+        reshapeSections();
         element.player = player;
       } else {
         const { LuxUi } = await import("/web/lux_ui.mjs");
@@ -216,10 +267,11 @@ async function withPlayer(options, body) {
           shownUi = new SharedStateUi(source, uiOptions);
           return shownUi;
         };
+        reshapeSections();
         element.player = media;
       }
       globalThis.fixture = { element, player, errors, get ui() { return shownUi; } };
-    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font });
+    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font, reshaped: reshape });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
@@ -258,29 +310,29 @@ function layoutSnapshot(tab) {
 
 const layouts = [
   {
-    name: "classic two_row",
+    name: "two_rows",
     settings: {},
     expected: {
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause mute volume)", "time", "spacer*", "trailing(settings pip fullscreen)"],
+        ["leading(play_pause mute volume)", "time", "spacer*", "time time-secondary",
+          "trailing(settings pip fullscreen)"],
       ],
     },
   },
   {
-    name: "classic two_row_tv",
+    name: "two_rows on a television",
     settings: { "ui.spatial_navigation": "on" },
     expected: {
-      top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "trailing(settings pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "time time-secondary", "trailing(settings pip fullscreen)"],
       ],
     },
   },
   {
     name: "inline",
-    settings: { "ui.theme.id": INLINE },
+    settings: { "ui.theme.id": COMET },
     expected: {
       bottom: [
         ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary",
@@ -290,15 +342,28 @@ const layouts = [
   },
   {
     name: "edge",
-    settings: { "ui.theme.id": EDGE },
+    settings: { "ui.theme.id": LASER },
     expected: {
-      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "trailing(settings pip fullscreen)"]],
+      bottom: [["leading(play_pause)", "time", "spacer*", "time time-secondary",
+        "trailing(mute volume settings pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
   {
-    name: "edge hybrid",
-    settings: { "ui.theme.id": EDGE, "ui.layout.mobile": "hybrid" },
+    name: "split",
+    settings: { "ui.theme.id": HORIZON },
+    expected: {
+      bottom: [
+        ["time", "spacer*", "time time-secondary"],
+        ["progress*(seek_bar)"],
+        ["leading(play_pause)", "spacer*", "trailing(mute volume settings pip fullscreen)"],
+      ],
+    },
+  },
+  {
+    name: "hybrid",
+    settings: { "ui.theme.id": LASER },
+    reshape: { layout: HYBRID_LAYOUT },
     context: { hasTouch: true, isMobile: true, viewport: { width: 900, height: 700 } },
     expected: {
       top: [["title", "spacer*", "top_trailing(settings volume)"]],
@@ -318,7 +383,7 @@ for (const layout of layouts) {
 }
 
 test("centres the centre region of the hybrid layout", { skip }, async () => {
-  await withPlayer(layouts.find((layout) => layout.name === "edge hybrid"), async (tab) => {
+  await withPlayer(layouts.find((layout) => layout.name === "hybrid"), async (tab) => {
     const offset = await tab.evaluate(() => {
       const element = globalThis.fixture.element;
       const bounds = element.getBoundingClientRect();
@@ -337,21 +402,69 @@ function computedProperties(tab, names) {
   }, names);
 }
 
-test("gives the default theme the colours of the generated design tokens", { skip }, async () => {
-  const css = await readFile(designTokens, "utf8");
-  const declared = [...new Set([...css.matchAll(/(--lux-(?:color|player)-[a-z0-9-]+):/g)].map((match) => match[1]))];
+function mergeTokens(into, from) {
+  for (const [key, value] of Object.entries(from)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      continue;
+    }
+    if (value !== null && typeof value === "object" && !Array.isArray(value)
+      && into[key] !== null && typeof into[key] === "object") {
+      mergeTokens(into[key], value);
+    } else {
+      into[key] = value;
+    }
+  }
+  return into;
+}
+
+test("token merging ignores prototype-mutating keys", () => {
+  const tokens = {};
+  mergeTokens(tokens, JSON.parse('{"__proto__":{"polluted":true},"constructor":{"polluted":true},"prototype":{"polluted":true}}'));
+  assert.equal(Object.getPrototypeOf(tokens), Object.prototype);
+  assert.equal(Object.hasOwn(tokens, "__proto__"), false);
+  assert.equal(Object.hasOwn(tokens, "constructor"), false);
+  assert.equal(Object.hasOwn(tokens, "prototype"), false);
+  assert.equal(Object.prototype.polluted, undefined);
+});
+
+async function themeColours(theme) {
+  const tree = {};
+  for (const file of ["primitives", "theme", "semantic", "components"]) {
+    const path = resolve(repositoryRoot, `themes/${theme}/tokens/${file}.tokens.json`);
+    mergeTokens(tree, JSON.parse(await readFile(path, "utf8")));
+  }
+  const resolved = (value) => {
+    const alias = /^\{(.+)\}$/.exec(typeof value === "string" ? value : "");
+    if (alias === null) {
+      return value;
+    }
+    const node = alias[1].split(".").reduce((parent, key) => parent[key], tree);
+    return resolved(node.$value ?? node.$root.$value);
+  };
+  const colours = [];
+  const walk = (node, path, inherited) => {
+    const type = node.$type ?? inherited;
+    const value = node.$value ?? node.$root?.$value;
+    if (type === "color" && value !== undefined) {
+      const { hex, alpha = 1 } = resolved(value);
+      const channels = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+      colours.push([`--lux-${path.join("-")}`, `rgb(${channels.join(" ")} / ${alpha})`]);
+    }
+    for (const [key, child] of Object.entries(node)) {
+      if (!key.startsWith("$") && child !== null && typeof child === "object") {
+        walk(child, [...path, key], type);
+      }
+    }
+  };
+  walk(tree, [], undefined);
+  return colours;
+}
+
+test("gives the default theme the colours its own tokens name", { skip }, async () => {
+  const declared = await themeColours("dawn");
   await withPlayer({}, async (tab) => {
-    const compared = await tab.evaluate(async (names) => {
-      const element = globalThis.fixture.element;
-      const themed = getComputedStyle(element);
-      const published = names.map((name) => [name, themed.getPropertyValue(name).trim()])
-        .filter(([, value]) => value.startsWith("rgb("));
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = "/design-tokens.css";
-      const loaded = new Promise((resolveLoad) => link.addEventListener("load", resolveLoad));
-      document.head.append(link);
-      await loaded;
+    const compared = await tab.evaluate((wanted) => {
+      const themed = getComputedStyle(globalThis.fixture.element);
       const probe = document.createElement("span");
       document.body.append(probe);
       const surface = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -362,12 +475,14 @@ test("gives the default theme the colours of the generated design tokens", { ski
         surface.fillRect(0, 0, 1, 1);
         return [...surface.getImageData(0, 0, 1, 1).data];
       };
-      return published.map(([name, value]) => ({ name, generated: paint(`var(${name})`), themed: paint(value) }));
+      return wanted.map(([name, colour]) => [name, themed.getPropertyValue(name).trim(), colour])
+        .filter(([, value]) => value.startsWith("rgb("))
+        .map(([name, value, colour]) => ({ name, declared: paint(colour), themed: paint(value) }));
     }, declared);
     assert.ok(compared.length > 20, `compared ${compared.length} colours`);
     assert.ok(compared.some(({ name }) => name === "--lux-player-seekbar-played"));
-    assert.deepEqual(compared.filter(({ generated, themed }) =>
-      generated.some((channel, index) => Math.abs(channel - themed[index]) > 1)), []);
+    assert.deepEqual(compared.filter(({ declared: named, themed }) =>
+      named.some((channel, index) => Math.abs(channel - themed[index]) > 1)), []);
   });
 });
 
@@ -401,7 +516,7 @@ test("draws a surface's decoration along the top of its region", { skip }, async
         height: Math.round(picture.height),
       };
     }));
-  await withPlayer({ settings: { "ui.theme.id": EDGE } }, async (tab) => {
+  await withPlayer({ reshape: { decoration: DECORATION } }, async (tab) => {
     assert.deepEqual(await decorations(tab), [{ region: "bottom", spans: true, top: 0, height: 4 }]);
   });
   await withPlayer({}, async (tab) => {
@@ -409,8 +524,8 @@ test("draws a surface's decoration along the top of its region", { skip }, async
   });
 });
 
-test("renders every official theme under a strict content security policy", { skip }, async () => {
-  for (const settings of [{}, { "ui.theme.id": INLINE }, { "ui.theme.id": EDGE }]) {
+test("renders official themes under a strict content security policy", { skip }, async () => {
+  for (const settings of [{}, { "ui.theme.id": COMET }, { "ui.theme.id": LASER }]) {
     await withPlayer({ path: "/strict", settings }, async (tab) => {
       assert.equal(await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector("style")), null);
       assert.ok((await computedProperties(tab, ["--lux-color-accent-played"]))[0].startsWith("rgb("));
@@ -469,17 +584,24 @@ test("leaves the page's root tokens in charge with page-tokens", { skip }, async
   });
 });
 
-test("follows a scheme change on the host", { skip }, async () => {
+test("tells the engine about a scheme change on the host", { skip }, async () => {
   await withPlayer({}, async (tab) => {
-    const [dark] = await computedProperties(tab, ["--lux-color-surface-base"]);
-    await tab.evaluate(() => globalThis.fixture.element.setAttribute("data-lux-scheme", "light"));
-    await tab.waitForFunction((before) => getComputedStyle(globalThis.fixture.element)
-      .getPropertyValue("--lux-color-surface-base").trim() !== before, dark);
+    await tab.evaluate(() => {
+      const ui = globalThis.fixture.player.ui;
+      const report = ui.reportContexts.bind(ui);
+      globalThis.schemes = [];
+      ui.reportContexts = (contexts) => {
+        globalThis.schemes.push(contexts.scheme);
+        report(contexts);
+      };
+      globalThis.fixture.element.setAttribute("data-lux-scheme", "light");
+    });
+    await tab.waitForFunction(() => globalThis.schemes.at(-1) === "light");
   });
 });
 
 test("goes back to the built-in structure when the player is removed", { skip }, async () => {
-  await withPlayer({ settings: { "ui.theme.id": EDGE } }, async (tab) => {
+  await withPlayer({ settings: { "ui.theme.id": LASER } }, async (tab) => {
     const state = await tab.evaluate(() => {
       const element = globalThis.fixture.element;
       element.player = null;
@@ -740,29 +862,34 @@ function geometry(tab) {
     const element = globalThis.fixture.element;
     const shadow = element.shadowRoot;
     const host = element.getBoundingClientRect();
+    const visible = (node) => node !== null && node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
+      && getComputedStyle(node).visibility !== "hidden";
     const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
-      .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
-        && getComputedStyle(node).visibility !== "hidden")
-      .map((node) => ({ name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
+      .filter(visible)
+      .flatMap((node) => (node.matches(".seekbar")
+        ? [node.querySelector(".track"), node.querySelector(".seek-knob")].filter(visible) : [node])
+        .map((part) => ({ node, name: node.dataset.control ?? node.className, box: part.getBoundingClientRect() })));
     const clipped = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
       || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => name);
     const overlaps = shown.flatMap((first, index) => shown.slice(index + 1)
-      .filter((second) => Math.min(first.box.right, second.box.right) - Math.max(first.box.left, second.box.left) > 0.5
+      .filter((second) => second.node !== first.node && Math.min(first.box.right, second.box.right) - Math.max(first.box.left, second.box.left) > 0.5
         && Math.min(first.box.bottom, second.box.bottom) - Math.max(first.box.top, second.box.top) > 0.5)
       .map((second) => `${first.name}+${second.name}`));
     const centre = (node) => {
       const box = node.getBoundingClientRect();
       return (box.top + box.bottom) / 2;
     };
-    const seek = shadow.querySelector(".seekbar input");
-    const seekBox = seek.getBoundingClientRect();
-    const thumbCentre = (seekBox.top + Number.parseFloat(getComputedStyle(seek).paddingTop) + seekBox.bottom) / 2;
+    const knob = shadow.querySelector(".seek-knob");
+    const knobbed = visible(knob);
     return {
       clipped,
       overlaps,
+      details: shown.map(({ name, box }) => ({
+        name, x: box.x - host.x, y: box.y - host.y, width: box.width, height: box.height,
+      })),
       seekWidth: shadow.querySelector(".seekbar").getBoundingClientRect().width,
-      thumbOffset: Math.abs(thumbCentre - centre(shadow.querySelector(".seekbar .track"))),
-      thumbRoom: host.bottom - thumbCentre,
+      thumbOffset: knobbed ? Math.abs(centre(knob) - centre(shadow.querySelector(".seekbar .track"))) : 0,
+      thumbRoom: knobbed ? host.bottom - centre(knob) : null,
     };
   });
 }
@@ -781,16 +908,18 @@ function drawnTheme(tab) {
   });
 }
 
-for (const theme of [CLASSIC, INLINE, EDGE]) {
+for (const theme of [DAYLIGHT, COMET, LASER]) {
   for (const frame of frames) {
     test(`keeps every ${frame.name} control of ${theme} usable`, { skip }, async () => {
       for (const duration of [600, 9000]) {
         await withPlayer(inFrame(frame, theme, duration), async (tab) => {
           const measured = await geometry(tab);
-          assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+          assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] },
+            `${theme} ${frame.name}: ${JSON.stringify(measured)}`);
           assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide`);
           assert.ok(measured.thumbOffset <= 0.5, `the thumb is ${measured.thumbOffset}px off its track`);
-          assert.ok(measured.thumbRoom >= 8, `the thumb has ${measured.thumbRoom}px below its centre`);
+          assert.ok(measured.thumbRoom === null || measured.thumbRoom >= 8,
+            `the thumb has ${measured.thumbRoom}px below its centre`);
         });
       }
     });
@@ -799,7 +928,7 @@ for (const theme of [CLASSIC, INLINE, EDGE]) {
 
 test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
   const [, mobile] = frames;
-  await withPlayer(inFrame(mobile, EDGE), async (tab) => {
+  await withPlayer({ ...inFrame(mobile, LASER), reshape: { layout: HYBRID_LAYOUT } }, async (tab) => {
     const place = () => tab.evaluate(async () => {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -844,21 +973,22 @@ test("keeps VOD progress beside Play while it fits and wraps when the controls c
     [480, 270, "desktop", false, false],
     [340, 270, "desktop", false, false],
     [340, 270, "desktop", true, true],
-    [340, 450, "tv", false, true],
+    [340, 450, "tv", true, true],
   ]) {
     const size = { width, height };
-    const framed = inFrame(desktop, INLINE);
+    const framed = inFrame(desktop, COMET);
     const playback = { ...framed.playback, liveButton };
     const narrow = {
       ...framed, playback, size, context: { viewport: size }, attributes: { "data-lux-density": density },
     };
     await withPlayer(narrow, async (tab) => {
       const measured = await geometry(tab);
-      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] },
+        `${width}x${height} ${density}: ${JSON.stringify(measured)}`);
       assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide at ${width}px`);
       const differentRow = await tab.evaluate(() => {
         const shadow = globalThis.fixture.element.shadowRoot;
-        const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+        const progress = shadow.querySelector(".seekbar .track").getBoundingClientRect();
         const play = shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect();
         return progress.bottom <= play.top || progress.top >= play.bottom;
       });
@@ -928,8 +1058,8 @@ test("gives the seek bar the design's area above and below its track", { skip },
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
   const choose = (id, options = []) => ({ "ui.theme.id": id, "ui.theme.options": options });
   const sequence = [
-    choose(CLASSIC), choose(INLINE), choose(EDGE), choose(CLASSIC), choose(EDGE), choose(INLINE), choose(CLASSIC),
-    choose(EDGE, ["accent=amber"]), choose(EDGE), choose(EDGE, ["accent=amber"]), choose(CLASSIC),
+    choose(DAYLIGHT), choose(COMET), choose(LASER), choose(DAYLIGHT), choose(LASER), choose(COMET), choose(DAYLIGHT),
+    choose(LASER, ["controls=always"]), choose(LASER), choose(LASER, ["fill=ambient"]), choose(DAYLIGHT),
   ];
   const fresh = new Map();
   for (const settings of sequence) {
@@ -941,8 +1071,8 @@ test("follows a live theme switch while idle without rebuilding the controls", {
     }
   }
   const newlyDrawn = (settings) => fresh.get(JSON.stringify(settings));
-  assert.notDeepEqual(newlyDrawn(choose(CLASSIC)).layout, newlyDrawn(choose(EDGE)).layout);
-  assert.notDeepEqual(newlyDrawn(choose(EDGE)).drawn.tokens, newlyDrawn(choose(EDGE, ["accent=amber"])).drawn.tokens);
+  assert.notDeepEqual(newlyDrawn(choose(DAYLIGHT)).layout, newlyDrawn(choose(LASER)).layout);
+  assert.notDeepEqual(newlyDrawn(choose(DAYLIGHT)).drawn.tokens, newlyDrawn(choose(LASER)).drawn.tokens);
   await withPlayer({ settings: sequence[0] }, async (tab) => {
     await tab.evaluate(() => {
       const { element, player } = globalThis.fixture;
@@ -1073,7 +1203,9 @@ test("applies 400 theme properties within the switch budget", { skip }, async (t
   });
 });
 
-const GLASS = { "ui.theme.id": EDGE, "ui.surface.glass.enabled": true };
+const GLASS = { "ui.theme.id": FIREFLY, "ui.surface.glass.enabled": true };
+const NOISY = { noise: 0.03 };
+const GLASS_BAR = { settings: GLASS, reshape: NOISY };
 
 function dockState(tab) {
   return tab.evaluate(() => {
@@ -1089,25 +1221,58 @@ function dockState(tab) {
 }
 
 async function assertSolidDock(tab, message) {
-  await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector(".glass"));
-  const state = await dockState(tab);
-  assert.equal(state.glass, false, message);
-  assert.notEqual(state.background, "rgba(0, 0, 0, 0)", message);
+  await tab.waitForFunction(() => {
+    const region = globalThis.fixture.element.shadowRoot.querySelector(".region[data-region=\"bottom\"]");
+    return region.querySelector(":scope > .glass") === null && region.getAnimations().length === 0
+      && getComputedStyle(region).backgroundColor !== "rgba(0, 0, 0, 0)";
+  });
+  assert.equal((await dockState(tab)).glass, false, message);
 }
 
 async function assertGlassDock(tab, message) {
-  await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".glass") !== null);
+  await tab.waitForFunction(() => {
+    const region = globalThis.fixture.element.shadowRoot.querySelector(".region[data-region=\"bottom\"]");
+    return region.querySelector(":scope > .glass") !== null && region.getAnimations().length === 0;
+  });
   assert.deepEqual(await dockState(tab), {
     glass: true,
-    filter: "blur(24px) saturate(1.6)",
+    filter: "blur(20px) saturate(1.65)",
     layers: ["glass-noise", "glass-tint"],
     background: "rgba(0, 0, 0, 0)",
   }, message);
 }
 
-for (const [theme, glass, dot] of [["cat.lux.theme.lantern", true, 0], ["cat.lux.theme.lumen", false, 14]]) {
-  test(`renders the upward volume with ${glass ? "a glass capsule and no dot" : "a bare line and a dot"}`, { skip }, async () => {
-    await withPlayer({ settings: { "ui.theme.id": theme }, context: { reducedMotion: "reduce" } }, async (tab) => {
+const volumeLooks = [
+  {
+    theme: FIREFLY,
+    glass: true,
+    dot: 0,
+    settings: { "ui.theme.id": FIREFLY, "ui.surface.glass.enabled": true },
+    reshape: NOISY,
+    checkDock: true,
+  },
+  {
+    theme: "cat.lux.theme.lantern",
+    glass: true,
+    dot: 0,
+    settings: { "ui.theme.id": "cat.lux.theme.lantern" },
+    reshape: null,
+    checkDock: false,
+  },
+  {
+    theme: "cat.lux.theme.lumen",
+    glass: false,
+    dot: 14,
+    settings: { "ui.theme.id": "cat.lux.theme.lumen" },
+    reshape: null,
+    checkDock: false,
+  },
+];
+
+for (const { theme, glass, dot, settings, reshape, checkDock } of volumeLooks) {
+  test(`renders ${theme}'s upward volume ${glass ? "as a glass capsule" : "as a bare line"}`, { skip }, async () => {
+    await withPlayer({ settings, context: { reducedMotion: "reduce" }, reshape }, async (tab) => {
+      if (checkDock) await assertGlassDock(tab, "volume");
       await tab.evaluate(() => { globalThis.fixture.player.volume = 0.5; });
       const mute = tab.getByRole("button", { name: "Mute", exact: true });
       const slider = tab.getByRole("slider", { name: "Volume", exact: true });
@@ -1215,16 +1380,16 @@ function stripeVideo(tab) {
 }
 
 test("blurs the picture behind a glass surface", { skip }, async () => {
-  await withPlayer({ path: "/strict", settings: GLASS }, async (tab) => {
-    await assertGlassDock(tab, "edge");
+  await withPlayer({ ...GLASS_BAR, path: "/strict" }, async (tab) => {
+    await assertGlassDock(tab, "glass bar");
     await stripeVideo(tab);
     await tab.evaluate(() => {
-      globalThis.fixture.element.shadowRoot.querySelector(".glass-tint").style.setProperty("background-color",
+      globalThis.fixture.element.shadowRoot.querySelector(".region .glass-tint").style.setProperty("background-color",
         "transparent");
     });
     const blurred = await stripeContrast(tab);
     await tab.evaluate(() => {
-      globalThis.fixture.element.shadowRoot.querySelector(".glass").style.setProperty("backdrop-filter", "none");
+      globalThis.fixture.element.shadowRoot.querySelector(".region > .glass").style.setProperty("backdrop-filter", "none");
     });
     const sharp = await stripeContrast(tab);
     assert.ok(sharp > 200, `stripes behind the dock: ${sharp}`);
@@ -1236,17 +1401,17 @@ test("blurs the picture behind a glass surface", { skip }, async () => {
 });
 
 test("draws no glass for a theme without a glass surface or with page tokens", { skip }, async () => {
-  const layers = (tab) => tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelectorAll(".glass").length);
+  const layers = (tab) => tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelectorAll(".region > .glass").length);
   await withPlayer({ settings: { "ui.surface.glass.enabled": true } }, async (tab) => {
     assert.equal(await layers(tab), 0);
   });
-  await withPlayer({ settings: GLASS, attributes: { "page-tokens": "" } }, async (tab) => {
+  await withPlayer({ ...GLASS_BAR, attributes: { "page-tokens": "" } }, async (tab) => {
     assert.equal(await layers(tab), 0);
   });
 });
 
 test("follows a change of the glass setting at the next update", { skip }, async () => {
-  await withPlayer({ settings: GLASS }, async (tab) => {
+  await withPlayer(GLASS_BAR, async (tab) => {
     await assertGlassDock(tab, "before");
     await tab.evaluate(() => {
       globalThis.fixture.player.setSetting("ui.surface.glass.enabled", false);
@@ -1258,14 +1423,14 @@ test("follows a change of the glass setting at the next update", { skip }, async
 
 test("keeps glass solid while the setting or the low-memory profile asks", { skip }, async () => {
   for (const settings of [{ "ui.surface.glass.enabled": false }, { "perf.profile": "low_memory" }]) {
-    await withPlayer({ settings: { ...GLASS, ...settings } }, async (tab) => {
+    await withPlayer({ ...GLASS_BAR, settings: { ...GLASS, ...settings } }, async (tab) => {
       await assertSolidDock(tab, JSON.stringify(settings));
     });
   }
 });
 
 test("switches glass to solid for reduced transparency and back", { skip }, async () => {
-  await withPlayer({ settings: GLASS }, async (tab) => {
+  await withPlayer(GLASS_BAR, async (tab) => {
     const session = await tab.context().newCDPSession(tab);
     const transparency = (value) => session.send("Emulation.setEmulatedMedia", {
       features: [{ name: "prefers-reduced-transparency", value }],
@@ -1279,11 +1444,11 @@ test("switches glass to solid for reduced transparency and back", { skip }, asyn
 });
 
 test("is solid from the first protected event until the next load", { skip }, async () => {
-  await withPlayer({ settings: GLASS }, async (tab) => {
+  await withPlayer(GLASS_BAR, async (tab) => {
     await assertGlassDock(tab, "clear");
     const sequence = await tab.evaluate(() => {
       const element = globalThis.fixture.element;
-      const glass = () => element.shadowRoot.querySelectorAll(".glass").length;
+      const glass = () => element.shadowRoot.querySelectorAll(".region > .glass").length;
       element.videoElement.dispatchEvent(new Event("encrypted"));
       const protectedGlass = glass();
       element.videoElement.dispatchEvent(new Event("emptied"));
@@ -1339,7 +1504,7 @@ function misfits(tab, width, language) {
   }, { width, language });
 }
 
-for (const theme of [CLASSIC, INLINE, EDGE, "cat.lux.theme.dawn"]) {
+for (const theme of [DAYLIGHT, COMET, LASER, DAWN]) {
   test(`cuts and overlaps nothing of ${theme} from 200 to 700px in English, Spanish and Catalan`, { skip }, async () => {
     const [desktop, mobile] = frames;
     for (const frame of [desktop, mobile]) {
@@ -1618,8 +1783,8 @@ for (const [theme, look] of [["cat.lux.theme.comet", "number"], ["cat.lux.theme.
 
 test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
   const [desktop] = frames;
-  const size = { width: 640, height: 274 };
-  await withPlayer({ ...inFrame(desktop, EDGE), size, context: { viewport: size } }, async (tab) => {
+  const size = { width: 640, height: 200 };
+  await withPlayer({ ...inFrame(desktop, DAYLIGHT), size, context: { viewport: size } }, async (tab) => {
     const measured = await tab.evaluate(async () => {
       const leaf = (id, key, children = []) => ({
         id, label_key: key, label_args: {}, kind: children.length > 0 ? "choice" : "submenu", selected: false, children,

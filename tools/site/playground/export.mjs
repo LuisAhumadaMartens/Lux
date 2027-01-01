@@ -2,7 +2,7 @@ import { oklchValue } from "./theme.mjs";
 
 export class ExportError extends Error {}
 
-const tokenDirectory = "themes/classic/tokens";
+const tokenDirectory = "tools/design/tokens";
 const files = Object.freeze([
   { key: "primitives", name: "primitives.tokens.json" },
   { key: "semantic", name: "semantic.tokens.json" },
@@ -317,7 +317,7 @@ export function themeFolder(source, overrides, id) {
   manifest.id = id;
   manifest.name = "Playground theme";
   manifest.version = "0.1.0";
-  manifest.description = "A theme created in the Lux token playground from Classic.";
+  manifest.description = "A theme created in the Lux token playground from Daylight.";
   const folder = new Map(source);
   folder.set("theme.json", encoder.encode(JSON.stringify(manifest, null, 2) + "\n"));
   for (const { name, text } of overrides.files) {

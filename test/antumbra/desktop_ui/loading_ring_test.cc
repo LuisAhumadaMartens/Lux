@@ -58,18 +58,11 @@ constexpr std::array kLocales = {Locale::kEnglish, Locale::kSpanish,
 constexpr float kTolerance = 0.01F;
 constexpr float kCaptionLine = 20;
 
-bool Official(std::string_view id) {
-  return id != "cat.lux.theme.classic" && id != "cat.lux.theme.edge" &&
-         id != "cat.lux.theme.inline";
-}
-
 std::vector<std::string> OfficialThemes() {
   std::vector<std::string> ids;
   for (const umbra::theme::EmbeddedTheme& entry :
        umbra::theme::EmbeddedThemes()) {
-    if (Official(entry.id)) {
-      ids.emplace_back(entry.id);
-    }
+    ids.emplace_back(entry.id);
   }
   return ids;
 }

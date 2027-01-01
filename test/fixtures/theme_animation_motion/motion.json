@@ -1,0 +1,318 @@
+{
+  "animations": {
+    "controls.show": {
+      "duration_ms": 220,
+      "tracks": [
+        {
+          "target": "region.bottom",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        },
+        {
+          "target": "items",
+          "property": "scale",
+          "stagger_ms": 24,
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                0.8,
+                0.8
+              ],
+              "easing": {
+                "spring": {
+                  "stiffness": 320,
+                  "damping": 24,
+                  "mass": 1
+                }
+              }
+            },
+            {
+              "at": 1,
+              "value": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 120,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 0
+              },
+              {
+                "at": 1,
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "fullscreenToggle": {
+      "duration_ms": 260,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "path",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": "fullscreen_enter",
+              "easing": [
+                0.2,
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "at": 1,
+              "value": "fullscreen_exit"
+            }
+          ]
+        }
+      ]
+    },
+    "captionsToggle": {
+      "duration_ms": 200,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "scale",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                1,
+                1
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 0.5,
+              "value": [
+                1.15,
+                1.15
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "volume": {
+      "duration_ms": 180,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "scale",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                1,
+                1
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 0.5,
+              "value": [
+                1.15,
+                1.15
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "seek": {
+      "duration_ms": 480,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "translate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                0,
+                0
+              ],
+              "easing": "{motion.easing.emphasized}"
+            },
+            {
+              "at": 0.4,
+              "value": [
+                0.2,
+                0
+              ],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "target": "decoration.seek_ripple",
+          "property": "clip",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": "seek_ripple",
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": "seek_ripple_wide"
+            }
+          ]
+        },
+        {
+          "target": "decoration.seek_ripple",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0.6
+            },
+            {
+              "at": 1,
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    "scrub": {
+      "duration_ms": 160,
+      "tracks": [
+        {
+          "target": "preview",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        },
+        {
+          "target": "preview",
+          "property": "scale",
+          "origin": [
+            0.5,
+            1
+          ],
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [
+                0.8,
+                0.8
+              ],
+              "easing": {
+                "spring": {
+                  "stiffness": 320,
+                  "damping": 24,
+                  "mass": 1
+                }
+              }
+            },
+            {
+              "at": 1,
+              "value": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 100,
+        "tracks": [
+          {
+            "target": "preview",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 0
+              },
+              {
+                "at": 1,
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "error": {
+      "duration_ms": 320,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "decorations": {
+    "seek_ripple": "decorations/seek-ripple.svg",
+    "seek_ripple_wide": "decorations/seek-ripple-wide.svg"
+  }
+}

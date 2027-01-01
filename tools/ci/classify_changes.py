@@ -47,7 +47,7 @@ SITE_FILES = frozenset({
     ".typos-adr.toml", ".typos.toml", ".vale.ini", "design/contract/contract.json"})
 SITE_PREFIXES = (
     "docs/", "tools/site/", "tools/vale/", "settings/", ".github/workflows/",
-    "tools/ci/", "brand/", "themes/classic/tokens/")
+    "tools/ci/", "brand/", "tools/design/tokens/")
 SITE_HEADER_PREFIXES = ("umbra/", "penumbra/", "antumbra/")
 SHADER_PREFIXES = (
     "penumbra/desktop/video/shaders/", "tools/shaders/", "cmake/ports/sdl3-shadercross/")

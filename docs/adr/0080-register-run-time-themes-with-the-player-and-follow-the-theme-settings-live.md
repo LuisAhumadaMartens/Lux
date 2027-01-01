@@ -116,6 +116,12 @@ The other surfaces wrap the same store and add no rule of their own:
 
 The functions are additions, so `LUX_C_API_VERSION` stays 1.
 
+### Amendment, 2026-12-31: an unknown identifier at creation
+
+`lux_ui_create` no longer refuses a UI when `ui.theme.id` names a theme that the player does not hold. It draws the
+default theme, reports the selection with `applied` false and the requested `id`, and applies the requested theme when
+a registration supplies it. A live selection of an unknown identifier still keeps the drawn theme.
+
 ## Consequences
 
 **Positive**
