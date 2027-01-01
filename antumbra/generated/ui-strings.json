@@ -926,6 +926,20 @@
         "ru": "Качество, сейчас {value}"
       }
     },
+    "menu.quality.playing_now": {
+      "arguments": {
+        "value": "string"
+      },
+      "description": "Line in the quality page of the settings menu that names what plays now, for example 1440p HDR, AV1, 3.9 Mbit/s.",
+      "locales": {
+        "ar-XB": "[Now: {value}]",
+        "ca": "Ara: {value}",
+        "en": "Now: {value}",
+        "en-XA": "[Ñów: {value} ~~~]",
+        "es": "Ahora: {value}",
+        "ru": "Сейчас: {value}"
+      }
+    },
     "menu.speed": {
       "arguments": {},
       "description": "Settings menu entry that opens the list of playback speeds.",

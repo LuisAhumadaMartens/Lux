@@ -21,6 +21,7 @@
     "buttons_px": 24,
     "captions_px": 72
   },
+  "quality": "bars",
   "volume": "upwards",
   "details": true
 }

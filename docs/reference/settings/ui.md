@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-77 settings in the `ui` namespace. See the [settings reference index](README.md).
+78 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -187,6 +187,29 @@ Order of built-in controls within their slots. The empty default keeps the built
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.controls.quality_menu"></a>
+
+## `ui.controls.quality_menu`
+
+How the themed settings panel draws the quality levels.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"list"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `list` | One row for each quality level. |
+| `bars` | One bar for each quality level, from the lowest to the highest, with what plays now written under them. |
 
 <a id="ui.controls.rtl_layout"></a>
 
