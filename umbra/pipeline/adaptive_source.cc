@@ -5795,7 +5795,27 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   const manifest::SwitchingSet* PreferredVideoSet(
       const manifest::Period& period,
       const manifest::SwitchingSet* preferred) const {
-    if (config_.capabilities == nullptr || preferred == nullptr) {
+    if (config_.capabilities == nullptr) {
+      return preferred == nullptr
+                 ? FirstPlayableSet(period, penumbra::StreamType::kVideo)
+                 : preferred;
+    }
+    const manifest::SwitchingSet* first = nullptr;
+    bool multiple = false;
+    for (const auto& set : period.switching_sets) {
+      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
+        continue;
+      }
+      if (first != nullptr) {
+        multiple = true;
+        break;
+      }
+      first = set.get();
+    }
+    if (preferred == nullptr) {
+      preferred = first;
+    }
+    if (!multiple) {
       return preferred;
     }
     const auto rank_set = [this](const manifest::SwitchingSet& set) {
@@ -5854,20 +5874,15 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (selected_set == nullptr) {
       return nullptr;
     }
-    auto track = selected_set->tracks.front();
     if (current != nullptr) {
-      const auto found = std::ranges::find(
-          selected_set->tracks, current->id,
-          [](const auto& candidate) { return candidate->id; });
+      const auto found =
+          std::ranges::find(selected_set->tracks, current->id,
+                            [](const auto& track) { return track->id; });
       if (found != selected_set->tracks.end()) {
-        track = *found;
+        return *found;
       }
     }
-    if (type == penumbra::StreamType::kVideo &&
-        config_.capabilities != nullptr) {
-      return PreferredVideoTrack(*selected_set, std::move(track));
-    }
-    return track;
+    return selected_set->tracks.front();
   }
 
   absl::Status Select(

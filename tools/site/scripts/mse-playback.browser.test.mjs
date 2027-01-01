@@ -67,18 +67,24 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
     async addFiles(files) {
       const directory = await mkdtemp(join(tmpdir(), "lux-codec-selection-"));
       try {
-        const remux = spawnSync("ffmpeg", [
-          "-v", "error", "-i", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4"),
-          "-map", "0:v:0", "-c", "copy", "-f", "dash", "-seg_duration", "2",
-          "-init_seg_name", "av1-init.mp4", "-media_seg_name", "av1-$Number$.m4s",
-          join(directory, "fixture.mpd"),
-        ], { encoding: "utf8" });
-        assert.equal(remux.status, 0, remux.error?.message ?? remux.stderr);
-        for (const name of ["av1-init.mp4", "av1-1.m4s"]) {
-          files.set(`/codec-selection/${name}`, {
-            body: await readFile(join(directory, name)),
-            type: "video/mp4",
-          });
+        for (const [name, fixture] of [
+          ["av1", "test/fixtures/web/stamped/stamped_av1.mp4"],
+          ["hevc", "test/fixtures/decode/hevc_main_bframes.mp4"],
+        ]) {
+          const remux = spawnSync("ffmpeg", [
+            "-v", "error", "-i", resolve(repositoryRoot, fixture), "-map", "0:v:0",
+            "-c", "copy", "-f", "dash", "-seg_duration", "2",
+            "-init_seg_name", `${name}-init.mp4`, "-media_seg_name", `${name}-$Number$.m4s`,
+            join(directory, `${name}.mpd`),
+          ], { encoding: "utf8" });
+          assert.equal(remux.status, 0, remux.error?.message ?? remux.stderr);
+          for (const suffix of ["init.mp4", "1.m4s"]) {
+            const fileName = `${name}-${suffix}`;
+            files.set(`/codec-selection/${fileName}`, {
+              body: await readFile(join(directory, fileName)),
+              type: "video/mp4",
+            });
+          }
         }
       } finally {
         await rm(directory, { recursive: true, force: true });
@@ -90,13 +96,13 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
     <AdaptationSet id="hevc" contentType="video" startWithSAP="1"
                    segmentAlignment="true" frameRate="25/1">
       <Representation id="0" mimeType="video/mp4"
-                      codecs="hvc1.1.6.L120.90" bandwidth="80000"
+                      codecs="hvc1.1.6.L30.90" bandwidth="80000"
                       width="160" height="96">
-        <SegmentTemplate timescale="12800"
-                         initialization="../seek-stamped/init_$RepresentationID$.mp4"
-                         media="../seek-stamped/video_$RepresentationID$_$Number$.m4s"
+        <SegmentTemplate timescale="12288"
+                         initialization="hevc-init.mp4"
+                         media="hevc-$Number$.m4s"
                          startNumber="1">
-          <SegmentTimeline><S t="0" d="25600"/></SegmentTimeline>
+          <SegmentTimeline><S t="0" d="24576"/></SegmentTimeline>
         </SegmentTemplate>
       </Representation>
     </AdaptationSet>
@@ -126,7 +132,7 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
       files.set("/codec-selection/master.m3u8", {
         body: Buffer.from(`#EXTM3U
 #EXT-X-VERSION:7
-#EXT-X-STREAM-INF:BANDWIDTH=80000,RESOLUTION=160x96,CODECS="hvc1.1.6.L120.90"
+#EXT-X-STREAM-INF:BANDWIDTH=80000,RESOLUTION=160x96,CODECS="hvc1.1.6.L30.90"
 hevc.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=296216,RESOLUTION=192x128,CODECS="av01.0.00M.08"
 av1.m3u8
@@ -134,7 +140,7 @@ av1.m3u8
         type: "application/vnd.apple.mpegurl",
       });
       for (const [name, init, segment] of [
-        ["hevc", "../seek-stamped/init_0.mp4", "../seek-stamped/video_0_1.m4s"],
+        ["hevc", "hevc-init.mp4", "hevc-1.m4s"],
         ["av1", "av1-init.mp4", "av1-1.m4s"],
       ]) {
         files.set(`/codec-selection/${name}.m3u8`, {
