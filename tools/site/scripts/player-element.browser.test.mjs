@@ -168,7 +168,7 @@ const fixture = async (page, inspect, argument) => {
   }
 };
 const rawIntents = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "dispatch").map((call) => [call[1], call[2]]));
-const intents = async (page) => (await rawIntents(page)).filter(([kind]) => !kind.startsWith("POINTER_"));
+const intents = async (page) => (await rawIntents(page)).filter(([kind]) => !kind.startsWith("POINTER_") && kind !== "USE_INPUT");
 const keys = (page) => fixture(page, ({ ui }) => ui.calls.filter((call) => call[0] === "key").map((call) => call[1]));
 const clearCalls = (page) => fixture(page, ({ ui }) => { ui.calls.length = 0; });
 const update = (page, patch) => page.evaluate(async (value) => {
@@ -181,6 +181,295 @@ const update = (page, patch) => page.evaluate(async (value) => {
   globalThis.fixture.ui.update(resolved);
 }, patch);
 const text = (page, selector) => page.locator(`lux-player ${selector}`).textContent();
+
+test("a themed Replay disc keeps its smaller glyph across the responsive widths", async () => {
+  const colour = { red: 16 / 255, green: 18 / 255, blue: 30 / 255, alpha: .62 };
+  const surface = { kind: "solid", color: colour };
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", themeSurfaces: { surfaces: { "replay-disc": surface } } },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const centre = player.locator('button[data-control="replay_centre"]');
+    const icon = centre.locator(".icon");
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+      "rgba(16, 18, 30, 0.62)");
+    for (const [width, glyph] of [[640, 36], [620, 36], [619, 30], [560, 30], [400, 30], [300, 30], [200, 30]]) {
+      await player.evaluate((element, value) => { element.style.width = `${value}px`; }, width);
+      assert.equal((await icon.boundingBox()).width, glyph);
+    }
+    await update(page, { theme_surfaces: { surfaces: {} } });
+    assert.equal((await icon.boundingBox()).width, 40);
+    assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor), "rgba(0, 0, 0, 0)");
+    for (const [kind, border] of [["disc", "0px"], ["glass", "1px"]]) {
+      await update(page, { layout: { active: true, regions: [], centre_play: kind } });
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).backgroundColor),
+        "rgba(16, 18, 30, 0.62)");
+      assert.equal(await centre.evaluate((button) => getComputedStyle(button).borderTopWidth), border);
+      assert.equal((await icon.boundingBox()).width, 30);
+    }
+  });
+});
+
+test("the skip feedback draws each look, adds up, and leaves", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    const feedback = player.locator(".skip-feedback");
+    const face = feedback.locator(".skip-face");
+    const layout = { active: true, regions: [], centre_play: "bare", skip_feedback: "number" };
+    const skip = (side, seconds, sequence) => update(page, { modes: { skip: { side, seconds, sequence } } });
+    await player.evaluate((element) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+    });
+    await update(page, { layout });
+    assert.equal(await feedback.count(), 0);
+    await skip("forward", 5, 1);
+    assert.equal(await feedback.textContent(), "+5");
+    assert.equal(await feedback.getAttribute("aria-hidden"), "true");
+    assert.equal(await face.evaluate((node) => getComputedStyle(node).fontSize), "36px");
+    assert.equal(await face.evaluate((node) => getComputedStyle(node).pointerEvents), "none");
+    const centre = async () => {
+      const box = await face.boundingBox();
+      const bounds = await player.boundingBox();
+      return [Math.round(box.x + box.width / 2 - bounds.x), Math.round(box.y + box.height / 2 - bounds.y)];
+    };
+    await face.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    assert.deepEqual(await centre(), [768, 270]);
+    await skip("forward", 10, 2);
+    assert.equal(await feedback.textContent(), "+10");
+    assert.equal(await feedback.count(), 1);
+    await skip("back", 5, 3);
+    assert.equal(await feedback.textContent(), "\u22125");
+    await face.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    assert.deepEqual(await centre(), [192, 270]);
+
+    await update(page, { layout: { ...layout, skip_feedback: "arrow" } });
+    await skip("back", 10, 4);
+    assert.equal(await feedback.textContent(), "10");
+    assert.equal(await feedback.locator("svg").count(), 1);
+    assert.equal((await face.boundingBox()).width, 72);
+    for (const [kind, border, background] of [
+      ["disc", "0px", "rgba(16, 18, 30, 0.62)"], ["glass", "1px", "rgba(16, 18, 30, 0.62)"], ["bare", "0px", "rgba(0, 0, 0, 0)"],
+    ]) {
+      await update(page, { layout: { ...layout, skip_feedback: "arrow", centre_play: kind } });
+      assert.equal(await face.evaluate((node) => getComputedStyle(node).backgroundColor), background);
+      assert.equal(await face.evaluate((node) => getComputedStyle(node).borderTopWidth), border);
+    }
+
+    for (const [menu, arrival] of [["list", "translateX(-18px)"], ["sheet", "scale(0.9)"], ["drawer", "translateX(-46px)"], ["panel", ""]]) {
+      await update(page, { theme_animations: { settings_menu: menu, animations: {} } });
+      assert.equal(await feedback.getAttribute("data-menu"), menu);
+      assert.equal(await feedback.evaluate((node) => getComputedStyle(node).getPropertyValue("--skip-arrival")), arrival);
+    }
+
+    await update(page, { modes: { skip: undefined } });
+    await feedback.waitFor({ state: "detached" });
+    await skip("forward", 5, 5);
+    await update(page, { layout: { active: true, regions: [], centre_play: "bare" } });
+    assert.equal(await feedback.count(), 0);
+  });
+});
+
+test("the skip feedback also answers a player without a theme layout", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    const feedback = player.locator(".skip-feedback");
+    await player.evaluate((element) => {
+      element.style.width = "960px";
+      element.style.height = "540px";
+    });
+    await update(page, { layout: { active: false, regions: [], skip_feedback: "number" } });
+    await update(page, { modes: { skip: { side: "forward", seconds: 5, sequence: 1 } } });
+    assert.equal(await feedback.textContent(), "+5");
+    const face = await feedback.locator(".skip-face").boundingBox();
+    const bar = await player.locator(".progress").boundingBox();
+    assert.ok(face.y + face.height <= bar.y, `${face.y + face.height} <= ${bar.y}`);
+  });
+});
+
+test("the skip feedback stands still with reduced motion", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const player = page.locator("lux-player");
+    const face = player.locator(".skip-feedback .skip-face");
+    await update(page, { layout: { active: true, regions: [], centre_play: "bare", skip_feedback: "arrow" } });
+    await update(page, { modes: { skip: { side: "forward", seconds: 5, sequence: 1 } } });
+    await update(page, { modes: { skip: { side: "forward", seconds: 10, sequence: 2 } } });
+    assert.equal(await face.evaluate((node) => node.getAnimations({ subtree: true }).length), 0);
+  });
+});
+
+test("a finished live stream says so, and only while it is the ended one", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", liveEnded: "notice.live_ended" },
+  }, async (page) => {
+    const notice = page.locator("lux-player [part=live-ended]");
+    await notice.waitFor();
+    assert.equal(await notice.textContent(), "This live stream has ended");
+    await page.evaluate(async () => {
+      const { defaultSections } = await import("/fake-ui.mjs");
+      globalThis.fixture.ui.update({ modes: defaultSections({ phase: "playing" }).modes });
+    });
+    await notice.waitFor({ state: "hidden" });
+  });
+});
+
+test("the finished live stream line sits where the design puts it at every width", async () => {
+  const cases = [
+    { width: 960, height: 540, underReplay: 320, alone: 258, size: "16px" },
+    { width: 560, height: 315, underReplay: 191.5, alone: 191.5, size: "16px" },
+    { width: 400, height: 225, underReplay: 124.25, alone: 102.5, size: "14px" },
+    { width: 220, height: 124, underReplay: 82.84, alone: 54, size: "11.5px" },
+  ];
+  await withPlayer({ reducedMotion: "reduce", viewport: { width: 1000, height: 700 } }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", liveEnded: "notice.live_ended" },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const notice = player.locator("[part=live-ended]");
+    const measure = () => notice.evaluate((node) => ({
+      top: node.getBoundingClientRect().top - node.getRootNode().host.getBoundingClientRect().top,
+      size: getComputedStyle(node).fontSize,
+      weight: getComputedStyle(node).fontWeight,
+    }));
+    for (const alone of [false, true]) {
+      if (alone) {
+        await page.evaluate(async () => {
+          const { controlsSection } = await import("/fake-ui.mjs");
+          const controls = controlsSection({ phase: "ended" });
+          controls.items = controls.items.filter((item) => item.name !== "replay_centre");
+          globalThis.fixture.ui.update({ controls });
+        });
+      }
+      for (const item of cases) {
+        await player.evaluate((node, { width, height }) => {
+          node.style.width = `${width}px`;
+          node.style.height = `${height}px`;
+        }, item);
+        await page.waitForFunction((width) => {
+          const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+          return root.hasAttribute("data-width-compact") === width < 620 &&
+            root.hasAttribute("data-width-small") === width < 480 &&
+            root.hasAttribute("data-width-minimal") === width < 240;
+        }, item.width);
+        const at = `${item.width}px ${alone ? "without" : "with"} replay`;
+        const { top, size, weight } = await measure();
+        assert.equal(size, item.size, at);
+        assert.equal(weight, "700", at);
+        const expected = alone ? item.alone : item.underReplay;
+        assert.ok(Math.abs(top - expected) <= 0.6, `${at}: ${top} is not ${expected}`);
+        if (item.width < 240 && !alone) {
+          const clear = await player.evaluate((host) => {
+            const text = document.createRange();
+            text.selectNodeContents(host.shadowRoot.querySelector("[part=live-ended]"));
+            const button = host.shadowRoot.querySelector('button[data-control="fullscreen"]').getBoundingClientRect();
+            return [...text.getClientRects()].every((line) =>
+              line.right <= button.left || line.left >= button.right || line.bottom <= button.top || line.top >= button.bottom);
+          });
+          assert.ok(clear, `${at}: the line crosses the full screen button`);
+        }
+      }
+    }
+  });
+});
+
+test("the Up next ring lasts as long as the countdown and stops while it is held", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended" },
+  }, async (page) => {
+    await fixture(page, ({ element }) => { element.nextVideo = { title: "Next film" }; });
+    const patch = (value) => page.evaluate(async (sections) => {
+      const { defaultSections } = await import("/fake-ui.mjs");
+      const base = defaultSections({ phase: "ended", upNext: { countdown_seconds: 5, label_key: "notice.up_next_in" } });
+      globalThis.fixture.ui.update({
+        modes: base.modes,
+        ...(sections.menu === undefined ? {} : { menu: { ...base.menu, open: sections.menu } }),
+        ...(sections.scrub === undefined ? {} : { seek_bar: { ...base.seek_bar, scrub: sections.scrub } }),
+      });
+    }, value);
+    const card = page.locator("lux-player [part=up-next]");
+    const held = () => card.evaluate((node) => node.hasAttribute("data-held"));
+    await patch({});
+    await card.waitFor();
+    assert.equal(await card.evaluate((node) => node.style.getPropertyValue("--up-next-duration")), "5s");
+    assert.equal(await held(), false);
+    await patch({ menu: true });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=up-next][data-held]") !== null);
+    await patch({ menu: false, scrub: { fraction: 0.5, position_us: 50_000_000 } });
+    assert.equal(await held(), true);
+    await patch({ scrub: null });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=up-next][data-held]") === null);
+  });
+});
+
+test("ended video exposes centre and bar replay for mouse, touch and keyboard", async () => {
+  await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
+    settings: defaults,
+    state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", fraction: 1, elapsed: 100, position: 100_000_000 },
+  }, async (page) => {
+    const centre = page.locator('lux-player button[data-control="replay_centre"][aria-label="Replay"]');
+    const bar = page.locator('lux-player button[data-control="play_pause"][aria-label="Replay"]');
+    const overlay = page.locator("lux-player .replay-overlay");
+    const root = page.locator("lux-player .root");
+    const bounds = await root.boundingBox();
+    const button = await centre.boundingBox();
+    assert.equal(button.width, 72);
+    assert.equal(button.height, 72);
+    assert.equal(button.x + button.width / 2, bounds.x + bounds.width / 2);
+    assert.equal(button.y + button.height / 2, bounds.y + bounds.height / 2);
+    assert.equal(await overlay.evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(4, 6, 16, 0.56)");
+    assert.equal(await centre.evaluate((node) => getComputedStyle(node).color), "rgb(255, 255, 255)");
+    assert.equal(await page.locator("lux-player .captions").isVisible(), false);
+    assert.equal(await page.locator("lux-player .controls").evaluate((node) => getComputedStyle(node).backgroundColor),
+      "rgba(0, 0, 0, 0)");
+
+    for (const [target, id] of [[centre, 11], [bar, 1]]) {
+      await clearCalls(page);
+      await target.click();
+      await target.tap();
+      await target.press("Enter");
+      assert.deepEqual(await intents(page), Array.from({ length: 3 }, () => ["ACTIVATE", { argument: id }]));
+    }
+
+    for (const [width, target, glyph, position] of [
+      [560, 56, 54, .5], [400, 56, 40, .41], [300, 46, 40, .41], [200, 40, 40, .41],
+    ]) {
+      await page.locator("lux-player").evaluate(async (element, value) => {
+        element.style.width = `${value}px`;
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, width);
+      const narrow = await root.boundingBox();
+      const replay = await centre.boundingBox();
+      const minimum = await centre.evaluate((node) => parseFloat(getComputedStyle(node).minWidth));
+      assert.equal(replay.width, Math.max(target, minimum));
+      assert.equal((await centre.locator(".icon").boundingBox()).width, glyph);
+      assert.ok(Math.abs(replay.y + replay.height / 2 - narrow.y - narrow.height * position) < 1);
+      if (width < 240) {
+        assert.equal(await bar.isVisible(), false);
+      }
+    }
+
+    const ad = await fixture(page, ({ ui }) => ui.section("modes").ad);
+    await update(page, {
+      modes: { ad: { ...ad, active: true } },
+      controlsOverrides: { phase: "ended", adActive: true },
+    });
+    assert.equal(await centre.count(), 0);
+    assert.equal(await overlay.isVisible(), false);
+    await update(page, {
+      modes: { phase: "playing", ad },
+      controlsOverrides: { playing: true },
+    });
+    assert.equal(await overlay.isVisible(), false);
+  });
+});
 
 test("the element reflects its attributes and keeps playsinline on the video", async () => {
   await withPlayer({}, {
@@ -204,6 +493,26 @@ test("the element reflects its attributes and keeps playsinline on the video", a
     assert.equal(await fixture(page, ({ player }) => player.muted), false);
     assert.equal(await fixture(page, ({ player }) => player.autoplay), false);
     assert.equal(await fixture(page, ({ element }) => element.controls), true);
+  });
+});
+
+test("the element returns the player's ad time mapping result", async () => {
+  await withPlayer({}, {}, async (page) => {
+    const results = await fixture(page, ({ element, player }) => {
+      const mapping = {
+        contentTimeForStreamTime: (time) => time,
+        streamTimeForContentTime: (time) => time,
+        previousBreakForStreamTime: () => null
+      };
+      player.setAdTimeMapping = (value) => value === mapping;
+      const accepted = element.setAdTimeMapping(mapping);
+      player.setAdTimeMapping = (value) => value === null;
+      const refused = element.setAdTimeMapping(mapping);
+      const cleared = element.setAdTimeMapping(null);
+      element.detachPlayer();
+      return { accepted, refused, cleared, detached: element.setAdTimeMapping(null) };
+    });
+    assert.deepEqual(results, { accepted: true, refused: false, cleared: true, detached: false });
   });
 });
 
@@ -488,21 +797,6 @@ test("player events are re-dispatched and a control click sends its intent", asy
   });
 });
 
-test("the statistics button does not share the settings drawing", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const mask = (part) => page.locator(`lux-player [part~=${part}] .icon`)
-      .evaluate((node) => getComputedStyle(node).maskImage);
-    const statistics = await mask("stats-button");
-    assert.match(statistics, /stats\.svg/);
-    assert.notEqual(statistics, await mask("settings-button"));
-    const drawing = await page.evaluate(async () => {
-      const { iconUrl } = await import("/web/lux_player_element.mjs");
-      return (await fetch(iconUrl("stats"))).ok;
-    });
-    assert.ok(drawing);
-  });
-});
-
 for (const [language, mirror] of [["en", false], ["ar", true]]) {
   test(`the ${language} volume slider shows its track filled to the set level`, async () => {
     const attributes = `controls lang="${language}"`;
@@ -553,7 +847,7 @@ for (const [language, mirror] of [["en", false], ["ar", true]]) {
 for (const sideways of [false, true]) {
   const orientation = sideways ? "horizontal" : "vertical";
   test(`the ${orientation} volume popup works with mouse and keyboard without shifting chrome`, async () => {
-    await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
       const mute = page.getByRole("button", { name: "Mute" });
       const volume = page.getByRole("slider", { name: "Volume" });
       const play = page.getByRole("button", { name: "Play", exact: true });
@@ -570,9 +864,22 @@ for (const sideways of [false, true]) {
       assert.equal(await volume.getAttribute("aria-valuetext"), "25%");
       assert.equal(await volume.evaluate((node) => getComputedStyle(node).backgroundImage), "none");
       const popupSize = await volume.boundingBox();
-      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 40] : [38, 126]);
+      const visible = await volume.locator("..").boundingBox();
+      assert.deepEqual([Math.round(visible.width), Math.round(visible.height)], sideways ? [104, 40] : [38, 126]);
+      assert.ok(Math.abs(popupSize.x + popupSize.width / 2 - visible.x - visible.width / 2) < 0.1);
+      assert.ok(Math.abs(popupSize.y + popupSize.height / 2 - visible.y - visible.height / 2) < 0.1);
+      assert.deepEqual([Math.round(popupSize.width), Math.round(popupSize.height)], sideways ? [104, 44] : [44, 126]);
       assert.deepEqual(await boxes(), closed);
       if (!sideways) {
+        assert.ok(await volume.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const slider = node.getBoundingClientRect();
+          const seek = shadow.querySelector(".seekbar");
+          const track = seek.getBoundingClientRect();
+          const y = (Math.max(track.top, slider.top) + Math.min(track.bottom, slider.bottom)) / 2;
+          return y > track.top && y < slider.bottom
+            && [slider.left + 1, slider.right - 1].every((x) => seek.contains(shadow.elementFromPoint(x, y)));
+        }));
         const anchor = closed[1];
         await page.mouse.move(anchor.x + anchor.width / 2, anchor.y - 5);
         assert.equal(await mute.getAttribute("aria-expanded"), "true");
@@ -592,10 +899,12 @@ for (const sideways of [false, true]) {
       const natural = await page.evaluate(() => globalThis.volumeWheelNatural);
       assert.deepEqual(await intents(page), [["SET_VOLUME", { value: natural ? 0.375 : 0.125 }]]);
       await clearCalls(page);
-      await volume.click();
+      const slider = await volume.boundingBox();
+      await page.mouse.click(sideways ? slider.x + slider.width / 2 : slider.x + 1,
+        sideways ? slider.y + 1 : slider.y + slider.height / 2);
       const change = (await intents(page)).find(([kind]) => kind === "SET_VOLUME");
       assert.ok(change && Math.abs(change[1].value - 0.5) < 0.1);
-      const slider = await volume.boundingBox();
+      await volume.hover();
       await page.mouse.down();
       await page.mouse.move(sideways ? slider.x + slider.width + 20 : slider.x + slider.width / 2,
         sideways ? slider.y + slider.height / 2 : slider.y - 20, { steps: 4 });
@@ -612,6 +921,30 @@ for (const sideways of [false, true]) {
       await clearCalls(page);
       await page.keyboard.press(sideways ? "ArrowRight" : "ArrowUp");
       assert.deepEqual(await intents(page), [["VOLUME_STEPS", { argument: 1 }]]);
+    });
+  });
+
+  test(`an arrow key shows the ${orientation} volume popup for a moment`, async () => {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+      const mute = page.getByRole("button", { name: "Mute" });
+      if (sideways) {
+        await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+      }
+      await page.clock.install();
+      await page.clock.pauseAt(Date.now() + 10_000);
+      await fixture(page, ({ element, ui }) => {
+        ui.handledKeys.add("ArrowUp");
+        element.shadowRoot.querySelector(".root").focus();
+      });
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.clock.runFor(1150);
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.clock.runFor(100);
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
+      await page.getByRole("button", { name: "Play", exact: true }).focus();
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await mute.getAttribute("aria-expanded"), "false");
     });
   });
 
@@ -687,6 +1020,23 @@ test("TV retains mute and omits the volume slider", async () => {
   });
 });
 
+test("a theme can keep the volume popup from opening sideways", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await mute.evaluate((node) => { node.style.marginInlineStart = "160px"; });
+    await mute.hover();
+    assert.equal(await volume.getAttribute("aria-orientation"), "horizontal");
+    await page.mouse.move(0, 0);
+    await update(page, { layout: { active: false, regions: [], volume_direction: "upwards" } });
+    await mute.focus();
+    await page.keyboard.press("Shift+Tab");
+    await page.keyboard.press("Tab");
+    assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    assert.equal(await volume.getAttribute("aria-orientation"), "vertical");
+  });
+});
+
 test("a volume popup near the top edge opens below its anchor", async () => {
   await withPlayer({}, { settings: defaults }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });
@@ -727,8 +1077,8 @@ test("volume stays in the control band during an ad break", async () => {
 
 test("controls come from the controls section and follow its state", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading > *, .trailing > *")]
-      .filter((node) => !node.hidden).map((node) => node.getAttribute("data-control")));
+    const names = () => page.evaluate(() => [...globalThis.fixture.element.shadowRoot.querySelectorAll(".leading [data-control], .trailing [data-control]")]
+      .filter((node) => !node.closest("[hidden]")).map((node) => node.getAttribute("data-control")));
     assert.deepEqual(await names(), ["play_pause", "mute", "volume", "settings", "pip", "fullscreen"]);
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-haspopup"), "menu");
     assert.equal(await page.locator("lux-player [part~=settings-button]").getAttribute("aria-expanded"), "false");
@@ -830,6 +1180,40 @@ test("a control registered on the element reaches every UI and draws its slotted
   });
 });
 
+test("either split clock label cycles and a clock without a cycle is inert", async () => {
+  const pageErrors = [];
+  await withPlayer({}, { pageErrors, settings: defaults, state: playing, sections: { position: 20_000_000 } }, async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.layout = { active: true, ad_band: [], regions: [{ region: "bottom", rows: [[
+        { item: "time_primary" }, { item: "progress" }, { item: "time_secondary" },
+      ]] }] };
+      ui.sections.progress = { time_mode: "split_total", time_toggle: true };
+      ui.pendingChanged |= (1 << LuxUiViewSection.LAYOUT) | (1 << LuxUiViewSection.PROGRESS);
+      ui.emitFrame();
+    });
+    assert.deepEqual(pageErrors, []);
+    const primary = page.locator('lux-player [part="time"]');
+    const secondary = page.locator("lux-player [part~=time-secondary]");
+    assert.equal(await primary.textContent(), "0:20");
+    assert.equal(await secondary.textContent(), "1:40");
+    await clearCalls(page);
+    await primary.click();
+    await secondary.press("Enter");
+    assert.deepEqual(await intents(page), [["CYCLE_TIME_MODE", {}], ["CYCLE_TIME_MODE", {}]]);
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = { time_mode: "split_remaining", time_toggle: false };
+      ui.pendingChanged |= 1 << LuxUiViewSection.PROGRESS;
+      ui.emitFrame();
+    });
+    assert.equal(await secondary.getAttribute("role"), null);
+    await clearCalls(page);
+    await secondary.click();
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
 test("the seek bar draws the sections and sends clicks and drags as intents", async () => {
   const sections = { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100, buffered: [[0, 50_000_000]] };
   await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
@@ -922,18 +1306,23 @@ test("disconnecting the player cancels an active seek drag", async () => {
 });
 
 const scrollSeekBar = (page, steps, at = 0.25) => fixture(page, ({ element }, { steps: list, at: start }) => {
-  const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
-  const rect = seekbar.getBoundingClientRect();
-  return list.map(({ x = 0, y = 0, momentum, inverted }) => {
+  const shadow = element.shadowRoot;
+  const rect = shadow.querySelector("[part=seekbar-track]").getBoundingClientRect();
+  const now = performance.now();
+  return list.map(({ x = 0, pixels = 0, y = 0, at = start, offsetX = 0, offsetY, momentum, inverted, time }) => {
+    const clientX = rect.left + rect.width * at + offsetX;
+    const clientY = offsetY === undefined ? rect.top + rect.height / 2 : rect.top + offsetY;
     const event = new WheelEvent("wheel", {
-      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width, deltaY: y,
-      clientX: rect.left + rect.width * start, clientY: rect.top + rect.height / 2,
+      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width + pixels, deltaY: y, clientX, clientY,
     });
     Object.defineProperty(event, "momentum", { value: momentum === "unsupported" ? undefined : momentum === true });
     if (inverted !== undefined) {
       Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: inverted });
     }
-    seekbar.dispatchEvent(event);
+    if (time !== undefined) {
+      Object.defineProperty(event, "timeStamp", { value: now + time });
+    }
+    shadow.elementFromPoint(clientX, clientY)?.dispatchEvent(event);
     return event.defaultPrevented;
   });
 }, { steps, at });
@@ -948,6 +1337,8 @@ const restCursorAwayFromSeekBar = async (page) => {
 };
 const scrubbed = async (page) => (await intents(page)).map(([kind, options]) => kind === "SCRUB_BEGIN" || kind === "SCRUB_MOVE"
   ? `${kind} ${options.value.toFixed(2)}` : kind);
+const scrubPosition = async (page) => (await intents(page)).findLast(([kind]) => kind === "SCRUB_BEGIN" || kind === "SCRUB_MOVE")?.[1].value;
+const seekTrackWidth = async (page) => (await page.locator("lux-player [part=seekbar-track]").boundingBox()).width;
 const scrubEnded = (page) => page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_END"));
 const withSeekBar = (body, config = {}) => withPlayer({}, {
   settings: defaults, state: playing, sections: { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100 }, ...config,
@@ -957,6 +1348,53 @@ const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
   await clearCalls(page);
   await body(page);
 }, config);
+
+test("an absolute finger press reported as mouse scrubs on contact and stays touch through its click", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const types = await fixture(page, ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const seekbar = root.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      const fire = (type, at, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true,
+        clientX: rect.left + rect.width * at, clientY: rect.top + rect.height / 2 + offsetY,
+        button: 0, buttons: type === "pointerdown" || type === "pointermove" ? 1 : 0, detail: 1,
+      }));
+      fire("pointerdown", 0.25);
+      const onContact = {
+        touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+        played: seekbar.querySelector("[part=seekbar-played]").style.width,
+      };
+      fire("pointermove", 0.25, -60);
+      fire("pointermove", 0.55, -60);
+      fire("pointerup", 0.55, -60);
+      fire("click", 0.55, -60);
+      return {
+        onContact, touch: root.hasAttribute("data-touch-input"),
+        scrubbing: seekbar.hasAttribute("data-finger-scrub"),
+        contact: seekbar.hasAttribute("data-touch-contact"),
+      };
+    });
+    assert.deepEqual(types, {
+      onContact: { touch: true, scrubbing: true, contact: true, played: "25%" },
+      touch: true, scrubbing: false, contact: false,
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.25", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+  });
+});
+
+test("a mouse click immediately after moving to the seek bar still seeks on release", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const box = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    assert.deepEqual(await scrubbed(page), []);
+    await page.mouse.up();
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SEEK_TO_FRACTION"]);
+  });
+});
 
 for (const enabled of [false, true]) {
   test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
@@ -977,41 +1415,104 @@ for (const enabled of [false, true]) {
   });
 }
 
-test("without the momentum property a released finger drag leaves out the glide", async () => {
+for (const regular of [true, false]) {
+  test(`without momentum a finger flick settles at lift after ${regular ? "regular" : "uneven"} decay`, async () => {
+    await withTouchedSeekBar(async (page) => {
+      const finger = [20, -10, 18, -8, 8];
+      const glide = Array.from({ length: 29 }, (_, index) => {
+        const count = index + 1;
+        const decay = regular ? 0.89 ** count : 0.65 ** Math.floor(count / 2) * 0.94 ** Math.ceil(count / 2);
+        return 8 * decay;
+      });
+      const lift = 0.25 + finger.reduce((sum, step) => sum + step, 0) / await seekTrackWidth(page);
+      const steps = [...finger, ...glide].map((step, index) => ({
+        pixels: -step, momentum: "unsupported", time: index * 16,
+      }));
+      assert.ok((await scrollSeekBar(page, steps)).every(Boolean));
+      const moving = await scrubPosition(page);
+      if (regular) {
+        assert.ok(Math.abs(moving - lift) < 0.02, `live position ${moving}, lift ${lift}`);
+      } else {
+        assert.ok(moving - lift > 0.02, `live position ${moving}, lift ${lift}`);
+      }
+      await scrubEnded(page);
+      const resting = await scrubPosition(page);
+      assert.ok(Math.abs(resting - lift) < 0.02, `resting position ${resting}, lift ${lift}`);
+      assert.equal((await scrubbed(page)).filter((call) => call === "SCRUB_END").length, 1);
+    });
+  });
+}
+
+test("without momentum a braking finger keeps every step and can pause and continue", async () => {
   await withTouchedSeekBar(async (page) => {
-    const finger = [0.02, 0.03, 0.02, 0.04].map((step) => ({ x: -step, momentum: "unsupported" }));
-    const glide = [0.038, 0.036, 0.034, 0.032, 0.03, 0.028, 0.026, 0.024, 0.022, 0.02]
-      .map((step) => ({ x: -step, momentum: "unsupported" }));
-    await scrollSeekBar(page, [...finger, ...glide]);
+    const steps = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02, 0.015, 0.01]
+      .map((step, index) => ({ x: -step, momentum: "unsupported", time: index * 16 }));
+    await scrollSeekBar(page, steps);
     await scrubEnded(page);
-    const sent = await scrubbed(page);
-    assert.deepEqual(sent.slice(-2), ["SCRUB_MOVE 0.36", "SCRUB_END"]);
-    assert.equal(sent.filter((call) => call === "SCRUB_END").length, 1);
+    const moves = (await intents(page)).filter(([kind]) => kind === "SCRUB_MOVE");
+    let expected = 0.25;
+    for (const [index, step] of steps.entries()) {
+      expected -= step.x;
+      assert.ok(Math.abs(moves[index][1].value - expected) < 0.001, `step ${index} at ${moves[index][1].value}`);
+    }
+
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.06, offsetX: 1, momentum: "unsupported" }]);
+    await scrubEnded(page);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.52", "SCRUB_MOVE 0.58", "SCRUB_END"]);
   });
 });
 
-test("without the momentum property a finger that slows down and carries on loses no movement", async () => {
+test("without momentum renewed finger movement takes control after a steady decay", async () => {
   await withTouchedSeekBar(async (page) => {
-    const steps = [0.05, 0.045, 0.04, 0.035, 0.03, 0.025, 0.02, 0.015, 0.01, 0.06]
-      .map((step) => ({ x: -step, momentum: "unsupported" }));
-    await scrollSeekBar(page, steps);
-    await scrubEnded(page);
-    assert.deepEqual((await scrubbed(page)).slice(-2), ["SCRUB_MOVE 0.58", "SCRUB_END"]);
+    const steps = [12, ...Array.from({ length: 8 }, (_, index) => 12 * 0.89 ** (index + 1)), 20];
+    await scrollSeekBar(page, steps.map((step, index) => ({
+      pixels: -step, momentum: "unsupported", time: index * 16,
+    })));
+    const width = await seekTrackWidth(page);
+    const intentsSent = await intents(page);
+    const moves = intentsSent.filter(([kind]) => kind === "SCRUB_MOVE");
+    assert.ok(moves.some(([, move], index) => index > 0 && move.value < moves[index - 1][1].value));
+    assert.ok(Math.abs(await scrubPosition(page) - (0.25 + 32 / width)) < 0.001);
+  });
+});
 
-    await clearCalls(page);
-    await scrollSeekBar(page, [{ x: -0.1, momentum: "unsupported" }, { x: -0.1, momentum: "unsupported" }], 0.1);
-    await scrubEnded(page);
-    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.10", "SCRUB_MOVE 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+test("without momentum a finger can reverse repeatedly or reverse out of a glide", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const reversals = Array.from({ length: 10 }, (_, index) => 20 * (-0.9) ** index);
+    const steps = [...reversals, 12, ...Array.from({ length: 8 }, (_, index) => 12 * 0.89 ** (index + 1)), -4, -4];
+    await scrollSeekBar(page, steps.map((step, index) => ({
+      pixels: -step, momentum: "unsupported", time: index * 16,
+    })));
+    const width = await seekTrackWidth(page);
+    const moves = (await intents(page)).filter(([kind]) => kind === "SCRUB_MOVE");
+    let position = 0.25;
+    for (const [index, step] of reversals.entries()) {
+      position += step / width;
+      assert.ok(Math.abs(moves[index][1].value - position) < 0.001);
+    }
+    assert.ok(Math.abs(await scrubPosition(page) - (position + 4 / width)) < 0.001);
   });
 });
 
 test("a finger that rests for a while carries on from where it was", async () => {
-  await withTouchedSeekBar(async (page) => {
+  await withSeekBar(async (page) => {
+    await page.clock.install();
+    await restCursorAwayFromSeekBar(page);
+    await page.clock.pauseAt(Date.now() + 10_000);
     await scrollSeekBar(page, [{ x: -0.2 }]);
-    await scrubEnded(page);
+    await page.clock.runFor(419);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.45"]);
+    await page.clock.runFor(17);
+    assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+    await page.clock.runFor(1000);
+    await clearCalls(page);
+    await scrollSeekBar(page, [{ x: -0.1 }]);
+    await page.clock.runFor(1500);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
     await clearCalls(page);
     await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]);
-    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.45", "SCRUB_MOVE 0.55", "SCRUB_END"]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
@@ -1034,18 +1535,288 @@ test("a vertical page scroll across the seek bar neither seeks nor stops the pag
     assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 30 }, { x: -0.2, y: 1 }]), [false, false, false]);
     assert.deepEqual(await scrubbed(page), []);
   });
-  for (const open of [withSeekBar, withTouchedSeekBar]) {
-    await open(async (page) => {
-      assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
-      assert.deepEqual(await scrubbed(page), []);
-    });
-  }
+  await withSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
 });
 
-test("a finger scroll that starts vertically with sideways jitter stays with the page", async () => {
+for (const start of [{}, { y: 10 }, { x: -0.016, y: 20 }]) {
+  const description = start.x ? "a diagonal start" : start.y ? "a vertical start" : "stationary contact";
+  test(`a finger owns the seek drag from ${description} through a turn outside the grab area`, async () => {
+    await withSeekBar(async (page) => {
+      await page.clock.install();
+      await restCursorAwayFromSeekBar(page);
+      await page.clock.pauseAt(Date.now() + 10_000);
+      const seekbar = page.locator("lux-player [part=seekbar]");
+      const track = page.locator("lux-player [part=seekbar-track]");
+      const played = page.locator("lux-player [part=seekbar-played]");
+      const tooltip = page.locator("lux-player .scrub-time");
+      const restingHeight = (await track.boundingBox()).height;
+      assert.deepEqual(await scrollSeekBar(page, [start]), [true]);
+      assert.equal((await scrubbed(page))[0], "SCRUB_BEGIN 0.25");
+      const expected = 0.25 - (start.x ?? 0);
+      assert.ok(Math.abs(await scrubPosition(page) - expected) < 0.001);
+      assert.ok(Math.abs(await played.evaluate((node) => parseFloat(node.style.width)) - 100 * expected) < 0.1);
+      assert.equal(await tooltip.textContent(), start.x ? "0:27" : "0:25");
+      assert.equal(await tooltip.isVisible(), true);
+      assert.ok(await seekbar.getAttribute("data-finger-scrub") !== null);
+      assert.ok((await track.boundingBox()).height > restingHeight);
+      assert.deepEqual(await scrollSeekBar(page, [
+        { x: -0.15 }, { y: 50, offsetY: -45 }, { x: -0.15, y: 40, offsetY: -60 },
+        { x: -0.3, momentum: true, offsetY: -60 }, { y: 30, momentum: true, offsetY: -60 },
+      ]), [true, true, true, true, true]);
+      const calls = await scrubbed(page);
+      assert.equal(calls.at(-2), start.x ? "SCRUB_MOVE 0.57" : "SCRUB_MOVE 0.55");
+      assert.equal(calls.at(-1), "SCRUB_END");
+      assert.equal(calls.filter((call) => call.startsWith("SCRUB_BEGIN")).length, 1);
+      assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);
+      assert.equal(await tooltip.isVisible(), false);
+      assert.equal((await track.boundingBox()).height, restingHeight);
+    });
+  });
+}
+
+test("a finger can start within the seek track margins on all four sides", async () => {
   await withTouchedSeekBar(async (page) => {
-    assert.deepEqual(await scrollSeekBar(page, [{ x: 0.002, y: 2 }, { x: -0.2 }]), [false, false]);
-    assert.deepEqual(await scrubbed(page), []);
+    const track = page.locator("lux-player [part=seekbar-track]");
+    await track.evaluate((node) => { node.parentElement.style.marginInline = "24px"; });
+    const height = (await track.boundingBox()).height;
+    const cases = [
+      [{ offsetY: -29 }, { offsetY: -31 }, 0.25],
+      [{ offsetY: height + 17 }, { offsetY: height + 19 }, 0.25],
+      [{ at: 0, offsetX: -11 }, { at: 0, offsetX: -13 }, 0],
+      [{ at: 1, offsetX: 11 }, { at: 1, offsetX: 13 }, 1],
+    ];
+    for (const [inside, outside, position] of cases) {
+      await clearCalls(page);
+      assert.deepEqual(await scrollSeekBar(page, [{ ...outside, y: 5 }]), [false]);
+      assert.deepEqual(await scrubbed(page), []);
+      assert.deepEqual(await scrollSeekBar(page, [{ ...inside, y: 5 }, { ...inside, momentum: true }]), [true, true]);
+      assert.equal((await scrubbed(page))[0], `SCRUB_BEGIN ${position.toFixed(2)}`);
+      assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+    }
+  });
+});
+
+const seekGrabPoint = (track, at, side, distance) => ({
+  x: track.x + track.width * at + (side === "start" ? -distance : side === "end" ? distance : 0),
+  y: side === "above" ? track.y - distance : side === "below" ? track.y + track.height + distance : track.y + track.height / 2,
+});
+
+const withTouchScreen = (body) => withPlayer({ hasTouch: true }, {
+  settings: defaults, state: playing, sections: { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100 },
+}, async (page) => {
+  const track = page.locator("lux-player [part=seekbar-track]");
+  await track.evaluate((node) => { node.parentElement.style.marginInline = "24px"; });
+  await clearCalls(page);
+  await body(page, await track.boundingBox());
+});
+
+test("a real touch can start within the seek track margins on all four sides", async () => {
+  await withTouchScreen(async (page, track) => {
+    const cases = [
+      [0.25, "above", 29, 31, "0.25"],
+      [0.25, "below", 17, 19, "0.25"],
+      [0, "start", 11, 13, "0.00"],
+      [1, "end", 11, 13, "1.00"],
+    ];
+    for (const [at, side, inside, outside, position] of cases) {
+      await clearCalls(page);
+      const missed = seekGrabPoint(track, at, side, outside);
+      await page.touchscreen.tap(missed.x, missed.y);
+      assert.ok(!(await scrubbed(page)).some((entry) => entry.startsWith("SCRUB") || entry.startsWith("SEEK")), `${side} ${outside}`);
+      await clearCalls(page);
+      const taken = seekGrabPoint(track, at, side, inside);
+      await page.touchscreen.tap(taken.x, taken.y);
+      assert.deepEqual(await scrubbed(page), [`SCRUB_BEGIN ${position}`, "SCRUB_END"], `${side} ${inside}`);
+    }
+  });
+});
+
+test("a real finger that lands above the bar keeps the drag and the page", { skip: browserName !== "chromium" }, async () => {
+  await withTouchScreen(async (page, track) => {
+    await page.evaluate(() => {
+      document.body.style.minHeight = "4000px";
+      scrollTo(0, 200);
+    });
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const start = seekGrabPoint(box, 0.25, "above", 26);
+    const session = await page.context().newCDPSession(page);
+    try {
+      const touch = (type, points) => session.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+      await touch("touchStart", [start]);
+      for (const step of [1, 2, 3, 4]) {
+        await touch("touchMove", [{ x: start.x, y: start.y - 30 * step }]);
+      }
+      await touch("touchMove", [{ x: start.x + track.width / 4, y: start.y - 120 }]);
+      await touch("touchEnd", []);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    } finally {
+      await session.detach();
+    }
+    const sent = await scrubbed(page);
+    assert.equal(sent[0], "SCRUB_BEGIN 0.25");
+    assert.equal(sent.at(-2), "SCRUB_MOVE 0.50");
+    assert.equal(sent.at(-1), "SCRUB_END");
+    assert.equal(await page.evaluate(() => scrollY), 200);
+  });
+});
+
+test("controls beside the seek bar and hidden controls keep their own touches", async () => {
+  await withTouchScreen(async (page) => {
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const button = await fixture(page, ({ element }) => {
+      const node = element.shadowRoot.querySelector('[data-control="play_pause"]');
+      const bar = element.shadowRoot.querySelector("[part=seekbar-track]").getBoundingClientRect();
+      const from = node.getBoundingClientRect();
+      Object.assign(node.style, {
+        position: "relative", zIndex: "9", left: `${bar.left + 40 - from.left}px`, top: `${bar.top - 28 - from.top}px`,
+      });
+      const to = node.getBoundingClientRect();
+      return { x: to.left + to.width / 2, y: to.top + to.height / 2 };
+    });
+    assert.ok(button.y > track.y - 30 && button.y < track.y);
+    await page.touchscreen.tap(button.x, button.y);
+    assert.ok(!(await scrubbed(page)).some((entry) => entry.startsWith("SCRUB") || entry.startsWith("SEEK")));
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await page.locator("lux-player .root").getAttribute("data-controls"), "hidden");
+    await clearCalls(page);
+    await page.touchscreen.tap(track.x + track.width / 2, track.y - 24);
+    assert.ok(!(await scrubbed(page)).some((entry) => entry.startsWith("SCRUB") || entry.startsWith("SEEK")));
+  });
+});
+
+test("a finger press reported as mouse beside the bar seeks on contact and a parked cursor does not", { skip: browserName !== "chromium" }, async () => {
+  await withTouchedSeekBar(async (page) => {
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const start = seekGrabPoint(track, 0.25, "above", 26);
+    const session = await page.context().newCDPSession(page);
+    const mouse = (type, point, buttons) => session.send("Input.dispatchMouseEvent", {
+      type, x: point.x, y: point.y, button: "left", buttons, clickCount: 1,
+    });
+    const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    try {
+      const end = { x: start.x + track.width / 4, y: start.y - 60 };
+      await mouse("mousePressed", start, 1);
+      await frame();
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+      await mouse("mouseMoved", end, 1);
+      await mouse("mouseReleased", end, 0);
+      await frame();
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.50", "SCRUB_END"]);
+      await page.mouse.move(start.x, start.y);
+      await frame();
+      await clearCalls(page);
+      await page.mouse.down();
+      await page.mouse.up();
+      assert.ok(!(await scrubbed(page)).some((call) => call.startsWith("SCRUB") || call.startsWith("SEEK_TO")));
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
+test("a real finger beside the bar keeps the drag through turns, flicks, slow stops and pauses", { skip: browserName !== "chromium" }, async () => {
+  const paths = {
+    "diagonal start": [[0.05, -40], [0.1, -80], [0.25, -90]],
+    "turn": [[0.2, 0], [0.4, 0], [0.1, 60], [0.25, 60]],
+    "flick": [[0.5, -10], [0.25, -20]],
+    "slow stop": [[0.15, 0], [0.22, 0], [0.245, 0], [0.249, 0], [0.25, 0]],
+  };
+  await withTouchScreen(async (page, track) => {
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, points) => session.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+    const frame = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    try {
+      for (const [name, path] of Object.entries(paths)) {
+        await clearCalls(page);
+        const start = seekGrabPoint(track, 0.25, "below", 12);
+        await touch("touchStart", [start]);
+        await frame();
+        assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"], name);
+        for (const [across, down] of path) {
+          await touch("touchMove", [{ x: start.x + track.width * across, y: start.y + down }]);
+          await frame();
+        }
+        await touch("touchEnd", []);
+        await frame();
+        const sent = await scrubbed(page);
+        assert.equal(sent.at(-2), "SCRUB_MOVE 0.50", name);
+        assert.equal(sent.at(-1), "SCRUB_END", name);
+        assert.equal(sent.filter((call) => call.startsWith("SCRUB_BEGIN")).length, 1, name);
+        assert.equal(sent.filter((call) => call === "SCRUB_END").length, 1, name);
+      }
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
+test("a touch beside the seek bar is left alone behind a menu, an ad, a card or a minimal player", async () => {
+  await withTouchScreen(async (page, track) => {
+    const point = seekGrabPoint(track, 0.25, "above", 24);
+    const arrange = {
+      "menu": (root) => { root.querySelector(".menu").hidden = false; },
+      "ad": (root) => { root.querySelector(".root").setAttribute("data-ad", ""); },
+      "minimal": (root) => { root.querySelector(".root").setAttribute("data-width-minimal", ""); },
+      "card": (root) => {
+        const card = root.ownerDocument.createElement("div");
+        card.id = "card";
+        card.style.cssText = "position:absolute;inset:0;z-index:99";
+        root.querySelector(".root").append(card);
+      },
+    };
+    const restore = {
+      "menu": (root) => { root.querySelector(".menu").hidden = true; },
+      "ad": (root) => { root.querySelector(".root").removeAttribute("data-ad"); },
+      "minimal": (root) => { root.querySelector(".root").removeAttribute("data-width-minimal"); },
+      "card": (root) => { root.querySelector("#card").remove(); },
+    };
+    const root = await page.evaluateHandle(() => globalThis.fixture.element.shadowRoot);
+    try {
+      for (const name of Object.keys(arrange)) {
+        await root.evaluate(arrange[name]);
+        await clearCalls(page);
+        await page.touchscreen.tap(point.x, point.y);
+        assert.ok(!(await scrubbed(page)).some((call) => call.startsWith("SCRUB") || call.startsWith("SEEK_TO")), name);
+        await root.evaluate(restore[name]);
+      }
+    } finally {
+      await root.dispose();
+    }
+    await update(page, { modes: { chrome_visible: true } });
+    await clearCalls(page);
+    await page.touchscreen.tap(point.x, point.y);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
+  });
+});
+
+test("a finger wheel scrub wakes a themed track immediately and clears parked mouse hover on lift", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = {
+        rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake",
+      };
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await restCursorOnSeekBar(page, 0.5);
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const track = page.locator("lux-player [part=seekbar-track]");
+    assert.notEqual(await seekbar.getAttribute("data-hover"), null);
+    assert.equal((await track.boundingBox()).height, 8);
+    assert.deepEqual(await scrollSeekBar(page, [{}]), [true]);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
+    assert.equal((await track.boundingBox()).height, 11);
+    assert.equal(await text(page, ".scrub-time"), "0:25");
+    await restCursorOnSeekBar(page, 0.6);
+    assert.equal(await seekbar.getAttribute("data-hover"), null);
+    assert.deepEqual(await scrollSeekBar(page, [{ momentum: true }]), [true]);
+    assert.equal((await track.boundingBox()).height, 4);
+    assert.equal(await page.locator("lux-player .scrub-time").isVisible(), false);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
   });
 });
 
@@ -1074,6 +1845,17 @@ test("momentum left over from a scroll elsewhere never starts a drag", async () 
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.2, momentum: true }]), [false]);
     assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("a page scroll and its momentum pass through after a completed finger scrub", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const prevented = await scrollSeekBar(page, [
+      { x: -0.1, time: 0 }, { x: -0.1, momentum: true, time: 16 },
+      { y: 20, offsetY: -70, time: 32 }, { y: 12, offsetY: -70, momentum: true, time: 48 },
+    ]);
+    assert.deepEqual(prevented, [true, true, false, false]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
@@ -1197,25 +1979,70 @@ test("a second finger leaves the first finger in control of a phone seek drag", 
   });
 });
 
+test("a phone seek follows native touch from contact through a vertical turn, pause and lift", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({
+    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
+  }, { settings: defaults, state: playing }, async (page) => {
+    await page.clock.install();
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const point = (fraction, offsetY = 0) => ({
+      x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2 + offsetY),
+    });
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const waitForPosition = (position) => page.waitForFunction((expected) => {
+      const last = globalThis.fixture.ui.calls.findLast((call) => call[1] === "SCRUB_MOVE");
+      return last !== undefined && Math.abs(last[2].value - expected) < 0.01;
+    }, position, { timeout: 3000 });
+    try {
+      await touch("touchStart", point(0.25));
+      assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+
+      await touch("touchMove", point(0.25, -55));
+      assert.ok(Math.abs(await scrubPosition(page) - 0.25) < 0.01);
+      await touch("touchMove", point(0.55, -65));
+      await waitForPosition(0.55);
+      await page.clock.fastForward(500);
+      assert.ok(!(await scrubbed(page)).includes("SCRUB_END"));
+      await touch("touchMove", point(0.68, -65));
+      await touch("touchMove", point(0.73, -65));
+      await touch("touchMove", point(0.75, -65));
+      await waitForPosition(0.75);
+      await touch("touchEnd");
+      assert.equal((await scrubbed(page)).at(-1), "SCRUB_END");
+      assert.ok(Math.abs(await scrubPosition(page) - 0.75) < 0.01);
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
 test("touch on a fine-pointer laptop scrubs and commits at the release position", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const { sent, layoutDuringDrag } = await fixture(page, ({ element, ui }) => {
       const root = element.shadowRoot.querySelector(".root");
       const seekbar = root.querySelector("[part=seekbar]");
       const rect = seekbar.getBoundingClientRect();
-      const seek = (kind, fraction, buttons) => seekbar.dispatchEvent(new PointerEvent(kind, {
+      const seek = (kind, fraction, buttons, offsetY = 0) => seekbar.dispatchEvent(new PointerEvent(kind, {
         bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true,
-        clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2, button: 0, buttons,
+        clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2 + offsetY, button: 0, buttons,
       }));
       seek("pointerdown", 0.25, 1);
-      seek("pointermove", 0.5, 1);
+      seek("pointermove", 0.25, 1, -40);
+      seek("pointermove", 0.5, 1, -50);
       root.dispatchEvent(new PointerEvent("click", { bubbles: true, pointerType: "touch", detail: 1 }));
       const layoutDuringDrag = root.dataset.layout;
-      seek("pointerup", 0.75, 0);
-      return { sent: ui.calls.filter(([kind]) => kind === "dispatch"), layoutDuringDrag };
+      seek("pointerup", 0.75, 0, -50);
+      const dispatches = ui.calls.filter(([kind]) => kind === "dispatch");
+      const sent = dispatches.filter(([, kind, options], index) => kind !== "SCRUB_MOVE"
+        || options.value !== dispatches[index - 1]?.[2].value);
+      return { sent, layoutDuringDrag };
     });
     assert.equal(layoutDuringDrag, "desktop");
     assert.deepEqual(sent, [
+      ["dispatch", "USE_INPUT", { argument: 1 }],
       ["dispatch", "SCRUB_BEGIN", { value: 0.25 }],
       ["dispatch", "SCRUB_MOVE", { value: 0.5 }],
       ["dispatch", "SCRUB_MOVE", { value: 0.75 }],
@@ -1229,6 +2056,26 @@ test("touch on a fine-pointer laptop scrubs and commits at the release position"
       transitionDuration: getComputedStyle(node).transitionDuration,
     }));
     assert.deepEqual(played, { width: "75%", animations: 0, transitionDuration: "0s" });
+  });
+});
+
+test("direct touch finishes a wheel scrub before starting its own", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await scrollSeekBar(page, [{ x: -0.1 }]);
+    await fixture(page, ({ element }) => {
+      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      for (const [kind, fraction] of [["pointerdown", 0.5], ["pointerup", 0.75]]) {
+        seekbar.dispatchEvent(new PointerEvent(kind, {
+          bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true,
+          clientX: rect.left + rect.width * fraction, clientY: rect.top + rect.height / 2,
+        }));
+      }
+    });
+    assert.deepEqual(await scrubbed(page), [
+      "SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END",
+      "SCRUB_BEGIN 0.50", "SCRUB_MOVE 0.75", "SCRUB_END",
+    ]);
   });
 });
 
@@ -1290,19 +2137,11 @@ test("releasing a second pointer after a seek does not activate Play", {
   });
 });
 
-test("a touch tap on the laptop seek bar emits one immediate seek", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    await fixture(page, ({ element }) => {
-      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
-      const rect = seekbar.getBoundingClientRect();
-      for (const kind of ["pointerdown", "pointerup", "click"]) {
-        seekbar.dispatchEvent(new PointerEvent(kind, {
-          bubbles: true, composed: true, pointerId: 11, pointerType: "touch", isPrimary: true, detail: 1,
-          clientX: rect.left + rect.width * 0.5, clientY: rect.top + rect.height / 2, button: 0,
-        }));
-      }
-    });
-    assert.deepEqual(await intents(page), [["SEEK_TO_FRACTION", { value: 0.5 }]]);
+test("a native touch tap seeks on contact and commits once on lift", async () => {
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    await page.touchscreen.tap(box.x + box.width * 0.5, box.y + box.height / 2);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.50", "SCRUB_END"]);
   });
 });
 
@@ -1357,7 +2196,7 @@ test("touch and fine pointers switch laptop chrome and clear stale hover", async
       ["TOGGLE_CONTROLS", {}], ["ACTIVATE", { argument: 1 }],
       ["TOGGLE_PLAY", {}], ["ACTIVATE", { argument: 1 }],
     ]);
-    assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY"), [
+    assert.deepEqual((await rawIntents(page)).map(([kind]) => kind).filter((kind) => kind !== "POINTER_ACTIVITY" && kind !== "USE_INPUT"), [
       "POINTER_ENTERED", "POINTER_LEFT", "TOGGLE_CONTROLS",
       "ACTIVATE", "POINTER_ENTERED", "TOGGLE_PLAY", "POINTER_LEFT", "ACTIVATE",
     ]);
@@ -1366,22 +2205,25 @@ test("touch and fine pointers switch laptop chrome and clear stale hover", async
 
 test("a live stream behind the edge shows the distance and a go-to-live badge that activates", async () => {
   const sections = {
-    live: true, atLiveEdge: false, position: 95_000_000, duration: 100_000_000,
+    live: true, atLiveEdge: false, windowStart: 70_000_000, position: 95_400_000, duration: 100_000_000,
+    liveOffset: -4_600_000,
     seekText: { key: "value.live", args: { behind_s: 5 } },
   };
   await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
     assert.equal(await text(page, "[part=time]"), "-0:05");
+    await fixture(page, ({ element }) => { element.cueMarkers = [80]; });
+    assert.equal(await page.locator("lux-player [part=seekbar-marker]").count(), 0);
     assert.equal(await page.getByRole("slider", { name: "Seek" }).getAttribute("aria-valuetext"), "Live, 5 seconds behind");
     const badge = page.getByRole("button", { name: "Go to live" });
     assert.equal(await badge.getAttribute("data-live-edge"), "false");
-    assert.equal(await badge.textContent(), "Go to live");
+    assert.equal(await badge.textContent(), "LIVE");
     await badge.click();
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 8 }]]);
   });
 });
 
 test("a live stream at the edge shows a LIVE badge and no distance", async () => {
-  const sections = { live: true, atLiveEdge: true, position: 100_000_000, duration: 100_000_000 };
+  const sections = { live: true, atLiveEdge: true, windowStart: 70_000_000, position: 95_000_000, duration: 100_000_000 };
   await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
     assert.equal(await text(page, "[part=time]"), "");
     const badge = page.getByRole("button", { name: "LIVE" });
@@ -1396,6 +2238,55 @@ test("a live stream at the edge shows a LIVE badge and no distance", async () =>
 test("on-demand media has no live badge", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     assert.equal(await page.locator("lux-player [part~=live-button]").evaluate((node) => node.hidden), true);
+  });
+});
+
+test("a growing live event shows elapsed duration at the edge and shrinks the fill while behind", async () => {
+  const sections = {
+    live: true, atLiveEdge: true, position: 115_000_000, duration: 120_000_000, liveOffset: 120_000_000,
+    phase: "playing", playing: true,
+  };
+  await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+    const fill = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => node.style.width);
+    assert.equal(await text(page, "[part=time]"), "2:00");
+    assert.equal(await fill(), "100%");
+    await fixture(page, ({ ui }) => { ui.clock = 0; });
+    await update(page, {
+      controlsOverrides: { live: true, playing: true },
+      seek_bar: { at_live_edge: false, live_offset_us: -30_000_000, playhead: { position_us: 90_000_000, rate: 1, anchor_us: 0 } },
+    });
+    assert.equal(await text(page, "[part=time]"), "-0:30");
+    assert.equal(await fill(), "75%");
+    await fixture(page, ({ ui }) => {
+      ui.clock = 10_000_000;
+      ui.update({ seek_bar: { window_us: [0, 160_000_000], live_offset_us: -70_000_000 } });
+    });
+    assert.equal(await text(page, "[part=time]"), "-1:00");
+    assert.equal(await fill(), "62.5%");
+  });
+});
+
+test("a live stream with insufficient rewind keeps only the LIVE badge and can go live by touch", async () => {
+  const sections = { live: true, atLiveEdge: true, duration: 29_000_000, position: 29_000_000, showSeek: false };
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+    const slider = page.getByRole("slider", { name: "Seek" });
+    assert.equal(await slider.count(), 0);
+    assert.equal(await text(page, "[part=time]"), "");
+    assert.equal(await page.getByRole("button", { name: "LIVE" }).isVisible(), true);
+    await update(page, {
+      controlsOverrides: { live: true, showSeek: false },
+      seek_bar: { at_live_edge: false, playhead: { position_us: 20_000_000, rate: 0, anchor_us: 0 } },
+    });
+    assert.equal(await slider.count(), 0);
+    assert.equal(await text(page, "[part=time]"), "");
+    await page.getByRole("button", { name: "Go to live" }).tap();
+    assert.deepEqual((await intents(page)).at(-1), ["ACTIVATE", { argument: 8 }]);
+    await update(page, {
+      controlsOverrides: { live: true },
+      seek_bar: { window_us: [0, 30_000_000], live_offset_us: -10_000_000 },
+    });
+    assert.equal(await slider.isVisible(), true);
+    assert.equal(await text(page, "[part=time]"), "-0:10");
   });
 });
 
@@ -1705,7 +2596,7 @@ test("every control has an accessible name and the player is a labelled group", 
       return [...root.querySelectorAll("button, input")].filter((node) => !node.hidden && node.getClientRects().length > 0)
         .map((node) => node.getAttribute("aria-label"));
     });
-    assert.ok(names.length >= 8);
+    assert.ok(names.length >= 7);
     assert.ok(names.every((name) => typeof name === "string" && name.length > 0), JSON.stringify(names));
     const snapshot = await page.locator("lux-player").ariaSnapshot();
     assert.match(snapshot, /group "Media player"/);
@@ -1718,13 +2609,208 @@ test("every control has an accessible name and the player is a labelled group", 
 test("announcements are spoken once, politely or assertively", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "Playing");
-    await fixture(page, ({ element }) => { element.shadowRoot.querySelector("[aria-live=polite]").textContent = "spoken"; });
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "Playing");
+    await fixture(page, ({ element }) => { element.shadowRoot.querySelector(".sr-only[aria-live=polite]").textContent = "spoken"; });
     await update(page, { announcements: { queue: [{ sequence: 1, key: "announce.play", args: {}, politeness: "polite" }] } });
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "spoken");
     await update(page, { announcements: { queue: [{ sequence: 2, key: "announce.error", args: { code: 4001 }, politeness: "assertive" }] } });
     assert.equal(await page.locator("lux-player [aria-live=assertive]").textContent(), "Playback error 4001");
-    assert.equal(await page.locator("lux-player [aria-live=polite]").textContent(), "spoken");
+    assert.equal(await page.locator("lux-player .sr-only[aria-live=polite]").textContent(), "spoken");
+  });
+});
+
+async function setPlayerWidth(page, width, tier) {
+  await fixture(page, ({ element }, value) => { element.style.width = `${value}px`; }, width);
+  await page.waitForFunction((name) => {
+    const root = globalThis.fixture.element.shadowRoot.querySelector("[part=root]");
+    const widths = ["compact", "small", "narrow", "minimal"];
+    return widths.findLast((width) => root.hasAttribute(`data-width-${width}`)) === name;
+  }, tier);
+}
+
+test("player width removes controls at each strict threshold and keeps a thin progress line", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, sections: { position: 20_000_000 }, init: streamVideo }, async (page) => {
+    const player = page.locator("lux-player");
+    const bar = player.locator("[part=controls]");
+    const pip = player.locator("[part~=pip-button]");
+    const volume = player.getByRole("slider", { name: "Volume" });
+    const play = player.getByRole("button", { name: "Play" });
+    const full = player.getByRole("button", { name: "Full screen" });
+    for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+      [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+      await setPlayerWidth(page, width, tier);
+      assert.equal(await pip.isVisible(), width >= 620);
+      assert.equal(await volume.isVisible(), width >= 340);
+      assert.equal(await player.getByRole("button", { name: "Settings" }).isVisible(), width >= 240);
+      assert.equal(await player.getByRole("slider", { name: "Seek" }).isVisible(), width >= 240);
+      assert.equal(await full.isVisible(), true);
+      assert.equal(await play.isVisible(), true);
+      const time = player.locator("[part=time]");
+      assert.equal(await time.isVisible(), width >= 340);
+      assert.equal(await time.textContent(), width >= 480 ? "0:20 / 1:40" : "0:20");
+      const { height } = await player.locator("[part=seekbar-track]").boundingBox();
+      if (width < 240) {
+        assert.equal(height, 3);
+        assert.equal(await bar.getByRole("button", { name: "Play" }).count(), 0);
+      }
+    }
+    await setPlayerWidth(page, 619, "compact");
+    await update(page, { focus: { target: "settings", edges: [
+      { id: "settings", up: null, down: null, left: null, right: "pip" },
+      { id: "pip", up: null, down: null, left: "settings", right: "fullscreen" },
+    ] } });
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "fullscreen");
+  });
+});
+
+test("entering the minimal width cancels a finger scrub before hiding the seek control", async () => {
+  await withTouchedSeekBar(async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const { x, y, width, height } = await seekbar.boundingBox();
+    const pointer = {
+      pointerId: 7, pointerType: "touch", isPrimary: true, button: 0,
+      clientX: x + width * 0.25, clientY: y + height / 2,
+    };
+    await seekbar.dispatchEvent("pointerdown", pointer);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+    await setPlayerWidth(page, 239, "minimal");
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_CANCEL"]);
+    assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);
+    await seekbar.dispatchEvent("pointerup", pointer);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_CANCEL"]);
+  });
+});
+
+test("the minimal width cancels wheel scrubbing and leaves the progress strip passive", async () => {
+  await withTouchedSeekBar(async (page) => {
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [true]);
+    await setPlayerWidth(page, 239, "minimal");
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_CANCEL"]);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { momentum: true }]), [false, false]);
+    assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("settings retain focus through compact resizing and can activate moved controls", async () => {
+  await withPlayer({}, { settings: defaults, state: playing, init: streamVideo }, async (page) => {
+    const root = {
+      id: "", label_key: "", kind: "choice", selected: false, children: [
+        { id: "speed", label_key: "menu.speed", kind: "submenu", selected: false, children: [] },
+      ],
+    };
+    await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+    const active = () => fixture(page, ({ element }) => element.shadowRoot.activeElement?.textContent);
+    assert.equal(await active(), "Speed");
+    await setPlayerWidth(page, 480, "compact");
+    const menu = page.locator("lux-player [part=menu]");
+    const outer = await page.locator("lux-player [part=root]").boundingBox();
+    const floating = await menu.boundingBox();
+    assert.ok(floating.y >= outer.y && floating.y + floating.height <= outer.y + outer.height);
+    assert.equal(floating.width, 286);
+    assert.equal(outer.x + outer.width - floating.x - floating.width, 16);
+    assert.equal(outer.y + outer.height - floating.y - floating.height, 10);
+    const close = page.getByRole("button", { name: "Close" });
+    const floatingClose = await close.boundingBox();
+    assert.equal(floating.x + floating.width - floatingClose.x - floatingClose.width, 14);
+    assert.equal(floatingClose.y - floating.y, 14);
+    assert.ok(floatingClose.width >= 44 && floatingClose.height >= 44);
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("Tab");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("aria-label")), "Close");
+    await page.keyboard.press("Tab");
+    assert.equal(await active(), "Speed");
+    await setPlayerWidth(page, 479, "small");
+    const box = await menu.boundingBox();
+    const playerBox = await page.locator("lux-player [part=root]").boundingBox();
+    assert.deepEqual(box, playerBox);
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("Tab");
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("aria-label")), "Close");
+    await page.keyboard.press("Tab");
+    assert.equal(await active(), "Speed");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await active(), "Picture in picture");
+    await clearCalls(page);
+    await page.keyboard.press("Enter");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 10 }]]);
+    await setPlayerWidth(page, 339, "narrow");
+    assert.equal(await active(), "Picture in picture");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await active(), "Mute");
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await active(), "Mute");
+    assert.equal(await close.isVisible(), true);
+    const mute = await page.getByRole("menuitemcheckbox", { name: "Mute" }).boundingBox();
+    const minimal = await menu.boundingBox();
+    assert.ok(mute.y >= minimal.y && mute.y + mute.height <= minimal.y + minimal.height, JSON.stringify({ mute, minimal }));
+    await clearCalls(page);
+    await page.keyboard.press("Space");
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    await clearCalls(page);
+    await close.click();
+    assert.deepEqual(await intents(page), [["OPEN_MENU", {}]]);
+    await setPlayerWidth(page, 620);
+    assert.equal(await active(), "Speed");
+    assert.equal(await page.getByRole("menuitemcheckbox").count(), 0);
+  });
+});
+
+test("the controls match their compact layout goldens on either side of each width", { skip: browserName !== "chromium" }, async () => {
+  const context = { reducedMotion: "reduce", colorScheme: "dark", deviceScaleFactor: 1 };
+  const sections = { position: 20_000_000, buffered: [[0, 50_000_000]], volume: 0.4 };
+  await withPlayer(context, { settings: defaults, state: playing, sections, init: streamVideo }, async (page) => {
+    for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+      [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"]]) {
+      await setPlayerWidth(page, width, tier);
+      await fixture(page, ({ element }, value) => { element.style.height = `${value * 9 / 16}px`; }, width);
+      const file = resolve(repositoryRoot, `test/web/ui_width/${width}.png`);
+      await compareControlScreenshot(page, file, process.env.LUX_UPDATE_WIDTH_GOLDENS === "1");
+    }
+  });
+});
+
+test("compact seek feedback scales on both sides and clears the statistics overlay", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, async (state) => {
+      const { ThemeStage } = await import("/web/theme_stage.mjs");
+      const root = state.element.shadowRoot.querySelector("[part=root]");
+      state.seekStage = new ThemeStage({
+        document, root, icon: () => ({
+          view_box: [0, 0, 24, 24],
+          nodes: [{ element: "svg", parent: null }, { element: "circle", parent: 0, attributes: { cx: "12", cy: "12", r: "8" } }],
+        }),
+      });
+    });
+    const feedback = page.locator("lux-player .seek-feedback");
+    for (const [width, tier, size, centre, depth] of [[619, "compact", 62, 0.20, 0.50], [479, "small", 56, 0.20, 0.41],
+      [339, "narrow", 40, 0.20, 0.41], [239, "minimal", 40, 0.17, 0.46]]) {
+      await setPlayerWidth(page, width, tier);
+      const player = await page.locator("lux-player [part=root]").boundingBox();
+      for (const mirrored of [true, false]) {
+        await fixture(page, ({ seekStage }, back) => {
+          seekStage.release("seek");
+          seekStage.targets("seek", { mirrored: back }, "icon");
+        }, mirrored);
+        const box = await feedback.boundingBox();
+        assert.equal(box.width, size);
+        assert.equal(box.height, size);
+        assert.ok(Math.abs(box.x + size / 2 - player.x - width * (mirrored ? centre : 1 - centre)) < 1);
+        assert.ok(Math.abs(box.y + size / 2 - player.y - player.height * depth) < 1);
+      }
+    }
+    await setPlayerWidth(page, 479, "small");
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    assert.equal(await feedback.isHidden(), true);
+    const statistics = page.locator("lux-player [part=stats]");
+    await statistics.focus();
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await statistics.isHidden(), true);
+    assert.equal(await feedback.isVisible(), true);
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.dataset.control), "play_pause");
+    await setPlayerWidth(page, 479, "small");
+    assert.equal(await statistics.isVisible(), true);
   });
 });
 
@@ -2081,30 +3167,172 @@ test("caption mirroring effects drive one native track on the video and only whi
   });
 });
 
-test("the statistics overlay lists engine statistics and integrator extras", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+const playbackReport = {
+  session: "7f3a91c2", version: "1.0.0", startup: 0.84, stalls: 2, stalledTime: 3.2, switches: 4, dropped: 3,
+  presented: 1853, chosen: false,
+  video: { width: 1920, height: 1080, fps: 29.97, range: "HDR10", codec: "AV1", codecString: "av01.0.08M.10" },
+  audio: { language: "en", codec: "AAC", codecString: "mp4a.40.2" },
+  points: [{ age: 0.2, buffer: 28.4, bandwidth: 14200000, quality: 8000000, dropped: 1, latency: null, stalled: false },
+    { age: 10.2, buffer: 0, bandwidth: null, quality: 8000000, dropped: 0, latency: null, stalled: true }],
+};
+
+async function withReport(options, body, extra = {}) {
+  await withPlayer(options, { settings: defaults, state: playing }, async (page) => {
+    await fixture(page, ({ element, player }, { report, patch }) => {
+      const calls = [];
+      element.detachPlayer();
+      player.reportCalls = calls;
+      player.setPlaybackReportEnabled = (enabled) => { calls.push(enabled); };
+      player.getPlaybackReport = () => report;
+      player.audioTracks = [{ enabled: true, label: "Original" }];
+      Object.assign(player, patch);
+      element.attachPlayer(player);
+      globalThis.copied = [];
+      Object.defineProperty(globalThis.navigator, "clipboard", {
+        configurable: true, value: { writeText: async (text) => { globalThis.copied.push(text); } },
+      });
+    }, { report: playbackReport, patch: extra });
+    await body(page);
+  });
+}
+
+const panelRows = (page) => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
+  .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+
+async function copiedText(page) {
+  await page.locator("lux-player [part~=stats-copy-button]").click();
+  return page.evaluate(() => globalThis.copied.at(-1));
+}
+
+test("the statistics overlay shows the designed rows and graphs and copies integrator extras", async () => {
+  await withReport({}, async (page) => {
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
-    await page.getByRole("button", { name: "Statistics" }).click();
-    assert.equal(await page.getByRole("button", { name: "Statistics" }).getAttribute("aria-pressed"), "true");
-    await fixture(page, ({ element }) => { element.statsExtras = { "Output path": "mse", "WASM variant": "single" }; });
-    const stats = await page.locator("lux-player [part=stats]").innerText();
-    assert.match(stats, /Dropped frames\s+3/);
-    assert.match(stats, /Bitrate \(kbit\/s\)\s+1200/);
-    assert.match(stats, /Rendition switches\s+2/);
-    assert.match(stats, /Display\s+1280×720/);
-    assert.match(stats, /Capped at\s+720p \(display\)/);
-    assert.match(stats, /Output path\s+mse/);
-    assert.match(stats, /WASM variant\s+single/);
-    await page.getByRole("button", { name: "Statistics" }).click();
+    assert.equal(await page.locator("lux-player [part~=stats-button]").count(), 0);
+    assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true]);
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await fixture(page, ({ element }) => { element.statsExtras = { "WASM variant": "single" }; });
+    assert.deepEqual(await panelRows(page), [
+      ["Video", "1920 × 1080, 29.97 fps"],
+      ["Quality", "Auto, limited by player size"],
+      ["Codec", "AV1, HDR10 (av01.0.08M.10)"],
+      ["Audio", "Original, AAC"],
+      ["Stalls", "2, 3.2 s"],
+      ["Quality changes", "4"],
+      ["Dropped", "3 of 1,856 frames"],
+      ["Decoder", "–"],
+      ["Time to start", "0.8 s"],
+      ["Lux", "1.0.0, 7f3a91c2"],
+    ]);
+    const panel = page.locator("lux-player [part=stats]");
+    assert.equal(await panel.locator(".stats-plot").count(), 3);
+    assert.equal(await panel.locator(".stats-label").first().innerText(), "Buffer\n28.4 s\nStall");
+    assert.equal(await panel.locator(".stats-stall").count(), 1);
+    assert.equal(await panel.locator(".stats-bar").count(), 1);
+    const plot = await panel.locator(".stats-plot").first().boundingBox();
+    assert.deepEqual([Math.round(plot.width), Math.round(plot.height)], [232, 38]);
+    await page.mouse.move(plot.x + plot.width * (50 / 60), plot.y + plot.height / 2);
+    assert.equal(await panel.locator(".stats-axis").innerText(), "-60 s\n-10 s\nnow");
+    assert.equal(await panel.locator(".stats-label").first().innerText(), "Buffer\n0.0 s\nStall");
+    await page.mouse.move(2, 2);
+    assert.equal(await panel.locator(".stats-graphs").getAttribute("data-reading"), null);
+    const copied = await copiedText(page);
+    for (const line of [/^Video: 1920 × 1080, 29\.97 fps$/m, /^Network: 14\.2 Mbit\/s$/m, /^Buffer: 28\.4 s ahead$/m,
+      /^Display: 1280×720$/m, /^Capped at: 720p \(display\)$/m, /^WASM variant: single$/m]) {
+      assert.match(copied, line);
+    }
+    await page.locator("lux-player [part~=stats-close-button]").click();
+    assert.equal(await panel.isVisible(), false);
+    assert.equal(await fixture(page, ({ element }) => element.statsVisible), false);
+  });
+});
+
+test("an upright phone keeps the graphs below the numbers", async () => {
+  await withReport({ viewport: { width: 430, height: 760 } }, async (page) => {
+    await fixture(page, ({ element }) => {
+      element.style.width = "390px";
+      element.style.height = "693px";
+      element.statsVisible = true;
+    });
+    const panel = page.locator("lux-player [part=stats]");
+    await panel.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+      .hasAttribute("data-width-small"));
+    const root = await page.locator("lux-player [part=root]").boundingBox();
+    const box = await panel.boundingBox();
+    assert.deepEqual([box.x - root.x, box.y - root.y, box.width].map(Math.round), [10, 10, 370]);
+    const plots = await panel.locator(".stats-plot").evaluateAll((nodes) => nodes.map((node) => {
+      const { width, height } = node.getBoundingClientRect();
+      return [Math.round(width), Math.round(height)];
+    }));
+    assert.deepEqual(plots, [[322, 26], [322, 26], [322, 26]]);
+    const labels = (await panelRows(page)).map(([label]) => label);
+    assert.deepEqual(labels.filter((label) => ["Network", "Buffer"].includes(label)), []);
+    const controls = page.locator("lux-player .controls");
+    assert.equal(await controls.isVisible(), true);
+    assert.ok(box.y + box.height <= (await controls.boundingBox()).y);
+  });
+});
+
+test("a player under 480 wide fills itself with the numbers and drops the graphs", async () => {
+  await withReport({ viewport: { width: 400, height: 225 } }, async (page) => {
+    await fixture(page, ({ element }) => { element.style.width = "400px"; element.statsVisible = true; });
+    const panel = page.locator("lux-player [part=stats]");
+    await panel.waitFor();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+      .hasAttribute("data-width-small"));
+    const root = await page.locator("lux-player [part=root]").boundingBox();
+    const box = await panel.boundingBox();
+    assert.deepEqual([box.x, box.y, box.width, box.height].map(Math.round),
+      [root.x, root.y, root.width, root.height].map(Math.round));
+    assert.equal(await panel.locator(".stats-graphs").isVisible(), false);
+    const labels = (await panelRows(page)).map(([label]) => label);
+    assert.deepEqual(labels.filter((label) => ["Network", "Buffer"].includes(label)), ["Network", "Buffer"]);
+    assert.equal(await page.locator("lux-player .controls").isVisible(), false);
+    await page.locator("lux-player [part~=stats-close-button]").click();
+    assert.equal(await panel.isVisible(), false);
+  });
+});
+
+test("the statistics buttons take the size and place the design gives them", async () => {
+  for (const [width, height, expected] of [
+    [960, 540, { close: [22, 22, 8, 8], copy: [22, 22, 8, 42] }],
+    [400, 225, { close: [22, 22, 14, 12], copy: [22, 22, 14, 48] }],
+  ]) {
+    await withReport({ viewport: { width, height } }, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.statsVisible = true;
+      }, [width, height]);
+      await page.waitForFunction((small) => globalThis.fixture.element.shadowRoot.querySelector("[part=root]")
+        .hasAttribute("data-width-small") === small, width < 480);
+      const placed = await fixture(page, ({ element }) => {
+        const edge = element.shadowRoot.querySelector("[part=stats]").getBoundingClientRect();
+        return Object.fromEntries(["close", "copy"].map((name) => {
+          const box = element.shadowRoot.querySelector(`[part~=stats-${name}-button]`).getBoundingClientRect();
+          return [name, [box.width, box.height, edge.right - box.right, box.top - edge.top].map(Math.round)];
+        }));
+      });
+      assert.deepEqual(placed, expected, `${width}`);
+    });
+  }
+});
+
+test("with statistics turned off the player collects nothing", async () => {
+  await withReport({}, async (page) => {
+    assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true]);
+    await fixture(page, ({ element, player }) => {
+      player.settings["ui.statistics.enabled"] = false;
+      element.statsVisible = true;
+    });
+    assert.deepEqual(await fixture(page, ({ player }) => player.reportCalls), [true, false]);
     assert.equal(await page.locator("lux-player [part=stats]").isVisible(), false);
   });
 });
 
-test("the statistics overlay shows the decoding probes the player reports", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
-    const rows = () => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
-      .filter((term) => term.textContent.endsWith("decoding"))
-      .map((term) => [term.textContent, term.nextElementSibling.textContent]));
+test("the copied statistics hold the decoding probes the player reports", async () => {
+  await withReport({}, async (page) => {
+    const probeLines = async () => (await copiedText(page)).split("\n").filter((line) => /decoding|^Décodage/.test(line));
     const show = (probes) => fixture(page, ({ element, player }, next) => {
       Object.defineProperty(player, "decodingProbes", { configurable: true, get: () => next });
       element.statsExtras = {};
@@ -2112,26 +3340,29 @@ test("the statistics overlay shows the decoding probes the player reports", asyn
     const video = { type: "video", contentType: "video/mp4; codecs=\"avc1.640028\"", supported: true, smooth: true, powerEfficient: false };
     const aac = { type: "audio", contentType: "audio/mp4; codecs=\"mp4a.40.2\"", supported: true, smooth: true, powerEfficient: true };
     const eac3 = { type: "audio", contentType: "audio/mp4; codecs=\"ec-3\"", supported: false, smooth: false, powerEfficient: false };
-    await page.getByRole("button", { name: "Statistics" }).click();
-    assert.deepEqual(await rows(), []);
+    const decoder = async () => (await panelRows(page)).find(([label]) => label === "Decoder")[1];
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    assert.deepEqual(await probeLines(), []);
     await show([video, aac]);
-    assert.deepEqual(await rows(), [
-      ["Video decoding", "supported, smooth, not power efficient"],
-      ["Audio decoding", "supported, smooth, power efficient"],
+    assert.equal(await decoder(), "Software");
+    assert.deepEqual(await probeLines(), [
+      "Video decoding: supported, smooth, not power efficient",
+      "Audio decoding: supported, smooth, power efficient",
     ]);
     await show([{ ...video, smooth: false, powerEfficient: true }, eac3]);
-    assert.deepEqual(await rows(), [
-      ["Video decoding", "supported, not smooth, power efficient"],
-      ["Audio decoding", "not supported"],
+    assert.equal(await decoder(), "Hardware");
+    assert.deepEqual(await probeLines(), [
+      "Video decoding: supported, not smooth, power efficient",
+      "Audio decoding: not supported",
     ]);
     await show([video, aac, eac3]);
-    assert.deepEqual(await rows(), [
-      ["Video decoding", "supported, smooth, not power efficient"],
-      ["Audio decoding", "audio/mp4; codecs=\"mp4a.40.2\": supported, smooth, power efficient"],
-      ["Audio decoding", "audio/mp4; codecs=\"ec-3\": not supported"],
+    assert.deepEqual(await probeLines(), [
+      "Video decoding: supported, smooth, not power efficient",
+      "Audio decoding: audio/mp4; codecs=\"mp4a.40.2\": supported, smooth, power efficient",
+      "Audio decoding: audio/mp4; codecs=\"ec-3\": not supported",
     ]);
     await show([]);
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await probeLines(), []);
     await fixture(page, ({ element, player }) => {
       Object.defineProperty(player, "decodingProbes", {
         configurable: true,
@@ -2141,14 +3372,12 @@ test("the statistics overlay shows the decoding probes the player reports", asyn
       });
       element.statsExtras = {};
     });
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await probeLines(), []);
     await fixture(page, ({ element }) => {
       element.labels = { videoDecoding: "Décodage vidéo", decodingSupported: "pris en charge" };
     });
     await show([video]);
-    assert.deepEqual(await fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll("[part=stats] dt")]
-      .filter((term) => term.textContent === "Décodage vidéo")
-      .map((term) => term.nextElementSibling.textContent)), ["pris en charge, smooth, not power efficient"]);
+    assert.deepEqual(await probeLines(), ["Décodage vidéo: pris en charge, smooth, not power efficient"]);
   });
 });
 
@@ -2171,7 +3400,7 @@ test("loading and buffering are spoken the same with reduced motion", async () =
           tree: await page.locator("lux-player").ariaSnapshot(),
           indicated: await indicator.isVisible(),
           busy: await indicator.getAttribute("aria-busy"),
-          polite: await text(page, "[aria-live=polite]"),
+          polite: await text(page, ".sr-only[aria-live=polite]"),
           assertive: await text(page, "[aria-live=assertive]"),
         });
       }
@@ -2187,8 +3416,29 @@ test("loading and buffering are spoken the same with reduced motion", async () =
   });
 });
 
-test("the spinner and the error panel come from the modes section", async () => {
+test("the error panel defers until the ad controls leave", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const panel = page.locator("lux-player [part=error]");
+    const skip = page.locator("lux-player [data-control=skip_ad]");
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      const skipControl = controls.items.find(({ name }) => name === "skip_ad");
+      Object.assign(skipControl, { visible: true, enabled: true, focusable: true });
+      const modes = ui.section("modes");
+      ui.update({ controls, modes: { ...modes, ad: { ...modes.ad, owner: "ui", active: true, skip: "available" } } });
+    });
+    await skip.waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error } });
+    assert.equal(await panel.isVisible(), false);
+    assert.equal(await skip.isVisible(), true);
+    await update(page, { modes: { phase: "error", error, ad: { active: false } } });
+    assert.equal(await panel.isVisible(), true);
+  });
+});
+
+test("the spinner and the error panel come from the modes section", async () => {
+  await withPlayer({ viewport: { width: 402, height: 874 }, reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const spinner = page.locator("lux-player [part=spinner]");
     const panel = page.locator("lux-player [part=error]");
     await update(page, { modes: { phase: "buffering", spinner: false } });
@@ -2198,12 +3448,57 @@ test("the spinner and the error panel come from the modes section", async () => 
     await update(page, { modes: { phase: "playing", spinner: false } });
     assert.equal(await spinner.isVisible(), false);
     assert.equal(await panel.isVisible(), false);
-    await update(page, { modes: { phase: "error", error: { code: 1001, retryable: true } } });
-    assert.match(await panel.innerText(), /Playback error\s+Network error 1001\./);
-    await update(page, { modes: { phase: "error", error: { code: 4003, retryable: false } } });
-    assert.match(await panel.innerText(), /Decoder error 4003\./);
-    await update(page, { modes: { phase: "error", error: { code: 8001, retryable: false } } });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8001\./);
+    await fixture(page, ({ player, element, ui }) => {
+      globalThis.errorActions = [];
+      const bar = ui.section("seek_bar");
+      ui.update({ seek_bar: { ...bar, playhead: { ...bar.playhead, position_us: player.currentTime * 1e6 } } });
+      player.load = () => {
+        globalThis.errorActions.push("load");
+        player.currentTime = 0;
+      };
+      player.setCurrentTime = (seconds) => { player.currentTime = seconds; };
+      player.play = async () => { globalThis.errorActions.push(["play", player.currentTime]); };
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async (text) => { globalThis.errorActions.push(text); } },
+      });
+      element.shadowRoot.querySelector("[data-control=play_pause]").focus();
+    });
+    const privateMessage = "https://example.test/private/video.mp4?token=secret";
+    await update(page, { modes: { phase: "error", error: { code: 1001, retryable: true, message: privateMessage } } });
+    assert.equal(await panel.getByRole("heading").textContent(), "Can’t connect");
+    assert.match(await panel.innerText(), /Check your connection, then try again\./);
+    assert.doesNotMatch(await panel.innerText(), /example|private|token|secret/);
+    const retry = panel.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.evaluate((node) => node.matches(":focus")), true);
+    const retryBox = await retry.boundingBox();
+    await page.mouse.click(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height - 2);
+    await panel.getByRole("button", { name: "LUX-1001, copy" }).click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions), ["load", ["play", playing.currentTime], "LUX-1001"]);
+    assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).textContent(), "Copied");
+    await panel.locator("button.error-code").filter({ hasText: /^LUX-1001$/ }).waitFor();
+    await fixture(page, ({ player, ui }) => {
+      player.settings["live.dvr.enabled"] = false;
+      const bar = ui.section("seek_bar");
+      ui.update({ seek_bar: { ...bar, live: true, duration_known: false } });
+    });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", 0]]);
+    await fixture(page, ({ player }) => { player.settings["live.dvr.enabled"] = true; });
+    await retry.click();
+    assert.deepEqual(await page.evaluate(() => globalThis.errorActions.slice(-2)), ["load", ["play", playing.currentTime]]);
+    await retry.focus();
+    for (const [code, title] of [
+      [1010, "The service is busy"], [1006, "This video isn’t available"],
+      [1002, "You can’t watch this video"], [5001, "This video is protected"],
+      [4001, "This device can’t play this video"], [3001, "This video is damaged"],
+      [8003, "Something went wrong"], [4003, "Something went wrong"], [9999, "Something went wrong"],
+    ]) {
+      await update(page, { modes: { phase: "error", error: { code, retryable: false } } });
+      assert.equal(await panel.getByRole("heading").textContent(), title);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).isVisible(), true);
+      assert.equal(await panel.getByRole("button", { name: `LUX-${code}, copy` }).evaluate((node) => node.matches(":focus")), true);
+      assert.equal(await retry.count(), 0);
+    }
     await update(page, { modes: { phase: "idle", error: null } });
     assert.equal(await panel.isVisible(), false);
   });
@@ -2239,7 +3534,7 @@ for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 
         assert.equal(await controls.isVisible(), true);
         await update(page, { modes: { phase: "error", error: { code: 4001, retryable: false } } });
         assert.equal(await controls.isVisible(), false);
-        assert.match(await panel.innerText(), /Playback error\s+Decoder error 4001\./);
+        assert.match(await panel.innerText(), /This device can’t play this video/);
         const { background, text } = await panel.evaluate((error) => {
           const canvas = document.createElement("canvas");
           const context = canvas.getContext("2d");
@@ -2252,21 +3547,24 @@ for (const viewport of [{ width: 402, height: 874 }, { width: 1280, height: 800 
           const bounds = error.getBoundingClientRect();
           return {
             background: rgba(getComputedStyle(error).backgroundColor),
-            text: [...error.children].map((node) => {
+            text: [...error.querySelectorAll(".error-title, .error-message, .error-code:not([hidden])")].map((node) => {
               const box = node.getBoundingClientRect();
               const topmost = error.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
               const contained = box.left >= bounds.left && box.right <= bounds.right &&
                 box.top >= bounds.top && box.bottom <= bounds.bottom;
-              return { colour: rgba(getComputedStyle(node).color), contained, unoccluded: node.contains(topmost) };
+              const style = getComputedStyle(node);
+              return { colour: rgba(style.color), opacity: Number(style.opacity), contained, unoccluded: node.contains(topmost) };
             }),
           };
         });
-        assert.equal(background[3], 1, "the video cannot affect the panel contrast");
-        assert.equal(text.length, 2);
-        for (const { colour, contained, unoccluded } of text) {
+        const lightestBackdrop = background.slice(0, 3).map((channel) =>
+          channel * background[3] + 1 - background[3]);
+        assert.equal(text.length, 3);
+        for (const { colour, opacity, contained, unoccluded } of text) {
           assert.equal(contained, true);
           assert.equal(unoccluded, true);
-          const ratio = contrastRatio(colour, background.slice(0, 3));
+          const alpha = colour[3] * opacity;
+          const ratio = contrastRatio([...colour.slice(0, 3), alpha], lightestBackdrop);
           assert.ok(ratio >= 4.5, `contrast ${ratio.toFixed(2)}:1 is below 4.5:1`);
         }
         await update(page, { modes: { phase: "paused", error: null } });
@@ -2289,10 +3587,10 @@ test("an engine fault shows the error panel and survives a stale modes section",
         detail: { type: "error", sequence: 0n, currentTime: NaN, duration: NaN, error: { code: 3, luxCode: 8003 } }
       }));
     });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.match(await panel.innerText(), /Something went wrong/);
     assert.equal(await controls.isVisible(), false);
     await update(page, { modes: { phase: "playing", chrome_visible: true, spinner: true, error: null } });
-    assert.match(await panel.innerText(), /Playback stopped\. Error 8003\./);
+    assert.match(await panel.innerText(), /Something went wrong/);
     assert.equal(await controls.isVisible(), false);
     assert.equal(await page.locator("lux-player [part=spinner]").isVisible(), false);
   });
@@ -2341,6 +3639,24 @@ test("no timer is created for any interface behaviour", async () => {
     await update(page, { modes: { chrome_visible: true, spinner: true } });
     await fixture(page, ({ player }) => { player.emit("timeupdate"); player.emit("pause"); });
     assert.deepEqual(await page.evaluate(() => globalThis.timers), []);
+  });
+});
+
+test("the shared UI hears about each change of the input", async () => {
+  await withPlayer({ hasTouch: true }, { settings: defaults, state: playing }, async (page) => {
+    const used = async () => (await rawIntents(page)).filter(([kind]) => kind === "USE_INPUT").map(([, { argument }]) => argument);
+    const surface = page.locator("lux-player [part=surface]");
+    await surface.hover({ position: { x: 20, y: 20 } });
+    await surface.hover({ position: { x: 40, y: 30 } });
+    assert.deepEqual(await used(), [0]);
+    await clearCalls(page);
+    await surface.tap({ position: { x: 60, y: 40 } });
+    const kinds = (await rawIntents(page)).map(([kind]) => kind);
+    assert.ok(kinds.indexOf("USE_INPUT") < kinds.indexOf("TOGGLE_CONTROLS"), JSON.stringify(kinds));
+    assert.deepEqual(await used(), [1]);
+    await page.waitForTimeout(100);
+    await surface.hover({ position: { x: 90, y: 50 } });
+    assert.deepEqual(await used(), [1, 0]);
   });
 });
 
@@ -2543,9 +3859,9 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
   });
 });
 
-async function compareControlScreenshot(page, file) {
+async function compareControlScreenshot(page, file, updateGolden = process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
   const actual = await page.locator("lux-player").screenshot({ animations: "disabled" });
-  if (process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
+  if (updateGolden) {
     await writeFile(file, actual);
     return;
   }
@@ -2836,12 +4152,34 @@ test("a playback error keeps the exit control reachable in pseudo-fullscreen", a
     await update(page, { modes: { phase: "error", error, presentation: "fullscreen", chrome_visible: true } });
     assert.equal(await page.getByRole("alert").isVisible(), true);
     assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
-    await page.getByRole("button", { name: "Full screen" }).click();
-    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 6 }]]);
-    await emitPresentation(page, 0, 2);
+    await page.getByRole("button", { name: "Leave full screen" }).click();
     await fullscreenDialog(page).waitFor({ state: "hidden" });
+    assert.equal(await page.getByRole("button", { name: "Leave full screen" }).count(), 0);
     await update(page, { modes: { phase: "error", error, presentation: "inline", chrome_visible: true } });
     await page.locator("lux-player [part=controls]").waitFor({ state: "hidden" });
+  });
+});
+
+test("the TV error panel gives Retry first focus and keeps fullscreen exit reachable", async () => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo", "ui.spatial_navigation": "on" };
+  await withPlayer({ viewport: { width: 700, height: 500 } }, { settings, state: playing, sections: { layout: "tv" } }, async (page) => {
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    const error = { code: 1001, retryable: true };
+    await update(page, { modes: { phase: "error", error, presentation: "fullscreen" } });
+    const panel = page.getByRole("alert");
+    const retry = panel.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.evaluate((button) => button.matches(":focus")), true);
+    const focusedBackground = await retry.evaluate((button) => getComputedStyle(button).backgroundColor);
+    assert.equal(await panel.locator("span.error-code").textContent(), "LUX-1001");
+    assert.equal(await panel.getByRole("button", { name: "LUX-1001, copy" }).count(), 0);
+    await page.keyboard.press("ArrowDown");
+    const exit = panel.getByRole("button", { name: "Leave full screen" });
+    assert.equal(await exit.evaluate((button) => button.matches(":focus")), true);
+    assert.equal(await exit.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    assert.notEqual(await retry.evaluate((button) => getComputedStyle(button).backgroundColor), focusedBackground);
+    await page.keyboard.press("Enter");
+    await fullscreenDialog(page).waitFor({ state: "hidden" });
   });
 });
 
@@ -3643,6 +4981,184 @@ for (const [name, device, init] of [
   });
 }
 
+const showAdControls = (page, skip, owner = "ui") => fixture(page, ({ ui }, { status, owner }) => {
+  const controls = ui.section("controls");
+  const adControls = ["play_pause", "mute", "volume", "fullscreen"];
+  if (owner === "ui") {
+    adControls.push("skip_ad", "ad_learn_more");
+  }
+  for (const item of controls.items) {
+    const visible = adControls.includes(item.name);
+    const enabled = visible && (item.name !== "skip_ad" || status === "available");
+    Object.assign(item, { visible, enabled, focusable: enabled });
+  }
+  const modes = ui.section("modes");
+  ui.update({
+    controls,
+    modes: { ...modes, ad: { ...modes.ad, owner, provider_owns_skip: owner === "ad", skip: status } },
+    focus: { edges: [
+      { id: "mute", right: "ad_learn_more" },
+      { id: "ad_learn_more", right: "fullscreen" },
+    ] },
+  });
+}, { status: skip, owner });
+
+for (const [input, device] of [["mouse", {}], ["touch", { hasTouch: true }]]) {
+  test(`the compact ad band fits waiting and skippable ads with ${input} input`, async () => {
+    await withPlayer(device, { settings: defaults, state: playing }, async (page) => {
+      await startAdBreak(page);
+      await placeCreative(page);
+      if (input === "touch") {
+        await update(page, { modes: { layout: "mobile" } });
+      }
+      const player = page.locator("lux-player");
+      const band = player.locator("[part=ad-band]");
+      const learnMore = player.getByRole("button", { name: "Learn more" });
+      const skip = player.getByRole("button", { name: "Skip ad" });
+      const volume = player.getByRole("slider", { name: "Volume" });
+      for (const [width, tier] of [[620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+        [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"], [620, undefined]]) {
+        await showAdControls(page, "waiting");
+        await setPlayerWidth(page, width, tier);
+        const pod = width >= 620 ? "Ad 1 of 2" : width >= 340 ? "Ad 1/2" : "";
+        const countdown = width < 240 ? "Skip in 3" : "Skip in 3 seconds";
+        assert.equal(await band.textContent(), pod + countdown);
+        assert.equal(await skip.isDisabled(), true);
+        assert.equal(await learnMore.isVisible(), width >= 240);
+        if (width >= 240) {
+          assert.equal(await learnMore.locator(".label").textContent(), width >= 620 ? "Learn more" : "");
+        }
+        assert.equal(await volume.isVisible(), width >= (input === "touch" ? 480 : 340));
+        await showAdControls(page, "available");
+        assert.equal(await band.textContent(), pod);
+        await skip.click({ trial: true });
+        await nextFrames(page);
+        const box = await rects(page);
+        assert.ok(box.container.top < box.container.bottom, JSON.stringify({ width, box }));
+        assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify({ width, box }));
+        assert.ok(box.band.bottom <= box.controls.top + 0.5, JSON.stringify({ width, box }));
+        for (const control of await player.locator(".controls button:visible, .controls input:visible").all()) {
+          const hit = await control.boundingBox();
+          assert.ok(hit.width >= 44 && hit.height >= 44 && hit.x >= box.root.left - 0.5
+            && hit.x + hit.width <= box.root.right + 0.5 && hit.y + hit.height <= box.root.bottom + 0.5,
+          JSON.stringify({ width, name: await control.getAttribute("aria-label"), hit, box }));
+        }
+      }
+    });
+  });
+}
+
+for (const language of ["es", "ca"]) {
+  test(`the compact ad band cuts and overlaps nothing with ${language} strings`, async () => {
+    await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+      await startAdBreak(page);
+      await placeCreative(page);
+      await fixture(page, ({ element }, value) => { element.setAttribute("lang", value); }, language);
+      for (const status of ["waiting", "available"]) {
+        for (const [width, tier] of [[700, undefined], [620, undefined], [619, "compact"], [480, "compact"], [479, "small"],
+          [340, "small"], [339, "narrow"], [240, "narrow"], [239, "minimal"], [200, "minimal"]]) {
+          await showAdControls(page, status);
+          await setPlayerWidth(page, width, tier);
+          await nextFrames(page);
+          const found = await fixture(page, ({ element }) => {
+            const shadow = element.shadowRoot;
+            const host = element.getBoundingClientRect();
+            const shown = [...shadow.querySelectorAll(".controls button, .controls input, [part=ad-band] > *")]
+              .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 1
+                && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+              .map((node) => ({ node, name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
+            const problems = shown.filter(({ node, box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
+              || box.bottom > host.bottom + 0.5 || node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0 && !node.matches("input"))
+              .map(({ name }) => `cut ${name}`);
+            shown.forEach((first, index) => shown.slice(index + 1).forEach((second) => {
+              if (!first.node.contains(second.node) && !second.node.contains(first.node)
+                && Math.min(first.box.right, second.box.right) - Math.max(first.box.left, second.box.left) > 0.5
+                && Math.min(first.box.bottom, second.box.bottom) - Math.max(first.box.top, second.box.top) > 0.5) {
+                problems.push(`overlap ${first.name}+${second.name}`);
+              }
+            }));
+            return problems;
+          });
+          assert.deepEqual(found, [], `${status} at ${width}px`);
+        }
+      }
+    });
+  });
+}
+
+test("provider ad controls keep receiving input when the ad band compacts", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    for (const [width, tier, status] of [[479, "small", "waiting"], [239, "minimal", "available"]]) {
+      await setPlayerWidth(page, width, tier);
+      await showAdControls(page, status, "ad");
+      await placeAdControls(page);
+      await nextFrames(page);
+      const probe = await fixture(page, async ({ element }) => {
+        const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+        return probeAdLayering({ container: element.adContainer, steps: 8 });
+      });
+      assert.equal(probe.clear, true, JSON.stringify({ width, obstructions: probe.obstructions }));
+      await pressAdControl(page, {}, "learn-more");
+      if (status === "available") {
+        await pressAdControl(page, {}, "skip");
+      }
+      assert.deepEqual(await page.evaluate(() => globalThis.adClicks),
+        status === "available" ? ["learn-more", "skip"] : ["learn-more"]);
+    }
+  });
+});
+
+test("a minimal ad player keeps Skip ad and essential transport reachable", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await startAdBreak(page);
+    await placeCreative(page);
+    await showAdControls(page, "available");
+    await setPlayerWidth(page, 240, "narrow");
+    const learnMore = page.locator("lux-player [data-control=ad_learn_more]");
+    await learnMore.waitFor();
+    await learnMore.focus();
+    await setPlayerWidth(page, 239, "minimal");
+    await learnMore.waitFor({ state: "hidden" });
+    assert.equal(await learnMore.isDisabled(), true);
+    const player = page.locator("lux-player");
+    await player.locator("[data-control=volume]").waitFor({ state: "hidden" });
+    await player.locator("[data-control=pip]").waitFor({ state: "hidden" });
+    await player.getByRole("button", { name: "Play" }).and(page.locator(":focus")).waitFor();
+    await player.getByRole("button", { name: "Mute" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await player.getByRole("button", { name: "Full screen" }).and(page.locator(":focus")).waitFor();
+    await player.getByRole("button", { name: "Skip ad" }).waitFor();
+    for (const width of [239, 200]) {
+      await setPlayerWidth(page, width, "minimal");
+      const bounds = await player.boundingBox();
+      for (const name of ["play_pause", "mute", "fullscreen", "skip_ad"]) {
+        const control = player.locator(`[data-control=${name}]`);
+        const hit = await control.boundingBox();
+        assert.ok(hit !== null && hit.x >= bounds.x - 0.5 &&
+          hit.x + hit.width <= bounds.x + bounds.width + 0.5 &&
+          hit.y >= bounds.y - 0.5 && hit.y + hit.height <= bounds.y + bounds.height + 0.5,
+        JSON.stringify({ width, name, bounds, hit }));
+      }
+      await player.getByRole("button", { name: "Skip ad" }).click({ trial: true });
+    }
+    await nextFrames(page);
+    const box = await rects(page);
+    assert.ok(box.container.top < box.container.bottom, JSON.stringify(box));
+    assert.ok(box.container.bottom <= box.band.top + 0.5, JSON.stringify(box));
+    const probe = await fixture(page, async ({ element }) => {
+      const { probeAdLayering } = await import("/web/ima_layering_probe.mjs");
+      return probeAdLayering({ container: element.adContainer, steps: 8 });
+    });
+    assert.equal(probe.clear, true, JSON.stringify(probe.obstructions));
+    await setPlayerWidth(page, 240, "narrow");
+    await learnMore.waitFor();
+    assert.equal(await learnMore.isEnabled(), true);
+    await setPlayerWidth(page, 340, "small");
+    await player.locator("[data-control=volume]").waitFor();
+  });
+});
+
 test("an ad break that starts while the player is already fullscreen fills it", async () => {
   await withPlayer({ viewport: { width: 800, height: 600 } }, { settings: defaults, state: playing }, async (page) => {
     await attachRefitRecorder(page);
@@ -3841,7 +5357,7 @@ test("the mobile layout keeps its controls inside the preferred shape", async ()
       return { exposed: Math.round(element.shadowRoot.querySelector(".controls").getBoundingClientRect().top - host.top), heights,
         spills: document.elementFromPoint(host.left + 5, host.bottom + 5) === element };
     })());
-    assert.deepEqual(short, { exposed: 44, heights: [100, 100], spills: false });
+    assert.deepEqual(short, { exposed: 48, heights: [100, 100], spills: false });
   });
 });
 
@@ -3849,7 +5365,7 @@ test("a short player at the narrowest ratio is never lower than four targets", a
   await withPlayer(still, { settings: defaults, state: playing, sections: { size: latched(32, 9) } }, async (page) => {
     await settled(page, "32 / 9");
     await page.waitForFunction(() => Math.round(globalThis.fixture.element.getBoundingClientRect().height) === 180);
-    await fixture(page, ({ element }) => (element.style.width = '320px', 0));
+    await setPlayerWidth(page, 320, "narrow");
     assert.deepEqual(await hostBox(page), [320, 176]);
   });
 });
@@ -3861,6 +5377,7 @@ test("a sized mobile player gives an ad break the whole 16:9 box", async () => {
     assert.deepEqual(await hostBox(page), [400, 225]);
     await update(page, { modes: { ad: { ...adMode, active: true } } });
     await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    await page.waitForFunction(() => globalThis.fixture.element.adContainer.getBoundingClientRect().height >= 225);
     const ad = await rects(page);
     assert.ok(ad.container.bottom - ad.container.top >= 225, JSON.stringify(ad));
     await update(page, { modes: { ad: { ...adMode, active: false } } });
@@ -3940,4 +5457,749 @@ test("on the tv layout an unfocused page hands focus to the ad and ArrowUp asks 
     assert.deepEqual(await rawIntents(page), []);
     assert.deepEqual(await keys(page), []);
   });
+});
+
+const squares = (page) => fixture(page, ({ element }) => [...element.shadowRoot.querySelectorAll(".statistics-square")]
+  .map((square) => square.classList.contains("on") ? "on" : "hint"));
+const codeView = (page) => page.locator("lux-player [part=statistics-code]");
+const panel = (page) => page.locator("lux-player [part=stats]");
+const code = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+const actions = async (page) => (await intents(page)).filter(([kind]) => kind !== "FOCUS_CONTROL");
+const settingsCentre = async (page) => {
+  const box = await page.locator("lux-player [data-control=settings]").boundingBox();
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+async function holdSettings(page) {
+  const centre = await settingsCentre(page);
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.clock.runFor(5000);
+  await codeView(page).waitFor();
+  await page.mouse.up();
+}
+
+async function withStatistics(config, body, options = {}) {
+  await withPlayer(options, { settings: defaults, state: playing, ...config }, async (page) => {
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 10_000);
+    await clearCalls(page);
+    await body(page);
+  });
+}
+
+test("holding the settings button for five seconds asks for the code and the arrows open statistics", async () => {
+  await withStatistics({}, async (page) => {
+    const centre = await settingsCentre(page);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    const root = page.locator("lux-player [part=root]");
+    await page.clock.runFor(599);
+    assert.equal(await root.getAttribute("data-statistics-hold"), null);
+    await page.clock.runFor(1);
+    assert.equal(await root.getAttribute("data-statistics-hold"), "");
+    await page.clock.runFor(4400);
+    await codeView(page).waitFor();
+    await page.mouse.up();
+    assert.equal(await root.getAttribute("data-statistics-hold"), null);
+    assert.deepEqual(await actions(page), []);
+    assert.equal(await codeView(page).getAttribute("aria-label"), "Statistics code");
+    assert.equal(await page.locator("lux-player .statistics-swipe").isHidden(), true);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await squares(page), ["on", "on", "hint", "hint", "hint"]);
+    for (const key of code.slice(2)) {
+      await page.keyboard.press(key);
+    }
+    assert.equal(await codeView(page).getAttribute("data-result"), "ok");
+    await page.clock.runFor(560);
+    await panel(page).waitFor();
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await fixture(page, ({ element }) => element.statsVisible), true);
+    assert.deepEqual(await keys(page), []);
+    await page.keyboard.press("Escape");
+    assert.equal(await panel(page).isHidden(), true);
+  });
+});
+
+test("an early release or a drifting mouse leaves the settings button alone", async () => {
+  await withStatistics({}, async (page) => {
+    const centre = await settingsCentre(page);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.clock.runFor(4999);
+    await page.mouse.up();
+    await page.clock.runFor(10);
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal((await actions(page)).length, 1);
+    await clearCalls(page);
+    await page.mouse.down();
+    await page.mouse.move(centre.x - 30, centre.y);
+    await page.clock.runFor(6000);
+    assert.equal(await codeView(page).isHidden(), true);
+    await page.mouse.up();
+  });
+});
+
+test("a wrong direction shakes the code and clears it, and a tap or Escape leaves", async () => {
+  await withStatistics({}, async (page) => {
+    await holdSettings(page);
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    assert.equal(await codeView(page).getAttribute("data-result"), "bad");
+    await page.clock.runFor(420);
+    assert.equal(await codeView(page).getAttribute("data-result"), "");
+    assert.deepEqual(await squares(page), ["hint", "hint", "hint", "hint", "hint"]);
+    await page.keyboard.press("Escape");
+    assert.equal(await codeView(page).isHidden(), true);
+    await holdSettings(page);
+    await codeView(page).click({ position: { x: 5, y: 5 } });
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await panel(page).isHidden(), true);
+    assert.deepEqual(await actions(page), []);
+  });
+});
+
+test("Alt with the arrows enters the code and a held Enter opens it", async () => {
+  await withStatistics({}, async (page) => {
+    await page.locator("lux-player [part=root]").focus();
+    for (const key of code) {
+      await page.keyboard.press(`Alt+${key}`);
+    }
+    await page.clock.runFor(560);
+    await panel(page).waitFor();
+    await page.keyboard.press("Alt+ArrowUp");
+    assert.equal(await panel(page).isHidden(), true);
+    await clearCalls(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    await settings.focus();
+    await page.keyboard.down("Enter");
+    await page.clock.runFor(5000);
+    await codeView(page).waitFor();
+    await page.keyboard.up("Enter");
+    assert.deepEqual(await actions(page), []);
+    await page.keyboard.press("Escape");
+    await settings.focus();
+    await page.keyboard.press("Enter");
+    assert.equal((await actions(page)).length, 1);
+    await clearCalls(page);
+    await settings.focus();
+    await page.keyboard.press(" ");
+    assert.equal((await actions(page)).length, 1);
+  });
+});
+
+test("a finger holds the settings button and swipes the code", async () => {
+  await withStatistics({}, async (page) => {
+    const centre = await settingsCentre(page);
+    const settings = page.locator("lux-player [data-control=settings]");
+    const finger = { pointerType: "touch", isPrimary: true, pointerId: 7, button: 0 };
+    await settings.dispatchEvent("pointerdown", { ...finger, clientX: centre.x, clientY: centre.y });
+    await settings.dispatchEvent("pointermove", { ...finger, clientX: centre.x - 40, clientY: centre.y });
+    await page.clock.runFor(5000);
+    await codeView(page).waitFor();
+    await settings.dispatchEvent("pointerup", { ...finger, clientX: centre.x - 40, clientY: centre.y });
+    assert.equal(await page.locator("lux-player .statistics-swipe").innerText(), "Swipe");
+    for (const [x, y] of [[0, -60], [60, 0], [0, 60], [-60, 0], [0, -60]]) {
+      await codeView(page).dispatchEvent("pointerdown", { ...finger, clientX: 200, clientY: 200 });
+      await codeView(page).dispatchEvent("pointerup", { ...finger, clientX: 200 + x, clientY: 200 + y });
+    }
+    await page.clock.runFor(560);
+    await panel(page).waitFor();
+  }, { hasTouch: true });
+});
+
+test("scrolling over the squares enters arrows and never seeks", async () => {
+  await withStatistics({}, async (page) => {
+    await holdSettings(page);
+    await clearCalls(page);
+    const cancelled = await fixture(page, ({ element }) => [[0, 60], [-130, 0]].map(([deltaX, deltaY]) => {
+      const event = new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, composed: true, cancelable: true });
+      element.shadowRoot.querySelector("[part=statistics-code]").dispatchEvent(event);
+      return event.defaultPrevented;
+    }));
+    assert.deepEqual(cancelled, [true, true]);
+    assert.deepEqual(await squares(page), ["on", "on", "hint", "hint", "hint"]);
+    assert.deepEqual(await actions(page), []);
+  });
+});
+
+test("a long press that arrives as a right click asks for the arrows by swipe", async () => {
+  await withStatistics({}, async (page) => {
+    await page.mouse.move(20, 20);
+    await page.clock.runFor(1000);
+    const centre = await settingsCentre(page);
+    const prevented = await fixture(page, ({ element }, { x, y }) => {
+      const event = new MouseEvent("contextmenu", {
+        button: 2, clientX: x, clientY: y, bubbles: true, composed: true, cancelable: true,
+      });
+      element.shadowRoot.querySelector("[data-control=settings]").dispatchEvent(event);
+      return event.defaultPrevented;
+    }, centre);
+    assert.equal(prevented, true);
+    await codeView(page).waitFor();
+    assert.equal(await page.locator("lux-player .statistics-swipe").innerText(), "Swipe");
+  });
+});
+
+test("the statistics setting removes every way in", async () => {
+  await withStatistics({ settings: { ...defaults, "ui.statistics.enabled": false, "qoe.enabled": true } }, async (page) => {
+    const centre = await settingsCentre(page);
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.clock.runFor(6000);
+    await page.mouse.up();
+    assert.equal(await codeView(page).isHidden(), true);
+    assert.equal(await page.locator("lux-player [part=root]").getAttribute("data-statistics"), null);
+    assert.notEqual(await page.locator("lux-player [data-control=settings]")
+      .evaluate((node) => getComputedStyle(node).touchAction), "none");
+    await page.keyboard.press("Alt+ArrowUp");
+    assert.equal(await codeView(page).isHidden(), true);
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    assert.equal(await panel(page).isHidden(), true);
+  });
+});
+
+test("statistics stay available with quality of experience collection off", async () => {
+  await withStatistics({ settings: { ...defaults, "qoe.enabled": false } }, async (page) => {
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    await panel(page).waitFor();
+  });
+});
+
+test("the panel closes, copies every row and is never offered under 240 wide", async () => {
+  await withStatistics({}, async (page) => {
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: { writeText: async (text) => { globalThis.copied = text; } },
+      });
+    });
+    await fixture(page, ({ element }) => { element.statsVisible = true; });
+    const copy = page.locator("lux-player [part~=stats-copy-button]");
+    await copy.click();
+    await page.waitForFunction(() => globalThis.copied !== undefined);
+    const text = await page.evaluate(() => globalThis.copied);
+    assert.match(text, /^Dropped: 3$/m);
+    assert.match(text, /^Position: .+$/m);
+    assert.equal(await copy.getAttribute("aria-label"), "Copied");
+    await setPlayerWidth(page, 239, "minimal");
+    assert.equal(await panel(page).isHidden(), true);
+    await page.locator("lux-player [part=root]").focus();
+    await page.keyboard.press("Alt+ArrowUp");
+    assert.equal(await codeView(page).isHidden(), true);
+  });
+});
+
+test("the code squares stay inside a narrow and a portrait player", async () => {
+  for (const [width, ratio] of [[240, "16 / 9"], [360, "9 / 16"]]) {
+    await withStatistics({}, async (page) => {
+      await fixture(page, ({ element }, [wide, aspect]) => {
+        element.style.width = `${wide}px`;
+        element.style.aspectRatio = aspect;
+        element.style.height = aspect === "9 / 16" ? `${wide * 16 / 9}px` : "";
+      }, [width, ratio]);
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      const player = await page.locator("lux-player [part=root]").boundingBox();
+      for (const square of await page.locator("lux-player .statistics-square").all()) {
+        const box = await square.boundingBox();
+        assert.ok(box.width > 20 && box.x >= player.x && box.y >= player.y
+          && box.x + box.width <= player.x + player.width + 1 && box.y + box.height <= player.y + player.height + 1,
+          `${width}: ${JSON.stringify({ box, player })}`);
+      }
+    });
+  }
+});
+
+test("the code squares shrink with a small player and keep their size upright", async () => {
+  const sizes = [
+    [960, 540, 58, 10, 32],
+    [400, 225, 38, 6, 22],
+    [300, 169, 32, 6, 22],
+    [360, 640, 50, 10, 32],
+  ];
+  for (const [width, height, side, gap, arrow] of sizes) {
+    await withStatistics({}, async (page) => {
+      await fixture(page, ({ element }, [wide, tall]) => {
+        element.style.width = `${wide}px`;
+        element.style.height = `${tall}px`;
+        element.style.aspectRatio = "auto";
+      }, [width, height]);
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      const squares = page.locator("lux-player .statistics-square");
+      const measured = await squares.nth(1).evaluate((second) => {
+        const first = second.previousElementSibling;
+        const size = (node) => ({ left: node.offsetLeft, top: node.offsetTop, width: node.offsetWidth });
+        return { first: size(first), second: size(second), arrow: parseFloat(getComputedStyle(second.querySelector(".icon")).width) };
+      });
+      const upright = height > width;
+      const between = upright
+        ? measured.second.top - measured.first.top - measured.first.width
+        : measured.second.left - measured.first.left - measured.first.width;
+      assert.deepEqual([measured.first.width, between, Math.round(measured.arrow)], [side, gap, arrow], `${width}x${height}`);
+    });
+  }
+});
+
+test("a notice names the problem, can be dismissed and leaves the fullscreen controls alone", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { phase: "playing", duration: 600_000_000 },
+  }, async (page) => {
+    const notice = page.locator("lux-player .notice");
+    const announced = page.locator("lux-player .notice-host[aria-live=polite]");
+    assert.equal(await notice.isVisible(), false);
+    await update(page, { modes: { phase: "playing", notice: { code: 3001, sequence: 1 } } });
+    assert.equal(await announced.innerText(), "This video is incomplete. It ends at 10:00.");
+    const dismiss = notice.getByRole("button", { name: "Dismiss" });
+    const [box, root] = [await notice.boundingBox(), await page.locator("lux-player .root").boundingBox()];
+    assert.deepEqual([Math.round(box.x - root.x), Math.round(box.y - root.y)], [16, 16]);
+    await dismiss.click();
+    assert.deepEqual(await intents(page), [["DISMISS_NOTICE", {}]]);
+    await update(page, { modes: { phase: "playing", notice: { code: 6001, sequence: 2 } } });
+    assert.equal(await announced.innerText(), "Subtitles can’t be shown.");
+    await update(page, { modes: { phase: "playing", notice: null } });
+    assert.equal(await notice.isVisible(), false);
+  });
+});
+
+test("a notice fits small players and offers no button to a remote", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const notice = page.locator("lux-player .notice");
+    await update(page, { modes: { phase: "playing", notice: { code: 8004, sequence: 1 } } });
+    for (const [width, button, icon, left] of [[640, true, true, 16], [400, true, true, 8], [320, false, true, 8], [220, false, false, 8]]) {
+      await page.locator("lux-player").evaluate((node, value) => { node.style.width = `${value}px`; }, width);
+      const [box, root] = [await notice.boundingBox(), await page.locator("lux-player .root").boundingBox()];
+      assert.equal(Math.round(box.x - root.x), left, `inset at ${width}`);
+      assert.ok(box.x + box.width <= root.x + root.width, `inside at ${width}`);
+      assert.equal(await notice.locator("button").isVisible(), button, `button at ${width}`);
+      assert.equal(await notice.locator(":scope > .icon, :scope > svg").first().isVisible(), icon, `icon at ${width}`);
+    }
+    await page.locator("lux-player").evaluate((node) => { node.style.width = "640px"; });
+    await update(page, { modes: { phase: "playing", layout: "tv", notice: { code: 8004, sequence: 1 } } });
+    assert.equal(await notice.locator("button").isVisible(), false);
+  });
+});
+
+const themeAnimations = (style) => ({ settings_menu: style, animations: {}, slots: [], reduced_slots: [] });
+
+const cardBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(player.right - rect.right), bottom: Math.round(player.bottom - rect.bottom),
+      width: Math.round(rect.width),
+    };
+  };
+  const style = (selector) => getComputedStyle(root.querySelector(selector));
+  return {
+    body: box(".error-body"), icon: style(".error-symbol").display, align: style(".error-body").textAlign,
+    surface: style(".error-body").backgroundColor, retry: style(".error-retry").backgroundColor,
+  };
+});
+
+async function themedPlayer(style, [width, height], modes, body) {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { themeAnimations: themeAnimations(style) },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+    }, { width, height });
+    await update(page, { modes });
+    await body(page);
+  });
+}
+
+async function reconnectingPlayer(detailed, [width, height], body) {
+  const animations = { ...themeAnimations("panel"), ...(detailed ? { detailed: true } : {}) };
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { themeAnimations: animations },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+    }, { width, height });
+    await body(page);
+  });
+}
+
+const rejoining = { phase: "buffering", spinner: true, reconnecting: { attempt: 2, attempts: 3 } };
+
+const reconnectBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  return {
+    text: Math.round(root.querySelector(".reconnecting").getBoundingClientRect().top - player.top),
+    spinner: Math.round(Number.parseFloat(getComputedStyle(root.querySelector(".spinner")).top)),
+    shade: getComputedStyle(root.querySelector(".picture")).filter,
+  };
+});
+
+test("a lost connection dims the picture and says it is reconnecting under the spinner", async () => {
+  for (const [width, height, text, spinner, attempt] of [
+    [960, 540, 308, 270, true], [400, 225, 127, 99, true], [330, 186, 84, 60, false], [390, 693, 385, 347, true],
+  ]) {
+    await reconnectingPlayer(true, [width, height], async (page) => {
+      const status = page.locator("lux-player .reconnecting");
+      assert.equal(await status.isVisible(), false);
+      await update(page, { modes: rejoining });
+      assert.equal(await status.getAttribute("role"), "status");
+      assert.equal(await status.locator(".reconnecting-text").innerText(), "Reconnecting…");
+      const detail = status.locator(".reconnecting-attempt");
+      assert.equal(await detail.isVisible(), attempt, `${width}x${height}`);
+      if (attempt) assert.equal(await detail.innerText(), "Attempt 2 of 3");
+      assert.deepEqual(await reconnectBoxes(page), { text, spinner, shade: "brightness(0.62)" }, `${width}x${height}`);
+      await update(page, { modes: { phase: "playing", spinner: false, reconnecting: undefined } });
+      assert.equal(await status.isVisible(), false);
+      assert.equal(await page.locator("lux-player .picture").evaluate((node) => getComputedStyle(node).filter), "none");
+    });
+  }
+});
+
+test("only a detailed theme shows the attempt and the code of a notice", async () => {
+  for (const detailed of [false, true]) {
+    await reconnectingPlayer(detailed, [960, 540], async (page) => {
+      await update(page, { modes: rejoining });
+      assert.equal(await page.locator("lux-player .reconnecting-attempt").isVisible(), detailed);
+      await update(page, {
+        modes: { phase: "playing", spinner: false, reconnecting: undefined, notice: { code: 4004, sequence: 1 } },
+      });
+      const code = page.locator("lux-player .notice code");
+      assert.equal(await code.isVisible(), detailed);
+      if (detailed) assert.equal(await code.innerText(), "LUX-4004");
+    });
+  }
+});
+
+test("a lost and a restored connection are announced as notices without a code", async () => {
+  await reconnectingPlayer(true, [960, 540], async (page) => {
+    const announced = page.locator("lux-player .notice-host[aria-live=polite]");
+    for (const [sequence, kind, text] of [
+      [1, "connection_lost", "Connection lost. Playing what is already loaded."],
+      [2, "connection_restored", "Connected again."],
+    ]) {
+      await update(page, { modes: { phase: "playing", notice: { code: 0, sequence, kind } } });
+      assert.equal(await announced.innerText(), text);
+      assert.equal(await page.locator("lux-player .notice code").isVisible(), false);
+    }
+  });
+});
+
+const failed = { error: { code: 1001, retryable: true } };
+
+test("a theme's menu style chooses the error card of a wide player", async () => {
+  await themedPlayer("panel", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.left, card.body.right);
+    assert.equal(card.align, "center");
+  });
+  await themedPlayer("sheet", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.left, card.body.right);
+    assert.equal(card.surface, "rgba(16, 18, 30, 0.7)");
+  });
+  await themedPlayer("drawer", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.deepEqual([card.body.right, card.body.top, card.body.bottom, card.body.width], [0, 0, 0, 304]);
+    assert.equal(card.align, "start");
+  });
+  await themedPlayer("list", [960, 540], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.equal(card.body.right, 40);
+    assert.equal(card.icon, "none");
+    assert.equal(card.retry, "rgba(0, 0, 0, 0)");
+  });
+});
+
+test("small players centre every themed error and upright ones keep the card", async () => {
+  for (const style of ["sheet", "drawer", "list"]) {
+    await themedPlayer(style, [400, 225], failed, async (page) => {
+      const card = await cardBoxes(page);
+      assert.ok(Math.abs(card.body.left - card.body.right) <= 1, style);
+      assert.equal(card.surface, "rgba(0, 0, 0, 0)", style);
+    });
+  }
+  await themedPlayer("drawer", [390, 693], failed, async (page) => {
+    const card = await cardBoxes(page);
+    assert.deepEqual([card.body.left, card.body.right, card.body.bottom], [0, 0, 0]);
+  });
+});
+
+const errorRow = (label, value, limit = 0) => ({ label_key: `error.detail.${label}`, value, limit });
+const busy = (open) => ({
+  error: {
+    code: 1010, retryable: true,
+    details: {
+      open,
+      rows: [
+        errorRow("name", "NetworkServerError"), errorRow("reason", "Server is temporarily unable to serve the request"),
+        errorRow("server_reply", "503"), errorRow("server", "cdn.example.com"), errorRow("attempts", "3", 3),
+      ],
+    },
+  },
+});
+
+const detailBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(rect.right - player.left), bottom: Math.round(rect.bottom - player.top),
+      width: Math.round(rect.width), height: Math.round(rect.height),
+    };
+  };
+  const error = root.querySelector(".error");
+  return {
+    body: box(".error-body"), rows: box(".error-rows"), title: box(".error-title"),
+    overflow: error.scrollHeight - error.clientHeight,
+    icon: getComputedStyle(root.querySelector(".error-symbol")).display,
+  };
+});
+
+test("more details opens from the error card, lists what was recorded and copies it with the code", async () => {
+  await themedPlayer("panel", [960, 540], busy(false), async (page) => {
+    const more = page.locator("lux-player .error-more");
+    const rows = page.locator("lux-player .error-rows");
+    const code = page.locator("lux-player button.error-code");
+    assert.equal(await more.innerText(), "More details");
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await rows.isVisible(), false);
+    assert.equal(await code.getAttribute("aria-label"), "LUX-1010, copy");
+    await more.click();
+    assert.deepEqual(await intents(page), [["TOGGLE_ERROR_DETAILS", {}]]);
+    await update(page, { modes: busy(true) });
+    assert.equal(await more.innerText(), "Hide details");
+    assert.equal(await more.getAttribute("aria-expanded"), "true");
+    assert.deepEqual((await rows.innerText()).split(/\s*\n\s*|\t/).slice(0, 4),
+      ["Error", "NetworkServerError", "Reason", "Server is temporarily unable to serve the request"]);
+    assert.equal(await code.getAttribute("aria-label"), "LUX-1010, copy with the details");
+    await page.mouse.move(0, 0);
+    assert.equal(await more.evaluate((node) => getComputedStyle(node).backgroundColor), "rgba(255, 255, 255, 0.14)");
+    await page.evaluate(() => {
+      globalThis.copied = [];
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true, value: { writeText: async (text) => { globalThis.copied.push(text); } },
+      });
+    });
+    await code.click();
+    assert.equal(await page.evaluate(() => globalThis.copied.at(-1)), [
+      "LUX-1010", "Error: NetworkServerError", "Reason: Server is temporarily unable to serve the request",
+      "Server reply: 503", "Server: cdn.example.com", "Attempts: 3 of 3",
+    ].join("\n"));
+    await more.focus();
+    await page.keyboard.press("Escape");
+    assert.deepEqual((await intents(page)).at(-1), ["TOGGLE_ERROR_DETAILS", {}]);
+  });
+});
+
+test("open error details follow the menu style and the width of the player", async () => {
+  for (const style of ["panel", "sheet", "drawer", "list"]) {
+    for (const size of [[960, 540], [600, 338], [400, 225], [390, 693]]) {
+      await themedPlayer(style, size, busy(true), async (page) => {
+        const name = `${style} ${size.join("x")}`;
+        const card = await detailBoxes(page);
+        const page_ = size[0] < 480;
+        assert.ok(card.overflow <= 0, `${name} overflows by ${card.overflow}`);
+        assert.ok(card.rows.left >= 0 && card.rows.right <= size[0], name);
+        assert.equal(await page.locator("lux-player .error-back").isVisible(), page_, name);
+        assert.equal(await page.locator("lux-player .error-title").isVisible(), !page_, name);
+        assert.equal(await page.locator("lux-player .error-more").isVisible(), !page_, name);
+        if (page_) {
+          assert.equal(await page.locator("lux-player .error-back").evaluate((node) => getComputedStyle(node).backgroundColor),
+            "rgba(0, 0, 0, 0)", name);
+          return;
+        }
+        assert.equal(card.icon === "none", size[0] < 620 || style === "list", name);
+        if (style === "list") {
+          assert.ok(card.rows.left > card.title.right, name);
+          assert.equal(card.rows.right, size[0] - (size[0] < 620 ? 24 : 40), name);
+        } else {
+          assert.ok(card.rows.top > card.title.bottom, name);
+        }
+        if (style === "drawer") assert.equal(card.rows.width, size[0] < 620 ? 268 : 260, name);
+        else if (style !== "list") {
+          assert.equal(card.rows.width, size[0] < 620 ? 390 : style === "sheet" ? 340 : 330, name);
+        }
+      });
+    }
+  }
+});
+
+test("a player under 240 px offers no error details", async () => {
+  await themedPlayer("panel", [220, 124], busy(true), async (page) => {
+    assert.equal(await page.locator("lux-player .error-more").isVisible(), false);
+    assert.equal(await page.locator("lux-player .error-details").isVisible(), false);
+    assert.equal(await page.locator("lux-player .error-title").isVisible(), true);
+  });
+});
+
+test("nothing covers a themed error on the smallest player", async () => {
+  await themedPlayer("list", [220, 124], failed, async (page) => {
+    const retry = page.locator("lux-player .error-retry");
+    await retry.click({ trial: true });
+    assert.equal(await page.locator("lux-player .minimal-chrome").isVisible(), false);
+  });
+});
+
+test("a theme's menu style places the notice", async () => {
+  const noticed = { notice: { code: 3001, sequence: 1 } };
+  const notice = (page) => fixture(page, ({ element }) => {
+    const card = element.shadowRoot.querySelector(".notice");
+    const rect = card.getBoundingClientRect();
+    const player = element.getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), right: Math.round(player.right - rect.right),
+      top: Math.round(rect.top - player.top),
+    };
+  });
+  await themedPlayer("sheet", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.ok(Math.abs(card.left - card.right) <= 1);
+    assert.equal(card.top, 16);
+  });
+  await themedPlayer("drawer", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.right, card.top], [0, 20]);
+  });
+  await themedPlayer("list", [960, 540], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.left, card.top], [36, 24]);
+  });
+  await themedPlayer("list", [390, 693], noticed, async (page) => {
+    const card = await notice(page);
+    assert.deepEqual([card.left, card.right, card.top], [18, 18, 18]);
+  });
+});
+
+const counting = { countdown_seconds: 5, label_key: "notice.up_next_in" };
+
+async function themedEnding(style, [width, height], options, body) {
+  await withPlayer({ reducedMotion: "reduce", ...options.context }, {
+    settings: defaults, state: { ...playing, currentTime: 100 },
+    sections: { phase: "ended", themeAnimations: themeAnimations(style), upNext: counting, layout: options.layout },
+  }, async (page) => {
+    await page.locator("lux-player").evaluate((element, size) => {
+      element.style.width = `${size.width}px`;
+      element.style.height = `${size.height}px`;
+      element.nextVideo = { title: "Next film", duration: 754 };
+    }, { width, height });
+    await page.waitForFunction((size) => {
+      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+      return root.hasAttribute("data-width-small") === size < 480 && root.hasAttribute("data-width-compact") === size < 620;
+    }, width);
+    await page.locator("lux-player [part=up-next]").waitFor();
+    await body(page);
+  });
+}
+
+const endingBoxes = (page) => fixture(page, ({ element }) => {
+  const root = element.shadowRoot;
+  const player = element.getBoundingClientRect();
+  const box = (selector) => {
+    const rect = root.querySelector(selector).getBoundingClientRect();
+    return {
+      left: Math.round(rect.left - player.left), top: Math.round(rect.top - player.top),
+      right: Math.round(player.right - rect.right), bottom: Math.round(player.bottom - rect.bottom),
+      width: Math.round(rect.width), height: Math.round(rect.height),
+    };
+  };
+  const style = (selector) => getComputedStyle(root.querySelector(selector));
+  return {
+    card: box(".up-next"), play: box('[data-control="up_next_play"]'), cancel: box('[data-control="up_next_cancel"]'),
+    art: style(".up-next-art").display, ring: style(".up-next-ring > svg").width, title: style(".up-next-title").fontSize,
+    surface: style(".up-next").backgroundColor, fill: style('[data-control="up_next_play"]').backgroundColor,
+    ink: style('[data-control="up_next_play"]').color, align: style(".up-next").textAlign,
+  };
+});
+
+test("a theme's menu style draws the Up next card of a wide player", async () => {
+  await themedEnding("panel", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.width, found.ring], [16, 300, "36px"]);
+  });
+  await themedEnding("sheet", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.width], [20, 330]);
+    assert.equal(found.surface, "rgba(16, 18, 30, 0.66)");
+  });
+  await themedEnding("drawer", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.top, found.card.bottom, found.card.width], [0, 0, 0, 304]);
+    assert.deepEqual([found.ring, found.play.width], ["52px", 126]);
+    await page.locator("lux-player [data-control=up_next_play]").click({ trial: true });
+    await page.locator("lux-player [data-control=fullscreen]").click({ trial: true });
+  });
+  await themedEnding("drawer", [600, 338], {}, async (page) => {
+    assert.equal((await endingBoxes(page)).card.width, 236);
+  });
+  await themedEnding("list", [960, 540], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.right, found.card.top, found.card.width], [0, 0, 442]);
+    assert.deepEqual([found.art, found.align, found.title], ["none", "end", "24px"]);
+    assert.equal(found.fill, "rgba(0, 0, 0, 0)");
+    assert.equal(found.cancel.right, 40);
+    assert.equal(found.cancel.left - (960 - found.play.right), 20);
+    await page.locator("lux-player [data-control=fullscreen]").click({ trial: true });
+  });
+});
+
+test("a small themed list keeps text buttons and an upright card lies along the bottom", async () => {
+  await themedEnding("list", [400, 225], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.equal(found.fill, "rgba(0, 0, 0, 0)");
+    assert.equal(found.title, "17px");
+  });
+  for (const style of ["panel", "sheet", "drawer", "list"]) {
+    await themedEnding(style, [600, 900], {}, async (page) => {
+      const found = await endingBoxes(page);
+      assert.deepEqual([found.card.left, found.card.right], [8, 8], style);
+      assert.ok(found.card.top > 450, style);
+      assert.equal(found.art === "none", style === "list", style);
+    });
+  }
+  await themedEnding("drawer", [330, 587], {}, async (page) => {
+    const found = await endingBoxes(page);
+    assert.deepEqual([found.card.left, found.card.width, found.card.height], [8, 314, 140]);
+    assert.equal(found.play.left, 24);
+    assert.ok(found.play.width < 100, String(found.play.width));
+    const replay = await page.locator("lux-player [data-control=replay_centre]").boundingBox();
+    assert.deepEqual([replay.width, replay.height], [72, 72]);
+  });
+});
+
+test("a television dims Play now until it has focus", async () => {
+  for (const style of ["panel", "list"]) {
+    await themedEnding(style, [960, 540], { layout: "tv" }, async (page) => {
+      await page.locator("lux-player [data-control=up_next_cancel]").focus();
+      let found = await endingBoxes(page);
+      assert.equal(found.fill, style === "panel" ? "rgba(255, 255, 255, 0.26)" : "rgba(0, 0, 0, 0)", style);
+      assert.equal(found.ink, "rgb(255, 255, 255)", style);
+      await page.locator("lux-player [data-control=up_next_play]").focus();
+      found = await endingBoxes(page);
+      assert.deepEqual([found.fill, found.ink], ["rgb(255, 255, 255)", "rgb(12, 16, 32)"], style);
+    });
+  }
+});
+
+test("the Up next card slides in unless motion is reduced", async () => {
+  for (const [reducedMotion, expected] of [["no-preference", "lux-up-next-enter"], ["reduce", "none"]]) {
+    await themedEnding("panel", [960, 540], { context: { reducedMotion } }, async (page) => {
+      const card = page.locator("lux-player [part=up-next]");
+      const motion = await card.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.animationName, style.animationDuration];
+      });
+      assert.equal(motion[0], expected);
+      if (expected !== "none") assert.equal(motion[1], "0.24s");
+    });
+  }
 });

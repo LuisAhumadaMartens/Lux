@@ -214,6 +214,7 @@
       "duration_known": true,
       "live": true,
       "at_live_edge": false,
+      "live_offset_us": -30000000,
       "window_us": [
         100000000,
         160000000
@@ -302,6 +303,7 @@
       "spinner": false,
       "error": null,
       "warning": null,
+      "notice": null,
       "chrome_visible": true,
       "ad": {
         "active": false,

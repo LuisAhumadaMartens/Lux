@@ -1,0 +1,13 @@
+{
+  "name": "Dawn",
+  "version": "0.1.0",
+  "description": "Two rows with a thin bar that opens when the pointer comes near, rounded icons and a compact settings panel.",
+  "layout": "two_rows",
+  "bar": { "rest_px": 4, "awake_px": 8, "rest_opacity": 0, "near_opacity": 0.2, "knob": "awake" },
+  "shade": {
+    "rest_opacity": 0.85
+  },
+  "settings": "panel",
+  "skip": "arrow",
+  "volume": "sideways"
+}

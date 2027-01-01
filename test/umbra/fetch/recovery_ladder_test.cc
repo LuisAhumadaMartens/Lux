@@ -268,6 +268,7 @@ TEST(RecoveryLadderTest, RetryCountsAndDelaysMatchSettings) {
   EXPECT_EQ(detail.severity, base::ErrorSeverity::kFatal);
   EXPECT_EQ(detail.context.at("http_status"), "503");
   EXPECT_EQ(detail.context.at("attempts"), "3");
+  EXPECT_EQ(detail.context.at("attempt_limit"), "3");
   EXPECT_EQ(fixture.observer->Count(RecoveryStep::kFatal), 1U);
   const size_t total = fixture.transport->log.size();
   fixture.Advance(absl::Seconds(60));

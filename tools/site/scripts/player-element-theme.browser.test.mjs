@@ -28,6 +28,9 @@ const fontlessPolicy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'
 
 const CLASSIC = "cat.lux.theme.classic";
 const INLINE = "cat.lux.theme.inline";
+const OFFICIAL = JSON.parse(await readFile(new URL("../../../themes/index.json", import.meta.url), "utf8")).themes
+  .filter(({ path }) => !["classic", "edge", "inline"].includes(path))
+  .map(({ id }) => id);
 const EDGE = "cat.lux.theme.edge";
 
 let browser;
@@ -129,6 +132,7 @@ async function withPlayer(options, body) {
         element.setAttribute(name, value);
       }
       defineLuxPlayer();
+      let shownUi = null;
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
       if (bundled !== null) {
@@ -165,7 +169,12 @@ async function withPlayer(options, body) {
         const sections = defaultSections({
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
+          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: 93_000_000 } : {}),
         });
+        if (shared.liveButton) {
+          Object.assign(sections.controls.items.find((item) => item.name === "live"),
+            { visible: true, enabled: true, focusable: true });
+        }
         const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
         class SharedStateUi extends FakeLuxUi {
           constructor(media, uiOptions) {
@@ -203,10 +212,13 @@ async function withPlayer(options, body) {
         media.getSetting = (key) => player.getSetting(key);
         media.duration = shared.duration;
         media.currentTime = shared.position;
-        element.uiFactory = (source, uiOptions) => new SharedStateUi(source, uiOptions);
+        element.uiFactory = (source, uiOptions) => {
+          shownUi = new SharedStateUi(source, uiOptions);
+          return shownUi;
+        };
         element.player = media;
       }
-      globalThis.fixture = { element, player, errors };
+      globalThis.fixture = { element, player, errors, get ui() { return shownUi; } };
     }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
@@ -232,9 +244,6 @@ function layoutSnapshot(tab) {
       if (item.dataset.slot !== undefined) {
         return `${item.dataset.slot}${grows}(${controls(item).join(" ")})`;
       }
-      if (item.classList.contains("custom")) {
-        return "chrome";
-      }
       if (item.dataset.control !== undefined) {
         return item.dataset.control;
       }
@@ -254,7 +263,7 @@ const layouts = [
     expected: {
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause mute volume)", "time", "spacer*", "chrome", "trailing(settings pip fullscreen)"],
+        ["leading(play_pause mute volume)", "time", "spacer*", "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -265,7 +274,7 @@ const layouts = [
       top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "chrome", "trailing(settings mute pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "trailing(settings mute pip fullscreen)"],
       ],
     },
   },
@@ -274,7 +283,7 @@ const layouts = [
     settings: { "ui.theme.id": INLINE },
     expected: {
       bottom: [
-        ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary", "chrome",
+        ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary",
           "trailing(settings pip fullscreen)"],
       ],
     },
@@ -283,7 +292,7 @@ const layouts = [
     name: "edge",
     settings: { "ui.theme.id": EDGE },
     expected: {
-      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "chrome", "trailing(settings pip fullscreen)"]],
+      bottom: [["leading(play_pause mute volume)", "spacer*", "time time-secondary", "trailing(settings pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
@@ -294,7 +303,7 @@ const layouts = [
     expected: {
       top: [["title", "spacer*", "top_trailing(settings volume)"]],
       centre: [["centre(play_pause)"]],
-      bottom: [["leading()", "spacer*", "time time-secondary", "chrome", "trailing(mute pip fullscreen)"]],
+      bottom: [["leading()", "spacer*", "time time-secondary", "trailing(mute pip fullscreen)"]],
       edge: [["progress*(seek_bar)"]],
     },
   },
@@ -734,7 +743,7 @@ function geometry(tab) {
     const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
       .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 0
         && getComputedStyle(node).visibility !== "hidden")
-      .map((node) => ({ name: node.dataset.control ?? node.dataset.chrome ?? node.className, box: node.getBoundingClientRect() }));
+      .map((node) => ({ name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
     const clipped = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
       || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => name);
     const overlaps = shown.flatMap((first, index) => shown.slice(index + 1)
@@ -829,24 +838,90 @@ test("folds the centre controls of a short player into the bottom row and restor
   });
 });
 
-test("moves the progress bar to its own row when the other controls leave it no room", { skip }, async () => {
+test("keeps VOD progress beside Play while it fits and wraps when the controls crowd it", { skip }, async () => {
   const [desktop] = frames;
-  const narrow = {
-    ...inFrame(desktop, INLINE),
-    size: { width: 480, height: 270 },
-    context: { viewport: { width: 480, height: 270 } },
-  };
-  await withPlayer(narrow, async (tab) => {
-    const measured = await geometry(tab);
-    assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
-    assert.equal(measured.seekWidth, 448);
-    const above = await tab.evaluate(() => {
-      const shadow = globalThis.fixture.element.shadowRoot;
-      return shadow.querySelector(".seekbar").getBoundingClientRect().bottom
-        <= shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect().top;
+  for (const [width, height, density, liveButton, separate] of [
+    [480, 270, "desktop", false, false],
+    [340, 270, "desktop", false, false],
+    [340, 270, "desktop", true, true],
+    [340, 450, "tv", false, true],
+  ]) {
+    const size = { width, height };
+    const framed = inFrame(desktop, INLINE);
+    const playback = { ...framed.playback, liveButton };
+    const narrow = {
+      ...framed, playback, size, context: { viewport: size }, attributes: { "data-lux-density": density },
+    };
+    await withPlayer(narrow, async (tab) => {
+      const measured = await geometry(tab);
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide at ${width}px`);
+      const differentRow = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const progress = shadow.querySelector(".seekbar").getBoundingClientRect();
+        const play = shadow.querySelector('[data-control="play_pause"]').getBoundingClientRect();
+        return progress.bottom <= play.top || progress.top >= play.bottom;
+      });
+      assert.equal(differentRow, separate, `the progress row at ${width}px with ${density} targets`);
     });
-    assert.ok(above);
+  }
+});
+
+test("the progress of a theme with its own spacing narrows on a phone before it leaves the row of the buttons", { skip }, async () => {
+  const phone = frames.find(({ name }) => name === "mobile");
+  for (const [width, height] of [[360, 640], [360, 203], [480, 270]]) {
+    const size = { width, height };
+    const framed = { ...inFrame(phone, "cat.lux.theme.firefly"), size, context: { ...phone.context, viewport: size } };
+    await withPlayer(framed, async (tab) => {
+      const measured = await geometry(tab);
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      const [track, play] = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        return [".track", '[data-control="play_pause"]'].map((name) => {
+          const box = shadow.querySelector(name).getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, width: box.width };
+        });
+      });
+      assert.ok(track.top > play.top && track.bottom < play.bottom, `one row at ${width}px`);
+      assert.ok(track.width >= 48, `the track is ${track.width}px wide at ${width}px`);
+    });
+  }
+});
+
+function seekReach(tab) {
+  return tab.evaluate(() => {
+    const shadow = globalThis.fixture.element.shadowRoot;
+    const bar = shadow.querySelector(".controls .seekbar");
+    const track = bar.querySelector(".track").getBoundingClientRect();
+    const host = globalThis.fixture.element.getBoundingClientRect();
+    const x = track.left + track.width / 2;
+    const hits = [];
+    for (let y = host.top + 0.25; y < host.bottom; y += 0.5) {
+      const found = shadow.elementFromPoint(x, y);
+      if (found !== null && bar.contains(found)) hits.push(y);
+    }
+    return { above: track.top - hits[0], below: hits.at(-1) - track.bottom };
   });
+}
+
+test("gives the seek bar the design's area above and below its track", { skip }, async () => {
+  const [desktop, mobile] = frames;
+  const size = { width: 960, height: 540 };
+  for (const [theme, pointer, touch] of [
+    ["comet", [14, 14], [26, 14]],
+    ["dawn", [14, 14], [26, 14]],
+    ["horizon", [14, 14], [12, 16]],
+    ["laser", [14, 0], [46, 0]],
+  ]) {
+    for (const [frame, [above, below]] of [[desktop, pointer], [mobile, touch]]) {
+      const context = { ...frame.context, viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" };
+      await withPlayer({ ...inFrame(frame, `cat.lux.theme.${theme}`), size, context }, async (tab) => {
+        const measured = await seekReach(tab);
+        assert.ok(Math.abs(measured.above - above) <= 1 && Math.abs(measured.below - below) <= 1,
+          `${theme} ${frame.name}: ${measured.above} above and ${measured.below} below`);
+      });
+    }
+  }
 });
 
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {
@@ -1031,9 +1106,10 @@ async function assertGlassDock(tab, message) {
 
 for (const knob of ["always", "never"]) {
   const glass = knob === "never";
+  const theme = glass ? EDGE : "cat.lux.theme.classic";
   test(`renders the vertical volume rail with ${glass ? "a glass surface and no knob" : "a solid surface and a knob"}`, { skip }, async () => {
     await withPlayer({
-      settings: { "ui.theme.id": EDGE, "ui.surface.glass.enabled": glass, "ui.progress.knob": knob },
+      settings: { "ui.theme.id": theme, "ui.surface.glass.enabled": glass },
       context: { reducedMotion: "reduce" },
     }, async (tab) => {
       if (glass) await assertGlassDock(tab, "volume");
@@ -1044,7 +1120,8 @@ for (const knob of ["always", "never"]) {
       await mute.hover();
       assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
       assert.equal(await slider.getAttribute("aria-valuetext"), "50%");
-      const appearance = await slider.evaluate((node) => {
+      const panel = slider.locator("..");
+      const appearance = await panel.evaluate((node) => {
         const computed = getComputedStyle(node);
         const tint = document.createElement("div");
         tint.style.backgroundColor = computed.getPropertyValue("--volume-glass-colour");
@@ -1059,7 +1136,7 @@ for (const knob of ["always", "never"]) {
       } else {
         assert.equal(appearance.background, "rgba(14, 17, 30, 0.94)");
       }
-      const image = decodePng(await slider.screenshot({ scale: "css" }));
+      const image = decodePng(await panel.screenshot({ scale: "css" }));
       const centreX = Math.floor(image.width / 2);
       const centreY = Math.floor(image.height / 2);
       const railWidth = (y) => {
@@ -1199,5 +1276,309 @@ test("is solid from the first protected event until the next load", { skip }, as
       return [protectedGlass, glass()];
     });
     assert.deepEqual(sequence, [0, 1]);
+  });
+});
+
+const SWEPT_WIDTHS = [200, 239, 240, 260, 339, 340, 479, 480, 619, 620, 700];
+
+function misfits(tab, width, language) {
+  return tab.evaluate(async (wanted) => {
+    const element = globalThis.fixture.element;
+    element.setAttribute("lang", wanted.language);
+    element.style.width = `${wanted.width}px`;
+    element.style.height = "";
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    const shadow = element.shadowRoot;
+    const host = element.getBoundingClientRect();
+    const shown = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar")]
+      .filter((node) => node.getClientRects().length > 0 && node.getBoundingClientRect().width > 1
+        && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      .map((node) => ({ node, name: node.dataset.control ?? node.className, box: node.getBoundingClientRect() }));
+    const found = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
+      || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => `clipped ${name}`);
+    for (const { node, name } of shown) {
+      if (node.textContent.trim() !== "" && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1) {
+        found.push(`spilt ${name}`);
+      }
+    }
+    const drawn = ({ node, box }) => [...node.querySelectorAll(node.matches(".seekbar") ? ".track" : ".label:not(:empty), svg")]
+      .map((part) => part.getBoundingClientRect()).find((part) => part.width > 0 && part.height > 0) ?? box;
+    shown.forEach((first, index) => shown.slice(index + 1).forEach((second) => {
+      const one = drawn(first);
+      const two = drawn(second);
+      if (Math.min(one.right, two.right) - Math.max(one.left, two.left) > 0.5
+        && Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top) > 0.5) {
+        found.push(`overlap ${first.name}+${second.name}`);
+      }
+    }));
+    for (const item of shown.filter(({ node }) => node.matches("button, .seekbar") && !node.disabled
+      && getComputedStyle(node).pointerEvents !== "none")) {
+      const box = drawn(item);
+      const hit = shadow.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+      if (hit === null || !item.node.contains(hit)) {
+        found.push(`unreachable ${item.name} under ${hit?.dataset.control ?? hit?.getAttribute("class")}`);
+      }
+    }
+    return found.map((problem) => `${wanted.language} ${wanted.width}: ${problem}`);
+  }, { width, language });
+}
+
+for (const theme of [CLASSIC, INLINE, EDGE, "cat.lux.theme.dawn"]) {
+  test(`cuts and overlaps nothing of ${theme} from 200 to 700px in English, Spanish and Catalan`, { skip }, async () => {
+    const [desktop, mobile] = frames;
+    for (const frame of [desktop, mobile]) {
+      for (const live of [false, true]) {
+        const options = inFrame(frame, theme);
+        options.playback.live = live;
+        const size = { width: 700, height: 394 };
+        const viewport = { width: 800, height: 600 };
+        await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
+          await tab.evaluate(() => {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync("[data-chrome=\"stats\"] { display: none !important; }");
+            const shadow = globalThis.fixture.element.shadowRoot;
+            shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets, sheet];
+          });
+          const found = [];
+          for (const language of ["en", "es", "ca"]) {
+            for (const width of SWEPT_WIDTHS) {
+              found.push(...await misfits(tab, width, language));
+            }
+          }
+          assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
+        });
+      }
+    }
+  });
+}
+
+function cramped(tab, width) {
+  return tab.evaluate(async (wanted) => {
+    const element = globalThis.fixture.element;
+    element.style.width = `${wanted}px`;
+    element.style.height = "";
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+    const shadow = element.shadowRoot;
+    const targets = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .seekbar")]
+      .filter((node) => node.getClientRects().length > 0 && !node.disabled && node.getBoundingClientRect().width > 1
+        && node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+        && getComputedStyle(node).pointerEvents !== "none");
+    return targets.flatMap((node) => {
+      const box = node.getBoundingClientRect();
+      const owned = [-11.5, 11.5].every((across) => [-11.5, 11.5].every((down) => {
+        const hit = shadow.elementFromPoint(box.x + box.width / 2 + across, box.y + box.height / 2 + down);
+        return node.contains(hit);
+      }));
+      const name = node.dataset.control ?? node.getAttribute("class");
+      return owned && box.width >= 24 && box.height >= 24 ? [] : [`${wanted}: ${name} ${box.width}x${box.height}`];
+    });
+  }, width);
+}
+
+test("has an official theme to sweep", () => {
+  assert.equal(OFFICIAL.length, 17);
+});
+
+for (const theme of OFFICIAL) {
+  test(`keeps every target of ${theme} at 24px or more from 200 to 700px`, { skip }, async () => {
+    const [desktop, mobile] = frames;
+    for (const frame of [desktop, mobile]) {
+      for (const live of [false, true]) {
+        const options = inFrame(frame, theme);
+        options.playback.live = live;
+        const size = { width: 700, height: 394 };
+        const viewport = { width: 800, height: 600 };
+        await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
+          const found = [];
+          for (const width of SWEPT_WIDTHS) {
+            found.push(...await cramped(tab, width));
+          }
+          assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
+        });
+      }
+    }
+  });
+}
+
+function skipMisfits(tab, width, height, side, sequence) {
+  return tab.evaluate(async (wanted) => {
+    const element = globalThis.fixture.element;
+    element.style.width = `${wanted.width}px`;
+    element.style.height = `${wanted.height}px`;
+    const settle = async () => {
+      for (let frame = 0; frame < 6; frame += 1) {
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+    };
+    await settle();
+    globalThis.fixture.ui.update({ modes: {
+      chrome_visible: true, skip: { side: wanted.side, seconds: 10, sequence: wanted.sequence },
+    } });
+    await settle();
+    const shadow = element.shadowRoot;
+    const face = shadow.querySelector(".skip-face");
+    if (face === null || face.getClientRects().length === 0) return ["missing"];
+    await Promise.all(face.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    await settle();
+    const host = element.getBoundingClientRect();
+    const parts = [...face.querySelectorAll("b, svg > path")].map((node) => node.getBoundingClientRect());
+    const skip = {
+      left: Math.min(...parts.map(({ left }) => left)), right: Math.max(...parts.map(({ right }) => right)),
+      top: Math.min(...parts.map(({ top }) => top)), bottom: Math.max(...parts.map(({ bottom }) => bottom)),
+    };
+    const found = skip.left < host.left - 0.5 || skip.right > host.right + 0.5
+      || skip.top < host.top - 0.5 || skip.bottom > host.bottom + 0.5 ? ["clipped"] : [];
+    const cue = shadow.querySelector("[data-caption-cue]");
+    if (cue === null) found.push("no caption to clear");
+    const others = [...shadow.querySelectorAll("button, input.volume:not([data-volume-popup]), .time, .seekbar, [data-caption-cue]")]
+      .filter((node) => node.getClientRects().length > 0
+        && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    for (const node of others) {
+      const painted = node.matches(".seekbar") ? node.querySelector(".track")
+        : node.matches("button") ? node.querySelector("svg, .label:not(:empty)") : node;
+      const box = (painted ?? node).getBoundingClientRect();
+      const across = node === cue || Math.min(box.right, skip.right) - Math.max(box.left, skip.left) > 0.5;
+      if (box.width > 1 && across
+        && Math.min(box.bottom, skip.bottom) - Math.max(box.top, skip.top) > 0.5) {
+        found.push(`over ${node.dataset.control ?? (node.matches("[data-caption-cue]") ? "caption" : node.className)}`);
+      }
+    }
+    return found.map((problem) => `${wanted.width}x${wanted.height} ${wanted.side}: ${problem}`);
+  }, { width, height, side, sequence });
+}
+
+const captionCue = {
+  version: 1, showing: 1, safe_area: { inset_percent: 0 }, avoid_controls: true,
+  preferences: {
+    enabled: null, font_family: null, font_size_scale: null, text_color: null, text_opacity: null,
+    background_color: null, background_opacity: null, window_color: null, window_opacity: null,
+    edge_style: null, position_offset_percent: null,
+  },
+  cues: [{
+    id: "1", start_us: 0, end_us: 600_000_000, region: null, writing_mode: "horizontal", direction: "ltr",
+    text_align: "centre", placement: "flow",
+    box: {
+      horizontal: { from: "start", anchor: "centre", unit: "percent", offset: 50, extent: 100 },
+      vertical: { from: "end", anchor: "end", unit: "lines", offset: 0, extent: null },
+    },
+    fade_in_us: 0, fade_out_us: 0, font_size_basis_height: 0, ruby: null,
+    runs: [{
+      text: "One line", voice: "", language: "", classes: [],
+      bold: false, italic: false, underline: false, font_family: null, font_size: 0, colour: null,
+    }],
+  }],
+  bitmap_cues: [],
+};
+
+for (const [theme, look] of [["cat.lux.theme.comet", "number"], ["cat.lux.theme.dawn", "arrow"]]) {
+  test(`keeps the ${look} skip feedback clear of the controls and above a one-line caption at each width`, { skip }, async () => {
+    const [desktop, mobile] = frames;
+    for (const frame of [desktop, mobile]) {
+      const size = { width: 700, height: 394 };
+      const context = { ...frame.context, viewport: { width: 800, height: 1400 } };
+      await withPlayer({ ...inFrame(frame, theme), size, context }, async (tab) => {
+        await tab.evaluate((document) => {
+          const { element } = globalThis.fixture;
+          element.captionsFactory = () => ({
+            take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+            read: () => document,
+          });
+          element.player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+          element.player.emit("loadedmetadata");
+        }, captionCue);
+        await tab.locator("lux-player [data-caption-cue]").waitFor({ state: "attached" });
+        const found = [];
+        let sequence = 0;
+        for (const width of SWEPT_WIDTHS) {
+          const heights = [Math.round(width * 9 / 16), ...(width <= 480 ? [Math.round(width * 16 / 9)] : [])];
+          for (const height of heights) {
+            for (const side of ["back", "forward"]) {
+              sequence += 1;
+              found.push(...await skipMisfits(tab, width, height, side, sequence));
+            }
+          }
+        }
+        assert.equal(await tab.locator("lux-player .skip-feedback").getAttribute("data-look"), look);
+        assert.deepEqual(found, [], frame.name);
+      });
+    }
+  });
+}
+
+test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
+  const [desktop] = frames;
+  const size = { width: 640, height: 274 };
+  await withPlayer({ ...inFrame(desktop, EDGE), size, context: { viewport: size } }, async (tab) => {
+    const measured = await tab.evaluate(async () => {
+      const leaf = (id, key, children = []) => ({
+        id, label_key: key, label_args: {}, kind: children.length > 0 ? "choice" : "submenu", selected: false, children,
+      });
+      globalThis.fixture.ui.update({ menu: { open: true, path: [], highlighted: 0, root: leaf("", "", [
+        leaf("audio", "menu.audio"), leaf("captions", "menu.captions"), leaf("quality", "menu.quality"), leaf("speed", "menu.speed"),
+      ]) } });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const element = globalThis.fixture.element;
+      const menu = element.shadowRoot.querySelector("[part~=menu]");
+      const host = element.getBoundingClientRect();
+      const panel = menu.getBoundingClientRect();
+      const fades = menu.hasAttribute("data-more") && getComputedStyle(menu).maskImage !== "none";
+      return { above: panel.top - host.top, scrolls: menu.scrollHeight > menu.clientHeight, fades };
+    });
+    assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
+    assert.equal(measured.scrolls, true);
+    assert.equal(measured.fades, true);
+  });
+});
+
+for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare", false]]) {
+  test(`opens the ${surface} statistics panel of the ${name} theme`, { skip }, async () => {
+    const bundle = await readFile(resolve(repositoryRoot, `themes/${name}.lux`), "utf8");
+    await withPlayer({}, async (tab) => {
+      await tab.evaluate(({ text, id }) => {
+        const { player } = globalThis.fixture;
+        player.registerTheme(new TextEncoder().encode(text), { allowPublisherChange: true });
+        player.setSetting("ui.theme.id", id);
+      }, { text: bundle, id: `cat.lux.theme.${name}` });
+      const settings = tab.getByRole("button", { name: "Settings", exact: true });
+      const panel = tab.locator("lux-player [part=stats]");
+      const row = tab.getByRole("menuitem", { name: "Statistics", exact: true });
+      await settings.focus();
+      await tab.keyboard.press("Enter");
+      await tab.getByRole("menu").first().waitFor();
+      if (listed) {
+        await row.focus();
+        await tab.keyboard.press("Enter");
+      } else {
+        assert.equal(await row.count(), 0);
+        await tab.keyboard.press("Escape");
+        await tab.evaluate(() => { globalThis.fixture.element.statsVisible = true; });
+      }
+      await panel.waitFor();
+      assert.equal(await panel.getAttribute("data-surface"), surface);
+      await tab.getByRole("menu").first().waitFor({ state: "hidden" });
+      assert.equal(await tab.locator("lux-player .stats-shade").isVisible(), surface === "bare");
+      assert.equal(await tab.evaluate(() => globalThis.fixture.element.shadowRoot.activeElement?.dataset.control), "settings");
+    });
+  });
+}
+
+test("fills the code squares of a glass theme darker", { skip }, async () => {
+  const bundle = await readFile(resolve(repositoryRoot, "themes/opal.lux"), "utf8");
+  await withPlayer({}, async (tab) => {
+    const fill = () => tab.locator("lux-player .statistics-square").last()
+      .evaluate((square) => getComputedStyle(square).backgroundColor);
+    assert.equal(await fill(), "rgba(6, 9, 20, 0.45)");
+    await tab.evaluate((text) => {
+      const { player } = globalThis.fixture;
+      player.registerTheme(new TextEncoder().encode(text), { allowPublisherChange: true });
+      player.setSetting("ui.theme.id", "cat.lux.theme.opal");
+    }, bundle);
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector(".statistics-code").hasAttribute("data-glass"));
+    assert.equal(await fill(), "rgba(16, 18, 30, 0.62)");
   });
 });

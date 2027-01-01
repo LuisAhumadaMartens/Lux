@@ -764,6 +764,9 @@ absl::StatusOr<std::unique_ptr<UrlPlayer>> AvPlayerUrlPlayerProvider::CreateUrlP
   if (config.allow_external_playback) {
     return absl::UnimplementedError("the URL player has no external playback");
   }
+  if (config.present_interstitials) {
+    return absl::UnimplementedError("the URL player cannot present and report interstitials");
+  }
   if (config.playback_rate > 0.0 &&
       (config.playback_rate < kMinimumRate || config.playback_rate > kMaximumRate)) {
     return absl::UnimplementedError("the playback rate is outside the supported range");

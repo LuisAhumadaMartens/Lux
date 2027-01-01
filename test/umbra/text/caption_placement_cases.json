@@ -1,0 +1,109 @@
+{
+  "cases": [
+    {
+      "name": "controls above leave the caption at home",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 0, 100, 40]],
+      "expected": [40, 40]
+    },
+    {
+      "name": "a badge moves the caption up",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[45, 45, 10, 10]],
+      "expected": [40, 25]
+    },
+    {
+      "name": "a side panel moves the caption beside it",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[42, 0, 58, 100]],
+      "expected": [22, 40]
+    },
+    {
+      "name": "two surfaces take the nearest clear corner",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 47, 100, 53], [48, 0, 52, 47]],
+      "expected": [28, 27]
+    },
+    {
+      "name": "an empty rectangle occupies nothing",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[40, 40, 0, 10]],
+      "expected": [40, 40]
+    },
+    {
+      "name": "controls over everything leave the caption at home",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 0, 100, 100]],
+      "expected": [40, 40]
+    },
+    {
+      "name": "with no free place it moves to the least covered row",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 12, 100, 88]],
+      "expected": [40, 0]
+    },
+    {
+      "name": "a gap shorter than the caption takes most of it",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 0, 100, 60], [0, 75, 100, 25]],
+      "expected": [40, 55]
+    },
+    {
+      "name": "equally covered and equally close rows take the higher one",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 10, 100, 80]],
+      "expected": [40, 0]
+    },
+    {
+      "name": "equally covered rows take the closer one",
+      "home": [40, 50, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 10, 100, 80]],
+      "expected": [40, 80]
+    },
+    {
+      "name": "controls that overlap each count",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 0, 100, 100], [0, 0, 100, 60]],
+      "expected": [40, 60]
+    },
+    {
+      "name": "with no free place it never moves sideways",
+      "home": [40, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 20, 100, 80], [0, 0, 50, 20], [55, 0, 45, 20]],
+      "expected": [40, 0]
+    },
+    {
+      "name": "an inset safe area bounds the rows",
+      "home": [50, 60, 20, 20],
+      "safe": [10, 20, 100, 100],
+      "occupied": [[10, 32, 100, 88]],
+      "expected": [50, 20]
+    },
+    {
+      "name": "a home outside the safe area is brought inside first",
+      "home": [90, 40, 20, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 12, 100, 88]],
+      "expected": [80, 0]
+    },
+    {
+      "name": "a caption wider than the safe area goes to its edge",
+      "home": [40, 40, 120, 20],
+      "safe": [0, 0, 100, 100],
+      "occupied": [[0, 0, 100, 100]],
+      "expected": [0, 40]
+    }
+  ]
+}

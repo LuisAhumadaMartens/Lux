@@ -9,6 +9,7 @@ settled until the relevant work-item acceptance criteria are reviewed.
 
 The schema is TOML under `settings/`. With the theme layer from ADR-0069, precedence from lowest to highest is
 compiled default, port default, active theme, integrator configuration, user preference and per-source override.
+A key that the theme owns (ADR-0106) takes no integrator, user or per-source value while a theme is attached.
 An integrator lock removes the user layer from resolution for that key, including preferences written before
 the lock was set.
 

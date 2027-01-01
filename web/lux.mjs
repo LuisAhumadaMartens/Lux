@@ -20,12 +20,17 @@ const drmSessionEvents = new Set(["keystatuschange", "drmsessionupdate"]);
 const capReasonNames = ["display", "decode", "setting"];
 const canPlayTypeResults = ["", "maybe", "probably"];
 const pumpIntervalMs = 8;
+const changingStringCapacity = 16384;
+const changingStringSlack = 1024;
+const changingStringAttempts = 3;
 const faultCatalogueCode = 8003;
 const faultMediaErrorCode = 3;
 
 const audioTrackSize = 24;
 const themeRegistrationSize = 24;
-const videoTrackSize = 40;
+const videoTrackSize = 64;
+const videoCodecFamilies = Object.freeze(["unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"]);
+const videoDynamicRanges = Object.freeze(["sdr", "pq", "hlg", "dolby-vision"]);
 const styledRunSize = 72;
 const styledCueSize = 120;
 const bitmapCueSize = 72;
@@ -458,7 +463,12 @@ function readVideoTrack(module, record, strings) {
     selected: view.getUint32(8, true) !== 0,
     height: view.getInt32(12, true),
     bitrateBps: Number(view.getBigInt64(16, true)),
-    codec: reader.readText(view.getUint32(36, true))
+    codec: reader.readText(view.getUint32(36, true)),
+    width: view.getInt32(40, true),
+    codecFamily: videoCodecFamilies[view.getUint32(44, true)] ?? "unknown",
+    frameRate: view.getFloat64(48, true),
+    dynamicRange: videoDynamicRanges[view.getUint32(56, true)] ?? "sdr",
+    playable: view.getUint32(60, true) !== 0
   });
 }
 
@@ -657,6 +667,32 @@ function readString(module, handle, functionName, value) {
     if (input !== null && input !== undefined) {
       module._free(input.pointer);
     }
+    if (output !== 0) {
+      module._free(output);
+    }
+    module._free(sizePointer);
+  }
+}
+
+function readChangingString(module, handle, functionName) {
+  const sizePointer = allocate(module, 4);
+  let output = 0;
+  try {
+    let capacity = changingStringCapacity;
+    for (let attempt = 1; ; attempt += 1) {
+      output = allocate(module, capacity);
+      module.HEAPU32[sizePointer >>> 2] = capacity;
+      const status = module[functionName](handle, output, sizePointer);
+      const size = module.HEAPU32[sizePointer >>> 2];
+      if (status !== 4 || attempt === changingStringAttempts) {
+        check(module, status, functionName);
+        return module.UTF8ToString(output, size);
+      }
+      module._free(output);
+      output = 0;
+      capacity = size + changingStringSlack;
+    }
+  } finally {
     if (output !== 0) {
       module._free(output);
     }
@@ -1188,7 +1224,8 @@ export class LuxPlayer extends EventTarget {
           writeMappedBreak(module, userData, seconds, record, id, Math.min(capacity, mappedBreakIdCapacity)), "iidiii")
       ];
     }
-    withScratch(this.module, (take) => {
+    return withScratch(this.module, (take) => {
+      const acceptedPointer = take(1);
       let pointer = 0;
       if (mapping !== null) {
         pointer = take(adTimeMappingSize);
@@ -1203,7 +1240,12 @@ export class LuxPlayer extends EventTarget {
       const previous = this.adTimeMapping;
       this.adTimeMapping = mapping;
       try {
-        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer), "set ad time mapping");
+        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer, acceptedPointer), "set ad time mapping");
+        const accepted = this.module.HEAPU8[acceptedPointer] !== 0;
+        if (!accepted) {
+          this.adTimeMapping = previous;
+        }
+        return accepted;
       } catch (error) {
         this.adTimeMapping = previous;
         throw error;
@@ -1494,6 +1536,15 @@ export class LuxPlayer extends EventTarget {
       this.module._free(info);
       this.module._free(sizePointer);
     }
+  }
+
+  setPlaybackReportEnabled(enabled) {
+    this.call("_lux_player_set_playback_report_enabled", "playback report", Number(enabled));
+  }
+
+  getPlaybackReport() {
+    this.ensureLive();
+    return JSON.parse(readChangingString(this.module, this.handle, "_lux_player_get_playback_report"));
   }
 
   getStatistics() {

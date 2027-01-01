@@ -446,15 +446,18 @@ def form_contrast(foreground, background, backdrop, form):
 
     foreground, background = displayed(foreground), displayed(background)
     backdrop = None if backdrop is None else displayed(backdrop)
-    if background.get("alpha", 1) < 1:
-        if backdrop is None or backdrop.get("alpha", 1) < 1:
-            fail("translucent background requires a declared opaque backdrop")
-        background = composite(background, backdrop)
-    else:
-        background = composite(background, {"components": [0, 0, 0]})
-    foreground = composite(foreground, background)
-    first, second = luminance(foreground), luminance(background)
-    return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+    if background.get("alpha", 1) < 1 and backdrop is None:
+        fail("translucent background requires a declared backdrop")
+
+    def over_frame(level):
+        behind = {"components": [level] * 3}
+        if backdrop is not None:
+            behind = composite(backdrop, behind)
+        surface = composite(background, behind)
+        first, second = luminance(composite(foreground, surface)), luminance(surface)
+        return (max(first, second) + 0.05) / (min(first, second) + 0.05)
+
+    return min(over_frame(0), over_frame(1))
 
 
 def contrast_ratio(foreground, background, backdrop=None):

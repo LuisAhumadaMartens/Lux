@@ -24,6 +24,22 @@ const boxedDoubleBytesPerCall = 16;
 
 {
   const player = LuxPlayer.create(module);
+  try {
+    assert.equal(player.setAdTimeMapping({
+      contentTimeForStreamTime: (time) => time + 5,
+      streamTimeForContentTime: (time) => time - 5,
+      previousBreakForStreamTime: () => null
+    }), true);
+    assert.equal(player.contentTime, 5);
+    assert.equal(player.setAdTimeMapping(null), true);
+    assert.equal(player.contentTime, 0);
+  } finally {
+    player.dispose();
+  }
+}
+
+{
+  const player = LuxPlayer.create(module);
   const other = LuxPlayer.create(module);
   const key = "ui.double_tap_seek.devices";
   try {
@@ -392,6 +408,15 @@ assert.equal(LuxPlayer.instances.size, baseline);
   ui.takeFrame();
   assert.equal(ui.section("layout").active, true);
   assert.equal(ui.section("layout").name, "two_row");
+  player.setSetting("ui.time.mode", "remaining");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_total");
+  ui.dispatch("CYCLE_TIME_MODE");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "elapsed_remaining");
+  player.setSetting("ui.theme.id", "cat.lux.theme.inline");
+  ui.takeFrame();
+  assert.equal(ui.section("progress").time_mode, "split_remaining");
   ui.dispose();
   player.dispose();
 }

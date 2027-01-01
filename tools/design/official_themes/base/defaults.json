@@ -1,0 +1,23 @@
+{
+  "layout": "two_rows",
+  "bar": {
+    "rest_px": 4,
+    "awake_px": 8,
+    "rest_opacity": 0,
+    "near_opacity": 0.2,
+    "knob": "awake",
+    "loaded": false,
+    "chapters": false
+  },
+  "time": { "mode": "combined", "separator": "/", "text_px": 13.5 },
+  "spacing": { "side_px": 20, "bottom_px": 14, "gap_px": 16, "buttons_px": 20, "rows_px": 12, "captions_px": 80 },
+  "glass": "never",
+  "accent": "#ffffff",
+  "ad_accent": "#ffffff",
+  "play_button": "bare",
+  "shade": { "height": 0.42, "smallest_height": 0.6, "rest_opacity": 1 },
+  "settings": "panel",
+  "skip": "arrow",
+  "volume": "sideways",
+  "details": false
+}

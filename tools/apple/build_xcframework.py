@@ -158,6 +158,14 @@ def conformance_archives(build_dir):
     return archives
 
 
+def official_themes(source):
+    index = json.loads((source / "themes/index.json").read_text(encoding="utf-8"))
+    for theme in index["themes"]:
+        manifest = json.loads((source / "themes" / theme["path"] / "theme.json").read_text(encoding="utf-8"))
+        theme["schemes"] = manifest["schemes"]
+    return index
+
+
 def create_conformance_framework(source, build_root, slice_name, preset, sdk, platform, arch):
     archives = conformance_archives(build_root / preset)
     slice_root = build_root / "conformance-slices" / slice_name
@@ -296,7 +304,8 @@ def main():
     shutil.copy2(args.source / "test/fixtures/decode/h264_high_bframes.mp4", test_resources)
     shutil.copy2(args.source / "test/fixtures/apple_theme/square.mp4", test_resources)
     shutil.copy2(args.source / "test/fixtures/themes/golden_state.json", test_resources)
-    shutil.copy2(args.source / "themes/index.json", test_resources / "official_themes.json")
+    (test_resources / "official_themes.json").write_text(
+        json.dumps(official_themes(args.source)), encoding="utf-8")
     for frame in sorted((args.source / "test/fixtures/apple_theme/golden").glob("*.png")):
         shutil.copy2(frame, test_resources)
     shutil.copy2(args.source / "test/fixtures/web/mse_conformance/audio-aac.mp4", test_resources)

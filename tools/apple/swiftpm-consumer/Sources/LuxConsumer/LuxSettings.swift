@@ -155,6 +155,11 @@ public enum LuxSettings {
         case fast
     }
 
+    public enum PlaybackSeekDragMode: String, Sendable, CaseIterable {
+        case accurate
+        case fast
+    }
+
     public enum PlaybackSeekFastModeSnap: String, Sendable, CaseIterable {
         case previous
         case nearest
@@ -258,6 +263,20 @@ public enum LuxSettings {
         case contain
         case cover
         case stretch
+    }
+
+    public enum VideoPreferredCodec: String, Sendable, CaseIterable {
+        case auto
+        case h264
+        case hevc
+        case av1
+        case vp9
+    }
+
+    public enum VideoPreferredRange: String, Sendable, CaseIterable {
+        case auto
+        case hdr
+        case sdr
     }
 
     public static let abrBandwidthMinSampleBytes = LuxSettingKey<Int>.integer(
@@ -860,6 +879,10 @@ public enum LuxSettings {
         "playback.seek.default_mode",
         allowedValues: "one of: accurate, fast"
     )
+    public static let playbackSeekDragMode = LuxSettingKey<LuxSettings.PlaybackSeekDragMode>.enumeration(
+        "playback.seek.drag_mode",
+        allowedValues: "one of: accurate, fast"
+    )
     public static let playbackSeekFastModeSnap = LuxSettingKey<LuxSettings.PlaybackSeekFastModeSnap>.enumeration(
         "playback.seek.fast_mode_snap",
         allowedValues: "one of: previous, nearest"
@@ -1030,7 +1053,15 @@ public enum LuxSettings {
     )
     public static let uiControlsAutoHideMs = LuxSettingKey<Int>.integer(
         "ui.controls.auto_hide_ms",
-        allowedValues: "whole milliseconds from 1 to 9223372036854775807"
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
+    )
+    public static let uiControlsAutoHideTouchMs = LuxSettingKey<Int>.integer(
+        "ui.controls.auto_hide_touch_ms",
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
+    )
+    public static let uiControlsAutoHideTvMs = LuxSettingKey<Int>.integer(
+        "ui.controls.auto_hide_tv_ms",
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
     )
     public static let uiControlsHidden = LuxSettingKey<[String]>.list(
         "ui.controls.hidden",
@@ -1187,5 +1218,13 @@ public enum LuxSettings {
     public static let uiVideoFit = LuxSettingKey<LuxSettings.UiVideoFit>.enumeration(
         "ui.video.fit",
         allowedValues: "one of: contain, cover, stretch"
+    )
+    public static let videoPreferredCodec = LuxSettingKey<LuxSettings.VideoPreferredCodec>.enumeration(
+        "video.preferred_codec",
+        allowedValues: "one of: auto, h264, hevc, av1, vp9"
+    )
+    public static let videoPreferredRange = LuxSettingKey<LuxSettings.VideoPreferredRange>.enumeration(
+        "video.preferred_range",
+        allowedValues: "one of: auto, hdr, sdr"
     )
 }

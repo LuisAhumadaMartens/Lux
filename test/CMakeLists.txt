@@ -25,6 +25,11 @@ add_test(NAME swift_ad_timeline_cases
 add_test(NAME swift_ad_timeline_cases_generator
   COMMAND "${Python3_EXECUTABLE}" -m unittest discover
     -s "${PROJECT_SOURCE_DIR}/tools/apple" -p "test_ad_timeline_cases.py")
+add_test(NAME caption_placement_cases
+  COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/captions/placement_cases.py" --check)
+add_test(NAME caption_placement_cases_generator
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+    -s "${PROJECT_SOURCE_DIR}/tools/captions" -p "test_placement_cases.py")
 add_test(NAME swift_event_trace_cases
   COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/apple/event_trace_cases.py" --check)
 add_test(NAME swift_event_trace_cases_generator
@@ -108,6 +113,14 @@ if(LUX_NODE_EXECUTABLE)
   lux_add_test(NAME web_glass_surface_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
       "${PROJECT_SOURCE_DIR}/web/glass_surface.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_statistics_entry_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/statistics_entry.test.mjs"
+    LABELS unit)
+  lux_add_test(NAME web_statistics_panel_test
+    COMMAND "${LUX_NODE_EXECUTABLE}" --test
+      "${PROJECT_SOURCE_DIR}/web/statistics_panel.test.mjs"
     LABELS unit)
   lux_add_test(NAME web_swipe_gesture_test
     COMMAND "${LUX_NODE_EXECUTABLE}" --test
@@ -266,6 +279,7 @@ add_test(NAME lux_installed_consumer
   COMMAND ${_installed_consumer_command}
     "-DLUX_TEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/installed-consumer"
     "-DLUX_INCLUDEDIR=${CMAKE_INSTALL_INCLUDEDIR}"
+    "-DLUX_PYTHON=${Python3_EXECUTABLE}"
     "-DLUX_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
     "-DLUX_REFERENCE_DOXYFILE=${PROJECT_SOURCE_DIR}/tools/cpp-reference/Doxyfile"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/installed_consumer.cmake")

@@ -1,10 +1,13 @@
 import json
 import pathlib
+import shutil
 import tempfile
 import unittest
 
 import check_drift
 import generate_tokens
+import replay_defaults
+import up_next_defaults
 import token_fixture
 import token_model
 
@@ -17,7 +20,12 @@ class DriftCheckTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = pathlib.Path(directory.name)
         token_fixture.copy_sources(self.root)
-        rendered = generate_tokens.render(token_model.load(self.root / "themes/classic/tokens"))
+        source = self.root / replay_defaults.SOURCE_PATH
+        source.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPOSITORY / replay_defaults.SOURCE_PATH, source)
+        shutil.copy2(REPOSITORY / up_next_defaults.SOURCE_PATH,
+                     self.root / up_next_defaults.SOURCE_PATH)
+        rendered = generate_tokens.render_outputs(self.root)
         self.outputs = sorted(rendered)
         for relative, content in rendered.items():
             path = self.root / relative
@@ -62,7 +70,7 @@ class DriftCheckTest(unittest.TestCase):
             with self.subTest(output=relative):
                 self.assertIn(f"diff --git a/{relative} b/{relative}", message)
 
-        for relative, content in generate_tokens.render(token_model.load(source)).items():
+        for relative, content in generate_tokens.render_outputs(self.root).items():
             (self.root / relative).write_text(content, encoding="utf-8")
         self.assertEqual(check_drift.check(self.root), "")
 

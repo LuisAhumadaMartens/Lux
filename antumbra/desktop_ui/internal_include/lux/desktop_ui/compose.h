@@ -10,10 +10,14 @@
 #include <string_view>
 #include <vector>
 
+#include "lux/desktop_ui/ad_motion.h"
+#include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/skip_feedback.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -29,6 +33,29 @@ struct Interaction {
   std::optional<umbra::ui::ControlId> hover;
   std::optional<umbra::ui::ControlId> pressed;
   std::optional<std::size_t> menu_row;
+  std::optional<Point> pointer;
+  bool keyboard = true;
+};
+
+struct ThemedChromeMotion {
+  ChromeTransition track_height;
+  ChromeTransition rail_opacity;
+  ChromeTransition knob_scale;
+  ChromeTransition shade_strength;
+  ChromeTransition centre_play;
+  ChromeTransition glass_presence;
+  ChromeTransition glass_fullness;
+  ChromeTransition ad_dots;
+  ChromeFade captions_pop;
+  std::optional<bool> captions_on;
+
+  [[nodiscard]] bool Active() const {
+    return track_height.Active() || rail_opacity.Active() ||
+           knob_scale.Active() || shade_strength.Active() ||
+           centre_play.Active() || glass_presence.Active() ||
+           glass_fullness.Active() || ad_dots.Active() ||
+           !captions_pop.Settled();
+  }
 };
 
 struct CaptionLayoutOptions {
@@ -49,6 +76,7 @@ struct FrameInput {
   float chrome_alpha = 0;
   bool touch_input = false;
   bool glass_surfaces = false;
+  bool high_contrast = false;
   Size viewport;
   Rect video_rect;
   float pixel_density = 1;
@@ -64,14 +92,34 @@ struct FrameInput {
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;
   bool reduced_motion = false;
+  const NoticeLayout* leaving_notice = nullptr;
+  float notice_alpha = 1.0F;
+  float notice_shift = 0;
+  float notice_slide = 0;
+  float error_alpha = 1.0F;
+  float error_arrival = 1.0F;
+  std::int64_t statistics_readings_us = 0;
+  float up_next_progress = 0;
+  float ending_alpha = 1.0F;
+  std::optional<float> volume_alpha;
+  float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
+  ThemedChromeMotion* chrome_motion = nullptr;
+  AdBarPose ad_pose;
+  MenuPose menu_pose;
+  std::optional<SkipFrame> skip;
+  const SkipShapes* skip_shapes = nullptr;
+  const AdSoundShapes* ad_sound_shapes = nullptr;
 };
 
 [[nodiscard]] DrawList Compose(const FrameInput& input);
 
 void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
-               const Interaction& interaction, float alpha);
+               const Interaction& interaction, float alpha,
+               const MenuPageMotion& motion = {}, bool glass = false);
 
+[[nodiscard]] std::int64_t AdElapsed(const umbra::ui::AdPlayback& ad,
+                                     std::int64_t now_us);
 [[nodiscard]] std::int64_t ExtrapolatedPosition(
     const umbra::ui::SeekBarSection& seek_bar, std::int64_t now_us);
 [[nodiscard]] double PlayheadFraction(const umbra::ui::SeekBarSection& seek_bar,

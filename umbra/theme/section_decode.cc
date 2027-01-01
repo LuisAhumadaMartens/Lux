@@ -253,13 +253,9 @@ absl::StatusOr<SvgIcon> ReadIcon(const base::JsonValue& value) {
   return icon;
 }
 
-absl::StatusOr<IconMap> ReadDrawings(std::string_view body,
+absl::StatusOr<IconMap> ReadDrawings(const base::JsonValue& body,
                                      std::string_view member_name) {
-  const absl::StatusOr<base::JsonValue> parsed = Parse(body);
-  if (!parsed.ok()) {
-    return parsed.status();
-  }
-  const base::JsonValue::Object* root = AsObject(&*parsed);
+  const base::JsonValue::Object* root = AsObject(&body);
   const base::JsonValue::Object* icons =
       root == nullptr ? nullptr : AsObject(Member(*root, member_name));
   if (icons == nullptr) {
@@ -534,11 +530,36 @@ absl::StatusOr<TokenMap> DecodeTokensSection(std::string_view body) {
 }
 
 absl::StatusOr<IconMap> DecodeIconsSection(std::string_view body) {
-  return ReadDrawings(body, "icons");
+  const auto parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  return ReadDrawings(*parsed, "icons");
 }
 
 absl::StatusOr<IconMap> DecodeDecorationsSection(std::string_view body) {
-  return ReadDrawings(body, "decorations");
+  const auto parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  return ReadDrawings(*parsed, "decorations");
+}
+
+absl::StatusOr<Drawings> DecodeDrawingsSection(std::string_view body) {
+  const auto parsed = Parse(body);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  auto icons = ReadDrawings(*parsed, "icons");
+  if (!icons.ok()) {
+    return icons.status();
+  }
+  auto decorations = ReadDrawings(*parsed, "decorations");
+  if (!decorations.ok()) {
+    return decorations.status();
+  }
+  return Drawings{.icons = *std::move(icons),
+                  .decorations = *std::move(decorations)};
 }
 
 absl::StatusOr<AnimationMap> DecodeAnimationsSection(std::string_view body) {
@@ -563,6 +584,76 @@ absl::StatusOr<AnimationMap> DecodeAnimationsSection(std::string_view body) {
     map.emplace(member.key, *std::move(animation));
   }
   return map;
+}
+
+absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(std::string_view body) {
+  const absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(body, kAnimationLimits);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  const base::JsonValue::Object* root = AsObject(&*parsed);
+  if (root == nullptr) {
+    return Malformed();
+  }
+  ThemeStatistics statistics;
+  if (const base::JsonValue* surface = Member(*root, "statistics_surface")) {
+    const std::string* name = AsString(surface);
+    if (name == nullptr) {
+      return Malformed();
+    }
+    statistics.surface = *name;
+  }
+  if (const base::JsonValue* listed = Member(*root, "statistics_in_settings")) {
+    const std::optional<bool> flag = AsBool(listed);
+    if (!flag.has_value()) {
+      return Malformed();
+    }
+    statistics.in_settings = *flag;
+  }
+  return statistics;
+}
+
+absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
+  const absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(body, kAnimationLimits);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  const base::JsonValue::Object* root = AsObject(&*parsed);
+  if (root == nullptr) {
+    return Malformed();
+  }
+  const base::JsonValue* detailed = Member(*root, "detailed");
+  if (detailed == nullptr) {
+    return false;
+  }
+  const std::optional<bool> flag = AsBool(detailed);
+  if (!flag.has_value()) {
+    return Malformed();
+  }
+  return *flag;
+}
+
+absl::StatusOr<std::string> DecodeSettingsMenu(std::string_view body) {
+  const absl::StatusOr<base::JsonValue> parsed =
+      base::ParseJson(body, kAnimationLimits);
+  if (!parsed.ok()) {
+    return parsed.status();
+  }
+  const base::JsonValue::Object* root = AsObject(&*parsed);
+  if (root == nullptr) {
+    return Malformed();
+  }
+  const base::JsonValue* style = Member(*root, "settings_menu");
+  if (style == nullptr) {
+    return std::string();
+  }
+  const std::string* name = AsString(style);
+  if (name == nullptr) {
+    return Malformed();
+  }
+  return *name;
 }
 
 }

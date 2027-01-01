@@ -1,0 +1,28 @@
+{
+  "name": "Firefly",
+  "version": "0.1.0",
+  "description": "One row on a sheet of glass with the bar between the two times, and glass settings.",
+  "layout": "inline",
+  "bar": {
+    "rest_px": 6,
+    "awake_px": 9,
+    "rest_opacity": 0.2,
+    "knob": "never"
+  },
+  "time": {
+    "mode": "split",
+    "text_px": 13
+  },
+  "spacing": {
+    "buttons_px": 18,
+    "captions_px": 88
+  },
+  "glass": "always",
+  "play_button": "glass",
+  "shade": {
+    "rest_opacity": 0
+  },
+  "settings": "sheet",
+  "volume": "upwards",
+  "details": true
+}

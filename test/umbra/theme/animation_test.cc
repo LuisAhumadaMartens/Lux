@@ -126,6 +126,130 @@ class AnimationTest : public testing::Test {
   std::map<std::string, std::string> svgs_;
 };
 
+TEST_F(AnimationTest, SettingsMenuStyleDefaultsAndAcceptsEveryStyle) {
+  const auto default_theme = Resolve();
+  ASSERT_NE(default_theme, nullptr);
+  EXPECT_TRUE(default_theme->settings_menu.empty());
+  Set("/requires/contract", "2");
+  const auto unnamed = Resolve();
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_EQ(unnamed->settings_menu, "panel");
+  Set("/requires/contract", "1");
+  Set("/settingsMenu", R"("panel")");
+  EXPECT_NE(Rejected("theme.contract.requires").find("/settingsMenu"),
+            std::string::npos);
+  Set("/requires/contract", "2");
+  for (const std::string_view style : {"panel", "list", "sheet", "drawer"}) {
+    Set("/settingsMenu", Quote(std::string(style)));
+    const auto theme = Resolve();
+    ASSERT_NE(theme, nullptr);
+    EXPECT_EQ(theme->settings_menu, style);
+  }
+  for (const std::string_view style : {R"("grid")", "true", "null"}) {
+    Set("/settingsMenu", std::string(style));
+    EXPECT_NE(Rejected("theme.menu.style").find("/settingsMenu"),
+              std::string::npos);
+  }
+}
+
+TEST_F(AnimationTest, StatisticsLookIsUnsetUntilAThemeNamesIt) {
+  Set("/requires/contract", "2");
+  const auto unnamed = Resolve();
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_EQ(unnamed->statistics, ThemeStatistics{});
+  for (const std::string_view surface : {"bare", "box", "glass", "corner"}) {
+    Set("/statistics",
+        absl::StrCat(R"({"surface":")", surface, R"(","inSettings":true})"));
+    const auto theme = Resolve();
+    ASSERT_NE(theme, nullptr);
+    EXPECT_EQ(theme->statistics,
+              (ThemeStatistics{.surface = std::string(surface),
+                               .in_settings = true}));
+  }
+}
+
+TEST_F(AnimationTest, StatisticsLookNeedsKnownMembersAndContractTwo) {
+  Set("/statistics", R"({"surface":"box"})");
+  EXPECT_NE(Rejected("theme.contract.requires").find("/statistics"),
+            std::string::npos);
+  Set("/requires/contract", "2");
+  const std::array<std::pair<std::string_view, std::string_view>, 4> cases = {{
+      {R"("box")", "/statistics"},
+      {R"({"surface":"round"})", "/statistics/surface"},
+      {R"({"inSettings":1})", "/statistics/inSettings"},
+      {R"({"trigger":"tap"})", "/statistics/trigger"},
+  }};
+  for (const auto& [value, path] : cases) {
+    Set("/statistics", std::string(value));
+    EXPECT_NE(Rejected("theme.statistics").find(path), std::string::npos)
+        << value;
+  }
+}
+
+TEST_F(AnimationTest, TechnicalDetailsAreOffUntilAThemeAsksForThem) {
+  Set("/requires/contract", "2");
+  const auto unnamed = Resolve();
+  ASSERT_NE(unnamed, nullptr);
+  EXPECT_FALSE(unnamed->detailed);
+  Set("/detailed", "true");
+  const auto detailed = Resolve();
+  ASSERT_NE(detailed, nullptr);
+  EXPECT_TRUE(detailed->detailed);
+}
+
+TEST_F(AnimationTest, TechnicalDetailsAreAFlagThatNeedsContractTwo) {
+  Set("/detailed", "true");
+  EXPECT_NE(Rejected("theme.contract.requires").find("/detailed"),
+            std::string::npos);
+  Set("/requires/contract", "2");
+  for (const std::string_view value : {R"("yes")", "1", "null"}) {
+    Set("/detailed", std::string(value));
+    EXPECT_NE(Rejected("theme.detailed").find("/detailed"), std::string::npos)
+        << value;
+  }
+}
+
+TEST_F(AnimationTest, MenuSlotsResolveOnlyWithFullMotion) {
+  constexpr std::array<std::string_view, 4> kSlots = {
+      "menu.open", "menu.page", "menu.choice", "menu.close"};
+  for (const std::string_view slot : kSlots) {
+    const bool closing = slot == "menu.close";
+    const std::string path = absl::StrCat("/animations/", slot);
+    const std::string track = absl::StrCat(
+        R"({"target":")", slot == "menu.choice" ? "menu.selection" : "menu",
+        R"(","property":"opacity","keyframes":[{"at":0,"value":)",
+        closing ? 1 : 0, R"(},{"at":1,"value":)", closing ? 0 : 1, "}]}");
+    Set(path, absl::StrCat(R"({"duration_ms":110,"tracks":[)", track, "]}"));
+    EXPECT_NE(Rejected("theme.contract.requires").find(path),
+              std::string::npos);
+  }
+  Set("/requires/contract", "2");
+  const auto full = Resolve();
+  const auto reduced = Resolve(true);
+  ASSERT_NE(full, nullptr);
+  ASSERT_NE(reduced, nullptr);
+  for (const std::string_view slot : kSlots) {
+    const std::string name(slot);
+    EXPECT_TRUE(full->animations.contains(name)) << slot;
+    EXPECT_FALSE(reduced->animations.contains(name)) << slot;
+    EXPECT_EQ(std::ranges::find(full->reduced_animation_slots, slot),
+              full->reduced_animation_slots.end());
+  }
+
+  for (const std::string_view slot : kSlots) {
+    const std::string path = absl::StrCat("/animations/", slot);
+    Set(path + "/reduced", R"({"duration_ms":110,"tracks":[]})");
+    EXPECT_NE(Rejected("theme.animation.reduced").find(path + "/reduced"),
+              std::string::npos);
+    Edit(manifest_, "remove", path + "/reduced", {});
+    Set(path + "/tracks/0/target", R"("menu.quality")");
+    EXPECT_NE(
+        Rejected("theme.animation.target").find(path + "/tracks/0/target"),
+        std::string::npos);
+    Edit(manifest_, "remove", path, {});
+  }
+}
+
 TEST_F(AnimationTest, AcceptsTheExampleAnimations) {
   const std::vector<Diagnostic> diagnostics = Validate();
   EXPECT_FALSE(HasErrors(diagnostics)) << Describe(diagnostics);

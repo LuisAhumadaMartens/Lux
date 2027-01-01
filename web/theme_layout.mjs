@@ -1,4 +1,5 @@
 const REGIONS = Object.freeze(["top", "centre", "bottom", "edge"]);
+const MAIN_REGIONS = Object.freeze(["bottom", "edge"]);
 
 export function layoutKey(regions) {
   return JSON.stringify(regions.map((region) => [
@@ -24,6 +25,11 @@ function crowdsCentre({ height, band, centre, above }) {
 function mainRegion(regions) {
   const holdsRows = (name) => regions.some((region) => region.region === name && region.rows.length > 0);
   return !holdsRows("bottom") && holdsRows("edge") ? "edge" : "bottom";
+}
+
+function standsAlone(row) {
+  const progress = row.querySelector(":scope > .progress:not(:only-child)");
+  return progress !== null && getComputedStyle(progress).flexBasis === "100%";
 }
 
 export class ThemeLayout {
@@ -62,6 +68,16 @@ export class ThemeLayout {
 
   region(name) {
     return this.#regions.get(name) ?? null;
+  }
+
+  get progress() {
+    return this.#slots.find(({ slot }) => slot === undefined)?.node ?? null;
+  }
+
+  holdsAdControls(section) {
+    return section.regions.some((region) => MAIN_REGIONS.includes(region.region) && region.rows.some((row) =>
+      row.some((item) => item.controls?.includes("play_pause"))
+      && row.some((item) => item.controls?.includes("skip_ad"))));
   }
 
   build(section) {
@@ -148,7 +164,6 @@ export class ThemeLayout {
       });
     }
     if (last !== undefined) {
-      this.#placeChrome(last.node);
       const [learnMore, skip] = ["ad_learn_more", "skip_ad"].map((name) =>
         section.ad_band.includes(name) ? nodes.get(name) : undefined);
       if (learnMore !== undefined && !placed.has(learnMore)) {
@@ -177,12 +192,12 @@ export class ThemeLayout {
       this.#folded = false;
       this.place(this.#section, this.#nodes);
     }
-    this.#wrapRows();
+    this.#wrapRows(root);
     const height = visibleHeight();
     if (this.#crowded(height, controls)) {
       this.#folded = true;
       this.place(this.#section, this.#nodes);
-      this.#wrapRows();
+      this.#wrapRows(root);
     }
     const margin = Number.parseFloat(globalThis.getComputedStyle?.(controls)?.marginTop) || 0;
     if (controls.offsetHeight + Math.max(margin, this.#heightAbove()) > height) {
@@ -190,10 +205,11 @@ export class ThemeLayout {
     }
   }
 
-  #wrapRows() {
+  #wrapRows(root) {
+    const spaced = root.hasAttribute("data-control-spacing");
     for (const { node } of this.#rows) {
       node.removeAttribute("data-wrapped");
-      if (node.scrollWidth > node.clientWidth) {
+      if (node.scrollWidth > node.clientWidth || (spaced && standsAlone(node))) {
         node.setAttribute("data-wrapped", "");
       }
     }
@@ -217,18 +233,6 @@ export class ThemeLayout {
   #heightAbove() {
     const top = this.#rows.filter((row) => row.region === "top").at(-1)?.node;
     return top === undefined ? 0 : top.offsetTop + top.offsetHeight;
-  }
-
-  #placeChrome(fallback) {
-    const chrome = this.#fixed.chrome;
-    const trailing = this.#slots.filter((slot) => slot.slot === "trailing").at(-1)?.node;
-    if (trailing !== undefined) {
-      if (chrome.nextElementSibling !== trailing) {
-        trailing.before(chrome);
-      }
-    } else if (chrome.parentNode !== fallback) {
-      fallback.append(chrome);
-    }
   }
 
   reset() {

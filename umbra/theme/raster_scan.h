@@ -11,8 +11,15 @@ inline constexpr int kRasterSubScanlines = 32;
 
 enum class FillRule { kNonZero, kEvenOdd };
 
-void ScanRings(const Rings& rings, FillRule rule, int width, int height,
-               std::vector<float>& coverage);
+struct PixelBounds {
+  int left = 0;
+  int top = 0;
+  int right = 0;
+  int bottom = 0;
+};
+
+PixelBounds ScanRings(const Rings& rings, FillRule rule, int width, int height,
+                      std::vector<float>& coverage);
 
 }
 

@@ -3290,6 +3290,35 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "playback.seek.drag_mode",
+    "group": "playback",
+    "kind": "enum",
+    "control": "select",
+    "default": "accurate",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "accurate",
+        "description": "Show the exact frame at the pointer and hold playback until the drag ends."
+      },
+      {
+        "value": "fast",
+        "description": "Show a nearby keyframe while dragging and seek to the exact frame on release."
+      }
+    ],
+    "description": "Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
     "key": "playback.seek.fast_mode_snap",
     "group": "playback",
     "kind": "enum",
@@ -4237,20 +4266,161 @@ export const settingsPanelDescriptors = [
     "kind": "duration",
     "control": "number",
     "default": 3000,
-    "minimum": 1,
+    "minimum": 0,
     "maximum": 9007199254740991,
-    "rangeMessage": "ui.controls.auto_hide_ms must be between 1 and 9223372036854775807 ms.",
+    "rangeMessage": "ui.controls.auto_hide_ms must be between 0 and 9223372036854775807 ms.",
     "unit": "ms",
     "format": "",
     "values": [],
-    "description": "Inactivity before the controls hide. The default of 3000 ms follows #97.",
+    "description": "Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.auto_hide_touch_ms",
+    "group": "ui",
+    "kind": "duration",
+    "control": "number",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 9007199254740991,
+    "rangeMessage": "ui.controls.auto_hide_touch_ms must be between 0 and 9223372036854775807 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.auto_hide_tv_ms",
+    "group": "ui",
+    "kind": "duration",
+    "control": "number",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 9007199254740991,
+    "rangeMessage": "ui.controls.auto_hide_tv_ms must be between 0 and 9223372036854775807 ms.",
+    "unit": "ms",
+    "format": "",
+    "values": [],
+    "description": "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.captions_button",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "A subtitles button in the control bar, filled while subtitles show. It appears when the video has a subtitle or caption track.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.centre_play",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "none",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "none",
+        "description": "No button."
+      },
+      {
+        "value": "bare",
+        "description": "The icon alone."
+      },
+      {
+        "value": "disc",
+        "description": "The icon on a translucent disc."
+      },
+      {
+        "value": "glass",
+        "description": "The icon on a disc of glass."
+      }
+    ],
+    "description": "The large play button in the middle of a paused video. With touch it also pauses while the controls show.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.glass",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "full",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "full",
+        "description": "The glass fills the width of the player."
+      },
+      {
+        "value": "inset",
+        "description": "The glass is a rounded panel with a margin around it."
+      },
+      {
+        "value": "awake",
+        "description": "As `inset`, and the glass appears only while the pointer is near the controls."
+      }
+    ],
+    "description": "Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.hidden",
@@ -4300,7 +4470,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.controls.order",
@@ -4372,6 +4543,226 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.shadows",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.skip_feedback",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "icon",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "icon",
+        "description": "The icon of the theme's seek animation, and nothing when the theme has none."
+      },
+      {
+        "value": "number",
+        "description": "The seconds skipped as a large signed number beside the big play button."
+      },
+      {
+        "value": "arrow",
+        "description": "A round arrow with the seconds skipped inside it, turning a little on each skip."
+      }
+    ],
+    "description": "What a skip by the arrow keys or a double tap shows.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.spacing.bottom_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.bottom_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the bottom of the player to the controls.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.spacing.button_gap_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.button_gap_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. Where the pointer targets of two buttons would overlap, they meet in the middle of the gap.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.spacing.captions_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.captions_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the bottom of the player to the captions while the controls show. Zero keeps captions directly above the controls.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.spacing.gap_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.gap_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Gap in logical pixels between the items of a control row at the bottom of the player. Zero keeps the spacing of the design tokens and ignores the other `ui.controls.spacing` settings.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.spacing.row_gap_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 12,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.row_gap_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Gap in logical pixels between two control rows.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.spacing.side_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.controls.spacing.side_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Distance in logical pixels from the sides of the player to the controls.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.volume_direction",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "sideways",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "sideways",
+        "description": "Beside the mute button where there is free room, and upwards otherwise."
+      },
+      {
+        "value": "upwards",
+        "description": "Always above the mute button, or below it where only that side has room."
+      }
+    ],
+    "description": "The direction in which the volume slider opens.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.volume_step",
     "group": "ui",
     "kind": "double",
@@ -4427,6 +4818,26 @@ export const settingsPanelDescriptors = [
       }
     ],
     "description": "Enable a one-step seek on a double tap or click on either half of the video surface for the selected device classes. An empty list disables the gesture.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "ui.error.details",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": false,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether the error panel offers More details: the error name and reason, and what Lux recorded of the server reply, the server origin, the attempts and the codec. Off by default, and never offered for an error without recorded details.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4701,6 +5112,59 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.progress.ad_marks",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "block",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "block",
+        "description": "Each break is a block on the track, as wide as the break."
+      },
+      {
+        "value": "dot",
+        "description": "Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed."
+      }
+    ],
+    "description": "How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.progress.awake_height_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 64,
+    "rangeMessage": "ui.progress.awake_height_px must be between 0 and 64 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Height in logical pixels of the awake progress track. Zero uses the resting height.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.progress.knob",
     "group": "ui",
     "kind": "enum",
@@ -4722,7 +5186,7 @@ export const settingsPanelDescriptors = [
       },
       {
         "value": "never",
-        "description": "Never show the knob."
+        "description": "Hide the knob except during touch scrubbing or TV seek focus on styled tracks."
       }
     ],
     "description": "When the progress track shows its knob.",
@@ -4732,7 +5196,30 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.progress.near_opacity",
+    "group": "ui",
+    "kind": "double",
+    "control": "slider",
+    "default": 0.2,
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "rangeMessage": "ui.progress.near_opacity must be between 0.0 and 1.0.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Opacity of the unplayed track while the pointer is in the lower third of the player, outside the track.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.preview",
@@ -4766,7 +5253,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.proximity_px",
@@ -4787,7 +5275,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.rest",
@@ -4821,7 +5310,52 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.progress.rest_height_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 64,
+    "rangeMessage": "ui.progress.rest_height_px must be between 0 and 64 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Height in logical pixels of the progress track at rest or with the pointer near. Zero keeps the existing progress rendering.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.progress.rest_opacity",
+    "group": "ui",
+    "kind": "double",
+    "control": "slider",
+    "default": 0.0,
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "rangeMessage": "ui.progress.rest_opacity must be between 0.0 and 1.0.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Opacity of the unplayed track at rest when a resting height is set. The played line keeps its full strength.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.segments",
@@ -4851,7 +5385,30 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.progress.show_buffered",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether a track with a custom resting height draws the buffered range in states that show it.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.progress.wake",
@@ -4885,7 +5442,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.seek_on_horizontal_scroll",
@@ -5072,7 +5630,139 @@ export const settingsPanelDescriptors = [
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.spinner.size_px",
+    "group": "ui",
+    "kind": "integer",
+    "control": "slider",
+    "default": 0,
+    "minimum": 0,
+    "maximum": 256,
+    "rangeMessage": "ui.spinner.size_px must be between 0 and 256 px.",
+    "unit": "px",
+    "format": "",
+    "values": [],
+    "description": "Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.statistics.enabled",
+    "group": "ui",
+    "kind": "boolean",
+    "control": "switch",
+    "default": true,
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Whether playback statistics can be opened. When off there is no hold on the settings button, no code and no panel, whatever `qoe.enabled` says.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.surface.bottom_shade.height",
+    "group": "ui",
+    "kind": "double",
+    "control": "slider",
+    "default": 0.0,
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "rangeMessage": "ui.surface.bottom_shade.height must be between 0.0 and 1.0.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Fraction of player height covered by the bottom shade. Zero keeps the existing control surface.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.surface.bottom_shade.near_strength",
+    "group": "ui",
+    "kind": "double",
+    "control": "slider",
+    "default": 1.0,
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "rangeMessage": "ui.surface.bottom_shade.near_strength must be between 0.0 and 1.0.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Strength of the bottom shade while the pointer is near, as a fraction of the gradient opacity.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.surface.bottom_shade.rest_strength",
+    "group": "ui",
+    "kind": "double",
+    "control": "slider",
+    "default": 1.0,
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "rangeMessage": "ui.surface.bottom_shade.rest_strength must be between 0.0 and 1.0.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Strength of the bottom shade at rest, as a fraction of the gradient opacity.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.surface.bottom_shade.smallest_height",
+    "group": "ui",
+    "kind": "double",
+    "control": "slider",
+    "default": 0.0,
+    "minimum": 0.0,
+    "maximum": 1.0,
+    "rangeMessage": "ui.surface.bottom_shade.smallest_height must be between 0.0 and 1.0.",
+    "unit": "",
+    "format": "",
+    "values": [],
+    "description": "Fraction of player height covered by the bottom shade in the smallest layout. Zero uses the regular shade height.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.surface.glass.enabled",
@@ -5257,14 +5947,50 @@ export const settingsPanelDescriptors = [
         "description": "Time remaining only."
       }
     ],
-    "description": "How the time display reads before the viewer cycles it.",
+    "description": "Legacy clock mode for older theme manifests. The active theme supplies its own clock mode and can offer alternatives through its declared options.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.time.separator",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "slash",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "slash",
+        "description": "A slash."
+      },
+      {
+        "value": "bar",
+        "description": "A vertical bar."
+      },
+      {
+        "value": "dot",
+        "description": "A dot at half height."
+      }
+    ],
+    "description": "The mark between the two times when the time display shows both.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.time.toggle",
@@ -5278,14 +6004,15 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert.",
+    "description": "Legacy clock cycle for older theme manifests. The active theme declares the cycle, and an empty cycle makes its time display inert.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "optional"
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.video.fill.color",
@@ -5306,7 +6033,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.video.fill.filter",
@@ -5357,7 +6085,8 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": "",
-    "themeable": "required"
+    "themeable": "required",
+    "themeOwned": true
   },
   {
     "key": "ui.video.fit",
@@ -5392,5 +6121,79 @@ export const settingsPanelDescriptors = [
     "deprecated": false,
     "replacement": "",
     "themeable": "optional"
+  },
+  {
+    "key": "video.preferred_codec",
+    "group": "video",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "No preference."
+      },
+      {
+        "value": "h264",
+        "description": "Prefer H.264 renditions."
+      },
+      {
+        "value": "hevc",
+        "description": "Prefer HEVC renditions."
+      },
+      {
+        "value": "av1",
+        "description": "Prefer AV1 renditions."
+      },
+      {
+        "value": "vp9",
+        "description": "Prefer VP9 renditions."
+      }
+    ],
+    "description": "The video codec a viewer asks for when a stream offers several. Adaptive selection stays among renditions of that codec and uses the others only when none of them can be played.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
+  },
+  {
+    "key": "video.preferred_range",
+    "group": "video",
+    "kind": "enum",
+    "control": "select",
+    "default": "auto",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "auto",
+        "description": "No preference."
+      },
+      {
+        "value": "hdr",
+        "description": "Prefer PQ, HLG and Dolby Vision renditions."
+      },
+      {
+        "value": "sdr",
+        "description": "Prefer SDR renditions."
+      }
+    ],
+    "description": "The dynamic range a viewer asks for when a stream offers both. Adaptive selection stays among renditions of that range and uses the others only when none of them can be played. It does not tone-map: see `video.hdr.mode` for that.",
+    "apply": "live",
+    "audience": "end_user",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": ""
   }
 ];

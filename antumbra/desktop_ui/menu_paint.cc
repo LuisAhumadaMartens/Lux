@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 
@@ -6,11 +7,18 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_list.h"
+#include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_sheet.h"
+#include "lux/desktop_ui/menu_style.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 
 namespace lux::desktop_ui {
 namespace {
+
+constexpr MenuPageMotion kStill{};
 
 void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
   float x = block.origin.x;
@@ -23,14 +31,204 @@ void PaintBlock(DrawList& list, const TextBlock& block, const Rgba& colour) {
   }
 }
 
+void PaintFade(DrawList& list, const Rect& panel, const Rgba& colour,
+               float alpha) {
+  const float fade_height =
+      std::min(panel.height, static_cast<float>(kMenuFadeHeight));
+  const float top = panel.Bottom() - fade_height;
+  for (int pixel = 0; static_cast<float>(pixel) < fade_height; pixel += 2) {
+    const auto offset = static_cast<float>(pixel);
+    const float height = std::min(2.0F, fade_height - offset);
+    const float fraction = (offset + (height / 2)) / fade_height;
+    list.FillRoundedRect(
+        Rect{panel.x, top + offset, panel.width, height}, 0,
+        Scaled(colour, alpha * fraction * (1 - kMenuFadeMinimum)));
+  }
 }
 
-void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
-               const Interaction& interaction, float alpha) {
-  list.FillAndStrokeRoundedRect(menu.panel, style.radius_large,
-                                Scaled(style.elevated, alpha), 1,
-                                Scaled(style.border, alpha));
+void PaintTag(DrawList& list, const MenuTagLayout& tag, float scale,
+              const Rgba& fill, const Rgba& ink) {
+  list.FillRoundedRect(tag.box, kPanelTagCorner * scale, fill);
+  PaintBlock(list, tag.text, ink);
+}
+
+Affine Shifted(float x, float y) { return Affine::Translation(x, y); }
+
+void PaintLeading(DrawList& list, const MenuGlyph& leading,
+                  const MenuPageMotion& motion, const Rgba& ink) {
+  const float scale = motion.check_scale;
+  const bool grows = scale != 1;
+  if (grows) {
+    const Point centre = leading.box.Centre();
+    list.PushMotion(Affine{.a = scale,
+                           .b = 0,
+                           .c = 0,
+                           .d = scale,
+                           .e = centre.x * (1 - scale),
+                           .f = centre.y * (1 - scale)},
+                    motion.check_opacity);
+  }
+  list.DrawIcon(leading.box, leading.icon, ink);
+  if (grows) {
+    list.PopMotion();
+  }
+}
+
+struct PanelPaint {
+  const MenuPanelLook* look = nullptr;
+  const Style* style = nullptr;
+  const Interaction* interaction = nullptr;
+  const MenuPageMotion* motion = nullptr;
+  float alpha = 1;
+};
+
+void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
+                   const PanelPaint& paint, bool hovered, bool current) {
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const float alpha = paint.alpha;
+  const float corner = kPanelRowCorner * look.scale;
+  Rgba ink = style.text_primary;
+  float value_alpha = kPanelValueOpacity;
+  if (current && look.television) {
+    list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
+    ink = kPanelFocusInk;
+    value_alpha = kPanelFocusValueOpacity;
+  } else if (hovered || current) {
+    list.FillRoundedRect(row.hit, corner, Scaled(style.menu_hover, alpha));
+  }
+  if (current && !look.television) {
+    list.StrokeRoundedRect(row.hit.Inflated(kPanelRingOffset + kPanelRing),
+                           corner + kPanelRingOffset + kPanelRing, kPanelRing,
+                           Scaled(style.focus_ring, alpha));
+  }
+  if (row.divider.has_value()) {
+    list.FillRoundedRect(*row.divider, 0,
+                         Scaled(style.text_primary, alpha * kPanelLineOpacity));
+  }
+  if (row.leading.has_value()) {
+    PaintLeading(list, *row.leading,
+                 row.selected && !row.command ? *paint.motion : kStill,
+                 Scaled(ink, alpha));
+  }
+  PaintBlock(list, row.label, Scaled(ink, alpha));
+  if (row.value.has_value()) {
+    PaintBlock(list, *row.value, Scaled(ink, alpha * value_alpha));
+  }
+  if (row.tag.has_value()) {
+    const float tag_alpha =
+        row.trailing.has_value() ? alpha * value_alpha : alpha;
+    const float fill =
+        current && look.television ? kPanelFocusTagOpacity : kPanelTagOpacity;
+    PaintTag(list, *row.tag, look.scale, Scaled(ink, tag_alpha * fill),
+             Scaled(ink, tag_alpha));
+  }
+  if (row.trailing.has_value()) {
+    list.DrawIcon(row.trailing->box, row.trailing->icon,
+                  Scaled(ink, alpha * value_alpha));
+  }
+}
+
+void PaintPage(DrawList& list, const MenuLayout& menu,
+               const PanelPaint& paint) {
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const Interaction& interaction = *paint.interaction;
+  const float alpha = paint.alpha;
+  if (menu.title) {
+    PaintBlock(list, *menu.title, Scaled(style.text_primary, alpha));
+  }
+  const bool hovering = interaction.menu_row.has_value();
+  for (std::size_t index = 0; index < menu.rows.size(); ++index) {
+    const MenuRowLayout& row = menu.rows[index];
+    const bool cut =
+        row.label.origin.y - row.label.font_size < look.list_top && !row.header;
+    if (cut) {
+      list.PushClip(Rect{menu.panel.x, look.list_top, menu.panel.width,
+                         menu.panel.Bottom() - look.list_top});
+    }
+    PaintPanelRow(list, row, paint, hovering && *interaction.menu_row == index,
+                  !hovering && row.highlighted &&
+                      (look.television || interaction.keyboard));
+    if (cut) {
+      list.PopClip();
+    }
+  }
+}
+
+void PaintPanel(DrawList& list, const MenuLayout& menu,
+                const PanelPaint& paint) {
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const Interaction& interaction = *paint.interaction;
+  const MenuPageMotion& motion = *paint.motion;
+  const float alpha = paint.alpha;
+  Rect panel = menu.panel;
+  if (motion.height.has_value()) {
+    panel.y = panel.Bottom() - *motion.height;
+    panel.height = *motion.height;
+  }
+  if (!menu.full_player) {
+    list.DrawSoftShadow(
+        SoftShadowCommand{.rect = panel,
+                          .radius = look.corner,
+                          .offset = kPanelShadowOffset * look.scale,
+                          .sigma = kPanelShadowSigma * look.scale,
+                          .alpha = kPanelShadowOpacity * alpha});
+  }
+  list.FillRoundedRect(panel, look.corner, Scaled(style.overlay, alpha));
+  if (look.opacity > 0) {
+    list.FillRoundedRect(panel, look.corner,
+                         Scaled(style.overlay, alpha * look.opacity));
+  }
+  list.PushClip(panel);
+  const float lift = panel.y - menu.panel.y;
+  if (motion.past != nullptr && motion.past->look.has_value()) {
+    Interaction calm = interaction;
+    calm.menu_row.reset();
+    list.PushMotion(Shifted(motion.past_shift, panel.y - motion.past->panel.y),
+                    motion.past_opacity);
+    PaintPage(list, *motion.past,
+              PanelPaint{.look = &*motion.past->look,
+                         .style = &style,
+                         .interaction = &calm,
+                         .motion = &kStill,
+                         .alpha = alpha});
+    list.PopMotion();
+  }
+  const bool moving = motion.shift != 0 || lift != 0 || motion.opacity != 1;
+  if (moving) {
+    list.PushMotion(Shifted(motion.shift, lift), motion.opacity);
+  }
+  PaintPage(list, menu, paint);
+  if (moving) {
+    list.PopMotion();
+  }
+  if (menu.more_below) {
+    PaintFade(list, panel, style.overlay, alpha);
+  }
+  if (menu.close && menu.close->icon) {
+    Rect close = *menu.close->icon;
+    close.y += lift;
+    list.DrawIcon(close, IconId::kClose, Scaled(style.text_primary, alpha));
+  }
+  list.PopClip();
+}
+
+void PaintBuiltInMenu(DrawList& list, const MenuLayout& menu,
+                      const Style& style, const Interaction& interaction,
+                      float alpha) {
+  if (menu.full_player) {
+    list.FillRoundedRect(menu.panel, 0, Scaled(style.elevated, alpha));
+  } else {
+    list.FillAndStrokeRoundedRect(menu.panel, style.radius_large,
+                                  Scaled(style.elevated, alpha), 1,
+                                  Scaled(style.border, alpha));
+  }
   list.PushClip(menu.panel);
+  if (menu.title) {
+    PaintBlock(list, *menu.title, Scaled(style.text_primary, alpha));
+  }
   const bool hovering = interaction.menu_row.has_value();
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     const MenuRowLayout& row = menu.rows[index];
@@ -61,7 +259,38 @@ void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
       PaintBlock(list, *row.marker, Scaled(style.text_secondary, alpha));
     }
   }
+  if (menu.more_below) {
+    PaintFade(list, menu.panel, style.elevated, alpha);
+  }
+  if (menu.close) {
+    PaintBlock(list, menu.close->glyph, Scaled(style.text_primary, alpha));
+  }
   list.PopClip();
+}
+
+}
+
+void PaintMenu(DrawList& list, const MenuLayout& menu, const Style& style,
+               const Interaction& interaction, float alpha,
+               const MenuPageMotion& motion, bool glass) {
+  if (IsSheetMenu(menu)) {
+    PaintSheetMenu(list, menu, style, interaction, alpha, motion, glass);
+    return;
+  }
+  if (menu.look.has_value() && menu.look->kind == MenuLookKind::kList) {
+    PaintListMenu(list, menu, style, interaction, alpha, motion);
+    return;
+  }
+  if (menu.look.has_value()) {
+    PaintPanel(list, menu,
+               PanelPaint{.look = &*menu.look,
+                          .style = &style,
+                          .interaction = &interaction,
+                          .motion = &motion,
+                          .alpha = alpha});
+    return;
+  }
+  PaintBuiltInMenu(list, menu, style, interaction, alpha);
 }
 
 }

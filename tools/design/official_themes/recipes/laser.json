@@ -1,0 +1,24 @@
+{
+  "name": "Laser",
+  "version": "0.1.0",
+  "description": "The bar runs along the lower edge and shows only what has played, with settings as a quiet list.",
+  "layout": "edge",
+  "bar": {
+    "awake_px": 7,
+    "near_opacity": 0,
+    "knob": "never"
+  },
+  "time": {
+    "separator": "·",
+    "text_px": 14
+  },
+  "spacing": {
+    "side_px": 24,
+    "bottom_px": 20,
+    "gap_px": 14,
+    "buttons_px": 22,
+    "captions_px": 66
+  },
+  "settings": "list",
+  "skip": "number"
+}

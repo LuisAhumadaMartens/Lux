@@ -1,0 +1,26 @@
+{
+  "name": "Beam",
+  "version": "0.1.0",
+  "description": "The bar runs along the lower edge and is always in view, with settings in a side drawer.",
+  "layout": "edge",
+  "bar": {
+    "awake_px": 7,
+    "rest_opacity": 0.2,
+    "knob": "never"
+  },
+  "time": {
+    "separator": "·",
+    "text_px": 14
+  },
+  "spacing": {
+    "side_px": 24,
+    "bottom_px": 20,
+    "gap_px": 14,
+    "buttons_px": 22,
+    "captions_px": 66
+  },
+  "settings": "drawer",
+  "skip": "number",
+  "volume": "upwards",
+  "details": true
+}

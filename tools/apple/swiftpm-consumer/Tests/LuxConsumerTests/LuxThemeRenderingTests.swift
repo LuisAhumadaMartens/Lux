@@ -147,12 +147,14 @@ final class LuxThemeSectionTests: XCTestCase {
     }
 
     @MainActor
-    func testFitAndFillFollowTheSettings() throws {
+    func testFitFollowsTheSettingsAndTheThemeDecidesTheFill() throws {
         let (player, model) = try themedModel(
             layout: .mobile, settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
+        let backdrop = try XCTUnwrap(model.viewModel.theme.color(.playerVideoBackdrop))
 
         XCTAssertEqual(model.videoPresentation.fit, .cover)
-        XCTAssertEqual(model.videoPresentation.fill, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertNotEqual(backdrop, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertEqual(model.videoPresentation.fill, backdrop)
         withExtendedLifetime(player) {}
     }
 
@@ -350,6 +352,7 @@ final class LuxThemeGoldenTests: XCTestCase {
         struct Theme: Decodable {
             let id: String
             let path: String
+            let schemes: [String]
         }
 
         let themes: [Theme]
@@ -476,7 +479,7 @@ final class LuxThemeGoldenTests: XCTestCase {
                 let context = LuxUITheme.context(
                     colorScheme: scheme, contrast: .standard, reduceMotion: false, density: density)
                 let subtitles = caption(state.caption, size: size, context: context)
-                for entry in index.themes {
+                for entry in index.themes where entry.schemes.contains(schemeName) {
                     let key = "theme_\(entry.path)_\(name)_\(schemeName)"
                     let player = try LuxPlayer()
                     try player.setSetting(entry.id, for: "ui.theme.id")

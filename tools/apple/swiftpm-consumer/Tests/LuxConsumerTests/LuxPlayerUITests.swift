@@ -30,6 +30,31 @@ final class LuxUIMessagesTests: XCTestCase {
         XCTAssertEqual(english.string(for: "ad.countdown", args: ["seconds": .integer(0)]), "Skip in 0 seconds")
     }
 
+    func testSpanishAndCatalanChooseBetweenOneAndOther() {
+        XCTAssertEqual(
+            messages("es").string(for: "ad.countdown", args: ["seconds": .integer(1)]), "Omitir en 1 segundo")
+        XCTAssertEqual(
+            messages("es").string(for: "ad.countdown", args: ["seconds": .integer(5)]), "Omitir en 5 segundos")
+        XCTAssertEqual(messages("ca").string(for: "ad.countdown", args: ["seconds": .integer(1)]), "Omet en 1 segon")
+        XCTAssertEqual(messages("ca").string(for: "ad.countdown", args: ["seconds": .integer(5)]), "Omet en 5 segons")
+    }
+
+    func testSeekBarCarriesChaptersAndTheAdClock() throws {
+        let json = """
+            {"version":1,"playhead":{"position_us":0,"rate":0,"anchor_us":0},"duration_us":10,"duration_known":true,
+             "live":false,"at_live_edge":false,"window_us":[0,10],"buffered_us":[],"ad_markers":[],
+             "chapters":[{"start_us":0,"end_us":5,"title":"Opening"}],
+             "ad":{"position_us":1,"rate":1,"anchor_us":2,"duration_us":null},"scrub":null}
+            """
+        let seek = try JSONDecoder().decode(LuxUISeekBar.self, from: Data(json.utf8))
+        XCTAssertEqual(seek.chapters?.map(\.title), ["Opening"])
+        XCTAssertEqual(seek.chapters?.first?.endMicroseconds, 5)
+        XCTAssertEqual(seek.ad?.anchorMicroseconds, 2)
+        XCTAssertNil(seek.ad?.durationMicroseconds)
+        XCTAssertNil(LuxUISeekBar.empty.chapters)
+        XCTAssertNil(LuxUISeekBar.empty.ad)
+    }
+
     func testRussianPluralUsesFourCategories() {
         let russian = messages("ru")
         XCTAssertEqual(
@@ -376,6 +401,46 @@ final class LuxUIRenderingTests: XCTestCase {
              "pip":{"suspended":false,"held":false,"restore":"inline","captions_mirrored":false},
              "layout":"\(destination.layout == .tv ? "tv" : "mobile")","rtl":false}
             """.utf8)
+    }
+
+    @MainActor
+    func testFallbackReplayAddsACentreButtonWithoutChangingTheTransport() throws {
+        let destination = Destination.current
+        let model = try controls(layout: destination.layout)
+        let theme = LuxUITheme(context: LuxUITheme.context(
+            colorScheme: .dark, contrast: .standard, reduceMotion: true, density: destination.density))
+        let host = LuxPlayerControlsBody(model: model, icons: try XCTUnwrap(LuxUIIcons(bundle: .module)),
+                                        theme: theme, remote: LuxRemoteController(target: model))
+        let ended = modes(at: destination, phase: "ended")
+        let size = destination.size
+
+        func renderEnded(centreVisible: Bool) throws -> CGImage {
+            let controls = Data("""
+                {"version":1,"items":[
+                  {"control_id":11,"name":"replay_centre","kind":"button","role":"button","slot":"leading",
+                   "visible":\(centreVisible),"enabled":true,"focusable":true,
+                   "label_key":"control.replay","icon_token":"icon.replay"},
+                  {"control_id":1,"name":"play_pause","kind":"button","role":"button","slot":"leading",
+                   "visible":true,"enabled":true,"focusable":true,
+                   "label_key":"control.replay","icon_token":"icon.replay"}]}
+                """.utf8)
+            model.apply(LuxUIFrame(changedSections: [.controls, .modes], nowMicroseconds: 0, versions: [])) {
+                $0 == .controls ? controls : ended
+            }
+            return try XCTUnwrap(render(host, size: size).cgImage)
+        }
+
+        func crop(_ image: CGImage, _ rect: CGRect) throws -> Data {
+            let region = try XCTUnwrap(image.cropping(to: rect))
+            return try XCTUnwrap(UIImage(cgImage: region).pngData())
+        }
+
+        let transportOnly = try renderEnded(centreVisible: false)
+        let withCentre = try renderEnded(centreVisible: true)
+        let centre = CGRect(x: size.width / 2 - 64, y: size.height / 2 - 64, width: 128, height: 128)
+        let bottom = CGRect(x: 0, y: size.height - 128, width: size.width, height: 128)
+        XCTAssertNotEqual(try crop(transportOnly, centre), try crop(withCentre, centre))
+        XCTAssertEqual(try crop(transportOnly, bottom), try crop(withCentre, bottom))
     }
 
     @MainActor

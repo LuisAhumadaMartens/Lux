@@ -43,11 +43,11 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 |--------|--------|
 | Playback | `Idle`, `Loading{spinner}`, `Playing`, `Paused`, `Buffering{spinner}`, `Ended`, `Error{code}` |
 | Chrome | `Shown`, `AutoHiding{deadline}`, `Pinned{menu, pointer, scrub}`, `Hidden` |
-| Menu | `Closed`, `Open{path, highlighted}` |
+| Menu | `Closed`, `Open{path, highlighted, category}` |
 | Ad | `Content`, `Break{owner, skip, click_through}` |
 | Presentation | `Inline`, `Fullscreen`, `PictureInPicture{restore, captions_mirrored, menu, focus}` |
 | PiP request | `None`, `Held{automatic}` |
-| Scrub | `Idle`, `Scrubbing{fraction}` |
+| Scrub | `Idle`, `Scrubbing{fraction, exact}` |
 | Focus | `None{restore}`, `On{target, restore}` |
 
 Facts that are not modes (the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, ad
@@ -137,7 +137,7 @@ already reduced state of the regions before it, and returns only its own region.
    path and the highlight follow their items by id, so a row that arrives above them, such as Audio or Quality once
    the tracks are known, does not move the highlight to another item. A submenu on the path that no longer exists
    closes the menu.
-4. **Ad rule.** An ad break closes the menu and ends a scrub.
+4. **Ad rule.** An ad break closes the menu and ends a scrub. So do a new load, a cleared source and a failure.
 5. **Menu rule.** A menu whose path or highlight no longer exists closes.
 6. **Presentation and PiP request.** See [Picture-in-picture](#picture-in-picture).
 7. **PiP rule.** While in PiP, the menu is closed and a scrub ends. When PiP ends, the suspended menu reopens.
@@ -232,6 +232,8 @@ region, so a timer that was overtaken (a short stall that resolved, an auto-hide
 | `kSpinner` | Entering `Loading` or `Buffering`. | Shows the spinner, so a stall shorter than `spinner_delay_ms` never flickers. |
 | `kValueText` | Playback starts and after each fire. | Samples the seek slider's value text every 5 seconds, so a screen reader does not chatter. |
 | `kLateFrame` | The host reports a late frame (`FrameLate`). Each report re-arms it and takes the newer generation. | Ends the two-second hold during which animations give way. |
+| `kDragFrame` | A scrub position lands while the finger still moves. | Sends the newest position. |
+| `kNotice` | A warning that the viewer should see arrives. A newer one re-arms it. | Takes the notice away after `kNoticeHoldUs` (6 s). |
 
 Tests use `Harness` (`test/umbra/ui/harness.h`), which applies `StartTimer` effects on a `FakeTickClock` and fires
 them in order as the clock advances. Nothing sleeps.
@@ -302,6 +304,7 @@ under #1741.
 `ViewModel` has six core sections for renderers, each with a `version` that increases whenever the section changes: **controls**,
 **menu**, **seek bar** (with the playhead), **focus** (target, restore target and the edges in each direction),
 **announcements** and **modes** (the playback phase, the spinner, the error panel with its catalogue code, the
+warning and the notice to show,
 chrome, ad mode with its phase, input owner, skip owner and state, countdown and pod position, presentation, the PiP state (`suspended`, `held`, `restore`,
 `captions_mirrored`), layout direction). It holds no display text.
 Labels, value text and announcements are string keys with typed arguments. A seventh, **layout**, carries the theme's
@@ -375,6 +378,14 @@ keyboard shortcut: Tab and Enter, or focus navigation on a remote, reach it unde
 `ads.ui.keyboard_shortcuts_during_ads`, and Escape never activates it. The desktop renderer draws it as an icon with
 its label, like the live badge, and the web component gives it the part `ad-learn-more-button`.
 
+In a theme with `ui.controls.spacing`, Learn more and Skip are not in the ad band. They stand at the start of the slot
+that closes the row of Play, and Tab and the arrow keys follow that order.
+
+A renderer without room for the volume button sends `ReportAdVolume` with `fits` set to false. The machine then hides
+the volume slider, and shows mute only while the sound is off or the volume is zero. The button is named “Unmute”, leads
+the ad buttons (`ControlView::leads_ads`) and never appears on a television. When it goes, focus moves to Play. The report
+is not viewer activity, so it does not wake the controls.
+
 ## Input
 
 Renderers normalise physical input into intents. The keyboard map is data in `keyboard_map.h`
@@ -418,6 +429,7 @@ With `lux-cli`, pass a comma-separated list such as `--set ui.double_tap_seek.de
   [the Compose renderer](android-compose.md#double-tap-seek) describes, and honour
   `ui.double_tap_seek.enabled`.
 
+Renderers send `UseInput` when the viewer changes between a mouse, touch and a remote control. The hide delay follows it.
 Pointer activity is `PointerActivity`, and `PointerEntered` and `PointerLeft` pin the chrome while the pointer
 is over the controls.
 
@@ -477,26 +489,69 @@ as the [`layout` section](ui-projection.md#layout). The theme's own settings lay
 ### Progress track, time display and idle state
 
 The theme layer sets the parameters of the progress track and the time display, and `umbra::ui` implements the
-behaviour once (ADR-0069, "Themes are a settings layer"). The **progress section** of the ViewModel carries the result
-and is not yet one of the sections the C ABI projects.
+behaviour once (ADR-0069, "Themes are a settings layer"). The [progress section](ui-projection.md#progress) carries
+the result to the renderer.
 
 - `ui.progress.rest`, `ui.progress.knob`, `ui.progress.segments` and `ui.progress.preview` pass through as parameters
   for the renderer. `visible` says whether the track is drawn at all and `awake` says whether it takes its awake look
   instead of the `rest` look.
-- `ui.progress.wake` decides what wakes the track. `always` keeps it awake whenever it is visible. `hover` wakes it
-  while the pointer is over it, and `proximity` while the pointer is within `ui.progress.proximity_px` logical pixels.
+- With the original track styling, `ui.progress.wake` decides what wakes the track. `always` keeps it awake whenever
+  it is visible. `hover` wakes it while the pointer is over it, and `proximity` while the pointer is within
+  `ui.progress.proximity_px` logical pixels.
   The renderer reports the distance from the pointer to the track with `PointerTrackDistance`, and `PointerLeft`
   forgets it. A distance of zero or less means the pointer is over the track. A scrub, or focus on the seek bar, also
   wakes the track.
-- On the mobile and television layouts no pointer hovers, so a track that wakes on `hover` or `proximity` is awake
-  whenever the controls are visible.
+- The original track wakes with the controls on mobile and television layouts where there is no hover pointer.
+- A positive `ui.progress.rest_height_px` selects the three-state track styling. The pointer entering the lower
+  third selects the near opacity and keeps the resting height. The track wakes on hover or within
+  `ui.progress.proximity_px` when wake is set to `proximity`. A drag or keyboard or remote focus also wakes it.
+  `ui.progress.wake = always` selects the awake styling while the controls are visible. An awake track uses the
+  awake height and 0.3 unplayed opacity, with a 0.25 fill up to the pointer during preview. With
+  `ui.progress.rest = line`, the played line stays visible at zero unplayed opacity. `ui.progress.show_buffered`
+  can suppress the buffered range in every state. The height changes over 160 ms, the unplayed opacity over
+  200 ms and the knob over 150 ms. Reduced motion makes these changes immediate. On a television the heights and the
+  knob are one and a half times as large. In high contrast the track and the control surface take their colours from the
+  theme's high contrast tokens, as they do without this styling.
+- `ui.time.separator` is the sign between the two times of a combined clock: `slash`, `bar` or `dot`.
+- A positive `ui.controls.spacing.gap_px` replaces the renderers' own distances in the control bar with those of the
+  theme. They measure from a 24-pixel icon. A renderer never changes a gap for the sake of a target, and neighbours
+  that are closer than their targets share the space between them in the middle. With a finger a button answers 10
+  pixels above its icon, 11 to each side and 14 below, so 46 by 48; with a pointer 10, 8 and 10, so 40 by 44. Below,
+  it ends at the lower edge of the player. A larger `target.minimum` widens these areas by the same amount. Where a
+  button and the seek bar overlap, the button wins. On a television a button has the size of `target.minimum`.
+  The renderer derives the values for small, portrait, touch and television players itself ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md)).
+- `ui.controls.spacing.captions_px` is the height of the captions above the lower edge while the controls show. When the
+  controls hide, captions rest 24 pixels above the edge, or 12 in a small player without touch. Renderers derive the heights for small,
+  portrait, live, touch and television players, and limit the text to 15, 13 and 12 pixels as the player gets smaller.
+  The "Up next" card rests at the same height, whether or not the controls show.
+- `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
+  contrast draw the bar without it.
+- `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
+  for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
+  shows, after the end and after an error.
+- `ui.controls.volume_direction` says where the volume slider opens. With `sideways` it opens beside the mute button
+  where that covers no other control, and upwards otherwise. With a mouse the seek bar counts only with its painted
+  track, so the slider may lie over the area around it. With touch the whole touch area of the seek bar stays clear. With `upwards` it always opens upwards, or downwards for a
+  mute button with room only below it.
+- `ui.controls.skip_feedback` says what answers a skip with a key or a double tap. `icon`, the default, is
+  the seek animation of the theme. `number` writes the seconds with their sign and `arrow` draws them inside a round
+  arrow that turns, both on the side the skip went towards. Skips in one direction add up while they follow each other
+  within 720 ms. A change of direction starts again. The total counts only what the position moved, so a skip against
+  the start or the end of less than half a second shows nothing. Ad breaks, open menus, the error screen, a
+  television and a live stream without a rewind window show none. A skip in a narrow player sits below the statistics
+  panel, and gives way where the panel fills the player. Reduced motion keeps the picture still.
+- `ui.controls.glass` says whether a glass surface behind the bottom controls fills the width, is an inset panel, or is
+  a panel that appears only while the pointer is near.
+- `ui.progress.ad_marks` marks an ad break on the track with a block or with a round dot in a gap. A dot goes away when
+  its break has passed. `ui.spinner.size_px` sets the size of the spinner. Renderers make it smaller in a small player
+  and 1.5 times as large on a television.
 - `ui.controls.idle` decides what is left when the controls hide. `hidden` hides the track with them. `progress` keeps
   the track visible, in its resting look unless something wakes it. The track is never visible in an ad break or in
   picture-in-picture, because the seek bar is not.
-- `ui.time.mode` is the time display's mode until the viewer clicks it. `CycleTimeMode` then moves to the entry of
-  `ui.time.toggle` after the current mode, wraps from the last entry to the first, and starts at the first entry when
-  the current mode is not in the list. An empty list makes the intent a no-op. The viewer's choice lasts until
-  `ui.time.mode` changes. Names in `ui.time.toggle` that are not time modes are ignored when the settings are read.
+- The theme's `clock.mode` sets the initial time display. `CycleTimeMode` advances through `clock.cycle` in order,
+  wraps at the end and starts at the first entry if the current mode is absent. An empty cycle makes the intent
+  a no-op. A successful theme selection resets the viewer's choice. Changes to palette, density and layout
+  preserve it.
 
 ### Animation slots
 
@@ -634,7 +689,20 @@ localisable. `label_args` appears in the ViewModel JSON only when it is not empt
 Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivate` and `MenuBack`. A pointer uses
 `MenuPick{index}`, which highlights the row at `index` in the current level and activates it as `MenuActivate` would:
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`
-and stays open. An index past the end of the level, or a pick while the menu is closed, changes nothing.
+and stays open. With `UiConfig::themed_menu`, a choice on a page of the settings keeps the menu open too, so that the
+viewer sees the new check mark. An index past the end of the level, or a pick while the menu is closed, changes nothing.
+
+With `UiConfig::list_menu` the settings show their categories beside the choices of one category, and the menu section
+carries `category`, the index of that category in the root. It is absent while it is zero. Activating a category shows
+its choices without moving the focus. The arrow towards the choices enters them and the other arrow returns, mirrored in
+a right-to-left layout. A pick can name a row of either column, and `MenuBack` closes the menu from both. Plug-in panels
+have one column and keep the rules above. [Amendment](../adr/0028-headless-ui-state-machine.md).
+
+A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
+open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the
+settings menu rules. An activation emits `PluginChoice{panel_id, item_id}` to the host. A track refresh can
+replace the settings catalogue while the viewer stays on the same plug-in page. An ad break or entry into
+picture-in-picture closes that page. [Plug-in panel decision](../adr/0098-render-plug-in-panels-with-the-settings-menu.md).
 
 ## Custom controls and settings
 
@@ -655,7 +723,8 @@ created through the driver ([UI projection](ui-projection.md)); a change to a ke
 
 | Field | Key | Default |
 |-------|-------------|---------|
-| `auto_hide_ms` | `ui.controls.auto_hide_ms` | 3000 |
+| `auto_hide_ms` | `ui.controls.auto_hide_ms`, or the theme's `ui.controls.auto_hide_touch_ms` or `ui.controls.auto_hide_tv_ms` in those layouts. 0 means they never hide on their own | 3000 |
+| `hide_delays` | The same three keys, for a pointer, touch and a remote control | none |
 | `seek_step_ms` | `ui.controls.seek_step_ms`, or `ui.tv.seek_step_ms` in the TV layout | 5000, or 10000 on TV |
 | `volume_step` | `ui.controls.volume_step` | 0.05 |
 | `spinner_delay_ms` | `ui.spinner.delay_ms` | 500 |

@@ -5,6 +5,7 @@
     - button "Mute"
     - slider "Volume": "1"
     - button "Learn more"
+    - progressbar "Advertisement"
     - button "Full screen"
     - button "Skip ad" [disabled]
   - status: Advertisement

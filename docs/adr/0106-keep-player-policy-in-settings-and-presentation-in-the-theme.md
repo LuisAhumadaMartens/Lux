@@ -72,3 +72,19 @@ presentation. [ADR-0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-
 governs host sizing, and
 [ADR-0093](0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
 governs caption styling.
+
+## Amendment: hide delays and fill, 2026-12-30
+
+Apps used the hide delays to keep the controls on screen, and the fill mode to turn on ambient fill. The maintainer
+decided on [#2262](https://github.com/LuisAhumadaMartens/Lux/issues/2262) that an app keeps both abilities and that,
+without them, every theme looks exactly as designed.
+
+- Every official theme declares `controls` with the values `theme` and `always`, and `fill` with the values `theme` and
+  `ambient`. `theme` is the default and brings no settings.
+- A hide delay of 0 in `ui.controls.auto_hide_ms` stops the controls hiding on their own. `controls=always` sets this
+  delay and the touch and television delays to 0.
+- A viewer can still dismiss controls that stay, with a tap, Back or Escape, and the next input brings them back. Back
+  therefore still leaves a television player: the first press hides the controls and the next reaches the app.
+- The three hide delays, `ui.video.fill.mode` and `ui.video.fill.color` belong to the theme. An app value does not
+  apply while a theme is attached.
+- Picture fit, the preferred box and hiding or ordering controls stay player settings.

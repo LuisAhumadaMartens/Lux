@@ -18,20 +18,39 @@ enum class PlayerMenuAction : std::uint8_t {
   kAutomaticQuality,
   kSelectText,
   kHideText,
-  kSetRate
+  kSetRate,
+  kTogglePictureInPicture,
+  kToggleMute,
+  kShowStatistics,
+  kSetVideoRange,
+  kSetVideoCodec,
+};
+
+struct CompactMenuControls {
+  bool picture_in_picture = false;
+  bool mute = false;
+  bool muted = false;
+  bool statistics = false;
 };
 
 struct PlayerMenuChoice {
   PlayerMenuAction action = PlayerMenuAction::kNone;
   std::string track_id;
   double rate = 0;
+  RangePreference range = RangePreference::kAuto;
+  QualityCodec codec = QualityCodec::kUnknown;
   friend bool operator==(const PlayerMenuChoice&,
                          const PlayerMenuChoice&) = default;
 };
 
 [[nodiscard]] std::string QualityLabel(const QualityOption& option);
+[[nodiscard]] std::string BestVariantId(const TrackCatalogue& tracks,
+                                        std::string_view member_id,
+                                        bool display_hdr);
 [[nodiscard]] std::shared_ptr<const MenuNode> BuildPlayerMenu(
-    const TrackCatalogue& tracks, std::string_view manual_quality_id);
+    const TrackCatalogue& tracks, std::string_view manual_quality_id,
+    CompactMenuControls compact = {}, bool live = false, bool themed = false,
+    bool display_hdr = false);
 [[nodiscard]] PlayerMenuChoice ParsePlayerMenuChoice(std::string_view item_id);
 
 }

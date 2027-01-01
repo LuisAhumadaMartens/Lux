@@ -11,11 +11,15 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/port.h"
+#include "umbra/base/json.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/picture_info.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
@@ -23,6 +27,7 @@
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/player_access.h"
+#include "umbra/player/settings.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/standing_warning.h"
 #include "umbra/player/text_track.h"
@@ -30,12 +35,110 @@
 #include "umbra/player/tracks.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/sizing.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
 
 namespace umbra::player_ui {
 namespace {
+
+constexpr std::string_view kPreferredRange = "video.preferred_range";
+constexpr std::string_view kPreferredCodec = "video.preferred_codec";
+
+std::string TextSetting(const player::Player& player, std::string_view key) {
+  const std::optional<player::SettingValue> value = player.settings().Get(key);
+  if (!value.has_value()) {
+    return {};
+  }
+  const auto* text = std::get_if<std::string>(&*value);
+  return text == nullptr ? std::string{} : *text;
+}
+
+ui::QualityCodec QualityCodecOf(player::VideoCodecFamily family) {
+  switch (family) {
+    case player::VideoCodecFamily::kUnknown:
+      return ui::QualityCodec::kUnknown;
+    case player::VideoCodecFamily::kH264:
+      return ui::QualityCodec::kH264;
+    case player::VideoCodecFamily::kHevc:
+      return ui::QualityCodec::kHevc;
+    case player::VideoCodecFamily::kAv1:
+      return ui::QualityCodec::kAv1;
+    case player::VideoCodecFamily::kVp9:
+      return ui::QualityCodec::kVp9;
+    case player::VideoCodecFamily::kVp8:
+      return ui::QualityCodec::kVp8;
+    case player::VideoCodecFamily::kTheora:
+      return ui::QualityCodec::kTheora;
+  }
+  return ui::QualityCodec::kUnknown;
+}
+
+ui::QualityRange QualityRangeOf(player::VideoDynamicRange range) {
+  switch (range) {
+    case player::VideoDynamicRange::kSdr:
+      return ui::QualityRange::kSdr;
+    case player::VideoDynamicRange::kPq:
+      return ui::QualityRange::kPq;
+    case player::VideoDynamicRange::kHlg:
+      return ui::QualityRange::kHlg;
+    case player::VideoDynamicRange::kDolbyVision:
+      return ui::QualityRange::kDolbyVision;
+  }
+  return ui::QualityRange::kSdr;
+}
+
+std::string_view RangeValue(ui::RangePreference range) {
+  switch (range) {
+    case ui::RangePreference::kAuto:
+      return "auto";
+    case ui::RangePreference::kHdr:
+      return "hdr";
+    case ui::RangePreference::kSdr:
+      return "sdr";
+  }
+  return "auto";
+}
+
+ui::RangePreference RangeChoiceOf(std::string_view value) {
+  if (value == "hdr") {
+    return ui::RangePreference::kHdr;
+  }
+  if (value == "sdr") {
+    return ui::RangePreference::kSdr;
+  }
+  return ui::RangePreference::kAuto;
+}
+
+std::string_view CodecValue(ui::QualityCodec codec) {
+  switch (codec) {
+    case ui::QualityCodec::kH264:
+      return "h264";
+    case ui::QualityCodec::kHevc:
+      return "hevc";
+    case ui::QualityCodec::kAv1:
+      return "av1";
+    case ui::QualityCodec::kVp9:
+      return "vp9";
+    case ui::QualityCodec::kUnknown:
+    case ui::QualityCodec::kVp8:
+    case ui::QualityCodec::kTheora:
+      return "auto";
+  }
+  return "auto";
+}
+
+ui::QualityCodec CodecChoiceOf(std::string_view value) {
+  for (const ui::QualityCodec codec :
+       {ui::QualityCodec::kH264, ui::QualityCodec::kHevc,
+        ui::QualityCodec::kAv1, ui::QualityCodec::kVp9}) {
+    if (value == CodecValue(codec)) {
+      return codec;
+    }
+  }
+  return ui::QualityCodec::kUnknown;
+}
 
 constexpr double kMicrosPerSecond = 1'000'000.0;
 
@@ -89,6 +192,19 @@ absl::Duration SeekStepFor(const settings::Snapshot& snapshot,
                                  : settings::kUiControlsSeekStepMs);
 }
 
+absl::Duration AutoHideFor(const settings::Snapshot& snapshot,
+                           ui::Layout layout) {
+  const auto standard = snapshot.Get(settings::kUiControlsAutoHideMs);
+  if (layout == ui::Layout::kDesktop) {
+    return standard;
+  }
+  const auto& key = layout == ui::Layout::kTv
+                        ? settings::kUiControlsAutoHideTvMs
+                        : settings::kUiControlsAutoHideTouchMs;
+  const auto own = snapshot.Get(key);
+  return own > absl::ZeroDuration() ? own : standard;
+}
+
 ui::VideoFit ToVideoFit(settings::UiVideoFit value) {
   switch (value) {
     case settings::UiVideoFit::kContain:
@@ -123,6 +239,56 @@ ui::TimeMode ToTimeMode(settings::UiTimeMode value) {
   return ui::TimeMode::kElapsedTotal;
 }
 
+ui::TimeSeparator ToTimeSeparator(settings::UiTimeSeparator value) {
+  switch (value) {
+    case settings::UiTimeSeparator::kSlash:
+      return ui::TimeSeparator::kSlash;
+    case settings::UiTimeSeparator::kBar:
+      return ui::TimeSeparator::kBar;
+    case settings::UiTimeSeparator::kDot:
+      return ui::TimeSeparator::kDot;
+  }
+  return ui::TimeSeparator::kSlash;
+}
+
+ui::ControlGlass ToControlGlass(settings::UiControlsGlass value) {
+  switch (value) {
+    case settings::UiControlsGlass::kFull:
+      return ui::ControlGlass::kFull;
+    case settings::UiControlsGlass::kInset:
+      return ui::ControlGlass::kInset;
+    case settings::UiControlsGlass::kAwake:
+      return ui::ControlGlass::kAwake;
+  }
+  return ui::ControlGlass::kFull;
+}
+
+ui::SkipFeedback ToSkipFeedback(settings::UiControlsSkipFeedback value) {
+  switch (value) {
+    case settings::UiControlsSkipFeedback::kIcon:
+      return ui::SkipFeedback::kIcon;
+    case settings::UiControlsSkipFeedback::kNumber:
+      return ui::SkipFeedback::kNumber;
+    case settings::UiControlsSkipFeedback::kArrow:
+      return ui::SkipFeedback::kArrow;
+  }
+  return ui::SkipFeedback::kIcon;
+}
+
+ui::CentrePlay ToCentrePlay(settings::UiControlsCentrePlay value) {
+  switch (value) {
+    case settings::UiControlsCentrePlay::kNone:
+      return ui::CentrePlay::kNone;
+    case settings::UiControlsCentrePlay::kBare:
+      return ui::CentrePlay::kBare;
+    case settings::UiControlsCentrePlay::kDisc:
+      return ui::CentrePlay::kDisc;
+    case settings::UiControlsCentrePlay::kGlass:
+      return ui::CentrePlay::kGlass;
+  }
+  return ui::CentrePlay::kNone;
+}
+
 std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
   constexpr std::array<std::pair<std::string_view, ui::TimeMode>, 5> kModes{
       {{"elapsed_total", ui::TimeMode::kElapsedTotal},
@@ -136,6 +302,12 @@ std::optional<ui::TimeMode> ParseTimeMode(std::string_view name) {
     }
   }
   return std::nullopt;
+}
+
+std::optional<ui::TimeMode> ParseTimeMode(const base::JsonValue* value) {
+  const auto* name =
+      value == nullptr ? nullptr : std::get_if<std::string>(&value->value);
+  return name == nullptr ? std::nullopt : ParseTimeMode(*name);
 }
 
 std::vector<ui::TimeMode> ToTimeToggle(const std::vector<std::string>& names) {
@@ -208,6 +380,20 @@ ui::MotionPreference ToMotionPreference(settings::UiMotionReduce value) {
   return ui::MotionPreference::kPlatform;
 }
 
+std::vector<ui::Chapter> ChaptersOf(const player::TextTrack& track) {
+  std::vector<ui::Chapter> chapters;
+  for (const player::TextCue& cue : track.cues()) {
+    ui::Chapter chapter{.start_us = SecondsToMicros(cue.start_time),
+                        .end_us = SecondsToMicros(cue.end_time),
+                        .title = {}};
+    for (const player::StyledTextRun& run : cue.runs) {
+      chapter.title += run.text;
+    }
+    chapters.push_back(std::move(chapter));
+  }
+  return chapters;
+}
+
 bool IsMenuTrack(const player::TextTrack& track) {
   return track.kind() == player::TextTrackKind::kSubtitles ||
          track.kind() == player::TextTrackKind::kCaptions;
@@ -236,7 +422,13 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       player::internal::SettingsAccess::Snapshot(player.settings());
   ui::UiConfig config;
   config.auto_hide_ms =
-      absl::ToInt64Milliseconds(snapshot.Get(settings::kUiControlsAutoHideMs));
+      absl::ToInt64Milliseconds(AutoHideFor(snapshot, layout));
+  const auto delay = [&snapshot](ui::Layout input) {
+    return absl::ToInt64Milliseconds(AutoHideFor(snapshot, input));
+  };
+  config.hide_delays = ui::HideDelays{.pointer_ms = delay(ui::Layout::kDesktop),
+                                      .touch_ms = delay(ui::Layout::kMobile),
+                                      .remote_ms = delay(ui::Layout::kTv)};
   config.seek_step_ms =
       absl::ToInt64Milliseconds(SeekStepFor(snapshot, layout));
   config.volume_step = snapshot.Get(settings::kUiControlsVolumeStep);
@@ -270,13 +462,71 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                  : ui::ProgressSegments::kNone;
   config.progress_preview =
       ToProgressPreview(snapshot.Get(settings::kUiProgressPreview));
+  const auto rest_height = snapshot.Get(settings::kUiProgressRestHeightPx);
+  if (rest_height > 0) {
+    const auto awake_height = snapshot.Get(settings::kUiProgressAwakeHeightPx);
+    config.progress_style = ui::ProgressStyle{
+        .rest_height_px = rest_height,
+        .awake_height_px = awake_height > 0 ? awake_height : rest_height,
+        .rest_opacity = snapshot.Get(settings::kUiProgressRestOpacity),
+        .near_opacity = snapshot.Get(settings::kUiProgressNearOpacity),
+        .show_buffered = snapshot.Get(settings::kUiProgressShowBuffered)};
+  }
+  const double shade_height =
+      snapshot.Get(settings::kUiSurfaceBottomShadeHeight);
+  if (shade_height > 0) {
+    const double smallest_height =
+        snapshot.Get(settings::kUiSurfaceBottomShadeSmallestHeight);
+    config.bottom_shade = ui::BottomShade{
+        .height = shade_height,
+        .rest_strength =
+            snapshot.Get(settings::kUiSurfaceBottomShadeRestStrength),
+        .near_strength =
+            snapshot.Get(settings::kUiSurfaceBottomShadeNearStrength),
+        .smallest_height =
+            smallest_height > 0 ? smallest_height : shade_height};
+  }
   config.time_mode = ToTimeMode(snapshot.Get(settings::kUiTimeMode));
+  config.time_separator =
+      ToTimeSeparator(snapshot.Get(settings::kUiTimeSeparator));
+  config.control_shadows = snapshot.Get(settings::kUiControlsShadows);
+  config.captions_button = snapshot.Get(settings::kUiControlsCaptionsButton);
+  config.control_glass =
+      ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
+  config.centre_play =
+      ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  config.volume_direction =
+      snapshot.Get(settings::kUiControlsVolumeDirection) ==
+              settings::UiControlsVolumeDirection::kUpwards
+          ? ui::VolumeDirection::kUpwards
+          : ui::VolumeDirection::kSideways;
+  config.skip_feedback =
+      ToSkipFeedback(snapshot.Get(settings::kUiControlsSkipFeedback));
+  config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==
+                            settings::UiProgressAdMarks::kDot
+                        ? ui::AdMarks::kDot
+                        : ui::AdMarks::kBlock;
+  config.spinner_size_px = snapshot.Get(settings::kUiSpinnerSizePx);
+  const auto gap = snapshot.Get(settings::kUiControlsSpacingGapPx);
+  if (gap > 0) {
+    const auto button_gap =
+        snapshot.Get(settings::kUiControlsSpacingButtonGapPx);
+    config.control_spacing = ui::ControlSpacing{
+        .gap_px = gap,
+        .button_gap_px = button_gap > 0 ? button_gap : gap,
+        .row_gap_px = snapshot.Get(settings::kUiControlsSpacingRowGapPx),
+        .side_px = snapshot.Get(settings::kUiControlsSpacingSidePx),
+        .bottom_px = snapshot.Get(settings::kUiControlsSpacingBottomPx),
+        .captions_px = snapshot.Get(settings::kUiControlsSpacingCaptionsPx)};
+  }
   config.time_toggle = ToTimeToggle(snapshot.Get(settings::kUiTimeToggle));
   config.controls_idle = snapshot.Get(settings::kUiControlsIdle) ==
                                  settings::UiControlsIdle::kProgress
                              ? ui::IdleMode::kProgress
                              : ui::IdleMode::kHidden;
   config.motion = ToMotionPreference(snapshot.Get(settings::kUiMotionReduce));
+  config.statistics = snapshot.Get(settings::kUiStatisticsEnabled);
+  config.error_details = snapshot.Get(settings::kUiErrorDetails);
   config.pip_enabled = snapshot.Get(settings::kUiPipEnabled);
   config.pip_auto_enter = snapshot.Get(settings::kUiPipAutoEnter);
   config.pip_mirror_captions = snapshot.Get(settings::kUiPipMirrorCaptions);
@@ -285,11 +535,44 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
   config.ads_keyboard_shortcuts =
       ToAdShortcuts(snapshot.Get(settings::kAdsUiKeyboardShortcutsDuringAds));
   config.size = SizingFromSettings(snapshot);
+  config.drag_seek_mode = snapshot.Get(settings::kPlaybackSeekDragMode) ==
+                                  settings::PlaybackSeekDragMode::kFast
+                              ? ui::DragSeekMode::kFast
+                              : ui::DragSeekMode::kAccurate;
   config.default_seek_mode = snapshot.Get(settings::kPlaybackSeekDefaultMode) ==
                                      settings::PlaybackSeekDefaultMode::kFast
                                  ? ui::DefaultSeekMode::kFast
                                  : ui::DefaultSeekMode::kAccurate;
   return config;
+}
+
+void ApplyThemeClock(ui::UiConfig& config, std::string_view theme_settings,
+                     std::uint64_t theme_generation) {
+  config.clock_theme_generation = theme_generation;
+  config.time_mode = ui::TimeMode::kElapsedTotal;
+  config.time_toggle.clear();
+  const absl::StatusOr<base::JsonValue> settings =
+      base::ParseJson(theme_settings, base::JsonLimits{});
+  if (!settings.ok()) {
+    return;
+  }
+  const auto mode = ParseTimeMode(settings->Find("ui.time.mode"));
+  if (!mode.has_value()) {
+    return;
+  }
+  config.time_mode = *mode;
+  const base::JsonValue* cycle = settings->Find("ui.time.toggle");
+  const auto* modes = cycle == nullptr
+                          ? nullptr
+                          : std::get_if<base::JsonValue::Array>(&cycle->value);
+  if (modes == nullptr) {
+    return;
+  }
+  for (const base::JsonValue& entry : *modes) {
+    if (const auto parsed = ParseTimeMode(&entry)) {
+      config.time_toggle.push_back(*parsed);
+    }
+  }
 }
 
 std::string UiLayoutOverride(const player::Player& player, ui::Layout layout) {
@@ -321,7 +604,8 @@ std::optional<bool> UiReducedMotionOverride(const player::Player& player) {
 
 bool IsUiConfigSetting(std::string_view key) {
   return key.starts_with("ui.") || key.starts_with("ads.ui.") ||
-         key == "playback.seek.default_mode";
+         key == "playback.seek.default_mode" ||
+         key == "playback.seek.drag_mode";
 }
 
 player::Subscription WatchUiConfig(player::Player& player, ui::Layout layout,
@@ -386,9 +670,16 @@ PlayerUiAdapter::PlayerUiAdapter(player::Player& player) : player_(player) {
   Forward<player::TextTrackAddEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTrackRemoveEvent>(ui::PlayerSignal::kTracksChanged);
   Forward<player::TextTracksChangeEvent>(ui::PlayerSignal::kTracksChanged);
+  subscriptions_.push_back(player::internal::PlayerAccess::AddSettingsListener(
+      player_, [this](std::string_view key) {
+        if (key == player::internal::kConnectionChangedKey) {
+          Signal(ui::PlayerSignal::kConnection);
+        }
+      }));
 }
 
 PlayerUiAdapter::~PlayerUiAdapter() {
+  HoldForScrub(false);
   alive_.reset();
   subscriptions_.clear();
 }
@@ -431,6 +722,14 @@ void PlayerUiAdapter::Seek(ui::Micros position_us, bool precise) {
   }
 }
 
+void PlayerUiAdapter::HoldForScrub(bool held) {
+  if (held_for_scrub_ == held) {
+    return;
+  }
+  held_for_scrub_ = held;
+  player::internal::PlayerAccess::HoldForScrub(player_, held);
+}
+
 void PlayerUiAdapter::SetVolume(double volume) {
   static_cast<void>(player_.set_volume(volume));
 }
@@ -447,6 +746,18 @@ bool PlayerUiAdapter::SelectQuality(std::string_view id) {
 
 bool PlayerUiAdapter::SelectAutomaticQuality() {
   return player_.ClearVideoTrackSelection();
+}
+
+bool PlayerUiAdapter::SetVideoChoice(const ui::VideoChoice& choice) {
+  const bool range_set =
+      !player_.settings()
+           .Set(kPreferredRange, std::string(RangeValue(choice.range)))
+           .has_value();
+  const bool codec_set =
+      !player_.settings()
+           .Set(kPreferredCodec, std::string(CodecValue(choice.codec)))
+           .has_value();
+  return range_set && codec_set;
 }
 
 bool PlayerUiAdapter::SelectText(std::string_view id) {
@@ -497,6 +808,10 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.duration_known = !std::isnan(duration);
   sample.live = std::isinf(duration);
   sample.at_live_edge = sample.live && player_.is_at_live_edge();
+  sample.dvr_enabled = player::internal::PlayerAccess::LiveDvrEnabled(player_);
+  sample.growing_live_window =
+      sample.live &&
+      player::internal::PlayerAccess::HasGrowingLiveWindow(player_);
   sample.duration_us = SecondsToMicros(duration);
   const player::TimeRanges seekable = player_.seekable();
   if (seekable.length() > 0U) {
@@ -510,6 +825,7 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.rate = player_.playback_rate();
   if (const std::optional<player::MediaError> error = player_.error()) {
     sample.error = error->detail().code;
+    sample.error_facts = ui::ErrorFactsOf(error->detail());
   }
   if (const std::optional<player::internal::StandingWarning> warning =
           player::internal::PlayerAccess::Warning(player_)) {
@@ -517,6 +833,11 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
                                         .severity = warning->detail.severity,
                                         .retryable = warning->detail.retryable,
                                         .sequence = warning->sequence};
+  }
+  if (const std::optional<pipeline::ConnectionLoss> loss =
+          player::internal::PlayerAccess::Connection(player_)) {
+    sample.connection = ui::ConnectionLoss{
+        .attempt = loss->attempt, .attempt_limit = loss->attempt_limit};
   }
   if (const std::optional<pipeline::PictureInfo> picture =
           player::internal::PlayerAccess::Picture(player_)) {
@@ -543,11 +864,26 @@ ui::TrackCatalogue PlayerUiAdapter::Tracks() const {
     tracks.quality.push_back({.id = track.id,
                               .label = track.label,
                               .height = track.height,
-                              .bitrate_bps = track.bitrate_bps});
+                              .bitrate_bps = track.bitrate_bps,
+                              .width = track.width,
+                              .frame_rate = track.frame_rate,
+                              .codec = QualityCodecOf(track.codec_family),
+                              .range = QualityRangeOf(track.dynamic_range),
+                              .playable = track.playable,
+                              .current = track.selected});
   }
+  tracks.video = {
+      .range = RangeChoiceOf(TextSetting(player_, kPreferredRange)),
+      .codec = CodecChoiceOf(TextSetting(player_, kPreferredCodec))};
+  tracks.hdr_output_allowed = TextSetting(player_, "video.hdr.mode") != "sdr";
   const player::TextTrackList& list = player_.text_tracks();
   for (std::size_t index = 0; index < list.length(); ++index) {
     const std::shared_ptr<player::TextTrack> track = list.item(index);
+    if (track != nullptr && tracks.chapters.empty() &&
+        track->kind() == player::TextTrackKind::kChapters &&
+        track->mode() != player::TextTrackMode::kDisabled) {
+      tracks.chapters = ChaptersOf(*track);
+    }
     if (track == nullptr || !IsMenuTrack(*track)) {
       continue;
     }

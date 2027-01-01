@@ -22,6 +22,80 @@ Initial window height in pixels. Must be positive.
 \var lux::desktop_ui::DesktopWindowOptions::fullscreen
 Whether the newly created window starts in fullscreen mode.
 
+\struct lux::desktop_ui::NextVideo
+The video the application offers when the current one ends.
+
+\var lux::desktop_ui::NextVideo::title
+Title shown on the card. An empty title offers nothing.
+
+\var lux::desktop_ui::NextVideo::source
+Source the window loads and plays when the card is used and no handler takes it over. It may be empty when a handler
+loads the video.
+
+\var lux::desktop_ui::NextVideo::duration_seconds
+Length shown on the card. Zero, a negative value or a value that is not finite hides it.
+
+\var lux::desktop_ui::NextVideo::poster_rgba
+Optional picture for the card: tightly packed RGBA rows with straight alpha. The window crops it to 16:9. A buffer
+whose size does not match the dimensions is ignored.
+
+\var lux::desktop_ui::NextVideo::poster_width
+Width of the picture in pixels, at most 8192.
+
+\var lux::desktop_ui::NextVideo::poster_height
+Height of the picture in pixels, at most 8192.
+
+\fn void lux::desktop_ui::DesktopWindow::SetNextVideo(std::optional<NextVideo> next)
+Offers a video for the end of the current one, or withdraws the offer with no value. The card counts down eight seconds
+and is never drawn over an ad. The offer is withdrawn when it is used. Calls from other sequences are ignored.
+
+\fn void lux::desktop_ui::DesktopWindow::SetPlayNextHandler(std::function<bool(const NextVideo&)> handler)
+Registers a handler that runs on the player's control sequence when the countdown ends or the viewer asks for the next
+video at once. It runs inside `RenderFrame` or `PumpEvents`, never inside the display refresh, so it may load another
+source. Returning true takes over; returning false lets the window load and play the source. An empty handler clears it.
+Calls from other sequences are ignored.
+
+\fn void lux::desktop_ui::DesktopWindow::SetPanelChoiceHandler(std::function<void(std::string_view, std::string_view)> handler)
+Registers a handler for plug-in choices and toggles on the player's control sequence. An empty handler clears it.
+Calls from other sequences are ignored. The handler receives the panel and item identifiers on the control sequence.
+Both string views are valid for the duration of the call.
+
+\enum lux::desktop_ui::PanelItemKind
+The navigation behaviour of an item in a themed plug-in panel.
+
+\var lux::desktop_ui::PanelItemKind::kPage
+Opens a page with children and a Back button.
+
+\var lux::desktop_ui::PanelItemKind::kChoice
+Reports a selection and closes the panel.
+
+\var lux::desktop_ui::PanelItemKind::kToggle
+Reports activation and keeps the current page open.
+
+\struct lux::desktop_ui::PanelItem
+A localised page, choice or toggle in a plug-in panel.
+
+\var lux::desktop_ui::PanelItem::id
+Non-empty UTF-8 identifier unique within the tree. The root identifies the panel in choice callbacks.
+
+\var lux::desktop_ui::PanelItem::label
+Non-empty plain UTF-8 text in the viewer's language.
+
+\var lux::desktop_ui::PanelItem::kind
+Role of the item. Defaults to a choice.
+
+\var lux::desktop_ui::PanelItem::selected
+Whether a choice or toggle is marked.
+
+\var lux::desktop_ui::PanelItem::children
+Ordered items in a page. A page requires at least one child. Choices and toggles have none.
+
+\fn bool lux::desktop_ui::DesktopWindow::ShowPanel(const PanelItem& page)
+Copies the page and opens it in the active theme. An update with the same panel ID keeps the current page and
+highlighted item when their IDs are still present. Accepts up to 128 items and eight levels including the root.
+Returns false for an invalid tree, during an ad or picture-in-picture, or when called outside the player's
+control sequence. A rejected request preserves the current page.
+
 \struct lux::desktop_ui::VideoEffectParameter
 One parameter that a registered video effect declares. It is experimental.
 

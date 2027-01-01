@@ -202,8 +202,11 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
     if (!config.output_mode.has_value()) {
       PunchOutVideo(config.streams);
     }
-    auto player = CreateReferencePlayer(std::move(config), std::move(callbacks),
-                                        *this, control_runner_);
+    ReferencePlayerOptions options;
+    options.audio_converter = this;
+    auto player =
+        CreateReferencePlayer(std::move(config), std::move(callbacks), *this,
+                              control_runner_, {}, std::move(options));
     if (!player.ok()) {
       return player.status();
     }

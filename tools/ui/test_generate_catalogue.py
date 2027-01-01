@@ -68,7 +68,8 @@ class CatalogueGeneratorTest(unittest.TestCase):
         apple = json.loads(self.outputs["antumbra/generated/Localizable.xcstrings"])
         android = {}
         for locale, directory in (
-                ("en", "values"), ("ru", "values-ru"),
+                ("en", "values"), ("es", "values-es"),
+                ("ca", "values-ca"), ("ru", "values-ru"),
                 ("en-XA", "values-en-rXA"), ("ar-XB", "values-ar-rXB")):
             root = ET.fromstring(self.outputs[
                 f"antumbra/generated/ui_strings/android/res/{directory}/strings.xml"])

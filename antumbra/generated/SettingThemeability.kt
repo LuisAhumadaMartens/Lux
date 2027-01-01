@@ -6,6 +6,8 @@ internal enum class SettingThemeability {
   companion object {
     fun forKey(key: String): SettingThemeability = when (key) {
       "ui.controls.auto_hide_ms" -> OPTIONAL
+      "ui.controls.auto_hide_touch_ms" -> OPTIONAL
+      "ui.controls.auto_hide_tv_ms" -> OPTIONAL
       "ui.controls.idle" -> OPTIONAL
       "ui.layout.desktop" -> OPTIONAL
       "ui.layout.mobile" -> OPTIONAL
@@ -21,6 +23,7 @@ internal enum class SettingThemeability {
       "ui.size.dynamic.max_aspect_ratio" -> OPTIONAL
       "ui.size.dynamic.min_aspect_ratio" -> OPTIONAL
       "ui.size.mode" -> OPTIONAL
+      "ui.spinner.delay_ms" -> OPTIONAL
       "ui.surface.glass.enabled" -> OPTIONAL
       "ui.time.mode" -> REQUIRED
       "ui.time.toggle" -> OPTIONAL

@@ -1,0 +1,46 @@
+{
+  "description": "The bar along the lower edge of the player, the controls above it.",
+  "classes": ["desktop", "mobile", "tv"],
+  "slots": {
+    "leading": ["play_pause", "live"],
+    "trailing": ["mute", "volume", "captions", "settings", "pip", "fullscreen"]
+  },
+  "rest": "trailing",
+  "regions": {
+    "bottom": {
+      "surface": "bar",
+      "rows": [
+        [
+          {
+            "item": "slot",
+            "slot": "leading"
+          },
+          {
+            "item": "time_primary"
+          },
+          {
+            "item": "spacer",
+            "grow": true
+          },
+          {
+            "item": "time_secondary"
+          },
+          {
+            "item": "slot",
+            "slot": "trailing"
+          }
+        ]
+      ]
+    },
+    "edge": {
+      "rows": [
+        [
+          {
+            "item": "progress",
+            "grow": true
+          }
+        ]
+      ]
+    }
+  }
+}

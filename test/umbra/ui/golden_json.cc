@@ -22,8 +22,9 @@ struct Overloaded : Fs... {
 template <class... Fs>
 Overloaded(Fs...) -> Overloaded<Fs...>;
 
-constexpr std::array<std::string_view, 4> kTimers{"auto_hide", "spinner",
-                                                  "value_text", "late_frame"};
+constexpr std::array<std::string_view, 7> kTimers{
+    "auto_hide",  "spinner", "value_text", "late_frame",
+    "drag_frame", "notice",  "up_next"};
 
 void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
   out.Begin('{');
@@ -62,6 +63,12 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                    out.Key("effect");
                    out.String("player_toggle_captions");
                  },
+                 [&out](const PlayerScrubHold& hold) {
+                   out.Key("effect");
+                   out.String("player_scrub_hold");
+                   out.Key("held");
+                   out.Bool(hold.held);
+                 },
                  [&out](const PlayerSeekToLive&) {
                    out.Key("effect");
                    out.String("player_seek_to_live");
@@ -98,6 +105,14 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                    out.Key("item");
                    out.String(choice.item_id);
                  },
+                 [&out](const PluginChoice& choice) {
+                   out.Key("effect");
+                   out.String("plugin_choice");
+                   out.Key("panel");
+                   out.String(choice.panel_id);
+                   out.Key("item");
+                   out.String(choice.item_id);
+                 },
                  [&out](const SkipAdRequested&) {
                    out.Key("effect");
                    out.String("skip_ad");
@@ -119,6 +134,10 @@ void WriteEffect(JsonWriter& out, const SequencedEffect& sequenced) {
                  [&out](const AdResumeRequested&) {
                    out.Key("effect");
                    out.String("ad_resume");
+                 },
+                 [&out](const PlayNextRequested&) {
+                   out.Key("effect");
+                   out.String("play_next");
                  }},
       sequenced.effect);
   out.End('}');

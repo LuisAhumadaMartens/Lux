@@ -183,6 +183,24 @@ base::ErrorDetail DetailForCreateFailure(const absl::Status& status) {
                           : base::ErrorCode::kDecoderInitializationFailed);
 }
 
+base::ErrorDetail WithCodecs(base::ErrorDetail detail,
+                             std::span<const penumbra::StreamConfig> streams) {
+  if (detail.code != base::ErrorCode::kCodecUnsupported) {
+    return detail;
+  }
+  std::string codecs;
+  for (const penumbra::StreamConfig& stream : streams) {
+    if (!stream.info.codec_string.empty()) {
+      codecs += codecs.empty() ? "" : ", ";
+      codecs += stream.info.codec_string;
+    }
+  }
+  if (!codecs.empty()) {
+    detail.context.emplace("codec", std::move(codecs));
+  }
+  return detail;
+}
+
 MediaErrorCode MediaErrorFor(const base::ErrorDetail& detail) {
   return static_cast<MediaErrorCode>(
       static_cast<int>(player::MediaErrorCodeFor(detail)));
@@ -448,6 +466,12 @@ class PlaybackStateMachine::SourceReceiver final : public SampleSink {
     }
   }
 
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss) override {
+    if (PlaybackStateMachine* machine = Live()) {
+      machine->OnConnectionChanged(loss);
+    }
+  }
+
  private:
   [[nodiscard]] PlaybackStateMachine* Live() const {
     if (machine_->machine == nullptr ||
@@ -551,8 +575,8 @@ PlaybackStateMachine::PlaybackStateMachine(
         std::min(config_.buffer.audio_max_bytes, limits.audio_max_bytes);
   }
   static_cast<void>(buffer_manager_.SetConfig(config_.buffer));
-  port_ = dynamic_cast<penumbra::Port*>(&factory_);
-  url_provider_ = dynamic_cast<penumbra::UrlPlayerProvider*>(&factory_);
+  port_ = factory_.AsPort();
+  url_provider_ = factory_.AsUrlPlayerProvider();
   if (port_ != nullptr) {
     buffer_manager_.SetPortBudgets(port_->GetBufferBudgets());
   }
@@ -640,6 +664,55 @@ PlaybackStateMachine::GetBufferedRange() const {
     return std::nullopt;
   }
   return BufferedRange{.start = range->start, .end = range->end};
+}
+
+const penumbra::StreamInfo* PlaybackStateMachine::SelectedStream(
+    penumbra::StreamType type) const {
+  assert(sequence_.CalledOnValidSequence());
+  for (const penumbra::StreamConfig& stream : description_.streams) {
+    if (stream.info.type() == type) {
+      return &stream.info;
+    }
+  }
+  return nullptr;
+}
+
+std::optional<penumbra::FrameCounters> PlaybackStateMachine::Frames() {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || Control() == nullptr) {
+    return std::nullopt;
+  }
+  const auto snapshot = Control()->GetSnapshot();
+  return snapshot.ok() ? std::optional(snapshot->frames) : std::nullopt;
+}
+
+std::optional<penumbra::TimeDelta> PlaybackStateMachine::BufferAhead() const {
+  assert(sequence_.CalledOnValidSequence());
+  if (!opened_ || seeking_ || error_.has_value()) {
+    return std::nullopt;
+  }
+  const auto position = PresentationTime();
+  const bool url = url_source_.has_value();
+  if (!position.is_finite() ||
+      (url ? !url_description_.has_value() : tracks_.empty())) {
+    return std::nullopt;
+  }
+  if (!url) {
+    const auto ahead = store_.ContiguousAhead(position);
+    return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
+  }
+  auto end = position;
+  for (const penumbra::TimeRange& range : url_description_->buffered) {
+    if (!range.start.is_finite() || !range.end.is_finite()) {
+      continue;
+    }
+    if (range.start > end) {
+      break;
+    }
+    end = std::max(end, range.end);
+  }
+  const auto ahead = end - position;
+  return ahead.is_finite() ? std::optional(ahead) : std::nullopt;
 }
 
 void PlaybackStateMachine::Fire(MediaEventType type,
@@ -1505,13 +1578,23 @@ void PlaybackStateMachine::ClearDefaultStartPosition() {
   default_start_mode_ = SeekMode::kAccurate;
 }
 
-void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode) {
+void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode,
+                                   bool initial_url_seek) {
   target = std::max(target, penumbra::MediaTime::Zero());
-  if (const std::optional<SeekableRange> range = GetSeekableRange();
-      range.has_value()) {
+  const auto range = GetSeekableRange();
+  if (range.has_value()) {
     target = std::clamp(target, range->start, range->end);
   } else if (duration_.is_finite()) {
     target = std::min(target, duration_);
+  }
+  if (initial_url_seek && UrlInterstitialsRequested() &&
+      config_.redirect_initial_url_seek) {
+    const auto from =
+        range ? std::clamp(position_, range->start, range->end) : position_;
+    if (const auto redirect = config_.redirect_initial_url_seek(from, target)) {
+      target = *redirect;
+      mode = SeekMode::kAccurate;
+    }
   }
   live_join_unstarted_ = false;
   const bool was_seeking = seeking_;
@@ -1556,7 +1639,7 @@ void PlaybackStateMachine::CompleteSeek() {
 }
 
 void PlaybackStateMachine::HandleEndOfPlayback() {
-  if (seeking_ || playback_ended_) {
+  if (seeking_ || scrub_held_ || playback_ended_) {
     return;
   }
   RefreshPosition();
@@ -2147,8 +2230,8 @@ void PlaybackStateMachine::EndQoeSession() {
 }
 
 double PlaybackStateMachine::DesiredPortRate() const {
-  if (paused_ || seeking_ || playback_ended_ || error_.has_value() ||
-      ready_ < ReadyState::kHaveFutureData) {
+  if (paused_ || scrub_held_ || seeking_ || playback_ended_ ||
+      error_.has_value() || ready_ < ReadyState::kHaveFutureData) {
     return 0.0;
   }
   return playback_rate_ * live_catchup_.rate;
@@ -2348,6 +2431,7 @@ absl::Status PlaybackStateMachine::CreateUrlPort(penumbra::MediaTime start) {
   config.video_ceiling = url_source_->video_ceiling;
   config.display = display_settings_;
   config.allow_external_playback = url_source_->allow_external_playback;
+  config.present_interstitials = url_source_->present_interstitials;
   config.preserves_pitch = preserves_pitch_;
   if (!config.preserves_pitch) {
     if (auto gap = CheckUrlPlayerGap(UrlPlayerGap::kPreservesPitchOff,
@@ -2394,6 +2478,9 @@ absl::Status PlaybackStateMachine::IssueUrlSeek(penumbra::MediaTime position,
     return status;
   }
   ticket_ = next;
+  if (UrlInterstitialsRequested() && config_.on_url_seek) {
+    config_.on_url_seek();
+  }
   position_ = position;
   port_state_ = PortState::kNone;
   rebuffering_ = false;
@@ -2410,8 +2497,20 @@ absl::Status PlaybackStateMachine::IssueUrlSeek(penumbra::MediaTime position,
                                  : url_player_->Seek(next, position);
 }
 
-void PlaybackStateMachine::OnUrlMediaChanged() {
+bool PlaybackStateMachine::UrlInterstitialsRequested() const {
+  return url_source_.has_value() && url_source_->present_interstitials;
+}
+
+void PlaybackStateMachine::OnUrlMediaChanged(
+    const penumbra::MediaChanged& change) {
   if (url_player_ == nullptr || error_.has_value()) {
+    return;
+  }
+  if (change.description) {
+    ApplyUrlDescription(*change.description);
+    return;
+  }
+  if (UrlInterstitialsRequested()) {
     return;
   }
   auto described = url_player_->GetMediaDescription();
@@ -2450,6 +2549,9 @@ void PlaybackStateMachine::ApplyUrlDescription(
       std::move(url_description_);
   url_description_ = std::move(next);
   const penumbra::UrlMediaDescription& current = *url_description_;
+  if (UrlInterstitialsRequested() && config_.on_url_interstitials) {
+    config_.on_url_interstitials(&current);
+  }
   RestoreUrlSelections();
   const penumbra::MediaTime previous_duration = duration_;
   duration_ = current.timeline.duration;
@@ -2473,14 +2575,20 @@ void PlaybackStateMachine::ApplyUrlDescription(
   }
   description_.video_tracks.clear();
   if (current.video_width > 0 && current.video_height > 0) {
-    description_.video_tracks.push_back({.id = "video",
-                                         .kind = player::VideoTrackKind::kMain,
-                                         .label = {},
-                                         .language = {},
-                                         .selected = true,
-                                         .height = current.video_height,
-                                         .bitrate_bps = 0,
-                                         .codec = {}});
+    description_.video_tracks.push_back(
+        {.id = "video",
+         .kind = player::VideoTrackKind::kMain,
+         .label = {},
+         .language = {},
+         .selected = true,
+         .height = current.video_height,
+         .bitrate_bps = 0,
+         .codec = {},
+         .width = current.video_width,
+         .frame_rate = 0,
+         .codec_family = player::VideoCodecFamily::kUnknown,
+         .dynamic_range = player::VideoDynamicRange::kSdr,
+         .playable = true});
   }
   events_.Wake();
   const auto gained_coverage = [](const penumbra::UrlMediaDescription& before,
@@ -2524,7 +2632,7 @@ void PlaybackStateMachine::ApplyUrlDescription(
       default_start_position_.reset();
       default_start_position_seconds_.reset();
       default_start_mode_ = SeekMode::kAccurate;
-      RunSeek(start, mode);
+      RunSeek(start, mode, true);
       CheckUrlLoadComplete();
       return;
     }
@@ -2893,7 +3001,7 @@ void PlaybackStateMachine::RefetchAtPosition() {
 void PlaybackStateMachine::RebuildPort() {
   absl::Status status = CreatePort();
   if (!status.ok()) {
-    FailFatal(DetailForCreateFailure(status));
+    FailFatal(WithCodecs(DetailForCreateFailure(status), description_.streams));
     return;
   }
   status = IssueSeek(position_);
@@ -2912,6 +3020,9 @@ std::unique_ptr<PlaybackStateMachine> PlaybackStateMachine::CreateAdPipeline()
   config.observe_memory_pressure = false;
   config.on_transition = {};
   config.on_output_selection = {};
+  config.on_url_interstitials = {};
+  config.on_url_seek = {};
+  config.redirect_initial_url_seek = {};
   config.on_frames_dropped = {};
   config.on_audio_underruns = {};
   config.on_metric = {};
@@ -2997,6 +3108,10 @@ std::optional<penumbra::MediaTime> PlaybackStateMachine::ParkedDuration()
 void PlaybackStateMachine::StopPort() {
   if (Control() == nullptr) {
     return;
+  }
+  if (url_player_ && UrlInterstitialsRequested() &&
+      config_.on_url_interstitials) {
+    config_.on_url_interstitials(nullptr);
   }
   FlushDroppedFrames();
   port_dropped_frames_ = 0;
@@ -3119,7 +3234,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   ReportLiveBounds(live_);
   absl::Status status = CreatePort();
   if (!status.ok()) {
-    FailFatal(DetailForCreateFailure(status));
+    FailFatal(WithCodecs(DetailForCreateFailure(status), description_.streams));
     return;
   }
   source_ticket_ = ticket_;
@@ -3274,8 +3389,9 @@ void PlaybackStateMachine::EvaluateLive() {
     at_live_edge_ = at_edge;
     Fire(MediaEventType::kLiveEdgeChange);
   }
-  if (!live_.has_value() || error_.has_value() || paused_ || seeking_ ||
-      playback_ended_ || !IsBehindLiveWindow(*live_, live_policy_, position_)) {
+  if (!live_.has_value() || error_.has_value() || paused_ || scrub_held_ ||
+      seeking_ || playback_ended_ ||
+      !IsBehindLiveWindow(*live_, live_policy_, position_)) {
     return;
   }
   RecoverBehindWindow();
@@ -3299,6 +3415,21 @@ void PlaybackStateMachine::ClearLiveCatchUp() {
   }
   live_catchup_.rate = 1.0;
   SyncPortRateOrFail();
+}
+
+void PlaybackStateMachine::HoldForScrub(bool held) {
+  assert(sequence_.CalledOnValidSequence());
+  if (scrub_held_ == held) {
+    return;
+  }
+  scrub_held_ = held;
+  if (shut_down_) {
+    return;
+  }
+  if (!held && port_state_ == PortState::kEnded) {
+    HandleEndOfPlayback();
+  }
+  Reevaluate();
 }
 
 void PlaybackStateMachine::HoldLiveCatchUp(bool held) {
@@ -3944,6 +4075,12 @@ void PlaybackStateMachine::OnSourceEndOfStream(penumbra::SeekTicket ticket,
   Reevaluate();
 }
 
+void PlaybackStateMachine::OnConnectionChanged(
+    std::optional<ConnectionLoss> loss) {
+  assert(sequence_.CalledOnValidSequence());
+  events_.Push(ConnectionChange{.loss = loss});
+}
+
 void PlaybackStateMachine::OnSourceError(base::ErrorDetail detail) {
   assert(sequence_.CalledOnValidSequence());
   if (detail.severity == base::ErrorSeverity::kFatal) {
@@ -3958,8 +4095,8 @@ void PlaybackStateMachine::OnPortEvent(penumbra::PlayerEvent event) {
   if (shut_down_ || Control() == nullptr || event.ticket != ticket_) {
     return;
   }
-  if (std::holds_alternative<penumbra::MediaChanged>(event.detail)) {
-    OnUrlMediaChanged();
+  if (const auto* media = std::get_if<penumbra::MediaChanged>(&event.detail)) {
+    OnUrlMediaChanged(*media);
   } else if (const auto* request =
                  std::get_if<penumbra::NeedsData>(&event.detail)) {
     OnNeedsData(*request);
@@ -4148,7 +4285,9 @@ void PlaybackStateMachine::OnPortState(const penumbra::StateChanged& change) {
                 std::max(snapshot->media_time, penumbra::MediaTime::Zero());
           }
         }
-        OnUrlMediaChanged();
+        if (!UrlInterstitialsRequested()) {
+          OnUrlMediaChanged({});
+        }
       }
       break;
     case penumbra::PlayerState::kStarved:

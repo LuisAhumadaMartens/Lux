@@ -363,27 +363,31 @@ TEST_F(CApiUiTest, TheVideoFitFollowsTheSettingAtTheNextFrame) {
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fit":"stretch")"));
 }
 
-TEST_F(CApiUiTest, TheVideoFillFollowsTheSettingsAtTheNextFrame) {
+TEST_F(CApiUiTest, AnAppChoosesTheAmbientFillThroughTheThemeOption) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   const std::string initial = Read(ui, LUX_UI_SECTION_MODES);
   EXPECT_TRUE(Has(initial, R"("video_fill_mode":"solid")"));
   EXPECT_TRUE(Has(initial, R"("video_fill_color":"{player.video.backdrop}")"));
 
-  constexpr std::string_view kColourKey = "ui.video.fill.color";
-  constexpr std::string_view kColour = "#336699";
-  ASSERT_EQ(lux_settings_set(player_handle_, kColourKey.data(),
-                             kColourKey.size(), kColour.data(), kColour.size()),
-            LUX_STATUS_OK);
   constexpr std::string_view kModeKey = "ui.video.fill.mode";
   constexpr std::string_view kAmbient = "ambient";
   ASSERT_EQ(lux_settings_set(player_handle_, kModeKey.data(), kModeKey.size(),
                              kAmbient.data(), kAmbient.size()),
             LUX_STATUS_OK);
   Take(ui);
-  const std::string changed = Read(ui, LUX_UI_SECTION_MODES);
-  EXPECT_TRUE(Has(changed, R"("video_fill_mode":"ambient")"));
-  EXPECT_TRUE(Has(changed, R"("video_fill_color":"#336699")"));
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fill_mode":"solid")"));
+
+  constexpr std::string_view kOptionsKey = "ui.theme.options";
+  constexpr std::string_view kOptions = "fill=ambient";
+  ASSERT_EQ(
+      lux_settings_set(player_handle_, kOptionsKey.data(), kOptionsKey.size(),
+                       kOptions.data(), kOptions.size()),
+      LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_MODES), R"("video_fill_mode":"ambient")"));
 }
 
 TEST_F(CApiUiTest, APlayerHasAtMostOneUi) {
@@ -577,7 +581,12 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_CYCLE_TIME_MODE + 1U),
+      Intent(LUX_UI_INTENT_TOGGLE_ERROR_DETAILS + 1U),
+      Intent(LUX_UI_INTENT_STATISTICS_HOLD_BEGIN, 4),
+      Intent(LUX_UI_INTENT_STATISTICS_HOLD_MOVE, 0, nan),
+      Intent(LUX_UI_INTENT_STATISTICS_ENTER_CODE, -1),
+      Intent(LUX_UI_INTENT_USE_INPUT, -1),
+      Intent(LUX_UI_INTENT_USE_INPUT, 3),
       Intent(LUX_UI_INTENT_NAVIGATE, LUX_UI_DIRECTION_RIGHT + 1),
       Intent(LUX_UI_INTENT_NAVIGATE, -1),
       Intent(LUX_UI_INTENT_MOVE_FOCUS, 9),
@@ -619,7 +628,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_CYCLE_TIME_MODE; ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_TOGGLE_ERROR_DETAILS; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {
@@ -812,7 +821,17 @@ TEST_F(CApiUiTest, SettingsChangedThroughTheApiReachTheRunningUi) {
             LUX_STATUS_OK);
   const lux_ui_intent activity = Intent(LUX_UI_INTENT_POINTER_ACTIVITY);
   ASSERT_EQ(lux_ui_dispatch(ui, &activity), LUX_STATUS_OK);
-  EXPECT_EQ(driver->Config().auto_hide_ms, 1200);
+  EXPECT_EQ(driver->Config().auto_hide_ms, 3000);
+  const std::string_view options_key = "ui.theme.options";
+  const std::string_view kept = "controls=always";
+  ASSERT_EQ(lux_settings_set(player_handle_, options_key.data(),
+                             options_key.size(), kept.data(), kept.size()),
+            LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_dispatch(ui, &activity), LUX_STATUS_OK);
+  EXPECT_EQ(driver->Config().auto_hide_ms, 0);
+  EXPECT_EQ(
+      driver->Config().hide_delays,
+      (umbra::ui::HideDelays{.pointer_ms = 0, .touch_ms = 0, .remote_ms = 0}));
   const std::string_view hidden_key = "ui.controls.hidden";
   ASSERT_EQ(lux_settings_set(player_handle_, hidden_key.data(),
                              hidden_key.size(), "mute", 4),
@@ -1449,7 +1468,7 @@ TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   Take(ui);
   EXPECT_EQ(lux_ui_report_ad_event(ui, nullptr), LUX_STATUS_INVALID_ARGUMENT);
   auto event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
-  event.struct_size = sizeof(event) - 1U;
+  event.struct_size = offsetof(lux_ui_ad_event, duration_seconds) - 1U;
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_END + 1);
   EXPECT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_INVALID_ARGUMENT);
@@ -1458,6 +1477,21 @@ TEST_F(CApiUiTest, AdEventsValidateTheirArguments) {
   EXPECT_EQ(Take(ui).changed_sections, 0U);
   event = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
   EXPECT_EQ(lux_ui_report_ad_event(0, &event), LUX_STATUS_INVALID_HANDLE);
+}
+
+TEST_F(CApiUiTest, AdEventsCarryTheDurationWhenTheStructHoldsIt) {
+  const lux_ui_handle ui = CreateUi();
+  auto event = AdEvent(LUX_UI_AD_EVENT_AD_START);
+  event.duration_seconds = 15.0;
+  event.struct_size = offsetof(lux_ui_ad_event, duration_seconds);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_SEEK_BAR), R"("duration_us":null})"));
+  event.struct_size = sizeof(event);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &event), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_SEEK_BAR), R"("duration_us":15000000})"));
 }
 
 TEST_F(CApiUiTest, ACustomControlIsHiddenDuringAnAdBreak) {
@@ -1876,13 +1910,13 @@ TEST_F(CApiUiThemeTest, ReportedHighContrastOrReducedMotionDrawsTheFillSolid) {
   EXPECT_EQ(mode(), penumbra::VideoFillMode::kAmbient);
 }
 
-TEST_F(CApiUiThemeTest, AFillColourSetInTheSettingsNeedsNoToken) {
+TEST_F(CApiUiThemeTest, ALiteralFillColourOfAThemeNeedsNoToken) {
   const lux_ui_handle ui = CreateUi();
-  Attach(ui);
-  constexpr std::string_view kKey = "ui.video.fill.color";
-  constexpr std::string_view kColour = "#102030";
-  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
-                             kColour.data(), kColour.size()),
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      MakeFeed(R"("ui.video.fill.color": "{player.video.backdrop}")",
+               R"("ui.video.fill.color": "#102030")");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
             LUX_STATUS_OK);
   source_->description.streams = {VideoStreamConfig()};
   source_->description.duration = penumbra::MediaTime::FromSeconds(60);
@@ -2440,14 +2474,16 @@ TEST_F(CApiUiThemeTest, ANewUiFallsBackFromALayoutTheThemeLacks) {
   EXPECT_EQ(LayoutName(ui), "two_row");
 }
 
-TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsSettings) {
+TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsThemeNotTheApp) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "buffered");
   SetApp("ui.progress.rest", "line");
-  const lux_ui_frame frame = Take(ui);
-  EXPECT_EQ(frame.changed_sections, Bit(LUX_UI_SECTION_PROGRESS));
+  EXPECT_EQ(Take(ui).changed_sections, 0U);
+  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "line");
 }
@@ -2492,21 +2528,87 @@ TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
             penumbra::VideoFillMode::kSolid);
 }
 
-TEST_F(CApiUiThemeTest, IntegratorAndUserValuesOutrankTheThemeOfAUi) {
+TEST_F(CApiUiThemeTest, AppValuesOutrankTheThemeOnlyOutsideWhatItOwns) {
   SetApp("ui.theme.id", "cat.lux.theme.edge");
   SetApp("ui.time.mode", "elapsed_total");
-  constexpr std::string_view kKey = "ui.progress.rest";
-  constexpr std::string_view kValue = "hidden";
-  ASSERT_EQ(lux_settings_set(player_handle_, kKey.data(), kKey.size(),
-                             kValue.data(), kValue.size()),
-            LUX_STATUS_OK);
+  SetApp("ui.progress.rest", "hidden");
+  SetApp("ui.video.fill.mode", "solid");
+  SetApp("ui.video.fit", "contain");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
-  EXPECT_EQ(Setting("ui.progress.rest"), "hidden");
+  EXPECT_EQ(Setting("ui.video.fit"), "contain");
+  EXPECT_EQ(Setting("ui.video.fill.mode"), "ambient");
+  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  EXPECT_EQ(Setting("ui.progress.rest"), "line");
   EXPECT_EQ(Setting("ui.progress.knob"), "never");
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
-            "hidden");
+            "line");
+  ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+  EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
+  EXPECT_EQ(Setting("ui.progress.rest"), "hidden");
+}
+
+TEST_F(CApiUiThemeTest, AThemeOwnsTheClockDespiteAppSettings) {
+  SetApp("ui.time.mode", "remaining");
+  SetApp("ui.time.toggle", R"(["split_total"])");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"elapsed_total")"));
+  const lux_ui_intent cycle = Intent(LUX_UI_INTENT_CYCLE_TIME_MODE);
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_PROGRESS),
+                  R"("time_mode":"elapsed_remaining")"));
+  SetApp("ui.time.mode", "split_remaining");
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_PROGRESS),
+                  R"("time_mode":"elapsed_remaining")"));
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"elapsed_total")"));
+}
+
+TEST_F(CApiUiThemeTest, SwitchingClockWithTheSameInitialModeClearsTheChoice) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  const lux_ui_intent cycle = Intent(LUX_UI_INTENT_CYCLE_TIME_MODE);
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_PROGRESS),
+                  R"("time_mode":"elapsed_remaining")"));
+
+  std::unique_ptr<umbra::theme::ThemeFeed> legacy = MakeFeed(
+      R"("ui.time.mode": "remaining",)", R"("ui.time.mode": "elapsed_total",)");
+  ASSERT_NE(legacy, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(legacy)),
+            LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"elapsed_total")"));
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  EXPECT_TRUE(
+      Has(Read(ui, LUX_UI_SECTION_PROGRESS), R"("time_mode":"remaining")"));
+}
+
+TEST_F(CApiUiThemeTest, AnOmittedCycleDoesNotUseLegacyToggleValues) {
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
+      "\"contract\": 1\n  },",
+      "\"contract\": 2\n  },\n  \"clock\": {\"mode\": \"split_total\"},");
+  ASSERT_NE(feed, nullptr);
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
+  Take(ui);
+  const lux_ui_intent cycle = Intent(LUX_UI_INTENT_CYCLE_TIME_MODE);
+  ASSERT_EQ(lux_ui_dispatch(ui, &cycle), LUX_STATUS_OK);
+  Take(ui);
+  const std::string progress = Read(ui, LUX_UI_SECTION_PROGRESS);
+  EXPECT_TRUE(Has(progress, R"("time_mode":"split_total")"));
+  EXPECT_TRUE(Has(progress, R"("time_toggle":false)"));
 }
 
 TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {

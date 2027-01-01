@@ -195,6 +195,37 @@ TEST(SectionDecodeTest, RefusesAnAnimationOutsideItsLimits) {
   EXPECT_FALSE(DecodeDecorationsSection("{}").ok());
 }
 
+TEST(SectionDecodeTest, TheSettingsMenuIsEmptyWithoutAStyle) {
+  EXPECT_EQ(DecodeSettingsMenu(R"({"settings_menu":"panel"})").value(),
+            "panel");
+  EXPECT_EQ(DecodeSettingsMenu(R"({"animations":{}})").value(), "");
+  EXPECT_FALSE(DecodeSettingsMenu(R"({"settings_menu":4})").ok());
+  EXPECT_FALSE(DecodeSettingsMenu("[]").ok());
+}
+
+TEST(SectionDecodeTest, CombinedDrawingDecodeValidatesBothMaps) {
+  const auto valid = DecodeDrawingsSection(
+      R"({"icons":{"play":{"view_box":[0,0,24,24],"nodes":[)"
+      R"({"element":"svg","parent":null,"attributes":{},"commands":[]}] }},)"
+      R"("decorations":{"panel":{"view_box":[0,0,24,24],"nodes":[)"
+      R"({"element":"svg","parent":null,"attributes":{},"commands":[]}] }}})");
+  ASSERT_TRUE(valid.ok()) << valid.status();
+  EXPECT_TRUE(valid->icons.contains("play"));
+  EXPECT_TRUE(valid->decorations.contains("panel"));
+
+  constexpr std::string_view kMalformed =
+      R"({"icons":{},"decorations":{"panel":null}})";
+  EXPECT_TRUE(DecodeIconsSection(kMalformed).ok());
+  EXPECT_FALSE(DecodeDrawingsSection(kMalformed).ok());
+}
+
+TEST(SectionDecodeTest, TechnicalDetailsDefaultToHidden) {
+  EXPECT_TRUE(DecodeDetailed(R"({"detailed":true})").value());
+  EXPECT_FALSE(DecodeDetailed(R"({"animations":{}})").value());
+  EXPECT_FALSE(DecodeDetailed(R"({"detailed":4})").ok());
+  EXPECT_FALSE(DecodeDetailed("[]").ok());
+}
+
 TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
   for (const std::string name : {"classic", "edge", "inline"}) {
     std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + name + ".luxc",
@@ -220,12 +251,9 @@ TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
       const auto tokens = DecodeTokensSection(body(ThemeSection::kTokens));
       ASSERT_TRUE(tokens.ok()) << name << " " << tokens.status();
       EXPECT_FALSE(tokens->empty());
-      const auto icons = DecodeIconsSection(body(ThemeSection::kIcons));
-      ASSERT_TRUE(icons.ok()) << name << " " << icons.status();
-      EXPECT_FALSE(icons->empty());
-      const auto decorations =
-          DecodeDecorationsSection(body(ThemeSection::kIcons));
-      ASSERT_TRUE(decorations.ok()) << name << " " << decorations.status();
+      const auto drawings = DecodeDrawingsSection(body(ThemeSection::kIcons));
+      ASSERT_TRUE(drawings.ok()) << name << " " << drawings.status();
+      EXPECT_FALSE(drawings->icons.empty());
       const auto animations =
           DecodeAnimationsSection(body(ThemeSection::kAnimations));
       ASSERT_TRUE(animations.ok()) << name << " " << animations.status();

@@ -1,0 +1,409 @@
+{
+  "$schema": "https://lux.cat/schemas/theme/1/theme.schema.json",
+  "format": 1,
+  "id": "cat.lux.theme.opal",
+  "name": "Opal",
+  "version": "0.1.0",
+  "description": "Two rows on a sheet of glass, with a bar that is always in view and glass settings.",
+  "licence": "Apache-2.0",
+  "requires": {
+    "contract": 2
+  },
+  "schemes": [
+    "dark"
+  ],
+  "sizing": "dynamic",
+  "aspectRatio": "16:9",
+  "tokens": {
+    "base": [
+      "tokens/primitives.tokens.json",
+      "tokens/theme.tokens.json",
+      "tokens/semantic.tokens.json",
+      "tokens/components.tokens.json"
+    ],
+    "contexts": {
+      "contrast": {
+        "high": [
+          "tokens/contrast-high.tokens.json"
+        ]
+      },
+      "density": {
+        "phone": [
+          "tokens/density-phone.tokens.json"
+        ],
+        "tablet": [
+          "tokens/density-tablet.tokens.json"
+        ],
+        "tv": [
+          "tokens/density-tv.tokens.json"
+        ]
+      },
+      "motion": {
+        "reduced": [
+          "tokens/motion-reduced.tokens.json"
+        ]
+      },
+      "dynamic-range": {
+        "hdr": [
+          "tokens/dynamic-range-hdr.tokens.json"
+        ]
+      }
+    }
+  },
+  "options": {
+    "controls": {
+      "description": "Whether the controls hide as the theme says or stay on screen.",
+      "values": [
+        "theme",
+        "always"
+      ],
+      "default": "theme",
+      "settings": {
+        "always": {
+          "ui.controls.auto_hide_ms": 0,
+          "ui.controls.auto_hide_touch_ms": 0,
+          "ui.controls.auto_hide_tv_ms": 0
+        }
+      }
+    },
+    "fill": {
+      "description": "Whether the area around the picture is filled as the theme says or with the ambient picture.",
+      "values": [
+        "theme",
+        "ambient"
+      ],
+      "default": "theme",
+      "settings": {
+        "ambient": {
+          "ui.video.fill.mode": "ambient"
+        }
+      }
+    }
+  },
+  "routeControls": {
+    "airplay": {
+      "tint": "{color.control.foreground}",
+      "size": "{target.minimum}"
+    },
+    "cast": {
+      "tint": "{color.control.foreground}"
+    }
+  },
+  "icons": {
+    "play": "icons/play.svg",
+    "pause": "icons/pause.svg",
+    "volume_on": "icons/volume-on.svg",
+    "volume_low": "icons/volume-low.svg",
+    "volume_off": "icons/volume-off.svg",
+    "fullscreen_enter": "icons/fullscreen-enter.svg",
+    "fullscreen_exit": "icons/fullscreen-exit.svg",
+    "settings": "icons/settings.svg",
+    "skip_ad": "icons/skip-ad.svg",
+    "error": "icons/error.svg",
+    "dot": "icons/dot.svg",
+    "seek": "icons/seek.svg",
+    "seek_back": "icons/seek-back.svg",
+    "seek_forward": "icons/seek-forward.svg",
+    "pip": "icons/pip.svg",
+    "captions": "icons/captions.svg",
+    "spinner": "icons/spinner.svg",
+    "open_external": "icons/open-external.svg",
+    "arrow_up": "icons/arrow-up.svg",
+    "arrow_right": "icons/arrow-right.svg",
+    "arrow_down": "icons/arrow-down.svg",
+    "arrow_left": "icons/arrow-left.svg",
+    "back": "icons/back.svg",
+    "check": "icons/check.svg",
+    "chevron": "icons/chevron.svg",
+    "close": "icons/close.svg",
+    "copy": "icons/copy.svg",
+    "captions_on": "icons/captions-on.svg",
+    "stats": "icons/stats.svg"
+  },
+  "animations": {
+    "controls.show": {
+      "duration_ms": 250,
+      "tracks": [
+        {
+          "target": "region.bottom",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        },
+        {
+          "target": "region.bottom",
+          "property": "translate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [0, 0.03],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [0, 0]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 1,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 0,
+                "easing": "{motion.easing.standard}"
+              },
+              {
+                "at": 1,
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "controls.hide": {
+      "duration_ms": 110,
+      "tracks": [
+        {
+          "target": "region.bottom",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 1,
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": 0
+            }
+          ]
+        },
+        {
+          "target": "region.bottom",
+          "property": "translate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [0, 0],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [0, 0.03]
+            }
+          ]
+        }
+      ],
+      "reduced": {
+        "duration_ms": 1,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 1,
+                "easing": "{motion.easing.standard}"
+              },
+              {
+                "at": 1,
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "loading": {
+      "duration_ms": 1000,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "rotate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "linear"
+            },
+            {
+              "at": 1,
+              "value": 360
+            }
+          ]
+        }
+      ]
+    },
+    "buffering": {
+      "duration_ms": 1000,
+      "tracks": [
+        {
+          "target": "icon",
+          "property": "rotate",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "linear"
+            },
+            {
+              "at": 1,
+              "value": 360
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "filters": {
+    "bar_glass": [
+      {
+        "op": "blur",
+        "radius_px": 20
+      },
+      {
+        "op": "saturate",
+        "amount": 1.65
+      }
+    ]
+  },
+  "surfaces": {
+    "bar": {
+      "kind": "glass",
+      "filter": "bar_glass",
+      "tint": "{color.ink}",
+      "fallback": "{color.surface.elevated}"
+    }
+  },
+  "settingsMenu": "sheet",
+  "detailed": true,
+  "statistics": {
+    "surface": "glass",
+    "inSettings": true
+  },
+  "layoutDefaults": {
+    "desktop": "two_rows",
+    "mobile": "two_rows",
+    "tv": "two_rows"
+  },
+  "layouts": {
+    "two_rows": {
+      "description": "The bar above; play, the time and the other controls below.",
+      "classes": [
+        "desktop",
+        "mobile",
+        "tv"
+      ],
+      "slots": {
+        "leading": [
+          "play_pause",
+          "live"
+        ],
+        "trailing": [
+          "mute",
+          "volume",
+          "captions",
+          "settings",
+          "pip",
+          "fullscreen"
+        ]
+      },
+      "rest": "trailing",
+      "regions": {
+        "bottom": {
+          "surface": "bar",
+          "rows": [
+            [
+              {
+                "item": "progress",
+                "grow": true
+              }
+            ],
+            [
+              {
+                "item": "slot",
+                "slot": "leading"
+              },
+              {
+                "item": "time_primary"
+              },
+              {
+                "item": "spacer",
+                "grow": true
+              },
+              {
+                "item": "time_secondary"
+              },
+              {
+                "item": "slot",
+                "slot": "trailing"
+              }
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "clock": {
+    "mode": "elapsed_total",
+    "cycle": [
+      "elapsed_total",
+      "elapsed_remaining"
+    ]
+  },
+  "settings": {
+    "ui.progress.rest": "line",
+    "ui.progress.wake": "hover",
+    "ui.progress.rest_height_px": 5,
+    "ui.progress.awake_height_px": 8,
+    "ui.progress.rest_opacity": 0.2,
+    "ui.progress.near_opacity": 0.2,
+    "ui.progress.show_buffered": false,
+    "ui.progress.knob": "always",
+    "ui.progress.segments": "none",
+    "ui.surface.bottom_shade.height": 0.42,
+    "ui.surface.bottom_shade.smallest_height": 0.6,
+    "ui.surface.bottom_shade.rest_strength": 0,
+    "ui.surface.bottom_shade.near_strength": 1,
+    "ui.controls.spacing.gap_px": 16,
+    "ui.controls.spacing.button_gap_px": 20,
+    "ui.controls.spacing.row_gap_px": 12,
+    "ui.controls.spacing.side_px": 20,
+    "ui.controls.spacing.bottom_px": 14,
+    "ui.controls.spacing.captions_px": 104,
+    "ui.controls.shadows": true,
+    "ui.time.separator": "slash",
+    "ui.controls.centre_play": "glass",
+    "ui.controls.volume_direction": "upwards",
+    "ui.controls.skip_feedback": "arrow",
+    "ui.progress.preview": "thumbnail",
+    "ui.progress.ad_marks": "dot",
+    "ui.controls.captions_button": true,
+    "ui.controls.auto_hide_ms": 2500,
+    "ui.controls.auto_hide_touch_ms": 3000,
+    "ui.controls.auto_hide_tv_ms": 4000,
+    "ui.controls.idle": "hidden",
+    "ui.spinner.size_px": 56,
+    "ui.video.fill.mode": "solid",
+    "ui.video.fill.color": "{player.video.backdrop}",
+    "ui.surface.glass.enabled": true,
+    "ui.controls.glass": "inset"
+  }
+}

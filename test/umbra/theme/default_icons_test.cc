@@ -41,8 +41,8 @@ TEST(DefaultIconsTest, TheDefaultSetCoversEveryReplaceableIcon) {
   for (const DefaultIcon& icon : EmbeddedIcons()) {
     names.insert(icon.name);
   }
+  EXPECT_EQ(names.erase("replay"), 1U);
   EXPECT_EQ(names, contract.replaceable_icons);
-  EXPECT_EQ(EmbeddedIcons().size(), contract.replaceable_icons.size());
 }
 
 TEST(DefaultIconsTest, EveryDefaultIconReadsAsSvgOnTheContractGrid) {
@@ -109,7 +109,8 @@ TEST(ResolveIconsTest, AThemeWithOneIconResolvesEveryOtherFromTheDefaults) {
       ++omitted;
     }
   }
-  EXPECT_EQ(omitted, contract.replaceable_icons.size() - 1);
+  EXPECT_EQ(omitted, contract.replaceable_icons.size() -
+                         contract.icon_introduction.size() - 1);
 
   const auto resolved = ResolveIcons(files, contract);
   ASSERT_TRUE(resolved.ok()) << resolved.status();
@@ -117,9 +118,16 @@ TEST(ResolveIconsTest, AThemeWithOneIconResolvesEveryOtherFromTheDefaults) {
   for (const auto& [name, icon] : *resolved) {
     EXPECT_EQ(icon.name, name);
     EXPECT_EQ(icon.from_theme, name == "play") << name;
-    EXPECT_EQ(icon.svg, name == "play" ? files["icons/play.svg"]
-                                       : FindDefaultIcon(name)->svg)
-        << name;
+    const DefaultIcon* fallback = FindDefaultIcon(name);
+    ASSERT_NE(fallback, nullptr);
+    if (name == "play") {
+      EXPECT_EQ(icon.svg, files.at("icons/play.svg"));
+    } else if (name == "stats") {
+      EXPECT_FALSE(fallback->legacy_svg.empty());
+      EXPECT_EQ(icon.svg, fallback->legacy_svg);
+    } else {
+      EXPECT_EQ(icon.svg, fallback->svg) << name;
+    }
   }
 }
 
@@ -197,7 +205,32 @@ TEST(OfficialThemeTest, AnOfficialThemeMissingAnIconFailsTheStrictCheck) {
       ++required;
     }
   }
+  EXPECT_EQ(required, contract.replaceable_icons.size() -
+                          contract.icon_introduction.size() - 1);
+}
+
+TEST(OfficialThemeTest, ContractTwoRequiresTheNewIconsAndResolvesTheDefaults) {
+  ThemeFiles files = MinimalTheme();
+  files["theme.json"] =
+      R"({"id":"cat.example.dusk","name":"Dusk","version":"1.0.0",)"
+      R"("requires":{"contract":2},"icons":{"play":"icons/play.svg"}})";
+  const Contract& contract = EmbeddedContract();
+  std::vector<Diagnostic> diagnostics;
+  EXPECT_FALSE(ValidateTheme(files, contract,
+                             ValidationOptions{.official = true}, diagnostics));
+  size_t required = 0;
+  for (const Diagnostic& diagnostic : diagnostics) {
+    required += diagnostic.rule == "theme.icon.required" ? 1U : 0U;
+  }
   EXPECT_EQ(required, contract.replaceable_icons.size() - 1);
+  const auto resolved = ResolveIcons(files, contract);
+  ASSERT_TRUE(resolved.ok()) << resolved.status();
+  for (const auto& [name, introduced] : contract.icon_introduction) {
+    EXPECT_EQ(introduced, 2);
+    EXPECT_FALSE(resolved->at(name).from_theme);
+    ASSERT_NE(FindDefaultIcon(name), nullptr);
+    EXPECT_EQ(resolved->at(name).svg, FindDefaultIcon(name)->svg);
+  }
 }
 
 TEST(OfficialThemeTest, ACommunityThemeMissingAnIconOnlyWarns) {

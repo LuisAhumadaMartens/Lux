@@ -98,6 +98,11 @@ def validate_setting(record, release):
     if themeable != "no":
         require(record["key"].startswith("ui.") and not record["key"].startswith("ui.theme."),
                 "only UI settings outside ui.theme may be themeable")
+    if "theme_owned" in record:
+        require(type(record["theme_owned"]) is bool,
+                "theme_owned must be a boolean")
+        require(not record["theme_owned"] or themeable != "no",
+                "only a themeable setting can be owned by the theme")
     require(version(record["since"]) <= release, "key since is after schema release")
     if "explicitly_set" in record:
         require(type(record["explicitly_set"]) is bool,

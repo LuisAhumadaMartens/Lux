@@ -4,7 +4,9 @@
 #include <SDL3/SDL_events.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -13,6 +15,7 @@
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/accessibility_bridge.h"
 #include "lux/desktop_ui/accessibility_publisher.h"
+#include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
@@ -21,12 +24,14 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/overlay_builder.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/system_fallback.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/up_next.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -44,6 +49,8 @@ struct DesktopUiOptions {
   std::shared_ptr<umbra::theme::ThemeFeed> theme;
   umbra::theme::Contexts contexts;
   Locale locale = Locale::kEnglish;
+  std::function<void()> retry_playback;
+  std::function<bool(const std::string&)> copy_text;
 };
 
 class DesktopUi {
@@ -87,6 +94,9 @@ class DesktopUi {
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
+  void SetNextVideo(std::optional<NextVideoCard> next);
+  [[nodiscard]] bool WantsStatistics() const;
+  void SetStatistics(StatisticsReadings readings);
   void SetAccessibilityBridge(std::unique_ptr<AccessibilityBridge> bridge);
   bool HandleAccessibilityRequest(const AccessibilityRequest& request);
 
@@ -107,11 +117,35 @@ class DesktopUi {
   void FollowTarget(const penumbra::desktop::OverlayTargetInfo& target);
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
+  void RevealVolume(bool volume_key, std::int64_t now_us);
+  void ReportInputKind(const SDL_Event& event);
+  void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
+  void RunErrorAction(ErrorAction action);
+  void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);
   void ExpireScroll();
+  bool HandleStatisticsInput(const SDL_Event& event,
+                             const StatisticsPanelLayout& panel);
+  bool PressStatisticsPanel(const SDL_MouseButtonEvent& button,
+                            const StatisticsPanelLayout& panel);
+  void CopyStatistics();
+  bool TakenByStatistics(const SDL_Event& event);
+  bool TrackWindowFocus(const SDL_Event& event);
+  [[nodiscard]] bool SettingsFocused() const;
+  [[nodiscard]] bool CopyText(const std::string& text) const;
+  void ForgetClosedStatistics();
+  void DispatchCloseStatistics();
+  void RememberStatisticsCode();
+  [[nodiscard]] bool StatisticsMoving() const;
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();
+  void FrameNotice(FrameInput& input);
+  void FrameError(FrameInput& input);
+  void ReportAdVolume(const PresentationGeometry& geometry);
+  float EndingEntrance(bool reduced_motion);
+  void UpdateUpNextClock(std::int64_t now_us);
+  [[nodiscard]] bool EndingMoving() const;
   absl::Status ApplyInterfaceFonts(
       std::shared_ptr<const std::vector<std::uint8_t>> inherited,
       std::shared_ptr<const std::vector<std::uint8_t>> system,
@@ -121,17 +155,11 @@ class DesktopUi {
   umbra::ui::UiDriver& driver_;
   DesktopUiOptions options_;
   std::string theme_id_;
-  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
-  penumbra::desktop::OverlayGamut gamut_ =
-      penumbra::desktop::OverlayGamut::kSrgb;
   std::string icons_body_;
   std::string fonts_body_;
   ThemeFontStack theme_font_stack_{nullptr};
   Style style_;
   ThemeAnimator animator_;
-  std::uint16_t animated_slots_ = 0;
-  std::uint16_t reduced_animation_slots_ = 0;
-  bool glass_surfaces_ = false;
   StringCatalogue catalogue_;
   std::shared_ptr<const std::vector<std::uint8_t>> inherited_font_;
   std::shared_ptr<const std::vector<std::uint8_t>> system_font_;
@@ -144,10 +172,25 @@ class DesktopUi {
   InputTranslator translator_;
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
+  ChromeFade volume_fade_;
+  ChromeFade volume_motion_;
+  ChromeFade notice_fade_;
+  std::optional<std::int64_t> error_since_us_;
+  bool error_arriving_ = false;
+  std::optional<NoticeLayout> shown_notice_;
+  std::optional<NextVideoCard> next_video_;
+  UpNextClock up_next_clock_;
+  ChromeFade ending_fade_;
+  ThemedChromeMotion chrome_motion_;
+  AdBarMotion ad_motion_;
+  MenuMotion menu_motion_;
+  AdSoundShapes ad_sound_shapes_;
+  SkipFeedbackMotion skip_motion_;
+  SkipShapes skip_shapes_ = BuildSkipShapes();
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   Layout layout_;
+  std::int64_t error_copied_until_ = 0;
   DrawList draw_list_;
-  PresentationGeometry geometry_;
   std::int64_t frame_time_us_ = 0;
   std::shared_ptr<CaptionFonts> caption_fonts_ =
       std::make_shared<CaptionFonts>(nullptr);
@@ -159,7 +202,30 @@ class DesktopUi {
   std::unique_ptr<CaptionMotions> caption_motions_;
   std::vector<std::string> caption_tracks_;
   std::unique_ptr<AccessibilityPublisher> accessibility_;
+  umbra::theme::Palette palette_ = umbra::theme::Palette::kSrgb;
+  SDL_MouseID error_press_device_ = 0;
+  PresentationGeometry geometry_;
+  std::uint16_t animated_slots_ = 0;
+  std::uint16_t reduced_animation_slots_ = 0;
+  penumbra::desktop::OverlayGamut gamut_ =
+      penumbra::desktop::OverlayGamut::kSrgb;
+  bool glass_surfaces_ = false;
+  bool window_focused_ = true;
   bool animating_ = false;
+  std::optional<ErrorAction> error_focus_;
+  std::optional<ErrorAction> error_hover_;
+  std::optional<ErrorAction> error_press_;
+
+  enum class StatisticsPress { kPanel, kClose, kCopy };
+
+  std::optional<StatisticsReadings> statistics_readings_;
+  std::int64_t statistics_readings_us_ = 0;
+  std::optional<int> statistics_reading_;
+  std::optional<int> statistics_last_code_;
+  std::optional<StatisticsPress> statistics_press_;
+  SDL_MouseID statistics_press_device_ = 0;
+  float statistics_scroll_ = 0;
+  std::int64_t statistics_copied_until_ = 0;
 };
 
 }

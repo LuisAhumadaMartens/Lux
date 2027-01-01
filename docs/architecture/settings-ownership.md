@@ -13,6 +13,7 @@ rows can still be writable settings in the current implementation. See the
 | Input | `ui.controls.seek_step_ms`, `ui.tv.seek_step_ms`, `ui.controls.volume_step`, `ui.seek_on_horizontal_scroll`, `ui.double_tap_seek.enabled`, `ui.double_tap_seek.devices`, `ui.keyboard_shortcuts.enabled`, `ui.spatial_navigation` | Available playback inputs and their effects |
 | Full screen | `ui.fullscreen.mode`, `ui.fullscreen.lock_orientation`, `ui.fullscreen.swipe_gesture` | Presentation mode, device orientation and whether the gesture is available |
 | System integration | `ui.pip.enabled`, `ui.pip.auto_enter`, `ui.pip.mirror_captions`, `ui.now_playing.enabled` | Integration with system surfaces and controls |
+| Diagnostics | `ui.statistics.enabled` | Whether viewers can open playback statistics |
 | Accessibility and direction | `ui.motion.reduce`, `ui.controls.rtl_layout` | Motion preference plus layout direction and input mapping in right-to-left locales. A separate decision covers future ownership of the direction setting |
 | Theme selection | `ui.theme.id`, `ui.theme.options` | Which theme to use and what choices the app requests from that theme |
 | Theme trust | `ui.theme.signature`, `ui.theme.publishers`, `ui.theme.trust.update_url`, `ui.theme.trust.max_age_days` | Load policy |
@@ -28,7 +29,7 @@ rows can still be writable settings in the current implementation. See the
 | Layout | `ui.layout.desktop`, `ui.layout.mobile`, `ui.layout.tv`, `ui.controls.order`, `ui.controls.hidden` | Layouts, control placement, order, and visibility. Player policy and the capabilities of the current mode determine which controls are available |
 | Idle and busy states | `ui.controls.auto_hide_ms`, `ui.controls.idle`, `ui.spinner.delay_ms` | How and when shared UI states appear |
 | Seek bar | `ui.progress.rest`, `ui.progress.wake`, `ui.progress.proximity_px`, `ui.progress.knob`, `ui.progress.segments`, `ui.progress.preview` | Rest and awake presentation, the knob, segment marks, and seek preview |
-| Clock | `ui.time.mode`, `ui.time.toggle` | Initial format and cycle on activation. The layout places the time labels |
+| Clock | Manifest `clock`. Older themes can supply `ui.time.mode` and `ui.time.toggle` | Initial format and cycle on activation. The layout places the time labels |
 | Surfaces | `ui.surface.glass.enabled` | Control surface treatment, with a solid fallback on renderers without glass |
 | Picture | `ui.video.fit`, `ui.video.fill.mode`, `ui.video.fill.color`, `ui.video.fill.filter` | Fit within the box and the surrounding fill |
 | Preferred box | `ui.size.mode`, `ui.size.aspect_ratio`, `ui.size.dynamic.min_aspect_ratio`, `ui.size.dynamic.max_aspect_ratio`, `ui.size.dynamic.follow_ads` | Preferred dimensions when the host leaves a dimension free. Host constraints and presentation modes still apply |
@@ -38,6 +39,28 @@ rows can still be writable settings in the current implementation. See the
 Theme presentation consumes facts that the player reports for a particular instance, such as the current playback
 position, duration, seekable range, live edge, buffering, and control visibility. For example, the player can report
 a live edge and a delay behind it, and the theme can choose which labels to show for those values.
+
+## What the registry enforces
+
+The [settings reference](../reference/settings/ui.md) marks a key as owned by the theme once its migration is done.
+While a theme is attached, an app value for such a key is stored and not applied. These keys are owned by the theme:
+
+- the seek bar: every `ui.progress.*` key;
+- the bottom shade: every `ui.surface.bottom_shade.*` key;
+- the control appearance: `ui.controls.centre_play`, `ui.controls.glass`, `ui.controls.shadows`,
+  `ui.controls.skip_feedback`, `ui.controls.volume_direction` and every `ui.controls.spacing.*` key;
+- `ui.controls.idle`, `ui.spinner.delay_ms` and `ui.spinner.size_px`;
+- the hide delays: `ui.controls.auto_hide_ms`, `ui.controls.auto_hide_touch_ms` and `ui.controls.auto_hide_tv_ms`;
+- the fill: `ui.video.fill.mode` and `ui.video.fill.color`;
+- the clock: `ui.time.mode`, `ui.time.toggle` and `ui.time.separator`.
+
+The other presentation keys in the table above still accept an app value over the theme. `ui.surface.glass.enabled`
+is also how an app turns off a costly effect. An app fits the picture, sizes the box and hides or orders controls with
+their own settings.
+
+Two options of every official theme cover what an app could set before. `controls=always` stops the controls hiding
+on their own, and `fill=ambient` fills around the picture with the picture itself. An app sets either in
+`ui.theme.options`. A theme from someone else offers them only if it declares them.
 
 ## Manifest fields and declared options
 

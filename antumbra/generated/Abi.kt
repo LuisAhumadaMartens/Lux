@@ -87,6 +87,23 @@ public enum class LuxVideoTrackKind(public val value: UInt) {
   Metadata(8u),
 }
 
+public enum class LuxVideoCodecFamily(public val value: UInt) {
+  Unknown(0u),
+  H264(1u),
+  Hevc(2u),
+  Av1(3u),
+  Vp9(4u),
+  Vp8(5u),
+  Theora(6u),
+}
+
+public enum class LuxVideoDynamicRange(public val value: UInt) {
+  Sdr(0u),
+  Pq(1u),
+  Hlg(2u),
+  DolbyVision(3u),
+}
+
 public enum class LuxStyledCueFlag(public val value: UInt) {
   SnapToLines(1u),
   LineAuto(2u),
@@ -311,6 +328,7 @@ public enum class LuxUiEffect(public val value: UInt) {
   AdClickThrough(6u),
   AdPause(7u),
   AdResume(8u),
+  PlayNext(9u),
 }
 
 public enum class LuxUiIntent(public val value: UInt) {
@@ -360,6 +378,20 @@ public enum class LuxUiIntent(public val value: UInt) {
   AdClickThrough(43u),
   PointerTrackDistance(44u),
   CycleTimeMode(45u),
+  UseInput(46u),
+  DismissNotice(47u),
+  PlayNext(48u),
+  CancelUpNext(49u),
+  ReportUpNext(50u),
+  StatisticsHoldBegin(51u),
+  StatisticsHoldMove(52u),
+  StatisticsHoldEnd(53u),
+  StatisticsHoldCancel(54u),
+  StatisticsShowCode(55u),
+  StatisticsEnterCode(56u),
+  StatisticsClose(57u),
+  ReportAdVolume(58u),
+  ToggleErrorDetails(59u),
 }
 
 public sealed interface LuxEvent {

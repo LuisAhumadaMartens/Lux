@@ -22,16 +22,70 @@ const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-relea
 const channelLimit = 24;
 const pixelLimit = 48;
 const meanLimit = 0.5;
+const captionAvoidanceSettlingMs = 160;
 
 const state = JSON.parse(readFileSync(resolve(repositoryRoot, "test/fixtures/themes/golden_state.json"), "utf8"));
-const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes;
+const themes = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/index.json"), "utf8")).themes.map((theme) => ({
+  ...theme,
+  schemes: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8")).schemes,
+  volumeDirection: JSON.parse(readFileSync(resolve(repositoryRoot, "themes", theme.path, "theme.json"), "utf8"))
+    .settings?.["ui.controls.volume_direction"],
+}));
 const frames = Object.entries(state.frames).map(([name, frame]) => ({ name, ...frame }));
-const matrix = themes.flatMap((theme) => frames.flatMap((frame) => state.schemes.map((scheme) => ({
+const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes.map((scheme) => ({
   theme,
   frame,
   scheme,
   name: `theme_${theme.path}_${frame.name}_${scheme}`,
 }))));
+const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
+  theme: themes.find(({ path }) => path === "classic"),
+  frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
+  scheme: "dark",
+  name: `progress_${progressState}`,
+  progressState,
+}));
+const contentFrames = ["chapters", "ad_bar"].flatMap((content) => ["spectrum", "lantern"].map((path) => ({
+  theme: themes.find((theme) => theme.path === path),
+  frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
+  scheme: "dark",
+  name: `${content}_${path}`,
+  content,
+})));
+const menuChoice = (text, selected = false, video = undefined, id = text) => ({
+  id, video, label_key: "menu.literal", label_args: { text }, kind: "choice", selected, children: [],
+});
+const menuPage = (id, children) => ({
+  id, label_key: `menu.${id}`, label_args: {}, kind: "submenu", selected: false, children,
+});
+const menuTree = {
+  id: "", label_key: "", label_args: {}, kind: "submenu", selected: false, children: [
+    menuPage("quality", [
+      menuChoice("Auto", true, { height: 2160, range: "pq" }, "quality:auto"),
+      ...[2160, 1080, 720].map((height) => menuChoice(`${height}p`, false, { height, range: "sdr" })),
+    ]),
+    menuPage("audio", [menuChoice("English", true), menuChoice("Nederlands")]),
+    menuPage("subtitles", [menuChoice("Off"), menuChoice("English", true)]),
+    menuPage("speed", [menuChoice("1\u00d7", true), menuChoice("2\u00d7")]),
+  ],
+};
+const menuFrames = [
+  { state: "root", frame: "desktop", width: 960, height: 540, path: [],
+    box: { right: 16, bottom: 72, width: 286, height: 128, close: 0, padding: 6, corner: "16px", font: "13.5px" } },
+  { state: "page", frame: "desktop", width: 560, height: 315, path: [0],
+    box: { right: 16, bottom: 10, width: 286, height: 160, close: 26, padding: 6, corner: "16px", font: "13.5px" } },
+  { state: "portrait", frame: "mobile", width: 330, height: 587, path: [],
+    box: { right: 8, bottom: 8, width: 314, height: 235, close: 0, padding: 6, corner: "20px", font: "13.5px" } },
+  { state: "tv", frame: "tv", width: 1920, height: 1080, path: [0],
+    box: { right: 24, bottom: 108, width: 429, height: 240, close: 0, padding: 9, corner: "24px", font: "20.25px" } },
+].map(({ state: name, frame, width, height, path, box }) => ({
+  theme: themes.find((theme) => theme.path === "dawn"),
+  frame: { ...frames.find((entry) => entry.name === frame), width, height },
+  scheme: "dark",
+  name: `menu_panel_${name}`,
+  menu: { path, root: menuTree },
+  box,
+}));
 
 const types = new Map([[".mjs", "text/javascript"], [".svg", "image/svg+xml"], [".wasm", "application/wasm"]]);
 const routes = [
@@ -100,7 +154,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -114,10 +168,11 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
-    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme }) => {
+    await tab.clock.install();
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
-      const { LuxUi } = await import("/web/lux_ui.mjs");
+      const { LuxUi, LuxUiViewSection } = await import("/web/lux_ui.mjs");
       const { FakeMediaPlayer } = await import("/scripts/fake-media-player.mjs");
       const { FakeLuxUi, defaultSections } = await import("/scripts/fake-ui.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -138,6 +193,48 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
         volume: shared.volume_percent / 100,
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+      const barStates = progressState === undefined ? {} : {
+        rest: "line",
+        wake: "hover",
+        knob: "awake",
+        rest_height_px: 4,
+        awake_height_px: 8,
+        rest_opacity: 0,
+        near_opacity: .2,
+        show_buffered: false,
+        bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
+      };
+      let barStateChanges = 0;
+      if (menu !== undefined) {
+        fixedSections.menu = { ...fixedSections.menu, ...menu, open: true };
+      }
+      if (progressState !== undefined) {
+        fixedSections.seek_bar.ad_markers = [{
+          start_us: microseconds(450), duration_us: 0, style: "highlight", occupies: "point", played: false,
+        }];
+      }
+
+      if (content === "chapters") {
+        const cuts = [0, .24, .49, .76, 1].map((at) => microseconds(at * shared.duration_seconds));
+        fixedSections.seek_bar.chapters = cuts.slice(1).map((end, index) => ({
+          start_us: cuts[index], end_us: end, title: "",
+        }));
+      }
+      if (content === "ad_bar") {
+        fixedSections.seek_bar.ad = { position_us: microseconds(6), rate: 0, anchor_us: 0, duration_us: microseconds(15) };
+        fixedSections.modes.ad = {
+          ...fixedSections.modes.ad, active: true, owner: "ui", phase: "playing", skip: "waiting", countdown_seconds: 4,
+          pod_index: 1, pod_size: 2, show_countdown: true, show_pod_position: true,
+        };
+        for (const item of fixedSections.controls.items) {
+          if (["seek_bar", "settings", "captions"].includes(item.name)) {
+            item.visible = false;
+          } else if (["ad_learn_more", "skip_ad"].includes(item.name)) {
+            item.visible = true;
+            item.enabled = item.name === "ad_learn_more";
+          }
+        }
+      }
 
       class SharedStateUi extends FakeLuxUi {
         constructor(media, options) {
@@ -160,6 +257,9 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
             return super.section(name);
           }
           const section = this.engineUi.section(name);
+          if (name === "progress" && progressState !== undefined) {
+            return { ...section, ...barStates, version: section.version + barStateChanges };
+          }
           if (name === "theme_tokens" && themeId === changedTheme && wantedScheme === "dark") {
             const tokens = structuredClone(section);
             tokens.tokens["player.seekbar.played"].value = { space: "srgb", red: 1, green: 0, blue: 1, alpha: 1 };
@@ -230,13 +330,24 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
       element.videoElement.style.backgroundColor = "#5f7385";
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
-      element.uiFactory = (player, options) => new SharedStateUi(player, options);
+      let ui;
+      element.uiFactory = (player, options) => {
+        ui = new SharedStateUi(player, options);
+        return ui;
+      };
       element.captionsFactory = () => ({
         take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
         read: () => captions,
       });
       element.player = media;
-      globalThis.fixture = { element, errors };
+      globalThis.fixture = { element, errors, engine, changeAd(active) {
+        ui.update({ modes: { ad: { ...ui.section("modes").ad, active, owner: active ? "ui" : "none" } } });
+      }, changeProgress(values) {
+        Object.assign(barStates, values);
+        barStateChanges += 1;
+        ui.pendingChanged |= 1 << LuxUiViewSection.PROGRESS;
+        ui.emitFrame();
+      } };
     }, {
       themeId: theme.id,
       shared: state,
@@ -245,6 +356,9 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
       layout: frame.name,
       wantedScheme: scheme,
       changedTheme,
+      progressState,
+      content,
+      menu,
     });
     await tab.waitForFunction(() => {
       const shadow = globalThis.fixture.element.shadowRoot;
@@ -269,10 +383,183 @@ async function renderFrame({ theme, frame, scheme }, changedTheme = null) {
         wideGamut: matchMedia("(color-gamut: p3)").matches,
       };
     });
-    const image = await tab.screenshot({ animations: "disabled", caret: "hide" });
+    await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
-    return image;
+    if (volume) {
+      await tab.getByRole("button", { name: "Mute" }).hover();
+      return await tab.getByRole("slider", { name: "Volume" }).evaluate((node) => {
+        const centre = (element) => {
+          const box = element.getBoundingClientRect();
+          return [box.left + box.width / 2, box.top + box.height / 2];
+        };
+        const icon = centre(node.getRootNode().querySelector('[data-control="mute"] svg'));
+        const popup = centre(node.parentElement);
+        return [node.getAttribute("aria-orientation"), ...popup.map((value, axis) => Math.round(value - icon[axis]))];
+      });
+    }
+    if (menu !== undefined) {
+      assert.deepEqual(await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const node = shadow.querySelector(".menu");
+        const style = getComputedStyle(node);
+        const area = shadow.querySelector(".root").getBoundingClientRect();
+        const rectangle = node.getBoundingClientRect();
+        const close = shadow.querySelector(".menu-close").getBoundingClientRect();
+        return {
+          right: Math.round(area.right - rectangle.right), bottom: Math.round(area.bottom - rectangle.bottom),
+          width: rectangle.width, height: rectangle.height, close: close.width, padding: Number.parseFloat(style.paddingTop), corner: style.borderRadius,
+          font: style.fontSize,
+        };
+      }), box);
+    }
+    if (progressState === undefined && edges === undefined) {
+      return await tab.screenshot({ animations: "disabled", caret: "hide" });
+    }
+    const track = await tab.locator("lux-player .track").boundingBox();
+    if (edges !== undefined) {
+      return { image: await tab.screenshot({ animations: "disabled", caret: "hide" }), track };
+    }
+    if (progressState === "near") {
+      await tab.mouse.move(frame.width / 2, frame.height * .75);
+    } else if (progressState === "awake") {
+      await tab.mouse.move(track.x + track.width * .6, track.y + track.height / 2);
+    }
+    const visual = () => tab.evaluate(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      const style = (selector) => getComputedStyle(shadow.querySelector(selector));
+      return {
+        height: style(".track").height,
+        rail: style(".track").backgroundColor,
+        played: style(".played").width,
+        knob: new DOMMatrixReadOnly(style(".seek-knob").transform).a,
+        hover: style(".seek-hover").opacity,
+        hoverWidth: style(".seek-hover").width,
+        buffered: style(".buffers").visibility,
+        marker: style(".ad-marker").visibility,
+        shade: style(".bottom-shade").opacity,
+        shadeHeight: style(".bottom-shade").height,
+        durations: [".track", ".seek-knob", ".bottom-shade"].map((selector) => style(selector).transitionDuration),
+      };
+    });
+    const awake = progressState === "awake";
+    let current = await visual();
+    assert.equal(current.height, awake ? "8px" : "4px");
+    assert.equal(current.rail, `rgba(255, 255, 255, ${{ rest: "0", near: "0.2", awake: "0.3" }[progressState]})`);
+    assert.equal(current.played, `${track.width / 2}px`);
+    assert.equal(current.knob, awake ? 1 : 0);
+    assert.equal(current.hover, awake ? "1" : "0");
+    if (awake) assert.ok(Math.abs(parseFloat(current.hoverWidth) - track.width * .6) < 1);
+    assert.equal(current.buffered, "hidden");
+    assert.equal(current.marker, progressState === "rest" ? "hidden" : "visible");
+    assert.equal(current.shade, progressState === "rest" ? "0.85" : "1");
+    assert.ok(Math.abs(parseFloat(current.shadeHeight) - frame.height * .42) < .02);
+    assert.deepEqual(current.durations, ["0s", "0s", "0s"]);
+    const progressImage = await tab.screenshot({ animations: "disabled", caret: "hide" });
+    if (progressState === "near") {
+      const seekbar = tab.locator("lux-player .seekbar");
+      const rail = seekbar.locator(".track");
+      await tab.evaluate(() => globalThis.fixture.changeProgress({ rest: "hidden", wake: "proximity", proximity_px: 24 }));
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".seekbar").dataset.progressRest === "hidden");
+      await tab.mouse.move(track.x + track.width / 2, track.y - 18);
+      assert.equal(await rail.isVisible(), true);
+      assert.equal((await visual()).height, "8px");
+      await tab.mouse.move(track.x + track.width / 2, track.y - 32);
+      assert.equal(await rail.isVisible(), false);
+      assert.equal(await seekbar.locator("input").isVisible(), true);
+    }
+    if (awake) {
+      await tab.mouse.down();
+      await tab.mouse.move(track.x + track.width * .7, frame.height * .25);
+      assert.equal((await visual()).height, "8px");
+      await tab.mouse.up();
+      assert.equal((await visual()).height, "4px");
+      const seekbar = tab.locator("lux-player .seekbar");
+      const touch = {
+        pointerType: "touch", pointerId: 42, button: 0, isPrimary: true,
+        clientX: track.x + track.width * .6, clientY: track.y + track.height / 2,
+      };
+      await seekbar.dispatchEvent("pointerdown", touch);
+      current = await visual();
+      assert.equal(current.height, "11px");
+      assert.ok(Math.abs(current.knob - 1.6) < .001);
+      await seekbar.dispatchEvent("pointercancel", touch);
+      assert.equal((await visual()).height, "4px");
+      await tab.evaluate(() => globalThis.fixture.changeProgress({ knob: "never" }));
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".seekbar").dataset.knob === "never");
+      await seekbar.dispatchEvent("pointerdown", touch);
+      current = await visual();
+      assert.equal(current.height, "11px");
+      assert.ok(Math.abs(current.knob - 1.6) < .001);
+      await seekbar.dispatchEvent("pointercancel", touch);
+      assert.equal((await visual()).knob, 0);
+      const controlRegion = seekbar.locator("xpath=ancestor::*[@data-region][1]");
+      const region = await controlRegion.getAttribute("data-region");
+      await controlRegion.evaluate((node) => { node.dataset.region = "edge"; });
+      await seekbar.dispatchEvent("pointerdown", touch);
+      const cap = await seekbar.locator(".seek-knob").evaluate((node) => {
+        const style = getComputedStyle(node);
+        return {
+          size: [style.width, style.height],
+          bottomRadius: style.borderBottomLeftRadius,
+          scale: new DOMMatrixReadOnly(style.transform).a,
+        };
+      });
+      assert.deepEqual(cap.size, ["26px", "14px"]);
+      assert.equal(cap.bottomRadius, "0px");
+      assert.ok(Math.abs(cap.scale - 1.4) < .001);
+      await seekbar.dispatchEvent("pointercancel", touch);
+      await controlRegion.evaluate((node, value) => { node.dataset.region = value; }, region);
+      await tab.locator("lux-player").evaluate((element) => {
+        element.style.width = "232px";
+        element.style.height = "180px";
+      });
+      current = await visual();
+      assert.equal(current.shadeHeight, "108px");
+      await tab.emulateMedia({ reducedMotion: "no-preference" });
+      assert.deepEqual((await visual()).durations, ["0.16s, 0.16s, 0.2s", "0.15s, 0.16s", "0.25s"]);
+      await tab.evaluate(() => globalThis.fixture.changeAd(true));
+      const player = tab.locator("lux-player");
+      const shade = player.locator(".bottom-shade");
+      const band = player.locator('.region[data-region="bottom"]');
+      const bandColour = () => band.evaluate((node) => getComputedStyle(node).backgroundColor);
+      assert.equal(await shade.isVisible(), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await tab.evaluate(() => globalThis.fixture.changeAd(false));
+      assert.equal(await shade.isVisible(), true);
+      assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
+      assert.equal(await shade.isVisible(), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
+      assert.equal(await shade.isVisible(), true);
+      assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element, { width, height }) => {
+        element.style.width = `${width}px`;
+        element.style.height = `${height}px`;
+      }, { width: frame.width, height: frame.height });
+      await player.locator(".track").hover();
+      assert.equal(await seekbar.getAttribute("data-hover"), "");
+      const rootHas = (name) => tab.evaluate((attribute) =>
+        globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
+      await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
+      await tab.waitForFunction(() => !globalThis.fixture.element.shadowRoot
+        .querySelector(".root").hasAttribute("data-progress-states"));
+      assert.equal(await rootHas("data-bottom-shade"), false);
+      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".root").hasAttribute("data-bottom-shade"));
+      await tab.evaluate(() => globalThis.fixture.changeProgress({ rest_height_px: 0, awake_height_px: 0, bottom_shade: undefined }));
+      await tab.waitForFunction(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        return !shadow.querySelector(".root").hasAttribute("data-progress-states")
+          && !shadow.querySelector(".seekbar").hasAttribute("data-hover");
+      });
+    }
+    return progressImage;
   } finally {
     await context.close();
   }
@@ -324,12 +611,48 @@ async function compare(expected, actual) {
   }
 }
 
+async function trackColumn(image, track) {
+  const context = await browser.newContext();
+  try {
+    const tab = await context.newPage();
+    return await tab.evaluate(async ({ source, column, top, rows }) => {
+      const picture = new Image();
+      picture.src = source;
+      await picture.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = rows;
+      const surface = canvas.getContext("2d");
+      surface.drawImage(picture, -column, -top);
+      const { data } = surface.getImageData(0, 0, 1, rows);
+      return Array.from({ length: rows }, (_, row) => [...data.slice(row * 4, row * 4 + 3)]);
+    }, {
+      source: `data:image/png;base64,${image.toString("base64")}`,
+      column: Math.round(track.x + track.width / 4),
+      top: Math.round(track.y) - 4,
+      rows: Math.round(track.height) + 8,
+    });
+  } finally {
+    await context.close();
+  }
+}
+
+function blurredRows(column, height) {
+  const ink = column[4 + Math.floor(height / 2)];
+  const distance = (colour, other) => Math.max(...colour.map((part, index) => Math.abs(part - other[index])));
+  const picture = column[0];
+  return column.filter((colour) => {
+    const share = distance(colour, picture) / distance(ink, picture);
+    return share > .25 && share < .9;
+  });
+}
+
 function within({ pixels, mean }) {
   return pixels <= pixelLimit && mean <= meanLimit;
 }
 
-test("the recorded frames are exactly the matrix of every official theme", { skip }, async () => {
-  const wanted = matrix.map((entry) => `${entry.name}.png`).sort();
+test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
+  const wanted = [...matrix, ...progressFrames, ...contentFrames, ...menuFrames].map((entry) => `${entry.name}.png`).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
     await Promise.all(recorded.filter((name) => !wanted.includes(name))
@@ -339,7 +662,7 @@ test("the recorded frames are exactly the matrix of every official theme", { ski
   assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
 });
 
-for (const entry of matrix) {
+for (const entry of [...matrix, ...progressFrames, ...contentFrames, ...menuFrames]) {
   test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
     const actual = await renderFrame(entry);
     const golden = resolve(goldenDirectory, `${entry.name}.png`);
@@ -360,6 +683,22 @@ for (const entry of matrix) {
   });
 }
 
+for (const [layout, width, height] of [
+  ["desktop", 960, 540], ["desktop", 640, 360], ["desktop", 400, 225],
+  ["mobile", 640, 360], ["mobile", 384, 216], ["mobile", 360, 640],
+]) {
+  test(`the resting progress bar has sharp edges at ${width} by ${height} on ${layout}`, { skip }, async () => {
+    const frame = { ...frames.find(({ name }) => name === layout), width, height };
+    const blurred = [];
+    for (const theme of themes) {
+      const { image, track } = await renderFrame({ theme, frame, scheme: "dark", edges: true });
+      const rows = blurredRows(await trackColumn(image, track), track.height);
+      if (rows.length > 0) blurred.push(`${theme.path} at ${track.y}: ${JSON.stringify(rows)}`);
+    }
+    assert.deepEqual(blurred, []);
+  });
+}
+
 test("a change to one theme colour only fails that scheme's frames", { skip: skip || (update && "recording") }, async () => {
   const changedTheme = themes.find(({ path }) => path === "inline").id;
   for (const entry of matrix) {
@@ -368,4 +707,16 @@ test("a change to one theme colour only fails that scheme's frames", { skip: ski
     const changed = entry.theme.id === changedTheme && entry.scheme === "dark";
     assert.equal(within(outcome), !changed, `${entry.name} differs in ${outcome.pixels} pixels`);
   }
+});
+
+test("each official theme opens its volume slider beside or above its icon", { skip }, async () => {
+  const picking = themes.filter(({ volumeDirection }) => volumeDirection !== undefined);
+  assert.ok(picking.length >= 17);
+  const frame = { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 };
+  const opened = {};
+  for (const theme of picking) {
+    opened[theme.path] = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
+  }
+  assert.deepEqual(opened, Object.fromEntries(picking.map(({ path, volumeDirection }) =>
+    [path, volumeDirection === "upwards" ? ["vertical", 0, -86] : ["horizontal", -64, 0]])));
 });

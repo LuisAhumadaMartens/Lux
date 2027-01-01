@@ -1,8 +1,11 @@
 import argparse
+import collections
+import json
 import pathlib
 import re
 import sys
 
+from cpp_inventory import installed_headers, public_declarations
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/web"))
@@ -19,6 +22,7 @@ ANDROID_DIRECTORY = ROOT / "antumbra/android"
 JNI_DIRECTORY = ANDROID_DIRECTORY / "core/src/main/cpp"
 KOTLIN_API = ANDROID_DIRECTORY / "core/api/lux-core.api"
 COVERAGE_REPORT = ROOT / "docs/api/kotlin/bindings-coverage.md"
+CPP_CLASSIFICATIONS = pathlib.Path(__file__).with_name("kotlin_cpp_classifications.json")
 
 KOTLIN_COMMENTS_AND_LITERALS = re.compile(
     r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|//[^\n]*|/\*'
@@ -189,15 +193,21 @@ PUBLIC_TYPES = {
     "TraceRecord": (["LuxTraceRecord"], "Bound."),
     "TraceSink": (["LuxTraceSink"], "Bound; records are posted to the player's looper."),
     "UnstableDebugStatistics": (["LuxStatistics"], "Bound with the members the C ABI carries."),
+    "VideoCodecFamily": (["LuxVideoCodecFamily"], "Bound."),
+    "VideoDynamicRange": (["LuxVideoDynamicRange"], "Bound."),
     "VideoOutputResult": (["LuxPlayer.setVideoSurface"], "Bound as success or the LuxStatus of the thrown LuxException."),
     "VideoTrack": (["LuxVideoTrack"], "Bound."),
     "VideoTrackKind": (["LuxVideoTrackKind"], "Bound."),
 }
 
+CLASSIFICATION_STATUSES = {"Bound", "Follow-up", "Internal", "Proposed exclusion"}
+
 C_API_EXCLUSIONS = {
     "lux_player_poll_entry": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_poll_event": "Superseded by lux_player_poll_entry_with_detail, which the bindings call.",
     "lux_player_read_caption_bitmap": "Excluded until the Compose renderer draws bitmap cues.",
+    "lux_player_set_playback_report_enabled": "Excluded until the Compose renderer draws the statistics panel.",
+    "lux_player_get_playback_report": "Excluded until the Compose renderer draws the statistics panel.",
 }
 
 
@@ -339,8 +349,12 @@ def jni_identifiers(directory):
     return names
 
 
+def c_api_functions():
+    return set(re.findall(r"^\w[\w ]*?\b(lux_\w+)\(", C_API_HEADER.read_text(encoding="utf-8"), re.M))
+
+
 def check_c_api():
-    functions = set(re.findall(r"^\w[\w ]*?\b(lux_\w+)\(", C_API_HEADER.read_text(encoding="utf-8"), re.M))
+    functions = c_api_functions()
     called = jni_identifiers(JNI_DIRECTORY) & functions
     stale = sorted(set(C_API_EXCLUSIONS) - (functions - called))
     if stale:
@@ -349,6 +363,78 @@ def check_c_api():
     if unbound:
         raise RuntimeError("C ABI functions neither bound by JNI nor excluded: " + ", ".join(unbound))
     return len(called)
+
+
+def additional_declarations(events):
+    player_namespace = "umbra::player::"
+    tracked = collections.Counter(
+        [player_namespace + name for name in (*PUBLIC_TYPES, *events)]
+        + [player_namespace + "Player::" + name for name in PLAYER_BINDINGS]
+        + [player_namespace + "TextTrack::" + name for name in TEXT_TRACK_BINDINGS]
+    )
+    tracked[player_namespace + "Player::settings"] = 2
+    results = {}
+    for name, path in installed_headers(ROOT):
+        if name in results:
+            raise RuntimeError(f"Installed C++ header appears twice: {name}")
+        declarations = public_declarations(path)
+        if name.startswith("umbra/player/"):
+            declarations -= tracked
+        if name == "umbra/c_api/c_api.h":
+            declarations -= collections.Counter(c_api_functions())
+        results[name] = declarations
+    return results
+
+
+def kotlin_constant(symbol):
+    return re.sub(r"^(?:k(?=[A-Z])|LUX_ERROR_)", "", symbol).replace("_", "").lower()
+
+
+def check_generated_bindings(header, classification, classes):
+    owner = classification.get("kotlin")
+    if owner not in classes:
+        raise RuntimeError(f"{header}: bound declarations name a missing Kotlin class: {owner}")
+    members = {member.lower() for member in classes[owner]}
+    missing = sorted(
+        symbol
+        for names in classification["symbols"].values()
+        for symbol in names.split()
+        if symbol != owner and kotlin_constant(symbol) not in members
+    )
+    if missing:
+        raise RuntimeError(f"{header}: missing Kotlin members in {owner}: " + ", ".join(missing))
+
+
+def check_cpp_classifications(declarations, classes):
+    classifications = json.loads(CPP_CLASSIFICATIONS.read_text(encoding="utf-8"))
+    check_classified("installed C++ header", set(declarations), classifications)
+    rows = []
+    for header, symbols in sorted(declarations.items()):
+        recorded = collections.Counter()
+        for classification in classifications[header]:
+            if classification["status"] not in CLASSIFICATION_STATUSES:
+                raise RuntimeError(f"{header}: unknown classification status: {classification['status']}")
+            if classification["status"] == "Bound":
+                check_generated_bindings(header, classification, classes)
+            group = collections.Counter(
+                owner + name for owner, members in classification["symbols"].items()
+                for name in members.split()
+            )
+            overlap = sorted(recorded.keys() & group.keys())
+            if overlap:
+                raise RuntimeError(f"{header}: multiple classifications: " + ", ".join(overlap))
+            recorded.update(group)
+            rows.append((header, sum(group.values()), classification["status"], classification["reason"]))
+        if symbols != recorded:
+            details = []
+            for label, difference in (
+                ("unclassified declarations", symbols - recorded),
+                ("stale classifications", recorded - symbols),
+            ):
+                if difference:
+                    details.append(label + ": " + ", ".join(sorted(difference.elements())))
+            raise RuntimeError(f"{header}: " + "; ".join(details))
+    return rows
 
 
 def table(title, column, prefix, bindings):
@@ -373,11 +459,12 @@ def report():
     if unbound:
         raise RuntimeError("Events without a Kotlin class: " + ", ".join(unbound))
     called = check_c_api()
+    additional = check_cpp_classifications(additional_declarations(events), classes)
 
     lines = [
         "# Kotlin binding coverage",
         "",
-        "Generated by `tools/android/kotlin_coverage.py` from the installed C++ player headers, the C ABI header,",
+        "Generated by `tools/android/kotlin_coverage.py` from the installed headers,",
         "the JNI sources and the Kotlin binary-compatibility baseline.",
         "",
         "A bound surface is a public class or member listed in `antumbra/android/core/api/lux-core.api`.",
@@ -394,6 +481,18 @@ def report():
         "`LuxQueueEntry.Event.detail`. The C ABI does not carry the remaining payload members.",
     ])
     lines.extend(table("Public types", "C++ type", "", PUBLIC_TYPES))
+    lines.extend([
+        "",
+        "## Other installed declarations",
+        "",
+        "`tools/android/kotlin_cpp_classifications.json` lists the names covered by each row.",
+        "Proposed exclusions await maintainer review.",
+        "",
+        "| Installed header | Declarations | Status | Reason |",
+        "|---|---:|---|---|",
+    ])
+    lines.extend(f"| `{header}` | {count} | {status} | {reason} |"
+                 for header, count, status, reason in additional)
     lines.extend([
         "",
         "## C ABI functions",
@@ -416,11 +515,24 @@ def check_report(result):
         raise SystemExit("Kotlin binding coverage report is stale; run tools/android/kotlin_coverage.py --output")
 
 
+def check_installed_headers(directory):
+    installed = sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*") if not path.is_dir())
+    if not installed:
+        raise RuntimeError(f"No installed headers in {directory}")
+    missed = set(installed) - {name for name, _ in installed_headers(ROOT)}
+    if missed:
+        raise RuntimeError("CMake installed headers that the coverage scan did not find: " + ", ".join(sorted(missed)))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--output", action="store_true")
+    parser.add_argument("--installed-headers", type=pathlib.Path)
     arguments = parser.parse_args()
+    if arguments.installed_headers:
+        check_installed_headers(arguments.installed_headers)
+        return
     result = report()
     if arguments.check:
         check_report(result)

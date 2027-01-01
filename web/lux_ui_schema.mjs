@@ -10,14 +10,24 @@ const object = (members, optional = []) => ({ type: "object", members, optional 
 
 const presentation = choice("inline", "fullscreen", "picture_in_picture");
 
+const menuVideo = object({
+  width: number,
+  height: number,
+  frame_rate: number,
+  codec: choice("unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"),
+  range: choice("sdr", "pq", "hlg", "dolby-vision"),
+  bitrate_bps: number
+});
+
 const menuNode = object({
   id: text,
   label_key: text,
   kind: choice("submenu", "choice", "toggle"),
   selected: boolean,
   label_args: args,
+  video: menuVideo,
   children: { type: "self_array" }
-}, ["label_args"]);
+}, ["label_args", "video"]);
 
 export const sectionSchemas = Object.freeze({
   controls: object({
@@ -46,8 +56,9 @@ export const sectionSchemas = Object.freeze({
     open: boolean,
     path: array(number),
     highlighted: number,
-    root: nullable(menuNode)
-  }),
+    root: nullable(menuNode),
+    plugin: boolean
+  }, ["plugin"]),
   seek_bar: object({
     version: number,
     playhead: object({ position_us: number, rate: number, anchor_us: number }),
@@ -55,6 +66,7 @@ export const sectionSchemas = Object.freeze({
     duration_known: boolean,
     live: boolean,
     at_live_edge: boolean,
+    live_offset_us: number,
     window_us: pair,
     buffered_us: array(pair),
     ad_markers: array(object({
@@ -64,8 +76,10 @@ export const sectionSchemas = Object.freeze({
       style: choice("highlight", "primary"),
       played: boolean
     })),
+    chapters: array(object({ start_us: number, end_us: number, title: text })),
+    ad: object({ position_us: number, rate: number, anchor_us: number, duration_us: nullable(number) }),
     scrub: nullable(object({ fraction: number, position_us: number }))
-  }),
+  }, ["live_offset_us", "chapters", "ad"]),
   focus: object({
     version: number,
     target: nullable(text),
@@ -91,13 +105,23 @@ export const sectionSchemas = Object.freeze({
     version: number,
     phase: choice("idle", "loading", "playing", "paused", "buffering", "ended", "error"),
     spinner: boolean,
-    error: nullable(object({ code: number, retryable: boolean })),
+    error: nullable(object({
+      code: number,
+      retryable: boolean,
+      details: object({ open: boolean, rows: array(object({ label_key: text, value: text, limit: number })) })
+    }, ["details"])),
     warning: nullable(object({
       code: number,
       severity: choice("recoverable", "degraded", "fatal"),
       retryable: boolean,
       sequence: number
     })),
+    notice: nullable(object({
+      code: number,
+      sequence: number,
+      kind: choice("connection_lost", "connection_restored")
+    }, ["kind"])),
+    reconnecting: object({ attempt: number, attempts: number }),
     chrome_visible: boolean,
     ad: object({
       active: boolean,
@@ -125,7 +149,7 @@ export const sectionSchemas = Object.freeze({
     video_fill_mode: choice("solid", "ambient"),
     video_fill_color: text,
     picture_aspect_ratio: nullable(object({ width: number, height: number }))
-  }, ["warning", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
+  }, ["warning", "notice", "reconnecting", "control_bar_rtl", "video_fit", "video_fill_mode", "video_fill_color", "picture_aspect_ratio"])
 });
 
 function describe(value) {

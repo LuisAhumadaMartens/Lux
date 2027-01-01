@@ -21,6 +21,7 @@
 #include "lux/desktop_ui/vector_pose.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/replay_defaults.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
@@ -315,6 +316,13 @@ void ThemeAnimator::Update(const umbra::ui::ViewModel& view_model,
   if (theme_ == nullptr) {
     return;
   }
+  const umbra::ui::ControlView* replay = umbra::ui::FindControl(
+      view_model.controls.controls, umbra::ui::ControlId::kReplayCentre);
+  if (replay == nullptr || !replay->visible) {
+    replay_start_us_.reset();
+  } else if (!replay_start_us_.has_value()) {
+    replay_start_us_ = now_us;
+  }
   const umbra::ui::AnimationSection& section = view_model.animations;
   if (section.give_way) {
     transitions_ = {};
@@ -404,12 +412,37 @@ bool ThemeAnimator::Playing(AnimationSlot slot, std::int64_t now_us) const {
 }
 
 bool ThemeAnimator::Active(std::int64_t now_us) const {
-  if (loop_slot_.has_value() && !loop_.still) {
+  if ((loop_slot_.has_value() && !loop_.still) || !Replay(now_us).Still()) {
     return true;
   }
   return std::ranges::any_of(transitions_, [now_us](const auto& transition) {
     return transition.has_value() && now_us < transition->end_us;
   });
+}
+
+Pose ThemeAnimator::Replay(std::int64_t now_us) const {
+  Pose pose;
+  if (theme_ == nullptr || theme_->reduced_motion ||
+      !replay_start_us_.has_value()) {
+    return pose;
+  }
+  const std::int64_t elapsed = now_us - *replay_start_us_;
+  if (elapsed >= umbra::theme::kReplayEntranceUs) {
+    return pose;
+  }
+  const double fraction =
+      static_cast<double>(std::max<std::int64_t>(elapsed, 0)) /
+      umbra::theme::kReplayEntranceUs;
+  const umbra::theme::ResolvedEasing easing{
+      .kind = umbra::theme::EasingKind::kCurve,
+      .curve = umbra::theme::kReplayEasing,
+      .samples = {}};
+  const double progress = umbra::theme::EvaluateEasing(easing, fraction);
+  pose.opacity = static_cast<float>(progress);
+  const auto scale =
+      static_cast<float>(Lerp(umbra::theme::kReplayInitialScale, 1, progress));
+  pose.scale = {scale, scale};
+  return pose;
 }
 
 Pose ThemeAnimator::Target(AnimationSlot slot, std::string_view target,
@@ -604,7 +637,8 @@ std::optional<IconMotion> ThemeAnimator::Control(umbra::ui::ControlId id,
                                                  IconId icon,
                                                  std::int64_t now_us) const {
   std::optional<AnimationSlot> slot = SlotOf(id);
-  if (!slot.has_value() && icon == IconId::kCaptions) {
+  if (!slot.has_value() &&
+      (icon == IconId::kCaptions || icon == IconId::kCaptionsOn)) {
     slot = AnimationSlot::kCaptionsToggle;
   }
   if (!slot.has_value()) {

@@ -281,6 +281,40 @@ TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots, 0);
 }
 
+TEST_P(DesktopUiAnimationTest, AThemeWithSpacingUsesTheUprightBar) {
+  for (const bool spaced : {true, false}) {
+    SCOPED_TRACE(spaced);
+    RigOptions options = Edge();
+    options.width = 360;
+    options.height = 640;
+    if (spaced) {
+      options.config.control_spacing = umbra::ui::ControlSpacing{
+          .gap_px = 16, .row_gap_px = 12, .side_px = 20, .bottom_px = 14};
+    }
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    static_cast<void>(rig->Render());
+    EXPECT_EQ(rig->harness.Driver().Config().viewport_controls,
+              spaced ? umbra::ui::ViewportControls::kUpright
+                     : umbra::ui::ViewportControls::kSmall);
+  }
+}
+
+TEST_P(DesktopUiAnimationTest, TheMenuFollowsTheThemeInUse) {
+  std::unique_ptr<Rig> rig = MakeRig(Edge());
+  if (rig == nullptr) {
+    return;
+  }
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("dawn").feed, {}).ok());
+  static_cast<void>(rig->Render());
+  EXPECT_TRUE(rig->harness.Driver().Config().themed_menu);
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
+  static_cast<void>(rig->Render());
+  EXPECT_FALSE(rig->harness.Driver().Config().themed_menu);
+}
+
 TEST_P(DesktopUiAnimationTest, ControlsAppearingMatchTheTheme) {
   ExpectFrames(kShow);
 }

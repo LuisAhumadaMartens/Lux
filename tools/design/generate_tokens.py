@@ -2,6 +2,11 @@ import argparse
 import pathlib
 import sys
 
+import error_defaults
+import notice_defaults
+import replay_defaults
+import skip_defaults
+import up_next_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -116,9 +121,15 @@ def render_docs(catalogue):
     return "\n".join(lines) + "\n"
 
 
-def render(catalogue):
+def render(catalogue, fixed_properties=None):
+    css = CssWriter(catalogue).render(fixed_properties)
+    defaults = (
+        error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
+        + skip_defaults.render_css())
     return {
-        CSS_PATH: CssWriter(catalogue).render(),
+        CSS_PATH: css.replace(error_defaults.CSS_BASE, defaults, 1),
+        error_defaults.HEADER_PATH: error_defaults.render_header(),
+        notice_defaults.HEADER_PATH: notice_defaults.render_header(),
         TS_PATH: render_ts(catalogue),
         SWIFT_PATH: render_swift(catalogue),
         KOTLIN_PATH: render_kotlin(catalogue),
@@ -126,6 +137,20 @@ def render(catalogue):
         DOCS_PATH: render_docs(catalogue),
         REFERENCE_PATH: render_reference(catalogue, COMMAND),
     }
+
+
+def render_outputs(root):
+    replay = replay_defaults.load(root)
+    up_next = up_next_defaults.load(root)
+    properties = replay_defaults.css_properties(replay)
+    properties.update(up_next_defaults.css_properties(up_next))
+    outputs = render(load(root / "themes/classic/tokens"), properties)
+    outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
+    outputs[up_next_defaults.HEADER_PATH] = up_next_defaults.render_header(up_next)
+    outputs[up_next_defaults.CARD_HEADER_PATH] = up_next_defaults.render_card_header(up_next)
+    outputs[skip_defaults.HEADER_PATH] = skip_defaults.render_header()
+    outputs[skip_defaults.WEB_PATH] = skip_defaults.render_web()
+    return outputs
 
 
 def main(argv=None):
@@ -137,7 +162,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        outputs = render(load(root / "themes/classic/tokens"))
+        outputs = render_outputs(root)
         stale = []
         for relative, content in outputs.items():
             path = root / relative

@@ -35,6 +35,19 @@ Classification Failover(bool pathway_wide, bool allows_rendition_step) {
 
 }
 
+bool IsConnectionFailure(const absl::Status& status) {
+  switch (status.code()) {
+    case absl::StatusCode::kUnavailable:
+    case absl::StatusCode::kDeadlineExceeded:
+    case absl::StatusCode::kDataLoss:
+      break;
+    default:
+      return false;
+  }
+  const std::optional<FetchFailure> failure = GetFetchFailure(status);
+  return failure.has_value() && failure->http_status < 300;
+}
+
 Classification ClassifyFailure(const absl::Status& status,
                                const std::optional<FetchFailure>& failure,
                                LivePosition live, const BackoffPolicy& policy) {

@@ -330,8 +330,25 @@ cmake --build build/wasm-oz --target lux_web_bindings
 module and the glue. The extra Binaryen pass saves 43,996 raw bytes and 234 Brotli bytes. Turning off the
 filesystem leaves the glue size unchanged and adds 268 Brotli bytes to the module.
 
-The binding already uses a C ABI. Reducing RTTI and splitting TTML out of the core module remain
-unmeasured. The FFmpeg add-on has its own scope and budget in #358.
+The binding already uses a C ABI. Splitting TTML out of the core module remains unmeasured. The FFmpeg
+add-on has its own scope and budget in #358.
+
+### Run-time type information and number formatting
+
+Release WebAssembly builds compile with `-fno-rtti`, and no code that they link formats a `double` with
+`std::to_chars`. Both rules hold the module about 80 KB smaller after gzip.
+
+| Module | Raw bytes before | Raw bytes after | Gzip bytes before | Gzip bytes after | Brotli bytes before | Brotli bytes after |
+|---|---:|---:|---:|---:|---:|---:|
+| `wasm-release` | 2736963 | 2476826 | 1096176 | 1012384 | 863765 | 794531 |
+| `wasm-threaded` | 2771915 | 2506220 | 1100569 | 1019568 | 865053 | 800200 |
+
+- Without run-time type information a release build rejects `dynamic_cast` and `typeid`. An interface that a
+  caller has to discover offers a virtual query, as described in the [port contract](port-contract.md).
+- libc++ links its fixed and precise conversion tables, about 115 KB before compression, when any code
+  formats a `double` with `std::to_chars`, in any format and with or without a precision. Use
+  `umbra/base/number_format.h`, whose functions write the same text from exact integer arithmetic. A new
+  caller of `std::to_chars` for a floating-point value brings the tables back.
 
 ### Chromium playback comparison
 

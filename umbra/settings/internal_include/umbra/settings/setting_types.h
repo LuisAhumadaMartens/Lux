@@ -100,6 +100,7 @@ struct SettingInfo {
   Audience audience;
   Stability stability;
   Themeable themeable;
+  bool theme_owned;
   PlatformSet platforms;
   bool deprecated;
   bool explicitly_set;

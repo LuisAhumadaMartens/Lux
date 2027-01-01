@@ -246,6 +246,9 @@ ad and reduces them to a band beside it.
 
 - Allowed in the band: pause, volume and mute, fullscreen, the ad badge and the countdown.
 - Hidden: the seek bar, captions, settings and playback speed. Captions stay hidden during ads by default.
+- The official themes with their own spacing show the band as one bar with the ad's progress. That bar has no volume
+  button in an upright player, below 340 px, and below 480 px with touch input. The mute key and the player's API still
+  work there.
 - Lux never handles pointer events inside the ad rectangle. The design has the state machine report `inputOwner` as `ad`,
   `band` or `none`; that part of the contract is still to come (#177).
 - On the web the ad container shrinks to leave room for the band and the provider is told through `adsManager.resize`.

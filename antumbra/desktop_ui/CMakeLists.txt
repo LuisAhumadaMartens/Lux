@@ -27,12 +27,25 @@ add_library(antumbra_desktop_ui STATIC
   icons.cc
   input_translator.cc
   interface_fonts.cc
+  error_details_layout.cc
+  reconnect_layout.cc
   layout.cc
+  ad_bar.cc
+  ad_motion.cc
   menu_layout.cc
+  menu_list.cc
+  menu_sheet.cc
+  menu_motion.cc
+  menu_values.cc
   menu_paint.cc
   motion.cc
   overlay_builder.cc
   playback_pressure.cc
+  skip_feedback.cc
+  statistics_layout.cc
+  statistics_paint.cc
+  statistics_readings.cc
+  statistics_rows.cc
   strings.cc
   style.cc
   system_fallback.cc
@@ -40,6 +53,8 @@ add_library(antumbra_desktop_ui STATIC
   text_wrap.cc
   theme_animator.cc
   theme_font_stack.cc
+  up_next_layout.cc
+  up_next_paint.cc
   vector_pose.cc
   video_effects.cc
   window_sizing.cc
@@ -75,7 +90,12 @@ target_link_libraries(antumbra_desktop_ui
     SheenBidi::SheenBidi
     PkgConfig::WOFF2DEC
     harfbuzz::harfbuzz
+    absl::str_format
     absl::strings)
+set_source_files_properties(statistics_readings.cc PROPERTIES
+  COMPILE_DEFINITIONS "LUX_VERSION=\"${PROJECT_VERSION}\"")
+target_include_directories(antumbra_desktop_ui PRIVATE
+  "${PROJECT_SOURCE_DIR}/umbra/pipeline/internal_include")
 if(LUX_THEME_RUNTIME_LOADER)
   target_sources(antumbra_desktop_ui PRIVATE runtime_window_theme_store.cc)
   target_link_libraries(antumbra_desktop_ui PRIVATE umbra::theme)
