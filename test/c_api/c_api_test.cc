@@ -2597,6 +2597,37 @@ TEST_F(CApiTextCueTest, ARejectedDownloadRemovesTheUrlTrack) {
   EXPECT_EQ(lux_text_track_release(added), LUX_STATUS_OK);
 }
 
+TEST_F(CApiTextCueTest, RemovesAnAddedTrackAndKeepsItsHandleUntilRelease) {
+  const std::string url = "https://example.test/subtitles.srt";
+  lux_track_handle added = 0;
+  ASSERT_EQ(lux_player_add_text_track_from_url(
+                handle_, LUX_TEXT_TRACK_SUBTITLES, url.data(), url.size(),
+                "English", 7, "en", 2, &added),
+            LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_remove_text_track(0, added), LUX_STATUS_INVALID_HANDLE);
+  EXPECT_EQ(lux_player_remove_text_track(handle_, 0),
+            LUX_STATUS_INVALID_HANDLE);
+  lux_status wrong_thread = LUX_STATUS_OK;
+  std::thread([&] {
+    wrong_thread = lux_player_remove_text_track(handle_, added);
+  }).join();
+  EXPECT_EQ(wrong_thread, LUX_STATUS_WRONG_THREAD);
+  ASSERT_EQ(lux_player_remove_text_track(handle_, added), LUX_STATUS_OK);
+  size_t count = 0;
+  ASSERT_EQ(lux_player_text_track_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  text_done_(std::string("1\n00:00:01,000 --> 00:00:02,000\nHallo\n"));
+  ASSERT_EQ(lux_player_text_track_count(handle_, &count), LUX_STATUS_OK);
+  EXPECT_EQ(count, 1U);
+  uint32_t kind = 99;
+  EXPECT_EQ(lux_text_track_get_kind(added, &kind), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_remove_text_track(handle_, added),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(lux_text_track_release(added), LUX_STATUS_OK);
+  EXPECT_EQ(lux_player_remove_text_track(handle_, added),
+            LUX_STATUS_INVALID_HANDLE);
+}
+
 TEST_F(CApiTextCueTest, AddingAUrlTrackRejectsInvalidArguments) {
   const std::string url = "https://example.test/subtitles.vtt";
   lux_track_handle added = 77;

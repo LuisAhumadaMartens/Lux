@@ -188,8 +188,7 @@ class OfficialCaptionsGoldenTest : public UiGpuTest {
         static_cast<float>(size.height) - layout.captions->shown;
     for (const umbra::ui::ControlId id :
          {umbra::ui::ControlId::kSeekBar, umbra::ui::ControlId::kPlayPause,
-          umbra::ui::ControlId::kSettings,
-          umbra::ui::ControlId::kFullscreen}) {
+          umbra::ui::ControlId::kSettings, umbra::ui::ControlId::kFullscreen}) {
       const ControlLayout* control = layout.Find(id);
       if (control == nullptr) {
         continue;
@@ -258,7 +257,8 @@ TEST_P(OfficialCaptionsGoldenTest, WhiteCaptionsStayReadableOverAWhitePicture) {
 
 TEST_P(OfficialCaptionsGoldenTest, EachRequiredPreferenceWinsOnItsOwn) {
   penumbra::CaptionPreferences box;
-  box.background_color = penumbra::CaptionColor{.red = 0, .green = 0, .blue = 0};
+  box.background_color =
+      penumbra::CaptionColor{.red = 0, .green = 0, .blue = 0};
   box.background_opacity = 1.0;
   penumbra::CaptionPreferences colour;
   colour.text_color =
@@ -267,12 +267,9 @@ TEST_P(OfficialCaptionsGoldenTest, EachRequiredPreferenceWinsOnItsOwn) {
   size.font_size_scale = 1.5;
   penumbra::CaptionPreferences edge;
   edge.edge_style = penumbra::CaptionEdgeStyle::kUniform;
-  const std::array<std::pair<std::string_view, penumbra::CaptionPreferences>,
-                   4>
-      cases = {{{"box", box},
-                {"colour", colour},
-                {"size", size},
-                {"edge", edge}}};
+  const std::array<std::pair<std::string_view, penumbra::CaptionPreferences>, 4>
+      cases = {
+          {{"box", box}, {"colour", colour}, {"size", size}, {"edge", edge}}};
   for (const auto& [name, preferences] : cases) {
     SCOPED_TRACE(name);
     const std::unique_ptr<Rig> rig =

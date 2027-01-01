@@ -22,9 +22,9 @@ class GuideThemesTest(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = pathlib.Path(self.directory.name)
-        write(self.root, "themes/classic/theme.json",
+        write(self.root, "themes/daylight/theme.json",
               json.dumps({"id": "a", "tokens": {"base": ["x"], "contexts": {}}}))
-        write(self.root, "themes/classic/icons/play.svg", "old\n")
+        write(self.root, "themes/daylight/icons/play.svg", "old\n")
         write(self.root, "test/themes/guide/icons/theme.patch.json",
               json.dumps({"id": "b", "tokens": {"base": ["y"]}}))
         write(self.root, "test/themes/guide/icons/icons/play.svg", "new\n")

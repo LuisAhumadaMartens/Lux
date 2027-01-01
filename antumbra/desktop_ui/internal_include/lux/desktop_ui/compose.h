@@ -48,6 +48,8 @@ struct ThemedChromeMotion {
   ChromeTransition glass_presence;
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
+  ChromeTransition seek_preview;
+  double seek_preview_fraction = 0;
   LineMotion seek_line;
   LineMotion volume_line;
   ChromeTransition ring;
@@ -61,8 +63,8 @@ struct ThemedChromeMotion {
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
            glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
-           volume_line.Active() || ring.Active() || centre_icon.Active() ||
-           !captions_pop.Settled();
+           seek_preview.Active() || volume_line.Active() || ring.Active() ||
+           centre_icon.Active() || !captions_pop.Settled();
   }
 };
 

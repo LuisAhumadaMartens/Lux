@@ -56,10 +56,9 @@ GlyphBitmap BlurGlyph(const GlyphBitmap& bitmap, float sigma) {
   blurred.height = bitmap.height + (2 * reach);
   blurred.left = bitmap.left - reach;
   blurred.top = bitmap.top + reach;
-  std::vector<float> across(
-      static_cast<std::size_t>(blurred.width) *
-          static_cast<std::size_t>(bitmap.height),
-      0.0F);
+  std::vector<float> across(static_cast<std::size_t>(blurred.width) *
+                                static_cast<std::size_t>(bitmap.height),
+                            0.0F);
   for (int row = 0; row < bitmap.height; ++row) {
     for (int column = 0; column < bitmap.width; ++column) {
       const float value =

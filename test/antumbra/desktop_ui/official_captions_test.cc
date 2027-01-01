@@ -52,8 +52,7 @@ TEST(OfficialCaptionsTest, EveryOfficialThemeSuggestsTheSoftStyle) {
 TEST(OfficialCaptionsTest, TheTwoRowThemesPutCaptions78PixelsUp) {
   for (const std::string_view name : kTwoRowThemes) {
     SCOPED_TRACE(name);
-    EXPECT_NE(SettingsOf(name).find(
-                  R"("ui.controls.spacing.captions_px":78)"),
+    EXPECT_NE(SettingsOf(name).find(R"("ui.controls.spacing.captions_px":78)"),
               std::string::npos);
   }
 }

@@ -29,11 +29,13 @@
 #include "driver_harness.h"
 #include "fake_system_fonts.h"
 #include "harness.h"
+#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/accessibility_tree.h"
 #include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/caption_look.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/cursor_visibility.h"
@@ -2056,6 +2058,26 @@ TEST(MotionTest, OnlyThePlatformSettingReportsTheSystemPreference) {
   EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
 }
 
+void UseBaseTokenMetrics(Style& style,
+                         const umbra::theme::Selection& selection) {
+  design_tokens::Context context;
+  if (selection.contexts.density == "tablet") {
+    context.density = design_tokens::Density::kTablet;
+  }
+  const design_tokens::Tokens tokens = design_tokens::Resolve(context);
+  const auto px = [](design_tokens::Pixels value) {
+    return static_cast<float>(value);
+  };
+  style.tight = px(tokens.lux_token_spacing_stight);
+  style.small = px(tokens.lux_token_spacing_ssmall);
+  style.medium = px(tokens.lux_token_spacing_smedium);
+  style.large = px(tokens.lux_token_spacing_slarge);
+  style.extra_large = px(tokens.lux_token_spacing_sextra_ularge);
+  style.font_body = px(tokens.lux_token_typography_sfont_usize_sbody);
+  style.font_title = px(tokens.lux_token_typography_sfont_usize_stitle);
+  style.font_caption = px(tokens.lux_token_typography_sfont_usize_scaption);
+}
+
 class LayoutTest : public ::testing::Test {
  protected:
   Layout Compute(void (*scenario)(umbra::ui::Harness&), Size viewport,
@@ -2074,6 +2096,9 @@ class LayoutTest : public ::testing::Test {
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
     style_ = testing::ThemeStyle(selection);
+    if (restyle_ != nullptr) {
+      restyle_(style_, selection);
+    }
     if (replay_disc_.has_value()) {
       style_.surfaces["replay-disc"] = *replay_disc_;
     }
@@ -2099,9 +2124,10 @@ class LayoutTest : public ::testing::Test {
   std::unique_ptr<umbra::ui::Harness> harness_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout_ =
-      testing::DefaultTheme().layout;
+      testing::ExampleLayout("slate", "two_row");
   umbra::ui::TimeMode time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
   std::function<void(umbra::ui::UiConfig&)> configure_;
+  std::function<void(Style&, const umbra::theme::Selection&)> restyle_;
   bool volume_open_ = false;
   bool volume_touch_ = false;
   bool ad_speaker_ = false;
@@ -3150,6 +3176,7 @@ TEST_F(LayoutTest, Under240KeepsCentredPlayFullscreenAndPassiveProgress) {
 }
 
 TEST_F(LayoutTest, ASingleRowLayoutMovesProgressUpBeforeDroppingTheClocks) {
+  restyle_ = UseBaseTokenMetrics;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   time_mode_ = umbra::ui::TimeMode::kSplitRemaining;
   umbra::theme::Selection selection;
@@ -4051,24 +4078,24 @@ TEST_F(ComposeTest, PaintsNothingForASurfaceOfKindNone) {
             painted - layout_.surfaces.size());
 }
 
-TEST(SurfaceStyleTest, ReadsTheGlassDockOfAnOfficialTheme) {
-  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+TEST(SurfaceStyleTest, ReadsTheGlassBarOfAnOfficialTheme) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("haze");
   ASSERT_TRUE(theme.has_value());
   const absl::StatusOr<Style> style = StyleOf(*theme->feed);
   ASSERT_TRUE(style.ok()) << style.status();
-  const auto dock = style->surfaces.find("dock");
-  ASSERT_NE(dock, style->surfaces.end());
-  EXPECT_EQ(dock->second.kind, umbra::theme::SurfaceKind::kGlass);
-  EXPECT_EQ(dock->second.blur_radius, 24.0F);
-  ASSERT_EQ(dock->second.filter.operation_count, 2U);
-  EXPECT_EQ(dock->second.filter.operations.at(0).kind,
+  const auto bar = style->surfaces.find("bar");
+  ASSERT_NE(bar, style->surfaces.end());
+  EXPECT_EQ(bar->second.kind, umbra::theme::SurfaceKind::kGlass);
+  EXPECT_EQ(bar->second.blur_radius, 20.0F);
+  ASSERT_EQ(bar->second.filter.operation_count, 1U);
+  EXPECT_EQ(bar->second.filter.operations.at(0).kind,
             penumbra::VideoFilterKind::kSaturate);
-  EXPECT_EQ(dock->second.filter.operations.at(1).kind,
-            penumbra::VideoFilterKind::kNoise);
-  EXPECT_GT(dock->second.fallback.alpha, 0.0F);
-  const auto bare = style->surfaces.find("bare");
-  ASSERT_NE(bare, style->surfaces.end());
-  EXPECT_EQ(bare->second.kind, umbra::theme::SurfaceKind::kNone);
+  EXPECT_GT(bar->second.fallback.alpha, 0.0F);
+}
+
+float CaptionPaddingPx(const Style& style) {
+  return std::round(CaptionLookFor(std::nullopt, {}).padding_em *
+                    style.font_caption);
 }
 
 umbra::player::TextCue CaptionCue(std::string text) {
@@ -5455,6 +5482,7 @@ TEST_F(ComposeTest, PlacesSnappedWebVttLinesFromTheTopAndBottom) {
 }
 
 TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
+  restyle_ = UseBaseTokenMetrics;
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
       "00:00.000 --> 00:02.000 line:0 position:80%,line-left size:90%\n"
@@ -5471,7 +5499,7 @@ TEST_F(ComposeTest, WrapsWideWebVttCuesWithoutMovingTheirAnchors) {
   constexpr float kWidth = 480.0F;
   constexpr float kMaximumWidth = kWidth * 0.2F;
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   EXPECT_NEAR(boxes[0].Centre().x, kWidth * 0.9F, kTolerance);
   EXPECT_NEAR(boxes[1].Centre().x, kWidth * 0.1F, kTolerance);
   EXPECT_NEAR(boxes[2].Centre().x, kWidth * 0.1F, kTolerance);
@@ -5493,11 +5521,14 @@ TEST_F(ComposeTest, KeepsA608CaptionInTheLastColumnVisible) {
   constexpr float kViewportWidth = 480.0F;
   const Style style = style_;
   EXPECT_FLOAT_EQ(boxes[0].Right(), kViewportWidth);
-  EXPECT_NEAR(boxes[0].width,
-              (Advance("W") * style.font_caption) + (2 * style.small), 1.0F);
+  EXPECT_NEAR(
+      boxes[0].width,
+      (Advance("W") * style.font_caption) + (2 * CaptionPaddingPx(style)),
+      1.0F);
 }
 
 TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
+  restyle_ = UseBaseTokenMetrics;
   const auto webvtt = umbra::player::WebVttParser::Parse(
       "WEBVTT\n\n"
       "00:00.000 --> 00:02.000 line:2 position:50%,center\nTop A\n\n"
@@ -5509,7 +5540,7 @@ TEST_F(ComposeTest, MovesOverlappingWebVttBoxesInTheirSnapDirection) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 5U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 2 * step, kTolerance);
   EXPECT_NEAR(boxes[1].y, 3 * step, kTolerance);
@@ -5530,7 +5561,7 @@ TEST_F(ComposeTest, SnapsTheFirstLineOfMultilineWebVttCues) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 2U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kTolerance = 1.0F;
   EXPECT_NEAR(boxes[0].y, 270.0F - (3 * step), kTolerance);
   EXPECT_NEAR(boxes[1].y, 270.0F - (2 * step), kTolerance);
@@ -5699,7 +5730,7 @@ TEST_F(ComposeTest, WebVttCueLinesFollowTheSpecificationMatrix) {
   ASSERT_EQ(probe.cues.size(), 1U);
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   const std::vector<int> snap_lines = {0, 1, 3, 5, -1, -2, -4, -5};
   const std::vector<double> percents = {0.0, 25.0, 50.0, 75.0, 90.0};
   const std::vector<std::string> line_aligns = {"", "center", "end"};
@@ -5769,7 +5800,7 @@ TEST_F(ComposeTest, WebVttOverlapFollowsTheCueBoxesAndNotTheTextWidth) {
       "WEBVTT\n\n00:00.000 --> 00:02.000\nProbe\n");
   ASSERT_EQ(CaptionBoxes(Captions(probe.cues, 1000000)).size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   for (std::size_t index = 0; index < pairs.size(); ++index) {
     const auto webvtt = umbra::player::WebVttParser::Parse(
         "WEBVTT\n\n00:00.000 --> 00:02.000 " + pairs[index].first +
@@ -5790,7 +5821,7 @@ TEST_F(ComposeTest, ShowsAnOverflowingWebVttCueOnceARowOpens) {
       "00:00.200 --> 00:02.000 line:-1\nC\n");
   ASSERT_EQ(webvtt.cues.size(), 3U);
   const Style style = testing::ThemeStyle();
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   const Size viewport{480, 2 * step};
   const auto drawn_glyphs = [&](std::int64_t media_time_us) {
     const auto draw = RunCaptions(webvtt.cues, media_time_us, viewport);
@@ -5816,7 +5847,7 @@ TEST_F(ComposeTest, FitsALowPositiveWebVttLineOnItsGrid) {
   const auto boxes = CaptionBoxes(Captions(webvtt.cues, 1000000));
   ASSERT_EQ(boxes.size(), 1U);
   const Style style = style_;
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kViewportHeight = 270.0F;
   constexpr float kTolerance = 1.0F;
   const float last_row = std::floor((kViewportHeight - boxes[0].height) / step);
@@ -6524,7 +6555,8 @@ TEST_F(ComposeTest, AvoidsActiveCaptionOverlapsAndKeepsCueIdentity) {
   EXPECT_FLOAT_EQ(boxes[0].x, (480.0F - boxes[0].width) / 2.0F);
   EXPECT_FLOAT_EQ(boxes[0].Bottom(), 270.0F);
   EXPECT_FLOAT_EQ(boxes[1].Bottom(), boxes[0].y);
-  EXPECT_FLOAT_EQ(boxes[0].height, style.font_caption + (2 * style.small));
+  EXPECT_FLOAT_EQ(boxes[0].height,
+                  style.font_caption + (2 * CaptionPaddingPx(style)));
 
   std::vector<std::uint32_t> glyphs;
   for (const DrawCommand& command : list.Commands()) {
@@ -6570,7 +6602,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
       "WEBVTT\n\n00:00.000 --> 00:02.000 line:-1\nA\nB\n");
   ASSERT_EQ(webvtt.cues.size(), 1U);
   const Style style = testing::ThemeStyle();
-  const float step = style.font_caption + (2 * style.small);
+  const float step = style.font_caption + (2 * CaptionPaddingPx(style));
   constexpr float kWidth = 480.0F;
   EXPECT_TRUE(RunCaptions(webvtt.cues, 500000, Size{kWidth, step}).Empty());
   const auto boxes =
@@ -6578,7 +6610,7 @@ TEST_F(ComposeTest, ShowsATallSnappedWebVttCueAfterTheViewportGrows) {
   ASSERT_EQ(boxes.size(), 1U);
   EXPECT_NEAR(boxes[0].y, step, 1.0F);
   EXPECT_FLOAT_EQ(boxes[0].height,
-                  (2 * style.font_caption) + (2 * style.small));
+                  (2 * style.font_caption) + (2 * CaptionPaddingPx(style)));
 }
 
 TEST_F(ComposeTest, ResolvedPreferencesRestyleAndHideCaptions) {
@@ -6976,7 +7008,8 @@ TEST_F(ComposeTest, WrapsLongTextWithinTheCueSize) {
   const Style style = style_;
   EXPECT_GT(boxes[0].height, 2 * style.font_caption);
   EXPECT_LE(boxes[0].Bottom(), 270.0F);
-  EXPECT_LT(270.0F - boxes[0].Bottom(), style.font_caption + (2 * style.small));
+  EXPECT_LT(270.0F - boxes[0].Bottom(),
+            style.font_caption + (2 * CaptionPaddingPx(style)));
   std::set<float> baselines;
   for (const DrawCommand& command : list.Commands()) {
     if (const auto* glyph = std::get_if<GlyphCommand>(&command)) {
@@ -7099,7 +7132,7 @@ void MenuInQuality(umbra::ui::Harness& harness) {
   harness.Send(umbra::ui::MenuPick{.index = 1});
 }
 
-TEST_F(LayoutTest, TheDefaultThemeLayoutMatchesTheBuiltInArrangement) {
+TEST_F(LayoutTest, TheTwoRowLayoutMatchesTheBuiltInArrangement) {
   const Layout themed = Compute(testing::Playing, Size{480, 270});
   ASSERT_NE(theme_layout_, nullptr);
   EXPECT_EQ(theme_layout_->name, "two_row");
@@ -7402,6 +7435,7 @@ TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
 }
 
 TEST_F(LayoutTest, TheVolumeSliderOpensInsideTheAdBar) {
+  restyle_ = UseBaseTokenMetrics;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   configure_ = [](umbra::ui::UiConfig& config) {
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
@@ -7667,9 +7701,9 @@ TEST_F(LayoutTest, AThemeWithoutSpacingKeepsTheAdBand) {
 TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{});
   ASSERT_TRUE(theme.ok()) << theme.status();
-  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  EXPECT_EQ(theme->id, "cat.lux.theme.dawn");
   ASSERT_NE(theme->layout, nullptr);
-  EXPECT_EQ(theme->layout->name, "two_row");
+  EXPECT_EQ(theme->layout->name, "two_rows");
   EXPECT_TRUE(theme->diagnostics.empty());
   EXPECT_FALSE(theme->fell_back);
 }
@@ -7678,9 +7712,9 @@ TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
       ThemeRequest{.id = "absent", .options = {}, .layout = "two_row_tv"});
   ASSERT_TRUE(theme.ok()) << theme.status();
-  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  EXPECT_EQ(theme->id, "cat.lux.theme.dawn");
   ASSERT_NE(theme->layout, nullptr);
-  EXPECT_EQ(theme->layout->name, "two_row");
+  EXPECT_EQ(theme->layout->name, "two_rows");
   EXPECT_EQ(theme->diagnostics.size(), 2U);
   EXPECT_TRUE(theme->fell_back);
 }
@@ -8182,6 +8216,7 @@ TEST_F(CaptionsBesideMenuTest, ACaptionSlidesToTheMiddleOfTheFreeRoom) {
 }
 
 TEST_F(CaptionsBesideMenuTest, ALongCaptionWrapsInTheFreeRoom) {
+  restyle_ = UseBaseTokenMetrics;
   const std::vector cues = {BottomCue(
       "The light goes behind the ridge, and the valley waits for the "
       "first cold wind of the evening to come down from the snow above "
@@ -8555,6 +8590,7 @@ TEST_F(LayoutTest, NoMenuPanelIsPlacedWhileTheMenuIsClosed) {
 }
 
 TEST_F(LayoutTest, TheMenuPanelSitsAboveTheBandAlignedToTheSettingsButton) {
+  restyle_ = UseBaseTokenMetrics;
   const Layout layout = Compute(MenuOpen, Size{620, 270});
   ASSERT_TRUE(layout.menu.has_value());
   const MenuLayout& menu = *layout.menu;

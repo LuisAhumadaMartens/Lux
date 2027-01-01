@@ -70,12 +70,9 @@ bool GlyphAtlas::Reserve(int width, int height, int& x, int& y) {
   return true;
 }
 
-absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
-                                              std::uint32_t glyph,
-                                              float pixel_size,
-                                              std::size_t face_id,
-                                              GlyphStyle style,
-                                              float blur_sigma) {
+absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(
+    const FontFace& font, std::uint32_t glyph, float pixel_size,
+    std::size_t face_id, GlyphStyle style, float blur_sigma) {
   if (!std::isfinite(pixel_size) || pixel_size <= 0 ||
       pixel_size > kGlyphAtlasSize) {
     return absl::InvalidArgumentError("Glyph size exceeds the raster limit");
@@ -86,9 +83,8 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
       static_cast<std::uint8_t>((style.bold ? 1U : 0U) |
                                 (style.italic ? 2U : 0U) |
                                 (style.sideways ? 4U : 0U)),
-      static_cast<std::int32_t>(
-          std::lround(std::clamp(blur_sigma, 0.0F, kMaxGlyphBlurSigma) *
-                      kSizeQuantum))};
+      static_cast<std::int32_t>(std::lround(
+          std::clamp(blur_sigma, 0.0F, kMaxGlyphBlurSigma) * kSizeQuantum))};
   const auto found = glyphs_.find(key);
   if (found != glyphs_.end()) {
     return found->second;

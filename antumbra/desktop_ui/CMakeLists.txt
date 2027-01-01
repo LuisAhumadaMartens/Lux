@@ -33,6 +33,7 @@ add_library(antumbra_desktop_ui STATIC
   reconnect_layout.cc
   loading_ring.cc
   chapter_gaps.cc
+  seek_preview.cc
   caption_look.cc
   layout.cc
   ad_bar.cc

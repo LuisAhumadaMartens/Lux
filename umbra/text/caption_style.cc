@@ -386,7 +386,8 @@ std::vector<CaptionShadow> ReadShadows(const base::JsonValue& root,
     const auto* object =
         std::get_if<base::JsonValue::Object>(&(*list)[index].value);
     if (object == nullptr) {
-      findings.Error("caption_style.value", Join("shadow", std::to_string(index)),
+      findings.Error("caption_style.value",
+                     Join("shadow", std::to_string(index)),
                      "The member must be an object.");
       continue;
     }

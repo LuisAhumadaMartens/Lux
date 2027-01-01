@@ -287,8 +287,8 @@ bool RegisterCaptionStyle(lux::desktop_ui::DesktopWindow& window,
     std::cerr << "could not read the caption style " << path << "\n";
     return false;
   }
-  const std::string json((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
+  std::string json;
+  std::getline(file, json, '\0');
   const lux::desktop_ui::CaptionStyleReport report =
       window.RegisterCaptionStyle(json);
   for (const lux::desktop_ui::CaptionStyleDiagnostic& diagnostic :

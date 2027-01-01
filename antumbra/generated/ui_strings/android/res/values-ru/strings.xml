@@ -90,6 +90,7 @@
   <string name="notice_subtitles" formatted="false">Не удаётся показать субтитры.</string>
   <string name="notice_up_next" formatted="false">Далее</string>
   <string name="notice_up_next_in" formatted="false">Далее через {seconds}</string>
+  <string name="seek_ad_mark" formatted="false">Реклама</string>
   <string name="statistics_audio" formatted="false">Аудио</string>
   <string name="statistics_bitrate" formatted="false">Битрейт</string>
   <string name="statistics_buffer" formatted="false">Буфер</string>

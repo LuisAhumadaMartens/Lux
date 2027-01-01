@@ -47,6 +47,7 @@
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/seek_preview.h"
 #include "lux/desktop_ui/skip_feedback.h"
 #include "lux/desktop_ui/skip_style.h"
 #include "lux/desktop_ui/statistics.h"
@@ -1366,11 +1367,10 @@ void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
               run, faded, layer);
           pen += glyph.x_advance * run.size;
         } else {
-          DrawCaptionGlyph(
-              list, glyph,
-              Point{centre + (glyph.x_offset * run.size) + shift.x,
-                    pen - (glyph.y_offset * run.size) + shift.y},
-              run, faded, layer);
+          DrawCaptionGlyph(list, glyph,
+                           Point{centre + (glyph.x_offset * run.size) + shift.x,
+                                 pen - (glyph.y_offset * run.size) + shift.y},
+                           run, faded, layer);
           pen += glyph.y_advance * run.size;
         }
       }
@@ -2223,7 +2223,7 @@ class Painter {
         layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
     const bool captions =
         !ended && !menu_covers_chrome && !minimal &&
-        !StatisticsCoverCaptions() &&
+        !StatisticsCoverCaptions() && !SeekPreviewHidesCaptions() &&
         input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
@@ -2577,7 +2577,8 @@ class Painter {
   }
 
   [[nodiscard]] bool OverThemedTrack(const ControlLayout& seek, Point pointer,
-                                     float rest_height) const {
+                                     float rest_height,
+                                     bool near_wakes = true) const {
     const auto* view = umbra::ui::FindControl(view_model_->controls.controls,
                                               ControlId::kSeekBar);
     if (view == nullptr || !view->enabled || seek.track.Empty() ||
@@ -2591,7 +2592,8 @@ class Painter {
     const float top = seek.region == "edge"
                           ? seek.track.Bottom() - height
                           : seek.track.Centre().y - (height / 2);
-    if (view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
+    if (near_wakes &&
+        view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
       return std::hypot(std::max({seek.track.x - pointer.x,
                                   pointer.x - seek.track.Right(), 0.0F}),
                         std::max({top - pointer.y, pointer.y - (top + height),
@@ -4332,6 +4334,7 @@ class Painter {
       ++item;
     }
     PaintClock(item);
+    PaintSeekPreview();
     PaintAdTrack();
     PaintAdSpeaker();
     PaintVolumePopup();
@@ -4349,6 +4352,162 @@ class Painter {
                 Scaled(style_.text_primary, input_.chrome_alpha));
     }
     PopHoldFade();
+  }
+
+  [[nodiscard]] bool SeekPreviewHidesCaptions() const {
+    return PreviewHidesCaptions(input_.touch_input &&
+                                    view_model_->modes.chrome_visible &&
+                                    view_model_->seek_bar.scrub.has_value(),
+                                input_.viewport.width);
+  }
+
+  [[nodiscard]] std::optional<double> SeekPreviewFraction() const {
+    const auto& seek_bar = view_model_->seek_bar;
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    if (!view_model_->modes.chrome_visible || view_model_->modes.ad_active) {
+      return std::nullopt;
+    }
+    if (seek_bar.scrub.has_value()) {
+      return seek_bar.scrub->fraction;
+    }
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    const auto* themed = ThemedProgress();
+    const auto pointer = input_.interaction.pointer;
+    if (tv || input_.touch_input || seek == nullptr || themed == nullptr ||
+        !pointer.has_value() || OverVolume(*pointer) ||
+        !OverThemedTrack(*seek, *pointer,
+                         static_cast<float>(themed->rest_height_px), false)) {
+      return std::nullopt;
+    }
+    return SliderFraction(*seek, pointer->x);
+  }
+
+  [[nodiscard]] bool OverVolume(Point pointer) const {
+    if (layout_->volume_hover.has_value() &&
+        layout_->volume_hover->Contains(pointer)) {
+      return true;
+    }
+    const ControlLayout* volume = layout_->Find(ControlId::kVolume);
+    return volume != nullptr && volume->hit.Contains(pointer);
+  }
+
+  void PaintSeekPreview() {
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    if (seek == nullptr || ThemedProgress() == nullptr) {
+      return;
+    }
+    const std::optional<double> pointed = SeekPreviewFraction();
+    if (pointed.has_value() && input_.chrome_motion != nullptr) {
+      input_.chrome_motion->seek_preview_fraction = *pointed;
+    }
+    const float presence =
+        Animate(&ThemedChromeMotion::seek_preview,
+                pointed.has_value() ? 1.0F : 0.0F, kSeekPreviewFadeUs);
+    const double fraction =
+        pointed.value_or(input_.chrome_motion == nullptr
+                             ? 0.0
+                             : input_.chrome_motion->seek_preview_fraction);
+    const float alpha = presence * input_.chrome_alpha;
+    if (alpha <= 0) {
+      return;
+    }
+    const auto& seek_bar = view_model_->seek_bar;
+    const Window window = WindowOf(seek_bar);
+    const Rect line = ThemedTrack(*seek);
+    const float scale = ControlScale();
+    const float size = kSeekPreviewTextSize * scale;
+    const Micros position =
+        window.start +
+        static_cast<Micros>(std::llround(
+            static_cast<double>(window.end - window.start) * fraction));
+    std::string time;
+    if (seek_bar.live) {
+      time = input_.catalogue->Resolve(
+          "time.behind_live",
+          {umbra::ui::TextArg{
+              .name = "clock",
+              .value = FormatClock(
+                  RoundToSecond(std::max<Micros>(window.end - position, 0)),
+                  false)}});
+    } else {
+      time = FormatClock(RoundToSecond(position - window.start), false);
+    }
+    const bool ad =
+        !seek_bar.live &&
+        AdMarkAt(seek_bar.ad_markers, AdMarkQuery{.position = position,
+                                                  .playhead = Position(),
+                                                  .start = window.start,
+                                                  .end = window.end,
+                                                  .width = line.width});
+    const std::string_view chapter =
+        ChaptersDrawn(*view_model_, layout_->viewport.width)
+            ? ChapterTitleAt(seek_bar.chapters, position)
+            : std::string_view{};
+    const auto metrics = input_.shaper->Metrics();
+    const float line_height = (metrics.ascent + metrics.descent) * size;
+    const SeekPreviewPlace place{
+        .scale = scale,
+        .finger = input_.touch_input && seek_bar.scrub.has_value(),
+        .edge = seek->region == "edge"};
+    const float bottom = SeekPreviewBottom(line, place);
+    const float centre = SeekPreviewCentre(line, fraction, seek->rtl, place);
+    const ShapedText clock = input_.shaper->ShapeClock(time);
+    const ShapedText mark =
+        ad ? input_.shaper->Shape(
+                 " " + input_.catalogue->Resolve("seek.ad_mark", {}),
+                 TextDirection::kLeftToRight)
+           : ShapedText{};
+    const float clock_width = (clock.advance + mark.advance) * size;
+    const float time_baseline = bottom - (metrics.descent * size);
+    const float clock_x = centre - (clock_width / 2);
+    Rect box{clock_x, bottom - line_height, clock_width, line_height};
+    const GlyphStyle bold{.bold = true, .italic = false, .sideways = false};
+    const auto paint = [&](const ShapedText& shaped, Point origin,
+                           const Rgba& ink, GlyphStyle style) {
+      PaintSeekPreviewShadow(shaped, origin, size, alpha);
+      PaintText(shaped, origin, size, Scaled(ink, alpha), style);
+    };
+    paint(clock, Point{clock_x, time_baseline}, kControlInkColour, {});
+    if (ad) {
+      paint(mark, Point{clock_x + (clock.advance * size), time_baseline},
+            kAdDotColour, bold);
+    }
+    if (!chapter.empty()) {
+      const std::string name = FitPreviewName(
+          chapter, kSeekPreviewNameWidth * scale, [&](std::string_view text) {
+            return input_.shaper->Shape(text, TextDirection::kAuto).advance *
+                   size;
+          });
+      const ShapedText shaped =
+          input_.shaper->Shape(name, TextDirection::kAuto);
+      const float width = shaped.advance * size;
+      const float name_bottom =
+          bottom - line_height - (kSeekPreviewNameGap * scale);
+      const Point origin{centre - (width / 2),
+                         name_bottom - (metrics.descent * size)};
+      paint(shaped, origin, kControlInkColour, bold);
+      box = box.United(
+          Rect{origin.x, name_bottom - line_height, width, line_height});
+    }
+    Occupy(box.Inflated(kSeekPreviewCaptionGap), alpha);
+  }
+
+  void PaintSeekPreviewShadow(const ShapedText& shaped, Point origin,
+                              float size, float alpha) {
+    if (input_.high_contrast) {
+      return;
+    }
+    const float scale = ControlScale();
+    float x = origin.x;
+    for (const ShapedGlyph& glyph : shaped.glyphs) {
+      list_.DrawGlyphShadow(glyph.glyph,
+                            Point{x + (glyph.x_offset * size),
+                                  origin.y - (glyph.y_offset * size) +
+                                      (kSeekPreviewShadowOffset * scale)},
+                            size, ControlShadow(alpha), glyph.face_id,
+                            kSeekPreviewShadowSigma * scale);
+      x += glyph.x_advance * size;
+    }
   }
 
   [[nodiscard]] bool LeftOutOfChrome(ControlId id) const {

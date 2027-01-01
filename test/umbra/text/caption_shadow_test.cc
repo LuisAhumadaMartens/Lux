@@ -37,10 +37,11 @@ std::string Style(std::string_view shadow) {
 }
 
 CaptionShadow Shadow(std::uint8_t alpha, double y, double blur) {
-  return CaptionShadow{.colour = {.red = 0, .green = 0, .blue = 0, .alpha = alpha},
-                       .x = 0.0,
-                       .y = y,
-                       .blur = blur};
+  return CaptionShadow{
+      .colour = {.red = 0, .green = 0, .blue = 0, .alpha = alpha},
+      .x = 0.0,
+      .y = y,
+      .blur = blur};
 }
 
 const std::vector<CaptionShadow>& SoftShadows() {

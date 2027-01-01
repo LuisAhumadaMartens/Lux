@@ -79,7 +79,7 @@ void ActivateDefaultTheme(benchmark::State& state) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   const std::optional<umbra::theme::ThemeFiles> files =
       umbra::theme::ReadFolder(
-          std::filesystem::path(LUX_OFFICIAL_THEMES) / "classic", diagnostics);
+          std::filesystem::path(LUX_OFFICIAL_THEMES) / "daylight", diagnostics);
   if (!files.has_value()) {
     state.SkipWithError("the default theme cannot be read");
     return;
