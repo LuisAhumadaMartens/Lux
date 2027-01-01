@@ -209,6 +209,19 @@ so does destroying the adapter.
 driver drops the signal while the player reports `seeking`, so an earlier seek neither sends the next drag position
 nor clears the seeking state of the release seek. That keeps the bar, the time and the picture from moving back.
 
+### Pointer leaving the player
+
+The host reports a mouse leaving or re-entering the whole player, including at the window edge, with
+`PointerLeftPlayer` and `PointerEnteredPlayer`. These are distinct from `PointerEntered` and `PointerLeft`, which
+pin and unpin the controls while the pointer is over them. Leaving the player also clears the controls' pointer pin.
+
+While content is playing, a player leave starts a 500 ms auto-hide delay. Reentry restores the configured pointer
+inactivity delay. An open menu or seek scrub keeps the controls shown; if the pointer is still outside when it
+closes or the scrub ends, the 500 ms starts then. Hosts defer a volume-drag leave until release outside, because
+volume dragging has no shared scrub state. Paused, loading, error and ended playback do not start the delay, and ads
+retain their normal auto-hide behaviour. A zero pointer delay keeps controls always on; touch and remote input keep
+their own delays. Shortening an existing deadline arms a new timer generation so the old timer cannot hide early.
+
 ## Live configuration
 
 `UiMachine::SetConfig` (and `UiDriver::SetConfig` above it) replaces the whole `UiConfig` of a running machine. A
@@ -331,6 +344,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SCRUB_END`, `SCRUB_CANCEL` | — | — |
 | `SET_VOLUME` | — | Volume, 0 to 1 |
 | `SHOW_CONTROLS`, `HIDE_CONTROLS`, `TOGGLE_CONTROLS`, `POINTER_ACTIVITY`, `POINTER_ENTERED`, `POINTER_LEFT` | — | — |
+| `POINTER_LEFT_PLAYER`, `POINTER_ENTERED_PLAYER` | — | — |
 | `NAVIGATE`, `MOVE_FOCUS`, `MENU_NAVIGATE` | `LUX_UI_DIRECTION_*` | — |
 | `BACK`, `ACTIVATE_FOCUSED`, `FOCUS_CHROME`, `PASS_BACK` | — | — |
 | `ACTIVATE`, `FOCUS_CONTROL`, `ACTIVATE_CUSTOM` | A `control_id` from the controls section, 1 to 65535 | — |
