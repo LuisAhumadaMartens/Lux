@@ -1083,8 +1083,13 @@ TEST(RtspProviderTest, PlaysOverUdpAndReportsOnTheRtcpPort) {
   auto* rtsp = dynamic_cast<RtspElementaryStream*>(stream->get());
   ASSERT_NE(rtsp, nullptr);
   EXPECT_TRUE(rtsp->Statistics().udp);
-  EXPECT_GE(rtsp->Statistics().rtp_packets, 4U);
   EXPECT_TRUE(server.WaitForUdpReports(2));
+  const auto deadline = std::chrono::steady_clock::now() + kWait;
+  while (rtsp->Statistics().rtp_packets < 4U &&
+         std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  EXPECT_GE(rtsp->Statistics().rtp_packets, 4U);
   stream->reset();
   EXPECT_FALSE(collector->Error().has_value()) << *collector->Error();
 }
