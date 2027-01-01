@@ -1,6 +1,5 @@
 #include "penumbra/desktop/rtsp_elementary_stream_provider.h"
 
-#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
