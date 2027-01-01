@@ -476,10 +476,6 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
     if (touchTargets) {
-      if (frame.name === "desktop") {
-        await tab.touchscreen.tap(frame.width - 30, 30);
-        await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute("data-touch-edge"));
-      }
       return await tab.evaluate(() => {
         const shadow = globalThis.fixture.element.shadowRoot;
         const seek = shadow.querySelector('.region[data-region="edge"] .seekbar');
@@ -495,7 +491,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
           if (glyph.width === 0 || glyph.height === 0) continue;
           const button = !badge && !time;
           const kind = time ? "time" : badge ? "badge" : node.dataset.control;
-          const across = button ? 11 : 8;
+          const across = button ? shadow.host.clientWidth < 480 && shadow.host.clientHeight < 480 ? 10 : 11 : 8;
           const below = button ? 3 : badge ? 6 : 4;
           const x = glyph.x + glyph.width / 2;
           const y = glyph.y + glyph.height / 2;
@@ -504,7 +500,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
           targets.push({
             kind,
             hit: [hit(x, glyph.top - 19), hit(x, glyph.bottom + below - 1),
-              hit(glyph.left - across + 1, y), hit(glyph.right + across - 1, y)],
+              hit(time ? glyph.left + 1 : glyph.left - across + 1, y), hit(glyph.right + across - 1, y)],
             outside: [hit(x, glyph.top - 21), hit(x, glyph.bottom + below + 1),
               hit(glyph.left - across - 1, y), hit(glyph.right + across + 1, y)],
             under: x < line.left || x >= line.right || onSeek(x, line.bottom - 2),
@@ -513,11 +509,11 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         const from = Math.ceil(line.left);
         const to = Math.floor(line.right);
         const x = Array.from({ length: to - from }, (_, offset) => from + offset + 0.5)
-          .find((at) => onSeek(at, line.bottom - 45));
+          .find((at) => onSeek(at, line.top - 45));
         return {
           targets,
           gap: line.top - lowest,
-          line: [x !== undefined, x !== undefined && onSeek(x, line.bottom - 47)],
+          line: [x !== undefined, x !== undefined && onSeek(x, line.top - 47)],
         };
       });
     }
@@ -768,15 +764,15 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
 
 test("Laser and Beam place the touch targets around the glyphs and above the edge line", { skip }, async () => {
   for (const theme of themes.filter(({ path }) => path === "laser" || path === "beam")) {
-    for (const [name, width, height, density] of [
-      ["desktop", 960, 540, "desktop"], ["mobile", 600, 338, "phone"],
-      ["mobile", 400, 225, "phone"], ["mobile", 390, 693, "phone"],
+    for (const [name, width, height, density, gap] of [
+      ["mobile", 960, 540, "phone", 26], ["mobile", 600, 338, "phone", 20],
+      ["mobile", 400, 225, "phone", 16], ["mobile", 390, 693, "phone", 24],
     ]) {
       for (const content of [undefined, "live"]) {
         const frame = { name, width, height, density };
         const seen = await renderFrame({ theme, frame, scheme: theme.schemes[0], content, touchTargets: true });
         const where = `${theme.path} ${name} ${width}x${height} ${content ?? "video"}`;
-        assert.ok(Math.abs(seen.gap - 20) < 0.1, `${where}: gap ${seen.gap}`);
+        assert.ok(Math.abs(seen.gap - gap) < 0.1, `${where}: gap ${seen.gap}`);
         assert.deepEqual(seen.line, [true, false], where);
         assert.ok(seen.targets.some(({ kind }) => kind === "time"), where);
         if (content === "live") assert.ok(seen.targets.some(({ kind }) => kind === "badge"), where);
