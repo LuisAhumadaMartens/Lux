@@ -53,6 +53,7 @@
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"

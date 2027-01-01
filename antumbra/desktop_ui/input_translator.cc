@@ -136,9 +136,7 @@ void TrackWheelGlide(ScrollState& scroll, float motion) {
   }
   if (scroll.last_delta != 0 && std::abs(motion) >= 0.5F) {
     const float ratio = std::abs(motion) / std::abs(scroll.last_delta);
-    if (ratio > 1.12F && std::abs(motion) > 1.5F) {
-      ResetWheelGlide(scroll);
-    } else if (ratio > 0.72F && ratio < 0.995F) {
+    if (ratio > 0.72F && ratio < 0.995F) {
       RecordWheelDecay(scroll, ratio);
     } else {
       ResetWheelGlide(scroll);
@@ -936,7 +934,7 @@ void InputTranslator::StartVolumeScroll(const SDL_MouseWheelEvent& wheel,
                                 .decay = {}};
   volume_scroll_->position =
       std::clamp(volume_scroll_->position +
-                     static_cast<double>(motion) / volume_scroll_->range_px,
+                     (static_cast<double>(motion) / volume_scroll_->range_px),
                  0.0, 1.0);
   out.emplace_back(umbra::ui::Intent{
       umbra::ui::SetVolume{.volume = volume_scroll_->position}});
