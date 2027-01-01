@@ -25,5 +25,44 @@ const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "sh
     <div class="columns"><div class="slot"></div><div class="rest"><b class="title short"></b><b class="most"></b><b class="short"></b></div></div>
     <div class="cards">{lines(6).map(() => <div><em></em><b></b></div>)}</div>
   </div>
-  {["phone", "sideways", "tablet", "tv"].map(name => <div class="place" data-place={name}><div class="case"><div class="slot"></div></div></div>)}
+  <div class="place" data-place="phone">
+    <div class="case">
+      <div class="app">
+        <div class="status"><b></b><i></i><b></b></div>
+        <div class="slot"></div>
+        <div class="about">
+          <b class="title most"></b><b class="short"></b>
+          <div class="channel"><i></i><div><b></b><b></b></div><u></u></div>
+          <div class="actions"><u></u><u></u><u></u><u></u></div>
+          <div class="comments"><b class="short"></b><div><i></i><b></b></div></div>
+        </div>
+        {lines(2).map(() => <div class="next"><em></em><div><i></i><div><b></b><b class="short"></b></div></div></div>)}
+      </div>
+      <div class="focus" data-focus></div>
+    </div>
+  </div>
+  {["sideways", "tablet"].map(name => <div class="place" data-place={name}><div class="case" data-focus><div class="slot"></div></div></div>)}
+  <div class="place" data-place="tv">
+    <div class="set" data-focus>
+      <div class="case"><div class="slot"></div></div>
+      <svg class="remote" viewBox="0 0 92 320">
+        <defs>
+          <linearGradient id="remote-body" x1="0" x2="1" y2=".25"><stop class="bright"/><stop class="dim" offset="1"/></linearGradient>
+          <linearGradient id="remote-ring" x1="0" x2="0" y2="1"><stop stop-color="#30353f"/><stop stop-color="#14171d" offset="1"/></linearGradient>
+        </defs>
+        <rect class="body" x="1" y="1" width="90" height="318" rx="28"/>
+        <circle class="hole" cx="46" cy="17" r="2.5"/>
+        <circle class="key" cx="68" cy="28" r="10"/>
+        <path class="sign" d="M68 22.5v5.5M64.2 24.8a5 5 0 1 0 7.6 0"/>
+        <circle class="ring" cx="46" cy="83" r="34"/>
+        <circle class="middle" cx="46" cy="83" r="17"/>
+        <path class="dots" d="M46 57.5v.01M46 108.5v.01M20.500 83h.01M71.500 83h.01"/>
+        <circle class="key" cx="26" cy="142" r="15"/><path class="sign" d="m28.500 136-6 6 6 6"/>
+        <circle class="key" cx="66" cy="142" r="15"/><path class="sign" d="M59 136.500h14v9H59zM63.500 149h5"/>
+        <circle class="key" cx="26" cy="180" r="15"/><path class="sign" d="m20 175.500 6 4.500-6 4.500zM29.500 175.500v9M33 175.500v9"/>
+        <circle class="key" cx="26" cy="218" r="15"/><path class="sign" d="M19 215.500h3l4.500-3.500v12l-4.500-3.500h-3zM30 215.500l5 5M35 215.500l-5 5"/>
+        <rect class="key" x="51" y="165" width="30" height="68" rx="15"/><path class="sign" d="M66 175.500v9M61.500 180h9M61.500 218h9"/>
+      </svg>
+    </div>
+  </div>
 </div>

@@ -46,7 +46,7 @@ const words = entries => Object.entries(entries).map(([value, text]) => [value, 
         <h2 id="screen-title">{t("Screen")}</h2>
         <p>{t("Where the player is shown.")}</p>
         <Words name="size" label={t("Player size")} options={words({ large: "Large", medium: "Medium", small: "Small", mini: "Mini", tiny: "Tiny" })}/>
-        <Words name="size" label={t("Full screen on")} options={words({ phone: "Phone", sideways: "Phone sideways", tablet: "Tablet", tv: "TV" })} chosen={null}/>
+        <Words name="size" label={t("On a device")} options={words({ phone: "Phone", sideways: "Phone sideways", tablet: "Tablet", tv: "TV" })} chosen={null}/>
         <Words name="film" label={t("Video")} options={websiteFilms().map(film => [film.id, film.title])}/>
       </section>
       <section aria-labelledby="player-title">

@@ -41,7 +41,7 @@ const messages = {
   "Small": ["Pequeño","Petit"],
   "Mini": ["Mini","Mini"],
   "Tiny": ["Mínimo","Mínim"],
-  "Full screen on": ["Pantalla completa en","Pantalla completa a"],
+  "On a device": ["En un dispositivo","En un dispositiu"],
   "Phone sideways": ["Celular de lado","Mòbil de costat"],
   "Phone": ["Celular","Mòbil"],
   "Tablet": ["Tablet","Tauleta"],

@@ -29,7 +29,7 @@ const realSizes = {
   small: [426, 240],
   mini: [320, 180],
   tiny: [240, 135],
-  phone: [390, 844, "phone"],
+  phone: [390, 219.375, "phone"],
   sideways: [844, 390, "phone"],
   tablet: [1024, 640, "tablet"],
   tv: [1280, 720, "tv"],
@@ -188,7 +188,7 @@ function settle() {
   const size = stage.dataset.size;
   const width = stage.clientWidth;
   const far = within((width - closeUp) / (wholeScene - closeUp), 0, 1);
-  const tall = size === "phone" ? between(1.25, 0.5625, far) : 0.5625;
+  const tall = size === "phone" ? between(1.1, 0.5625, far) : 0.5625;
   stage.style.setProperty("--tall", tall);
   const height = width * tall;
   let real = realSizes[size];
@@ -200,9 +200,10 @@ function settle() {
       const box = node.getBoundingClientRect();
       return { x: (box.x - page.x) / drawn, y: (box.y - page.y) / drawn, width: box.width / drawn, height: box.height / drawn };
     };
-    const slot = scene.querySelector(`[data-place="${size}"] .slot`);
+    const drawing = scene.querySelector(`[data-place="${size}"]`);
+    const slot = drawing.querySelector(".slot");
     const hole = inScene(slot);
-    const target = inScene(slot.closest(".case") ?? slot);
+    const target = inScene(drawing.querySelector("[data-focus]") ?? slot);
     const near = Math.min(width * 0.9 / target.width, height * 0.9 / target.height);
     const zoom = near ** (1 - far) * (width / sceneWidth) ** far;
     const camera = (start, length, room, whole) => {
