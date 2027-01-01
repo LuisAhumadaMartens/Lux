@@ -3004,9 +3004,10 @@ bool Layout::MenuCoversChrome() const {
   if (!menu.has_value()) {
     return false;
   }
-  const bool touch_panel = touch_input && viewport.width >= 620 &&
-                           viewport.width <= 800 && menu->look.has_value() &&
-                           menu->look->kind == MenuLookKind::kPanel;
+  const bool touch_panel =
+      touch_input && viewport.width >= kCompactPlayerWidth &&
+      viewport.width <= kTouchPanelMenuMaxPlayerWidth &&
+      menu->look.has_value() && menu->look->kind == MenuLookKind::kPanel;
   return viewport_controls != ViewportControls::kWide || touch_panel ||
          (menu->look.has_value() && menu->look->kind == MenuLookKind::kList);
 }
