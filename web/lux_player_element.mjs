@@ -690,6 +690,9 @@ ${NARROW_UP_NEXT} .up-next-duration { display: none; }
 .root[data-bottom-shade][data-layout="tv"][data-controls="hidden"] .bottom-shade {
   --bottom-shade-transition: 240ms;
 }
+.root[data-tv-waiting][data-controls="hidden"] :is(.controls, .region, .bottom-shade) {
+  transition: none;
+}
 .root[data-bottom-shade]:is([data-ad], [data-pip-suspended], [data-shade-covered]) .bottom-shade {
   display: none;
 }
@@ -3413,7 +3416,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const matches = (query) => globalThis.matchMedia?.(query).matches === true;
     try {
-      ui.reportContexts?.(this.#contexts());
+      const contexts = this.#contexts();
+      if (contexts.motion === "reduced") this.#menuMotion.stop();
+      ui.reportContexts?.(contexts);
       ui.reportGamut?.(preferredGamut(matches, (property, value) => globalThis.CSS?.supports(property, value) === true));
     } catch (error) {
       this.#reportUiError(error);
@@ -3639,7 +3644,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
       source, observeResize: false, occupiedRects: () => this.#captionObstacles(),
       rect: this.#playerRect,
-      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true,
+      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true
+        || this.#themeAnimator?.captionDrop() != null,
       pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
@@ -3736,10 +3742,13 @@ export class LuxPlayerElement extends HTMLElement {
       const clearance = captionClearance(this.#playerRect(parts.scrubTime));
       if (clearance !== null) addBox(clearance);
     }
-    const placement = this.#captionPlacement();
+    const drop = this.#themeAnimator?.captionDrop();
+    const placement = this.#captionPlacement(drop == null ? undefined : true);
     if (placement !== null) {
-      rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
-        width: parts.captions.clientWidth, height: placement.bottom });
+      const rest = drop == null ? placement.bottom : this.#captionPlacement(false).bottom;
+      const bottom = placement.bottom + (rest - placement.bottom) * (drop ?? 0);
+      rectangles.push({ x: 0, y: parts.captions.clientHeight - bottom,
+        width: parts.captions.clientWidth, height: bottom });
     }
     const publishGroup = (group, selector) => {
       const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
@@ -3754,6 +3763,7 @@ export class LuxPlayerElement extends HTMLElement {
       };
       const low = ["bottom", "edge"].includes(group.dataset.region);
       const shaded = this.#root.hasAttribute("data-bottom-shade") && low;
+      if (drop != null && low) return;
       if (placement !== null && low) {
         selector = ".glass, .decoration svg, button .icon, .track, .volume:not([data-volume-popup]) .icon, .time";
       } else if (shaded || paintsSurface(view.getComputedStyle(group))) include(group);
@@ -3955,7 +3965,8 @@ export class LuxPlayerElement extends HTMLElement {
     const errorCodeText = element("span", { class: "error-code", dir: "ltr", hidden: "" });
     const errorExit = element("button", { class: "error-exit", type: "button", part: "error-exit", hidden: "" }, [iconNode()]);
     const errorDetails = new ErrorDetails({
-      element, moreIcon: iconNode(), backIcon: iconNode(), toggle: () => this.#send("TOGGLE_ERROR_DETAILS"),
+      element, moreIcon: iconNode(), backIcon: iconNode(), rect: this.#playerRect,
+      toggle: () => this.#send("TOGGLE_ERROR_DETAILS"),
     });
     const errorActions = element("div", { class: "error-actions" }, [errorRetry, errorDetails.more]);
     const errorSummary = element("div", { class: "error-summary" }, [errorSymbol, errorTitle, errorMessage, errorActions]);
@@ -4451,6 +4462,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (dirty.has("theme_animations")) {
       this.#themeAnimator?.stop();
+      this.#menuMotion.stop();
     }
     const tabbingFromMenu = this.#parts.menu.inert && !this.#menuMotion.leaving;
     if (dirty.has("size")) {
@@ -4467,6 +4479,10 @@ export class LuxPlayerElement extends HTMLElement {
     const focused = this.#root.getRootNode().activeElement;
     if (dirty.has("theme_animations")) {
       this.#markThemeMotion();
+      if (!dirty.has("modes")) {
+        this.#syncThemeStyle();
+        this.#renderReconnecting(this.#sections.modes);
+      }
     }
     if (dirty.has("theme_animations") || dirty.has("theme_icons")) {
       this.#syncErrorIcon();
@@ -4576,6 +4592,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#reportFullscreenAvailability();
     const parts = this.#parts;
     const modes = this.#sections.modes;
+    this.#root.toggleAttribute("data-tv-waiting", modes?.chrome_waiting_for_tv_input === true);
     if (modes === undefined || this.#fault !== null) {
       parts.spinner.hidden = true;
       parts.adBand.hidden = true;
@@ -5092,7 +5109,10 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #syncThemeStyle() {
-    applyThemeStyle(this.#root, this.#sections.theme_animations?.settings_menu, {
+    const theme = this.#sections.theme_animations;
+    const settingsMenu = theme?.settings_menu;
+    this.#root.toggleAttribute("data-themed-reconnect", theme?.themed_reconnecting === true);
+    applyThemeStyle(this.#root, settingsMenu, {
       width: this.#root.clientWidth, height: this.#visibleHeight(), fullWidth: playerWidthThresholds.small,
     });
   }
@@ -6379,14 +6399,18 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #showsChapters(bar) {
+    return chaptersDrawn({
+      segments: this.#sections.progress?.segments, live: bar.live, ad: this.#sections.modes?.ad.active === true,
+      width: this.#root.clientWidth,
+    });
+  }
+
   #renderChapterGaps(range) {
     const { seekbar, track } = this.#parts;
     const progress = this.#sections.progress;
     const width = track.clientWidth;
-    const shown = range !== null && chaptersDrawn({
-      segments: progress?.segments, live: range.bar.live, ad: this.#sections.modes?.ad.active === true,
-      width: this.#root.clientWidth,
-    });
+    const shown = range !== null && this.#showsChapters(range.bar);
     const tv = this.#root.dataset.layout === "tv";
     const gap = chapterGapWidth(progress?.rest_height_px || DEFAULT_TRACK_PX, { tv });
     const gaps = !shown ? [] : chapterGaps(range.bar.chapters ?? [], {
@@ -6585,8 +6609,7 @@ export class LuxPlayerElement extends HTMLElement {
       position, playhead: bar.playhead.position_us, start: range.start, end: range.end, width: line.width,
     });
     writeSeekPreview(node, { time, ad: ad ? this.#text("seek.ad_mark") : "" }, document);
-    labelChapter(node, parts.seekbar.hasAttribute("data-chapter-gaps")
-      ? chapterTitleAt(bar.chapters ?? [], position) : "", document);
+    labelChapter(node, this.#showsChapters(bar) ? chapterTitleAt(bar.chapters ?? [], position) : "", document);
     placeSeekPreview(node, {
       left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv, finger: found.finger }),
       bottom: seekPreviewBottom({
@@ -6769,6 +6792,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { menu: container, menuScroll, menuList: list } = this.#parts;
     const level = this.#menuLevel();
     this.#syncVolumePopup();
+    if (this.#reducesMotion()) this.#menuMotion.stop();
     if (level === null) {
       if (!this.#menuMotion.leaving) {
         this.#closeMenu();
@@ -6832,7 +6856,6 @@ export class LuxPlayerElement extends HTMLElement {
       chosen: (columns === null ? entries : choices).findIndex((entry) => entry.kind === "choice" && entry.selected),
     };
     const opening = !this.#menuWasOpen;
-    const moves = this.#menuMoves(style);
     const turns = !opening && (columns === null
       ? this.#menuShown?.path.length !== shown.path.length : this.#menuShown?.category !== shown.category);
     if (opening || turns) {
@@ -6840,9 +6863,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const options = this.#parts.menuOptions;
     const listChoices = columns === null ? list : options;
-    const turn = !moves || !turns ? null
+    const turn = !turns || !this.#menuMoves(style, "page") ? null
       : columns === null ? this.#takeMenuPage(shown.path) : { past: takeOptions(options) };
-    const dot = moves && style === "list" && !opening && !turns ? chosenDot(listChoices, this.#playerRect)?.top ?? null : null;
+    const chooses = !opening && !turns && this.#menuMoves(style, "choice");
+    const dot = chooses && style === "list" ? chosenDot(listChoices, this.#playerRect)?.top ?? null : null;
     if (rebuilt) {
       this.#menuKey = key;
       menuScroll.scrollTop = 0;
@@ -6924,10 +6948,11 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#menuHighlight = level.highlighted;
     this.#syncMenuFade();
-    if (moves && (columns !== null || (style === "list" && opening))) {
-      this.#moveColumns(opening, turn, shown, columns === null ? this.#menuHeader()[0] : list, listChoices);
-    } else if (moves && (opening || rebuilt)) {
-      this.#moveMenu(opening, turn, shown);
+    const opens = opening && this.#menuMoves(style, "open");
+    if (columns !== null || (style === "list" && opening)) {
+      this.#moveColumns(opens, turn, shown, columns === null ? this.#menuHeader()[0] : list, listChoices);
+    } else if (opens || turn !== null || (chooses && rebuilt)) {
+      this.#moveMenu(opens, turn, shown);
     }
     if (dot !== null && rebuilt) moveDot(this.#menuMotion, listChoices, dot, this.#playerRect);
     this.#menuShown = shown;
@@ -6988,13 +7013,12 @@ export class LuxPlayerElement extends HTMLElement {
     const chosen = view.paged ? view.node.children.findIndex((node) => node.kind === "choice" && node.selected) : -1;
     const shown = { path: menu.path, paged: view.paged, chosen };
     const opening = !this.#menuWasOpen;
-    const moves = this.#menuMoves(style);
     const changedPageType = this.#menuShown?.paged !== view.paged;
     const turns = !opening && (changedPageType || (view.paged && this.#menuShown.path.length !== shown.path.length));
     if (opening || turns) {
       this.#menuMotion.stop();
     }
-    const turn = moves && turns ? this.#takeMenuPage(shown.path) : null;
+    const turn = turns && this.#menuMoves(style, "page") ? this.#takeMenuPage(shown.path) : null;
     if (turn !== null && changedPageType) turn.forwards = view.paged;
     if (rebuilt) {
       this.#menuKey = key;
@@ -7043,15 +7067,16 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#menuHighlight = spot;
     this.#syncMenuFade();
-    if (moves && opening) {
+    if (opening && this.#menuMoves(style, "open")) {
       this.#menuToggled = true;
       this.#menuMotion.open({
         menu: container, style, gear: this.#menuGear(), vanished: this.#menuCovers(),
         mirrored: this.#sections.modes?.rtl === true,
       });
-    } else if (moves && turn !== null) {
+    } else if (turn !== null) {
       this.#moveMenu(false, turn, shown);
-    } else if (moves && rebuilt && chosen >= 0 && chosen !== this.#menuShown?.chosen) {
+    } else if (!opening && !turns && rebuilt && chosen >= 0 && chosen !== this.#menuShown?.chosen
+        && this.#menuMoves(style, "choice")) {
       this.#menuMotion.choose(list.querySelector(`[data-index="${chosen}"] .icon`));
     }
     this.#menuShown = shown;
@@ -7088,8 +7113,9 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #menuMoves(style) {
-    return menuMoves(style) && !this.#reducesMotion() && !this.#root.hasAttribute("data-ad")
+  #menuMoves(style, slot) {
+    return menuMoves(style, this.#sections.theme_animations?.animations, slot)
+      && this.#contexts().motion !== "reduced" && !this.#root.hasAttribute("data-ad")
       && typeof this.#parts.menu.animate === "function";
   }
 
@@ -7111,16 +7137,14 @@ export class LuxPlayerElement extends HTMLElement {
 
   #closeMenu() {
     const container = this.#parts.menu;
-    const moves = this.#menuWasOpen && this.#menuMoves(container.getAttribute("data-menu-style"));
+    const moves = this.#menuWasOpen && this.#menuMoves(container.getAttribute("data-menu-style"), "close");
     container.hidden = true;
     this.#menuKey = "";
     this.#menuHighlight = -1;
     this.#menuShown = null;
     this.#captionLayer?.setAside(null);
-    if (moves) {
-      this.#menuMotion.stop();
-    }
     if (this.#menuWasOpen) {
+      this.#menuMotion.stop();
       this.#menuWasOpen = false;
       const opener = this.#menuOpener;
       this.#menuOpener = null;

@@ -74,6 +74,7 @@ struct Style {
   CubicBezier easing;
   std::string settings_menu;
   bool detailed = false;
+  bool themed_reconnecting = false;
   umbra::theme::ThemeStatistics statistics;
 };
 

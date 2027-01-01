@@ -26,7 +26,7 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 31> kKnownMembers = {
+constexpr std::array<std::string_view, 32> kKnownMembers = {
     "$schema",        "format",        "id",          "name",
     "version",        "description",   "authors",     "licence",
     "requires",       "schemes",       "fit",         "sizing",
@@ -34,7 +34,7 @@ constexpr std::array<std::string_view, 31> kKnownMembers = {
     "icons",          "routeControls", "decorations", "fonts",
     "settingsMenu",   "animations",    "filters",     "surfaces",
     "layoutDefaults", "layouts",       "settings",    "clock",
-    "preview",        "statistics",    "detailed"};
+    "preview",        "statistics",    "detailed",    "reconnecting"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -675,6 +675,23 @@ void CheckClockContract(ManifestContext& context,
   }
 }
 
+void CheckReconnect(ManifestContext& context,
+                    const base::JsonValue::Object& manifest) {
+  const base::JsonValue* reconnecting = Member(manifest, "reconnecting");
+  if (reconnecting == nullptr) {
+    return;
+  }
+  const std::string* style = AsString(reconnecting);
+  if (style == nullptr || (*style != "plain" && *style != "settingsMenu")) {
+    context.Error("theme.reconnecting", "/reconnecting",
+                  "reconnecting is plain or settingsMenu");
+  }
+  if (RequiredContract(manifest).value_or(1) < 2) {
+    context.Error("theme.contract.requires", "/reconnecting",
+                  "reconnecting presentation needs contract 2");
+  }
+}
+
 void CheckDetailed(ManifestContext& context,
                    const base::JsonValue::Object& manifest) {
   const base::JsonValue* detailed = Member(manifest, "detailed");
@@ -1115,6 +1132,7 @@ bool ValidateTheme(const ThemeFiles& files, const Contract& contract,
   CheckMenu(context, *manifest);
   CheckStatistics(context, *manifest);
   CheckDetailed(context, *manifest);
+  CheckReconnect(context, *manifest);
   CheckClockContract(context, *manifest);
   CheckAnimationAssets(context, *manifest, ReadAnimations(context, *manifest));
   return context.errors == 0;

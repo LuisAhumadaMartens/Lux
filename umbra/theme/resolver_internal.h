@@ -71,6 +71,7 @@ struct ThemeData {
   std::string settings_menu;
   ThemeStatistics statistics;
   bool detailed = false;
+  bool themed_reconnecting = false;
   AnimationSet animations;
   std::map<std::string, std::map<std::string, std::string>> route_controls;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;

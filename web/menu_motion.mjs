@@ -32,8 +32,8 @@ export const MENU_MOTION_STYLE = `.menu[data-turning] > .menu-scroll {
   padding: inherit;
 }`;
 
-export function menuMoves(style) {
-  return Object.hasOwn(STYLES, style ?? "");
+export function menuMoves(style, animations, slot) {
+  return Object.hasOwn(STYLES, style ?? "") && Object.hasOwn(animations ?? {}, `menu.${slot}`);
 }
 
 export class MenuMotion {
@@ -123,7 +123,7 @@ export class MenuMotion {
   }
 
   choose(icon) {
-    this.#enter(icon, CHOICE.from, CHOICE.ms);
+    if (icon != null) this.#enter(icon, CHOICE.from, CHOICE.ms);
   }
 
   stop() {
@@ -167,11 +167,13 @@ export class MenuMotion {
       }
       this.#view.clearTimeout(late);
       animation.onfinish = null;
+      animation.oncancel = null;
       animation.cancel();
       done();
     };
     this.#runs.add(finish);
     animation.onfinish = finish;
+    animation.oncancel = finish;
     late = this.#view.setTimeout(finish, (timing.delay ?? 0) + timing.duration + LATE_MS);
   }
 }

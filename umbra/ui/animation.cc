@@ -66,7 +66,7 @@ void CollectChrome(const UiState& previous, const UiState& next,
                    std::vector<Candidate>& found) {
   const bool was = ChromeVisible(previous);
   const bool now = ChromeVisible(next);
-  if (was == now) {
+  if (was == now || Is<chrome::WaitingForTvInput>(next.chrome)) {
     return;
   }
   found.push_back(Candidate{
@@ -168,6 +168,7 @@ bool IsControlsTransition(AnimationSlot slot) {
 struct Playback {
   bool at_end = false;
   bool reduced = false;
+  bool tv = false;
 };
 
 Playback PlaybackFor(AnimationSlot slot, const UiState& state,
@@ -176,7 +177,9 @@ Playback PlaybackFor(AnimationSlot slot, const UiState& state,
     return {.at_end = true, .reduced = false};
   }
   if (!MotionReduced(state, config)) {
-    return {.at_end = false, .reduced = false};
+    const bool tv = config.layout == Layout::kTv &&
+                    (config.tv_animation_slots & AnimationSlotBit(slot)) != 0;
+    return {.at_end = false, .reduced = false, .tv = tv};
   }
   const bool variant =
       (config.reduced_animation_slots & AnimationSlotBit(slot)) != 0;
@@ -229,6 +232,7 @@ void StartAnimations(UiState& next, const UiState& previous,
     for (AnimationStart& pending : next.animations) {
       pending.at_end = true;
       pending.reduced = false;
+      pending.tv = false;
     }
   }
   for (Candidate& candidate : found) {
@@ -248,6 +252,7 @@ void StartAnimations(UiState& next, const UiState& previous,
                                              .mirrored = candidate.mirrored,
                                              .at_end = playback.at_end,
                                              .reduced = playback.reduced,
+                                             .tv = playback.tv,
                                              .at_us = now_us,
                                              .control = candidate.control,
                                              .from = std::move(candidate.from),
@@ -263,7 +268,8 @@ std::vector<AnimationLoop> RunningAnimationLoops(const UiState& state,
       const Playback playback = PlaybackFor(slot, state, config);
       loops.push_back(AnimationLoop{.slot = slot,
                                     .static_icon = playback.at_end,
-                                    .reduced = playback.reduced});
+                                    .reduced = playback.reduced,
+                                    .tv = playback.tv});
     }
   };
   if (const auto* loading = std::get_if<playback::Loading>(&state.playback);

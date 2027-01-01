@@ -127,6 +127,12 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   }
 
   ReconnectLayout status;
+  if (input.style->themed_reconnecting) {
+    status.style = CardStyleOf(*input.style);
+    box.left += kNoticePaddingInline;
+    box.right -= kNoticePaddingInline;
+    box.top += kNoticePaddingBlock;
+  }
   status.message = input.catalogue->Resolve("notice.reconnecting", {});
   float top = box.top;
   if (same_line && box.detail) {
@@ -146,6 +152,19 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   }
   status.bounds = Rect{box.left, box.top, std::max(0.0F, box.right - box.left),
                        top - box.top};
+  if (status.style.has_value()) {
+    float text_width = 0;
+    for (const auto* lines : {&status.text, &status.detail}) {
+      for (const TextBlock& line : *lines) {
+        text_width = std::max(text_width, line.shaped.advance * line.font_size);
+      }
+    }
+    status.surface = {
+        status.bounds.Centre().x - (text_width / 2) - kNoticePaddingInline,
+        box.top - kNoticePaddingBlock, text_width + (2 * kNoticePaddingInline),
+        status.bounds.height + (2 * kNoticePaddingBlock)};
+    status.bounds = status.surface;
+  }
   layout.reconnecting = std::move(status);
 }
 

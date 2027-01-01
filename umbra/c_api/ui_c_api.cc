@@ -810,6 +810,24 @@ std::uint16_t SlotBits(const umbra::base::JsonValue* names) {
   return bits;
 }
 
+std::uint16_t TvSlotBits(const umbra::base::JsonValue* animations) {
+  const auto* slots =
+      animations == nullptr
+          ? nullptr
+          : std::get_if<umbra::base::JsonValue::Object>(&animations->value);
+  std::uint16_t bits = 0;
+  if (slots == nullptr) {
+    return bits;
+  }
+  for (const auto& entry : *slots) {
+    const auto slot = umbra::ui::AnimationSlotNamed(entry.key);
+    if (slot.has_value() && entry.value.Find("tv") != nullptr) {
+      bits |= umbra::ui::AnimationSlotBit(*slot);
+    }
+  }
+  return bits;
+}
+
 umbra::ui::FlatMenu FlatMenuOf(const std::string* style) {
   if (style != nullptr && *style == "sheet") {
     return umbra::ui::FlatMenu::kSheet;
@@ -835,6 +853,7 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
     config.animated_slots = SlotBits(animations->Find("slots"));
     config.reduced_animation_slots =
         SlotBits(animations->Find("reduced_slots"));
+    config.tv_animation_slots = TvSlotBits(animations->Find("animations"));
     const umbra::base::JsonValue* menu = animations->Find("settings_menu");
     config.themed_menu = menu != nullptr;
     const std::string* style = menu == nullptr || !context.draws_theme_layout

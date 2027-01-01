@@ -1686,6 +1686,18 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   const bool pins_changed = PinsChanged(pins, before, prev);
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
+  if (view.config->layout == Layout::kTv && next.tv_start_pending && playing &&
+      !Is<chrome::Hidden>(region) && !activity && !pins.menu && !pins.pointer &&
+      !pins.scrub && !pins.statistics &&
+      view.config->HideDelayMs(next.input) != 0) {
+    return As<PlaybackStarted>(input) != nullptr
+               ? ChromeRegion{chrome::WaitingForTvInput{}}
+               : ChromeRegion{chrome::Shown{}};
+  }
+  if (Is<chrome::WaitingForTvInput>(region) && !activity && !pins_changed &&
+      !next.media.paused && !next.tv_start_pending) {
+    return region;
+  }
   const bool outside_changed =
       next.pointer_outside_player != prev.pointer_outside_player;
   const bool ad_changed =
@@ -1693,7 +1705,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   const bool input_changed =
       next.pointer_outside_player && next.input != prev.input;
   if (!activity && !pins_changed && !playing_changed && !outside_changed &&
-      !ad_changed && !input_changed) {
+      !Is<chrome::WaitingForTvInput>(region) && !ad_changed && !input_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
@@ -2276,7 +2288,13 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
                      return fx.Arm(kind, delay_us);
                    });
   ValidateMenu(next);
+  if (As<LoadStarted>(in) != nullptr || As<SourceCleared>(in) != nullptr) {
+    next.tv_start_pending = true;
+  }
   next.chrome = ReduceChrome(previous.chrome, view, in, fx);
+  if (As<PlaybackStarted>(in) != nullptr || IsActivity(in)) {
+    next.tv_start_pending = false;
+  }
   ReduceUpNext(next, previous, in, fx);
   ReduceSkipFeedback(next, previous, config, now_us, in, fx);
   const std::vector<ControlView> after = DeriveControls(next, config);

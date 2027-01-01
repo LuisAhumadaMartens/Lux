@@ -94,6 +94,40 @@ class GenerateThemesTest(unittest.TestCase):
         self.assertEqual(
             generate_themes.stale(REPOSITORY, generate_themes.render(REPOSITORY)), [])
 
+    def test_official_controls_travel_four_pixels_in_both_renderers(self):
+        heights = {
+            "aurora": (66, 54), "beam": (56, 44), "comet": (60, 48),
+            "dawn": (66, 54), "daylight": (66, 54), "eclipse": (67, 55),
+            "firefly": (50, 48), "glimmer": (60, 48), "haze": (50, 48),
+            "horizon": (89, 76.875), "lantern": (50, 48), "laser": (56, 44),
+            "lumen": (60, 48), "meridian": (58, 46), "opal": (67, 65),
+            "spectrum": (67, 55), "twilight": (66, 54),
+        }
+        manifests = generate_themes.render(REPOSITORY)
+        self.assertEqual(manifests.keys(), heights.keys())
+        for name, (web, desktop) in heights.items():
+            animations = json.loads(manifests[name]["theme.json"])["animations"]
+            for slot, hidden, duration, tv_duration, easing in (
+                ("controls.show", 0, 250, 360, [0.16, 0.84, 0.3, 1]),
+                ("controls.hide", 1, 110, 240, [0.5, 0, 0.8, 0.4]),
+            ):
+                with self.subTest(theme=name, slot=slot):
+                    animation = animations[slot]
+                    properties = 4 if name in ("laser", "beam") else 2
+                    self.assertEqual(len(animation["tracks"]), properties)
+                    self.assertEqual(len(animation["reduced"]["tracks"]), properties // 2)
+                    self.assertEqual(len(animation["tv"]["tracks"]), properties)
+                    self.assertEqual(animation["duration_ms"], duration)
+                    self.assertEqual(animation["tv"]["duration_ms"], tv_duration)
+                    for track in animation["tracks"][1::2]:
+                        share = track["keyframes"][hidden]["value"][1]
+                        self.assertAlmostEqual(share * web, 4)
+                        self.assertAlmostEqual(share * desktop * track["bottom_height"]["desktop_scale"], 4)
+                    for track in animation["tv"]["tracks"][1::2]:
+                        self.assertEqual(track["keyframes"][hidden]["value"], [0, 1])
+                        self.assertEqual(track["keyframes"][0]["easing"], easing)
+                        self.assertEqual(track["bottom_height"]["extra_px"], 45)
+
     def test_generated_themes_are_up_to_date_after_writing(self):
         self.assertEqual(self.problems(), [])
 
@@ -143,7 +177,7 @@ class GenerateThemesTest(unittest.TestCase):
         ):
             with self.subTest(theme=name):
                 manifest = json.loads(generated[name]["theme.json"])
-                self.assertEqual(manifest["requires"]["contract"], 2)
+                self.assertEqual(manifest["requires"]["contract"], 3)
                 self.assertEqual(manifest["clock"], {"mode": modes[0], "cycle": modes})
                 self.assertNotIn("ui.time.mode", manifest["settings"])
                 self.assertNotIn("ui.time.toggle", manifest["settings"])

@@ -128,11 +128,15 @@ bool ChangesVolume(const SDL_Event& event, const umbra::ui::UiState& state,
          !umbra::ui::MenuIsOpen(state) && !state.statistics.code.has_value();
 }
 
-std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
+std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations,
+                       bool television_only = false) {
   std::uint16_t bits = 0;
   for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
     const auto slot = static_cast<umbra::ui::AnimationSlot>(index);
-    if (animations.contains(std::string(umbra::ui::AnimationSlotName(slot)))) {
+    const auto definition =
+        animations.find(std::string(umbra::ui::AnimationSlotName(slot)));
+    if (definition != animations.end() &&
+        (!television_only || definition->second.tv != nullptr)) {
       bits |= umbra::ui::AnimationSlotBit(slot);
     }
   }
@@ -298,9 +302,16 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!animations.ok()) {
     return animations.status();
   }
+  const MenuMotionTracks menu_tracks{
+      .open = animations->contains("menu.open"),
+      .page = animations->contains("menu.page"),
+      .choice = animations->contains("menu.choice"),
+      .close = animations->contains("menu.close")};
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
+  const std::uint16_t television =
+      SlotBits(contexts.reduced_motion ? other_motion : *animations, true);
   absl::StatusOr<std::shared_ptr<const ThemeSources>> sources =
       SourcesOf(icons, *std::move(animations), current | other,
                 contexts.reduced_motion, palette_);
@@ -334,9 +345,11 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
   style_ = *style;
+  menu_motion_.SetTracks(menu_tracks);
   animator_.SetTheme(*std::move(sources));
   animated_slots_ = current | other;
   reduced_animation_slots_ = contexts.reduced_motion ? current : other;
+  tv_animation_slots_ = television;
   ReportAnimatedSlots();
   return absl::OkStatus();
 }
@@ -372,6 +385,7 @@ void DesktopUi::ReportAnimatedSlots() {
   umbra::ui::UiConfig config = driver_.Config();
   config.animated_slots = animated_slots_;
   config.reduced_animation_slots = reduced_animation_slots_;
+  config.tv_animation_slots = tv_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
   config.list_menu = style_.settings_menu == "list";
   config.panel_menu = style_.settings_menu == "panel";
@@ -1183,7 +1197,8 @@ void DesktopUi::FrameError(FrameInput& input) {
 
 float DesktopUi::ChromeAlpha() {
   const bool visible = snapshot_->modes.chrome_visible;
-  if (animator_.Animates(visible ? umbra::ui::AnimationSlot::kControlsShow
+  if (snapshot_->modes.chrome_waiting_for_tv_input ||
+      animator_.Animates(visible ? umbra::ui::AnimationSlot::kControlsShow
                                  : umbra::ui::AnimationSlot::kControlsHide)) {
     fade_.Snap(visible);
   }
@@ -1336,6 +1351,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.caption_fonts = caption_fonts_.get();
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
+  input.tv_caption_drop = animator_.TvCaptionDrop(frame_time_us_);
   input.reduced_motion = options_.contexts.reduced_motion;
   input.slide_chrome_opacity =
       input.reduced_motion ? 1.0F : slide_chrome_opacity_;
