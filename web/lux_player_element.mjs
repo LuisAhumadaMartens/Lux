@@ -1724,8 +1724,6 @@ input.volume {
 }
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] {
   --control-icon-inset: calc((var(--control-box) - var(--lux-spacing-large)) / 2);
-
-  padding-bottom: calc(var(--control-bottom) - var(--control-icon-inset));
 }
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button[data-control="live"] {
   min-width: 0;

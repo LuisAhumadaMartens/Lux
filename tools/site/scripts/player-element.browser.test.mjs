@@ -3322,7 +3322,7 @@ for (const line of ["seek", "volume"]) {
         await touch("touchMove", await at(0.78));
         assert.ok(Math.abs((await actions()).at(-1)[1].value - 0.78) < 0.035);
         await touch("touchEnd");
-        assert.equal(await contact.getAttribute(active), "");
+        assert.equal(await contact.getAttribute(active), null);
         assert.equal((await intents(page)).filter(([kind]) => kind === "SCRUB_END").length, seek ? 1 : 0);
 
         for (const ending of ["outside", "cancel", "hidden", "capture"]) {

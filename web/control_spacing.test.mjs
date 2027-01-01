@@ -46,19 +46,20 @@ test("an upright player has its own distances", () => {
 test("touch spreads the buttons and the rows, and lifts them off a bar at the edge", () => {
   const phone = { ...WIDE, touch: true, target: 48, edge: true };
   const sizes = controlSpacing(DAWN, phone);
-  assert.deepEqual([sizes.buttonGap, sizes.rowGap, sizes.bottom], [23, 18, 24]);
+  assert.deepEqual([sizes.buttonGap, sizes.rowGap, sizes.bottom], [23, 18, 23]);
   const small = controlSpacing(COMET, { ...phone, width: 400, height: 225 });
-  assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [23, 9, 24]);
+  assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [20, 9, 19]);
   assert.equal(controlSpacing(COMET, phone).buttonGap, 26);
   assert.deepEqual([sizes, small, controlSpacing(COMET, phone)].map(({ muteGap }) => muteGap), [23, 23, 23]);
 });
 
 test("touch edge targets extend around the glyph at every width and orientation", () => {
   for (const [width, height] of [[960, 540], [600, 338], [400, 225], [390, 693]]) {
+    const pointer = controlSpacing(DAWN, { width, height, target: 44, touch: false, tv: false, edge: true });
     for (const target of [44, 48]) {
       const sizes = controlSpacing(DAWN, { width, height, target, touch: true, tv: false, edge: true });
-      assert.deepEqual([sizes.buttonAbove, sizes.buttonAcross, sizes.buttonBelow], [20, 11, 3]);
-      assert.equal(sizes.bottom, 24);
+      assert.deepEqual([sizes.buttonAbove, sizes.buttonAcross, sizes.buttonBelow], [20, width === 400 ? 10 : 11, 3]);
+      assert.equal(sizes.bottom, pointer.bottom + 9);
     }
   }
 });

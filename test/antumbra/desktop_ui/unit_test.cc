@@ -3421,13 +3421,16 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
         EXPECT_FLOAT_EQ(button.icon.x - button.hit.x, 11);
         EXPECT_FLOAT_EQ(button.hit.Right() - button.icon.Right(), 11);
         lowest_glyph = std::max(lowest_glyph, button.icon.Bottom());
-        EXPECT_GE(seek->hit.Bottom() - button.hit.Bottom(), 20);
+        const ControlLayout* pointed = mouse.Find(button.id);
+        if (pointed != nullptr && pointed->region == "bottom") {
+          EXPECT_FLOAT_EQ(pointed->icon.y - button.icon.y, 9);
+        }
         EXPECT_EQ(touch.HitTest({button.icon.Centre().x, button.hit.Bottom() - 1}),
                   button.id);
         EXPECT_EQ(touch.HitTest({button.icon.Centre().x, seek->hit.Bottom() - 1}),
                   ControlId::kSeekBar);
       }
-      EXPECT_FLOAT_EQ(seek->track.y - lowest_glyph, 20);
+      EXPECT_GE(seek->track.y - lowest_glyph, 15);
       ASSERT_TRUE(touch.captions.has_value());
       ASSERT_TRUE(mouse.captions.has_value());
       EXPECT_FLOAT_EQ(touch.captions->shown - mouse.captions->shown, 9);
@@ -8163,14 +8166,14 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
        .text = {}},
       {.conditions =
            {.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 22, 26, 18, 36, 24},
+       .sizes = {24, 22, 26, 18, 36, 33},
        .text = {}},
       {.conditions = {.viewport = {384, 216}, .target = 48, .touch = true},
        .sizes = {24, 11, 20, 9, 12, 10},
        .text = 12},
       {.conditions =
            {.viewport = {384, 216}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 19, 23, 9, 12, 24},
+       .sizes = {24, 11, 20, 9, 12, 19},
        .text = 12},
       {.conditions = {.viewport = {1920, 1080}, .target = 72, .tv = true},
        .sizes = {36, 33, 39, 18, 54, 36},

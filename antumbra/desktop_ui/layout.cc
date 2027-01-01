@@ -3079,8 +3079,7 @@ std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
 }
 
 bool Layout::InBand(Point point) const {
-  return band.Contains(point) ||
-         TouchClockAt(point).has_value() ||
+  return band.Contains(point) || TouchClockAt(point).has_value() ||
          (volume_hover.has_value() && volume_hover->Contains(point)) ||
          std::ranges::any_of(
              areas, [point](const Rect& area) { return area.Contains(point); });
@@ -3200,9 +3199,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.row_gap = std::max(sizes.row_gap, kTouchRowGap);
   }
   if (conditions.touch) {
-    sizes.button_gap = small && !touch_edge
-                           ? kSmallTouchButtonGap
-                           : std::max(sizes.button_gap, kTouchButtonGap);
+    sizes.button_gap = small ? kSmallTouchButtonGap
+                             : std::max(sizes.button_gap, kTouchButtonGap);
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
   if (panel) {
@@ -3216,9 +3214,7 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.glass_radius = glass.radius;
   }
   if (touch_edge) {
-    sizes.bottom = kEdgeTouchBottom;
-    sizes.gap =
-        std::max(sizes.gap, kEdgeTouchButton.across + kEdgeTouchClock.across);
+    sizes.bottom += kEdgeTouchLift;
   }
   sizes.box = kControlBox * scale;
   for (float* size :
@@ -3232,9 +3228,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   sizes.edge_inset = conditions.fullscreen ? 0 : sizes.edge_inset * scale;
   sizes.reach = (conditions.target - sizes.box) / 2;
-  const ButtonReach button = touch_edge
-                                 ? kEdgeTouchButton
-                                 : ButtonReachFor(sizes.reach, conditions);
+  const ButtonReach button =
+      touch_edge ? kEdgeTouchButton : ButtonReachFor(sizes.reach, conditions);
   sizes.button_above = button.above;
   sizes.button_across = std::min(sizes.button_gap / 2, button.across);
   sizes.button_below = std::min(sizes.bottom, button.below);
