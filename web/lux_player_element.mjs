@@ -26,7 +26,7 @@ import {
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
-import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
   adMarkAt, captionClearance, hidesCaptionsWhileDragging, placeSeekPreview, SEEK_PREVIEW_STYLE, seekPreviewBottom,
@@ -6981,7 +6981,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#menuMotion.turn({
         menu, scroller: menuScroll, ...turn, content: [...this.#menuHeader(), menuList],
         mirrored: this.#sections.modes?.rtl === true,
-        scale: this.#layout === "tv" && !isSheetStyle(menu.getAttribute("data-menu-style")) ? MENU_TV_SCALE : 1,
+        scale: menuTransitionScale({
+          tv: this.#layout === "tv", style: menu.getAttribute("data-menu-style"),
+        }),
       });
     } else if (shown.chosen >= 0 && shown.chosen !== this.#menuShown?.chosen) {
       this.#menuMotion.choose(this.#menuItems()[shown.chosen]?.querySelector(".icon"));

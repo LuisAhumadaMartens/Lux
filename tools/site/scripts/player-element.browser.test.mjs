@@ -7662,6 +7662,30 @@ test("panel settings place compact commands before Statistics", async () => {
   }
 });
 
+test("TV list plug-in pages keep their usual travel distance", async () => {
+  await withPlayer({ reducedMotion: "no-preference" }, {
+    settings: defaults, sections: { layout: "tv" },
+  }, async (page) => {
+    const root = {
+      id: "plugin", label_key: "menu.audio", kind: "submenu", selected: false,
+      children: [{
+        id: "tracks", label_key: "menu.audio", kind: "submenu", selected: false,
+        children: [{ id: "track", label_key: "menu.audio", kind: "choice", selected: true, children: [] }],
+      }],
+    };
+    const menu = { open: true, plugin: true, path: [], highlighted: 0, root };
+    await update(page, { theme_animations: themeAnimations("list"), menu });
+    const panel = page.locator('lux-player .menu[data-menu-style="list"][data-plugin]');
+    await panel.waitFor();
+    await update(page, { menu: { ...menu, path: [0] } });
+    await page.locator('lux-player .menu[data-plugin][data-turning]').waitFor();
+    const keyframes = await panel.locator("ul").first().evaluate((list) =>
+      list.getAnimations().flatMap((animation) => animation.effect.getKeyframes()
+        .map((frame) => frame.translate).filter(Boolean).map((value) => Number.parseFloat(value))));
+    assert.deepEqual(keyframes, [32]);
+  });
+});
+
 async function reconnectingPlayer(detailed, [width, height], body) {
   const animations = { ...themeAnimations("panel"), ...(detailed ? { detailed: true } : {}) };
   await withPlayer({ reducedMotion: "reduce" }, {
