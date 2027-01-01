@@ -2209,7 +2209,8 @@ class Painter {
         layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
     const bool captions =
         !ended && !menu_covers_chrome && !minimal &&
-        !StatisticsCoverCaptions() && !SeekPreviewHidesCaptions() &&
+        !StatisticsCoverCaptions() && !layout_->statistics_code.has_value() &&
+        !SeekPreviewHidesCaptions() &&
         input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
@@ -2305,8 +2306,18 @@ class Painter {
       Occupy(layout_->statistics_panel->panel);
       PaintStatisticsPanel(list_, *layout_->statistics_panel, paint);
     }
-    if (layout_->statistics_code.has_value()) {
-      PaintStatisticsCode(list_, *layout_->statistics_code, paint);
+    const auto& code = layout_->statistics_code;
+    if (code.has_value()) {
+      float lift = code->lift;
+      if (input_.chrome_motion != nullptr) {
+        lift = input_.chrome_motion->statistics_code.Advance(
+            lift, input_.now_us,
+            input_.reduced_motion ? 0 : kStatisticsCodeGlideUs);
+      }
+      PaintStatisticsCode(list_, *code, paint, lift);
+    } else if (input_.chrome_motion != nullptr) {
+      input_.chrome_motion->statistics_code =
+          ChromeTransition(kStatisticsCodeGlide);
     }
   }
 
@@ -4734,8 +4745,8 @@ class Painter {
         side * (kSkipRingBox + (2 * kSkipHaloBleed)) / kSkipRingBox;
     const Rect halo_area{centre.x - (spread / 2), centre.y - (spread / 2),
                          spread, spread};
-    list_.PushMotion(RotationAbout(box.Centre(), frame.beat * kSkipTurnRadians),
-                     1.0F);
+    const float turn = frame.backwards ? -kSkipTurnRadians : kSkipTurnRadians;
+    list_.PushMotion(RotationAbout(box.Centre(), frame.beat * turn), 1.0F);
     ShapeCells cells{.needed = disc ? 1U : 2U, .stands_in = false};
     if (!disc) {
       list_.DrawShape(halo_area, IconId::kSeekForward, shapes.halo,

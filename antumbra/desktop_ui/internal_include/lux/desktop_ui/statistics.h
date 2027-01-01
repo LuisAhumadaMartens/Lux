@@ -110,6 +110,7 @@ struct StatisticsCodeLayout {
   Rect area;
   std::array<StatisticsSquare, 5> squares;
   float radius = 0;
+  float lift = 0;
   StatisticsSurface surface = StatisticsSurface::kBox;
   std::optional<StatisticsText> swipe;
   umbra::ui::StatisticsCodeResult result =
@@ -176,6 +177,7 @@ struct StatisticsPanelLayout {
 struct StatisticsInput {
   Size viewport;
   Rect band;
+  std::optional<float> controls_top = std::nullopt;
   const umbra::ui::ViewModel* view_model = nullptr;
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
@@ -196,8 +198,14 @@ struct StatisticsPaint {
   bool glass = false;
 };
 
+inline constexpr std::int64_t kStatisticsCodeGlideUs = 300'000;
+inline constexpr CubicBezier kStatisticsCodeGlide{
+    .x1 = 0.4, .y1 = 0, .x2 = 0.2, .y2 = 1};
+
+[[nodiscard]] float StatisticsCodeLift(float height, float block_height,
+                                       std::optional<float> controls_top);
 void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
-                         const StatisticsPaint& paint);
+                         const StatisticsPaint& paint, float lift);
 void PaintStatisticsPanel(DrawList& list, const StatisticsPanelLayout& panel,
                           const StatisticsPaint& paint);
 

@@ -56,8 +56,7 @@ export const SKIP_STYLE = {
     "arrive": 160,
     "fade": 200,
     "turn": 420,
-    "nudge": 340,
-    "leave": 220
+    "nudge": 340
   },
   "easings": {
     "arrive": [

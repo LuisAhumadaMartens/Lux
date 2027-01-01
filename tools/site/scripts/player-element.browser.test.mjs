@@ -321,7 +321,7 @@ test("the skip circle stays around its number while it turns", async () => {
       for (const side of ["forward", "back"]) {
         await update(page, { layout: { ...layout, centre_play: kind }, modes: { skip: { side, seconds: 5, sequence: sequence += 1 } } });
         await update(page, { modes: { skip: { side, seconds: 10, sequence: sequence += 1 } } });
-        const middles = await player.locator(".skip-feedback").evaluate((feedback) => {
+        const { middles, degrees } = await player.locator(".skip-feedback").evaluate((feedback) => {
           const face = feedback.querySelector(".skip-face");
           const ring = face.querySelector("svg");
           const turn = ring.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
@@ -333,7 +333,8 @@ test("the skip circle stays around its number while it turns", async () => {
           };
           const arc = [...ring.querySelectorAll(":scope > path")][0];
           const points = [0, .25, .5, .75].map((part) => arc.getPointAtLength(arc.getTotalLength() * part));
-          return [0, .1, .25, .4, .7, .95].map((part) => {
+          const degrees = turn.effect.getKeyframes().find(({ offset }) => offset === .4).rotate;
+          const middles = [0, .1, .25, .4, .7, .95].map((part) => {
             turn.currentTime = part * turn.effect.getTiming().duration;
             const centre = around(face);
             const matrix = arc.getScreenCTM();
@@ -342,7 +343,9 @@ test("the skip circle stays around its number while it turns", async () => {
               return Math.hypot(placed.x - centre[0], placed.y - centre[1]);
             });
           });
+          return { middles, degrees };
         });
+        assert.equal(degrees, side === "back" ? "-48deg" : "48deg");
         const radii = middles.flat();
         assert.ok(radii[0] > 10, String(radii[0]));
         assert.ok(radii.every((radius) => Math.abs(radius - radii[0]) < .1), `${kind} ${side}: ${radii.map((radius) => radius.toFixed(2))}`);
@@ -7669,6 +7672,63 @@ test("an early release or a drifting mouse leaves the settings button alone", as
     await page.mouse.up();
   });
 });
+
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test(`the statistics code clears the controls and hides captions with ${reducedMotion} motion`, async () => {
+    await withPlayer({ reducedMotion }, { settings: defaults, state: playing }, async (page) => {
+      await page.evaluate((document) => {
+        const { element, player } = globalThis.fixture;
+        element.style.width = "240px";
+        element.style.height = "135px";
+        element.captionsFactory = () => ({
+          take: () => ({ changed: true, version: 1, showing: 1, cueCount: 1 }),
+          read: () => document,
+        });
+        player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+        player.emit("loadedmetadata");
+      }, captionDocument);
+      const cue = page.locator("lux-player [data-caption-cue]");
+      await cue.waitFor();
+      await update(page, { modes: { chrome_visible: false } });
+      await page.locator("lux-player [part=root]").focus();
+      await page.keyboard.press("Alt+ArrowUp");
+      await codeView(page).waitFor();
+      assert.equal(await cue.isVisible(), false);
+      const measure = () => fixture(page, async ({ element }) => {
+        const root = element.shadowRoot.querySelector("[part=root]");
+        const shade = root.querySelector(".statistics-code");
+        const group = shade.querySelector(".statistics-content");
+        const animations = group.getAnimations();
+        const durations = animations.map((animation) => animation.effect.getTiming().duration);
+        await Promise.allSettled(animations.map((animation) => animation.finished));
+        const area = shade.getBoundingClientRect();
+        const block = group.getBoundingClientRect();
+        const controls = root.querySelector("[part=controls]");
+        const visible = [...controls.querySelectorAll(".track, button[data-control], .time:not(:empty)")]
+          .filter((node) => node.getClientRects().length > 0 && getComputedStyle(node).visibility === "visible");
+        const top = Math.min(...visible.map((node) => node.getBoundingClientRect().top - area.top));
+        return {
+          durations, height: area.height, width: area.width, blockHeight: block.height,
+          centre: block.top + block.height / 2 - area.top, top,
+        };
+      });
+      const hidden = await measure();
+      assert.deepEqual([hidden.width, hidden.height], [240, 135]);
+      assert.ok(Math.abs(hidden.centre - hidden.height / 2) < .1);
+      await update(page, { modes: { chrome_visible: true } });
+      const shown = await measure();
+      assert.ok(shown.top - (shown.height + shown.blockHeight) / 2 < 10);
+      assert.ok(Math.abs(shown.centre - shown.top / 2) < 1, JSON.stringify(shown));
+      assert.deepEqual(shown.durations, reducedMotion === "reduce" ? [] : [300]);
+      await update(page, { modes: { chrome_visible: false } });
+      const returned = await measure();
+      assert.ok(Math.abs(returned.centre - returned.height / 2) < .1);
+      assert.deepEqual(returned.durations, reducedMotion === "reduce" ? [] : [300]);
+      await page.keyboard.press("Escape");
+      await cue.waitFor();
+    });
+  });
+}
 
 test("a wrong direction shakes the code and clears it, and a tap or Escape leaves", async () => {
   await withStatistics({}, async (page) => {

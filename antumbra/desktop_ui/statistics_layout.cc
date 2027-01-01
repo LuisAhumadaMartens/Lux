@@ -711,6 +711,16 @@ float BottomLimit(const StatisticsInput& input, const PanelShape& shape,
 
 }
 
+float StatisticsCodeLift(float height, float block_height,
+                         std::optional<float> controls_top) {
+  constexpr float kClearance = 10;
+  const float block_bottom = (height + block_height) / 2;
+  if (!controls_top.has_value() || *controls_top - block_bottom >= kClearance) {
+    return 0;
+  }
+  return std::max(0.0F, (height - *controls_top) / 2);
+}
+
 std::optional<StatisticsCodeLayout> PlaceStatisticsCode(
     const StatisticsInput& input) {
   const auto& statistics = input.view_model->modes.statistics;
@@ -737,6 +747,7 @@ std::optional<StatisticsCodeLayout> PlaceStatisticsCode(
   const float extra = code.touch ? shape.code_gap + swipe_line : 0.0F;
   const float block = (portrait ? length : side) + extra;
   const float top = (height - block) / 2;
+  layout.lift = StatisticsCodeLift(height, block, input.controls_top);
   const float left = (width - (portrait ? side : length)) / 2;
   const float icon = side < shape.side
                          ? std::min(shape.icon, side * kStatisticsArrowShare)

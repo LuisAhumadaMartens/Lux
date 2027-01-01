@@ -74,8 +74,6 @@ export const STATISTICS_STYLE = `
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  justify-items: center;
-  gap: var(--statistics-code-gap);
   border-radius: inherit;
   background: radial-gradient(closest-side, var(--statistics-shade-inner), var(--statistics-shade-outer));
   color: var(--statistics-mark-colour);
@@ -87,8 +85,21 @@ export const STATISTICS_STYLE = `
 .statistics-code[hidden] {
   display: none;
 }
-.root:has(> .statistics-code:not([hidden])) :is(.centre-play, .replay-overlay) {
+.root:has(> .statistics-code:not([hidden])) :is(.centre-play, .replay-overlay, .captions) {
   visibility: hidden;
+}
+.statistics-content {
+  display: grid;
+  justify-items: center;
+  gap: var(--statistics-code-gap);
+  translate: 0 calc(-1 * var(--statistics-code-lift, 0%));
+  transition: translate .3s cubic-bezier(.4, 0, .2, 1);
+}
+.root[data-motion="reduced"] .statistics-content {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) .statistics-content { transition: none; }
 }
 .statistics-squares {
   display: flex;
@@ -231,6 +242,12 @@ export const STATISTICS_STYLE = `
   aspect-ratio: 1;
 }
 `;
+
+export function statisticsCodeLift(height, blockHeight, controlsTop) {
+  const blockBottom = (height + blockHeight) / 2;
+  return controlsTop == null || controlsTop - blockBottom >= 10
+    ? 0 : Math.max(0, (height - controlsTop) / 2);
+}
 
 export function swipeDirection(dx, dy) {
   if (Math.max(Math.abs(dx), Math.abs(dy)) <= STATISTICS_SWIPE_PX) {
@@ -430,6 +447,7 @@ export class StatisticsEntry {
   #hold;
   #code;
   #squares = [];
+  #content;
   #swipeHint;
   #status;
   #open = false;
@@ -473,7 +491,9 @@ export class StatisticsEntry {
     this.#swipeHint = create("div", "statistics-swipe");
     this.#status = create("div", "sr-only");
     this.#status.setAttribute("role", "status");
-    this.element.append(squares, this.#swipeHint, this.#status);
+    this.#content = create("div", "statistics-content");
+    this.#content.append(squares, this.#swipeHint);
+    this.element.append(this.#content, this.#status);
     for (const [name, value] of Object.entries(STATISTICS_VALUES)) {
       root.style.setProperty(name, value);
     }
@@ -528,6 +548,13 @@ export class StatisticsEntry {
     }
   }
 
+  place() {
+    if (!this.#open) return;
+    this.#root.toggleAttribute("data-statistics-portrait", this.element.clientHeight > this.element.clientWidth);
+    const lift = statisticsCodeLift(this.element.clientHeight, this.#content.offsetHeight, this.#host.controlsTop());
+    this.#content.style.setProperty("--statistics-code-lift", `${lift}px`);
+  }
+
   close(restoreFocus = true) {
     if (!this.#open) {
       return;
@@ -537,6 +564,7 @@ export class StatisticsEntry {
     this.#swipe = null;
     this.#code.reset();
     this.element.hidden = true;
+    this.#content.style.removeProperty("--statistics-code-lift");
     this.#root.removeAttribute("data-statistics-portrait");
     if (focused && restoreFocus) {
       this.#host.restoreFocus(this.#trigger);
@@ -557,7 +585,6 @@ export class StatisticsEntry {
     this.#code.reset();
     this.#wheel.reset();
     this.element.hidden = false;
-    this.#root.toggleAttribute("data-statistics-portrait", this.#root.clientHeight > this.#root.clientWidth);
     this.#render();
     this.element.focus({ preventScroll: true });
   }
@@ -597,6 +624,7 @@ export class StatisticsEntry {
     this.#swipeHint.textContent = labels.swipe;
     this.#swipeHint.hidden = !this.#touch;
     this.#status.textContent = labels.progress;
+    this.place();
   }
 
   #settingsIn(event) {

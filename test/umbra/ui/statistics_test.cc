@@ -218,6 +218,23 @@ TEST_F(Statistics, KeepsTheControlsWhileHolding) {
   EXPECT_TRUE(harness_.Snapshot()->modes.chrome_visible);
 }
 
+TEST_F(Statistics, TheCodeLetsTheControlsHideAndShowAgain) {
+  Hold();
+  harness_.AdvanceMillis(5000);
+  ReleaseOnSettings();
+  ASSERT_TRUE(CodeShown());
+  ASSERT_TRUE(harness_.Snapshot()->modes.chrome_visible);
+  harness_.AdvanceMillis(Offered().HideDelayMs(std::nullopt));
+  EXPECT_TRUE(CodeShown());
+  EXPECT_FALSE(harness_.Snapshot()->modes.chrome_visible);
+  Enter(Direction::kUp);
+  EXPECT_TRUE(CodeShown());
+  EXPECT_FALSE(harness_.Snapshot()->modes.chrome_visible);
+  harness_.Send(PointerActivity{});
+  EXPECT_TRUE(CodeShown());
+  EXPECT_TRUE(harness_.Snapshot()->modes.chrome_visible);
+}
+
 TEST_F(Statistics, IsNeverShownOverAnAd) {
   OpenPanel();
   harness_.Send(AdBreakStarted{.owner = AdInputOwner::kUi});

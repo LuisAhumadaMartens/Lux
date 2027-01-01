@@ -164,10 +164,7 @@ export class SkipFeedback {
     this.#node?.remove();
     this.#node = null;
     this.#sequence = null;
-    for (const { node, timer } of this.#leaving) {
-      this.#document.defaultView.clearTimeout(timer);
-      node.remove();
-    }
+    for (const node of this.#leaving) node.remove();
     this.#leaving.clear();
   }
 
@@ -267,8 +264,9 @@ export class SkipFeedback {
     if (this.#reduced()) return;
     const easing = curve("beat");
     if (look === "arrow") {
+      const turn = side === "back" ? -SKIP.turnDegrees : SKIP.turnDegrees;
       this.#face.querySelector("svg").animate?.(
-        [{ rotate: "0deg" }, { rotate: `${SKIP.turnDegrees}deg`, offset: SKIP.beatPeak }, { rotate: "0deg" }],
+        [{ rotate: "0deg" }, { rotate: `${turn}deg`, offset: SKIP.beatPeak }, { rotate: "0deg" }],
         { duration: SKIP.times.turn, easing });
       return;
     }
@@ -283,11 +281,16 @@ export class SkipFeedback {
     this.#node = null;
     this.#sequence = null;
     node.setAttribute("data-leaving", "");
-    const gone = { node, timer: 0 };
-    gone.timer = this.#document.defaultView.setTimeout(() => {
+    const fade = this.#face.getAnimations?.().find((animation) => animation.transitionProperty === "opacity");
+    if (fade === undefined) {
       node.remove();
-      this.#leaving.delete(gone);
-    }, SKIP.times.leave);
-    this.#leaving.add(gone);
+      return;
+    }
+    this.#leaving.add(node);
+    const remove = () => {
+      node.remove();
+      this.#leaving.delete(node);
+    };
+    fade.finished.then(remove, remove);
   }
 }

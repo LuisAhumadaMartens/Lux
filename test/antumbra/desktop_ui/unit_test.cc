@@ -4924,6 +4924,15 @@ TEST_F(ComposeTest, ViewerBackgroundPreferencesOverrideAuthoredBackgrounds) {
   EXPECT_EQ(CaptionBoxes(list).size(), 1U);
 }
 
+TEST(StatisticsPlacementTest, TheCodeOnlyMovesWhenItHasLessThanTenPixels) {
+  EXPECT_EQ(StatisticsCodeLift(135, 32, std::nullopt), 0);
+  EXPECT_EQ(StatisticsCodeLift(135, 32, 93.5F), 0);
+  EXPECT_EQ(StatisticsCodeLift(135, 32, 92.5F), 21.25F);
+  EXPECT_EQ(StatisticsCodeLift(135, 50, 93.5F), 20.75F);
+  EXPECT_EQ(StatisticsCodeLift(540, 58, 450), 0);
+  EXPECT_EQ(StatisticsCodeLift(587, 290, 438), 74.5F);
+}
+
 TEST_F(ComposeTest, TheSkipCircleStaysAroundItsNumberWhileItTurns) {
   constexpr Point kCircle{12.0F / 24, 13.3F / 24};
   const SkipShapes shapes = BuildSkipShapes();
@@ -4934,47 +4943,55 @@ TEST_F(ComposeTest, TheSkipCircleStaysAroundItsNumberWhileItTurns) {
       config.centre_play = kind;
     };
     layout_ = Compute(testing::Playing, Size{960, 540});
-    std::optional<Point> middle;
-    for (const float beat : {0.0F, 0.25F, 0.5F, 1.0F}) {
-      SCOPED_TRACE(beat);
-      FrameInput input;
-      input.view_model = snapshot_.get();
-      input.layout = &layout_;
-      input.style = &style_;
-      input.shaper = &Shaper();
-      input.catalogue = &catalogue_;
-      input.chrome_alpha = 1;
-      input.skip = SkipFrame{.backwards = false,
-                             .seconds = 10,
-                             .arrival = 1,
-                             .alpha = 1,
-                             .beat = beat};
-      input.skip_shapes = &shapes;
-      const DrawList list = Compose(input);
-      std::vector<Affine> motions;
-      int circles = 0;
-      for (const DrawCommand& command : list.Commands()) {
-        if (const auto* push = std::get_if<PushMotionCommand>(&command)) {
-          motions.push_back(push->transform);
-        } else if (std::holds_alternative<PopMotionCommand>(command)) {
-          motions.pop_back();
-        } else if (const auto* icon = std::get_if<IconCommand>(&command);
-                   icon != nullptr && icon->shape != nullptr &&
-                   icon->shape == shapes.For(0, false).ring) {
-          ++circles;
-          ASSERT_FALSE(motions.empty());
-          const Point at = motions.back().Apply(
-              Point{icon->rect.x + (icon->rect.width * kCircle.x),
-                    icon->rect.y + (icon->rect.height * kCircle.y)});
-          if (!middle.has_value()) {
-            middle = at;
-            EXPECT_NEAR(at.x, 960 * 0.8F, 0.01F);
+    for (const bool backwards : {false, true}) {
+      std::optional<Point> middle;
+      for (const float beat : {0.0F, 0.25F, 0.5F, 1.0F}) {
+        SCOPED_TRACE(beat);
+        FrameInput input;
+        input.view_model = snapshot_.get();
+        input.layout = &layout_;
+        input.style = &style_;
+        input.shaper = &Shaper();
+        input.catalogue = &catalogue_;
+        input.chrome_alpha = 1;
+        input.skip = SkipFrame{.backwards = backwards,
+                               .seconds = 10,
+                               .arrival = 1,
+                               .alpha = 1,
+                               .beat = beat};
+        input.skip_shapes = &shapes;
+        const DrawList list = Compose(input);
+        std::vector<Affine> motions;
+        int circles = 0;
+        for (const DrawCommand& command : list.Commands()) {
+          if (const auto* push = std::get_if<PushMotionCommand>(&command)) {
+            motions.push_back(push->transform);
+          } else if (std::holds_alternative<PopMotionCommand>(command)) {
+            motions.pop_back();
+          } else if (const auto* icon = std::get_if<IconCommand>(&command);
+                     icon != nullptr && icon->shape != nullptr &&
+                     icon->shape == shapes.For(0, backwards).ring) {
+            ++circles;
+            ASSERT_FALSE(motions.empty());
+            const Point at = motions.back().Apply(
+                Point{icon->rect.x + (icon->rect.width * kCircle.x),
+                      icon->rect.y + (icon->rect.height * kCircle.y)});
+            if (!middle.has_value()) {
+              middle = at;
+              EXPECT_NEAR(at.x, 960 * (backwards ? 0.2F : 0.8F), 0.01F);
+            }
+            EXPECT_NEAR(at.x, middle->x, 0.01F);
+            EXPECT_NEAR(at.y, middle->y, 0.01F);
+            if (beat == 1) {
+              const auto degrees =
+                  std::atan2(motions.back().b, motions.back().a) * 180 /
+                  std::numbers::pi_v<float>;
+              EXPECT_NEAR(degrees, backwards ? -48 : 48, 0.01F);
+            }
           }
-          EXPECT_NEAR(at.x, middle->x, 0.01F);
-          EXPECT_NEAR(at.y, middle->y, 0.01F);
         }
+        EXPECT_EQ(circles, 1);
       }
-      EXPECT_EQ(circles, 1);
     }
   }
 }

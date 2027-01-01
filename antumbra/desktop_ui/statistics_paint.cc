@@ -340,9 +340,10 @@ void PaintPanelText(DrawList& list, const std::vector<StatisticsText>& texts,
 }
 
 void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
-                         const StatisticsPaint& paint) {
+                         const StatisticsPaint& paint, float lift) {
   using umbra::ui::StatisticsCodeResult;
   PaintShade(list, code.area);
+  list.PushMotion(Affine::Translation(0, -lift), 1.0F);
   float shake = 0;
   if (!paint.reduced_motion && code.result == StatisticsCodeResult::kWrong) {
     shake = Shake(Progress(paint, code.changed_us, kStatisticsShakeUs));
@@ -386,6 +387,7 @@ void PaintStatisticsCode(DrawList& list, const StatisticsCodeLayout& code,
     PaintTextShadow(list, *code.swipe);
     PaintText(list, *code.swipe, kStatisticsInk);
   }
+  list.PopMotion();
 }
 
 void PaintStatisticsPanel(DrawList& list, const StatisticsPanelLayout& panel,
