@@ -49,6 +49,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/motion.h"
@@ -3095,7 +3096,7 @@ TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
   const Point middle = volume->track.Centre();
   EXPECT_EQ(layout.HitTest(middle), umbra::ui::ControlId::kVolume);
   for (int above = 1; above <= 18; ++above) {
-    const float above_px = static_cast<float>(above);
+    const auto above_px = static_cast<float>(above);
     EXPECT_EQ(layout.HitTest({middle.x, 270 - above_px}),
               umbra::ui::ControlId::kSeekBar)
         << above;
@@ -9314,7 +9315,7 @@ TEST(VolumeLineInputTest, PressPublishesTheLandingBeforeThePlayerReportsIt) {
   }
   ASSERT_TRUE(translator.VolumeDragging());
   EXPECT_NEAR(draw(1000).dot, 0.7, 0.0001);
-  EXPECT_NEAR(draw(1000 + kLineGlideUs / 2).dot, 0.7875, 0.0001);
+  EXPECT_NEAR(draw(1000 + (kLineGlideUs / 2)).dot, 0.7875, 0.0001);
   EXPECT_NE(std::ranges::find(harness.Player().calls, "volume:0.800000"),
             harness.Player().calls.end());
   SDL_Event move{};
@@ -9326,9 +9327,45 @@ TEST(VolumeLineInputTest, PressPublishesTheLandingBeforeThePlayerReportsIt) {
   for (const auto& input : translator.Translate(move, layout, true)) {
     harness.Send(input);
   }
-  EXPECT_NEAR(draw(1001 + kLineGlideUs / 2).dot, 0.2, 0.0001);
+  EXPECT_NEAR(draw(1001 + (kLineGlideUs / 2)).dot, 0.2, 0.0001);
   EXPECT_NE(std::ranges::find(harness.Player().calls, "volume:0.200000"),
             harness.Player().calls.end());
+}
+
+Point VolumeLinePoint(const ControlLayout& control, float fraction) {
+  return control.vertical ? Point{102, 200 - (100 * fraction)}
+                          : Point{control.rtl ? 200 - (100 * fraction)
+                                              : 100 + (100 * fraction),
+                                  102};
+}
+
+float VolumeLineWidth(const DrawList& list, const Style& style,
+                      const ControlLayout& control, float opacity) {
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* box = std::get_if<RoundedRectCommand>(&command);
+    if (box != nullptr && box->fill.red == style.played.red &&
+        box->fill.green == style.played.green &&
+        box->fill.blue == style.played.blue &&
+        std::abs(box->fill.alpha - (style.played.alpha * opacity)) < 0.0001F &&
+        (control.vertical ? box->rect.width == 4 : box->rect.height == 4)) {
+      return control.vertical ? box->rect.height : box->rect.width;
+    }
+  }
+  return 0.0F;
+}
+
+std::optional<Point> VolumeLineKnob(const DrawList& list, const Style& style,
+                                    const ControlLayout& control) {
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* box = std::get_if<RoundedRectCommand>(&command);
+    if (box != nullptr && box->fill == style.played && box->rect.width == 14 &&
+        box->rect.height == 14 &&
+        (control.vertical ? box->rect.Centre().x == 102
+                          : box->rect.Centre().y == 102)) {
+      return box->rect.Centre();
+    }
+  }
+  return std::nullopt;
 }
 
 TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
@@ -9366,75 +9403,48 @@ TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
     input.viewport = layout.viewport;
     input.chrome_alpha = 1;
     input.chrome_motion = &motion;
-    const auto point = [&](float fraction) {
-      return control.vertical ? Point{102, 200 - (100 * fraction)}
-                              : Point{control.rtl ? 200 - (100 * fraction)
-                                                  : 100 + (100 * fraction),
-                                      102};
-    };
-    const auto width = [&](const DrawList& list, float opacity) {
-      for (const auto& command : list.Commands()) {
-        const auto* box = std::get_if<RoundedRectCommand>(&command);
-        if (box != nullptr && box->fill.red == style_.played.red &&
-            box->fill.green == style_.played.green &&
-            box->fill.blue == style_.played.blue &&
-            std::abs(box->fill.alpha - style_.played.alpha * opacity) <
-                0.0001F &&
-            (control.vertical ? box->rect.width == 4 : box->rect.height == 4)) {
-          return control.vertical ? box->rect.height : box->rect.width;
-        }
-      }
-      return 0.0F;
-    };
-    const auto knob = [&](const DrawList& list) -> std::optional<Point> {
-      for (const auto& command : list.Commands()) {
-        const auto* box = std::get_if<RoundedRectCommand>(&command);
-        if (box != nullptr && box->fill == style_.played &&
-            box->rect.width == 14 && box->rect.height == 14 &&
-            (control.vertical ? box->rect.Centre().x == 102
-                              : box->rect.Centre().y == 102)) {
-          return box->rect.Centre();
-        }
-      }
-      return std::nullopt;
-    };
     static_cast<void>(Compose(input));
-    input.interaction.pointer = point(0.8F);
+    input.interaction.pointer = VolumeLinePoint(control, 0.8F);
     input.now_us = 1000;
     static_cast<void>(Compose(input));
     EXPECT_TRUE(motion.Active());
     input.now_us += kLineGlideUs / 2;
     DrawList drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 0.5F), 75, 0.01F);
-    EXPECT_NEAR(width(drawing, 1), 40, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 0.5F), 75, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 40, 0.01F);
     input.now_us += kLineGlideUs / 2;
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 0.5F), 80, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 0.5F), 80, 0.01F);
     EXPECT_FALSE(motion.volume_line.Active());
-    input.interaction.pointer = point(0.2F);
+    input.interaction.pointer = VolumeLinePoint(control, 0.2F);
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 0.5F), 40, 0.01F);
-    EXPECT_NEAR(width(drawing, 1), 20, 0.01F);
-    ASSERT_TRUE(knob(drawing).has_value());
-    EXPECT_NEAR(knob(drawing)->x, point(0.4F).x, 0.01F);
-    EXPECT_NEAR(knob(drawing)->y, point(0.4F).y, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 0.5F), 40, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 20, 0.01F);
+    const std::optional<Point> first_knob =
+        VolumeLineKnob(drawing, style_, control);
+    ASSERT_TRUE(first_knob.has_value());
+    EXPECT_NEAR(first_knob->x, VolumeLinePoint(control, 0.4F).x, 0.01F);
+    EXPECT_NEAR(first_knob->y, VolumeLinePoint(control, 0.4F).y, 0.01F);
     input.interaction.pointer.reset();
     static_cast<void>(Compose(input));
     input.now_us += kLineGlideUs;
-    EXPECT_FLOAT_EQ(width(Compose(input), 0.5F), 0);
+    EXPECT_FLOAT_EQ(VolumeLineWidth(Compose(input), style_, control, 0.5F), 0);
     volume->value_now = 0.8;
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 1), 40, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 40, 0.01F);
     input.now_us += kLineGlideUs / 2;
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 1), 75, 0.01F);
-    ASSERT_TRUE(knob(drawing).has_value());
-    EXPECT_NEAR(knob(drawing)->x, point(0.75F).x, 0.01F);
-    EXPECT_NEAR(knob(drawing)->y, point(0.75F).y, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 75, 0.01F);
+    const std::optional<Point> second_knob =
+        VolumeLineKnob(drawing, style_, control);
+    ASSERT_TRUE(second_knob.has_value());
+    EXPECT_NEAR(second_knob->x, VolumeLinePoint(control, 0.75F).x, 0.01F);
+    EXPECT_NEAR(second_knob->y, VolumeLinePoint(control, 0.75F).y, 0.01F);
     volume->value_now = 1;
-    EXPECT_NEAR(width(Compose(input), 1), 75, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(Compose(input), style_, control, 1), 75, 0.01F);
     input.now_us += kLineGlideUs;
-    EXPECT_NEAR(width(Compose(input), 1), 100, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(Compose(input), style_, control, 1), 100,
+                0.01F);
     EXPECT_FALSE(motion.volume_line.Active());
   }
 }
@@ -9442,7 +9452,7 @@ TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
 TEST_F(ComposeTest, VolumeSoftIsSuppressedAndReducedMotionSkipsGlides) {
   using umbra::ui::ControlId;
   volume_open_ = true;
-  Layout layout = Compute(testing::FocusedVolume, Size{960, 540});
+  const Layout layout = Compute(testing::FocusedVolume, Size{960, 540});
   const ControlLayout* control = layout.Find(ControlId::kVolume);
   ASSERT_NE(control, nullptr);
   umbra::ui::ViewModel model = *snapshot_;

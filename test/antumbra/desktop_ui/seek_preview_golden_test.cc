@@ -1,5 +1,6 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <array>
@@ -8,13 +9,16 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "driver_harness.h"
 #include "golden_expect.h"
 #include "golden_image.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
@@ -22,7 +26,7 @@
 #include "ui_rig.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player_ui/player_ui_adapter.h"
-#include "umbra/theme/feed.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
 
@@ -178,12 +182,12 @@ class SeekPreviewGoldenTest : public UiGpuTest {
 
   static void PointAt(Rig& rig, double fraction) {
     const Point at = OnLine(rig, fraction);
-    SDL_Event event = Motion(at.x, at.y, false);
+    const SDL_Event event = Motion(at.x, at.y, false);
     static_cast<void>(rig.ui->HandleEvent(event));
     Settle(rig);
   }
 
-  void Expect(const RgbaImage& image, std::string_view name) {
+  static void Expect(const RgbaImage& image, std::string_view name) {
     testing::ExpectGolden(absl::StrCat("seek_preview_", name), image, Suffix(),
                           ToleranceFor(image));
   }
@@ -253,13 +257,14 @@ TEST_P(SeekPreviewGoldenTest, AFingerDragShowsTheTimeOfThePlaceDragged) {
     }
     const Point from = OnLine(*rig, 0.3);
     const Point to = OnLine(*rig, 0.45);
-    SDL_Event press = Button(SDL_EVENT_MOUSE_BUTTON_DOWN, from.x, from.y, true);
+    const SDL_Event press =
+        Button(SDL_EVENT_MOUSE_BUTTON_DOWN, from.x, from.y, true);
     static_cast<void>(rig->ui->HandleEvent(press));
-    SDL_Event move = Motion(to.x, to.y, true);
+    const SDL_Event move = Motion(to.x, to.y, true);
     static_cast<void>(rig->ui->HandleEvent(move));
     Settle(*rig);
     Expect(rig->Render(), absl::StrCat(theme, "_finger"));
-    SDL_Event lift = Button(SDL_EVENT_MOUSE_BUTTON_UP, to.x, to.y, true);
+    const SDL_Event lift = Button(SDL_EVENT_MOUSE_BUTTON_UP, to.x, to.y, true);
     static_cast<void>(rig->ui->HandleEvent(lift));
   }
 }
@@ -270,7 +275,7 @@ TEST_P(SeekPreviewGoldenTest, ItMovesNothingAndGoesWhenThePointerLeaves) {
     return;
   }
   const Point near = OnLine(*rig, 0.35);
-  SDL_Event beside = Motion(near.x, near.y - 60, false);
+  const SDL_Event beside = Motion(near.x, near.y - 60, false);
   static_cast<void>(rig->ui->HandleEvent(beside));
   Settle(*rig);
   const RgbaImage before = rig->Render();

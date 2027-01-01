@@ -330,8 +330,7 @@ TEST_F(LoadingRingTest, TheRingTakesTheCentreAndHeightOfTheTriangle) {
     std::vector<Size> windows;
     windows.reserve(kLandscapeWidths.size() + kUprightWindows.size());
     for (const float width : kLandscapeWidths) {
-      windows.emplace_back(width,
-                           static_cast<float>(std::round(width * 9 / 16)));
+      windows.emplace_back(width, std::round(width * 9 / 16));
     }
     windows.insert(windows.end(), kUprightWindows.begin(),
                    kUprightWindows.end());
@@ -403,7 +402,7 @@ TEST_F(LoadingRingTest, TheDiscStaysStillWhilePlayTurnsIntoLoading) {
       }
       return found;
     };
-    std::int64_t now = 1'000'000;
+    const std::int64_t now = 1'000'000;
     const std::optional<RoundedRectCommand> before =
         disc_fill(Paint(layout, &motion, now));
     ASSERT_TRUE(before.has_value());

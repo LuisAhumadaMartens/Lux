@@ -2669,12 +2669,11 @@ class Player::Impl {
     if (!HasAddedTextTrack(track)) {
       return false;
     }
-    const std::shared_ptr<TextTrack> removed = track;
     std::erase_if(added_text_tracks_,
-                  [&removed](const std::weak_ptr<TextTrack>& added) {
-                    return added.lock() == removed;
+                  [&track](const std::weak_ptr<TextTrack>& added) {
+                    return added.lock() == track;
                   });
-    return tracks_.Remove(removed->id());
+    return tracks_.Remove(track->id());
   }
 
   std::shared_ptr<TextTrack> AddTextTrackFromUrl(std::string url,
