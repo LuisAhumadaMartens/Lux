@@ -220,6 +220,8 @@ function inspectTargets(tab, selector) {
       const styled = panel?.contains(node) === true;
       const row = node.matches("button") ? node.closest(".controls .row") : null;
       const button = spaced !== null && row !== null;
+      const badge = button && node.dataset.control === "live";
+      const edgeBadge = badge && spaced.hasAttribute("data-touch-edge");
       const slider = node === openVolume;
       const [across, down] = [box.width, box.height].map((side) =>
         (styled || button || slider ? Math.min(side, minimum) : minimum) / 2 - 0.5);
@@ -266,12 +268,12 @@ function inspectTargets(tab, selector) {
       const grown = sheet ? Number.parseFloat(getComputedStyle(node).scale) || 1 : 1;
       return {
         label: label(node),
-        part: slider ? "volume" : button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
+        part: slider ? "volume" : button ? (badge ? "badge" : "button") : !styled ? null
           : sheet ? `${panel.dataset.menuStyle} ${kind()}`
             : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header"
               : node.closest(".menu-bars") ? "bar" : node.matches(".menu-pill") ? "pill"
                 : node.closest(".menu-segment") ? "segment" : "row",
-        below: button ? lowest : 0,
+        below: edgeBadge ? Number.parseFloat(getComputedStyle(node).paddingBottom) : button ? lowest : 0,
         besidePlay: node.matches('.slot.leading > [data-control="mute"]:not(:first-child)'),
         stacked: button && (row.hasAttribute("data-wrapped")
           || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),
@@ -295,9 +297,13 @@ function inspectTargets(tab, selector) {
 }
 
 function buttonArea({ theme, density, layout }, { stacked, below, besidePlay, part }) {
-  if (density === "phone" && layout === "edge" && part === "button") {
-    assert.equal(below, 3, `${theme.name}: bottom touch reach`);
-    return { width: 42, height: 45 };
+  if (density === "phone" && layout === "edge") {
+    if (part === "button") {
+      assert.equal(below, 3, `${theme.name}: bottom touch reach`);
+      return { width: 42, height: 45 };
+    }
+    assert.equal(below, 6, `${theme.name}: live badge bottom touch reach`);
+    return { width: 47.125, height: 40 };
   }
   const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
   assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
