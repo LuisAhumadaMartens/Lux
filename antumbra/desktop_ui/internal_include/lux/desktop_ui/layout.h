@@ -73,6 +73,7 @@ enum class CardStyle { kPanel, kSheet, kDrawer, kList };
 
 struct ErrorDetailsLayout {
   bool open = false;
+  bool rows_enter_from_right = false;
   Rect box;
   std::optional<Rect> rule = std::nullopt;
   std::optional<TextBlock> heading = std::nullopt;
