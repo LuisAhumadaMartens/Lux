@@ -167,16 +167,26 @@ TEST(UpNext, IsNeverOverAnAd) {
 }
 
 TEST(UpNext, FocusLandsOnPlayNowAndReturnsToTheBarOnCancel) {
-  Harness harness;
-  harness.Prepare(true);
-  harness.Send(ReportUpNext{.available = true});
-  harness.Send(FocusControl{.id = ControlId::kPlayPause});
-  harness.Send(PlaybackEnded{});
-  EXPECT_EQ(Focused(harness), ControlId::kUpNextPlay);
-  harness.Send(MoveFocus{.direction = Direction::kRight});
-  EXPECT_EQ(Focused(harness), ControlId::kUpNextCancel);
-  harness.Send(ActivateFocused{});
-  EXPECT_EQ(Focused(harness), ControlId::kPlayPause);
+  for (const bool rtl : {false, true}) {
+    for (const bool main_at_start : {false, true}) {
+      UiConfig config;
+      config.layout = Layout::kTv;
+      config.rtl = rtl;
+      config.main_action_at_start = main_at_start;
+      Harness harness(config);
+      harness.Prepare(true);
+      harness.Send(ReportUpNext{.available = true});
+      harness.Send(FocusControl{.id = ControlId::kPlayPause});
+      harness.Send(PlaybackEnded{});
+      EXPECT_EQ(Focused(harness), ControlId::kUpNextPlay);
+      const auto toward_quiet =
+          main_at_start != rtl ? Direction::kRight : Direction::kLeft;
+      harness.Send(MoveFocus{.direction = toward_quiet});
+      EXPECT_EQ(Focused(harness), ControlId::kUpNextCancel);
+      harness.Send(ActivateFocused{});
+      EXPECT_EQ(Focused(harness), ControlId::kPlayPause);
+    }
+  }
 }
 
 TEST(UpNext, CancelByPointerAlsoReturnsFocusToTheBar) {

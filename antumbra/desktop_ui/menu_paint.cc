@@ -92,7 +92,9 @@ GroupInk PaintChoiceFill(DrawList& list, const MenuRowLayout& row,
                          bool current) {
   const Style& style = *paint.style;
   const float alpha = paint.alpha;
-  const bool remote = paint.look->television;
+  const bool remote =
+      paint.look->television ||
+      (paint.interaction->fill_focus && paint.interaction->keyboard);
   if (current && remote) {
     list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
     return {.text = kPanelFocusInk, .marked = true};
@@ -121,7 +123,8 @@ void PaintBar(DrawList& list, const MenuRowLayout& row, const PanelPaint& paint,
   const MenuPanelLook& look = *paint.look;
   const Style& style = *paint.style;
   const float alpha = paint.alpha;
-  const bool focused = current && look.television;
+  const bool focused =
+      current && (look.television || paint.interaction->fill_focus);
   const float corner = kGroupBarCorner * look.scale;
   Rgba ink = style.text_primary;
   Rgba fill = Scaled(style.text_primary,
@@ -141,7 +144,7 @@ void PaintBar(DrawList& list, const MenuRowLayout& row, const PanelPaint& paint,
     list.FillRoundedRect(*row.bar, corner, Scaled(fill, alpha));
   }
   PaintBlock(list, row.label, Scaled(ink, alpha));
-  if (current && !look.television) {
+  if (current && !look.television && !paint.interaction->fill_focus) {
     PaintFocusRing(list, row.hit, corner, paint);
   }
 }
@@ -176,7 +179,7 @@ void PaintChoice(DrawList& list, const MenuRowLayout& row,
     PaintBlock(list, *row.value,
                Scaled(style.text_primary, alpha * kNowOpacity));
   }
-  if (current && !look.television) {
+  if (current && !look.television && !paint.interaction->fill_focus) {
     PaintFocusRing(list, row.hit, corner, paint);
   }
 }
@@ -197,14 +200,14 @@ void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
   const float corner = kPanelRowCorner * look.scale;
   Rgba ink = style.text_primary;
   float value_alpha = kPanelValueOpacity;
-  if (current && look.television) {
+  if (current && (look.television || paint.interaction->fill_focus)) {
     list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
     ink = kPanelFocusInk;
     value_alpha = kPanelFocusValueOpacity;
   } else if (hovered || current) {
     list.FillRoundedRect(row.hit, corner, Scaled(style.menu_hover, alpha));
   }
-  if (current && !look.television) {
+  if (current && !look.television && !paint.interaction->fill_focus) {
     list.StrokeRoundedRect(row.hit.Inflated(kPanelRingOffset + kPanelRing),
                            corner + kPanelRingOffset + kPanelRing, kPanelRing,
                            Scaled(style.focus_ring, alpha));
@@ -226,7 +229,9 @@ void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
     const float tag_alpha =
         row.trailing.has_value() ? alpha * value_alpha : alpha;
     const float fill =
-        current && look.television ? kPanelFocusTagOpacity : kPanelTagOpacity;
+        current && (look.television || paint.interaction->fill_focus)
+            ? kPanelFocusTagOpacity
+            : kPanelTagOpacity;
     PaintTag(list, *row.tag, look.scale, Scaled(ink, tag_alpha * fill),
              Scaled(ink, tag_alpha));
   }
@@ -346,7 +351,8 @@ void PaintBuiltInMenu(DrawList& list, const MenuLayout& menu,
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     const MenuRowLayout& row = menu.rows[index];
     const bool hovered = hovering && *interaction.menu_row == index;
-    const bool highlighted = !hovering && row.highlighted;
+    const bool highlighted =
+        !hovering && row.highlighted && interaction.keyboard;
     const Rect inner = row.hit.Inflated(-style.tight);
     if (hovered) {
       list.FillRoundedRect(inner, style.button_radius,

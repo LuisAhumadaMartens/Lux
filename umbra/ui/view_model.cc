@@ -218,6 +218,12 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.layout = config.layout;
   section.rtl = config.rtl;
   section.control_bar_rtl = config.ControlBarRtl();
+  section.touch_input = state.input == InputKind::kTouch;
+  section.remote_input = state.input == InputKind::kRemote;
+  section.touch_play_button = config.touch_play_button;
+  section.touch_picture_play_pause = config.touch_picture_play_pause;
+  section.main_action_at_start = config.main_action_at_start;
+  section.focus_ring = config.focus_ring;
   section.video_fit = config.video_fit;
   section.video_fill_mode = config.video_fill_mode;
   section.video_fill_color = config.video_fill_color;

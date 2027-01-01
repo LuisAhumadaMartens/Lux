@@ -83,6 +83,9 @@ class InputTranslator {
     SDL_MouseID device;
     int step;
     bool chrome_visible;
+    bool toggled_play;
+    Point point;
+    std::int64_t time_us;
   };
 
   struct Swipe {
@@ -232,6 +235,7 @@ class InputTranslator {
   bool menu_close_press_ = false;
   std::optional<bool> notice_press_;
   std::optional<SurfaceClick> surface_click_;
+  std::optional<Rect> pressed_play_;
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;

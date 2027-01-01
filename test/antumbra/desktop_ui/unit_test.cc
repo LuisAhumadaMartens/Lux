@@ -912,8 +912,14 @@ TEST(InputTranslatorTest, SeeksOnlyForAnEnabledDoubleClickOnTheVideo) {
     const auto initial = click(first, 1);
     const auto result = click(second, 2);
     ASSERT_EQ(initial.size(), 1U);
-    ASSERT_EQ(result.size(), 1U);
-    const auto& intent = std::get<umbra::ui::Intent>(result.front());
+    const bool touch = device == SDL_TOUCH_MOUSEID;
+    EXPECT_EQ(Contains<umbra::ui::TogglePlay>(initial), !touch);
+    const bool restores_playback = !touch && expected_steps != 0;
+    ASSERT_EQ(result.size(), restores_playback ? 2U : 1U);
+    if (restores_playback) {
+      EXPECT_TRUE(Contains<umbra::ui::TogglePlay>(result));
+    }
+    const auto& intent = std::get<umbra::ui::Intent>(result.back());
     if (expected_steps == 0) {
       EXPECT_FALSE(std::holds_alternative<umbra::ui::SeekSteps>(intent));
     } else {
@@ -7849,8 +7855,8 @@ TEST_F(ErrorDetailsMotionTest, TelevisionFillsAndScalesTheFocusedErrorPill) {
   ASSERT_TRUE(layout.error);
   const auto& buttons = layout.error->buttons;
   ASSERT_GE(buttons.size(), 2U);
-  ASSERT_EQ(buttons[0].action, ErrorAction::kRetry);
-  ASSERT_EQ(buttons[1].action, ErrorAction::kDetails);
+  ASSERT_EQ(buttons[1].action, ErrorAction::kRetry);
+  ASSERT_EQ(buttons[0].action, ErrorAction::kDetails);
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout;
@@ -7885,19 +7891,20 @@ TEST_F(ErrorDetailsMotionTest, TelevisionFillsAndScalesTheFocusedErrorPill) {
     EXPECT_TRUE(dark_ink);
   };
   layout.error->focus = ErrorAction::kRetry;
-  check(Compose(input), buttons[0]);
+  check(Compose(input), buttons[1]);
   layout.error->focus = ErrorAction::kDetails;
   const DrawList details_focused = Compose(input);
-  check(details_focused, buttons[1]);
+  check(details_focused, buttons[0]);
   EXPECT_TRUE(std::ranges::any_of(
       details_focused.Commands(), [&](const DrawCommand& command) {
         const auto* box = std::get_if<RoundedRectCommand>(&command);
-        return box != nullptr && box->rect == buttons[0].hit &&
+        return box != nullptr && box->rect == buttons[1].hit &&
                box->fill == quiet_white;
       }));
 }
 
 TEST_F(ComposeTest, TheFocusedControlGetsARingInTheFocusToken) {
+  configure_ = [](umbra::ui::UiConfig& config) { config.focus_ring = true; };
   const DrawList list = Run(testing::Focused, 1.0F);
   const Rgba ring = style_.focus_ring;
   int rings = 0;
@@ -8904,6 +8911,111 @@ TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
   ASSERT_TRUE(playing.has_value());
   EXPECT_FALSE(playing->shown);
   EXPECT_FALSE(playing->pressable);
+}
+
+TEST_F(LayoutTest, LastInputPlacesOnePauseControlAtEveryWidth) {
+  using namespace umbra::ui;
+  theme_layout_ = testing::ExampleLayout("thread", "inline");
+  for (const float width : {240, 300, 340, 400, 560, 960}) {
+    for (const InputKind kind :
+         {InputKind::kPointer, InputKind::kTouch, InputKind::kRemote}) {
+      SCOPED_TRACE(width);
+      SCOPED_TRACE(static_cast<int>(kind));
+      configure_ = [kind](UiConfig& config) {
+        config.layout = kind == InputKind::kRemote
+                            ? umbra::ui::Layout::kTv
+                            : umbra::ui::Layout::kDesktop;
+        config.centre_play = CentrePlay::kBare;
+        config.control_spacing = ControlSpacing{.gap_px = 16,
+                                                .button_gap_px = 20,
+                                                .row_gap_px = 12,
+                                                .side_px = 20,
+                                                .bottom_px = 14};
+      };
+      const Size size{width, width * 9 / 16};
+      auto layout = Compute(testing::Playing, size);
+      harness_->Send(UseInput{.kind = kind});
+      harness_->Send(ShowControls{});
+      snapshot_ = harness_->Snapshot();
+      layout = Relayout(size);
+      const auto* play = layout.Find(ControlId::kPlayPause);
+      const bool centre = kind == InputKind::kTouch && width >= 340;
+      EXPECT_EQ(play == nullptr, centre);
+      ASSERT_EQ(layout.centre_play && layout.centre_play->pressable, centre);
+      if (centre) {
+        for (const auto& control : layout.controls) {
+          EXPECT_TRUE(layout.centre_play->box.Intersected(control.icon).Empty())
+              << static_cast<int>(control.id);
+        }
+        harness_->Send(Waiting{});
+        harness_->AdvanceMillis(600);
+        snapshot_ = harness_->Snapshot();
+        layout = Relayout(size);
+        ASSERT_TRUE(layout.spinner);
+        ASSERT_TRUE(layout.centre_play);
+        EXPECT_TRUE(layout.centre_play->pressable);
+        EXPECT_TRUE(layout.centre_play->loading);
+      } else {
+        ASSERT_NE(play, nullptr);
+        EXPECT_EQ(layout.HitTest(play->icon.Centre()), ControlId::kPlayPause);
+      }
+      harness_->Send(UseInput{.kind = InputKind::kPointer});
+      harness_->Send(KeyboardInput{.intent = FocusTraverse{}});
+      snapshot_ = harness_->Snapshot();
+      layout = Relayout(size);
+      ASSERT_TRUE(snapshot_->focus.target);
+      EXPECT_NE(layout.Find(*snapshot_->focus.target), nullptr);
+    }
+  }
+}
+
+TEST(InputTranslatorTest, TouchPlayPauseCancelsItsFirstToggleBeforeSeeking) {
+  Layout layout;
+  layout.viewport = Size{640, 360};
+  layout.touch_picture_play_pause = true;
+  InputTranslator translator;
+  const std::vector<std::string> devices{"touch"};
+  SDL_Event event{};
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.x = 480;
+  event.button.y = 30;
+  const auto tap = [&](std::uint8_t count) {
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.clicks = count;
+    static_cast<void>(
+        translator.Translate(event, layout, true, false, devices));
+    return Release(translator, event, layout, true, devices);
+  };
+  EXPECT_TRUE(Contains<umbra::ui::TogglePlay>(tap(1)));
+  const auto second = tap(2);
+  ASSERT_EQ(second.size(), 2U);
+  EXPECT_TRUE(Contains<umbra::ui::TogglePlay>(second));
+  EXPECT_TRUE(Contains<umbra::ui::SeekSteps>(second));
+}
+
+TEST(InputTranslatorTest, OnlyFocusNavigationShowsKeyboardFocus) {
+  Layout layout;
+  InputTranslator translator;
+  SDL_Event event{};
+  event.type = SDL_EVENT_KEY_DOWN;
+  event.key.key = SDLK_RIGHT;
+  static_cast<void>(translator.Translate(event, layout, true, false, {}));
+  EXPECT_FALSE(translator.GetInteraction().keyboard);
+  event.key.key = SDLK_TAB;
+  static_cast<void>(translator.Translate(event, layout, true, false, {}));
+  EXPECT_TRUE(translator.GetInteraction().keyboard);
+  event.type = SDL_EVENT_FINGER_DOWN;
+  static_cast<void>(translator.Translate(event, layout, true, false, {}));
+  EXPECT_FALSE(translator.GetInteraction().keyboard);
+  layout.menu.emplace();
+  event.type = SDL_EVENT_KEY_DOWN;
+  event.key.key = SDLK_DOWN;
+  static_cast<void>(translator.Translate(event, layout, true, false, {}));
+  EXPECT_TRUE(translator.GetInteraction().keyboard);
+  event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  static_cast<void>(translator.Translate(event, layout, true, false, {}));
+  EXPECT_FALSE(translator.GetInteraction().keyboard);
 }
 
 TEST_F(LayoutTest, AnIdleSourceWithPlayEnabledShowsTheCentrePlayAndNoSpinner) {
@@ -10843,6 +10955,8 @@ TEST_F(ProgressTrackTest, ATelevisionFillsTheFocusedButtonWhite) {
     }
     return count;
   };
+  EXPECT_EQ(seen(), (std::array<std::size_t, 3>{0, 1, 1}));
+  model.modes.focus_ring = true;
   EXPECT_EQ(seen(), (std::array<std::size_t, 3>{1, 0, 0}));
   model.modes.layout = umbra::ui::Layout::kTv;
   EXPECT_EQ(seen(), (std::array<std::size_t, 3>{0, 1, 1}));

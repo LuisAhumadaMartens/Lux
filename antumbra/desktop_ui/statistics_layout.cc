@@ -854,11 +854,13 @@ std::optional<StatisticsPanelLayout> PlaceStatisticsPanel(
     }
   }
   panel.content_height = content + metrics.pad_top + metrics.pad_bottom;
-  const float limit =
-      shape->small ? height : BottomLimit(input, *shape, inset) - y;
+  const bool touch_bar = shape->small && input.view_model->modes.touch_input &&
+                         !input.band.Empty();
+  const float limit = shape->small ? (touch_bar ? input.band.y : height)
+                                   : BottomLimit(input, *shape, inset) - y;
   panel.panel = {x, y, panel_width,
                  shape->small
-                     ? height
+                     ? std::max(0.0F, limit)
                      : std::max(0.0F, std::min(panel.content_height, limit))};
   panel.radius = place.radius;
   panel.scroll =

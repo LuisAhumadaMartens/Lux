@@ -1,6 +1,7 @@
 #ifndef UMBRA_UI_TYPES_H_
 #define UMBRA_UI_TYPES_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -124,6 +125,12 @@ enum class TimeMode {
 enum class TimeSeparator { kSlash, kBar, kDot };
 enum class ControlGlass { kFull, kInset, kAwake };
 enum class CentrePlay { kNone, kBare, kDisc, kGlass };
+enum class TouchPlayButton { kCentre, kBar, kBoth };
+
+template <typename T>
+constexpr std::array<T, 2> ActionPair(T main, T quiet, bool main_at_start) {
+  return main_at_start ? std::array{main, quiet} : std::array{quiet, main};
+}
 enum class IdleMode { kHidden, kProgress };
 enum class VolumeDirection { kSideways, kUpwards };
 enum class SkipFeedback { kIcon, kNumber, kArrow };
@@ -389,6 +396,10 @@ struct UiConfig {
   bool control_shadows = false;
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
+  TouchPlayButton touch_play_button = TouchPlayButton::kCentre;
+  bool touch_picture_play_pause = false;
+  bool main_action_at_start = false;
+  bool focus_ring = false;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
   bool volume_beside_play = false;
   SkipFeedback skip_feedback = SkipFeedback::kIcon;

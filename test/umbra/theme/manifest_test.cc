@@ -371,6 +371,18 @@ TEST(ManifestTest, ControlSpacingSettingsRejectInvalidValues) {
   }
 }
 
+TEST(ManifestTest, TouchPairedActionsAndFocusRejectInvalidValues) {
+  for (const auto& [pointer, value] : {
+           std::pair{"/settings/ui.touch.picture_tap", "\"seek\""},
+           std::pair{"/settings/ui.touch.play_button", "\"left\""},
+           std::pair{"/settings/ui.controls.main_action", "\"right\""},
+           std::pair{"/settings/ui.focus.style", "true"},
+       }) {
+    const auto diagnostics = ValidateEdited("slate", {{"set", pointer, value}});
+    ExpectRule(diagnostics, "theme.settings.value", pointer);
+  }
+}
+
 TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
   for (const auto& [pointer, value] : {
            std::pair{"/settings/ui.progress.rest_height_px", "-1"},

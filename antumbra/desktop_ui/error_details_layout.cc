@@ -315,6 +315,10 @@ std::vector<Action> Actions(std::optional<ErrorButton> retry,
                                            .text = std::move(label)},
                      .width = width,
                      .height = height});
+  if (actions.size() == 2 &&
+      !input.layout->view_model->modes.main_action_at_start) {
+    std::ranges::reverse(actions);
+  }
   return actions;
 }
 

@@ -495,6 +495,24 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       ToControlGlass(snapshot.Get(settings::kUiControlsGlass));
   config.centre_play =
       ToCentrePlay(snapshot.Get(settings::kUiControlsCentrePlay));
+  switch (snapshot.Get(settings::kUiTouchPlayButton)) {
+    case settings::UiTouchPlayButton::kCentre:
+      config.touch_play_button = ui::TouchPlayButton::kCentre;
+      break;
+    case settings::UiTouchPlayButton::kBar:
+      config.touch_play_button = ui::TouchPlayButton::kBar;
+      break;
+    case settings::UiTouchPlayButton::kBoth:
+      config.touch_play_button = ui::TouchPlayButton::kBoth;
+      break;
+  }
+  config.touch_picture_play_pause =
+      snapshot.Get(settings::kUiTouchPictureTap) ==
+      settings::UiTouchPictureTap::kPlayPause;
+  config.main_action_at_start = snapshot.Get(settings::kUiControlsMainAction) ==
+                                settings::UiControlsMainAction::kStart;
+  config.focus_ring =
+      snapshot.Get(settings::kUiFocusStyle) == settings::UiFocusStyle::kRing;
   config.volume_direction =
       snapshot.Get(settings::kUiControlsVolumeDirection) ==
               settings::UiControlsVolumeDirection::kUpwards

@@ -1748,6 +1748,10 @@ class Packer {
 
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
     if (id == ControlId::kReplayCentre ||
+        (id == ControlId::kPlayPause &&
+         (TouchReplayOnly() || (TouchCentreAvailable() &&
+                                view_model_->modes.touch_play_button ==
+                                    umbra::ui::TouchPlayButton::kCentre))) ||
         !umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
         (id == ControlId::kVolume &&
          (view_model_->modes.layout == umbra::ui::Layout::kTv ||
@@ -1777,7 +1781,9 @@ class Packer {
         !upright && width < umbra::theme::kNarrowReplaySizes.back().below_width;
     const float target = std::max(size.target, style_->target);
     const float centre_y =
-        height * (upright ? kUpNextUprightReplayCentre : size.centre_fraction);
+        height * (TouchReplayOnly() && width < kNarrowPlayerWidth ? 0.5F
+                  : upright ? kUpNextUprightReplayCentre
+                            : size.centre_fraction);
     float icon = size.icon;
     const auto kind = view_model_->layout.centre_play;
     if (style_->ReplayDiscColour().has_value() ||
@@ -1804,6 +1810,26 @@ class Packer {
     layout_.controls.push_back(std::move(control));
   }
 
+  [[nodiscard]] bool TouchReplayOnly() const {
+    const auto& modes = view_model_->modes;
+    return modes.touch_input && modes.layout != umbra::ui::Layout::kTv &&
+           modes.phase == umbra::ui::PlaybackPhase::kEnded &&
+           !modes.ad_active &&
+           (!modes.statistics || !modes.statistics->panel) &&
+           !UpNextCardWanted(*input_) && Visible(ControlId::kReplayCentre);
+  }
+
+  [[nodiscard]] bool TouchCentreAvailable() const {
+    const auto& modes = view_model_->modes;
+    return modes.touch_input && modes.layout != umbra::ui::Layout::kTv &&
+           input_->viewport.width >= kNarrowPlayerWidth &&
+           view_model_->layout.active &&
+           view_model_->layout.centre_play != umbra::ui::CentrePlay::kNone &&
+           !modes.ad_active &&
+           (!modes.statistics || !modes.statistics->panel) &&
+           !UpNextCardWanted(*input_);
+  }
+
   [[nodiscard]] std::optional<CentrePlayLayout> PlaceCentrePlay() const {
     const umbra::ui::ModesSection& modes = view_model_->modes;
     const umbra::ui::CentrePlay kind = view_model_->layout.centre_play;
@@ -1812,12 +1838,15 @@ class Packer {
         play == nullptr || !play->enabled || modes.ad_active ||
         modes.suspended || layout_.error.has_value() ||
         layout_.menu.has_value() ||
+        (modes.touch_input &&
+         (!TouchCentreAvailable() ||
+          modes.touch_play_button == umbra::ui::TouchPlayButton::kBar)) ||
         modes.phase == umbra::ui::PlaybackPhase::kEnded ||
         modes.phase == umbra::ui::PlaybackPhase::kError) {
       return std::nullopt;
     }
     const bool holds_disc = DiscCentrePlay(kind);
-    if (!holds_disc &&
+    if (!holds_disc && !TouchCentreAvailable() &&
         (modes.spinner || modes.phase == umbra::ui::PlaybackPhase::kLoading)) {
       return std::nullopt;
     }
@@ -1851,11 +1880,11 @@ class Packer {
       return Rect{centre.x - (side / 2), centre.y - (side / 2), side, side};
     };
     const IconId icon_id = IconFromToken(play->icon_token);
-    const bool touch = input_->volume_touch;
+    const bool touch = TouchCentreAvailable();
     const bool scrubbing = view_model_->seek_bar.scrub.has_value();
-    const bool loading = holds_disc && modes.spinner;
-    const bool waiting =
-        holds_disc && modes.phase == umbra::ui::PlaybackPhase::kLoading;
+    const bool loading = (holds_disc || touch) && modes.spinner;
+    const bool waiting = (holds_disc || touch) &&
+                         modes.phase == umbra::ui::PlaybackPhase::kLoading;
     const bool shown =
         loading || waiting || (touch ? !scrubbing : icon_id == IconId::kPlay);
     return CentrePlayLayout{.box = square(tier.box * scale),
@@ -1863,8 +1892,9 @@ class Packer {
                             .icon_id = icon_id,
                             .kind = kind,
                             .shown = shown,
-                            .pressable = shown && !loading && !waiting && !tv &&
-                                         modes.chrome_visible,
+                            .pressable = shown &&
+                                         (touch || (!loading && !waiting)) &&
+                                         !tv && modes.chrome_visible,
                             .loading = loading};
   }
 
@@ -3315,6 +3345,8 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
 
 Layout ComputeLayout(const LayoutInput& input) {
   Layout layout = Packer(input).Run();
+  layout.touch_picture_play_pause =
+      input.view_model->modes.touch_picture_play_pause;
   PlaceStatistics(layout, input);
   PlaceReconnect(layout, input);
   PlaceUpNext(layout, input);

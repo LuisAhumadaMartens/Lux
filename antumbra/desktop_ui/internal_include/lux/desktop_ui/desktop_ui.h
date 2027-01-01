@@ -230,6 +230,7 @@ class DesktopUi {
   bool window_focused_ = true;
   bool animating_ = false;
   std::optional<ErrorAction> error_focus_;
+  bool error_focus_hidden_ = false;
   std::optional<ErrorAction> error_hover_;
   std::optional<ErrorAction> error_press_;
 

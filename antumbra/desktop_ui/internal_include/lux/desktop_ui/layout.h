@@ -430,6 +430,7 @@ struct Layout {
   std::optional<SpinnerLayout> spinner;
   std::optional<MenuLayout> menu;
   std::optional<CentrePlayLayout> centre_play;
+  bool touch_picture_play_pause = false;
   std::optional<CaptionPlacement> captions;
   std::optional<Rect> volume_hover;
   std::optional<Rect> volume_body;

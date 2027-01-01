@@ -1783,6 +1783,9 @@ std::optional<ControlId> FocusTargetFor(const View& view, const Input& input,
                                         ControlId restore) {
   const std::vector<ControlView>& controls = *view.controls;
   if (As<FocusChrome>(input) != nullptr) {
+    if (Focusable(controls, ControlId::kUpNextPlay)) {
+      return ControlId::kUpNextPlay;
+    }
     return Focusable(controls, restore) ? std::optional<ControlId>(restore)
                                         : Primary(controls);
   }

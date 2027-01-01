@@ -1118,7 +1118,9 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
   if (row.hit.Empty()) {
     return;
   }
-  const bool television = paint.look->television;
+  const bool television =
+      paint.look->television ||
+      (paint.interaction->fill_focus && paint.interaction->keyboard);
   const float alpha = paint.alpha;
   const float scale = paint.look->scale;
   const bool grows =

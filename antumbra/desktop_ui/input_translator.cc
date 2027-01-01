@@ -50,6 +50,8 @@ constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kSwipeScrollPointsPerUnit = 10.0F;
 constexpr Uint64 kWheelDecayGapNs = 120'000'000;
 constexpr float kMenuTouchTapSlop = 8.0F;
+constexpr std::int64_t kTouchDoubleTapUs = 320'000;
+constexpr float kDoubleTapDistance = 48.0F;
 constexpr float kTouchSeekSide = 12.0F;
 constexpr float kTouchSeekAbove = 30.0F;
 constexpr float kTouchSeekBelow = 18.0F;
@@ -550,6 +552,7 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   interaction_.pressed = std::nullopt;
   press_started_on_video_ = false;
   pressed_clock_.reset();
+  pressed_play_.reset();
   chrome_visible_at_press_ = chrome_visible;
   if (touch) {
     touch_seek_ended_ = false;
@@ -599,6 +602,11 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   std::optional<ControlId> hit =
       chrome_visible ? layout.HitTest(point) : std::optional<ControlId>();
   if (chrome_visible && !hit.has_value()) {
+    if (layout.centre_play && layout.centre_play->pressable &&
+        layout.centre_play->box.Contains(point)) {
+      pressed_play_ = layout.centre_play->box;
+      return;
+    }
     pressed_clock_ = layout.HitClock(point);
   }
   if (!touch) {
@@ -618,6 +626,9 @@ void InputTranslator::OnButtonDown(Point point, bool touch,
   const ControlLayout* control = layout.Find(*hit);
   if (control == nullptr) {
     return;
+  }
+  if (control->id == ControlId::kPlayPause) {
+    pressed_play_ = control->hit;
   }
   PressControl(*control, point, touch, layout, out);
 }
@@ -671,34 +682,42 @@ void InputTranslator::OnSurfaceRelease(
   const bool enabled =
       std::ranges::find(seek_devices, "desktop") != seek_devices.end() ||
       (touch && std::ranges::find(seek_devices, "touch") != seek_devices.end());
-  if (chrome_visible_at_press_ && layout.centre_play.has_value() &&
-      layout.centre_play->pressable &&
-      layout.centre_play->box.Contains(point)) {
-    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
-    return;
-  }
   const float width = layout.viewport.width;
   int step = point.x < width / 2.0F ? -1 : 1;
   if (touch) {
     step = point.x < width * 0.35F ? -1 : point.x > width * 0.65F ? 1 : 0;
   }
-  if (enabled && step != 0 && button.clicks >= 2 && previous &&
-      previous->step == step && previous->device == button.which) {
+  const bool matches =
+      previous && previous->step == step && previous->device == button.which;
+  const bool double_tap =
+      matches &&
+      (touch ? now_us_ - previous->time_us < kTouchDoubleTapUs &&
+                   std::hypot(point.x - previous->point.x,
+                              point.y - previous->point.y) <= kDoubleTapDistance
+             : button.clicks >= 2);
+  if (enabled && step != 0 && double_tap) {
+    if (previous->toggled_play) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
+    }
     out.emplace_back(umbra::ui::Intent{umbra::ui::SeekSteps{
         .steps = step,
         .chrome_visible =
             touch ? std::optional{previous->chrome_visible} : std::nullopt}});
-  } else if (touch || enabled) {
+  } else {
+    const bool toggle_play = !touch || layout.touch_picture_play_pause;
     if (enabled && step != 0) {
       surface_click_ = SurfaceClick{.device = button.which,
                                     .step = step,
-                                    .chrome_visible = chrome_visible_at_press_};
+                                    .chrome_visible = chrome_visible_at_press_,
+                                    .toggled_play = toggle_play,
+                                    .point = point,
+                                    .time_us = now_us_};
     }
-    if (touch || chrome_visible_at_press_) {
+    if (toggle_play) {
+      out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
+    } else {
       out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});
     }
-  } else {
-    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
   }
 }
 
@@ -731,6 +750,7 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
   const auto previous = std::exchange(surface_click_, std::nullopt);
   menu_touch_y_.reset();
   const auto pressed_clock = std::exchange(pressed_clock_, std::nullopt);
+  const auto pressed_play = std::exchange(pressed_play_, std::nullopt);
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     CancelPress(out);
@@ -771,6 +791,8 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
     }
   } else if (hit.has_value() && hit == interaction_.pressed) {
     ReleaseControl(button, *hit, layout, out);
+  } else if (pressed_play && pressed_play->Contains(point) && chrome_visible) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
   } else if (pressed_clock && chrome_visible && !hit.has_value() &&
              layout.HitClock(point) == pressed_clock) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::CycleTimeMode{}});
@@ -1416,12 +1438,21 @@ std::vector<Input> InputTranslator::Translate(
   std::vector<Input> out;
   if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
       event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_KEY_DOWN) {
-    interaction_.keyboard = event.type == SDL_EVENT_KEY_DOWN;
+    if (event.type != SDL_EVENT_KEY_DOWN) {
+      interaction_.keyboard = false;
+      interaction_.pointer_focus_hidden = true;
+    }
     volume_scroll_.reset();
     volume_scroll_ns_.reset();
   }
   if (event.type == SDL_EVENT_KEY_DOWN) {
     interaction_.menu_row.reset();
+    const auto name = KeyName(event.key.key, event.key.mod);
+    if (name == "Tab" || name == "Shift+Tab" ||
+        (layout.menu && name && name->starts_with("Arrow"))) {
+      interaction_.keyboard = true;
+      interaction_.pointer_focus_hidden = false;
+    }
   }
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:

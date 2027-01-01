@@ -226,7 +226,12 @@ void PaintButtons(DrawList& list, const Layout& layout,
     }
     const float radius = std::min(kUpNextButtonRadius, control.hit.height / 2);
     const bool focused = paint.focus == control.id;
-    if (focused && paint.television) {
+    if (focused && paint.fill_focus && !paint.television && card.text_buttons) {
+      list.FillRoundedRect(control.hit.Inflated(7), 7, kUpNextPrimaryColour);
+      PaintLine(list, *control.label, kUpNextOnPrimaryColour, play);
+      continue;
+    }
+    if (focused && (paint.fill_focus || paint.television)) {
       PaintFocusedPill(list, control.hit, radius, *control.label,
                        play && card.text_buttons);
       continue;
@@ -238,7 +243,8 @@ void PaintButtons(DrawList& list, const Layout& layout,
           play);
     } else {
       PaintPill(list, control.hit, radius, *control.label, play,
-                paint.television);
+                paint.television || (paint.fill_focus && paint.focus &&
+                                     paint.focus != ControlId::kUpNextPlay));
     }
     if (focused) {
       const float gap = style.tight / 2;

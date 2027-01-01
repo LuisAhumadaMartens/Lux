@@ -224,8 +224,9 @@ class Card {
 
   [[nodiscard]] std::vector<ControlView> Buttons() const {
     std::vector<ControlView> buttons;
-    for (const ControlId id :
-         std::array{ControlId::kUpNextPlay, ControlId::kUpNextCancel}) {
+    for (const ControlId id : umbra::ui::ActionPair(
+             ControlId::kUpNextPlay, ControlId::kUpNextCancel,
+             input_->view_model->modes.main_action_at_start)) {
       const ControlView* control =
           umbra::ui::FindControl(input_->view_model->controls.controls, id);
       if (control != nullptr && control->visible &&

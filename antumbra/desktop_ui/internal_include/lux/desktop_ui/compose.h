@@ -38,6 +38,8 @@ struct Interaction {
   std::optional<std::size_t> menu_row;
   std::optional<Point> pointer;
   bool keyboard = false;
+  bool pointer_focus_hidden = false;
+  bool fill_focus = false;
 };
 
 struct ThemedChromeMotion {

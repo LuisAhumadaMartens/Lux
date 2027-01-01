@@ -271,6 +271,12 @@ struct ModesSection {
   Layout layout = Layout::kDesktop;
   bool rtl = false;
   bool control_bar_rtl = false;
+  bool touch_input = false;
+  bool remote_input = false;
+  TouchPlayButton touch_play_button = TouchPlayButton::kCentre;
+  bool touch_picture_play_pause = false;
+  bool main_action_at_start = false;
+  bool focus_ring = false;
   VideoFit video_fit = VideoFit::kContain;
   VideoFillMode video_fill_mode = VideoFillMode::kSolid;
   std::string video_fill_color;

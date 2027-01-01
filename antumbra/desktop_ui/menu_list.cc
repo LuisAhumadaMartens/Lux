@@ -432,19 +432,23 @@ struct RowPaint {
   Rgba accent;
   float alpha = 1;
   bool focus = false;
+  bool fill_focus = false;
   float dot_travel = 0;
 };
 
 void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
-  const auto& [look, focus_ring, accent, alpha, focus, dot_travel] = paint;
+  const auto& [look, focus_ring, accent, alpha, focus, fill_focus, dot_travel] =
+      paint;
+  const bool fill = look.television || fill_focus;
   const float corner = kRadius * look.scale;
   Rgba ink = kInk;
   float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
   if (row.selected) {
     opacity = 1;
   }
-  if (look.television && focus) {
-    list.FillRoundedRect(row.hit, corner, Scaled(kFocusFill, alpha));
+  if (fill && focus) {
+    list.FillRoundedRect(look.television ? row.hit : row.hit.Inflated(7),
+                         corner, Scaled(kFocusFill, alpha));
     ink = kFocusInk;
     opacity = 1;
   } else if (look.television && row.category && row.selected) {
@@ -455,12 +459,11 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;
     dot.y += dot_travel;
-    list.FillRoundedRect(
-        dot, dot.width / 2,
-        Scaled(look.television && focus ? ink : accent, alpha));
+    list.FillRoundedRect(dot, dot.width / 2,
+                         Scaled(fill && focus ? ink : accent, alpha));
   }
   PaintBlock(list, row.label, Scaled(ink, alpha * opacity),
-             row.selected || (look.television && focus));
+             row.selected || (fill && focus));
 }
 
 struct ColumnPaint {
@@ -496,7 +499,8 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
                         .focus_ring = paint.focus_ring,
                         .accent = paint.accent,
                         .alpha = paint.alpha,
-                        .focus = Focused(paint, index)});
+                        .focus = Focused(paint, index),
+                        .fill_focus = paint.interaction->fill_focus});
     }
   }
   if (menu.title) {
@@ -542,6 +546,7 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
                  .accent = paint.accent,
                  .alpha = paint.alpha * BelowFade(menu, paint.look.scale, row),
                  .focus = Focused(paint, index),
+                 .fill_focus = paint.interaction->fill_focus,
                  .dot_travel = motion.dot_travel});
     list.PopMotion();
   }

@@ -95,7 +95,13 @@ AccessibleNode ControlNode(const ControlView& control, const Layout& layout,
   if (placed != layout.controls.end()) {
     node.bounds = placed->hit;
   }
-  node.offscreen = hidden || placed == layout.controls.end();
+  const bool centre = control.id == ControlId::kPlayPause &&
+                      placed == layout.controls.end() && layout.centre_play &&
+                      layout.centre_play->pressable;
+  if (centre) {
+    node.bounds = layout.centre_play->box;
+  }
+  node.offscreen = hidden || (placed == layout.controls.end() && !centre);
   if (control.focusable) {
     node.actions |= ActionBits(AccessibleAction::kFocus);
   }
@@ -517,8 +523,8 @@ AccessibilityTree BuildAccessibilityTree(const AccessibilityInput& input) {
   AddStatistics(layout, catalogue, tree);
   AddEnding(layout, tree);
 
-  const bool covered =
-      layout.statistics_panel.has_value() && layout.statistics_panel->small;
+  const bool covered = layout.statistics_panel.has_value() &&
+                       layout.statistics_panel->small && !modes.touch_input;
   if (layout.live_ended.has_value() && !covered) {
     AccessibleNode status;
     status.id = kAccessibleLiveEndedId;

@@ -2281,7 +2281,7 @@ class Painter {
  private:
   [[nodiscard]] bool StatisticsFillPlayer() const {
     return layout_->statistics_panel.has_value() &&
-           layout_->statistics_panel->small;
+           layout_->statistics_panel->small && !view_model_->modes.touch_input;
   }
 
   [[nodiscard]] bool StatisticsCoverCaptions() const {
@@ -2420,7 +2420,9 @@ class Painter {
     pose.scale_origin = {motion.origin, 1};
     pose.translate = {motion.shift_x, motion.shift_y};
     Moved(pose, menu.panel, [&] {
-      PaintMenu(list_, menu, style_, input_.interaction, input_.chrome_alpha,
+      Interaction interaction = input_.interaction;
+      interaction.fill_focus = FillFocus();
+      PaintMenu(list_, menu, style_, interaction, input_.chrome_alpha,
                 motion.page, input_.glass_surfaces);
     });
   }
@@ -2448,7 +2450,8 @@ class Painter {
         UpNextPaint{
             .progress = input_.up_next_progress,
             .counting = view_model_->modes.up_next_seconds.value_or(0) > 0,
-            .focus = view_model_->focus.target,
+            .focus = KeyboardFocus() ? view_model_->focus.target : std::nullopt,
+            .fill_focus = FillFocus(),
             .entered = input_.ending_alpha,
             .glass = input_.glass_surfaces,
             .television = view_model_->modes.layout == umbra::ui::Layout::kTv});
@@ -2496,9 +2499,20 @@ class Painter {
     occupied_.push_back(AsCaptionRect(rect));
   }
 
+  [[nodiscard]] bool KeyboardFocus() const {
+    return !view_model_->modes.touch_input &&
+           (!input_.interaction.pointer_focus_hidden ||
+            view_model_->modes.remote_input);
+  }
+
+  [[nodiscard]] bool FillFocus() const {
+    return !input_.high_contrast &&
+           (view_model_->modes.layout == umbra::ui::Layout::kTv ||
+            !view_model_->modes.focus_ring);
+  }
+
   [[nodiscard]] bool Focused(ControlId id) const {
-    return view_model_->focus.target.has_value() &&
-           *view_model_->focus.target == id;
+    return KeyboardFocus() && view_model_->focus.target == id;
   }
 
   [[nodiscard]] bool Hovered(ControlId id) const {
@@ -2726,7 +2740,7 @@ class Painter {
         TrackPreview(static_cast<float>(theme.rest_height_px));
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
     UpdateSeekLine(tv);
-    const bool tv_focus = focused && tv;
+    const bool tv_focus = focused && FillFocus();
     track_look_.tv_focus = tv_focus;
     const bool wake_by_setting =
         showing && progress.wake == umbra::ui::ProgressWake::kAlways;
@@ -2744,11 +2758,11 @@ class Painter {
     const auto theme_opacity = static_cast<float>(
         track_look_.near ? theme.near_opacity : theme.rest_opacity);
     float rail_opacity = track_look_.awake ? kAwakeRailOpacity : theme_opacity;
-    if (tv) {
-      rail_opacity = tv_focus
-                         ? kTvFocusRailOpacity
-                         : std::max(kTvRailMinimumOpacity,
-                                    static_cast<float>(theme.near_opacity));
+    if (tv_focus) {
+      rail_opacity = kTvFocusRailOpacity;
+    } else if (tv) {
+      rail_opacity = std::max(kTvRailMinimumOpacity,
+                              static_cast<float>(theme.near_opacity));
     }
     track_look_.height =
         Animate(&ThemedChromeMotion::track_height,
@@ -2986,7 +3000,12 @@ class Painter {
   }
 
   void PaintTvFocusDisc(const Rect& icon, float alpha) {
-    const Rect disc = icon.Inflated(icon.width * kTvFocusSpread);
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const float spread = tv ? icon.width * kTvFocusSpread
+                         : layout_->viewport.width < kSmallPlayerWidth
+                             ? kKeyboardFocusSmallIconRoom
+                             : kKeyboardFocusIconRoom;
+    const Rect disc = icon.Inflated(spread);
     Occupy(disc, style_.focus_ring.alpha * alpha);
     PaintBoxShadow(disc, kTvFocusShadowOffset * kTvFocusGrowth,
                    kTvFocusShadowSigma * kTvFocusGrowth,
@@ -3041,10 +3060,14 @@ class Painter {
         !control.label.has_value() && !paint.themed_disc &&
         control.region != "centre" && control.id != ControlId::kReplayCentre &&
         layout_->viewport_controls != umbra::ui::ViewportControls::kMinimal;
-    const bool tv_focus = iconic && Focused(control.id) && ShowsShadows() &&
-                          view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const bool fill_focus = Focused(control.id) && FillFocus() &&
+                            (!tv || (iconic && ShowsShadows()));
     PaintButtonFace(paint, alpha);
-    if (tv_focus) {
+    if (fill_focus && !iconic) {
+      list_.FillRoundedRect(paint.face, paint.radius, ControlInk(alpha));
+    }
+    if (fill_focus && iconic) {
       paint.icon =
           paint.icon.Inflated(paint.icon.width * (kTvFocusGrowth - 1) / 2);
       PaintTvFocusDisc(paint.icon, alpha);
@@ -3057,18 +3080,18 @@ class Painter {
                             spinning ? 0.0F : 1.0F, kRingFadeUs);
     }
     const std::optional<IconMotion> motion = ControlMotion(control);
-    if (ShowsShadows() && !tv_focus) {
+    if (ShowsShadows() && !fill_focus) {
       icon_shadow_ = IconShadow{.offset = kControlShadowOffset * ControlScale(),
                                 .sigma = kIconShadowSigma * ControlScale(),
                                 .alpha = kIconShadowOpacity * icon_alpha};
     }
     ButtonColours shown = colours;
-    if (tv_focus) {
+    if (fill_focus) {
       shown.foreground = kTvFocusInk;
     }
     PaintButtonContents(control, view, paint, shown, icon_alpha, motion);
     icon_shadow_.reset();
-    if (Focused(control.id) && !tv_focus) {
+    if (Focused(control.id) && !fill_focus) {
       if (iconic) {
         PaintRing(paint.icon.Inflated(kIconRingGap), kIconRingRadius);
       } else {
@@ -3079,28 +3102,33 @@ class Painter {
 
   void PaintLiveBadge(const ControlLayout& control, const ControlView& view) {
     const bool at_edge = view_model_->seek_bar.at_live_edge;
+    const bool fill_focus = Focused(control.id) && FillFocus() &&
+                            view_model_->modes.layout != umbra::ui::Layout::kTv;
     const bool hover = Hovered(control.id);
     const float alpha =
         input_.chrome_alpha * (view.enabled ? 1.0F : style_.disabled_opacity);
     Occupy(control.badge, alpha);
     list_.FillAndStrokeRoundedRect(
         control.badge, kLiveBadgeRadius,
-        at_edge ? Scaled(kLiveBadgeWhite, alpha) : Rgba{}, kLiveBadgeBorder,
+        (at_edge || fill_focus) ? Scaled(kLiveBadgeWhite, alpha) : Rgba{},
+        kLiveBadgeBorder,
         Scaled(kLiveBadgeWhite,
                (at_edge || hover ? 1.0F : kLiveBadgeOutlineOpacity) * alpha));
     list_.FillRoundedRect(
         control.icon, control.icon.width / 2,
-        Scaled(at_edge ? kLiveBadgeRed : kLiveBadgeWhite,
+        Scaled(fill_focus ? kTvFocusInk
+               : at_edge  ? kLiveBadgeRed
+                          : kLiveBadgeWhite,
                (at_edge ? 1.0F : kLiveBadgeDotOpacity) * alpha));
     if (control.label.has_value()) {
       PaintText(
           control.label->shaped, control.label->origin,
           control.label->font_size,
-          Scaled(at_edge ? kLiveBadgeInk : kLiveBadgeWhite,
+          Scaled((at_edge || fill_focus) ? kLiveBadgeInk : kLiveBadgeWhite,
                  (at_edge || hover ? 1.0F : kLiveBadgeTextOpacity) * alpha),
           GlyphStyle{.bold = true, .italic = false, .sideways = false});
     }
-    if (Focused(control.id)) {
+    if (Focused(control.id) && !fill_focus) {
       PaintRing(control.badge, kLiveBadgeRadius);
     }
   }
@@ -3814,6 +3842,12 @@ class Painter {
                                      Scaled(surface, alpha), 1,
                                      Scaled(kVolumeGlassEdge, alpha));
     }
+    if (Focused(control.id) && FillFocus()) {
+      list_.FillRoundedRect(
+          shown.Inflated(kKeyboardFocusVolumeHalo),
+          radius + kKeyboardFocusVolumeHalo,
+          ControlInk(kKeyboardFocusVolumeHaloOpacity * alpha));
+    }
     if (popup) {
       PaintVolumeGround(control, shown);
     } else {
@@ -3856,7 +3890,7 @@ class Painter {
       PaintVolumeShadow(knob, diameter / 2, kVolumeDotShadow);
       list_.FillRoundedRect(knob, diameter / 2, Scaled(style_.played, alpha));
     }
-    if (Focused(control.id)) {
+    if (Focused(control.id) && !FillFocus()) {
       PaintRing(shown.Inflated(style_.small), style_.radius_pill);
     }
   }
@@ -4294,7 +4328,7 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const bool focused = Focused(control.id);
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
-    const bool solid = tv ? focused : pill.solid;
+    const bool solid = (tv || (focused && FillFocus())) ? focused : pill.solid;
     const float shade = tv && pill.solid ? kTvAdPillOpacity : kAdPillOpacity;
     const Rect& box = pill.box;
     const float radius = box.height / 2;
@@ -4310,7 +4344,7 @@ class Painter {
       PaintIcon(control.icon, control.icon_id, Scaled(ink, alpha), alpha,
                 ControlMotion(control));
     }
-    if (focused) {
+    if (focused && (tv || !FillFocus())) {
       PaintRing(box, radius);
     }
   }
@@ -5282,23 +5316,31 @@ class Painter {
   void PaintErrorButton(const ErrorLayout& error, const ErrorButton& button) {
     const bool focused = error.focus == button.action;
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
-    if (!tv || !focused) {
+    if (!FillFocus() || !focused) {
       if (focused) {
         list_.StrokeRoundedRect(button.hit.Inflated(2), button.hit.height / 2,
                                 2, kErrorText);
       }
-      PaintErrorButtonFace(error, button, tv, false);
+      PaintErrorButtonFace(
+          error, button, tv || (FillFocus() && error.focus.has_value()), false);
       return;
     }
-    const Rect box = ErrorFocusBox(button);
+    const bool text_action = !tv && error.plain_retry &&
+                             (button.action == ErrorAction::kRetry ||
+                              button.action == ErrorAction::kDetails);
+    const Rect box = text_action ? button.hit.Inflated(kKeyboardFocusTextRoom)
+                                 : ErrorFocusBox(button);
     const bool back = button.action == ErrorAction::kBack;
     const bool exit = button.action == ErrorAction::kLeaveFullscreen;
-    const float scale = back || exit ? kTvErrorIconScale : kTvErrorPillScale;
+    const float scale = text_action    ? 1
+                        : back || exit ? kTvErrorIconScale
+                                       : kTvErrorPillScale;
     Pose focus;
     focus.scale = {scale, scale};
     Moved(focus, box, [&] {
-      const float radius = box.height / 2;
-      if (!back) {
+      const float radius =
+          text_action ? kKeyboardFocusTextRoom : box.height / 2;
+      if (!back && !text_action) {
         list_.DrawSoftShadow(SoftShadowCommand{
             .rect = box,
             .radius = radius,

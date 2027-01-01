@@ -514,6 +514,7 @@ bool DesktopUi::HandleAccessibilityRequest(
         static_cast<ErrorAction>(request.id - kAccessibleErrorActionBase);
     if (request.action == AccessibleAction::kFocus) {
       error_focus_ = action;
+      error_focus_hidden_ = false;
     } else {
       RunErrorAction(action);
     }
@@ -557,9 +558,9 @@ void DesktopUi::ReportInputKind(const SDL_Event& event) {
       kind = InputKind::kTouch;
       break;
     case SDL_EVENT_KEY_DOWN:
-      if (driver_.Config().layout == umbra::ui::Layout::kTv) {
-        kind = InputKind::kRemote;
-      }
+      kind = driver_.Config().layout == umbra::ui::Layout::kTv
+                 ? InputKind::kRemote
+                 : InputKind::kPointer;
       break;
     default:
       break;
@@ -585,12 +586,12 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const Rect viewport{0, 0, layout_.viewport.width, layout_.viewport.height};
   cursor_.HandleEvent(event, PointerInside(event, viewport));
   const bool focus_changed = TrackWindowFocus(event);
+  ReportInputKind(event);
   if (layout_.error.has_value()) {
     HandleErrorBoundary(event);
     HandleErrorInput(event, *layout_.error);
     return true;
   }
-  ReportInputKind(event);
   if (TakenByStatistics(event)) {
     return true;
   }
@@ -720,6 +721,7 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
       return;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
       if (event.button.button == SDL_BUTTON_LEFT) {
+        error_focus_hidden_ = true;
         error_press_ = hit({event.button.x, event.button.y});
         error_press_device_ = event.button.which;
       }
@@ -746,11 +748,15 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
       }
       const auto key = KeyName(event.key.key, event.key.mod);
       if (key == "Tab" || key == "Shift+Tab") {
+        error_focus_hidden_ = false;
         StepErrorFocus(error.buttons, key == "Shift+Tab");
       } else if (driver_.Config().layout == umbra::ui::Layout::kTv &&
                  (key == "ArrowLeft" || key == "ArrowRight" ||
                   key == "ArrowUp" || key == "ArrowDown")) {
-        const bool reverse = key == "ArrowLeft" || key == "ArrowUp";
+        error_focus_hidden_ = false;
+        const bool horizontal = key == "ArrowLeft" || key == "ArrowRight";
+        const bool reverse = (key == "ArrowLeft" || key == "ArrowUp") !=
+                             (horizontal && error.rtl);
         const auto focused = std::ranges::find_if(
             error.buttons, [this](const ErrorButton& button) {
               return button.action == error_focus_;
@@ -779,6 +785,14 @@ void DesktopUi::StepErrorFocus(std::span<const ErrorButton> buttons,
                                bool reverse) {
   if (buttons.empty()) {
     return;
+  }
+  if (!error_focus_) {
+    const auto main =
+        std::ranges::find(buttons, ErrorAction::kRetry, &ErrorButton::action);
+    if (main != buttons.end()) {
+      error_focus_ = main->action;
+      return;
+    }
   }
   const auto found =
       std::ranges::find_if(buttons, [this](const ErrorButton& button) {
@@ -1070,6 +1084,7 @@ bool DesktopUi::Frame(std::int64_t now_us) {
       if (snapshot_ == nullptr || taken->modes.ad_active ||
           !SameError(snapshot_->modes.error, taken->modes.error)) {
         error_focus_.reset();
+        error_focus_hidden_ = false;
         error_details_motion_ = {};
       }
       error_hover_.reset();
@@ -1295,10 +1310,11 @@ void DesktopUi::UpdateLayout(Size viewport) {
       error_focus_ = ErrorAction::kDetails;
     }
     if ((error_focus_ && !shown(*error_focus_)) ||
-        (!error_focus_ && snapshot_->modes.layout == umbra::ui::Layout::kTv)) {
+        (!error_focus_ && !error_focus_hidden_ &&
+         snapshot_->modes.layout == umbra::ui::Layout::kTv)) {
       StepErrorFocus(layout_.error->buttons, false);
     }
-    layout_.error->focus = error_focus_;
+    layout_.error->focus = error_focus_hidden_ ? std::nullopt : error_focus_;
     layout_.error->hover = error_hover_;
   }
   constexpr auto centre = umbra::ui::ControlId::kReplayCentre;
