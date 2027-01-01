@@ -1,0 +1,29 @@
+---
+const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "short" : i % 3 === 1 ? "most" : "");
+---
+<div class="scene" aria-hidden="true">
+  <div class="place sheet" data-place="medium">
+    <div class="top"><i></i><b></b><b></b><b></b></div>
+    <div class="columns">
+      <div><div class="slot"></div><b class="title most"></b><b class="short"></b><b></b><b class="most"></b></div>
+      <div class="rest">{lines(5).map(() => <div class="entry"><em></em><div><b></b><b class="short"></b></div></div>)}</div>
+    </div>
+  </div>
+  <div class="place sheet" data-place="small">
+    <div class="top"><i></i><b></b><b></b><b></b></div>
+    <b class="title short"></b>
+    <div class="columns"><div class="rest">{lines(17).map(kind => <b class={kind}></b>)}</div><div class="slot"></div></div>
+  </div>
+  <div class="place sheet" data-place="mini">
+    <div class="top"><i></i><b></b><b></b><b></b></div>
+    <b class="title short"></b>
+    {lines(17).map(kind => <b class={kind}></b>)}
+    <div class="slot"></div>
+  </div>
+  <div class="place sheet" data-place="tiny">
+    <div class="top"><i></i><b></b><b></b><b></b></div>
+    <div class="columns"><div class="slot"></div><div class="rest"><b class="title short"></b><b class="most"></b><b class="short"></b></div></div>
+    <div class="cards">{lines(6).map(() => <div><em></em><b></b></div>)}</div>
+  </div>
+  {["phone", "sideways", "tablet", "tv"].map(name => <div class="place" data-place={name}><div class="case"><div class="slot"></div></div></div>)}
+</div>

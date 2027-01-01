@@ -8,6 +8,7 @@ import { drawThemes } from "./theme-drawings.mjs";
 
 const element = document.getElementById("player");
 const stage = document.querySelector(".stage");
+const screen = stage.querySelector(".screen");
 const message = document.getElementById("message");
 const optionRoot = document.getElementById("theme-options");
 const list = document.getElementById("theme-list");
@@ -19,6 +20,16 @@ const text = window.luxText;
 const startAt = 13;
 const optionLabels = { theme: "Theme’s own", always: "Always visible", ambient: "Light from the film", Fill: "Around the film" };
 const themeSetting = "ui.theme.id";
+const realSizes = {
+  medium: [640, 360],
+  small: [426, 240],
+  mini: [320, 180],
+  tiny: [240, 135],
+  phone: [390, 844, "phone"],
+  sideways: [844, 390, "phone"],
+  tablet: [1024, 640, "tablet"],
+  tv: [1280, 720, "tv"],
+};
 const chosen = name => document.querySelector(`input[name="${name}"]:checked`)?.value;
 const switched = name => document.getElementById(name).checked;
 const inputs = () => [...document.querySelectorAll(".lab input[name]:not([name^=option-])")];
@@ -164,9 +175,31 @@ function showOptions() {
   arrange();
 }
 
+function settle() {
+  const size = stage.dataset.size;
+  const narrow = stage.clientWidth < 620;
+  const wide = narrow ? 800 : 1100;
+  stage.style.setProperty("--tall", narrow && size === "phone" ? 1.25 : 0.5625);
+  stage.style.setProperty("--wide", wide);
+  stage.style.setProperty("--unit", stage.clientWidth / wide);
+  const real = realSizes[size];
+  if (!real) {
+    for (const name of ["width", "height", "transform"]) screen.style.removeProperty(name);
+    return;
+  }
+  const outer = stage.getBoundingClientRect();
+  const slot = stage.querySelector(`[data-place="${size}"] .slot`).getBoundingClientRect();
+  screen.style.width = real[0] + "px";
+  screen.style.height = real[1] + "px";
+  screen.style.transform = `translate(${slot.x - outer.x}px,${slot.y - outer.y}px) scale(${slot.width / real[0]})`;
+}
+
 function resize() {
-  stage.dataset.size = chosen("size");
-  stage.dataset.shape = chosen("shape");
+  const size = chosen("size");
+  stage.dataset.size = size;
+  element.setAttribute("data-lux-density", realSizes[size]?.[2] ?? "desktop");
+  settle();
+  arrange();
 }
 
 function loadFilm() {
@@ -204,8 +237,6 @@ const apply = {
   },
   text: () => speak(element, chosen("text")),
   size: resize,
-  shape: resize,
-  device: () => element.setAttribute("data-lux-density", chosen("device")),
   step: () => player.setSetting("ui.controls.seek_step_ms", Number(chosen("step")) * 1000),
   skip: () => setOrFollowTheme("ui.controls.skip_feedback", chosen("skip") === "theme" ? undefined : chosen("skip")),
   swipe: () => player.setSetting("ui.fullscreen.swipe_gesture", switched("swipe")),
@@ -213,7 +244,7 @@ const apply = {
 };
 
 function applyAll() {
-  for (const name of ["size", "device", "step", "skip", "swipe", "statistics", "film", "theme", "moment"]) apply[name]();
+  for (const name of ["size", "step", "skip", "swipe", "statistics", "film", "theme", "moment"]) apply[name]();
 }
 
 async function start() {
@@ -221,6 +252,7 @@ async function start() {
   readAddress();
   markTheme();
   resize();
+  new ResizeObserver(settle).observe(stage);
   drawWall();
   fadeEdges(list);
   const tile = list.querySelector("[aria-pressed=true]").closest(".look");
@@ -233,7 +265,7 @@ async function start() {
   matchScreen(player, matchMedia("(dynamic-range: high)"));
   player.preload = 2;
   player.muted = true;
-  for (const name of ["device", "step", "skip", "swipe", "statistics"]) apply[name]();
+  for (const name of ["step", "skip", "swipe", "statistics"]) apply[name]();
   element.attachPlayer(player);
   loadFilm();
   showOptions();
@@ -242,6 +274,10 @@ async function start() {
 }
 
 document.querySelector(".lab").addEventListener("click", event => {
+  if (event.target.name === "size") {
+    resize();
+    writeAddress();
+  }
   if (!player) return;
   const picture = event.target.closest("#theme-list button");
   if (picture) {
@@ -264,7 +300,7 @@ document.querySelector(".lab").addEventListener("click", event => {
     ui.dispatch("SEEK_STEPS", { argument: Number(skip.dataset.skip) });
     return;
   }
-  if (event.target.matches("input") && apply[event.target.name]) {
+  if (event.target.matches("input") && event.target.name !== "size" && apply[event.target.name]) {
     apply[event.target.name]();
     writeAddress();
   }
@@ -284,7 +320,7 @@ element.addEventListener("focusin", () => {
 window.addEventListener("luxlanguage", () => {
   document.querySelector(`input[name="text"][value="${document.documentElement.lang}"]`).checked = true;
   drawWall();
-  arrange();
+  resize();
   markTheme();
   if (!player) return;
   speak(element, document.documentElement.lang);

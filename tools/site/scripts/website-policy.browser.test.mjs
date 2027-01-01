@@ -269,6 +269,60 @@ test("the inspector puts the real player into the chosen theme, moment and size"
   }
 });
 
+test("the inspector keeps the player at its real size inside every drawn place", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  const real = { medium: 640, small: 426, mini: 320, tiny: 240, phone: 390, sideways: 844, tablet: 1024, tv: 1280 };
+  const fit = (size) => page.evaluate((size) => {
+    const box = (node) => node.getBoundingClientRect();
+    const screen = document.querySelector(".stage .screen");
+    const slot = document.querySelector(`[data-place="${size}"] .slot`);
+    return {
+      width: screen.offsetWidth,
+      off: Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(box(screen)[side] - box(slot)[side]))),
+      sideways: document.documentElement.scrollWidth - innerWidth,
+    };
+  }, size);
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#size=tv`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      for (const [size, width] of Object.entries(real)) {
+        await page.locator(`input[name=size][value=${size}]`).check();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const found = await fit(size);
+        assert.equal(found.width, width, size);
+        assert.ok(found.off < 1, `${size} is ${found.off}px away from its place`);
+        assert.equal(found.sideways, 0, size);
+      }
+    }
+    await page.locator(".stage").scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.querySelector("#player").showControls());
+    const line = page.locator("#player .seekbar .track");
+    await line.waitFor();
+    await line.evaluate(async (node) => {
+      for (let before = -1, still = 0; still < 10; still += 1) {
+        const { y } = node.getBoundingClientRect();
+        if (y !== before) still = 0;
+        before = y;
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    const track = await line.boundingBox();
+    await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
+    await page.waitForFunction(() => {
+      const { player } = document.querySelector("#player");
+      return Math.abs(player.currentTime / player.duration - 0.5) < 0.03;
+    });
+    await page.locator("input[name=size][value=large]").check();
+    assert.equal(await page.evaluate(() => document.querySelector(".screen").offsetWidth === document.querySelector(".stage").clientWidth), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the inspector turns the loading ring and hides it on Controls", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   try {

@@ -1,5 +1,6 @@
 ---
 import Shell from "./Shell.astro";
+import Places from "./Places.astro";
 import ThemeList from "./ThemeList.astro";
 import Words from "./Words.astro";
 import { websiteFilms } from "./films.mjs";
@@ -22,7 +23,8 @@ const words = entries => Object.entries(entries).map(([value, text]) => [value, 
     <section class="view" aria-label={t("Inspect themes")}>
       <img class="perch" src={sitePath+"walk.svg"} alt=""/>
       <div class="frame">
-        <div class="stage" data-size="large" data-shape="landscape" data-live>
+        <div class="stage" data-size="large" data-live>
+          <Places/>
           <div class="screen"><lux-player id="player" controls lang={tag}></lux-player></div>
         </div>
       </div>
@@ -44,8 +46,7 @@ const words = entries => Object.entries(entries).map(([value, text]) => [value, 
         <h2 id="screen-title">{t("Screen")}</h2>
         <p>{t("Where the player is shown.")}</p>
         <Words name="size" label={t("Player size")} options={words({ large: "Large", medium: "Medium", small: "Small", mini: "Mini", tiny: "Tiny" })}/>
-        <Words name="shape" label={t("Shape")} options={words({ landscape: "Landscape", portrait: "Portrait" })}/>
-        <Words name="device" label={t("Made for")} options={words({ desktop: "Computer", phone: "Phone", tablet: "Tablet", tv: "TV" })}/>
+        <Words name="size" label={t("Full screen on")} options={words({ phone: "Phone", sideways: "Phone sideways", tablet: "Tablet", tv: "TV" })} chosen={null}/>
         <Words name="film" label={t("Video")} options={websiteFilms().map(film => [film.id, film.title])}/>
       </section>
       <section aria-labelledby="player-title">
