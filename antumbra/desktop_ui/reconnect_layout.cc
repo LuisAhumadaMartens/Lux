@@ -46,15 +46,12 @@ void Append(ReconnectLayout& status, const LayoutInput& input,
   }
 }
 
-std::string AttemptText(const LayoutInput& input) {
-  const umbra::ui::ModesSection& modes = input.view_model->modes;
+std::string AttemptText(const LayoutInput& input, std::int64_t attempt,
+                        std::int64_t attempt_limit) {
   return input.catalogue->Resolve(
       "notice.attempt",
-      {umbra::ui::TextArg{.name = "attempt",
-                          .value = std::int64_t{modes.reconnecting->attempt}},
-       umbra::ui::TextArg{
-           .name = "attempts",
-           .value = std::int64_t{modes.reconnecting->attempt_limit}}});
+      {umbra::ui::TextArg{.name = "attempt", .value = attempt},
+       umbra::ui::TextArg{.name = "attempts", .value = attempt_limit}});
 }
 
 bool PlaceReconnectBelowRing(const SpinnerLayout& ring,
@@ -87,6 +84,7 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   if (!modes.reconnecting.has_value() || !layout.spinner.has_value()) {
     return;
   }
+  const auto& reconnecting = *modes.reconnecting;
   const float width = input.viewport.width;
   const float height = input.viewport.height;
   const bool upright = height > width;
@@ -132,14 +130,17 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   status.message = input.catalogue->Resolve("notice.reconnecting", {});
   float top = box.top;
   if (same_line && box.detail) {
-    status.message = absl::StrCat(status.message, " ", AttemptText(input));
+    status.message = absl::StrCat(
+        status.message, " ",
+        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit));
     Append(status, input, status.message, box.font, top, box, false);
     box.detail = false;
   } else {
     Append(status, input, status.message, box.font, top, box, false);
   }
   if (box.detail) {
-    const std::string attempt = AttemptText(input);
+    const std::string attempt =
+        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit);
     Append(status, input, attempt, box.detail_font, top, box, true);
     status.message = absl::StrCat(status.message, " ", attempt);
   }

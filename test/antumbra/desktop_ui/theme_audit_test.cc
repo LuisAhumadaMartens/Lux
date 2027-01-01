@@ -276,8 +276,8 @@ class ThemeAuditTest : public ::testing::Test {
       volume_open = Place(window);
       EXPECT_TRUE(volume_open->volume_hover.has_value());
       ExpectOnlyMakesRoom(layout, *volume_open);
-    } else if (std::find(focusable.begin(), focusable.end(),
-                         ControlId::kVolume) != focusable.end()) {
+    } else if (std::ranges::find(focusable, ControlId::kVolume) !=
+               focusable.end()) {
       EXPECT_LE(window.width, kSmallPlayerWidth);
     }
     const Rect screen{0, 0, window.width, window.height};
@@ -337,8 +337,7 @@ class ThemeAuditTest : public ::testing::Test {
       } else if (before.id != ControlId::kSeekBar) {
         EXPECT_EQ(after->hit.width, before.hit.width);
       }
-      if (std::find(focusable.begin(), focusable.end(), before.id) !=
-          focusable.end()) {
+      if (std::ranges::find(focusable, before.id) != focusable.end()) {
         EXPECT_EQ(open.HitTest(after->hit.Centre()), before.id);
       }
     }
