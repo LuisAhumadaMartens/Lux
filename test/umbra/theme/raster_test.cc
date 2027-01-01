@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../../../umbra/theme/raster_geometry.h"
 #include "../../../umbra/theme/raster_scan.h"
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
@@ -105,14 +106,14 @@ TEST(RasteriseIcon, ScanCrossingsMatchBaselineCoverage) {
   const std::array rules{FillRule::kNonZero, FillRule::kEvenOdd};
   for (size_t r = 0; r < rules.size(); ++r) {
     std::vector<float> coverage;
-    const PixelBounds bounds = ScanRings(rings, rules[r], 8, 8, coverage);
+    const PixelBounds bounds = ScanRings(rings, rules.at(r), 8, 8, coverage);
     EXPECT_EQ(bounds.left, 0);
     EXPECT_EQ(bounds.top, 0);
     EXPECT_EQ(bounds.right, 7);
     EXPECT_EQ(bounds.bottom, 8);
-    ASSERT_EQ(coverage.size(), expected[r].size());
+    ASSERT_EQ(coverage.size(), expected.at(r).size());
     for (size_t i = 0; i < coverage.size(); ++i) {
-      EXPECT_EQ(std::bit_cast<std::uint32_t>(coverage[i]), expected[r][i])
+      EXPECT_EQ(std::bit_cast<std::uint32_t>(coverage[i]), expected.at(r).at(i))
           << "rule " << r << ", pixel " << i;
     }
   }
