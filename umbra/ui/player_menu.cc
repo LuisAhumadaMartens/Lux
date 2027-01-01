@@ -300,7 +300,7 @@ std::optional<MenuNode> RangeSubmenu(const TrackCatalogue& tracks) {
       const auto current =
           std::ranges::find_if(tracks.quality, &QualityOption::current);
       if (current != tracks.quality.end()) {
-        submenu.children.back().video = VideoOf(*current);
+        submenu.children.back().video = MenuVideo{.range = current->range};
       }
     } else {
       submenu.children.push_back(Choice(std::string(choice.id), "menu.literal",

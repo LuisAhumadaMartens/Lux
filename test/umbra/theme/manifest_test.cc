@@ -102,7 +102,7 @@ TEST(ContractTest, EmbeddedContractParses) {
   const absl::StatusOr<Contract> contract =
       ParseContract(EmbeddedContractJson());
   ASSERT_TRUE(contract.ok()) << contract.status();
-  EXPECT_EQ(contract->version, 2);
+  EXPECT_EQ(contract->version, 3);
   EXPECT_EQ(contract->format, 1);
   EXPECT_EQ(contract->semantic_tokens.size(),
             EmbeddedContract().semantic_tokens.size());
@@ -390,15 +390,15 @@ TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
 TEST(ManifestTest, NewerContractFailsAndOlderPasses) {
   const Contract& embedded = EmbeddedContract();
   const std::string manifest =
-      Edited("slate", {{"set", "/requires/contract", "3"}});
+      Edited("slate", {{"set", "/requires/contract", "4"}});
   ExpectRule(Validate(FilesFor(manifest, embedded), embedded),
-             "theme.contract.newer", "contract 3");
+             "theme.contract.newer", "contract 4");
 
   absl::StatusOr<Contract> newer = ParseContract(
       absl::StrReplaceAll(std::string(EmbeddedContractJson()),
-                          {{"\"contract\": 2", "\"contract\": 3"}}));
+                          {{"\"contract\": 3", "\"contract\": 4"}}));
   ASSERT_TRUE(newer.ok());
-  ASSERT_EQ(newer->version, 3);
+  ASSERT_EQ(newer->version, 4);
   const std::vector<Diagnostic> accepted =
       Validate(FilesFor(manifest, *newer), *newer);
   EXPECT_FALSE(HasErrors(accepted)) << Describe(accepted);

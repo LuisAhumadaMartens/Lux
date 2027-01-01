@@ -19,6 +19,7 @@ struct Play {};
 struct Pause {};
 struct SeekSteps {
   int steps = 0;
+  std::optional<bool> chrome_visible = std::nullopt;
 };
 struct SeekToFraction {
   double fraction = 0;

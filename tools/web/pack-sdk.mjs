@@ -29,7 +29,7 @@ const sdkFiles = [
   "generated/ui_strings.mjs", "generated/volume_defaults.mjs", "glass_surface.mjs", "lux.d.ts", "lux.mjs", "lux_captions.d.mts", "lux_captions.mjs",
   "ima_layering_probe.mjs", "ima_sdk_loader.mjs", "lux_ima_ads.d.mts", "lux_ima_ads.mjs", "lux_ima_ads_bridge.mjs", "lux_ima_ads_session.mjs", "lux_ima_dai.d.mts", "lux_ima_dai.mjs",
   "lux_player_element.d.mts", "lux_player_element.mjs", "lux_ui.d.mts", "lux_ui.mjs",
-  "lux_ui_schema.mjs", "media_output.mjs", "media_source_driver.mjs", "notice_card.mjs", "output_commit.mjs", "presentation.mjs",
+  "lux_ui_schema.mjs", "media_output.mjs", "media_source_driver.mjs", "notice_card.mjs", "output_commit.mjs", "presentation.mjs", "fullscreen_geometry.mjs",
   "settings_panel.d.mts", "settings_panel.mjs", "source_buffer_queue.mjs", "statistics_entry.mjs", "statistics_panel.mjs", "swipe_gesture.mjs", "theme_animator.mjs", "theme_fonts.mjs",
   "ad_bar.mjs", "ad_dots.mjs", "ad_sound.mjs", "centre_play.mjs", "chapter_gaps.mjs", "control_spacing.mjs", "error_details.mjs", "hdr_badge.mjs", "line_pointing.mjs", "loading_ring.mjs", "menu_groups.mjs", "menu_list.mjs", "menu_motion.mjs", "menu_sheet.mjs", "settings_menu.mjs", "skip_feedback.mjs", "theme_icons.mjs", "theme_layout.mjs", "theme_motion.mjs", "theme_stage.mjs", "themed_cards.mjs", "volume_slider.mjs",
   "theme_values.mjs", "timecode.mjs", "ui_format.d.mts",

@@ -16,16 +16,16 @@ export class SwipeGesture {
     return this.#contact?.sliding === true;
   }
 
-  begin(event, fullscreen, bounds) {
+  begin(event, fullscreen, bounds, point = event) {
     if (this.#contact !== null || event.pointerType !== "touch" || event.isPrimary === false) {
       return false;
     }
-    if (fullscreen && (event.clientY < bounds.top + EDGE_GUARD_PX
-        || event.clientY > bounds.bottom - EDGE_GUARD_PX)) {
+    if (fullscreen && (point.clientY < bounds.top + EDGE_GUARD_PX
+        || point.clientY > bounds.bottom - EDGE_GUARD_PX)) {
       return false;
     }
     this.#contact = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, direction: fullscreen ? 1 : -1,
+      id: event.pointerId, x: point.clientX, y: point.clientY, direction: fullscreen ? 1 : -1,
       sliding: false, armed: false,
     };
     return true;
@@ -45,10 +45,10 @@ export class SwipeGesture {
     return this.sliding || distance > DOMINANCE * x;
   }
 
-  move(event) {
+  move(event, point = event) {
     const contact = this.#contact;
     if (contact === null || contact.id !== event.pointerId) return null;
-    const { x, distance } = this.#delta(event);
+    const { x, distance } = this.#delta(point);
     if (!contact.sliding) {
       if (Math.hypot(x, distance) < SLOP_PX) return null;
       if (distance < DOMINANCE * x) {
@@ -62,10 +62,10 @@ export class SwipeGesture {
     return { distance, direction: contact.direction, armed: contact.armed, snapped: contact.armed && !wasArmed };
   }
 
-  end(event) {
+  end(event, point = event) {
     const contact = this.#contact;
     if (contact === null || contact.id !== event.pointerId) return null;
-    const { distance } = this.#delta(event);
+    const { distance } = this.#delta(point);
     this.cancel();
     if (!contact.sliding) return null;
     return contact.armed ? distance > RELEASE_PX : distance >= ARM_PX;

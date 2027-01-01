@@ -368,6 +368,7 @@ struct UiConfig {
   IdleMode controls_idle = IdleMode::kHidden;
   std::uint16_t animated_slots = 0;
   std::uint16_t reduced_animation_slots = 0;
+  std::uint16_t tv_animation_slots = 0;
   bool themed_menu = false;
   bool captions_button = false;
   bool list_menu = false;

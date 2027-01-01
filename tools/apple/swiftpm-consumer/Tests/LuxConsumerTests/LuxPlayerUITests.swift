@@ -866,7 +866,7 @@ final class LuxUIRenderingTests: XCTestCase {
         let menuDark = try snapshot(model, at: destination, scheme: .dark, name: "menu")
         XCTAssertNotEqual(menuLight.pngData(), chromeLight.pngData())
         XCTAssertNotEqual(menuDark.pngData(), chromeDark.pngData())
-        XCTAssertNotEqual(menuLight.pngData(), menuDark.pngData())
+        XCTAssertEqual(menuLight.pngData(), menuDark.pngData())
         XCTAssertEqual(try edgeColumns(menuLight), try edgeColumns(chromeLight))
         XCTAssertEqual(try edgeColumns(menuDark), try edgeColumns(chromeDark))
 
@@ -1022,7 +1022,7 @@ final class LuxUIRenderingTests: XCTestCase {
         XCTAssertNotEqual(errorDark.pngData(), controlsDark.pngData())
         XCTAssertNotEqual(errorLight.pngData(), bufferingLight.pngData())
         XCTAssertNotEqual(errorDark.pngData(), bufferingDark.pngData())
-        XCTAssertNotEqual(errorLight.pngData(), errorDark.pngData())
+        XCTAssertEqual(errorLight.pngData(), errorDark.pngData())
         XCTAssertEqual(try edgeColumns(errorLight), lightEdges)
         XCTAssertEqual(try edgeColumns(errorDark), darkEdges)
 

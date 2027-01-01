@@ -1281,9 +1281,9 @@ TEST_F(UiDriverTest, DetailedHdrControlReflectsPlaybackAndSelectsSdr) {
                              .current = false},
                             {.id = "hdr",
                              .label = "",
-                             .height = 1080,
+                             .height = 2160,
                              .bitrate_bps = 6'000'000,
-                             .width = 1920,
+                             .width = 3840,
                              .frame_rate = 30,
                              .codec = QualityCodec::kUnknown,
                              .range = QualityRange::kPq,
@@ -1300,7 +1300,7 @@ TEST_F(UiDriverTest, DetailedHdrControlReflectsPlaybackAndSelectsSdr) {
       FindMenuNode(snapshot->menu.root.get(), "picture:auto");
   ASSERT_NE(current, nullptr);
   ASSERT_TRUE(current->video.has_value());
-  EXPECT_EQ(current->video->range, QualityRange::kPq);
+  EXPECT_EQ(*current->video, (MenuVideo{.range = QualityRange::kPq}));
   const ControlView* hdr =
       FindControl(snapshot->controls.controls, ControlId::kHdr);
   ASSERT_NE(hdr, nullptr);

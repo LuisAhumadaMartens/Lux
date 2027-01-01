@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/error_details_layout.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
@@ -68,6 +69,16 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+bool SameError(const std::optional<umbra::ui::ErrorPanel>& before,
+               const std::optional<umbra::ui::ErrorPanel>& after) {
+  if (before == after) {
+    return true;
+  }
+  return before && after && before->code == after->code &&
+         before->retryable == after->retryable && before->details &&
+         after->details && before->details->rows == after->details->rows;
+}
 
 bool SetCursorVisible([[maybe_unused]] void* context, bool visible) {
   const bool changed = visible ? SDL_ShowCursor() : SDL_HideCursor();
@@ -117,11 +128,15 @@ bool ChangesVolume(const SDL_Event& event, const umbra::ui::UiState& state,
          !umbra::ui::MenuIsOpen(state) && !state.statistics.code.has_value();
 }
 
-std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
+std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations,
+                       bool television_only = false) {
   std::uint16_t bits = 0;
   for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
     const auto slot = static_cast<umbra::ui::AnimationSlot>(index);
-    if (animations.contains(std::string(umbra::ui::AnimationSlotName(slot)))) {
+    const auto definition =
+        animations.find(std::string(umbra::ui::AnimationSlotName(slot)));
+    if (definition != animations.end() &&
+        (!television_only || definition->second.tv != nullptr)) {
       bits |= umbra::ui::AnimationSlotBit(slot);
     }
   }
@@ -287,9 +302,16 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!animations.ok()) {
     return animations.status();
   }
+  const MenuMotionTracks menu_tracks{
+      .open = animations->contains(kMenuOpenAnimation),
+      .page = animations->contains(kMenuPageAnimation),
+      .choice = animations->contains(kMenuChoiceAnimation),
+      .close = animations->contains(kMenuCloseAnimation)};
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
+  const std::uint16_t television =
+      SlotBits(contexts.reduced_motion ? other_motion : *animations, true);
   absl::StatusOr<std::shared_ptr<const ThemeSources>> sources =
       SourcesOf(icons, *std::move(animations), current | other,
                 contexts.reduced_motion, palette_);
@@ -323,9 +345,11 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
   style_ = *style;
+  menu_motion_.SetTracks(menu_tracks);
   animator_.SetTheme(*std::move(sources));
   animated_slots_ = current | other;
   reduced_animation_slots_ = contexts.reduced_motion ? current : other;
+  tv_animation_slots_ = television;
   ReportAnimatedSlots();
   return absl::OkStatus();
 }
@@ -361,6 +385,7 @@ void DesktopUi::ReportAnimatedSlots() {
   umbra::ui::UiConfig config = driver_.Config();
   config.animated_slots = animated_slots_;
   config.reduced_animation_slots = reduced_animation_slots_;
+  config.tv_animation_slots = tv_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
   config.list_menu = style_.settings_menu == "list";
   config.panel_menu = style_.settings_menu == "panel";
@@ -553,6 +578,22 @@ bool DesktopUi::TrackWindowFocus(const SDL_Event& event) {
   return true;
 }
 
+void DesktopUi::PreparePointerEvent(const SDL_Event& event, std::int64_t now_us,
+                                    bool volume_was_open) {
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+    if (snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+  if (translator_.SelectMouseForMotion(event)) {
+    const bool density_changed = ApplyInputDensity();
+    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+}
+
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_scroll_allowed,
@@ -579,18 +620,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   const bool volume_was_open = translator_.VolumeOpen();
   const auto now_us = driver_.NowMicros();
-  if (translator_.ExpireVolume(now_us)) {
-    ApplyInputDensity();
-    if (snapshot_ != nullptr) {
-      UpdateLayout(layout_.viewport);
-    }
-  }
-  if (translator_.SelectMouseForMotion(event)) {
-    const bool density_changed = ApplyInputDensity();
-    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
-      UpdateLayout(layout_.viewport);
-    }
-  }
+  PreparePointerEvent(event, now_us, volume_was_open);
   ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();
   const auto* focused =
@@ -601,6 +631,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (event.type == SDL_EVENT_KEY_DOWN && volume_focused &&
       layout_.volume_available &&
       layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
+    translator_.SelectKeyboard();
     UpdateLayout(layout_.viewport);
   }
   double seek_fraction = 0;
@@ -722,6 +753,20 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
       const auto key = KeyName(event.key.key, event.key.mod);
       if (key == "Tab" || key == "Shift+Tab") {
         StepErrorFocus(error.buttons, key == "Shift+Tab");
+      } else if (driver_.Config().layout == umbra::ui::Layout::kTv &&
+                 (key == "ArrowLeft" || key == "ArrowRight" ||
+                  key == "ArrowUp" || key == "ArrowDown")) {
+        const bool reverse = key == "ArrowLeft" || key == "ArrowUp";
+        const auto focused = std::ranges::find_if(
+            error.buttons, [this](const ErrorButton& button) {
+              return button.action == error_focus_;
+            });
+        if (focused == error.buttons.end()) {
+          StepErrorFocus(error.buttons, false);
+        } else if (reverse ? focused != error.buttons.begin()
+                           : focused + 1 != error.buttons.end()) {
+          StepErrorFocus(error.buttons, reverse);
+        }
       } else if (key == "Escape") {
         RunErrorAction(error.details && error.details->open
                            ? ErrorAction::kDetails
@@ -1028,7 +1073,11 @@ bool DesktopUi::Frame(std::int64_t now_us) {
          snapshot_->modes.ad_active);
     if (snapshot_ == nullptr || snapshot_->modes.error != taken->modes.error ||
         taken->modes.ad_active) {
-      error_focus_.reset();
+      if (snapshot_ == nullptr || taken->modes.ad_active ||
+          !SameError(snapshot_->modes.error, taken->modes.error)) {
+        error_focus_.reset();
+        error_details_motion_ = {};
+      }
       error_hover_.reset();
       error_press_.reset();
       error_copied_until_ = 0;
@@ -1064,12 +1113,13 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   animating_ =
       caption_motions_->active || snapshot_->modes.spinner ||
       !fade_.Settled() || !notice_fade_.Settled() || error_arriving_ ||
-      animator_.Active(now_us) || ad_motion_.Active(now_us) ||
-      menu_motion_.Active(now_us) || skip_motion_.Active(now_us) ||
-      !volume_fade_.Settled() || !volume_motion_.Settled() ||
-      !volume_thicken_.Settled() || translator_.VolumeClosePending() ||
-      seek.scrub.has_value() || chrome_motion_.Active() ||
-      now_us < error_copied_until_ || EndingMoving() || StatisticsMoving() ||
+      error_details_motion_.Active(now_us) || animator_.Active(now_us) ||
+      ad_motion_.Active(now_us) || menu_motion_.Active(now_us) ||
+      skip_motion_.Active(now_us) || !volume_fade_.Settled() ||
+      !volume_motion_.Settled() || !volume_thicken_.Settled() ||
+      translator_.VolumeClosePending() || seek.scrub.has_value() ||
+      chrome_motion_.Active() || now_us < error_copied_until_ ||
+      EndingMoving() || StatisticsMoving() ||
       ((snapshot_->modes.chrome_visible || snapshot_->progress.visible) &&
        seek.playhead.rate != 0);
   return animating_;
@@ -1138,6 +1188,8 @@ void DesktopUi::FrameError(FrameInput& input) {
   if (!error_since_us_.has_value()) {
     error_since_us_ = frame_time_us_;
   }
+  input.error_details_pose =
+      error_details_motion_.At(*layout_.error, frame_time_us_);
   if (input.reduced_motion || style_.settings_menu.empty()) {
     return;
   }
@@ -1151,7 +1203,8 @@ void DesktopUi::FrameError(FrameInput& input) {
 
 float DesktopUi::ChromeAlpha() {
   const bool visible = snapshot_->modes.chrome_visible;
-  if (animator_.Animates(visible ? umbra::ui::AnimationSlot::kControlsShow
+  if (snapshot_->modes.chrome_waiting_for_tv_input ||
+      animator_.Animates(visible ? umbra::ui::AnimationSlot::kControlsShow
                                  : umbra::ui::AnimationSlot::kControlsHide)) {
     fade_.Snap(visible);
   }
@@ -1223,7 +1276,11 @@ void DesktopUi::UpdateLayout(Size viewport) {
   ad_motion_.Follow(*snapshot_, layout_, viewport, frame_time_us_);
   layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
   layout_input.ad_steps = ad_motion_.HeldSteps();
-  layout_ = ComputeLayout(layout_input);
+  Layout next = ComputeLayout(layout_input);
+  error_details_motion_.Follow(layout_.error, next.error, viewport,
+                               frame_time_us_,
+                               options_.contexts.reduced_motion);
+  layout_ = std::move(next);
   ad_motion_.Settle(layout_, frame_time_us_, options_.contexts.reduced_motion);
   menu_motion_.Follow(*snapshot_, layout_, frame_time_us_,
                       options_.contexts.reduced_motion);
@@ -1243,10 +1300,8 @@ void DesktopUi::UpdateLayout(Size viewport) {
                shown(ErrorAction::kDetails)) {
       error_focus_ = ErrorAction::kDetails;
     }
-    if (error_focus_ && std::ranges::none_of(
-                            layout_.error->buttons, [this](const auto& button) {
-                              return button.action == error_focus_;
-                            })) {
+    if ((error_focus_ && !shown(*error_focus_)) ||
+        (!error_focus_ && snapshot_->modes.layout == umbra::ui::Layout::kTv)) {
       StepErrorFocus(layout_.error->buttons, false);
     }
     layout_.error->focus = error_focus_;
@@ -1302,7 +1357,10 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.caption_fonts = caption_fonts_.get();
   input.system_fallback = system_fallback_.get();
   input.caption_motions = caption_motions_.get();
+  input.tv_caption_drop = animator_.TvCaptionDrop(frame_time_us_);
   input.reduced_motion = options_.contexts.reduced_motion;
+  input.slide_chrome_opacity =
+      input.reduced_motion ? 1.0F : slide_chrome_opacity_;
   input.ad_pose = ad_motion_.PoseAt(frame_time_us_, input.reduced_motion);
   input.ad_sound_shapes = &ad_sound_shapes_;
   input.menu_pose = menu_motion_.PoseAt(frame_time_us_);

@@ -257,7 +257,14 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   if (!detailed.ok()) {
     return detailed.status();
   }
+  const absl::StatusOr<bool> reconnecting =
+      umbra::theme::DecodeThemedReconnect(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!reconnecting.ok()) {
+    return reconnecting.status();
+  }
   Style style = StyleOf(*tokens, palette);
+  style.themed_reconnecting = *reconnecting;
   style.detailed = *detailed;
   style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
   style.settings_menu = *settings_menu;

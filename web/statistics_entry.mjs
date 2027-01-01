@@ -440,7 +440,12 @@ export class StatisticsEntry {
   #downType = "";
   #swallowUntil = -Infinity;
 
-  constructor({ root, host }) {
+  #point;
+  #wheelEvent;
+
+  constructor({ root, host, point = (event) => event, wheel = (event) => event }) {
+    this.#point = point;
+    this.#wheelEvent = wheel;
     this.#root = root;
     this.#host = host;
     const document = root.ownerDocument;
@@ -487,7 +492,10 @@ export class StatisticsEntry {
     });
     const capture = { capture: true };
     root.addEventListener("pointerdown", (event) => this.#onPointerDown(event), capture);
-    root.addEventListener("pointermove", (event) => this.#hold.move(event.pointerId, event.clientX, event.clientY), capture);
+    root.addEventListener("pointermove", (event) => {
+      const { clientX, clientY } = this.#point(event);
+      this.#hold.move(event.pointerId, clientX, clientY);
+    }, capture);
     root.addEventListener("pointerup", (event) => this.#onPointerUp(event), capture);
     root.addEventListener("pointercancel", (event) => this.#onPointerCancel(event), capture);
     root.addEventListener("click", (event) => this.#onClick(event), capture);
@@ -614,7 +622,7 @@ export class StatisticsEntry {
 
   #onWheel(event) {
     this.#consume(event);
-    const direction = this.#wheel.push(event);
+    const direction = this.#wheel.push(this.#wheelEvent(event));
     if (direction !== null) {
       this.#enter(direction, this.#touch);
     }
@@ -626,7 +634,8 @@ export class StatisticsEntry {
     if (this.#open) {
       this.#hold.release(event.pointerId);
       if (event.composedPath().includes(this.element)) {
-        this.#swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+        const { clientX: x, clientY: y } = this.#point(event);
+        this.#swipe = { id: event.pointerId, x, y };
         this.#touch ||= event.pointerType === "touch";
         event.preventDefault();
       }
@@ -642,7 +651,8 @@ export class StatisticsEntry {
     }
     this.#trigger = trigger;
     this.#touch = event.pointerType === "touch" || this.#root.hasAttribute("data-touch-input");
-    this.#hold.start({ id: event.pointerId, x: event.clientX, y: event.clientY, finger: event.pointerType === "touch" });
+    const { clientX: x, clientY: y } = this.#point(event);
+    this.#hold.start({ id: event.pointerId, x, y, finger: event.pointerType === "touch" });
   }
 
   #onPointerUp(event) {
@@ -656,7 +666,8 @@ export class StatisticsEntry {
     }
     this.#swipe = null;
     this.#swallowUntil = event.timeStamp + STATISTICS_TIMES.swallow;
-    const direction = swipeDirection(event.clientX - swipe.x, event.clientY - swipe.y);
+    const { clientX, clientY } = this.#point(event);
+    const direction = swipeDirection(clientX - swipe.x, clientY - swipe.y);
     if (direction !== null) {
       this.#enter(direction, this.#touch);
     } else if (this.#code.result === "") {

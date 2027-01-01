@@ -1794,8 +1794,9 @@ CaptionDestination MoveCaption(
     constexpr double kMicrosPerMillisecond = std::kilo::num;
     const double now =
         static_cast<double>(input.now_us) / kMicrosPerMillisecond;
-    placed =
-        entry.motion.Update(box, area, obstacles, now, input.reduced_motion);
+    placed = entry.motion.Update(
+        box, area, obstacles, now,
+        input.reduced_motion || input.tv_caption_drop.has_value());
     target = entry.motion.Target(box, area);
     input.caption_motions->active |= entry.motion.Active(now);
   }
@@ -2215,6 +2216,9 @@ class Painter {
           !input_.caption_bitmaps->empty()));
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
+    if (input_.animator != nullptr) {
+      bottom_region_height_ = RegionBox("bottom").height;
+    }
     UpdateThemedTrack();
     UpdateVolumeLine();
     if (view_model_->modes.reconnecting.has_value()) {
@@ -2232,7 +2236,13 @@ class Painter {
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
     } else if (!StatisticsFillPlayer()) {
-      PaintControls(ended);
+      if (input_.slide_chrome_opacity < 1) {
+        list_.PushMotion({}, input_.slide_chrome_opacity);
+        PaintControls(ended);
+        list_.PopMotion();
+      } else {
+        PaintControls(ended);
+      }
     }
     if (input_.caption_motions != nullptr) {
       input_.caption_motions->active = false;
@@ -2240,7 +2250,8 @@ class Painter {
     if (captions) {
       const auto first = list_.Size();
       Pose shown;
-      shown.opacity = input_.menu_pose.covered_opacity;
+      shown.opacity =
+          input_.menu_pose.covered_opacity * input_.slide_chrome_opacity;
       Moved(shown, {}, [&] {
         AboveCaptionStrip(
             0, [&] { PaintBitmapCaptions(&list_, input_, occupied_); });
@@ -2467,9 +2478,10 @@ class Painter {
       return;
     }
     const auto [width, height] = input_.viewport;
+    const float drop =
+        input_.tv_caption_drop.value_or(input_.chrome_alpha > 0 ? 0 : 1);
     const float top =
-        height + padding -
-        (input_.chrome_alpha > 0 ? placement->shown : placement->hidden);
+        height + padding - std::lerp(placement->shown, placement->hidden, drop);
     occupied_.push_back(AsCaptionRect(Rect{0, top, width, height - top}));
     paint();
     occupied_.pop_back();
@@ -2973,6 +2985,16 @@ class Painter {
     }
   }
 
+  void PaintTvFocusDisc(const Rect& icon, float alpha) {
+    const Rect disc = icon.Inflated(icon.width * kTvFocusSpread);
+    Occupy(disc, style_.focus_ring.alpha * alpha);
+    PaintBoxShadow(disc, kTvFocusShadowOffset * kTvFocusGrowth,
+                   kTvFocusShadowSigma * kTvFocusGrowth,
+                   kTvFocusShadowOpacity * alpha);
+    list_.FillRoundedRect(disc, disc.height / 2,
+                          Scaled(style_.focus_ring, alpha));
+  }
+
   [[nodiscard]] bool IsMinimalPlayPause(const ControlLayout& control) const {
     return layout_->viewport_controls ==
                umbra::ui::ViewportControls::kMinimal &&
@@ -3082,8 +3104,19 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
-    const ButtonPaint paint = PrepareButtonPaint(control, colours);
+    ButtonPaint paint = PrepareButtonPaint(control, colours);
+    const bool iconic =
+        !control.label.has_value() && !paint.themed_disc &&
+        control.region != "centre" && control.id != ControlId::kReplayCentre &&
+        layout_->viewport_controls != umbra::ui::ViewportControls::kMinimal;
+    const bool tv_focus = iconic && Focused(control.id) && ShowsShadows() &&
+                          view_model_->modes.layout == umbra::ui::Layout::kTv;
     PaintButtonFace(paint, alpha);
+    if (tv_focus) {
+      paint.icon =
+          paint.icon.Inflated(paint.icon.width * (kTvFocusGrowth - 1) / 2);
+      PaintTvFocusDisc(paint.icon, alpha);
+    }
     float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     if (IsMinimalPlayPause(control)) {
       const bool spinning =
@@ -3092,15 +3125,23 @@ class Painter {
                             spinning ? 0.0F : 1.0F, kRingFadeUs);
     }
     const std::optional<IconMotion> motion = ControlMotion(control);
-    if (ShowsShadows()) {
+    if (ShowsShadows() && !tv_focus) {
       icon_shadow_ = IconShadow{.offset = kControlShadowOffset * ControlScale(),
                                 .sigma = kIconShadowSigma * ControlScale(),
                                 .alpha = kIconShadowOpacity * icon_alpha};
     }
-    PaintButtonContents(control, view, paint, colours, icon_alpha, motion);
+    ButtonColours shown = colours;
+    if (tv_focus) {
+      shown.foreground = kTvFocusInk;
+    }
+    PaintButtonContents(control, view, paint, shown, icon_alpha, motion);
     icon_shadow_.reset();
-    if (Focused(control.id)) {
-      PaintRing(paint.face, paint.radius);
+    if (Focused(control.id) && !tv_focus) {
+      if (iconic) {
+        PaintRing(paint.icon.Inflated(kIconRingGap), kIconRingRadius);
+      } else {
+        PaintRing(paint.face, paint.radius);
+      }
     }
   }
 
@@ -4025,7 +4066,12 @@ class Painter {
     if (input_.animator == nullptr) {
       paint();
     } else {
-      const Pose pose = input_.animator->Region(region, index, input_.now_us);
+      const float reference_height =
+          bottom_region_height_ > 0 || !BottomRegion(region)
+              ? bottom_region_height_
+              : RegionBox(region).height;
+      const Pose pose = input_.animator->Region(region, index, input_.now_us,
+                                                reference_height);
       if (pose.Still()) {
         paint();
       } else {
@@ -4160,8 +4206,11 @@ class Painter {
     const auto hide_duration =
         tv ? kTvShadeHideDurationUs : kShadeHideDurationUs;
     const float strength =
+        input_.slide_chrome_opacity *
         Animate(&ThemedChromeMotion::shade_strength, visible ? target : 0.0F,
-                visible ? show_duration : hide_duration);
+                view_model_->modes.chrome_waiting_for_tv_input ? 0
+                : visible                                      ? show_duration
+                                                               : hide_duration);
     if (strength > 0) {
       const auto size = input_.viewport;
       const bool smallest = size.width < kSmallestChromeWidth &&
@@ -4914,15 +4963,29 @@ class Painter {
   }
 
   void PaintReconnect(const ReconnectLayout& status) {
+    if (status.style.has_value() && *status.style != CardStyle::kList) {
+      const float radius = *status.style == CardStyle::kSheet
+                               ? kNoticeSheetRadius
+                               : kNoticeRadius;
+      PaintNoticeSurface(*status.style, status.surface, status.surface, radius,
+                         1);
+    }
     for (const TextBlock& line : status.text) {
-      PaintReconnectLine(line, 1);
+      PaintReconnectLine(line, 1, status.style == CardStyle::kList);
     }
     for (const TextBlock& line : status.detail) {
-      PaintReconnectLine(line, kReconnectDetailOpacity);
+      PaintReconnectLine(line, kReconnectDetailOpacity,
+                         status.style == CardStyle::kList);
     }
   }
 
-  void PaintReconnectLine(const TextBlock& line, float alpha) {
+  void PaintReconnectLine(const TextBlock& line, float alpha, bool list) {
+    if (list) {
+      PaintNoticeGlow(line, line.origin, alpha);
+      PaintText(line.shaped, line.origin, line.font_size,
+                Scaled(kNoticeText, alpha));
+      return;
+    }
     float x = line.origin.x;
     for (const ShapedGlyph& glyph : line.shaped.glyphs) {
       const Point at{x + (glyph.x_offset * line.font_size),
@@ -4944,7 +5007,8 @@ class Painter {
     const auto moved = [shift, slide](const Rect& rect) {
       return Rect{rect.x + slide, rect.y + shift, rect.width, rect.height};
     };
-    PaintNoticeSurface(notice, moved(notice.surface), alpha);
+    PaintNoticeSurface(notice.style, moved(notice.card), moved(notice.surface),
+                       notice.radius, alpha);
     if (!notice.icon.Empty()) {
       PaintIcon(moved(notice.icon), IconId::kError, kNoticeText, alpha,
                 std::nullopt);
@@ -4974,43 +5038,37 @@ class Painter {
     }
   }
 
-  void PaintNoticeSurface(const NoticeLayout& notice, const Rect& surface,
-                          float alpha) {
-    if (notice.style == CardStyle::kList) {
+  void PaintNoticeSurface(CardStyle style, const Rect& card,
+                          const Rect& surface, float radius, float alpha) {
+    if (style == CardStyle::kList) {
       PaintNoticeHalo(surface, alpha);
       return;
     }
     list_.DrawSoftShadow(
-        SoftShadowCommand{.rect = Rect{notice.card.x + input_.notice_slide,
-                                       notice.card.y + input_.notice_shift,
-                                       notice.card.width, notice.card.height},
-                          .radius = notice.radius,
+        SoftShadowCommand{.rect = card,
+                          .radius = radius,
                           .offset = kNoticeShadowOffset,
                           .sigma = kNoticeShadowBlur / 2,
                           .alpha = kNoticeShadow.alpha * alpha});
-    if (notice.style == CardStyle::kSheet) {
+    if (style == CardStyle::kSheet) {
       penumbra::VideoFilterStack filter;
       filter.operation_count = 1;
       filter.operations[0] = penumbra::VideoFilterOperation{
           .kind = penumbra::VideoFilterKind::kSaturate,
           .amount = kNoticeSheetSaturation,
           .colour = {}};
-      PaintCard(surface, notice.radius, kNoticeSheetBlur, filter,
+      PaintCard(surface, radius, kNoticeSheetBlur, filter,
                 Scaled(kNoticeSheetSurface, alpha), alpha);
-      list_.StrokeRoundedRect(surface, notice.radius, kNoticeSheetBorderWidth,
+      list_.StrokeRoundedRect(surface, radius, kNoticeSheetBorderWidth,
                               Scaled(kNoticeSheetBorder, alpha));
       return;
     }
-    if (notice.style != CardStyle::kDrawer) {
-      list_.FillRoundedRect(surface, notice.radius,
-                            Scaled(kNoticeSurface, alpha));
+    if (style != CardStyle::kDrawer) {
+      list_.FillRoundedRect(surface, radius, Scaled(kNoticeSurface, alpha));
       return;
     }
-    list_.PushClip(Rect{notice.card.x + input_.notice_slide,
-                        notice.card.y + input_.notice_shift, notice.card.width,
-                        notice.card.height});
-    list_.FillRoundedRect(surface, notice.radius,
-                          Scaled(kNoticeDrawerSurface, alpha));
+    list_.PushClip(card);
+    list_.FillRoundedRect(surface, radius, Scaled(kNoticeDrawerSurface, alpha));
     list_.PopClip();
   }
 
@@ -5079,7 +5137,17 @@ class Painter {
                           : input_.animator->Region("centre", 0, input_.now_us);
     Moved(pose, error.panel, [&] {
       PaintErrorSurface(error);
-      PaintErrorBody(error);
+      const auto& details = input_.error_details_pose;
+      if (details.sheet) {
+        list_.PushClip(*details.sheet);
+      }
+      Pose body;
+      body.translate = details.body;
+      body.opacity = details.body_alpha;
+      Moved(body, {}, [&] { PaintErrorBody(error); });
+      if (details.sheet) {
+        list_.PopClip();
+      }
     });
     list_.PopMotion();
     for (const ErrorButton& button : error.buttons) {
@@ -5141,9 +5209,11 @@ class Painter {
 
   void PaintErrorSurface(const ErrorLayout& error) {
     if (error.style == CardStyle::kSheet) {
-      PaintCard(error.surface, error.surface_radius, kErrorSheetBlur, {},
+      const Rect surface =
+          input_.error_details_pose.sheet.value_or(error.surface);
+      PaintCard(surface, error.surface_radius, kErrorSheetBlur, {},
                 kErrorSheetSurface, input_.error_alpha);
-      list_.StrokeRoundedRect(error.surface, error.surface_radius,
+      list_.StrokeRoundedRect(surface, error.surface_radius,
                               kErrorSheetBorderWidth, kErrorSheetBorder);
       return;
     }
@@ -5159,6 +5229,18 @@ class Painter {
       return;
     }
     const ErrorDetailsLayout& details = *error.details;
+    if (details.heading) {
+      PaintText(details.heading->shaped, details.heading->origin,
+                details.heading->font_size, kErrorText,
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    Pose rows;
+    rows.translate = input_.error_details_pose.rows;
+    rows.opacity = input_.error_details_pose.rows_alpha;
+    Moved(rows, {}, [&] { PaintErrorRows(error.style, details); });
+  }
+
+  void PaintErrorRows(CardStyle style, const ErrorDetailsLayout& details) {
     if (!details.box.Empty()) {
       list_.DrawSoftShadow(SoftShadowCommand{
           .rect = details.box,
@@ -5171,14 +5253,9 @@ class Painter {
     }
     if (details.rule) {
       list_.FillRoundedRect(*details.rule, 0,
-                            error.style == CardStyle::kDrawer
+                            style == CardStyle::kDrawer
                                 ? kErrorDetailsDrawerRule
                                 : kErrorDetailsSheetRule);
-    }
-    if (details.heading) {
-      PaintText(details.heading->shaped, details.heading->origin,
-                details.heading->font_size, kErrorText,
-                GlyphStyle{.bold = true, .italic = false, .sideways = false});
     }
     for (const TextBlock& label : details.labels) {
       PaintText(label.shaped, label.origin, label.font_size,
@@ -5190,11 +5267,12 @@ class Painter {
   }
 
   void PaintErrorDetailsButton(const ErrorLayout& error,
-                               const ErrorButton& button, Rgba foreground) {
+                               const ErrorButton& button, Rgba foreground,
+                               bool tv_focused) {
     if (!button.text) {
       return;
     }
-    if (!error.plain_retry) {
+    if (!error.plain_retry && !tv_focused) {
       list_.FillRoundedRect(button.hit, button.hit.height / 2,
                             kErrorDetailsActionSurface);
     }
@@ -5211,45 +5289,112 @@ class Painter {
 
   void PaintErrorBody(const ErrorLayout& error) {
     PaintErrorDetails(error);
+    const auto& offsets = input_.error_details_pose.summary;
+    Pose part;
     if (!error.icon.Empty()) {
-      PaintIcon(error.icon, IconId::kError, kErrorText, 1,
-                input_.animator == nullptr
-                    ? std::nullopt
-                    : input_.animator->Error(input_.now_us));
+      part.translate = offsets.icon;
+      Moved(part, {}, [&] {
+        PaintIcon(error.icon, IconId::kError, kErrorText, 1,
+                  input_.animator == nullptr
+                      ? std::nullopt
+                      : input_.animator->Error(input_.now_us));
+      });
     }
-    for (const TextBlock& line : error.title) {
-      PaintText(line.shaped, line.origin, line.font_size, kErrorText,
-                GlyphStyle{.bold = true, .italic = false, .sideways = false});
-    }
-    for (const TextBlock& line : error.message) {
-      PaintText(line.shaped, line.origin, line.font_size,
-                Scaled(kErrorText, kErrorAdviceOpacity));
-    }
-    for (const ErrorButton& button : error.buttons) {
-      if (button.action != ErrorAction::kLeaveFullscreen) {
-        PaintErrorButton(error, button);
+    part.translate = offsets.title;
+    Moved(part, {}, [&] {
+      for (const TextBlock& line : error.title) {
+        PaintText(line.shaped, line.origin, line.font_size, kErrorText,
+                  GlyphStyle{.bold = true, .italic = false, .sideways = false});
       }
+    });
+    part.translate = offsets.advice;
+    Moved(part, {}, [&] {
+      for (const TextBlock& line : error.message) {
+        PaintText(line.shaped, line.origin, line.font_size,
+                  Scaled(kErrorText, kErrorAdviceOpacity));
+      }
+    });
+    for (const ErrorButton& button : error.buttons) {
+      switch (button.action) {
+        case ErrorAction::kLeaveFullscreen:
+          continue;
+        case ErrorAction::kBack:
+          part.translate = {};
+          break;
+        case ErrorAction::kCopy:
+          part.translate = offsets.code;
+          break;
+        case ErrorAction::kRetry:
+        case ErrorAction::kDetails:
+          part.translate = offsets.actions;
+          break;
+      }
+      Moved(part, {}, [&] { PaintErrorButton(error, button); });
     }
+  }
+
+  Rect ErrorFocusBox(const ErrorButton& button) const {
+    if (button.action == ErrorAction::kBack) {
+      return button.icon.Inflated(kTvErrorBackSpread);
+    }
+    if (button.action == ErrorAction::kLeaveFullscreen) {
+      const Point centre = button.hit.Centre();
+      const float half = kErrorExitSize / 2;
+      return Rect{centre.x - half, centre.y - half, kErrorExitSize,
+                  kErrorExitSize}
+          .Inflated(kTvErrorExitSpread);
+    }
+    return button.hit;
   }
 
   void PaintErrorButton(const ErrorLayout& error, const ErrorButton& button) {
     const bool focused = error.focus == button.action;
-    const bool hovered = error.hover == button.action;
-    if (focused) {
-      list_.StrokeRoundedRect(button.hit.Inflated(2), button.hit.height / 2, 2,
-                              kErrorText);
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    if (!tv || !focused) {
+      if (focused) {
+        list_.StrokeRoundedRect(button.hit.Inflated(2), button.hit.height / 2,
+                                2, kErrorText);
+      }
+      PaintErrorButtonFace(error, button, tv, false);
+      return;
     }
+    const Rect box = ErrorFocusBox(button);
+    const bool back = button.action == ErrorAction::kBack;
+    const bool exit = button.action == ErrorAction::kLeaveFullscreen;
+    const float scale = back || exit ? kTvErrorIconScale : kTvErrorPillScale;
+    Pose focus;
+    focus.scale = {scale, scale};
+    Moved(focus, box, [&] {
+      const float radius = box.height / 2;
+      if (!back) {
+        list_.DrawSoftShadow(SoftShadowCommand{
+            .rect = box,
+            .radius = radius,
+            .offset = kTvErrorFocusShadowOffset,
+            .sigma = exit ? kTvErrorExitShadowSigma : kTvErrorFocusShadowSigma,
+            .alpha = kTvErrorFocusShadowOpacity});
+      }
+      list_.FillRoundedRect(box, radius, kErrorText);
+      PaintErrorButtonFace(error, button, tv, true);
+    });
+  }
+
+  void PaintErrorButtonFace(const ErrorLayout& error, const ErrorButton& button,
+                            bool tv, bool tv_focused) {
+    const bool focused = error.focus == button.action;
+    const bool hovered = error.hover == button.action;
+    const Rgba ink = tv_focused ? kErrorRetryText : kErrorText;
     if (button.action == ErrorAction::kLeaveFullscreen) {
       const Point centre = button.hit.Centre();
       PaintIcon(Rect{centre.x - (kErrorExitIconSize / 2),
                      centre.y - (kErrorExitIconSize / 2), kErrorExitIconSize,
                      kErrorExitIconSize},
-                IconId::kFullscreenExit, kErrorText, 1, std::nullopt);
+                IconId::kFullscreenExit, ink, 1, std::nullopt);
       return;
     }
     if (button.action == ErrorAction::kBack) {
-      PaintIcon(button.icon, error.rtl ? IconId::kChevron : IconId::kBack,
-                kErrorText, 1, std::nullopt);
+      PaintIcon(button.icon, error.rtl ? IconId::kChevron : IconId::kBack, ink,
+                1, std::nullopt);
       return;
     }
     if (!button.text.has_value()) {
@@ -5258,17 +5403,24 @@ class Painter {
     if (button.action == ErrorAction::kDetails) {
       PaintErrorDetailsButton(
           error, button,
-          Scaled(kErrorText, error.plain_retry && !focused && !hovered
-                                 ? kErrorDetailsListActionOpacity
-                                 : 1.0F));
+          Scaled(ink, error.plain_retry && !focused && !hovered
+                          ? kErrorDetailsListActionOpacity
+                          : 1.0F),
+          tv_focused);
       return;
     }
     const TextBlock& label = *button.text;
     Rgba foreground =
-        Scaled(kErrorText, focused || hovered ? 1.0F : kErrorCodeOpacity);
+        Scaled(ink, focused || hovered ? 1.0F : kErrorCodeOpacity);
     GlyphStyle glyph_style;
     if (button.action == ErrorAction::kRetry) {
-      if (error.plain_retry) {
+      if (tv) {
+        if (!tv_focused) {
+          list_.FillRoundedRect(button.hit, button.hit.height / 2,
+                                Scaled(kErrorText, kTvErrorRetryOpacity));
+        }
+        foreground = ink;
+      } else if (error.plain_retry) {
         foreground = kErrorText;
         glyph_style.bold = true;
       } else {
@@ -5300,6 +5452,7 @@ class Painter {
   Affine transform_;
   float opacity_ = 1;
   bool collect_occupied_ = false;
+  float bottom_region_height_ = 0;
   int moving_ = 0;
   std::vector<std::pair<Rect, float>> rings_;
 };

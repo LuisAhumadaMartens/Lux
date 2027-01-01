@@ -948,11 +948,12 @@ export class AmbientFill {
 
   constructor({
     surface, video, picture, setting, filters, playing, droppedFrames, fit, effects = () => new Map(),
+    rect = (node) => node.getBoundingClientRect(),
   }, environment = {}) {
     this.#surface = surface;
     this.#video = video;
     this.#picture = picture;
-    this.#host = { setting, filters, effects, playing, droppedFrames, fit };
+    this.#host = { setting, filters, effects, playing, droppedFrames, fit, rect };
     this.#environment = {
       document: globalThis.document,
       matchMedia: globalThis.matchMedia?.bind(globalThis),
@@ -1149,7 +1150,7 @@ export class AmbientFill {
   }
 
   #size() {
-    const box = this.#box ?? this.#surface.getBoundingClientRect();
+    const box = this.#box ?? this.#host.rect(this.#surface);
     const ratio = this.#environment.devicePixelRatio();
     const scale = positive(ratio) ? ratio : 1;
     return { width: Math.round(box.width * scale), height: Math.round(box.height * scale) };
