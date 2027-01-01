@@ -41,6 +41,7 @@ test("the button shows only over a picture that a press can play", () => {
     return !button.node.hidden;
   };
   assert.equal(shown({}), true);
+  assert.equal(shown({ modes: { ...PAUSED, phase: "idle" } }), true);
   assert.equal(button.node.attributes.has("data-playing"), false);
   assert.equal(shown({ control: { ...PLAY, icon_token: "icon.pause" } }), true);
   assert.equal(button.node.attributes.has("data-playing"), true);

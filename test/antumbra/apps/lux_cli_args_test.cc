@@ -51,6 +51,22 @@ TEST(ArgumentsTest, TheNextVideoNeedsAWindow) {
   EXPECT_FALSE(ParseArguments({"one.mkv", "--next"}).error.empty());
 }
 
+TEST(ArgumentsTest, ParsesACaptionStyleFileForAWindow) {
+  const ParseResult result =
+      ParseArguments({"--caption-style", "cinema.json", "one.mkv"});
+  EXPECT_EQ(result.error, "");
+  EXPECT_EQ(result.options.caption_style_path, "cinema.json");
+  EXPECT_FALSE(
+      ParseArguments({"one.mkv"}).options.caption_style_path.has_value());
+  EXPECT_EQ(ParseArguments(
+                {"--headless", "--caption-style", "cinema.json", "one.mkv"})
+                .error,
+            "--caption-style cannot be combined with --headless");
+  EXPECT_EQ(ParseArguments({"--caption-style", "", "one.mkv"}).error,
+            "--caption-style requires a non-empty path");
+  EXPECT_FALSE(ParseArguments({"one.mkv", "--caption-style"}).error.empty());
+}
+
 TEST(ArgumentsTest, TheDisplaySizeIsUnsetByDefault) {
   const ParseResult result = ParseArguments({"--headless", "movie.mkv"});
   ASSERT_TRUE(result.error.empty());

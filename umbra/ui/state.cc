@@ -75,7 +75,7 @@ bool CanSeek(const UiState& state) {
 }
 
 bool PlaybackAvailable(const UiState& state) {
-  return !Is<playback::Idle>(state.playback) &&
+  return (!Is<playback::Idle>(state.playback) || state.media.has_source) &&
          !Is<playback::Error>(state.playback);
 }
 

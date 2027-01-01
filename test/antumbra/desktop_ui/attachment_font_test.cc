@@ -37,6 +37,7 @@
 #include "umbra/player/player_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -124,7 +125,8 @@ class AttachmentFontTest : public testing::UiGpuTest {
       track->Update(seconds);
       ASSERT_EQ(track->active_cues().size(), 1U);
       penumbra::CaptionPreferences platform;
-      RefreshCaptionFrame(*player_, *port_, *rig.ui, seconds, platform);
+      RefreshCaptionFrame(*player_, *port_, *rig.ui, seconds, platform,
+                          styles_);
     });
   }
 
@@ -139,6 +141,7 @@ class AttachmentFontTest : public testing::UiGpuTest {
           umbra::base::TaskPriority::kControl);
   penumbra::test::FakePort* port_ = nullptr;
   std::unique_ptr<umbra::player::Player> player_;
+  const umbra::text::CaptionStyleStore styles_;
 };
 
 TEST(CaptionFontCollectionTest, SelectsAndRasterisesBothOutlineFormats) {

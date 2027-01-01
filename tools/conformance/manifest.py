@@ -59,7 +59,8 @@ TEXT_STYLE_KEYS = {
     "text.layout.safe_area_percent", "text.webvtt.enable_style_blocks", "bidi",
 }
 TEXT_GOLDEN_DIRECTORY = "test/antumbra/desktop_ui"
-TEXT_GOLDEN_TEST_FILES = ("caption_golden_test.cc", "attachment_font_test.cc")
+TEXT_GOLDEN_TEST_FILES = ("caption_golden_test.cc", "attachment_font_test.cc",
+                          "caption_style_golden_test.cc")
 HLS_MASTER_GOLDEN_DIRECTORY = "test/umbra/manifest/fixtures/published"
 HLS_MASTER_GOLDEN_SUFFIXES = (".m3u8", ".golden")
 LICENCE_FIELDS = {"spdx", "url", "evidence", "attribution", "notes"}
