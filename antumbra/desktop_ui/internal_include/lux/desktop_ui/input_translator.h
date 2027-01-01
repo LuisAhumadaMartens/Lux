@@ -144,6 +144,7 @@ class InputTranslator {
                         std::span<const std::string> seek_devices,
                         std::vector<umbra::ui::Input>& out);
 
+  void ReleaseDrag(std::vector<umbra::ui::Input>& out);
   void CancelPress(std::vector<umbra::ui::Input>& out);
   void ScrollMenuByTouch(Point point, float anchor_y, const MenuLayout& menu,
                          std::vector<umbra::ui::Input>& out);

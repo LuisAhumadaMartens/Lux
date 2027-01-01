@@ -54,6 +54,13 @@ const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
   name: `progress_${progressState}`,
   progressState,
 }));
+const pointFrames = ["dawn", "lantern", "daylight"].flatMap((path) => [["ahead", .8], ["behind", .2]].map(([side, pointer]) => ({
+  theme: themes.find((theme) => theme.path === path),
+  frame: { ...frames.find(({ name }) => name === "desktop"), width: 600, height: 338 },
+  scheme: themes.find((theme) => theme.path === path).schemes[0],
+  name: `point_${side}_${path}`,
+  pointer,
+})));
 const contentFrames = ["chapters", "ad_bar"].flatMap((content) => ["spectrum", "lantern"].map((path) => ({
   theme: themes.find((theme) => theme.path === path),
   frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
@@ -213,7 +220,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume, pointer }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -517,6 +524,13 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         };
       }), box);
     }
+    if (pointer !== undefined) {
+      const line = await tab.locator("lux-player .track").boundingBox();
+      await tab.mouse.move(line.x + line.width * pointer, line.y + line.height / 2);
+      await tab.waitForTimeout(400);
+      assert.equal(await tab.evaluate(() => getComputedStyle(globalThis.fixture.element.shadowRoot
+        .querySelector(".seek-hover")).opacity), "0.5");
+    }
     if (progressState === undefined && edges === undefined) {
       return await tab.screenshot({ animations: "disabled", caret: "hide" });
     }
@@ -552,7 +566,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     assert.equal(current.rail, `rgba(255, 255, 255, ${{ rest: "0", near: "0.2", awake: "0.3" }[progressState]})`);
     assert.equal(current.played, `${track.width / 2}px`);
     assert.equal(current.knob, awake ? 1 : 0);
-    assert.equal(current.hover, awake ? "1" : "0");
+    assert.equal(current.hover, awake ? "0.5" : "0");
     if (awake) assert.ok(Math.abs(parseFloat(current.hoverWidth) - track.width * .6) < 1);
     assert.equal(current.buffered, "hidden");
     assert.equal(current.marker, progressState === "rest" ? "hidden" : "visible");
@@ -756,7 +770,7 @@ function within({ pixels, mean }) {
 }
 
 test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
-  const wanted = [...matrix, ...progressFrames, ...contentFrames, ...menuFrames]
+  const wanted = [...matrix, ...progressFrames, ...pointFrames, ...contentFrames, ...menuFrames]
     .map((entry) => `${entry.name}.png`).concat(volumeGoldens).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
@@ -767,7 +781,7 @@ test("the recorded frames cover every official theme and each progress state", {
   assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
 });
 
-for (const entry of [...matrix, ...progressFrames, ...contentFrames, ...menuFrames]) {
+for (const entry of [...matrix, ...progressFrames, ...pointFrames, ...contentFrames, ...menuFrames]) {
   test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
     const actual = await renderFrame(entry);
     const golden = resolve(goldenDirectory, `${entry.name}.png`);

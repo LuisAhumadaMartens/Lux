@@ -1445,7 +1445,7 @@ test("either split clock label cycles and a clock without a cycle is inert", asy
 
 test("the seek bar draws the sections and sends clicks and drags as intents", async () => {
   const sections = { position: 20_000_000, fraction: 0.2, elapsed: 20, total: 100, buffered: [[0, 50_000_000]] };
-  await withPlayer({}, { settings: defaults, state: playing, sections }, async (page) => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing, sections }, async (page) => {
     await fixture(page, ({ element }) => { element.cueMarkers = [10, 30, 500]; });
     const seek = page.getByRole("slider", { name: "Seek" });
     assert.equal(await seek.evaluate((node) => node.max), "1");
@@ -1482,7 +1482,7 @@ test("the seek bar draws the sections and sends clicks and drags as intents", as
   });
 });
 
-test("a seek drag stops when the active pointer is cancelled or loses capture", async () => {
+test("a seek drag ends and keeps its value when the pointer is cancelled or loses capture", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     const seekbar = page.locator("lux-player [part=seekbar]");
     const box = await seekbar.boundingBox();
@@ -1500,7 +1500,7 @@ test("a seek drag stops when the active pointer is cancelled or loses capture", 
     await seekbar.dispatchEvent("pointercancel", { pointerId: pointerId + 1 });
     assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE"]);
     await seekbar.dispatchEvent("pointercancel", { pointerId });
-    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"]);
     await page.mouse.up();
 
     await clearCalls(page);
@@ -1509,7 +1509,123 @@ test("a seek drag stops when the active pointer is cancelled or loses capture", 
     await seekbar.evaluate((node, id) => node.releasePointerCapture(id), pointerId);
     await page.mouse.move(box.x + 120, y);
     await page.mouse.up();
-    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_CANCEL"]);
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"]);
+  });
+});
+
+test("a seek drag ends by every way its release can go missing", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await seekbar.boundingBox();
+    const y = box.y + box.height / 2;
+    const kinds = async () => (await intents(page)).map(([kind]) => kind);
+    const endings = {
+      "a move without the button": () => page.evaluate((point) => window.dispatchEvent(
+        new PointerEvent("pointermove", { pointerType: "mouse", pointerId: 1, buttons: 0, clientX: point, bubbles: true })), box.x + 200),
+      "a lost window": () => page.evaluate(() => window.dispatchEvent(new FocusEvent("blur"))),
+      "a hidden page": () => page.evaluate(() => window.dispatchEvent(new Event("pagehide"))),
+      "a menu": () => page.evaluate(() => window.dispatchEvent(new MouseEvent("contextmenu"))),
+    };
+    for (const [name, end] of Object.entries(endings)) {
+      await clearCalls(page);
+      await page.mouse.move(box.x + 10, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 60, y);
+      await page.evaluate(() => document.activeElement?.blur());
+      assert.deepEqual(await kinds(), ["SCRUB_BEGIN", "SCRUB_MOVE"], name);
+      await end();
+      assert.deepEqual(await kinds(), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"], name);
+      await page.mouse.move(box.x + 140, y);
+      await page.mouse.up();
+      assert.deepEqual(await kinds(), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"], name);
+    }
+    await clearCalls(page);
+    await page.mouse.move(box.x + box.width / 4, y);
+    await page.mouse.down();
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent("blur")));
+    await page.mouse.up();
+    const [[kind, options]] = await intents(page);
+    assert.equal(kind, "SEEK_TO_FRACTION");
+    assert.ok(Math.abs(options.value - .25) < .01, `${options.value}`);
+  });
+});
+
+test("a held finger that a touch screen reports as a mouse keeps its drag through the menu request", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await fixture(page, ({ element }) => {
+      const seekbar = element.shadowRoot.querySelector("[part=seekbar]");
+      const rect = seekbar.getBoundingClientRect();
+      seekbar.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, composed: true, pointerId: 11, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1,
+        clientX: rect.left + rect.width * 0.25, clientY: rect.top + rect.height / 2,
+      }));
+      window.dispatchEvent(new MouseEvent("contextmenu"));
+    });
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25"]);
+    await page.evaluate(() => window.dispatchEvent(new FocusEvent("blur")));
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
+  });
+});
+
+test("the seek line shows where you point and glides to where you press", async () => {
+  const progress = { rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "always" };
+  await withPlayer({}, {
+    settings: defaults,
+    state: { ...playing, playbackRate: 0, paused: true },
+  }, async (page) => {
+    await fixture(page, async ({ ui }, section) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = section;
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    }, progress);
+    await update(page, { seek_bar: { playhead: { position_us: 20_000_000, anchor_us: 0, rate: 0 } } });
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const y = box.y + box.height / 2;
+    const drawn = () => seekbar.evaluate((node) => {
+      const width = node.querySelector(".track").getBoundingClientRect().width;
+      const share = (selector) => node.querySelector(selector).getBoundingClientRect().width / width;
+      const hover = getComputedStyle(node.querySelector(".seek-hover"));
+      return {
+        played: share(".played"), soft: share(".seek-hover"), opacity: hover.opacity,
+        knob: Number.parseFloat(node.style.getPropertyValue("--seek-position")) / 100,
+        colour: hover.backgroundColor,
+        line: getComputedStyle(node.querySelector(".played")).backgroundColor,
+      };
+    });
+    const near = (actual, expected, label) => assert.ok(Math.abs(actual - expected) < .012, `${label}: ${actual} is not ${expected}`);
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 10_000);
+    await page.mouse.move(box.x + box.width * .7, y);
+    await page.clock.runFor(500);
+    let line = await drawn();
+    assert.equal(line.opacity, "0.5");
+    assert.equal(line.colour, line.line);
+    near(line.soft, .7, "soft ahead");
+    near(line.played, .2, "solid stays at the dot");
+    near(line.knob, .2, "the dot stays");
+    await page.mouse.move(box.x + box.width * .05, y);
+    await page.clock.runFor(20);
+    line = await drawn();
+    near(line.soft, .2, "soft reaches the dot");
+    near(line.played, .05, "solid to the pointer");
+    near(line.knob, .2, "the dot still stays");
+    await page.mouse.down();
+    await page.clock.runFor(60);
+    line = await drawn();
+    assert.ok(line.knob < .19 && line.knob > .06, `gliding: ${line.knob}`);
+    await page.clock.runFor(300);
+    near((await drawn()).knob, .05, "landed under the pointer");
+    await page.mouse.up();
+    near((await drawn()).knob, .05, "no step back on release");
+    await page.clock.runFor(60);
+    near((await drawn()).knob, .05, "nor before the new position arrives");
+    await update(page, { seek_bar: { playhead: { position_us: 5_000_000, anchor_us: 0, rate: 0 } } });
+    await page.clock.runFor(300);
+    near((await drawn()).knob, .05, "stays where the engine put it");
+    await page.mouse.move(box.x + box.width / 2, box.y - 200);
+    await page.clock.runFor(500);
+    assert.equal((await drawn()).opacity, "0");
   });
 });
 
@@ -1580,6 +1696,7 @@ const withTouchedSeekBar = (body, config) => withSeekBar(async (page) => {
 
 test("an absolute finger press reported as mouse scrubs on contact and stays touch through its click", async () => {
   await withTouchedSeekBar(async (page) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     const types = await fixture(page, ({ element }) => {
       const root = element.shadowRoot.querySelector(".root");
       const seekbar = root.querySelector("[part=seekbar]");
@@ -1783,6 +1900,7 @@ for (const start of [{}, { y: 10 }, { x: -0.016, y: 20 }]) {
       const tooltip = page.locator("lux-player .scrub-time");
       const restingHeight = (await track.boundingBox()).height;
       assert.deepEqual(await scrollSeekBar(page, [start]), [true]);
+      await page.clock.runFor(200);
       assert.equal((await scrubbed(page))[0], "SCRUB_BEGIN 0.25");
       const expected = 0.25 - (start.x ?? 0);
       assert.ok(Math.abs(await scrubPosition(page) - expected) < 0.001);
@@ -2054,7 +2172,9 @@ test("a scroll before the mouse has been seen stays with the page unless the set
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: -0.1 }]), [false, false]);
     assert.deepEqual(await scrubbed(page), []);
     await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = true; });
-    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }, { x: 0, momentum: true }]), [true, true]);
+    assert.deepEqual(await scrollSeekBar(page, [
+      { x: -0.1, inverted: true, time: 301 }, { x: 0, momentum: true, time: 317 },
+    ]), [true, true]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
   });
 });
@@ -2074,6 +2194,40 @@ test("momentum left over from a scroll elsewhere never starts a drag", async () 
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.2, momentum: true }]), [false]);
     assert.deepEqual(await scrubbed(page), []);
+  });
+});
+
+test("page scrolling past the seek bar stays with the page until a 300 ms pause", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    const prevented = await fixture(page, ({ element }) => {
+      const rect = element.shadowRoot.querySelector("[part=seekbar-track]").getBoundingClientRect();
+      const x = rect.left + rect.width * 0.7;
+      const y = rect.top + rect.height / 2;
+      const now = performance.now();
+      const fire = (target, time) => {
+        const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, deltaX: 40, clientX: x, clientY: y });
+        Object.defineProperty(event, "timeStamp", { value: now + time });
+        Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const bar = element.shadowRoot.elementFromPoint(x, y);
+      return [fire(document.body, 0), fire(bar, 100), fire(bar, 400), fire(bar, 701), fire(bar, 717)];
+    });
+    assert.deepEqual(prevented, [false, false, false, true, true]);
+    assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE"]);
+  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+});
+
+test("a finger can start seeking without waiting for a preceding page scroll", async () => {
+  await withTouchedSeekBar(async (page) => {
+    await fixture(page, () => {
+      document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    });
+    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { momentum: true }]), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
   });
 });
 
@@ -2249,7 +2403,7 @@ test("a phone seek follows native touch from contact through a vertical turn, pa
 });
 
 test("touch on a fine-pointer laptop scrubs and commits at the release position", async () => {
-  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
     const { sent, layoutDuringDrag } = await fixture(page, ({ element, ui }) => {
       const root = element.shadowRoot.querySelector(".root");
       const seekbar = root.querySelector("[part=seekbar]");
@@ -2475,7 +2629,7 @@ test("a growing live event shows elapsed duration at the edge and shrinks the fi
     live: true, atLiveEdge: true, position: 115_000_000, duration: 120_000_000, liveOffset: 120_000_000,
     phase: "playing", playing: true,
   };
-  await withPlayer({}, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: { duration: Number.POSITIVE_INFINITY }, sections }, async (page) => {
     const fill = () => page.locator("lux-player [part=seekbar-played]").evaluate((node) => node.style.width);
     assert.equal(await text(page, "[part=time]"), "2:00");
     assert.equal(await fill(), "100%");
@@ -2520,7 +2674,7 @@ test("a live stream with insufficient rewind keeps only the LIVE badge and can g
 });
 
 test("the seek bar moves every animation frame while playing without reading a section, and holds still when paused", async () => {
-  await withPlayer({}, { settings: defaults, state: playing, sections: { rate: 1, phase: "playing", position: 0 } }, async (page) => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing, sections: { rate: 1, phase: "playing", position: 0 } }, async (page) => {
     await fixture(page, ({ ui }) => { ui.clock = null; });
     await update(page, { seek_bar: { playhead: { position_us: 0, rate: 1, anchor_us: await page.evaluate(() => performance.now() * 1000) } } });
     const frames = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));

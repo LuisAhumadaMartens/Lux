@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "absl/base/no_destructor.h"
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "driver_harness.h"
@@ -36,6 +37,8 @@
 #include "ui_rig.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/json.h"
+#include "umbra/base/status.h"
+#include "umbra/base/url_redactor.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
 #include "umbra/player_ui/player_ui_adapter.h"
@@ -46,6 +49,7 @@
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/runtime_loader.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/player_menu.h"
 #include "umbra/ui/types.h"
@@ -1164,6 +1168,21 @@ void ExpectDetailsFit(const ErrorLayout& error, Size viewport) {
 }
 
 TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
+  const umbra::base::UrlRedactor redactor;
+  const absl::Status status = umbra::base::MakeError(
+      umbra::base::ErrorCode::kNetworkServerError, redactor,
+      {{"url",
+        "https://alice:hunter2@cdn.example.com/private/master.m3u8"
+        "?token=topsecret#frag"},
+       {"http_status", "503"},
+       {"attempts", "3"},
+       {"attempt_limit", "3"}});
+  const auto detail = umbra::base::GetErrorDetail(status);
+  ASSERT_TRUE(detail.ok());
+  ASSERT_TRUE(detail->has_value());
+  const umbra::ui::ErrorFacts facts = umbra::ui::ErrorFactsOf(**detail);
+  constexpr std::array<std::string_view, 7> secrets = {
+      "alice", "hunter2", "private", "master", "token", "topsecret", "frag"};
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
           ? ""
@@ -1205,12 +1224,7 @@ TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
     }
     testing::Start(rig->harness);
     rig->harness.Send(umbra::ui::PlaybackFailed{
-        .code = umbra::base::ErrorCode::kNetworkServerError,
-        .facts = {.server_reply = 503,
-                  .server = "cdn.example.com",
-                  .attempts = 3,
-                  .attempt_limit = 3,
-                  .codec = {}}});
+        .code = umbra::base::ErrorCode::kNetworkServerError, .facts = facts});
     static_cast<void>(rig->Render());
     const Size viewport{static_cast<float>(picture.width),
                         static_cast<float>(picture.height)};
@@ -1227,6 +1241,13 @@ TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
     EXPECT_NE(error.copy_text.find("\nServer: cdn.example.com"),
               std::string::npos);
     EXPECT_NE(error.copy_text.find("\nAttempts: 3 of 3"), std::string::npos);
+    ASSERT_TRUE(error.details.has_value());
+    for (const std::string_view secret : secrets) {
+      EXPECT_EQ(error.copy_text.find(secret), std::string::npos) << secret;
+      for (const std::string& row : error.details->rows) {
+        EXPECT_EQ(row.find(secret), std::string::npos) << secret;
+      }
+    }
     testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
 
     SDL_Event escape{};
@@ -1236,6 +1257,58 @@ TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
     static_cast<void>(rig->Render());
     ASSERT_TRUE(rig->ui->GetLayout().error->details.has_value());
     EXPECT_FALSE(rig->ui->GetLayout().error->details->open);
+  }
+}
+
+TEST_P(ThemeMatrixTest, TheSeekLineShowsWhereYouPoint) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  constexpr std::array<std::string_view, 3> kThemes = {"dawn", "lantern",
+                                                       "daylight"};
+  for (const std::string_view theme : kThemes) {
+    SCOPED_TRACE(theme);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+        ThemeRequest{.id = "cat.lux.theme." + std::string(theme),
+                     .options = {},
+                     .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = 600;
+    options.height = 338;
+    options.config =
+        ThemeSettingsPlayer().Config(opened->feed->Settings(), kDesktop.layout);
+    options.config.theme_layout =
+        opened->feed->SelectLayout(std::string(kDesktop.name), {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->harness.Send(umbra::ui::SeekToFraction{.fraction = 0.5});
+    static_cast<void>(rig->Render());
+    const ControlLayout* seek =
+        rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+    ASSERT_NE(seek, nullptr);
+    const Rect track = seek->track;
+    const auto point = [&](float fraction, const std::string& name) {
+      SDL_MouseMotionEvent motion{};
+      motion.type = SDL_EVENT_MOUSE_MOTION;
+      motion.x = track.x + (track.width * fraction);
+      motion.y = track.Centre().y;
+      SDL_Event event{};
+      std::memcpy(&event, &motion, sizeof(motion));
+      static_cast<void>(rig->ui->HandleEvent(event));
+      static_cast<void>(rig->Render());
+      rig->harness.AdvanceMillis(400);
+      const RgbaImage image = rig->Render();
+      testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+    };
+    point(0.8F, "point_ahead_" + std::string(theme));
+    point(0.2F, "point_behind_" + std::string(theme));
   }
 }
 

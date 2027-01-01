@@ -2,6 +2,7 @@ find_package(ZLIB REQUIRED)
 find_package(Freetype REQUIRED)
 
 add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
+  line_pointing_test.cc
   accessibility_tree_test.cc accessibility_update_test.cc font_memory_test.cc
   interface_fonts_test.cc playback_pressure_test.cc system_fallback_test.cc
   theme_animation_vectors_test.cc theme_animator_test.cc theme_audit_test.cc
