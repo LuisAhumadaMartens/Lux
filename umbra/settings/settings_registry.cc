@@ -9694,6 +9694,7 @@ constexpr std::array<SettingInfo, 318> kSettings{
             .theme_owned = false,
             .platforms =
                 PlatformSet{
+                    Platform::kMacos,
                     Platform::kWeb,
                 },
             .deprecated = false,

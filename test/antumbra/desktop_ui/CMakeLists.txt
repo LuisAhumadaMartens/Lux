@@ -29,8 +29,8 @@ if(LUX_THEME_FONTS)
     LUX_TEST_THEME_FONTS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.lux")
 endif()
 if(APPLE)
-  target_sources(desktop_ui_unit_test PRIVATE accessibility_bridge_mac_test.mm)
-  set_source_files_properties(accessibility_bridge_mac_test.mm
+  target_sources(desktop_ui_unit_test PRIVATE accessibility_bridge_mac_test.mm fullscreen_slide_mac_test.mm)
+  set_source_files_properties(accessibility_bridge_mac_test.mm fullscreen_slide_mac_test.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(desktop_ui_unit_test PRIVATE "-framework AppKit")
 endif()
