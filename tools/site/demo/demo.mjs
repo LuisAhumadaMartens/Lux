@@ -47,6 +47,7 @@ const seekStepKey = "ui.controls.seek_step_ms";
 const swipeKey = "ui.fullscreen.swipe_gesture";
 const orientationKey = "ui.fullscreen.lock_orientation";
 const statisticsKey = "ui.statistics.enabled";
+const errorDetailsKey = "ui.error.details";
 
 function themeOptionsFor(theme, entries) {
   const allowed = new Map((theme?.options ?? []).map(({ key, values }) => [key, values]));
@@ -133,6 +134,7 @@ function mountThemePicker(root, model, themes, translate) {
     }
   }
   addToggle(statisticsKey, "Allow statistics");
+  addToggle(errorDetailsKey, "Allow error details");
   addToggle(swipeKey, "Slide to fullscreen");
   const orientation = model.descriptor(orientationKey);
   if (orientation) {

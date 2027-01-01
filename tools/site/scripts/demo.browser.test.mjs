@@ -451,6 +451,7 @@ test("theme options and preview settings round-trip and reset without changing t
     await skip.press("Tab");
     assert.equal(await page.getByLabel("Allow statistics").isChecked(), true);
     await page.getByLabel("Allow statistics").uncheck();
+    await page.getByLabel("Allow error details").check();
     await page.getByLabel("Slide to fullscreen").check();
     await page.getByLabel("Phone fullscreen orientation").selectOption("none");
     await page.waitForFunction(() => globalThis.location.hash.includes("lock_orientation=none"));
@@ -461,6 +462,7 @@ test("theme options and preview settings round-trip and reset without changing t
       .map(([, key, value]) => [key, value]));
     assert.equal(applied.get("ui.controls.seek_step_ms"), 12500);
     assert.equal(applied.get("ui.statistics.enabled"), false);
+    assert.equal(applied.get("ui.error.details"), true);
     assert.equal(applied.get("ui.fullscreen.swipe_gesture"), true);
     assert.equal(applied.get("ui.fullscreen.lock_orientation"), "none");
     assert.deepEqual(applied.get("ui.theme.options"), ["controls=always", "fill=ambient"]);
@@ -470,6 +472,7 @@ test("theme options and preview settings round-trip and reset without changing t
     assert.equal(await select.inputValue(), themes[0].id);
     assert.equal(await skip.inputValue(), "5");
     assert.equal(await page.getByLabel("Allow statistics").isChecked(), true);
+    assert.equal(await page.getByLabel("Allow error details").isChecked(), false);
     assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), false);
     assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "content");
     assert.equal(await page.evaluate(() => globalThis.fixture.player.currentTime), 1);
@@ -485,6 +488,7 @@ test("theme options and preview settings round-trip and reset without changing t
     assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
     assert.equal(await page.getByLabel("Skip seconds").inputValue(), "12.5");
     assert.equal(await page.getByLabel("Allow statistics").isChecked(), false);
+    assert.equal(await page.getByLabel("Allow error details").isChecked(), true);
     assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), true);
     assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "none");
   });
