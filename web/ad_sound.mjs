@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 
 const LINE = "cubic-bezier(.4, 0, .2, 1)";
@@ -128,7 +129,7 @@ export class AdSound {
     this.#settle(this.#run(node, [{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, at: HEAD_START_MS }));
   }
 
-  openLabel(badge, time, { long, short, radius, early }) {
+  openLabel(badge, time, { long, short, radius, early, rect = elementRect }) {
     this.closeLabel();
     const parts = splitLabel(long, short);
     if (parts === null || typeof badge.animate !== "function") {
@@ -143,7 +144,7 @@ export class AdSound {
     const tail = span(document, "turn-tail", parts.tail);
     badge.classList.add("opening");
     badge.replaceChildren(span(document, "turn-head", parts.head), turn, tail);
-    const room = turn.getBoundingClientRect().width - slash.getBoundingClientRect().width;
+    const room = rect(turn).width - rect(slash).width;
     const rtl = globalThis.getComputedStyle(badge).direction === "rtl";
     const move = (part) => `translateX(${(rtl ? 1 : -1) * room * part}px)`;
     const cut = (left) => `inset(0 ${rtl ? 0 : left}px 0 ${rtl ? left : 0}px`;
