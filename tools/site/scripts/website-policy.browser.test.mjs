@@ -489,6 +489,36 @@ test("hints use the site's own design for the pointer and the keyboard", { skip 
   }
 });
 
+test("the demo lists each subtitle once and opens the next film when a subtitle file is missing", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  for (const missing of [false, true]) {
+    const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+    try {
+      await serveHomeFilm(page);
+      if (missing) await page.route("**/films/*.vtt", (route) => route.fulfill({ status: 404 }));
+      await page.goto(`${origin}/demo/`);
+      await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+      const amount = (wanted) => page.waitForFunction((count) => {
+        const tracks = [...document.querySelector("#player").player.getTextTracks()];
+        const labels = tracks.map((track) => track.label);
+        for (const track of tracks) track.dispose();
+        return labels.length === count && new Set(labels).size === count;
+      }, wanted);
+      const choose = async (film) => {
+        await page.locator(`[data-film="${film}"] .film-play`).click();
+        await page.waitForFunction((name) => document.querySelector("#player").getAttribute("src").includes(name), film);
+      };
+      await amount(missing ? 0 : 3);
+      await choose("chile");
+      await amount(0);
+      await choose("golden-gate");
+      await amount(missing ? 0 : 3);
+      assertPreviewPolicy(violations, errors);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test("one page blends into the next where the browser can do it", { skip, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   try {

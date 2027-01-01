@@ -10,11 +10,14 @@ function withTracks(player, use) {
 }
 
 const added = new WeakMap();
+const invalidArgument = 1;
 
 function removeFilmSubtitles(player) {
   for (const track of added.get(player) ?? []) {
     try {
       player.removeTextTrack?.(track);
+    } catch (error) {
+      if (error?.status !== invalidArgument) throw error;
     } finally {
       track.dispose();
     }
