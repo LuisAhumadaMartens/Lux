@@ -1777,7 +1777,7 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
   ASSERT_NE(seek, nullptr);
   SDL_Event wheel{};
   wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
-  wheel.wheel.x = -seek->track.width / 40;
+  wheel.wheel.x = -seek->track.width / 4;
   wheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
   wheel.wheel.mouse_x = seek->track.Centre().x;
   wheel.wheel.mouse_y = seek->track.Centre().y;
@@ -1814,7 +1814,7 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarShowsExactFramesByDefault) {
   ASSERT_NE(seek, nullptr);
   SDL_Event wheel{};
   wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
-  wheel.wheel.x = -seek->track.width / 40;
+  wheel.wheel.x = -seek->track.width / 4;
   wheel.wheel.direction = SDL_MOUSEWHEEL_FLIPPED;
   wheel.wheel.mouse_x = seek->track.Centre().x;
   wheel.wheel.mouse_y = seek->track.Centre().y;

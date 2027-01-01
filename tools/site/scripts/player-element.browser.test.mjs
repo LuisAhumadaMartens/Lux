@@ -2169,12 +2169,14 @@ test("mouse wheel notches seek one step on the line when enabled", async () => {
 });
 
 test("disabled mouse wheel notches remain page scrolls", async () => {
-  await withSeekBar(async (page) => {
-    await restCursorOnSeekBar(page, 0.7);
-    await clearCalls(page);
-    assert.deepEqual(await scrollSeekBar(page, [{ y: 100, inverted: false }], 0.7), [false]);
-    assert.deepEqual(await intents(page), []);
-  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
+  for (const mode of ["volume", "none"]) {
+    await withSeekBar(async (page) => {
+      await restCursorOnSeekBar(page, 0.7);
+      await clearCalls(page);
+      assert.deepEqual(await scrollSeekBar(page, [{ y: 1, mode: 1, inverted: false }], 0.7), [false]);
+      assert.deepEqual(await intents(page), []);
+    }, { settings: { ...defaults, "ui.scroll_on_line": mode } });
+  }
 });
 
 test("mouse wheel notches do not take over a page scroll until it pauses", async () => {

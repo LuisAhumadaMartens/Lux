@@ -2495,13 +2495,7 @@ TEST_F(LayoutTest, PointerInputInsideTheProviderRegionIsNotForwarded) {
   const Point band = layout.band.Centre();
   wheel.wheel.mouse_x = band.x;
   wheel.wheel.mouse_y = band.y;
-  const auto inputs = translator.Translate(wheel, layout, true);
-  ASSERT_EQ(inputs.size(), 1U);
-  const auto* intent = std::get_if<umbra::ui::Intent>(&inputs.front());
-  ASSERT_NE(intent, nullptr);
-  const auto* steps = std::get_if<umbra::ui::VolumeSteps>(intent);
-  ASSERT_NE(steps, nullptr);
-  EXPECT_EQ(steps->steps, -1);
+  EXPECT_TRUE(translator.Translate(wheel, layout, true).empty());
 }
 
 TEST(InputTranslatorTest, EscapeLeavesFullscreenDuringAnAdBreak) {
@@ -9909,7 +9903,7 @@ TEST_F(MenuInputTest, TheWheelOverThePanelMovesTheHighlightInsteadOfTheVolume) {
   event.wheel.mouse_x = 5;
   event.wheel.mouse_y = 5;
   inputs = translator.Translate(event, layout_, true);
-  EXPECT_EQ(Count<umbra::ui::VolumeSteps>(inputs), 1U);
+  EXPECT_TRUE(inputs.empty());
 }
 
 TEST_F(MenuInputTest, ClicksReachThePlayerMenuEndToEnd) {

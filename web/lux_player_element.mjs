@@ -7765,6 +7765,10 @@ export class LuxPlayerElement extends HTMLElement {
         wheel.time = event.timeStamp;
         return;
       }
+      if (!finger && !seekAllowed) {
+        this.#wheel = null;
+        return;
+      }
       if (!finger && !this.#wheelOrigin.allows("seek")) {
         return;
       }
@@ -7777,10 +7781,6 @@ export class LuxPlayerElement extends HTMLElement {
         this.#wheelOrigin.use("seek");
         const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
         this.#send("SEEK_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
-        return;
-      }
-      if (!finger && !seekAllowed) {
-        this.#wheel = null;
         return;
       }
       const resume = finger && wheel?.state === "done" && wheel.finger && !wheel.byMomentum
