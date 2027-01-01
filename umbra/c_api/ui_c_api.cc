@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_TOGGLE_ERROR_DETAILS + 1);
+              LUX_UI_INTENT_POINTER_ENTERED_PLAYER + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -418,6 +418,10 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::PointerEntered{};
     case LUX_UI_INTENT_POINTER_LEFT:
       return ui::PointerLeft{};
+    case LUX_UI_INTENT_POINTER_LEFT_PLAYER:
+      return ui::PointerLeftPlayer{};
+    case LUX_UI_INTENT_POINTER_ENTERED_PLAYER:
+      return ui::PointerEnteredPlayer{};
     case LUX_UI_INTENT_POINTER_TRACK_DISTANCE:
       if (!std::isfinite(intent.value)) {
         return std::nullopt;
