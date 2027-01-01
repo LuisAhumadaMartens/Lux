@@ -671,9 +671,9 @@ The player listens for `wheel` across its surface and uses the point where the g
 | Input | What happens |
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
-| A trackpad scroll that starts within 14 px of the seek line | With [`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) set to `both` or `seek` (the default is `both`), scrubs from the playhead and prevents page scrolling. Either axis moves the seek line 1 px per 1 px; up and right move forwards. The four modes select both controls, seek only, volume only, or neither |
+| A trackpad scroll that starts within 14 px of the seek line | With [`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) set to `both` or `seek` (the default is `both`), scrubs from the playhead and prevents page scrolling. Either axis moves the seek line 1 px per 1 px; moving up or right moves forwards. The four modes select both controls, seek only, volume only, or neither |
 | A mouse-wheel click on the seek line | With `ui.scroll_on_line` set to `both` or `seek`, sends one `ui.controls.seek_step_ms` step per click, independent of the reported pixel delta |
-| A trackpad scroll over the volume control | With `ui.scroll_on_line` set to `both` or `volume`, adjusts volume continuously at 1 px per 1 px of the slider's range; up and right increase it. Wheel clicks use one `ui.controls.volume_step` step (5% by default) |
+| A trackpad scroll over the volume control | With `ui.scroll_on_line` set to `both` or `volume`, adjusts volume continuously at 1 px per 1 px of the slider's range on its main axis and 96 px on the other axis; moving up or right increases it. Wheel clicks use one `ui.controls.volume_step` step (5% by default) |
 | A scroll that starts elsewhere, or on a disabled line | Stays with the page. A gesture that began elsewhere can be claimed only after a pause longer than 300 ms |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 

@@ -1054,7 +1054,7 @@ for (const sideways of [false, true]) {
       await page.waitForFunction(() => globalThis.fixture.ui.intents("VOLUME_STEPS").length === 1);
       assert.equal(await page.evaluate(() => window.scrollY), scrollTop);
       const natural = await page.evaluate(() => globalThis.volumeWheelNatural);
-      assert.deepEqual(await intents(page), [["VOLUME_STEPS", { argument: natural ? -1 : 1 }]]);
+      assert.deepEqual(await intents(page), [["VOLUME_STEPS", { argument: natural ? 1 : -1 }]]);
       await clearCalls(page);
       const line = await frame.locator(".volume-track").boundingBox();
       const along = (fraction) => sideways
@@ -1639,10 +1639,10 @@ for (const mode of ["both", "seek", "volume", "none"]) {
       assert.deepEqual(results.trackpad, [allowed, allowed]);
       assert.deepEqual(results.notches, [allowed, allowed]);
       if (allowed) {
-        assert.deepEqual(results.trackpadIntents, [{ value: 0.375 }, { value: 0.25 }]);
+        assert.deepEqual(results.trackpadIntents, [{ value: 0.125 }, { value: 0.25 }]);
         assert.deepEqual(await intents(page), [
-          ["VOLUME_STEPS", { argument: 1 }],
           ["VOLUME_STEPS", { argument: -1 }],
+          ["VOLUME_STEPS", { argument: 1 }],
         ]);
       } else {
         assert.deepEqual(results.trackpadIntents, []);
@@ -1651,6 +1651,53 @@ for (const mode of ["both", "seek", "volume", "none"]) {
     });
   });
 }
+
+test("volume scroll direction follows wheel properties and both axes", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "volume" },
+    sections: { volume: 0.5 },
+  }, async (page) => {
+    const defaultNatural = await page.evaluate(() => /^Mac/.test(navigator.platform));
+    for (const inverted of [undefined, true, false]) {
+      const result = await fixture(page, ({ element }, { inverted: direction }) => {
+        const input = element.shadowRoot.querySelector('[data-control="volume"]');
+        const rect = input.getBoundingClientRect();
+        const dispatch = (deltaX, deltaY, deltaMode = 0) => {
+          const event = new WheelEvent("wheel", {
+            bubbles: true, cancelable: true, composed: true, deltaX, deltaY, deltaMode,
+            clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+          });
+          if (direction !== null) {
+            Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: direction });
+          }
+          input.dispatchEvent(event);
+          return Number(input.value);
+        };
+        const values = [dispatch(0, 12), dispatch(0, -12)];
+        const style = getComputedStyle(input);
+        const range = input.getAttribute("aria-orientation") === "vertical"
+          ? 96
+          : input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+        values.push(dispatch(12, 0), dispatch(-12, 0));
+        globalThis.fixture.ui.calls.length = 0;
+        dispatch(0, 3, 1);
+        dispatch(0, -3, 1);
+        return { values, range, intents: globalThis.fixture.ui.intents("VOLUME_STEPS") };
+      }, { inverted: inverted ?? null });
+      const natural = inverted ?? defaultNatural;
+      assert.deepEqual(result.values, [
+        0.5 + (natural ? 1 : -1) * (12 / 96),
+        0.5,
+        0.5 + (natural ? -1 : 1) * (12 / result.range),
+        0.5,
+      ]);
+      assert.deepEqual(result.intents, [
+        ["VOLUME_STEPS", { argument: natural ? 1 : -1 }],
+        ["VOLUME_STEPS", { argument: natural ? -1 : 1 }],
+      ]);
+    }
+  });
+});
 
 for (const mode of ["both", "seek", "volume", "none"]) {
   test(`seek-line scrolling follows scroll mode ${mode}`, async () => {
@@ -1663,6 +1710,48 @@ for (const mode of ["both", "seek", "volume", "none"]) {
     }, { settings: { ...defaults, "ui.scroll_on_line": mode } });
   });
 }
+
+test("seek scroll direction follows wheel properties and both axes", async () => {
+  for (const inverted of [undefined, true, false]) {
+    for (const axis of ["vertical", "horizontal"]) {
+      await withSeekBar(async (page) => {
+        const defaultNatural = await page.evaluate(() => /^Mac/.test(navigator.platform));
+        const natural = inverted ?? defaultNatural;
+        const width = await seekTrackWidth(page);
+        await restCursorOnSeekBar(page, 0.7);
+        await clearCalls(page);
+        const amount = axis === "vertical" ? 12 / width : 0.1;
+        const sign = axis === "vertical" ? (natural ? 1 : -1) : (natural ? -1 : 1);
+        const events = axis === "vertical"
+          ? [{ y: 12, inverted }, { y: -12, inverted }]
+          : [{ x: 0.1, inverted }, { x: -0.1, inverted }];
+        assert.deepEqual(await scrollSeekBar(page, events, 0.7), [true, true]);
+        assert.deepEqual(await scrubbed(page), [
+          "SCRUB_BEGIN 0.20",
+          `SCRUB_MOVE ${(0.2 + amount * sign).toFixed(2)}`,
+          "SCRUB_MOVE 0.20",
+        ]);
+      }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
+    }
+  }
+});
+
+test("seek wheel steps follow wheel properties in both directions", async () => {
+  for (const inverted of [undefined, true, false]) {
+    await withSeekBar(async (page) => {
+      await restCursorOnSeekBar(page, 0.7);
+      await clearCalls(page);
+      assert.deepEqual(await scrollSeekBar(page, [
+        { y: 3, mode: 1, inverted }, { y: -3, mode: 1, inverted },
+      ], 0.7), [true, true]);
+      const natural = inverted ?? await page.evaluate(() => /^Mac/.test(navigator.platform));
+      assert.deepEqual(await intents(page), [
+        ["SEEK_STEPS", { argument: natural ? 1 : -1 }],
+        ["SEEK_STEPS", { argument: natural ? -1 : 1 }],
+      ]);
+    }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
+  }
+});
 
 test("volume scroll hands ownership back to the page after a 300 ms pause", async () => {
   await withPlayer({}, {

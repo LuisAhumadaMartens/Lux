@@ -5424,7 +5424,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#volumeHovered = true;
       this.#syncVolumePopup();
       const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
-      this.#send("VOLUME_STEPS", { argument: Math.sign(event.deltaY) * (natural ? -1 : 1) });
+      this.#send("VOLUME_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
       return;
     }
     if (event.momentum === true) {
@@ -5446,7 +5446,7 @@ export class LuxPlayerElement extends HTMLElement {
     const wheelDelta = finger ? (vertical ? -deltaY : deltaX) : side ? deltaX : deltaY;
     const motion = (finger
       ? -(vertical ? -deltaY : deltaX) / sliderRange
-      : side ? -deltaX / sliderRange : deltaY / 96) * (natural ? -1 : 1);
+      : side ? -deltaX / sliderRange : deltaY / 96) * (natural ? 1 : -1);
     if (this.#volumeWheel === null || this.#volumeWheel.finger !== finger
       || event.timeStamp - this.#volumeWheel.time >= FINGER_WHEEL_IDLE_MS) {
       this.#volumeWheel = {
@@ -8160,10 +8160,10 @@ export class LuxPlayerElement extends HTMLElement {
     wheel.time = event.timeStamp;
     event.preventDefault();
     const { rect } = wheel;
-    const inverted = event.webkitDirectionInvertedFromDevice === true;
+    const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
     const step = wheel.finger ? -deltaX : wheel.axis === "vertical"
-      ? deltaY * (inverted ? 1 : -1)
-      : deltaX * (inverted ? -1 : 1);
+      ? deltaY * (natural ? 1 : -1)
+      : deltaX * (natural ? -1 : 1);
     if (movedContact) {
       wheel.clientX = event.clientX;
       wheel.x = event.clientX;

@@ -603,10 +603,26 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
       layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
     UpdateLayout(layout_.viewport);
   }
+  double seek_fraction = 0;
+  if (event.type == SDL_EVENT_MOUSE_WHEEL && snapshot_ != nullptr) {
+    const umbra::ui::SeekBarSection& seek = snapshot_->seek_bar;
+    if (seek.scrub.has_value()) {
+      seek_fraction = seek.scrub->fraction;
+    } else {
+      const std::int64_t length = seek.window_end_us - seek.window_start_us;
+      if (length > 0) {
+        seek_fraction =
+            std::clamp(static_cast<double>(seek.playhead.position_us -
+                                           seek.window_start_us) /
+                           static_cast<double>(length),
+                       0.0, 1.0);
+      }
+    }
+  }
   std::vector<umbra::ui::Input> inputs = translator_.Translate(
       event, layout_, chrome_visible, fullscreen, seek_devices,
       seek_scroll_allowed, volume_focused, now_us, SettingsFocused(),
-      volume_scroll_allowed, driver_.State().media.volume);
+      volume_scroll_allowed, driver_.State().media.volume, seek_fraction);
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }

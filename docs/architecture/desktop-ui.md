@@ -628,7 +628,7 @@ Leaving the window or releasing a mouse drag outside the slider closes it after 
 keeps it open for 2.2 seconds. The wheel adjusts volume over the button or the slider. For the sideways slider,
 scrolling along its main axis also adjusts volume. When the up or down arrow changes the volume with no control focused,
 the slider shows for 1.2 seconds.
-Desktop uses one configured volume step per SDL wheel event so the popup honours
+Desktop wheel clicks use one configured volume step so the popup honours
 [`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
 Touching the volume controls keeps the existing control row density. Desktop draws the capsule, the line, the dot and
 their shadows with the overlay's shape primitives.
@@ -639,12 +639,15 @@ renderer tracks scroll and volume popup deadlines against the same clock as the 
 [`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) selects `both`, `seek`, `volume` or `none`,
 defaulting to `both`. A mouse wheel or trackpad scroll on the seek line seeks when the mode includes `seek`;
 the 14 px target follows the line centre. A mouse-wheel tick sends one configured seek step. Continuous input
-starts a scrub at the pointer, follows `playback.seek.drag_mode` and ends after 420 ms without scrolling, a press
-or a key. The dominant wheel axis supplies motion at 1 px per 1 px, so vertical trackpad movement can seek along
-a horizontal line; up and right move forwards. Scrolling on the speaker or volume slider changes the volume when
-the mode includes `volume`; wheel ticks use one configured volume step (5% by default) and continuous motion
-uses the slider's full range. The glide tail is ignored so inertial movement does not continue changing either
-value. Direct touch input continues to control the line regardless of this setting.
+starts at the playhead, follows `playback.seek.drag_mode` and ends after 420 ms without scrolling, a press or a key.
+SDL's trackpad deltas are scaled by ten points per unit, and the wheel tick count is trusted only when the movement
+itself is at least one unit; accumulated integer deltas alone do not turn a trackpad movement into a click. The
+dominant wheel axis supplies motion at 1 px per 1 px, so vertical trackpad movement can seek along a horizontal line;
+moving up or right advances. Scrolling on the speaker or volume slider changes the volume when the mode includes
+`volume`; wheel ticks use one configured volume step (5% by default). Continuous motion uses the slider's length on
+its main axis and 96 px on the other axis; moving up or right raises volume. The glide tail is ignored so inertial
+movement does not continue changing either value. Direct touch input continues to control the line regardless of
+this setting.
 An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
 `ui.scroll_on_line` is explicitly overridden.
 

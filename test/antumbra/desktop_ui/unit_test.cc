@@ -2674,8 +2674,8 @@ class ScrollScrubTest : public LayoutTest {
     SDL_Event event{};
     event.wheel.type = SDL_EVENT_MOUSE_WHEEL;
     event.wheel.timestamp = time_ms * Uint64{1'000'000};
-    event.wheel.x = x;
-    event.wheel.y = y;
+    event.wheel.x = x / 10.0F;
+    event.wheel.y = y / 10.0F;
     event.wheel.direction = direction;
     event.wheel.mouse_x =
         seek_.track.x + (seek_.track.width * static_cast<float>(fraction));
@@ -2687,10 +2687,11 @@ class ScrollScrubTest : public LayoutTest {
                                       bool chrome_visible = true,
                                       bool seek_scroll_allowed = true,
                                       bool volume_scroll_allowed = true,
-                                      double volume = 0.5) {
-    return Intents(translator_.Translate(event, layout_, chrome_visible, false,
-                                         {}, seek_scroll_allowed, false, 0,
-                                         false, volume_scroll_allowed, volume));
+                                      double volume = 0.5,
+                                      double seek_fraction = 0.25) {
+    return Intents(translator_.Translate(
+        event, layout_, chrome_visible, false, {}, seek_scroll_allowed, false,
+        0, false, volume_scroll_allowed, volume, seek_fraction));
   }
 
   std::vector<umbra::ui::Intent> End() {
@@ -2800,15 +2801,36 @@ TEST_F(ScrollScrubTest, AHorizontalScrollOnTheSeekBarScrubsFromThePointer) {
   EXPECT_TRUE(End().empty());
 }
 
+TEST_F(ScrollScrubTest,
+       TrackpadSeekStartsAtThePlayheadAndMovesTenPointsPerUnit) {
+  const double playhead = 0.5;
+  for (int index = 0; index < 3; ++index) {
+    SDL_Event event = Wheel(-1, 0, 0.25, 100 + (index * 16));
+    event.wheel.integer_x = 1;
+    const auto inputs = Send(event, true, true, true, 0.5, playhead);
+    if (index < 2) {
+      EXPECT_TRUE(inputs.empty());
+      continue;
+    }
+    ASSERT_EQ(inputs.size(), 2U);
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(inputs, 0), playhead, 1e-4);
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(inputs, 1),
+                playhead + (3.0 / seek_.track.width), 1e-4);
+  }
+}
+
 TEST_F(ScrollScrubTest, AnUninvertedScrollMovesTheOtherWayAndStopsAtTheEnds) {
-  const auto begin = Send(Wheel(static_cast<float>(Units(0.2)), 0, 0.5, 100,
-                                SDL_MOUSEWHEEL_NORMAL));
+  const auto begin = Send(
+      Wheel(static_cast<float>(Units(0.2)), 0, 0.5, 100, SDL_MOUSEWHEEL_NORMAL),
+      true, true, true, 0.5, 0.5);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.7, 1e-4);
   const auto past = Send(
-      Wheel(static_cast<float>(Units(2)), 0, 0.5, 116, SDL_MOUSEWHEEL_NORMAL));
+      Wheel(static_cast<float>(Units(2)), 0, 0.5, 116, SDL_MOUSEWHEEL_NORMAL),
+      true, true, true, 0.5, 0.5);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(past, 0), 1.0, 1e-4);
   const auto back = Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.5, 132,
-                               SDL_MOUSEWHEEL_NORMAL));
+                               SDL_MOUSEWHEEL_NORMAL),
+                         true, true, true, 0.5, 0.5);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(back, 0), 0.9, 1e-4);
 }
 
@@ -2821,7 +2843,7 @@ TEST_F(ScrollScrubTest, AJitterTooSmallToBeADragDoesNotSeek) {
 TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
   const auto step = static_cast<float>(-Units(0.1));
   ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
-  const auto later = Send(Wheel(step, 0, 0.6, 600));
+  const auto later = Send(Wheel(step, 0, 0.6, 600), true, true, true, 0.5, 0.6);
   ASSERT_EQ(later.size(), 3U);
   EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(later[0]));
   EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(later, 1), 0.6, 1e-4);
@@ -2834,7 +2856,7 @@ TEST_F(ScrollScrubTest, AnotherMouseStartsItsOwnScrub) {
   ASSERT_EQ(Send(first).size(), 2U);
   SDL_Event second = Wheel(step, 0, 0.6, 116);
   second.wheel.which = 2;
-  const auto inputs = Send(second);
+  const auto inputs = Send(second, true, true, true, 0.5, 0.6);
   ASSERT_EQ(inputs.size(), 3U);
   EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(inputs[0]));
   EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(inputs, 1), 0.6, 1e-4);
@@ -2878,12 +2900,12 @@ TEST_F(ScrollScrubTest,
   ASSERT_NE(mute, nullptr);
   ASSERT_NE(volume, nullptr);
   const Point point = mute->hit.Centre();
-  const double range =
+  const double slider_range =
       volume->vertical ? volume->track.height : volume->track.width;
-  ASSERT_GT(range, 0);
+  ASSERT_GT(slider_range, 0);
   for (const int ticks : {-1, 1}) {
     const Uint64 timestamp = ticks < 0 ? 100U : 116U;
-    SDL_Event tick = Wheel(0, static_cast<float>(ticks), 0.25, timestamp);
+    SDL_Event tick = Wheel(0, static_cast<float>(ticks * 10), 0.25, timestamp);
     tick.wheel.mouse_x = point.x;
     tick.wheel.mouse_y = point.y;
     tick.wheel.integer_y = ticks;
@@ -2898,11 +2920,13 @@ TEST_F(ScrollScrubTest,
   SDL_Event trackpad = Wheel(0, 1, 0.25, 200);
   trackpad.wheel.mouse_x = point.x;
   trackpad.wheel.mouse_y = point.y;
+  trackpad.wheel.integer_y = 1;
   const auto changed = Send(trackpad, true, false);
   ASSERT_TRUE(Only<umbra::ui::SetVolume>(changed));
   const auto* set_volume = std::get_if<umbra::ui::SetVolume>(&changed.front());
   ASSERT_NE(set_volume, nullptr);
-  EXPECT_NEAR(set_volume->volume, 0.5 - (1.0 / range), 1e-4);
+  const double vertical_range = volume->vertical ? slider_range : 96.0;
+  EXPECT_NEAR(set_volume->volume, 0.5 - (1.0 / vertical_range), 1e-4);
   SDL_Event reversed = Wheel(0, -1, 0.25, 216);
   reversed.wheel.mouse_x = point.x;
   reversed.wheel.mouse_y = point.y;
@@ -2910,7 +2934,15 @@ TEST_F(ScrollScrubTest,
   ASSERT_TRUE(Only<umbra::ui::SetVolume>(restored));
   EXPECT_NEAR(std::get<umbra::ui::SetVolume>(restored.front()).volume, 0.5,
               1e-4);
-  SDL_Event disabled = Wheel(0, 1, 0.25, 232);
+  SDL_Event sideways = Wheel(1, 0, 0.25, 232);
+  sideways.wheel.mouse_x = point.x;
+  sideways.wheel.mouse_y = point.y;
+  const auto horizontal = Send(sideways, true, false);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(horizontal));
+  const double horizontal_range = volume->vertical ? 96.0 : slider_range;
+  EXPECT_NEAR(std::get<umbra::ui::SetVolume>(horizontal.front()).volume,
+              0.5 - (1.0 / horizontal_range), 1e-4);
+  SDL_Event disabled = Wheel(0, 1, 0.25, 248);
   disabled.wheel.mouse_x = point.x;
   disabled.wheel.mouse_y = point.y;
   EXPECT_TRUE(Send(disabled, true, false, false).empty());
@@ -2969,8 +3001,8 @@ TEST_F(ScrollScrubTest, SeekWheelTicksUseStepsInBothDirectionsAndAxes) {
     for (const int ticks : {-1, 1}) {
       InputTranslator translator;
       SDL_Event event =
-          Wheel(vertical ? 0 : static_cast<float>(ticks),
-                vertical ? static_cast<float>(ticks) : 0, 0.4, 100);
+          Wheel(vertical ? 0 : static_cast<float>(ticks * 10),
+                vertical ? static_cast<float>(ticks * 10) : 0, 0.4, 100);
       event.wheel.integer_x = vertical ? 0 : ticks;
       event.wheel.integer_y = vertical ? ticks : 0;
       const auto inputs = Intents(translator.Translate(
@@ -3001,7 +3033,7 @@ TEST_F(ScrollScrubTest, FourScrollModesRouteOnlyTheirEnabledLines) {
       const ControlLayout* mute = layout_.Find(umbra::ui::ControlId::kMute);
       ASSERT_NE(mute, nullptr);
       const Point point = mute->hit.Centre();
-      SDL_Event volume_wheel = Wheel(0, 1, 0.25, 200);
+      SDL_Event volume_wheel = Wheel(0, 10, 0.25, 200);
       volume_wheel.wheel.mouse_x = point.x;
       volume_wheel.wheel.mouse_y = point.y;
       volume_wheel.wheel.integer_y = 1;
