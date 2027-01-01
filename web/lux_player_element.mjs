@@ -52,6 +52,7 @@ import {
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 import { WheelOrigin } from "./wheel_origin.mjs";
+import { isWheelNotch } from "./wheel_notch.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -1649,10 +1650,16 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .region:is([data-glass], [data-backdrop]):is([data-region="bottom"], [data-region="edge"]) {
   padding-top: var(--control-glass-top);
 }
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"]:has(~ .region[data-region="edge"]) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
   position: absolute;
   inset: auto 0 0;
   padding: 0 var(--control-edge-inset);
+  pointer-events: none;
 }
 :host(:fullscreen) .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"],
 .frame[data-fullscreen] .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
@@ -7727,6 +7734,17 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (!finger && !this.#wheelOrigin.allows("seek")) {
+        return;
+      }
+      if (!finger && enabled && isWheelNotch(event)) {
+        const track = this.#parts.track.getBoundingClientRect();
+        if (event.clientY < track.top - 14 || event.clientY > track.bottom + 14) {
+          return;
+        }
+        event.preventDefault();
+        this.#wheelOrigin.use("seek");
+        const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+        this.#send("SEEK_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
         return;
       }
       if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {

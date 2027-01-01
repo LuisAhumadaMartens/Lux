@@ -121,6 +121,7 @@ class DesktopUi {
   void RevealVolume(bool volume_key, std::int64_t now_us);
   void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
+  void HandleErrorBoundary(const SDL_Event& event);
   void RunErrorAction(ErrorAction action);
   void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);
   void ExpireScroll();
