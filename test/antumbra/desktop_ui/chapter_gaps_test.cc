@@ -34,13 +34,13 @@ TEST(ChapterGapsTest, TheGapIsThreePixelsOnThinLinesAndFourOnThicker) {
 TEST(ChapterGapsTest, EachInnerBoundaryIsOneGapCentredOnIt) {
   const std::vector<LineSpan> gaps = ChapterGaps(Line(), kChapters, {});
   ASSERT_EQ(gaps.size(), 2U);
-  EXPECT_EQ(gaps[0], (LineSpan{398, 402}));
-  EXPECT_EQ(gaps[1], (LineSpan{698, 702}));
+  EXPECT_EQ(gaps[0], (LineSpan{.start = 398, .end = 402}));
+  EXPECT_EQ(gaps[1], (LineSpan{.start = 698, .end = 702}));
   const std::vector<LineSpan> mirrored =
       ChapterGaps(Line(kChapterGap, true), kChapters, {});
   ASSERT_EQ(mirrored.size(), 2U);
-  EXPECT_EQ(mirrored[0], (LineSpan{498, 502}));
-  EXPECT_EQ(mirrored[1], (LineSpan{798, 802}));
+  EXPECT_EQ(mirrored[0], (LineSpan{.start = 498, .end = 502}));
+  EXPECT_EQ(mirrored[1], (LineSpan{.start = 798, .end = 802}));
 }
 
 TEST(ChapterGapsTest, PiecesLeaveOutEveryGapAndKeepTheWholeLineEnds) {
@@ -56,13 +56,13 @@ TEST(ChapterGapsTest, PiecesLeaveOutEveryGapAndKeepTheWholeLineEnds) {
 }
 
 TEST(ChapterGapsTest, ACutNearAnAdsClearSpaceIsLeftOut) {
-  const std::vector<LineSpan> near = {LineSpan{405, 420}};
+  const std::vector<LineSpan> near = {LineSpan{.start = 405, .end = 420}};
   const std::vector<LineSpan> gaps = ChapterGaps(Line(), kChapters, near);
   ASSERT_EQ(gaps.size(), 1U);
-  EXPECT_EQ(gaps[0], (LineSpan{698, 702}));
-  const std::vector<LineSpan> before = {LineSpan{370, 383}};
+  EXPECT_EQ(gaps[0], (LineSpan{.start = 698, .end = 702}));
+  const std::vector<LineSpan> before = {LineSpan{.start = 370, .end = 383}};
   EXPECT_EQ(ChapterGaps(Line(), kChapters, before).size(), 1U);
-  const std::vector<LineSpan> far = {LineSpan{419, 430}};
+  const std::vector<LineSpan> far = {LineSpan{.start = 419, .end = 430}};
   EXPECT_EQ(ChapterGaps(Line(), kChapters, far).size(), 2U);
 }
 

@@ -59,7 +59,8 @@ std::vector<LineSpan> ChapterGaps(const ChapterLine& line,
       continue;
     }
     const float centre = PlaceOf(line, edge);
-    const LineSpan gap{centre - (line.gap / 2), centre + (line.gap / 2)};
+    const LineSpan gap{.start = centre - (line.gap / 2),
+                       .end = centre + (line.gap / 2)};
     if (!TooNear(gap, clear)) {
       gaps.push_back(gap);
     }
@@ -74,12 +75,13 @@ std::vector<LineSpan> LinePieces(float x, float width,
   float from = x;
   for (const LineSpan& gap : gaps) {
     if (gap.start > from) {
-      pieces.push_back(LineSpan{from, std::min(gap.start, x + width)});
+      pieces.push_back(
+          LineSpan{.start = from, .end = std::min(gap.start, x + width)});
     }
     from = std::max(from, gap.end);
   }
   if (from < x + width) {
-    pieces.push_back(LineSpan{from, x + width});
+    pieces.push_back(LineSpan{.start = from, .end = x + width});
   }
   return pieces;
 }
