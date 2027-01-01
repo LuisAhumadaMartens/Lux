@@ -7054,12 +7054,31 @@ TEST_F(ComposeTest, PositionsAdvanceAtDisplayRatesWithoutNewSnapshots) {
   Compute(testing::Playing, Size{480, 270});
   const std::int64_t base = snapshot_->seek_bar.playhead.anchor_us;
   std::int64_t previous = ExtrapolatedPosition(snapshot_->seek_bar, base);
+  double previous_fraction = PlayheadFraction(snapshot_->seek_bar, previous);
   const std::int64_t frame_us = 1'000'000 / 144;
   for (int frame = 1; frame <= 144; ++frame) {
     const std::int64_t position =
         ExtrapolatedPosition(snapshot_->seek_bar, base + (frame * frame_us));
     EXPECT_GT(position, previous);
+    const double fraction = PlayheadFraction(snapshot_->seek_bar, position);
+    EXPECT_GT(fraction, previous_fraction);
     previous = position;
+    previous_fraction = fraction;
+  }
+}
+
+TEST_F(ComposeTest, APausedPlayheadStaysPutAcrossDisplayFrames) {
+  Compute(testing::Paused, Size{480, 270});
+  const std::int64_t base = snapshot_->seek_bar.playhead.anchor_us;
+  const std::int64_t position = ExtrapolatedPosition(snapshot_->seek_bar, base);
+  const double fraction = PlayheadFraction(snapshot_->seek_bar, position);
+  const std::int64_t frame_us = 1'000'000 / 144;
+  for (int frame = 1; frame <= 144; ++frame) {
+    const std::int64_t time = base + (frame * frame_us);
+    const std::int64_t current =
+        ExtrapolatedPosition(snapshot_->seek_bar, time);
+    EXPECT_EQ(current, position);
+    EXPECT_DOUBLE_EQ(PlayheadFraction(snapshot_->seek_bar, current), fraction);
   }
 }
 

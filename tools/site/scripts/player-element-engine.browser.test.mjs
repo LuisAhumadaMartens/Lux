@@ -4609,3 +4609,78 @@ test(`${browserName} shows the destination frame after a paused backward seek to
     await close();
   }
 });
+
+test(`${browserName} shows the destination frame after dragging back to unbuffered DASH media`, {
+  skip: skipDesktop,
+}, async (context) => {
+  const { page, failures, close } = await openEngine({}, "/seek-stamped/manifest.mpd");
+  try {
+    if (!(await mediaSourceSupports(page, { mseType: 'video/mp4; codecs="avc1.64000c"' }))) {
+      context.skip("MediaSource does not support H.264");
+      return;
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.duration === 12);
+    await fixture(page, ({ player }) => player.pause());
+    await page.waitForFunction(() => globalThis.fixture.player.paused);
+    for (const target of [3.62, 2.1, 5.98, 9.5]) {
+      await fixture(page, ({ player }, time) => { player.currentTime = time; }, target);
+      await page.waitForFunction((time) => {
+        const { player } = globalThis.fixture;
+        return !player.seeking && Math.abs(player.currentTime - time) < 0.02;
+      }, target);
+      await page.waitForTimeout(800);
+    }
+    const destinationBuffered = await fixture(page, ({ element }) => {
+      const ranges = element.videoElement.buffered;
+      for (let index = 0; index < ranges.length; index += 1) {
+        if (ranges.start(index) <= 7.3 && ranges.end(index) >= 7.3) {
+          return true;
+        }
+      }
+      return false;
+    });
+    assert.equal(destinationBuffered, false);
+
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    assert.ok(track);
+    const y = track.y + track.height / 2;
+    await page.mouse.move(track.x + (track.width * 9.5) / 12, y);
+    await page.mouse.down();
+    await page.mouse.move(track.x + (track.width * 7.3) / 12, y, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return !player.seeking && Math.abs(player.currentTime - 7.3) < 0.05;
+    });
+
+    const shown = await fixture(page, async ({ element, player }) => {
+      const { createCanvasStampReader } = await import("/web/evidence.mjs");
+      const read = createCanvasStampReader();
+      const video = element.videoElement;
+      const deadline = performance.now() + 10000;
+      let held = null;
+      let stamp = null;
+      while (performance.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const picture = read(video);
+        const current = picture === null ? null : picture & 0xffffff;
+        if (video.seeking || Math.abs(player.currentTime - 7.3) >= 0.05 || current !== 182) {
+          held = null;
+        } else {
+          held ??= performance.now();
+        }
+        if (held !== null && performance.now() - held >= 1000) {
+          stamp = current;
+          break;
+        }
+      }
+      return { stamp, time: player.currentTime, paused: player.paused };
+    });
+    assert.equal(shown.stamp, 182);
+    assert.ok(Math.abs(shown.time - 7.3) < 0.05);
+    assert.equal(shown.paused, true);
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
