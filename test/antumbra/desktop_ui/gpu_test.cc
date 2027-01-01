@@ -1203,11 +1203,12 @@ SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   return event;
 }
 
-SDL_Event MouseMotion(float x, float y) {
+SDL_Event MouseMotion(float x, float y, SDL_MouseButtonFlags held = 0) {
   SDL_MouseMotionEvent motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;
   motion.x = x;
   motion.y = y;
+  motion.state = held;
   SDL_Event event{};
   std::memcpy(&event, &motion, sizeof(motion));
   return event;
@@ -1673,7 +1674,7 @@ TEST_P(DesktopUiInputTest, FatalErrorCancelsAnInProgressSeek) {
   const Point point = seek->track.Centre();
   const float dragged = seek->track.x + (seek->track.width * 3 / 4);
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y));
-  Send(MouseMotion(dragged, point.y));
+  Send(MouseMotion(dragged, point.y, SDL_BUTTON_LMASK));
   ASSERT_FALSE(Seeks(Calls()).empty());
   rig_->harness.Send(umbra::ui::PlaybackFailed{
       .code = umbra::base::ErrorCode::kNetworkTimeout});
@@ -1750,7 +1751,7 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
   const float end = seek->track.x + (seek->track.width * 3 / 4);
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, start, y));
   EXPECT_TRUE(Calls().empty());
-  Send(MouseMotion(end, y));
+  Send(MouseMotion(end, y, SDL_BUTTON_LMASK));
   const std::vector<SeekCall> previews = Seeks(Calls());
   ASSERT_EQ(previews.size(), 1U);
   EXPECT_TRUE(previews.front().precise);

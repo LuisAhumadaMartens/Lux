@@ -1614,6 +1614,7 @@ test("keyboard and remote wake hidden controls with their previous focus", { ski
 test("a finger scroll wakes hidden controls and keeps the released playhead", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
   try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await ready(page);
     await page.locator("lux-player .root[data-controls=visible] [data-control=seek_bar]:enabled").waitFor();
     await page.mouse.move(1, 1);
