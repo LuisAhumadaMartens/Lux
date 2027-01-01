@@ -31,7 +31,9 @@
 #include "lux/desktop_ui/ad_motion.h"
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
+#include "lux/desktop_ui/caption_look.h"
 #include "lux/desktop_ui/caption_motion.h"
+#include "lux/desktop_ui/chapter_gaps.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/font_face.h"
@@ -215,8 +217,7 @@ float ArgbChannel(std::uint32_t argb, int shift) {
   return static_cast<float>(channel) / kChannelMax;
 }
 
-Rgba CaptionRunColour(const umbra::player::StyledTextRun& run,
-                      const Style& style,
+Rgba CaptionRunColour(const umbra::player::StyledTextRun& run, const Rgba& base,
                       const penumbra::CaptionPreferences& preferences) {
   constexpr int kChannelBits = std::numeric_limits<std::uint8_t>::digits;
   constexpr int kBlueShift = 0;
@@ -228,7 +229,7 @@ Rgba CaptionRunColour(const umbra::player::StyledTextRun& run,
       run.has_foreground_color
           ? Rgba{ArgbChannel(argb, kRedShift), ArgbChannel(argb, kGreenShift),
                  ArgbChannel(argb, kBlueShift), ArgbChannel(argb, kAlphaShift)}
-          : style.text_primary;
+          : base;
   return CaptionColour(author_colour, preferences.text_color,
                        preferences.text_opacity);
 }
@@ -367,7 +368,16 @@ struct CaptionPaintContext {
   float scale;
   double max_size;
   float font;
+  const CaptionLook* look;
 };
+
+float CaptionPadding(const CaptionPaintContext& context) {
+  return std::round(context.look->padding_em * context.font * context.scale);
+}
+
+float CaptionRadius(const CaptionPaintContext& context) {
+  return std::round(context.look->radius_em * context.font * context.scale);
+}
 
 struct CaptionRun {
   ShapedText shaped;
@@ -701,12 +711,21 @@ std::optional<penumbra::GenericFontFamily> PreferredGenericFamily(
 
 std::optional<penumbra::GenericFontFamily> GenericFamilyForRun(
     const FrameInput& input, const umbra::player::StyledTextRun& run,
-    bool is_ass) {
+    bool is_ass,
+    const std::optional<penumbra::CaptionFontFamily>& style_family) {
   const auto preference = input.caption_preferences.font_family;
   if (preference.has_value()) {
     return PreferredGenericFamily(*preference);
   }
-  return is_ass ? std::nullopt : CssGenericFamily(run.font_family);
+  if (is_ass) {
+    return std::nullopt;
+  }
+  const std::optional<penumbra::GenericFontFamily> authored =
+      CssGenericFamily(run.font_family);
+  if (authored.has_value() || !style_family.has_value()) {
+    return authored;
+  }
+  return PreferredGenericFamily(*style_family);
 }
 
 float AuthoredLinePitch(const umbra::player::TextCue& cue, double scale) {
@@ -830,7 +849,7 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
          .face = face,
          .shaper = context.input->shaper,
          .size = static_cast<float>(requested_size),
-         .colour = CaptionRunColour(run, *context.style,
+         .colour = CaptionRunColour(run, context.look->text,
                                     context.input->caption_preferences),
          .background =
              CaptionRunBackground(run, context.input->caption_preferences),
@@ -842,7 +861,8 @@ CaptionPaint ShapeCaption(const umbra::player::TextCue& cue,
          .mark = CaptionMarkOf(run),
          .language = {},
          .system = context.input->system_fallback,
-         .generic = GenericFamilyForRun(*context.input, run, is_ass)});
+         .generic = GenericFamilyForRun(*context.input, run, is_ass,
+                                        context.look->style_font_family)});
   }
   const std::string_view language =
       cue_language.empty() ? ScriptLanguageOf(caption.text) : cue_language;
@@ -911,7 +931,7 @@ int CueSnapLine(const umbra::player::TextCue& cue) {
 
 umbra::text::CaptionCueLayout CaptionLayoutOf(
     const umbra::player::TextCue& cue, const CaptionPaintContext& context) {
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   const bool ass = cue.ass_placement != umbra::player::AssCuePlacement::kNotAss;
   umbra::text::CaptionCueLayout layout;
   layout.line_height = context.font * context.scale;
@@ -981,8 +1001,8 @@ void PaintCaptionBackground(DrawList* list, const CaptionItem& item,
     return;
   }
   list->FillRoundedRect(
-      item.box, context.style->radius_small,
-      Scaled(CaptionColour(context.style->scrim, preferences.background_color,
+      item.box, CaptionRadius(context),
+      Scaled(CaptionColour(context.look->box, preferences.background_color,
                            preferences.background_opacity),
              opacity));
 }
@@ -990,6 +1010,7 @@ void PaintCaptionBackground(DrawList* list, const CaptionItem& item,
 struct EdgeLayer {
   Point direction;
   Rgba colour;
+  bool in_em = false;
 };
 
 std::vector<EdgeLayer> EdgeLayersOf(
@@ -1024,27 +1045,54 @@ std::vector<EdgeLayer> EdgeLayersOf(
   return {};
 }
 
+std::vector<EdgeLayer> CaptionEdgeLayers(const CaptionPaintContext& context) {
+  const CaptionLook& look = *context.look;
+  if (!look.styled_edge) {
+    return EdgeLayersOf(look.edge_style, *context.style);
+  }
+  constexpr float kDiagonal = kCaptionEdgeDiagonal;
+  std::vector<EdgeLayer> layers;
+  if (look.shadow.has_value()) {
+    layers.push_back(
+        EdgeLayer{.direction = Point{look.shadow->x_em, look.shadow->y_em},
+                  .colour = look.shadow->colour,
+                  .in_em = true});
+  }
+  if (look.outline.has_value()) {
+    const float width = look.outline->width_em;
+    for (const Point direction :
+         {Point{-1, 0}, Point{1, 0}, Point{0, -1}, Point{0, 1},
+          Point{-kDiagonal, -kDiagonal}, Point{kDiagonal, -kDiagonal},
+          Point{-kDiagonal, kDiagonal}, Point{kDiagonal, kDiagonal}}) {
+      layers.push_back(EdgeLayer{
+          .direction = Point{direction.x * width, direction.y * width},
+          .colour = look.outline->colour,
+          .in_em = true});
+    }
+  }
+  return layers;
+}
+
 void PaintCaptionWindow(DrawList* list, const CaptionItem& item,
                         const CaptionPaintContext& context) {
   const auto& preferences = context.input->caption_preferences;
-  Rgba base = context.style->scrim;
-  base.alpha = 0.0F;
   const Rgba colour =
-      CaptionColour(base, preferences.window_color, preferences.window_opacity);
+      CaptionColour(context.look->window, preferences.window_color,
+                    preferences.window_opacity);
   if (!(colour.alpha > 0)) {
     return;
   }
-  const float margin = context.style->small * context.scale;
+  const float margin = CaptionPadding(context);
   list->FillRoundedRect(
       Rect{item.box.x - margin, item.box.y - margin,
            item.box.width + (2 * margin), item.box.height + (2 * margin)},
-      context.style->radius_small, Scaled(colour, item.paint.opacity));
+      CaptionRadius(context), Scaled(colour, item.paint.opacity));
 }
 
 float CaptionLineStart(const CaptionItem& item,
                        const CaptionPaintContext& context,
                        const CaptionLine& line) {
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   const float available = std::max(0.0F, item.box.width - (2 * padding));
   const auto alignment =
       CaptionAlignmentOf(item.cue->alignment, item.cue->right_to_left);
@@ -1060,7 +1108,7 @@ float CaptionLineStart(const CaptionItem& item,
 float CaptionLineTop(const CaptionItem& item,
                      const CaptionPaintContext& context,
                      const CaptionLine& line) {
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   const float available = std::max(0.0F, item.box.height - (2 * padding));
   const auto alignment =
       CaptionAlignmentOf(item.cue->alignment, item.cue->right_to_left);
@@ -1098,7 +1146,7 @@ class CaptionColumns {
 
 void PaintVerticalRunBackgrounds(DrawList* list, const CaptionItem& item,
                                  const CaptionPaintContext& context) {
-  CaptionColumns columns(item, context.style->small * context.scale);
+  CaptionColumns columns(item, CaptionPadding(context));
   for (const CaptionLine& line : item.paint.lines) {
     const float left = columns.Next(line);
     float run_y = CaptionLineTop(item, context, line);
@@ -1120,7 +1168,7 @@ void PaintCaptionRunBackgrounds(DrawList* list, const CaptionItem& item,
     PaintVerticalRunBackgrounds(list, item, context);
     return;
   }
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   float line_y = item.box.y + padding;
   for (const CaptionLine& line : item.paint.lines) {
     line_y += line.mark_lead;
@@ -1146,7 +1194,9 @@ Rgba CaptionEdgeColour(const CaptionRun& run, const EdgeLayer* layer,
     return run.colour;
   }
   const float thickness =
-      std::max(kMinimumEdgeThickness, run.size * kCaptionEdgeThicknessFraction);
+      layer->in_em ? run.size
+                   : std::max(kMinimumEdgeThickness,
+                              run.size * kCaptionEdgeThicknessFraction);
   Rgba colour = layer->colour;
   colour.alpha *= run.colour.alpha;
   *shift =
@@ -1265,7 +1315,7 @@ void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
   const CaptionPaint& paint = item.paint;
   const FontMetrics metrics = context.input->shaper->Metrics();
   const float sideways_shift = (metrics.ascent + metrics.descent) / 2;
-  CaptionColumns columns(item, context.style->small * context.scale);
+  CaptionColumns columns(item, CaptionPadding(context));
   for (std::size_t index = 0; index < paint.lines.size(); ++index) {
     const CaptionLine& line = paint.lines[index];
     const float left = columns.Next(line);
@@ -1321,7 +1371,7 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
     return;
   }
   const CaptionPaint& paint = item.paint;
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   float line_y = item.box.y + padding;
   for (std::size_t index = 0; index < paint.lines.size(); ++index) {
     const CaptionLine& line = paint.lines[index];
@@ -1366,14 +1416,13 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
 void PaintCaptionText(DrawList* list, const CaptionItem& item,
                       const CaptionPaintContext& context) {
   const CaptionPaint& paint = item.paint;
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   const bool clipped = paint.size.width + (2 * padding) > item.box.width ||
                        paint.size.height + (2 * padding) > item.box.height;
   if (clipped) {
     list->PushClip(item.box);
   }
-  for (const EdgeLayer& layer : EdgeLayersOf(
-           context.input->caption_preferences.edge_style, *context.style)) {
+  for (const EdgeLayer& layer : CaptionEdgeLayers(context)) {
     PaintCaptionGlyphs(list, item, context, &layer);
   }
   PaintCaptionGlyphs(list, item, context, nullptr);
@@ -1669,7 +1718,7 @@ CaptionCollection CollectCaptionItems(
     const std::vector<const umbra::player::TextCue*>& active_cues,
     const CaptionPaintContext& context, const CaptionAreas& areas,
     double media_time) {
-  const float padding = context.style->small * context.scale;
+  const float padding = CaptionPadding(context);
   CaptionCollection collection;
   collection.items.resize(active_cues.size());
   std::vector<std::string> regions;
@@ -1786,9 +1835,12 @@ CaptionMotions::Key MotionKey(const FrameInput& input,
 Rect PaintedBounds(const CaptionItem& item,
                    const CaptionPaintContext& context) {
   const auto& preferences = context.input->caption_preferences;
-  const float margin = preferences.window_opacity.value_or(0) > 0
-                           ? context.style->small * context.scale
-                           : 0.0F;
+  const float margin =
+      CaptionColour(context.look->window, preferences.window_color,
+                    preferences.window_opacity)
+                  .alpha > 0
+          ? CaptionPadding(context)
+          : 0.0F;
   Rect bounds = item.box.Inflated(margin);
   if (item.clip.has_value()) {
     bounds = bounds.Intersected(*item.clip);
@@ -1935,16 +1987,21 @@ void PaintCaptions(DrawList* list, const FrameInput& input, const Style& style,
       (static_cast<double>(kCaptionGlyphAtlasSafetyDivisor) * density);
   const Rect viewport{0, 0, input.viewport.width, input.viewport.height};
   const Rect ass_area = input.video_rect.Empty() ? viewport : input.video_rect;
+  const CaptionLook look =
+      CaptionLookFor(input.caption_appearance, preferences);
+  penumbra::CaptionPreferences sized = preferences;
+  sized.font_size_scale = look.font_size_scale;
   const float scale = CaptionScale(
-      preferences, LargestCaptionSize(active_cues, style, max_size, ass_area),
+      sized, LargestCaptionSize(active_cues, style, max_size, ass_area),
       max_size);
   const CaptionPaintContext context{.input = &input,
                                     .style = &style,
                                     .scale = scale,
                                     .max_size = max_size,
-                                    .font = CaptionFontSize(input, style)};
+                                    .font = CaptionFontSize(input, style),
+                                    .look = &look};
   const double media_time = static_cast<double>(input.media_time_us) / 1.0e6;
-  const float padding = style.small * scale;
+  const float padding = CaptionPadding(context);
   const Rect safe_area = SafeCaptionArea(input, viewport);
   const CaptionAreas areas{
       .safe = safe_area,
@@ -2991,9 +3048,13 @@ class Painter {
     const float radius = minimal ? 0.0F : track.height / 2;
     const double fraction = PlayheadFraction(seek_bar, Position());
     const float played_width = track.width * static_cast<float>(fraction);
+    if (!minimal) {
+      CutTrackForChapters(control, track, window);
+    }
     Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
-      list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
+      PaintTrackSegment(track, control.rtl, 0, track.width,
+                        Scaled(style_.track, alpha), radius);
       if (!resting || progress.rest == umbra::ui::ProgressRest::kBuffered) {
         PaintBuffered(seek_bar, window, track, control.rtl,
                       Scaled(style_.buffered, alpha), radius);
@@ -3001,10 +3062,10 @@ class Painter {
       PaintTrackSegment(track, control.rtl, 0, played_width,
                         Scaled(style_.played, alpha), radius);
       if (!minimal) {
-        PaintChapterCuts(seek_bar, window, track, control.rtl, alpha);
         PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
     });
+    chapter_pieces_.clear();
     if (minimal) {
       return;
     }
@@ -3198,36 +3259,6 @@ class Painter {
     });
   }
 
-  void PaintChapterCuts(const umbra::ui::SeekBarSection& seek_bar,
-                        const Window& window, const Rect& track, bool rtl,
-                        float alpha) {
-    if (view_model_->progress.segments !=
-        umbra::ui::ProgressSegments::kChapters) {
-      return;
-    }
-    std::vector<Micros> edges;
-    for (const umbra::ui::Chapter& chapter : seek_bar.chapters) {
-      edges.push_back(chapter.start_us);
-      edges.push_back(chapter.end_us);
-    }
-    std::ranges::sort(edges);
-    const auto repeated = std::ranges::unique(edges);
-    edges.erase(repeated.begin(), repeated.end());
-    for (const Micros edge : edges) {
-      if (edge <= window.start || edge >= window.end) {
-        continue;
-      }
-      const float at =
-          track.width * static_cast<float>(FractionOf(window, edge));
-      list_.FillRoundedRect(
-          Rect{track.FromStart(at - (kChapterCutWidth / 2), kChapterCutWidth,
-                               rtl),
-               track.y - kChapterCutOverhang, kChapterCutWidth,
-               track.height + (2 * kChapterCutOverhang)},
-          0, Scaled(kChapterCutColour, alpha));
-    }
-  }
-
   void PaintTrackSegment(const Rect& track, bool rtl, float start, float width,
                          const Rgba& colour, float radius) {
     if (width <= 0 || colour.alpha <= 0) {
@@ -3235,6 +3266,48 @@ class Painter {
     }
     const Rect segment{track.FromStart(start, width, rtl), track.y, width,
                        track.height};
+    if (!chapter_pieces_.empty()) {
+      PaintBetweenChapters(segment,
+                           [&] { PaintWholeSegment(segment, colour, radius); });
+      return;
+    }
+    PaintWholeSegment(segment, colour, radius);
+  }
+
+  template <typename Paint>
+  void PaintBetweenChapters(const Rect& segment, Paint paint) {
+    for (const LineSpan& piece : chapter_pieces_) {
+      const float left = std::max(piece.start, segment.x);
+      const float right = std::min(piece.end, segment.Right());
+      if (right <= left) {
+        continue;
+      }
+      list_.PushClip(Rect{left, segment.y - segment.height, right - left,
+                          segment.height * 3});
+      paint();
+      list_.PopClip();
+    }
+  }
+
+  template <typename Paint>
+  void PaintClearOfChapters(Paint paint) {
+    if (chapter_pieces_.empty()) {
+      paint();
+      return;
+    }
+    const std::size_t count = chapter_pieces_.size();
+    for (std::size_t index = 0; index < count; ++index) {
+      const float left = index == 0 ? 0 : chapter_pieces_[index].start;
+      const float right = index + 1 == count ? input_.viewport.width
+                                             : chapter_pieces_[index].end;
+      list_.PushClip(Rect{left, 0, right - left, input_.viewport.height});
+      paint();
+      list_.PopClip();
+    }
+  }
+
+  void PaintWholeSegment(const Rect& segment, const Rgba& colour,
+                         float radius) {
     std::vector<Point> cuts;
     std::ranges::copy_if(track_cuts_, std::back_inserter(cuts),
                          [&](const Point& cut) {
@@ -3350,6 +3423,7 @@ class Painter {
     auto rail = kProgressRailColour;
     rail.alpha = track_look_.rail_opacity * alpha;
     const float dot = CutTrackForAds(control, placed, window);
+    CutTrackForChapters(control, track, window);
     Moved(TrackPose(), track, [&] {
       Occupy(track, alpha);
       PaintTrackSegment(track, control.rtl, 0, track.width, rail, radius);
@@ -3368,20 +3442,22 @@ class Painter {
       }
       if (ShowsShadows() && control.growth != TrackGrowth::kFromEdge &&
           played > 0 && track_cuts_.empty()) {
-        PaintBoxShadow(Rect{track.FromStart(0, played, control.rtl), track.y,
-                            played, track.height},
-                       kControlShadowOffset, kPlayedShadowSigma,
-                       kPlayedShadowOpacity * alpha);
+        PaintClearOfChapters([&] {
+          PaintBoxShadow(Rect{track.FromStart(0, played, control.rtl), track.y,
+                              played, track.height},
+                         kControlShadowOffset, kPlayedShadowSigma,
+                         kPlayedShadowOpacity * alpha);
+        });
       }
       PaintTrackSegment(track, control.rtl, 0, played,
                         Scaled(style_.played, alpha), radius);
-      PaintChapterCuts(seek_bar, window, track, control.rtl, alpha);
       if (progress.ad_marks == umbra::ui::AdMarks::kDot) {
         PaintAdDots(dot, edge, alpha * AdDotPresence(theme));
       } else if (track_look_.near || theme.rest_opacity > 0) {
         PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
     });
+    chapter_pieces_.clear();
     if (track_look_.knob_scale > 0 && view.enabled) {
       const Rgba colour = Scaled(style_.played, alpha);
       const float scale =
@@ -3400,6 +3476,67 @@ class Painter {
     if (Focused(control.id) &&
         view_model_->modes.layout != umbra::ui::Layout::kTv) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void CutTrackForChapters(const ControlLayout& control, const Rect& track,
+                           const Window& window) {
+    chapter_pieces_.clear();
+    const auto& seek_bar = view_model_->seek_bar;
+    if (!ChaptersDrawn(*view_model_, input_.viewport.width) ||
+        seek_bar.chapters.empty()) {
+      return;
+    }
+    const auto& progress = view_model_->progress;
+    const float scale = view_model_->modes.layout == umbra::ui::Layout::kTv
+                            ? kTvTrackScale
+                            : 1.0F;
+    const float rest = progress.style
+                           ? static_cast<float>(progress.style->rest_height_px)
+                           : track.height / scale;
+    const float awake =
+        progress.style ? static_cast<float>(progress.style->awake_height_px)
+                       : rest;
+    const Micros position =
+        seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
+    const bool dots = progress.ad_marks == umbra::ui::AdMarks::kDot;
+    const float dot = scale * std::max(kAdDotAwake, awake + kAdDotGrowth);
+    const float dot_reach =
+        (dot * (control.region == "edge" ? kEdgeAdDotHeight : 0.5F)) +
+        kAdDotGap;
+    std::vector<LineSpan> clear;
+    for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
+      if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
+          marker.played || (dots && marker.start_us <= position) ||
+          marker.start_us > window.end ||
+          marker.start_us + marker.duration_us < window.start) {
+        continue;
+      }
+      const float from =
+          track.width * static_cast<float>(FractionOf(window, marker.start_us));
+      if (dots) {
+        const float at = track.FromStart(from, 0, control.rtl);
+        clear.push_back(LineSpan{at - dot_reach, at + dot_reach});
+        continue;
+      }
+      const float to = std::max(
+          from + track.height,
+          track.width * static_cast<float>(FractionOf(
+                            window, marker.start_us + marker.duration_us)));
+      const float a = track.FromStart(from, 0, control.rtl);
+      const float b = track.FromStart(to, 0, control.rtl);
+      clear.push_back(LineSpan{std::min(a, b), std::max(a, b)});
+    }
+    const std::vector<LineSpan> gaps =
+        ChapterGaps(ChapterLine{.x = track.x,
+                                .width = track.width,
+                                .rtl = control.rtl,
+                                .window_start = window.start,
+                                .window_end = window.end,
+                                .gap = ChapterGapWidth(rest, scale)},
+                    seek_bar.chapters, clear);
+    if (!gaps.empty()) {
+      chapter_pieces_ = LinePieces(track.x, track.width, gaps);
     }
   }
 
@@ -4861,6 +4998,7 @@ class Painter {
   TrackLook track_look_;
   LineDrawing volume_line_;
   std::vector<Point> track_cuts_;
+  std::vector<LineSpan> chapter_pieces_;
   float cut_radius_ = 0;
   std::optional<IconShadow> icon_shadow_;
   float icon_turn_ = 0;

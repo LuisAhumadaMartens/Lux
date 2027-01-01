@@ -1,0 +1,10 @@
+WEBVTT
+
+STYLE
+::cue(.authored) {
+  color: #40c0ff;
+  background-color: rgba(32, 64, 0, 0.8);
+}
+
+00:00:00.000 --> 00:00:02.000
+Plain words and <c.authored>authored words</c>

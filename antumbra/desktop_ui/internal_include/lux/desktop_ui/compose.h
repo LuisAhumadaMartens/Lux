@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -97,6 +98,7 @@ struct FrameInput {
       caption_bitmaps = nullptr;
   std::int64_t media_time_us = 0;
   penumbra::CaptionPreferences caption_preferences;
+  std::optional<umbra::text::CaptionAppearance> caption_appearance;
   CaptionLayoutOptions caption_layout;
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;

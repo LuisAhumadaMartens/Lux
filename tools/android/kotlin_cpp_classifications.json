@@ -40,8 +40,11 @@
       "reason": "This is the native desktop window and its options. Android hosts its own player view.",
       "symbols": {
         "umbra::base::": "TickClock",
-        "lux::desktop_ui::": "DesktopWindow DesktopWindowOptions NextVideo PanelItem PanelItemKind ThemeDiagnostic ThemeOperation ThemeRegistration ThemeReport ThemeSeverity VideoEffect VideoEffectParameter VideoEffectStatus",
-        "lux::desktop_ui::DesktopWindow::": "Create DesktopWindow LatestThemeReport PlayVast PumpEvents RegisterTheme RegisterVideoEffect RenderFrame ResumeAd SetNextVideo SetPanelChoiceHandler SetPlayNextHandler ShowPanel operator= ~DesktopWindow",
+        "lux::desktop_ui::": "CaptionStyleDiagnostic CaptionStyleReport CaptionStyleSeverity DesktopWindow DesktopWindowOptions NextVideo PanelItem PanelItemKind ThemeDiagnostic ThemeOperation ThemeRegistration ThemeReport ThemeSeverity VideoEffect VideoEffectParameter VideoEffectStatus",
+        "lux::desktop_ui::DesktopWindow::": "Create DesktopWindow LatestThemeReport PlayVast PumpEvents RegisterCaptionStyle RegisterTheme RegisterVideoEffect RenderFrame ResumeAd SetNextVideo SetPanelChoiceHandler SetPlayNextHandler ShowPanel operator= ~DesktopWindow",
+        "lux::desktop_ui::CaptionStyleDiagnostic::": "member message rule severity",
+        "lux::desktop_ui::CaptionStyleReport::": "diagnostics id registered",
+        "lux::desktop_ui::CaptionStyleSeverity::": "kError kWarning",
         "lux::desktop_ui::NextVideo::": "duration_seconds poster_height poster_rgba poster_width source title",
         "lux::desktop_ui::DesktopWindowOptions::": "fullscreen height title width",
         "lux::desktop_ui::PanelItem::": "children id kind label selected",

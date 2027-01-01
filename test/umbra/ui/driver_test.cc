@@ -55,7 +55,7 @@ class UiDriverTest : public testing::Test {
     return absl::ToInt64Microseconds(clock_.NowTicks().SinceOrigin());
   }
 
-  void AdvanceMillis(int millis) {
+  void AdvanceMillis(std::int64_t millis) {
     const Micros target = Now() + (static_cast<Micros>(millis) * 1000);
     for (;;) {
       const auto due = std::ranges::min_element(
@@ -1301,6 +1301,62 @@ TEST_F(UiDriverTest, ForeignInputsReachTheMachineUnchanged) {
   effects = DrainHostEffects();
   ASSERT_EQ(effects.size(), 1U);
   EXPECT_TRUE(std::holds_alternative<AdClickThroughRequested>(effects.back()));
+}
+
+TEST_F(UiDriverTest, ASourceWithNothingLoadingRestsIdleWithPlayEnabled) {
+  player_.sample.has_source = true;
+  player_.sample.loading = false;
+  Create();
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_FALSE(initial->modes.spinner);
+  const ControlView* play =
+      FindControl(initial->controls.controls, ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  AdvanceMillis(500);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  driver_->Dispatch(Intent{TogglePlay{}});
+  EXPECT_EQ(player_.calls, std::vector<std::string>{"play"});
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  AdvanceMillis(Options().config.spinner_delay_ms - 1);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+  AdvanceMillis(1);
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
+TEST_F(UiDriverTest, ADeferredLoadSignalRestsIdleUntilPlaybackWaits) {
+  Create();
+  player_.sample.has_source = true;
+  player_.sample.loading = false;
+  player_.Emit(PlayerSignal::kLoadStart);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_FALSE(initial->modes.spinner);
+  const ControlView* play =
+      FindControl(initial->controls.controls, ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  AdvanceMillis(500);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  player_.sample.loading = true;
+  player_.sample.paused = false;
+  player_.Emit(PlayerSignal::kWaiting);
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  AdvanceMillis(Options().config.spinner_delay_ms);
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
 }
 
 TEST(HostEffectTest, SplitsEffectsBetweenThePlayerAndTheHost) {

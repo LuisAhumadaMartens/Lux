@@ -854,9 +854,20 @@ below 240 px.
 - Below 240 px the bar holds Play, Unmute, Skip and fullscreen over a 3 px progress line at the lower edge. Learn more,
   the pod position and the time leave it.
 
-With `ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
-[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md), with the part
-`seekbar-chapter`.
+With `ui.progress.segments` set to `chapters`, which every official theme sets, the seek bar is cut at each boundary of
+the [chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) with a real
+gap: a mask on the track lets the picture show through, and nothing is painted over it. The gap runs through the empty,
+buffered, soft and filled parts. It is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. The
+cut ends are straight; only the ends of the whole line are round. `web/chapter_gaps.mjs` works out the gaps and the
+mask.
+
+- At least 16 px of line stay between a cut and the clear space around an ad mark, dot or dash. With less, the cut is
+  left out and returns once that ad has played, so no short piece of line stands between them.
+- There are no chapters on a live stream, during an ad, in a player under 240 px or on the volume.
+- While a finger drags the seek bar, the time above it is headed by the chapter's name in bold, on one line of at most
+  148 px that ends in an ellipsis. A chapter without a title shows no name.
+
+The `seekbar-chapter` part is gone, since no element is drawn at a cut.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

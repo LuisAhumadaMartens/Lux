@@ -83,6 +83,12 @@ points, in order:
 4. Its codec is the most efficient: AV1, then HEVC, VP9 and H.264.
 5. It has the highest frame rate, then the highest bit rate.
 
+Each port says whether its display is HDR. Players built on the C interface report it with their theme contexts; the
+web player takes it from the `data-lux-dynamic-range` attribute. The desktop player asks its presenter on every frame:
+the display counts as HDR when the window can show PQ (HDR10) or extended linear output, so moving the window to another
+screen changes the choice. The Metal presenter tone-maps HDR to SDR and reports neither, so on macOS the menu keeps the
+SDR variant of each resolution.
+
 Choosing a row pins that variant. A row without a resolution, such as an audio-only rendition, stays on its own.
 Each row of the menu in the view model carries a `video` object with the width, height, frame rate, codec, range and
 bit rate of its variant, so a theme can draw tags or a chart. The Auto row carries those of the rendition that plays,
