@@ -15,6 +15,7 @@ export type UiStringKey =
   | "control.cancel"
   | "control.fullscreen"
   | "control.go_live"
+  | "control.hdr"
   | "control.live"
   | "control.mute"
   | "control.pause"
@@ -258,6 +259,14 @@ export const uiStrings = {
     "en-XA": "[Gó tó lívé ~~~]",
     "es": "Ir al vivo",
     "ru": "Перейти в эфир"
+  },
+  "control.hdr": {
+    "ar-XB": "[HDR]",
+    "ca": "HDR",
+    "en": "HDR",
+    "en-XA": "[HDR ~~~]",
+    "es": "HDR",
+    "ru": "HDR"
   },
   "control.live": {
     "ar-XB": "[LIVE]",

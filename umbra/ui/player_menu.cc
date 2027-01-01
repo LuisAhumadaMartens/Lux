@@ -297,6 +297,11 @@ std::optional<MenuNode> RangeSubmenu(const TrackCatalogue& tracks) {
     if (choice.label.empty()) {
       submenu.children.push_back(
           Choice(std::string(choice.id), "menu.quality.auto", selected, {}));
+      const auto current =
+          std::ranges::find_if(tracks.quality, &QualityOption::current);
+      if (current != tracks.quality.end()) {
+        submenu.children.back().video = VideoOf(*current);
+      }
     } else {
       submenu.children.push_back(Choice(std::string(choice.id), "menu.literal",
                                         selected,

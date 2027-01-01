@@ -1,6 +1,94 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
   "player": {
+    "hdr": {
+      "badge": {
+        "focus_ring_width": {
+          "$type": "dimension",
+          "$value": {
+            "value": 4,
+            "unit": "px"
+          },
+          "$description": "Width of the HDR badge focus ring."
+        },
+        "focus_shadow": {
+          "$type": "shadow",
+          "$value": {
+            "color": {
+              "colorSpace": "oklch",
+              "components": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "alpha": 0.3
+            },
+            "offsetX": {
+              "value": 0,
+              "unit": "px"
+            },
+            "offsetY": {
+              "value": 4,
+              "unit": "px"
+            },
+            "blur": {
+              "value": 16,
+              "unit": "px"
+            },
+            "spread": {
+              "value": 4,
+              "unit": "px"
+            }
+          },
+          "$description": "Soft shadow of the focused HDR badge."
+        },
+        "font_size": {
+          "$type": "dimension",
+          "$value": {
+            "value": 10,
+            "unit": "px"
+          },
+          "$description": "Text size of the HDR badge."
+        },
+        "letter_spacing": {
+          "$type": "dimension",
+          "$value": {
+            "value": 0.4,
+            "unit": "px"
+          },
+          "$description": "Letter spacing of the HDR badge."
+        },
+        "padding_block": {
+          "$type": "dimension",
+          "$value": {
+            "value": 3,
+            "unit": "px"
+          },
+          "$description": "Vertical padding inside the HDR badge."
+        },
+        "padding_inline": {
+          "$type": "dimension",
+          "$value": {
+            "value": 5,
+            "unit": "px"
+          },
+          "$description": "Horizontal padding inside the HDR badge."
+        },
+        "remote_fill": {
+          "$type": "color",
+          "$value": {
+            "colorSpace": "oklch",
+            "components": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "alpha": 0.2
+          },
+          "$description": "Fill of the selected HDR badge before remote focus."
+        }
+      }
+    },
     "live": {
       "badge": {
         "gap": {

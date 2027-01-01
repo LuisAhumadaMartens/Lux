@@ -92,7 +92,7 @@ TextBlock LiveBadgeLabel(const LayoutInput& input) {
 }
 
 bool ShowsLabel(ControlId id, float width) {
-  return id == ControlId::kLive ||
+  return id == ControlId::kHdr || id == ControlId::kLive ||
          (id == ControlId::kAdLearnMore && width >= kCompactPlayerWidth);
 }
 
@@ -122,6 +122,9 @@ void PlaceLiveBadge(ControlLayout& control, const LayoutInput& input,
 
 float ControlWidth(const ControlView& control, const LayoutInput& input,
                    const Style& style) {
+  if (control.id == ControlId::kHdr) {
+    return style.target;
+  }
   if (control.id == ControlId::kLive) {
     return std::max(style.target, LiveBadgeWidth(LiveBadgeLabel(input)));
   }
@@ -142,6 +145,21 @@ ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
                        const FontMetrics& metrics) {
   const bool rtl = input.view_model->modes.control_bar_rtl;
   ControlLayout placed = PlaceControl(control, hit, style, rtl);
+  if (control.id == ControlId::kHdr) {
+    TextBlock label = MakeBlock(*input.shaper, *input.catalogue,
+                                input.catalogue->Resolve(control.label_key, {}),
+                                kHdrBadgeFont);
+    for (ShapedGlyph& glyph : label.shaped.glyphs) {
+      glyph.x_advance += kHdrBadgeTracking;
+    }
+    label.shaped.advance +=
+        kHdrBadgeTracking * static_cast<float>(label.shaped.glyphs.size());
+    label.origin =
+        Point{hit.Centre().x - (label.shaped.advance * label.font_size / 2),
+              BaselineIn(metrics, label.font_size, hit.y, hit.height)};
+    placed.label = std::move(label);
+    return placed;
+  }
   if (control.id == ControlId::kLive) {
     PlaceLiveBadge(placed, input, metrics);
     return placed;
@@ -1741,6 +1759,9 @@ class Packer {
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
     if (id == ControlId::kReplayCentre ||
         !umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
+        (id == ControlId::kHdr &&
+         (input_->viewport.width < kCompactPlayerWidth ||
+          (ThemedUpright(*input_) && Visible(ControlId::kLive) != nullptr))) ||
         (id == ControlId::kVolume &&
          (view_model_->modes.layout == umbra::ui::Layout::kTv ||
           Visible(ControlId::kMute) != nullptr))) {

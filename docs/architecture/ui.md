@@ -743,6 +743,10 @@ its choices without moving the focus. The arrow towards the choices enters them 
 a right-to-left layout. A pick can name a row of either column, and `MenuBack` closes the menu from both. Plug-in panels
 have one column and keep the rules above. [Amendment](../adr/0028-headless-ui-state-machine.md).
 
+When a detailed theme has playable HDR and SDR renditions, its control bar shows an HDR pill reflecting the active
+range. Activating it selects SDR while HDR is playing; otherwise it restores automatic range selection. The pill is
+hidden below 620 px and on an upright live bar.
+
 A host opens a separate page with `OpenPluginPanel{root}`. The root's identifier names the panel. While it is
 open, the menu section carries `plugin: true` and the displayed root. Its path, highlight and input use the
 settings menu rules. An activation emits `PluginChoice{panel_id, item_id}` to the host. A track refresh can

@@ -589,6 +589,18 @@ values = [
   { name = "ToggleErrorDetails", c_name = "TOGGLE_ERROR_DETAILS", value = 59 },
   { name = "PointerLeftPlayer", c_name = "POINTER_LEFT_PLAYER", value = 60 },
   { name = "PointerEnteredPlayer", c_name = "POINTER_ENTERED_PLAYER", value = 61 },
+  { name = "SetPictureRange", c_name = "SET_PICTURE_RANGE", value = 62 },
+]
+
+[[enums]]
+name = "LuxUiPictureRange"
+c_prefix = "LUX_UI_PICTURE_RANGE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Auto", c_name = "AUTO", value = 0 },
+  { name = "Hdr", c_name = "HDR", value = 1 },
+  { name = "Sdr", c_name = "SDR", value = 2 },
 ]
 
 [event_struct]

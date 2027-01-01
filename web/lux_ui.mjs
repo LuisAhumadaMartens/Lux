@@ -134,7 +134,8 @@ export const LuxUiIntent = Object.freeze({
   REPORT_AD_VOLUME: 58,
   TOGGLE_ERROR_DETAILS: 59,
   POINTER_LEFT_PLAYER: 60,
-  POINTER_ENTERED_PLAYER: 61
+  POINTER_ENTERED_PLAYER: 61,
+  SET_PICTURE_RANGE: 62
 });
 
 export const luxUiSectionNames = Object.freeze([

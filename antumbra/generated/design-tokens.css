@@ -329,6 +329,13 @@
   --lux-motion-time-medium: 200ms;
   --lux-motion-time-short: 120ms;
   --lux-opacity-scale-disabled: 0.48;
+  --lux-player-hdr-badge-focus_ring_width: 4px;
+  --lux-player-hdr-badge-focus_shadow: 0px 4px 16px 4px rgb(0% 0% 0% / 30%);
+  --lux-player-hdr-badge-font_size: 10px;
+  --lux-player-hdr-badge-letter_spacing: 0.4px;
+  --lux-player-hdr-badge-padding_block: 3px;
+  --lux-player-hdr-badge-padding_inline: 5px;
+  --lux-player-hdr-badge-remote_fill: rgb(100% 100% 100% / 20%);
   --lux-player-live-badge-dot: rgb(100% 100% 100% / 60%);
   --lux-player-live-badge-dot_size: 7px;
   --lux-player-live-badge-edge_dot: rgb(94.118% 19.216% 29.019%);
@@ -601,6 +608,8 @@
     --lux-color-neutral-1000: oklch(0% 0 0);
     --lux-color-scheme-high-focus: oklch(96.79% 0.211 109.78);
     --lux-color-scrim-media: oklch(0% 0 0 / 72%);
+    --lux-player-hdr-badge-focus_shadow: 0px 4px 16px 4px oklch(0% 0 0 / 30%);
+    --lux-player-hdr-badge-remote_fill: oklch(100% 0 0 / 20%);
     --lux-player-live-badge-dot: oklch(100% 0 0 / 60%);
     --lux-player-live-badge-edge_dot: oklch(62.4158% 0.2231 20.423);
     --lux-player-live-badge-edge_foreground: oklch(17.8233% 0.0337 271.968);

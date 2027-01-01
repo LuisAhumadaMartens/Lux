@@ -76,6 +76,7 @@ enum class ControlId : std::uint16_t {
   kUpNextPlay = 12,
   kUpNextCancel = 13,
   kCaptions = 14,
+  kHdr = 15,
   kFirstCustom = 64,
 };
 

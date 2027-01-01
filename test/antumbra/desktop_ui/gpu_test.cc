@@ -66,6 +66,7 @@
 #include "umbra/ui/driver.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
+#include "umbra/ui/player_menu.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
@@ -576,6 +577,93 @@ TEST(DesktopUiGoldenComparisonTest, OnePixelLayoutRegressionExceedsTolerance) {
 
 TEST_P(DesktopUiGoldenTest, PlayingWithControls) {
   RunGolden("playing", testing::Playing);
+}
+
+TEST_P(DesktopUiGoldenTest, HdrPillAtEachViewport) {
+  struct Frame {
+    std::int32_t width;
+    std::int32_t height;
+  };
+  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.beam", .options = {}, .layout = {}});
+  ASSERT_TRUE(theme.ok()) << theme.status();
+  for (const Frame frame :
+       {Frame{.width = 960, .height = 540}, Frame{.width = 600, .height = 338},
+        Frame{.width = 400, .height = 225},
+        Frame{.width = 390, .height = 693}}) {
+    RigOptions options = Options();
+    options.ui.theme = theme->feed;
+    options.width = frame.width;
+    options.height = frame.height;
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Playing(rig->harness);
+    umbra::ui::TrackCatalogue tracks;
+    tracks.quality = {{.id = "sdr",
+                       .label = "",
+                       .height = 1080,
+                       .bitrate_bps = 5'000'000,
+                       .width = 1920,
+                       .frame_rate = 30,
+                       .codec = umbra::ui::QualityCodec::kUnknown,
+                       .range = umbra::ui::QualityRange::kSdr,
+                       .playable = true,
+                       .current = false},
+                      {.id = "hdr",
+                       .label = "",
+                       .height = 1080,
+                       .bitrate_bps = 6'000'000,
+                       .width = 1920,
+                       .frame_rate = 30,
+                       .codec = umbra::ui::QualityCodec::kUnknown,
+                       .range = umbra::ui::QualityRange::kPq,
+                       .playable = true,
+                       .current = true}};
+    rig->harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            tracks, "", {}, false, false, true,
+            {.detailed = true, .panel = false, .quality_bars = true})});
+    rig->harness.Send(umbra::ui::ShowControls{});
+    const auto snapshot = rig->harness.Driver().TakeSnapshot();
+    const auto hdr = std::ranges::find_if(
+        snapshot->controls.controls, [](const umbra::ui::ControlView& control) {
+          return control.id == umbra::ui::ControlId::kHdr;
+        });
+    ASSERT_NE(hdr, snapshot->controls.controls.end());
+    ASSERT_TRUE(hdr->visible);
+    ASSERT_TRUE(hdr->pressed.value_or(false));
+    ExpectGolden("hdr_pill_" + std::to_string(frame.width) + "x" +
+                     std::to_string(frame.height),
+                 rig->Render());
+    if (frame.width == 960) {
+      tracks.quality[0].current = true;
+      tracks.quality[1].current = false;
+      rig->harness.Send(umbra::ui::SetMenu{
+          .root = umbra::ui::BuildPlayerMenu(
+              tracks, "", {}, false, false, true,
+              {.detailed = true, .panel = false, .quality_bars = true})});
+      const auto sdr_snapshot = rig->harness.Driver().TakeSnapshot();
+      const auto sdr_hdr = std::ranges::find_if(
+          sdr_snapshot->controls.controls,
+          [](const umbra::ui::ControlView& control) {
+            return control.id == umbra::ui::ControlId::kHdr;
+          });
+      ASSERT_NE(sdr_hdr, sdr_snapshot->controls.controls.end());
+      EXPECT_FALSE(sdr_hdr->pressed.value_or(false));
+      ExpectGolden("hdr_pill_sdr_960x540", rig->Render());
+      tracks.quality[0].current = false;
+      tracks.quality[1].current = true;
+      rig->harness.Send(umbra::ui::SetMenu{
+          .root = umbra::ui::BuildPlayerMenu(
+              tracks, "", {}, false, false, true,
+              {.detailed = true, .panel = false, .quality_bars = true})});
+      rig->harness.Send(
+          umbra::ui::FocusControl{.id = umbra::ui::ControlId::kHdr});
+      ExpectGolden("hdr_pill_focus_960x540", rig->Render());
+    }
+  }
 }
 
 TEST_P(DesktopUiGoldenTest, Paused) { RunGolden("paused", testing::Paused); }

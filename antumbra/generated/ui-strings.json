@@ -214,6 +214,18 @@
         "ru": "Перейти в эфир"
       }
     },
+    "control.hdr": {
+      "arguments": {},
+      "description": "Accessible label for the HDR range toggle in the control bar.",
+      "locales": {
+        "ar-XB": "[HDR]",
+        "ca": "HDR",
+        "en": "HDR",
+        "en-XA": "[HDR ~~~]",
+        "es": "HDR",
+        "ru": "HDR"
+      }
+    },
     "control.live": {
       "arguments": {},
       "description": "Accessible label and visible text of the live badge while playback is at the live edge.",

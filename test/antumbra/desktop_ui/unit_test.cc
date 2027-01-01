@@ -2334,6 +2334,44 @@ TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
               8, 0.001);
 }
 
+TEST_F(LayoutTest, HdrPillAppearsAtTheWideBoundaryAndHidesBelowIt) {
+  const auto hdr_controls = [](umbra::ui::Harness& harness) {
+    testing::Playing(harness);
+    umbra::ui::TrackCatalogue tracks;
+    tracks.quality = {{.id = "sdr",
+                       .label = "",
+                       .height = 1080,
+                       .bitrate_bps = 5'000'000,
+                       .width = 1920,
+                       .frame_rate = 30,
+                       .codec = umbra::ui::QualityCodec::kUnknown,
+                       .range = umbra::ui::QualityRange::kSdr,
+                       .playable = true,
+                       .current = false},
+                      {.id = "hdr",
+                       .label = "",
+                       .height = 1080,
+                       .bitrate_bps = 6'000'000,
+                       .width = 1920,
+                       .frame_rate = 30,
+                       .codec = umbra::ui::QualityCodec::kUnknown,
+                       .range = umbra::ui::QualityRange::kPq,
+                       .playable = true,
+                       .current = true}};
+    harness.Send(
+        umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(tracks, "")});
+  };
+  configure_ = [](umbra::ui::UiConfig& config) { config.detailed_menu = true; };
+  const Layout wide = Compute(hdr_controls, Size{620, 360});
+  const ControlLayout* hdr = wide.Find(umbra::ui::ControlId::kHdr);
+  ASSERT_NE(hdr, nullptr);
+  ASSERT_TRUE(hdr->label.has_value());
+  EXPECT_EQ(hdr->label->text, "HDR");
+  EXPECT_GE(hdr->hit.width, 24.0F);
+  EXPECT_GE(hdr->hit.height, 24.0F);
+  EXPECT_EQ(Relayout(Size{619, 360}).Find(umbra::ui::ControlId::kHdr), nullptr);
+}
+
 TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {
   harness_ = std::make_unique<umbra::ui::Harness>();
   harness_->Prepare(true);

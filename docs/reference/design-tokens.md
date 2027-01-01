@@ -130,6 +130,13 @@ aliases and contexts resolve them; renderers use semantic and component tokens.
 | `player.captions.text` | component | `color` | `--lux-player-captions-text` | `lux_token_player_scaptions_stext` | `color.text.primary` | alias | oklch(98.42% 0.0034 247.85), sRGB fallback #f8fafc | Caption text foreground; reserved for the M3 caption-style milestone. |
 | `player.captions.window` | component | `color` | `--lux-player-captions-window` | `lux_token_player_scaptions_swindow` | `color.surface.scrim` | alias | oklch(0% 0 0), sRGB fallback #000000 at 72% alpha | Caption background window; reserved for the M3 caption-style milestone. |
 | `player.focus.ring` | component | `color` | `--lux-player-focus-ring` | `lux_token_player_sfocus_sring` | `color.focus.ring` | alias | oklch(66.2% 0.187 249.8), sRGB fallback #0096ff, Display P3 color(display-p3 0.25632 0.57877 0.96966) | Visible keyboard and D-pad focus ring. |
+| `player.hdr.badge.focus_ring_width` | primitive | `dimension` | `--lux-player-hdr-badge-focus_ring_width` | CSS only |  |  | 4 px | Width of the HDR badge focus ring. |
+| `player.hdr.badge.focus_shadow` | primitive | `shadow` | `--lux-player-hdr-badge-focus_shadow` | CSS only |  |  | 0px 4px 16px 4px oklch(0% 0 0), sRGB fallback #000000 at 30% alpha | Soft shadow of the focused HDR badge. |
+| `player.hdr.badge.font_size` | primitive | `dimension` | `--lux-player-hdr-badge-font_size` | CSS only |  |  | 10 px | Text size of the HDR badge. |
+| `player.hdr.badge.letter_spacing` | primitive | `dimension` | `--lux-player-hdr-badge-letter_spacing` | CSS only |  |  | 0.4 px | Letter spacing of the HDR badge. |
+| `player.hdr.badge.padding_block` | primitive | `dimension` | `--lux-player-hdr-badge-padding_block` | CSS only |  |  | 3 px | Vertical padding inside the HDR badge. |
+| `player.hdr.badge.padding_inline` | primitive | `dimension` | `--lux-player-hdr-badge-padding_inline` | CSS only |  |  | 5 px | Horizontal padding inside the HDR badge. |
+| `player.hdr.badge.remote_fill` | primitive | `color` | `--lux-player-hdr-badge-remote_fill` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 20% alpha | Fill of the selected HDR badge before remote focus. |
 | `player.live.badge.dot` | primitive | `color` | `--lux-player-live-badge-dot` | CSS only |  |  | oklch(100% 0 0), sRGB fallback #ffffff at 60% alpha | Live badge dot colour when behind the edge. |
 | `player.live.badge.dot_size` | primitive | `dimension` | `--lux-player-live-badge-dot_size` | CSS only |  |  | 7 px | Diameter of the live badge dot. |
 | `player.live.badge.edge_dot` | primitive | `color` | `--lux-player-live-badge-edge_dot` | CSS only |  |  | oklch(62.4158% 0.223053 20.423), sRGB fallback #f0314a | Live badge dot colour at the live edge. |

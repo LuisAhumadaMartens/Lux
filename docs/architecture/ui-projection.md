@@ -363,6 +363,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `REPORT_UP_NEXT` | — | Above zero when the host has a next video |
 | `REPORT_AD_VOLUME` | — | Zero when the ad bar has no room for the volume control, above zero when it has |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
+| `SET_PICTURE_RANGE` | `LUX_UI_PICTURE_RANGE_AUTO`, `LUX_UI_PICTURE_RANGE_HDR` or `LUX_UI_PICTURE_RANGE_SDR` | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
 variant's size. The machine clamps fractions and volumes and ignores an intent its state does not allow, so a

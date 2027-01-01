@@ -86,7 +86,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `quality` | `list` | How a `panel` settings menu draws the quality levels | Drawn |
 | `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
 | `volume_side` | `layout` | Side of the bar that holds the volume | Drawn |
-| `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |
+| `details` | `false` | Whether the theme shows technical facts | The settings menu lists statistics; detailed themes show the HDR range toggle when HDR and SDR are both playable |
 
 *Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a
 theme, and draw one state of the bar over a flat shade with their own distances between controls.

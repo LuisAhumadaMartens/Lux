@@ -1225,9 +1225,67 @@ button {
   color: var(--lux-player-button-foreground-hover);
   background: var(--lux-player-button-background-hover);
 }
-button:active, button[aria-pressed="true"]:not([data-control="captions"]), button[aria-expanded="true"]:not([data-control="mute"]) {
+button:active, button[aria-pressed="true"]:not([data-control="captions"], [data-control="hdr"]), button[aria-expanded="true"]:not([data-control="mute"]) {
   color: var(--lux-player-button-foreground-pressed);
   background: var(--lux-player-button-background-pressed);
+}
+button[data-control="hdr"] {
+  padding: 0;
+  gap: 0;
+  color: var(--lux-player-live-badge-foreground);
+  background: transparent;
+}
+button[data-control="hdr"] > .icon {
+  display: none;
+}
+button[data-control="hdr"] .label {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--lux-player-hdr-badge-padding_block) var(--lux-player-hdr-badge-padding_inline);
+  border-width: var(--lux-player-live-badge-stroke);
+  border-style: solid;
+  border-color: var(--lux-player-live-badge-outline);
+  border-radius: var(--lux-player-live-badge-radius);
+  color: inherit;
+  font-size: var(--lux-player-hdr-badge-font_size);
+  font-weight: 700;
+  letter-spacing: var(--lux-player-hdr-badge-letter_spacing);
+  line-height: 1;
+  white-space: nowrap;
+  transition: background .15s;
+}
+:where(.root:not([data-touch-input])) button[data-control="hdr"]:hover {
+  color: var(--lux-player-live-badge-edge_fill);
+  background: transparent;
+}
+:where(.root:not([data-touch-input])) button[data-control="hdr"]:hover .label {
+  border-color: var(--lux-player-live-badge-edge_fill);
+}
+button[data-control="hdr"][aria-pressed="true"] .label {
+  border-color: var(--lux-player-live-badge-edge_fill);
+  background: var(--lux-player-live-badge-edge_fill);
+  color: var(--lux-player-live-badge-edge_foreground);
+}
+.root:has(:focus-visible) button[data-control="hdr"][aria-pressed="true"]:not(:focus-visible) .label,
+.root[data-layout="tv"] button[data-control="hdr"][aria-pressed="true"]:not(:focus-visible) .label {
+  background: var(--lux-player-hdr-badge-remote_fill);
+  color: var(--lux-player-live-badge-edge_fill);
+}
+.root:has(:focus-visible) button[data-control="hdr"] .label,
+.root[data-layout="tv"] button[data-control="hdr"] .label {
+  transition: transform .14s, background .12s, box-shadow .14s, color .1s, opacity .12s;
+}
+button[data-control="hdr"]:focus-visible .label {
+  outline: none;
+  transform: scale(1.12);
+  border-color: var(--lux-player-live-badge-edge_fill);
+  background: var(--lux-player-live-badge-edge_fill);
+  box-shadow: 0 0 0 var(--lux-player-hdr-badge-focus_ring_width) var(--lux-player-live-badge-edge_fill),
+    var(--lux-player-hdr-badge-focus_shadow);
+  color: var(--lux-player-live-badge-edge_foreground);
+}
+.root[data-motion="reduced"] button[data-control="hdr"] .label {
+  transition: none;
 }
 button:disabled {
   color: var(--lux-player-button-foreground-disabled);
@@ -1947,7 +2005,11 @@ ${VOLUME_STYLE}.root[data-tight] .region {
 .menu [aria-haspopup="menu"]::after {
   content: "\\203A";
 }
-.root:is([data-width-compact], [data-upright]):not([data-ad]) :is([data-control="pip"], [data-control="hdr"]) {
+.root:is([data-width-compact], [data-upright]):not([data-ad]) [data-control="pip"],
+.root[data-width-compact] [data-control="hdr"] {
+  display: none;
+}
+.root[data-upright]:has([data-control="live"]:not([hidden])) [data-control="hdr"] {
   display: none;
 }
 .root:is([data-width-small], [data-upright]):not([data-ad]) :is([data-control="captions"], [data-control="subtitles"]) {
@@ -5862,7 +5924,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (entry.kind === "button") {
       node.disabled = !available;
       const known = this.#setIcon(entry.icon, item.icon_token);
-      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live"
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "hdr"
         || (item.name === "ad_learn_more" && (this.#adBar === null
           ? !this.#root.hasAttribute("data-width-compact") : this.#adBar.learnMoreText));
       const skip = item.name === "skip_ad" ? this.#adSkipText(label) : null;
