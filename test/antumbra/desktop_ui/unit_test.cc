@@ -3213,8 +3213,9 @@ TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
   ASSERT_FALSE(volume->vertical);
   const Point middle = volume->track.Centre();
   EXPECT_EQ(layout.HitTest(middle), umbra::ui::ControlId::kVolume);
-  for (float above = 1; above <= 18; ++above) {
-    EXPECT_EQ(layout.HitTest({middle.x, 270 - above}),
+  for (int above = 1; above <= 18; ++above) {
+    const float above_px = static_cast<float>(above);
+    EXPECT_EQ(layout.HitTest({middle.x, 270 - above_px}),
               umbra::ui::ControlId::kSeekBar)
         << above;
   }
