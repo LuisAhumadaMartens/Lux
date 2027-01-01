@@ -40,6 +40,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/live_ended_style.h"
+#include "lux/desktop_ui/loading_ring.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/notice_style.h"
@@ -2252,13 +2253,22 @@ class Painter {
 
   void PaintControls(bool ended) {
     const bool menu_covers_chrome = MenuCoversChrome();
-    PaintWaiting();
+    const bool over_disc = RingOverDisc();
+    const bool over_chrome =
+        over_disc && input_.chrome_alpha > 0 &&
+        layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
+    if (!over_disc) {
+      PaintWaiting();
+    }
     if (!menu_covers_chrome) {
       PaintSeekFeedback();
       PaintSkipFeedback();
       if (!StatisticsShown()) {
         PaintCentrePlay();
       }
+    }
+    if (over_disc && !over_chrome) {
+      PaintWaiting();
     }
     if (input_.chrome_alpha > 0) {
       const bool hold_to_band = view_model_->modes.ad_active &&
@@ -2286,6 +2296,9 @@ class Painter {
         if (!UpNextUnderChrome()) {
           PaintUpNext();
         }
+      }
+      if (over_chrome) {
+        PaintWaiting();
       }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
@@ -2810,7 +2823,14 @@ class Painter {
       Occupy(face, fill.alpha * alpha);
       list_.FillRoundedRect(face, radius, Scaled(fill, alpha));
     }
-    const float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
+    float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
+    if (layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal &&
+        control.id == ControlId::kPlayPause) {
+      const bool spinning =
+          layout_->spinner.has_value() && layout_->spinner->ring;
+      icon_alpha *= Animate(&ThemedChromeMotion::centre_icon,
+                            spinning ? 0.0F : 1.0F, kRingFadeUs);
+    }
     const std::optional<IconMotion> motion = ControlMotion(control);
     if (ShowsShadows()) {
       icon_shadow_ = IconShadow{.offset = kControlShadowOffset * ControlScale(),
@@ -3758,14 +3778,20 @@ class Painter {
     }
     const float presence =
         Animate(&ThemedChromeMotion::centre_play, button->shown ? 1.0F : 0.0F,
-                kCentrePlayDurationUs);
-    const float alpha = input_.chrome_alpha * presence * motion.centre_opacity;
+                button->loading ? kRingFadeUs : kCentrePlayDurationUs);
+    const float icon_presence =
+        Animate(&ThemedChromeMotion::centre_icon, button->loading ? 0.0F : 1.0F,
+                kRingFadeUs);
+    const float chrome = button->loading ? 1.0F : input_.chrome_alpha;
+    const float alpha = chrome * presence * motion.centre_opacity;
     if (alpha <= 0) {
       return;
     }
-    const float scale =
-        (kCentrePlayHiddenScale + ((1 - kCentrePlayHiddenScale) * presence)) *
-        motion.centre_scale;
+    const float scale = button->loading
+                            ? motion.centre_scale
+                            : (kCentrePlayHiddenScale +
+                               ((1 - kCentrePlayHiddenScale) * presence)) *
+                                  motion.centre_scale;
     Pose pose;
     pose.scale = {scale, scale};
     Moved(pose, button->box, [&] {
@@ -3779,8 +3805,14 @@ class Painter {
       } else {
         PaintCentreDisc(button->box, glass, alpha);
       }
-      Occupy(button->icon, alpha);
-      list_.DrawIcon(button->icon, button->icon_id, ControlInk(alpha), shadow);
+      const float ink = alpha * icon_presence;
+      if (shadow.has_value()) {
+        shadow->alpha *= icon_presence;
+      }
+      if (ink > 0) {
+        Occupy(button->icon, ink);
+        list_.DrawIcon(button->icon, button->icon_id, ControlInk(ink), shadow);
+      }
     });
   }
 
@@ -4294,7 +4326,55 @@ class Painter {
     }
   }
 
+  void PaintLoadingRing(const SpinnerLayout& spinner, float alpha) {
+    const RingPlacement ring{.centre = spinner.centre,
+                             .area = spinner.side,
+                             .height = spinner.ring_height,
+                             .line = 0,
+                             .disc = spinner.disc,
+                             .gap = spinner.ring_gap};
+    if (spinner.disc <= 0) {
+      DrawRingShadow(list_, ring, alpha);
+    }
+    std::optional<IconMotion> motion =
+        input_.animator == nullptr ? std::nullopt
+                                   : input_.animator->Spinner(input_.now_us);
+    if (input_.reduced_motion) {
+      motion = IconMotion{};
+      motion->pose.rotate = ReducedRingTurnDegrees(input_.now_us);
+    }
+    const float side = spinner.side;
+    const std::optional<IconShadow> kept =
+        std::exchange(icon_shadow_, std::nullopt);
+    PaintIcon(Rect{spinner.centre.x - (side / 2), spinner.centre.y - (side / 2),
+                   side, side},
+              IconId::kSpinner, Scaled(style_.text_primary, alpha), alpha,
+              motion);
+    icon_shadow_ = kept;
+  }
+
+  void FadeRing() {
+    if (input_.chrome_motion == nullptr) {
+      return;
+    }
+    const float alpha = Animate(&ThemedChromeMotion::ring, 0.0F, kRingFadeUs);
+    std::optional<SpinnerLayout>& last = input_.chrome_motion->last_ring;
+    if (alpha <= 0 || !last.has_value()) {
+      last.reset();
+      return;
+    }
+    PaintLoadingRing(*last, alpha);
+  }
+
   void PaintSpinner(const SpinnerLayout& spinner) {
+    if (spinner.ring) {
+      const float alpha = Animate(&ThemedChromeMotion::ring, 1.0F, kRingFadeUs);
+      if (input_.chrome_motion != nullptr) {
+        input_.chrome_motion->last_ring = spinner;
+      }
+      PaintLoadingRing(spinner, alpha);
+      return;
+    }
     if (input_.animator != nullptr) {
       if (const std::optional<IconMotion> motion =
               input_.animator->Spinner(input_.now_us)) {
@@ -4328,7 +4408,21 @@ class Painter {
     }
   }
 
+  [[nodiscard]] bool RingOverDisc() const {
+    if (layout_->spinner.has_value()) {
+      return layout_->spinner->ring && layout_->spinner->disc > 0;
+    }
+    return input_.chrome_motion != nullptr &&
+           input_.chrome_motion->last_ring.has_value() &&
+           input_.chrome_motion->last_ring->disc > 0;
+  }
+
   void PaintWaiting() {
+    const bool ring = layout_->spinner.has_value() && layout_->spinner->ring &&
+                      !StatisticsCoverCaptions();
+    if (!ring) {
+      FadeRing();
+    }
     if (!layout_->spinner.has_value() || StatisticsCoverCaptions()) {
       return;
     }

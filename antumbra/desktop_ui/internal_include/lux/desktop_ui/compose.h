@@ -48,6 +48,9 @@ struct ThemedChromeMotion {
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
   LineMotion seek_line;
+  ChromeTransition ring;
+  ChromeTransition centre_icon;
+  std::optional<SpinnerLayout> last_ring;
   ChromeFade captions_pop;
   std::optional<bool> captions_on;
 
@@ -56,7 +59,7 @@ struct ThemedChromeMotion {
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
            glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
-           !captions_pop.Settled();
+           ring.Active() || centre_icon.Active() || !captions_pop.Settled();
   }
 };
 
