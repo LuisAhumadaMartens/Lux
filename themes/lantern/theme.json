@@ -394,6 +394,7 @@
     "ui.controls.auto_hide_touch_ms": 3000,
     "ui.controls.auto_hide_tv_ms": 4000,
     "ui.controls.idle": "hidden",
+    "ui.scroll_on_line": "both",
     "ui.spinner.size_px": 56,
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}",

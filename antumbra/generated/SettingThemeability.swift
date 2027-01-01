@@ -35,6 +35,7 @@ enum SettingThemeability {
         case "ui.progress.segments": .required
         case "ui.progress.show_buffered": .optional
         case "ui.progress.wake": .required
+        case "ui.scroll_on_line": .optional
         case "ui.size.aspect_ratio": .optional
         case "ui.size.dynamic.follow_ads": .optional
         case "ui.size.dynamic.max_aspect_ratio": .optional

@@ -539,7 +539,8 @@ bool DesktopUi::TrackWindowFocus(const SDL_Event& event) {
 
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
-                            bool seek_on_horizontal_scroll) {
+                            bool seek_scroll_allowed,
+                            bool volume_scroll_allowed) {
   const Rect viewport{0, 0, layout_.viewport.width, layout_.viewport.height};
   bool pointer_inside = false;
   if (event.type == SDL_EVENT_MOUSE_MOTION) {
@@ -602,7 +603,8 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   std::vector<umbra::ui::Input> inputs = translator_.Translate(
       event, layout_, chrome_visible, fullscreen, seek_devices,
-      seek_on_horizontal_scroll, volume_focused, now_us, SettingsFocused());
+      seek_scroll_allowed, volume_focused, now_us, SettingsFocused(),
+      volume_scroll_allowed, driver_.State().media.volume);
   if (event.type == SDL_EVENT_MOUSE_WHEEL) {
     scroll_time_us_ = driver_.NowMicros();
   }

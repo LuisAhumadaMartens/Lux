@@ -2153,7 +2153,7 @@ TEST_F(DesktopWindowSeekTest, HorizontalWheelSeekingFollowsTheLiveSetting) {
   wheel.wheel.mouse_y = seek.track.Centre().y;
 
   Send(wheel);
-  EXPECT_FALSE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
+  EXPECT_TRUE(Driver().TakeSnapshot()->seek_bar.scrub.has_value());
 
   Do([this] {
     ASSERT_FALSE(player_->settings().Set("ui.seek_on_horizontal_scroll", true));

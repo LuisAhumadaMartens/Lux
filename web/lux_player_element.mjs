@@ -101,6 +101,7 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
   "ui.seek_on_horizontal_scroll": false,
+  "ui.scroll_on_line": "both",
   "ui.statistics.enabled": true,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
@@ -235,7 +236,6 @@ const WHEEL_MOMENTUM_MS = 400;
 const WHEEL_RESUME_MS = 1500;
 const WHEEL_DECAY_GAP_MS = 120;
 const WHEEL_LINE_PX = 16;
-const WHEEL_VERTICAL_SLOP_PX = 4;
 const CURSOR_SETTLE_MS = 8;
 const CURSOR_SLOP_PX = 4;
 const CURSOR_HISTORY = 12;
@@ -2556,6 +2556,7 @@ export class LuxPlayerElement extends HTMLElement {
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
+  #volumeWheel = null;
   #wheelOrigin = new WheelOrigin();
   #hiddenSeekInsets = null;
   #hiddenFocus = null;
@@ -5389,33 +5390,73 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const finger = this.#cursorIsElsewhere(event);
+    const scrollMode = this.#setting("ui.scroll_on_line");
+    if (!finger && scrollMode !== "both" && scrollMode !== "volume") {
+      this.#volumeWheel = null;
+      return;
+    }
     if (!finger && !this.#wheelOrigin.allows("volume")) {
-      return;
-    }
-    if (!input.hasAttribute("data-volume-popup")) {
-      if (event.currentTarget === input && event.deltaY !== 0) {
-        event.preventDefault();
-        this.#wheelOrigin.use("volume");
-        this.#send("VOLUME_STEPS", { argument: -Math.sign(event.deltaY) });
-      }
-      return;
-    }
-    event.preventDefault();
-    this.#wheelOrigin.use("volume");
-    if (event.momentum === true) {
       return;
     }
     if (finger) {
       this.#usePointer("touch");
+      if (this.#volumeWheel?.finger === false) {
+        this.#volumeWheel = null;
+      }
+    }
+    event.preventDefault();
+    this.#wheelOrigin.use("volume");
+    if (!finger && isWheelNotch(event)) {
+      this.#volumeWheel = null;
+      this.#volumeHovered = true;
+      this.#syncVolumePopup();
+      const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+      this.#send("VOLUME_STEPS", { argument: Math.sign(event.deltaY) * (natural ? -1 : 1) });
+      return;
+    }
+    if (event.momentum === true) {
+      this.#volumeWheel = null;
+      return;
     }
     this.#volumeHovered = true;
     this.#syncVolumePopup();
     const natural = finger || (event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform));
-    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
-    const horizontal = input.getAttribute("aria-orientation") === "horizontal"
-      && Math.abs(event.deltaX) > Math.abs(event.deltaY);
-    const delta = horizontal ? -event.deltaX / 84 : event.deltaY / 96;
-    const value = clamp(Number(input.value) + delta * unit * (natural ? 1 : -1), 0, 1);
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? 96 : 1;
+    const deltaX = event.deltaX * unit;
+    const deltaY = event.deltaY * unit;
+    const vertical = input.getAttribute("aria-orientation") === "vertical";
+    const side = Math.abs(deltaX) > Math.abs(deltaY);
+    const style = getComputedStyle(input);
+    const range = vertical ? 96 : (input.clientWidth
+      - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
+    const sliderRange = Math.max(1, range);
+    const wheelDelta = finger ? (vertical ? -deltaY : deltaX) : side ? deltaX : deltaY;
+    const motion = (finger
+      ? -(vertical ? -deltaY : deltaX) / sliderRange
+      : side ? -deltaX / sliderRange : deltaY / 96) * (natural ? -1 : 1);
+    if (this.#volumeWheel === null || this.#volumeWheel.finger !== finger
+      || event.timeStamp - this.#volumeWheel.time >= FINGER_WHEEL_IDLE_MS) {
+      this.#volumeWheel = {
+        time: event.timeStamp, x: Number(input.value), decay: [], lastDelta: 0, gliding: false, history: [], finger,
+      };
+    }
+    const wheel = this.#volumeWheel;
+    wheel.time = event.timeStamp;
+    if (typeof event.momentum === "boolean") {
+      wheel.x = clamp(wheel.x + motion, 0, 1);
+    } else {
+      if (wheelDelta !== 0) {
+        wheel.history.push({ time: event.timeStamp, delta: wheelDelta, x: wheel.x });
+      }
+      if (!gliding(wheel, wheelDelta)) {
+        wheel.x = clamp(wheel.x + motion, 0, 1);
+      }
+      const tail = tailStart(wheel.history);
+      if (tail >= 0) {
+        wheel.x = wheel.history[tail].x;
+      }
+    }
+    const value = wheel.x;
     input.value = String(value);
     showLevel(input);
     this.#send("SET_VOLUME", { value });
@@ -5431,6 +5472,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#volumeMousePressFromTouch = false;
     this.#volumeHovered = false;
     this.#volumeDragPointer = null;
+    this.#volumeWheel = null;
     this.#syncVolumePopup(null);
   }
 
@@ -7671,8 +7713,9 @@ export class LuxPlayerElement extends HTMLElement {
       || this.#root.hasAttribute("data-width-minimal")) {
       return;
     }
-    const enabled = this.#setting("ui.seek_on_horizontal_scroll") === true;
-    if (this.#wheel?.finger === false && !enabled) {
+    const scrollMode = this.#setting("ui.scroll_on_line");
+    const seekAllowed = scrollMode === "both" || scrollMode === "seek";
+    if (this.#wheel?.finger === false && !seekAllowed) {
       this.#finishWheel();
       this.#wheel = null;
     }
@@ -7707,7 +7750,7 @@ export class LuxPlayerElement extends HTMLElement {
     const deltaX = event.deltaX * unit;
     const deltaY = event.deltaY * unit;
     if (!active) {
-      const onBar = finger ? this.#inWheelGrabArea(event, rect) : event.composedPath().includes(this.#parts.seekbar);
+      const onBar = finger ? this.#inWheelGrabArea(event, rect) : this.#nearSeekLine(event);
       if (!event.cancelable || !onBar) {
         this.#wheel = null;
         return;
@@ -7719,7 +7762,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (!finger && !this.#wheelOrigin.allows("seek")) {
         return;
       }
-      if (!finger && enabled && isWheelNotch(event)) {
+      if (!finger && isWheelNotch(event)) {
         const track = this.#parts.track.getBoundingClientRect();
         if (event.clientY < track.top - 14 || event.clientY > track.bottom + 14) {
           return;
@@ -7730,17 +7773,7 @@ export class LuxPlayerElement extends HTMLElement {
         this.#send("SEEK_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
         return;
       }
-      if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {
-        if (deltaX === 0 && deltaY === 0) {
-          if (enabled) {
-            event.preventDefault();
-          }
-        } else {
-          this.#wheel = { state: "page", time: event.timeStamp };
-        }
-        return;
-      }
-      if (!finger && !enabled) {
+      if (!finger && !seekAllowed) {
         this.#wheel = null;
         return;
       }
@@ -7755,6 +7788,7 @@ export class LuxPlayerElement extends HTMLElement {
         const x = finger ? event.clientX : playhead;
         wheel = {
           state: "drag", finger, clientX: event.clientX, x, origin: x, rect, fraction: null,
+          axis: Math.abs(deltaX) > Math.abs(deltaY) ? "horizontal" : "vertical",
           idle: finger ? FINGER_WHEEL_IDLE_MS : TRACKPAD_WHEEL_IDLE_MS,
           travelX: 0, travelY: 0, byMomentum: false, decay: [], lastDelta: 0, gliding: false, history: [],
         };
@@ -7795,6 +7829,19 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#inSeekGrabArea(event, rect);
   }
 
+  #nearSeekLine(event) {
+    const target = event.composedPath()[0];
+    if (this.#root.hasAttribute("data-pip-suspended")
+      || target?.closest?.(".menu, .stats, .volume, [data-control=mute]")) {
+      return false;
+    }
+    const track = this.#parts.track.getBoundingClientRect();
+    return track.width > 0 && event.clientX >= track.left - 14
+      && event.clientX <= track.right + 14
+      && event.clientY >= track.top + track.height / 2 - 14
+      && event.clientY <= track.top + track.height / 2 + 14;
+  }
+
   #inSeekGrabArea(event, rect) {
     return event.clientX > rect.left - 12 && event.clientX < rect.right + 12
       && event.clientY > rect.top - 30 && event.clientY < rect.bottom + 18;
@@ -7832,7 +7879,24 @@ export class LuxPlayerElement extends HTMLElement {
   #moveWheel(event, deltaX, deltaY) {
     const wheel = this.#wheel;
     const movedContact = wheel.finger && Math.abs(event.clientX - wheel.clientX) > 1;
-    const reversed = deltaX * wheel.lastDelta < 0;
+    if (!wheel.finger && wheel.fraction === null) {
+      const verticalTravel = wheel.travelY + deltaY;
+      const horizontalTravel = wheel.travelX + deltaX;
+      const otherTravel = wheel.axis === "vertical" ? horizontalTravel : verticalTravel;
+      const axisTravel = wheel.axis === "vertical" ? verticalTravel : horizontalTravel;
+      if (Math.abs(otherTravel) > Math.abs(axisTravel)) {
+        wheel.axis = wheel.axis === "vertical" ? "horizontal" : "vertical";
+        wheel.x = wheel.origin;
+        wheel.travelX = 0;
+        wheel.travelY = 0;
+        wheel.lastDelta = 0;
+        wheel.decay = [];
+        wheel.history = [];
+        wheel.gliding = false;
+      }
+    }
+    const delta = wheel.finger ? deltaX : wheel.axis === "vertical" ? deltaY : deltaX;
+    const reversed = delta * wheel.lastDelta < 0;
     if (movedContact || reversed || event.timeStamp - wheel.time >= WHEEL_DECAY_GAP_MS) {
       wheel.decay = [];
       wheel.lastDelta = 0;
@@ -7840,34 +7904,32 @@ export class LuxPlayerElement extends HTMLElement {
       wheel.history = [];
     }
     wheel.time = event.timeStamp;
-    if (!wheel.finger && wheel.fraction === null) {
-      wheel.travelX += deltaX;
-      wheel.travelY += deltaY;
-      if (Math.abs(wheel.travelY) >= WHEEL_VERTICAL_SLOP_PX && Math.abs(wheel.travelY) > Math.abs(wheel.travelX)) {
-        wheel.state = "page";
-        return;
-      }
-    }
     event.preventDefault();
     const { rect } = wheel;
-    const natural = event.webkitDirectionInvertedFromDevice ?? (wheel.finger || /^Mac/.test(navigator.platform));
-    const step = wheel.finger || natural ? -deltaX : deltaX;
+    const inverted = event.webkitDirectionInvertedFromDevice === true;
+    const step = wheel.finger ? -deltaX : wheel.axis === "vertical"
+      ? deltaY * (inverted ? 1 : -1)
+      : deltaX * (inverted ? -1 : 1);
     if (movedContact) {
       wheel.clientX = event.clientX;
       wheel.x = event.clientX;
     } else if (typeof event.momentum === "boolean") {
       wheel.x += step;
     } else {
-      if (deltaX !== 0) {
-        wheel.history.push({ time: event.timeStamp, delta: deltaX, x: wheel.x });
+      if (delta !== 0) {
+        wheel.history.push({ time: event.timeStamp, delta, x: wheel.x });
       }
-      if (!gliding(wheel, deltaX)) {
+      if (!gliding(wheel, delta)) {
         wheel.x += step;
       }
     }
     wheel.x = clamp(wheel.x, rect.left, rect.right);
-    if (wheel.fraction === null && Math.abs(wheel.travelX) >= SCRUB_THRESHOLD_PX
-      && Math.abs(wheel.travelX) > Math.abs(wheel.travelY)) {
+    if (!wheel.finger) {
+      wheel.travelX += deltaX;
+      wheel.travelY += deltaY;
+    }
+    const travel = wheel.axis === "vertical" ? wheel.travelY : wheel.travelX;
+    if (wheel.fraction === null && Math.abs(travel) >= SCRUB_THRESHOLD_PX) {
       wheel.fraction = this.#fractionAt(wheel.origin, rect);
       this.#send("SCRUB_BEGIN", { value: wheel.fraction });
     }

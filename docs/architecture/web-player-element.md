@@ -636,16 +636,19 @@ The player listens for `wheel` across its surface and uses the point where the g
 | Input | What happens |
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
-| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
-| A mouse-wheel click on the line | With `ui.seek_on_horizontal_scroll` enabled, seeks by one `ui.controls.seek_step_ms` step. Otherwise it goes to the page |
-| A vertical trackpad scroll | Usually goes to the page, even if it turns sideways later |
+| A trackpad scroll that starts within 14 px of the seek line | With [`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) set to `both` or `seek` (the default is `both`), scrubs from the playhead and prevents page scrolling. Either axis moves the seek line 1 px per 1 px; up and right move forwards. The four modes select both controls, seek only, volume only, or neither |
+| A mouse-wheel click on the seek line | With `ui.scroll_on_line` set to `both` or `seek`, sends one `ui.controls.seek_step_ms` step per click, independent of the reported pixel delta |
+| A trackpad scroll over the volume control | With `ui.scroll_on_line` set to `both` or `volume`, adjusts volume continuously at 1 px per 1 px of the slider's range; up and right increase it. Wheel clicks use one `ui.controls.volume_step` step (5% by default) |
+| A scroll that starts elsewhere, or on a disabled line | Stays with the page. A gesture that began elsewhere can be claimed only after a pause longer than 300 ms |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
 Browsers do not reliably identify wheel hardware. Pixel-mode notches are recognised from their delta
-and legacy wheel values, so some trackpad events can be mistaken for wheel clicks.
+and legacy wheel values, so some trackpad events can be mistaken for wheel clicks. The short 0.17 s glide
+after a wheel step is retained. Momentum added after a finger lifts is ignored.
 
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
-either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
+either end. Touch scrolling remains available in every `ui.scroll_on_line` mode. The first scroll event reveals
+hidden controls and starts the seek. Settings, statistics, volume
 controls and ads do not start a seek. The finger keeps control as it
 moves outside the grab area. On contact, the track grows and any parked mouse hover clears. The time label
 follows the finger while scrubbing.

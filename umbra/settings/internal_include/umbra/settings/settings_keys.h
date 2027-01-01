@@ -399,6 +399,13 @@ enum class UiProgressWake {
   kProximity,
 };
 
+enum class UiScrollOnLine {
+  kBoth,
+  kSeek,
+  kVolume,
+  kNone,
+};
+
 enum class UiSizeMode {
   kFixed,
   kDynamic,
@@ -759,39 +766,40 @@ inline constexpr Key<double> kUiProgressRestOpacity{281};
 inline constexpr Key<UiProgressSegments> kUiProgressSegments{282};
 inline constexpr Key<bool> kUiProgressShowBuffered{283};
 inline constexpr Key<UiProgressWake> kUiProgressWake{284};
-inline constexpr Key<bool> kUiSeekOnHorizontalScroll{285};
-inline constexpr Key<std::string> kUiSizeAspectRatio{286};
-inline constexpr Key<bool> kUiSizeDynamicFollowAds{287};
-inline constexpr Key<std::string> kUiSizeDynamicMaxAspectRatio{288};
-inline constexpr Key<std::string> kUiSizeDynamicMinAspectRatio{289};
-inline constexpr Key<UiSizeMode> kUiSizeMode{290};
-inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{291};
-inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{292};
-inline constexpr Key<std::int64_t> kUiSpinnerSizePx{293};
-inline constexpr Key<bool> kUiStatisticsEnabled{294};
-inline constexpr Key<double> kUiSurfaceBottomShadeHeight{295};
-inline constexpr Key<double> kUiSurfaceBottomShadeNearStrength{296};
-inline constexpr Key<double> kUiSurfaceBottomShadeRestStrength{297};
-inline constexpr Key<double> kUiSurfaceBottomShadeSmallestHeight{298};
-inline constexpr Key<bool> kUiSurfaceGlassEnabled{299};
-inline constexpr Key<std::string> kUiThemeId{300};
-inline constexpr Key<std::vector<std::string>> kUiThemeOptions{301};
-inline constexpr Key<std::vector<std::string>> kUiThemePublishers{302};
-inline constexpr Key<UiThemeSignature> kUiThemeSignature{303};
-inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{304};
-inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{305};
-inline constexpr Key<UiTimeMode> kUiTimeMode{306};
-inline constexpr Key<UiTimeSeparator> kUiTimeSeparator{307};
-inline constexpr Key<std::vector<std::string>> kUiTimeToggle{308};
-inline constexpr Key<absl::Duration> kUiTvSeekStepMs{309};
-inline constexpr Key<std::string> kUiVideoFillColor{310};
-inline constexpr Key<std::string> kUiVideoFillFilter{311};
-inline constexpr Key<UiVideoFillMode> kUiVideoFillMode{312};
-inline constexpr Key<UiVideoFit> kUiVideoFit{313};
-inline constexpr Key<VideoHdrMode> kVideoHdrMode{314};
-inline constexpr Key<VideoPreferredCodec> kVideoPreferredCodec{315};
-inline constexpr Key<VideoPreferredRange> kVideoPreferredRange{316};
-inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{317};
+inline constexpr Key<UiScrollOnLine> kUiScrollOnLine{285};
+inline constexpr Key<bool> kUiSeekOnHorizontalScroll{286};
+inline constexpr Key<std::string> kUiSizeAspectRatio{287};
+inline constexpr Key<bool> kUiSizeDynamicFollowAds{288};
+inline constexpr Key<std::string> kUiSizeDynamicMaxAspectRatio{289};
+inline constexpr Key<std::string> kUiSizeDynamicMinAspectRatio{290};
+inline constexpr Key<UiSizeMode> kUiSizeMode{291};
+inline constexpr Key<UiSpatialNavigation> kUiSpatialNavigation{292};
+inline constexpr Key<absl::Duration> kUiSpinnerDelayMs{293};
+inline constexpr Key<std::int64_t> kUiSpinnerSizePx{294};
+inline constexpr Key<bool> kUiStatisticsEnabled{295};
+inline constexpr Key<double> kUiSurfaceBottomShadeHeight{296};
+inline constexpr Key<double> kUiSurfaceBottomShadeNearStrength{297};
+inline constexpr Key<double> kUiSurfaceBottomShadeRestStrength{298};
+inline constexpr Key<double> kUiSurfaceBottomShadeSmallestHeight{299};
+inline constexpr Key<bool> kUiSurfaceGlassEnabled{300};
+inline constexpr Key<std::string> kUiThemeId{301};
+inline constexpr Key<std::vector<std::string>> kUiThemeOptions{302};
+inline constexpr Key<std::vector<std::string>> kUiThemePublishers{303};
+inline constexpr Key<UiThemeSignature> kUiThemeSignature{304};
+inline constexpr Key<std::int64_t> kUiThemeTrustMaxAgeDays{305};
+inline constexpr Key<std::string> kUiThemeTrustUpdateUrl{306};
+inline constexpr Key<UiTimeMode> kUiTimeMode{307};
+inline constexpr Key<UiTimeSeparator> kUiTimeSeparator{308};
+inline constexpr Key<std::vector<std::string>> kUiTimeToggle{309};
+inline constexpr Key<absl::Duration> kUiTvSeekStepMs{310};
+inline constexpr Key<std::string> kUiVideoFillColor{311};
+inline constexpr Key<std::string> kUiVideoFillFilter{312};
+inline constexpr Key<UiVideoFillMode> kUiVideoFillMode{313};
+inline constexpr Key<UiVideoFit> kUiVideoFit{314};
+inline constexpr Key<VideoHdrMode> kVideoHdrMode{315};
+inline constexpr Key<VideoPreferredCodec> kVideoPreferredCodec{316};
+inline constexpr Key<VideoPreferredRange> kVideoPreferredRange{317};
+inline constexpr Key<VideoToneMappingAlgorithm> kVideoToneMappingAlgorithm{318};
 
 [[nodiscard]] Registry GetRegistry();
 
@@ -1313,6 +1321,15 @@ struct EnumNames<UiProgressWake> {
       "always\n"
       "hover\n"
       "proximity\n";
+};
+
+template <>
+struct EnumNames<UiScrollOnLine> {
+  static constexpr std::string_view kNames =
+      "both\n"
+      "seek\n"
+      "volume\n"
+      "none\n";
 };
 
 template <>

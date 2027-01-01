@@ -2702,6 +2702,25 @@ TEST_F(PlayerTest, TypedUserCaptionPreferencesAreExplicitAndValidated) {
   });
 }
 
+TEST_F(PlayerTest, LegacyScrollSettingMapsToThemeableScrollOption) {
+  Create();
+  ASSERT_NE(player_, nullptr);
+  Do([this] {
+    auto& settings = player_->settings();
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("both")));
+    ASSERT_FALSE(settings.Set("ui.seek_on_horizontal_scroll", false));
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("volume")));
+    ASSERT_FALSE(settings.Set("ui.seek_on_horizontal_scroll", true));
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("both")));
+    ASSERT_FALSE(settings.Set("ui.scroll_on_line", std::string("none")));
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("none")));
+  });
+}
+
 TEST_F(PlayerTest, TypedUserSettingUpdatesPlaybackConfiguration) {
   Create();
   ASSERT_NE(player_, nullptr);

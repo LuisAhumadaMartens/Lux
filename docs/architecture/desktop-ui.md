@@ -610,12 +610,17 @@ shadows depend on a future overlay shadow primitive.
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
 renderer tracks scroll and volume popup deadlines against the same clock as the driver.
 
-Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
-is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
-and moves ten points for each unit of the wheel event. It follows `playback.seek.drag_mode` as a drag does. It ends
-after 420 ms without scrolling, or at once on a press or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
-and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
-the seek bar is ignored so the start of a drag does not change the volume.
+[`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) selects `both`, `seek`, `volume` or `none`,
+defaulting to `both`. A mouse wheel or trackpad scroll on the seek line seeks when the mode includes `seek`;
+the 14 px target follows the line centre. A mouse-wheel tick sends one configured seek step. Continuous input
+starts a scrub at the pointer, follows `playback.seek.drag_mode` and ends after 420 ms without scrolling, a press
+or a key. The dominant wheel axis supplies motion at 1 px per 1 px, so vertical trackpad movement can seek along
+a horizontal line; up and right move forwards. Scrolling on the speaker or volume slider changes the volume when
+the mode includes `volume`; wheel ticks use one configured volume step (5% by default) and continuous motion
+uses the slider's full range. The glide tail is ignored so inertial movement does not continue changing either
+value. Direct touch input continues to control the line regardless of this setting.
+An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
+`ui.scroll_on_line` is explicitly overridden.
 
 On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
 backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event

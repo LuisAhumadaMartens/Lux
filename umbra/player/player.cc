@@ -988,7 +988,14 @@ std::optional<SettingValue> Settings::Get(std::string_view key) const {
   if (!found.has_value()) {
     return std::nullopt;
   }
-  return impl_->Store().TakeSnapshot().GetValue(found->index);
+  const settings::Snapshot snapshot = impl_->Store().TakeSnapshot();
+  if (key == "ui.scroll_on_line" &&
+      snapshot.IsOverridden(settings::kUiSeekOnHorizontalScroll.Index()) &&
+      !snapshot.IsOverridden(found->index)) {
+    return SettingValue{std::string(
+        snapshot.Get(settings::kUiSeekOnHorizontalScroll) ? "both" : "volume")};
+  }
+  return snapshot.GetValue(found->index);
 }
 
 void Settings::SetChangeHandler(
