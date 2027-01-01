@@ -1732,17 +1732,16 @@ test("volume scroll direction follows wheel properties and both axes", async () 
   }, async (page) => {
     const defaultNatural = await page.evaluate(() => /^Mac/.test(navigator.platform));
     for (const inverted of [undefined, true, false]) {
-      const result = await fixture(page, ({ element }, { inverted: direction }) => {
+      const values = await fixture(page, ({ element, ui }, { inverted: direction }) => {
         const input = element.shadowRoot.querySelector('[data-control="volume"]');
         const rect = input.getBoundingClientRect();
-        const dispatch = (deltaX, deltaY, deltaMode = 0) => {
+        const dispatch = (deltaX, deltaY, deltaMode = 0, momentum = undefined) => {
           const event = new WheelEvent("wheel", {
             bubbles: true, cancelable: true, composed: true, deltaX, deltaY, deltaMode,
             clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
           });
-          if (direction !== null) {
-            Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: direction });
-          }
+          Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: direction ?? undefined });
+          Object.defineProperty(event, "momentum", { value: momentum });
           input.dispatchEvent(event);
           return Number(input.value);
         };
@@ -1751,20 +1750,22 @@ test("volume scroll direction follows wheel properties and both axes", async () 
         const range = input.getAttribute("aria-orientation") === "vertical"
           ? 96
           : input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-        values.push(dispatch(12, 0), dispatch(-12, 0));
-        globalThis.fixture.ui.calls.length = 0;
+        const sideways = Math.max(1, range) / 4;
+        values.push(dispatch(sideways, 0), dispatch(-sideways, 0));
+        ui.calls.length = 0;
         dispatch(0, 3, 1);
         dispatch(0, -3, 1);
-        return { values, range, intents: globalThis.fixture.ui.intents("VOLUME_STEPS") };
+        dispatch(0, 3, 1, true);
+        return values;
       }, { inverted: inverted ?? null });
       const natural = inverted ?? defaultNatural;
-      assert.deepEqual(result.values, [
+      assert.deepEqual(values, [
         0.5 + (natural ? 1 : -1) * (12 / 96),
         0.5,
-        0.5 + (natural ? -1 : 1) * (12 / result.range),
+        natural ? 0.25 : 0.75,
         0.5,
       ]);
-      assert.deepEqual(result.intents, [
+      assert.deepEqual(await intents(page), [
         ["VOLUME_STEPS", { argument: natural ? 1 : -1 }],
         ["VOLUME_STEPS", { argument: natural ? -1 : 1 }],
       ]);
@@ -1872,21 +1873,54 @@ test("touch scrolling still changes volume when scroll mode is none", async () =
       const range = Math.max(1, input.clientWidth
         - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
       const event = new WheelEvent("wheel", {
-        bubbles: true, cancelable: true, composed: true, deltaX: -1,
+        bubbles: true, cancelable: true, composed: true, deltaX: range / 8,
         clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
       });
       Object.defineProperty(event, "timeStamp", { value: performance.now() + 200 });
       Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
       input.dispatchEvent(event);
-      const value = globalThis.fixture.ui.calls
-        .filter((call) => call[0] === "dispatch" && call[1] === "SET_VOLUME")
-        .at(-1)?.[2].value;
-      return { prevented: event.defaultPrevented, range, value };
+      return event.defaultPrevented;
     });
-    assert.equal(result.prevented, true);
+    assert.equal(result, true);
     assert.deepEqual((await intents(page)).filter(([kind]) => kind === "SET_VOLUME"), [
-      ["SET_VOLUME", { value: 0.25 - (1 / result.range) }],
+      ["SET_VOLUME", { value: 0.125 }],
     ]);
+  });
+});
+
+test("volume returns to the level at the lift after an uneven glide", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "both" },
+    sections: { volume: 0.7 },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
+    await page.mouse.move(1, 1);
+    const lift = await fixture(page, ({ element }) => {
+      const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      const rect = input.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      const range = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const now = performance.now() + 200;
+      const finger = [5, 5, 5, 5, 5];
+      const glide = Array.from({ length: 29 }, (_, index) =>
+        5 * 0.65 ** Math.floor((index + 1) / 2) * 0.94 ** Math.ceil((index + 1) / 2));
+      [...finger, ...glide].forEach((deltaX, index) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaX,
+          clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+        });
+        Object.defineProperty(event, "timeStamp", { value: now + index * 16 });
+        Object.defineProperty(event, "momentum", { value: undefined });
+        input.dispatchEvent(event);
+      });
+      return 0.7 - 25 / range;
+    });
+    const level = async () => (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").at(-1)[1].value;
+    assert.ok(lift - await level() > 0.05);
+    await page.waitForTimeout(600);
+    assert.ok(Math.abs(await level() - lift) < 0.06, `${await level()} ${lift}`);
   });
 });
 
@@ -1900,7 +1934,7 @@ test("volume ignores the unmarked glide after a finger scroll ends", async () =>
     await expanded(mute, true);
     await page.mouse.move(1, 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const result = await fixture(page, ({ element }) => {
+    const result = await fixture(page, ({ element, ui }) => {
       const input = element.shadowRoot.querySelector('[data-control="volume"]');
       input.style.width = "96px";
       const rect = input.getBoundingClientRect();
@@ -1909,27 +1943,36 @@ test("volume ignores the unmarked glide after a finger scroll ends", async () =>
         - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
       const now = performance.now() + 200;
       const delta = range * 0.06;
-      const deltas = [-delta, -delta, -delta, -delta, -delta,
-        ...Array.from({ length: 16 }, (_, index) => -delta * (0.89 ** (index + 1)))];
-      const values = deltas.map((deltaX, index) => {
+      const tail = Array.from({ length: 10 }, (_, index) => delta * (0.89 ** (index + 1)));
+      const deltas = [...Array(5).fill(delta), ...tail, tail.at(-1) * 0.65, -delta];
+      const dispatch = (deltaX, index, momentum) => {
         const event = new WheelEvent("wheel", {
           bubbles: true, cancelable: true, composed: true, deltaX,
           clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
         });
         Object.defineProperty(event, "timeStamp", { value: now + index * 16 });
-        Object.defineProperty(event, "momentum", { value: undefined });
+        Object.defineProperty(event, "momentum", { value: momentum });
         input.dispatchEvent(event);
-        return globalThis.fixture.ui.calls
-          .filter((call) => call[0] === "dispatch" && call[1] === "SET_VOLUME")
-          .at(-1)?.[2].value;
-      });
-      return { values, touch: element.shadowRoot.querySelector(".root").hasAttribute("data-touch-input") };
+        return event.defaultPrevented;
+      };
+      const prevented = deltas.map((sample, index) => dispatch(sample, index));
+      prevented.push(dispatch(-delta, deltas.length, true));
+      const values = ui.calls.filter(([operation, kind]) => operation === "dispatch" && kind === "SET_VOLUME")
+        .map(([, , change]) => change.value);
+      return { prevented, values, touch: element.shadowRoot.querySelector(".root").hasAttribute("data-touch-input") };
     });
-    const { values } = result;
+    const { prevented, values } = result;
     assert.equal(result.touch, true);
-    const lift = values[4];
-    assert.ok(lift > 0.2 && lift < 0.8);
-    assert.ok(values.slice(-5).every((value) => Math.abs(value - lift) < 1e-6), JSON.stringify({ ...result, lift }));
+    assert.deepEqual(prevented, Array(18).fill(true));
+    assert.equal(values.length, 17);
+    const lift = 0.4;
+    let expected = 0.7;
+    for (const [index, value] of values.slice(0, 11).entries()) {
+      expected -= 0.06 * (index < 5 ? 1 : 0.89 ** (index - 4));
+      assert.ok(Math.abs(value - expected) < 1e-6, JSON.stringify({ index, value, expected }));
+    }
+    assert.ok(values.slice(11, -1).every((value) => Math.abs(value - lift) < 1e-6), JSON.stringify({ ...result, lift }));
+    assert.ok(Math.abs(values.at(-1) - (lift + 0.06)) < 1e-6);
   });
 });
 
@@ -3078,13 +3121,22 @@ test("a vertical trackpad scroll more than 14 px from the seek line stays with t
 
 test("a native sideways wheel over the seek bar seeks by default", async () => {
   await withSeekBar(async (page) => {
-    await page.evaluate(() => { document.body.style.minWidth = "200vw"; });
+    await fixture(page, ({ element }) => {
+      document.body.style.minWidth = "200vw";
+      element.shadowRoot.addEventListener("wheel", (event) => {
+        globalThis.seekWheelNatural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+      }, { capture: true, once: true });
+    });
     await restCursorOnSeekBar(page, 0.7);
     await clearCalls(page);
-    const expected = 0.2 + (160 / await seekTrackWidth(page));
-    await page.mouse.wheel(160, 0);
-    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_BEGIN"));
-    assert.deepEqual((await scrubbed(page)).slice(0, 2), ["SCRUB_BEGIN 0.20", `SCRUB_MOVE ${expected.toFixed(2)}`]);
+    const width = await seekTrackWidth(page);
+    const delta = Math.round(width / 10);
+    await page.mouse.wheel(delta, 0);
+    await scrubEnded(page);
+    const natural = await page.evaluate(() => globalThis.seekWheelNatural);
+    assert.equal(typeof natural, "boolean");
+    const expected = 0.2 + (natural ? -delta : delta) / width;
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", `SCRUB_MOVE ${expected.toFixed(2)}`, "SCRUB_END"]);
   });
 });
 

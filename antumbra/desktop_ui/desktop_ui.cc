@@ -117,28 +117,6 @@ bool ChangesVolume(const SDL_Event& event, const umbra::ui::UiState& state,
          !umbra::ui::MenuIsOpen(state) && !state.statistics.code.has_value();
 }
 
-double SeekFraction(const umbra::ui::SeekBarSection& seek) {
-  if (seek.scrub.has_value()) {
-    return seek.scrub->fraction;
-  }
-  const auto start = static_cast<double>(seek.window_start_us);
-  const double length = static_cast<double>(seek.window_end_us) - start;
-  if (length <= 0) {
-    return 0;
-  }
-  const double position =
-      static_cast<double>(seek.playhead.position_us) - start;
-  return std::clamp(position / length, 0.0, 1.0);
-}
-
-double CurrentSeekFraction(const SDL_Event& event,
-                           const umbra::ui::ViewModel* view_model) {
-  if (event.type != SDL_EVENT_MOUSE_WHEEL || view_model == nullptr) {
-    return 0;
-  }
-  return SeekFraction(view_model->seek_bar);
-}
-
 std::uint16_t SlotBits(const umbra::theme::AnimationMap& animations) {
   std::uint16_t bits = 0;
   for (std::size_t index = 0; index < umbra::ui::kAnimationSlotCount; ++index) {
@@ -625,7 +603,11 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
       layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
     UpdateLayout(layout_.viewport);
   }
-  const double seek_fraction = CurrentSeekFraction(event, snapshot_.get());
+  double seek_fraction = 0;
+  if (event.type == SDL_EVENT_MOUSE_WHEEL && snapshot_ != nullptr) {
+    const auto& seek = snapshot_->seek_bar;
+    seek_fraction = PlayheadFraction(seek, ExtrapolatedPosition(seek, now_us));
+  }
   std::vector<umbra::ui::Input> inputs = translator_.Translate(
       event, layout_, chrome_visible, fullscreen, seek_devices,
       seek_scroll_allowed, volume_focused, now_us, SettingsFocused(),

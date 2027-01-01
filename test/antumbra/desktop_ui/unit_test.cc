@@ -2933,6 +2933,15 @@ TEST_F(ScrollScrubTest, ASlightVerticalStartOnTheBarLeavesTheVolumeAlone) {
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(horizontal, 1), 0.35, 1e-4);
 }
 
+TEST_F(ScrollScrubTest, SeekChoosesItsAxisFromAccumulatedTravel) {
+  EXPECT_TRUE(Send(Wheel(-1.1F, -1.2F, 0.25, 100)).empty());
+  EXPECT_TRUE(Send(Wheel(-2.3F, -1.9F, 0.25, 116)).empty());
+  const auto inputs = Send(Wheel(-1.0F, 0, 0.25, 132));
+  ASSERT_EQ(inputs.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(inputs, 1),
+              0.25 + (3.3 / seek_.track.width), 1e-4);
+}
+
 TEST_F(ScrollScrubTest,
        VolumeWheelUsesStepsForTicksAndContinuousMotionForTrackpads) {
   const ControlLayout* mute = layout_.Find(umbra::ui::ControlId::kMute);
@@ -3002,14 +3011,19 @@ TEST_F(ScrollScrubTest, GlideAfterLiftDoesNotContinueSeekingOrChangingVolume) {
     seek_at_lift = Fraction<umbra::ui::ScrubMove>(moved, 0);
   }
   double seek_after_glide = -1;
+  float seek_tail = seek_delta;
   for (int index = 1; index <= 10; ++index) {
-    const float delta = seek_delta * static_cast<float>(std::pow(0.89, index));
-    const auto moved = Send(Wheel(delta, 0, 0.25, 196 + (index * 16)));
+    seek_tail *= 0.89F;
+    const auto moved = Send(Wheel(seek_tail, 0, 0.25, 196 + (index * 16)));
     ASSERT_TRUE(Only<umbra::ui::ScrubMove>(moved));
     seek_after_glide = Fraction<umbra::ui::ScrubMove>(moved, 0);
   }
   EXPECT_NEAR(seek_after_glide, seek_at_lift, 1e-4);
-  static_cast<void>(End());
+  const auto seek_braking = Send(Wheel(seek_tail * 0.65F, 0, 0.25, 372));
+  ASSERT_TRUE(Only<umbra::ui::ScrubMove>(seek_braking));
+  EXPECT_DOUBLE_EQ(Fraction<umbra::ui::ScrubMove>(seek_braking, 0),
+                   seek_at_lift);
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(End()));
 
   const ControlLayout* mute = layout_.Find(umbra::ui::ControlId::kMute);
   ASSERT_NE(mute, nullptr);
@@ -3030,13 +3044,26 @@ TEST_F(ScrollScrubTest, GlideAfterLiftDoesNotContinueSeekingOrChangingVolume) {
     volume_at_lift = std::get<umbra::ui::SetVolume>(changed.front()).volume;
   }
   double volume_after_glide = -1;
+  float volume_tail = -6.0F;
   for (int index = 1; index <= 10; ++index) {
-    const float delta = -6.0F * static_cast<float>(std::pow(0.89, index));
-    const auto changed = volume_wheel(delta, 596 + (index * 16));
+    volume_tail *= 0.89F;
+    const auto changed = volume_wheel(volume_tail, 596 + (index * 16));
     ASSERT_TRUE(Only<umbra::ui::SetVolume>(changed));
     volume_after_glide = std::get<umbra::ui::SetVolume>(changed.front()).volume;
   }
   EXPECT_NEAR(volume_after_glide, volume_at_lift, 1e-4);
+  const auto volume_braking = volume_wheel(volume_tail * 0.65F, 772);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(volume_braking));
+  EXPECT_DOUBLE_EQ(
+      std::get<umbra::ui::SetVolume>(volume_braking.front()).volume,
+      volume_at_lift);
+
+  SDL_Event lost{};
+  lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  static_cast<void>(Send(lost));
+  SDL_Event outside = Wheel(0, 6, 0.25, 788);
+  outside.wheel.mouse_y = 5;
+  EXPECT_TRUE(Send(outside).empty());
 }
 
 TEST_F(ScrollScrubTest, SeekWheelTicksUseStepsInBothDirectionsAndAxes) {

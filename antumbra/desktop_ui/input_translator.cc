@@ -47,6 +47,7 @@ constexpr float kWheelTargetPx = 14.0F;
 constexpr float kVolumeRangePx = 96.0F;
 constexpr float kScrollPointsPerUnit = 10.0F;
 constexpr float kSwipeScrollPointsPerUnit = 10.0F;
+constexpr Uint64 kWheelDecayGapNs = 120'000'000;
 constexpr float kMenuTouchTapSlop = 8.0F;
 constexpr float kTouchSeekSide = 12.0F;
 constexpr float kTouchSeekAbove = 30.0F;
@@ -126,6 +127,7 @@ template <typename ScrollState>
 void ResetWheelGlide(ScrollState& scroll) {
   scroll.decay.clear();
   scroll.gliding = false;
+  scroll.last_delta = 0;
 }
 
 template <typename ScrollState>
@@ -154,17 +156,26 @@ void RecordWheelDecay(ScrollState& scroll, float ratio) {
 }
 
 template <typename ScrollState>
-void TrackWheelGlide(ScrollState& scroll, float motion) {
-  if (motion * scroll.last_delta < 0) {
-    ResetWheelGlide(scroll);
-    scroll.last_delta = 0;
+void TrackWheelGlide(ScrollState& scroll, float motion, Uint64 time_ns) {
+  const Uint64 gap = time_ns - scroll.time_ns;
+  scroll.time_ns = time_ns;
+  if (motion == 0) {
+    return;
   }
-  if (scroll.last_delta != 0 && std::abs(motion) >= 0.5F) {
-    const float ratio = std::abs(motion) / std::abs(scroll.last_delta);
-    if (ratio > 0.72F && ratio < 0.995F) {
-      RecordWheelDecay(scroll, ratio);
-    } else {
+  if (gap >= kWheelDecayGapNs || motion * scroll.last_delta < 0) {
+    ResetWheelGlide(scroll);
+  }
+  if (scroll.last_delta != 0) {
+    const float speed = std::abs(motion);
+    const float ratio = speed / std::abs(scroll.last_delta);
+    if (ratio > 1.12F && speed > 1.5F) {
       ResetWheelGlide(scroll);
+    } else if (!scroll.gliding) {
+      if (speed >= 0.5F && ratio > 0.72F && ratio < 0.995F) {
+        RecordWheelDecay(scroll, ratio);
+      } else {
+        scroll.decay.clear();
+      }
     }
   }
   scroll.last_delta = motion;
@@ -813,19 +824,13 @@ void InputTranslator::MoveScroll(const SDL_MouseWheelEvent& wheel,
     scroll.position = scroll.origin;
     scroll.travel_x = 0;
     scroll.travel_y = 0;
-    scroll.last_delta = 0;
-    scroll.gliding = false;
-    scroll.decay.clear();
+    ResetWheelGlide(scroll);
   }
   const float motion = ScrollAxisDelta(wheel, scroll.vertical);
-  scroll.time_ns = wheel.timestamp;
-  TrackWheelGlide(scroll, motion);
+  TrackWheelGlide(scroll, motion, wheel.timestamp);
   if (!scroll.gliding) {
-    if (scroll.vertical) {
-      scroll.travel_y += motion;
-    } else {
-      scroll.travel_x += motion;
-    }
+    scroll.travel_x += horizontal_motion;
+    scroll.travel_y += vertical_motion;
     scroll.position += motion;
   }
   const float minimum = seek.vertical ? seek.track.y : seek.track.x;
@@ -882,16 +887,16 @@ bool InputTranslator::ContinueVolumeScroll(const SDL_MouseWheelEvent& wheel,
     return false;
   }
   VolumeScroll& volume = *volume_scroll_;
-  const bool vertical = std::abs(wheel.y) >= std::abs(wheel.x);
+  const bool vertical = wheel.x == 0 && wheel.y == 0
+                            ? volume.vertical
+                            : std::abs(wheel.y) >= std::abs(wheel.x);
   if (volume.vertical != vertical) {
     volume.vertical = vertical;
     volume.range_px = VolumeScrollRange(layout, vertical);
-    volume.last_delta = 0;
     ResetWheelGlide(volume);
   }
   const float motion = ScrollAxisDelta(wheel, vertical);
-  volume.time_ns = wheel.timestamp;
-  TrackWheelGlide(volume, motion);
+  TrackWheelGlide(volume, motion, wheel.timestamp);
   if (!volume.gliding) {
     volume.position += static_cast<double>(motion) / volume.range_px;
   }
@@ -1479,6 +1484,8 @@ std::vector<Input> InputTranslator::Translate(
 
 void InputTranslator::CancelInteraction(std::vector<Input>& out) {
   CloseVolume();
+  volume_scroll_.reset();
+  volume_scroll_ns_.reset();
   interaction_.hover.reset();
   interaction_.menu_row.reset();
   held_touch_release_.reset();
