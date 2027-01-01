@@ -38,6 +38,7 @@ add_library(antumbra_desktop_ui STATIC
   menu_sheet.cc
   menu_motion.cc
   menu_values.cc
+  volume_slider.cc
   menu_paint.cc
   line_pointing.cc
   motion.cc

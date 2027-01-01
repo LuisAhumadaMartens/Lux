@@ -104,7 +104,6 @@ struct FrameInput {
   float up_next_progress = 0;
   float ending_alpha = 1.0F;
   std::optional<float> volume_alpha;
-  float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
   AdBarPose ad_pose;

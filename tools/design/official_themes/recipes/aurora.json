@@ -2,6 +2,7 @@
   "name": "Aurora",
   "version": "0.1.0",
   "description": "Two rows with a thin bar that opens when the pointer comes near, and settings as a quiet list.",
+  "volume_side": "beside_play",
   "shade": {
     "rest_opacity": 0.85
   },

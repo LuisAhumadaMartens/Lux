@@ -2,6 +2,8 @@
   "name": "Meridian",
   "version": "0.1.0",
   "description": "One row with the bar between the two times, and settings as a quiet list.",
+  "volume": "upwards",
+  "volume_side": "beside_play",
   "layout": "inline",
   "bar": {
     "rest_px": 6,
@@ -23,6 +25,5 @@
     "rest_opacity": 0.85
   },
   "settings": "list",
-  "skip": "number",
-  "volume": "upwards"
+  "skip": "number"
 }

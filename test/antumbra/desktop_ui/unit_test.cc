@@ -61,6 +61,7 @@
 #include "lux/desktop_ui/text_shaper.h"
 #include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/theme_animator.h"
+#include "lux/desktop_ui/volume_slider.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
@@ -1513,38 +1514,58 @@ TEST(InputTranslatorTest, VolumePopoverFollowsMouseHoverWithDelayedDismissal) {
                                            false, false, now_us));
   };
   move(1'000);
+  EXPECT_FALSE(translator.VolumeOpen());
+  EXPECT_FALSE(translator.ExpireVolume(80'999));
+  EXPECT_TRUE(translator.ExpireVolume(81'000));
   EXPECT_TRUE(translator.VolumeOpen());
   layout.volume_hover = Rect{200, 160, 40, 180};
   motion.motion.y = 295;
-  move(2'000);
+  move(82'000);
   EXPECT_TRUE(translator.VolumeOpen());
   motion.motion.x = 300;
-  move(3'000);
-  EXPECT_FALSE(translator.ExpireVolume(222'999));
+  move(83'000);
+  EXPECT_FALSE(translator.ExpireVolume(302'999));
   EXPECT_TRUE(translator.VolumeOpen());
   motion.motion.x = 220;
-  move(222'999);
-  EXPECT_FALSE(translator.ExpireVolume(223'000));
+  move(302'999);
+  EXPECT_FALSE(translator.ExpireVolume(303'000));
   EXPECT_TRUE(translator.VolumeOpen());
 
   motion.motion.x = 300;
-  move(224'000);
+  move(304'000);
   motion.motion.x = 310;
-  move(300'000);
-  EXPECT_FALSE(translator.ExpireVolume(443'999));
-  EXPECT_TRUE(translator.ExpireVolume(444'000));
+  move(380'000);
+  EXPECT_FALSE(translator.ExpireVolume(523'999));
+  EXPECT_TRUE(translator.ExpireVolume(524'000));
   EXPECT_FALSE(translator.VolumeOpen());
 
   motion.motion.x = 220;
-  move(445'000);
+  move(525'000);
+  ASSERT_TRUE(translator.ExpireVolume(605'000));
   ASSERT_TRUE(translator.VolumeOpen());
   SDL_Event leave{};
   leave.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
   static_cast<void>(translator.Translate(leave, layout, true, false, {}, false,
-                                         false, 446'000));
-  EXPECT_FALSE(translator.ExpireVolume(745'999));
-  EXPECT_TRUE(translator.ExpireVolume(746'000));
+                                         false, 606'000));
+  EXPECT_FALSE(translator.ExpireVolume(905'999));
+  EXPECT_TRUE(translator.ExpireVolume(906'000));
   EXPECT_FALSE(translator.VolumeOpen());
+}
+
+TEST(InputTranslatorTest, VolumeRestsLongerBeforeOpeningInTheRightGroup) {
+  Layout layout = LayoutWithVolumeButton();
+  layout.volume_right_group = true;
+  InputTranslator translator;
+  SDL_Event motion{};
+  motion.type = SDL_EVENT_MOUSE_MOTION;
+  motion.motion.which = 1;
+  motion.motion.x = 220;
+  motion.motion.y = 320;
+  static_cast<void>(translator.Translate(motion, layout, true, false, {}, false,
+                                         false, 1'000));
+  EXPECT_FALSE(translator.ExpireVolume(120'999));
+  EXPECT_TRUE(translator.ExpireVolume(121'000));
+  EXPECT_TRUE(translator.VolumeOpen());
 }
 
 TEST(InputTranslatorTest, VolumeRevealedByAKeyClosesAfterItsTimeout) {
@@ -1580,6 +1601,7 @@ TEST(InputTranslatorTest, VolumeHoverClearsSeekTrackProximity) {
   EXPECT_FALSE(Contains<umbra::ui::PointerTrackDistance>(inputs));
   EXPECT_TRUE(Contains<umbra::ui::PointerLeft>(inputs));
   EXPECT_TRUE(Contains<umbra::ui::PointerEntered>(inputs));
+  EXPECT_TRUE(translator.ExpireVolume(80'000));
   EXPECT_TRUE(translator.VolumeOpen());
 }
 
@@ -1607,6 +1629,82 @@ TEST(InputTranslatorTest, FirstVolumeTapOpensAndSecondTapMutes) {
   button.button.x = 220;
   EXPECT_TRUE(Contains<umbra::ui::Activate>(tap()));
   EXPECT_FALSE(translator.VolumeOpen());
+}
+
+ControlLayout VolumeLine() {
+  ControlLayout volume;
+  volume.id = umbra::ui::ControlId::kVolume;
+  volume.slider = true;
+  volume.hit = Rect{243, 300, 116, 40};
+  volume.track = Rect{253, 318, 96, 4};
+  return volume;
+}
+
+SDL_Event PointerAt(SDL_EventType type, float x, Uint32 buttons = 0) {
+  SDL_Event event{};
+  event.type = type;
+  if (type == SDL_EVENT_MOUSE_MOTION) {
+    event.motion.which = 1;
+    event.motion.state = buttons;
+    event.motion.x = x;
+    event.motion.y = 320;
+  } else {
+    event.button.which = 1;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.x = x;
+    event.button.y = 320;
+  }
+  return event;
+}
+
+TEST(InputTranslatorTest, PullingFromTheSpeakerSetsTheVolumeAtTheLine) {
+  Layout layout = LayoutWithVolumeButton();
+  layout.closed_volume = VolumeLine();
+  InputTranslator translator;
+  const auto send = [&](SDL_EventType type, float x, Uint32 buttons = 0) {
+    return translator.Translate(PointerAt(type, x, buttons), layout, true);
+  };
+  static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220));
+  EXPECT_FALSE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 226, SDL_BUTTON_LMASK)));
+  EXPECT_FALSE(translator.VolumeOpen());
+  EXPECT_FALSE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 240, SDL_BUTTON_LMASK)));
+  EXPECT_TRUE(translator.VolumeOpen());
+  EXPECT_TRUE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 301, SDL_BUTTON_LMASK)));
+  EXPECT_FALSE(
+      Contains<umbra::ui::Activate>(send(SDL_EVENT_MOUSE_BUTTON_UP, 301)));
+}
+
+TEST(InputTranslatorTest, AClickWhereTheSpeakerSlidAwayStillMutes) {
+  Layout layout = LayoutWithVolumeButton();
+  layout.volume_right_group = true;
+  InputTranslator translator;
+  const auto send = [&](SDL_EventType type, float x, std::int64_t now_us,
+                        Uint32 buttons = 0) {
+    return translator.Translate(PointerAt(type, x, buttons), layout, true,
+                                false, {}, false, false, now_us);
+  };
+  static_cast<void>(send(SDL_EVENT_MOUSE_MOTION, 220, 1'000));
+  ASSERT_TRUE(translator.ExpireVolume(121'000));
+  ControlLayout volume = VolumeLine();
+  volume.hit = Rect{143, 300, 116, 40};
+  volume.track = Rect{153, 318, 96, 4};
+  layout.controls = {volume};
+
+  static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220, 130'000));
+  EXPECT_FALSE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 224, 140'000, SDL_BUTTON_LMASK)));
+  const auto muted = send(SDL_EVENT_MOUSE_BUTTON_UP, 224, 150'000);
+  EXPECT_TRUE(Contains<umbra::ui::Activate>(muted));
+  EXPECT_FALSE(Contains<umbra::ui::SetVolume>(muted));
+
+  static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220, 160'000));
+  EXPECT_TRUE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 226, 170'000, SDL_BUTTON_LMASK)));
+  EXPECT_FALSE(Contains<umbra::ui::Activate>(
+      send(SDL_EVENT_MOUSE_BUTTON_UP, 226, 180'000)));
 }
 
 TEST(InputTranslatorTest, TouchVolumePopupExpiresAfterItsTapTimeout) {
@@ -2397,7 +2495,8 @@ TEST_F(LayoutTest, CompactAdFitsItsStatusAndControlsAcrossWidthBoundaries) {
           FindControl(snapshot_->controls.controls, ControlId::kVolume);
       ASSERT_NE(volume, nullptr);
       EXPECT_EQ(volume->focusable, width >= 340.0F);
-      EXPECT_EQ(layout.Find(ControlId::kVolume) != nullptr, width >= 340.0F);
+      EXPECT_EQ(layout.Find(ControlId::kVolume), nullptr);
+      EXPECT_EQ(layout.volume_available, width >= 340.0F);
       if (available && width == 239.0F) {
         EXPECT_LT(layout.band.height, 2 * style_.target);
       }
@@ -2833,160 +2932,160 @@ void PlayingWithMenu(umbra::ui::Harness& harness) {
   harness.Send(umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu({}, "")});
 }
 
-TEST_F(LayoutTest, VolumeChoosesAFreeDirectionWithoutMovingControls) {
+TEST_F(LayoutTest, ARightGroupVolumeOpensWhereTheSpeakerWas) {
+  using umbra::ui::ControlId;
   auto themed = std::make_shared<umbra::theme::ThemeLayout>(*theme_layout_);
   auto& leading = themed->slots.at(0).controls;
   auto& trailing = themed->slots.at(1).controls;
   std::erase(leading, "mute");
   trailing.insert(trailing.begin(), "mute");
   theme_layout_ = std::move(themed);
-  for (const Size viewport : {Size{960, 540}, Size{360, 270}}) {
+  for (const auto& [viewport, length] :
+       {std::pair{Size{960, 540}, 96.0F}, std::pair{Size{619, 360}, 72.0F},
+        std::pair{Size{479, 270}, 58.0F}}) {
+    SCOPED_TRACE(viewport.width);
     volume_open_ = false;
     const Layout closed = Compute(PlayingWithMenu, viewport);
     EXPECT_TRUE(closed.volume_available);
-    EXPECT_EQ(closed.Find(umbra::ui::ControlId::kVolume), nullptr);
+    EXPECT_EQ(closed.Find(ControlId::kVolume), nullptr);
     EXPECT_FALSE(closed.volume_hover);
 
     volume_open_ = true;
     const Layout open = Compute(PlayingWithMenu, viewport);
-    const ControlLayout* volume = open.Find(umbra::ui::ControlId::kVolume);
-    const ControlLayout* mute = open.Find(umbra::ui::ControlId::kMute);
+    const ControlLayout* volume = open.Find(ControlId::kVolume);
+    const ControlLayout* mute = open.Find(ControlId::kMute);
+    const ControlLayout* was = closed.Find(ControlId::kMute);
     ASSERT_NE(volume, nullptr);
     ASSERT_NE(mute, nullptr);
+    ASSERT_NE(was, nullptr);
     ASSERT_TRUE(open.volume_hover);
+    EXPECT_TRUE(open.volume_right_group);
     EXPECT_EQ(open.band, closed.band);
-    EXPECT_EQ(open.time_box, closed.time_box);
     EXPECT_EQ(open.controls.size(), closed.controls.size() + 1);
+    EXPECT_FALSE(volume->vertical);
+    EXPECT_FLOAT_EQ(volume->track.width, length);
+    EXPECT_FLOAT_EQ(volume->track.x, mute->hit.Right() + 13);
+    EXPECT_FLOAT_EQ(volume->track.Centre().y, mute->icon.Centre().y);
+    EXPECT_FLOAT_EQ(volume->hit.width, length + 20);
+    EXPECT_FLOAT_EQ(volume->hit.height, 40);
+    EXPECT_FLOAT_EQ(was->hit.x - mute->hit.x, length + 18);
     for (const ControlLayout& control : closed.controls) {
+      SCOPED_TRACE(static_cast<int>(control.id));
       ASSERT_NE(open.Find(control.id), nullptr);
-      EXPECT_EQ(control.hit, open.Find(control.id)->hit);
+      if (control.hit.x >= was->hit.Right()) {
+        EXPECT_EQ(open.Find(control.id)->hit, control.hit);
+      }
     }
     EXPECT_EQ(open.HitTest(volume->track.Centre()), volume->id);
     EXPECT_TRUE(open.volume_hover->Contains(mute->hit.Centre()));
-    EXPECT_TRUE(open.volume_hover->Contains(volume->hit.Centre()));
     EXPECT_DOUBLE_EQ(SliderFraction(*volume, volume->track.Centre()), 0.5);
-    EXPECT_EQ(volume->vertical, viewport.width < 500);
-    if (!volume->vertical) {
-      ASSERT_TRUE(open.volume_body.has_value());
-      EXPECT_FLOAT_EQ(open.volume_body->width, 104.0F);
-      EXPECT_FLOAT_EQ(open.volume_body->height, 40.0F);
-      EXPECT_GE(volume->hit.height, open.volume_body->height);
-      EXPECT_FLOAT_EQ(volume->hit.Right(), mute->icon.x - 1);
-      EXPECT_FLOAT_EQ(open.volume_body->Centre().y, mute->icon.Centre().y);
-      EXPECT_FLOAT_EQ(volume->track.width, 84.0F);
-    }
   }
 }
 
-TEST_F(LayoutTest, AThemeCanKeepTheVolumeSliderFromOpeningSideways) {
-  auto themed = std::make_shared<umbra::theme::ThemeLayout>(*theme_layout_);
-  auto& leading = themed->slots.at(0).controls;
-  auto& trailing = themed->slots.at(1).controls;
-  std::erase(leading, "mute");
-  trailing.insert(trailing.begin(), "mute");
-  theme_layout_ = std::move(themed);
-  volume_open_ = true;
-  const Layout sideways = Compute(PlayingWithMenu, Size{960, 540});
-  ASSERT_NE(sideways.Find(umbra::ui::ControlId::kVolume), nullptr);
-  ASSERT_FALSE(sideways.Find(umbra::ui::ControlId::kVolume)->vertical);
-
+TEST_F(LayoutTest, AnUpwardVolumeStandsAboveTheSpeakerAndReadsFromBottom) {
+  using umbra::ui::ControlId;
   configure_ = [](umbra::ui::UiConfig& config) {
     config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+    config.control_glass = umbra::ui::ControlGlass::kInset;
   };
   for (const bool touch : {false, true}) {
+    SCOPED_TRACE(touch);
     volume_touch_ = touch;
-    const Layout upwards = Compute(PlayingWithMenu, Size{960, 540});
-    const ControlLayout* volume = upwards.Find(umbra::ui::ControlId::kVolume);
-    const ControlLayout* mute = upwards.Find(umbra::ui::ControlId::kMute);
+    volume_open_ = false;
+    const Layout closed = Compute(PlayingWithMenu, Size{960, 540});
+    volume_open_ = true;
+    const Layout open = Compute(PlayingWithMenu, Size{960, 540});
+    const ControlLayout* volume = open.Find(ControlId::kVolume);
+    const ControlLayout* mute = open.Find(ControlId::kMute);
     ASSERT_NE(volume, nullptr);
     ASSERT_NE(mute, nullptr);
     EXPECT_TRUE(volume->vertical);
-    ASSERT_TRUE(upwards.volume_body.has_value());
-    EXPECT_FLOAT_EQ(upwards.volume_body->width, touch ? 48.0F : 38.0F);
-    EXPECT_FLOAT_EQ(upwards.volume_body->height, touch ? 150.0F : 126.0F);
-    EXPECT_FLOAT_EQ(upwards.volume_body->Centre().x, mute->icon.Centre().x);
-    EXPECT_FLOAT_EQ(upwards.volume_body->Bottom(),
-                    mute->icon.y - 1 - (touch ? 16.0F : 11.0F));
+    for (const ControlLayout& control : closed.controls) {
+      ASSERT_NE(open.Find(control.id), nullptr);
+      EXPECT_EQ(open.Find(control.id)->hit, control.hit);
+    }
+    ASSERT_TRUE(open.volume_body.has_value());
+    EXPECT_FLOAT_EQ(open.volume_body->width, touch ? 48.0F : 38.0F);
+    EXPECT_FLOAT_EQ(open.volume_body->height, 124);
+    EXPECT_FLOAT_EQ(open.volume_body->Centre().x, mute->icon.Centre().x);
+    EXPECT_LE(open.volume_body->Bottom(), mute->icon.y);
+    EXPECT_FLOAT_EQ(volume->track.height, 96);
+    EXPECT_FLOAT_EQ(volume->track.y, open.volume_body->y + 14);
+    EXPECT_GE(volume->hit.width, 40);
+    EXPECT_DOUBLE_EQ(
+        SliderFraction(*volume, Point{volume->track.x, volume->track.Bottom()}),
+        0);
+    EXPECT_DOUBLE_EQ(
+        SliderFraction(*volume, Point{volume->track.x, volume->track.y}), 1);
   }
 }
 
-TEST_F(LayoutTest, TouchVolumeUsesLargerBoundsAndReadsFromBottom) {
+TEST_F(LayoutTest, ASmallPlayerOpensAnUpwardThemesVolumeSideways) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+  };
   volume_open_ = true;
-  const Layout mouse = Compute(PlayingWithMenu, Size{360, 270});
-  const ControlLayout* mouse_volume = mouse.Find(umbra::ui::ControlId::kVolume);
-  ASSERT_NE(mouse_volume, nullptr);
-  ASSERT_TRUE(mouse_volume->vertical);
-  ASSERT_TRUE(mouse.volume_body.has_value());
-  EXPECT_FLOAT_EQ(mouse.volume_body->width, 38.0F);
-  EXPECT_FLOAT_EQ(mouse.volume_body->height, 126.0F);
-  EXPECT_GT(mouse_volume->hit.width, mouse.volume_body->width);
-  EXPECT_FLOAT_EQ(mouse_volume->track.height, 96.0F);
-  EXPECT_FLOAT_EQ(mouse_volume->knob_diameter, 13.0F);
-  volume_touch_ = true;
-  umbra::theme::Selection selection;
-  selection.contexts.density = "tablet";
-  const Layout open = Compute(PlayingWithMenu, Size{360, 270}, selection);
-  const ControlLayout* volume = open.Find(umbra::ui::ControlId::kVolume);
+  const Layout layout = Compute(PlayingWithMenu, Size{479, 270});
+  const ControlLayout* volume = layout.Find(umbra::ui::ControlId::kVolume);
   ASSERT_NE(volume, nullptr);
-  ASSERT_TRUE(volume->vertical);
-  ASSERT_TRUE(open.volume_body.has_value());
-  EXPECT_FLOAT_EQ(open.volume_body->width, 48.0F);
-  EXPECT_FLOAT_EQ(open.volume_body->height, 150.0F);
-  EXPECT_GE(volume->hit.width, open.volume_body->width);
-  EXPECT_FLOAT_EQ(volume->track.height, 120.0F);
-  EXPECT_FLOAT_EQ(volume->knob_diameter, 18.0F);
-  EXPECT_DOUBLE_EQ(
-      SliderFraction(*volume, Point{volume->track.x, volume->track.Bottom()}),
-      0);
-  EXPECT_DOUBLE_EQ(
-      SliderFraction(*volume, Point{volume->track.x, volume->track.y}), 1);
+  EXPECT_FALSE(volume->vertical);
+  EXPECT_FLOAT_EQ(volume->track.width, 58);
 }
 
-TEST_F(LayoutTest, VolumeStaysInTheRowWhenAPopupWouldCoverAnotherButton) {
-  using umbra::theme::LayoutItemKind;
-  using umbra::ui::ControlId;
-  auto themed = std::make_shared<umbra::theme::ThemeLayout>(*theme_layout_);
-  themed->slots = {{.name = "upper", .controls = {"settings"}},
-                   {.name = "lower", .controls = {"mute", "volume"}}};
-  themed->regions = {{.name = "bottom",
-                      .surface = "band",
-                      .rows = {{.items = {{.kind = LayoutItemKind::kSlot,
-                                           .slot = "upper",
-                                           .grow = false}}},
-                               {.items = {{.kind = LayoutItemKind::kSlot,
-                                           .slot = "lower",
-                                           .grow = false}}}}}};
-  theme_layout_ = std::move(themed);
-
-  const Layout closed = Compute(PlayingWithMenu, Size{360, 180});
+TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("beam");
+  ASSERT_TRUE(theme.has_value());
+  theme_layout_ = theme->layout;
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 14,
+                                                       .button_gap_px = 22,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 24,
+                                                       .bottom_px = 20};
+  };
   volume_open_ = true;
-  const Layout open = Compute(PlayingWithMenu, Size{360, 180});
-  const ControlLayout* settings = open.Find(ControlId::kSettings);
-  const ControlLayout* volume = open.Find(ControlId::kVolume);
-  ASSERT_NE(settings, nullptr);
+  const Layout layout = Compute(PlayingWithMenu, Size{479, 270});
+  const ControlLayout* volume = layout.Find(umbra::ui::ControlId::kVolume);
   ASSERT_NE(volume, nullptr);
-  EXPECT_FALSE(open.volume_hover);
-  EXPECT_EQ(open.HitTest(settings->hit.Centre()), ControlId::kSettings);
-  EXPECT_EQ(open.HitTest(volume->hit.Centre()), ControlId::kVolume);
-  ASSERT_NE(closed.Find(ControlId::kVolume), nullptr);
-  EXPECT_EQ(closed.Find(ControlId::kVolume)->hit, volume->hit);
+  ASSERT_FALSE(volume->vertical);
+  const Point middle = volume->track.Centre();
+  EXPECT_EQ(layout.HitTest(middle), umbra::ui::ControlId::kVolume);
+  for (float above = 1; above <= 18; ++above) {
+    EXPECT_EQ(layout.HitTest({middle.x, 270 - above}),
+              umbra::ui::ControlId::kSeekBar)
+        << above;
+  }
 }
 
-TEST_F(LayoutTest, VolumeCanOpenBelowAButtonInTheTopRegion) {
+TEST(VolumeSliderTest, ShortensInStepsOfFourAndThenGivesUp) {
+  EXPECT_FLOAT_EQ(PreferredVolumeLength(960, false), 96);
+  EXPECT_FLOAT_EQ(PreferredVolumeLength(960, true), 84);
+  EXPECT_FLOAT_EQ(PreferredVolumeLength(619, true), 72);
+  EXPECT_FLOAT_EQ(PreferredVolumeLength(479, true), 58);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(96, 114), 96);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(96, 113), 92);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(96, 62), 44);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(96, 61), 0);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(58, 62), 44);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(58, 61), 0);
+}
+
+TEST_F(LayoutTest, AnUpwardVolumeInTheTopRegionOpensSideways) {
   auto themed = std::make_shared<umbra::theme::ThemeLayout>(*theme_layout_);
   auto& region = themed->regions.front();
   region.name = "top";
   region.rows.erase(region.rows.begin());
   theme_layout_ = std::move(themed);
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+  };
   volume_open_ = true;
   const Layout layout = Compute(PlayingWithMenu, Size{640, 360});
-  const ControlLayout* mute = layout.Find(umbra::ui::ControlId::kMute);
   const ControlLayout* volume = layout.Find(umbra::ui::ControlId::kVolume);
-  ASSERT_NE(mute, nullptr);
   ASSERT_NE(volume, nullptr);
-  EXPECT_TRUE(volume->vertical);
-  EXPECT_GT(volume->hit.y, mute->hit.Bottom());
-  EXPECT_LE(volume->hit.Bottom(), layout.viewport.height);
+  EXPECT_FALSE(volume->vertical);
+  EXPECT_GE(volume->hit.y, 0);
+  EXPECT_LE(volume->hit.Right(), layout.viewport.width);
 }
 
 TEST_F(LayoutTest, TheVolumePopoverStaysHiddenOnTv) {
@@ -7319,9 +7418,20 @@ TEST_F(LayoutTest, TheVolumeSliderOpensInsideTheAdBar) {
   const ControlLayout* const mute = open.Find(umbra::ui::ControlId::kMute);
   ASSERT_NE(volume, nullptr);
   ASSERT_NE(mute, nullptr);
-  EXPECT_LE(volume->hit.Right(), mute->hit.x);
+  EXPECT_FALSE(volume->vertical);
+  EXPECT_FLOAT_EQ(volume->track.x, mute->icon.Right() + 13);
+  EXPECT_FLOAT_EQ(volume->track.width, 84);
   EXPECT_FLOAT_EQ(volume->track.Centre().y, mute->icon.Centre().y);
-  ExpectAdTargetsOutsideProvider(open, 24);
+  for (const umbra::ui::ControlId id :
+       {umbra::ui::ControlId::kAdLearnMore, umbra::ui::ControlId::kSkipAd,
+        umbra::ui::ControlId::kFullscreen}) {
+    ASSERT_NE(closed.Find(id), nullptr);
+    ASSERT_NE(open.Find(id), nullptr);
+    EXPECT_EQ(open.Find(id)->hit, closed.Find(id)->hit);
+  }
+  ExpectAdTargetsOutsideProvider(closed, 24);
+  EXPECT_FALSE(open.IntersectsProviderReserved(volume->hit));
+  EXPECT_EQ(open.HitTest(volume->track.Centre()), volume->id);
 }
 
 umbra::ui::ControlSpacing AdSpacing() {

@@ -304,9 +304,9 @@ ViewModel BuildViewModel(const UiState& state, const UiConfig& config,
   next.menu = MenuOf(state);
   next.seek_bar = SeekBarOf(state);
   if (config.theme_layout != nullptr) {
-    next.layout =
-        PlaceLayout(*config.theme_layout, next.controls.controls,
-                    config.control_order, config.control_spacing.has_value());
+    next.layout = PlaceLayout(
+        *config.theme_layout, next.controls.controls, config.control_order,
+        config.control_spacing.has_value(), config.volume_beside_play);
     next.layout.spacing = config.control_spacing;
     next.layout.shadows = config.control_shadows;
     next.layout.glass = config.control_glass;
