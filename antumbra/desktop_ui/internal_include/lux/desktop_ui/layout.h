@@ -73,6 +73,7 @@ enum class CardStyle { kPanel, kSheet, kDrawer, kList };
 
 struct ErrorDetailsLayout {
   bool open = false;
+  bool rows_enter_from_right = false;
   Rect box;
   std::optional<Rect> rule = std::nullopt;
   std::optional<TextBlock> heading = std::nullopt;
@@ -120,6 +121,8 @@ struct ReconnectLayout {
   std::vector<TextBlock> text;
   std::vector<TextBlock> detail;
   Rect bounds;
+  Rect surface;
+  std::optional<CardStyle> style;
   std::string message;
 };
 

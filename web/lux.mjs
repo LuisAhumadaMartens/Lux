@@ -1423,7 +1423,7 @@ export class LuxPlayer extends EventTarget {
       this.module._free(keyBytes.pointer);
     }
     this.applyEffectiveSetting(key);
-    this.#notifyFullscreenModeChange(key);
+    this.#notifyFullscreenSettingChange(key);
   }
   writeSetting(name, key, value) {
     const text = encodeSetting(key, value);
@@ -1438,11 +1438,13 @@ export class LuxPlayer extends EventTarget {
         this.module._free(valueBytes.pointer);
       }
     }
-    this.#notifyFullscreenModeChange(key);
+    this.#notifyFullscreenSettingChange(key);
   }
-  #notifyFullscreenModeChange(key) {
+  #notifyFullscreenSettingChange(key) {
     if (key === "ui.fullscreen.mode") {
       this.ui?.dispatchEvent(new Event("fullscreenmodechange"));
+    } else if (key === "ui.fullscreen.swipe_gesture" || key === "ui.fullscreen.lock_orientation") {
+      this.ui?.dispatchEvent(new CustomEvent("fullscreensettingchange", { detail: key }));
     }
   }
   applyEffectiveSetting(key) {

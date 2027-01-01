@@ -310,6 +310,8 @@ class ContractReader {
     contract.reduced_animation_properties =
         Strings(Member(animations, "reducedProperties"),
                 "animations.reducedProperties");
+    contract.tv_animation_contract =
+        Integer(Member(animations, "tvContract"), "animations.tvContract");
     for (const base::JsonMember& slot :
          Object(Member(animations, "slots"), "animations.slots")) {
       const base::JsonValue::Object& body = Object(&slot.value, slot.key);
@@ -321,6 +323,14 @@ class ContractReader {
           Fail("animations.slots.reduced");
         } else {
           parsed.allows_reduced = *allowed;
+        }
+      }
+      if (const base::JsonValue* tv = Member(body, "tv")) {
+        const std::optional<bool> allowed = AsBool(tv);
+        if (!allowed.has_value()) {
+          Fail("animations.slots.tv");
+        } else {
+          parsed.allows_tv = *allowed;
         }
       }
       parsed.direction = String(Member(body, "direction"), slot.key);

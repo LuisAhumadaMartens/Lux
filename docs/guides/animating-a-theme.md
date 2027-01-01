@@ -58,8 +58,9 @@ clip geometry.
 
 Menu tracks target the menu container, header, category list, active page, choice rows or selection
 indicator. The role names apply across menu pages. They support opacity, translation, scale and
-rotation. Use contract version 2 for these slots. The theme checker and compiler accept them while
-renderer support is being added.
+rotation. Use contract version 2 for these slots. On web and desktop, declaring a slot enables the
+menu style's transition for that event. These renderers use the style's own timing and motion.
+Reduced motion makes all four events immediate.
 
 ### End at rest
 
@@ -354,6 +355,20 @@ grey.
 
 An easing between two colours that bends so sharply that samples cannot follow it is rejected.
 
+## Television motion
+
+With contract 3, a playback slot can carry a `tv` variant beside its `reduced` variant.
+It has its own tracks and timing in the same form as the base animation. On television, Lux plays
+the `tv` variant during normal motion when supplied and uses the base animation otherwise.
+Reduced motion takes precedence. The four settings menu slots take their motion from the menu style.
+
+To slide the bottom bar and its separate edge line together, give both regions the same
+`translate` track and set `bottom_height` on each. The vertical fraction then uses the bottom
+region's height. An optional `desktop_scale` adjusts the reference for native layout, and
+`extra_px` adds a fixed length to the scaled reference. Official themes use a vertical fraction
+of 1 and 45 extra pixels for television. The bottom translate track also moves the caption clearance
+between its resting and raised positions.
+
 ## Reduced motion
 
 The four menu slots play no animation under reduced motion. Leave out `reduced` on all menu slots.
@@ -369,7 +384,7 @@ A `reduced` variant has its own `tracks` and `duration_ms`, and a reduced loop c
 
 | Limit | Value |
 |-------|-------|
-| Animations in a slot | 1 |
+| Animations in a playback slot | 1 base animation, with optional television and reduced variants |
 | Tracks in an animation | 1 to 16 |
 | Keyframes in a track | 2 to 16 |
 | Stagger across all targets of a track | 400 ms |

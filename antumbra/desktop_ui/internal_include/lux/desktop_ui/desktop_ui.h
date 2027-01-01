@@ -21,6 +21,7 @@
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/cursor_visibility.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/error_details_layout.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
@@ -71,6 +72,7 @@ class DesktopUi {
                    bool volume_scroll_allowed = true);
   bool Frame(std::int64_t now_us);
   bool Frame() { return Frame(driver_.NowMicros()); }
+  void SetSlideChromeOpacity(float opacity) { slide_chrome_opacity_ = opacity; }
 
   [[nodiscard]] const Layout& GetLayout() const { return layout_; }
   [[nodiscard]] const DrawList& GetDrawList() const { return draw_list_; }
@@ -188,8 +190,10 @@ class DesktopUi {
   ChromeFade volume_thicken_;
   bool volume_shown_ = false;
   ChromeFade notice_fade_;
+  float slide_chrome_opacity_ = 1;
   std::optional<std::int64_t> error_since_us_;
   bool error_arriving_ = false;
+  ErrorDetailsMotion error_details_motion_;
   std::optional<NoticeLayout> shown_notice_;
   std::optional<NextVideoCard> next_video_;
   UpNextClock up_next_clock_;
@@ -221,6 +225,7 @@ class DesktopUi {
   PresentationGeometry geometry_;
   std::uint16_t animated_slots_ = 0;
   std::uint16_t reduced_animation_slots_ = 0;
+  std::uint16_t tv_animation_slots_ = 0;
   penumbra::desktop::OverlayGamut gamut_ =
       penumbra::desktop::OverlayGamut::kSrgb;
   bool glass_surfaces_ = false;
