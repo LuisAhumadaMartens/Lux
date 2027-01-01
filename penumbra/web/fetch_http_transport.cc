@@ -255,7 +255,7 @@ class FetchHttpTransport::Core : public std::enable_shared_from_this<Core> {
   }
 
   void ResponseBegin(uint32_t identifier, int status, int protocol,
-                     std::string url) {
+                     std::string url, bool body_may_be_decoded) {
     const std::shared_ptr<Transfer> transfer = Find(identifier);
     if (transfer == nullptr || transfer->cancelled.load()) {
       return;
@@ -263,6 +263,7 @@ class FetchHttpTransport::Core : public std::enable_shared_from_this<Core> {
     transfer->head.status = status;
     transfer->head.protocol = static_cast<HttpProtocol>(protocol);
     transfer->head.final_url = std::move(url);
+    transfer->head.body_may_be_decoded = body_may_be_decoded;
   }
 
   void ResponseHeader(uint32_t identifier, std::string name,
@@ -390,12 +391,15 @@ extern "C" {
 
 void ReceiveResponseBegin(
     FetchHttpTransport::Core* core, uint32_t identifier, int status,
-    int protocol, char* final_url) __asm__("lux_web_http_response_begin");
+    int protocol, char* final_url,
+    int body_may_be_decoded) __asm__("lux_web_http_response_begin");
 
 EMSCRIPTEN_KEEPALIVE void ReceiveResponseBegin(FetchHttpTransport::Core* core,
                                                uint32_t identifier, int status,
-                                               int protocol, char* final_url) {
-  core->ResponseBegin(identifier, status, protocol, TakeString(final_url));
+                                               int protocol, char* final_url,
+                                               int body_may_be_decoded) {
+  core->ResponseBegin(identifier, status, protocol, TakeString(final_url),
+                      body_may_be_decoded != 0);
 }
 
 void ReceiveResponseHeader(FetchHttpTransport::Core* core, uint32_t identifier,

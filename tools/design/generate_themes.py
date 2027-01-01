@@ -210,6 +210,79 @@ def quality_settings(quality):
     return {} if quality == "list" else {"ui.controls.quality_menu": quality}
 
 
+CSS_EASE = [0.25, 0.1, 0.25, 1]
+
+
+def desktop_bottom_height(recipe):
+    rows = recipe["layout"]
+    spacing = recipe["spacing"]
+    height = BUTTON_BOX + (spacing["bottom_px"] if recipe["glass"] == "never" else 24)
+    if rows in ("two_rows", "split"):
+        height += recipe["bar"]["rest_px"] + spacing["rows_px"]
+    if rows == "split":
+        height += recipe["time"]["text_px"] * 1.35 + spacing["rows_px"]
+    return height
+
+
+def controls_animations(recipe, layout):
+    regions = [f"region.{name}" for name in ("bottom", "edge") if name in layout["regions"]]
+    desktop_height = desktop_bottom_height(recipe)
+    web_height = round(desktop_height + (12 if recipe["glass"] == "never" else 2))
+    share = 4 / web_height
+    geometry = {"desktop_scale": web_height / desktop_height}
+
+    def track(target, prop, start, end, easing, finish=1):
+        keys = [{"at": 0, "value": start, "easing": easing}, {"at": finish, "value": end}]
+        if finish < 1:
+            keys.append({"at": 1, "value": end})
+        return {"target": target, "property": prop, "keyframes": keys}
+
+    def transition(show, ms, amount, basis, easing, opacity_ms):
+        def ends(hidden, shown):
+            return (hidden, shown) if show else (shown, hidden)
+
+        return {"duration_ms": ms, "tracks": [
+            motion for target in regions for motion in (
+                track(target, "opacity", *ends(0, 1), CSS_EASE, opacity_ms / ms),
+                {**track(target, "translate", *ends([0, amount], [0, 0]), easing),
+                 "bottom_height": basis},
+            )
+        ]}
+
+    animations = {}
+    for name, show, ms, tv_ms, tv_opacity, tv_ease in (
+        ("show", True, 250, 360, 200, [0.16, 0.84, 0.3, 1]),
+        ("hide", False, 110, 240, 240, [0.5, 0, 0.8, 0.4]),
+    ):
+        animation = transition(show, ms, share, geometry, CSS_EASE, ms)
+        animation["reduced"] = {"duration_ms": 1, "tracks": [
+            track(target, "opacity", 0 if show else 1, 1 if show else 0, CSS_EASE)
+            for target in regions
+        ]}
+        animation["tv"] = transition(show, tv_ms, 1, {"extra_px": 30 * TV_SCALE}, tv_ease, tv_opacity)
+        animations[f"controls.{name}"] = animation
+    return animations
+
+
+def menu_animations(style):
+    def track(target, prop, start, end, easing="{motion.easing.standard}"):
+        return {"target": target, "property": prop, "keyframes": [
+            {"at": 0, "value": start, "easing": easing}, {"at": 1, "value": end},
+        ]}
+
+    open_ms = {"panel": 180, "sheet": 180, "list": 130, "drawer": 220}[style]
+    closed = (track("menu", "translate", [0, 0], [1, 0]) if style == "drawer"
+              else track("menu", "opacity", 1, 0, [0.4, 0, 0.9, 0.6]))
+    opening = (track("menu", "translate", [1, 0], [0, 0]) if style == "drawer"
+               else track("menu", "opacity", 0, 1))
+    return {
+        "menu.open": {"duration_ms": open_ms, "tracks": [opening]},
+        "menu.page": {"duration_ms": 200, "tracks": [track("menu.page", "opacity", 0, 1)]},
+        "menu.choice": {"duration_ms": 170, "tracks": [track("menu.selection", "scale", [0.4, 0.4], [1, 1])]},
+        "menu.close": {"duration_ms": 110, "tracks": [closed]},
+    }
+
+
 def manifest_of(template, recipe, layout):
     name = recipe["layout"]
     document = {
@@ -226,6 +299,11 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
+    document["animations"] = {
+        **controls_animations(recipe, layout),
+        **document["animations"],
+        **menu_animations(recipe["settings"]),
+    }
     if recipe["details"]:
         document["detailed"] = True
     document["statistics"] = statistics_of(recipe)

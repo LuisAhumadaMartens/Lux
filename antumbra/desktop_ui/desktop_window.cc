@@ -379,6 +379,7 @@ class DesktopWindow::Impl final
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
               driver_->Config().reduced_animation_slots;
+          updated.tv_animation_slots = driver_->Config().tv_animation_slots;
           driver_->SetConfig(std::move(updated));
         });
     ShareTheme();
@@ -837,6 +838,11 @@ class DesktopWindow::Impl final
                           platform_preferences_, caption_styles_);
     }
     RefreshAppearance();
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr) {
+      ui_->SetSlideChromeOpacity(fullscreen_slide_->ChromeOpacity());
+    }
+#endif
     const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
     if (gone()) {
@@ -1259,13 +1265,12 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
-      const bool seek_on_horizontal_scroll =
-          event.type == SDL_EVENT_MOUSE_WHEEL &&
-          umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
-              .Get(umbra::settings::kUiSeekOnHorizontalScroll);
+      const auto [seek_scroll_allowed, volume_scroll_allowed] =
+          event.type == SDL_EVENT_MOUSE_WHEEL ? WheelScrollPermissions()
+                                              : std::pair<bool, bool>{};
       const std::string density = ui_->Contexts().density;
-      static_cast<void>(
-          ui_->HandleEvent(event, seek_devices, seek_on_horizontal_scroll));
+      static_cast<void>(ui_->HandleEvent(
+          event, seek_devices, seek_scroll_allowed, volume_scroll_allowed));
       if (alive.Expired()) {
         return false;
       }
@@ -1278,6 +1283,21 @@ class DesktopWindow::Impl final
       }
     }
     return true;
+  }
+
+  std::pair<bool, bool> WheelScrollPermissions() {
+    const auto registry = umbra::settings::GetRegistry();
+    const auto index = umbra::settings::kUiScrollOnLine.Index();
+    const auto scroll_setting =
+        player_.settings().Get(registry.settings[index].name);
+    const auto* mode = scroll_setting.has_value()
+                           ? std::get_if<std::string>(&*scroll_setting)
+                           : nullptr;
+    if (mode == nullptr) {
+      return {};
+    }
+    return {*mode == "both" || *mode == "seek",
+            *mode == "both" || *mode == "volume"};
   }
 
 #ifdef __APPLE__

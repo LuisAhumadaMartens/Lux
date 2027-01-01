@@ -680,6 +680,115 @@ test("draws every official theme in its own font order instead of the page font"
   }
 });
 
+test("remeasures the compact bar when Inter arrives after the first layout", { skip }, async () => {
+  const options = inFrame(frames[0], DAWN);
+  options.size = { width: 400, height: 225 };
+  const inter = (await readFile(fontFile)).toString("base64");
+  await withPlayer(options, async (tab) => {
+    const before = await tab.evaluate(async () => {
+      const { element } = globalThis.fixture;
+      await document.fonts.ready;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const clock = [...element.shadowRoot.querySelectorAll(".time")].find((node) =>
+        node.textContent !== "" && node.getBoundingClientRect().width > 0);
+      const row = clock.closest(".row");
+      let measurements = 0;
+      const scrollWidth = Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth").get;
+      Object.defineProperty(row, "scrollWidth", { get() {
+        measurements += 1;
+        return scrollWidth.call(this);
+      } });
+      const sample = () => {
+        const range = document.createRange();
+        range.selectNodeContents(clock);
+        const font = getComputedStyle(clock);
+        return { width: range.getBoundingClientRect().width, family: font.fontFamily, weight: font.fontWeight,
+          playerWidth: element.getBoundingClientRect().width, measurements };
+      };
+      let firstClockCell = clock.firstChild;
+      globalThis.lateInter = {
+        sample,
+        remeasured: () => clock.firstChild !== firstClockCell,
+        mark() {
+          firstClockCell = clock.firstChild;
+          measurements = 0;
+        },
+      };
+      return sample();
+    });
+    assert.equal(before.family, SYSTEM_FONTS);
+    assert.ok(before.width > 0);
+    await tab.evaluate(async ({ encoded, weight }) => {
+      const bytes = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0));
+      const face = new FontFace("Inter", bytes, { weight });
+      await face.load();
+      globalThis.lateInter.mark();
+      document.fonts.add(face);
+      await document.fonts.ready;
+    }, { encoded: inter, weight: before.weight });
+    await tab.waitForFunction(() => globalThis.lateInter.remeasured() &&
+      globalThis.lateInter.sample().measurements > 0);
+    const after = await tab.evaluate(() => globalThis.lateInter.sample());
+    assert.equal(after.family, before.family);
+    assert.equal(after.playerWidth, before.playerWidth);
+    assert.notEqual(after.width, before.width);
+    assert.deepEqual(await timeFonts(tab), [true]);
+  });
+});
+
+test("registered sheet and drawer themes restyle reconnecting during playback", { skip }, async (t) => {
+  const dawn = await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8");
+  const options = inFrame(frames[0], DAWN);
+  await withPlayer(options, async (tab) => {
+    await tab.evaluate(() => globalThis.fixture.ui.update({ modes: {
+      phase: "buffering", spinner: true, reconnecting: { attempt: 2, attempts: 3 },
+    } }));
+    const status = tab.locator("lux-player [part=reconnecting]");
+    const card = status.locator(".reconnecting-body");
+    await status.getByText("Reconnecting…", { exact: true }).waitFor();
+    const weight = () => status.evaluate((node) => getComputedStyle(node).fontWeight);
+    const look = () => card.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, border: style.borderTopStyle, filter: style.backdropFilter };
+    });
+    const plain = await look();
+    assert.equal(plain.background, "rgba(0, 0, 0, 0)");
+    assert.equal(await weight(), "400");
+
+    const looks = [];
+    for (const style of ["sheet", "drawer"]) {
+      const bundle = JSON.parse(dawn);
+      const manifest = bundle.files["theme.json"];
+      Object.assign(manifest, {
+        id: `cat.lux.test.reconnecting.${style}`, settingsMenu: style, reconnecting: "settingsMenu", detailed: true,
+      });
+      const report = await tab.evaluate(({ text, id }) => {
+        const { player } = globalThis.fixture;
+        const registered = player.registerTheme(new TextEncoder().encode(text));
+        player.setSetting("ui.theme.id", id);
+        return registered;
+      }, { text: JSON.stringify(bundle), id: manifest.id });
+      if (report.diagnostics?.some(({ rule }) => rule === "theme.registry.unavailable")) {
+        t.skip("this build has no runtime theme loader");
+        return;
+      }
+      assert.equal(report.registered, true, JSON.stringify(report));
+      await status.getByText("Attempt 2 of 3", { exact: true }).waitFor();
+      await tab.locator(`lux-player .root[data-themed-reconnect][data-theme-style="${style}"] .reconnecting-body`).waitFor();
+      assert.equal(await weight(), "500");
+      looks.push(await look());
+    }
+    const [sheet, drawer] = looks;
+    assert.equal(sheet.border, "solid");
+    assert.match(sheet.filter, /^blur\(/);
+    assert.equal(drawer.border, "none");
+    assert.equal(drawer.filter, "none");
+    assert.notEqual(sheet.background, plain.background);
+    assert.notEqual(drawer.background, plain.background);
+    assert.notEqual(sheet.background, drawer.background);
+  });
+});
+
 test("draws interface text in a bundled font under a policy with no font-src", { skip }, async () => {
   const font = (await readFile(fontFile)).toString("base64");
   await withPlayer({ path: "/fontless", font }, async (tab) => {
@@ -957,7 +1066,8 @@ for (const theme of [DAYLIGHT, COMET, LASER]) {
 
 test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
   const [, mobile] = frames;
-  await withPlayer({ ...inFrame(mobile, LASER), reshape: { layout: HYBRID_LAYOUT } }, async (tab) => {
+  const size = { width: 384, height: 160 };
+  await withPlayer({ ...inFrame(mobile, LASER), size, reshape: { layout: HYBRID_LAYOUT } }, async (tab) => {
     const place = () => tab.evaluate(async () => {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -974,8 +1084,8 @@ test("folds the centre controls of a short player into the bottom row and restor
     await tab.setViewportSize({ width: 800, height: 450 });
     await resize(800, 450);
     assert.deepEqual(await place(), { region: "centre", focused: true });
-    await tab.setViewportSize({ width: 384, height: 216 });
-    await resize(384, 216);
+    await tab.setViewportSize({ width: 384, height: 160 });
+    await resize(384, 160);
     assert.deepEqual(await place(), { region: "bottom", focused: true });
     await tab.evaluate(() => {
       const style = document.createElement("style");
@@ -1507,7 +1617,10 @@ function misfits(tab, width, language) {
     const found = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
       || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => `clipped ${name}`);
     for (const { node, name } of shown) {
-      if (node.textContent.trim() !== "" && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1) {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const written = node.matches(".time") ? text.getBoundingClientRect().width : node.scrollWidth;
+      if (node.textContent.trim() !== "" && node.clientWidth > 0 && written > node.clientWidth + 1) {
         found.push(`spilt ${name}`);
       }
     }

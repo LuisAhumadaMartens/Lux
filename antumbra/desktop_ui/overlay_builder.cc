@@ -981,6 +981,9 @@ void UiOverlayBuilder::SetDrawList(DrawList list,
 
 bool UiOverlayBuilder::AppendGlyph(const GlyphCommand& glyph, float density,
                                    bool allow_failure) {
+  if (allow_failure && glyph.blur > 0) {
+    return true;
+  }
   const bool system = glyph.face_id == kSystemFaceId;
   const bool fallback = !system && glyph.face_id >= kFirstFallbackFaceId;
   const auto* attached =

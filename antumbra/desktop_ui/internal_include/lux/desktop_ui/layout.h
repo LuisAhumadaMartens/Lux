@@ -73,6 +73,7 @@ enum class CardStyle { kPanel, kSheet, kDrawer, kList };
 
 struct ErrorDetailsLayout {
   bool open = false;
+  bool rows_enter_from_right = false;
   Rect box;
   std::optional<Rect> rule = std::nullopt;
   std::optional<TextBlock> heading = std::nullopt;
@@ -120,6 +121,8 @@ struct ReconnectLayout {
   std::vector<TextBlock> text;
   std::vector<TextBlock> detail;
   Rect bounds;
+  Rect surface;
+  std::optional<CardStyle> style;
   std::string message;
 };
 
@@ -394,6 +397,8 @@ struct Layout {
   std::vector<ControlLayout> controls;
   std::optional<Rect> time_box;
   std::optional<Rect> secondary_time_box;
+  std::optional<Rect> time_touch;
+  std::optional<Rect> secondary_time_touch;
   std::string_view time_region;
   std::string_view secondary_time_region;
   bool combined_time = true;
@@ -437,6 +442,7 @@ struct Layout {
       Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
   [[nodiscard]] std::optional<TimeSide> HitClock(Point point) const;
+  [[nodiscard]] std::optional<TimeSide> TouchClockAt(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };

@@ -54,16 +54,16 @@ private struct ThemeDestination {
     var examples: [(theme: String, layout: String, expected: String)] {
         if layout == .tv {
             return [
-                ("cat.lux.theme.daylight", "", "two_row_tv"),
+                ("cat.lux.theme.daylight", "", "two_rows"),
                 ("cat.lux.theme.comet", "", "inline"),
                 ("cat.lux.theme.laser", "", "edge"),
             ]
         }
         return [
-            ("cat.lux.theme.daylight", "", "two_row"),
+            ("cat.lux.theme.daylight", "", "two_rows"),
             ("cat.lux.theme.comet", "", "inline"),
-            ("cat.lux.theme.laser", "edge", "edge"),
-            ("cat.lux.theme.laser", "", "hybrid"),
+            ("cat.lux.theme.laser", "", "edge"),
+            ("cat.lux.theme.horizon", "split", "split"),
         ]
     }
 }
@@ -111,10 +111,10 @@ final class LuxThemeSectionTests: XCTestCase {
 
         XCTAssertNotNil(theme.icons["play"])
         XCTAssertNotNil(theme.color(.colorTextPrimary))
-        XCTAssertEqual(theme.surfaces["band"]?.kind, "scrim")
-        XCTAssertNotNil(theme.surfaces["band"]?.fill)
+        XCTAssertEqual(theme.surfaces["bar"]?.kind, "scrim")
+        XCTAssertNotNil(theme.surfaces["bar"]?.fill)
         XCTAssertTrue(model.viewModel.layout.active)
-        XCTAssertEqual(model.viewModel.layout.name, "two_row")
+        XCTAssertEqual(model.viewModel.layout.name, "two_rows")
         XCTAssertNotNil(model.viewModel.layout.region("bottom"))
         XCTAssertEqual(model.viewModel.size.ratio, CGFloat(16) / 9)
         XCTAssertEqual(model.viewModel.progress.timeMode, "elapsed_total")
@@ -136,13 +136,15 @@ final class LuxThemeSectionTests: XCTestCase {
     func testReportedGamutAndContextsRepublishTheTheme() throws {
         let (player, model) = try themedModel(layout: .mobile)
         XCTAssertEqual(model.viewModel.theme.color(.colorTextPrimary)?.space, "srgb")
-        let dark = try XCTUnwrap(model.viewModel.theme.color(.colorTextPrimary))
-
         model.report(gamut: .displayP3)
-        XCTAssertEqual(model.viewModel.theme.color(.colorTextPrimary)?.space, "display-p3")
+        let dark = try XCTUnwrap(model.viewModel.theme.color(.colorTextPrimary))
+        XCTAssertEqual(dark.space, "display-p3")
 
         model.report(contexts: LuxUIContexts(scheme: .light, density: .phone))
-        XCTAssertNotEqual(model.viewModel.theme.color(.colorTextPrimary)?.red, dark.red)
+        XCTAssertEqual(model.viewModel.theme.color(.colorTextPrimary), dark)
+        XCTAssertEqual(model.viewModel.theme.number(.playerCaptionsFont_size), 18)
+        model.report(contexts: LuxUIContexts(scheme: .light, density: .tv))
+        XCTAssertEqual(model.viewModel.theme.number(.playerCaptionsFont_size), 27)
         withExtendedLifetime(player) {}
     }
 
@@ -258,7 +260,7 @@ final class LuxThemeSectionTests: XCTestCase {
         let theme = LuxUITheme(
             context: DesignTokens.Context(), overrides: DesignTokens.Overrides(), resolved: model.viewModel.theme,
             inheritedFont: "Georgia")
-        XCTAssertEqual(theme.fontFamily, "Georgia")
+        XCTAssertNil(theme.fontFamily)
         func snapshot(position: Int64) throws -> UIImage {
             show(model, position: position)
             let renderer = ImageRenderer(
@@ -551,7 +553,7 @@ final class LuxThemeGoldenTests: XCTestCase {
                     }
 
                     var overrides = DesignTokens.Overrides()
-                    if entry.path == "inline" && scheme == .dark {
+                    if entry.path == "comet" && scheme == .dark {
                         let magenta = DesignTokens.Rgb(red: 1, green: 0, blue: 1)
                         overrides.lux_token_color_saccent_splayed = .init(
                             colorSpace: .srgb, components: magenta, alpha: 1, srgb: magenta)

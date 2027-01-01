@@ -112,7 +112,7 @@ A warning does not refuse a style.
 Every build holds two styles.
 
 `cat.lux.captions.default`, in [`captions/default.json`](../../captions/default.json), is the look Lux had before
-caption styles: near-white text, no edge, and a rounded box of black at 72 per cent. It is the bundled default.
+caption styles. The bundled default pairs near-white text with a rounded black box at 72 per cent and uses no edge.
 
 Selecting it differs from selecting nothing. With an empty `text.caption_style.id`, the device's unrequired
 preferences fill the look before the default does. With `cat.lux.captions.default` attached, the default's text,
@@ -122,7 +122,7 @@ edge and box come first.
 which suggest it: white text with no box and three soft shadows, `0 0 2px` at 85 per cent, `0 1px 4px` at 75 per cent
 and `0 2px 12px` at 50 per cent black for 18 pixel text. A player without an official theme keeps the default box.
 
-Neither identifier can be registered again.
+The player reserves both identifiers for its built-in styles.
 
 ## Attaching a style
 

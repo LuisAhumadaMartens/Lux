@@ -3,7 +3,7 @@
   "format": 1,
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 2
+    "contract": 3
   },
   "schemes": ["dark"],
   "sizing": "dynamic",
@@ -89,116 +89,6 @@
     "stats": "icons/stats.svg"
   },
   "animations": {
-    "controls.show": {
-      "duration_ms": 250,
-      "tracks": [
-        {
-          "target": "region.bottom",
-          "property": "opacity",
-          "keyframes": [
-            {
-              "at": 0,
-              "value": 0,
-              "easing": "{motion.easing.standard}"
-            },
-            {
-              "at": 1,
-              "value": 1
-            }
-          ]
-        },
-        {
-          "target": "region.bottom",
-          "property": "translate",
-          "keyframes": [
-            {
-              "at": 0,
-              "value": [0, 0.03],
-              "easing": "{motion.easing.standard}"
-            },
-            {
-              "at": 1,
-              "value": [0, 0]
-            }
-          ]
-        }
-      ],
-      "reduced": {
-        "duration_ms": 1,
-        "tracks": [
-          {
-            "target": "region.bottom",
-            "property": "opacity",
-            "keyframes": [
-              {
-                "at": 0,
-                "value": 0,
-                "easing": "{motion.easing.standard}"
-              },
-              {
-                "at": 1,
-                "value": 1
-              }
-            ]
-          }
-        ]
-      }
-    },
-    "controls.hide": {
-      "duration_ms": 110,
-      "tracks": [
-        {
-          "target": "region.bottom",
-          "property": "opacity",
-          "keyframes": [
-            {
-              "at": 0,
-              "value": 1,
-              "easing": "{motion.easing.standard}"
-            },
-            {
-              "at": 1,
-              "value": 0
-            }
-          ]
-        },
-        {
-          "target": "region.bottom",
-          "property": "translate",
-          "keyframes": [
-            {
-              "at": 0,
-              "value": [0, 0],
-              "easing": "{motion.easing.standard}"
-            },
-            {
-              "at": 1,
-              "value": [0, 0.03]
-            }
-          ]
-        }
-      ],
-      "reduced": {
-        "duration_ms": 1,
-        "tracks": [
-          {
-            "target": "region.bottom",
-            "property": "opacity",
-            "keyframes": [
-              {
-                "at": 0,
-                "value": 1,
-                "easing": "{motion.easing.standard}"
-              },
-              {
-                "at": 1,
-                "value": 0
-              }
-            ]
-          }
-        ]
-      }
-    },
     "loading": {
       "duration_ms": 1000,
       "tracks": [
@@ -248,6 +138,7 @@
     "ui.controls.auto_hide_touch_ms": 3000,
     "ui.controls.auto_hide_tv_ms": 4000,
     "ui.controls.idle": "hidden",
+    "ui.scroll_on_line": "both",
     "ui.spinner.size_px": 56,
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}"

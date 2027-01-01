@@ -163,8 +163,8 @@ it hides the controls and the captions. The categories stand right-aligned besid
 plug-in panel has its title in place of the categories. Both columns slide in from the side of the choices and leave in
 one step, a change of category moves only the choices, and the dot travels to a new choice. A television keeps the same
 text and columns, fills the focused row in white, pads the rows at their sides, brings the columns closer and tints the
-shown category. Choosing a category keeps the focus on it, the arrows move between the columns, and Back closes the menu.
-The
+shown category. In settings, choosing a category keeps the focus on it, the arrows move between the columns, and Back
+closes the menu. On a plug-in page, Back returns to the parent page or closes the panel from its root. The
 [headless UI](ui.md#menu-tree-and-pointer-selection) holds the shown category, so the desktop player behaves the same.
 
 ## Preferred aspect ratio
@@ -680,16 +680,19 @@ The player listens for `wheel` across its surface and uses the point where the g
 | Input | What happens |
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
-| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
-| A mouse-wheel click on the line | With `ui.seek_on_horizontal_scroll` enabled, seeks by one `ui.controls.seek_step_ms` step. Otherwise it goes to the page |
-| A vertical trackpad scroll | Usually goes to the page, even if it turns sideways later |
+| A trackpad scroll that starts within 14 px of the seek line | With [`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) set to `both` or `seek` (the default is `both`), scrubs from the playhead and prevents page scrolling. Either axis moves the seek line 1 px per 1 px; moving up or right moves forwards. The four modes select both controls, seek only, volume only, or neither |
+| A mouse-wheel click on the seek line | With `ui.scroll_on_line` set to `both` or `seek`, sends one `ui.controls.seek_step_ms` step per click, independent of the reported pixel delta |
+| A trackpad scroll over the volume control | With `ui.scroll_on_line` set to `both` or `volume`, adjusts volume continuously at 1 px per 1 px of the slider's range on its main axis and 96 px on the other axis; moving up or right increases it. Wheel clicks use one `ui.controls.volume_step` step (5% by default) |
+| A scroll that starts elsewhere, or on a disabled line | Stays with the page. A gesture that began elsewhere can be claimed only after a pause longer than 300 ms |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
 Browsers do not reliably identify wheel hardware. Pixel-mode notches are recognised from their delta
-and legacy wheel values, so some trackpad events can be mistaken for wheel clicks.
+and legacy wheel values, so some trackpad events can be mistaken for wheel clicks. The short 0.17 s glide
+after a wheel step is retained. Momentum added after a finger lifts is ignored.
 
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
-either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
+either end. Touch scrolling remains available in every `ui.scroll_on_line` mode. The first scroll event reveals
+hidden controls and starts the seek. Settings, statistics, volume
 controls and ads do not start a seek. The finger keeps control as it
 moves outside the grab area. On contact, the track grows and any parked mouse hover clears. The time label
 follows the finger while scrubbing.
@@ -740,7 +743,7 @@ the browser cannot honour falls back to `auto`.
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
 | `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for wide videos when orientation locking is requested, canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
 | `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
@@ -773,21 +776,23 @@ Under `content` the controller uses the displayed picture's dimensions. It check
 video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
 it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
-Platform limits:
+When a phone cannot lock the orientation, a wide video in page fullscreen turns the entire player 90 degrees
+clockwise while the phone is upright. Turning the phone to landscape removes the CSS turn. The player stays
+upright for portrait videos, ads and the `none` setting. Page fullscreen grows and turns in 280 ms in each
+direction, or switches immediately with reduced motion.
 
-- **iPhone Safari.** In pseudo-fullscreen, a portrait phone with a landscape video shows the `rotate-hint`
-  part when orientation is unlocked. The hint clears after 3.5 seconds, when the phone turns, or when an error
-  appears. Native video fullscreen uses system controls.
-- **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
-  element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
-- **Firefox for Android** and other browsers without the API behave like iOS Safari.
-- **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
-  update from the same setting (ADR-0069). tvOS does not rotate.
+The `rotate-hint` can still appear for wide or square video in upright pseudo-fullscreen when the CSS turn is
+unused and orientation locking is requested. It clears after 3.5 seconds, when the device turns, or when an
+error appears. Native video fullscreen uses system controls.
+
+On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
+The Apple SDK's full screen controller declares its supported orientations and requests a geometry update
+from the same setting (ADR-0069). tvOS does not rotate.
 
 ### Slide to enter and leave fullscreen
 
-`ui.fullscreen.swipe_gesture` is off by default. Enable it to slide the picture up from inline playback or down from
-page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
+`ui.fullscreen.swipe_gesture` is off by default and takes effect during playback. Enable it to slide the
+picture up from inline playback or down from page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
 the motion must be at least twice as far vertically as horizontally. Sliding in the opposite direction leaves
 page scrolling available. The seek bar, buttons, settings, statistics, messages and ads keep their own input.
 In fullscreen, the top and bottom 24 CSS pixels are reserved for system gestures. A second finger cancels the slide.

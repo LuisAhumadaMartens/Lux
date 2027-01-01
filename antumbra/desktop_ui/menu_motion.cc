@@ -62,7 +62,7 @@ float Between(float from, float to, float progress) {
 
 std::optional<std::size_t> Chosen(const MenuLayout& menu) {
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
-    if (menu.rows[index].selected) {
+    if (menu.rows[index].selected && !menu.rows[index].category) {
       return index;
     }
   }
@@ -85,6 +85,13 @@ bool Within(const std::optional<std::int64_t>& start_us, std::int64_t now_us,
 
 }
 
+void MenuMotion::SetTracks(MenuMotionTracks tracks) {
+  if (tracks_ != tracks) {
+    Stop();
+    tracks_ = tracks;
+  }
+}
+
 void MenuMotion::Stop() {
   opened_us_.reset();
   closed_us_.reset();
@@ -96,6 +103,9 @@ void MenuMotion::Stop() {
 
 void MenuMotion::Open(const Layout& layout, std::int64_t now_us) {
   Stop();
+  if (!tracks_.open) {
+    return;
+  }
   opened_us_ = now_us;
   covers_ = layout.MenuCoversChrome();
   centre_moves_ = centre_.has_value() && centre_->shown;
@@ -110,6 +120,9 @@ void MenuMotion::Open(const Layout& layout, std::int64_t now_us) {
 
 void MenuMotion::Close(const Layout& layout, std::int64_t now_us) {
   Stop();
+  if (!tracks_.close) {
+    return;
+  }
   closed_us_ = now_us;
   centre_moves_ = layout.centre_play.has_value();
   const ControlLayout* gear = layout.Find(umbra::ui::ControlId::kSettings);
@@ -121,9 +134,14 @@ void MenuMotion::Close(const Layout& layout, std::int64_t now_us) {
 }
 
 void MenuMotion::Turn(bool backwards, std::int64_t now_us) {
+  chosen_us_.reset();
+  turned_us_.reset();
+  past_.reset();
+  if (!tracks_.page) {
+    return;
+  }
   past_ = menu_;
   turned_us_ = now_us;
-  chosen_us_.reset();
   direction_ = backwards ? -1.0F : 1.0F;
 }
 
@@ -132,27 +150,31 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
   const auto& path = view_model.menu.path;
   if (menu_.has_value() && IsSheetMenu(menu_) && menu_->page != nullptr &&
       menu.page != nullptr) {
-    if (menu_->page->id != menu.page->id) {
-      const bool forwards = !menu.rows.empty() && menu.rows.front().header;
+    const bool plugin = view_model.menu.plugin;
+    if (plugin ? path != path_ : menu_->page->id != menu.page->id) {
+      const bool forwards =
+          plugin ? path.size() > path_.size()
+                 : !menu.rows.empty() && menu.rows.front().header;
       Turn(forwards == view_model.modes.rtl, now_us);
       return;
     }
-    if (Chosen(*menu_) != Chosen(menu) && !menu.rows.empty() &&
-        menu.rows.front().header) {
+    if (tracks_.choice && Chosen(*menu_) != Chosen(menu) &&
+        !menu.rows.empty() && menu.rows.front().header) {
       chosen_us_ = now_us;
     }
     return;
   }
   if (menu_.has_value() && IsList(menu_)) {
     const std::uint32_t shown = ShownCategory(view_model.menu);
-    if (shown != category_) {
-      Turn(shown < category_, now_us);
+    const bool plugin = view_model.menu.plugin;
+    if (plugin ? path != path_ : shown != category_) {
+      Turn(plugin ? path.size() < path_.size() : shown < category_, now_us);
       return;
     }
     const std::optional<float> before = ListDotY(*menu_);
     const std::optional<float> after = ListDotY(menu);
-    if (before.has_value() && after.has_value() && *before != *after &&
-        Chosen(*menu_) != Chosen(menu)) {
+    if (tracks_.choice && before.has_value() && after.has_value() &&
+        *before != *after && Chosen(*menu_) != Chosen(menu)) {
       chosen_us_ = now_us;
       dot_from_ = *before - *after;
     }
@@ -164,8 +186,8 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
     return;
   }
   const std::optional<std::size_t> chosen = Chosen(menu);
-  if (menu_.has_value() && path == path_ && chosen.has_value() &&
-      Chosen(*menu_) != chosen) {
+  if (tracks_.choice && menu_.has_value() && path == path_ &&
+      chosen.has_value() && Chosen(*menu_) != chosen) {
     chosen_us_ = now_us;
   }
 }

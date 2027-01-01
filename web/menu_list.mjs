@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const WIDE = Object.freeze({
   font: 16, "row-gap": 3, "row-y": 4, "row-x": 10, lead: 10, gap: 34, reach: 34, "pad-y": 20, "pad-start": 40, "pad-end": 40,
   width: 200, "min-height": 230, dot: 7, "dot-gap": 9, radius: 11, close: 26, "close-end": 14,
@@ -92,14 +93,29 @@ ${SELECTOR} ul:not(.menu-options):has(+ .menu-options) {
   margin-inline: calc(var(--menu-list-reach) * -1) calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1);
   padding-inline-start: var(--menu-list-reach);
 }
+${ROOT}[data-plugin] > .menu-scroll[data-more],
 ${SELECTOR} ul[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--menu-list-fade)), transparent);
 }
-${SELECTOR}[data-plugin] ul {
-  margin-inline-start: calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1);
+${ROOT}[data-plugin] > .menu-scroll {
+  align-items: safe center;
+  overflow: auto;
+  scrollbar-width: none;
+}
+${SELECTOR}[data-plugin] .menu-options {
+  max-height: none;
+  overflow: visible;
 }
 ${SELECTOR}[data-plugin] .menu-back {
   margin-inline-end: calc(var(--menu-list-lead) * -1);
+}
+${SELECTOR}[data-plugin] .menu-back .icon {
+  flex: none;
+  width: var(--menu-list-close-icon);
+  height: var(--menu-list-close-icon);
+}
+.controls[dir="rtl"] + ${SELECTOR} .menu-back .icon {
+  transform: scaleX(-1);
 }
 ${SELECTOR} .menu-options {
   position: relative;
@@ -127,19 +143,19 @@ ${ROOT} :is([role^="menuitem"], .menu-back) {
   text-align: start;
   white-space: nowrap;
 }
-${ROOT} [role="menuitem"] {
+${ROOT} [role="menuitem"]:not([data-index]) {
   position: relative;
   justify-content: flex-end;
   max-width: 100%;
   opacity: .62;
 }
-${ROOT} [role="menuitem"]::before {
+${ROOT} [role="menuitem"]:not([data-index])::before {
   content: "";
   position: absolute;
   inset: 0;
   inset-inline-start: calc(var(--menu-list-reach) * -1);
 }
-${ROOT} :is([role="menuitemradio"], [role="menuitemcheckbox"]) {
+${ROOT} [role^="menuitem"][data-index] {
   opacity: .72;
 }
 ${ROOT} :is([role="menuitem"][data-shown], [aria-checked="true"]) {
@@ -292,13 +308,13 @@ export function turnList(motion, { scroller, categories, options, past, down, fr
   if (before !== undefined && before !== shown) motion.enter(before, { opacity: 1 }, TURN.category);
 }
 
-export function chosenDot(options) {
+export function chosenDot(options, rect = elementRect) {
   const dot = options.querySelector('[aria-checked="true"] .menu-dot');
-  return dot === null ? null : { dot, top: dot.getBoundingClientRect().top };
+  return dot === null ? null : { dot, top: rect(dot).top };
 }
 
-export function moveDot(motion, options, previous) {
-  const next = chosenDot(options);
+export function moveDot(motion, options, previous, rect = elementRect) {
+  const next = chosenDot(options, rect);
   if (next !== null && previous !== null && Math.abs(previous - next.top) >= 1) {
     motion.enter(next.dot, { translate: `0 ${previous - next.top}px` }, DOT_MS);
   }

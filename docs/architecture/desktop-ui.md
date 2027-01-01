@@ -630,7 +630,7 @@ Leaving the window or releasing a mouse drag outside the slider closes it after 
 keeps it open for 2.2 seconds. The wheel adjusts volume over the button or the slider. For the sideways slider,
 scrolling along its main axis also adjusts volume. When the up or down arrow changes the volume with no control focused,
 the slider shows for 1.2 seconds.
-Desktop uses one configured volume step per SDL wheel event so the popup honours
+Desktop wheel clicks use one configured volume step so the popup honours
 [`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
 Touching the volume controls keeps the existing control row density. Desktop draws the capsule, the line, the dot and
 their shadows with the overlay's shape primitives.
@@ -638,12 +638,20 @@ their shadows with the overlay's shape primitives.
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
 renderer tracks scroll and volume popup deadlines against the same clock as the driver.
 
-Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
-is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
-and moves ten points for each unit of the wheel event. It follows `playback.seek.drag_mode` as a drag does. It ends
-after 420 ms without scrolling, or at once on a press or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
-and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
-the seek bar is ignored so the start of a drag does not change the volume.
+[`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) selects `both`, `seek`, `volume` or `none`,
+defaulting to `both`. A mouse wheel or trackpad scroll on the seek line seeks when the mode includes `seek`;
+the 14 px target follows the line centre. A mouse-wheel tick sends one configured seek step. Continuous input
+starts at the playhead, follows `playback.seek.drag_mode` and ends after 420 ms without scrolling, a press or a key.
+SDL's trackpad deltas are scaled by ten points per unit, and the wheel tick count is trusted only when the movement
+itself is at least one unit; accumulated integer deltas alone do not turn a trackpad movement into a click. The
+dominant wheel axis supplies motion at 1 px per 1 px, so vertical trackpad movement can seek along a horizontal line;
+moving up or right advances. Scrolling on the speaker or volume slider changes the volume when the mode includes
+`volume`; wheel ticks use one configured volume step (5% by default). Continuous motion uses the slider's length on
+its main axis and 96 px on the other axis; moving up or right raises volume. The glide tail is ignored so inertial
+movement does not continue changing either value. Direct touch input continues to control the line regardless of
+this setting.
+An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
+`ui.scroll_on_line` is explicitly overridden.
 
 On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
 backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event
@@ -1016,10 +1024,9 @@ tokens:
 
 - the colour of text that carries none of its own, the colour of the box behind it and the colour of the window;
 - the padding of the box and the radius of its corners, in em of the caption font size;
-- the outline and up to three shadows, in em, drawn under the text with the first shadow on top; a style with neither
-  keeps the device's edge style. A shadow with a blur is a glyph that `GlyphAtlas` rasterises once more with a
-  Gaussian of half the blur radius (`glyph_blur.cc`) and keeps beside the sharp one, so a blur costs one extra glyph per
-  shadow and no extra pass;
+- the outline and up to three shadows, in em, under the text with the first shadow on top. If the style has no outline
+  or shadows, the device's edge style applies. `GlyphAtlas` uses a Gaussian of half the blur radius and caches the
+  blurred glyph beside the sharp one. If the atlas fills, the renderer retries with sharp glyphs so captions stay legible.
 - the font family and size scale of the device, when the viewer set none.
 
 The rule of [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)

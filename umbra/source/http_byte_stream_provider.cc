@@ -347,7 +347,10 @@ class HttpByteStream final : public penumbra::ByteStream {
     } else {
       const auto length = FindHeader(head.headers, "content-length");
       const auto encoding = FindHeader(head.headers, "content-encoding");
-      if (length.has_value() &&
+      const std::string type = Lower(info.content_type);
+      const bool media =
+          type.starts_with("video/") || type.starts_with("audio/");
+      if ((media || !head.body_may_be_decoded) && length.has_value() &&
           (!encoding.has_value() || Lower(*encoding) == "identity")) {
         info.size = ParseNumber(*length);
       }

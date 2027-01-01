@@ -82,6 +82,7 @@ struct Pinned {
   bool statistics = false;
 };
 struct Hidden {};
+struct WaitingForTvInput {};
 }
 
 namespace menu {
@@ -154,8 +155,9 @@ using PlaybackRegion =
     std::variant<playback::Idle, playback::Loading, playback::Playing,
                  playback::Paused, playback::Buffering, playback::Ended,
                  playback::Error>;
-using ChromeRegion = std::variant<chrome::Shown, chrome::AutoHiding,
-                                  chrome::Pinned, chrome::Hidden>;
+using ChromeRegion =
+    std::variant<chrome::Shown, chrome::AutoHiding, chrome::Pinned,
+                 chrome::Hidden, chrome::WaitingForTvInput>;
 using MenuRegion = std::variant<menu::Closed, menu::Open>;
 using AdRegion = std::variant<ad::Content, ad::Break>;
 using PresentationRegion =
@@ -216,6 +218,7 @@ struct AnimationStart {
   bool mirrored = false;
   bool at_end = false;
   bool reduced = false;
+  bool tv = false;
   Micros at_us = 0;
   std::optional<ControlId> control;
   std::string from;
@@ -244,6 +247,7 @@ struct UiState {
   Picture picture;
   PlaybackRegion playback;
   ChromeRegion chrome;
+  bool tv_start_pending = true;
   MenuRegion menu;
   AdRegion ad;
   PresentationRegion presentation;

@@ -334,66 +334,21 @@ final class SmokeTests: XCTestCase {
     #endif
 
     #if os(tvOS)
-    func testRemoteAdjustsVolumeMutesAndEntersFullscreen() async throws {
+    func testRemoteEntersFullscreenWithVolumeLeftToTheTelevision() async throws {
         let stream = try await startServer()
-        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always",
-                          "-lux-setting", "ui.controls.volume_step=0.1"])
+        let app = launch(["-lux-url", stream, "-lux-setting", "ui.theme.options=controls=always"])
         waitForPlayback(app, "metadata") { $0.state == "paused" && $0.duration > 29 }
 
         let remote = XCUIRemote.shared
-        let volume = element(app, "lux.control.volume")
-        let mute = element(app, "lux.control.mute")
         let fullscreenButton = element(app, "lux.control.fullscreen")
         let fullscreen = element(app, "lux.fullscreen")
-        func assertVolume(_ expected: Double, muted: Bool = false, line: UInt = #line) {
-            waitForPlayback(app, "volume \(expected) and muted \(muted)", timeout: 5, line: line) {
-                abs($0.volume - expected) < 0.001 && $0.muted == muted
-            }
-        }
-
-        focusSettings(app, remote: remote)
-        remote.press(.right)
-        XCTAssertTrue(mute.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-        remote.press(.right)
-        XCTAssertTrue(volume.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-        assertVolume(1)
-
-        remote.press(.select)
-        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        remote.press(.left)
-        assertVolume(0.9)
-        XCTAssertTrue(volume.hasFocus)
-        remote.press(.right)
-        assertVolume(1)
-        XCTAssertTrue(volume.hasFocus)
-        remote.press(.left)
-        assertVolume(0.9)
-        remote.press(.select)
-        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: false, timeout: 5))
-
-        remote.press(.left)
-        XCTAssertTrue(mute.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-        remote.press(.select)
-        assertVolume(0.9, muted: true)
-        remote.press(.select)
-        assertVolume(0.9)
-
-        remote.press(.right)
-        XCTAssertTrue(volume.wait(for: \.hasFocus, toEqual: true, timeout: 5))
-        remote.press(.select)
-        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        remote.press(.menu)
-        XCTAssertTrue(volume.wait(for: \.isSelected, toEqual: false, timeout: 5))
-        remote.press(.right)
-        XCTAssertTrue(fullscreenButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        focusControl(fullscreenButton, in: app, remote: remote)
+        XCTAssertFalse(element(app, "lux.control.volume").exists)
+        XCTAssertFalse(element(app, "lux.control.mute").exists)
         XCTAssertFalse(fullscreen.exists)
         remote.press(.select)
         XCTAssertTrue(fullscreen.waitForExistence(timeout: 10))
-        focusSettings(app, remote: remote)
-        for _ in 0..<3 {
-            remote.press(.right)
-        }
-        XCTAssertTrue(fullscreenButton.wait(for: \.hasFocus, toEqual: true, timeout: 5))
+        focusControl(fullscreenButton, in: app, remote: remote)
         remote.press(.select)
         XCTAssertTrue(fullscreen.waitForNonExistence(timeout: 10))
     }
@@ -473,29 +428,34 @@ final class SmokeTests: XCTestCase {
             NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "lux.menu.item.\(itemPrefix)", label)
         ).firstMatch
         selectMenuButton(item, in: menu, remote: remote)
+        XCTAssertTrue(menu.exists)
+        remote.press(.menu)
         XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
     }
 
     private func focusSettings(_ app: XCUIApplication, remote: XCUIRemote) {
-        let settings = app.buttons["lux.control.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        focusControl(app.buttons["lux.control.settings"], in: app, remote: remote)
+    }
+
+    private func focusControl(_ target: XCUIElement, in app: XCUIApplication, remote: XCUIRemote) {
+        XCTAssertTrue(target.waitForExistence(timeout: 10))
         let controls = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "lux.control.")
         )
-        for _ in 0..<controls.count where !settings.hasFocus {
+        for _ in 0..<controls.count where !target.hasFocus {
             if let focused = controls.allElementsBoundByIndex.first(where: \.hasFocus) {
                 XCTAssertTrue(focused.isEnabled, focused.identifier)
                 XCTAssertFalse(focused.frame.isEmpty, focused.identifier)
                 if focused.identifier == "lux.control.seek_bar" {
                     remote.press(.down)
                 } else {
-                    remote.press(focused.frame.midX < settings.frame.midX ? .right : .left)
+                    remote.press(focused.frame.midX < target.frame.midX ? .right : .left)
                 }
             } else {
                 remote.press(.down)
             }
         }
-        XCTAssertTrue(settings.hasFocus)
+        XCTAssertTrue(target.hasFocus)
     }
 
     private func selectMenuButton(_ button: XCUIElement, in menu: XCUIElement, remote: XCUIRemote) {
