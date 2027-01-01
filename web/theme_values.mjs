@@ -28,7 +28,7 @@ function cssShadow(layer) {
   return `${inset}${layer.offsetX}px ${layer.offsetY}px ${layer.blur}px ${layer.spread}px ${cssColor(layer.color)}`;
 }
 
-export const SYSTEM_FONTS = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+export const SYSTEM_FONTS = 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif';
 
 export function drawsThemeFont(tokens, families = new Map()) {
   const order = tokens?.["typography.font_family.ui"]?.value;

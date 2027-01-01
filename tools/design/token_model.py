@@ -24,8 +24,8 @@ GENERIC_FAMILIES = frozenset({
     "fangsong",
 })
 CSS_FAMILIES = {"inherit": ""}
-SYSTEM_FONT_NAMES = ("Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif")
-SYSTEM_FONTS = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+SYSTEM_FONT_NAMES = ("inter", "-apple-system", "blinkmacsystemfont", "Segoe UI", "sans-serif")
+SYSTEM_FONTS = 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif'
 MEDIA = {
     ("scheme", "light"): "(prefers-color-scheme: light)",
     ("contrast", "high"): "(prefers-contrast: more)",

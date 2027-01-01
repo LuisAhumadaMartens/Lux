@@ -530,6 +530,34 @@ async function timeFonts(tab) {
   return [];
 }
 
+test("draws every official theme in its own font order instead of the page font", { skip }, async () => {
+  for (const pageFont of [null, "serif"]) {
+    await withPlayer({ settings: { "ui.theme.id": OFFICIAL[0] } }, async (tab) => {
+      if (pageFont !== null) {
+        await tab.evaluate((font) => {
+          document.body.style.fontFamily = font;
+        }, pageFont);
+      }
+      for (const theme of OFFICIAL) {
+        await tab.evaluate((id) => globalThis.fixture.player.setSetting("ui.theme.id", id), theme);
+        await tab.waitForFunction((family) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
+          .fontFamily === family, SYSTEM_FONTS);
+        const state = await fontState(tab);
+        assert.deepEqual(state.faces, [], theme);
+        assert.equal(state.time, SYSTEM_FONTS, theme);
+        assert.equal(state.menu, SYSTEM_FONTS, theme);
+        assert.equal(state.captions, state.host, theme);
+        assert.equal(state.overlay, state.host, theme);
+        if (pageFont === null) {
+          assert.notEqual(state.time, state.host, theme);
+        } else {
+          assert.equal(state.host, pageFont, theme);
+        }
+      }
+    });
+  }
+});
+
 test("draws interface text in a bundled font under a policy with no font-src", { skip }, async () => {
   const font = (await readFile(fontFile)).toString("base64");
   await withPlayer({ path: "/fontless", font }, async (tab) => {

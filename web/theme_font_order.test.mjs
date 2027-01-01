@@ -10,7 +10,7 @@ const OFFICIAL = JSON.parse(readFileSync(new URL("index.json", themesRoot), "utf
 const read = (path, file) => JSON.parse(readFileSync(new URL(`${path}/tokens/${file}`, themesRoot), "utf8"));
 
 test("the system font is Inter, then the platform's interface font, then any sans-serif", () => {
-  assert.equal(SYSTEM_FONTS, 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif');
+  assert.equal(SYSTEM_FONTS, 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif');
   const written = tokenProperties({ "typography.font_family.ui": { type: "fontFamily", value: ["system"] } });
   assert.deepEqual(written, [["--lux-typography-font_family-ui", SYSTEM_FONTS]]);
 });

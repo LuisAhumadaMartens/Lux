@@ -36,7 +36,7 @@ test("turns tokens into custom properties and drops what it cannot write safely"
     ["--lux-spacing-small", "8px"],
     ["--lux-motion-duration-short", "120ms"],
     ["--lux-opacity-disabled", "0.4"],
-    ["--lux-typography-font_family-ui", 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'],
+    ["--lux-typography-font_family-ui", 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif'],
     ["--lux-motion-easing-standard", "cubic-bezier(0.2, 0, 0, 1)"],
     ["--lux-elevation-raised", "none"],
     ["--lux-elevation-panel", "inset 0px 2px 4px 0px rgb(0% 50% 100%)"],
