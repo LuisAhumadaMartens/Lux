@@ -76,7 +76,7 @@ add_executable(desktop_ui_golden_test
   dash_stpp_window_test.cc chapter_gaps_golden_test.cc loading_ring_golden_test.cc presenter_window_test.cc
   seek_preview_golden_test.cc
   theme_animation_slots_test.cc theme_animation_test.cc
-  statistics_window_test.cc theme_golden_test.cc window_test.cc
+  statistics_window_test.cc theme_golden_test.cc volume_positions_test.cc window_test.cc
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop/offscreen_presenter.cc")
 target_include_directories(desktop_ui_golden_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"

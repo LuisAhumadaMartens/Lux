@@ -6552,12 +6552,14 @@ export class LuxPlayerElement extends HTMLElement {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
       usualSpeed: () => this.#text("menu.speed.normal"), detailed: this.#showsDetail(),
     };
-    const entries = (columns === null ? level.node : this.#sections.menu.root).children.map((child) => {
+    const children = (columns === null ? level.node : this.#sections.menu.root).children;
+    const statisticsIndex = children.findIndex((child) => child.id === STATISTICS_MENU_ITEM);
+    const entries = children.map((child, menuIndex) => {
       if (child.id === STATISTICS_MENU_ITEM) {
-        return { kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
+        return { menuIndex, kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
       }
       return {
-        kind: child.kind, selected: child.selected,
+        menuIndex, kind: child.kind, selected: child.selected,
         ...(style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
         ...(style === "panel" ? menuRowText(child, level.node, texts)
           : { label: style === "list" ? listChoiceLabel(child, texts.label) : this.#nodeLabel(child) }),
@@ -6567,7 +6569,12 @@ export class LuxPlayerElement extends HTMLElement {
       kind: child.kind, selected: child.selected, label: listChoiceLabel(child, texts.label),
     }));
     if ((columns !== null || level.trail.length === 0) && this.#sections.menu.plugin !== true) {
-      entries.push(...this.#menuCommands());
+      const commands = this.#menuCommands();
+      if (style === "panel" && columns === null && statisticsIndex >= 0) {
+        entries.splice(statisticsIndex, 0, ...commands);
+      } else {
+        entries.push(...commands);
+      }
     }
     const menu = this.#sections.menu;
     const showBack = columns === null && (level.trail.length > 0 || menu.plugin === true);
@@ -6618,7 +6625,7 @@ export class LuxPlayerElement extends HTMLElement {
         if (entry.control !== undefined) {
           properties["data-menu-control"] = String(entry.control);
         } else {
-          properties[columns === null ? "data-index" : "data-category"] = String(index);
+          properties[columns === null ? "data-index" : "data-category"] = String(entry.menuIndex);
         }
         if (entry.kind === "submenu") {
           properties["aria-haspopup"] = "menu";
@@ -6654,7 +6661,9 @@ export class LuxPlayerElement extends HTMLElement {
     const kept = this.#menuHighlight === level.highlighted
       ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
       : undefined;
-    const highlighted = kept ?? (columns?.inside ? options.children : items)[level.highlighted];
+    const engineHighlighted = style === "panel"
+      ? items.find((item) => item.dataset.index === String(level.highlighted)) : undefined;
+    const highlighted = kept ?? engineHighlighted ?? (columns?.inside ? options.children : items)[level.highlighted];
     rows.forEach((item) => {
       item.toggleAttribute("data-highlighted", item === highlighted);
       item.setAttribute("tabindex", item === highlighted ? "0" : "-1");
@@ -6692,8 +6701,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #groupMenuRows(items, entries, page) {
-    const nodes = entries.map((entry, index) => index < page.children.length
-      ? { ...page.children[index], label: entry.label } : undefined);
+    const nodes = entries.map((entry) => entry.menuIndex === undefined
+      ? undefined : { ...page.children[entry.menuIndex], label: entry.label });
     return groupedRows(items, nodes, {
       title: (key) => this.#text(key),
       nowLine: (node) => this.#text("menu.quality.playing_now", { value: playingText(node?.video) }),
@@ -7087,8 +7096,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const offset = direction === 0 ? -1 : 1;
     const next = items[(index + offset + items.length) % items.length];
+    const engineHighlighted = style === "panel"
+      ? items.find((item) => item.dataset.index === String(this.#menuHighlight)) : items[this.#menuHighlight];
     const local = next.hasAttribute("data-menu-control")
-      || (target.hasAttribute("data-menu-control") && next === items[this.#menuHighlight]);
+      || (target.hasAttribute("data-menu-control") && next === engineHighlighted);
     if (!local) {
       return false;
     }
