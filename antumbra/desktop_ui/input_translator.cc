@@ -224,6 +224,10 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
     ReleaseDrag(out);
     return;
   }
+  if (volume_leave_pending_ && drag_ == Drag::kVolume && !touch) {
+    MoveDrag(point, layout, out);
+    return;
+  }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.hover = std::nullopt;
@@ -258,6 +262,14 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   const bool in_band =
       chrome_visible && (layout.InBand(point) || volume_interaction);
+  UpdatePointerBand(in_band, out);
+  if (!volume_interaction) {
+    ReportTrackDistance(point, layout, out);
+  }
+  MoveDrag(point, layout, out);
+}
+
+void InputTranslator::UpdatePointerBand(bool in_band, std::vector<Input>& out) {
   if (in_band != pointer_in_band_) {
     pointer_in_band_ = in_band;
     if (in_band) {
@@ -266,10 +278,6 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
       out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
     }
   }
-  if (!volume_interaction) {
-    ReportTrackDistance(point, layout, out);
-  }
-  MoveDrag(point, layout, out);
 }
 
 void InputTranslator::OnTouchMotion(Point point, const Layout& layout,
@@ -434,6 +442,9 @@ void InputTranslator::PressControl(const ControlLayout& control, Point point,
     volume_close_us_.reset();
     if (touch) {
       out.emplace_back(umbra::ui::Intent{umbra::ui::PointerActivity{}});
+    } else if (!pointer_in_band_) {
+      pointer_in_band_ = true;
+      out.emplace_back(umbra::ui::Intent{umbra::ui::PointerEntered{}});
     }
     out.emplace_back(umbra::ui::Intent{
         umbra::ui::SetVolume{.volume = SliderFraction(control, point)}});
@@ -526,6 +537,11 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
     } else {
       volume_hovered_ = true;
       UpdateVolumeHover(OverVolume(point, layout), kVolumeMouseLeaveUs);
+      if (!volume_leave_pending_ && pointer_in_band_ && !layout.InBand(point) &&
+          !OverVolume(point, layout)) {
+        pointer_in_band_ = false;
+        out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
+      }
     }
   } else if (hit.has_value() && hit == interaction_.pressed) {
     ReleaseControl(button, *hit, layout, out);
@@ -1079,7 +1095,17 @@ std::vector<Input> InputTranslator::Translate(
       interaction_.hover = std::nullopt;
       surface_click_.reset();
       EndMouseStatisticsPress(out);
-      Leave(out);
+      if (drag_ == Drag::kVolume) {
+        volume_leave_pending_ = true;
+        interaction_.pointer.reset();
+      } else {
+        Leave(out);
+        out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeftPlayer{}});
+      }
+      break;
+    case SDL_EVENT_WINDOW_MOUSE_ENTER:
+      volume_leave_pending_ = false;
+      out.emplace_back(umbra::ui::Intent{umbra::ui::PointerEnteredPlayer{}});
       break;
     case SDL_EVENT_KEY_UP:
       EndStatisticsKey(EventAs<SDL_KeyboardEvent>(event), out);
@@ -1091,6 +1117,11 @@ std::vector<Input> InputTranslator::Translate(
       break;
     default:
       break;
+  }
+  if (volume_leave_pending_ && drag_ != Drag::kVolume) {
+    volume_leave_pending_ = false;
+    Leave(out);
+    out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeftPlayer{}});
   }
   return out;
 }

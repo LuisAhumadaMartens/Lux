@@ -158,6 +158,8 @@ export declare const LuxUiIntent: Readonly<{
   STATISTICS_CLOSE: 57;
   REPORT_AD_VOLUME: 58;
   TOGGLE_ERROR_DETAILS: 59;
+  POINTER_LEFT_PLAYER: 60;
+  POINTER_ENTERED_PLAYER: 61;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

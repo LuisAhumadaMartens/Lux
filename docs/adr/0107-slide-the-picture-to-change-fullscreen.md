@@ -28,6 +28,12 @@ keep the behaviour independent of the theme. The renderer sends the existing ful
   overshoot.
 - Animate between the inline and pseudo-fullscreen bounds over 280 milliseconds. With reduced motion, apply
   the same thresholds, keep the picture still during the drag and switch presentation immediately on release.
+- On a touch-screen Mac, recognise a finger slide delivered as scroll events and end it at momentum or after
+  420 milliseconds of inactivity. Where momentum is not exposed, estimate the lift from the decay.
+- Ask for real fullscreen first. A slide or a scroll is not a tap, so a browser may refuse it, as iPad Safari
+  does. The player then fills the page on every device and reports no error. Other fullscreen requests keep
+  rejecting on tablets and computers.
+- If the browser closes fullscreen during a slide, end the slide without another request.
 
 ## Consequences
 

@@ -155,6 +155,148 @@ TEST(AutoHide, PointerOverTheControlsPinsTheChrome) {
   EXPECT_FALSE(ChromeShown(harness));
 }
 
+TEST(AutoHide, LeavingThePlayerShortensTheDeadlineAndClearsPointerPin) {
+  for (const bool over_controls : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    if (over_controls) {
+      harness.Send(PointerEntered{});
+    }
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(499);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, ReenteringThePlayerRestoresTheNormalDeadline) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(499);
+  harness.Send(PointerEnteredPlayer{});
+  harness.AdvanceMillis(2999);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, LeavingDuringScrubWaitsUntilReleaseOrCancel) {
+  for (const bool cancel : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(PointerEntered{});
+    harness.Send(ScrubBegin{.fraction = 0.25});
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(5000);
+    EXPECT_TRUE(ChromeShown(harness));
+    if (cancel) {
+      harness.Send(ScrubCancel{});
+    } else {
+      harness.Send(ScrubEnd{});
+    }
+    harness.AdvanceMillis(499);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, LeavingWhileMenuIsOpenWaitsUntilItCloses) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Send(OpenMenu{});
+  ASSERT_TRUE(MenuIsOpen(harness.State()));
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(MenuBack{});
+  harness.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, LeavingWhilePausedWaitsUntilPlaybackResumes) {
+  Harness harness;
+  harness.Prepare(false);
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(PlaybackStarted{});
+  harness.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, PlayerLeaveDoesNotHideDuringLoadingErrorOrEnd) {
+  for (const Input& transition :
+       {Input{Waiting{}}, Input{LoadStarted{}},
+        Input{PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout}},
+        Input{PlaybackEnded{}}}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(200);
+    harness.Send(transition);
+    harness.AdvanceMillis(5000);
+    EXPECT_TRUE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, ReenteringDuringScrubRestoresNormalDeadline) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(PointerLeftPlayer{});
+  harness.Send(PointerEnteredPlayer{});
+  harness.Send(ScrubEnd{});
+  harness.AdvanceMillis(2999);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, PlayerLeaveDoesNotShortenAdOrOtherInputDelays) {
+  Harness ad;
+  ad.Prepare(true);
+  ad.Send(PointerLeftPlayer{});
+  ad.AdvanceMillis(200);
+  ad.Send(AdBreakStarted{});
+  ad.AdvanceMillis(500);
+  EXPECT_TRUE(ChromeShown(ad));
+  ad.Send(AdBreakEnded{});
+  ad.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(ad));
+  ad.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(ad));
+
+  for (const InputKind kind : {InputKind::kTouch, InputKind::kRemote}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(UseInput{.kind = kind});
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(2999);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, PlayerLeaveRespectsAlwaysOnControls) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(PointerEntered{});
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+}
+
 TEST(AutoHide, ATapTogglesTheChrome) {
   Harness harness;
   harness.Prepare(false);

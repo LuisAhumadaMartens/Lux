@@ -112,6 +112,7 @@ class InputTranslator {
                 std::vector<umbra::ui::Input>& out) const;
   void OnMotion(const SDL_MouseMotionEvent& motion, const Layout& layout,
                 bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void UpdatePointerBand(bool in_band, std::vector<umbra::ui::Input>& out);
   void OnTouchMotion(Point point, const Layout& layout,
                      std::vector<umbra::ui::Input>& out);
   void OnMouseButton(const SDL_MouseButtonEvent& button, const Layout& layout,
@@ -200,6 +201,7 @@ class InputTranslator {
   bool pointer_in_band_ = false;
   bool track_reported_ = false;
   bool press_started_on_video_ = false;
+  bool volume_leave_pending_ = false;
   std::optional<TimeSide> pressed_clock_;
   bool chrome_visible_at_press_ = false;
 };

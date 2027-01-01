@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
+import { promisify } from "node:util";
 
 import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
 import { checkPreset, checkPresets, probeAddress } from "../demo/check-presets.mjs";
@@ -456,6 +458,31 @@ after(async () => {
 });
 
 const preset = (path, kind) => ({ id: "probe", title: "Probe", kind, url: `${probeOrigin}${path}`, source: "https://example.com/", terms: "test" });
+
+test("scheduled smoke probes the deployed list and fails if that list is unavailable", async () => {
+  const mediaPath = "/live/demo/media/ok.m3u8";
+  routes.set(mediaPath, routes.get("/ok.m3u8"));
+  routes.set("/live/demo/presets.json", {
+    type: "application/json",
+    body: JSON.stringify([{ ...preset("/ok.m3u8", "hls"), url: "./media/ok.m3u8" }]),
+    status: 200,
+  });
+  const run = promisify(execFile);
+  const args = [join(demoRoot, "check-presets.mjs")];
+  const env = { ...process.env, DEMO_USE_DEPLOYED_PRESETS: "1" };
+  try {
+    const { stdout } = await run(process.execPath, args, {
+      env: { ...env, DEMO_URL: `${probeOrigin}/live/demo/` },
+    });
+    assert.equal(stdout.trim(), "ok probe");
+    await assert.rejects(run(process.execPath, args, {
+      env: { ...env, DEMO_URL: `${probeOrigin}/missing/demo/` },
+    }), /Could not fetch the deployed preset list: HTTP 404/);
+  } finally {
+    routes.delete("/live/demo/presets.json");
+    routes.delete(mediaPath);
+  }
+});
 
 test("checkPreset accepts a reachable stream of each kind and sends a range and an origin", async () => {
   for (const [path, kind] of [["/ok.m3u8", "hls"], ["/bom.m3u8", "hls"], ["/ok.mpd", "dash"], ["/ok.mp4", "progressive"], ["/ok.webm", "progressive"], ["/exact.m3u8", "hls"], ["/redirect.m3u8", "hls"]]) {
