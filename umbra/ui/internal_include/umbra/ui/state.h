@@ -23,6 +23,7 @@ struct Playhead {
 };
 
 struct Media {
+  bool has_source = false;
   bool paused = true;
   double volume = 1;
   bool muted = false;

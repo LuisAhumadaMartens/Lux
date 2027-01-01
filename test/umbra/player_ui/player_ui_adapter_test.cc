@@ -2201,6 +2201,69 @@ TEST_F(PlayerUiDriverTest, DestroyingDriverThenAdapterThenPlayerIsClean) {
   EXPECT_EQ(player_, nullptr);
 }
 
+TEST_F(PlayerUiDriverTest,
+       PreloadNoneRestsIdleWithPlayEnabledWhenSourceIsSetBeforeUiStarts) {
+  Attach();
+  Do([this] { player_->set_preload(player::Preload::kNone); });
+  SetSrc(std::string(kUrl));
+  Dispatch();
+  CreateDriver();
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_EQ(initial->modes.phase, ui::PlaybackPhase::kIdle);
+  EXPECT_FALSE(initial->modes.spinner);
+  EXPECT_TRUE(timers_.empty());
+  const ui::ControlView* play = nullptr;
+  for (const ui::ControlView& control : initial->controls.controls) {
+    if (control.id == ui::ControlId::kPlayPause) {
+      play = &control;
+      break;
+    }
+  }
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  Send(ui::TogglePlay{});
+  Dispatch();
+  const auto loading = driver_->TakeSnapshot();
+  EXPECT_EQ(loading->modes.phase, ui::PlaybackPhase::kLoading);
+  EXPECT_FALSE(loading->modes.spinner);
+  ASSERT_EQ(timers_.size(), 1U);
+  timers_.front()();
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
+TEST_F(PlayerUiDriverTest,
+       PreloadNoneRestsIdleWithPlayEnabledWhenSourceIsSetAfterUiStarts) {
+  Drive();
+  Do([this] { player_->set_preload(player::Preload::kNone); });
+  SetSrc(std::string(kUrl));
+  Dispatch();
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_EQ(initial->modes.phase, ui::PlaybackPhase::kIdle);
+  EXPECT_FALSE(initial->modes.spinner);
+  EXPECT_TRUE(timers_.empty());
+  const ui::ControlView* play = nullptr;
+  for (const ui::ControlView& control : initial->controls.controls) {
+    if (control.id == ui::ControlId::kPlayPause) {
+      play = &control;
+      break;
+    }
+  }
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  Send(ui::TogglePlay{});
+  Dispatch();
+  const auto loading = driver_->TakeSnapshot();
+  EXPECT_EQ(loading->modes.phase, ui::PlaybackPhase::kLoading);
+  EXPECT_FALSE(loading->modes.spinner);
+  ASSERT_EQ(timers_.size(), 1U);
+  timers_.front()();
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
 TEST_F(PlayerUiAdapterTest, ChaptersComeFromAnEnabledChaptersTrack) {
   Attach();
   ToTracks();

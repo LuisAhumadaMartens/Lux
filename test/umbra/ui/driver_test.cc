@@ -1303,6 +1303,62 @@ TEST_F(UiDriverTest, ForeignInputsReachTheMachineUnchanged) {
   EXPECT_TRUE(std::holds_alternative<AdClickThroughRequested>(effects.back()));
 }
 
+TEST_F(UiDriverTest, ASourceWithNothingLoadingRestsIdleWithPlayEnabled) {
+  player_.sample.has_source = true;
+  player_.sample.loading = false;
+  Create();
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_FALSE(initial->modes.spinner);
+  const ControlView* play =
+      FindControl(initial->controls.controls, ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  AdvanceMillis(500);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  driver_->Dispatch(Intent{TogglePlay{}});
+  EXPECT_EQ(player_.calls, std::vector<std::string>{"play"});
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  AdvanceMillis(Options().config.spinner_delay_ms - 1);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+  AdvanceMillis(1);
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
+TEST_F(UiDriverTest, ADeferredLoadSignalRestsIdleUntilPlaybackWaits) {
+  Create();
+  player_.sample.has_source = true;
+  player_.sample.loading = false;
+  player_.Emit(PlayerSignal::kLoadStart);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_FALSE(initial->modes.spinner);
+  const ControlView* play =
+      FindControl(initial->controls.controls, ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  AdvanceMillis(500);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  player_.sample.loading = true;
+  player_.sample.paused = false;
+  player_.Emit(PlayerSignal::kWaiting);
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  AdvanceMillis(Options().config.spinner_delay_ms);
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
 TEST(HostEffectTest, SplitsEffectsBetweenThePlayerAndTheHost) {
   EXPECT_FALSE(IsHostEffect(PlayerPlay{}));
   EXPECT_FALSE(IsHostEffect(PlayerPause{}));

@@ -41,13 +41,15 @@ test("the button shows only over a picture that a press can play", () => {
     return !button.node.hidden;
   };
   assert.equal(shown({}), true);
+  assert.equal(shown({ modes: { ...PAUSED, phase: "idle" } }), true);
   assert.equal(button.node.attributes.has("data-playing"), false);
   assert.equal(shown({ control: { ...PLAY, icon_token: "icon.pause" } }), true);
   assert.equal(button.node.attributes.has("data-playing"), true);
   for (const changes of [
     { kind: undefined }, { covered: true }, { control: undefined }, { control: { ...PLAY, enabled: false } },
     { modes: undefined }, { modes: { ...PAUSED, spinner: true } }, { modes: { ...PAUSED, phase: "ended" } },
-    { modes: { ...PAUSED, ad: { active: true } } }, { modes: { ...PAUSED, pip: { suspended: true } } },
+    { modes: { ...PAUSED, phase: "loading" } }, { modes: { ...PAUSED, ad: { active: true } } },
+    { modes: { ...PAUSED, pip: { suspended: true } } },
     { player: { ...WIDE, width: 300 } },
   ]) {
     assert.equal(shown(changes), false, JSON.stringify(changes));

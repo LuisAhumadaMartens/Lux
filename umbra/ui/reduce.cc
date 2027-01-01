@@ -706,8 +706,10 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
   ResumeAfterSeek(media, view, input, fx);
 }
 
-Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
+Media ResetMedia(const Media& previous, bool paused, bool has_source,
+                 Micros now_us) {
   Media media;
+  media.has_source = has_source;
   media.paused = paused;
   media.volume = previous.volume;
   media.muted = previous.muted;
@@ -829,9 +831,9 @@ void EndCatchUp(Media& media, Micros now_us) {
 
 void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
   if (const auto* load = As<LoadStarted>(input)) {
-    media = ResetMedia(media, load->paused, view.now_us);
+    media = ResetMedia(media, load->paused, true, view.now_us);
   } else if (const auto* cleared = As<SourceCleared>(input)) {
-    media = ResetMedia(media, cleared->paused, view.now_us);
+    media = ResetMedia(media, cleared->paused, false, view.now_us);
   } else if (As<PlaybackStarted>(input) != nullptr) {
     media.paused = false;
   } else if (As<PlaybackPaused>(input) != nullptr ||
@@ -922,7 +924,10 @@ PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
   const bool waiting_for_data =
       Is<playback::Loading>(region) || Is<playback::Buffering>(region);
   const bool paused = view.next->media.paused;
-  if (As<LoadStarted>(input) != nullptr) {
+  if (const auto* load = As<LoadStarted>(input)) {
+    if (!load->loading) {
+      return playback::Idle{};
+    }
     return Is<playback::Loading>(region) ? region : EnterLoading(view, fx);
   }
   if (As<SourceCleared>(input) != nullptr) {
@@ -941,18 +946,25 @@ PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
       !Is<playback::Error>(region)) {
     return playback::Ended{};
   }
-  if (As<CanPlay>(input) != nullptr && waiting_for_data) {
+  if (As<CanPlay>(input) != nullptr &&
+      (waiting_for_data ||
+       (Is<playback::Idle>(region) && view.next->media.has_source))) {
     return paused ? PlaybackRegion{playback::Paused{}}
                   : PlaybackRegion{playback::Playing{}};
   }
   if (As<PlaybackStarted>(input) != nullptr &&
-      (waiting_for_data || Is<playback::Paused>(region) ||
-       Is<playback::Ended>(region))) {
+      (waiting_for_data ||
+       (Is<playback::Idle>(region) && view.next->media.has_source) ||
+       Is<playback::Paused>(region) || Is<playback::Ended>(region))) {
     return playback::Playing{};
   }
-  if (As<Waiting>(input) != nullptr && Is<playback::Playing>(region) &&
-      !paused) {
-    return EnterBuffering(view, fx);
+  if (As<Waiting>(input) != nullptr) {
+    if (Is<playback::Idle>(region) && view.next->media.has_source) {
+      return EnterLoading(view, fx);
+    }
+    if (Is<playback::Playing>(region) && !paused) {
+      return EnterBuffering(view, fx);
+    }
   }
   if (const auto* timer = As<TimerFired>(input);
       timer != nullptr && timer->kind == TimerKind::kSpinner) {
@@ -971,6 +983,9 @@ PlaybackRegion ReducePlayback(const PlaybackRegion& region, const View& view,
   }
   if (!paused && (Is<playback::Paused>(next) || Is<playback::Ended>(next))) {
     return playback::Playing{};
+  }
+  if (!paused && Is<playback::Idle>(next) && view.next->media.has_source) {
+    return EnterLoading(view, fx);
   }
   if (paused &&
       (Is<playback::Playing>(next) || Is<playback::Buffering>(next))) {

@@ -802,6 +802,8 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.has_source = !player_.src().empty();
   sample.can_play =
       player_.ready_state() >= player::ReadyState::kHaveFutureData;
+  sample.loading = player_.network_state() == player::NetworkState::kLoading ||
+                   sample.can_play;
   sample.paused = player_.paused();
   sample.ended = player_.ended();
   sample.seeking = player_.seeking();
