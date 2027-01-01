@@ -1,31 +1,42 @@
 ---
+import { translator } from "./languages.mjs";
+const t = translator(Astro.props.lang);
+const arrows = [["up", "Up"], ["right", "Right"], ["down", "Down"], ["left", "Left"]];
+const keys = [
+  ["back", "Back", "M9 7 5 11l4 4M5 11h9a4.500 4.500 0 0 1 0 9h-3"],
+  ["louder", "Volume up", "M12 7v10M7 12h10"],
+  ["settings", "Settings", "M4 8h6M16 8h4M4 16h2M12 16h8M16 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0"],
+  ["play", "Play or pause", "m4 7 7 5-7 5zM15.500 7v10M19.500 7v10"],
+  ["quieter", "Volume down", "M7 12h10"],
+  ["mute", "Mute", "M4 10v4h3l4 3.500v-11L7 10zM15.500 10l4 4M19.500 10l-4 4"],
+];
 const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "short" : i % 3 === 1 ? "most" : "");
 ---
-<div class="scene" aria-hidden="true">
-  <div class="place sheet" data-place="medium">
+<div class="scene">
+  <div class="place sheet" data-place="medium" aria-hidden="true">
     <div class="top"><i></i><b></b><b></b><b></b></div>
     <div class="columns">
       <div><div class="slot"></div><b class="title most"></b><b class="short"></b><b></b><b class="most"></b></div>
       <div class="rest">{lines(5).map(() => <div class="entry"><em></em><div><b></b><b class="short"></b></div></div>)}</div>
     </div>
   </div>
-  <div class="place sheet" data-place="small">
+  <div class="place sheet" data-place="small" aria-hidden="true">
     <div class="top"><i></i><b></b><b></b><b></b></div>
     <b class="title short"></b>
     <div class="columns"><div class="rest">{lines(17).map(kind => <b class={kind}></b>)}</div><div class="slot"></div></div>
   </div>
-  <div class="place sheet" data-place="mini">
+  <div class="place sheet" data-place="mini" aria-hidden="true">
     <div class="top"><i></i><b></b><b></b><b></b></div>
     <b class="title short"></b>
     {lines(17).map(kind => <b class={kind}></b>)}
     <div class="slot"></div>
   </div>
-  <div class="place sheet" data-place="tiny">
+  <div class="place sheet" data-place="tiny" aria-hidden="true">
     <div class="top"><i></i><b></b><b></b><b></b></div>
     <div class="columns"><div class="slot"></div><div class="rest"><b class="title short"></b><b class="most"></b><b class="short"></b></div></div>
     <div class="cards">{lines(6).map(() => <div><em></em><b></b></div>)}</div>
   </div>
-  <div class="place" data-place="phone">
+  <div class="place" data-place="phone" aria-hidden="true">
     <div class="case">
       <div class="app">
         <div class="status"><b></b><i></i><b></b></div>
@@ -41,28 +52,21 @@ const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "sh
       <div class="focus" data-focus></div>
     </div>
   </div>
-  {["sideways", "tablet"].map(name => <div class="place" data-place={name}><div class="case" data-focus><div class="slot"></div></div></div>)}
+  {["sideways", "tablet"].map(name => <div class="place" data-place={name} aria-hidden="true"><div class="case" data-focus><div class="slot"></div></div></div>)}
   <div class="place" data-place="tv">
-    <div class="set" data-focus>
-      <div class="case"><div class="slot"></div></div>
-      <svg class="remote" viewBox="0 0 92 320">
-        <defs>
-          <linearGradient id="remote-body" x1="0" x2="1" y2=".25"><stop class="bright"/><stop class="dim" offset="1"/></linearGradient>
-          <linearGradient id="remote-ring" x1="0" x2="0" y2="1"><stop stop-color="#30353f"/><stop stop-color="#14171d" offset="1"/></linearGradient>
-        </defs>
-        <rect class="body" x="1" y="1" width="90" height="318" rx="28"/>
-        <circle class="hole" cx="46" cy="17" r="2.5"/>
-        <circle class="key" cx="68" cy="28" r="10"/>
-        <path class="sign" d="M68 22.5v5.5M64.2 24.8a5 5 0 1 0 7.6 0"/>
-        <circle class="ring" cx="46" cy="83" r="34"/>
-        <circle class="middle" cx="46" cy="83" r="17"/>
-        <path class="dots" d="M46 57.5v.01M46 108.5v.01M20.500 83h.01M71.500 83h.01"/>
-        <circle class="key" cx="26" cy="142" r="15"/><path class="sign" d="m28.500 136-6 6 6 6"/>
-        <circle class="key" cx="66" cy="142" r="15"/><path class="sign" d="M59 136.500h14v9H59zM63.500 149h5"/>
-        <circle class="key" cx="26" cy="180" r="15"/><path class="sign" d="m20 175.500 6 4.500-6 4.500zM29.500 175.500v9M33 175.500v9"/>
-        <circle class="key" cx="26" cy="218" r="15"/><path class="sign" d="M19 215.500h3l4.500-3.500v12l-4.500-3.500h-3zM30 215.500l5 5M35 215.500l-5 5"/>
-        <rect class="key" x="51" y="165" width="30" height="68" rx="15"/><path class="sign" d="M66 175.500v9M61.500 180h9M61.500 218h9"/>
-      </svg>
+    <div class="set">
+      <div class="case" aria-hidden="true"><div class="slot"></div></div>
+      <div class="remote" role="group" aria-label={t("Remote control")}>
+        <span class="light" aria-hidden="true"></span>
+        <div class="pad">
+          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 14 4-4 4 4"/></svg></button>)}
+          <button type="button" class="enter" data-remote="ok">OK</button>
+        </div>
+        <div class="keys">
+          {keys.map(([key, label, path]) => <button type="button" data-remote={key} aria-label={t(label)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg></button>)}
+        </div>
+      </div>
+      <div class="focus" data-focus></div>
     </div>
   </div>
 </div>

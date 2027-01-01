@@ -348,6 +348,62 @@ test("the inspector opens on a size that is easy to tap on a phone and remembers
   }
 });
 
+test("the remote beside the TV drives the player", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
+  const inside = (read) => page.evaluate(`(() => { const element = document.querySelector("#player"); const root = element.shadowRoot; return (${read})(element, root); })()`);
+  const until = async (read) => {
+    for (const end = Date.now() + 10_000; !await inside(read);) {
+      assert.ok(Date.now() < end, `still waiting for ${read}`);
+      await page.waitForTimeout(50);
+    }
+  };
+  const press = (key) => page.locator(`[data-remote=${key}]`).click();
+  const label = "(element, root) => root.activeElement?.getAttribute('aria-label')";
+  const menu = "(element, root) => root.querySelector('.menu').checkVisibility()";
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#size=tv`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    assert.equal(await inside("(element, root) => root.querySelector('.root').dataset.layout"), "tv");
+    for (const name of ["Picture in picture", "Full screen"]) assert.equal(await page.locator("#player").getByRole("button", { name }).count(), 0, name);
+    await press("right");
+    await until("(element, root) => root.activeElement?.localName === 'button'");
+    const first = await inside(label);
+    await press("right");
+    await until(`(element, root) => root.activeElement?.localName === "button" && root.activeElement.getAttribute("aria-label") !== ${JSON.stringify(first)}`);
+    await press("settings");
+    await until(menu);
+    const row = await inside("(element, root) => root.activeElement.textContent");
+    await press("down");
+    await until(`(element, root) => root.activeElement.textContent !== ${JSON.stringify(row)}`);
+    await press("ok");
+    await until("(element, root) => root.querySelector('.menu-back')?.checkVisibility()");
+    await press("back");
+    await press("back");
+    await until("(element, root) => !root.querySelector('.menu').checkVisibility()");
+    await press("play");
+    await until("(element) => !element.player.paused");
+    await page.locator("[data-remote=play]").focus();
+    await page.keyboard.press("Enter");
+    await until("(element) => element.player.paused");
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.remote), "play");
+    await press("mute");
+    await until("(element) => !element.player.muted");
+    await press("quieter");
+    await until("(element) => element.player.volume < 1");
+    await page.locator('a[hreflang^="es"]').first().evaluate((link) => link.click());
+    await page.locator('.remote[aria-label="Control remoto"]').waitFor();
+    assert.equal(await page.locator("[data-remote=back]").getAttribute("aria-label"), "Volver");
+    assert.equal(await inside("(element, root) => root.querySelector('.root').dataset.layout"), "tv");
+    await page.locator("input[name=size][value=medium]").check();
+    await until("(element, root) => root.querySelector('.root').dataset.layout !== 'tv'");
+    assert.equal(await page.locator(".remote").isVisible(), false);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the inspector turns the loading ring and hides it on Controls", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   try {

@@ -67,12 +67,19 @@ function writeAddress() {
   history.replaceState(null, "", location.pathname + location.search + (values.length > 0 ? "#" + new URLSearchParams(values) : ""));
 }
 
+const onTv = () => stage.dataset.size === "tv";
+
 function createUi(owner, options) {
   ui = LuxUi.create(owner, options);
   const read = ui.section.bind(ui);
+  const tv = onTv();
+  if (tv) {
+    const report = ui.reportPresentationAvailable.bind(ui);
+    ui.reportPresentationAvailable = mode => report(mode, false);
+  }
   ui.section = name => {
     const own = read(name);
-    if (name === "modes" && held) return { ...own, ...held };
+    if (name === "modes" && (held || tv)) return { ...own, ...held, ...tv && { presentation: "fullscreen" } };
     if (name === "animation" && held?.spinner) return { ...own, loops: [{ slot: "loading" }] };
     return own;
   };
@@ -188,7 +195,9 @@ function settle() {
   const size = stage.dataset.size;
   const width = stage.clientWidth;
   const far = within((width - closeUp) / (wholeScene - closeUp), 0, 1);
-  const tall = size === "phone" ? between(1.1, 0.5625, far) : 0.5625;
+  const narrow = width < 620;
+  stage.toggleAttribute("data-narrow", narrow);
+  const tall = size === "phone" ? between(1.1, 0.5625, far) : size === "tv" && narrow ? 1.42 : 0.5625;
   stage.style.setProperty("--tall", tall);
   const height = width * tall;
   let real = realSizes[size];
@@ -232,6 +241,38 @@ function resize() {
   element.setAttribute("data-lux-density", realSizes[size]?.[2] ?? "desktop");
   settle();
   arrange();
+  if (player && setNavigation()) {
+    element.uiFactory = createUi;
+    if (chosen("moment") !== "ad") enter(chosen("moment"));
+  }
+}
+
+function setNavigation() {
+  const wanted = onTv() ? "on" : "auto";
+  if (player.getSetting("ui.spatial_navigation") === wanted) return false;
+  player.setSetting("ui.spatial_navigation", wanted);
+  return true;
+}
+
+let spot = null;
+const arrowKeys = { up: "ArrowUp", right: "ArrowRight", down: "ArrowDown", left: "ArrowLeft", back: "Escape", ok: "Enter" };
+const remoteKeys = {
+  settings: () => ui.dispatch("OPEN_MENU"),
+  play: () => ui.dispatch("TOGGLE_PLAY"),
+  louder: () => ui.dispatch("VOLUME_STEPS", { argument: 1 }),
+  quieter: () => ui.dispatch("VOLUME_STEPS", { argument: -1 }),
+  mute: () => player.muted = !player.muted,
+};
+
+function useRemote(name) {
+  const inside = element.shadowRoot;
+  if (!inside.activeElement) (spot?.isConnected && spot.checkVisibility() ? spot : inside.querySelector(".root")).focus({ preventScroll: true });
+  const at = inside.activeElement ?? inside.querySelector(".root");
+  if (remoteKeys[name]) {
+    remoteKeys[name]();
+    element.showControls();
+  } else if (name === "ok" && at.localName === "button") at.click();
+  else at.dispatchEvent(new KeyboardEvent("keydown", { key: arrowKeys[name], bubbles: true, composed: true, cancelable: true }));
 }
 
 function loadFilm() {
@@ -298,6 +339,7 @@ async function start() {
   player.preload = 2;
   player.muted = true;
   for (const name of ["step", "skip", "swipe", "statistics"]) apply[name]();
+  setNavigation();
   element.attachPlayer(player);
   loadFilm();
   showOptions();
@@ -326,6 +368,13 @@ document.querySelector(".lab").addEventListener("click", event => {
     applyAll();
     return;
   }
+  const key = event.target.closest("[data-remote]");
+  if (key) {
+    useRemote(key.dataset.remote);
+    spot = element.shadowRoot.activeElement;
+    if (event.detail === 0) key.focus();
+    return;
+  }
   const skip = event.target.closest("[data-skip]");
   if (skip) {
     if (chosen("moment") !== "controls") choose("moment", "controls");
@@ -336,6 +385,12 @@ document.querySelector(".lab").addEventListener("click", event => {
     apply[event.target.name]();
     writeAddress();
   }
+});
+stage.addEventListener("pointerdown", event => {
+  if (event.target.closest("[data-remote]")) event.preventDefault();
+});
+stage.addEventListener("mousedown", event => {
+  if (event.target.closest("[data-remote]")) event.preventDefault();
 });
 element.addEventListener("click", event => {
   if (chosen("moment") === "error" && event.composedPath().some(node => node.classList?.contains("error-retry"))) choose("moment", "controls");

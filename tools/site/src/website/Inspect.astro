@@ -23,9 +23,9 @@ const words = entries => Object.entries(entries).map(([value, text]) => [value, 
     <section class="view" aria-label={t("Inspect themes")}>
       <img class="perch" src={sitePath+"walk.svg"} alt=""/>
       <div class="frame">
-        <div class="stage" data-size="large" data-live>
-          <Places/>
-          <div class="screen"><lux-player id="player" controls lang={tag}></lux-player></div>
+        <div class="stage" data-size="large">
+          <Places lang={lang}/>
+          <div class="screen" data-live><lux-player id="player" controls lang={tag}></lux-player></div>
         </div>
       </div>
       <Words name="moment" label={t("Moment")} options={words(moments)} bare/>
