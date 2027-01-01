@@ -2565,7 +2565,7 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   }
 
   const std::optional<abr::RenditionCapability>& RenditionCapabilityOf(
-      const std::shared_ptr<const manifest::Track>& candidate) {
+      const std::shared_ptr<const manifest::Track>& candidate) const {
     auto cached = rendition_capabilities_.find(candidate->id.Value());
     if (cached == rendition_capabilities_.end() ||
         (cached->second.track != candidate &&
@@ -5747,6 +5747,88 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return nullptr;
   }
 
+  enum class VideoSetCapabilityRank { kCertain, kUnknown, kUnsupported };
+
+  VideoSetCapabilityRank CapabilityRankForVideoSet(
+      const manifest::SwitchingSet& set) const {
+    bool unknown = false;
+    for (const auto& track : set.tracks) {
+      if (track == nullptr || track->type() != penumbra::StreamType::kVideo) {
+        continue;
+      }
+      const std::optional<abr::RenditionCapability>& capability =
+          RenditionCapabilityOf(track);
+      if (!capability.has_value()) {
+        unknown = true;
+        continue;
+      }
+      const bool plays_in_output =
+          abr::PlaysInOutputMode(*capability, output_mode_);
+      bool certain = false;
+      if (output_mode_ == penumbra::OutputMode::kPunchOut) {
+        certain = capability->output_modes.has_value() &&
+                  capability->output_modes->punch_out;
+      } else if (output_mode_ == penumbra::OutputMode::kTexture) {
+        certain = capability->smooth;
+      } else {
+        certain = (capability->output_modes.has_value() &&
+                   capability->output_modes->punch_out) ||
+                  capability->smooth;
+      }
+      if (capability->supported && plays_in_output && certain) {
+        return VideoSetCapabilityRank::kCertain;
+      }
+      if (capability->supported && plays_in_output) {
+        unknown = true;
+      }
+    }
+    return unknown ? VideoSetCapabilityRank::kUnknown
+                   : VideoSetCapabilityRank::kUnsupported;
+  }
+
+  const manifest::SwitchingSet* PreferredVideoSet(
+      const manifest::Period& period,
+      const manifest::SwitchingSet* preferred) const {
+    if (config_.capabilities == nullptr) {
+      return preferred == nullptr
+                 ? FirstPlayableSet(period, penumbra::StreamType::kVideo)
+                 : preferred;
+    }
+    const manifest::SwitchingSet* first = nullptr;
+    bool multiple = false;
+    for (const auto& set : period.switching_sets) {
+      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
+        continue;
+      }
+      if (first != nullptr) {
+        multiple = true;
+        break;
+      }
+      first = set.get();
+    }
+    if (!multiple) {
+      return preferred == nullptr ? first : preferred;
+    }
+    const manifest::SwitchingSet* first_unknown = nullptr;
+    for (const auto& set : period.switching_sets) {
+      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
+        continue;
+      }
+      const VideoSetCapabilityRank rank = CapabilityRankForVideoSet(*set);
+      if (rank == VideoSetCapabilityRank::kCertain) {
+        return set.get();
+      }
+      if (rank == VideoSetCapabilityRank::kUnknown &&
+          first_unknown == nullptr) {
+        first_unknown = set.get();
+      }
+    }
+    if (first_unknown != nullptr) {
+      return first_unknown;
+    }
+    return preferred == nullptr ? first : preferred;
+  }
+
   std::shared_ptr<const manifest::Track> TrackForPeriod(
       const manifest::Period& period,
       const std::shared_ptr<const manifest::Track>& current,
@@ -5775,6 +5857,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
             : MatchingIdentitySet(period, current, current_set, type);
     if (selected_set == nullptr) {
       selected_set = FirstPlayableSet(period, type);
+    }
+    if (type == penumbra::StreamType::kVideo) {
+      selected_set = PreferredVideoSet(period, selected_set);
     }
     if (selected_set == nullptr) {
       return nullptr;
@@ -6838,11 +6923,12 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
   std::array<std::optional<ListedSelection>, 2> listed_selection_;
   std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator_;
   std::shared_ptr<const abr::AbrPolicy> abr_policy_;
-  std::map<std::string, CachedRenditionCapability> rendition_capabilities_;
+  mutable std::map<std::string, CachedRenditionCapability>
+      rendition_capabilities_;
   std::optional<penumbra::OutputMode> output_mode_;
   bool output_mode_committed_ = false;
   std::shared_ptr<const manifest::Presentation> capability_presentation_;
-  bool capability_failure_logged_ = false;
+  mutable bool capability_failure_logged_ = false;
   bool hls_live_timeline_ = false;
   bool manual_video_selection_ = false;
   bool hls_failed_ = false;

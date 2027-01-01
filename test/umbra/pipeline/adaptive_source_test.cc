@@ -109,6 +109,26 @@ class EmptyTransport final : public penumbra::HttpTransport {
   absl::Status Stop() override { return absl::OkStatus(); }
 };
 
+class FixedCapabilityProvider final : public penumbra::CapabilityProvider {
+ public:
+  [[nodiscard]] absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    const auto found = answers.find(request.stream.codec);
+    return found == answers.end() ? penumbra::DecodingCapability{}
+                                  : found->second;
+  }
+
+  [[nodiscard]] absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    static_cast<void>(from);
+    static_cast<void>(to);
+    return false;
+  }
+
+  std::map<penumbra::CodecId, penumbra::DecodingCapability> answers;
+};
+
 class RoutedTransport final : public penumbra::HttpTransport {
  public:
   std::shared_ptr<penumbra::test::FakeHttpTransport> primary;
@@ -639,6 +659,87 @@ std::shared_ptr<const manifest::Track> MakeTrackAt(const std::string& id,
   EXPECT_TRUE(index.ok());
   track.segments = manifest::SegmentIndexProvider::Resolved(*index);
   return manifest::Freeze(std::move(track));
+}
+
+std::shared_ptr<const manifest::Track> MakeCodecVideoTrack(
+    const std::string& id, const std::string& codec_string) {
+  manifest::Track track = *MakeTrackAt(id, penumbra::StreamType::kVideo, 0,
+                                       "https://cdn.example/" + id + ".m4s");
+  auto codecs = codec::ParseCodecList(codec_string);
+  EXPECT_TRUE(codecs.ok()) << codecs.status();
+  if (codecs.ok()) {
+    track.codecs = std::move(*codecs);
+  }
+  return manifest::Freeze(std::move(track));
+}
+
+AdaptiveSourceConfig MakeConfig(base::TestTaskEnvironment& environment);
+
+AdaptiveSourceConfig MakeCodecSelectionConfig(
+    base::TestTaskEnvironment& environment, manifest::Protocol protocol,
+    bool include_av1, bool av1_certain = true) {
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  presentation.protocol = protocol;
+  if (protocol == manifest::Protocol::kHls) {
+    presentation.hls.emplace();
+  }
+  manifest::Period period = *presentation.periods.front();
+  period.switching_sets.clear();
+  const auto hevc = MakeCodecVideoTrack("hevc", "hvc1.1.6.L120.90");
+  const auto av1 = MakeCodecVideoTrack("av1", "av01.0.08M.08");
+  if (protocol == manifest::Protocol::kHls) {
+    manifest::SwitchingSet set;
+    set.id = manifest::SwitchingSetId("video");
+    set.type = penumbra::StreamType::kVideo;
+    set.tracks.push_back(hevc);
+    if (include_av1) {
+      set.tracks.push_back(av1);
+    }
+    period.switching_sets.push_back(manifest::Freeze(std::move(set)));
+  } else {
+    manifest::SwitchingSet hevc_set;
+    hevc_set.id = manifest::SwitchingSetId("hevc");
+    hevc_set.type = penumbra::StreamType::kVideo;
+    hevc_set.tracks.push_back(hevc);
+    period.switching_sets.push_back(manifest::Freeze(std::move(hevc_set)));
+    if (include_av1) {
+      manifest::SwitchingSet av1_set;
+      av1_set.id = manifest::SwitchingSetId("av1");
+      av1_set.type = penumbra::StreamType::kVideo;
+      av1_set.tracks.push_back(av1);
+      period.switching_sets.push_back(manifest::Freeze(std::move(av1_set)));
+    }
+  }
+  presentation.periods.front() = manifest::Freeze(std::move(period));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  auto capabilities = std::make_shared<FixedCapabilityProvider>();
+  capabilities->answers.emplace(
+      penumbra::CodecId::kHevc,
+      penumbra::DecodingCapability{
+          .supported = true,
+          .smooth = false,
+          .power_efficient = false,
+          .preferred_output_mode = penumbra::OutputMode::kTexture,
+          .output_modes = {.texture = true, .punch_out = false},
+          .accepts_fragments = false});
+  if (include_av1) {
+    capabilities->answers.emplace(
+        penumbra::CodecId::kAv1,
+        penumbra::DecodingCapability{
+            .supported = true,
+            .smooth = av1_certain,
+            .power_efficient = false,
+            .preferred_output_mode = av1_certain
+                                         ? penumbra::OutputMode::kPunchOut
+                                         : penumbra::OutputMode::kTexture,
+            .output_modes = {.texture = !av1_certain, .punch_out = av1_certain},
+            .accepts_fragments = false});
+  }
+  config.capabilities = std::move(capabilities);
+  config.transport = std::make_shared<penumbra::test::FakeHttpTransport>();
+  return config;
 }
 
 std::shared_ptr<const manifest::Track> MakeHlsAudioTrack(std::string uri) {
@@ -5370,6 +5471,102 @@ const std::vector<std::pair<std::string, std::int64_t>> kHighestFirstLadder = {
     {"r1500", 1'500'000},
     {"r600", 600'000},
     {"r300", 300'000}};
+
+std::string SelectedVideoForConfig(base::TestTaskEnvironment& environment,
+                                   AdaptiveSourceConfig config) {
+  const auto runner = config.runner;
+  auto created = AdaptiveSource::Create(std::move(config));
+  EXPECT_TRUE(created.ok()) << created.status();
+  if (!created.ok()) {
+    return {};
+  }
+  auto source = std::move(*created);
+  runner->PostTask([&] { source->Open(std::make_shared<RecordingSink>()); });
+  environment.RunUntilIdle();
+  const std::string selected = source->SelectedVideoTrackId();
+  source->Close();
+  environment.RunUntilIdle();
+  return selected;
+}
+
+TEST(AdaptiveSourceStartupTest,
+     CertainVideoCapabilityOutranksTheFirstDashAndHlsSet) {
+  for (const manifest::Protocol protocol :
+       {manifest::Protocol::kDash, manifest::Protocol::kHls}) {
+    SCOPED_TRACE(protocol == manifest::Protocol::kDash ? "DASH" : "HLS");
+    base::TestTaskEnvironment environment;
+    EXPECT_EQ(
+        SelectedVideoForConfig(
+            environment, MakeCodecSelectionConfig(environment, protocol, true)),
+        "av1");
+  }
+}
+
+TEST(AdaptiveSourceStartupTest, UnknownVideoCapabilitiesKeepManifestOrder) {
+  base::TestTaskEnvironment environment;
+  EXPECT_EQ(SelectedVideoForConfig(
+                environment,
+                MakeCodecSelectionConfig(environment, manifest::Protocol::kDash,
+                                         true, false)),
+            "hevc");
+}
+
+TEST(AdaptiveSourceStartupTest, UnknownOnlyChoiceKeepsTheFirstVideoSet) {
+  base::TestTaskEnvironment environment;
+  EXPECT_EQ(
+      SelectedVideoForConfig(
+          environment, MakeCodecSelectionConfig(
+                           environment, manifest::Protocol::kDash, false)),
+      "hevc");
+}
+
+TEST(AdaptiveSourceStartupTest,
+     DashPeriodSelectionPrefersCertainCodecOverMatchingUnknownSet) {
+  base::TestTaskEnvironment environment;
+  AdaptiveSourceConfig config = MakeConfig(environment);
+  manifest::Presentation presentation = *config.presentation;
+  presentation.duration = penumbra::TimeDelta::FromSeconds(8);
+  presentation.periods.clear();
+
+  manifest::Period first;
+  first.id = manifest::PeriodId("first");
+  first.start = penumbra::MediaTime::Zero();
+  first.duration = penumbra::TimeDelta::FromSeconds(4);
+  manifest::SwitchingSet first_video;
+  first_video.id = manifest::SwitchingSetId("video");
+  first_video.type = penumbra::StreamType::kVideo;
+  first_video.tracks.push_back(
+      MakeCodecVideoTrack("hevc-first", "hvc1.1.6.L120.90"));
+  first.switching_sets.push_back(manifest::Freeze(std::move(first_video)));
+  presentation.periods.push_back(manifest::Freeze(std::move(first)));
+
+  manifest::Period second;
+  second.id = manifest::PeriodId("second");
+  second.start = penumbra::MediaTime::FromSeconds(4);
+  second.duration = penumbra::TimeDelta::FromSeconds(4);
+  manifest::SwitchingSet matching_video;
+  matching_video.id = manifest::SwitchingSetId("video");
+  matching_video.type = penumbra::StreamType::kVideo;
+  matching_video.tracks.push_back(
+      MakeCodecVideoTrack("hevc-second", "hvc1.1.6.L120.90"));
+  second.switching_sets.push_back(manifest::Freeze(std::move(matching_video)));
+  manifest::SwitchingSet av1_video;
+  av1_video.id = manifest::SwitchingSetId("av1");
+  av1_video.type = penumbra::StreamType::kVideo;
+  av1_video.tracks.push_back(
+      MakeCodecVideoTrack("av1-second", "av01.0.08M.08"));
+  second.switching_sets.push_back(manifest::Freeze(std::move(av1_video)));
+  presentation.periods.push_back(manifest::Freeze(std::move(second)));
+  config.presentation =
+      std::make_shared<const manifest::Presentation>(std::move(presentation));
+  config.initial_position = penumbra::MediaTime::FromSeconds(4);
+  config.capabilities =
+      MakeCodecSelectionConfig(environment, manifest::Protocol::kDash, true)
+          .capabilities;
+
+  EXPECT_EQ(SelectedVideoForConfig(environment, std::move(config)),
+            "av1-second");
+}
 
 TEST(AdaptiveSourceStartupTest, DefaultEstimateStartsAtTheHighestRungItFits) {
   EXPECT_EQ(FirstVideoRenditionOf(kHighestFirstLadder, std::nullopt), "r600");

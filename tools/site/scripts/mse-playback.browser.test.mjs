@@ -60,6 +60,151 @@ test("reports Umbra's network timeout when an origin never sends headers", {
   assert.equal(result.requestCount, 1);
 });
 
+test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
+  skip, timeout: 60000,
+}, async () => {
+  const { server, origin } = await createFixtureServer({
+    addFiles(files) {
+      files.set("/codec-selection/dash.mpd", {
+        body: Buffer.from(`<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
+     mediaPresentationDuration="PT12S" minBufferTime="PT4S">
+  <Period id="0" start="PT0S">
+    <AdaptationSet id="hevc" contentType="video" startWithSAP="1"
+                   segmentAlignment="true" frameRate="25/1">
+      <Representation id="0" mimeType="video/mp4"
+                      codecs="hvc1.1.6.L120.90" bandwidth="80000"
+                      width="160" height="96">
+        <SegmentTemplate timescale="12800"
+                         initialization="../seek-stamped/init_$RepresentationID$.mp4"
+                         media="../seek-stamped/video_$RepresentationID$_$Number$.m4s"
+                         startNumber="1">
+          <SegmentTimeline><S t="0" d="25600" r="5"/></SegmentTimeline>
+        </SegmentTemplate>
+      </Representation>
+    </AdaptationSet>
+    <AdaptationSet id="av1" contentType="video" startWithSAP="1"
+                   segmentAlignment="true" frameRate="25/1">
+      <Representation id="1" mimeType="video/mp4"
+                      codecs="av01.0.08M.08" bandwidth="160000"
+                      width="320" height="192">
+        <SegmentTemplate timescale="12800"
+                         initialization="../seek-stamped/init_$RepresentationID$.mp4"
+                         media="../seek-stamped/video_$RepresentationID$_$Number$.m4s"
+                         startNumber="1">
+          <SegmentTimeline><S t="0" d="25600" r="5"/></SegmentTimeline>
+        </SegmentTemplate>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>`),
+        type: "application/dash+xml",
+      });
+      files.set("/codec-selection/master.m3u8", {
+        body: Buffer.from(`#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-STREAM-INF:BANDWIDTH=80000,RESOLUTION=160x96,CODECS="hvc1.1.6.L120.90"
+hevc.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=160000,RESOLUTION=320x192,CODECS="av01.0.08M.08"
+av1.m3u8
+`),
+        type: "application/vnd.apple.mpegurl",
+      });
+      for (const [name, representation] of [["hevc", 0], ["av1", 1]]) {
+        const segments = Array.from({ length: 6 }, (_, index) =>
+          `#EXTINF:2,\n../seek-stamped/video_${representation}_${index + 1}.m4s\n`).join("");
+        files.set(`/codec-selection/${name}.m3u8`, {
+          body: Buffer.from(`#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:2
+#EXT-X-MAP:URI="../seek-stamped/init_${representation}.mp4"
+${segments}#EXT-X-ENDLIST
+`),
+          type: "application/vnd.apple.mpegurl",
+        });
+      }
+    },
+  });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const failures = [];
+    page.on("pageerror", (error) => failures.push(error.message));
+    await page.goto(origin);
+    const results = await page.evaluate(async (sources) => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const module = await createModule();
+      const results = [];
+      for (const source of sources) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        document.body.append(video);
+        const player = LuxPlayer.create(module, { video });
+        try {
+          const metadata = new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("metadata timeout")), 15000);
+            player.addEventListener("loadedmetadata", () => {
+              clearTimeout(timeout);
+              resolve();
+            }, { once: true });
+            player.addEventListener("error", () => {
+              clearTimeout(timeout);
+              reject(new Error(player.error?.message ?? "media load failed"));
+            }, { once: true });
+          });
+          player.src = new URL(source, location.href).href;
+          player.load();
+          await metadata;
+          await player.play();
+          const deadline = performance.now() + 10000;
+          while (video.currentTime <= 0.25 && performance.now() < deadline) {
+            await new Promise(requestAnimationFrame);
+            if (player.error) {
+              throw new Error(player.error.message);
+            }
+          }
+          results.push({
+            source,
+            committedOutput: player.committedOutput,
+            currentTime: video.currentTime,
+            tracks: player.videoTracks.map(({ codec, playable, selected }) =>
+              ({ codec, playable, selected })),
+          });
+        } finally {
+          player.dispose();
+          video.remove();
+        }
+      }
+      return results;
+    }, ["/codec-selection/dash.mpd", "/codec-selection/master.m3u8"]);
+    assert.deepEqual(failures, []);
+    assert.equal(results.length, 2, JSON.stringify(results));
+    for (const result of results) {
+      const diagnostic = JSON.stringify(result);
+      assert.equal(result.committedOutput, "mse", diagnostic);
+      assert.ok(result.currentTime > 0.25, diagnostic);
+      assert.equal(
+        result.tracks.find(({ codec }) => codec.startsWith("hvc1"))?.playable,
+        false,
+        diagnostic,
+      );
+      assert.equal(
+        result.tracks.find(({ codec }) => codec.startsWith("av01"))?.selected,
+        true,
+        diagnostic,
+      );
+    }
+  } finally {
+    await browser?.close();
+    server.closeAllConnections();
+    await new Promise((resolveClose, reject) =>
+      server.close((error) => error ? reject(error) : resolveClose()));
+  }
+});
+
 async function loadTimedFixture(timing) {
   const path = "/timed.mp4";
   const { server, origin, requests } = await createFixtureServer({
