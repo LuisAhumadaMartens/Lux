@@ -3965,7 +3965,8 @@ export class LuxPlayerElement extends HTMLElement {
     const errorCodeText = element("span", { class: "error-code", dir: "ltr", hidden: "" });
     const errorExit = element("button", { class: "error-exit", type: "button", part: "error-exit", hidden: "" }, [iconNode()]);
     const errorDetails = new ErrorDetails({
-      element, moreIcon: iconNode(), backIcon: iconNode(), toggle: () => this.#send("TOGGLE_ERROR_DETAILS"),
+      element, moreIcon: iconNode(), backIcon: iconNode(), rect: this.#playerRect,
+      toggle: () => this.#send("TOGGLE_ERROR_DETAILS"),
     });
     const errorActions = element("div", { class: "error-actions" }, [errorRetry, errorDetails.more]);
     const errorSummary = element("div", { class: "error-summary" }, [errorSymbol, errorTitle, errorMessage, errorActions]);
