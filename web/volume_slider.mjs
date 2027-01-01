@@ -207,10 +207,8 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   top: calc((1 - var(--volume-fraction, 0)) * 100% + var(--lux-volume-knob-offset));
   inset-inline-start: 50%;
 }
-.root[data-control-spacing]:is([data-layout="mobile"], [data-touch-input]):not([data-ad]) .controls .slot.leading > [data-control="mute"]:not(:first-child) {
-  --mute-touch-gap: 23px;
-
-  margin-inline-start: calc(max(var(--control-gap), var(--mute-touch-gap)) - var(--control-button-gap) - var(--control-button-across));
+.root[data-control-spacing][data-layout="mobile"]:not([data-ad]) .controls .slot.leading > [data-control="mute"]:not(:first-child) {
+  margin-inline-start: calc(var(--control-mute-gap) - var(--control-button-gap) - var(--control-button-across));
 }
 .root[data-control-spacing]:not([data-touch-input], [data-layout="mobile"], [data-ad]) .controls .slot.leading > [data-control="mute"]:not(:first-child) {
   --mute-across: min(var(--control-gap) - var(--control-button-across), var(--control-button-across));

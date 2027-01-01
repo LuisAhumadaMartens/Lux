@@ -4700,7 +4700,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const [name, value] of Object.entries(sizes.glass ?? {})) {
       root.style.setProperty(`--control-glass-${name}`, `${value}px`);
     }
-    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
+    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap], ["mute-gap", sizes.muteGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
       ["button-reach", sizes.buttonAbove], ["button-across", sizes.buttonAcross],
       ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
