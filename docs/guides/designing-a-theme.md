@@ -378,6 +378,21 @@ No player applies the sizing or fill members of a theme yet
 
 The first three are members of the manifest. The rest go in `settings`.
 
+### A caption style to suggest
+
+`captionStyle` names a [caption style](../reference/caption-styles.md) for the theme's captions, such as the soft
+shadows of the official themes:
+
+```json
+{ "captionStyle": "cat.lux.captions.soft" }
+```
+
+It is only a suggestion. A style the app or the viewer selects replaces it, a caption preference the device requires
+still wins one value at a time, and a style the player does not hold attaches nothing. A caption style can give each
+of up to three shadows a `blur`, the blur radius of CSS `text-shadow`, so white text with no box stays readable over a
+bright picture. The size and place of captions come from the theme's `player.captions.font_size` and
+`ui.controls.spacing.captions_px`, not from the style.
+
 ### Filters
 
 A filter stack is a named list of at most 8 operations, applied in order.

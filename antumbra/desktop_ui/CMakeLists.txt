@@ -25,6 +25,7 @@ add_library(antumbra_desktop_ui STATIC
   font_face.cc
   font_memory.cc
   glyph_atlas.cc
+  glyph_blur.cc
   icons.cc
   input_translator.cc
   interface_fonts.cc

@@ -992,7 +992,10 @@ tokens:
 
 - the colour of text that carries none of its own, the colour of the box behind it and the colour of the window;
 - the padding of the box and the radius of its corners, in em of the caption font size;
-- the outline and the shadow, in em, drawn under the text; a style with neither keeps the device's edge style;
+- the outline and up to three shadows, in em, drawn under the text with the first shadow on top; a style with neither
+  keeps the device's edge style. A shadow with a blur is a glyph that `GlyphAtlas` rasterises once more with a
+  Gaussian of half the blur radius (`glyph_blur.cc`) and keeps beside the sharp one, so a blur costs one extra glyph per
+  shadow and no extra pass;
 - the font family and size scale of the device, when the viewer set none.
 
 The rule of [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
@@ -1005,7 +1008,10 @@ default density that is the padding and radius the spacing and radius tokens gav
 unchanged. At other densities, and in themes whose caption font, text colour or scrim differ from the default theme,
 the box now follows the caption font size and the bundled colours instead of the theme's tokens, as
 [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md#consequences)
-expects. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
+expects. The caption font size is the theme's `player.captions.font_size`, as on the web, limited by the caption
+placement's size in small players. The golden frames `official_captions_*` draw the soft style of the official themes
+in Dawn at 960, 600, 400 and 300 pixels wide and upright, with the controls shown and hidden, over a white picture, and
+with each required preference. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
 a transparent box over plain WebVTT, styled WebVTT and IMSC, and with a text, box and edge preference on top.
 
 ## Cue placement

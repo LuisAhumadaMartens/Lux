@@ -9,6 +9,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "lux/desktop_ui/font_face.h"
+#include "lux/desktop_ui/glyph_blur.h"
 #include "lux/desktop_ui/structure.h"
 #include "umbra/observability/trace.h"
 
@@ -73,7 +74,8 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
                                               std::uint32_t glyph,
                                               float pixel_size,
                                               std::size_t face_id,
-                                              GlyphStyle style) {
+                                              GlyphStyle style,
+                                              float blur_sigma) {
   if (!std::isfinite(pixel_size) || pixel_size <= 0 ||
       pixel_size > kGlyphAtlasSize) {
     return absl::InvalidArgumentError("Glyph size exceeds the raster limit");
@@ -83,7 +85,10 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
       static_cast<std::int32_t>(std::lround(pixel_size * kSizeQuantum)),
       static_cast<std::uint8_t>((style.bold ? 1U : 0U) |
                                 (style.italic ? 2U : 0U) |
-                                (style.sideways ? 4U : 0U))};
+                                (style.sideways ? 4U : 0U)),
+      static_cast<std::int32_t>(
+          std::lround(std::clamp(blur_sigma, 0.0F, kMaxGlyphBlurSigma) *
+                      kSizeQuantum))};
   const auto found = glyphs_.find(key);
   if (found != glyphs_.end()) {
     return found->second;
@@ -93,8 +98,10 @@ absl::StatusOr<AtlasGlyph> GlyphAtlas::Lookup(const FontFace& font,
     return absl::ResourceExhaustedError("Glyph cache is full");
   }
   LUX_TRACE_INSTANT(kText, "glyph_rasterise");
-  const std::optional<GlyphBitmap> bitmap =
-      font.Rasterise(glyph, pixel_size, style);
+  std::optional<GlyphBitmap> bitmap = font.Rasterise(glyph, pixel_size, style);
+  if (bitmap.has_value() && GlyphBlurReach(blur_sigma) > 0) {
+    bitmap = BlurGlyph(*bitmap, blur_sigma);
+  }
   if (!bitmap.has_value() || (bitmap->width > 0 && bitmap->height > 0 &&
                               (bitmap->width + (2 * kGlyphPadding) > size_ ||
                                bitmap->height + (2 * kGlyphPadding) > size_))) {

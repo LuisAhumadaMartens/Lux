@@ -1011,6 +1011,7 @@ struct EdgeLayer {
   Point direction;
   Rgba colour;
   bool in_em = false;
+  float blur_em = 0;
 };
 
 std::vector<EdgeLayer> EdgeLayersOf(
@@ -1052,11 +1053,12 @@ std::vector<EdgeLayer> CaptionEdgeLayers(const CaptionPaintContext& context) {
   }
   constexpr float kDiagonal = kCaptionEdgeDiagonal;
   std::vector<EdgeLayer> layers;
-  if (look.shadow.has_value()) {
-    layers.push_back(
-        EdgeLayer{.direction = Point{look.shadow->x_em, look.shadow->y_em},
-                  .colour = look.shadow->colour,
-                  .in_em = true});
+  for (const CaptionLookShadow& shadow :
+       std::ranges::reverse_view(look.shadows)) {
+    layers.push_back(EdgeLayer{.direction = Point{shadow.x_em, shadow.y_em},
+                               .colour = shadow.colour,
+                               .in_em = true,
+                               .blur_em = shadow.blur_em});
   }
   if (look.outline.has_value()) {
     const float width = look.outline->width_em;
@@ -1309,6 +1311,18 @@ float MarkAcross(const CaptionRun& run, const CaptionLine& line,
   return line_start + span.trail + half;
 }
 
+void DrawCaptionGlyph(DrawList* list, const ShapedGlyph& glyph, Point at,
+                      const CaptionRun& run, const Rgba& colour,
+                      const EdgeLayer* layer) {
+  if (layer != nullptr && layer->blur_em > 0) {
+    list->DrawBlurredGlyph(glyph.glyph, at, run.size, colour, glyph.face_id,
+                           layer->blur_em * run.size / 2, run.emphasis);
+    return;
+  }
+  list->DrawGlyph(glyph.glyph, at, run.size, colour, glyph.face_id,
+                  run.emphasis);
+}
+
 void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
                                 const CaptionPaintContext& context,
                                 const EdgeLayer* layer) {
@@ -1345,17 +1359,18 @@ void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
       const float baseline = centre - (sideways_shift * run.size);
       for (const ShapedGlyph& glyph : run.shaped.glyphs) {
         if (sideways) {
-          list->DrawGlyph(
-              glyph.glyph,
+          DrawCaptionGlyph(
+              list, glyph,
               Point{baseline + (glyph.y_offset * run.size) + shift.x,
                     pen + (glyph.x_offset * run.size) + shift.y},
-              run.size, faded, glyph.face_id, run.emphasis);
+              run, faded, layer);
           pen += glyph.x_advance * run.size;
         } else {
-          list->DrawGlyph(glyph.glyph,
-                          Point{centre + (glyph.x_offset * run.size) + shift.x,
-                                pen - (glyph.y_offset * run.size) + shift.y},
-                          run.size, faded, glyph.face_id, run.emphasis);
+          DrawCaptionGlyph(
+              list, glyph,
+              Point{centre + (glyph.x_offset * run.size) + shift.x,
+                    pen - (glyph.y_offset * run.size) + shift.y},
+              run, faded, layer);
           pen += glyph.y_advance * run.size;
         }
       }
@@ -1402,10 +1417,11 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
             0.0F, faded);
       }
       for (const ShapedGlyph& glyph : run.shaped.glyphs) {
-        list->DrawGlyph(glyph.glyph,
-                        Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
-                              baseline - (glyph.y_offset * run.size) + shift.y},
-                        run.size, faded, glyph.face_id, run.emphasis);
+        DrawCaptionGlyph(
+            list, glyph,
+            Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
+                  baseline - (glyph.y_offset * run.size) + shift.y},
+            run, faded, layer);
         glyph_x += glyph.x_advance * run.size;
       }
     }

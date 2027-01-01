@@ -85,10 +85,16 @@ function resolveColour(preferenceColour, preferenceOpacity, authorColour, token)
   return `color-mix(in srgb, ${base} ${preferenceOpacity * 100}%, transparent)`;
 }
 
+export function frameShadows(appearance) {
+  if (Array.isArray(appearance?.shadows) && appearance.shadows.length > 0) return appearance.shadows;
+  const shadow = appearance?.shadow;
+  return shadow == null ? [] : [{ ...shadow, blur: 0 }];
+}
+
 function paintEdge(css, preferences, appearance) {
   const edge = preferences.edge_style ?? appearance?.edge_style;
   const outline = edge == null ? appearance?.outline : null;
-  const shadow = edge == null ? appearance?.shadow : null;
+  const shadowList = edge == null ? frameShadows(appearance) : [];
   if (outline != null) {
     css.setProperty("-webkit-text-stroke", `${2 * outline.width}em ${runColour(outline.colour)}`);
     css.setProperty("paint-order", "stroke fill");
@@ -103,8 +109,8 @@ function paintEdge(css, preferences, appearance) {
     const light = appearance != null
       ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
     shadows = edgeShadows(edge, dark, light);
-  } else if (shadow != null) {
-    shadows = `${shadow.x}em ${shadow.y}em 0 ${runColour(shadow.colour)}`;
+  } else if (shadowList.length > 0) {
+    shadows = shadowList.map(({ colour, x, y, blur }) => `${x}em ${y}em ${blur > 0 ? `${blur}em` : 0} ${runColour(colour)}`).join(", ");
   }
   if (shadows === "") css.removeProperty("text-shadow");
   else css.setProperty("text-shadow", shadows);

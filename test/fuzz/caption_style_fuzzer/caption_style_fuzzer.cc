@@ -22,15 +22,18 @@ void CheckStyle(const umbra::text::CaptionStyle& style) {
   bool sound = !style.id.empty() && !style.name.empty();
   if (style.edge.has_value()) {
     const auto& edge = *style.edge;
-    sound = sound && (edge.outline.has_value() || edge.shadow.has_value());
+    sound = sound && (edge.outline.has_value() || !edge.shadows.empty());
+    sound = sound &&
+            edge.shadows.size() <= umbra::text::kCaptionStyleMaxShadows;
     if (edge.outline.has_value()) {
       sound = sound && Within(edge.outline->width, 0.0,
                               umbra::text::kCaptionStyleMaxOutlineWidth);
     }
-    if (edge.shadow.has_value()) {
+    for (const auto& shadow : edge.shadows) {
       const double reach = umbra::text::kCaptionStyleMaxShadowOffset;
-      sound = sound && Within(edge.shadow->x, -reach, reach) &&
-              Within(edge.shadow->y, -reach, reach);
+      sound = sound && Within(shadow.x, -reach, reach) &&
+              Within(shadow.y, -reach, reach) &&
+              Within(shadow.blur, 0.0, umbra::text::kCaptionStyleMaxShadowBlur);
     }
   }
   if (style.background.has_value()) {
