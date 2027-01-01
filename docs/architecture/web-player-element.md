@@ -544,10 +544,15 @@ or out, their opacity makes them that ancestor, so the blur appears when the fad
 
 ## Fonts and the time display
 
-For a theme with no bundled font the element sets no `font-family`, so its text uses the font of the host page,
-which is the inherited font of
+For a theme whose font order starts with `inherit` and that bundles no font, the element sets no `font-family`, so its
+text uses the font of the host page, which is the inherited font of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
-system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
+system fonts. The official themes instead name their own order, `Inter, -apple-system, BlinkMacSystemFont,
+"Segoe UI", sans-serif`, at weight 500, so a page without any font or one that sets `font-family: serif` still shows
+their text in a sans-serif. The browser downloads no fonts. If the system lacks Inter, the platform's interface font
+fills in.
+An app that wants the page's font sets `--lux-typography-font_family-ui: inherit` on the element, which wins over the
+theme's value on `:host`, or uses a theme that starts with `inherit`. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
 shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
 changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
 `web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
@@ -565,10 +570,14 @@ inline frame with its own copy, therefore never share a name. When a document ad
 its faces again with that document's `FontFace` and registers them in that document's `document.fonts`.
 
 A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
-`inherit`, and `system-ui` for `system`. A key with no accepted font is left out, so it can never select an installed
-font of the same name. While a font is bundled, the controls, title, menu, statistics, error, ad band, spinner and
-rotate hint take `--lux-typography-font_family-ui`. Captions, the `overlay` slot and the ad container keep the page
-font.
+`inherit`, and `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` for `system`. A key with no accepted
+font is left out, so it can never select an installed font of the same name. While a font is bundled, or the theme's
+order does not start with `inherit`, the controls, title, menu, statistics, error, notices, ad band, spinner, and rotate
+hint take `--lux-typography-font_family-ui`, and all of them but the error take the weight
+`--lux-typography-font_weight-regular`. The time probe takes the same font, so the widths the player measures follow
+it. The player measures them again when Inter arrives late. Captions, the `overlay` slot, and the ad container keep the page
+font, and captions keep the rule of
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md).
 
 CSS cannot write `inherit` inside a list of families, so the element copies the host's computed `font-family` into
 the token and has to copy it again whenever the page changes it. A second hidden probe in the shadow root keeps the

@@ -28,10 +28,17 @@ function cssShadow(layer) {
   return `${inset}${layer.offsetX}px ${layer.offsetY}px ${layer.blur}px ${layer.spread}px ${cssColor(layer.color)}`;
 }
 
+export const SYSTEM_FONTS = 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif';
+
+export function drawsThemeFont(tokens, families = new Map()) {
+  const order = tokens?.["typography.font_family.ui"]?.value;
+  return families.size > 0 || (Array.isArray(order) && order.length > 0 && order[0] !== "inherit");
+}
+
 function cssFontFamily(entries, { families = new Map(), inherited = "" } = {}) {
   const names = entries.map((entry) => {
     if (entry === "system") {
-      return "system-ui";
+      return SYSTEM_FONTS;
     }
     if (entry === "inherit") {
       return inherited;

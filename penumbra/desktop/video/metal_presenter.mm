@@ -835,6 +835,9 @@ class MetalPresenter::Impl {
   [[nodiscard]] bool CanPresent() const { return link_ == nil || sequencer_->IsOpen(); }
   void SetOverlaySource(std::shared_ptr<OverlaySource> source);
   void SetAmbientEffects(const AmbientEffects& effects);
+  void SetPictureOffset(float logical_points) {
+    picture_offset_.store(logical_points, std::memory_order_relaxed);
+  }
   void SetWindowLifetime(std::shared_ptr<void> lifetime) { window_lifetime_ = std::move(lifetime); }
   bool HandleEvent(const SDL_Event& event);
   [[nodiscard]] RefreshRate CurrentRefreshRate() const { return refresh_rate_; }
@@ -990,6 +993,7 @@ class MetalPresenter::Impl {
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;
+  std::atomic<float> picture_offset_{0.0F};
   CVMetalTextureCacheRef texture_cache_ = nullptr;
   std::vector<PlaneSet> pool_;
   PixelFormat pool_format_ = PixelFormat::kUnknown;
@@ -2321,6 +2325,9 @@ PixelRect MetalPresenter::Impl::EncodeVideoPass(
         OrientPicture(current_->size, current_->sample_aspect_ratio, current_->rotation);
     placement = PlaceVideoInTarget(shape.size, target_pixels_, shape.sample_aspect_ratio,
                                    request.bounds, request.fit);
+    const auto vertical_offset = static_cast<int32_t>(
+        std::lround(picture_offset_.load(std::memory_order_relaxed) * pixel_density_));
+    placement = OffsetVideoPlacement(placement, vertical_offset, target_pixels_, request.bounds);
     const std::optional<ConversionParams> params =
         ComputeConversionParams(current_->format, current_->color, current_->size.width,
                                 current_->size.height, current_->rotation);
@@ -2729,6 +2736,10 @@ void MetalPresenter::SetOverlaySource(std::shared_ptr<OverlaySource> source) {
 
 void MetalPresenter::SetAmbientEffects(const AmbientEffects& effects) {
   impl_->SetAmbientEffects(effects);
+}
+
+void MetalPresenter::SetPictureOffset(float logical_points) {
+  impl_->SetPictureOffset(logical_points);
 }
 
 RefreshRate MetalPresenter::CurrentRefreshRate() const { return impl_->CurrentRefreshRate(); }

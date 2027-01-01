@@ -2281,6 +2281,14 @@ strings use a zero count), and a non-null output pointer. A kind beyond
 `LUX_STATUS_UNSUPPORTED` means the player has no way to load URLs. JavaScript
 exposes it as `LuxPlayer.addTextTrackFromUrl(url, kind, label, language)`.
 
+\fn lux_status lux_player_remove_text_track(lux_handle player, lux_track_handle track)
+Removes a text track that the application added, and its captions from the picture.
+
+An added track otherwise stays when the source changes. A download that is still running for the track has no further
+effect. The handle stays valid until `lux_text_track_release`. A handle that is released or belongs to another player
+returns `LUX_STATUS_INVALID_HANDLE`. A track of the stream, or one that is already removed, returns
+`LUX_STATUS_INVALID_ARGUMENT`. JavaScript exposes it as `LuxPlayer.removeTextTrack(track)`.
+
 \fn lux_status lux_text_track_release(lux_track_handle track)
 Releases a text-track handle.
 

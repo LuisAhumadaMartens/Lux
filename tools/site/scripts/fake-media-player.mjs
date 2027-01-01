@@ -58,6 +58,14 @@ export class FakeMediaPlayer extends EventTarget {
     return track;
   }
 
+  removeTextTrack(track) {
+    this.calls.push(["removeTextTrack", track.url]);
+    if (!this.tracks.includes(track)) {
+      throw Object.assign(new Error("The track is not in the list"), { status: 1 });
+    }
+    this.tracks.splice(this.tracks.indexOf(track), 1);
+  }
+
   getStatistics() {
     return this.statistics;
   }
