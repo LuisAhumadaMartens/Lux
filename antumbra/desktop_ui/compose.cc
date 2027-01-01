@@ -2537,7 +2537,8 @@ class Painter {
   }
 
   [[nodiscard]] bool OverThemedTrack(const ControlLayout& seek, Point pointer,
-                                     float rest_height) const {
+                                     float rest_height,
+                                     bool near_wakes = true) const {
     const auto* view = umbra::ui::FindControl(view_model_->controls.controls,
                                               ControlId::kSeekBar);
     if (view == nullptr || !view->enabled || seek.track.Empty() ||
@@ -2551,7 +2552,8 @@ class Painter {
     const float top = seek.region == "edge"
                           ? seek.track.Bottom() - height
                           : seek.track.Centre().y - (height / 2);
-    if (view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
+    if (near_wakes &&
+        view_model_->progress.wake == umbra::ui::ProgressWake::kProximity) {
       return std::hypot(std::max({seek.track.x - pointer.x,
                                   pointer.x - seek.track.Right(), 0.0F}),
                         std::max({top - pointer.y, pointer.y - (top + height),
@@ -4291,7 +4293,25 @@ class Painter {
     if (seek_bar.scrub.has_value()) {
       return seek_bar.scrub->fraction;
     }
-    return tv || input_.touch_input ? std::nullopt : track_look_.preview;
+    const ControlLayout* seek = layout_->Find(ControlId::kSeekBar);
+    const auto* themed = ThemedProgress();
+    const auto pointer = input_.interaction.pointer;
+    if (tv || input_.touch_input || seek == nullptr || themed == nullptr ||
+        !pointer.has_value() || OverVolume(*pointer) ||
+        !OverThemedTrack(*seek, *pointer,
+                         static_cast<float>(themed->rest_height_px), false)) {
+      return std::nullopt;
+    }
+    return SliderFraction(*seek, pointer->x);
+  }
+
+  [[nodiscard]] bool OverVolume(Point pointer) const {
+    if (layout_->volume_hover.has_value() &&
+        layout_->volume_hover->Contains(pointer)) {
+      return true;
+    }
+    const ControlLayout* volume = layout_->Find(ControlId::kVolume);
+    return volume != nullptr && volume->hit.Contains(pointer);
   }
 
   void PaintSeekPreview() {

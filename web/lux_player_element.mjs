@@ -2481,6 +2481,7 @@ export class LuxPlayerElement extends HTMLElement {
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #seekLine = new LineMotion();
   #seekPoint = null;
+  #previewPoint = null;
   #seekLanding = null;
   #lineFrame = null;
   #dragWatch = null;
@@ -6296,7 +6297,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#pointer !== null && this.#pointer.fraction !== null) return { fraction: this.#pointer.fraction, finger: false };
     const tv = this.#layout === "tv";
     const showing = this.#chromeVisible();
-    if (showing && this.#pointer === null && this.#seekPoint !== null) return { fraction: this.#seekPoint, finger: false };
+    if (showing && this.#pointer === null && this.#seekPoint !== null && this.#previewPoint !== null) {
+      return { fraction: this.#previewPoint, finger: false };
+    }
     const scrub = range.bar.scrub;
     if (showing && tv && scrub !== null && range.length > 0) {
       return { fraction: clamp((scrub.position_us - range.start) / range.length, 0, 1), finger: false };
@@ -7646,6 +7649,7 @@ export class LuxPlayerElement extends HTMLElement {
   #clearProgressPointer() {
     this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
+    this.#previewPoint = null;
     this.#pointAtSeek(null);
   }
 
@@ -7679,7 +7683,14 @@ export class LuxPlayerElement extends HTMLElement {
       && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
     seekbar.toggleAttribute("data-hover", over);
-    this.#pointAtSeek(over ? this.#fractionAt(event.clientX) : null);
+    const onLine = over && x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
+    const fraction = over ? this.#fractionAt(event.clientX) : null;
+    const previewChanged = this.#previewPoint !== (onLine ? fraction : null);
+    this.#previewPoint = onLine ? fraction : null;
+    if (this.#seekPoint === fraction && previewChanged) {
+      this.#paintSeek();
+    }
+    this.#pointAtSeek(fraction);
   }
 
   #setSeekContact(pointerType) {
