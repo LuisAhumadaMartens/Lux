@@ -1428,10 +1428,12 @@ TEST(InputTranslatorTest, DragOutsideHidesOnlyAfterReleaseAndDelay) {
 TEST(CursorVisibilityTest, FollowsChromeAndRestoresOnMouseFocusAndClose) {
   std::vector<bool> changes;
   {
-    CursorVisibility cursor([&](bool visible) {
-      changes.push_back(visible);
-      return true;
-    });
+    CursorVisibility cursor(
+        [](void* context, bool visible) noexcept {
+          static_cast<std::vector<bool>*>(context)->push_back(visible);
+          return true;
+        },
+        &changes);
     SDL_Event event{};
     event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
     cursor.HandleEvent(event);
@@ -1476,10 +1478,13 @@ TEST(CursorVisibilityTest, FollowsChromeAndRestoresOnMouseFocusAndClose) {
 TEST(CursorVisibilityTest, RetriesFailedRestoreOnCloseAndHideOnNextCycle) {
   std::vector<bool> changes;
   {
-    CursorVisibility cursor([&](bool visible) {
-      changes.push_back(visible);
-      return changes.size() != 1 && changes.size() != 3;
-    });
+    CursorVisibility cursor(
+        [](void* context, bool visible) noexcept {
+          auto& values = *static_cast<std::vector<bool>*>(context);
+          values.push_back(visible);
+          return values.size() != 1 && values.size() != 3;
+        },
+        &changes);
     SDL_Event event{};
     event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
     cursor.HandleEvent(event);
