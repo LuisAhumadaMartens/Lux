@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -91,7 +92,7 @@ std::string DesktopLayoutOf(std::string_view id) {
   return {};
 }
 
-using Scenario = void (*)(umbra::ui::Harness&);
+using Scenario = std::function<void(umbra::ui::Harness&)>;
 
 class LoadingRingTest : public ::testing::Test {
  protected:
@@ -456,6 +457,41 @@ TEST_F(LoadingRingTest, ReconnectingStandsBelowTheRingWhichDoesNotMove) {
           EXPECT_LE(text.Bottom(),
                     window.height - reconnecting.captions->shown - line);
         }
+      }
+    }
+  }
+}
+
+TEST_F(LoadingRingTest, UnderTheMinimalWidthLiveIsHiddenWhileReconnecting) {
+  const auto live = [](bool reconnecting) {
+    return [reconnecting](umbra::ui::Harness& harness) {
+      harness.Prepare(true);
+      harness.Send(umbra::ui::DurationChanged{.duration_us = 0, .live = true});
+      harness.Send(
+          umbra::ui::SeekableChanged{.start_us = 0, .end_us = 29'999'999});
+      if (reconnecting) {
+        harness.Send(umbra::ui::ConnectionChanged{
+            .loss =
+                umbra::ui::ConnectionLoss{.attempt = 2, .attempt_limit = 3}});
+      }
+      harness.Send(umbra::ui::Waiting{});
+      harness.AdvanceMillis(1000);
+    };
+  };
+  for (const std::string& id : OfficialThemes()) {
+    Open(id);
+    for (const float width : {200.0F, 239.0F, 240.0F, 480.0F}) {
+      const Size window{width, std::round(width * 9 / 16)};
+      SCOPED_TRACE(absl::StrCat(id, " ", width));
+      Enter(live(false), window);
+      const bool shown = Place(window).Find(ControlId::kLive) != nullptr;
+      Enter(live(true), window);
+      const Layout reconnecting = Place(window);
+      ASSERT_TRUE(reconnecting.reconnecting.has_value());
+      if (width < kMinimalPlayerWidth) {
+        EXPECT_EQ(reconnecting.Find(ControlId::kLive), nullptr);
+      } else {
+        EXPECT_EQ(reconnecting.Find(ControlId::kLive) != nullptr, shown);
       }
     }
   }
