@@ -35,6 +35,7 @@ class InputTranslator {
       bool volume_scroll_allowed = true, double current_volume = 1,
       double current_seek_fraction = 0);
   bool SelectMouseForMotion(const SDL_Event& event);
+  void SelectKeyboard() { interaction_.keyboard = true; }
   void EndScroll(std::vector<umbra::ui::Input>& out);
   void CancelInteraction(std::vector<umbra::ui::Input>& out);
 

@@ -142,6 +142,9 @@ final class LuxThemeSectionTests: XCTestCase {
 
         model.report(contexts: LuxUIContexts(scheme: .light, density: .phone))
         XCTAssertEqual(model.viewModel.theme.color(.colorTextPrimary), dark)
+        XCTAssertEqual(model.viewModel.theme.number(.playerCaptionsFont_size), 18)
+        model.report(contexts: LuxUIContexts(scheme: .light, density: .tv))
+        XCTAssertEqual(model.viewModel.theme.number(.playerCaptionsFont_size), 27)
         withExtendedLifetime(player) {}
     }
 

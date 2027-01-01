@@ -2711,7 +2711,8 @@ class Packer {
         layout_.controls.back().region = region_;
         if (styled && IsButton(element)) {
           ControlLayout& control = layout_.controls.back();
-          if (edge_touch_ && region_ == "bottom") {
+          if (edge_touch_ && region_ == "bottom" &&
+              element.control->kind != ControlKind::kSlider) {
             control.hit = control.id == ControlId::kLive
                               ? WithReach(control.badge, kEdgeTouchBadge)
                               : WithReach(control.icon, kEdgeTouchButton);
@@ -3023,10 +3024,16 @@ std::optional<TimeSide> Layout::HitClock(Point point) const {
 }
 
 std::optional<TimeSide> Layout::TouchClockAt(Point point) const {
-  if (time_touch && time_touch->Contains(point)) {
+  if (!time_touch && !secondary_time_touch) {
+    return std::nullopt;
+  }
+  const auto& primary = time_touch ? time_touch : time_box;
+  const auto& secondary =
+      secondary_time_touch ? secondary_time_touch : secondary_time_box;
+  if (primary && primary->Contains(point)) {
     return TimeSide::kPrimary;
   }
-  if (secondary_time_touch && secondary_time_touch->Contains(point)) {
+  if (secondary && secondary->Contains(point)) {
     return TimeSide::kSecondary;
   }
   return std::nullopt;

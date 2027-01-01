@@ -303,10 +303,10 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return animations.status();
   }
   const MenuMotionTracks menu_tracks{
-      .open = animations->contains("menu.open"),
-      .page = animations->contains("menu.page"),
-      .choice = animations->contains("menu.choice"),
-      .close = animations->contains("menu.close")};
+      .open = animations->contains(kMenuOpenAnimation),
+      .page = animations->contains(kMenuPageAnimation),
+      .choice = animations->contains(kMenuChoiceAnimation),
+      .close = animations->contains(kMenuCloseAnimation)};
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
@@ -631,6 +631,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (event.type == SDL_EVENT_KEY_DOWN && volume_focused &&
       layout_.volume_available &&
       layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
+    translator_.SelectKeyboard();
     UpdateLayout(layout_.viewport);
   }
   double seek_fraction = 0;
