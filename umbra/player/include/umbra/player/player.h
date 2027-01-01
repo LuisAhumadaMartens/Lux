@@ -139,6 +139,7 @@ class Player {
   std::shared_ptr<TextTrack> AddTextTrackFromUrl(
       std::string url, std::string label, std::string language,
       TextTrackKind kind = TextTrackKind::kSubtitles);
+  bool RemoveTextTrack(const std::shared_ptr<TextTrack>& track);
   [[nodiscard]] Subscription AddTimedMetadataListener(
       std::function<void(const TimedMetadata&)> listener);
 

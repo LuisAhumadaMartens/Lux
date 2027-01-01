@@ -398,6 +398,11 @@ public class LuxPlayer internal constructor(
             .addTextTrackFromUrl(live(), kind.value.toInt(), url.utf8(), label.utf8(), language.utf8())
             .also { refreshWithTracks() }
 
+    public fun removeTextTrack(index: Int) {
+        bindings.removeTextTrack(live(), index)
+        refreshWithTracks()
+    }
+
     public fun activeCues(trackIndex: Int): List<LuxActiveCue> {
         val player = live()
         val longs = LongArray(1)
