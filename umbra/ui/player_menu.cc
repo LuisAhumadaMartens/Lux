@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -35,6 +36,9 @@ constexpr double kRateTolerance = 1e-6;
 constexpr double kRateLabelSteps = 100;
 constexpr std::string_view kRangeSubmenu = "picture";
 constexpr std::string_view kCodecSubmenu = "codec";
+constexpr std::string_view kBarsGroup = "menu.quality";
+constexpr std::string_view kRangeGroup = "menu.picture";
+constexpr std::string_view kCodecGroup = "menu.codec";
 
 struct RangeChoice {
   std::string_view id;
@@ -275,7 +279,7 @@ MenuNode QualitySubmenu(const TrackCatalogue& tracks,
   return submenu;
 }
 
-void AppendRangeSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
+std::optional<MenuNode> RangeSubmenu(const TrackCatalogue& tracks) {
   bool hdr = false;
   bool sdr = false;
   for (const QualityOption& option : tracks.quality) {
@@ -285,7 +289,7 @@ void AppendRangeSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
     }
   }
   if (!hdr || !sdr) {
-    return;
+    return std::nullopt;
   }
   MenuNode submenu = Submenu(std::string(kRangeSubmenu), "menu.picture");
   for (const RangeChoice& choice : kRanges) {
@@ -299,10 +303,10 @@ void AppendRangeSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
                                         Literal(std::string(choice.label))));
     }
   }
-  root.children.push_back(std::move(submenu));
+  return submenu;
 }
 
-void AppendCodecSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
+std::optional<MenuNode> CodecSubmenu(const TrackCatalogue& tracks) {
   std::vector<const CodecChoice*> offered;
   for (const CodecChoice& choice : kCodecs) {
     if (std::ranges::any_of(tracks.quality, [&](const QualityOption& option) {
@@ -313,7 +317,7 @@ void AppendCodecSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
     }
   }
   if (offered.size() < 2) {
-    return;
+    return std::nullopt;
   }
   MenuNode submenu = Submenu(std::string(kCodecSubmenu), "menu.codec");
   submenu.children.push_back(
@@ -324,7 +328,7 @@ void AppendCodecSubmenu(const TrackCatalogue& tracks, MenuNode& root) {
                                       tracks.video.codec == choice->codec,
                                       Literal(std::string(choice->label))));
   }
-  root.children.push_back(std::move(submenu));
+  return submenu;
 }
 
 void AddAudio(const TrackCatalogue& tracks, MenuNode& root) {
@@ -339,22 +343,83 @@ void AddAudio(const TrackCatalogue& tracks, MenuNode& root) {
   }
 }
 
+void Append(MenuNode& page, const MenuNode& submenu, std::string_view group) {
+  for (const MenuNode& choice : submenu.children) {
+    page.children.push_back(choice);
+    page.children.back().group = group;
+  }
+}
+
+void AppendSegment(MenuNode& page, const MenuNode& submenu,
+                   std::string_view group) {
+  MenuNode ordered = submenu;
+  if (group == kCodecGroup && !ordered.children.empty()) {
+    std::ranges::reverse(std::next(ordered.children.begin()),
+                         ordered.children.end());
+  }
+  Append(page, ordered, group);
+}
+
+void DrawAsBars(MenuNode& quality) {
+  std::ranges::reverse(std::next(quality.children.begin()),
+                       quality.children.end());
+  std::ranges::rotate(quality.children, std::next(quality.children.begin()));
+  for (std::size_t index = 0; index + 1 < quality.children.size(); ++index) {
+    quality.children[index].group = kBarsGroup;
+  }
+}
+
+void ArrangePanel(MenuDetail detail, std::optional<MenuNode>& quality,
+                  std::optional<MenuNode>& range,
+                  std::optional<MenuNode>& codec) {
+  const bool bars = detail.quality_bars && quality.has_value();
+  if (bars) {
+    DrawAsBars(*quality);
+    if (range) {
+      AppendSegment(*quality, *range, kRangeGroup);
+    }
+    if (codec) {
+      AppendSegment(*quality, *codec, kCodecGroup);
+    }
+  }
+  if (codec && range) {
+    AppendSegment(*range, *codec, kCodecGroup);
+    codec.reset();
+  } else if (codec && quality) {
+    if (!bars) {
+      AppendSegment(*quality, *codec, kCodecGroup);
+    }
+    codec.reset();
+  }
+}
+
 void AddQuality(const TrackCatalogue& tracks,
                 std::string_view manual_quality_id, bool display_hdr,
-                bool themed, MenuNode& root) {
-  if (tracks.quality.size() > 1) {
-    std::vector<QualityGroup> groups = GroupQualities(tracks, display_hdr);
-    if (themed) {
-      std::ranges::stable_sort(
-          groups, std::greater{},
-          [](const QualityGroup& group) { return group.best->height; });
+                bool themed, MenuDetail detail, MenuNode& root) {
+  if (tracks.quality.size() <= 1) {
+    return;
+  }
+  std::vector<QualityGroup> groups = GroupQualities(tracks, display_hdr);
+  if (themed) {
+    std::ranges::stable_sort(
+        groups, std::greater{},
+        [](const QualityGroup& group) { return group.best->height; });
+  }
+  std::optional<MenuNode> quality;
+  if (groups.size() > 1) {
+    quality = QualitySubmenu(tracks, groups, manual_quality_id);
+  }
+  std::optional<MenuNode> range = RangeSubmenu(tracks);
+  std::optional<MenuNode> codec = CodecSubmenu(tracks);
+  if (themed && !detail.detailed) {
+    codec.reset();
+  } else if (themed && detail.panel) {
+    ArrangePanel(detail, quality, range, codec);
+  }
+  for (std::optional<MenuNode>* submenu : {&quality, &range, &codec}) {
+    if (submenu->has_value()) {
+      root.children.push_back(std::move(**submenu));
     }
-    if (groups.size() > 1) {
-      root.children.push_back(
-          QualitySubmenu(tracks, groups, manual_quality_id));
-    }
-    AppendRangeSubmenu(tracks, root);
-    AppendCodecSubmenu(tracks, root);
   }
 }
 
@@ -430,14 +495,15 @@ std::string BestVariantId(const TrackCatalogue& tracks,
 
 std::shared_ptr<const MenuNode> BuildPlayerMenu(
     const TrackCatalogue& tracks, std::string_view manual_quality_id,
-    CompactMenuControls compact, bool live, bool themed, bool display_hdr) {
+    CompactMenuControls compact, bool live, bool themed, bool display_hdr,
+    MenuDetail detail) {
   MenuNode root;
   if (themed) {
-    AddQuality(tracks, manual_quality_id, display_hdr, themed, root);
+    AddQuality(tracks, manual_quality_id, display_hdr, themed, detail, root);
     AddAudio(tracks, root);
   } else {
     AddAudio(tracks, root);
-    AddQuality(tracks, manual_quality_id, display_hdr, themed, root);
+    AddQuality(tracks, manual_quality_id, display_hdr, themed, detail, root);
   }
   if (!tracks.text.empty()) {
     const bool showing = std::ranges::any_of(

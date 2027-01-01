@@ -686,6 +686,15 @@ the renderers read as `seek_bar.at_live_edge`.
 carries `label_args` for its `label_key`, so a generic message such as `menu.literal` can show a name that is not
 localisable. `label_args` appears in the ViewModel JSON only when it is not empty.
 
+Neighbouring choices with the same `group` are one line of the page. Up and down move between lines and enter a group
+on its chosen item. Left and right move inside a group and stop at its ends, except that the outward key on the first
+item goes back, as it does on any row.
+
+A theme without its own menu style lists Picture and Codec as two entries of the menu. A theme with one offers a codec
+choice only when it sets `detailed`. In a `panel` menu that choice is a segment at the end of the Picture page, or of
+the Quality page when there is no Picture page. With `ui.controls.quality_menu` set to `bars`, the Quality page lists
+the levels from the lowest to the highest as bars, then Auto with what plays now, then the Picture and Codec segments.
+
 Keyboard and D-pad input move through the menu with `MenuNavigate`, `MenuActivate` and `MenuBack`. A pointer uses
 `MenuPick{index}`, which highlights the row at `index` in the current level and activates it as `MenuActivate` would:
 a submenu opens, a choice emits `MenuChoice{item_id}` and closes the menu, and a toggle emits `MenuChoice{item_id}`

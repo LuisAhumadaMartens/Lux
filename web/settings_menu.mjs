@@ -1,3 +1,5 @@
+import { GROUP_COLOURS, GROUP_SIZES, GROUP_TOUCH_SIZES, MENU_GROUPS_STYLE, megabitsText } from "./menu_groups.mjs";
+
 export const MENU_TV_SCALE = 1.5;
 const STYLES = new Set(["panel", "list", "sheet", "drawer"]);
 const PANEL = Object.freeze({
@@ -194,21 +196,26 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 }
 .root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] .menu-value {
   opacity: .8;
-}`;
+}
+${MENU_GROUPS_STYLE}`;
 
 export function menuStyle(name) {
   return STYLES.has(name) ? name : null;
 }
 
-const chosenOf = (node) => node?.children?.find(({ kind, selected }) => kind === "choice" && selected);
+const chosenOf = (node) => node?.children?.find(({ kind, selected, group }) =>
+  kind === "choice" && selected && (group === undefined || group === "menu.quality"));
 const resolutionOf = (video) => video?.height > 0 ? `${video.height}p` : undefined;
 const rangeOf = (video) => video === undefined ? undefined : video.range === "sdr" ? "SDR" : "HDR";
 
-export function menuRowText(node, level, { label, automatic, usualSpeed }) {
+export function menuRowText(node, level, { label, automatic, usualSpeed, detailed }) {
   if (node.kind === "choice") {
     return node.id === AUTOMATIC_QUALITY
       ? { label: label(node), value: resolutionOf(node.video) }
-      : { label: label(node), tag: RESOLUTION_TAGS.get(node.video?.height) };
+      : {
+        label: label(node), tag: RESOLUTION_TAGS.get(node.video?.height),
+        value: detailed === true ? megabitsText(node.video?.bitrate_bps) : undefined,
+      };
   }
   const chosen = chosenOf(node);
   if (chosen === undefined) {
@@ -228,8 +235,8 @@ export function panelSizes({ tv, touch, portrait, rows, fixedLive }) {
   const scale = tv ? MENU_TV_SCALE : 1;
   const bottom = rows > 2 ? PANEL_BOTTOM.threeRows
     : rows === 2 && fixedLive ? PANEL_BOTTOM.fixedLive : PANEL_BOTTOM.usual;
-  const sizes = { ...PANEL, rest: bottom };
-  if (touch) Object.assign(sizes, TOUCH);
+  const sizes = { ...PANEL, ...GROUP_SIZES, rest: bottom };
+  if (touch) Object.assign(sizes, TOUCH, GROUP_TOUCH_SIZES);
   if (portrait) sizes["portrait-inset"] = PORTRAIT_INSET;
   return Object.fromEntries(Object.entries(sizes).map(([name, value]) => [name, value * scale]));
 }
@@ -254,5 +261,5 @@ export function applyMenuStyle(node, style, context) {
     node.style.setProperty(name === "width" ? "--menu-panel-width" : `--menu-${name}`, `${value}px`);
   }
   node.style.setProperty("--menu-portrait-height", PORTRAIT_HEIGHT);
-  for (const [property, value] of Object.entries(COLOURS)) node.style.setProperty(property, value);
+  for (const [property, value] of Object.entries({ ...COLOURS, ...GROUP_COLOURS })) node.style.setProperty(property, value);
 }

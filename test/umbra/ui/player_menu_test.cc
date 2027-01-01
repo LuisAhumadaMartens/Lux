@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -422,6 +423,90 @@ TEST(PlayerMenuTest, OffersPictureAndCodecOnlyWhenThereIsAChoice) {
   EXPECT_EQ(Find(*single, "picture"), nullptr);
   EXPECT_EQ(Find(*single, "codec"), nullptr);
   EXPECT_NE(Find(*single, "quality"), nullptr);
+}
+
+std::vector<std::string> Ids(const MenuNode& node) {
+  std::vector<std::string> ids;
+  ids.reserve(node.children.size());
+  for (const MenuNode& child : node.children) {
+    ids.push_back(child.id);
+  }
+  return ids;
+}
+
+std::vector<std::string> Groups(const MenuNode& node) {
+  std::vector<std::string> groups;
+  groups.reserve(node.children.size());
+  for (const MenuNode& child : node.children) {
+    groups.push_back(child.group);
+  }
+  return groups;
+}
+
+std::shared_ptr<const MenuNode> Themed(const TrackCatalogue& tracks,
+                                       MenuDetail detail) {
+  return BuildPlayerMenu(tracks, "", {}, false, true, false, detail);
+}
+
+TEST(PlayerMenuTest, AThemeWithoutDetailsOffersNoCodec) {
+  const auto menu = Themed(Variants(), {});
+  EXPECT_EQ(Find(*menu, "codec"), nullptr);
+  const MenuNode* picture = Find(*menu, "picture");
+  ASSERT_NE(picture, nullptr);
+  EXPECT_EQ(picture->children.size(), 3U);
+}
+
+TEST(PlayerMenuTest, ADetailedThemeWithoutAPanelKeepsTheCodecPage) {
+  const auto menu = Themed(Variants(), {.detailed = true});
+  const MenuNode* codec = Find(*menu, "codec");
+  ASSERT_NE(codec, nullptr);
+  EXPECT_EQ(Groups(*codec), (std::vector<std::string>{"", "", ""}));
+}
+
+TEST(PlayerMenuTest, ADetailedPanelPutsTheCodecAtTheEndOfThePicturePage) {
+  const auto menu = Themed(Variants(), {.detailed = true, .panel = true});
+  EXPECT_EQ(Find(*menu, "codec"), nullptr);
+  const MenuNode* picture = Find(*menu, "picture");
+  ASSERT_NE(picture, nullptr);
+  EXPECT_EQ(Ids(*picture), (std::vector<std::string>{
+                               "picture:auto", "picture:hdr", "picture:sdr",
+                               "codec:auto", "codec:av1", "codec:hevc"}));
+  EXPECT_EQ(Groups(*picture),
+            (std::vector<std::string>{"", "", "", "menu.codec", "menu.codec",
+                                      "menu.codec"}));
+  EXPECT_EQ(Find(*menu, "quality")->children.size(), 3U);
+}
+
+TEST(PlayerMenuTest, WithoutAPicturePageTheCodecEndsTheQualityPage) {
+  TrackCatalogue tracks = Variants();
+  std::erase_if(tracks.quality, [](const QualityOption& option) {
+    return option.range != QualityRange::kSdr;
+  });
+  const auto menu = Themed(tracks, {.detailed = true, .panel = true});
+  EXPECT_EQ(Find(*menu, "codec"), nullptr);
+  const MenuNode* quality = Find(*menu, "quality");
+  ASSERT_NE(quality, nullptr);
+  ASSERT_EQ(quality->children.size(), 6U);
+  EXPECT_EQ(quality->children[3].id, "codec:auto");
+  EXPECT_EQ(quality->children[3].group, "menu.codec");
+}
+
+TEST(PlayerMenuTest, BarsRunFromTheLowestQualityAndCarryBothSegments) {
+  const auto menu = Themed(
+      Variants(), {.detailed = true, .panel = true, .quality_bars = true});
+  const MenuNode* quality = Find(*menu, "quality");
+  ASSERT_NE(quality, nullptr);
+  ASSERT_EQ(quality->children.size(), 9U);
+  EXPECT_EQ(Text(quality->children[0]), "720p");
+  EXPECT_EQ(Text(quality->children[1]), "1080p");
+  EXPECT_EQ(quality->children[2].id, "quality:auto");
+  EXPECT_EQ(
+      Groups(*quality),
+      (std::vector<std::string>{"menu.quality", "menu.quality", "",
+                                "menu.picture", "menu.picture", "menu.picture",
+                                "menu.codec", "menu.codec", "menu.codec"}));
+  EXPECT_EQ(Find(*menu, "codec"), nullptr);
+  EXPECT_EQ(Find(*menu, "picture")->children.size(), 6U);
 }
 
 TEST(PlayerMenuTest, MarksTheResolutionThatHoldsThePinnedVariant) {
