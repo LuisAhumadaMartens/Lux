@@ -118,7 +118,7 @@ after(async () => {
 
 async function withPlayer(options, body) {
   const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
-    size = { width: 800, height: 450 }, playback = null, font = null, discreteFontTransition = true,
+    size = { width: 800, height: 450 }, playback = null, font = null, fontOrder = null, discreteFontTransition = true,
     reshape = null } = options;
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
@@ -142,7 +142,7 @@ async function withPlayer(options, body) {
       });
     });
     await tab.goto(`${origin}${path}`);
-    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled, reshaped }) => {
+    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled, fontOrder, reshaped }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -158,21 +158,21 @@ async function withPlayer(options, body) {
       let shownUi = null;
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
-      if (bundled !== null) {
+      if (bundled !== null || fontOrder !== null) {
         const create = element.uiFactory;
         element.uiFactory = (target, uiOptions) => {
           const ui = create(target, uiOptions);
           const read = ui.section.bind(ui);
           ui.section = (name) => {
             const section = read(name);
-            if (name === "theme_fonts") {
+            if (name === "theme_fonts" && bundled !== null) {
               return { fonts: { ui: { family: "Bundled", faces: [{ data: bundled, style: "normal", weight: [400, 400] }] } } };
             }
             if (name !== "theme_tokens") {
               return section;
             }
             const tokens = structuredClone(section);
-            tokens.tokens["typography.font_family.ui"].value = ["ui", "inherit", "system"];
+            tokens.tokens["typography.font_family.ui"].value = fontOrder ?? ["ui", "inherit", "system"];
             return tokens;
           };
           return ui;
@@ -272,7 +272,7 @@ async function withPlayer(options, body) {
         element.player = media;
       }
       globalThis.fixture = { element, player, errors, get ui() { return shownUi; } };
-    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font, reshaped: reshape });
+    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font, fontOrder, reshaped: reshape });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
@@ -814,7 +814,7 @@ test("moves its bundled font into the document that adopts the element", { skip 
 });
 
 test("leaves interface text alone for a theme with no bundled font", { skip }, async () => {
-  await withPlayer({}, async (tab) => {
+  await withPlayer({ fontOrder: ["inherit", "system"] }, async (tab) => {
     const state = await fontState(tab);
     assert.deepEqual(state.faces, []);
     assert.equal(state.time, state.host);
