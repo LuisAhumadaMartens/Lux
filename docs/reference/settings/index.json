@@ -1469,6 +1469,12 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.wake"
     },
+    "ui.scroll_on_line": {
+      "default": "both",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.scroll_on_line"
+    },
     "ui.seek_on_horizontal_scroll": {
       "default": false,
       "type": "boolean",

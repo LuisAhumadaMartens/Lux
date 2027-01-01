@@ -665,7 +665,8 @@ export function sheetPageContent(node, { element, icon, label }) {
     node.children.map((child, index) => {
       const submenu = child.kind === "submenu";
       return element("li", {
-        role: submenu ? "menuitem" : "menuitemradio", tabindex: "-1", "data-index": String(index),
+        role: submenu ? "menuitem" : child.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio",
+        tabindex: "-1", "data-index": String(index),
         ...(submenu ? { "aria-haspopup": "menu" } : { "aria-checked": String(child.selected) }),
       }, [
         element("span", { class: "menu-check", "aria-hidden": "true" }, child.selected ? [icon("icon.check")] : []),

@@ -104,7 +104,9 @@ SeekBarSection SeekBarOf(const UiState& state) {
   section.duration_us = media.duration_us;
   section.duration_known = media.duration_known;
   section.live = media.live;
-  section.at_live_edge = media.at_live_edge;
+  section.at_live_edge =
+      media.at_live_edge &&
+      (!media.seeking || media.playhead.position_us >= media.window_end_us);
   section.window_start_us = media.window_start_us;
   section.window_end_us = media.window_end_us;
   section.buffered = media.buffered;
@@ -117,7 +119,7 @@ SeekBarSection SeekBarOf(const UiState& state) {
                             .duration_us = adbreak->duration_us};
   }
   if (HasLiveDvr(media)) {
-    if (!media.at_live_edge) {
+    if (!section.at_live_edge) {
       section.live_offset_us =
           ClampToWindow(media, media.playhead.position_us) -
           media.window_end_us;
