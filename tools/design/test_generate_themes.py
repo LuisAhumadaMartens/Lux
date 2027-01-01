@@ -41,6 +41,7 @@ ALTERNATIVES = {
     "skip": "number",
     "quality": "bars",
     "volume": "upwards",
+    "volume_side": "beside_play",
     "details": True,
 }
 

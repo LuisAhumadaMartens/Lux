@@ -119,6 +119,7 @@ class DesktopUi {
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
   void RevealVolume(bool volume_key, std::int64_t now_us);
+  void DispatchPastHiddenVolume(umbra::ui::Input input);
   void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
   void HandleErrorBoundary(const SDL_Event& event);
@@ -138,6 +139,7 @@ class DesktopUi {
   void DispatchCloseStatistics();
   void RememberStatisticsCode();
   [[nodiscard]] bool StatisticsMoving() const;
+  void AdvanceVolume(LayoutInput& layout_input);
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
@@ -177,6 +179,8 @@ class DesktopUi {
   ChromeFade fade_;
   ChromeFade volume_fade_;
   ChromeFade volume_motion_;
+  ChromeFade volume_thicken_;
+  bool volume_shown_ = false;
   ChromeFade notice_fade_;
   std::optional<std::int64_t> error_since_us_;
   bool error_arriving_ = false;

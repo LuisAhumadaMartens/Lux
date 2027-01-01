@@ -20,5 +20,6 @@
   "skip": "arrow",
   "quality": "list",
   "volume": "sideways",
+  "volume_side": "layout",
   "details": false
 }

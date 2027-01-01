@@ -263,7 +263,12 @@ TEST_P(LayoutCaseTest, DpadTraversalVisitsEveryFocusableItemOnceInLayoutOrder) {
   const auto snapshot = harness.Snapshot();
   ASSERT_TRUE(snapshot->layout.active);
   std::vector<ControlId> expected = FocusableInOrder(*snapshot);
-  ASSERT_GE(expected.size(), 6U);
+  const bool television = item.layout_enum == Layout::kTv;
+  ASSERT_GE(expected.size(), television ? 4U : 6U);
+  if (television) {
+    EXPECT_EQ(std::ranges::find(expected, ControlId::kMute), expected.end());
+    EXPECT_EQ(std::ranges::find(expected, ControlId::kVolume), expected.end());
+  }
   if (item.name == "thread_inline") {
     const auto seek = std::ranges::find(expected, ControlId::kSeekBar);
     ASSERT_NE(seek, expected.end());
@@ -849,7 +854,7 @@ std::set<ControlId> TabStops(Harness& harness, bool backward) {
   return stops;
 }
 
-void ExpectOperableByKeyboardAndName(Harness& harness,
+void ExpectOperableByKeyboardAndName(Harness& harness, Layout layout,
                                      const Situation& situation,
                                      const std::set<std::string>& catalogue,
                                      std::string_view context) {
@@ -865,6 +870,11 @@ void ExpectOperableByKeyboardAndName(Harness& harness,
         << "', which the strings catalogue lacks, in " << context;
   }
   for (const std::string& name : situation.required) {
+    if (layout == Layout::kTv && (name == "mute" || name == "volume")) {
+      EXPECT_FALSE(focusable_names.contains(name))
+          << name << " is on a television in " << context;
+      continue;
+    }
     EXPECT_TRUE(focusable_names.contains(name))
         << name << " cannot take focus in " << context;
   }
@@ -1000,7 +1010,7 @@ TEST(OfficialThemeFocus, EveryControlIsReachableAndNamedInEveryLayoutClass) {
             OfferCaptions(harness, false);
             ASSERT_TRUE(harness.Snapshot()->layout.active);
             ExpectOperableByKeyboardAndName(
-                harness, situation, catalogue,
+                harness, layout, situation, catalogue,
                 absl::StrCat(theme.folder, "/", candidate.name, " ",
                              layout_class, " ", situation.name,
                              rtl ? " right to left" : ""));
