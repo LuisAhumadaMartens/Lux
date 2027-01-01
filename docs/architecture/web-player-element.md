@@ -637,8 +637,12 @@ The player listens for `wheel` across its surface and uses the point where the g
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
 | A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
-| A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
+| A mouse-wheel click on the line | With `ui.seek_on_horizontal_scroll` enabled, seeks by one `ui.controls.seek_step_ms` step. Otherwise it goes to the page |
+| A vertical trackpad scroll | Usually goes to the page, even if it turns sideways later |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
+
+Browsers do not reliably identify wheel hardware. Pixel-mode notches are recognised from their delta
+and legacy wheel values, so some trackpad events can be mistaken for wheel clicks.
 
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
 either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume

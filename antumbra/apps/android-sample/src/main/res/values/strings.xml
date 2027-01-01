@@ -1,11 +1,18 @@
 <resources>
     <item name="play_stream_button" type="id" />
     <item name="presets_button" type="id" />
+    <item name="open_file_button" type="id" />
+    <item name="add_subtitles_button" type="id" />
     <string name="app_name">Lux sample</string>
     <string name="stream_url">Stream URL</string>
     <string name="play_stream">Play stream</string>
     <string name="invalid_stream_url">Enter an HTTP or HTTPS stream URL.</string>
     <string name="presets">Presets</string>
+    <string name="open_file">Open file</string>
+    <string name="add_subtitles">Add subtitles</string>
+    <string name="subtitles_need_media">Open a stream or file before adding subtitles.</string>
+    <string name="no_file_picker">This device has no file picker.</string>
+    <string name="document_failed">Lux sample could not open this file.</string>
     <string name="settings">Settings</string>
     <string name="reset_setting">Reset</string>
     <string name="invalid_setting">Lux rejected this setting value.</string>
