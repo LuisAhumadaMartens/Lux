@@ -1158,6 +1158,33 @@ for (const [theme, glass, dot] of [["cat.lux.theme.lantern", true, 0], ["cat.lux
   });
 }
 
+for (const theme of ["cat.lux.theme.laser", "cat.lux.theme.beam"]) {
+  test(`keeps the seek line of ${theme} pressable under the open volume`, { skip }, async () => {
+    await withPlayer({ settings: { "ui.theme.id": theme }, size: { width: 400, height: 225 }, context: { reducedMotion: "reduce" } }, async (tab) => {
+      await tab.addStyleTag({ url: "/design-tokens.css" });
+      const mute = tab.getByRole("button", { name: "Mute", exact: true });
+      await mute.waitFor();
+      await mute.hover();
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".volume-frame[data-volume-mode=\"side\"] > input.volume[data-volume-open]"));
+      const reached = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const bottom = shadow.querySelector("#root").getBoundingClientRect().bottom;
+        const line = shadow.querySelector(".volume-track").getBoundingClientRect();
+        const under = (x, y) => shadow.elementFromPoint(x, y)?.closest("button, .seekbar, .volume-frame")?.classList[0];
+        const at = [0.05, 0.5, 0.95].map((part) => line.left + line.width * part);
+        return {
+          slider: at.map((x) => under(x, line.top + line.height / 2)),
+          seek: [0.25, 0.5, 0.75].flatMap((part) => Array.from({ length: 18 }, (_, height) => (
+            under(line.left + line.width * part, bottom - height - 1)))),
+        };
+      });
+      assert.deepEqual(reached.slider, ["volume-frame", "volume-frame", "volume-frame"]);
+      assert.deepEqual(new Set(reached.seek), new Set(["seekbar"]));
+    });
+  });
+}
+
 async function stripeContrast(tab) {
   const row = await tab.evaluate(() => {
     const shadow = globalThis.fixture.element.shadowRoot;

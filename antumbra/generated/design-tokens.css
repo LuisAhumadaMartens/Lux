@@ -255,6 +255,7 @@
   --lux-volume-input-side-inset: -8px auto auto -10px;
   --lux-volume-input-side-width: calc(100% + 20px);
   --lux-volume-input-side-height: calc(100% + 16px);
+  --lux-volume-input-edge-clip: inset(0 0 17px);
   --lux-volume-input-up-inset: 4px 0 auto;
   --lux-volume-input-up-height: calc(100% - 8px);
   --lux-volume-input-capsule-inset: 3px -2px auto;
