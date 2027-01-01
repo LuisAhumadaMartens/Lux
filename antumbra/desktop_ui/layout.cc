@@ -2058,8 +2058,9 @@ class Packer {
     }
     if (first.control != nullptr && second.control != nullptr &&
         first.control->id == ControlId::kPlayPause &&
-        second.control->id == ControlId::kMute && !input_->volume_touch) {
-      return Bar().gap;
+        second.control->id == ControlId::kMute) {
+      return input_->volume_touch ? std::max(Bar().gap, kTouchButtonGap)
+                                  : Bar().gap;
     }
     return IsButton(first) && IsButton(second) ? Bar().button_gap : Bar().gap;
   }

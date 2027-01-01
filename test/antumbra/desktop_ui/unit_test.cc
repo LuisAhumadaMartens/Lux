@@ -982,6 +982,29 @@ TEST(InputTranslatorTest, OnlyAKeyPressAsksForFocusRings) {
   }
 }
 
+TEST(InputTranslatorTest, AKeyTakesTheMenuOverFromThePointer) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.menu.emplace();
+  layout.menu->panel = {0, 0, 640, 360};
+  layout.menu->rows.emplace_back().hit = {100, 100, 100, 30};
+  InputTranslator translator;
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.x = 120.0F;
+  move.motion.y = 110.0F;
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_DOWN;
+  for (int round = 0; round < 2; ++round) {
+    static_cast<void>(translator.Translate(move, layout, true));
+    EXPECT_EQ(translator.GetInteraction().menu_row,
+              std::optional<std::size_t>(0));
+    static_cast<void>(translator.Translate(key, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().menu_row.has_value());
+  }
+}
+
 TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
@@ -8479,6 +8502,7 @@ TEST_F(LayoutTest, AListRingsOnlyTheKeyboardsRowInsideItsEdge) {
     Interaction interaction;
     EXPECT_FALSE(interaction.keyboard);
     interaction.keyboard = keyboard;
+    interaction.menu_row = 1;
     DrawList list;
     PaintListMenu(list, *layout.menu, style_, interaction, 1, MenuPageMotion{});
     std::vector<RoundedRectCommand> rings;
@@ -8493,6 +8517,55 @@ TEST_F(LayoutTest, AListRingsOnlyTheKeyboardsRowInsideItsEdge) {
       EXPECT_EQ(rings.front().rect, focused->hit);
       EXPECT_EQ(rings.front().radius, 11);
       EXPECT_EQ(rings.front().border_width, 2);
+    }
+  }
+}
+
+TEST_F(LayoutTest, AListOptionWinsWhereACategoryReachesIt) {
+  settings_menu_ = "list";
+  for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+    SCOPED_TRACE(static_cast<int>(locale));
+    configure_ = AsListMenu;
+    const Layout layout = Compute(MenuOpen, Size{400.0F, 225.0F}, {}, locale);
+    ASSERT_TRUE(layout.menu.has_value());
+    int options = 0;
+    for (std::size_t index = 0; index < layout.menu->rows.size(); ++index) {
+      const MenuRowLayout& row = layout.menu->rows[index];
+      if (row.category) {
+        continue;
+      }
+      ++options;
+      for (const float x : {row.hit.x + 0.5F, row.hit.Right() - 0.5F}) {
+        EXPECT_EQ(layout.menu->HitRow(Point{x, row.hit.Centre().y}), index);
+      }
+    }
+    EXPECT_GT(options, 1);
+  }
+}
+
+TEST_F(LayoutTest, TouchKeepsTheSpeakerTheSameDistanceFromPlay) {
+  using umbra::ui::ControlId;
+  volume_touch_ = true;
+  for (const int button_gap : {18, 26}) {
+    configure_ = [button_gap](umbra::ui::UiConfig& config) {
+      config.control_spacing =
+          umbra::ui::ControlSpacing{.gap_px = 16,
+                                    .button_gap_px = button_gap,
+                                    .row_gap_px = 12,
+                                    .side_px = 20,
+                                    .bottom_px = 14,
+                                    .captions_px = 80};
+    };
+    for (const Size viewport : {Size{960, 540}, Size{400, 225}}) {
+      SCOPED_TRACE(viewport.width);
+      const Layout layout = Compute(testing::Playing, viewport);
+      const ControlLayout* play = layout.Find(ControlId::kPlayPause);
+      const ControlLayout* mute = layout.Find(ControlId::kMute);
+      ASSERT_NE(play, nullptr);
+      ASSERT_NE(mute, nullptr);
+      EXPECT_FLOAT_EQ(mute->icon.Centre().x - play->icon.Centre().x, 47.0F);
+      EXPECT_TRUE(play->hit.Intersected(mute->hit).Empty());
+      EXPECT_GE(mute->hit.width, 44.0F);
     }
   }
 }

@@ -1224,7 +1224,27 @@ test("a list theme shows its categories beside their choices and closes in one s
     await choices("Speed").locator("[aria-checked=true]", { hasText: "1.5×" }).waitFor();
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
 
-    await category("Quality").click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const turn = await fixture(page, async ({ element }) => {
+      const shadow = element.shadowRoot;
+      const box = () => {
+        const { left, width } = shadow.querySelector('.menu-options:not(.menu-past) [role^="menuitem"]').getBoundingClientRect();
+        return [left, width];
+      };
+      [...shadow.querySelectorAll(".menu > ul:first-of-type > li, .menu > ul:first-of-type > button")]
+        .find((row) => row.textContent.includes("Quality")).click();
+      const frames = [];
+      let turned = false;
+      const end = performance.now() + 400;
+      while (performance.now() < end) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        turned ||= shadow.querySelector(".menu-past") !== null;
+        frames.push(box().map(Math.round).join());
+      }
+      return { turned, frames: [...new Set(frames)].length };
+    });
+    assert.deepEqual(turn, { turned: true, frames: 1 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await choices("Quality").waitFor();
     await category("Speed").click();
     await choices("Speed").waitFor();
@@ -1264,6 +1284,15 @@ test("a list theme shows its categories beside their choices and closes in one s
     await settings.click();
     await choices("Quality").waitFor();
     assert.deepEqual([...new Set((await columns()).map(String))], ["140,0"]);
+    assert.deepEqual(await fixture(page, ({ element }) => {
+      const shadow = element.shadowRoot;
+      const rows = [...shadow.querySelectorAll('.menu-options:not(.menu-past) [role^="menuitem"]')];
+      return rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        const inside = box.bottom < element.getBoundingClientRect().bottom;
+        return inside && !row.contains(shadow.elementFromPoint(box.left + 1, box.top + box.height / 2));
+      }).map((row) => row.textContent);
+    }), []);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
