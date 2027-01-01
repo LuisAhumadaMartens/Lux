@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const ENTER_EASING = "cubic-bezier(.2,.9,.25,1)";
 const LEAVE_EASING = "cubic-bezier(.4,0,.9,.6)";
 const STYLES = Object.freeze({
@@ -39,9 +40,11 @@ export class MenuMotion {
   #runs = new Set();
   #leaving = false;
   #view;
+  #rect;
 
-  constructor({ view }) {
+  constructor({ view, rect = elementRect }) {
     this.#view = view;
+    this.#rect = rect;
   }
 
   get leaving() {
@@ -130,8 +133,8 @@ export class MenuMotion {
   }
 
   #pivot(menu, gear) {
-    const box = menu.getBoundingClientRect();
-    const button = gear?.getBoundingClientRect();
+    const box = this.#rect(menu);
+    const button = gear == null ? undefined : this.#rect(gear);
     menu.style.transformOrigin = button === undefined || button.width === 0
       ? "50% 100%" : `${Math.round(button.x + button.width / 2 - box.x)}px 100%`;
   }

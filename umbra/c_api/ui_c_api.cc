@@ -383,8 +383,14 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::Play{};
     case LUX_UI_INTENT_PAUSE:
       return ui::Pause{};
-    case LUX_UI_INTENT_SEEK_STEPS:
-      return ui::SeekSteps{.steps = intent.argument};
+    case LUX_UI_INTENT_SEEK_STEPS: {
+      std::optional<bool> chrome_visible;
+      if (intent.value == 1.0 || intent.value == -1.0) {
+        chrome_visible = intent.value > 0.0;
+      }
+      return ui::SeekSteps{.steps = intent.argument,
+                           .chrome_visible = chrome_visible};
+    }
     case LUX_UI_INTENT_SEEK_TO_FRACTION:
       return Fractional<ui::SeekToFraction>(intent.value);
     case LUX_UI_INTENT_SCRUB_BEGIN:

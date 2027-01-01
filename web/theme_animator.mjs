@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 import {
   declarations, interpolateShape, interpolateValue, matchingShapes, mirroredTrack, partShapes, pathText,
   sampledKeyframes, segmentAt, staggerDelay, valueAt,
@@ -21,7 +22,7 @@ function geometryNodes(node) {
   return [...node.querySelectorAll("path")].filter((path) => path.closest("clipPath") === null);
 }
 
-function transformGeometry(box, node, fraction) {
+function transformGeometry(box, node, fraction, rect) {
   let size;
   let point;
   if (node.ownerSVGElement) {
@@ -29,8 +30,8 @@ function transformGeometry(box, node, fraction) {
     size = [bounds.width, bounds.height];
     point = [bounds.x + fraction[0] * bounds.width, bounds.y + fraction[1] * bounds.height];
   } else {
-    const outer = box.getBoundingClientRect();
-    const own = node.getBoundingClientRect();
+    const outer = rect(box);
+    const own = rect(node);
     size = [outer.width, outer.height];
     point = [outer.left + fraction[0] * outer.width - own.left, outer.top + fraction[1] * outer.height - own.top];
   }
@@ -56,13 +57,15 @@ function gradientStops(node, index) {
 export class ThemeAnimator {
   #view;
   #stage;
+  #rect;
   #runs = new Map();
   #sequence = 0;
   #frame = null;
 
-  constructor({ view, stage }) {
+  constructor({ view, stage, rect = elementRect }) {
     this.#view = view;
     this.#stage = stage;
+    this.#rect = rect;
   }
 
   get running() {
@@ -194,7 +197,7 @@ export class ThemeAnimator {
       track,
       delay: definition.delay_ms + staggerDelay(track.stagger_ms, index),
       pivots: Object.hasOwn(TRANSFORMS, track.property)
-        ? (target.drawn ?? [target.node]).map((drawn) => [drawn, transformGeometry(target.node, drawn, track.origin)])
+        ? (target.drawn ?? [target.node]).map((drawn) => [drawn, transformGeometry(target.node, drawn, track.origin, this.#rect)])
         : [],
     })));
     for (const { target, track, delay, pivots } of planned) {

@@ -1676,7 +1676,10 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
              As<PointerLeftPlayer>(input) != nullptr) {
     pins.pointer = false;
   }
-  if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
+  const auto* steps = As<SeekSteps>(input);
+  if ((As<HideControls>(input) != nullptr ||
+       (steps != nullptr && steps->chrome_visible == false)) &&
+      !pins.menu && !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);

@@ -306,6 +306,21 @@ TEST(AutoHide, ATapTogglesTheChrome) {
   EXPECT_TRUE(ChromeShown(harness));
 }
 
+TEST(AutoHide, ATouchSkipRestoresTheChromeFromBeforeTheFirstTap) {
+  for (const bool initially_visible : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    if (!initially_visible) harness.Send(HideControls{});
+    ASSERT_EQ(ChromeShown(harness), initially_visible);
+    harness.Send(ToggleControls{});
+    ASSERT_NE(ChromeShown(harness), initially_visible);
+    harness.ClearEffects();
+    harness.Send(SeekSteps{.steps = 1, .chrome_visible = initially_visible});
+    EXPECT_EQ(Count<PlayerSeek>(harness), 1U);
+    EXPECT_EQ(ChromeShown(harness), initially_visible);
+  }
+}
+
 TEST(AutoHide, AZeroDelayNeverHidesTheChromeByItself) {
   UiConfig config;
   config.auto_hide_ms = 0;
