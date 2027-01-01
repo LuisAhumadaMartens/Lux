@@ -1998,8 +1998,8 @@ class Packer {
       hit = Rect{track.x - kVolumeGrabEnd, track.Centre().y - (kVolumeGrab / 2),
                  track.width + (2 * kVolumeGrabEnd), kVolumeGrab};
       if (edge_overlay_) {
-        hit.height = std::min(hit.height, input_->viewport.height -
-                                              kVolumeEdgeSeekArea - hit.y);
+        hit.height = std::min(
+            hit.height, input_->viewport.height - kVolumeEdgeSeekArea - hit.y);
       }
       drawn = DrawnSideVolumeTrack(volume_speaker_, volume_plan_->length,
                                    openness, rtl_, thickness);
