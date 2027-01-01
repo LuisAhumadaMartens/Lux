@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 import { formatClock } from "./ui_format.mjs";
 
 export const STATISTICS_WINDOW_SECONDS = 60;
@@ -837,7 +838,12 @@ export class StatisticsPanel {
   #animations = [];
   #timer = null;
 
-  constructor({ document, panel, list }) {
+  #rect;
+  #position;
+
+  constructor({ document, panel, list, rect = elementRect, point = (event) => event }) {
+    this.#rect = rect;
+    this.#position = point;
     this.#document = document;
     this.#panel = panel;
     this.#list = list;
@@ -875,9 +881,9 @@ export class StatisticsPanel {
     axis.append(from, this.#reading, now);
     this.#graphs.append(axis);
     panel.append(this.#graphs);
-    const point = (event) => this.#point(event);
-    this.#graphs.addEventListener("pointermove", point);
-    this.#graphs.addEventListener("pointerdown", point);
+    const readPoint = (event) => this.#point(event);
+    this.#graphs.addEventListener("pointermove", readPoint);
+    this.#graphs.addEventListener("pointerdown", readPoint);
     this.#graphs.addEventListener("pointerleave", () => this.#read(null));
     panel.addEventListener("scroll", () => this.#fade());
   }
@@ -1028,9 +1034,9 @@ export class StatisticsPanel {
   }
 
   #point(event) {
-    const bounds = this.#graphs.getBoundingClientRect();
+    const bounds = this.#rect(this.#graphs);
     if (bounds.width > 0) {
-      this.#read(statisticsReading((event.clientX - bounds.left) / bounds.width));
+      this.#read(statisticsReading((this.#position(event).clientX - bounds.left) / bounds.width));
     }
   }
 

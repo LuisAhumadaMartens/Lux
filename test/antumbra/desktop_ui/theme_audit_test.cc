@@ -36,8 +36,10 @@
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/embedded_themes.h"
+#include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/library.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/ui/flat_menu.h"
 #include "umbra/ui/input.h"
@@ -734,7 +736,13 @@ TEST_F(ThemeAuditTest, ASheetRisesAndADrawerComesFromTheEdge) {
     const bool drawer = audited.layout == "edge";
     Open(audited);
     Enter(kStates.front(), Locale::kEnglish);
+    const auto animations =
+        umbra::theme::DecodeAnimationsSection(theme_.feed->Bodies().at(
+            static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+    ASSERT_TRUE(animations.ok()) << animations.status();
     MenuMotion motion;
+    motion.SetTracks({.open = animations->contains("menu.open"),
+                      .close = animations->contains("menu.close")});
     motion.Follow(*harness_->Snapshot(), Place({960, 540}), 0, false);
     harness_->Send(umbra::ui::Activate{.id = ControlId::kSettings});
     const Layout open = Place({960, 540});

@@ -66,6 +66,7 @@ struct ResolvedTheme {
   std::string settings_menu;
   ThemeStatistics statistics;
   bool detailed = false;
+  bool themed_reconnecting = false;
   std::map<std::string, ResolvedAnimation> animations;
   std::vector<std::string> animated_slots;
   std::vector<std::string> reduced_animation_slots;

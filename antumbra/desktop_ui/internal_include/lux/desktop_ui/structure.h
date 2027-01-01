@@ -81,6 +81,14 @@ inline constexpr float kSeekBufferOpacity = 0.26F;
 inline constexpr float kSeekKnobDiameter = 14.0F;
 inline constexpr float kTvTrackScale = 1.5F;
 inline constexpr float kFocusTrackGrowth = 3.0F;
+inline constexpr float kIconRingGap = 1.0F;
+inline constexpr float kIconRingRadius = 9.0F;
+inline constexpr float kTvFocusGrowth = 1.1F;
+inline constexpr float kTvFocusSpread = 1.0F / 3.0F;
+inline constexpr float kTvFocusShadowOffset = 4.0F;
+inline constexpr float kTvFocusShadowSigma = 9.0F;
+inline constexpr float kTvFocusShadowOpacity = 0.35F;
+inline constexpr Rgba kTvFocusInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
 inline constexpr float kTvFocusKnobHalo = 5.0F;
 inline constexpr float kTvFocusKnobHaloOpacity = 0.3F;
 inline constexpr float kTouchDragKnobScale = 1.6F;
@@ -130,6 +138,12 @@ inline constexpr ButtonReach kPointerReachTrim{
     .above = 0, .across = 2, .below = 0};
 inline constexpr ButtonReach kTouchReachTrim{
     .above = 2, .across = 1, .below = -2};
+inline constexpr ButtonReach kEdgeTouchButton{
+    .above = 20, .across = 11, .below = 3};
+inline constexpr ButtonReach kEdgeTouchClock{
+    .above = 20, .across = 8, .below = 4};
+inline constexpr ButtonReach kEdgeTouchBadge{
+    .above = 20, .across = 8, .below = 6};
 struct SeekReach {
   float above = 0;
   float below = 0;
@@ -139,8 +153,8 @@ inline constexpr SeekReach kPointerSeekReach{.above = 14, .below = 14};
 inline constexpr SeekReach kTouchSeekReach{.above = 26, .below = 14};
 inline constexpr SeekReach kSplitSeekReach{.above = 12, .below = 16};
 inline constexpr float kEdgeSeekReach = 46.0F;
+inline constexpr float kEdgeTouchLift = 9.0F;
 inline constexpr float kTouchRowGap = 18.0F;
-inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;
 inline constexpr float kEdgeTrackInset = 17.0F;
 inline constexpr float kPortraitEdgeTrackInset = 23.0F;
@@ -220,7 +234,7 @@ inline constexpr CaptionHeights kPortraitRewindCaptions{.plain = 100,
                                                         .glass = 112};
 inline constexpr CaptionHeights kCompactRewindCaptions{.plain = 82,
                                                        .glass = 96};
-inline constexpr float kTouchEdgeCaptionLift = 30.0F;
+inline constexpr float kTouchEdgeCardLift = 30.0F;
 inline constexpr float kTouchPortraitLiveCaptionLift = 24.0F;
 inline constexpr float kNarrowLiveCaptionLift = 12.0F;
 inline constexpr float kCompactCaptionText = 15.0F;

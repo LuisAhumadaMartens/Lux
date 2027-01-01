@@ -76,7 +76,7 @@ export function adBarSpacing(spacing, player) {
   const { scale, touch, upright, compact, small, narrow, thin } = size;
   const floating = glass !== "full" && !thin;
   const stacked = rows > 1 && !edge && !thin;
-  const usual = controlSpacing(spacing, player);
+  const usual = controlSpacing(spacing, { ...player, edge: false });
   let gap = usual.gap / scale;
   let buttonGap = usual.buttonGap / scale;
   if (small || upright) {

@@ -50,6 +50,7 @@ class InputTranslator {
   [[nodiscard]] bool VolumeOpen() const {
     return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
   }
+  [[nodiscard]] bool DismissingVolume() const { return dismissing_volume_; }
   [[nodiscard]] bool VolumeClosePending() const {
     return volume_close_us_.has_value() || volume_open_us_.has_value();
   }
@@ -81,8 +82,7 @@ class InputTranslator {
   struct SurfaceClick {
     SDL_MouseID device;
     int step;
-
-    friend bool operator==(const SurfaceClick&, const SurfaceClick&) = default;
+    bool chrome_visible;
   };
 
   struct Swipe {
@@ -254,6 +254,7 @@ class InputTranslator {
   std::int64_t now_us_ = 0;
   bool volume_hovered_ = false;
   bool volume_tapped_ = false;
+  bool dismissing_volume_ = false;
   bool touch_seek_ended_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

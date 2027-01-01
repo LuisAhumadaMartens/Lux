@@ -192,6 +192,8 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
         .sequence = state.skip->timer};
   }
   section.chrome_visible = ChromeVisible(state);
+  section.chrome_waiting_for_tv_input =
+      Is<chrome::WaitingForTvInput>(state.chrome);
   if (const auto* adbreak = std::get_if<ad::Break>(&state.ad)) {
     section.ad_active = true;
     section.ad_owner = adbreak->owner;
