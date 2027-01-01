@@ -207,8 +207,7 @@ std::size_t GlyphsOfFace(const DrawList& list, std::size_t face_id) {
 
 #ifdef LUX_TEST_THEME_FONTS
 std::shared_ptr<umbra::theme::ThemeFeed> InheritingDefaultTheme() {
-  static auto* const kStore =
-      umbra::theme::MakeRuntimeThemeStore({}, nullptr).release();
+  static auto kStore = umbra::theme::MakeRuntimeThemeStore({}, nullptr);
   std::string bundle = testing::DefaultBundle();
   const auto replace = [&bundle](std::string_view from, std::string_view to) {
     const std::size_t at = bundle.find(from);
