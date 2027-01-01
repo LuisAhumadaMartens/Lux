@@ -30,6 +30,8 @@ platform headers. It is built when
   press state and the chrome's fade value. It reads no clock and no GPU state, so its output is deterministic.
 - The playhead is extrapolated per frame with `position + rate × (t − anchor)`, clamped to the seekable window,
   as ADR-0028 specifies. The seek bar therefore moves smoothly at 120 and 144 Hz without a snapshot per refresh.
+- On macOS, the opt-in fullscreen slide applies a resistive vertical offset to the video placement. The presenter
+  clips the translated picture to the fixed target; reduced motion leaves it at rest.
 - `UiOverlayBuilder` implements `penumbra::desktop::OverlaySource`. It turns the draw list into an `OverlayFrame`
   (vertices, batches and atlas updates) and includes no GPU header, so any presenter can draw it. `DesktopUi` passes
   it to `Presenter::SetOverlaySource`; the presenter calls `BuildOverlay` once per `Present` after it has acquired

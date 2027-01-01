@@ -565,7 +565,7 @@ Fullscreen presentation preference. Auto prefers element fullscreen, then native
 
 ## `ui.fullscreen.swipe_gesture`
 
-Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. On macOS the gesture currently works only with reduced motion. Off by default. Other directions leave page scrolling available.
+Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. On macOS the gesture works with or without reduced motion. Off by default. Other directions leave page scrolling available.
 
 | Field | Value |
 |-------|-------|

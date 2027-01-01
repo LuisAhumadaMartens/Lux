@@ -51,6 +51,26 @@ class Slide final : public FullscreenSlideMac {
     decay_count_ = 0;
     next_ = 0;
     count_ = 0;
+    offset_ = 0;
+    velocity_ = 0;
+    magnet_ = 0;
+  }
+
+  void SetMotionEnabled(bool enabled) override {
+    motion_enabled_ = enabled;
+    if (!enabled) {
+      offset_ = 0;
+      velocity_ = 0;
+      magnet_ = 0;
+    }
+  }
+
+  [[nodiscard]] float PictureOffset() const override {
+    return static_cast<float>(fullscreen_ ? offset_ : -offset_);
+  }
+
+  [[nodiscard]] bool IsAnimating() const override {
+    return motion_enabled_ && (sliding_ || offset_ >= 0.3);
   }
 
   std::optional<FullscreenSlideCompletion> TakeCompletion() override {
@@ -63,6 +83,7 @@ class Slide final : public FullscreenSlideMac {
     if (tracking_ && time >= last_time_ + 0.420) {
       Finish();
     }
+    UpdateMotion(time);
   }
 
   bool Handle(NSEvent* event) {
@@ -90,7 +111,10 @@ class Slide final : public FullscreenSlideMac {
     if (event.type != NSEventTypeScrollWheel) {
       return false;
     }
-    return HandleScroll(event, point);
+    TickAt(event.timestamp);
+    const bool consumed = HandleScroll(event, point);
+    UpdateMotion(event.timestamp);
+    return consumed;
   }
 
  private:
@@ -106,7 +130,6 @@ class Slide final : public FullscreenSlideMac {
   };
 
   bool HandleScroll(NSEvent* event, Point point) {
-    TickAt(event.timestamp);
     if (draining_ && event.momentumPhase != NSEventPhaseNone) {
       if (event.momentumPhase == NSEventPhaseEnded ||
           event.momentumPhase == NSEventPhaseCancelled) {
@@ -276,6 +299,41 @@ class Slide final : public FullscreenSlideMac {
     distance_ = 0;
   }
 
+  void UpdateMotion(double time) {
+    if (motion_time_ == 0) {
+      motion_time_ = time;
+    }
+    const double elapsed = std::clamp(time - motion_time_, 0.001, 0.034);
+    motion_time_ = time;
+    if (!motion_enabled_) {
+      offset_ = 0;
+      velocity_ = 0;
+      magnet_ = 0;
+      return;
+    }
+    if (sliding_) {
+      const NSView* const view = window_.contentView;
+      const double height = view == nil ? 0 : static_cast<double>(NSHeight(view.bounds));
+      const double resistance = std::clamp(height * 0.22, 60.0, 150.0);
+      const double distance = std::max(0.0, distance_ - 14.0);
+      const double magnet_target = armed_ ? 1.0 : 0.0;
+      magnet_ += (magnet_target - magnet_) * (1.0 - std::exp(-elapsed * 18.0));
+      offset_ = (resistance * (1.0 - std::exp(-(distance * 0.55) / resistance))) + (14.0 * magnet_);
+      velocity_ = 0;
+      return;
+    }
+    constexpr double kSpringFrequency = 20.0;
+    velocity_ +=
+        (-kSpringFrequency * kSpringFrequency * offset_ - 2.0 * kSpringFrequency * velocity_) *
+        elapsed;
+    offset_ += velocity_ * elapsed;
+    magnet_ = 0;
+    if (offset_ < 0.3) {
+      offset_ = 0;
+      velocity_ = 0;
+    }
+  }
+
   __weak NSWindow* window_ = nil;
   id __strong monitor_ = nil;
   Eligible eligible_;
@@ -289,6 +347,10 @@ class Slide final : public FullscreenSlideMac {
   double horizontal_ = 0;
   double distance_ = 0;
   double last_delta_ = 0;
+  double motion_time_ = 0;
+  double offset_ = 0;
+  double velocity_ = 0;
+  double magnet_ = 0;
   bool fullscreen_ = false;
   bool tracking_ = false;
   bool rejected_ = false;
@@ -296,6 +358,7 @@ class Slide final : public FullscreenSlideMac {
   bool unmarked_glide_ = false;
   bool sliding_ = false;
   bool armed_ = false;
+  bool motion_enabled_ = false;
   std::optional<FullscreenSlideCompletion> completed_;
 };
 

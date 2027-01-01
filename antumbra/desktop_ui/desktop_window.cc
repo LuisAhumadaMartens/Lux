@@ -429,6 +429,11 @@ class DesktopWindow::Impl final
 
   bool PumpEvents() {
     const HostLifetime alive = lifetime_;
+#ifdef __APPLE__
+    if (fullscreen_slide_ != nullptr && ui_ != nullptr) {
+      fullscreen_slide_->SetMotionEnabled(!ui_->Contexts().reduced_motion);
+    }
+#endif
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       if (alive.Expired() || !HandleWindowEvent(event)) {
@@ -445,9 +450,16 @@ class DesktopWindow::Impl final
 #ifdef __APPLE__
     if (fullscreen_slide_ != nullptr) {
       fullscreen_slide_->Tick();
+      if (presenter_ != nullptr) {
+        presenter_->SetPictureOffset(fullscreen_slide_->PictureOffset());
+      }
       const auto completion = fullscreen_slide_->TakeCompletion();
       if (completion &&
           CanSlideFullscreen(completion->origin, completion->fullscreen)) {
+        fullscreen_slide_->Cancel();
+        if (presenter_ != nullptr) {
+          presenter_->SetPictureOffset(0);
+        }
         driver_->Dispatch(umbra::ui::Intent{umbra::ui::ToggleFullscreen {}});
         if (alive.Expired()) {
           return false;
@@ -1120,10 +1132,17 @@ class DesktopWindow::Impl final
       return;
     }
     const bool on_screen = OnScreen();
+#ifdef __APPLE__
+    const bool slide_animating =
+        fullscreen_slide_ != nullptr && fullscreen_slide_->IsAnimating();
+#else
+    constexpr bool slide_animating = false;
+#endif
     if (!on_screen) {
       drawn_.reset();
     }
-    if (on_screen && (prepared.animated || prepared.playing)) {
+    if (on_screen &&
+        (prepared.animated || prepared.playing || slide_animating)) {
       if (!requested_continuous_) {
         requested_continuous_ = true;
         presenter_->RequestRefresh(
@@ -1156,6 +1175,9 @@ class DesktopWindow::Impl final
          event.type == SDL_EVENT_FINGER_DOWN ||
          event.type == SDL_EVENT_KEY_DOWN)) {
       fullscreen_slide_->Cancel();
+      if (presenter_ != nullptr) {
+        presenter_->SetPictureOffset(0);
+      }
     }
   }
 #endif
@@ -1227,7 +1249,6 @@ class DesktopWindow::Impl final
 #ifdef __APPLE__
   bool CanSlideFullscreen(Point point, bool fullscreen) const {
     if (ui_ == nullptr || presenter_ == nullptr || fullscreen_ != fullscreen ||
-        !ui_->Contexts().reduced_motion ||
         !umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
              .Get(umbra::settings::kUiFullscreenSwipeGesture)) {
       return false;

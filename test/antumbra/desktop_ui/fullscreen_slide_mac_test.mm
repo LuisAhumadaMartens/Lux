@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <memory>
 
 @interface LuxSlideEvent : NSEvent
@@ -272,6 +273,40 @@ TEST_F(FullscreenSlideMacTest, ArmingRequiresSeventyTwoPointsBeforeMomentum) {
   EXPECT_TRUE(Scroll(2.01, 1));
   EXPECT_TRUE(Scroll(2.02, 0, 0, NSEventPhaseBegan));
   EXPECT_TRUE(slide_->TakeCompletion());
+}
+
+TEST_F(FullscreenSlideMacTest, PictureFollowsNormalMotionAndReturnsSmoothly) {
+  slide_->SetMotionEnabled(true);
+  MoveCursor(1, NSMakePoint(10, 10));
+  EXPECT_TRUE(Scroll(1.02, 40));
+  EXPECT_LT(slide_->PictureOffset(), 0);
+  TickFullscreenSlideMacForTesting(*slide_, 1.036);
+  EXPECT_TRUE(Scroll(1.04, 32));
+  EXPECT_LT(slide_->PictureOffset(), -10);
+  EXPECT_TRUE(slide_->IsAnimating());
+  EXPECT_TRUE(Scroll(1.05, -21));
+
+  TickFullscreenSlideMacForTesting(*slide_, 1.470);
+  EXPECT_FALSE(slide_->TakeCompletion());
+  for (int frame = 1; frame <= 24; ++frame) {
+    TickFullscreenSlideMacForTesting(*slide_, 1.470 + (frame / 60.0));
+  }
+  EXPECT_LT(std::abs(slide_->PictureOffset()), 2.0F);
+  for (int frame = 25; frame <= 40; ++frame) {
+    TickFullscreenSlideMacForTesting(*slide_, 1.470 + (frame / 60.0));
+  }
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
+  EXPECT_FALSE(slide_->IsAnimating());
+}
+
+TEST_F(FullscreenSlideMacTest, ReducedMotionKeepsPictureStillButCompletes) {
+  slide_->SetMotionEnabled(false);
+  MoveCursor(1, NSMakePoint(10, 10));
+  EXPECT_TRUE(Scroll(1.02, 80));
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
+  EXPECT_TRUE(Scroll(1.03, 0, 0, NSEventPhaseBegan));
+  EXPECT_TRUE(slide_->TakeCompletion());
+  EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0.0F);
 }
 
 TEST_F(FullscreenSlideMacTest, HorizontalMotionRejectsTheSlide) {

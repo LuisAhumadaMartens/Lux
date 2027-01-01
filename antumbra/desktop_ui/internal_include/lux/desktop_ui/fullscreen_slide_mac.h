@@ -21,6 +21,9 @@ class FullscreenSlideMac {
   using Eligible = std::function<bool(Point, bool)>;
   virtual ~FullscreenSlideMac() = default;
   virtual void Cancel() = 0;
+  virtual void SetMotionEnabled(bool enabled) = 0;
+  [[nodiscard]] virtual float PictureOffset() const = 0;
+  [[nodiscard]] virtual bool IsAnimating() const = 0;
   virtual std::optional<FullscreenSlideCompletion> TakeCompletion() = 0;
   virtual void Tick() = 0;
 };
