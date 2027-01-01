@@ -4289,7 +4289,7 @@ class Painter {
     }
   }
 
-  void PaintRing(const SpinnerLayout& spinner, float alpha) {
+  void PaintLoadingRing(const SpinnerLayout& spinner, float alpha) {
     const RingPlacement ring{.centre = spinner.centre,
                              .area = spinner.side,
                              .height = spinner.ring_height,
@@ -4326,7 +4326,7 @@ class Painter {
       last.reset();
       return;
     }
-    PaintRing(*last, alpha);
+    PaintLoadingRing(*last, alpha);
   }
 
   void PaintSpinner(const SpinnerLayout& spinner) {
@@ -4335,7 +4335,7 @@ class Painter {
       if (input_.chrome_motion != nullptr) {
         input_.chrome_motion->last_ring = spinner;
       }
-      PaintRing(spinner, alpha);
+      PaintLoadingRing(spinner, alpha);
       return;
     }
     if (input_.animator != nullptr) {
