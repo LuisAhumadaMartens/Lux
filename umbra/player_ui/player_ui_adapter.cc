@@ -500,6 +500,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
               settings::UiControlsVolumeDirection::kUpwards
           ? ui::VolumeDirection::kUpwards
           : ui::VolumeDirection::kSideways;
+  config.quality_bars = snapshot.Get(settings::kUiControlsQualityMenu) ==
+                        settings::UiControlsQualityMenu::kBars;
   config.skip_feedback =
       ToSkipFeedback(snapshot.Get(settings::kUiControlsSkipFeedback));
   config.ad_marks = snapshot.Get(settings::kUiProgressAdMarks) ==

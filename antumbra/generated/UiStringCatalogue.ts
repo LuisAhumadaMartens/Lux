@@ -73,6 +73,7 @@ export type UiStringKey =
   | "menu.quality.auto"
   | "menu.quality.auto_now"
   | "menu.quality.now"
+  | "menu.quality.playing_now"
   | "menu.speed"
   | "menu.speed.normal"
   | "menu.subtitles"
@@ -721,6 +722,14 @@ export const uiStrings = {
     "en-XA": "[Qúálítý, ñów {value} ~~~]",
     "es": "Calidad, ahora {value}",
     "ru": "Качество, сейчас {value}"
+  },
+  "menu.quality.playing_now": {
+    "ar-XB": "[Now: {value}]",
+    "ca": "Ara: {value}",
+    "en": "Now: {value}",
+    "en-XA": "[Ñów: {value} ~~~]",
+    "es": "Ahora: {value}",
+    "ru": "Сейчас: {value}"
   },
   "menu.speed": {
     "ar-XB": "[Speed]",

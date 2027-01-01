@@ -77,6 +77,7 @@ internal object UiStringCatalogue {
     "menu.quality.auto" to mapOf("en" to "Auto", "es" to "Auto", "ca" to "Auto", "ru" to "Авто", "en-XA" to "[Áútó ~~~]", "ar-XB" to "[Auto]"),
     "menu.quality.auto_now" to mapOf("en" to "Auto, {value}", "es" to "Auto, {value}", "ca" to "Auto, {value}", "ru" to "Авто, {value}", "en-XA" to "[Áútó, {value} ~~~]", "ar-XB" to "[Auto, {value}]"),
     "menu.quality.now" to mapOf("en" to "Quality, now {value}", "es" to "Calidad, ahora {value}", "ca" to "Qualitat, ara {value}", "ru" to "Качество, сейчас {value}", "en-XA" to "[Qúálítý, ñów {value} ~~~]", "ar-XB" to "[Quality, now {value}]"),
+    "menu.quality.playing_now" to mapOf("en" to "Now: {value}", "es" to "Ahora: {value}", "ca" to "Ara: {value}", "ru" to "Сейчас: {value}", "en-XA" to "[Ñów: {value} ~~~]", "ar-XB" to "[Now: {value}]"),
     "menu.speed" to mapOf("en" to "Speed", "es" to "Velocidad", "ca" to "Velocitat", "ru" to "Скорость", "en-XA" to "[Spééd ~~~]", "ar-XB" to "[Speed]"),
     "menu.speed.normal" to mapOf("en" to "Normal", "es" to "Normal", "ca" to "Normal", "ru" to "Обычная", "en-XA" to "[Ñórmál ~~~]", "ar-XB" to "[Normal]"),
     "menu.subtitles" to mapOf("en" to "Subtitles", "es" to "Subtítulos", "ca" to "Subtítols", "ru" to "Субтитры", "en-XA" to "[Súbtítlés ~~~]", "ar-XB" to "[Subtitles]"),

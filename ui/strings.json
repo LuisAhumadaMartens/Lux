@@ -833,6 +833,19 @@
       }
     },
     {
+      "key": "menu.quality.playing_now",
+      "description": "Line in the quality page of the settings menu that names what plays now, for example 1440p HDR, AV1, 3.9 Mbit/s.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Now: {value}",
+        "ru": "Сейчас: {value}",
+        "es": "Ahora: {value}",
+        "ca": "Ara: {value}"
+      }
+    },
+    {
       "key": "menu.quality.auto_now",
       "description": "Value beside Quality or Picture in the settings menu while the player chooses. It names what plays now, for example 1080p or HDR.",
       "arguments": {
