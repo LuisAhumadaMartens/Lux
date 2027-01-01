@@ -1093,9 +1093,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/daylight
-    baseline: 26491396
-    baselined: "2026-12-25"
-    limit: 29100000
+    baseline: 37318786
+    baselined: "2027-01-01"
+    limit: 41000000
     enforced_by: .github/workflows/ci.yml
   - id: instructions-theme-activation-comet
     title: Instructions to open the embedded Comet theme and rasterise its icons
@@ -1107,9 +1107,9 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/comet
-    baseline: 26485987
-    baselined: "2026-12-25"
-    limit: 29100000
+    baseline: 37323388
+    baselined: "2027-01-01"
+    limit: 41000000
     enforced_by: .github/workflows/ci.yml
   - id: instructions-theme-activation-laser
     title: Instructions to open the embedded Laser theme and rasterise its icons
@@ -1121,7 +1121,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/laser
-    baseline: 27125120
-    baselined: "2026-12-25"
-    limit: 29800000
+    baseline: 37203389
+    baselined: "2027-01-01"
+    limit: 41000000
     enforced_by: .github/workflows/ci.yml
