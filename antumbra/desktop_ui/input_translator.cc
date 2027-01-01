@@ -85,11 +85,14 @@ float VolumeScrollRange(const Layout& layout, bool vertical) {
   if (volume == nullptr || volume->track.Empty()) {
     return kVolumeRangePx;
   }
-  const float range =
-      volume->vertical == vertical
-          ? (volume->vertical ? volume->track.height : volume->track.width)
-          : kVolumeRangePx;
-  return range > 0 ? range : kVolumeRangePx;
+  if (volume->vertical != vertical) {
+    return kVolumeRangePx;
+  }
+  const float range = vertical ? volume->track.height : volume->track.width;
+  if (range <= 0) {
+    return kVolumeRangePx;
+  }
+  return range;
 }
 
 bool NearSeekLine(Point point, const ControlLayout& seek) {
@@ -914,12 +917,16 @@ bool InputTranslator::StartSeekScroll(const SDL_MouseWheelEvent& wheel,
     return true;
   }
   const double fraction = std::clamp(current_seek_fraction, 0.0, 1.0);
-  const float position =
-      seek.vertical ? seek.track.Bottom() -
-                          static_cast<float>(fraction) * seek.track.height
-      : seek.rtl
-          ? seek.track.Right() - static_cast<float>(fraction) * seek.track.width
-          : seek.track.x + static_cast<float>(fraction) * seek.track.width;
+  float position = 0;
+  if (seek.vertical) {
+    position = seek.track.Bottom() -
+               (static_cast<float>(fraction) * seek.track.height);
+  } else if (seek.rtl) {
+    position =
+        seek.track.Right() - (static_cast<float>(fraction) * seek.track.width);
+  } else {
+    position = seek.track.x + (static_cast<float>(fraction) * seek.track.width);
+  }
   scroll_ = Scroll{.device = wheel.which,
                    .origin = position,
                    .position = position,
