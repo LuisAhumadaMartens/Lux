@@ -1640,11 +1640,12 @@ ControlLayout VolumeLine() {
   return volume;
 }
 
-SDL_Event PointerAt(SDL_EventType type, float x) {
+SDL_Event PointerAt(SDL_EventType type, float x, Uint32 buttons = 0) {
   SDL_Event event{};
   event.type = type;
   if (type == SDL_EVENT_MOUSE_MOTION) {
     event.motion.which = 1;
+    event.motion.state = buttons;
     event.motion.x = x;
     event.motion.y = 320;
   } else {
@@ -1660,18 +1661,21 @@ TEST(InputTranslatorTest, PullingFromTheSpeakerSetsTheVolumeAtTheLine) {
   Layout layout = LayoutWithVolumeButton();
   layout.closed_volume = VolumeLine();
   InputTranslator translator;
-  const auto send = [&](SDL_EventType type, float x) {
-    return translator.Translate(PointerAt(type, x), layout, true);
+  const auto send = [&](SDL_EventType type, float x, Uint32 buttons = 0) {
+    return translator.Translate(PointerAt(type, x, buttons), layout, true);
   };
   static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220));
   EXPECT_FALSE(
-      Contains<umbra::ui::SetVolume>(send(SDL_EVENT_MOUSE_MOTION, 226)));
+      Contains<umbra::ui::SetVolume>(
+          send(SDL_EVENT_MOUSE_MOTION, 226, SDL_BUTTON_LMASK)));
   EXPECT_FALSE(translator.VolumeOpen());
   EXPECT_FALSE(
-      Contains<umbra::ui::SetVolume>(send(SDL_EVENT_MOUSE_MOTION, 240)));
+      Contains<umbra::ui::SetVolume>(
+          send(SDL_EVENT_MOUSE_MOTION, 240, SDL_BUTTON_LMASK)));
   EXPECT_TRUE(translator.VolumeOpen());
   EXPECT_TRUE(
-      Contains<umbra::ui::SetVolume>(send(SDL_EVENT_MOUSE_MOTION, 301)));
+      Contains<umbra::ui::SetVolume>(
+          send(SDL_EVENT_MOUSE_MOTION, 301, SDL_BUTTON_LMASK)));
   EXPECT_FALSE(
       Contains<umbra::ui::Activate>(send(SDL_EVENT_MOUSE_BUTTON_UP, 301)));
 }
@@ -1680,9 +1684,10 @@ TEST(InputTranslatorTest, AClickWhereTheSpeakerSlidAwayStillMutes) {
   Layout layout = LayoutWithVolumeButton();
   layout.volume_right_group = true;
   InputTranslator translator;
-  const auto send = [&](SDL_EventType type, float x, std::int64_t now_us) {
-    return translator.Translate(PointerAt(type, x), layout, true, false, {},
-                                false, false, now_us);
+  const auto send = [&](SDL_EventType type, float x, std::int64_t now_us,
+                        Uint32 buttons = 0) {
+    return translator.Translate(PointerAt(type, x, buttons), layout, true,
+                                false, {}, false, false, now_us);
   };
   static_cast<void>(send(SDL_EVENT_MOUSE_MOTION, 220, 1'000));
   ASSERT_TRUE(translator.ExpireVolume(121'000));
@@ -1693,14 +1698,14 @@ TEST(InputTranslatorTest, AClickWhereTheSpeakerSlidAwayStillMutes) {
 
   static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220, 130'000));
   EXPECT_FALSE(Contains<umbra::ui::SetVolume>(
-      send(SDL_EVENT_MOUSE_MOTION, 224, 140'000)));
+      send(SDL_EVENT_MOUSE_MOTION, 224, 140'000, SDL_BUTTON_LMASK)));
   const auto muted = send(SDL_EVENT_MOUSE_BUTTON_UP, 224, 150'000);
   EXPECT_TRUE(Contains<umbra::ui::Activate>(muted));
   EXPECT_FALSE(Contains<umbra::ui::SetVolume>(muted));
 
   static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220, 160'000));
   EXPECT_TRUE(Contains<umbra::ui::SetVolume>(
-      send(SDL_EVENT_MOUSE_MOTION, 226, 170'000)));
+      send(SDL_EVENT_MOUSE_MOTION, 226, 170'000, SDL_BUTTON_LMASK)));
   EXPECT_FALSE(Contains<umbra::ui::Activate>(
       send(SDL_EVENT_MOUSE_BUTTON_UP, 226, 180'000)));
 }
