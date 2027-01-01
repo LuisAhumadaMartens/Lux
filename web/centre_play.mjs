@@ -51,7 +51,6 @@ export const CENTRE_PLAY_STYLE = `.centre-play {
 }
 .centre-play:not([data-kind="bare"]) {
   isolation: isolate;
-  overflow: hidden;
   background-color: var(--centre-play-disc);
 }
 .centre-play[data-kind="glass"] {
