@@ -86,6 +86,14 @@ test("a held line stays under the pointer after landing", () => {
   close(at(3000 + LINE_GLIDE_US, { target: .9 }).dot, .9, "letting go does not move it");
 });
 
+test("moving during the landing glide follows the held value at once", () => {
+  const { line, at } = stepped();
+  at(0, { target: .1 });
+  close(at(1000, { target: .5, held: true }).dot, .1, "landing starts at the old value");
+  close(at(1000 + HALF, { target: .7, held: true }).dot, .7, "moving follows the pointer");
+  assert.equal(line.active, false);
+});
+
 test("reduced motion, ads and another kind of line never glide", () => {
   const { line, at } = stepped();
   at(0, { target: .2 });

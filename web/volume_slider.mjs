@@ -133,12 +133,19 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   transition: height .16s, width .16s;
   pointer-events: none;
 }
-.volume-fill {
+.volume-soft, .volume-fill {
   position: absolute;
   inset-block: 0;
   inset-inline-start: 0;
-  width: calc(var(--volume-fraction, 0) * 100%);
   border-radius: inherit;
+}
+.volume-soft {
+  width: calc(var(--volume-soft, 0) * 100%);
+  background: var(--lux-player-seekbar-played);
+  opacity: .5;
+}
+.volume-fill {
+  width: calc(var(--volume-solid, var(--volume-fraction, 0)) * 100%);
   background: var(--lux-player-seekbar-played);
   box-shadow: var(--lux-volume-fill-shadow);
 }
@@ -186,10 +193,15 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
 .root[data-touch-input] .volume-frame[data-volume-mode="up"] > .volume-track {
   width: var(--volume-awake);
 }
-.volume-frame[data-volume-mode="up"] .volume-fill {
+.volume-frame[data-volume-mode="up"] :is(.volume-soft, .volume-fill) {
   inset: auto 0 0;
   width: auto;
-  height: calc(var(--volume-fraction, 0) * 100%);
+}
+.volume-frame[data-volume-mode="up"] .volume-soft {
+  height: calc(var(--volume-soft, 0) * 100%);
+}
+.volume-frame[data-volume-mode="up"] .volume-fill {
+  height: calc(var(--volume-solid, var(--volume-fraction, 0)) * 100%);
 }
 .volume-frame[data-volume-mode="up"] .volume-knob {
   top: calc((1 - var(--volume-fraction, 0)) * 100% + var(--lux-volume-knob-offset));
@@ -231,7 +243,7 @@ export function withVolumeDefaults(css) {
 
 export function volumeTrack(element) {
   return element("span", { class: "volume-track", "aria-hidden": "true" }, [
-    element("span", { class: "volume-fill" }), element("span", { class: "volume-knob" }),
+    element("span", { class: "volume-soft" }), element("span", { class: "volume-fill" }), element("span", { class: "volume-knob" }),
   ]);
 }
 
