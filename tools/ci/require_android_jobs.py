@@ -15,9 +15,13 @@ def validation_error(needs):
     emulator = outputs.get("emulator")
     if emulator not in ("true", "false"):
         return "Missing or invalid Android emulator decision."
+    sample = outputs.get("sample")
+    if sample not in ("true", "false"):
+        return "Missing or invalid Android sample decision."
     selected = dict.fromkeys(ALWAYS_JOBS, True)
     selected.update(dict.fromkeys(ANDROID_JOBS, run == "true"))
-    selected.update(dict.fromkeys(EMULATOR_JOBS, run == "true" and emulator == "true"))
+    selected.update(dict.fromkeys(EMULATOR_JOBS, run == "true" and
+                                  (emulator == "true" or sample == "true")))
     for name in needs.keys() - selected.keys():
         return f"Missing Android policy for {name}."
     for name, required in selected.items():

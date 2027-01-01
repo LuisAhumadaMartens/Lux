@@ -136,7 +136,7 @@ public `Lux.apiVersion()` entry point, so an app that shrinks with R8 still reso
 | `android-aar` | `./gradlew assembleRelease` for every module and ABI, the layer dependency check on the link graph of each ABI, the alignment check and its negative case, the Kotlin unit tests and public API check, and an upload of the AARs and both sample APKs |
 | `android-smoke` | Installs the R8-minified sample app on a 16 KB page-size emulator, checks the C API version reported by `liblux.so` and looks for the playback and preset controls |
 | `android-test-build` | Cross-compiles the native Umbra tests for x86_64 with the pinned NDK and builds the instrumented test packages of `:core`, `:compose` and `:ima`, then uploads them as the emulator inputs |
-| `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails. A tier 3 job: it runs on pushes to `main`, on the schedule and on manual dispatch, never on a pull request |
+| `android-emulator` | Runs the native and instrumented tests on every image in the matrix below, and publishes logcat, a screenshot and the test reports when a leg fails. On pull requests that change the sample app, it runs the phone API 36 sample picker lifecycle tests; the full matrix runs on pushes to `main`, on the schedule and on manual dispatch |
 | `android-ok` | Summarises the results against the gate, so a skipped job passes only when the gate skipped it |
 
 Engine changes (`umbra/`, `penumbra/interface/`, `cmake/`, `vcpkg.json`) also run these jobs, because a portable

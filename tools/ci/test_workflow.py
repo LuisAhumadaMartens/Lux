@@ -1491,6 +1491,7 @@ class AndroidWorkflowTest(unittest.TestCase):
             "(github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || "
             "steps.classify.outputs.android == 'true' }}")
         self.assertEqual(gate["outputs"]["emulator"], "${{ github.event_name != 'pull_request' }}")
+        self.assertEqual(gate["outputs"]["sample"], "${{ steps.classify.outputs.sample }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_android.py >> "$GITHUB_OUTPUT"')
@@ -1505,7 +1506,9 @@ class AndroidWorkflowTest(unittest.TestCase):
         for name in EMULATOR_JOBS:
             with self.subTest(job=name):
                 self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true' && "
-                                 "needs.gate.outputs.emulator == 'true'")
+                                 "(needs.gate.outputs.emulator == 'true' || "
+                                 "(needs.gate.outputs.sample == 'true' && "
+                                 "matrix.name == 'phone-api36'))")
                 self.assertIn("gate", jobs[name]["needs"])
         self.assertIn("android-aar", jobs["android-smoke"]["needs"])
 

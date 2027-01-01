@@ -93,6 +93,7 @@ jobs:
     outputs:
       run: ${{ github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || steps.classify.outputs.android == 'true' }}
       emulator: ${{ github.event_name != 'pull_request' }}
+      sample: ${{ steps.classify.outputs.sample }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -568,7 +569,7 @@ jobs:
   android-emulator:
     name: Emulator ${{ matrix.name }}
     needs: [gate, android-test-build]
-    if: needs.gate.outputs.run == 'true' && needs.gate.outputs.emulator == 'true'
+    if: needs.gate.outputs.run == 'true' && (needs.gate.outputs.emulator == 'true' || (needs.gate.outputs.sample == 'true' && matrix.name == 'phone-api36'))
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     strategy:
