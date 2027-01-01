@@ -202,8 +202,7 @@ TEST_P(VolumePositionsTest, EachOfficialThemeOpensItsVolumeInItsPlaceAndSize) {
       if (rig == nullptr) {
         return;
       }
-      const ControlLayout* closed =
-          rig->ui->GetLayout().Find(ControlId::kMute);
+      const ControlLayout* closed = rig->ui->GetLayout().Find(ControlId::kMute);
       ASSERT_NE(closed, nullptr);
       const Rect speaker_before = closed->icon;
       rig->harness.Send(umbra::ui::FocusControl{.id = ControlId::kVolume});
@@ -257,21 +256,20 @@ TEST_P(VolumePositionsTest, TheSliderIsThickToHitReachesBothEndsAndStaysOpen) {
         return;
       }
       testing::Playing(rig->harness);
-      const ControlLayout* closed =
-          rig->ui->GetLayout().Find(ControlId::kMute);
+      const ControlLayout* closed = rig->ui->GetLayout().Find(ControlId::kMute);
       ASSERT_NE(closed, nullptr);
       const Point speaker = closed->icon.Centre();
       Step(*rig, speaker);
       Rest(*rig, kSettleMillis);
-      const ControlLayout* volume = rig->ui->GetLayout().Find(ControlId::kVolume);
+      const ControlLayout* volume =
+          rig->ui->GetLayout().Find(ControlId::kVolume);
       ASSERT_NE(volume, nullptr);
       const Rect line = volume->track;
       const Rect hit = volume->hit;
       const float length = volume->vertical ? line.height : line.width;
       const float thickness = volume->vertical ? hit.width : hit.height;
       const bool above_an_edge_seek_line =
-          !volume->vertical &&
-          (theme.path == "beam" || theme.path == "laser");
+          !volume->vertical && (theme.path == "beam" || theme.path == "laser");
       if (!above_an_edge_seek_line) {
         EXPECT_GE(thickness, kGrabThickness);
       }
@@ -283,7 +281,8 @@ TEST_P(VolumePositionsTest, TheSliderIsThickToHitReachesBothEndsAndStaysOpen) {
         EXPECT_LE(hit.x, line.x - spare);
         EXPECT_GE(hit.Right(), line.Right() + spare);
       }
-      const Point start = rig->ui->GetLayout().Find(ControlId::kMute)->icon.Centre();
+      const Point start =
+          rig->ui->GetLayout().Find(ControlId::kMute)->icon.Centre();
       const Point end = line.Centre();
       for (int step = 1; step <= kPathSteps; ++step) {
         const float along = static_cast<float>(step) / kPathSteps;
@@ -296,7 +295,8 @@ TEST_P(VolumePositionsTest, TheSliderIsThickToHitReachesBothEndsAndStaysOpen) {
   }
 }
 
-TEST_P(VolumePositionsTest, ASmallPlayerStaysAwakeWhileThePointerIsOnAnUpwardsSlider) {
+TEST_P(VolumePositionsTest,
+       ASmallPlayerStaysAwakeWhileThePointerIsOnAnUpwardsSlider) {
   constexpr Window kSmall{600, 338};
   for (const Theme& theme : kThemes) {
     if (!Upwards(theme.position)) {
