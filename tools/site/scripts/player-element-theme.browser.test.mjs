@@ -1919,6 +1919,51 @@ for (const [theme, look] of [["cat.lux.theme.comet", "number"], ["cat.lux.theme.
   });
 }
 
+test("keeps mini list categories padded and gives the remaining width to options", { skip }, async () => {
+  const [desktop] = frames;
+  const size = { width: 240, height: 135 };
+  await withPlayer({ ...inFrame(desktop, "cat.lux.theme.comet"), size, context: { viewport: size } }, async (tab) => {
+    for (const rtl of [false, true]) {
+      const result = await tab.evaluate(async (rtl) => {
+        const { element, ui } = globalThis.fixture;
+        const item = (id, text, kind, children = []) => ({
+          id, label_key: "menu.literal", label_args: { text }, kind, selected: kind === "choice", children,
+        });
+        ui.update({
+          modes: { ...ui.section("modes"), rtl },
+          menu: { open: true, path: [], highlighted: 0, root: item("", "", "submenu", [
+            item("quality", "Quality", "submenu", [item("quality:auto", "Auto, 1440p", "choice")]),
+            item("audio", "Audio", "submenu", [item("en", "English", "choice")]),
+          ]) },
+        });
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const menu = element.shadowRoot.querySelector(".menu");
+        await Promise.allSettled(menu.getAnimations({ subtree: true }).map((animation) => animation.finished));
+        const categories = [...menu.querySelectorAll("[data-category]")].map((row) => {
+          const shape = row.getBoundingClientRect();
+          const label = row.querySelector(".menu-label").getBoundingClientRect();
+          const style = getComputedStyle(row, "::before");
+          return {
+            width: shape.width, before: label.left - shape.left, after: shape.right - label.right,
+            reach: rtl ? style.right : style.left,
+          };
+        });
+        const option = menu.querySelector(".menu-options [data-index]").getBoundingClientRect();
+        return { categories, width: option.width };
+      }, rtl);
+      assert.equal(result.categories.length, 2);
+      assert.notEqual(result.categories[0].width, result.categories[1].width);
+      for (const row of result.categories) {
+        assert.ok(row.width <= 90);
+        assert.ok(Math.abs(row.before - 10) < .1);
+        assert.ok(Math.abs(row.after - 10) < .1);
+        assert.equal(row.reach, "-34px");
+      }
+      assert.ok(result.width > 140);
+    }
+  });
+});
+
 test("keeps the settings menu of a short wide player inside it", { skip }, async () => {
   const [desktop] = frames;
   const size = { width: 640, height: 200 };

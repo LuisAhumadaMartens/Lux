@@ -7245,6 +7245,7 @@ export class LuxPlayerElement extends HTMLElement {
       applyListMenu(menu, {
         tv: this.#layout === "tv", touch: this.#layout === "mobile", portrait,
         small: root.hasAttribute("data-width-small"), mirrored: this.#sections.modes?.rtl === true,
+        narrow: this.#sections.menu?.plugin !== true && root.hasAttribute("data-width-narrow"),
       });
       return style;
     }

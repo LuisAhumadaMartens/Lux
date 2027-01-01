@@ -9184,6 +9184,29 @@ TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
   }
 }
 
+TEST_F(LayoutTest, AMiniListStartsAtTheLeadingEdgeAndGivesChoicesTheRest) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+    const bool mirrored = locale == Locale::kPseudoMirrored;
+    const Layout layout = Compute(MenuOpen, Size{240.0F, 135.0F}, {}, locale);
+    ASSERT_TRUE(layout.menu.has_value());
+    float leading = 240;
+    for (const MenuRowLayout& row : layout.menu->rows) {
+      if (row.category) {
+        leading =
+            std::min(leading, mirrored ? 240 - row.hit.Right() : row.hit.x);
+        EXPECT_LE(row.hit.width, 90);
+        ExpectEvenSides(row, 10);
+      } else {
+        EXPECT_NEAR(mirrored ? row.hit.x : 240 - row.hit.Right(), 4, 1.0F / 32);
+        EXPECT_GE(row.hit.width, 142);
+      }
+    }
+    EXPECT_NEAR(leading, 4, 1.0F / 32);
+  }
+}
+
 TEST_F(LayoutTest, AListOnATelevisionKeepsItsSizeAndPadsItsRows) {
   settings_menu_ = "list";
   configure_ = [](umbra::ui::UiConfig& config) {

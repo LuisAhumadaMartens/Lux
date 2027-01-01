@@ -15,7 +15,7 @@ export const SKIP_STYLE = {
   "longNumber": 0.82,
   "longAbove": 99,
   "discRing": 0.76,
-  "ringLift": 0.054167,
+  "ringLift": 0.0542,
   "ringBox": 24,
   "haloBleed": 4,
   "listArrival": 18,
