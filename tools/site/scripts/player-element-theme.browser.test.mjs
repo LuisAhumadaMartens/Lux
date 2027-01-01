@@ -1824,10 +1824,11 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const element = globalThis.fixture.element;
       const menu = element.shadowRoot.querySelector("[part~=menu]");
+      const scroller = menu.querySelector(".menu-scroll");
       const host = element.getBoundingClientRect();
       const panel = menu.getBoundingClientRect();
-      const fades = menu.hasAttribute("data-more") && getComputedStyle(menu).maskImage !== "none";
-      return { above: panel.top - host.top, scrolls: menu.scrollHeight > menu.clientHeight, fades };
+      const fades = scroller.hasAttribute("data-more") && getComputedStyle(scroller).maskImage !== "none";
+      return { above: panel.top - host.top, scrolls: scroller.scrollHeight > scroller.clientHeight, fades };
     });
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
