@@ -980,6 +980,61 @@ for (const sideways of [false, true]) {
   });
 }
 
+test("page scrolling past the volume waits for a pause, but finger scrolling does not", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await clearCalls(page);
+    const result = await fixture(page, ({ element, ui }) => {
+      const button = element.shadowRoot.querySelector('[data-control="mute"]');
+      const slider = element.shadowRoot.querySelector('input[data-control="volume"]');
+      const box = button.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const now = performance.now() + 1000;
+      const fire = (target, time, clientX = x, clientY = y) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, clientX, clientY, deltaY: 12,
+        });
+        Object.defineProperty(event, "timeStamp", { value: now + time });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const prevented = [
+        fire(document.body, 0), fire(button, 100), fire(slider, 400),
+        fire(button, 701), fire(slider, 710), fire(document.body, 720),
+        fire(button, 730), fire(button, 740, x + 20, y),
+      ];
+      return { prevented, changes: ui.intents("SET_VOLUME").length };
+    });
+    assert.deepEqual(result.prevented, [false, false, false, true, true, false, false, true]);
+    assert.equal(result.changes, 3);
+  });
+});
+
+test("a native page scroll stays with the page as the volume control appears", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const box = await mute.boundingBox();
+    await fixture(page, ({ element }) => {
+      document.body.style.minHeight = "300vh";
+      element.style.position = "fixed";
+      element.style.pointerEvents = "none";
+    });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(() => window.scrollY > 0);
+    const before = await page.evaluate(() => window.scrollY);
+    await clearCalls(page);
+    await fixture(page, ({ element }) => { element.style.pointerEvents = ""; });
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction((y) => window.scrollY > y || globalThis.fixture.ui.intents("SET_VOLUME").length > 0, before);
+    assert.ok(await page.evaluate(() => window.scrollY) > before);
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
 test("touch reported as mouse away from a parked cursor opens volume before muting", async () => {
   await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });
