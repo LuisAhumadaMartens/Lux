@@ -5509,6 +5509,44 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.scroll_on_line",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "both",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "both",
+        "description": "Scrolling on the seek line seeks, and scrolling on the volume control changes the volume."
+      },
+      {
+        "value": "seek",
+        "description": "Scrolling on the seek line seeks."
+      },
+      {
+        "value": "volume",
+        "description": "Scrolling on the volume control changes the volume."
+      },
+      {
+        "value": "none",
+        "description": "Scrolling on either control remains page scrolling."
+      }
+    ],
+    "description": "Whether a trackpad or mouse wheel on the seek line or volume control moves that control. A disallowed line leaves scrolling to the page. A touchscreen finger scroll always controls both lines. Defaults to both.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional"
+  },
+  {
     "key": "ui.seek_on_horizontal_scroll",
     "group": "ui",
     "kind": "boolean",
@@ -5520,7 +5558,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default.",
+    "description": "Legacy scrolling option. When explicitly set, true maps to `ui.scroll_on_line = both` and false maps to `ui.scroll_on_line = volume`. Use `ui.scroll_on_line` for new applications.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

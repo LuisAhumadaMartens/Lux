@@ -62,6 +62,7 @@ import {
 } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
+import { gliding, resetWheelGlide, trackWheelGlide, wheelLift } from "./wheel_glide.mjs";
 import { WheelOrigin } from "./wheel_origin.mjs";
 import { isWheelNotch } from "./wheel_notch.mjs";
 
@@ -113,6 +114,7 @@ const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.double_tap_seek.devices": Object.freeze(["touch"]),
   "ui.seek_on_horizontal_scroll": false,
+  "ui.scroll_on_line": "both",
   "ui.statistics.enabled": true,
   "ui.spatial_navigation": "auto",
   "ui.fullscreen.mode": "auto",
@@ -245,9 +247,8 @@ const FINGER_WHEEL_IDLE_MS = 420;
 const TRACKPAD_WHEEL_IDLE_MS = 160;
 const WHEEL_MOMENTUM_MS = 400;
 const WHEEL_RESUME_MS = 1500;
-const WHEEL_DECAY_GAP_MS = 120;
 const WHEEL_LINE_PX = 16;
-const WHEEL_VERTICAL_SLOP_PX = 4;
+const VOLUME_SAME = 0.005;
 const CURSOR_SETTLE_MS = 8;
 const CURSOR_SLOP_PX = 4;
 const CURSOR_HISTORY = 12;
@@ -2282,69 +2283,6 @@ function upNextRing() {
   return ring;
 }
 
-function tailStart(history) {
-  const count = history.length;
-  if (count < 12) {
-    return -1;
-  }
-  const gaps = history.slice(1).map((sample, index) => sample.time - history[index].time)
-    .filter((gap) => gap > 0).sort((a, b) => a - b);
-  const median = Math.max(4, gaps[Math.floor(gaps.length / 2)] || 8);
-  const speeds = history.map(({ delta, time }, index) => Math.abs(delta)
-    / (index === 0 ? 1 : clamp(Math.round((time - history[index - 1].time) / median), 1, 4)));
-  const smoothed = speeds.map((_, index) => {
-    const window = speeds.slice(Math.max(0, index - 2), index + 3);
-    return window.reduce((sum, speed) => sum + speed, 0) / window.length;
-  });
-  const last = history[count - 1];
-  let start = count - 1;
-  let peak = smoothed[start];
-  while (start > 0 && history[start].time - history[start - 1].time < WHEEL_DECAY_GAP_MS
-    && Math.sign(history[start - 1].delta) === Math.sign(last.delta) && smoothed[start - 1] >= peak * 0.97 - 0.22) {
-    start -= 1;
-    peak = Math.max(peak, smoothed[start]);
-  }
-  while (start < count - 2 && smoothed[start + 1] >= smoothed[start] * 0.99) {
-    start += 1;
-  }
-  const duration = last.time - history[start].time;
-  const speedAt = (fraction) => smoothed[history.findIndex(({ time }) => time >= history[start].time + duration * fraction)];
-  return duration >= 300 && smoothed[start] >= 1.5
-    && speedAt(0.5) <= smoothed[start] * 0.4 && speedAt(0.25) <= smoothed[start] * 0.72 ? start : -1;
-}
-
-function gliding(wheel, delta) {
-  const speed = Math.abs(delta);
-  const lastSpeed = Math.abs(wheel.lastDelta);
-  wheel.lastDelta = delta || wheel.lastDelta;
-  if (!lastSpeed || speed < 0.5) {
-    wheel.decay = [];
-    return wheel.gliding;
-  }
-  const ratio = speed / lastSpeed;
-  if (ratio > 1.12 && speed > 1.5) {
-    wheel.decay = [];
-    wheel.gliding = false;
-    return false;
-  }
-  if (ratio > 0.72 && ratio < 0.995) {
-    wheel.decay.push({ ratio, x: wheel.x });
-  } else {
-    wheel.decay = [];
-  }
-  if (!wheel.gliding && wheel.decay.length >= 7) {
-    const average = wheel.decay.reduce((sum, sample) => sum + sample.ratio, 0) / wheel.decay.length;
-    if (wheel.decay.every((sample) => Math.abs(sample.ratio - average) < 0.07)) {
-      wheel.gliding = true;
-      wheel.x = wheel.decay[0].x;
-    }
-  }
-  if (wheel.decay.length > 12) {
-    wheel.decay.shift();
-  }
-  return wheel.gliding;
-}
-
 function percent(value, total) {
   return total > 0 ? clamp((value / total) * 100, 0, 100) : 0;
 }
@@ -2409,6 +2347,8 @@ export class LuxPlayerElement extends HTMLElement {
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
+  #volumeWheel = null;
+  #volumeWheelFrame = null;
   #wheelOrigin = new WheelOrigin();
   #hiddenSeekInsets = null;
   #hiddenFocus = null;
@@ -5428,43 +5368,110 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const finger = this.#cursorIsElsewhere(event);
+    const scrollMode = this.#setting("ui.scroll_on_line");
+    if (!finger && scrollMode !== "both" && scrollMode !== "volume") {
+      this.#volumeWheel = null;
+      return;
+    }
     if (!finger && !this.#wheelOrigin.allows("volume")) {
       return;
     }
-    if (!input.hasAttribute("data-volume-popup")) {
-      if (input.parentElement.getAttribute("data-volume-mode") === "off") {
-        return;
-      }
-      if (event.currentTarget === input && event.deltaY !== 0) {
-        event.preventDefault();
-        this.#wheelOrigin.use("volume");
-        this.#send("VOLUME_STEPS", { argument: -Math.sign(event.deltaY) });
-      }
-      return;
-    }
-    event.preventDefault();
-    this.#wheelOrigin.use("volume");
-    if (event.momentum === true) {
+    if (!input.hasAttribute("data-volume-popup")
+      && input.parentElement.getAttribute("data-volume-mode") === "off") {
       return;
     }
     if (finger) {
       this.#usePointer("touch");
+      if (this.#volumeWheel?.finger === false) {
+        this.#volumeWheel = null;
+      }
+    }
+    event.preventDefault();
+    this.#wheelOrigin.use("volume");
+    if (event.momentum === true) {
+      this.#volumeWheel = null;
+      return;
+    }
+    if (!finger && isWheelNotch(event)) {
+      this.#volumeWheel = null;
+      this.#volumeHovered = true;
+      this.#syncVolumePopup();
+      const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+      this.#send("VOLUME_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
+      return;
     }
     this.#volumeHovered = true;
     this.#syncVolumePopup();
     const natural = finger || (event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform));
-    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
-    const horizontal = input.getAttribute("aria-orientation") === "horizontal"
-      && Math.abs(event.deltaX) > Math.abs(event.deltaY);
-    const delta = horizontal ? -event.deltaX / 84 : event.deltaY / 96;
-    const value = clamp(Number(input.value) + delta * unit * (natural ? 1 : -1), 0, 1);
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : event.deltaMode === 2 ? 96 : 1;
+    const deltaX = event.deltaX * unit;
+    const deltaY = event.deltaY * unit;
+    const vertical = input.getAttribute("aria-orientation") === "vertical";
+    const side = Math.abs(deltaX) > Math.abs(deltaY);
+    const style = getComputedStyle(input);
+    const range = vertical ? 96 : (input.clientWidth
+      - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
+    const sliderRange = Math.max(1, range);
+    const wheelDelta = finger ? (vertical ? -deltaY : deltaX) : side ? deltaX : deltaY;
+    const axis = finger ? vertical : !side;
+    const motion = (finger
+      ? -(vertical ? -deltaY : deltaX) / sliderRange
+      : side ? -deltaX / sliderRange : deltaY / 96) * (natural ? 1 : -1);
+    if (this.#volumeWheel === null || this.#volumeWheel.finger !== finger
+      || event.timeStamp - this.#volumeWheel.time >= FINGER_WHEEL_IDLE_MS) {
+      this.#volumeWheel = {
+        time: event.timeStamp, x: Number(input.value), decay: [], lastDelta: 0, gliding: false, history: [], finger, axis,
+      };
+    }
+    const wheel = this.#volumeWheel;
+    if (wheel.axis !== axis && wheelDelta !== 0) {
+      wheel.axis = axis;
+      resetWheelGlide(wheel);
+    }
+    if (typeof event.momentum === "boolean") {
+      wheel.time = event.timeStamp;
+      wheel.x = clamp(wheel.x + motion, 0, 1);
+    } else if (!trackWheelGlide(wheel, wheelDelta, event.timeStamp)) {
+      wheel.x = clamp(wheel.x + motion, 0, 1);
+    }
+    this.#setWheelVolume(input, wheel.x);
+    wheel.deadline = globalThis.performance.now() + (finger ? FINGER_WHEEL_IDLE_MS : TRACKPAD_WHEEL_IDLE_MS);
+    this.#watchVolumeWheel(wheel, input);
+    if (finger) {
+      this.#send("POINTER_ACTIVITY");
+      this.#closeVolumeAfter(VOLUME_TOUCH_DRAG_LEAVE_MS);
+    }
+  }
+
+  #setWheelVolume(input, value) {
     input.value = String(value);
     showLevel(input);
     this.#paintVolumeLine();
     this.#send("SET_VOLUME", { value });
-    if (finger) {
-      this.#send("POINTER_ACTIVITY");
-      this.#closeVolumeAfter(VOLUME_TOUCH_DRAG_LEAVE_MS);
+  }
+
+  #watchVolumeWheel(wheel, input) {
+    if (this.#volumeWheelFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#volumeWheelFrame);
+    }
+    this.#volumeWheelFrame = globalThis.requestAnimationFrame(() => {
+      this.#volumeWheelFrame = null;
+      if (this.#volumeWheel !== wheel) {
+        return;
+      }
+      if (globalThis.performance.now() < wheel.deadline) {
+        this.#watchVolumeWheel(wheel, input);
+      } else {
+        this.#finishVolumeWheel(wheel, input);
+      }
+    });
+  }
+
+  #finishVolumeWheel(wheel, input) {
+    this.#volumeWheel = null;
+    const lift = wheelLift(wheel);
+    if (lift !== null && Math.abs(Number(input.value) - wheel.x) < VOLUME_SAME) {
+      this.#setWheelVolume(input, lift);
     }
   }
 
@@ -5475,6 +5482,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#volumeMousePressFromTouch = false;
     this.#volumeHovered = false;
     this.#volumeDragPointer = null;
+    this.#volumeWheel = null;
     this.#volumeDrag = null;
     this.#volumePress = null;
     this.#syncVolumePopup(null);
@@ -7973,8 +7981,9 @@ export class LuxPlayerElement extends HTMLElement {
       || this.#root.hasAttribute("data-width-minimal")) {
       return;
     }
-    const enabled = this.#setting("ui.seek_on_horizontal_scroll") === true;
-    if (this.#wheel?.finger === false && !enabled) {
+    const scrollMode = this.#setting("ui.scroll_on_line");
+    const seekAllowed = scrollMode === "both" || scrollMode === "seek";
+    if (this.#wheel?.finger === false && !seekAllowed) {
       this.#finishWheel();
       this.#wheel = null;
     }
@@ -8009,7 +8018,7 @@ export class LuxPlayerElement extends HTMLElement {
     const deltaX = event.deltaX * unit;
     const deltaY = event.deltaY * unit;
     if (!active) {
-      const onBar = finger ? this.#inWheelGrabArea(event, rect) : event.composedPath().includes(this.#parts.seekbar);
+      const onBar = finger ? this.#inWheelGrabArea(event, rect) : this.#nearSeekLine(event);
       if (!event.cancelable || !onBar) {
         this.#wheel = null;
         return;
@@ -8018,10 +8027,14 @@ export class LuxPlayerElement extends HTMLElement {
         wheel.time = event.timeStamp;
         return;
       }
+      if (!finger && !seekAllowed) {
+        this.#wheel = null;
+        return;
+      }
       if (!finger && !this.#wheelOrigin.allows("seek")) {
         return;
       }
-      if (!finger && enabled && isWheelNotch(event)) {
+      if (!finger && isWheelNotch(event)) {
         const track = this.#parts.track.getBoundingClientRect();
         if (event.clientY < track.top - 14 || event.clientY > track.bottom + 14) {
           return;
@@ -8030,20 +8043,6 @@ export class LuxPlayerElement extends HTMLElement {
         this.#wheelOrigin.use("seek");
         const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
         this.#send("SEEK_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
-        return;
-      }
-      if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {
-        if (deltaX === 0 && deltaY === 0) {
-          if (enabled) {
-            event.preventDefault();
-          }
-        } else {
-          this.#wheel = { state: "page", time: event.timeStamp };
-        }
-        return;
-      }
-      if (!finger && !enabled) {
-        this.#wheel = null;
         return;
       }
       const resume = finger && wheel?.state === "done" && wheel.finger && !wheel.byMomentum
@@ -8057,6 +8056,7 @@ export class LuxPlayerElement extends HTMLElement {
         const x = finger ? event.clientX : playhead;
         wheel = {
           state: "drag", finger, clientX: event.clientX, x, origin: x, rect, fraction: null,
+          axis: Math.abs(deltaX) > Math.abs(deltaY) ? "horizontal" : "vertical",
           idle: finger ? FINGER_WHEEL_IDLE_MS : TRACKPAD_WHEEL_IDLE_MS,
           travelX: 0, travelY: 0, byMomentum: false, decay: [], lastDelta: 0, gliding: false, history: [],
         };
@@ -8097,6 +8097,19 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#inSeekGrabArea(event, rect);
   }
 
+  #nearSeekLine(event) {
+    const target = event.composedPath()[0];
+    if (this.#root.hasAttribute("data-pip-suspended")
+      || target?.closest?.(".menu, .stats, .volume, [data-control=mute]")) {
+      return false;
+    }
+    const track = this.#parts.track.getBoundingClientRect();
+    return track.width > 0 && event.clientX >= track.left - 14
+      && event.clientX <= track.right + 14
+      && event.clientY >= track.top + track.height / 2 - 14
+      && event.clientY <= track.top + track.height / 2 + 14;
+  }
+
   #inSeekGrabArea(event, rect) {
     return event.clientX > rect.left - 12 && event.clientX < rect.right + 12
       && event.clientY > rect.top - 30 && event.clientY < rect.bottom + 18;
@@ -8134,42 +8147,44 @@ export class LuxPlayerElement extends HTMLElement {
   #moveWheel(event, deltaX, deltaY) {
     const wheel = this.#wheel;
     const movedContact = wheel.finger && Math.abs(event.clientX - wheel.clientX) > 1;
-    const reversed = deltaX * wheel.lastDelta < 0;
-    if (movedContact || reversed || event.timeStamp - wheel.time >= WHEEL_DECAY_GAP_MS) {
-      wheel.decay = [];
-      wheel.lastDelta = 0;
-      wheel.gliding = false;
-      wheel.history = [];
-    }
-    wheel.time = event.timeStamp;
     if (!wheel.finger && wheel.fraction === null) {
-      wheel.travelX += deltaX;
-      wheel.travelY += deltaY;
-      if (Math.abs(wheel.travelY) >= WHEEL_VERTICAL_SLOP_PX && Math.abs(wheel.travelY) > Math.abs(wheel.travelX)) {
-        wheel.state = "page";
-        return;
+      const verticalTravel = wheel.travelY + deltaY;
+      const horizontalTravel = wheel.travelX + deltaX;
+      const otherTravel = wheel.axis === "vertical" ? horizontalTravel : verticalTravel;
+      const axisTravel = wheel.axis === "vertical" ? verticalTravel : horizontalTravel;
+      if (Math.abs(otherTravel) > Math.abs(axisTravel)) {
+        wheel.axis = wheel.axis === "vertical" ? "horizontal" : "vertical";
+        wheel.x = wheel.origin;
+        wheel.travelX = 0;
+        wheel.travelY = 0;
+        resetWheelGlide(wheel);
       }
     }
+    const delta = wheel.finger ? deltaX : wheel.axis === "vertical" ? deltaY : deltaX;
     event.preventDefault();
     const { rect } = wheel;
-    const natural = event.webkitDirectionInvertedFromDevice ?? (wheel.finger || /^Mac/.test(navigator.platform));
-    const step = wheel.finger || natural ? -deltaX : deltaX;
+    const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+    const step = wheel.finger ? -deltaX : wheel.axis === "vertical"
+      ? deltaY * (natural ? 1 : -1)
+      : deltaX * (natural ? -1 : 1);
     if (movedContact) {
+      resetWheelGlide(wheel);
+      wheel.time = event.timeStamp;
       wheel.clientX = event.clientX;
       wheel.x = event.clientX;
     } else if (typeof event.momentum === "boolean") {
+      wheel.time = event.timeStamp;
       wheel.x += step;
-    } else {
-      if (deltaX !== 0) {
-        wheel.history.push({ time: event.timeStamp, delta: deltaX, x: wheel.x });
-      }
-      if (!gliding(wheel, deltaX)) {
-        wheel.x += step;
-      }
+    } else if (!trackWheelGlide(wheel, delta, event.timeStamp)) {
+      wheel.x += step;
     }
     wheel.x = clamp(wheel.x, rect.left, rect.right);
-    if (wheel.fraction === null && Math.abs(wheel.travelX) >= SCRUB_THRESHOLD_PX
-      && Math.abs(wheel.travelX) > Math.abs(wheel.travelY)) {
+    if (!wheel.finger) {
+      wheel.travelX += deltaX;
+      wheel.travelY += deltaY;
+    }
+    const travel = wheel.axis === "vertical" ? wheel.travelY : wheel.travelX;
+    if (wheel.fraction === null && Math.abs(travel) >= SCRUB_THRESHOLD_PX) {
       wheel.fraction = this.#fractionAt(wheel.origin, rect);
       this.#send("SCRUB_BEGIN", { value: wheel.fraction });
     }
@@ -8218,15 +8233,12 @@ export class LuxPlayerElement extends HTMLElement {
     if (wheel?.state !== "drag") {
       return;
     }
-    const settled = wheel.byMomentum ? -1 : tailStart(wheel.history);
-    if (settled >= 0) {
-      wheel.x = wheel.history[settled].x;
+    const lift = wheel.byMomentum ? null : wheelLift(wheel);
+    if (lift !== null) {
+      wheel.x = lift;
       this.#publishWheelPosition(wheel);
     }
-    wheel.history = [];
-    wheel.decay = [];
-    wheel.lastDelta = 0;
-    wheel.gliding = false;
+    resetWheelGlide(wheel);
     wheel.state = "done";
     if (wheel.fraction !== null) {
       this.#send("SCRUB_END");

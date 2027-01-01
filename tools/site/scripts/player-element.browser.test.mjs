@@ -1124,10 +1124,10 @@ for (const sideways of [false, true]) {
       });
       const scrollTop = await page.evaluate(() => window.scrollY);
       await page.mouse.wheel(0, 12);
-      await page.waitForFunction(() => globalThis.fixture.ui.intents("SET_VOLUME").length === 1);
+      await page.waitForFunction(() => globalThis.fixture.ui.intents("VOLUME_STEPS").length === 1);
       assert.equal(await page.evaluate(() => window.scrollY), scrollTop);
       const natural = await page.evaluate(() => globalThis.volumeWheelNatural);
-      assert.deepEqual(await intents(page), [["SET_VOLUME", { value: natural ? 0.375 : 0.125 }]]);
+      assert.deepEqual(await intents(page), [["VOLUME_STEPS", { argument: natural ? 1 : -1 }]]);
       await clearCalls(page);
       const line = await frame.locator(".volume-track").boundingBox();
       const along = (fraction) => sideways
@@ -1682,6 +1682,324 @@ test("a theme chooses whether the volume opens upwards", async () => {
   });
 });
 
+for (const mode of ["both", "seek", "volume", "none"]) {
+  test(`volume scrolling follows scroll mode ${mode}`, async () => {
+    await withPlayer({}, {
+      settings: { ...defaults, "ui.scroll_on_line": mode },
+      sections: { volume: 0.25 },
+    }, async (page) => {
+      const results = await fixture(page, ({ element }) => {
+        const input = element.shadowRoot.querySelector('[data-control="volume"]');
+        const rect = input.getBoundingClientRect();
+        const dispatch = (deltaY, deltaMode) => {
+          const event = new WheelEvent("wheel", {
+            bubbles: true, cancelable: true, composed: true, deltaY, deltaMode,
+            clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+          });
+          Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
+          input.dispatchEvent(event);
+          return event.defaultPrevented;
+        };
+        const trackpad = [dispatch(12, 0), dispatch(-12, 0)];
+        const trackpadIntents = globalThis.fixture.ui.calls
+          .filter((call) => call[0] === "dispatch" && call[1] === "SET_VOLUME")
+          .map((call) => call[2]);
+        globalThis.fixture.ui.calls.length = 0;
+        const notches = [dispatch(3, 1), dispatch(-3, 1)];
+        return { trackpad, trackpadIntents, notches };
+      });
+      const allowed = mode === "both" || mode === "volume";
+      assert.deepEqual(results.trackpad, [allowed, allowed]);
+      assert.deepEqual(results.notches, [allowed, allowed]);
+      if (allowed) {
+        assert.deepEqual(results.trackpadIntents, [{ value: 0.125 }, { value: 0.25 }]);
+        assert.deepEqual(await intents(page), [
+          ["VOLUME_STEPS", { argument: -1 }],
+          ["VOLUME_STEPS", { argument: 1 }],
+        ]);
+      } else {
+        assert.deepEqual(results.trackpadIntents, []);
+        assert.deepEqual(await intents(page), []);
+      }
+    });
+  });
+}
+
+test("volume scroll direction follows wheel properties and both axes", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "volume" },
+    sections: { volume: 0.5 },
+  }, async (page) => {
+    const defaultNatural = await page.evaluate(() => /^Mac/.test(navigator.platform));
+    for (const inverted of [undefined, true, false]) {
+      const values = await fixture(page, ({ element, ui }, { inverted: direction }) => {
+        const input = element.shadowRoot.querySelector('[data-control="volume"]');
+        const rect = input.getBoundingClientRect();
+        const dispatch = (deltaX, deltaY, deltaMode = 0, momentum = undefined) => {
+          const event = new WheelEvent("wheel", {
+            bubbles: true, cancelable: true, composed: true, deltaX, deltaY, deltaMode,
+            clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+          });
+          Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: direction ?? undefined });
+          Object.defineProperty(event, "momentum", { value: momentum });
+          input.dispatchEvent(event);
+          return Number(input.value);
+        };
+        const values = [dispatch(0, 12), dispatch(0, -12)];
+        const style = getComputedStyle(input);
+        const range = input.getAttribute("aria-orientation") === "vertical"
+          ? 96
+          : input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+        const sideways = Math.max(1, range) / 4;
+        values.push(dispatch(sideways, 0), dispatch(-sideways, 0));
+        ui.calls.length = 0;
+        dispatch(0, 3, 1);
+        dispatch(0, -3, 1);
+        dispatch(0, 3, 1, true);
+        return values;
+      }, { inverted: inverted ?? null });
+      const natural = inverted ?? defaultNatural;
+      assert.deepEqual(values, [
+        0.5 + (natural ? 1 : -1) * (12 / 96),
+        0.5,
+        natural ? 0.25 : 0.75,
+        0.5,
+      ]);
+      assert.deepEqual(await intents(page), [
+        ["VOLUME_STEPS", { argument: natural ? 1 : -1 }],
+        ["VOLUME_STEPS", { argument: natural ? -1 : 1 }],
+      ]);
+    }
+  });
+});
+
+for (const mode of ["both", "seek", "volume", "none"]) {
+  test(`seek-line scrolling follows scroll mode ${mode}`, async () => {
+    await withSeekBar(async (page) => {
+      await restCursorOnSeekBar(page, 0.7);
+      await clearCalls(page);
+      const allowed = mode === "both" || mode === "seek";
+      assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: false }], 0.7), [allowed]);
+      assert.deepEqual(await scrubbed(page), allowed ? ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.10"] : []);
+    }, { settings: { ...defaults, "ui.scroll_on_line": mode } });
+  });
+}
+
+test("seek scroll direction follows wheel properties and both axes", async () => {
+  for (const inverted of [undefined, true, false]) {
+    for (const axis of ["vertical", "horizontal"]) {
+      await withSeekBar(async (page) => {
+        const defaultNatural = await page.evaluate(() => /^Mac/.test(navigator.platform));
+        const natural = inverted ?? defaultNatural;
+        const width = await seekTrackWidth(page);
+        await restCursorOnSeekBar(page, 0.7);
+        await clearCalls(page);
+        const amount = axis === "vertical" ? 12 / width : 0.1;
+        const sign = axis === "vertical" ? (natural ? 1 : -1) : (natural ? -1 : 1);
+        const events = axis === "vertical"
+          ? [{ y: 12, inverted }, { y: -12, inverted }]
+          : [{ x: 0.1, inverted }, { x: -0.1, inverted }];
+        assert.deepEqual(await scrollSeekBar(page, events, 0.7), [true, true]);
+        assert.deepEqual(await scrubbed(page), [
+          "SCRUB_BEGIN 0.20",
+          `SCRUB_MOVE ${(0.2 + amount * sign).toFixed(2)}`,
+          "SCRUB_MOVE 0.20",
+        ]);
+      }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
+    }
+  }
+});
+
+test("seek wheel steps follow wheel properties in both directions", async () => {
+  for (const inverted of [undefined, true, false]) {
+    await withSeekBar(async (page) => {
+      await restCursorOnSeekBar(page, 0.7);
+      await clearCalls(page);
+      assert.deepEqual(await scrollSeekBar(page, [
+        { y: 3, mode: 1, inverted }, { y: -3, mode: 1, inverted },
+      ], 0.7), [true, true]);
+      const natural = inverted ?? await page.evaluate(() => /^Mac/.test(navigator.platform));
+      assert.deepEqual(await intents(page), [
+        ["SEEK_STEPS", { argument: natural ? 1 : -1 }],
+        ["SEEK_STEPS", { argument: natural ? -1 : 1 }],
+      ]);
+    }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
+  }
+});
+
+test("volume scroll hands ownership back to the page after a 300 ms pause", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "volume" },
+    sections: { volume: 0.25 },
+  }, async (page) => {
+    const prevented = await fixture(page, ({ element }) => {
+      const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      const rect = input.getBoundingClientRect();
+      const now = performance.now();
+      const fire = (target, time) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaY: 12,
+          clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+        });
+        Object.defineProperty(event, "timeStamp", { value: now + time });
+        Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      return [
+        fire(document.body, 0), fire(input, 100), fire(input, 400),
+        fire(input, 701), fire(input, 717),
+      ];
+    });
+    assert.deepEqual(prevented, [false, false, false, true, true]);
+    assert.equal((await intents(page)).filter(([kind]) => kind === "SET_VOLUME").length, 2);
+  });
+});
+
+test("touch scrolling still changes volume when scroll mode is none", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "none" },
+    sections: { volume: 0.25 },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const result = await fixture(page, ({ element }) => {
+      const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      const rect = input.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      const range = Math.max(1, input.clientWidth
+        - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
+      const event = new WheelEvent("wheel", {
+        bubbles: true, cancelable: true, composed: true, deltaX: range / 8,
+        clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+      });
+      Object.defineProperty(event, "timeStamp", { value: performance.now() + 200 });
+      Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
+      input.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    assert.equal(result, true);
+    assert.deepEqual((await intents(page)).filter(([kind]) => kind === "SET_VOLUME"), [
+      ["SET_VOLUME", { value: 0.125 }],
+    ]);
+  });
+});
+
+test("volume returns to the level at the lift after an uneven glide", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "both" },
+    sections: { volume: 0.7 },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
+    await page.mouse.move(1, 1);
+    const { lift, moved } = await fixture(page, ({ element }) => {
+      const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      input.style.width = "96px";
+      const rect = input.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      const range = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+      const now = performance.now() + 200;
+      const finger = Array(12).fill(2);
+      const glide = Array.from({ length: 29 }, (_, index) =>
+        2 * 0.65 ** Math.floor((index + 1) / 2) * 0.94 ** Math.ceil((index + 1) / 2));
+      [...finger, ...glide].forEach((deltaX, index) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaX,
+          clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+        });
+        Object.defineProperty(event, "timeStamp", { value: now + index * 16 });
+        Object.defineProperty(event, "momentum", { value: undefined });
+        input.dispatchEvent(event);
+      });
+      return { lift: 0.7 - 24 / range, moved: Number(input.value) };
+    });
+    assert.ok(lift - moved > 0.05, `moved to ${moved}, lift ${lift}`);
+    await page.waitForFunction(([from]) => globalThis.fixture.ui.calls.filter((call) => call[1] === "SET_VOLUME").at(-1)[2].value > from + 0.02, [moved]);
+    const rested = (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").at(-1)[1].value;
+    assert.ok(rested > lift - 1e-6 && rested - lift < 3 * 2 / 96 + 1e-6, `rested at ${rested}, lift ${lift}`);
+  });
+});
+
+test("volume ignores the unmarked glide after a finger scroll ends", async () => {
+  await withPlayer({}, {
+    settings: { ...defaults, "ui.scroll_on_line": "both" },
+    sections: { volume: 0.7 },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const result = await fixture(page, ({ element, ui }) => {
+      const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      input.style.width = "96px";
+      const rect = input.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      const range = Math.max(1, input.clientWidth
+        - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
+      const now = performance.now() + 200;
+      const delta = range * 0.06;
+      const tail = Array.from({ length: 10 }, (_, index) => delta * (0.89 ** (index + 1)));
+      const deltas = [...Array(5).fill(delta), ...tail, tail.at(-1) * 0.65, -delta];
+      const dispatch = (deltaX, index, momentum) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, deltaX,
+          clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
+        });
+        Object.defineProperty(event, "timeStamp", { value: now + index * 16 });
+        Object.defineProperty(event, "momentum", { value: momentum });
+        input.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const prevented = deltas.map((sample, index) => dispatch(sample, index));
+      prevented.push(dispatch(-delta, deltas.length, true));
+      const values = ui.calls.filter(([operation, kind]) => operation === "dispatch" && kind === "SET_VOLUME")
+        .map(([, , change]) => change.value);
+      return { prevented, values, touch: element.shadowRoot.querySelector(".root").hasAttribute("data-touch-input") };
+    });
+    const { prevented, values } = result;
+    assert.equal(result.touch, true);
+    assert.deepEqual(prevented, Array(18).fill(true));
+    assert.equal(values.length, 17);
+    const lift = 0.4;
+    let expected = 0.7;
+    for (const [index, value] of values.slice(0, 11).entries()) {
+      expected -= 0.06 * (index < 5 ? 1 : 0.89 ** (index - 4));
+      assert.ok(Math.abs(value - expected) < 1e-6, JSON.stringify({ index, value, expected }));
+    }
+    assert.ok(values.slice(11, -1).every((value) => Math.abs(value - lift) < 1e-6), JSON.stringify({ ...result, lift }));
+    assert.ok(Math.abs(values.at(-1) - (lift + 0.06)) < 1e-6);
+  });
+});
+
+test("an upwards volume near the top edge opens sideways", async () => {
+  await withPlayer({}, {
+    settings: {
+      ...defaults,
+      "ui.controls.volume_side": "layout",
+    },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await update(page, { layout: upwards });
+    await mute.evaluate((node) => {
+      const frame = node.getRootNode().querySelector("[part=root]").getBoundingClientRect();
+      const button = node.getBoundingClientRect();
+      node.style.translate = (frame.left - button.left + 12) + "px " + (frame.top - button.top + 12) + "px";
+    });
+    await mute.focus();
+    const slider = page.getByRole("slider", { name: "Volume" });
+    const volume = await slider.boundingBox();
+    const button = await mute.boundingBox();
+    assert.equal(await slider.getAttribute("aria-orientation"), "horizontal");
+    assert.ok(volume.width > 48 && button.y < 48);
+  });
+});
+
 for (const [name, style] of [["without room above", { translate: true }], ["in a small player", { width: 479 }]]) {
   test(`an upwards volume opens sideways ${name}`, async () => {
     await withPlayer({ reducedMotion: "reduce" }, { settings: defaults }, async (page) => {
@@ -2159,8 +2477,8 @@ test("a mouse click immediately after moving to the seek bar still seeks on rele
   });
 });
 
-for (const enabled of [false, true]) {
-  test(`a finger scroll seeks from the point touched with horizontal scroll seeking ${enabled ? "enabled" : "disabled"}`, async () => {
+for (const mode of ["both", "seek", "volume", "none"]) {
+  test(`a finger scroll seeks from the point touched with scroll mode ${mode}`, async () => {
     await withTouchedSeekBar(async (page) => {
       const prevented = await scrollSeekBar(page, [
         { x: -0.1 }, { x: -0.1 }, { x: -0.1 },
@@ -2174,7 +2492,7 @@ for (const enabled of [false, true]) {
       await clearCalls(page);
       await scrollSeekBar(page, [{ x: 0.1 }, { x: 0.05, momentum: true }], 0.8);
       assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.80", "SCRUB_MOVE 0.70", "SCRUB_END"]);
-    }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": enabled } });
+    }, { settings: { ...defaults, "ui.scroll_on_line": mode } });
   });
 }
 
@@ -2288,7 +2606,7 @@ test("a trackpad scroll cannot resume a finger scrub with scroll seeking off", a
 
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
     assert.deepEqual(await scrubbed(page), []);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
 });
 
 test("a vertical page scroll across the seek bar neither seeks nor stops the page", async () => {
@@ -2297,11 +2615,11 @@ test("a vertical page scroll across the seek bar neither seeks nor stops the pag
     await clearCalls(page);
     assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 30 }, { x: -0.2, y: 1 }]), [false, false, false]);
     assert.deepEqual(await scrubbed(page), []);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ y: 2 }, { y: 40 }, { x: -0.2 }]), [false, false, false]);
     assert.deepEqual(await scrubbed(page), []);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
 });
 
 for (const start of [{}, { y: 10 }, { x: -0.016, y: 20 }]) {
@@ -2627,16 +2945,16 @@ test("a finger wheel scrub wakes a themed track immediately and clears parked mo
   });
 });
 
-test("a scroll before the mouse has been seen stays with the page unless the setting is on", async () => {
+test("a scroll before the mouse has been seen stays with the page when line scrolling is off", async () => {
   await withSeekBar(async (page) => {
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: -0.1 }]), [false, false]);
     assert.deepEqual(await scrubbed(page), []);
-    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = true; });
+    await fixture(page, ({ player }) => { player.settings["ui.scroll_on_line"] = "seek"; });
     assert.deepEqual(await scrollSeekBar(page, [
       { x: -0.1, inverted: true, time: 301 }, { x: 0, momentum: true, time: 317 },
     ]), [true, true]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
 });
 
 test("mouse wheel notches seek one step on the line when enabled", async () => {
@@ -2656,16 +2974,18 @@ test("mouse wheel notches seek one step on the line when enabled", async () => {
       ["SEEK_STEPS", { argument: 1 }],
       ["SEEK_STEPS", { argument: -1 }],
     ]);
-  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
 });
 
 test("disabled mouse wheel notches remain page scrolls", async () => {
-  await withSeekBar(async (page) => {
-    await restCursorOnSeekBar(page, 0.7);
-    await clearCalls(page);
-    assert.deepEqual(await scrollSeekBar(page, [{ y: 100, inverted: false }], 0.7), [false]);
-    assert.deepEqual(await intents(page), []);
-  });
+  for (const mode of ["volume", "none"]) {
+    await withSeekBar(async (page) => {
+      await restCursorOnSeekBar(page, 0.7);
+      await clearCalls(page);
+      assert.deepEqual(await scrollSeekBar(page, [{ y: 1, mode: 1, inverted: false }], 0.7), [false]);
+      assert.deepEqual(await intents(page), []);
+    }, { settings: { ...defaults, "ui.scroll_on_line": mode } });
+  }
 });
 
 test("mouse wheel notches do not take over a page scroll until it pauses", async () => {
@@ -2692,18 +3012,18 @@ test("mouse wheel notches do not take over a page scroll until it pauses", async
       ["SEEK_STEPS", { argument: -1 }],
       ["SEEK_STEPS", { argument: -1 }],
     ]);
-  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
 });
 
 test("the mouse position is forgotten when the page changes visibility or the player reconnects", async () => {
   await withTouchedSeekBar(async (page) => {
     await page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); });
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
   await withTouchedSeekBar(async (page) => {
     await fixture(page, ({ element }) => { element.remove(); document.body.append(element); });
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }]), [false]);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
 });
 
 test("momentum left over from a scroll elsewhere never starts a drag", async () => {
@@ -2734,7 +3054,7 @@ test("page scrolling past the seek bar stays with the page until a 300 ms pause"
     });
     assert.deepEqual(prevented, [false, false, false, true, true]);
     assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE"]);
-  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "seek" } });
 });
 
 test("a finger can start seeking without waiting for a preceding page scroll", async () => {
@@ -2758,28 +3078,66 @@ test("a page scroll and its momentum pass through after a completed finger scrub
   });
 });
 
-test("a horizontal trackpad scroll over the seek bar stays with the page by default", async () => {
+test("a horizontal trackpad scroll over the seek bar seeks by default", async () => {
   await withSeekBar(async (page) => {
     await restCursorOnSeekBar(page, 0.7);
     await clearCalls(page);
     assert.deepEqual(await scrollSeekBar(page, [
-      { x: 0.1, inverted: false }, { x: 0.1 }, { x: 0.1, momentum: true },
-    ], 0.7), [false, false, false]);
-    assert.deepEqual(await scrubbed(page), []);
-
-    assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }]), [true, true]);
-    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
+      { x: 0.1, inverted: false }, { x: 0.1, inverted: false }, { x: 0.1, inverted: false, momentum: true },
+    ], 0.7), [true, true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_MOVE 0.40", "SCRUB_END"]);
   });
 });
 
-test("a native sideways wheel over the seek bar scrolls the page by default", async () => {
+test("a vertical trackpad scroll within 14 px of the seek line scrubs by default", async () => {
   await withSeekBar(async (page) => {
-    await page.evaluate(() => { document.body.style.minWidth = "200vw"; });
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const x = track.x + track.width * 0.7;
+    const y = track.y + track.height / 2 + 13;
+    await page.mouse.move(x, y);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [
+      { y: -60, offsetY: track.height / 2 + 13, inverted: false },
+      { y: -30, offsetY: track.height / 2 + 13, inverted: false, momentum: true },
+    ], 0.7), [true, true]);
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
+  });
+});
+
+test("a vertical trackpad scroll more than 14 px from the seek line stays with the page", async () => {
+  await withSeekBar(async (page) => {
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const x = track.x + track.width * 0.7;
+    const y = track.y + track.height / 2 + 15;
+    await page.mouse.move(x, y);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [
+      { y: -60, offsetY: track.height / 2 + 15, inverted: false },
+    ], 0.7), [false]);
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
+test("a native sideways wheel over the seek bar seeks by default", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, ({ element }) => {
+      document.body.style.minWidth = "200vw";
+      element.shadowRoot.addEventListener("wheel", (event) => {
+        globalThis.seekWheelNatural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+      }, { capture: true, once: true });
+    });
     await restCursorOnSeekBar(page, 0.7);
     await clearCalls(page);
-    await page.mouse.wheel(160, 0);
-    await page.waitForFunction(() => window.scrollX > 0);
-    assert.deepEqual(await scrubbed(page), []);
+    const width = await seekTrackWidth(page);
+    const delta = Math.round(width / 10);
+    await page.mouse.wheel(delta, 0);
+    await scrubEnded(page);
+    const natural = await page.evaluate(() => globalThis.seekWheelNatural);
+    assert.equal(typeof natural, "boolean");
+    const expected = 0.2 + (natural ? -delta : delta) / width;
+    assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", `SCRUB_MOVE ${expected.toFixed(2)}`, "SCRUB_END"]);
   });
 });
 
@@ -2796,7 +3154,7 @@ test("a native sideways wheel over newly enabled controls scrolls the page", asy
     await page.mouse.wheel(120, 0);
     await page.waitForFunction(() => window.scrollX > 0 || globalThis.fixture.ui.calls.some((call) => call[1] === "SCRUB_BEGIN"));
     assert.deepEqual(await scrubbed(page), []);
-  });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "none" } });
 });
 
 test("an enabled horizontal trackpad scroll seeks from the playhead until disabled", async () => {
@@ -2808,22 +3166,22 @@ test("an enabled horizontal trackpad scroll seeks from the playhead until disabl
 
     await clearCalls(page);
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }], 0.7), [true]);
-    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = false; });
+    await fixture(page, ({ player }) => { player.settings["ui.scroll_on_line"] = "none"; });
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1, inverted: true }, { x: 0, momentum: true }], 0.7), [false, false]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
-  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "both" } });
 });
 
 test("a finger can seek immediately after disabling trackpad scrolling", async () => {
   await withSeekBar(async (page) => {
     await restCursorOnSeekBar(page, 0.7);
     await scrollSeekBar(page, [{ x: 0.1, inverted: false }, { x: 0, momentum: true }], 0.7);
-    await fixture(page, ({ player }) => { player.settings["ui.seek_on_horizontal_scroll"] = false; });
+    await fixture(page, ({ player }) => { player.settings["ui.scroll_on_line"] = "none"; });
     await clearCalls(page);
 
     assert.deepEqual(await scrollSeekBar(page, [{ x: -0.1 }, { x: 0, momentum: true }], 0.25), [true, true]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_MOVE 0.35", "SCRUB_END"]);
-  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+  }, { settings: { ...defaults, "ui.scroll_on_line": "both" } });
 });
 
 test("a finger scroll follows the finger on a mirrored seek bar", async () => {

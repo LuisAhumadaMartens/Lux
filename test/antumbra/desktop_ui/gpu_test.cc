@@ -29,6 +29,7 @@
 #include "golden_expect.h"
 #include "golden_image.h"
 #include "lux/desktop_ui/caption_frame.h"
+#include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/embedded_font.h"
 #include "lux/desktop_ui/font_face.h"
@@ -1838,7 +1839,7 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
               2'000'000.0);
 }
 
-TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
+TEST_P(DesktopUiInputTest, AScrollStartsAtTheExtrapolatedPlayheadAndCommits) {
   RigOptions options = Options();
   options.config.drag_seek_mode = umbra::ui::DragSeekMode::kFast;
   SetUpRig(options);
@@ -1859,7 +1860,12 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
   EXPECT_FALSE(
       rig_->harness.Driver().TakeSnapshot()->seek_bar.scrub.has_value());
 
+  rig_->harness.AdvanceMillis(2000);
   Send(wheel, true);
+  const auto initial = rig_->harness.Driver().TakeSnapshot();
+  ASSERT_TRUE(initial->seek_bar.scrub.has_value());
+  EXPECT_NEAR(static_cast<double>(initial->seek_bar.scrub->position_us),
+              380'000'000.0, 1000.0);
   static_cast<void>(rig_->Render());
 
   rig_->harness.AdvanceMillis(400);
@@ -1873,8 +1879,7 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarSeeksOnceTheScrollingStops) {
   const std::vector<SeekCall> seeks = Seeks(Calls());
   ASSERT_FALSE(seeks.empty());
   EXPECT_TRUE(seeks.back().precise);
-  EXPECT_NEAR(static_cast<double>(seeks.back().position_us), 450'000'000.0,
-              2'000'000.0);
+  EXPECT_EQ(seeks.back().position_us, initial->seek_bar.scrub->position_us);
 }
 
 TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarShowsExactFramesByDefault) {
@@ -1901,7 +1906,7 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarShowsExactFramesByDefault) {
       rig_->harness.Driver().TakeSnapshot()->seek_bar.scrub.has_value());
   const std::vector<SeekCall> previews = Seeks(Calls());
   ASSERT_FALSE(previews.empty());
-  EXPECT_NEAR(static_cast<double>(previews.front().position_us), 450'000'000.0,
+  EXPECT_NEAR(static_cast<double>(previews.front().position_us), 378'000'000.0,
               2'000'000.0);
   for (const SeekCall& call : previews) {
     EXPECT_TRUE(call.precise);
@@ -1914,8 +1919,38 @@ TEST_P(DesktopUiInputTest, AScrollOnTheSeekBarShowsExactFramesByDefault) {
   const std::vector<SeekCall> seeks = Seeks(Calls());
   ASSERT_FALSE(seeks.empty());
   EXPECT_TRUE(seeks.back().precise);
-  EXPECT_NEAR(static_cast<double>(seeks.back().position_us), 450'000'000.0,
-              2'000'000.0);
+  EXPECT_EQ(seeks.back().position_us, previews.back().position_us);
+}
+
+TEST_P(DesktopUiInputTest, AScrollStartsAtTheDrawnLiveEdgeAndLandsBehindIt) {
+  SetUpRig();
+  if (rig_ == nullptr) {
+    return;
+  }
+  testing::StartLive(rig_->harness, 558'000'000, true);
+  static_cast<void>(rig_->Render());
+  const ControlLayout* seek =
+      rig_->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+  ASSERT_NE(seek, nullptr);
+  SDL_Event wheel{};
+  wheel.wheel.type = SDL_EVENT_MOUSE_WHEEL;
+  wheel.wheel.x = -seek->track.width / 40;
+  wheel.wheel.mouse_x = seek->track.Centre().x;
+  wheel.wheel.mouse_y = seek->track.Centre().y;
+  Send(wheel, true);
+  const auto preview = rig_->harness.Driver().TakeSnapshot();
+  ASSERT_TRUE(preview->seek_bar.scrub.has_value());
+  EXPECT_NEAR(preview->seek_bar.scrub->fraction, 0.75, 1e-6);
+
+  rig_->harness.AdvanceMillis(430);
+  static_cast<void>(rig_->Render());
+  const auto landed = rig_->harness.Driver().TakeSnapshot();
+  EXPECT_FALSE(landed->seek_bar.scrub.has_value());
+  EXPECT_EQ(landed->seek_bar.playhead.position_us,
+            preview->seek_bar.scrub->position_us);
+  EXPECT_NEAR(
+      PlayheadFraction(landed->seek_bar, landed->seek_bar.playhead.position_us),
+      preview->seek_bar.scrub->fraction, 1e-6);
 }
 
 TEST_P(DesktopUiInputTest, TouchTapJumpsThePlayheadAndSelectsTabletDensity) {
