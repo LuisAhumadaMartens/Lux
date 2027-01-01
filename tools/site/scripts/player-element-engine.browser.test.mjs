@@ -1575,6 +1575,52 @@ test(`${browserName} shows only the frames at the pointer while the seek bar is 
   }
 });
 
+test("keyboard and remote wake hidden controls with their previous focus", { skip: skipDesktop }, async () => {
+  for (const tv of [false, true]) {
+    const settings = tv ? { "ui.spatial_navigation": "on" } : {};
+    const { page, failures, close } = await openEngine(settings, "/hls/master.m3u8", null, {
+      contextOptions: { reducedMotion: "reduce" },
+    });
+    try {
+      await ready(page);
+      for (const key of ["Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]) {
+        await page.locator("lux-player [data-control=play_pause]").focus();
+        await fixture(page, ({ element }) => element.ui.dispatch("HIDE_CONTROLS"));
+        await page.waitForFunction(() => {
+          const shadow = globalThis.fixture.element.shadowRoot;
+          return shadow.querySelector(".root").dataset.controls === "hidden";
+        });
+        assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.id), "root", `${tv} ${key}`);
+        const before = await fixture(page, ({ element }) =>
+          [...element.shadowRoot.querySelectorAll('[aria-live]')].map((node) => node.textContent));
+        const paused = await fixture(page, ({ player }) => player.paused);
+        const toggles = !tv && key === "Space";
+        await page.keyboard.press(key);
+        if (!tv && key.startsWith("Arrow")) {
+          await fixture(page, ({ element }) => element.ui.dispatch("SHOW_CONTROLS"));
+        }
+        await page.waitForFunction(() => {
+          const shadow = globalThis.fixture.element.shadowRoot;
+          return shadow.querySelector(".root").dataset.controls === "visible"
+            && shadow.activeElement?.getAttribute("data-control") === "play_pause";
+        });
+        if (toggles) {
+          await page.waitForFunction((was) => globalThis.fixture.player.paused !== was, paused);
+          continue;
+        }
+        if (tv || key === "Enter") {
+          assert.deepEqual(await fixture(page, ({ element }) =>
+            [...element.shadowRoot.querySelectorAll('[aria-live]')].map((node) => node.textContent)), before);
+        }
+        assert.equal(await fixture(page, ({ player }) => player.paused), paused);
+      }
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  }
+});
+
 test("a finger scroll wakes hidden controls and keeps the released playhead", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8");
   try {
