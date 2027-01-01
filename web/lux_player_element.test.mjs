@@ -5,6 +5,10 @@ import { AD_DOTS_STYLE } from "./ad_dots.mjs";
 import { CENTRE_PLAY_STYLE } from "./centre_play.mjs";
 import { playerWidthMetrics } from "./generated/player_widths.mjs";
 import { GLASS_STYLE } from "./glass_surface.mjs";
+import { LIST_MENU_STYLE } from "./menu_list.mjs";
+import { MENU_MOTION_STYLE } from "./menu_motion.mjs";
+import { SHEET_MENU_STYLE } from "./menu_sheet.mjs";
+import { SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 
 const source = readFileSync(new URL("./lux_player_element.mjs", import.meta.url), "utf8");
 const style = source.match(/const STYLE = `([\s\S]*?)`;/)[1]
@@ -15,6 +19,25 @@ const icons = JSON.parse(readFileSync(new URL("./generated/icons/tokens.json", i
 function declarations(css) {
   return css.split("\n").filter((line) => /^\s+[a-z-]+:/.test(line));
 }
+
+test("settings clip and fade their scrolling content inside the menu surface", () => {
+  for (const css of [style, SETTINGS_MENU_STYLE, LIST_MENU_STYLE, SHEET_MENU_STYLE, MENU_MOTION_STYLE]) {
+    const rules = [...css.matchAll(/^([^{}\n]+) \{\n([^{}]*)\}/gm)];
+    const surfaces = rules.filter(([, selector]) =>
+      /\.menu(?:\[[^\]]+\]|:[\w-]+(?:\([^)]*\))?)*$/.test(selector));
+    for (const [rule] of surfaces) {
+      assert.doesNotMatch(rule, /\n +(?:overflow(?:-[xy])?|mask-image):/);
+    }
+    for (const [rule, selector] of rules) {
+      if (selector.endsWith(".menu-scroll")) assert.doesNotMatch(rule, /\n +border-radius:/);
+    }
+  }
+  assert.match(style, /\.menu-scroll \{[^}]+overflow: auto;/);
+  assert.match(style, /\.menu-scroll\[data-more\] \{\n  mask-image:/);
+  assert.match(SHEET_MENU_STYLE, /\.menu-scroll\[data-more\] \{\n  mask-image:/);
+  assert.match(LIST_MENU_STYLE, /ul\[data-more\] \{\n  mask-image:/);
+  assert.match(MENU_MOTION_STYLE, /\.menu\[data-turning\] > \.menu-scroll \{\n  --menu-scroll-side:/);
+});
 
 test("the stylesheet holds no literal colours", () => {
   for (const line of declarations(style)) {

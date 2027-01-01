@@ -18,7 +18,8 @@ const SHEET_VALUES = Object.freeze({
   "clearance": "12px",
   "width": "424px",
   "max-width": "calc(100% - 40px)",
-  "pad": "14px 16px",
+  "pad-block": "14px",
+  "pad-inline": "16px",
   "border": "1px solid rgb(255 255 255 / 16%)",
   "radius": "20px",
   "glass": "rgb(16 18 30 / 66%)",
@@ -27,13 +28,17 @@ const SHEET_VALUES = Object.freeze({
   "ink": "#fff",
   "font": "13.5px",
   "touch-width": "470px",
-  "touch-pad": "12px 14px",
+  "touch-pad-block": "12px",
+  "touch-pad-inline": "14px",
   "compact-bottom": "10px",
   "compact-height": "calc(100% - 20px)",
   "drawer-width": "304px",
-  "drawer-pad": "14px 12px 16px",
+  "drawer-pad-block": "14px",
+  "drawer-pad-inline": "12px",
+  "drawer-pad-bottom": "16px",
   "drawer-fill": "rgb(8 10 20 / 94%)",
-  "small-pad": "10px 14px",
+  "small-pad-block": "10px",
+  "small-pad-inline": "14px",
   "small-glass": "rgb(16 18 30 / 86%)",
   "portrait-inset": "auto 8px 8px",
   "solid-glass": "rgb(16 18 30 / 96%)",
@@ -101,22 +106,20 @@ const SHEET_VALUES = Object.freeze({
 });
 
 export const SHEET_MENU_STYLE = `${ROOT} {
+  --menu-pad-block: var(--sheet-pad-block);
+  --menu-pad-inline: var(--sheet-pad-inline);
+  --menu-corner-radius: var(--sheet-radius);
   position: absolute;
   inset: auto var(--menu-end) var(--menu-rest) auto;
   z-index: calc(var(--lux-layer-controls) + 1);
-  display: block;
   box-sizing: border-box;
   width: var(--sheet-width);
   min-width: 0;
   max-width: var(--sheet-max-width);
   max-height: calc(100% - var(--menu-rest) - var(--sheet-clearance));
   margin: 0;
-  padding: var(--sheet-pad);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
   border: var(--sheet-border);
-  border-radius: var(--sheet-radius);
+  border-radius: var(--menu-corner-radius);
   background: var(--sheet-glass);
   -webkit-backdrop-filter: var(--sheet-blur);
   backdrop-filter: var(--sheet-blur);
@@ -127,12 +130,16 @@ export const SHEET_MENU_STYLE = `${ROOT} {
   line-height: 1.35;
   text-align: start;
 }
+${ROOT} > .menu-scroll {
+  scrollbar-width: none;
+}
 ${ROOT}[hidden] {
   display: none;
 }
 ${ROOT}[data-touch] {
+  --menu-pad-block: var(--sheet-touch-pad-block);
+  --menu-pad-inline: var(--sheet-touch-pad-inline);
   width: var(--sheet-touch-width);
-  padding: var(--sheet-touch-pad);
 }
 .root .controls[dir="rtl"] + .menu[data-menu-sheet] {
   direction: rtl;
@@ -146,13 +153,15 @@ ${ROOT}[data-mirrored] {
   left: var(--menu-end);
 }
 ${ROOT}[data-menu-style="drawer"] {
+  --menu-pad-block: var(--sheet-drawer-pad-block);
+  --menu-pad-inline: var(--sheet-drawer-pad-inline);
+  --menu-pad-bottom: var(--sheet-drawer-pad-bottom);
+  --menu-corner-radius: 0px;
   inset: 0 0 0 auto;
   width: var(--sheet-drawer-width);
   max-width: 100%;
   max-height: none;
-  padding: var(--sheet-drawer-pad);
   border: 0;
-  border-radius: 0;
   background: var(--sheet-drawer-fill);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -162,11 +171,14 @@ ${ROOT}[data-menu-style="drawer"][data-mirrored] {
   inset: 0 auto 0 0;
 }
 ${ROOT}[data-small] {
+  --menu-pad-block: var(--sheet-small-pad-block);
+  --menu-pad-inline: var(--sheet-small-pad-inline);
+  --menu-pad-bottom: var(--menu-pad-block);
+  --menu-corner-radius: 0px;
   inset: 0;
   width: auto;
   max-width: none;
   max-height: none;
-  padding: var(--sheet-small-pad);
   border: 0;
   border-radius: inherit;
   box-shadow: none;
@@ -175,11 +187,12 @@ ${ROOT}[data-menu-style="sheet"][data-small] {
   background: var(--sheet-small-glass);
 }
 ${ROOT}[data-portrait] {
+  --menu-corner-radius: var(--sheet-radius);
   inset: var(--sheet-portrait-inset);
   width: auto;
   max-width: none;
   max-height: 84%;
-  border-radius: var(--sheet-radius);
+  border-radius: var(--menu-corner-radius);
 }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
   ${ROOT}[data-menu-style="sheet"] {
@@ -188,7 +201,7 @@ ${ROOT}[data-portrait] {
     backdrop-filter: none;
   }
 }
-${ROOT}[data-more] {
+${ROOT} > .menu-scroll[data-more] {
   mask-image: var(--sheet-more-mask);
 }
 ${ROOT} ul {
@@ -455,8 +468,8 @@ ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-close {
   position: absolute;
   display: grid;
   place-items: center;
-  top: var(--sheet-close-edge);
-  inset-inline-end: var(--sheet-close-edge);
+  top: calc(var(--sheet-close-edge) - var(--menu-scroll-inset));
+  inset-inline-end: calc(var(--sheet-close-edge) - var(--menu-scroll-side, 0px));
   z-index: 1;
   width: var(--sheet-close);
   height: var(--sheet-close);

@@ -28,12 +28,17 @@ const USUAL_SPEED = "speed:1";
 const RESOLUTION_TAGS = new Map([[2160, "4K"], [1080, "HD"]]);
 
 export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
+  --menu-pad-block: var(--menu-padding);
+  --menu-pad-inline: var(--menu-padding);
   font-size: var(--menu-font);
   font-weight: 500;
   line-height: 1.35;
+}
+.menu[data-menu-style="panel"] > .menu-scroll {
   scrollbar-width: thin;
 }
 .root:not([data-width-compact]) .menu[data-menu-style="panel"] {
+  --menu-corner-radius: var(--menu-corner);
   right: var(--menu-end);
   bottom: var(--menu-rest);
   width: var(--menu-panel-width);
@@ -41,24 +46,18 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   max-width: calc(100% - var(--menu-end) * 2);
   max-height: calc(100% - var(--menu-rest) - var(--menu-top));
   box-sizing: border-box;
-  padding: var(--menu-padding);
-  border-radius: var(--menu-corner);
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .root:not([data-width-compact]) .controls[dir="rtl"] + .menu[data-menu-style="panel"] {
   right: auto;
   left: var(--menu-end);
 }
-.root[data-width-compact] .menu[data-menu-style="panel"] {
-  padding: var(--menu-padding);
-}
 .root .menu[data-menu-style="panel"][data-portrait] {
+  --menu-corner-radius: var(--menu-portrait-corner);
   inset: auto var(--menu-portrait-inset) var(--menu-portrait-inset);
   width: auto;
   max-width: none;
   max-height: var(--menu-portrait-height);
-  border-radius: var(--menu-portrait-corner);
+  border-radius: var(--menu-corner-radius);
 }
 .menu[data-menu-style="panel"] :is([role^="menuitem"], .menu-back) {
   gap: var(--menu-gap);
@@ -144,8 +143,8 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 }
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"] .menu-close {
   position: absolute;
-  top: var(--menu-close-top);
-  inset-inline-end: var(--menu-close-end);
+  top: calc(var(--menu-close-top) - var(--menu-scroll-inset));
+  inset-inline-end: calc(var(--menu-close-end) - var(--menu-scroll-side, 0px));
   width: var(--lux-width-small-menu-close-size);
   min-width: 0;
   height: var(--lux-width-small-menu-close-size);
@@ -172,10 +171,6 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-compact] .menu[data-menu-style="panel"][data-portrait] .menu-title,
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"][data-portrait] .menu-close {
   display: none;
-}
-.menu[data-menu-style="panel"][data-more] {
-  mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
-    var(--lux-width-menu-fade-minimum));
 }
 .root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] {
   outline: none;
