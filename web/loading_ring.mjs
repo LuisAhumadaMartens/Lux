@@ -95,7 +95,7 @@ export const LOADING_RING_STYLE = `.root[data-loading-ring] .spinner {
   width: 100%;
   height: 100%;
 }
-.root[data-loading-ring]:has(.stats:not([hidden])) .ring-shadow {
+.root[data-loading-ring][data-reconnecting]:has(.stats:not([hidden])) .ring-shadow {
   left: calc(var(--lux-reconnect-statistics-spinner-centre) * 100%);
 }
 @container (width < 620px) {

@@ -43,6 +43,7 @@ class InputTranslator {
     return using_touch_ && !touch_seek_ended_;
   }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
+  [[nodiscard]] bool VolumeDragging() const { return drag_ == Drag::kVolume; }
   [[nodiscard]] bool VolumeOpen() const {
     return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
   }

@@ -35,6 +35,8 @@ void LineMotion::Glide(const LineSample& sample, std::int64_t now_us,
   if (fresh || sample.still) {
     glide_offset_ = 0;
     soft_offset_ = 0;
+  } else if (sample.held && held_ && sample.value != value_) {
+    glide_offset_ = 0;
   } else {
     const auto since = static_cast<double>(now_us - seen_at_us_);
     const double expected = value_ + (rate_per_us_ * since);
