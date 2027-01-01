@@ -4291,6 +4291,73 @@ test("the player locale follows the lang attribute and mirrors right-to-left lan
   });
 });
 
+test("changing the player language updates controls, an open menu and its announcement during playback", async () => {
+  await withPlayer({}, {
+    settings: defaults,
+    attributes: "src=\"https://media.example/a.m3u8\" controls lang=\"en\"",
+    state: playing,
+  }, async (page) => {
+    const root = {
+      id: "", label_key: "", kind: "choice", selected: false, children: [
+        {
+          id: "captions", label_key: "menu.captions", kind: "submenu", selected: false, children: [
+            { id: "captions:off", label_key: "menu.captions.off", kind: "choice", selected: true, children: [] },
+          ],
+        },
+      ],
+    };
+    await update(page, {
+      menu: { open: true, path: [], highlighted: 0, root },
+      announcements: { queue: [{ sequence: 1, key: "announce.pause", args: {}, politeness: "polite" }] },
+    });
+
+    const expected = (key, locale) => page.evaluate(async ({ stringKey, language }) => {
+      const { uiStrings } = await import("/web/generated/ui_strings.mjs");
+      return uiStrings[stringKey][language];
+    }, { stringKey: key, language: locale });
+    const assertLocale = async (locale) => {
+      for (const [control, key] of [
+        ["play_pause", "control.play"],
+        ["mute", "control.mute"],
+        ["volume", "control.volume"],
+        ["settings", "control.settings"],
+        ["fullscreen", "control.fullscreen"],
+      ]) {
+        assert.equal(
+          await page.locator(`lux-player [data-control="${control}"]`).getAttribute("aria-label"),
+          await expected(key, locale),
+        );
+      }
+      assert.equal(
+        await page.getByRole("menuitem", { name: await expected("menu.captions", locale) }).count(),
+        1,
+      );
+      assert.equal(
+        await page.locator('lux-player [role=status][aria-live="polite"]').textContent(),
+        await expected("announce.pause", locale),
+      );
+    };
+
+    await assertLocale("en");
+    for (const locale of ["es", "ca"]) {
+      await fixture(page, ({ element }, language) => element.setAttribute("lang", language), locale);
+      await assertLocale(locale);
+    }
+
+    await fixture(page, ({ element }) => element.setAttribute("lang", "ar-XB"));
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector("[part=root]").getAttribute("dir")), "rtl");
+    await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+    await assertLocale("ar-XB");
+
+    await fixture(page, ({ element }) => element.setAttribute("lang", "en"));
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.querySelector("[part=root]").getAttribute("dir")), "ltr");
+    await update(page, { menu: { open: true, path: [], highlighted: 0, root } });
+    await assertLocale("en");
+    assert.equal(await fixture(page, ({ player }) => player.currentTime), playing.currentTime);
+    assert.equal(await fixture(page, ({ player }) => player.src), "https://media.example/a.m3u8");
+  });
+});
+
 async function compareControlScreenshot(page, file, updateGolden = process.env.LUX_UPDATE_RTL_GOLDENS === "1") {
   const actual = await page.locator("lux-player").screenshot({ animations: "disabled" });
   if (updateGolden) {
