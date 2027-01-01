@@ -279,7 +279,7 @@ test("a subtitle address is sideloaded as a showing track after the stream and k
     const recorded = await calls(page);
     assert.deepEqual(recorded.map(([name]) => name), ["src", "addTextTrackFromUrl", "play"]);
     assert.deepEqual(recorded[1], ["addTextTrackFromUrl", "https://media.example/subs/English%20SDH.vtt", 0, "English SDH.vtt", ""]);
-    assert.deepEqual(await trackState(page), [{ mode: 2, disposed: true }]);
+    assert.deepEqual(await trackState(page), [{ mode: 2, disposed: false }]);
     const url = new URL(await location(page));
     assert.equal(url.searchParams.get("src"), "https://media.example/a.mp4");
     assert.equal(url.searchParams.get("sub"), "https://media.example/subs/English%20SDH.vtt");
@@ -309,6 +309,28 @@ test("choosing a preset clears the subtitle address", async () => {
     assert.equal(await page.locator("#subtitle-input").inputValue(), "");
     assert.equal((await subtitleCalls(page)).length, 1);
     assert.equal(new URL(await location(page)).search, "?preset=flower-progressive");
+  });
+});
+
+test("the subtitles of the previous source never stay", async () => {
+  await withDemo("", {}, async ({ page }) => {
+    const attached = () => page.evaluate(() => globalThis.fixture.player.tracks.map((track) => track.url));
+    const submit = async (source, subtitle) => {
+      await page.locator("#source-input").fill(source);
+      await page.locator("#subtitle-input").fill(subtitle);
+      await page.locator("button[type=submit]").click();
+    };
+    for (let round = 0; round < 3; round += 1) {
+      await submit("https://media.example/a.mp4", "https://media.example/a.vtt");
+      assert.deepEqual(await attached(), ["https://media.example/a.vtt"]);
+    }
+    await submit("https://media.example/b.mp4", "https://media.example/b.vtt");
+    assert.deepEqual(await attached(), ["https://media.example/b.vtt"]);
+    await page.evaluate(() => { globalThis.fixture.player.tracks.length = 0; });
+    await submit("https://media.example/c.mp4", "https://media.example/c.vtt");
+    assert.deepEqual(await attached(), ["https://media.example/c.vtt"]);
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    assert.deepEqual(await attached(), []);
   });
 });
 

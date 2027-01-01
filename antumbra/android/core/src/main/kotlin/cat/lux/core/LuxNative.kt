@@ -115,6 +115,7 @@ internal object LuxNative {
         language: ByteArray,
     ): Int
 
+    @JvmStatic external fun removeTextTrack(handle: Long, index: Int)
     @JvmStatic external fun activeCueCount(handle: Long, index: Int): Int
     @JvmStatic external fun activeCue(
         handle: Long,

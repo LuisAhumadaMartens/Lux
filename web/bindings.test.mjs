@@ -517,6 +517,13 @@ function createModule() {
       this.HEAPU64[output >>> 3] = id;
       return 0;
     },
+    _lux_player_remove_text_track(handle, track) {
+      const value = this.tracks.get(track);
+      if (value === undefined) return 2;
+      if (value.removed) return 1;
+      value.removed = true;
+      return 0;
+    },
     _lux_text_track_release(track) { return this.tracks.delete(track) ? 0 : 2; },
     _lux_text_track_get_kind(track, output) {
       this.HEAPU32[output >>> 2] = this.tracks.get(track)?.kind ?? 0;
@@ -1063,6 +1070,22 @@ test("a relative text track URL is resolved against the page", (context) => {
     track.dispose();
   }
   player.dispose();
+});
+
+test("an added text track is removed once and only by its own player", () => {
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  const other = LuxPlayer.create(module);
+  const track = player.addTextTrackFromUrl("https://example.test/a.vtt", 0, "English", "en");
+  assert.throws(() => other.removeTextTrack(track), TypeError);
+  assert.throws(() => player.removeTextTrack({ handle: track.handle }), TypeError);
+  player.removeTextTrack(track);
+  assert.equal(module.tracks.get(track.handle).removed, true);
+  assert.throws(() => player.removeTextTrack(track), { status: 1 });
+  track.dispose();
+  assert.throws(() => player.removeTextTrack(track));
+  player.dispose();
+  other.dispose();
 });
 
 test("adding a text track from a URL surfaces the status and releases scratch memory", () => {
