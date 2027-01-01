@@ -1665,17 +1665,14 @@ TEST(InputTranslatorTest, PullingFromTheSpeakerSetsTheVolumeAtTheLine) {
     return translator.Translate(PointerAt(type, x, buttons), layout, true);
   };
   static_cast<void>(send(SDL_EVENT_MOUSE_BUTTON_DOWN, 220));
-  EXPECT_FALSE(
-      Contains<umbra::ui::SetVolume>(
-          send(SDL_EVENT_MOUSE_MOTION, 226, SDL_BUTTON_LMASK)));
+  EXPECT_FALSE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 226, SDL_BUTTON_LMASK)));
   EXPECT_FALSE(translator.VolumeOpen());
-  EXPECT_FALSE(
-      Contains<umbra::ui::SetVolume>(
-          send(SDL_EVENT_MOUSE_MOTION, 240, SDL_BUTTON_LMASK)));
+  EXPECT_FALSE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 240, SDL_BUTTON_LMASK)));
   EXPECT_TRUE(translator.VolumeOpen());
-  EXPECT_TRUE(
-      Contains<umbra::ui::SetVolume>(
-          send(SDL_EVENT_MOUSE_MOTION, 301, SDL_BUTTON_LMASK)));
+  EXPECT_TRUE(Contains<umbra::ui::SetVolume>(
+      send(SDL_EVENT_MOUSE_MOTION, 301, SDL_BUTTON_LMASK)));
   EXPECT_FALSE(
       Contains<umbra::ui::Activate>(send(SDL_EVENT_MOUSE_BUTTON_UP, 301)));
 }
