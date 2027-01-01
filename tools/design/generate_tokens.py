@@ -7,6 +7,7 @@ import notice_defaults
 import replay_defaults
 import skip_defaults
 import up_next_defaults
+import volume_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -125,7 +126,7 @@ def render(catalogue, fixed_properties=None):
     css = CssWriter(catalogue).render(fixed_properties)
     defaults = (
         error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
-        + skip_defaults.render_css())
+        + skip_defaults.render_css() + volume_defaults.render_css())
     return {
         CSS_PATH: css.replace(error_defaults.CSS_BASE, defaults, 1),
         error_defaults.HEADER_PATH: error_defaults.render_header(),

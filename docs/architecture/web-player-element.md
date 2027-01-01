@@ -667,8 +667,12 @@ The player listens for `wheel` across its surface and uses the point where the g
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
 | A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
-| A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
+| A mouse-wheel click on the line | With `ui.seek_on_horizontal_scroll` enabled, seeks by one `ui.controls.seek_step_ms` step. Otherwise it goes to the page |
+| A vertical trackpad scroll | Usually goes to the page, even if it turns sideways later |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
+
+Browsers do not reliably identify wheel hardware. Pixel-mode notches are recognised from their delta
+and legacy wheel values, so some trackpad events can be mistaken for wheel clicks.
 
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
 either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
@@ -814,8 +818,8 @@ details fit.
 | Player width | Change to the ad band |
 | --- | --- |
 | Below 620 CSS px | The pod position reads “Ad 1/2”. Lux's Learn more action uses an icon and keeps its accessible name. |
-| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. With finger input, mute takes the place of the inline volume slider. |
-| Below 340 CSS px | The pod position and inline volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
+| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. A touch player has no volume slider. |
+| Below 340 CSS px | The pod position and the volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
 | Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
 
 The player hides captions during the break and clears the inset when the break ends.
@@ -834,7 +838,8 @@ below 240 px.
 - The bar stands on an opaque strip. The strip is measured: it ends 8 px above the controls, or 4 px above a glass
   panel, and the ad container ends where the strip starts. A glass theme keeps its panel 10 px off the sides and 8 px
   off the lower edge.
-- The volume slider opens inside the row, left of the mute button. A pop-up would cover the ad.
+- The volume slider opens sideways inside the row, on the theme's side of the bar: mute comes after Play, or before
+  Learn more and Skip, which never move. A slider above the bar would cover the ad.
 - Upright players, players narrower than 340 px and touch players narrower than 480 px have no volume button during a
   break. `AD_VOLUME` holds one condition for each case, and `ReportAdVolume` tells the shared interface about it.
 - Such a player offers **Unmute** while the sound is off or the volume is zero. The button comes first in the group on
@@ -923,10 +928,11 @@ The real-device check belongs to the checklist in #22.
 
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
-The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
-the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
-density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
-When the up or down arrow changes the volume with no control focused, the popover shows for 1.2 seconds.
+The volume slider follows [Volume](ui.md#volume). `web/volume_slider.mjs` holds its styles and measurements: it draws
+the line, the dot and, for a glass theme, the capsule, and keeps the range input, transparent, on top for the pointer,
+the keyboard and screen readers. Keyboard focus opens it at once. When the up or down arrow changes the volume with no
+control focused, it shows for 1.2 seconds. On a page that cannot set the volume, on a phone or tablet and on a
+television, the input leaves the page and the accessibility tree.
 
 The mute button shows `volume_off` when the player is muted or its volume is zero, `volume_low` below half
 volume and `volume_on` from half volume up. Unmuting a player whose volume is below 0.05 sets it to 0.5, so

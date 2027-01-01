@@ -85,6 +85,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `skip` | `arrow` | Look of the skip feedback | Drawn |
 | `quality` | `list` | How a `panel` settings menu draws the quality levels | Drawn |
 | `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
+| `volume_side` | `layout` | Side of the bar that holds the volume | Drawn |
 | `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |
 
 *Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a

@@ -1585,6 +1585,30 @@ bool HoldsChrome(const StatisticsState& statistics) {
          (statistics.hold.has_value() && !statistics.hold->completed);
 }
 
+ChromeRegion AutoHideChrome(const ChromeRegion& region, const View& view,
+                            Fx& fx) {
+  const UiState& next = *view.next;
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  if (hide_delay_ms == 0) {
+    return chrome::Shown{};
+  }
+  const bool pointer = !next.input || *next.input == InputKind::kPointer;
+  const Micros delay =
+      MillisToMicros(next.pointer_outside_player && pointer && !InAdBreak(next)
+                         ? 500
+                         : hide_delay_ms);
+  const Micros deadline = view.now_us + delay;
+  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
+    if (deadline < hiding->deadline_us) {
+      return chrome::AutoHiding{.deadline_us = deadline,
+                                .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+    }
+    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
+  }
+  return chrome::AutoHiding{.deadline_us = deadline,
+                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+}
+
 ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                           const Input& input, Fx& fx) {
   if (InPip(*view.next)) {
@@ -1637,25 +1661,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
-  if (hide_delay_ms == 0) {
-    return chrome::Shown{};
-  }
-  const bool pointer = !next.input || *next.input == InputKind::kPointer;
-  const Micros delay =
-      MillisToMicros(next.pointer_outside_player && pointer && !InAdBreak(next)
-                         ? 500
-                         : hide_delay_ms);
-  const Micros deadline = view.now_us + delay;
-  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
-    if (deadline < hiding->deadline_us) {
-      return chrome::AutoHiding{.deadline_us = deadline,
-                                .timer = fx.Arm(TimerKind::kAutoHide, delay)};
-    }
-    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
-  }
-  return chrome::AutoHiding{.deadline_us = deadline,
-                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+  return AutoHideChrome(region, view, fx);
 }
 
 std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
