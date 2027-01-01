@@ -2475,6 +2475,73 @@ test("DOM focus follows the focus section and a keyboard focus change is reporte
   });
 });
 
+test("hidden controls park focus without scrolling and restore the nearest available control", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    await play.focus();
+    await page.evaluate(() => {
+      document.body.style.height = "3000px";
+      window.scrollTo(0, 1000);
+    });
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.id), "root");
+    assert.equal(await page.evaluate(() => window.scrollY), 1000);
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual((await intents(page)).at(-1), ["SHOW_CONTROLS", {}]);
+    await update(page, { controlsOverrides: { showSeek: false }, modes: { chrome_visible: true } });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "play_pause");
+    await play.focus();
+    await update(page, { modes: { chrome_visible: false } });
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      Object.assign(controls.items.find((item) => item.name === "play_pause"), { visible: false, enabled: false });
+      ui.update({ controls });
+    });
+    await page.keyboard.press("Enter");
+    await update(page, { modes: { chrome_visible: true } });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "mute");
+    assert.notEqual(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.id), "root");
+  });
+});
+
+test("hiding and waking controls do not take focus from outside the player", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    await page.getByRole("button", { name: "Play", exact: true }).focus();
+    await update(page, { modes: { chrome_visible: false } });
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.id = "outside";
+      document.body.append(outside);
+      outside.focus();
+    });
+    await update(page, { modes: { chrome_visible: true }, focus: { target: "mute" } });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+    await update(page, { modes: { chrome_visible: false }, focus: { target: "play_pause" } });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+  });
+});
+
+test("a remote wake reports its input and a later control focus cancels the parked focus", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing,
+  }, async (page) => {
+    await page.getByRole("button", { name: "Play", exact: true }).focus();
+    await update(page, { modes: { chrome_visible: false } });
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.ok((await rawIntents(page)).some(([kind]) => kind === "USE_INPUT"));
+    await update(page, { modes: { chrome_visible: true } });
+    await update(page, { modes: { chrome_visible: false } });
+    await update(page, { modes: { chrome_visible: true } });
+    await page.getByRole("button", { name: "Mute", exact: true }).focus();
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await keys(page), ["ArrowRight"]);
+  });
+});
+
 test("a mouse click focuses a control without telling the machine", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await page.getByRole("button", { name: "Mute" }).click();

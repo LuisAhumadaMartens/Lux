@@ -2546,6 +2546,8 @@ export class LuxPlayerElement extends HTMLElement {
   #pointer = null;
   #wheel = null;
   #hiddenSeekInsets = null;
+  #hiddenFocus = null;
+  #restoreHiddenFocus = false;
   #wheelFrame = null;
   #nextVideo = null;
   #volumeHovered = false;
@@ -3886,6 +3888,8 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#pointer = null;
     this.#wheel = null;
+    this.#hiddenFocus = null;
+    this.#restoreHiddenFocus = false;
     try {
       ui.dispose();
     } catch {
@@ -4134,6 +4138,10 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("focusout", (event) => {
+      if (!root.contains(event.relatedTarget)) {
+        this.#hiddenFocus = null;
+        this.#restoreHiddenFocus = false;
+      }
       if (this.#isVolumeControl(event.target) && !this.#isVolumeControl(event.relatedTarget)) {
         this.#syncVolumePopup(event.relatedTarget);
       }
@@ -4457,7 +4465,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("controls") || dirty.has("layout") || adChanged) {
       this.#renderControls();
     }
-    if (dirty.has("layout") && focused !== null && focused !== undefined && focused.isConnected
+    if (dirty.has("layout") && this.#chromeVisible() && focused !== null && focused !== undefined && focused.isConnected
       && focused !== this.#root.getRootNode().activeElement) {
       focused.focus({ preventScroll: true });
     }
@@ -4477,6 +4485,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (!tabbingFromMenu && (dirty.has("focus") || dirty.has("menu") || dirty.has("controls"))) {
       this.#applyFocus();
     }
+    this.#restoreFocusOnWake();
     if (dirty.has("announcements")) {
       this.#renderAnnouncements();
     }
@@ -4551,6 +4560,17 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes.pip.suspended;
     const visible = modes.chrome_visible && !suspended;
     if (!visible && this.#chromeVisible()) {
+      const active = this.#root.getRootNode().activeElement;
+      if ([parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]
+        .some((chrome) => chrome.contains(active))) {
+        const bounds = active.getBoundingClientRect();
+        const saved = { node: active, name: active.getAttribute("data-control"),
+          x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+        this.#root.focus({ preventScroll: true });
+        if (this.#root.getRootNode().activeElement === this.#root) {
+          this.#hiddenFocus = saved;
+        }
+      }
       const track = parts.track.getBoundingClientRect();
       const root = this.#root.getBoundingClientRect();
       this.#hiddenSeekInsets = track.width > 0 ? {
@@ -4786,7 +4806,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderMenu();
     this.#renderStats();
     this.#paintSeek();
-    if (active !== null && this.#root.contains(active) && !this.#menuContainsFocus()) {
+    if (active !== null && this.#root.contains(active) && !this.#menuContainsFocus() && this.#hiddenFocus === null) {
       const destination = this.#visibleControl(active) ? active : this.#compactFocusTarget();
       destination.focus({ preventScroll: true });
     }
@@ -6649,6 +6669,10 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #applyFocus() {
+    const active = this.#root.getRootNode().activeElement;
+    if (this.#hiddenFocus !== null || (active === null && !this.#pageHasNoFocus())) {
+      return;
+    }
     const target = this.#sections.focus?.target;
     if (target === null || target === undefined || this.#menuLevel() !== null || !this.#parts.error.hidden) {
       return;
@@ -6658,7 +6682,6 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const focusable = entry.input ?? entry.node;
-    const active = this.#root.getRootNode().activeElement;
     if (active !== null && this.adContainer.contains(active)) {
       return;
     }
@@ -7620,6 +7643,10 @@ export class LuxPlayerElement extends HTMLElement {
   #onFocusIn(event) {
     const node = event.composedPath()[0];
     const name = node?.getAttribute?.("data-control");
+    if (name != null && this.#hiddenFocus !== null) {
+      this.#hiddenFocus = null;
+      this.#restoreHiddenFocus = false;
+    }
     if (name === null || name === undefined || this.#sections.focus === undefined) {
       return;
     }
@@ -7636,6 +7663,30 @@ export class LuxPlayerElement extends HTMLElement {
     if (Number.isInteger(id) && id > 0) {
       this.#send("FOCUS_CONTROL", { argument: id });
     }
+  }
+
+  #restoreFocusOnWake() {
+    const saved = this.#hiddenFocus;
+    if (!this.#restoreHiddenFocus || saved === null || !this.#chromeVisible()
+      || this.#root.getRootNode().activeElement !== this.#root) {
+      return;
+    }
+    const entry = this.#controlNodes.get(saved.name);
+    const original = this.#visibleControl(saved.node) ? saved.node : entry?.input ?? entry?.node;
+    const candidates = [...this.#controlNodes.values()]
+      .map((control) => control.input ?? control.node)
+      .filter((node) => this.#visibleControl(node));
+    candidates.sort((a, b) => {
+      const distance = (node) => {
+        const bounds = node.getBoundingClientRect();
+        return (bounds.left + bounds.width / 2 - saved.x) ** 2 + (bounds.top + bounds.height / 2 - saved.y) ** 2;
+      };
+      return distance(a) - distance(b);
+    });
+    const target = this.#visibleControl(original) ? original : candidates[0] ?? this.#root;
+    this.#hiddenFocus = null;
+    this.#restoreHiddenFocus = false;
+    target.focus({ preventScroll: true });
   }
 
   #shortcutsEnabled() {
@@ -7711,6 +7762,16 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (this.#layout === "tv") {
       this.#reportInput("remote");
+    }
+    if (this.#hiddenFocus !== null && !this.#sections.modes?.pip.suspended
+      && this.#root.getRootNode().activeElement === this.#root
+      && event.key !== "Tab" && event.key !== "Shift") {
+      this.#restoreHiddenFocus = true;
+      this.#send("SHOW_CONTROLS");
+      this.#restoreFocusOnWake();
+      this.#swallowSpaceKeyUp = event.key === " ";
+      event.preventDefault();
+      return;
     }
     const key = event.key;
     const target = event.composedPath()[0];
