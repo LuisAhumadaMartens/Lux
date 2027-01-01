@@ -222,6 +222,36 @@ part and its button the `notice-close` part. The button sends `DISMISS_NOTICE`.
 `modes.reconnecting` is present while playback waits for a dropped connection. The player dims the picture and draws
 the `reconnecting` part, a status under the spinner.
 
+#### The loading ring
+
+In a theme with a centre play button, the loading and buffering ring stands exactly where the triangle of the big play
+button is, with the same centre and the same drawing area of 24 units. In those units the ring has radius 7, a line of
+2.4, round ends and an arc of 288°.
+
+| Player width | Drawing area | Ring height | Line | Centre |
+|---|---|---|---|---|
+| 620 and up, or upright | 72 (Laser and Beam 60) | 49 (41) | 7.2 (6) | 50% |
+| 480 to 620 | 54 | 37 | 5.4 | 50% |
+| 340 to 480 | 52 | 36 | 5.2 | 41% |
+| 240 to 340 | 42 | 29 | 4.2 | 37%, or 28% where the bar is tall |
+| Under 240 | 36 | 25 | 3.6 | 46%, where the small play button is |
+
+With a disc (Lantern, Haze, Opal, Firefly and Daylight) the drawing area is 36, 30, then 28 below 480 px. From 240 to
+340 px there is no big play button, and the bar is tall in Opal and, while a live stream can rewind, in the glass themes
+and Horizon. The player works that out from the layout: a glass bar with two rows, or a live stream that can rewind with
+a glass bar or three rows.
+
+- A theme with a disc keeps the same disc behind the ring. When play turns into loading the disc neither moves nor
+  blinks; only the drawing inside changes, in 0.16 s. Without a disc, the ring and its still soft shadow fade in
+  together in 0.16 s, and out again the same way.
+- The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
+  still.
+- "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
+  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+- The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
+
+`web/loading_ring.mjs` places the ring and its shadow, and `web/centre_play.mjs` keeps the disc while the ring turns.
+
 ### Playback errors
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice
@@ -788,8 +818,8 @@ details fit.
 | Player width | Change to the ad band |
 | --- | --- |
 | Below 620 CSS px | The pod position reads “Ad 1/2”. Lux's Learn more action uses an icon and keeps its accessible name. |
-| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. With finger input, mute takes the place of the inline volume slider. |
-| Below 340 CSS px | The pod position and inline volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
+| Below 480 CSS px | The status strip shrinks to 24 px. The gaps and button padding tighten, and the transport row uses the same opaque surface as the status strip. A touch player has no volume slider. |
+| Below 340 CSS px | The pod position and the volume slider leave the band. Skip ad uses its icon and keeps its accessible name. |
 | Below 240 CSS px | Learn more leaves the band. Play, mute, fullscreen and the available Skip ad action share the row. The status strip uses “Skip in 3” while waiting and shrinks to 4 px when empty. |
 
 The player hides captions during the break and clears the inset when the break ends.
@@ -808,7 +838,8 @@ below 240 px.
 - The bar stands on an opaque strip. The strip is measured: it ends 8 px above the controls, or 4 px above a glass
   panel, and the ad container ends where the strip starts. A glass theme keeps its panel 10 px off the sides and 8 px
   off the lower edge.
-- The volume slider opens inside the row, left of the mute button. A pop-up would cover the ad.
+- The volume slider opens sideways inside the row, on the theme's side of the bar: mute comes after Play, or before
+  Learn more and Skip, which never move. A slider above the bar would cover the ad.
 - Upright players, players narrower than 340 px and touch players narrower than 480 px have no volume button during a
   break. `AD_VOLUME` holds one condition for each case, and `ReportAdVolume` tells the shared interface about it.
 - Such a player offers **Unmute** while the sound is off or the volume is zero. The button comes first in the group on
@@ -927,10 +958,11 @@ The real-device check belongs to the checklist in #22.
 
 The shared Settings menu provides the Captions and Speed submenus. Captions appears when a subtitle or caption track
 is present. The shared keyboard map handles `c`, so turning captions back on restores the last selected track.
-The volume slider draws its own track in the colours of the seek bar, filled up to the set level from the side that
-the control bar starts on. An open popover centres its pointer target on the visible panel and uses the active
-density's minimum target size. The extra area yields to neighbouring controls where their targets meet.
-When the up or down arrow changes the volume with no control focused, the popover shows for 1.2 seconds.
+The volume slider follows [Volume](ui.md#volume). `web/volume_slider.mjs` holds its styles and measurements: it draws
+the line, the dot and, for a glass theme, the capsule, and keeps the range input, transparent, on top for the pointer,
+the keyboard and screen readers. Keyboard focus opens it at once. When the up or down arrow changes the volume with no
+control focused, it shows for 1.2 seconds. On a page that cannot set the volume, on a phone or tablet and on a
+television, the input leaves the page and the accessibility tree.
 
 The mute button shows `volume_off` when the player is muted or its volume is zero, `volume_low` below half
 volume and `volume_on` from half volume up. Unmuting a player whose volume is below 0.05 sets it to 0.5, so

@@ -239,6 +239,7 @@ enum class OptionKind {
   kDisplaySize,
   kNext,
   kNextTitle,
+  kCaptionStyle,
   kSource,
   kUnknown,
 };
@@ -291,6 +292,9 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--next-title") {
     return OptionKind::kNextTitle;
   }
+  if (argument == "--caption-style") {
+    return OptionKind::kCaptionStyle;
+  }
   if (argument.starts_with('-')) {
     return OptionKind::kUnknown;
   }
@@ -305,7 +309,8 @@ bool RequiresValue(OptionKind kind) {
          kind == OptionKind::kCaptureVideoDigests ||
          kind == OptionKind::kWallClockOffset ||
          kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize ||
-         kind == OptionKind::kNext || kind == OptionKind::kNextTitle;
+         kind == OptionKind::kNext || kind == OptionKind::kNextTitle ||
+         kind == OptionKind::kCaptionStyle;
 }
 
 std::optional<std::string> NextValue(const std::vector<std::string>& args,
@@ -412,6 +417,13 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
     case OptionKind::kNextTitle:
       options->next_title = std::move(value);
       break;
+    case OptionKind::kCaptionStyle:
+      if (value.empty()) {
+        *error = "--caption-style requires a non-empty path";
+        return false;
+      }
+      options->caption_style_path = std::move(value);
+      break;
     case OptionKind::kCaBundle:
       if (value.empty()) {
         *error = "--ca-bundle requires a non-empty path";
@@ -482,6 +494,9 @@ std::string CheckOptionCombinations(const Options& options) {
   }
   if (options.fullscreen && options.headless) {
     return "--fullscreen cannot be combined with --headless";
+  }
+  if (options.caption_style_path.has_value() && options.headless) {
+    return "--caption-style cannot be combined with --headless";
   }
   if (options.display_size.has_value() && !options.headless) {
     return "--display-size requires --headless";
@@ -560,6 +575,8 @@ std::string HelpText() {
          "  --display-size <WxH>  Display size in pixels that a headless run "
          "reports\n"
          "  --ca-bundle <path>    Use a PEM CA bundle for HTTPS\n"
+         "  --caption-style <path>  Register a caption style file with the "
+         "window\n"
          "  --wall-clock-offset-ms <n>  Run a headless capture player's clock "
          "this far ahead\n"
          "  --log-level <level>   verbose, debug, info, warning or error\n"

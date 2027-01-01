@@ -133,6 +133,19 @@ TEST(WebVttCueStyleTest, ColourSyntaxCoversNamesHexAndFunctions) {
   }
 }
 
+TEST(WebVttCueStyleTest, BackgroundColourStylesTheBoxOfMatchingRuns) {
+  const auto runs = Runs(
+      "::cue(.boxed) { background-color: rgba(32, 64, 0, 0.8) }\n"
+      "::cue(.clear) { background-color: transparent-ish }",
+      "plain <c.boxed>boxed</c> <c.clear>clear</c>");
+  ASSERT_EQ(runs.size(), 4U);
+  EXPECT_FALSE(runs[0].has_background_color);
+  EXPECT_TRUE(runs[1].has_background_color);
+  EXPECT_EQ(runs[1].background_argb, 0xCC204000U);
+  EXPECT_FALSE(runs[1].has_foreground_color);
+  EXPECT_FALSE(runs[3].has_background_color);
+}
+
 TEST(WebVttCueStyleTest, FontWeightAcceptsKeywordsAndNumbers) {
   EXPECT_TRUE(Runs("::cue { font-weight: 700 }", "x")[0].bold);
   EXPECT_TRUE(Runs("::cue { font-weight: 600 }", "x")[0].bold);

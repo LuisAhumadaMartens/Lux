@@ -2,6 +2,7 @@
   "name": "Haze",
   "version": "0.1.0",
   "description": "One row that turns to glass under the pointer, with glass settings.",
+  "volume": "upwards",
   "layout": "inline",
   "bar": {
     "rest_px": 6,
@@ -21,6 +22,5 @@
   "shade": {
     "rest_opacity": 0.85
   },
-  "settings": "sheet",
-  "volume": "upwards"
+  "settings": "sheet"
 }

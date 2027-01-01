@@ -377,6 +377,7 @@
     "ui.time.separator": "slash",
     "ui.controls.centre_play": "bare",
     "ui.controls.volume_direction": "sideways",
+    "ui.controls.volume_side": "layout",
     "ui.controls.skip_feedback": "number",
     "ui.progress.preview": "thumbnail",
     "ui.progress.ad_marks": "dot",

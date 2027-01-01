@@ -7,6 +7,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <span>
@@ -279,6 +280,28 @@ void OfferNextVideo(lux::desktop_ui::DesktopWindow& window,
       .poster_width = 0,
       .poster_height = 0});
 }
+
+bool RegisterCaptionStyle(lux::desktop_ui::DesktopWindow& window,
+                          const std::string& path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file) {
+    std::cerr << "could not read the caption style " << path << "\n";
+    return false;
+  }
+  const std::string json((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
+  const lux::desktop_ui::CaptionStyleReport report =
+      window.RegisterCaptionStyle(json);
+  for (const lux::desktop_ui::CaptionStyleDiagnostic& diagnostic :
+       report.diagnostics) {
+    std::cerr << path << ": " << diagnostic.rule << " " << diagnostic.member
+              << ": " << diagnostic.message << "\n";
+  }
+  if (!report.registered) {
+    std::cerr << "the caption style " << path << " was refused\n";
+  }
+  return report.registered;
+}
 #endif
 
 using PlayerScenarioRunner = lux::cli::ScenarioRunner<umbra::player::Player>;
@@ -488,6 +511,10 @@ int Run(const lux::cli::Options& options) {
       return 1;
     }
     OfferNextVideo(*desktop_window, options);
+    if (options.caption_style_path.has_value() &&
+        !RegisterCaptionStyle(*desktop_window, *options.caption_style_path)) {
+      return 1;
+    }
     theme_evidence.Record(*desktop_window);
   }
 #endif
