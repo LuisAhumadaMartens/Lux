@@ -189,6 +189,7 @@ enum class MenuRowShape : std::uint8_t {
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
+  std::optional<Rect> press;
   TextBlock label;
   std::optional<TextBlock> value;
   std::optional<MenuTagLayout> tag;

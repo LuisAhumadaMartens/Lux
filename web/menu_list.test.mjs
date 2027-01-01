@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listChoiceLabel, listColumns, listSizes, openList } from "./menu_list.mjs";
+import { LIST_SHADE, listChoiceLabel, listColumns, listSizes, openList } from "./menu_list.mjs";
 
 const WIDE = { tv: false, touch: false, portrait: false, small: false };
 
@@ -26,6 +26,7 @@ test("touch makes the rows of a list taller and a television pads them without e
   assert.equal(television.width, 200);
   assert.equal(television["row-y"], 5);
   assert.equal(television["row-x"], 13);
+  assert.equal(television.lead, 0);
   assert.equal(television.gap, 16);
   assert.equal(television.radius, 11);
 });
@@ -60,4 +61,12 @@ test("both columns of a list come from the trailing side", () => {
       ["options", { opacity: 0, translate: `${way * 34}px 0` }, 200, { delay: 20 }],
     ]);
   }
+});
+
+test("the shade behind a list eases from its side without an edge", () => {
+  assert.deepEqual(LIST_SHADE[0], [0, .93]);
+  assert.deepEqual(LIST_SHADE.at(-1), [100, .1]);
+  const slopes = LIST_SHADE.slice(1).map(([at, opacity], index) => (LIST_SHADE[index][1] - opacity) / (at - LIST_SHADE[index][0]));
+  assert.ok(slopes.every((slope) => slope > 0));
+  slopes.slice(1).forEach((slope, index) => assert.ok(Math.abs(slope - slopes[index]) <= .006, `step ${index + 1}`));
 });

@@ -206,6 +206,29 @@ std::size_t GlyphsOfFace(const DrawList& list, std::size_t face_id) {
 }
 
 #ifdef LUX_TEST_THEME_FONTS
+std::shared_ptr<umbra::theme::ThemeFeed> InheritingDefaultTheme() {
+  static auto kStore = umbra::theme::MakeRuntimeThemeStore({}, nullptr);
+  std::string bundle = testing::DefaultBundle();
+  const auto replace = [&bundle](std::string_view from, std::string_view to) {
+    const std::size_t at = bundle.find(from);
+    EXPECT_NE(at, std::string::npos) << from;
+    if (at != std::string::npos) {
+      bundle.replace(at, from.size(), to);
+    }
+  };
+  replace(R"("$value":"{typography.font_family.player}")",
+          R"("$value":["inherit","system"])");
+  replace(R"("id":"cat.lux.theme.dawn")", R"("id":"cat.example.inherited")");
+  umbra::theme::RegistrationRequest request;
+  request.bundle = bundle;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::RegisteredTheme registered;
+  EXPECT_TRUE(kStore->Register(request, registered, diagnostics));
+  umbra::theme::ThemeSelection selection;
+  selection.id = registered.id;
+  return kStore->Open(selection, diagnostics);
+}
+
 TEST_P(DesktopUiGoldenTest, SwitchingToARegisteredThemeInstallsItsFontStack) {
   auto rig = MakeRig(Options());
   if (rig == nullptr) {
@@ -237,12 +260,14 @@ TEST_P(DesktopUiGoldenTest, SwitchingToARegisteredThemeInstallsItsFontStack) {
 }
 #endif
 
+#ifdef LUX_TEST_THEME_FONTS
 TEST_P(DesktopUiGoldenTest,
        AnInterfaceFontReplacesTheBundledFontOnTheNextFrame) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
   if (rig == nullptr) {
     return;
   }
+  ASSERT_TRUE(rig->ui->SetTheme(InheritingDefaultTheme(), {}).ok());
   testing::Playing(rig->harness);
   rig->ui->Frame(0);
   const DrawList bundled = rig->ui->GetDrawList();
@@ -258,6 +283,23 @@ TEST_P(DesktopUiGoldenTest,
   rig->ui->Frame(0);
   EXPECT_EQ(rig->ui->GetDrawList(), bundled);
 }
+
+TEST_P(DesktopUiGoldenTest, AnOfficialThemeKeepsItsOwnFontOverAnInterfaceFont) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  rig->ui->Frame(0);
+  const DrawList own = rig->ui->GetDrawList();
+  ASSERT_TRUE(
+      rig->ui
+          ->SetInterfaceFont(ReadCaptionFixture("noto_sans_hebrew_subset.ttf"))
+          .ok());
+  rig->ui->Frame(0);
+  EXPECT_EQ(rig->ui->GetDrawList(), own);
+}
+#endif
 
 TEST_P(DesktopUiGoldenTest, AFadingNoticeKeepsAskingForFrames) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
@@ -301,12 +343,14 @@ TEST_P(DesktopUiGoldenTest, AnUnreadableInterfaceFontKeepsTheCurrentFonts) {
   EXPECT_EQ(rig->ui->GetDrawList(), before);
 }
 
+#ifdef LUX_TEST_THEME_FONTS
 TEST_P(DesktopUiGoldenTest,
        ACaptionInAScriptTheFirstFontLacksUsesTheSystemFont) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
   if (rig == nullptr) {
     return;
   }
+  ASSERT_TRUE(rig->ui->SetTheme(InheritingDefaultTheme(), {}).ok());
   testing::Playing(rig->harness);
   ASSERT_TRUE(
       rig->ui->SetSystemFont(ReadCaptionFixture("noto_sans_arabic_subset.ttf"))
@@ -319,6 +363,7 @@ TEST_P(DesktopUiGoldenTest,
   rig->ui->Frame(0);
   EXPECT_GT(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
 }
+#endif
 
 TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
@@ -338,6 +383,28 @@ TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {
   rig->ui->SetCaptionPreferences(preferences);
   rig->ui->Frame(0);
   EXPECT_EQ(rig->ui->GetDrawList(), visible);
+}
+
+TEST_P(DesktopUiGoldenTest, PictureOffsetMovesVideoAndClipsItToTarget) {
+  RigOptions options = Options();
+  options.density = 2.0F;
+  std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->presenter->Get().SetOverlaySource(nullptr);
+  penumbra::desktop::PresentRequest request;
+  request.frame = &rig->backdrop.Frame();
+  rig->presenter->Window().SetPictureOffset(0);
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> still = rig->presenter->ReadbackTarget();
+  ASSERT_TRUE(still.ok()) << still.status();
+
+  rig->presenter->Window().SetPictureOffset(20.0F);
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> shifted = rig->presenter->ReadbackTarget();
+  ASSERT_TRUE(shifted.ok()) << shifted.status();
+  EXPECT_NE(Pixel(*still, 480, 10), Pixel(*shifted, 480, 10));
 }
 
 TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {

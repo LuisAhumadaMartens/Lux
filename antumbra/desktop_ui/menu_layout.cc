@@ -782,12 +782,17 @@ class SettingsPanel {
 }
 
 std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
+  std::optional<std::size_t> category;
   for (std::size_t index = 0; index < rows.size(); ++index) {
-    if (rows[index].hit.Contains(point)) {
+    if (!rows[index].press.value_or(rows[index].hit).Contains(point)) {
+      continue;
+    }
+    if (!rows[index].category) {
       return index;
     }
+    category = index;
   }
-  return std::nullopt;
+  return category;
 }
 
 namespace {

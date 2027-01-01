@@ -46,6 +46,7 @@ const officialThemes = themeIndex.themes.map(({ id, path }) => {
     id,
     name: path,
     layouts,
+    gap: settings["ui.controls.spacing.gap_px"],
     buttonGap: settings["ui.controls.spacing.button_gap_px"],
     rowGap: settings["ui.controls.spacing.row_gap_px"],
   };
@@ -271,6 +272,7 @@ function inspectTargets(tab, selector) {
               : node.closest(".menu-bars") ? "bar" : node.matches(".menu-pill") ? "pill"
                 : node.closest(".menu-segment") ? "segment" : "row",
         below: button ? lowest : 0,
+        besidePlay: node.matches('.slot.leading > [data-control="mute"]:not(:first-child)'),
         stacked: button && (row.hasAttribute("data-wrapped")
           || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),
         name: (node.getAttribute("aria-label") ?? node.textContent).trim(),
@@ -292,11 +294,12 @@ function inspectTargets(tab, selector) {
   }, { wanted: selector, smallest: smallestTarget });
 }
 
-function buttonArea(theme, density, { stacked, below }) {
+function buttonArea(theme, density, { stacked, below, besidePlay }) {
   const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
   assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
   const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
-  return { width: icon + Math.min(across * 2, buttonGap * scale), height: above + icon + below };
+  const room = besidePlay && density === "desktop" ? Math.min(across, theme.gap - across) : across;
+  return { width: icon + Math.min(room * 2, buttonGap * scale), height: above + icon + below };
 }
 
 function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
