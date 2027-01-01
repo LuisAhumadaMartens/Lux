@@ -1703,3 +1703,54 @@ test("fills the code squares of a glass theme darker", { skip }, async () => {
     assert.equal(await fill(), "rgba(16, 18, 30, 0.62)");
   });
 });
+
+test("lets every official theme control be pressed as soon as it starts to show", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    for (const theme of OFFICIAL) {
+      const name = theme.replace("cat.lux.theme.", "");
+      const bundle = await readFile(resolve(repositoryRoot, `themes/${name}.lux`), "utf8");
+      await tab.evaluate(({ text, id }) => {
+        const { player } = globalThis.fixture;
+        player.registerTheme(new TextEncoder().encode(text), { allowPublisherChange: true });
+        player.setSetting("ui.theme.id", id);
+      }, { text: bundle, id: theme });
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector("[part=controls]").hasAttribute("data-themed"));
+      await tab.evaluate(async () => {
+        const { element } = globalThis.fixture;
+        const waitFrame = () => new Promise((done) => requestAnimationFrame(done));
+        await waitFrame();
+        await waitFrame();
+        element.ui.dispatch("HIDE_CONTROLS");
+      });
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector("[part=root]").getAttribute("data-controls") === "hidden");
+      const target = await tab.evaluate(async () => {
+        const { element } = globalThis.fixture;
+        const shadow = element.shadowRoot;
+        element.ui.dispatch("SHOW_CONTROLS");
+        await new Promise((done) => requestAnimationFrame(done));
+        const buttons = [...shadow.querySelectorAll(".controls button:not([hidden])")]
+          .filter((button) => !button.disabled && button.getBoundingClientRect().width > 0);
+        const blocked = [];
+        for (const button of buttons) {
+          const box = button.getBoundingClientRect();
+          const hit = shadow.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          if (hit === null || !button.contains(hit)) {
+            blocked.push(`${button.dataset.control}:${hit?.getAttribute("class") ?? "null"}`);
+          }
+        }
+        const targetButton = buttons[0];
+        const box = targetButton.getBoundingClientRect();
+        globalThis.clickedDuringShow = false;
+        targetButton.addEventListener("click", () => {
+          globalThis.clickedDuringShow = true;
+        }, { once: true });
+        return { blocked, control: targetButton.dataset.control, x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      });
+      assert.deepEqual(target.blocked, [], `${theme} had blocked controls during show`);
+      await tab.mouse.click(target.x, target.y);
+      assert.equal(await tab.evaluate(() => globalThis.clickedDuringShow), true, `${theme} ${target.control} did not receive click`);
+    }
+  });
+});
