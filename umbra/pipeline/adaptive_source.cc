@@ -2763,8 +2763,9 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (PlaysInOutputMode(kind, track)) {
       return absl::OkStatus();
     }
-    return absl::FailedPreconditionError(
-        "rendition does not play on the output of this load");
+    return base::MakeError(
+        base::ErrorCode::kCodecUnsupported, base::UrlRedactor{},
+        {{"reason", "rendition does not play on the output of this load"}});
   }
 
   std::vector<std::shared_ptr<const manifest::Track>> StartupVideoCandidates() {
@@ -5747,86 +5748,75 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     return nullptr;
   }
 
-  enum class VideoSetCapabilityRank { kCertain, kUnknown, kUnsupported };
+  enum class VideoCapabilityRank { kCertain, kUnknown, kUnsupported };
 
-  VideoSetCapabilityRank CapabilityRankForVideoSet(
-      const manifest::SwitchingSet& set) const {
-    bool unknown = false;
+  VideoCapabilityRank RankVideo(
+      const std::shared_ptr<const manifest::Track>& track) const {
+    const auto& capability = RenditionCapabilityOf(track);
+    if (!capability.has_value()) {
+      return VideoCapabilityRank::kUnknown;
+    }
+    if (!capability->supported ||
+        !abr::PlaysInOutputMode(*capability, output_mode_)) {
+      return VideoCapabilityRank::kUnsupported;
+    }
+    if (!capability->output_modes.has_value()) {
+      return VideoCapabilityRank::kUnknown;
+    }
+    const auto modes = *capability->output_modes;
+    if (!modes.punch_out && !modes.texture) {
+      return VideoCapabilityRank::kUnsupported;
+    }
+    const bool can_punch_out =
+        modes.punch_out && output_mode_ != penumbra::OutputMode::kTexture;
+    const bool smooth_texture = modes.texture && capability->smooth &&
+                                output_mode_ != penumbra::OutputMode::kPunchOut;
+    return can_punch_out || smooth_texture ? VideoCapabilityRank::kCertain
+                                           : VideoCapabilityRank::kUnknown;
+  }
+
+  std::shared_ptr<const manifest::Track> PreferredVideoTrack(
+      const manifest::SwitchingSet& set,
+      std::shared_ptr<const manifest::Track> preferred) const {
+    auto best_rank = RankVideo(preferred);
     for (const auto& track : set.tracks) {
-      if (track == nullptr || track->type() != penumbra::StreamType::kVideo) {
-        continue;
+      if (best_rank == VideoCapabilityRank::kCertain) {
+        break;
       }
-      const std::optional<abr::RenditionCapability>& capability =
-          RenditionCapabilityOf(track);
-      if (!capability.has_value()) {
-        unknown = true;
-        continue;
-      }
-      const bool plays_in_output =
-          abr::PlaysInOutputMode(*capability, output_mode_);
-      bool certain = false;
-      if (output_mode_ == penumbra::OutputMode::kPunchOut) {
-        certain = capability->output_modes.has_value() &&
-                  capability->output_modes->punch_out;
-      } else if (output_mode_ == penumbra::OutputMode::kTexture) {
-        certain = capability->smooth;
-      } else {
-        certain = (capability->output_modes.has_value() &&
-                   capability->output_modes->punch_out) ||
-                  capability->smooth;
-      }
-      if (capability->supported && plays_in_output && certain) {
-        return VideoSetCapabilityRank::kCertain;
-      }
-      if (capability->supported && plays_in_output) {
-        unknown = true;
+      const auto rank = RankVideo(track);
+      if (rank < best_rank) {
+        preferred = track;
+        best_rank = rank;
       }
     }
-    return unknown ? VideoSetCapabilityRank::kUnknown
-                   : VideoSetCapabilityRank::kUnsupported;
+    return preferred;
   }
 
   const manifest::SwitchingSet* PreferredVideoSet(
       const manifest::Period& period,
       const manifest::SwitchingSet* preferred) const {
-    if (config_.capabilities == nullptr) {
-      return preferred == nullptr
-                 ? FirstPlayableSet(period, penumbra::StreamType::kVideo)
-                 : preferred;
+    if (config_.capabilities == nullptr || preferred == nullptr) {
+      return preferred;
     }
-    const manifest::SwitchingSet* first = nullptr;
-    bool multiple = false;
+    const auto rank_set = [this](const manifest::SwitchingSet& set) {
+      return RankVideo(PreferredVideoTrack(set, set.tracks.front()));
+    };
+    auto best_rank = rank_set(*preferred);
     for (const auto& set : period.switching_sets) {
-      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
-        continue;
-      }
-      if (first != nullptr) {
-        multiple = true;
+      if (best_rank == VideoCapabilityRank::kCertain) {
         break;
       }
-      first = set.get();
-    }
-    if (!multiple) {
-      return preferred == nullptr ? first : preferred;
-    }
-    const manifest::SwitchingSet* first_unknown = nullptr;
-    for (const auto& set : period.switching_sets) {
-      if (set->type != penumbra::StreamType::kVideo || set->tracks.empty()) {
+      if (set.get() == preferred || set->type != penumbra::StreamType::kVideo ||
+          set->tracks.empty()) {
         continue;
       }
-      const VideoSetCapabilityRank rank = CapabilityRankForVideoSet(*set);
-      if (rank == VideoSetCapabilityRank::kCertain) {
-        return set.get();
-      }
-      if (rank == VideoSetCapabilityRank::kUnknown &&
-          first_unknown == nullptr) {
-        first_unknown = set.get();
+      const auto rank = rank_set(*set);
+      if (rank < best_rank) {
+        preferred = set.get();
+        best_rank = rank;
       }
     }
-    if (first_unknown != nullptr) {
-      return first_unknown;
-    }
-    return preferred == nullptr ? first : preferred;
+    return preferred;
   }
 
   std::shared_ptr<const manifest::Track> TrackForPeriod(
@@ -5864,15 +5854,20 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
     if (selected_set == nullptr) {
       return nullptr;
     }
+    auto track = selected_set->tracks.front();
     if (current != nullptr) {
-      const auto found =
-          std::ranges::find(selected_set->tracks, current->id,
-                            [](const auto& track) { return track->id; });
+      const auto found = std::ranges::find(
+          selected_set->tracks, current->id,
+          [](const auto& candidate) { return candidate->id; });
       if (found != selected_set->tracks.end()) {
-        return *found;
+        track = *found;
       }
     }
-    return selected_set->tracks.front();
+    if (type == penumbra::StreamType::kVideo &&
+        config_.capabilities != nullptr) {
+      return PreferredVideoTrack(*selected_set, std::move(track));
+    }
+    return track;
   }
 
   absl::Status Select(

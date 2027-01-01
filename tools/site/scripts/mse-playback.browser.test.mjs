@@ -65,8 +65,7 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
 }, async () => {
   const { server, origin } = await createFixtureServer({
     addFiles(files) {
-      files.set("/codec-selection/dash.mpd", {
-        body: Buffer.from(`<?xml version="1.0"?>
+      const manifest = `<?xml version="1.0"?>
 <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
      mediaPresentationDuration="PT12S" minBufferTime="PT4S">
   <Period id="0" start="PT0S">
@@ -97,7 +96,13 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
       </Representation>
     </AdaptationSet>
   </Period>
-</MPD>`),
+</MPD>`;
+      files.set("/codec-selection/dash.mpd", {
+        body: Buffer.from(manifest),
+        type: "application/dash+xml",
+      });
+      files.set("/codec-selection/hevc-only.mpd", {
+        body: Buffer.from(manifest.replace(/<AdaptationSet id="av1"[\s\S]*?<\/AdaptationSet>/, "")),
         type: "application/dash+xml",
       });
       files.set("/codec-selection/master.m3u8", {
@@ -131,6 +136,21 @@ ${segments}#EXT-X-ENDLIST
     const page = await browser.newPage();
     const failures = [];
     page.on("pageerror", (error) => failures.push(error.message));
+    await page.addInitScript(() => {
+      const isTypeSupported = MediaSource.isTypeSupported.bind(MediaSource);
+      MediaSource.isTypeSupported = (type) =>
+        !type.includes("hvc1") && isTypeSupported(type);
+      if (typeof VideoDecoder === "function") {
+        const isConfigSupported = VideoDecoder.isConfigSupported.bind(VideoDecoder);
+        VideoDecoder.isConfigSupported = async (configuration) => {
+          if (configuration.codec.startsWith("hvc1")) {
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            return { supported: false, config: configuration };
+          }
+          return isConfigSupported(configuration);
+        };
+      }
+    });
     await page.goto(origin);
     const results = await page.evaluate(async (sources) => {
       const { LuxPlayer } = await import("/lux.mjs");
@@ -173,16 +193,20 @@ ${segments}#EXT-X-ENDLIST
             tracks: player.videoTracks.map(({ codec, playable, selected }) =>
               ({ codec, playable, selected })),
           });
+        } catch (error) {
+          results.push({ source, error: player.error?.message ?? error.message });
         } finally {
           player.dispose();
           video.remove();
         }
       }
       return results;
-    }, ["/codec-selection/dash.mpd", "/codec-selection/master.m3u8"]);
+    }, ["/codec-selection/dash.mpd", "/codec-selection/master.m3u8", "/codec-selection/hevc-only.mpd"]);
     assert.deepEqual(failures, []);
-    assert.equal(results.length, 2, JSON.stringify(results));
-    for (const result of results) {
+    assert.equal(results.length, 3, JSON.stringify(results));
+    const [dash, hls, hevcOnly] = results;
+    assert.match(hevcOnly.error ?? "", /\bLUX-4001\b/, JSON.stringify(hevcOnly));
+    for (const result of [dash, hls]) {
       const diagnostic = JSON.stringify(result);
       assert.equal(result.committedOutput, "mse", diagnostic);
       assert.ok(result.currentTime > 0.25, diagnostic);

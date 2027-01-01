@@ -5520,8 +5520,7 @@ TEST(AdaptiveSourceStartupTest, UnknownOnlyChoiceKeepsTheFirstVideoSet) {
       "hevc");
 }
 
-TEST(AdaptiveSourceStartupTest,
-     DashPeriodSelectionPrefersCertainCodecOverMatchingUnknownSet) {
+std::string DashPeriodVideo(bool hevc_confirmed) {
   base::TestTaskEnvironment environment;
   AdaptiveSourceConfig config = MakeConfig(environment);
   manifest::Presentation presentation = *config.presentation;
@@ -5549,23 +5548,42 @@ TEST(AdaptiveSourceStartupTest,
   matching_video.type = penumbra::StreamType::kVideo;
   matching_video.tracks.push_back(
       MakeCodecVideoTrack("hevc-second", "hvc1.1.6.L120.90"));
-  second.switching_sets.push_back(manifest::Freeze(std::move(matching_video)));
   manifest::SwitchingSet av1_video;
   av1_video.id = manifest::SwitchingSetId("av1");
   av1_video.type = penumbra::StreamType::kVideo;
   av1_video.tracks.push_back(
       MakeCodecVideoTrack("av1-second", "av01.0.08M.08"));
   second.switching_sets.push_back(manifest::Freeze(std::move(av1_video)));
+  second.switching_sets.push_back(manifest::Freeze(std::move(matching_video)));
   presentation.periods.push_back(manifest::Freeze(std::move(second)));
   config.presentation =
       std::make_shared<const manifest::Presentation>(std::move(presentation));
   config.initial_position = penumbra::MediaTime::FromSeconds(4);
-  config.capabilities =
-      MakeCodecSelectionConfig(environment, manifest::Protocol::kDash, true)
-          .capabilities;
+  auto capabilities = std::make_shared<FixedCapabilityProvider>();
+  capabilities->answers.emplace(
+      penumbra::CodecId::kHevc,
+      penumbra::DecodingCapability{
+          .supported = true,
+          .smooth = hevc_confirmed,
+          .power_efficient = false,
+          .preferred_output_mode = penumbra::OutputMode::kTexture,
+          .output_modes = {.texture = true, .punch_out = false},
+          .accepts_fragments = false});
+  capabilities->answers.emplace(
+      penumbra::CodecId::kAv1,
+      capabilities->answers.at(penumbra::CodecId::kHevc));
+  capabilities->answers.at(penumbra::CodecId::kAv1).smooth = true;
+  config.capabilities = std::move(capabilities);
+  return SelectedVideoForConfig(environment, std::move(config));
+}
 
-  EXPECT_EQ(SelectedVideoForConfig(environment, std::move(config)),
-            "av1-second");
+TEST(AdaptiveSourceStartupTest,
+     DashPeriodSelectionPrefersCertainCodecOverMatchingUnknownSet) {
+  EXPECT_EQ(DashPeriodVideo(false), "av1-second");
+}
+
+TEST(AdaptiveSourceStartupTest, DashPeriodKeepsMatchingSetWhenBothAreCertain) {
+  EXPECT_EQ(DashPeriodVideo(true), "hevc-second");
 }
 
 TEST(AdaptiveSourceStartupTest, DefaultEstimateStartsAtTheHighestRungItFits) {
