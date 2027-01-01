@@ -26,7 +26,7 @@ import {
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
-import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
   adMarkAt, captionClearance, hidesCaptionsWhileDragging, placeSeekPreview, SEEK_PREVIEW_STYLE, seekPreviewBottom,
@@ -437,7 +437,6 @@ const STYLE = `
 }
 .replay-overlay[data-disc] > button[data-control="replay_centre"] {
   --replay-icon: var(--lux-replay-disc-icon);
-  overflow: hidden;
 }
 .replay-overlay[data-glass] > button[data-control="replay_centre"] {
   isolation: isolate;
@@ -1867,20 +1866,43 @@ ${VOLUME_STYLE}.root[data-tight] .region {
 }
 .menu {
   --menu-bottom: calc(var(--lux-target-minimum) * 2 + var(--lux-spacing-large));
+  --menu-pad-block: var(--lux-spacing-small);
+  --menu-pad-inline: var(--lux-spacing-small);
+  --menu-corner-radius: var(--lux-radius-medium);
+  display: flex;
+  flex-direction: column;
   position: absolute;
   right: var(--lux-spacing-medium);
   bottom: var(--menu-bottom);
   z-index: var(--lux-layer-controls);
   min-width: calc(var(--lux-target-minimum) * 3);
   max-height: calc(100% - var(--menu-bottom) - var(--lux-spacing-small) * 3);
-  overflow-y: auto;
-  overscroll-behavior: contain;
   margin: 0;
-  padding: var(--lux-spacing-small);
+  padding-block: var(--menu-pad-block) var(--menu-pad-bottom, var(--menu-pad-block));
+  padding-inline: var(--menu-pad-inline) var(--menu-pad-end, var(--menu-pad-inline));
   list-style: none;
-  border-radius: var(--lux-radius-medium);
+  border-radius: var(--menu-corner-radius);
   background: var(--lux-color-surface-overlay);
   box-shadow: var(--lux-elevation-panel);
+}
+.menu-scroll {
+  --menu-scroll-inset: var(--lux-spacing-none);
+  --menu-scroll-block: calc(var(--menu-pad-block) - var(--menu-scroll-inset));
+  --menu-scroll-bottom: calc(var(--menu-pad-bottom, var(--menu-pad-block)) - var(--menu-scroll-inset));
+  --menu-scroll-start: calc(var(--menu-pad-inline) - var(--menu-scroll-side, var(--lux-spacing-none)));
+  --menu-scroll-end: calc(var(--menu-pad-end, var(--menu-pad-inline)) - var(--menu-scroll-side, var(--lux-spacing-none)));
+  position: relative;
+  flex: auto;
+  min-height: 0;
+  margin-block: calc(-1 * var(--menu-scroll-block)) calc(-1 * var(--menu-scroll-bottom));
+  margin-inline: calc(-1 * var(--menu-scroll-start)) calc(-1 * var(--menu-scroll-end));
+  padding-block: var(--menu-scroll-block) var(--menu-scroll-bottom);
+  padding-inline: var(--menu-scroll-start) var(--menu-scroll-end);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.menu-scroll[data-scrollable], .menu[data-turning] > .menu-scroll {
+  --menu-scroll-inset: min(var(--menu-pad-block), calc(var(--menu-corner-radius) * .3));
 }
 .menu[data-plugin] {
   z-index: calc(var(--lux-layer-controls) + 1);
@@ -1898,8 +1920,6 @@ ${VOLUME_STYLE}.root[data-tight] .region {
   min-width: min(calc(var(--lux-target-minimum) * 3), var(--menu-width));
   max-width: var(--menu-width);
   box-sizing: border-box;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .menu ul {
   margin: 0;
@@ -1951,8 +1971,6 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   z-index: calc(var(--lux-layer-controls) + 1);
   max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
   box-sizing: border-box;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .root[data-width-compact]:not([data-width-small], [data-ad]) .menu {
   right: var(--lux-width-compact-menu-end-inset);
@@ -1963,6 +1981,7 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   right: auto;
 }
 .root[data-width-small]:not([data-ad]) .menu {
+  --menu-corner-radius: var(--lux-spacing-none);
   --menu-close-top: var(--lux-width-small-menu-close-top);
   --menu-close-end: var(--lux-width-small-menu-close-end);
   inset: 0;
@@ -1971,11 +1990,16 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   max-height: none;
   border-radius: inherit;
   background: var(--lux-color-surface-overlay);
+}
+.root[data-width-small]:not([data-ad]) .menu-scroll {
   scrollbar-width: thin;
 }
-.root:not([data-ad]) .menu[data-more] {
+.root:not([data-ad]) .menu-scroll[data-more],
+.menu[data-menu-style="panel"] > .menu-scroll[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
+  mask-size: 100% calc(100% + 2 * var(--menu-scroll-inset));
+  mask-position: center;
 }
 .menu-close {
   display: none;
@@ -1983,7 +2007,7 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
 .root[data-width-compact]:not([data-ad]) .menu-close {
   display: flex;
   position: sticky;
-  top: calc(var(--menu-close-top) - var(--lux-spacing-small));
+  top: calc(var(--menu-close-top) - var(--lux-spacing-small) - var(--menu-scroll-inset));
   margin-inline: auto calc(var(--menu-close-end) - var(--lux-spacing-small));
   margin-block-end: var(--lux-spacing-small);
   width: var(--lux-width-small-menu-close-size);
@@ -3960,7 +3984,8 @@ export class LuxPlayerElement extends HTMLElement {
     const menuList = element("ul", { role: "menu" });
     const menuClose = element("button", { class: "menu-close", type: "button", text: "×" });
     const menuOptions = element("ul", { role: "menu", class: "menu-options" });
-    const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuClose, menuList]);
+    const menuScroll = element("div", { class: "menu-scroll" }, [menuClose, menuList]);
+    const menu = element("div", { part: "menu", class: "menu", hidden: "" }, [menuScroll]);
     const politeLive = element("div", { class: "sr-only", role: "status", "aria-live": "polite" });
     const assertiveLive = element("div", { class: "sr-only", "aria-live": "assertive", "aria-atomic": "true" });
 
@@ -3997,7 +4022,7 @@ export class LuxPlayerElement extends HTMLElement {
       spinner: spinnerIcon,
       error, errorBody: errorSummary, errorDetails, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, statsShade, stats, statsRows, statsClose, statsCopy,
-      rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuClose, menuList, menuOptions, politeLive,
+      rotateHint, buffered, played, markers, seek, seekbar, track, scrubTime, controls, menu, menuScroll, menuClose, menuList, menuOptions, politeLive,
       assertiveLive, bar, progress, leading, trailing, time, timeSecondary, spacer, topRegions, centreRegions,
       minimalChrome, minimalPlay, minimalFullscreen, minimalProgress,
     };
@@ -4700,7 +4725,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const [name, value] of Object.entries(sizes.glass ?? {})) {
       root.style.setProperty(`--control-glass-${name}`, `${value}px`);
     }
-    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap],
+    for (const [name, value] of [["box", sizes.box], ["gap", sizes.gap], ["button-gap", sizes.buttonGap], ["mute-gap", sizes.muteGap],
       ["row-gap", sizes.rowGap], ["side", sizes.side], ["bottom", sizes.bottom], ["glass-top", sizes.glassTop],
       ["button-reach", sizes.buttonAbove], ["button-across", sizes.buttonAcross],
       ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
@@ -4844,6 +4869,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (player !== undefined && this.#applyPlayerWidth(player.contentRect.width)) {
         this.#observePlayerAgain();
       }
+      this.#syncMenuScroll();
       this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
       if (this.#adBar !== null) {
@@ -6527,8 +6553,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderMenu() {
-    const container = this.#parts.menu;
-    const list = this.#parts.menuList;
+    const { menu: container, menuScroll, menuList: list } = this.#parts;
     const level = this.#menuLevel();
     this.#syncVolumePopup();
     if (level === null) {
@@ -6552,12 +6577,14 @@ export class LuxPlayerElement extends HTMLElement {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
       usualSpeed: () => this.#text("menu.speed.normal"), detailed: this.#showsDetail(),
     };
-    const entries = (columns === null ? level.node : this.#sections.menu.root).children.map((child) => {
+    const children = (columns === null ? level.node : this.#sections.menu.root).children;
+    const statisticsIndex = children.findIndex((child) => child.id === STATISTICS_MENU_ITEM);
+    const entries = children.map((child, menuIndex) => {
       if (child.id === STATISTICS_MENU_ITEM) {
-        return { kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
+        return { menuIndex, kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
       }
       return {
-        kind: child.kind, selected: child.selected,
+        menuIndex, kind: child.kind, selected: child.selected,
         ...(style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
         ...(style === "panel" ? menuRowText(child, level.node, texts)
           : { label: style === "list" ? listChoiceLabel(child, texts.label) : this.#nodeLabel(child) }),
@@ -6567,7 +6594,12 @@ export class LuxPlayerElement extends HTMLElement {
       kind: child.kind, selected: child.selected, label: listChoiceLabel(child, texts.label),
     }));
     if ((columns !== null || level.trail.length === 0) && this.#sections.menu.plugin !== true) {
-      entries.push(...this.#menuCommands());
+      const commands = this.#menuCommands();
+      if (style === "panel" && columns === null && statisticsIndex >= 0) {
+        entries.splice(statisticsIndex, 0, ...commands);
+      } else {
+        entries.push(...commands);
+      }
     }
     const menu = this.#sections.menu;
     const showBack = columns === null && (level.trail.length > 0 || menu.plugin === true);
@@ -6599,16 +6631,16 @@ export class LuxPlayerElement extends HTMLElement {
     const dot = moves && columns !== null && !opening && !turns ? chosenDot(options)?.top ?? null : null;
     if (rebuilt) {
       this.#menuKey = key;
-      container.scrollTop = 0;
+      menuScroll.scrollTop = 0;
       this.#removeMenuHeader();
       if (showBack) {
         const back = element("button", { part: "button menu-back", class: "menu-back", type: "button", "aria-label": title, text: `‹ ${title}` });
         if (style !== null) {
           back.replaceChildren(this.#menuIcon("icon.back"), element("span", { class: "menu-label", text: title }));
         }
-        container.insertBefore(back, list);
+        menuScroll.insertBefore(back, list);
       } else if (style !== null && columns === null) {
-        container.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
+        menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
       this.#renderMenuClose(style);
       const made = entries.map((entry, index) => {
@@ -6618,7 +6650,7 @@ export class LuxPlayerElement extends HTMLElement {
         if (entry.control !== undefined) {
           properties["data-menu-control"] = String(entry.control);
         } else {
-          properties[columns === null ? "data-index" : "data-category"] = String(index);
+          properties[columns === null ? "data-index" : "data-category"] = String(entry.menuIndex);
         }
         if (entry.kind === "submenu") {
           properties["aria-haspopup"] = "menu";
@@ -6654,7 +6686,9 @@ export class LuxPlayerElement extends HTMLElement {
     const kept = this.#menuHighlight === level.highlighted
       ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
       : undefined;
-    const highlighted = kept ?? (columns?.inside ? options.children : items)[level.highlighted];
+    const engineHighlighted = style === "panel"
+      ? items.find((item) => item.dataset.index === String(level.highlighted)) : undefined;
+    const highlighted = kept ?? engineHighlighted ?? (columns?.inside ? options.children : items)[level.highlighted];
     rows.forEach((item) => {
       item.toggleAttribute("data-highlighted", item === highlighted);
       item.setAttribute("tabindex", item === highlighted ? "0" : "-1");
@@ -6666,7 +6700,8 @@ export class LuxPlayerElement extends HTMLElement {
       highlighted?.focus({ preventScroll: true });
     }
     const current = this.#root.getRootNode().activeElement;
-    const scroller = style === "list" ? current?.parentElement : container;
+    this.#syncMenuScroll();
+    const scroller = style === "list" ? current?.parentElement : menuScroll;
     if (list.contains(current) || options.contains(current)) {
       const panel = scroller.getBoundingClientRect();
       const item = current.getBoundingClientRect();
@@ -6692,8 +6727,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #groupMenuRows(items, entries, page) {
-    const nodes = entries.map((entry, index) => index < page.children.length
-      ? { ...page.children[index], label: entry.label } : undefined);
+    const nodes = entries.map((entry) => entry.menuIndex === undefined
+      ? undefined : { ...page.children[entry.menuIndex], label: entry.label });
     return groupedRows(items, nodes, {
       title: (key) => this.#text(key),
       nowLine: (node) => this.#text("menu.quality.playing_now", { value: playingText(node?.video) }),
@@ -6721,7 +6756,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderSheetMenu(style) {
-    const { menu: container, menuList: list, menuOptions, menuClose } = this.#parts;
+    const { menu: container, menuScroll, menuList: list, menuOptions, menuClose } = this.#parts;
     const menu = this.#sections.menu;
     const view = sheetView(menu);
     if (view === null) return;
@@ -6747,7 +6782,7 @@ export class LuxPlayerElement extends HTMLElement {
     const turn = moves && turns ? { ...this.#takeMenuPage(shown.path), forwards: view.paged } : null;
     if (rebuilt) {
       this.#menuKey = key;
-      const scrolled = turns || opening ? 0 : container.scrollTop;
+      const scrolled = turns || opening ? 0 : menuScroll.scrollTop;
       this.#removeMenuHeader();
       menuOptions.remove();
       const icon = (token) => this.#menuIcon(token);
@@ -6759,14 +6794,14 @@ export class LuxPlayerElement extends HTMLElement {
           this.#menuIcon("icon.back"), element("span", { class: "menu-label", text: title }),
         ]);
         back.firstChild.classList.add("icon-mirrors");
-        container.insertBefore(back, list);
+        menuScroll.insertBefore(back, list);
       } else {
-        container.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
+        menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
       this.#renderMenuClose(style);
       list.classList.toggle("menu-blocks", !view.paged);
       list.replaceChildren(...(view.paged ? sheetPageContent(view.node, tools) : sheetContent(view.node, commands, tools)));
-      container.scrollTop = scrolled;
+      menuScroll.scrollTop = scrolled;
     }
     const items = [...list.querySelectorAll('[role^="menuitem"]')];
     const spot = `${menu.path.join()}:${menu.highlighted}`;
@@ -6783,10 +6818,11 @@ export class LuxPlayerElement extends HTMLElement {
     if (moved || !this.#menuContainsFocus()) {
       highlighted?.focus({ preventScroll: true });
     }
+    this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
-      const panel = container.getBoundingClientRect();
+      const panel = menuScroll.getBoundingClientRect();
       const item = highlighted.getBoundingClientRect();
-      container.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
+      menuScroll.scrollTop += Math.floor(Math.min(0, item.top - panel.top))
         + Math.ceil(Math.max(0, item.bottom - panel.bottom));
     }
     this.#menuHighlight = spot;
@@ -6822,7 +6858,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #moveColumns(opening, turn, shown) {
-    const { menu, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const motion = this.#menuMotion;
     if (opening) {
       this.#menuToggled = true;
@@ -6832,7 +6868,7 @@ export class LuxPlayerElement extends HTMLElement {
       });
     } else if (turn !== null) {
       turnList(motion, {
-        menu, categories: menuList, options: menuOptions, past: turn.past,
+        scroller: menuScroll, categories: menuList, options: menuOptions, past: turn.past,
         down: shown.category > this.#menuShown.category, from: this.#menuShown.category,
       });
     }
@@ -6901,7 +6937,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #menuHeader() {
-    return [...this.#parts.menu.querySelectorAll(":scope > :is(.menu-back, .menu-title)")];
+    return [...this.#parts.menuScroll.querySelectorAll(":scope > :is(.menu-back, .menu-title)")];
   }
 
   #removeMenuHeader() {
@@ -6915,9 +6951,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #takeMenuPage(path) {
-    const { menu, menuList } = this.#parts;
+    const { menu, menuScroll, menuList } = this.#parts;
     const height = this.#menuMotion.height(menu);
-    const top = `${-menu.scrollTop}px`;
+    const top = `${-menuScroll.scrollTop}px`;
     const rows = menuList.cloneNode(false);
     rows.append(...menuList.children);
     const past = element("div", { class: "menu-past", "aria-hidden": "true", inert: "" },
@@ -6927,7 +6963,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #moveMenu(opening, turn, shown) {
-    const { menu, menuList } = this.#parts;
+    const { menu, menuScroll, menuList } = this.#parts;
     if (opening) {
       this.#menuToggled = true;
       this.#menuMotion.open({
@@ -6935,9 +6971,11 @@ export class LuxPlayerElement extends HTMLElement {
       });
     } else if (turn !== null) {
       this.#menuMotion.turn({
-        menu, ...turn, content: [...this.#menuHeader(), menuList],
+        menu, scroller: menuScroll, ...turn, content: [...this.#menuHeader(), menuList],
         mirrored: this.#sections.modes?.rtl === true,
-        scale: this.#layout === "tv" && !isSheetStyle(menu.getAttribute("data-menu-style")) ? MENU_TV_SCALE : 1,
+        scale: menuTransitionScale({
+          tv: this.#layout === "tv", style: menu.getAttribute("data-menu-style"),
+        }),
       });
     } else if (shown.chosen >= 0 && shown.chosen !== this.#menuShown?.chosen) {
       this.#menuMotion.choose(this.#menuItems()[shown.chosen]?.querySelector(".icon"));
@@ -6950,7 +6988,6 @@ export class LuxPlayerElement extends HTMLElement {
     const style = this.#sections.menu.plugin === true && themed === "panel" ? null : themed;
     const menu = this.#parts.menu;
     if (isSheetStyle(style)) {
-      menu.removeAttribute("data-more");
       applySheetMenu(menu, style, {
         tv: this.#layout === "tv", touch: this.#layout === "mobile",
         portrait: this.#visibleHeight() > root.clientWidth,
@@ -7020,11 +7057,17 @@ export class LuxPlayerElement extends HTMLElement {
     item.toggleAttribute("data-break", previous?.kind === "submenu");
   }
 
+  #syncMenuScroll() {
+    const { menu, menuScroll } = this.#parts;
+    menuScroll.toggleAttribute("data-scrollable", !menu.hidden && menu.getAttribute("data-menu-style") !== "list"
+      && menuScroll.scrollHeight > menuScroll.clientHeight);
+  }
+
   #syncMenuFade() {
-    const { menu, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const columns = menu.getAttribute("data-menu-style") === "list";
-    for (const node of [menu, menuList, menuOptions]) {
-      node.toggleAttribute("data-more", (node === menu) !== columns
+    for (const node of [menuScroll, menuList, menuOptions]) {
+      node.toggleAttribute("data-more", (node === menuScroll) !== columns
         && node.scrollHeight > node.scrollTop + node.clientHeight + 1);
     }
   }
@@ -7087,8 +7130,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const offset = direction === 0 ? -1 : 1;
     const next = items[(index + offset + items.length) % items.length];
+    const engineHighlighted = style === "panel"
+      ? items.find((item) => item.dataset.index === String(this.#menuHighlight)) : items[this.#menuHighlight];
     const local = next.hasAttribute("data-menu-control")
-      || (target.hasAttribute("data-menu-control") && next === items[this.#menuHighlight]);
+      || (target.hasAttribute("data-menu-control") && next === engineHighlighted);
     if (!local) {
       return false;
     }
@@ -7841,7 +7886,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #endFingerFeedback() {
     this.#parts.seekbar.removeAttribute("data-finger-scrub");
-    this.#paintSeek();
+    this.#showSeekPreview(false);
   }
 
   #onSeekPointerCancel(event) {

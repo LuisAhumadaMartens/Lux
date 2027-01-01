@@ -349,12 +349,12 @@ key = "ui.fullscreen.swipe_gesture"
 type = "boolean"
 default = false
 unit = ""
-platforms = ["web"]
+platforms = ["macos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. Off by default. Other directions leave page scrolling available."
+description = "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. On macOS the gesture works with or without reduced motion. Off by default. Other directions leave page scrolling available."
 
 [[settings]]
 key = "ui.pip.enabled"

@@ -1128,8 +1128,11 @@ std::vector<Input> InputTranslator::Translate(
   now_us_ = now_us;
   std::vector<Input> out;
   if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
-      event.type == SDL_EVENT_KEY_DOWN) {
+      event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_KEY_DOWN) {
     interaction_.keyboard = event.type == SDL_EVENT_KEY_DOWN;
+  }
+  if (event.type == SDL_EVENT_KEY_DOWN) {
+    interaction_.menu_row.reset();
   }
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:

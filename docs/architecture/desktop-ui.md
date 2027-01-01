@@ -30,6 +30,8 @@ platform headers. It is built when
   press state and the chrome's fade value. It reads no clock and no GPU state, so its output is deterministic.
 - The playhead is extrapolated per frame with `position + rate × (t − anchor)`, clamped to the seekable window,
   as ADR-0028 specifies. The seek bar therefore moves smoothly at 120 and 144 Hz without a snapshot per refresh.
+- On macOS, the opt-in fullscreen slide applies a resistive vertical offset to the video placement. The presenter
+  clips the translated picture to the fixed target; reduced motion leaves it at rest.
 - `UiOverlayBuilder` implements `penumbra::desktop::OverlaySource`. It turns the draw list into an `OverlayFrame`
   (vertices, batches and atlas updates) and includes no GPU header, so any presenter can draw it. `DesktopUi` passes
   it to `Presenter::SetOverlaySource`; the presenter calls `BuildOverlay` once per `Present` after it has acquired
@@ -648,6 +650,18 @@ backend and forwards finger and trackpad scrolls with the same mouse ID and the 
 carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
 same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
 `SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
+
+With [`ui.fullscreen.swipe_gesture`](../reference/settings/ui.md#ui.fullscreen.swipe_gesture) enabled, slide up on
+the picture to enter real fullscreen on macOS or down to leave it. The picture follows the slide after 14 points
+and stays clipped to the player. The gesture arms at 72 points with a soft pull, disarms below 52 points and
+springs back on an early release. With reduced motion the same gesture works while the picture stays still.
+
+The AppKit bridge compares the scroll location with a settled cursor location, using the same 12-sample history,
+8 ms settling time and 4-point displacement as the web player. It leaves other wheel events to SDL, excludes
+controls and overlays, and finishes at momentum or after 420 ms. For phase-less events, a bounded decay
+estimator also ends the slide at an inferred lift. Both heuristics can misclassify input. Testing on a physical
+touchscreen would verify how scroll events map to AppKit locations. SDL's Cocoa backend skips direct touches
+and can emit finger events for a trackpad.
 
 ## Window and driver
 

@@ -56,6 +56,10 @@ VideoPlacement PlaceVideoInTarget(PixelSize frame_size, PixelSize target,
                                   const std::optional<PixelRect>& bounds,
                                   VideoFit fit);
 
+VideoPlacement OffsetVideoPlacement(VideoPlacement placement,
+                                    int32_t vertical_offset, PixelSize target,
+                                    const std::optional<PixelRect>& bounds);
+
 struct PictureShape {
   PixelSize size;
   Rational sample_aspect_ratio = Rational::Of(1, 1);
