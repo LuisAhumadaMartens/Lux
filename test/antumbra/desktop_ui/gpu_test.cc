@@ -339,6 +339,28 @@ TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {
   EXPECT_EQ(rig->ui->GetDrawList(), visible);
 }
 
+TEST_P(DesktopUiGoldenTest, PictureOffsetMovesVideoAndClipsItToTarget) {
+  RigOptions options = Options();
+  options.density = 2.0F;
+  std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->presenter->Get().SetOverlaySource(nullptr);
+  penumbra::desktop::PresentRequest request;
+  request.frame = &rig->backdrop.Frame();
+  rig->presenter->Window().SetPictureOffset(0);
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> still = rig->presenter->ReadbackTarget();
+  ASSERT_TRUE(still.ok()) << still.status();
+
+  rig->presenter->Window().SetPictureOffset(20.0F);
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> shifted = rig->presenter->ReadbackTarget();
+  ASSERT_TRUE(shifted.ok()) << shifted.status();
+  EXPECT_NE(Pixel(*still, 480, 10), Pixel(*shifted, 480, 10));
+}
+
 TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
   if (rig == nullptr) {
