@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, panelSizes } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, panelSizes } from "./settings_menu.mjs";
 
 const WIDE = { tv: false, touch: false, portrait: false, rows: 2, fixedLive: false };
 
@@ -13,6 +13,14 @@ test("only a style that the player draws replaces the built-in menu", () => {
   for (const name of [undefined, "", "Sheet", "tray", "grid"]) {
     assert.equal(menuStyle(name), null);
   }
+});
+
+test("television page turns enlarge panels, but not lists, sheets, or drawers", () => {
+  for (const style of ["list", "sheet", "drawer"]) {
+    assert.equal(menuTransitionScale({ tv: true, style }), 1);
+  }
+  assert.equal(menuTransitionScale({ tv: true, style: "panel" }), 1.5);
+  assert.equal(menuTransitionScale({ tv: false, style: "panel" }), 1);
 });
 
 test("the panel rests above the rows of controls", () => {
