@@ -624,9 +624,9 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const bool density_changed = update_density && ApplyInputDensity();
   const bool volume_dismissed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                                 translator_.DismissingVolume();
-  if (snapshot_ != nullptr && (focus_changed || density_changed ||
-                               volume_dismissed ||
-                               translator_.VolumeOpen() != volume_was_open)) {
+  if (snapshot_ != nullptr &&
+      (focus_changed || density_changed || volume_dismissed ||
+       translator_.VolumeOpen() != volume_was_open)) {
     UpdateLayout(layout_.viewport);
   }
   const bool handled = volume_dismissed || !inputs.empty();
