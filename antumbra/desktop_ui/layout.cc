@@ -59,7 +59,7 @@ constexpr float kSameRowTolerance = 0.5F;
 
 Rect WithReach(const Rect& box, const ButtonReach& reach) {
   return Rect{box.x - reach.across, box.y - reach.above,
-              box.width + 2 * reach.across,
+              box.width + (2 * reach.across),
               box.height + reach.above + reach.below};
 }
 
@@ -2684,6 +2684,23 @@ class Packer {
     return place;
   }
 
+  void PlaceClock(const Element& element, const Rect& place, bool styled) {
+    const bool primary = element.side == TimeSide::kPrimary;
+    const Rect clock = primary ? PlaceLiveClock(element, place, styled) : place;
+    (primary ? layout_.time_box : layout_.secondary_time_box) = clock;
+    if (styled && edge_touch_ && region_ == "bottom") {
+      const float height = TimeFont() * kTimeLineHeight;
+      const Rect text{clock.x, clock.Centre().y - (height / 2), clock.width,
+                      height};
+      (primary ? layout_.time_touch : layout_.secondary_time_touch) =
+          WithReach(text, kEdgeTouchClock);
+    }
+    (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
+        BaselineIn(metrics_, TimeFont(), place.y, place.height);
+    layout_.time_font_size = TimeFont();
+    (primary ? layout_.time_region : layout_.secondary_time_region) = region_;
+  }
+
   void PlaceElement(const Element& element, const Rect& whole, bool styled) {
     Rect place = whole;
     switch (element.kind) {
@@ -2708,25 +2725,9 @@ class Packer {
             PlaceControl(*element.control, place, *style_, rtl_));
         layout_.controls.back().region = region_;
         break;
-      case ElementKind::kTime: {
-        const bool primary = element.side == TimeSide::kPrimary;
-        const Rect clock =
-            primary ? PlaceLiveClock(element, place, styled) : place;
-        (primary ? layout_.time_box : layout_.secondary_time_box) = clock;
-        if (styled && edge_touch_ && region_ == "bottom") {
-          const float height = TimeFont() * kTimeLineHeight;
-          const Rect text{clock.x, clock.Centre().y - height / 2, clock.width,
-                          height};
-          (primary ? layout_.time_touch : layout_.secondary_time_touch) =
-              WithReach(text, kEdgeTouchClock);
-        }
-        (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
-            BaselineIn(metrics_, TimeFont(), place.y, place.height);
-        layout_.time_font_size = TimeFont();
-        (primary ? layout_.time_region : layout_.secondary_time_region) =
-            region_;
+      case ElementKind::kTime:
+        PlaceClock(element, place, styled);
         break;
-      }
       case ElementKind::kSpace:
         break;
     }

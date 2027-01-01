@@ -553,6 +553,22 @@ bool DesktopUi::TrackWindowFocus(const SDL_Event& event) {
   return true;
 }
 
+void DesktopUi::PreparePointerEvent(const SDL_Event& event, std::int64_t now_us,
+                                    bool volume_was_open) {
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+    if (snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+  if (translator_.SelectMouseForMotion(event)) {
+    const bool density_changed = ApplyInputDensity();
+    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+}
+
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_scroll_allowed,
@@ -579,18 +595,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   const bool volume_was_open = translator_.VolumeOpen();
   const auto now_us = driver_.NowMicros();
-  if (translator_.ExpireVolume(now_us)) {
-    ApplyInputDensity();
-    if (snapshot_ != nullptr) {
-      UpdateLayout(layout_.viewport);
-    }
-  }
-  if (translator_.SelectMouseForMotion(event)) {
-    const bool density_changed = ApplyInputDensity();
-    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
-      UpdateLayout(layout_.viewport);
-    }
-  }
+  PreparePointerEvent(event, now_us, volume_was_open);
   ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();
   const auto* focused =
