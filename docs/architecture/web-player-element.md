@@ -566,9 +566,9 @@ The element translates input into intents and keys and does not decide what they
 - A mouse click on the seek bar sends `SEEK_TO_FRACTION`. A mouse or pen drag of at least three pixels sends
   `SCRUB_BEGIN` from the press position, then `SCRUB_MOVE` for each move. A touch pointer sends `SCRUB_BEGIN`
   on contact within the seek control, even if it stays still or moves vertically. It keeps scrubbing if it
-  leaves the bar. The first pointer keeps control until release, cancellation, loss of capture or player
-  disconnection. Release applies the final pointer position before sending `SCRUB_END`. An interruption
-  sends `SCRUB_CANCEL`. A fraction of zero is at the right edge of a mirrored bar and at the left edge otherwise.
+  leaves the bar. The first pointer keeps control until the drag ends. Release applies the final pointer position
+  before sending `SCRUB_END`. A fraction of zero is at the right edge of a mirrored bar and at the left edge
+  otherwise. See [When a drag ends](#when-a-drag-ends).
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - For a primary mouse press on the seek control, the element starts finger scrubbing if the press is more
@@ -582,6 +582,34 @@ The element translates input into intents and keys and does not decide what they
   `MENU_BACK`.
 - A control that takes focus from the keyboard, with `:focus-visible`, sends `FOCUS_CONTROL` so the machine's focus
   follows. A click does not, so arrow keys keep seeking after a mouse click on a button.
+
+### When a drag ends
+
+A drag of the seek bar lasts as long as the button or finger is down, also outside the player and the window. A
+release that never arrives ends it too, and the value stays at the last held place:
+
+- the first mouse or pen move without the main button, which changes nothing else;
+- the window losing focus, or the page being hidden or left;
+- a context menu opened by a mouse or pen, or a native drag starting;
+- `pointercancel` or loss of pointer capture;
+- the pointer leaving the page while it is not captured.
+
+A mouse press that ends this way before it moves sends `SEEK_TO_FRACTION` for the pressed place. Another pointer
+does not affect the drag. Only the window's own `blur` counts, so moving the focus between two controls does not
+end a drag. Disconnecting the player, or a change that removes the seek bar, still sends `SCRUB_CANCEL`.
+
+### Pointing and gliding
+
+The solid part of the seek bar is where playback is. The soft part, the theme's played colour at 50% over the
+empty and buffered parts, is what a click would add or take away. A mouse or pen over the bar draws it from the
+dot to the pointer. Pointing behind the dot ends the solid part at the pointer and leaves the dot in place. The
+soft part grows out of the dot in 170 ms with a cubic ease-out, follows the pointer without delay, and slides
+back into the dot in the same time when the pointer leaves. There is none by touch, on the `tv` layout or during
+an ad.
+
+A press, a skip or any other jump glides the dot and the solid part to the new place in 170 ms. Another step
+halfway starts from where the dot is drawn. A held dot stays under the pointer. Only the drawing glides: the
+intent is sent at once. Nothing glides with reduced motion or during an ad.
 
 ### Keys
 

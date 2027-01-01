@@ -567,6 +567,20 @@ needs no conversion.
 | Left button on the video or the scrim outside an open settings panel | `OpenMenu`, which closes it, and no `TogglePlay` |
 | Key down | The shared keyboard map (`KeyToIntent`) from the SDL keycode; keys with Ctrl, Alt or Cmd are left to the app |
 
+A drag of the seek bar or the volume slider also ends when a release never arrives: at the first mouse
+move without the left button, which changes nothing; at a right click; and when the window loses focus,
+is hidden or minimised, or the mouse is removed. The value stays at the last held place, so the seek bar
+sends `ScrubEnd`. SDL captures the mouse while a button is held and does not report a lost capture, and the
+desktop player has no page to leave, so neither of those two cases exists here.
+
+The themed seek bar shows where a click would go. Its solid part is where playback is, and a soft part in the
+played colour at 50% runs from the dot to the pointer, over the empty and buffered parts. Behind the dot, the
+solid part ends at the pointer. The soft part grows out of the dot in 170 ms with a cubic ease-out, follows the
+pointer, and slides back when the pointer leaves. A press, a skip or another jump glides the dot in the same
+time, from where it is drawn. A held dot stays under the pointer. Touch, the television layout and ads have no
+soft part, and nothing glides with reduced motion or during an ad. `LineMotion` in `line_pointing.cc` holds
+these rules.
+
 The first pointer to press owns the gesture until it ends. SDL supplies logical coordinates in
 synthetic mouse events, then sends a finger event to distinguish release from cancellation. The
 finger grab area extends 30 logical pixels from the top of the track, 18 from its bottom, and 12

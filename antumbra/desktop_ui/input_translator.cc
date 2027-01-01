@@ -219,6 +219,11 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   const Point point{motion.x, motion.y};
   const bool touch = motion.which == SDL_TOUCH_MOUSEID;
+  if (drag_ != Drag::kNone && !touch && press_device_ == motion.which &&
+      (motion.state & SDL_BUTTON_LMASK) == 0) {
+    ReleaseDrag(out);
+    return;
+  }
   if (!layout.provider_reserved.Empty() &&
       layout.provider_reserved.Contains(point)) {
     interaction_.hover = std::nullopt;
@@ -305,6 +310,13 @@ void InputTranslator::OnMouseButton(const SDL_MouseButtonEvent& button,
       layout.HitTest({button.x, button.y}) == ControlId::kSettings) {
     out.emplace_back(
         umbra::ui::Intent{umbra::ui::ShowStatisticsCode{.touch = true}});
+    return;
+  }
+  if (button.button == SDL_BUTTON_RIGHT &&
+      button.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+      button.which != SDL_TOUCH_MOUSEID && press_device_ == button.which &&
+      drag_ != Drag::kNone) {
+    ReleaseDrag(out);
     return;
   }
   if (button.button != SDL_BUTTON_LEFT) {
@@ -527,6 +539,23 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
   }
   drag_ = Drag::kNone;
   interaction_.pressed = std::nullopt;
+  press_started_on_video_ = false;
+}
+
+void InputTranslator::ReleaseDrag(std::vector<Input>& out) {
+  EndScroll(out);
+  if (drag_ == Drag::kNone) {
+    return;
+  }
+  if (drag_ == Drag::kSeek) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubEnd{}});
+  } else {
+    CloseVolumeAfter(kVolumeMouseLeaveUs);
+  }
+  drag_ = Drag::kNone;
+  interaction_.pressed = std::nullopt;
+  press_device_.reset();
+  held_touch_release_.reset();
   press_started_on_video_ = false;
 }
 
@@ -1038,6 +1067,9 @@ std::vector<Input> InputTranslator::Translate(
       }
       [[fallthrough]];
     case SDL_EVENT_WINDOW_FOCUS_LOST:
+    case SDL_EVENT_WINDOW_HIDDEN:
+    case SDL_EVENT_WINDOW_MINIMIZED:
+      ReleaseDrag(out);
       CancelInteraction(out);
       break;
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:

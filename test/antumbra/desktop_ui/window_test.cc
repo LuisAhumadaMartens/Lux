@@ -1137,11 +1137,12 @@ TEST_F(DesktopWindowLifetimeTest, ReplacingAPanelDiscardsStaleRowActions) {
   EXPECT_EQ(choices, (std::vector<std::string>{"opening", "credits"}));
 }
 
-SDL_Event MouseMotion(float x, float y) {
+SDL_Event MouseMotion(float x, float y, SDL_MouseButtonFlags held = 0) {
   SDL_MouseMotionEvent motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;
   motion.x = x;
   motion.y = y;
+  motion.state = held;
   SDL_Event event{};
   std::memcpy(&event, &motion, sizeof(motion));
   return event;
@@ -1315,8 +1316,8 @@ class DesktopWindowSeekTest : public umbra::player::test::PlayerFixture {
   void Drag(double from, double to) {
     const float y = SeekBar().track.Centre().y;
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, XAt(from), y));
-    Send(MouseMotion(XAt((from + to) / 2), y));
-    Send(MouseMotion(XAt(to), y));
+    Send(MouseMotion(XAt((from + to) / 2), y, SDL_BUTTON_LMASK));
+    Send(MouseMotion(XAt(to), y, SDL_BUTTON_LMASK));
     Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_UP, XAt(to), y));
   }
 
