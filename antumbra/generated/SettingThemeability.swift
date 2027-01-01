@@ -3,6 +3,7 @@ enum SettingThemeability {
 
     static func forKey(_ key: String) -> Self {
         switch key {
+        case "text.caption_style.id": .optional
         case "ui.controls.auto_hide_ms": .optional
         case "ui.controls.auto_hide_touch_ms": .optional
         case "ui.controls.auto_hide_tv_ms": .optional
