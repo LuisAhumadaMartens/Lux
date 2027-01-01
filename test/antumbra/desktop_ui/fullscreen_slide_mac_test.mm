@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #include <gtest/gtest.h>
 
+#include <array>
 #include <memory>
 
 @interface LuxSlideEvent : NSEvent
@@ -71,7 +72,7 @@ class FullscreenSlideMacTest : public testing::Test {
 
   bool Send(NSEventType type, double time, NSPoint point, double dy = 0, double dx = 0,
             NSEventPhase momentum = NSEventPhaseNone, NSEventPhase phase = NSEventPhaseNone) {
-    LuxSlideEvent* event = [[LuxSlideEvent alloc] init];
+    LuxSlideEvent* const event = [[LuxSlideEvent alloc] init];
     event.targetWindow = window_;
     event.eventType = type;
     event.point = point;
@@ -188,7 +189,7 @@ TEST_F(FullscreenSlideMacTest, MomentumCannotArmTheGesture) {
 
 TEST_F(FullscreenSlideMacTest, UnmarkedGlideCannotArmTheSlideOrStartAnother) {
   MoveCursor(1, NSMakePoint(10, 10));
-  const double deltas[] = {20, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3, 3.87};
+  const std::array<double, 11> deltas = {20, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3, 3.87};
   double time = 1.02;
   for (const double delta : deltas) {
     EXPECT_TRUE(Scroll(time, delta));
@@ -200,7 +201,7 @@ TEST_F(FullscreenSlideMacTest, UnmarkedGlideCannotArmTheSlideOrStartAnother) {
 
 TEST_F(FullscreenSlideMacTest, UnmarkedGlideKeepsDistanceAlreadyArmedAtLift) {
   MoveCursor(1, NSMakePoint(10, 10));
-  const double deltas[] = {80, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3};
+  const std::array<double, 10> deltas = {80, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3};
   double time = 1.02;
   for (const double delta : deltas) {
     EXPECT_TRUE(Scroll(time, delta));
@@ -219,7 +220,8 @@ TEST_F(FullscreenSlideMacTest, UnmarkedGlideRestoresArmingHysteresisAtLift) {
     EXPECT_TRUE(Scroll(1.04, disarm ? -28 : -20));
     const double sign = disarm ? 1 : -1;
     const double scale = disarm ? 5 : 2;
-    const double decay[] = {1, .9, .81, .729, .6561, .59049, .531441, .4782969, .43046721};
+    const std::array<double, 9> decay = {1,      .9,      .81,      .729,     .6561,
+                                         .59049, .531441, .4782969, .43046721};
     double time = 1.06;
     for (const double delta : decay) {
       EXPECT_TRUE(Scroll(time, sign * scale * delta));
@@ -229,9 +231,29 @@ TEST_F(FullscreenSlideMacTest, UnmarkedGlideRestoresArmingHysteresisAtLift) {
   }
 }
 
+TEST_F(FullscreenSlideMacTest, UnmarkedGlideCanBeDetectedAfterDecayHistoryWraps) {
+  MoveCursor(1, NSMakePoint(10, 10));
+  EXPECT_TRUE(Scroll(1.02, 80));
+  double time = 1.04;
+  double delta = 40;
+  EXPECT_TRUE(Scroll(time, delta));
+  for (int i = 0; i < 14; ++i) {
+    time += 0.016;
+    delta *= i % 2 == 0 ? 0.75 : 0.98;
+    EXPECT_TRUE(Scroll(time, delta));
+  }
+  EXPECT_FALSE(slide_->TakeCompletion());
+  for (int i = 0; i < 13; ++i) {
+    time += 0.016;
+    delta *= 0.9;
+    EXPECT_TRUE(Scroll(time, delta));
+  }
+  EXPECT_TRUE(slide_->TakeCompletion());
+}
+
 TEST_F(FullscreenSlideMacTest, MarkedContactDecayIsNotMistakenForGlide) {
   MoveCursor(1, NSMakePoint(10, 10));
-  const double deltas[] = {20, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3};
+  const std::array<double, 10> deltas = {20, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3};
   double time = 1.02;
   for (const double delta : deltas) {
     EXPECT_TRUE(Scroll(time, delta, 0, NSEventPhaseNone, NSEventPhaseChanged));

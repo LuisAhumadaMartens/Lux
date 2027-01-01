@@ -7,6 +7,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
+#include <span>
 #include <utility>
 
 namespace lux::desktop_ui {
@@ -31,6 +33,9 @@ class Slide final : public FullscreenSlideMac {
       [NSEvent removeMonitor:monitor_];
     }
   }
+
+  Slide(const Slide&) = delete;
+  Slide& operator=(const Slide&) = delete;
 
   void Cancel() override {
     tracking_ = false;
@@ -77,7 +82,7 @@ class Slide final : public FullscreenSlideMac {
     }
     const Point point{static_cast<float>(location.x), static_cast<float>(location.y)};
     if (event.type == NSEventTypeMouseMoved) {
-      history_[next_] = {point, event.timestamp};
+      history_.at(next_) = {.point = point, .time = event.timestamp};
       next_ = (next_ + 1) % history_.size();
       count_ = std::min(count_ + 1, history_.size());
       return false;
@@ -85,6 +90,22 @@ class Slide final : public FullscreenSlideMac {
     if (event.type != NSEventTypeScrollWheel) {
       return false;
     }
+    return HandleScroll(event, point);
+  }
+
+ private:
+  struct Cursor {
+    Point point;
+    double time = 0;
+  };
+
+  struct Decay {
+    double ratio = 0;
+    double distance = 0;
+    bool armed = false;
+  };
+
+  bool HandleScroll(NSEvent* event, Point point) {
     TickAt(event.timestamp);
     if (draining_ && event.momentumPhase != NSEventPhaseNone) {
       if (event.momentumPhase == NSEventPhaseEnded ||
@@ -120,32 +141,41 @@ class Slide final : public FullscreenSlideMac {
       draining_ = event.momentumPhase != NSEventPhaseEnded;
       return true;
     }
-    if (!tracking_) {
-      if (rejected_ && event.timestamp < last_time_ + 0.420 && event.phase != NSEventPhaseBegan) {
-        last_time_ = event.timestamp;
-        return false;
-      }
-      rejected_ = false;
-      draining_ = false;
-      if (!event.hasPreciseScrollingDeltas ||
-          (event.modifierFlags & NSEventModifierFlagControl) != 0 ||
-          (event.scrollingDeltaX == 0 && event.scrollingDeltaY == 0) ||
-          !Elsewhere(point, event.timestamp)) {
-        return false;
-      }
-      const bool inline_ok = eligible_(point, false);
-      const bool fullscreen_ok = eligible_(point, true);
-      if (!inline_ok && !fullscreen_ok) {
-        return false;
-      }
-      fullscreen_ = fullscreen_ok;
-      origin_ = point;
-      horizontal_ = 0;
-      distance_ = 0;
-      last_delta_ = 0;
-      decay_count_ = 0;
-      tracking_ = true;
+    if (!tracking_ && !BeginTracking(event, point)) {
+      return false;
     }
+    return ApplyDelta(event);
+  }
+
+  bool BeginTracking(NSEvent* event, Point point) {
+    if (rejected_ && event.timestamp < last_time_ + 0.420 && event.phase != NSEventPhaseBegan) {
+      last_time_ = event.timestamp;
+      return false;
+    }
+    rejected_ = false;
+    draining_ = false;
+    if (!event.hasPreciseScrollingDeltas ||
+        (event.modifierFlags & NSEventModifierFlagControl) != 0 ||
+        (event.scrollingDeltaX == 0 && event.scrollingDeltaY == 0) ||
+        !Elsewhere(point, event.timestamp)) {
+      return false;
+    }
+    const bool inline_ok = eligible_(point, false);
+    const bool fullscreen_ok = eligible_(point, true);
+    if (!inline_ok && !fullscreen_ok) {
+      return false;
+    }
+    fullscreen_ = fullscreen_ok;
+    origin_ = point;
+    horizontal_ = 0;
+    distance_ = 0;
+    last_delta_ = 0;
+    decay_count_ = 0;
+    tracking_ = true;
+    return true;
+  }
+
+  bool ApplyDelta(NSEvent* event) {
     last_time_ = event.timestamp;
     horizontal_ += std::abs(event.scrollingDeltaX);
     double dy = event.scrollingDeltaY;
@@ -153,8 +183,8 @@ class Slide final : public FullscreenSlideMac {
       dy = -dy;
     }
     if (sliding_ && event.phase == NSEventPhaseNone && dy != 0 && Gliding(dy)) {
-      distance_ = decay_[0].distance;
-      armed_ = decay_[0].armed;
+      distance_ = decay_.front().distance;
+      armed_ = decay_.front().armed;
       unmarked_glide_ = true;
       Finish();
       return true;
@@ -181,18 +211,6 @@ class Slide final : public FullscreenSlideMac {
     return true;
   }
 
- private:
-  struct Cursor {
-    Point point;
-    double time = 0;
-  };
-
-  struct Decay {
-    double ratio = 0;
-    double distance = 0;
-    bool armed = false;
-  };
-
   bool Gliding(double delta) {
     const double speed = std::abs(delta);
     const double last_speed = std::abs(last_delta_);
@@ -215,31 +233,31 @@ class Slide final : public FullscreenSlideMac {
       decay_count_ = 0;
       return false;
     }
-    decay_[decay_count_++] = {.ratio = ratio, .distance = distance_, .armed = armed_};
+    decay_.at(decay_count_++) = {.ratio = ratio, .distance = distance_, .armed = armed_};
     if (decay_count_ >= 7) {
       double sum = 0;
-      for (std::size_t i = 0; i < decay_count_; ++i) {
-        sum += decay_[i].ratio;
+      for (const Decay& sample : std::span(decay_).first(decay_count_)) {
+        sum += sample.ratio;
       }
       const double average = sum / static_cast<double>(decay_count_);
       bool consistent = true;
-      for (std::size_t i = 0; i < decay_count_; ++i) {
-        consistent = consistent && std::abs(decay_[i].ratio - average) < 0.07;
+      for (const Decay& sample : std::span(decay_).first(decay_count_)) {
+        consistent = consistent && std::abs(sample.ratio - average) < 0.07;
       }
       if (consistent) {
         return true;
       }
     }
     if (decay_count_ == decay_.size()) {
-      std::move(decay_.begin() + 1, decay_.end(), decay_.begin());
+      std::ranges::rotate(decay_, std::next(decay_.begin()));
       --decay_count_;
     }
     return false;
   }
 
-  bool Elsewhere(Point point, double time) const {
+  [[nodiscard]] bool Elsewhere(Point point, double time) const {
     for (std::size_t i = 0; i < count_; ++i) {
-      const Cursor& cursor = history_[(next_ + history_.size() - 1 - i) % history_.size()];
+      const Cursor& cursor = history_.at((next_ + history_.size() - 1 - i) % history_.size());
       if (time - cursor.time > 0.008) {
         return std::hypot(point.x - cursor.point.x, point.y - cursor.point.y) > 4;
       }
@@ -288,7 +306,7 @@ std::unique_ptr<FullscreenSlideMac> CreateFullscreenSlideMac(
   if (window == nullptr) {
     return nullptr;
   }
-  auto* native = (__bridge NSWindow*)SDL_GetPointerProperty(
+  auto* const native = (__bridge NSWindow*)SDL_GetPointerProperty(
       SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
   if (native == nil) {
     return nullptr;
@@ -302,11 +320,11 @@ std::unique_ptr<FullscreenSlideMac> CreateFullscreenSlideMacForTesting(
 }
 
 bool HandleFullscreenSlideMacForTesting(FullscreenSlideMac& slide, NSEvent* event) {
-  return static_cast<Slide&>(slide).Handle(event);
+  return dynamic_cast<Slide&>(slide).Handle(event);
 }
 
 void TickFullscreenSlideMacForTesting(FullscreenSlideMac& slide, double time) {
-  static_cast<Slide&>(slide).TickAt(time);
+  dynamic_cast<Slide&>(slide).TickAt(time);
 }
 
 }

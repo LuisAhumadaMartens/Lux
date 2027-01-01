@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/playback_pressure.h"
@@ -1140,9 +1141,8 @@ class DesktopWindow::Impl final
     }
   }
 
-  bool HandleWindowEvent(const SDL_Event& event) {
-    const HostLifetime alive = lifetime_;
 #ifdef __APPLE__
+  void CancelFullscreenSlideForEvent(const SDL_Event& event) {
     if (fullscreen_slide_ != nullptr &&
         (event.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN ||
          event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN ||
@@ -1157,6 +1157,13 @@ class DesktopWindow::Impl final
          event.type == SDL_EVENT_KEY_DOWN)) {
       fullscreen_slide_->Cancel();
     }
+  }
+#endif
+
+  bool HandleWindowEvent(const SDL_Event& event) {
+    const HostLifetime alive = lifetime_;
+#ifdef __APPLE__
+    CancelFullscreenSlideForEvent(event);
 #endif
     ++event_count_;
     if (event.type == SDL_EVENT_QUIT ||
@@ -1230,14 +1237,15 @@ class DesktopWindow::Impl final
                           state.presentation)) {
       return false;
     }
+    const bool playback_allows_slide =
+        umbra::ui::Is<umbra::ui::playback::Playing>(state.playback) ||
+        umbra::ui::Is<umbra::ui::playback::Paused>(state.playback) ||
+        (umbra::ui::Is<umbra::ui::playback::Buffering>(state.playback) &&
+         !std::get<umbra::ui::playback::Buffering>(state.playback).spinner);
     if (umbra::ui::InAdBreak(state) || umbra::ui::InPip(state) ||
         umbra::ui::MenuIsOpen(state) || state.notice || state.warning ||
         state.connection || state.skip || umbra::ui::UpNextShown(state) ||
-        !(umbra::ui::Is<umbra::ui::playback::Playing>(state.playback) ||
-          umbra::ui::Is<umbra::ui::playback::Paused>(state.playback) ||
-          (umbra::ui::Is<umbra::ui::playback::Buffering>(state.playback) &&
-           !std::get<umbra::ui::playback::Buffering>(state.playback)
-                .spinner))) {
+        !playback_allows_slide) {
       return false;
     }
     const Layout& layout = ui_->GetLayout();
