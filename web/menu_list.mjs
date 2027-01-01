@@ -224,7 +224,7 @@ ${SELECTOR} .menu-past {
 .root:not([data-ad]):has(${SELECTOR}:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
   visibility: hidden;
 }
-${TV} [data-highlighted] {
+${TV} [data-highlighted]:focus-visible {
   outline: none;
   background: var(--menu-list-focus-fill);
   color: var(--menu-list-focus-ink);
@@ -234,10 +234,10 @@ ${TV} [data-highlighted] {
 ${TV} [data-shown]:not([data-highlighted]) {
   background: var(--menu-list-shown-fill);
 }
-${TV} [data-highlighted] .menu-dot {
+${TV} [data-highlighted]:focus-visible .menu-dot {
   color: var(--menu-list-focus-ink);
 }
-${TV} [data-highlighted][aria-checked="true"] .menu-dot {
+${TV} [data-highlighted]:focus-visible[aria-checked="true"] .menu-dot {
   background: var(--menu-list-focus-ink);
 }`;
 

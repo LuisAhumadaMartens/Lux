@@ -135,6 +135,17 @@ export const LOADING_RING_STYLE = `.root[data-loading-ring] .spinner {
   transform: translate(-50%, -50%);
   transition: opacity ${RING_FADE_MS}ms linear, visibility ${RING_FADE_MS}ms;
 }
+.root[data-touch-input]:not([data-controls="hidden"], [data-sliding], :has(.seekbar[data-scrub])) .centre-play[data-loading][data-loading] {
+  pointer-events: auto;
+}
+.root[data-motion="reduced"] .centre-play.centre-play[data-loading][data-loading] {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-motion]) .centre-play.centre-play[data-loading][data-loading] {
+    transition: none;
+  }
+}
 @keyframes lux-ring-turn {
   to {
     transform: rotate(360deg);

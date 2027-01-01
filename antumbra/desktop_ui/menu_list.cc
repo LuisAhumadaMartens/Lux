@@ -477,7 +477,7 @@ struct ColumnPaint {
 
 bool Focused(const ColumnPaint& paint, std::size_t index) {
   const MenuRowLayout& row = paint.menu->rows[index];
-  return row.highlighted &&
+  return row.highlighted && !paint.interaction->pointer_focus_hidden &&
          (paint.look.television || paint.interaction->keyboard);
 }
 
@@ -627,6 +627,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
   if (motion.past != nullptr && motion.past->look.has_value()) {
     Interaction calm = interaction;
     calm.keyboard = false;
+    calm.pointer_focus_hidden = true;
     list.PushMotion(Affine::Translation(0, motion.past_shift),
                     motion.past_opacity);
     PaintChoices(list,

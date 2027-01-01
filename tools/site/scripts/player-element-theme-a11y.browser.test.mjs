@@ -70,6 +70,7 @@ const panelTargets = {
 const buttonAreas = {
   desktop: { icon: 24, above: 10, across: 8, below: [10], scale: 1 },
   phone: { icon: 24, above: 10, across: 11, below: [10, 14], scale: 1, buttonGap: 20 },
+  phoneEdge: { icon: 22, above: 20, across: 11, below: [3], scale: 1, buttonGap: 20 },
   tv: { icon: 36, above: 18, across: 18, below: [18], scale: 1.5 },
 };
 
@@ -294,15 +295,16 @@ function inspectTargets(tab, selector) {
   }, { wanted: selector, smallest: smallestTarget });
 }
 
-function buttonArea(theme, density, { stacked, below, besidePlay }) {
-  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
+function buttonArea(theme, density, layout, { stacked, below, besidePlay }) {
+  const area = density === "phone" && layout === "edge" ? buttonAreas.phoneEdge : buttonAreas[density];
+  const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = area;
   assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
   const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
   const room = besidePlay && density === "desktop" ? Math.min(across, theme.gap - across) : across;
   return { width: icon + Math.min(room * 2, buttonGap * scale), height: above + icon + below };
 }
 
-function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
+function assertTargets({ minimum, targets, coveredButtons }, { density, layout, theme }, where) {
   assert.ok(minimum >= targetRanges[density].minimum, `${where}: target.minimum is ${minimum}`);
   assert.ok(targets.length > 0, `${where}: has targets`);
   assert.deepEqual(targets.filter((target) => target.name === "").map((target) => target.label), [],
@@ -315,7 +317,7 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
       : Math.abs(target.height - 40) > 0.5 || target.width < minimum - 0.5)).map(size), [],
   `${where}: the volume slider's grab area`);
   assert.deepEqual(targets.filter(({ part }) => part === "button" || part === "badge").flatMap((target) => {
-    const { width, height } = buttonArea(theme, density, target);
+    const { width, height } = buttonArea(theme, density, layout, target);
     const wrong = target.part === "badge" ? target.width < width - 0.1 : Math.abs(target.width - width) > 0.1;
     return wrong || Math.abs(target.height - height) > 0.1
       ? [`${size(target)} instead of ${width}x${height}`] : [];
@@ -549,14 +551,21 @@ function focusNode(tab, name) {
 function focused(tab) {
   return tab.evaluate(() => {
     const node = globalThis.fixture.element.shadowRoot.activeElement;
-    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track")
-      : node?.querySelector(":scope:has(> .label:empty) .icon[data-drawn]") ?? node;
-    const style = ring === null ? null : getComputedStyle(ring);
+    const icon = node?.querySelector(":scope:has(> .label:empty) > .icon");
+    const volume = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track") : null;
+    const knob = node?.closest(".seekbar")?.querySelector(".seek-knob");
+    const face = icon ?? volume ?? node;
+    const style = face === null ? null : getComputedStyle(face);
+    const outline = style !== null && style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0;
+    const fill = style?.backgroundColor === "rgb(255, 255, 255)" && style.color === "rgb(12, 16, 32)";
+    const volumeHalo = volume !== null && volume.getBoundingClientRect().width > 0
+      && getComputedStyle(volume).boxShadow.includes("rgba(255, 255, 255, 0.34)");
+    const seekHalo = knob != null && knob.getBoundingClientRect().width > 0
+      && getComputedStyle(knob).boxShadow.includes("rgba(255, 255, 255, 0.3)");
     return {
       control: node?.dataset.control ?? null,
       node: node?.dataset.control ?? node?.getAttribute("aria-label") ?? null,
-      ringed: style !== null && (style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0
-        || (ring !== node && style.boxShadow !== "none" && style.backgroundColor === "rgb(255, 255, 255)")),
+      indicator: outline || fill || volumeHalo || seekHalo,
     };
   });
 }
@@ -564,18 +573,18 @@ function focused(tab) {
 async function reachedByTab(tab, expected) {
   await tab.evaluate(() => globalThis.fixture.element.shadowRoot.querySelector('[part="root"]').focus());
   const reached = new Set();
-  const unringed = new Set();
+  const withoutIndicator = new Set();
   for (let step = 0; step < expected.length * 2 + 4; step += 1) {
     await tab.keyboard.press("Tab");
-    const { control, ringed } = await focused(tab);
+    const { control, indicator } = await focused(tab);
     if (control !== null) {
       reached.add(control);
-      if (!ringed) {
-        unringed.add(control);
+      if (!indicator) {
+        withoutIndicator.add(control);
       }
     }
   }
-  return { reached: [...reached].sort(), unringed: [...unringed] };
+  return { reached: [...reached].sort(), withoutIndicator: [...withoutIndicator] };
 }
 
 async function leaveTheEnd(tab) {
@@ -929,7 +938,7 @@ for (const theme of officialThemes) {
         assert.ok(expected.includes("play_pause") && expected.includes("settings"), `${where}: ${expected}`);
         const byTab = await reachedByTab(tab, expected);
         assert.deepEqual(byTab.reached, expected, `${where}: Tab order`);
-        assert.deepEqual(byTab.unringed, [], `${where}: focus indicator`);
+        assert.deepEqual(byTab.withoutIndicator, [], `${where}: focus indicator`);
         if (variant.name === "tv") {
           assert.ok(!expected.includes("volume"), `${where}: TV omits the volume slider`);
           assert.deepEqual(await reachedByArrows(tab), expected, `${where}: D-pad reach`);

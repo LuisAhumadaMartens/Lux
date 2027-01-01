@@ -1201,6 +1201,7 @@ void PaintContent(DrawList& list, const MenuLayout& menu, const Painting& paint,
     PaintRow(list, row, paint,
              hovering && *paint.interaction->menu_row == index,
              !hovering && row.highlighted &&
+                 !paint.interaction->pointer_focus_hidden &&
                  (paint.look->television || paint.interaction->keyboard),
              motion);
   }
@@ -1330,6 +1331,7 @@ void PaintSheetMenu(DrawList& list, const MenuLayout& menu, const Style& style,
     Interaction calm = interaction;
     calm.menu_row.reset();
     calm.keyboard = false;
+    calm.pointer_focus_hidden = true;
     list.PushMotion(
         Affine::Translation(motion.past_shift, panel.y - motion.past->panel.y),
         motion.past_opacity);

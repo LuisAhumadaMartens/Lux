@@ -2072,3 +2072,64 @@ test("lets every official theme control be pressed as soon as it starts to show"
     }
   });
 });
+
+test("touch, mouse, keyboard and the remote each have one accessible Pause at every width", { skip }, async () => {
+  for (const television of [false, true]) {
+    await withPlayer({
+      context: { hasTouch: true, reducedMotion: "reduce" },
+      settings: { "ui.spatial_navigation": television ? "on" : "off" },
+      playback: { layout: television ? "tv" : "desktop", duration: 180, position: 60 },
+    }, async (tab) => {
+      await tab.evaluate(async () => {
+        const { controlsSection } = await import("/scripts/fake-ui.mjs");
+        globalThis.fixture.ui.update({ controls: controlsSection({ playing: true }),
+          modes: { phase: "playing" } });
+      });
+      const player = tab.locator("lux-player");
+      const root = player.locator(".root");
+      const pause = player.getByRole("button", { name: "Pause", exact: true });
+      const surface = player.locator(".surface");
+      const bar = player.locator('button[data-control="play_pause"]');
+      const centre = player.locator(".centre-play");
+      for (const width of [240, 300, 340, 400, 560, 960]) {
+        await player.evaluate((element, size) => {
+          element.style.width = `${size}px`;
+          element.style.height = `${size * 9 / 16}px`;
+        }, width);
+        const picture = await surface.boundingBox();
+        assert.equal(await root.evaluate((node) => node.clientWidth), width);
+        if (!television) {
+          await tab.touchscreen.tap(picture.x + picture.width / 4, picture.y + 24);
+          assert.equal(await pause.count(), 1, `touch at ${width}`);
+          assert.equal(await centre.isVisible(), width >= 340, `centre at ${width}`);
+          assert.equal(await bar.isVisible(), width < 340, `bar at ${width}`);
+          const overlaps = await centre.evaluate((button) => {
+            if (button.hidden) return [];
+            const box = button.getBoundingClientRect();
+            const chrome = button.getRootNode().querySelectorAll(".controls button .icon, .region-host button .icon");
+            return [...chrome].filter((icon) => {
+              const other = icon.getBoundingClientRect();
+              return box.left < other.right && box.right > other.left
+                && box.top < other.bottom && box.bottom > other.top && other.width > 0;
+            }).map((icon) => icon.parentElement.getAttribute("data-control"));
+          });
+          assert.deepEqual(overlaps, [], `touch at ${width}`);
+          await pause.tap();
+          await tab.mouse.move(picture.x + 20, picture.y + 24);
+          await tab.mouse.click(picture.x + 20, picture.y + 24);
+        }
+        assert.equal(await pause.count(), 1, `${television ? "TV" : "mouse"} at ${width}`);
+        assert.equal(await bar.isVisible(), true);
+        await tab.keyboard.press("Tab");
+        await pause.focus();
+        assert.equal(await root.getAttribute("data-keyboard-focus"), "");
+        const focus = await pause.evaluate((button) => {
+          const face = getComputedStyle(button.querySelector(".icon"));
+          return face.backgroundColor === "rgb(255, 255, 255)" || face.outlineStyle === "solid"
+            || getComputedStyle(button).outlineStyle === "solid";
+        });
+        assert.ok(focus, `keyboard at ${width}`);
+      }
+    });
+  }
+});

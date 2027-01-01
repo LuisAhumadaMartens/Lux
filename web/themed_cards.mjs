@@ -285,8 +285,8 @@ ${TELEVISION}[data-control="up_next_play"] {
 .root[data-layout="tv"][data-theme-style="list"] .up-next-actions > button[data-control] {
   padding: var(--lux-up-next-television-padding-block) var(--lux-up-next-television-padding-inline);
 }
-.root[data-layout="tv"][data-theme-style="list"] .up-next-actions > button[data-control="up_next_play"]:not(:focus) { background: none; }
-${TELEVISION}[data-control]:focus {
+.root[data-layout="tv"][data-theme-style="list"] .up-next-actions > button[data-control="up_next_play"]:not(:focus-visible) { background: none; }
+${TELEVISION}[data-control]:focus-visible {
   outline: none;
   color: var(--lux-up-next-on-primary-colour);
   background: var(--lux-up-next-primary-colour);

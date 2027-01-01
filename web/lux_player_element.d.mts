@@ -172,6 +172,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   attachPlayer(player: LuxPlayerLike | null): void;
   detachPlayer(): void;
   showControls(): void;
+  orderActionPair(main: HTMLElement, quiet: HTMLElement): void;
   requestFullscreen(options?: FullscreenOptions): Promise<void>;
   exitFullscreen(): Promise<void>;
   registerControl(control: LuxUiCustomControl): number | null;

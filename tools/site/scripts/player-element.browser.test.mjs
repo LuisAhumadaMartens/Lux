@@ -8421,8 +8421,8 @@ test("a theme's menu style draws the Up next card of a wide player", async () =>
     assert.deepEqual([found.card.right, found.card.top, found.card.width], [0, 0, 442]);
     assert.deepEqual([found.art, found.align, found.title], ["none", "end", "24px"]);
     assert.equal(found.fill, "rgba(0, 0, 0, 0)");
-    assert.equal(found.cancel.right, 40);
-    assert.equal(found.cancel.left - (960 - found.play.right), 20);
+    assert.equal(found.play.right, 40);
+    assert.equal(found.play.left - (960 - found.cancel.right), 20);
     await page.locator("lux-player [data-control=fullscreen]").click({ trial: true });
   });
 });
@@ -8444,7 +8444,8 @@ test("a small themed list keeps text buttons and an upright card lies along the 
   await themedEnding("drawer", [330, 587], {}, async (page) => {
     const found = await endingBoxes(page);
     assert.deepEqual([found.card.left, found.card.width, found.card.height], [8, 314, 140]);
-    assert.equal(found.play.left, 24);
+    assert.equal(found.cancel.left, 24);
+    assert.ok(found.play.left > 330 - found.cancel.right);
     assert.ok(found.play.width < 100, String(found.play.width));
     const replay = await page.locator("lux-player [data-control=replay_centre]").boundingBox();
     assert.deepEqual([replay.width, replay.height], [72, 72]);
@@ -8477,4 +8478,172 @@ test("the Up next card slides in unless motion is reduced", async () => {
       if (expected !== "none") assert.equal(motion[1], "0.24s");
     });
   }
+});
+
+test("play-pause taps undo the first toggle on a side double tap", async () => {
+  await withPlayer({ hasTouch: true }, {
+    settings: { ...defaults, "ui.touch.picture_tap": "play_pause" },
+    state: playing,
+    sections: { phase: "playing" },
+  }, async (page) => {
+    const picture = await page.locator("lux-player .surface").boundingBox();
+    const x = picture.x + picture.width * .75;
+    const y = picture.y + 24;
+    await page.touchscreen.tap(x, y);
+    assert.deepEqual(await intents(page), [["TOGGLE_PLAY", {}]]);
+    await page.touchscreen.tap(x, y);
+    assert.deepEqual(await intents(page), [
+      ["TOGGLE_PLAY", {}], ["TOGGLE_PLAY", {}], ["SEEK_STEPS", { argument: 1, value: 1 }],
+    ]);
+    await clearCalls(page);
+    await page.mouse.click(x, y);
+    assert.deepEqual(await intents(page), [["TOGGLE_PLAY", {}]]);
+  });
+});
+
+test("touch play placement provides a button while loading and with statistics open", async () => {
+  const pageErrors = [];
+  await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
+    pageErrors, settings: defaults, state: playing, sections: { phase: "playing" },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const centre = player.locator(".centre-play");
+    const bar = player.locator('button[data-control="play_pause"]');
+    const pause = player.getByRole("button", { name: "Pause", exact: true });
+    const layout = {
+      active: true, name: "two_row", centre_play: "bare", ad_band: [], regions: [{ region: "bottom", rows: [
+        [{ item: "progress", grow: true, controls: ["seek_bar"] }],
+        [{ item: "slot", slot: "leading", controls: ["play_pause", "mute"] },
+          { item: "spacer", grow: true },
+          { item: "slot", slot: "trailing", controls: ["settings", "fullscreen"] }],
+      ] }],
+    };
+    await update(page, { layout, controlsOverrides: { playing: true } });
+    const picture = await player.locator(".surface").boundingBox();
+    await page.touchscreen.tap(picture.x + 25, picture.y + 25);
+    await update(page, { modes: { spinner: true, phase: "buffering" } });
+    assert.equal(await pause.count(), 1);
+    assert.equal(await centre.getAttribute("data-loading"), "");
+    assert.equal(await bar.isVisible(), false);
+    await clearCalls(page);
+    await centre.tap();
+    assert.deepEqual(await intents(page), [["TOGGLE_PLAY", {}]]);
+    await player.evaluate((node) => { node.statsVisible = true; });
+    assert.equal(await centre.isVisible(), false);
+    assert.equal(await pause.count(), 1);
+    assert.equal(await bar.isVisible(), true);
+    await setPlayerWidth(page, 300, "narrow");
+    assert.equal(await pause.count(), 1);
+    await pause.tap({ trial: true });
+    await player.evaluate((node) => { node.statsVisible = false; });
+    await setPlayerWidth(page, 640, undefined);
+
+    for (const [mode, kind, showCentre, showBar] of [
+      ["bar", "bare", false, true],
+      ["both", "disc", true, true],
+      ["centre", undefined, false, true],
+    ]) {
+      await fixture(page, ({ player: media }, value) => { media.settings["ui.touch.play_button"] = value; }, mode);
+      await update(page, { layout: { ...layout, centre_play: kind }, modes: { spinner: false, phase: "playing" } });
+      assert.deepEqual(pageErrors, []);
+      assert.equal(await centre.isVisible(), showCentre, mode);
+      assert.equal(await bar.isVisible(), showBar, mode);
+      assert.equal(await pause.count(), 1);
+    }
+    await fixture(page, ({ ui }, activeLayout) => {
+      ui.update({ layout: activeLayout,
+        modes: { ad: { ...ui.section("modes").ad, active: true, phase: "playing" } } });
+    }, layout);
+    assert.equal(await bar.isVisible(), true);
+    assert.equal(await centre.isVisible(), false);
+    await fixture(page, ({ element, ui }) => {
+      element.nextVideo = { title: "Next film" };
+      ui.update({ modes: { ad: { ...ui.section("modes").ad, active: false } } });
+    });
+    await update(page, {
+      modes: { phase: "ended", up_next: counting },
+      controlsOverrides: { phase: "ended", upNext: counting },
+    });
+    assert.equal(await player.locator(".up-next").isVisible(), true);
+    assert.equal(await bar.isVisible(), true);
+    assert.equal(await centre.isVisible(), false);
+    assert.deepEqual(pageErrors, []);
+  });
+});
+
+test("touch settings keep focus quiet until a keyboard navigates", async () => {
+  await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
+    settings: defaults, state: playing, sections: { themeAnimations: themeAnimations("list") },
+  }, async (page) => {
+    const player = page.locator("lux-player");
+    const root = player.locator(".root");
+    await page.keyboard.press("Tab");
+    assert.equal(await root.getAttribute("data-keyboard-focus"), "");
+    await player.getByRole("button", { name: "Settings" }).tap();
+    const menu = {
+      open: true, path: [], highlighted: 0,
+      root: {
+        id: "", label_key: "", kind: "choice", selected: false,
+        children: [{
+          id: "quality", label_key: "menu.quality", kind: "submenu", selected: false,
+          children: [{ id: "auto", label_key: "menu.quality", kind: "choice", selected: true, children: [] }],
+        }],
+      },
+    };
+    await update(page, { menu });
+    assert.equal(await root.getAttribute("data-keyboard-focus"), null);
+    const row = player.locator(".menu [role^=menuitem]").first();
+    await row.focus();
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await root.getAttribute("data-keyboard-focus"), "");
+    assert.equal(await row.evaluate((node) => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+    await fixture(page, ({ player: media, ui }) => {
+      media.settings["ui.focus.style"] = "ring";
+      ui.update({ modes: {} });
+    });
+    const ring = await row.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [style.outlineWidth, style.outlineStyle];
+    });
+    assert.deepEqual(ring, ["2px", "solid"]);
+    await row.tap();
+    assert.equal(await root.getAttribute("data-keyboard-focus"), null);
+  });
+});
+
+test("paired error actions follow the theme and locale and the main action receives TV focus", async () => {
+  for (const direction of ["ltr", "rtl"]) {
+    for (const main of ["end", "start"]) {
+      await withPlayer({ reducedMotion: "reduce" }, {
+        settings: { ...defaults, "ui.spatial_navigation": "on", "ui.controls.main_action": main },
+        state: playing, sections: { layout: "tv", themeAnimations: themeAnimations("panel") },
+      }, async (page) => {
+        const player = page.locator("lux-player");
+        await player.evaluate((node, dir) => { node.lang = dir === "rtl" ? "ar-XB" : "en"; }, direction);
+        await update(page, { modes: busy(false) });
+        const retry = player.getByRole("button", { name: /Try again/i });
+        const quiet = player.getByRole("button", { name: /More details/i });
+        const mainAtRight = (main === "end") !== (direction === "rtl");
+        assert.equal((await retry.boundingBox()).x > (await quiet.boundingBox()).x, mainAtRight);
+        assert.equal(await retry.evaluate((node) => node === node.getRootNode().activeElement), true);
+        await page.keyboard.press(mainAtRight ? "ArrowLeft" : "ArrowRight");
+        assert.equal(await quiet.evaluate((node) => node === node.getRootNode().activeElement), true);
+      });
+    }
+  }
+});
+
+test("Up next follows a live change to the main action order", async () => {
+  await themedEnding("panel", [960, 540], { layout: "tv" }, async (page) => {
+    const main = page.getByRole("button", { name: "Play now", exact: true });
+    const quiet = page.getByRole("button", { name: "Cancel", exact: true });
+    assert.ok((await main.boundingBox()).x > (await quiet.boundingBox()).x);
+    await main.focus();
+    await fixture(page, ({ player, ui }) => {
+      player.settings["ui.controls.main_action"] = "start";
+      ui.update({ modes: {} });
+    });
+    assert.ok((await main.boundingBox()).x < (await quiet.boundingBox()).x);
+    assert.equal(await main.evaluate((node) => node === node.getRootNode().activeElement), true);
+  });
 });

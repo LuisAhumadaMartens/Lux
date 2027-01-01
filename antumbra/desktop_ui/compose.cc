@@ -2422,6 +2422,7 @@ class Painter {
     Moved(pose, menu.panel, [&] {
       Interaction interaction = input_.interaction;
       interaction.fill_focus = FillFocus();
+      interaction.pointer_focus_hidden = !KeyboardFocus();
       PaintMenu(list_, menu, style_, interaction, input_.chrome_alpha,
                 motion.page, input_.glass_surfaces);
     });
@@ -3023,10 +3024,13 @@ class Painter {
   void PaintButtonContents(const ControlLayout& control,
                            const ControlView& view, const ButtonPaint& paint,
                            const ButtonColours& colours, float icon_alpha,
-                           const std::optional<IconMotion>& motion) {
+                           const std::optional<IconMotion>& motion,
+                           bool fill_focus) {
     if (control.label.has_value()) {
       const bool at_edge = view_model_->seek_bar.at_live_edge;
-      const Rgba& dot = at_edge ? style_.accent : style_.text_secondary;
+      const Rgba& dot = fill_focus ? colours.foreground
+                        : at_edge  ? style_.accent
+                                   : style_.text_secondary;
       PaintIcon(control.icon, control.icon_id, Scaled(dot, icon_alpha),
                 icon_alpha, motion);
       PaintText(control.label->shaped, control.label->origin,
@@ -3035,8 +3039,8 @@ class Painter {
       return;
     }
     const Rgba& foreground =
-        (paint.themed_disc || paint.replay_disc.has_value() ||
-         paint.bare_replay)
+        (!fill_focus && (paint.themed_disc || paint.replay_disc.has_value() ||
+                         paint.bare_replay))
             ? kReplayForeground
             : colours.foreground;
     Pose turned;
@@ -3089,7 +3093,8 @@ class Painter {
     if (fill_focus) {
       shown.foreground = kTvFocusInk;
     }
-    PaintButtonContents(control, view, paint, shown, icon_alpha, motion);
+    PaintButtonContents(control, view, paint, shown, icon_alpha, motion,
+                        fill_focus);
     icon_shadow_.reset();
     if (Focused(control.id) && !fill_focus) {
       if (iconic) {

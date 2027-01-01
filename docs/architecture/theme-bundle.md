@@ -519,7 +519,8 @@ same row, mirror the row with the locale, and give initial focus to the
 main button. Directional focus follows the physical positions. Plug-ins
 drawing their own buttons should read the effective setting each time
 they lay out the pair. On the web, call `orderActionPair(main, quiet)` on
-the player with two sibling buttons to apply the effective order. Native
+the player with two sibling buttons in a flex or grid row to apply the
+effective order and keep the main button first in the tab sequence. Native
 player surfaces use the shared action-pair ordering helper before placing
 the row in the locale's reading direction.
 

@@ -176,12 +176,12 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"][data-portrait] .menu-close {
   display: none;
 }
-.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] {
+.root[data-layout="tv"][data-keyboard-focus] .menu[data-menu-style="panel"] [data-highlighted] {
   outline: none;
   background: var(--menu-focus-fill);
   color: var(--menu-focus-ink);
 }
-.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] .menu-tag {
+.root[data-layout="tv"][data-keyboard-focus] .menu[data-menu-style="panel"] [data-highlighted] .menu-tag {
   background: var(--menu-tag-focus-fill);
 }
 .root[data-layout="tv"] .menu[data-menu-style="panel"] .menu-back:focus-visible {
@@ -193,7 +193,7 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   color: var(--menu-focus-ink);
   box-shadow: 0 0 0 var(--menu-back-ring) var(--menu-focus-fill);
 }
-.root[data-layout="tv"] .menu[data-menu-style="panel"] [data-highlighted] .menu-value {
+.root[data-layout="tv"][data-keyboard-focus] .menu[data-menu-style="panel"] [data-highlighted] .menu-value {
   opacity: .8;
 }
 ${MENU_GROUPS_STYLE}`;

@@ -267,6 +267,7 @@ void PaintPage(DrawList& list, const MenuLayout& menu,
     }
     PaintPanelRow(list, row, paint, hovering && *interaction.menu_row == index,
                   !hovering && row.highlighted &&
+                      !interaction.pointer_focus_hidden &&
                       (look.television || interaction.keyboard));
     if (cut) {
       list.PopClip();

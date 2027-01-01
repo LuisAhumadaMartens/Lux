@@ -45,7 +45,7 @@ export const ERROR_DETAILS_STYLE = `
   min-height: var(--lux-error-touch-target);
   padding: var(--lux-error-touch-retry-padding);
 }
-.root[data-layout="tv"] .error .error-actions button.error-more:focus {
+.root[data-layout="tv"] .error .error-actions button.error-more:focus-visible {
   background: var(--lux-error-text);
   color: var(--lux-error-retry-text);
 }

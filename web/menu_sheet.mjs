@@ -496,7 +496,7 @@ ${ROOT} :is([role^="menuitem"], .menu-back, .menu-close):focus-visible {
 ${ROOT} [data-highlighted]:not(:focus-visible) {
   outline: none;
 }
-${TV} [data-highlighted] {
+${TV} [data-highlighted]:focus-visible {
   outline: none;
   background: var(--sheet-chosen-fill);
   color: var(--sheet-chosen-ink);
@@ -505,10 +505,10 @@ ${TV} .menu-seg [aria-checked="true"]:not([data-highlighted]) {
   background: var(--sheet-tv-chosen-fill);
   color: var(--sheet-ink);
 }
-${TV} :is(.menu-chips, .menu-pills) [data-highlighted] {
+${TV} :is(.menu-chips, .menu-pills) [data-highlighted]:focus-visible {
   scale: 1.07;
 }
-${TV} [data-highlighted] .menu-tag {
+${TV} [data-highlighted]:focus-visible .menu-tag {
   background: var(--sheet-tv-tag-fill);
 }`;
 

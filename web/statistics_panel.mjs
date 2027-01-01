@@ -507,8 +507,12 @@ export const STATISTICS_PANEL_STYLE = `
   margin-top: var(--statistics-small-copy-drop);
   margin-bottom: calc((var(--statistics-small-copy-drop) + var(--statistics-action-size)) * -1);
 }
-.root[data-width-small]:has(> .stats:not([hidden], [data-portrait])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner) {
+.root[data-width-small]:not([data-touch-input]):has(> .stats:not([hidden], [data-portrait])) :is(.controls, .region-host, .minimal-chrome, .captions, .spinner),
+.root[data-width-small][data-touch-input]:has(> .stats:not([hidden], [data-portrait])) :is(.captions, .spinner) {
   visibility: hidden;
+}
+.root[data-width-small][data-touch-input] .stats:not([data-portrait]) {
+  inset-block-end: var(--statistics-touch-bar, var(--lux-target-minimum));
 }
 `;
 
