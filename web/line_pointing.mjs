@@ -115,8 +115,14 @@ export function watchDragEnds({ view, document, signal, drag, lose }) {
     if (event.pointerType === "touch" || (event.buttons & 1) !== 0) return;
     if (mouse()?.id === event.pointerId) lose();
   }, capture);
-  view.addEventListener("contextmenu", () => {
-    if (mouse() !== null) lose();
+  view.addEventListener("contextmenu", (event) => {
+    const held = drag();
+    if (held?.type === "touch") {
+      event.preventDefault();
+      event.stopPropagation();
+    } else if (mouse() !== null) {
+      lose();
+    }
   }, capture);
   view.addEventListener("pagehide", end, capture);
   view.addEventListener("dragstart", end, capture);
