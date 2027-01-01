@@ -1969,11 +1969,14 @@ test("a touch panel menu covers chrome from 620 through 800 px", { skip }, async
         const settings = await tab.locator("lux-player [data-control=settings]").boundingBox();
         assert.ok(settings);
         await tab.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
-        await tab.waitForFunction(() => {
-          const menu = globalThis.fixture.element.shadowRoot.querySelector(".menu");
-          return menu !== null && !menu.hidden;
-        });
-        await tab.waitForTimeout(250);
+        await tab.waitForFunction((expectedVisibility) => {
+          const shadow = globalThis.fixture.element.shadowRoot;
+          const menu = shadow.querySelector(".menu");
+          const root = shadow.querySelector(".root");
+          return menu !== null && !menu.hidden && root.hasAttribute("data-touch-input")
+            && getComputedStyle(shadow.querySelector(".controls")).visibility === expectedVisibility
+            && getComputedStyle(shadow.querySelector(".captions")).visibility === expectedVisibility;
+        }, expected);
         const visibility = await tab.evaluate(() => {
           const shadow = globalThis.fixture.element.shadowRoot;
           const root = shadow.querySelector(".root");

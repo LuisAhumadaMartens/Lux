@@ -8648,9 +8648,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #hidesControls() {
     const root = this.#root;
+    const menu = this.#parts.menu;
     const width = root.clientWidth;
     const touchPanel = root.hasAttribute("data-touch-input")
-      && this.#parts.menu.getAttribute("data-menu-style") === "panel"
+      && !menu.hidden && !menu.inert
+      && menu.getAttribute("data-menu-style") === "panel"
       && width >= 620 && width <= 800;
     return root.hasAttribute("data-width-compact") || root.hasAttribute("data-upright") || touchPanel;
   }

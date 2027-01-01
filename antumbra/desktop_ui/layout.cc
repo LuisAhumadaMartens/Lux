@@ -1062,6 +1062,7 @@ class Packer {
         view_model_(input.view_model),
         metrics_(input.shaper->Metrics()),
         rtl_(input.view_model->modes.control_bar_rtl) {
+    layout_.touch_input = input.volume_touch;
     const auto& spacing = view_model_->layout.spacing;
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
@@ -3320,7 +3321,6 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
 
 Layout ComputeLayout(const LayoutInput& input) {
   Layout layout = Packer(input).Run();
-  layout.touch_input = input.volume_touch;
   PlaceStatistics(layout, input);
   PlaceReconnect(layout, input);
   PlaceUpNext(layout, input);
