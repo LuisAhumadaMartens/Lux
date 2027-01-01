@@ -32,6 +32,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
+#include "lux/desktop_ui/chapter_gaps.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/font_face.h"
@@ -2923,6 +2924,9 @@ class Painter {
     const float radius = minimal ? 0.0F : track.height / 2;
     const double fraction = PlayheadFraction(seek_bar, Position());
     const float played_width = track.width * static_cast<float>(fraction);
+    if (!minimal) {
+      CutTrackForChapters(control, track, window);
+    }
     Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
       list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
@@ -2933,10 +2937,10 @@ class Painter {
       PaintTrackSegment(track, control.rtl, 0, played_width,
                         Scaled(style_.played, alpha), radius);
       if (!minimal) {
-        PaintChapterCuts(seek_bar, window, track, control.rtl, alpha);
         PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
     });
+    chapter_pieces_.clear();
     if (minimal) {
       return;
     }
@@ -3130,36 +3134,6 @@ class Painter {
     });
   }
 
-  void PaintChapterCuts(const umbra::ui::SeekBarSection& seek_bar,
-                        const Window& window, const Rect& track, bool rtl,
-                        float alpha) {
-    if (view_model_->progress.segments !=
-        umbra::ui::ProgressSegments::kChapters) {
-      return;
-    }
-    std::vector<Micros> edges;
-    for (const umbra::ui::Chapter& chapter : seek_bar.chapters) {
-      edges.push_back(chapter.start_us);
-      edges.push_back(chapter.end_us);
-    }
-    std::ranges::sort(edges);
-    const auto repeated = std::ranges::unique(edges);
-    edges.erase(repeated.begin(), repeated.end());
-    for (const Micros edge : edges) {
-      if (edge <= window.start || edge >= window.end) {
-        continue;
-      }
-      const float at =
-          track.width * static_cast<float>(FractionOf(window, edge));
-      list_.FillRoundedRect(
-          Rect{track.FromStart(at - (kChapterCutWidth / 2), kChapterCutWidth,
-                               rtl),
-               track.y - kChapterCutOverhang, kChapterCutWidth,
-               track.height + (2 * kChapterCutOverhang)},
-          0, Scaled(kChapterCutColour, alpha));
-    }
-  }
-
   void PaintTrackSegment(const Rect& track, bool rtl, float start, float width,
                          const Rgba& colour, float radius) {
     if (width <= 0 || colour.alpha <= 0) {
@@ -3167,6 +3141,31 @@ class Painter {
     }
     const Rect segment{track.FromStart(start, width, rtl), track.y, width,
                        track.height};
+    if (!chapter_pieces_.empty()) {
+      PaintBetweenChapters(segment,
+                           [&] { PaintWholeSegment(segment, colour, radius); });
+      return;
+    }
+    PaintWholeSegment(segment, colour, radius);
+  }
+
+  template <typename Paint>
+  void PaintBetweenChapters(const Rect& segment, Paint paint) {
+    for (const LineSpan& piece : chapter_pieces_) {
+      const float left = std::max(piece.start, segment.x);
+      const float right = std::min(piece.end, segment.Right());
+      if (right <= left) {
+        continue;
+      }
+      list_.PushClip(Rect{left, segment.y - segment.height, right - left,
+                          segment.height * 3});
+      paint();
+      list_.PopClip();
+    }
+  }
+
+  void PaintWholeSegment(const Rect& segment, const Rgba& colour,
+                         float radius) {
     std::vector<Point> cuts;
     std::ranges::copy_if(track_cuts_, std::back_inserter(cuts),
                          [&](const Point& cut) {
@@ -3282,6 +3281,7 @@ class Painter {
     auto rail = kProgressRailColour;
     rail.alpha = track_look_.rail_opacity * alpha;
     const float dot = CutTrackForAds(control, placed, window);
+    CutTrackForChapters(control, track, window);
     Moved(TrackPose(), track, [&] {
       Occupy(track, alpha);
       PaintTrackSegment(track, control.rtl, 0, track.width, rail, radius);
@@ -3307,13 +3307,13 @@ class Painter {
       }
       PaintTrackSegment(track, control.rtl, 0, played,
                         Scaled(style_.played, alpha), radius);
-      PaintChapterCuts(seek_bar, window, track, control.rtl, alpha);
       if (progress.ad_marks == umbra::ui::AdMarks::kDot) {
         PaintAdDots(dot, edge, alpha * AdDotPresence(theme));
       } else if (track_look_.near || theme.rest_opacity > 0) {
         PaintAdMarkers(seek_bar, window, track, control.rtl, alpha);
       }
     });
+    chapter_pieces_.clear();
     if (track_look_.knob_scale > 0 && view.enabled) {
       const Rgba colour = Scaled(style_.played, alpha);
       const float scale =
@@ -3332,6 +3332,67 @@ class Painter {
     if (Focused(control.id) &&
         view_model_->modes.layout != umbra::ui::Layout::kTv) {
       PaintRing(track.Inflated(style_.small), style_.radius_pill);
+    }
+  }
+
+  void CutTrackForChapters(const ControlLayout& control, const Rect& track,
+                           const Window& window) {
+    chapter_pieces_.clear();
+    const auto& seek_bar = view_model_->seek_bar;
+    if (!ChaptersDrawn(*view_model_, input_.viewport.width) ||
+        seek_bar.chapters.empty()) {
+      return;
+    }
+    const auto& progress = view_model_->progress;
+    const float scale = view_model_->modes.layout == umbra::ui::Layout::kTv
+                            ? kTvTrackScale
+                            : 1.0F;
+    const float rest = progress.style
+                           ? static_cast<float>(progress.style->rest_height_px)
+                           : track.height / scale;
+    const float awake =
+        progress.style ? static_cast<float>(progress.style->awake_height_px)
+                       : rest;
+    const Micros position =
+        seek_bar.scrub.has_value() ? seek_bar.scrub->position_us : Position();
+    const bool dots = progress.ad_marks == umbra::ui::AdMarks::kDot;
+    const float dot = scale * std::max(kAdDotAwake, awake + kAdDotGrowth);
+    const float dot_reach =
+        (dot * (control.region == "edge" ? kEdgeAdDotHeight : 0.5F)) +
+        kAdDotGap;
+    std::vector<LineSpan> clear;
+    for (const umbra::ui::AdTimelineMarker& marker : seek_bar.ad_markers) {
+      if (marker.style != umbra::ui::AdMarkerStyle::kHighlight ||
+          marker.played || (dots && marker.start_us <= position) ||
+          marker.start_us > window.end ||
+          marker.start_us + marker.duration_us < window.start) {
+        continue;
+      }
+      const float from =
+          track.width * static_cast<float>(FractionOf(window, marker.start_us));
+      if (dots) {
+        const float at = track.FromStart(from, 0, control.rtl);
+        clear.push_back(LineSpan{at - dot_reach, at + dot_reach});
+        continue;
+      }
+      const float to = std::max(
+          from + track.height,
+          track.width * static_cast<float>(FractionOf(
+                            window, marker.start_us + marker.duration_us)));
+      const float a = track.FromStart(from, 0, control.rtl);
+      const float b = track.FromStart(to, 0, control.rtl);
+      clear.push_back(LineSpan{std::min(a, b), std::max(a, b)});
+    }
+    const std::vector<LineSpan> gaps =
+        ChapterGaps(ChapterLine{.x = track.x,
+                                .width = track.width,
+                                .rtl = control.rtl,
+                                .window_start = window.start,
+                                .window_end = window.end,
+                                .gap = ChapterGapWidth(rest, scale)},
+                    seek_bar.chapters, clear);
+    if (!gaps.empty()) {
+      chapter_pieces_ = LinePieces(track.x, track.width, gaps);
     }
   }
 
@@ -4687,6 +4748,7 @@ class Painter {
   DrawList list_;
   TrackLook track_look_;
   std::vector<Point> track_cuts_;
+  std::vector<LineSpan> chapter_pieces_;
   float cut_radius_ = 0;
   std::optional<IconShadow> icon_shadow_;
   float icon_turn_ = 0;
