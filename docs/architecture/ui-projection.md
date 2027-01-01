@@ -142,9 +142,10 @@ The driver turns a signal into engine events for the machine.
 
 `LoadStarted` and `SourceCleared` carry the player's `paused` attribute. `LoadStarted` also carries whether the sample
 is loading. The media load algorithm pauses a playing element without firing `pause`, so this is the only signal that
-moves the play button back to Play on a source change. A `play()` made before these signals arrive is kept, because the
-sample already reads as not paused. When a source is set without starting a load, the playback region remains idle and
-the play control stays available; `Waiting` moves it to loading when playback begins waiting for data.
+moves the play button back to Play on a source change. The driver keeps a `play()` request made before these signals
+arrive because the sample already reads as not paused. If the player has a source but no load is in progress, the
+playback region stays idle and the play control stays available. `Waiting` moves it to loading once playback waits for
+data.
 
 The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
 presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
@@ -159,8 +160,8 @@ A driver can be created over a player in any state. It reads one sample and disp
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
 otherwise `PlaybackWarned` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted`
 when it can start and is not paused, `Seeking` or
-`Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused and is already loading shows as loading
-until its `canplay` or `playing` event arrives; an idle source does not show a loading state until playback waits for data.
+`Seeked{position}`, and `PlaybackEnded` when ended. An unpaused player stays in the loading state until it receives its
+`canplay` or `playing` event. A source at rest stays idle until playback waits for data.
 
 ## Effects
 

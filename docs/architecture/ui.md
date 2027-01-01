@@ -50,8 +50,8 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 | Scrub | `Idle`, `Scrubbing{fraction, exact}` |
 | Focus | `None{restore}`, `On{target, restore}` |
 
-Facts that are not modes (source presence, the `paused` attribute, volume, mute, duration, the seekable window, buffered
-ranges, ad markers, the playback rate and resample ratio, and the playhead) live in `Media`.
+`Media` holds source presence, the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, ad
+markers, playback rate, resample ratio and playhead as facts, not modes.
 
 ```mermaid
 stateDiagram-v2
