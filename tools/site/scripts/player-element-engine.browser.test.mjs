@@ -4693,3 +4693,43 @@ for (const mode of audioWasmModes) {
     skip: skipChromium,
   }, (t) => checkWebCodecsSync(t, mode));
 }
+
+test(`${browserName} fades the buttons out together with the controls`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  try {
+    await ready(page);
+    const box = await page.locator("lux-player").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 20);
+    await fixture(page, async ({ element, player }) => {
+      element.videoElement.muted = true;
+      element.videoElement.loop = true;
+      await player.play();
+    });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.controls === "visible");
+    const leaving = fixture(page, ({ element }) => new Promise((done) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const row = element.shadowRoot.querySelector('.region[data-region="bottom"]');
+      const shown = () => [...row.querySelectorAll("button, .time")].filter((node) => node.getClientRects().length > 0).length;
+      const before = shown();
+      const frames = [];
+      const look = () => {
+        if (root.dataset.controls === "hidden" && getComputedStyle(row).visibility === "visible") {
+          frames.push({ shown: shown(), opacity: Number(getComputedStyle(row).opacity) });
+        } else if (frames.length > 0) {
+          done({ before, frames });
+          return;
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    }));
+    await page.mouse.move(box.x + box.width + 40, box.y + 20);
+    const { before, frames } = await leaving;
+    assert.ok(before > 2, `${before} controls before leaving`);
+    assert.ok(frames.every(({ shown }) => shown === before), JSON.stringify({ before, frames }));
+    assert.ok(frames.some(({ opacity }) => opacity > 0 && opacity < 1), JSON.stringify(frames));
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
