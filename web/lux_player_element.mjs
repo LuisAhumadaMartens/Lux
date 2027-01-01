@@ -7542,7 +7542,7 @@ export class LuxPlayerElement extends HTMLElement {
           return;
         }
         event.preventDefault();
-        this.#wheelOrigin.use();
+        this.#wheelOrigin.use("seek");
         const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
         this.#send("SEEK_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
         return;
