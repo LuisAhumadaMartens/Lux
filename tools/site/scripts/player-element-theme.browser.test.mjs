@@ -405,6 +405,9 @@ function computedProperties(tab, names) {
 
 function mergeTokens(into, from) {
   for (const [key, value] of Object.entries(from)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") {
+      continue;
+    }
     if (value !== null && typeof value === "object" && !Array.isArray(value)
       && into[key] !== null && typeof into[key] === "object") {
       mergeTokens(into[key], value);
@@ -414,6 +417,16 @@ function mergeTokens(into, from) {
   }
   return into;
 }
+
+test("token merging ignores prototype-mutating keys", () => {
+  const tokens = {};
+  mergeTokens(tokens, JSON.parse('{"__proto__":{"polluted":true},"constructor":{"polluted":true},"prototype":{"polluted":true}}'));
+  assert.equal(Object.getPrototypeOf(tokens), Object.prototype);
+  assert.equal(Object.hasOwn(tokens, "__proto__"), false);
+  assert.equal(Object.hasOwn(tokens, "constructor"), false);
+  assert.equal(Object.hasOwn(tokens, "prototype"), false);
+  assert.equal(Object.prototype.polluted, undefined);
+});
 
 async function themeColours(theme) {
   const tree = {};
