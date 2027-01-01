@@ -2578,7 +2578,6 @@ export class LuxPlayerElement extends HTMLElement {
   #slideWheelTimer = null;
   #slideScrollEnabled = false;
   #fullscreenFromSlide = false;
-  #fullscreenFromWheel = false;
   #slideTransition = null;
   #swipedAt = Number.NEGATIVE_INFINITY;
   #lastActivity = Number.NEGATIVE_INFINITY;
@@ -6842,9 +6841,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (mode === 2) {
       request = controller.enterPictureInPicture();
     } else if (mode === 1) {
-      request = this.#fullscreenFromWheel
-        ? controller.enterFullscreen(undefined, transition, true)
-        : transition === undefined ? this.requestFullscreen() : controller.enterFullscreen(undefined, transition);
+      request = this.#fullscreenFromSlide
+        ? controller.enterFullscreen(undefined, transition, true) : this.requestFullscreen();
     } else {
       request = controller.exitPictureInPicture().then(() => transition === undefined
         ? this.exitFullscreen() : controller.exitFullscreen(transition));
@@ -7244,7 +7242,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#completeSlide(armed, fullscreen, event.timeStamp, event.pointerType);
   }
 
-  #completeSlide(armed, fullscreen, timeStamp, pointerType, fromWheel = false) {
+  #completeSlide(armed, fullscreen, timeStamp, pointerType) {
     this.#finishSlide();
     this.#surfaceTap = null;
     this.#swipedAt = timeStamp;
@@ -7255,12 +7253,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#resetSlide();
     this.#fullscreenFromSlide = true;
-    this.#fullscreenFromWheel = fromWheel;
     try {
       this.#send("TOGGLE_FULLSCREEN");
     } finally {
       this.#fullscreenFromSlide = false;
-      this.#fullscreenFromWheel = false;
     }
     this.#send("SHOW_CONTROLS");
   }
@@ -7352,7 +7348,7 @@ export class LuxPlayerElement extends HTMLElement {
     wheel.done = true;
     const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
     const armed = this.#swipe.end(point);
-    if (armed !== null) this.#completeSlide(armed, wheel.fullscreen, wheel.time, "touch", true);
+    if (armed !== null) this.#completeSlide(armed, wheel.fullscreen, wheel.time, "touch");
     else if (this.#slide !== null) this.#cancelSlide(wheel.time);
     this.#slideWheel = wheel;
   }

@@ -4526,6 +4526,7 @@ const scrollPicture = (page, steps, selector = ".surface") => fixture(page, ({ e
 
 test("a Mac finger scroll releases the fullscreen slide on momentum and uses page fullscreen", async () => {
   await withPlayer({}, { settings: { ...fullscreenSlides, "ui.fullscreen.mode": "auto" }, state: playing }, async (page) => {
+    await refuseFullscreen(page);
     await page.mouse.move(1, 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await fixture(page, ({ ui }) => {
@@ -4707,6 +4708,88 @@ test("fullscreen slide animates the pseudo-fullscreen transition in both directi
       assert.ok(Math.abs(leave.final[key] - enter.initial[key]) < 1, `inline ${key}`);
     }
     assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), false);
+  });
+});
+
+const refuseFullscreen = (page) => page.evaluate(() => {
+  globalThis.fullscreenRequests = 0;
+  const refuse = () => {
+    globalThis.fullscreenRequests += 1;
+    return Promise.reject(new TypeError("Cannot request fullscreen without transient activation"));
+  };
+  Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => true, configurable: true });
+  Element.prototype.requestFullscreen = refuse;
+  Element.prototype.webkitRequestFullscreen = refuse;
+});
+const followFullscreenIntents = (page) => fixture(page, ({ ui }) => {
+  const dispatch = ui.dispatch.bind(ui);
+  let sequence = 0;
+  ui.dispatch = (kind, options) => {
+    dispatch(kind, options);
+    if (kind === "TOGGLE_FULLSCREEN") {
+      sequence += 1;
+      ui.emitEffect({ kind: 0, sequence, presentation: sequence % 2, enabled: false, text: "" });
+    }
+  };
+});
+
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test(`a tablet fills the page when a slide may not open real fullscreen (${reducedMotion})`, async () => {
+    const settings = { ...fullscreenSlides, "ui.fullscreen.mode": "auto" };
+    await withPlayer({ ...ipad, reducedMotion }, { settings, state: playing }, async (page) => {
+      await refuseFullscreen(page);
+      await followFullscreenIntents(page);
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await clearCalls(page);
+      await slideOnPicture(page);
+      await fullscreenDialog(page).waitFor({ state: "visible" });
+      assert.equal(await page.evaluate(() => globalThis.fullscreenRequests), 1);
+      assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+      assert.equal((await reported(page)).at(-1), "FULLSCREEN");
+      assert.equal(await page.locator("lux-player .error").isVisible(), false);
+      await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
+      await fullscreenDialog(page).waitFor({ state: "hidden" });
+      assert.equal((await fullscreenIntents(page)).length, 2);
+      assert.deepEqual(errors, []);
+    });
+  });
+}
+
+test("a fullscreen slide ends quietly when the browser closes fullscreen before the finger lifts", async () => {
+  const settings = { ...fullscreenSlides, "ui.fullscreen.mode": "auto" };
+  await withPlayer(ipad, { settings, state: playing }, async (page) => {
+    await fixture(page, ({ element }) => {
+      let active = element;
+      for (const name of ["fullscreenElement", "webkitFullscreenElement"]) {
+        Object.defineProperty(document, name, { configurable: true, get: () => active });
+      }
+      globalThis.closeFullscreen = () => {
+        active = null;
+        document.dispatchEvent(new Event("fullscreenchange"));
+      };
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    assert.equal((await reported(page)).at(-1), "FULLSCREEN");
+    await clearCalls(page);
+    await fixture(page, ({ element }) => {
+      const target = element.shadowRoot.querySelector(".surface");
+      const fire = (type, y) => target.dispatchEvent(new PointerEvent(type, {
+        pointerId: 7, pointerType: "touch", isPrimary: true, clientX: 140, clientY: 200 + y, bubbles: true, composed: true,
+      }));
+      fire("pointerdown", 0);
+      for (const y of [3, 20, 60, 100]) fire("pointermove", y);
+      globalThis.closeFullscreen();
+      fire("pointermove", 110);
+      fire("pointerup", 110);
+    });
+    assert.deepEqual(await fullscreenIntents(page), []);
+    assert.equal((await reported(page)).at(-1), "INLINE");
+    await page.waitForFunction(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      return shadow.querySelector(".picture").style.transform === ""
+        && !shadow.querySelector(".root").hasAttribute("data-sliding");
+    });
   });
 });
 

@@ -224,11 +224,11 @@ export class PresentationController {
     return this.fullscreen ? "fullscreen" : "inline";
   }
 
-  async enterFullscreen(options, transition = (change) => change(), preferPseudo = false) {
+  async enterFullscreen(options, transition = (change) => change(), pageFallback = this.#phone()) {
     if (this.fullscreen || this.#scrollRestore !== null) {
       return;
     }
-    let mode = preferPseudo && typeof this.#dialog.showModal === "function" ? FullscreenMode.PSEUDO : this.#resolve();
+    let mode = this.#resolve();
     if (mode === null) {
       throw unsupported("Fullscreen is not available");
     }
@@ -240,10 +240,11 @@ export class PresentationController {
       try {
         await this.#requestElement(options);
       } catch (error) {
-        if (!this.#phone() || token !== this.#transition) {
+        if (!pageFallback || token !== this.#transition) {
           throw error;
         }
-        mode = this.#resolve(false);
+        mode = this.#phone() ? this.#resolve(false)
+          : typeof this.#dialog.showModal === "function" ? FullscreenMode.PSEUDO : null;
         if (mode === null) {
           throw error;
         }
@@ -256,7 +257,7 @@ export class PresentationController {
       try {
         this.#video.webkitEnterFullscreen();
       } catch (error) {
-        if (!this.#phone() || typeof this.#dialog.showModal !== "function") {
+        if (!pageFallback || typeof this.#dialog.showModal !== "function") {
           throw error;
         }
         mode = FullscreenMode.PSEUDO;
