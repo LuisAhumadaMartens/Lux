@@ -49,6 +49,7 @@ struct ThemedChromeMotion {
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
   LineMotion seek_line;
+  LineMotion volume_line;
   ChromeTransition ring;
   ChromeTransition centre_icon;
   std::optional<SpinnerLayout> last_ring;
@@ -60,7 +61,8 @@ struct ThemedChromeMotion {
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
            glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
-           ring.Active() || centre_icon.Active() || !captions_pop.Settled();
+           volume_line.Active() || ring.Active() || centre_icon.Active() ||
+           !captions_pop.Settled();
   }
 };
 
@@ -81,6 +83,8 @@ struct FrameInput {
   Interaction interaction;
   float chrome_alpha = 0;
   bool touch_input = false;
+  bool volume_touch = false;
+  bool volume_held = false;
   bool glass_surfaces = false;
   bool high_contrast = false;
   Size viewport;

@@ -46,6 +46,8 @@ export class LineMotion {
     if (fresh || still) {
       this.#glideOffset = 0;
       this.#softOffset = 0;
+    } else if (held && this.#held && value !== this.#value) {
+      this.#glideOffset = 0;
     } else {
       const since = nowUs - this.#seenAt;
       const expected = this.#value + this.#rate * since;
