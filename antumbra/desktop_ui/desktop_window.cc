@@ -1280,7 +1280,10 @@ class DesktopWindow::Impl final
   }
 
   std::pair<bool, bool> WheelScrollPermissions() {
-    const auto scroll_setting = player_.settings().Get("ui.scroll_on_line");
+    const auto registry = umbra::settings::GetRegistry();
+    const auto index = umbra::settings::kUiScrollOnLine.Index();
+    const auto scroll_setting =
+        player_.settings().Get(registry.settings[index].name);
     const auto* mode = scroll_setting.has_value()
                            ? std::get_if<std::string>(&*scroll_setting)
                            : nullptr;
