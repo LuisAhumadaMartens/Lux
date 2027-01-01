@@ -2973,6 +2973,16 @@ class Painter {
     }
   }
 
+  void PaintTvFocusDisc(const Rect& icon, float alpha) {
+    const Rect disc = icon.Inflated(icon.width * kTvFocusSpread);
+    Occupy(disc, style_.focus_ring.alpha * alpha);
+    PaintBoxShadow(disc, kTvFocusShadowOffset * kTvFocusGrowth,
+                   kTvFocusShadowSigma * kTvFocusGrowth,
+                   kTvFocusShadowOpacity * alpha);
+    list_.FillRoundedRect(disc, disc.height / 2,
+                          Scaled(style_.focus_ring, alpha));
+  }
+
   [[nodiscard]] bool IsMinimalPlayPause(const ControlLayout& control) const {
     return layout_->viewport_controls ==
                umbra::ui::ViewportControls::kMinimal &&
@@ -3014,8 +3024,19 @@ class Painter {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
-    const ButtonPaint paint = PrepareButtonPaint(control, colours);
+    ButtonPaint paint = PrepareButtonPaint(control, colours);
+    const bool iconic =
+        !control.label.has_value() && !paint.themed_disc &&
+        control.region != "centre" && control.id != ControlId::kReplayCentre &&
+        layout_->viewport_controls != umbra::ui::ViewportControls::kMinimal;
+    const bool tv_focus = iconic && Focused(control.id) && ShowsShadows() &&
+                          view_model_->modes.layout == umbra::ui::Layout::kTv;
     PaintButtonFace(paint, alpha);
+    if (tv_focus) {
+      paint.icon =
+          paint.icon.Inflated(paint.icon.width * (kTvFocusGrowth - 1) / 2);
+      PaintTvFocusDisc(paint.icon, alpha);
+    }
     float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
     if (IsMinimalPlayPause(control)) {
       const bool spinning =
@@ -3024,15 +3045,23 @@ class Painter {
                             spinning ? 0.0F : 1.0F, kRingFadeUs);
     }
     const std::optional<IconMotion> motion = ControlMotion(control);
-    if (ShowsShadows()) {
+    if (ShowsShadows() && !tv_focus) {
       icon_shadow_ = IconShadow{.offset = kControlShadowOffset * ControlScale(),
                                 .sigma = kIconShadowSigma * ControlScale(),
                                 .alpha = kIconShadowOpacity * icon_alpha};
     }
-    PaintButtonContents(control, view, paint, colours, icon_alpha, motion);
+    ButtonColours shown = colours;
+    if (tv_focus) {
+      shown.foreground = kTvFocusInk;
+    }
+    PaintButtonContents(control, view, paint, shown, icon_alpha, motion);
     icon_shadow_.reset();
-    if (Focused(control.id)) {
-      PaintRing(paint.face, paint.radius);
+    if (Focused(control.id) && !tv_focus) {
+      if (iconic) {
+        PaintRing(paint.icon.Inflated(kIconRingGap), kIconRingRadius);
+      } else {
+        PaintRing(paint.face, paint.radius);
+      }
     }
   }
 
