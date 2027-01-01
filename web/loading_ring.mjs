@@ -109,7 +109,7 @@ export const LOADING_RING_STYLE = `.root[data-loading-ring] .spinner {
   margin: calc(var(--ring-area) / -2) 0 0 calc(var(--ring-area) / -2);
 }
 .root[data-loading-ring] .reconnecting.reconnecting {
-  top: calc(var(--ring-top) * 100% + var(--ring-height) / 2 + var(--ring-gap));
+  top: calc(var(--ring-top) * 100% + var(--ring-reach) / 2 + var(--ring-gap));
 }
 .root[data-loading-ring][data-ring-glass][data-width-small] .reconnecting small:not([hidden]) {
   display: inline;
@@ -177,13 +177,14 @@ export class LoadingRing {
   place(root, placement) {
     root.toggleAttribute("data-loading-ring", placement !== null);
     if (placement === null) {
-      for (const name of ["top", "area", "height", "gap"]) root.style.removeProperty(`--ring-${name}`);
+      for (const name of ["top", "area", "height", "reach", "gap"]) root.style.removeProperty(`--ring-${name}`);
       root.removeAttribute("data-ring-disc");
       return;
     }
     root.style.setProperty("--ring-top", String(placement.top));
     root.style.setProperty("--ring-area", `${placement.area}px`);
     root.style.setProperty("--ring-height", `${placement.height}px`);
+    root.style.setProperty("--ring-reach", `${Math.max(placement.height, placement.disc)}px`);
     root.style.setProperty("--ring-gap", `${placement.gap}px`);
     root.toggleAttribute("data-ring-disc", placement.disc > 0);
   }

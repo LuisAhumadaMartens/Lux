@@ -446,6 +446,8 @@ TEST_F(LoadingRingTest, ReconnectingStandsBelowTheRingWhichDoesNotMove) {
         const Rect& text = reconnecting.reconnecting->bounds;
         EXPECT_GE(text.y, reconnecting.spinner->centre.y +
                               (reconnecting.spinner->ring_height / 2));
+        EXPECT_GE(text.y, reconnecting.spinner->centre.y +
+                              (reconnecting.spinner->disc / 2));
         EXPECT_LE(text.Bottom(), window.height);
         if (reconnecting.captions.has_value() &&
             reconnecting.viewport_controls !=

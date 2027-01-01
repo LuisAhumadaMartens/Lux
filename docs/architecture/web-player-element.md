@@ -246,8 +246,8 @@ a glass bar or three rows.
   together in 0.16 s, and out again the same way.
 - The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
   still.
-- "Reconnecting…" stands below the ring, which does not move for it. In glass players under 480 px the attempt number
-  is on the same line. With statistics open, the ring still moves to the free side.
+- "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
+  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
 - The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
 
 `web/loading_ring.mjs` places the ring and its shadow, and `web/centre_play.mjs` keeps the disc while the ring turns.

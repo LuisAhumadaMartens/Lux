@@ -62,7 +62,8 @@ bool PlaceReconnectBelowRing(const SpinnerLayout& ring,
                              bool& detail) {
   const float width = input.viewport.width;
   const bool upright = input.viewport.height > width;
-  top = ring.centre.y + (ring.ring_height / 2) + ring.ring_gap;
+  top = ring.centre.y + (std::max(ring.ring_height, ring.disc) / 2) +
+        ring.ring_gap;
   if (upright) {
     return false;
   }

@@ -157,7 +157,7 @@ test("the soft shadow is a still full ring that shows only with a spinning ring 
   assert.equal(ring.shadow.hidden, true);
 });
 
-test("placing the ring sets where and how large it is, and clears it without a theme", () => {
+test("placing the ring sets where and how large it is, keeps reconnecting text below a disc, and clears it without a theme", () => {
   const ring = new LoadingRing({ document: fakeDocument() });
   const root = fakeRoot();
   ring.place(root, loadingRingPlacement("glass", { width: 400 }));
@@ -166,6 +166,9 @@ test("placing the ring sets where and how large it is, and clears it without a t
   assert.equal(root.style.values.get("--ring-top"), "0.41");
   assert.equal(root.style.values.get("--ring-area"), "28px");
   assert.equal(root.style.values.get("--ring-gap"), "10px");
+  assert.equal(root.style.values.get("--ring-reach"), "56px");
+  ring.place(root, loadingRingPlacement("bare", { width: 960 }));
+  assert.equal(root.style.values.get("--ring-reach"), root.style.values.get("--ring-height"));
   ring.place(root, null);
   assert.equal(root.attributes.size, 0);
   assert.equal(root.style.values.size, 0);

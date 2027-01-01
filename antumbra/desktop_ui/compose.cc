@@ -2253,13 +2253,22 @@ class Painter {
 
   void PaintControls(bool ended) {
     const bool menu_covers_chrome = MenuCoversChrome();
-    PaintWaiting();
+    const bool over_disc = RingOverDisc();
+    const bool over_chrome =
+        over_disc && input_.chrome_alpha > 0 &&
+        layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
+    if (!over_disc) {
+      PaintWaiting();
+    }
     if (!menu_covers_chrome) {
       PaintSeekFeedback();
       PaintSkipFeedback();
       if (!StatisticsShown()) {
         PaintCentrePlay();
       }
+    }
+    if (over_disc && !over_chrome) {
+      PaintWaiting();
     }
     if (input_.chrome_alpha > 0) {
       const bool hold_to_band = view_model_->modes.ad_active &&
@@ -2287,6 +2296,9 @@ class Painter {
         if (!UpNextUnderChrome()) {
           PaintUpNext();
         }
+      }
+      if (over_chrome) {
+        PaintWaiting();
       }
       if (layout_->menu.has_value()) {
         Occupy(layout_->menu->panel);
@@ -4369,6 +4381,15 @@ class Painter {
                spinner.dot, spinner.dot},
           spinner.dot / 2, Scaled(style_.accent, (intensity + 1) / 2));
     }
+  }
+
+  [[nodiscard]] bool RingOverDisc() const {
+    if (layout_->spinner.has_value()) {
+      return layout_->spinner->ring && layout_->spinner->disc > 0;
+    }
+    return input_.chrome_motion != nullptr &&
+           input_.chrome_motion->last_ring.has_value() &&
+           input_.chrome_motion->last_ring->disc > 0;
   }
 
   void PaintWaiting() {
