@@ -1,9 +1,9 @@
 #include "penumbra/desktop/rtsp_elementary_stream_provider.h"
 
+#include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/poll.h>
 #include <sys/socket.h>
-#include <sys/types.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -257,7 +257,8 @@ class FakeRtspServer {
       if (poll(&descriptor, 1, 100) <= 0) {
         continue;
       }
-      const ssize_t received = recv(rtcp_, datagram.data(), datagram.size(), 0);
+      const auto received =
+          recv(rtcp_, datagram.data(), datagram.size(), MSG_DONTWAIT);
       if (received > 1 && datagram[1] == 201) {
         ++seen;
       }
@@ -287,7 +288,7 @@ class FakeRtspServer {
 
   static void SendAll(int fd, std::string_view text) {
     while (!text.empty()) {
-      const ssize_t sent = send(fd, text.data(), text.size(), 0);
+      const auto sent = send(fd, text.data(), text.size(), 0);
       if (sent <= 0) {
         return;
       }
@@ -424,7 +425,7 @@ class FakeRtspServer {
     std::string buffer;
     std::array<char, 4096> chunk{};
     while (Readable(client)) {
-      const ssize_t received = recv(client, chunk.data(), chunk.size(), 0);
+      const auto received = recv(client, chunk.data(), chunk.size(), 0);
       if (received <= 0) {
         break;
       }
@@ -1065,6 +1066,7 @@ TEST(RtspProviderTest, PlaysOverUdpAndReportsOnTheRtcpPort) {
       {.url = server.Url(), .credential = std::nullopt, .options = {}},
       collector);
   ASSERT_TRUE(stream.ok()) << stream.status();
+  EXPECT_TRUE(server.WaitForUdpReports(2));
   ASSERT_TRUE(collector->WaitForSamples(4));
   const std::vector<EncodedSample> samples = collector->Samples();
   std::vector<EncodedSample> video;
@@ -1083,7 +1085,6 @@ TEST(RtspProviderTest, PlaysOverUdpAndReportsOnTheRtcpPort) {
   auto* rtsp = dynamic_cast<RtspElementaryStream*>(stream->get());
   ASSERT_NE(rtsp, nullptr);
   EXPECT_TRUE(rtsp->Statistics().udp);
-  EXPECT_TRUE(server.WaitForUdpReports(2));
   const auto deadline = std::chrono::steady_clock::now() + kWait;
   while (rtsp->Statistics().rtp_packets < 4U &&
          std::chrono::steady_clock::now() < deadline) {
