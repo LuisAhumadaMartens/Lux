@@ -519,6 +519,7 @@ values = [
   { name = "AdPause", c_name = "AD_PAUSE", value = 7 },
   { name = "AdResume", c_name = "AD_RESUME", value = 8 },
   { name = "PlayNext", c_name = "PLAY_NEXT", value = 9 },
+  { name = "PluginChoice", c_name = "PLUGIN_CHOICE", value = 10 },
 ]
 
 [[enums]]

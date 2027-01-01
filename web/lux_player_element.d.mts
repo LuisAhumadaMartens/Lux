@@ -1,7 +1,7 @@
 import type { LuxAdBreak, LuxAdRestriction, LuxAdTimeMapping, LuxClientSideAdBreak, LuxPlayer, LuxPlayerEventMap, LuxServerGuidedAdBreak, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
 import type { CaptionLayer } from "./caption_layer.d.mts";
 import type { LuxCaptionSource } from "./lux_captions.d.mts";
-import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiAdReport, LuxUiCustomControl, LuxUiEffectDetail } from "./lux_ui.d.mts";
+import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiAdReport, LuxUiCustomControl, LuxUiEffectDetail, LuxUiPanelPage } from "./lux_ui.d.mts";
 
 export interface LuxPlayerLike extends EventTarget {
   src: string;
@@ -174,6 +174,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   showControls(): void;
   requestFullscreen(options?: FullscreenOptions): Promise<void>;
   exitFullscreen(): Promise<void>;
+  showPanel(panel: LuxUiPanelPage): boolean;
   registerControl(control: LuxUiCustomControl): number | null;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
   registerVideoEffect(effect: LuxVideoEffect): LuxVideoEffectStatus;

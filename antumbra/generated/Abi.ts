@@ -327,6 +327,7 @@ export enum LuxUiEffect {
   AdPause = 7,
   AdResume = 8,
   PlayNext = 9,
+  PluginChoice = 10,
 }
 
 export enum LuxUiIntent {

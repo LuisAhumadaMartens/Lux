@@ -1343,6 +1343,104 @@ TEST_F(CApiUiTest, ControlRegistrationStopsAtSixtyFourControls) {
             LUX_STATUS_INVALID_ARGUMENT);
 }
 
+TEST_F(CApiUiTest, PluginPanelRoutesChoicesAndYieldsToAds) {
+  constexpr std::string_view kPanel = R"({
+    "id":"chapter\"picker","label":"Chapters","kind":"page","children":[
+      {"id":"repeat","label":"Repeat","kind":"toggle"},
+      {"id":"control:statistics","label":"Credits","kind":"choice"}]
+  })";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  ASSERT_EQ(shown, 1U);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("plugin":true)"));
+  const auto toggle = Intent(LUX_UI_INTENT_MENU_PICK, 0);
+  ASSERT_EQ(lux_ui_dispatch(ui, &toggle), LUX_STATUS_OK);
+  const Polled changed = Poll(ui);
+  EXPECT_EQ(changed.status, LUX_STATUS_OK);
+  ASSERT_TRUE(changed.available);
+  EXPECT_EQ(changed.effect.kind, LUX_UI_EFFECT_PLUGIN_CHOICE);
+  EXPECT_EQ(changed.text, R"({"panelId":"chapter\"picker","itemId":"repeat"})");
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":true)"));
+
+  const auto pick = Intent(LUX_UI_INTENT_MENU_PICK, 1);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pick), LUX_STATUS_OK);
+  const Polled picked = Poll(ui);
+  ASSERT_TRUE(picked.available);
+  EXPECT_EQ(picked.effect.kind, LUX_UI_EFFECT_PLUGIN_CHOICE);
+  EXPECT_EQ(picked.text,
+            R"({"panelId":"chapter\"picker","itemId":"control:statistics"})");
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":false)"));
+
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  const auto ad = AdEvent(LUX_UI_AD_EVENT_BREAK_START);
+  ASSERT_EQ(lux_ui_report_ad_event(ui, &ad), LUX_STATUS_OK);
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  EXPECT_EQ(shown, 0U);
+  Take(ui);
+  EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_MENU), R"("open":false)"));
+}
+
+TEST_F(CApiUiTest, PluginPanelRejectsPicksFromAnOlderFrame) {
+  constexpr std::string_view kFirst =
+      R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+      R"({"id":"opening","label":"Opening","kind":"choice"}]})";
+  constexpr std::string_view kNext =
+      R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+      R"({"id":"credits","label":"Credits","kind":"choice"}]})";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kFirst.data(), kFirst.size(), &shown),
+            LUX_STATUS_OK);
+  Take(ui);
+  ASSERT_EQ(lux_ui_show_panel(ui, kNext.data(), kNext.size(), &shown),
+            LUX_STATUS_OK);
+  const auto pick = Intent(LUX_UI_INTENT_MENU_PICK);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pick), LUX_STATUS_OK);
+  EXPECT_FALSE(Poll(ui).available);
+  Take(ui);
+  ASSERT_EQ(lux_ui_dispatch(ui, &pick), LUX_STATUS_OK);
+  const Polled picked = Poll(ui);
+  ASSERT_TRUE(picked.available);
+  EXPECT_EQ(picked.text, R"({"panelId":"chapters","itemId":"credits"})");
+}
+
+TEST_F(CApiUiTest, InvalidPluginDescriptionPreservesTheOpenPanel) {
+  constexpr std::string_view kPanel =
+      R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+      R"({"id":"credits","label":"Credits","kind":"choice"}]})";
+  const lux_ui_handle ui = CreateUi();
+  uint8_t shown = 0;
+  ASSERT_EQ(lux_ui_show_panel(ui, kPanel.data(), kPanel.size(), &shown),
+            LUX_STATUS_OK);
+  ASSERT_EQ(shown, 1U);
+  for (const std::string_view invalid :
+       {R"({"id":"chapters","label":"Chapters","kind":"page"})",
+        R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+        R"({"id":"chapters","label":"Credits","kind":"choice"}]})",
+        R"({"id":"chapters","label":"Chapters","kind":"page","children":[)"
+        R"({"id":"credits","label":"Credits","kind":"toggle","selected":1}]})",
+        R"({"id":"leaf","label":"Leaf","kind":"toggle"})",
+        R"({"id":"bad\u0000id","label":"Leaf","kind":"choice"})"}) {
+    EXPECT_EQ(lux_ui_show_panel(ui, invalid.data(), invalid.size(), &shown),
+              LUX_STATUS_INVALID_ARGUMENT)
+        << invalid;
+  }
+  const std::string oversized(65'537, ' ');
+  EXPECT_EQ(lux_ui_show_panel(ui, oversized.data(), oversized.size(), &shown),
+            LUX_STATUS_INVALID_ARGUMENT);
+  Take(ui);
+  const std::string menu = Read(ui, LUX_UI_SECTION_MENU);
+  EXPECT_TRUE(Has(menu, R"("open":true)"));
+  EXPECT_TRUE(Has(menu, R"("id":"credits")"));
+}
+
 TEST_F(CApiUiTest, AdPlaybackIntentsPollProviderEffectsEvenWithIdleContent) {
   const lux_ui_handle ui = CreateUi();
   auto* driver = umbra::c_api::testing::FindUiDriver(ui);

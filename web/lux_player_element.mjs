@@ -2667,6 +2667,10 @@ export class LuxPlayerElement extends HTMLElement {
     return this.#ui;
   }
 
+  showPanel(panel) {
+    return this.#ui?.showPanel(panel) ?? false;
+  }
+
   registerControl(control) {
     const name = control?.name;
     if (typeof name !== "string" || name === "" || this.#customControls.has(name)) {
@@ -6704,6 +6708,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return {
         menuIndex, kind: child.kind, selected: child.selected,
+        ...(plugin ? { id: child.id } : {}),
         ...(!plugin && style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
         ...(style === "panel" ? menuRowText(child, level.node, texts, plugin)
           : { label: style === "list" && !plugin ? listChoiceLabel(child, texts.label) : texts.label(child) }),
@@ -6722,7 +6727,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const showBack = columns === null && (level.trail.length > 0 || plugin);
     const title = showBack ? this.#nodeLabel(level.node) : this.#text("control.settings");
-    const key = JSON.stringify(columns === null ? [style, plugin, menu.path, showBack, title, entries]
+    const key = JSON.stringify(columns === null ? [style, plugin ? menu.root.id : null, menu.path, showBack, title, entries]
       : [style, columns.shown, title, entries, choices]);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");
@@ -6880,7 +6885,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (view === null) return;
     const commands = view.paged ? [] : this.#menuCommands();
     const title = view.paged ? this.#nodeLabel(view.node) : this.#text("control.settings");
-    const key = JSON.stringify([style, view.paged, title, view.node, commands]);
+    const key = JSON.stringify([style, menu.plugin ? menu.root.id : null, view.paged, title, view.node, commands]);
     container.toggleAttribute("data-plugin", menu.plugin === true);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");

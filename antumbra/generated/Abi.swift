@@ -327,6 +327,7 @@ public enum LuxUiEffect: UInt32 {
   case adPause = 7
   case adResume = 8
   case playNext = 9
+  case pluginChoice = 10
 }
 
 public enum LuxUiIntent: UInt32 {
