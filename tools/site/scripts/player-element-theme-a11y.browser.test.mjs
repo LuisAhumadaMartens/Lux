@@ -549,12 +549,14 @@ function focusNode(tab, name) {
 function focused(tab) {
   return tab.evaluate(() => {
     const node = globalThis.fixture.element.shadowRoot.activeElement;
-    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track") : node;
+    const ring = node?.hasAttribute("data-volume-popup") ? node.parentElement.querySelector(".volume-track")
+      : node?.querySelector(":scope:has(> .label:empty) .icon[data-drawn]") ?? node;
     const style = ring === null ? null : getComputedStyle(ring);
     return {
       control: node?.dataset.control ?? null,
       node: node?.dataset.control ?? node?.getAttribute("aria-label") ?? null,
-      ringed: style !== null && style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0,
+      ringed: style !== null && (style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0
+        || (ring !== node && style.boxShadow !== "none" && style.backgroundColor === "rgb(255, 255, 255)")),
     };
   });
 }

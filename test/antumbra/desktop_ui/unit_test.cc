@@ -10423,6 +10423,40 @@ TEST_F(ProgressTrackTest, ShadowsSitBehindIconsTimeAndThePlayedLine) {
   EXPECT_EQ(shadows(), none);
 }
 
+TEST_F(ProgressTrackTest, ATelevisionFillsTheFocusedButtonWhite) {
+  layout_ = Compute(testing::Focused, Size{960, 540});
+  umbra::ui::ViewModel model = *snapshot_;
+  model.layout.active = true;
+  model.layout.shadows = true;
+  FrameInput input = InputFor(model);
+  const ControlLayout* play = layout_.Find(umbra::ui::ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  const auto seen = [&] {
+    std::array<std::size_t, 3> count{};
+    const DrawList list = Compose(input);
+    for (const DrawCommand& command : list.Commands()) {
+      if (const auto* box = std::get_if<RoundedRectCommand>(&command)) {
+        const bool ring =
+            box->border_width > 0 && box->border == style_.focus_ring;
+        const bool disc = box->border_width == 0 &&
+                          box->fill == style_.focus_ring &&
+                          box->rect.width == box->rect.height &&
+                          box->rect.width > play->icon.width * 1.5F;
+        count[0] += ring ? 1 : 0;
+        count[1] += disc ? 1 : 0;
+      } else if (const auto* icon = std::get_if<IconCommand>(&command)) {
+        count[2] += icon->color == kTvFocusInk ? 1 : 0;
+      }
+    }
+    return count;
+  };
+  EXPECT_EQ(seen(), (std::array<std::size_t, 3>{1, 0, 0}));
+  model.modes.layout = umbra::ui::Layout::kTv;
+  EXPECT_EQ(seen(), (std::array<std::size_t, 3>{0, 1, 1}));
+  input.high_contrast = true;
+  EXPECT_EQ(seen(), (std::array<std::size_t, 3>{1, 0, 0}));
+}
+
 TEST(ShadowTest, TheTapsAddUpToTheShadow) {
   float clear = 1;
   for (const ShadowTap& tap : kShadowTaps) {
