@@ -18,6 +18,7 @@ CSS = {
     "input-side-inset": "-8px auto auto -10px",
     "input-side-width": "calc(100% + 20px)",
     "input-side-height": "calc(100% + 16px)",
+    "input-edge-clip": "inset(0 0 17px)",
     "input-up-inset": "4px 0 auto",
     "input-up-height": "calc(100% - 8px)",
     "input-capsule-inset": "3px -2px auto",

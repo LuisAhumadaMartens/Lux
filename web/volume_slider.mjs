@@ -110,6 +110,12 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   width: var(--lux-volume-input-capsule-width);
   height: var(--lux-volume-input-capsule-height);
 }
+.root .region:has(~ .region[data-region="edge"]) .volume-frame[data-volume-mode="side"]:has(> [data-volume-open]) {
+  pointer-events: none;
+}
+.root .region:has(~ .region[data-region="edge"]) .volume-frame[data-volume-mode="side"] > input.volume {
+  clip-path: var(--lux-volume-input-edge-clip);
+}
 .volume-track {
   display: none;
 }
