@@ -315,8 +315,8 @@ const layouts = [
     expected: {
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "time time-secondary",
-          "trailing(mute volume settings pip fullscreen)"],
+        ["leading(play_pause mute volume)", "time", "spacer*", "time time-secondary",
+          "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -326,7 +326,7 @@ const layouts = [
     expected: {
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "trailing(settings pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "time time-secondary", "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -335,8 +335,8 @@ const layouts = [
     settings: { "ui.theme.id": COMET },
     expected: {
       bottom: [
-        ["leading(play_pause)", "time", "progress*(seek_bar)", "time time-secondary",
-          "trailing(mute volume settings pip fullscreen)"],
+        ["leading(play_pause mute volume)", "time", "progress*(seek_bar)", "time time-secondary",
+          "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -884,6 +884,9 @@ function geometry(tab) {
     return {
       clipped,
       overlaps,
+      details: shown.map(({ name, box }) => ({
+        name, x: box.x - host.x, y: box.y - host.y, width: box.width, height: box.height,
+      })),
       seekWidth: shadow.querySelector(".seekbar").getBoundingClientRect().width,
       thumbOffset: knobbed ? Math.abs(centre(knob) - centre(shadow.querySelector(".seekbar .track"))) : 0,
       thumbRoom: knobbed ? host.bottom - centre(knob) : null,
@@ -911,7 +914,8 @@ for (const theme of [DAYLIGHT, COMET, LASER]) {
       for (const duration of [600, 9000]) {
         await withPlayer(inFrame(frame, theme, duration), async (tab) => {
           const measured = await geometry(tab);
-          assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+          assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] },
+            `${theme} ${frame.name}: ${JSON.stringify(measured)}`);
           assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide`);
           assert.ok(measured.thumbOffset <= 0.5, `the thumb is ${measured.thumbOffset}px off its track`);
           assert.ok(measured.thumbRoom === null || measured.thumbRoom >= 8,
@@ -979,7 +983,8 @@ test("keeps VOD progress beside Play while it fits and wraps when the controls c
     };
     await withPlayer(narrow, async (tab) => {
       const measured = await geometry(tab);
-      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] });
+      assert.deepEqual({ clipped: measured.clipped, overlaps: measured.overlaps }, { clipped: [], overlaps: [] },
+        `${width}x${height} ${density}: ${JSON.stringify(measured)}`);
       assert.ok(measured.seekWidth >= 132, `the seek bar is ${measured.seekWidth}px wide at ${width}px`);
       const differentRow = await tab.evaluate(() => {
         const shadow = globalThis.fixture.element.shadowRoot;

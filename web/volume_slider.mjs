@@ -196,7 +196,10 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   inset-inline-start: 50%;
 }
 .root[data-control-spacing]:not([data-touch-input], [data-ad]) .controls .slot.leading > [data-control="mute"]:not(:first-child) {
-  margin-inline-start: calc(var(--control-gap) - var(--control-button-gap) - var(--control-button-across));
+  margin-inline-start: max(
+    calc(var(--control-gap) - var(--control-button-gap) - var(--control-button-across)),
+    calc(-1 * var(--control-button-across))
+  );
 }
 button[data-volume-bridge]::after {
   content: "";

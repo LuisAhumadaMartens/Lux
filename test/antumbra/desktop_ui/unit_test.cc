@@ -7422,6 +7422,7 @@ TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
 }
 
 TEST_F(LayoutTest, TheVolumeSliderOpensInsideTheAdBar) {
+  restyle_ = UseBaseTokenMetrics;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   configure_ = [](umbra::ui::UiConfig& config) {
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,

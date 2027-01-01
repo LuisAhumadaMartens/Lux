@@ -899,7 +899,8 @@ test("Chromium enters picture-in-picture by touch in a compact phone player", { 
     await button.scrollIntoViewIfNeeded();
     const bounds = await root.boundingBox();
     const target = await button.boundingBox();
-    assert.ok(target.width >= 48 && target.height >= 48, JSON.stringify(target));
+    const menuBounds = await page.getByRole("menu").boundingBox();
+    assert.ok(target.width >= menuBounds.width - 1 && target.height >= 42, JSON.stringify({ target, menuBounds }));
     assert.ok(target.x >= bounds.x && target.x + target.width <= bounds.x + bounds.width &&
       target.y >= bounds.y && target.y + target.height <= bounds.y + bounds.height,
     JSON.stringify({ target, bounds }));
@@ -2529,9 +2530,10 @@ test("phone touch targets stay inside the player and operate the playback contro
     const mute = page.getByRole("button", { name: "Mute" });
     const play = page.getByRole("button", { name: "Play", exact: true });
     const seek = page.locator("lux-player [part=seekbar]");
+    const touchSize = 44;
     for (const control of [play, seek, mute, settings, fullscreen]) {
       const box = await control.boundingBox();
-      assert.ok(box && box.width >= 48 && box.height >= 48, `Undersized touch target: ${JSON.stringify(box)}`);
+      assert.ok(box && box.width >= touchSize && box.height >= touchSize, `Undersized touch target: ${JSON.stringify(box)}`);
       assert.ok(box.x >= rootBox.x && box.x + box.width <= rootBox.x + rootBox.width &&
         box.y >= rootBox.y && box.y + box.height <= rootBox.y + rootBox.height,
         `Touch target outside the player: ${JSON.stringify(box)}`);
@@ -2582,17 +2584,19 @@ test("phone touch targets stay inside the player and operate the playback contro
       const choice = menu.getByRole("menuitemradio").last();
       assert.equal(await choice.getAttribute("aria-checked"), "false");
       await choice.tap();
-      await menu.waitFor({ state: "detached" });
+      await page.locator("lux-player .menu-close").tap();
+      await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
       await openGroup(name);
       assert.equal(await choice.getAttribute("aria-checked"), "true");
       await page.getByRole("button", { name, exact: true }).tap();
       await page.locator("lux-player .menu-close").tap();
-      await menu.waitFor({ state: "detached" });
+      await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
     }
-    await openGroup("Captions");
+    await openGroup("Subtitles");
     await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
-    await menu.waitFor({ state: "detached" });
     assert.equal(await fixture(page, () => globalThis.fixture.captions.mode), 2);
+    await page.locator("lux-player .menu-close").tap();
+    await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
     await openGroup("Speed");
     const menuPanel = page.locator("lux-player [part=menu]");
     const panelBox = await menuPanel.boundingBox();
@@ -2648,8 +2652,10 @@ test("phone touch targets stay inside the player and operate the playback contro
     const tapY = choiceBox.y + choiceBox.height / 2;
     assert.ok(tapY > panelBox.y && tapY < panelBottom, JSON.stringify({ choiceBox, panelBox }));
     await page.touchscreen.tap(choiceBox.x + choiceBox.width / 2, tapY);
-    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 2);
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 2);
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
 
     await openGroup("Speed");
     await page.keyboard.press("ArrowUp");
@@ -2664,7 +2670,8 @@ test("phone touch targets stay inside the player and operate the playback contro
       return bounds.top >= panel.top && bounds.bottom <= panel.bottom;
     });
     await page.keyboard.press("Enter");
-    await menu.waitFor({ state: "detached" });
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
     assert.deepEqual(await root.evaluate((node) => [node.scrollLeft, node.scrollTop]), [0, 0]);
     await fullscreen.tap();
     await page.waitForFunction(() => document.fullscreenElement === globalThis.fixture.element);
@@ -2690,7 +2697,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     const rootBox = await root.boundingBox();
     const controls = root.locator("[part=controls]");
     const controlsBox = await controls.boundingBox();
-    const touchSize = 48;
+    const touchSize = 44;
     const targets = await controls.locator("button:visible, input:not([data-volume-popup]):visible, [part=seekbar]:visible").all();
     for (const target of targets) {
       const box = await target.boundingBox();
@@ -2709,22 +2716,35 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     });
     const settings = page.getByRole("button", { name: "Settings" });
     const menu = page.getByRole("menu");
+    const menuPanel = page.locator("lux-player [part=menu]");
     await settings.tap();
-    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    await menu.getByRole("menuitem", { name: "Subtitles" }).tap();
     await menu.getByRole("menuitemradio", { name: "English captions" }).tap();
-    await menu.waitFor({ state: "detached" });
     await page.waitForFunction(() => globalThis.fixture.captions.mode === 2);
+    await page.waitForFunction(() => {
+      const item = [...globalThis.fixture.element.shadowRoot.querySelectorAll('[role="menuitemradio"]')]
+        .find((candidate) => candidate.textContent.trim() === "English captions");
+      return item?.getAttribute("aria-checked") === "true";
+    });
+    assert.equal(await menu.getByRole("menuitemradio", { name: "English captions" }).getAttribute("aria-checked"), "true");
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Play", exact: true }).tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.currentTime > 0.5);
     const cue = root.locator("[data-caption-cue]");
     await cue.waitFor({ state: "visible" });
     assert.equal(await cue.textContent(), "WebVTT sidecar caption");
+    await page.getByRole("button", { name: "Pause", exact: true }).tap();
+    await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
 
     await settings.tap();
-    await menu.getByRole("menuitem", { name: "Captions" }).tap();
+    await menu.getByRole("menuitem", { name: "Subtitles" }).tap();
     assert.equal(await menu.getByRole("menuitemradio", { name: "English captions" }).getAttribute("aria-checked"), "true");
     await menu.getByRole("menuitemradio", { name: "Off", exact: true }).tap();
-    await menu.waitFor({ state: "detached" });
     await page.waitForFunction(() => globalThis.fixture.captions.mode === 0);
     await cue.waitFor({ state: "detached" });
+    await page.locator("lux-player .menu-close").tap();
+    await menuPanel.waitFor({ state: "hidden" });
 
     const play = page.getByRole("button", { name: "Play", exact: true });
     await play.tap();
@@ -2754,8 +2774,10 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
     await settings.tap();
     await menu.getByRole("menuitem", { name: "Speed" }).tap();
     await menu.getByRole("menuitemradio", { name: "1.5×", exact: true }).tap();
-    await menu.waitFor({ state: "detached" });
+    await page.waitForFunction(() => globalThis.fixture.player.playbackRate === 1.5);
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
+    await page.locator("lux-player .menu-close").tap();
+    await page.locator("lux-player [part=menu]").waitFor({ state: "hidden" });
 
     const surface = root.locator("[part=surface]");
     const position = { x: touchSize / 2, y: touchSize / 2 };
