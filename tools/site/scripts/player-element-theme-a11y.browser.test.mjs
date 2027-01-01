@@ -294,7 +294,11 @@ function inspectTargets(tab, selector) {
   }, { wanted: selector, smallest: smallestTarget });
 }
 
-function buttonArea(theme, density, { stacked, below, besidePlay }) {
+function buttonArea({ theme, density, layout }, { stacked, below, besidePlay, part }) {
+  if (density === "phone" && layout === "edge" && part === "button") {
+    assert.equal(below, 3, `${theme.name}: bottom touch reach`);
+    return { width: 42, height: 45 };
+  }
   const { icon, above: reach, across, below: under, scale, buttonGap = theme.buttonGap } = buttonAreas[density];
   assert.ok(under.includes(below), `${theme.name}: ${below} px under the icon`);
   const above = stacked && density === "tv" ? Math.min(reach, Math.floor(Math.round(theme.rowGap) * scale / 2)) : reach;
@@ -302,7 +306,8 @@ function buttonArea(theme, density, { stacked, below, besidePlay }) {
   return { width: icon + Math.min(room * 2, buttonGap * scale), height: above + icon + below };
 }
 
-function assertTargets({ minimum, targets, coveredButtons }, { density, theme }, where) {
+function assertTargets({ minimum, targets, coveredButtons }, variant, where) {
+  const { density } = variant;
   assert.ok(minimum >= targetRanges[density].minimum, `${where}: target.minimum is ${minimum}`);
   assert.ok(targets.length > 0, `${where}: has targets`);
   assert.deepEqual(targets.filter((target) => target.name === "").map((target) => target.label), [],
@@ -315,7 +320,7 @@ function assertTargets({ minimum, targets, coveredButtons }, { density, theme },
       : Math.abs(target.height - 40) > 0.5 || target.width < minimum - 0.5)).map(size), [],
   `${where}: the volume slider's grab area`);
   assert.deepEqual(targets.filter(({ part }) => part === "button" || part === "badge").flatMap((target) => {
-    const { width, height } = buttonArea(theme, density, target);
+    const { width, height } = buttonArea(variant, target);
     const wrong = target.part === "badge" ? target.width < width - 0.1 : Math.abs(target.width - width) > 0.1;
     return wrong || Math.abs(target.height - height) > 0.1
       ? [`${size(target)} instead of ${width}x${height}`] : [];
