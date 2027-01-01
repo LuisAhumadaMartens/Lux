@@ -1,5 +1,5 @@
 {
-  "contract": 2,
+  "contract": 3,
   "format": 1,
   "schemes": [
     "dark",
@@ -658,11 +658,16 @@
     "styles": ["panel", "list", "sheet", "drawer"],
     "default": "panel"
   },
+  "reconnecting": {
+    "styles": ["plain", "settingsMenu"],
+    "default": "plain"
+  },
   "statistics": {
     "surfaces": ["bare", "box", "glass", "corner"],
     "default": "box"
   },
   "animations": {
+    "tvContract": 3,
     "limits": {
       "transitionMs": 2000,
       "delayMs": 1000,
@@ -828,6 +833,7 @@
         "kind": "transition",
         "direction": "forwards",
         "reduced": false,
+        "tv": false,
         "icons": [],
         "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
       },
@@ -835,6 +841,7 @@
         "kind": "transition",
         "direction": "forwards",
         "reduced": false,
+        "tv": false,
         "icons": [],
         "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
       },
@@ -842,6 +849,7 @@
         "kind": "transition",
         "direction": "forwards",
         "reduced": false,
+        "tv": false,
         "icons": [],
         "targets": ["menu.selection"]
       },
@@ -849,6 +857,7 @@
         "kind": "transition",
         "direction": "forwards",
         "reduced": false,
+        "tv": false,
         "icons": [],
         "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
       },

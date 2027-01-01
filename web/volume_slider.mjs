@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 import { VOLUME_DEFAULTS } from "./generated/volume_defaults.mjs";
 
 const COMPACT_WIDTH = 620;
@@ -277,10 +278,10 @@ function pixels(text) {
   return Number.isFinite(value) ? value : 0;
 }
 
-function taken(node) {
+function taken(node, rect) {
   const style = getComputedStyle(node);
   const pushed = node.classList.contains("trailing") ? pixels(style.marginInlineStart) : 0;
-  return node.getBoundingClientRect().width + pixels(style.marginLeft) + pixels(style.marginRight) - pushed;
+  return rect(node).width + pixels(style.marginLeft) + pixels(style.marginRight) - pushed;
 }
 
 function items(node) {
@@ -290,27 +291,27 @@ function items(node) {
   });
 }
 
-export function volumeRoom({ row, frame, mute, ad }) {
+export function volumeRoom({ row, frame, mute, ad, rect = elementRect }) {
   const style = getComputedStyle(row);
   const gap = pixels(style.columnGap);
   const framed = frame.getAttribute("data-volume-mode") === "side";
-  const own = framed ? taken(frame) + pixels(getComputedStyle(frame.parentElement).columnGap) : 0;
+  const own = framed ? taken(frame, rect) + pixels(getComputedStyle(frame.parentElement).columnGap) : 0;
   const line = [...row.querySelectorAll(":scope > .progress, :scope > .ad-progress")]
-    .find((node) => node.getBoundingClientRect().width > 0) ?? null;
+    .find((node) => rect(node).width > 0) ?? null;
   const middle = (node) => {
-    const rect = node.getBoundingClientRect();
-    return rect.top + rect.height / 2;
+    const box = rect(node);
+    return box.top + box.height / 2;
   };
   const shared = line !== null && Math.abs(middle(line) - middle(mute)) < 8;
   const grows = shared ? line : row.querySelector(":scope > .spacer");
-  if (grows !== null && grows.getBoundingClientRect().width > 0) {
+  if (grows !== null && rect(grows).width > 0) {
     const least = shared ? (ad ? LINE_KEPT.ad : LINE_KEPT.usual) : 0;
-    return { room: grows.getBoundingClientRect().width - least + own, shared };
+    return { room: rect(grows).width - least + own, shared };
   }
   const inside = row.clientWidth - pixels(style.paddingLeft) - pixels(style.paddingRight);
   const used = items(row).filter((child) => Math.abs(middle(child) - middle(mute)) < 8
     && !child.classList.contains("spacer"));
-  const sum = used.reduce((total, child) => total + taken(child), 0) + gap * Math.max(0, used.length - 1);
+  const sum = used.reduce((total, child) => total + taken(child, rect), 0) + gap * Math.max(0, used.length - 1);
   return { room: inside - sum + own, shared };
 }
 
@@ -324,34 +325,34 @@ export function upwardBox({ speaker, bar, capsule, touch, viewport }) {
   return { left, top: bottom - height, width, height };
 }
 
-export function sideLine({ frame, mute, length, trailing, rtl }) {
+export function sideLine({ frame, mute, length, trailing, rtl, rect = elementRect }) {
   const parent = frame.parentElement;
   const gap = pixels(getComputedStyle(parent).columnGap);
   const margin = (node, side) => pixels(getComputedStyle(node)[side]);
   const flowing = (node) => node !== null && getComputedStyle(node).display !== "none"
     && getComputedStyle(node).position !== "absolute";
   if (!trailing) {
-    const box = mute.getBoundingClientRect();
+    const box = rect(mute);
     return rtl
       ? { start: box.left - margin(mute, "marginLeft") - SIDE.before, end: box.left - margin(mute, "marginLeft") - SIDE.before - length }
       : { start: box.right + margin(mute, "marginRight") + SIDE.before, end: box.right + margin(mute, "marginRight") + SIDE.before + length };
   }
   let next = frame.nextElementSibling;
   while (next !== null && !flowing(next)) next = next.nextElementSibling;
-  const edge = parent.getBoundingClientRect();
+  const edge = rect(parent);
   let far;
   if (rtl) {
-    far = next === null ? edge.left : next.getBoundingClientRect().right + margin(next, "marginRight") + gap;
+    far = next === null ? edge.left : rect(next).right + margin(next, "marginRight") + gap;
     far += SIDE.after;
     return { start: far + length, end: far };
   }
-  far = next === null ? edge.right : next.getBoundingClientRect().left - margin(next, "marginLeft") - gap;
+  far = next === null ? edge.right : rect(next).left - margin(next, "marginLeft") - gap;
   far -= SIDE.after;
   return { start: far - length, end: far };
 }
 
-export function upLine(frame) {
-  const box = frame.getBoundingClientRect();
+export function upLine(frame, rect = elementRect) {
+  const box = rect(frame);
   return { start: box.bottom - UP.end, end: box.top + UP.end };
 }
 
@@ -371,9 +372,9 @@ export function stillWhereOpened(point, event, finger) {
     < (finger ? STAY_PX.finger : STAY_PX.mouse);
 }
 
-export function captionsAside(captions, slider) {
+export function captionsAside(captions, slider, rect = elementRect) {
   const boxes = [...captions.querySelectorAll("*")].filter((node) => node.childElementCount === 0)
-    .map((node) => node.getBoundingClientRect()).filter((box) => box.width > 0 && box.height > 0);
+    .map(rect).filter((box) => box.width > 0 && box.height > 0);
   if (boxes.length === 0) return 0;
   const moved = pixels(captions.style.translate);
   const left = Math.min(...boxes.map((box) => box.left)) - moved;
@@ -381,7 +382,7 @@ export function captionsAside(captions, slider) {
   const top = Math.min(...boxes.map((box) => box.top));
   const bottom = Math.max(...boxes.map((box) => box.bottom));
   if (slider.bottom < top || slider.top > bottom || slider.right + 12 <= left || slider.left - 12 >= right) return 0;
-  const host = captions.getBoundingClientRect();
+  const host = rect(captions);
   return slider.left > host.left + host.width / 2
     ? Math.min(0, slider.left - 12 - right)
     : Math.max(0, slider.right + 12 - left);

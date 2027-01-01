@@ -15,6 +15,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -465,6 +466,53 @@ TEST_F(ThemeToolTest, MissingIconsWarnAndStrictRejectsThem) {
   EXPECT_EQ(strict.status, kExitRejected);
   EXPECT_NE(strict.err.find("error [theme.icon.omitted]"), std::string::npos)
       << strict.err;
+}
+
+TEST_F(ThemeToolTest, StrictNamesEachInvalidContractTwoMember) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
+  const theme::Contract& contract = theme::EmbeddedContract();
+  for (const auto& [icon, version] : contract.icon_introduction) {
+    if (version == 2) {
+      Edit(manifest_, "set", "/icons/" + icon, Parse(R"("icons/play.svg")"));
+    }
+  }
+  Edit(manifest_, "set", "/statistics", Parse("{}"));
+  const base::JsonValue valid = manifest_;
+  EXPECT_EQ(Run({"check", "--strict", Valid("valid").string()}).status,
+            kExitOk);
+
+  std::map<std::string, std::pair<std::string, std::string>> cases = {
+      {"/settingsMenu", {R"("grid")", "theme.menu.style"}},
+      {"/statistics/surface", {R"("glassless")", "theme.statistics"}},
+      {"/statistics/inSettings", {"0", "theme.statistics"}},
+      {"/detailed", {"0", "theme.detailed"}},
+      {"/reconnecting", {R"("drawer")", "theme.reconnecting"}},
+      {"/settings/ui.controls.skip_feedback",
+       {R"("seconds")", "theme.settings.value"}},
+  };
+  for (std::string_view slot : {"open", "page", "choice", "close"}) {
+    cases.emplace(absl::StrCat("/animations/menu.", slot),
+                  std::pair{"true", "theme.animation.type"});
+  }
+  for (const auto& [icon, version] : contract.icon_introduction) {
+    if (version == 2) {
+      cases.emplace("/icons/" + icon,
+                    std::pair{"false", "theme.file.reference"});
+    }
+  }
+  for (const auto& [member, expected] : cases) {
+    SCOPED_TRACE(member);
+    const auto& [value, rule] = expected;
+    manifest_ = valid;
+    Edit(manifest_, "set", member, Parse(value));
+    const Outcome outcome =
+        Run({"check", "--strict", Valid("invalid").string()});
+    EXPECT_EQ(outcome.status, kExitRejected) << outcome.err;
+    EXPECT_NE(outcome.err.find(
+                  absl::StrCat("error [", rule, "] theme.json ", member, ":")),
+              std::string::npos)
+        << outcome.err;
+  }
 }
 
 TEST_F(ThemeToolTest, StrictAcceptsAContrastWarning) {

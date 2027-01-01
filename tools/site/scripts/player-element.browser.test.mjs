@@ -2917,6 +2917,27 @@ test("pointing at the seek bar shows the time there 14 px above the line, kept 6
   });
 });
 
+test("a single chapter spanning the film names the seek preview without a cut", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = {
+        rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake", segments: "chapters",
+      };
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    });
+    await update(page, { seek_bar: { chapters: [{ start_us: 0, end_us: 100_000_000, title: "The whole film" }] } });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await restCursorOnSeekBar(page, 0.5);
+    const preview = page.locator("lux-player .scrub-time");
+    const chapter = preview.locator(".scrub-chapter");
+    await chapter.waitFor({ state: "visible" });
+    assert.equal(await chapter.textContent(), "The whole film");
+    assert.equal(await preview.locator(".scrub-clock").textContent(), "0:50");
+    assert.equal(await page.locator("lux-player [part=seekbar]").getAttribute("data-chapter-gaps"), null);
+  });
+});
+
 test("a finger wheel scrub wakes a themed track immediately and clears parked mouse hover on lift", async () => {
   await withSeekBar(async (page) => {
     await fixture(page, async ({ ui }) => {
@@ -5414,7 +5435,8 @@ for (const [device, pointer, width, height, setting, input, expected] of [
         }
       }, input);
       assert.deepEqual((await intents(page)).filter(([kind]) => kind === "SEEK_STEPS"),
-        expected === null ? [] : [["SEEK_STEPS", { argument: expected }]]);
+        expected === null ? [] : [["SEEK_STEPS", input === "touch"
+          ? { argument: expected, value: 1 } : { argument: expected }]]);
     });
   });
 }
@@ -5433,8 +5455,38 @@ test("touchscreen double tap on the right seeks forward with real pointer events
     const surface = await node.boundingBox();
     await page.touchscreen.tap(surface.x + surface.width * 0.75, surface.y + 24);
     await page.touchscreen.tap(surface.x + surface.width * 0.75, surface.y + 24);
-    assert.deepEqual(await intents(page), [["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: 1 }]],
+    assert.deepEqual(await intents(page), [["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: 1, value: 1 }]],
       JSON.stringify(await page.evaluate(() => globalThis.surfaceEvents)));
+  });
+});
+
+test("touch skips use the outer 35 percent and send the visibility from the first tap", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing, sections: { phase: "playing" } }, async (page) => {
+    const tap = (fraction, timeStamp) => fixture(page, ({ element }, point) => {
+      const surface = element.shadowRoot.querySelector(".surface");
+      const rect = surface.getBoundingClientRect();
+      const event = new PointerEvent("click", {
+        bubbles: true, pointerType: "touch", detail: 1,
+        clientX: rect.left + point.fraction * rect.width, clientY: rect.top + 24,
+      });
+      Object.defineProperty(event, "timeStamp", { value: point.timeStamp });
+      surface.dispatchEvent(event);
+    }, { fraction, timeStamp });
+    let time = 100;
+    for (const [fraction, step, visible] of [
+      [.34, -1, false], [.35, 0, true], [.5, 0, false], [.65, 0, true], [.66, 1, true],
+    ]) {
+      await update(page, { modes: { chrome_visible: visible } });
+      await clearCalls(page);
+      await tap(fraction, time);
+      await update(page, { modes: { chrome_visible: !visible } });
+      await tap(fraction, time + 319);
+      assert.deepEqual(await intents(page), [
+        ["TOGGLE_CONTROLS", {}],
+        step === 0 ? ["TOGGLE_CONTROLS", {}] : ["SEEK_STEPS", { argument: step, value: visible ? 1 : -1 }],
+      ]);
+      time += 1000;
+    }
   });
 });
 
@@ -5457,7 +5509,7 @@ for (const eventType of ["loadstart", "emptied"]) {
         tap(250);
       }, eventType);
       assert.deepEqual(await intents(page), [
-        ["TOGGLE_CONTROLS", {}], ["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: -1 }],
+        ["TOGGLE_CONTROLS", {}], ["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: -1, value: 1 }],
       ]);
     });
   });
@@ -5939,36 +5991,145 @@ test("the playing video keeps its state while the player enters and leaves pseud
   });
 });
 
-test("an iPhone using pseudo-fullscreen gets a rotate hint in portrait", async () => {
-  await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
-    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
-    assert.equal(await page.getByRole("button", { name: "Full screen" }).isVisible(), true);
-    assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
-    await emitPresentation(page, 1, 1);
-    await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
-    assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
-    assert.equal(await page.locator("lux-player [part=rotate-hint]").isHidden(), true);
+test("an upright iPhone turns a wide player sideways in page fullscreen until the phone turns", async () => {
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
     await setVideoDimensions(page, 1280, 720);
-    assert.equal(await page.locator("lux-player [part=rotate-hint]").isVisible(), true);
-    assert.match(await page.locator("lux-player [part=rotate-hint]").textContent(), /Rotate your device/);
+    assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
+    await emitPresentation(page, 1, 1);
+    const root = page.locator("lux-player .root");
+    const turned = page.locator("lux-player .root[data-turned]");
+    const hint = page.locator("lux-player [part=rotate-hint]");
+    await turned.waitFor();
+    assert.deepEqual(await root.boundingBox(), { x: 0, y: 0, width: 390, height: 844 });
+    assert.deepEqual(await root.evaluate((node) => [node.clientWidth, node.clientHeight, node.getAnimations().length]), [844, 390, 0]);
+    assert.equal(await hint.isHidden(), true);
+    const caption = await fixture(page, ({ element }) => {
+      const node = document.createElement("span");
+      node.slot = "captions";
+      node.textContent = "Caption";
+      node.style.cssText = "display:block;width:60px;height:12px";
+      element.append(node);
+      const { width, height } = node.getBoundingClientRect();
+      return { width, height };
+    });
+    assert.deepEqual(caption, { width: 12, height: 60 });
     await page.setViewportSize({ width: 844, height: 390 });
-    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    assert.deepEqual(await fullscreenDialog(page).boundingBox(), { x: 0, y: 0, width: 844, height: 390 });
+    await turned.waitFor({ state: "detached" });
+    assert.deepEqual(await root.boundingBox(), { x: 0, y: 0, width: 844, height: 390 });
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.waitForFunction(() => !globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    await emitPresentation(page, 0, 2);
-    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector("[part=rotate-hint]").hidden);
-    assert.equal(await fullscreenDialog(page).evaluate((node) => node.open), false);
+    await turned.waitFor();
+    await setVideoDimensions(page, 720, 1280);
+    await turned.waitFor({ state: "detached" });
+    assert.equal(await hint.isHidden(), true);
   });
 });
 
-test("the rotate hint text can be replaced", async () => {
+test("the rotate hint text can be replaced when the player stays upright", async () => {
   await withPlayer(iphone, { settings: { ...defaults, "ui.fullscreen.mode": "pseudo" }, state: playing, init: iphoneSafari }, async (page) => {
     await fixture(page, ({ element }) => { element.labels = { rotateHint: "Turn the phone" }; });
-    await setVideoDimensions(page, 1280, 720);
+    await setVideoDimensions(page, 720, 720);
     await emitPresentation(page, 1, 1);
     await page.waitForFunction(() => globalThis.fixture.ui.calls.some((call) => call[0] === "presentation" && call[1] === "FULLSCREEN"));
     assert.equal(await page.locator("lux-player [part=rotate-hint]").textContent(), "Turn the phone");
+  });
+});
+
+test("the page fullscreen player grows and turns for 280 ms in both directions", async () => {
+  await withPlayer(iphone, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
+    const animations = await fixture(page, async ({ element }) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const capture = async (change) => {
+        await change();
+        const animation = root.getAnimations().find(({ effect }) => effect.getKeyframes().some((frame) => frame.rotate));
+        const frames = animation.effect.getKeyframes();
+        const result = [animation.effect.getTiming().duration, ...frames.map((frame) => frame.rotate)];
+        animation.finish();
+        return result;
+      };
+      return [
+        await capture(() => element.requestFullscreen()),
+        await capture(() => element.exitFullscreen()),
+      ];
+    });
+    assert.deepEqual(animations, [[280, "0deg", "90deg"], [280, "90deg", "0deg"]]);
+  });
+});
+
+test("sideways fullscreen keeps an ad container upright and its own button reachable", async () => {
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings: defaults, state: playing, init: iphoneSafari }, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
+    await emitPresentation(page, 1, 1);
+    const turned = page.locator("lux-player .root[data-turned]");
+    await turned.waitFor();
+    await startAdBreak(page);
+    await fixture(page, ({ element }) => {
+      element.reportAdEvent({ type: "adbreakstart", providerRendersUi: true, providerOwnsSkip: true });
+      const button = document.createElement("button");
+      button.textContent = "Ad provider control";
+      button.onclick = () => { button.textContent = "Ad control pressed"; };
+      element.adContainer.append(button);
+    });
+    await turned.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Ad provider control" }).click();
+    assert.equal(await page.getByRole("button", { name: "Ad control pressed" }).count(), 1);
+    await fixture(page, ({ element }) => {
+      element.adContainer.replaceChildren();
+      element.adContainer.removeAttribute("data-active");
+      element.reportAdEvent({ type: "adbreakend" });
+    });
+    await update(page, { modes: { ad: { ...adMode, active: false } } });
+    await turned.waitFor();
+  });
+});
+
+test("sideways fullscreen uses the turned axes for touch scrubbing, the wheel and double taps", async () => {
+  const settings = { ...defaults, "ui.fullscreen.mode": "pseudo" };
+  await withPlayer({ ...iphone, reducedMotion: "reduce" }, { settings, state: playing, init: iphoneSafari, sections: { phase: "playing" } }, async (page) => {
+    await setVideoDimensions(page, 1280, 720);
+    await emitPresentation(page, 1, 1);
+    await update(page, { modes: { presentation: "fullscreen" } });
+    await page.locator("lux-player .root[data-turned]").waitFor();
+    await clearCalls(page);
+    const track = page.locator("lux-player [part=seekbar-track]");
+    const consumed = await track.evaluate((line) => {
+      const box = line.getBoundingClientRect();
+      const point = (fraction) => ({ clientX: box.left + box.width / 2, clientY: box.top + box.height * fraction });
+      for (const [type, fraction] of [["pointerdown", .2], ["pointermove", .8], ["pointerup", .8]]) {
+        line.dispatchEvent(new PointerEvent(type, {
+          ...point(fraction), bubbles: true, composed: true, pointerType: "touch", pointerId: 7, isPrimary: true, button: 0,
+        }));
+      }
+      const wheel = new WheelEvent("wheel", {
+        ...point(.5), bubbles: true, composed: true, cancelable: true, deltaMode: 1, deltaY: -3,
+      });
+      Object.defineProperty(wheel, "webkitDirectionInvertedFromDevice", { value: false });
+      line.dispatchEvent(wheel);
+      return wheel.defaultPrevented;
+    });
+    assert.equal(consumed, true);
+    const calls = await intents(page);
+    assert.equal(calls.find(([kind]) => kind === "SCRUB_BEGIN")[1].value.toFixed(2), "0.20");
+    assert.equal(calls.find(([kind]) => kind === "SCRUB_MOVE")[1].value.toFixed(2), "0.80");
+    assert.deepEqual(calls.at(-1), ["SEEK_STEPS", { argument: -1 }]);
+    await clearCalls(page);
+    await page.locator("lux-player .surface").evaluate((surface) => {
+      const box = surface.getBoundingClientRect();
+      for (let index = 0; index < 2; index += 1) {
+        surface.dispatchEvent(new PointerEvent("click", {
+          bubbles: true, detail: 1, pointerType: "touch", clientX: box.left + box.width / 2, clientY: box.top + box.height * .8,
+        }));
+      }
+    });
+    assert.deepEqual(await intents(page), [["TOGGLE_CONTROLS", {}], ["SEEK_STEPS", { argument: 1, value: 1 }]]);
+    const menu = {
+      id: "", label_key: "", kind: "choice", selected: false, children: [
+        { id: "speed", label_key: "menu.speed", kind: "submenu", selected: false, children: [] },
+      ],
+    };
+    await update(page, { menu: { open: true, path: [], highlighted: 0, root: menu } });
+    await page.getByRole("menuitem", { name: "Speed" }).click();
+    assert.deepEqual((await intents(page)).at(-1), ["MENU_PICK", { argument: 0 }]);
   });
 });
 
@@ -6288,6 +6449,48 @@ test("fullscreen slide enters on release going up and leaves on release going do
     assert.deepEqual(await fullscreenIntents(page), []);
     await slideOnPicture(page, { start, moves: [[0, 20], [0, 72], [0, 54]] });
     assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+  });
+});
+
+test("changing the slide setting while playing immediately attaches and removes the touch listener", async () => {
+  const key = "ui.fullscreen.swipe_gesture";
+  const settings = { ...fullscreenSlides, [key]: false };
+  await withPlayer(iphone, { settings, state: playing, sections: { phase: "playing" } }, async (page) => {
+    const result = await fixture(page, ({ element, player, ui }, key) => {
+      const surface = element.shadowRoot.querySelector(".surface");
+      const set = (enabled) => {
+        player.settings[key] = enabled;
+        ui.dispatchEvent(new CustomEvent("fullscreensettingchange", { detail: key }));
+      };
+      const pointer = (type, y) => surface.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, composed: true, pointerType: "touch", pointerId: 7, isPrimary: true, clientX: 140, clientY: y,
+      }));
+      const consumeTouch = () => {
+        const event = new Event("touchmove", { bubbles: true, composed: true, cancelable: true });
+        Object.defineProperty(event, "touches", { value: [{ clientX: 140, clientY: 20 }] });
+        surface.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      pointer("pointerdown", 110);
+      const initially = consumeTouch();
+      pointer("pointerup", 20);
+      set(true);
+      pointer("pointerdown", 110);
+      const enabled = consumeTouch();
+      pointer("pointermove", 20);
+      set(false);
+      const disabled = consumeTouch();
+      pointer("pointerup", 20);
+      const fullscreenAfterCancellation = ui.intents("TOGGLE_FULLSCREEN").length;
+      set(true);
+      pointer("pointerdown", 110);
+      pointer("pointermove", 20);
+      pointer("pointerup", 20);
+      return { initially, enabled, disabled, fullscreenAfterCancellation, fullscreenAfterRelease: ui.intents("TOGGLE_FULLSCREEN").length };
+    }, key);
+    assert.deepEqual(result, {
+      initially: false, enabled: true, disabled: false, fullscreenAfterCancellation: 0, fullscreenAfterRelease: 1,
+    });
   });
 });
 
@@ -7808,7 +8011,9 @@ test("TV list plug-in pages keep their usual travel distance", async () => {
       }],
     };
     const menu = { open: true, plugin: true, path: [], highlighted: 0, root };
-    await update(page, { theme_animations: themeAnimations("list"), menu });
+    await update(page, {
+      theme_animations: { ...themeAnimations("list"), animations: { "menu.page": {} } }, menu,
+    });
     const panel = page.locator('lux-player .menu[data-menu-style="list"][data-plugin]');
     await panel.waitFor();
     await update(page, { menu: { ...menu, path: [0] } });
@@ -7818,6 +8023,73 @@ test("TV list plug-in pages keep their usual travel distance", async () => {
         .map((frame) => frame.translate).filter(Boolean).map((value) => Number.parseFloat(value))));
     assert.deepEqual(keyframes, [32]);
   });
+});
+
+test("omitting a menu slot leaves its event still while the declared slots move", async () => {
+  const entry = (id, selected) => ({ id, kind: "choice", label_key: "menu.audio", selected, children: [] });
+  const root = {
+    id: "settings", label_key: "control.settings", kind: "submenu", selected: false,
+    children: [{ id: "audio", label_key: "menu.audio", kind: "submenu", selected: false,
+      children: [entry("first", true), entry("second", false)] }],
+  };
+  const menu = { open: true, path: [], highlighted: 0, root };
+  const slots = ["open", "page", "choice", "close"];
+  for (const omitted of [...slots, null]) {
+    await withPlayer({ reducedMotion: "no-preference" }, {
+      settings: defaults, state: playing,
+      init: () => {
+        const animate = Element.prototype.animate;
+        globalThis.menuAnimations = new WeakSet();
+        Element.prototype.animate = function (...args) {
+          const animation = animate.apply(this, args);
+          if (this.closest(".menu")) {
+            globalThis.menuAnimations.add(animation);
+            animation.pause();
+          }
+          return animation;
+        };
+      },
+      sections: { themeAnimations: {
+        ...themeAnimations("panel"),
+        animations: Object.fromEntries(slots.filter((slot) => slot !== omitted).map((slot) => [`menu.${slot}`, {}])),
+      } },
+    }, async (page) => {
+      const panel = page.locator("lux-player .menu");
+      const moving = () => panel.evaluate((node) => node.getAnimations({ subtree: true })
+        .some((motion) => globalThis.menuAnimations.has(motion)));
+      const settle = () => panel.evaluate(async (node) => {
+        for (const motion of node.getAnimations({ subtree: true })) {
+          if (globalThis.menuAnimations.has(motion)) motion.finish();
+        }
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+      await update(page, { menu });
+      assert.equal(await moving(), omitted !== "open", "open");
+      await settle();
+      const audio = root.children[0];
+      await update(page, { menu: { ...menu, path: [0] } });
+      assert.equal(await moving(), omitted !== "page", "page");
+      if (omitted === null) {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await panel.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        assert.equal(await panel.getAttribute("data-turning"), null);
+        assert.equal(await moving(), false);
+      }
+      await settle();
+      const selected = { ...root, children: [{ ...audio, children: [entry("first", false), entry("second", true)] }] };
+      await update(page, { menu: { ...menu, path: [0], root: selected } });
+      assert.equal(await moving(), omitted !== "choice" && omitted !== null, "choice");
+      await update(page, { menu: { ...menu, open: false } });
+      assert.equal(await moving(), omitted !== "close" && omitted !== null, "close");
+      await settle();
+      if (omitted === null) {
+        await update(page, { menu });
+        assert.equal(await moving(), false, "reduced open");
+        await update(page, { menu: { ...menu, path: [0] } });
+        assert.equal(await moving(), false, "reduced page");
+      }
+    });
+  }
 });
 
 async function reconnectingPlayer(detailed, [width, height], body) {

@@ -677,15 +677,22 @@ void InputTranslator::OnSurfaceRelease(
     out.emplace_back(umbra::ui::Intent{umbra::ui::TogglePlay{}});
     return;
   }
-  const SurfaceClick click{
-      .device = button.which,
-      .step = point.x < layout.viewport.width / 2.0F ? -1 : 1};
-  if (enabled && button.clicks >= 2 && previous == click) {
-    out.emplace_back(
-        umbra::ui::Intent{umbra::ui::SeekSteps{.steps = click.step}});
+  const float width = layout.viewport.width;
+  int step = point.x < width / 2.0F ? -1 : 1;
+  if (touch) {
+    step = point.x < width * 0.35F ? -1 : point.x > width * 0.65F ? 1 : 0;
+  }
+  if (enabled && step != 0 && button.clicks >= 2 && previous &&
+      previous->step == step && previous->device == button.which) {
+    out.emplace_back(umbra::ui::Intent{umbra::ui::SeekSteps{
+        .steps = step,
+        .chrome_visible =
+            touch ? std::optional{previous->chrome_visible} : std::nullopt}});
   } else if (touch || enabled) {
-    if (enabled) {
-      surface_click_ = click;
+    if (enabled && step != 0) {
+      surface_click_ = SurfaceClick{.device = button.which,
+                                    .step = step,
+                                    .chrome_visible = chrome_visible_at_press_};
     }
     if (touch || chrome_visible_at_press_) {
       out.emplace_back(umbra::ui::Intent{umbra::ui::ToggleControls{}});

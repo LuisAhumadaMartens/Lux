@@ -122,6 +122,15 @@ inline constexpr float kErrorListScrimMiddleStop = 0.62F;
 
 inline constexpr Rgba kErrorText{1, 1, 1, 1};
 inline constexpr Rgba kErrorRetryText{12 / 255.0F, 16 / 255.0F, 32 / 255.0F, 1};
+inline constexpr float kTvErrorRetryOpacity = 0.26F;
+inline constexpr float kTvErrorPillScale = 1.07F;
+inline constexpr float kTvErrorIconScale = 1.1F;
+inline constexpr float kTvErrorBackSpread = 5;
+inline constexpr float kTvErrorExitSpread = 8;
+inline constexpr float kTvErrorFocusShadowOffset = 4;
+inline constexpr float kTvErrorFocusShadowSigma = 8;
+inline constexpr float kTvErrorExitShadowSigma = 9;
+inline constexpr float kTvErrorFocusShadowOpacity = 0.35F;
 inline constexpr Rgba kErrorScrim{5 / 255.0F, 7 / 255.0F, 16 / 255.0F, 0.78F};
 inline constexpr Rgba kCompactErrorScrim{5 / 255.0F, 7 / 255.0F, 16 / 255.0F,
                                          0.84F};

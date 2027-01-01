@@ -743,7 +743,7 @@ the browser cannot honour falls back to `auto`.
 | Mode (`fullscreenMode`) | Used when | How |
 |-------------------------|-----------|-----|
 | `element` | `auto` and the document enables the matching standard or prefixed element method; `element` | `requestFullscreen()` on the `<lux-player>` element, so the controls, captions and ad container stay in the fullscreen subtree |
-| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
+| `pseudo` | With a dialog and no element fullscreen, `auto` uses this mode on phones for wide videos when orientation locking is requested, canvas output, unavailable native entry, ads that need page controls, or a picture that the page turns upright. Other devices use it when the video exposes native fullscreen. The explicit preference is `pseudo`. | The frame displays the player through a slot in a native `<dialog>`. Calling `showModal()` brings the dialog into the top layer. |
 | `native-video` | Visible video on a phone without element fullscreen, or `native_video`, outside a client-side break and while the video element carries no [remaining turn](web-mse-player.md#remaining-turn) | `webkitEnterFullscreen()` on the video. The page's own controls and captions are not visible in this mode |
 | `null` | No mode is possible, as on a TV browser with no fullscreen | The fullscreen control is hidden and `requestFullscreen()` rejects with `NotSupportedError` |
 
@@ -776,21 +776,23 @@ Under `content` the controller uses the displayed picture's dimensions. It check
 video or WebCodecs canvas reports a change in picture size while fullscreen. If the size is unknown at entry,
 it waits for the dimensions before requesting a lock. `unlock()` runs on exit.
 
-Platform limits:
+When a phone cannot lock the orientation, a wide video in page fullscreen turns the entire player 90 degrees
+clockwise while the phone is upright. Turning the phone to landscape removes the CSS turn. The player stays
+upright for portrait videos, ads and the `none` setting. Page fullscreen grows and turns in 280 ms in each
+direction, or switches immediately with reduced motion.
 
-- **iPhone Safari.** In pseudo-fullscreen, a portrait phone with a landscape video shows the `rotate-hint`
-  part when orientation is unlocked. The hint clears after 3.5 seconds, when the phone turns, or when an error
-  appears. Native video fullscreen uses system controls.
-- **Chrome for Android.** Only a page that is fullscreen may lock the orientation, so the lock follows entry into
-  element fullscreen and is dropped on exit. In pseudo-fullscreen the request is refused and the hint shows.
-- **Firefox for Android** and other browsers without the API behave like iOS Safari.
-- **Apple SDK.** The native full screen controller declares its supported orientations and requests the geometry
-  update from the same setting (ADR-0069). tvOS does not rotate.
+The `rotate-hint` can still appear for wide or square video in upright pseudo-fullscreen when the CSS turn is
+unused and orientation locking is requested. It clears after 3.5 seconds, when the device turns, or when an
+error appears. Native video fullscreen uses system controls.
+
+On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
+The Apple SDK's full screen controller declares its supported orientations and requests a geometry update
+from the same setting (ADR-0069). tvOS does not rotate.
 
 ### Slide to enter and leave fullscreen
 
-`ui.fullscreen.swipe_gesture` is off by default. Enable it to slide the picture up from inline playback or down from
-page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
+`ui.fullscreen.swipe_gesture` is off by default and takes effect during playback. Enable it to slide the
+picture up from inline playback or down from page-owned fullscreen. The drag starts on the picture. The first 14 CSS pixels leave the picture in place, and
 the motion must be at least twice as far vertically as horizontally. Sliding in the opposite direction leaves
 page scrolling available. The seek bar, buttons, settings, statistics, messages and ads keep their own input.
 In fullscreen, the top and bottom 24 CSS pixels are reserved for system gestures. A second finger cancels the slide.

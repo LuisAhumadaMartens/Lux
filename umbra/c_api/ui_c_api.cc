@@ -397,8 +397,14 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::Play{};
     case LUX_UI_INTENT_PAUSE:
       return ui::Pause{};
-    case LUX_UI_INTENT_SEEK_STEPS:
-      return ui::SeekSteps{.steps = intent.argument};
+    case LUX_UI_INTENT_SEEK_STEPS: {
+      std::optional<bool> chrome_visible;
+      if (intent.value == 1.0 || intent.value == -1.0) {
+        chrome_visible = intent.value > 0.0;
+      }
+      return ui::SeekSteps{.steps = intent.argument,
+                           .chrome_visible = chrome_visible};
+    }
     case LUX_UI_INTENT_SEEK_TO_FRACTION:
       return Fractional<ui::SeekToFraction>(intent.value);
     case LUX_UI_INTENT_SCRUB_BEGIN:
@@ -889,6 +895,24 @@ std::uint16_t SlotBits(const umbra::base::JsonValue* names) {
   return bits;
 }
 
+std::uint16_t TvSlotBits(const umbra::base::JsonValue* animations) {
+  const auto* slots =
+      animations == nullptr
+          ? nullptr
+          : std::get_if<umbra::base::JsonValue::Object>(&animations->value);
+  std::uint16_t bits = 0;
+  if (slots == nullptr) {
+    return bits;
+  }
+  for (const auto& entry : *slots) {
+    const auto slot = umbra::ui::AnimationSlotNamed(entry.key);
+    if (slot.has_value() && entry.value.Find("tv") != nullptr) {
+      bits |= umbra::ui::AnimationSlotBit(*slot);
+    }
+  }
+  return bits;
+}
+
 umbra::ui::FlatMenu FlatMenuOf(const std::string* style) {
   if (style != nullptr && *style == "sheet") {
     return umbra::ui::FlatMenu::kSheet;
@@ -914,6 +938,7 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
     config.animated_slots = SlotBits(animations->Find("slots"));
     config.reduced_animation_slots =
         SlotBits(animations->Find("reduced_slots"));
+    config.tv_animation_slots = TvSlotBits(animations->Find("animations"));
     const umbra::base::JsonValue* menu = animations->Find("settings_menu");
     config.themed_menu = menu != nullptr;
     const std::string* style = menu == nullptr || !context.draws_theme_layout
