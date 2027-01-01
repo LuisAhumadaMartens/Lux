@@ -74,6 +74,12 @@ test("neighbouring pointer targets meet in the middle of the space between them"
   }
 });
 
+test("large pointer targets stop at the gap to the row of the seek bar", () => {
+  const { buttonAbove, rowGap, rowReach } = controlSpacing(DAWN, { ...WIDE, target: 66 });
+  assert.ok(buttonAbove > rowReach);
+  assert.equal(rowReach, Math.max(rowGap, 12));
+});
+
 test("touch buttons have the design's area around their icon", () => {
   const sides = ({ buttonAbove, buttonAcross, buttonBelow }) => [buttonAbove, buttonAcross, buttonBelow];
   for (const target of [44, 48]) {

@@ -101,7 +101,7 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     buttonAbove: button.above + Math.min(room, button.below) - below,
     buttonAcross: Math.min(buttonGap / 2, button.across),
     buttonBelow: below,
-    rowReach: tv ? Math.min(halfRow, reach) : button.above,
+    rowReach: tv ? Math.min(halfRow, reach) : Math.min(button.above, Math.max(rowGap, TOUCH_REACH)),
     seekReach: Math.min(rowGap - halfRow, reach),
     glassTop: inset === null ? GLASS_TOP * scale : inset.block,
     glass: inset,
