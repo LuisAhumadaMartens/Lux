@@ -64,10 +64,28 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
   skip, timeout: 60000,
 }, async () => {
   const { server, origin } = await createFixtureServer({
-    addFiles(files) {
+    async addFiles(files) {
+      const directory = await mkdtemp(join(tmpdir(), "lux-codec-selection-"));
+      try {
+        const remux = spawnSync("ffmpeg", [
+          "-v", "error", "-i", resolve(repositoryRoot, "test/fixtures/web/stamped/stamped_av1.mp4"),
+          "-map", "0:v:0", "-c", "copy", "-f", "dash", "-seg_duration", "2",
+          "-init_seg_name", "av1-init.mp4", "-media_seg_name", "av1-$Number$.m4s",
+          join(directory, "fixture.mpd"),
+        ], { encoding: "utf8" });
+        assert.equal(remux.status, 0, remux.error?.message ?? remux.stderr);
+        for (const name of ["av1-init.mp4", "av1-1.m4s"]) {
+          files.set(`/codec-selection/${name}`, {
+            body: await readFile(join(directory, name)),
+            type: "video/mp4",
+          });
+        }
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
       const manifest = `<?xml version="1.0"?>
 <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static"
-     mediaPresentationDuration="PT12S" minBufferTime="PT4S">
+     mediaPresentationDuration="PT2S" minBufferTime="PT1S">
   <Period id="0" start="PT0S">
     <AdaptationSet id="hevc" contentType="video" startWithSAP="1"
                    segmentAlignment="true" frameRate="25/1">
@@ -78,20 +96,20 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
                          initialization="../seek-stamped/init_$RepresentationID$.mp4"
                          media="../seek-stamped/video_$RepresentationID$_$Number$.m4s"
                          startNumber="1">
-          <SegmentTimeline><S t="0" d="25600" r="5"/></SegmentTimeline>
+          <SegmentTimeline><S t="0" d="25600"/></SegmentTimeline>
         </SegmentTemplate>
       </Representation>
     </AdaptationSet>
     <AdaptationSet id="av1" contentType="video" startWithSAP="1"
                    segmentAlignment="true" frameRate="25/1">
       <Representation id="1" mimeType="video/mp4"
-                      codecs="av01.0.08M.08" bandwidth="160000"
-                      width="320" height="192">
+                      codecs="av01.0.00M.08" bandwidth="296216"
+                      width="192" height="128">
         <SegmentTemplate timescale="12800"
-                         initialization="../seek-stamped/init_$RepresentationID$.mp4"
-                         media="../seek-stamped/video_$RepresentationID$_$Number$.m4s"
+                         initialization="av1-init.mp4"
+                         media="av1-$Number$.m4s"
                          startNumber="1">
-          <SegmentTimeline><S t="0" d="25600" r="5"/></SegmentTimeline>
+          <SegmentTimeline><S t="0" d="25600"/></SegmentTimeline>
         </SegmentTemplate>
       </Representation>
     </AdaptationSet>
@@ -110,20 +128,23 @@ test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
 #EXT-X-VERSION:7
 #EXT-X-STREAM-INF:BANDWIDTH=80000,RESOLUTION=160x96,CODECS="hvc1.1.6.L120.90"
 hevc.m3u8
-#EXT-X-STREAM-INF:BANDWIDTH=160000,RESOLUTION=320x192,CODECS="av01.0.08M.08"
+#EXT-X-STREAM-INF:BANDWIDTH=296216,RESOLUTION=192x128,CODECS="av01.0.00M.08"
 av1.m3u8
 `),
         type: "application/vnd.apple.mpegurl",
       });
-      for (const [name, representation] of [["hevc", 0], ["av1", 1]]) {
-        const segments = Array.from({ length: 6 }, (_, index) =>
-          `#EXTINF:2,\n../seek-stamped/video_${representation}_${index + 1}.m4s\n`).join("");
+      for (const [name, init, segment] of [
+        ["hevc", "../seek-stamped/init_0.mp4", "../seek-stamped/video_0_1.m4s"],
+        ["av1", "av1-init.mp4", "av1-1.m4s"],
+      ]) {
         files.set(`/codec-selection/${name}.m3u8`, {
           body: Buffer.from(`#EXTM3U
 #EXT-X-VERSION:7
 #EXT-X-TARGETDURATION:2
-#EXT-X-MAP:URI="../seek-stamped/init_${representation}.mp4"
-${segments}#EXT-X-ENDLIST
+#EXT-X-MAP:URI="${init}"
+#EXTINF:2,
+${segment}
+#EXT-X-ENDLIST
 `),
           type: "application/vnd.apple.mpegurl",
         });
