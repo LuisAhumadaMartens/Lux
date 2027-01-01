@@ -3725,7 +3725,7 @@ export class LuxPlayerElement extends HTMLElement {
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
     for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
-    if (visible(parts.scrubTime)) addBox(parts.scrubTime.getBoundingClientRect(), 5);
+    if (visible(parts.scrubTime)) addBox(parts.scrubTime.getBoundingClientRect(), 6);
     const publishOverlay = (node) => {
       const css = view.getComputedStyle(node);
       if (css.display === "none" || css.opacity === "0") return;
