@@ -14,7 +14,7 @@ import replay_defaults
 import up_next_defaults
 import volume_defaults
 from token_languages import override_chain
-from token_model import CSS_FAMILIES
+from token_model import CSS_FAMILIES, SYSTEM_FONT_NAMES
 from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
 from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, alias_path, load
 
@@ -390,7 +390,13 @@ def displayed_literals(colors, environment):
 def expected_css(token, index, catalogue, environment):
     value = token.values[index]
     if token.kind == "fontFamily":
-        return [CSS_FAMILIES.get(name, name) for name in value if CSS_FAMILIES.get(name, name)]
+        names = []
+        for name in value:
+            if name == "system":
+                names.extend(SYSTEM_FONT_NAMES)
+            elif CSS_FAMILIES.get(name, name):
+                names.append(CSS_FAMILIES.get(name, name))
+        return names
     if token.kind not in {"color", "shadow"}:
         return value
     authored = token.authored[index]
