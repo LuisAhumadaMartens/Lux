@@ -48,6 +48,7 @@ val syncNetworkTestAssets = tasks.register<Sync>("syncNetworkTestAssets") {
 android {
     namespace = "cat.lux.core"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
+    compileSdkExtension = providers.gradleProperty("lux.compileSdkExtension").get().toInt()
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {

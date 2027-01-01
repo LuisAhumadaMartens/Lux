@@ -25,6 +25,7 @@ val syncRotatedClip = tasks.register<Sync>("syncRotatedClip") {
 android {
     namespace = "cat.lux.compose"
     compileSdk = providers.gradleProperty("lux.compileSdk").get().toInt()
+    compileSdkExtension = providers.gradleProperty("lux.compileSdkExtension").get().toInt()
 
     defaultConfig {
         minSdk = providers.gradleProperty("lux.minSdk").get().toInt()
