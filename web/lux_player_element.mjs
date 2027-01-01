@@ -2390,6 +2390,7 @@ export class LuxPlayerElement extends HTMLElement {
   #collecting = false;
   #lastErrorCode = "";
   #announced = 0;
+  #lastAnnouncement = null;
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
@@ -2617,6 +2618,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (this.#ui !== null && this.#uiRtl !== (uiDirection(this.#locale()) === "rtl")) {
         this.#recreateUi();
       } else {
+        this.#renderControls();
         this.#renderMenu();
       }
     } else if (name === "poster") {
@@ -3418,6 +3420,10 @@ export class LuxPlayerElement extends HTMLElement {
   #applyLanguage() {
     if (this.#root !== null) {
       this.#root.setAttribute("dir", uiDirection(this.#locale()));
+    }
+    if (this.#lastAnnouncement !== null) {
+      const { region, key, args } = this.#lastAnnouncement;
+      region.textContent = this.#text(key, args);
     }
   }
 
@@ -7026,6 +7032,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#announced = entry.sequence;
       const region = entry.politeness === "assertive" ? this.#parts.assertiveLive : this.#parts.politeLive;
+      this.#lastAnnouncement = { region, key: entry.key, args: entry.args };
       region.textContent = this.#text(entry.key, entry.args);
     }
   }
