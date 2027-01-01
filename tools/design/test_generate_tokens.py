@@ -64,6 +64,23 @@ class NamingTest(unittest.TestCase):
         cls.catalogue = token_model.load(TOKENS)
         cls.outputs = generate_tokens.render(cls.catalogue)
 
+    def test_tv_error_header_values_match_generator_source(self):
+        header = self.outputs[generate_tokens.error_defaults.HEADER_PATH]
+        expected = (
+            "kTvErrorRetryOpacity = 0.26F",
+            "kTvErrorPillScale = 1.07F",
+            "kTvErrorIconScale = 1.1F",
+            "kTvErrorBackSpread = 5",
+            "kTvErrorExitSpread = 8",
+            "kTvErrorFocusShadowOffset = 4",
+            "kTvErrorFocusShadowSigma = 8",
+            "kTvErrorExitShadowSigma = 9",
+            "kTvErrorFocusShadowOpacity = 0.35F",
+        )
+        for declaration in expected:
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, header)
+
     def test_cpp_resolver_value_initializes_tokens(self):
         self.assertIn("  Tokens tokens{};\n", self.outputs[token_model.CPP_PATH])
 
