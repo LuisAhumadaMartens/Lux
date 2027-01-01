@@ -1121,7 +1121,7 @@ budgets:
     owner: LuisAhumadaMartens
     gate: ci
     source: callgrind:embedded_theme_benchmark:ResolveAndDrawEmbeddedTheme/laser
-    baseline: 37203389
+    baseline: 37320389
     baselined: "2027-01-01"
     limit: 41000000
     enforced_by: .github/workflows/ci.yml

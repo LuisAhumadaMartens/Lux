@@ -185,7 +185,7 @@ when a theme exceeds the limit.
 embedded theme, decodes its animations and rasterises every one of its icons at the atlas size without the
 desktop port. The [parser instruction job](#parser-instruction-counts) runs it when a theme changes.
 On 2027-01-01, the CI baselines were measured at 37,318,786 instructions for Daylight, 37,323,388 for Comet and
-37,203,389 for Laser. Each has a 41,000,000-instruction limit to account for the larger official-theme icon atlases;
+37,320,389 for Laser. Each has a 41,000,000-instruction limit to account for the larger official-theme icon atlases;
 the separate 4 ms desktop activation limit is unchanged.
 
 ### Web theme switching
