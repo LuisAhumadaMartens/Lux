@@ -30,6 +30,7 @@ import { ThemeLayout } from "./theme_layout.mjs";
 import {
   VOLUME_OPEN_MS, VOLUME_OPEN_RIGHT_GROUP_MS, VOLUME_STYLE, captionsAside, fittedVolumeLength, levelOn, preferredVolumeLength,
   pulledAway, sideLine, stillWhereOpened, upLine, upwardBox, volumeCanBeSet, volumeOpensUpwards, volumeRoom, volumeTrack,
+  withVolumeDefaults,
 } from "./volume_slider.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
@@ -3052,7 +3053,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
     this.#frame.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, DIALOG_STYLE)];
     this.shadowRoot.adoptedStyleSheets = [
-      adoptedSheet(this.ownerDocument, STYLE), this.#themeSheet, this.#sizeSheet,
+      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#themeSheet, this.#sizeSheet,
     ];
   }
 
