@@ -264,6 +264,13 @@ jint AddTextTrackFromUrl(JNIEnv* env, jclass, jlong handle, jint kind,
   return AddedTextTrackIndex(env, handle, track);
 }
 
+void RemoveTextTrack(JNIEnv* env, jclass, jlong handle, jint index) {
+  const ScopedTextTrack track(env, handle, index);
+  if (track.Valid()) {
+    Check(env, lux_player_remove_text_track(ToHandle(handle), track.get()));
+  }
+}
+
 jint ActiveCueCount(JNIEnv* env, jclass, jlong handle, jint index) {
   const ScopedTextTrack track(env, handle, index);
   std::size_t count = 0;
@@ -575,6 +582,7 @@ bool RegisterTrackBindings(JNIEnv* env) {
       {"addTextTrack", "(JI[B[B)I", reinterpret_cast<void*>(&AddTextTrack)},
       {"addTextTrackFromUrl", "(JI[B[B[B)I",
        reinterpret_cast<void*>(&AddTextTrackFromUrl)},
+      {"removeTextTrack", "(JI)V", reinterpret_cast<void*>(&RemoveTextTrack)},
       {"activeCueCount", "(JI)I", reinterpret_cast<void*>(&ActiveCueCount)},
       {"activeCue", "(JII[J[D)[B", reinterpret_cast<void*>(&ActiveCue)},
       {"cueCount", "(JI)I", reinterpret_cast<void*>(&CueCount)},

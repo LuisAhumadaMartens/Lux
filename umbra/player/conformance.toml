@@ -488,6 +488,18 @@ tests = [
 ]
 
 [[row]]
+name = "removeTextTrack"
+kind = "extension"
+cpp = ["RemoveTextTrack"]
+status = "implemented"
+since = "M10"
+stability = "experimental"
+tests = [
+  "PlayerTest.RemoveTextTrackRemovesOnlyAddedTracks",
+  "PlayerTest.RemovingATextTrackIgnoresItsPendingLoad",
+]
+
+[[row]]
 name = "addTimedMetadataListener"
 kind = "extension"
 cpp = ["AddTimedMetadataListener"]
