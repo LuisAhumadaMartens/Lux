@@ -1930,7 +1930,7 @@ test(`${browserName} attaches TV controls during a host resize notification`, { 
 });
 
 test(`${browserName} changes RTL bar direction live and follows its physical focus edges`, { skip: skipDesktop }, async () => {
-  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" }, "/hls/master.m3u8", undefined, {
+  const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on", "ui.pip.enabled": false }, "/hls/master.m3u8", undefined, {
     contextOptions: { locale: "ar-EG" },
   });
   try {
@@ -1943,23 +1943,26 @@ test(`${browserName} changes RTL bar direction live and follows its physical foc
       assert.equal(modes.rtl, true);
       assert.equal(modes.control_bar_rtl, dir === "rtl");
       const settings = await control("settings").boundingBox();
-      const mute = await control("mute").boundingBox();
-      assert.equal(settings.x > mute.x, dir === "ltr");
+      const fullscreen = await control("fullscreen").boundingBox();
+      assert.equal(settings.x > fullscreen.x, dir === "rtl");
+      assert.equal(await control("mute").isVisible(), false);
     };
     await expectDirection("rtl");
-    await control("mute").focus();
+    await control("settings").focus();
     await page.keyboard.press("ArrowLeft");
-    await focused("settings");
+    await focused("fullscreen");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "menus-only"); });
     await expectDirection("ltr");
+    await focused("fullscreen");
+    await page.keyboard.press("ArrowLeft");
     await focused("settings");
     await page.keyboard.press("ArrowLeft");
-    await focused("mute");
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.rtl_layout", "mirror"); });
     await expectDirection("rtl");
-    await focused("mute");
-    await page.keyboard.press("ArrowLeft");
+    await control("settings").focus();
     await focused("settings");
+    await page.keyboard.press("ArrowLeft");
+    await focused("fullscreen");
     assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
     assert.deepEqual(failures, []);
   } finally {
@@ -1993,9 +1996,10 @@ test("on the tv layout the shared playback controls are reachable with arrows an
       await walk("ArrowDown");
       await walk("ArrowLeft");
     }
-    for (const name of ["play_pause", "mute", "settings", "fullscreen", "seek_bar"]) {
+    for (const name of ["play_pause", "settings", "fullscreen", "seek_bar"]) {
       assert.ok(reached.has(name), `${name} was not reached: ${[...reached].join(", ")}`);
     }
+    assert.equal(reached.has("mute"), false);
     assert.equal(reached.has("volume"), false);
     for (let step = 0; step < 8 && (await active()) !== "play_pause"; step += 1) {
       await page.keyboard.press("ArrowLeft");
@@ -2044,15 +2048,10 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
     await page.keyboard.press("Enter");
     await waitForFocus(play);
     await page.waitForFunction(() => globalThis.fixture.element.videoElement.paused);
-    await arrow("ArrowRight", mute);
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(() => globalThis.fixture.player.muted);
-    await waitForFocus(mute);
-    await page.keyboard.press("Enter");
-    await page.waitForFunction(() => !globalThis.fixture.player.muted);
-
-    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
     await arrow("ArrowRight", settings);
+
+    assert.equal(await mute.isVisible(), false);
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
     await arrow("ArrowUp", seek);
     await page.evaluate(() => {
       const { element } = globalThis.fixture;
@@ -2069,7 +2068,7 @@ test(`${browserName} operates the TV toolbar by remote with picture-in-picture d
       `The remote seek must advance within the clip: ${start} to ${end} of ${duration} s`);
     assert.equal(await fixture(page, ({ element }) => element.videoElement.paused), true);
     await arrow("ArrowDown", play);
-    for (const control of [mute, settings, fullscreen]) {
+    for (const control of [settings, fullscreen]) {
       await arrow("ArrowRight", control);
     }
     await page.keyboard.press("Enter");
@@ -2122,12 +2121,13 @@ for (const shortcuts of [true, false]) {
       await root.focus();
       const mute = page.getByRole("button", { name: "Mute", exact: true });
       await arrow("ArrowRight", play);
-      await arrow("ArrowRight", mute);
       await arrow("ArrowRight", settings);
       await arrow("ArrowRight", settings);
+      await arrow("ArrowRight", settings);
+      assert.equal(await mute.isVisible(), false);
       await page.evaluate(() => new Promise((frame) => requestAnimationFrame(frame)));
       assert.equal(await fixture(page, ({ element }) => element.ui.section("focus").target), "settings");
-      await arrow("ArrowLeft", mute);
+      await arrow("ArrowLeft", play);
       assert.deepEqual(await fixture(page, () => globalThis.fixture.errors), []);
       assert.deepEqual(failures, []);
     } finally {
@@ -2160,22 +2160,33 @@ test(`${browserName} keeps the theme order of listed controls and moves keyboard
   const { page, failures, close } = await openEngine({
     "ui.spatial_navigation": "off",
     "ui.controls.order": ["fullscreen", "settings"],
-    "ui.controls.hidden": ["volume"],
   }, "/mse/hls-fmp4.m3u8", disableFullscreen);
   try {
     await ready(page);
-    const mute = page.locator("lux-player [data-control=mute]");
+    const volume = page.locator("lux-player [data-control=volume]");
     const settings = page.getByRole("button", { name: "Settings" });
     const focus = page.locator(":focus");
-    await mute.focus();
-    await page.waitForFunction(() => globalThis.fixture.element.ui.section("focus").target === "mute");
-    await page.keyboard.press("ArrowRight");
-    await settings.and(focus).waitFor({ timeout: 3000 });
+    await volume.focus();
+    await page.waitForFunction(() => {
+      const focusSection = globalThis.fixture.element.ui.section("focus");
+      const edge = (name) => focusSection.edges.find(({ id }) => id === name);
+      return focusSection.target === "volume" && edge("volume")?.right === "settings" && edge("settings")?.left === "volume";
+    });
+
     await page.keyboard.press("ArrowLeft");
-    await mute.and(focus).waitFor({ timeout: 3000 });
+    await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.95) < 0.001);
+    await volume.and(focus).waitFor({ timeout: 3000 });
 
     await fixture(page, ({ player }) => { player.setSetting("ui.controls.hidden", ["play_pause", "mute", "volume"]); });
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      const { target } = element.ui.section("focus");
+      return ["seek_bar", "settings"].includes(target) && element.shadowRoot.activeElement?.dataset.control === target;
+    });
     const seek = page.getByRole("slider", { name: "Seek" });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+      requestAnimationFrame(done);
+    }))));
     await seek.focus();
     await page.waitForFunction(() => {
       const focusSection = globalThis.fixture.element.ui.section("focus");
@@ -2517,7 +2528,6 @@ test("phone touch targets stay inside the player and operate the playback contro
     const settings = page.getByRole("button", { name: "Settings" });
     const mute = page.getByRole("button", { name: "Mute" });
     const play = page.getByRole("button", { name: "Play", exact: true });
-    const volume = page.getByRole("slider", { name: "Volume" });
     const seek = page.locator("lux-player [part=seekbar]");
     for (const control of [play, seek, mute, settings, fullscreen]) {
       const box = await control.boundingBox();
@@ -2547,18 +2557,11 @@ test("phone touch targets stay inside the player and operate the playback contro
       return Math.abs(element.videoElement.currentTime / player.duration - 0.75) < 0.04;
     });
     await mute.tap();
-    assert.equal(await fixture(page, ({ player }) => player.muted), false);
-    assert.equal(await mute.getAttribute("aria-expanded"), "true");
-    const volumeBox = await volume.boundingBox();
-    assert.ok(volumeBox && volumeBox.width >= 48 && volumeBox.height >= 48);
-    assert.ok(volumeBox.x >= rootBox.x && volumeBox.x + volumeBox.width <= rootBox.x + rootBox.width
-      && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
+    await page.waitForFunction(() => globalThis.fixture.player.muted);
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
     await mute.tap();
-    assert.equal(await fixture(page, ({ player }) => player.muted), true);
-    await mute.tap();
-    assert.equal(await fixture(page, ({ player }) => player.muted), false);
-    await volume.tap({ position: { x: Math.floor(volumeBox.width / 2), y: volumeBox.height / 2 } });
-    await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
+    await page.waitForFunction(() => !globalThis.fixture.player.muted);
     await fixture(page, ({ element }) => { element.statsVisible = true; });
     await page.locator("lux-player [part=stats]").waitFor();
     await page.locator("lux-player [part~=stats-close-button]").tap();
@@ -2737,19 +2740,11 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
 
     const mute = page.getByRole("button", { name: "Mute" });
     await mute.tap();
-    assert.equal(await mute.getAttribute("aria-expanded"), "true");
-    assert.equal(await fixture(page, ({ player }) => player.muted), false);
-    await mute.tap();
     await page.waitForFunction(() => globalThis.fixture.player.muted);
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
     await mute.tap();
     await page.waitForFunction(() => !globalThis.fixture.player.muted);
-    const volume = page.getByRole("slider", { name: "Volume" });
-    const volumeBox = await volume.boundingBox();
-    assert.ok(volumeBox && volumeBox.width >= touchSize && volumeBox.height >= touchSize);
-    assert.ok(volumeBox.x >= rootBox.x && volumeBox.x + volumeBox.width <= rootBox.x + rootBox.width
-      && volumeBox.y >= rootBox.y && volumeBox.y + volumeBox.height <= rootBox.y + rootBox.height);
-    await volume.tap();
-    await page.waitForFunction(() => Math.abs(globalThis.fixture.player.volume - 0.5) < 0.1);
     const panel = root.locator("[part=stats]");
     await fixture(page, ({ element }) => { element.statsVisible = true; });
     await panel.waitFor();

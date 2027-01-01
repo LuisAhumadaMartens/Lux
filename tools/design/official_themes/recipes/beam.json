@@ -2,6 +2,8 @@
   "name": "Beam",
   "version": "0.1.0",
   "description": "The bar runs along the lower edge and is always in view, with settings in a side drawer.",
+  "volume": "upwards",
+  "volume_side": "beside_play",
   "layout": "edge",
   "bar": {
     "awake_px": 7,
@@ -21,6 +23,5 @@
   },
   "settings": "drawer",
   "skip": "number",
-  "volume": "upwards",
   "details": true
 }

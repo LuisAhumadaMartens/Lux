@@ -239,6 +239,7 @@ def manifest_of(template, recipe, layout):
         "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
         "ui.controls.centre_play": recipe["play_button"],
         "ui.controls.volume_direction": recipe["volume"],
+        "ui.controls.volume_side": recipe["volume_side"],
         "ui.controls.skip_feedback": recipe["skip"],
         **quality_settings(recipe["quality"]),
         **template["settings"],

@@ -252,17 +252,13 @@ every theme layout:
   The integrator can set `ui.controls.rtl_layout` to `menus-only` to keep the bar left to right.
 - The play, pause, seek, skip-ad and speaker icons retain their orientation in both modes. Each clock keeps its
   digits in reading order.
-- The volume slider opens beside the mute button without taking up space in the control row. It opens towards
-  inline start if there is room and otherwise opens upwards. With a mouse, the slider may lie over the area around
-  the painted seek track while it is open; with touch, the whole touch area of the seek bar stays clear. A theme that sets `ui.controls.volume_direction` to
-  `upwards` never opens it sideways. A mute button in the top region can open the slider
-  below it when the button sits too close to the top edge. The slider stays in the control row during an ad break,
-  when the mute button is hidden or when there is too little room to open without covering another button.
-  TV layouts omit it from the layout and focus order. The pointer target can extend beyond the painted slider to
-  meet the theme's minimum size.
+- The volume slider follows [Volume](ui.md#volume): the theme's side and direction, its lengths and its look. It takes no
+  space in the control row until it opens. TV layouts omit it from the layout and focus order. A window too narrow for
+  it keeps the mute button only, and leaves the slider out of keyboard focus and the accessibility tree; the arrow keys
+  still change the volume. The pointer target reaches past the painted line.
 - The [narrow-player thresholds](theme-bundle.md#narrow-players) apply before packing the remaining controls and
-  building their focus order. The clock reserves the width of its widest text. When a row does not fit, the layout
-  first narrows an in-row volume slider from three targets to one. A row that holds the progress item and buttons then
+  building their focus order. The clock reserves the width of its widest text. When a row does not fit, a row that
+  holds the progress item and buttons first
   gives the progress item its own row above them, because that item is never narrower than three targets, or one with
   the `spacing` of a theme. Next the clock is dropped, and the controls that still do not fit
   wrap onto further rows in their focus order. The space above and below the band shrinks before a row leaves the
@@ -288,7 +284,39 @@ every theme layout:
   `layout.cc` place them, and the numbers come from `tools/design/error_defaults.py` and `notice_defaults.py`,
   which the web player reads too. A themed error fades in for 160 ms while its card arrives for 220 ms; reduced
   motion shows it at once.
-- The spinner is eight dots on a circle at the centre of the window. A theme can set its size.
+- The spinner is eight dots on a circle at the centre of the window. A theme can set its size. A theme with a
+  centre play button draws [the loading ring](#the-loading-ring) instead.
+
+### The loading ring
+
+In a theme with a centre play button, the loading and buffering ring stands exactly where the triangle of the big play
+button is, with the same centre and the same drawing area of 24 units. In those units the ring has radius 7, a line of
+2.4, round ends and an arc of 288°.
+
+| Player width | Drawing area | Ring height | Line | Centre |
+|---|---|---|---|---|
+| 620 and up, or upright | 72 (Laser and Beam 60) | 49 (41) | 7.2 (6) | 50% |
+| 480 to 620 | 54 | 37 | 5.4 | 50% |
+| 340 to 480 | 52 | 36 | 5.2 | 41% |
+| 240 to 340 | 42 | 29 | 4.2 | 37%, or 28% where the bar is tall |
+| Under 240 | 36 | 25 | 3.6 | 46%, where the small play button is |
+
+With a disc (Lantern, Haze, Opal, Firefly and Daylight) the drawing area is 36, 30, then 28 below 480 px. From 240 to
+340 px there is no big play button, and the bar is tall in Opal and, while a live stream can rewind, in the glass themes
+and Horizon. The player works that out from the layout: a glass bar with two rows, or a live stream that can rewind with
+a glass bar or three rows.
+
+- A theme with a disc keeps the same disc behind the ring. When play turns into loading the disc neither moves nor
+  blinks; only the drawing inside changes, in 0.16 s. Without a disc, the ring and its still soft shadow fade in
+  together in 0.16 s, and out again the same way.
+- The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
+  still.
+- "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
+  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+- The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
+
+`loading_ring.cc` places the ring (`PlaceLoadingRing`), `reconnect_layout.cc` puts the status below it, and
+`compose.cc` draws the disc, the shadow and the ring.
 
 ## States
 
@@ -477,8 +505,7 @@ spacing, radii, type sizes, durations and easing from the style, and its icons f
 `DesktopUiOptions` takes a `ThemeFeed` and the contexts to show, and the renderer decodes the token and icon section
 bodies that the other renderers receive (`umbra/theme/section_decode.h`). A compiled theme and a runtime theme are
 therefore drawn by the same code, and changing a theme changes the screenshot with no renderer change. The tests prove this with an override of `player.seekbar.played`.
-The volume popup uses shared desktop defaults for its dimensions, surface, and motion until the theme contract
-provides those values. The window opens the theme that `ui.theme.id` names and the desktop layout that
+The volume slider takes its thickness from the theme's seek line and its colour from the played part. The window opens the theme that `ui.theme.id` names and the desktop layout that
 `ui.layout.desktop` names.
 [Switching and registering themes](#switching-and-registering-themes) says what happens when a name is unknown.
 
@@ -595,17 +622,16 @@ normal auto-hide delay, which defaults to three seconds. The
 renderer selects `tablet` density when the finger lifts. Mouse activity restores desktop density.
 Density changes wait until the gesture ends so the layout stays in place.
 
-Hover over the mute button or move keyboard focus to it to open the volume slider. The first tap opens it
-for 2.6 seconds. Another tap during that interval toggles mute. The mouse can cross between the button and slider
-without closing either. Moving away closes the slider after 220 ms. Leaving the window or releasing a mouse drag
-outside the slider closes it after 300 ms. Lifting a finger after dragging keeps it open for 2.2 seconds. The wheel adjusts
-volume over the button or popup. For the sideways slider, scrolling along its main axis also adjusts volume.
-When the up or down arrow changes the volume with no control focused, the slider shows for 1.2 seconds.
+Resting on the mute button opens the volume slider, and keyboard focus or the wheel opens it at once, as
+[Volume](ui.md#volume) describes. The first tap opens it for 2.6 seconds and another tap in that time toggles mute.
+Leaving the window or releasing a mouse drag outside the slider closes it after 300 ms. Lifting a finger after dragging
+keeps it open for 2.2 seconds. The wheel adjusts volume over the button or the slider. For the sideways slider,
+scrolling along its main axis also adjusts volume. When the up or down arrow changes the volume with no control focused,
+the slider shows for 1.2 seconds.
 Desktop uses one configured volume step per SDL wheel event so the popup honours
 [`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
-Touching the volume controls uses the touch popup dimensions and keeps the existing control row density.
-Desktop draws the rounded popup and thumb directly with the overlay's shape primitives. Their soft drop
-shadows depend on a future overlay shadow primitive.
+Touching the volume controls keeps the existing control row density. Desktop draws the capsule, the line, the dot and
+their shadows with the overlay's shape primitives.
 
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
 renderer tracks scroll and volume popup deadlines against the same clock as the driver.
