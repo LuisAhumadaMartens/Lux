@@ -268,6 +268,7 @@ class ThemeAuditTest : public ::testing::Test {
   void ExpectFullSizeTargets(Size window) {
     const Layout layout = Place(window, false);
     ExpectNoOverlap(layout);
+    const std::vector<ControlId> focusable = Focusable();
     std::optional<Layout> volume_open;
     if (layout.volume_available) {
       EXPECT_EQ(layout.Find(ControlId::kVolume), nullptr);
@@ -275,11 +276,12 @@ class ThemeAuditTest : public ::testing::Test {
       volume_open = Place(window);
       EXPECT_TRUE(volume_open->volume_hover.has_value());
       ExpectOnlyMakesRoom(layout, *volume_open);
-    } else if (std::ranges::contains(Focusable(), ControlId::kVolume)) {
+    } else if (std::find(focusable.begin(), focusable.end(),
+                         ControlId::kVolume) != focusable.end()) {
       EXPECT_LE(window.width, kSmallPlayerWidth);
     }
     const Rect screen{0, 0, window.width, window.height};
-    for (const ControlId id : Focusable()) {
+    for (const ControlId id : focusable) {
       SCOPED_TRACE(static_cast<int>(id));
       const bool volume = id == ControlId::kVolume;
       if (volume && !volume_open) {
@@ -319,6 +321,7 @@ class ThemeAuditTest : public ::testing::Test {
     const ControlLayout* volume = open.Find(ControlId::kVolume);
     ASSERT_NE(mute, nullptr);
     ASSERT_NE(volume, nullptr);
+    const std::vector<ControlId> focusable = Focusable();
     const bool upward = volume->hit.height > volume->hit.width;
     for (const ControlLayout& before : closed.controls) {
       SCOPED_TRACE(static_cast<int>(before.id));
@@ -334,7 +337,8 @@ class ThemeAuditTest : public ::testing::Test {
       } else if (before.id != ControlId::kSeekBar) {
         EXPECT_EQ(after->hit.width, before.hit.width);
       }
-      if (std::ranges::contains(Focusable(), before.id)) {
+      if (std::find(focusable.begin(), focusable.end(), before.id) !=
+          focusable.end()) {
         EXPECT_EQ(open.HitTest(after->hit.Centre()), before.id);
       }
     }
