@@ -207,9 +207,9 @@ bool WithinTouchSeekArea(Point point, const Layout& layout) {
   }
   const Rect& track = seek->track;
   if (seek->growth == TrackGrowth::kFromEdge) {
-    const Rect area{track.x - kTouchSeekSide,
-                    track.Bottom() - kEdgeTouchSeekHeight,
-                    track.width + 2 * kTouchSeekSide, kEdgeTouchSeekHeight};
+    const Rect area{track.x - kTouchSeekSide, track.y - kEdgeSeekReach,
+                    track.width + 2 * kTouchSeekSide,
+                    track.height + kEdgeSeekReach};
     return area.Contains(point) && !layout.TouchClockAt(point).has_value();
   }
   return point.x > track.x - kTouchSeekSide &&

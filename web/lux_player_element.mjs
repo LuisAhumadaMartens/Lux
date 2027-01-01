@@ -2395,6 +2395,7 @@ export class LuxPlayerElement extends HTMLElement {
   #volumeOpenFrame = null;
   #volumePress = null;
   #volumeDrag = null;
+  #volumeDropped = null;
   #volumeLineMotion = new LineMotion();
   #volumePoint = null;
   #volumeLineFrame = null;
@@ -4067,6 +4068,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#releasedPointerType = "";
       this.#volumeSwallowClick = false;
+      this.#volumeDropped = null;
       const mute = this.#controlNodes.get("mute")?.node;
       this.#volumeMousePressFromTouch = event.pointerType === "mouse" && event.isPrimary && event.button === 0
         && mute !== undefined && mute.contains(event.target)
@@ -5739,6 +5741,9 @@ export class LuxPlayerElement extends HTMLElement {
     const press = this.#volumePress;
     const id = this.#volumeDragPointer ?? press?.id;
     const node = drag?.node ?? press?.node;
+    if (drag?.type === "touch" && event?.type !== "pointerup" && event?.type !== "pointercancel") {
+      this.#volumeDropped = drag.input.value;
+    }
     this.#volumeDragPointer = null;
     this.#volumeDrag = null;
     this.#volumePress = null;
@@ -5857,6 +5862,10 @@ export class LuxPlayerElement extends HTMLElement {
       input.addEventListener("input", () => {
         if (this.#volumeDrag !== null) {
           input.value = String(this.#volumeDrag.value ?? input.value);
+          return;
+        }
+        if (this.#volumeDropped !== null) {
+          input.value = this.#volumeDropped;
           return;
         }
         showLevel(input);
@@ -6570,6 +6579,11 @@ export class LuxPlayerElement extends HTMLElement {
     for (const type of ["pointerup", "pointercancel"]) {
       view?.addEventListener(type, (event) => {
         this.#touchPointers.delete(event.pointerId);
+        if (this.#volumeDropped !== null) {
+          view.requestAnimationFrame(() => {
+            this.#volumeDropped = null;
+          });
+        }
         if (event.pointerType === "touch" && this.#hasTouchDrag() && !contains(event)) consume(event);
       }, capture);
     }
@@ -6586,6 +6600,9 @@ export class LuxPlayerElement extends HTMLElement {
     view?.addEventListener("wheel", (event) => {
       if (this.#hasTouchDrag()) consume(event);
     }, { ...capture, passive: false });
+    view?.addEventListener("keydown", () => {
+      this.#volumeDropped = null;
+    }, capture);
     view?.addEventListener("pagehide", () => this.#touchPointers.clear(), capture);
     view?.addEventListener("blur", (event) => {
       if (event.target === view) this.#touchPointers.clear();
