@@ -1776,32 +1776,56 @@ TEST(InputTranslatorTest, TouchVolumePopupExpiresAfterItsTapTimeout) {
   EXPECT_FALSE(translator.VolumeOpen());
 }
 
+SDL_Event FingerButton(Point point) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.x = point.x;
+  event.button.y = point.y;
+  return event;
+}
+
+SDL_Event FingerMotion(Point point) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_MOTION;
+  event.motion.which = SDL_TOUCH_MOUSEID;
+  event.motion.state = SDL_BUTTON_LMASK;
+  event.motion.x = point.x;
+  event.motion.y = point.y;
+  return event;
+}
+
+ControlLayout HitOnly(umbra::ui::ControlId id, Rect hit, Rect track = {}) {
+  ControlLayout control;
+  control.id = id;
+  control.hit = hit;
+  control.track = track;
+  return control;
+}
+
 TEST(InputTranslatorTest, APressBesideTheTouchVolumePopupOnlyClosesIt) {
   using umbra::ui::ControlId;
   Layout layout = LayoutWithVolumeButton();
+  layout.controls.push_back(HitOnly(ControlId::kVolume, {200, 190, 40, 90}));
   layout.controls.push_back(
-      ControlLayout{.id = ControlId::kVolume, .hit = {200, 190, 40, 90}});
-  layout.controls.push_back(ControlLayout{.id = ControlId::kSeekBar,
-                                          .hit = {20, 285, 600, 46},
-                                          .track = {20, 305, 600, 4}});
-  layout.controls.push_back(
-      ControlLayout{.id = ControlId::kPlayPause, .hit = {40, 278, 50, 38}});
+      HitOnly(ControlId::kSeekBar, {20, 285, 600, 46}, {20, 305, 600, 4}));
+  layout.controls.push_back(HitOnly(ControlId::kPlayPause, {40, 278, 50, 38}));
   layout.volume_hover = Rect{200, 190, 40, 150};
   for (const Point target :
        {Point{120, 307}, Point{65, 303}, Point{400, 120}}) {
     InputTranslator translator;
-    auto speaker = Button(SDL_EVENT_MOUSE_BUTTON_DOWN, 220, 320, true);
+    auto speaker = FingerButton({220, 320});
     static_cast<void>(translator.Translate(speaker, layout, true));
     static_cast<void>(Release(translator, speaker, layout, true, {}));
     ASSERT_TRUE(translator.VolumeOpen());
 
-    auto press = Button(SDL_EVENT_MOUSE_BUTTON_DOWN, target.x, target.y, true);
+    auto press = FingerButton(target);
     EXPECT_TRUE(translator.Translate(press, layout, true).empty());
     EXPECT_FALSE(translator.VolumeOpen());
     EXPECT_FALSE(translator.Dragging());
     EXPECT_TRUE(
-        translator.Translate(Motion(target.x, target.y, true), layout, true)
-            .empty());
+        translator.Translate(FingerMotion(target), layout, true).empty());
     EXPECT_TRUE(Release(translator, press, layout, true, {}).empty());
   }
 }
@@ -3390,7 +3414,7 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
     config.progress_style =
         umbra::ui::ProgressStyle{.rest_height_px = 4, .awake_height_px = 7};
   };
-  for (const std::string_view theme_name : {"beam", "laser"}) {
+  for (const std::string theme_name : {"beam", "laser"}) {
     const std::optional<DesktopTheme> theme =
         testing::CommittedTheme(theme_name);
     ASSERT_TRUE(theme.has_value());
@@ -3409,8 +3433,7 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       EXPECT_FLOAT_EQ(seek->hit.Bottom(), viewport.height);
       InputTranslator translator;
       const auto press =
-          Button(SDL_EVENT_MOUSE_BUTTON_DOWN, seek->hit.Centre().x,
-                 seek->hit.Bottom() - 1, true);
+          FingerButton({seek->hit.Centre().x, seek->hit.Bottom() - 1});
       EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
           translator.Translate(press, mouse, true)));
       EXPECT_TRUE(translator.TouchKeepsTrackAwake());
