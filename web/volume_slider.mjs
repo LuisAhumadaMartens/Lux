@@ -166,7 +166,6 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   translate: -50% 0;
 }
 .volume-frame[data-volume-mode="up"]:not([data-volume-capsule]) > .volume-track {
-  background: linear-gradient(rgb(255 255 255 / 40%), rgb(255 255 255 / 40%)), rgb(8 10 22 / 32%);
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 7px rgb(0 0 0 / 40%);
 }
 .volume-frame[data-volume-mode="up"][data-volume-capsule] > .volume-track {
@@ -230,8 +229,10 @@ export function preferredVolumeLength({ width, inLine }) {
 }
 
 export function fittedVolumeLength(preferred, room) {
-  for (let length = preferred; length >= LENGTH.least; length -= LENGTH.step) {
+  for (let length = preferred; length >= LENGTH.least;) {
     if (SIDE.before + length + SIDE.after <= room + .5) return length;
+    if (length === LENGTH.least) return 0;
+    length = Math.max(LENGTH.least, length - LENGTH.step);
   }
   return 0;
 }

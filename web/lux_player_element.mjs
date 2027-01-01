@@ -3262,7 +3262,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const queries = typeof globalThis.matchMedia === "function"
-      ? [...CONTEXT_QUERIES, "(pointer: coarse)"].map((query) => globalThis.matchMedia(query))
+      ? [...CONTEXT_QUERIES, "(pointer: coarse)", "(any-pointer: fine)"].map((query) => globalThis.matchMedia(query))
       : [];
     for (const query of queries) {
       query.addEventListener("change", this.#environmentListener);
@@ -5298,7 +5298,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #fitVolume(mute, frame, ad) {
-    if ((this.#sections.modes?.layout ?? this.#layout) === "mobile" || !this.#volumeSettable) {
+    if ((this.#sections.modes?.layout ?? this.#layout) === "mobile"
+      || !this.#volumeSettable || globalThis.matchMedia?.("(any-pointer: fine)").matches !== true) {
       frame.setAttribute("data-volume-mode", "off");
       return "off";
     }

@@ -2774,6 +2774,8 @@ TEST(VolumeSliderTest, ShortensInStepsOfFourAndThenGivesUp) {
   EXPECT_FLOAT_EQ(FittedVolumeLength(96, 113), 92);
   EXPECT_FLOAT_EQ(FittedVolumeLength(96, 62), 44);
   EXPECT_FLOAT_EQ(FittedVolumeLength(96, 61), 0);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(58, 62), 44);
+  EXPECT_FLOAT_EQ(FittedVolumeLength(58, 61), 0);
 }
 
 TEST_F(LayoutTest, AnUpwardVolumeInTheTopRegionOpensSideways) {

@@ -43,9 +43,6 @@ inline constexpr Rgba kVolumeSurface{14 / 255.0F, 17 / 255.0F, 30 / 255.0F,
                                      .94F};
 inline constexpr Rgba kVolumeGlassEdge{1, 1, 1, .16F};
 inline constexpr Rgba kVolumeTrackColour{1, 1, 1, .3F};
-inline constexpr Rgba kVolumeBareWash{1, 1, 1, .4F};
-inline constexpr Rgba kVolumeBareBase{8 / 255.0F, 10 / 255.0F, 22 / 255.0F,
-                                      .32F};
 
 inline constexpr std::int64_t kVolumeFadeUs = 100'000;
 inline constexpr std::int64_t kVolumeMotionUs = 200'000;

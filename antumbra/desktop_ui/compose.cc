@@ -3450,8 +3450,7 @@ class Painter {
     if (control.vertical) {
       PaintVolumeShadow(track, radius, kVolumeLineShadow);
       PaintVolumeShadow(track, radius, kVolumeLineGlow);
-      list_.FillRoundedRect(track, radius, Scaled(kVolumeBareBase, alpha));
-      list_.FillRoundedRect(track, radius, Scaled(kVolumeBareWash, alpha));
+      list_.FillRoundedRect(track, radius, Scaled(kVolumeTrackColour, alpha));
       return;
     }
     list_.FillRoundedRect(track, radius, Scaled(kVolumeTrackColour, alpha));

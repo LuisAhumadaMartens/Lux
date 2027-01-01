@@ -36,10 +36,16 @@ float PreferredVolumeLength(float viewport_width, bool in_line) {
 
 float FittedVolumeLength(float preferred, float room) {
   float length = preferred;
-  while (length >= kLeastLength && VolumeSideExtent(length) > room + .5F) {
-    length -= kLengthStep;
+  while (length >= kLeastLength) {
+    if (VolumeSideExtent(length) <= room + .5F) {
+      return length;
+    }
+    if (length == kLeastLength) {
+      return 0;
+    }
+    length = std::max(kLeastLength, length - kLengthStep);
   }
-  return length >= kLeastLength ? length : 0;
+  return 0;
 }
 
 float VolumeSideExtent(float length) {

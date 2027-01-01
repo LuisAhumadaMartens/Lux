@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { contrastRatio } from "../playground/theme.mjs";
 import { decodePng } from "./png-pixels.mjs";
+import { fittedVolumeLength } from "../../../web/volume_slider.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -32,6 +33,11 @@ const routes = [
   ["/site.css", "tools/site/public/site.css"],
   ["/home.css", "tools/site/public/home.css"],
 ];
+
+test("a narrow volume slider reaches the specified minimum length", () => {
+  assert.equal(fittedVolumeLength(58, 62), 44);
+  assert.equal(fittedVolumeLength(58, 61), 0);
+});
 
 function withoutTables(font, tags) {
   const count = font.readUInt16BE(4);
@@ -888,6 +894,10 @@ for (const sideways of [false, true]) {
       const frame = volume.locator("..");
       assert.deepEqual(await size(frame), sideways ? [96, 24] : [44, 124]);
       assert.deepEqual(await size(volume), sideways ? [116, 40] : [44, 116]);
+      if (!sideways) {
+        assert.equal(await frame.locator(".volume-track").evaluate((node) => getComputedStyle(node).backgroundColor),
+          "rgba(255, 255, 255, 0.3)");
+      }
       assert.deepEqual(await boxes(), closed);
       const opened = await mute.boundingBox();
       assert.equal(Math.round(speaker.x - opened.x), sideways ? 13 + 96 + 5 : 0);
@@ -973,7 +983,16 @@ for (const sideways of [false, true]) {
   });
 
   test(`the first touch opens the ${orientation} volume popup and the second mutes`, async () => {
-    await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    await withPlayer({ hasTouch: true, reducedMotion: "reduce" }, {
+      settings: defaults,
+      sections: { volume: 0.25 },
+      init: () => {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => query === "(any-pointer: fine)"
+          ? Object.assign(new EventTarget(), { matches: true })
+          : matchMedia(query);
+      },
+    }, async (page) => {
       await arranged(page);
       const mute = page.getByRole("button", { name: "Mute" });
       const volume = page.getByRole("slider", { name: "Volume" });
@@ -1105,6 +1124,34 @@ test("a phone's speaker only mutes", async () => {
     assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
     assert.equal(await mute.getAttribute("aria-expanded"), null);
     assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
+  });
+});
+
+test("a touch-only tablet with a desktop layout keeps volume to mute", async () => {
+  await withPlayer({ hasTouch: true, viewport: { width: 800, height: 600 } }, {
+    settings: defaults,
+    sections: { volume: 0.25, layout: "desktop" },
+    init: () => {
+      const matchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query) => {
+        if (query === "(pointer: coarse)") {
+          return Object.assign(new EventTarget(), { matches: true });
+        }
+        if (query === "(any-pointer: fine)") {
+          return Object.assign(new EventTarget(), { matches: false });
+        }
+        if (query === "(any-pointer: none)") {
+          return Object.assign(new EventTarget(), { matches: false });
+        }
+        return matchMedia(query);
+      };
+    },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    assert.equal(await page.getByRole("slider", { name: "Volume" }).count(), 0);
+    await mute.tap();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
   });
 });
 
