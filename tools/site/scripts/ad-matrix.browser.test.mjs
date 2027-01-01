@@ -608,13 +608,14 @@ const bodies = {
   async remote(run) {
     await playByKey(run);
     await waitForSkipFocus(run.page);
-    await control(run.page, "mute").focus();
+    assert.equal(await control(run.page, "mute").isVisible(), false, "a television shows no speaker");
+    await control(run.page, "fullscreen").focus();
     await run.page.keyboard.press("ArrowUp");
     await waitForSkipFocus(run.page);
     await run.page.keyboard.press("Enter");
     await waitForAdEvent(run.page, "adskip");
     await waitForAdEvent(run.page, "adbreakend");
-    await waitForControlFocus(run.page, "mute");
+    await waitForControlFocus(run.page, "fullscreen");
     await assertContentPlays(run.page, 0);
   },
 

@@ -1,7 +1,6 @@
 #include "lux/desktop_ui/loading_ring.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>

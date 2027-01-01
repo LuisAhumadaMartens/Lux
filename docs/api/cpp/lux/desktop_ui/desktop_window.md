@@ -216,6 +216,51 @@ A build without the runtime theme loader registers nothing and reports the rule 
 Applies a pending change of the theme settings and returns the report of the latest registration or selection,
 including the selection that the window made when it was created. Call this on the player's control sequence.
 
+\fn CaptionStyleReport lux::desktop_ui::DesktopWindow::RegisterCaptionStyle(std::string_view json)
+Adds a caption style document to the styles of this window and returns what happened. The window copies what it keeps, so
+the text may be released when the call returns. Captions draw the style whose identifier the setting
+\c text.caption_style.id names, from the next frame, beneath a viewer's or device's required preferences and the
+author's own styling. Registering an identifier again replaces its style. A window holds at most 64, and the identifier
+of the bundled style is refused. Call this on the player's control sequence. The
+[caption styles reference](https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/reference/caption-styles.md)
+describes the document.
+
+\enum lux::desktop_ui::CaptionStyleSeverity
+How serious a caption style diagnostic is.
+
+\var lux::desktop_ui::CaptionStyleSeverity::kWarning
+The style is usable.
+
+\var lux::desktop_ui::CaptionStyleSeverity::kError
+The style is refused.
+
+\struct lux::desktop_ui::CaptionStyleDiagnostic
+One finding about a caption style.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::severity
+Whether the finding is a warning or an error.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::rule
+The stable name of the rule, such as \c caption_style.contrast.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::member
+The member of the document the finding is in, as a JSON pointer, or empty.
+
+\var lux::desktop_ui::CaptionStyleDiagnostic::message
+What is wrong, in English.
+
+\struct lux::desktop_ui::CaptionStyleReport
+The outcome of registering a caption style.
+
+\var lux::desktop_ui::CaptionStyleReport::registered
+Whether the window holds the style.
+
+\var lux::desktop_ui::CaptionStyleReport::id
+The identifier of the style, or empty when the document is not a valid style.
+
+\var lux::desktop_ui::CaptionStyleReport::diagnostics
+Every finding about the document.
+
 \struct lux::desktop_ui::ThemeRegistration
 One theme bundle to register with a window.
 

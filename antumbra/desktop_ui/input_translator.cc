@@ -65,6 +65,12 @@ bool OverVolume(Point point, const Layout& layout) {
   return mute != nullptr && mute->hit.Contains(point);
 }
 
+bool LeavesVolumeBand(bool leave_pending, bool pointer_in_band, Point point,
+                      const Layout& layout) {
+  return !leave_pending && pointer_in_band && !layout.InBand(point) &&
+         !OverVolume(point, layout);
+}
+
 const ControlLayout* WheelVolume(const Layout& layout) {
   if (const ControlLayout* volume = layout.Find(ControlId::kVolume)) {
     return volume;
@@ -629,8 +635,8 @@ void InputTranslator::OnButtonUp(const SDL_MouseButtonEvent& button,
     } else {
       volume_hovered_ = true;
       UpdateVolumeHover(OverVolume(point, layout), kVolumeMouseLeaveUs);
-      if (!volume_leave_pending_ && pointer_in_band_ && !layout.InBand(point) &&
-          !OverVolume(point, layout)) {
+      if (LeavesVolumeBand(volume_leave_pending_, pointer_in_band_, point,
+                           layout)) {
         pointer_in_band_ = false;
         out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
       }
