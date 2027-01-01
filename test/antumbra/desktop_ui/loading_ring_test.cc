@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -454,6 +455,51 @@ TEST_F(LoadingRingTest, ReconnectingStandsBelowTheRingWhichDoesNotMove) {
           const float line = reconnecting.captions->text.value_or(kCaptionLine);
           EXPECT_LE(text.Bottom(),
                     window.height - reconnecting.captions->shown - line);
+        }
+      }
+    }
+  }
+}
+
+TEST_F(LoadingRingTest, CaptionsReconnectingAndTheRingNeverTouch) {
+  const auto ring_bottom = [](const SpinnerLayout& ring) {
+    return ring.centre.y + (std::max(ring.ring_height, ring.disc) / 2);
+  };
+  for (const std::string& id : OfficialThemes()) {
+    Open(id);
+    std::vector<Size> windows;
+    for (const float width : kLandscapeWidths) {
+      windows.emplace_back(width,
+                           static_cast<float>(std::round(width * 9 / 16)));
+    }
+    windows.insert(windows.end(), kUprightWindows.begin(),
+                   kUprightWindows.end());
+    for (const Size window : windows) {
+      for (const Locale locale : kLocales) {
+        SCOPED_TRACE(absl::StrCat(id, " ", window.width, "x", window.height,
+                                  " ", static_cast<int>(locale)));
+        Enter(testing::Buffering<umbra::ui::Harness>, window, locale);
+        const Layout waiting = Place(window);
+        Enter(testing::Reconnecting<umbra::ui::Harness>, window, locale);
+        const Layout reconnecting = Place(window);
+        ASSERT_TRUE(waiting.spinner.has_value());
+        ASSERT_TRUE(reconnecting.spinner.has_value());
+        ASSERT_TRUE(reconnecting.reconnecting.has_value());
+        const Rect& text = reconnecting.reconnecting->bounds;
+        EXPECT_GE(text.y, ring_bottom(*reconnecting.spinner));
+        for (const Layout* layout : {&waiting, &reconnecting}) {
+          if (!layout->captions.has_value()) {
+            continue;
+          }
+          const float line = layout->captions->text.value_or(kCaptionLine);
+          const float captions_top =
+              window.height -
+              std::max(layout->captions->shown, layout->captions->hidden) -
+              line;
+          EXPECT_LE(ring_bottom(*layout->spinner), captions_top);
+          if (layout == &reconnecting) {
+            EXPECT_LE(text.Bottom(), captions_top);
+          }
         }
       }
     }
