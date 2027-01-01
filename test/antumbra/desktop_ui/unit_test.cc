@@ -8697,7 +8697,8 @@ void ExpectSameMenuRow(const MenuRowLayout& plugin,
 }
 
 TEST_F(LayoutTest, APlugInPanelMatchesADawnSettingsPage) {
-  const auto dawn = OpenDesktopTheme(ThemeRequest{.id = "cat.lux.theme.dawn"});
+  const auto dawn = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
   ASSERT_TRUE(dawn.ok()) << dawn.status();
   ASSERT_FALSE(dawn->fell_back);
   const auto style = StyleOf(*dawn->feed, umbra::theme::Palette::kSrgb);
