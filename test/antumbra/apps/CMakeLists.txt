@@ -108,7 +108,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include")
   target_link_libraries(lux_cli_video_digest_capture_test PRIVATE
     GTest::gtest_main penumbra::desktop penumbra::desktop_port
-    penumbra::desktop_crypto)
+    penumbra::desktop_crypto penumbra::file_stream)
   lux_target_options(lux_cli_video_digest_capture_test)
   gtest_discover_tests(lux_cli_video_digest_capture_test
     TEST_PREFIX "lux_cli_video_digest_capture_test.")
