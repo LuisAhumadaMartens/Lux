@@ -62,6 +62,30 @@ class DocumentPickerTest {
     }
 
     @Test
+    fun subtitleCopyIsDiscardedWhenItsSourceChanges() {
+        launch().use { activity ->
+            val media = document("media", "current.mp4")
+            pick(activity, R.id.open_file_button, media)
+            awaitSource(activity, media)
+
+            val subtitle = document("subtitles", "stale.vtt")
+            val subtitleCopy = startHeldCopy(activity, R.id.add_subtitles_button, subtitle)
+            activity.onActivity {
+                it.player.source = ""
+                it.player.pause()
+            }
+
+            release(subtitle)
+            await(activity, "the stale subtitle copy to be deleted") { !subtitleCopy.exists() }
+            activity.onActivity {
+                assertTrue(it.player.source.isEmpty())
+                assertTrue(it.player.textTracks.isEmpty())
+                assertTrue(it.player.paused)
+            }
+        }
+    }
+
+    @Test
     fun recreationCleansOnlyItsOwnImportsAfterTheCopyFinishes() {
         launch().use { first ->
             val retained = document("media", "retained.mp4")

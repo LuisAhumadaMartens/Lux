@@ -54,13 +54,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var presets: List<Preset>
     private lateinit var documents: DocumentStore
     private var television = false
+    private var sourceGeneration = 0L
     private val subtitleCopies = mutableMapOf<String, File>()
     private val imports = mutableMapOf<DocumentKind, PickerRequest>()
     private var activePicker: PickerRequest? = null
 
     private enum class DocumentKind { Media, Subtitle }
 
-    private class PickerRequest(val kind: DocumentKind, val resume: Boolean)
+    private class PickerRequest(
+        val kind: DocumentKind,
+        val resume: Boolean,
+        val source: String,
+        val sourceGeneration: Long,
+    )
 
     private val mediaPicker = registerForActivityResult(ActivityResultContracts.OpenDocument(), ::importPickedMedia)
 
@@ -83,7 +89,12 @@ class MainActivity : ComponentActivity() {
         presets = readPresets(assets)
         documents = DocumentStore(this)
         if (savedInstanceState?.getBoolean(PENDING_MEDIA_PICK) == true) {
-            val request = PickerRequest(DocumentKind.Media, resume = false)
+            val request = PickerRequest(
+                DocumentKind.Media,
+                resume = false,
+                source = player.source,
+                sourceGeneration = sourceGeneration,
+            )
             activePicker = request
             imports[DocumentKind.Media] = request
         }
@@ -220,6 +231,7 @@ class MainActivity : ComponentActivity() {
 
     private fun load(address: Uri) {
         imports.clear()
+        sourceGeneration++
         player.textTracks.filter { it.id in subtitleCopies && it.mode == LuxTextTrackMode.Showing }
             .forEach { player.setTextTrackMode(it.index, LuxTextTrackMode.Disabled) }
         if (television) setFullscreen(true)
@@ -249,7 +261,7 @@ class MainActivity : ComponentActivity() {
         types: Array<String>,
     ) {
         if (activePicker != null) return
-        val request = PickerRequest(kind, !player.paused)
+        val request = PickerRequest(kind, !player.paused, player.source, sourceGeneration)
         activePicker = request
         val previous = imports.put(kind, request)
         try {
@@ -265,6 +277,10 @@ class MainActivity : ComponentActivity() {
         val request = activePicker?.takeIf { it.kind == kind } ?: return
         activePicker = null
         if (imports[kind] !== request) return
+        if (!isSourceCurrent(request)) {
+            imports.remove(kind)
+            return
+        }
         if (request.resume) player.play()
         if (document == null) {
             imports.remove(kind)
@@ -273,7 +289,8 @@ class MainActivity : ComponentActivity() {
         thread {
             val copy = documents.copy(document)
             runOnUiThread {
-                if (imports[kind] !== request) {
+                if (imports[kind] !== request || !isSourceCurrent(request)) {
+                    if (imports[kind] === request) imports.remove(kind)
                     copy.getOrNull()?.let(documents::discard)
                     return@runOnUiThread
                 }
@@ -290,6 +307,9 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun isSourceCurrent(request: PickerRequest): Boolean =
+        request.sourceGeneration == sourceGeneration && request.source == player.source
 
     private fun showSubtitles(file: File) {
         val index = try {
