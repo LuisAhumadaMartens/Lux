@@ -25,6 +25,7 @@
 #include "umbra/pipeline/live_timeline.h"
 #include "umbra/player/events.h"
 #include "umbra/player/media_error.h"
+#include "umbra/player/media_state.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings.h"
 #include "umbra/player/settings_access.h"

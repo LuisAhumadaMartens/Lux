@@ -55,7 +55,7 @@ class UiDriverTest : public testing::Test {
     return absl::ToInt64Microseconds(clock_.NowTicks().SinceOrigin());
   }
 
-  void AdvanceMillis(int millis) {
+  void AdvanceMillis(std::int64_t millis) {
     const Micros target = Now() + (static_cast<Micros>(millis) * 1000);
     for (;;) {
       const auto due = std::ranges::min_element(
