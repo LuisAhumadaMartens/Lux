@@ -4280,9 +4280,10 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     root.addEventListener("wheel", (event) => {
+      if (event.defaultPrevented) return;
       this.#onSeekWheel(event);
       if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
-        this.#wheelOrigin.use();
+        this.#wheelOrigin.use("seek");
       }
     }, { passive: false });
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
@@ -5333,21 +5334,26 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onVolumeWheel(event) {
     const input = this.#controlNodes.get("volume")?.input;
-    if (event.ctrlKey || this.#wheel?.state === "drag" || input === undefined || input.disabled) {
+    if (event.ctrlKey || !event.cancelable || this.#wheel?.state === "drag" || input === undefined || input.disabled) {
+      return;
+    }
+    const finger = this.#cursorIsElsewhere(event);
+    if (!finger && !this.#wheelOrigin.allows("volume")) {
       return;
     }
     if (!input.hasAttribute("data-volume-popup")) {
       if (event.currentTarget === input && event.deltaY !== 0) {
         event.preventDefault();
+        this.#wheelOrigin.use("volume");
         this.#send("VOLUME_STEPS", { argument: -Math.sign(event.deltaY) });
       }
       return;
     }
     event.preventDefault();
+    this.#wheelOrigin.use("volume");
     if (event.momentum === true) {
       return;
     }
-    const finger = this.#cursorIsElsewhere(event);
     if (finger) {
       this.#usePointer("touch");
     }
@@ -7526,7 +7532,7 @@ export class LuxPlayerElement extends HTMLElement {
         wheel.time = event.timeStamp;
         return;
       }
-      if (!finger && !this.#wheelOrigin.fresh) {
+      if (!finger && !this.#wheelOrigin.allows("seek")) {
         return;
       }
       if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {

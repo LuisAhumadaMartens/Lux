@@ -662,6 +662,10 @@ a touch screen that reports the contact as scrolling from a trackpad. Cursor his
 change or when the player disconnects. A scroll can be misclassified if the page missed a mouse movement
 or if the window moved under a still cursor.
 
+On the volume control, a trackpad or wheel scroll that began elsewhere stays with the page until more than
+300 ms pass without a scroll event. A scroll that starts on the volume control stays there, but cannot take over
+an active seek gesture. A detected finger scroll can start on the volume without waiting for a pause.
+
 The first event whose `WheelEvent.momentum` is `true` ends the drag at the last contact position. With no momentum
 event, the first frame at or after 420 ms of inactivity ends a finger drag. Further finger movement within
 2 px of the last horizontal location and within 1.5 seconds of the last event resumes from the saved position.
