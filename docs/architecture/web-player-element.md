@@ -163,8 +163,8 @@ it hides the controls and the captions. The categories stand right-aligned besid
 plug-in panel has its title in place of the categories. Both columns slide in from the side of the choices and leave in
 one step, a change of category moves only the choices, and the dot travels to a new choice. A television keeps the same
 text and columns, fills the focused row in white, pads the rows at their sides, brings the columns closer and tints the
-shown category. Choosing a category keeps the focus on it, the arrows move between the columns, and Back closes the menu.
-The
+shown category. In settings, choosing a category keeps the focus on it, the arrows move between the columns, and Back
+closes the menu. On a plug-in page, Back returns to the parent page or closes the panel from its root. The
 [headless UI](ui.md#menu-tree-and-pointer-selection) holds the shown category, so the desktop player behaves the same.
 
 ## Preferred aspect ratio
