@@ -3577,7 +3577,8 @@ class Painter {
           track.width * static_cast<float>(FractionOf(window, marker.start_us));
       if (dots) {
         const float at = track.FromStart(from, 0, control.rtl);
-        clear.push_back(LineSpan{at - dot_reach, at + dot_reach});
+        clear.push_back(
+            LineSpan{.start = at - dot_reach, .end = at + dot_reach});
         continue;
       }
       const float to = std::max(
@@ -3586,7 +3587,7 @@ class Painter {
                             window, marker.start_us + marker.duration_us)));
       const float a = track.FromStart(from, 0, control.rtl);
       const float b = track.FromStart(to, 0, control.rtl);
-      clear.push_back(LineSpan{std::min(a, b), std::max(a, b)});
+      clear.push_back(LineSpan{.start = std::min(a, b), .end = std::max(a, b)});
     }
     const std::vector<LineSpan> gaps =
         ChapterGaps(ChapterLine{.x = track.x,
