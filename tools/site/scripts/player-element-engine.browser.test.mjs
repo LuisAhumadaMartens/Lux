@@ -1190,7 +1190,7 @@ test("a list theme shows its categories beside their choices and closes in one s
     await page.keyboard.press("ArrowLeft");
     await focused("Quality");
     const rows = () => fixture(page, ({ element }) => {
-      const list = element.shadowRoot.querySelector(".menu > ul:not(.menu-options)");
+      const list = element.shadowRoot.querySelector(".menu-scroll > ul:not(.menu-options)");
       return [...list.children].map((row) => {
         const box = row.getBoundingClientRect();
         const text = document.createRange();
@@ -1231,7 +1231,7 @@ test("a list theme shows its categories beside their choices and closes in one s
         const { left, width } = shadow.querySelector('.menu-options:not(.menu-past) [role^="menuitem"]').getBoundingClientRect();
         return [left, width];
       };
-      [...shadow.querySelectorAll(".menu > ul:first-of-type > li, .menu > ul:first-of-type > button")]
+      [...shadow.querySelectorAll(".menu-scroll > ul:first-of-type > li, .menu-scroll > ul:first-of-type > button")]
         .find((row) => row.textContent.includes("Quality")).click();
       const frames = [];
       let turned = false;
@@ -1374,6 +1374,73 @@ test("a drawer theme stands on the whole right edge with its own close button", 
     await context.close();
   }
 });
+
+for (const [style, theme] of [
+  ["panel", "dawn"], ["list", "comet"], ["sheet", "lantern"], ["drawer", "beam"],
+]) {
+  test(`the ${style} settings scroll without a rounded clip over the video`, { skip: skipChromium }, async () => {
+    const { page, failures, close } = await openEngine({ "ui.theme.id": `cat.lux.theme.${theme}` }, "/hls/master.m3u8", undefined, {
+      width: 400, contextOptions: { reducedMotion: "reduce" },
+    });
+    try {
+      await ready(page);
+      await page.addStyleTag({ content: `
+        lux-player { height: 225px; border-radius: 18px; overflow: clip; }
+        lux-player::part(menu) { border-radius: 18px; }
+      ` });
+      await fixture(page, ({ player }) => {
+        for (let track = 1; track <= 16; track += 1) {
+          player.addTextTrack(1, `Caption track ${String(track).padStart(2, "0")}`, "en");
+        }
+      });
+      const { width, height } = await page.locator("lux-player").boundingBox();
+      assert.deepEqual([width, height], [400, 225]);
+      const menu = page.locator("lux-player [part=menu]");
+      await page.locator("lux-player [data-control=settings]").click();
+      await menu.waitFor();
+      assert.equal(await menu.getAttribute("data-menu-style"), style);
+      assert.equal(await menu.evaluate((node) => getComputedStyle(node).borderTopLeftRadius), "18px");
+      const roundedClips = () => fixture(page, ({ element }) => {
+        const video = element.videoElement;
+        const picture = video.getBoundingClientRect();
+        return [...element.shadowRoot.querySelectorAll("*")].filter((node) => {
+          if (node.contains(video) || !node.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false;
+          const box = node.getBoundingClientRect();
+          if (Math.min(picture.right, box.right) <= Math.max(picture.left, box.left)
+              || Math.min(picture.bottom, box.bottom) <= Math.max(picture.top, box.top)) return false;
+          const css = getComputedStyle(node);
+          return (css.overflowX !== "visible" || css.overflowY !== "visible")
+            && [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomLeftRadius, css.borderBottomRightRadius]
+              .some((radius) => radius.split(" ").some((length) => Number.parseFloat(length) > 0));
+        }).map((node) => node.getAttribute("class") ?? node.localName);
+      });
+      assert.deepEqual(await roundedClips(), []);
+      await menu.getByRole("menuitem", { name: /^Subtitles\b/ }).click();
+      const last = menu.getByRole("menuitemradio", { name: "Caption track 16", exact: true });
+      await last.waitFor();
+      assert.deepEqual(await roundedClips(), []);
+      const scroller = menu.locator(style === "list" ? ".menu-options" : ".menu-scroll");
+      const scroll = await scroller.evaluate((node) => ({
+        distance: node.scrollHeight - node.clientHeight, mask: getComputedStyle(node).maskImage,
+      }));
+      assert.ok(scroll.distance > 0);
+      assert.notEqual(scroll.mask, "none");
+      const viewport = await scroller.boundingBox();
+      assert.ok((await last.boundingBox()).y >= viewport.y + viewport.height);
+      await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
+      await page.mouse.wheel(0, scroll.distance + 20);
+      await page.waitForFunction(([node, row]) => {
+        const viewport = node.getBoundingClientRect();
+        const box = row.getBoundingClientRect();
+        return node.scrollTop > 0 && box.top >= viewport.top && box.bottom <= viewport.bottom
+          && getComputedStyle(node).maskImage === "none";
+      }, [await scroller.elementHandle(), await last.elementHandle()]);
+      assert.deepEqual(failures, []);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test("the settings panel lists the speeds of the theme and names what the mute row does", { skip: skipChromium }, async () => {
   const { context, page, failures } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
@@ -2668,8 +2735,9 @@ test("phone touch targets stay inside the player and operate the playback contro
     const initialBox = await fastest.boundingBox();
     const panelBottom = panelBox.y + panelBox.height;
     assert.ok(initialBox.y >= panelBottom);
-    const distance = await menuPanel.evaluate((node) => node.scrollHeight - node.clientHeight);
-    await menuPanel.evaluate((node) => {
+    const scroller = menuPanel.locator(".menu-scroll");
+    const distance = await scroller.evaluate((node) => node.scrollHeight - node.clientHeight);
+    await scroller.evaluate((node) => {
       globalThis.fixture.menuScrolls = 0;
       node.addEventListener("scroll", () => { globalThis.fixture.menuScrolls += 1; });
     });
@@ -2691,7 +2759,7 @@ test("phone touch targets stay inside the player and operate the playback contro
     } finally {
       await cdp.detach();
     }
-    const handles = [await menuPanel.elementHandle(), await fastest.elementHandle()];
+    const handles = [await scroller.elementHandle(), await fastest.elementHandle()];
     await page.waitForFunction(([panel, item]) => {
       const panelRect = panel.getBoundingClientRect();
       const itemRect = item.getBoundingClientRect();
@@ -2699,7 +2767,7 @@ test("phone touch targets stay inside the player and operate the playback contro
       return middle > panelRect.top && middle < panelRect.bottom;
     }, handles)
       .catch(async (error) => {
-        const state = await menuPanel.evaluate((node) => ({
+        const state = await scroller.evaluate((node) => ({
           scrollTop: node.scrollTop,
           scrolls: globalThis.fixture.menuScrolls,
           pageY: window.scrollY,

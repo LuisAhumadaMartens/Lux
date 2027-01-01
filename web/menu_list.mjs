@@ -41,22 +41,19 @@ const ROOT = `.root ${STRONG}`;
 const TV = `.root[data-layout="tv"] ${STRONG}`;
 
 export const LIST_MENU_STYLE = `${ROOT} {
+  --menu-pad-block: var(--menu-list-pad-y);
+  --menu-pad-inline: var(--menu-list-pad-start);
+  --menu-pad-end: var(--menu-list-pad-end);
+  --menu-corner-radius: var(--lux-spacing-none);
   position: absolute;
   inset: 0;
   z-index: calc(var(--lux-layer-controls) + 1);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--menu-list-gap);
   box-sizing: border-box;
   width: auto;
   min-width: 0;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding-block: var(--menu-list-pad-y);
-  padding-inline: var(--menu-list-pad-start) var(--menu-list-pad-end);
-  overflow: hidden;
   border-radius: inherit;
   background: var(--menu-list-over);
   box-shadow: none;
@@ -64,7 +61,13 @@ export const LIST_MENU_STYLE = `${ROOT} {
   font-size: var(--menu-list-font);
   font-weight: 500;
   line-height: 1.35;
-  mask-image: none;
+}
+${ROOT} > .menu-scroll {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--menu-list-gap);
+  overflow: hidden;
 }
 ${ROOT}[hidden] {
   display: none;
@@ -272,9 +275,9 @@ export function takeOptions(options) {
   return past;
 }
 
-export function turnList(motion, { menu, categories, options, past, down, from }) {
+export function turnList(motion, { scroller, categories, options, past, down, from }) {
   const way = down ? 1 : -1;
-  menu.append(past);
+  scroller.append(past);
   motion.drop(past, { opacity: 0, translate: `0 ${-way * TURN.past}px` }, TURN.leave);
   const rows = [...options.children];
   const step = Math.min(TURN.step, TURN.spread / rows.length);
