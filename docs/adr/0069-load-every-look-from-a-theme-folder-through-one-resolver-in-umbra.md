@@ -4,6 +4,7 @@
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
+- **Amended:** 2026-12-31, themes can select scroll routing
 - **Amended:** 2026-12-31, the first three themes are removed and Dawn is the default (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
@@ -952,6 +953,14 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
   inherited font in the font order above.
 - Theme output follows the colour rules above. The generated-token proposal in #1682 can share mapping test
   vectors with the resolver independently of its rules for generated style sheets.
+
+### Amendment — scroll routing
+
+The optional themeable setting `ui.scroll_on_line` lets a theme or application select `both`, `seek`, `volume`
+or `none`, with `both` as the default. Web and desktop renderers apply this policy to wheel and trackpad input;
+direct touch seeking remains available in every mode. The former `ui.seek_on_horizontal_scroll` key remains
+readable for compatibility: an explicit `true` maps to `both`, an explicit `false` maps to `volume`, and an
+explicit `ui.scroll_on_line` value takes precedence.
 
 ### Amendment, 2026-12-31: the official set replaces the first three themes
 

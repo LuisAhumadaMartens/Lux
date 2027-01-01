@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-79 settings in the `ui` namespace. See the [settings reference index](README.md).
+80 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -1018,11 +1018,35 @@ What wakes the progress track from its resting look. On touch and television lay
 | `hover` | The track wakes while the pointer is over it. |
 | `proximity` | The track wakes while the pointer is within `ui.progress.proximity_px` of it. |
 
+<a id="ui.scroll_on_line"></a>
+
+## `ui.scroll_on_line`
+
+Whether a trackpad or mouse wheel on the seek line or volume control moves that control. A disallowed line leaves scrolling to the page. A touchscreen finger scroll always controls both lines. Defaults to both.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"both"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+
+| Value | Meaning |
+|-------|---------|
+| `both` | Scrolling on the seek line seeks, and scrolling on the volume control changes the volume. |
+| `seek` | Scrolling on the seek line seeks. |
+| `volume` | Scrolling on the volume control changes the volume. |
+| `none` | Scrolling on either control remains page scrolling. |
+
 <a id="ui.seek_on_horizontal_scroll"></a>
 
 ## `ui.seek_on_horizontal_scroll`
 
-Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default.
+Legacy scrolling option. When explicitly set, true maps to `ui.scroll_on_line = both` and false maps to `ui.scroll_on_line = volume`. Use `ui.scroll_on_line` for new applications.
 
 | Field | Value |
 |-------|-------|

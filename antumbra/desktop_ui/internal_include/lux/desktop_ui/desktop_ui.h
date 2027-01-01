@@ -67,7 +67,8 @@ class DesktopUi {
 
   bool HandleEvent(const SDL_Event& event,
                    std::span<const std::string> seek_devices = {},
-                   bool seek_on_horizontal_scroll = false);
+                   bool seek_scroll_allowed = false,
+                   bool volume_scroll_allowed = true);
   bool Frame(std::int64_t now_us);
   bool Frame() { return Frame(driver_.NowMicros()); }
 
