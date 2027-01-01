@@ -87,6 +87,7 @@ struct HttpResponseHead {
   std::vector<HttpHeader> headers;
   HttpProtocol protocol = HttpProtocol::kUnknown;
   std::string final_url;
+  bool body_may_be_decoded = false;
 };
 
 struct HttpChunk {

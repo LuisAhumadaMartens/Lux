@@ -128,11 +128,16 @@ function createFetchTransport(fetchFunction = globalThis.fetch, options = {}) {
       }
       transfer.responseStart = performance.now();
       transfer.status = response.status;
+      const encoding = response.headers.get("content-encoding");
+      const bodyMayBeDecoded = encoding === null
+        ? response.type !== "basic" && response.type !== "default"
+        : encoding.toLowerCase() !== "identity";
       callbacks.response({
         status: response.status,
         headers: Array.from(response.headers.entries()),
         finalUrl,
-        protocol: transfer.timing.protocolAt(transfer.responseStart)
+        protocol: transfer.timing.protocolAt(transfer.responseStart),
+        bodyMayBeDecoded
       });
       if (!response.body || request.method === "HEAD") {
         await finish();
@@ -287,7 +292,7 @@ function start(module, core, identifier, requestPointer, bodyPointer, bodySize) 
       module._lux_web_http_response_begin(
         core, identifier, head.status,
         ["unknown", "http1_0", "http1_1", "http2", "http3"].indexOf(head.protocol),
-        allocateString(module, head.finalUrl));
+        allocateString(module, head.finalUrl), head.bodyMayBeDecoded ? 1 : 0);
       for (const [name, value] of head.headers) {
         module._lux_web_http_response_header(
           core, identifier, allocateString(module, name), allocateString(module, value));
