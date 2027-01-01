@@ -183,7 +183,7 @@ class SheetMenu {
       return std::nullopt;
     }
     const MenuNode* level = menu.root.get();
-    bool first_page = true;
+    bool first_page = !menu.plugin;
     for (std::size_t depth = 0; depth < menu.path.size(); ++depth) {
       const std::uint32_t index = menu.path[depth];
       if (index >= level->children.size()) {
@@ -197,10 +197,9 @@ class SheetMenu {
     }
     PlaceSides();
     y_ = pad_top_;
-    const bool page = !first_page || menu.plugin;
     const MenuNode& shown = first_page ? *menu.root : *level;
     menu_.page = Shared(shown);
-    if (page) {
+    if (!first_page) {
       PlacePage(shown);
     } else if (drawer_) {
       PlaceDrawer(shown);
@@ -595,7 +594,10 @@ class SheetMenu {
     return row;
   }
 
-  static std::optional<IconId> ItemIcon(const MenuNode& node) {
+  [[nodiscard]] std::optional<IconId> ItemIcon(const MenuNode& node) const {
+    if (view_model_->menu.plugin) {
+      return std::nullopt;
+    }
     if (node.id == kStatisticsItem) {
       return IconId::kStats;
     }
@@ -893,7 +895,8 @@ class SheetMenu {
       row.target = Shared(node);
       row.item = static_cast<std::int32_t>(index);
       row.shape = MenuRowShape::kRow;
-      row.selected = node.selected && node.kind == MenuItemKind::kChoice;
+      row.selected = node.selected && (node.kind == MenuItemKind::kChoice ||
+                                       node.kind == MenuItemKind::kToggle);
       row.highlighted = index == view_model_->menu.highlighted;
       Item(std::move(row),
            {pad_x_ + (static_cast<float>(column) * (width + gap)), y_, width,

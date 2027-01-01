@@ -6571,29 +6571,31 @@ export class LuxPlayerElement extends HTMLElement {
       this.#renderSheetMenu(style);
       return;
     }
-    const columns = style === "list" && this.#sections.menu.plugin !== true
-      ? listColumns(this.#sections.menu, level) : null;
+    const menu = this.#sections.menu;
+    const plugin = menu.plugin === true;
+    container.toggleAttribute("data-plugin", plugin);
+    const columns = this.#showsColumns() ? listColumns(menu, level) : null;
     const texts = {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
       usualSpeed: () => this.#text("menu.speed.normal"), detailed: this.#showsDetail(),
     };
-    const children = (columns === null ? level.node : this.#sections.menu.root).children;
-    const statisticsIndex = children.findIndex((child) => child.id === STATISTICS_MENU_ITEM);
+    const children = (columns === null ? level.node : menu.root).children;
+    const statisticsIndex = plugin ? -1 : children.findIndex((child) => child.id === STATISTICS_MENU_ITEM);
     const entries = children.map((child, menuIndex) => {
-      if (child.id === STATISTICS_MENU_ITEM) {
+      if (!plugin && child.id === STATISTICS_MENU_ITEM) {
         return { menuIndex, kind: "command", label: this.#nodeLabel(child), selected: false, value: undefined, icon: "icon.stats" };
       }
       return {
         menuIndex, kind: child.kind, selected: child.selected,
-        ...(style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
-        ...(style === "panel" ? menuRowText(child, level.node, texts)
-          : { label: style === "list" ? listChoiceLabel(child, texts.label) : this.#nodeLabel(child) }),
+        ...(!plugin && style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
+        ...(style === "panel" ? menuRowText(child, level.node, texts, plugin)
+          : { label: style === "list" && !plugin ? listChoiceLabel(child, texts.label) : texts.label(child) }),
       };
     });
     const choices = (columns?.category?.children ?? []).map((child) => ({
       kind: child.kind, selected: child.selected, label: listChoiceLabel(child, texts.label),
     }));
-    if ((columns !== null || level.trail.length === 0) && this.#sections.menu.plugin !== true) {
+    if (!plugin && (columns !== null || level.trail.length === 0)) {
       const commands = this.#menuCommands();
       if (style === "panel" && columns === null && statisticsIndex >= 0) {
         entries.splice(statisticsIndex, 0, ...commands);
@@ -6601,12 +6603,10 @@ export class LuxPlayerElement extends HTMLElement {
         entries.push(...commands);
       }
     }
-    const menu = this.#sections.menu;
-    const showBack = columns === null && (level.trail.length > 0 || menu.plugin === true);
+    const showBack = columns === null && (level.trail.length > 0 || plugin);
     const title = showBack ? this.#nodeLabel(level.node) : this.#text("control.settings");
-    const key = JSON.stringify(columns === null ? [style, menu.path, showBack, title, entries]
+    const key = JSON.stringify(columns === null ? [style, plugin, menu.path, showBack, title, entries]
       : [style, columns.shown, title, entries, choices]);
-    container.toggleAttribute("data-plugin", menu.plugin === true);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");
     this.#rememberMenuOpener(active);
@@ -6626,9 +6626,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#menuMotion.stop();
     }
     const options = this.#parts.menuOptions;
+    const listChoices = columns === null ? list : options;
     const turn = !moves || !turns ? null
       : columns === null ? this.#takeMenuPage(shown.path) : { past: takeOptions(options) };
-    const dot = moves && columns !== null && !opening && !turns ? chosenDot(options)?.top ?? null : null;
+    const dot = moves && style === "list" && !opening && !turns ? chosenDot(listChoices)?.top ?? null : null;
     if (rebuilt) {
       this.#menuKey = key;
       menuScroll.scrollTop = 0;
@@ -6662,7 +6663,7 @@ export class LuxPlayerElement extends HTMLElement {
           if (index === columns.shown) properties["data-shown"] = "";
         }
         const item = element("li", properties);
-        this.#fillMenuItem(item, entry, style, entries[index - 1]);
+        this.#fillMenuItem(item, entry, style, !plugin && entries[index - 1]?.kind === "submenu");
         return item;
       });
       list.replaceChildren(...(style === "panel" && entries.some((entry) => entry.group !== undefined)
@@ -6701,7 +6702,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const current = this.#root.getRootNode().activeElement;
     this.#syncMenuScroll();
-    const scroller = style === "list" ? current?.parentElement : menuScroll;
+    const scroller = columns === null ? menuScroll : current?.parentElement;
     if (list.contains(current) || options.contains(current)) {
       const panel = scroller.getBoundingClientRect();
       const item = current.getBoundingClientRect();
@@ -6710,12 +6711,12 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#menuHighlight = level.highlighted;
     this.#syncMenuFade();
-    if (moves && columns !== null) {
-      this.#moveColumns(opening, turn, shown);
-      if (dot !== null && rebuilt) moveDot(this.#menuMotion, options, dot);
+    if (moves && (columns !== null || (style === "list" && opening))) {
+      this.#moveColumns(opening, turn, shown, columns === null ? this.#menuHeader()[0] : list, listChoices);
     } else if (moves && (opening || rebuilt)) {
       this.#moveMenu(opening, turn, shown);
     }
+    if (dot !== null && rebuilt) moveDot(this.#menuMotion, listChoices, dot);
     this.#menuShown = shown;
     this.#captionLayer?.setAside(captionsBeside(style, {
       tv: this.#layout === "tv", rtl: this.#sections.modes?.rtl === true,
@@ -6775,11 +6776,13 @@ export class LuxPlayerElement extends HTMLElement {
     const shown = { path: menu.path, paged: view.paged, chosen };
     const opening = !this.#menuWasOpen;
     const moves = this.#menuMoves(style);
-    const turns = !opening && (this.#menuShown?.paged !== view.paged);
+    const changedPageType = this.#menuShown?.paged !== view.paged;
+    const turns = !opening && (changedPageType || (view.paged && this.#menuShown.path.length !== shown.path.length));
     if (opening || turns) {
       this.#menuMotion.stop();
     }
-    const turn = moves && turns ? { ...this.#takeMenuPage(shown.path), forwards: view.paged } : null;
+    const turn = moves && turns ? this.#takeMenuPage(shown.path) : null;
+    if (turn !== null && changedPageType) turn.forwards = view.paged;
     if (rebuilt) {
       this.#menuKey = key;
       const scrolled = turns || opening ? 0 : menuScroll.scrollTop;
@@ -6844,12 +6847,12 @@ export class LuxPlayerElement extends HTMLElement {
     }));
   }
 
-  #fillMenuItem(item, entry, style, previous) {
+  #fillMenuItem(item, entry, style, divided) {
     if (style === "panel") {
-      this.#fillMenuRow(item, entry, previous);
+      this.#fillMenuRow(item, entry, divided);
       return;
     }
-    if (style !== "list" || item.getAttribute("role") === "menuitem" || item.hasAttribute("data-menu-control")) {
+    if (style !== "list" || !item.hasAttribute("data-index")) {
       item.textContent = entry.label;
       return;
     }
@@ -6857,18 +6860,16 @@ export class LuxPlayerElement extends HTMLElement {
       element("span", { class: "menu-label", text: entry.label }));
   }
 
-  #moveColumns(opening, turn, shown) {
-    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
+  #moveColumns(opening, turn, shown, categories, options) {
+    const { menu, menuScroll } = this.#parts;
     const motion = this.#menuMotion;
     if (opening) {
       this.#menuToggled = true;
       motion.open({ menu, style: "list", gear: null, vanished: this.#menuCovers() });
-      openList(motion, {
-        categories: menuList, options: menuOptions, mirrored: this.#sections.modes?.rtl === true,
-      });
+      openList(motion, { categories, options, mirrored: this.#sections.modes?.rtl === true });
     } else if (turn !== null) {
       turnList(motion, {
-        scroller: menuScroll, categories: menuList, options: menuOptions, past: turn.past,
+        scroller: menuScroll, categories, options, past: turn.past,
         down: shown.category > this.#menuShown.category, from: this.#menuShown.category,
       });
     }
@@ -6886,12 +6887,13 @@ export class LuxPlayerElement extends HTMLElement {
 
   #menuCovers() {
     const { controls, captions, topRegions, centreRegions } = this.#parts;
-    return this.#hidesControls() || this.#showsColumns()
+    return this.#hidesControls() || this.#parts.menu.getAttribute("data-menu-style") === "list"
       ? [controls, topRegions, centreRegions, captions] : [];
   }
 
   #showsColumns() {
-    return this.#parts.menu.getAttribute("data-menu-style") === "list" && this.#sections.menu?.plugin !== true;
+    const menu = this.#parts.menu;
+    return menu.getAttribute("data-menu-style") === "list" && !menu.hasAttribute("data-plugin");
   }
 
   #closeMenu() {
@@ -6917,7 +6919,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#emptyMenu();
       return;
     }
-    const gear = this.#menuGear();
+    const gear = container.getAttribute("data-menu-style") === "list" ? null : this.#menuGear();
     container.hidden = false;
     this.#menuToggled = true;
     this.#menuMotion.close({
@@ -6984,9 +6986,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   #applyMenuStyle() {
     const root = this.#root;
-    const themed = menuStyle(this.#sections.theme_animations?.settings_menu);
-    const style = this.#sections.menu.plugin === true && themed === "panel" ? null : themed;
+    const style = menuStyle(this.#sections.theme_animations?.settings_menu);
     const menu = this.#parts.menu;
+    this.#parts.menuList.classList.toggle("menu-options", style === "list" && this.#sections.menu.plugin === true);
     if (isSheetStyle(style)) {
       applySheetMenu(menu, style, {
         tv: this.#layout === "tv", touch: this.#layout === "mobile",
@@ -7041,7 +7043,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #fillMenuRow(item, entry, previous) {
+  #fillMenuRow(item, entry, divided) {
     const label = element("span", { class: "menu-label", text: entry.label });
     const text = entry.value === undefined ? [] : [element("span", { class: "menu-label", text: entry.value })];
     const tag = entry.tag === undefined ? [] : [element("span", { class: "menu-tag", text: entry.tag })];
@@ -7054,18 +7056,18 @@ export class LuxPlayerElement extends HTMLElement {
       icon.setAttribute("data-drawn", "");
     }
     item.replaceChildren(icon, label, ...tag, ...(text.length === 0 ? [] : [element("span", { class: "menu-value" }, text)]));
-    item.toggleAttribute("data-break", previous?.kind === "submenu");
+    item.toggleAttribute("data-break", divided === true);
   }
 
   #syncMenuScroll() {
     const { menu, menuScroll } = this.#parts;
-    menuScroll.toggleAttribute("data-scrollable", !menu.hidden && menu.getAttribute("data-menu-style") !== "list"
+    menuScroll.toggleAttribute("data-scrollable", !menu.hidden && !this.#showsColumns()
       && menuScroll.scrollHeight > menuScroll.clientHeight);
   }
 
   #syncMenuFade() {
-    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
-    const columns = menu.getAttribute("data-menu-style") === "list";
+    const { menuScroll, menuList, menuOptions } = this.#parts;
+    const columns = this.#showsColumns();
     for (const node of [menuScroll, menuList, menuOptions]) {
       node.toggleAttribute("data-more", (node === menuScroll) !== columns
         && node.scrollHeight > node.scrollTop + node.clientHeight + 1);
@@ -8419,7 +8421,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
       if (key === "Tab") {
         const menu = this.#parts.menu;
-        if (this.#hidesControls() || this.#showsColumns()) {
+        if (this.#hidesControls() || menu.getAttribute("data-menu-style") === "list") {
           const close = this.#parts.menuClose;
           const back = menu.querySelector(".menu-back");
           const current = menu.querySelector('[role^="menuitem"][tabindex="0"]');
@@ -8430,7 +8432,8 @@ export class LuxPlayerElement extends HTMLElement {
           return;
         }
         menu.inert = true;
-        (this.#controlNodes.get("settings")?.node ?? this.#root).focus({ preventScroll: true });
+        const opener = menu.hasAttribute("data-plugin") ? this.#menuOpener : this.#controlNodes.get("settings")?.node;
+        (this.#visibleControl(opener) ? opener : this.#compactFocusTarget()).focus({ preventScroll: true });
         this.#send("OPEN_MENU");
         globalThis.requestAnimationFrame(() => {
           if (menu.inert) {

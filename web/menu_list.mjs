@@ -92,14 +92,29 @@ ${SELECTOR} ul:not(.menu-options):has(+ .menu-options) {
   margin-inline: calc(var(--menu-list-reach) * -1) calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1);
   padding-inline-start: var(--menu-list-reach);
 }
+${ROOT}[data-plugin] > .menu-scroll[data-more],
 ${SELECTOR} ul[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--menu-list-fade)), transparent);
 }
-${SELECTOR}[data-plugin] ul {
-  margin-inline-start: calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1);
+${ROOT}[data-plugin] > .menu-scroll {
+  align-items: safe center;
+  overflow: auto;
+  scrollbar-width: none;
+}
+${SELECTOR}[data-plugin] .menu-options {
+  max-height: none;
+  overflow: visible;
 }
 ${SELECTOR}[data-plugin] .menu-back {
   margin-inline-end: calc(var(--menu-list-lead) * -1);
+}
+${SELECTOR}[data-plugin] .menu-back .icon {
+  flex: none;
+  width: var(--menu-list-close-icon);
+  height: var(--menu-list-close-icon);
+}
+.controls[dir="rtl"] + ${SELECTOR} .menu-back .icon {
+  transform: scaleX(-1);
 }
 ${SELECTOR} .menu-options {
   position: relative;
@@ -127,19 +142,19 @@ ${ROOT} :is([role^="menuitem"], .menu-back) {
   text-align: start;
   white-space: nowrap;
 }
-${ROOT} [role="menuitem"] {
+${ROOT} [role="menuitem"]:not([data-index]) {
   position: relative;
   justify-content: flex-end;
   max-width: 100%;
   opacity: .62;
 }
-${ROOT} [role="menuitem"]::before {
+${ROOT} [role="menuitem"]:not([data-index])::before {
   content: "";
   position: absolute;
   inset: 0;
   inset-inline-start: calc(var(--menu-list-reach) * -1);
 }
-${ROOT} :is([role="menuitemradio"], [role="menuitemcheckbox"]) {
+${ROOT} [role^="menuitem"][data-index] {
   opacity: .72;
 }
 ${ROOT} :is([role="menuitem"][data-shown], [aria-checked="true"]) {

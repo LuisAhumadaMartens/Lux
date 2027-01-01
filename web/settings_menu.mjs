@@ -207,7 +207,11 @@ const chosenOf = (node) => node?.children?.find(({ kind, selected, group }) =>
 const resolutionOf = (video) => video?.height > 0 ? `${video.height}p` : undefined;
 const rangeOf = (video) => video === undefined ? undefined : video.range === "sdr" ? "SDR" : "HDR";
 
-export function menuRowText(node, level, { label, automatic, usualSpeed, detailed }) {
+export function menuRowText(node, level, { label, automatic, usualSpeed, detailed }, plugin = false) {
+  if (plugin) {
+    const chosen = node.children?.find(({ kind, selected }) => kind === "choice" && selected);
+    return { label: label(node), value: chosen === undefined ? undefined : label(chosen) };
+  }
   if (node.kind === "choice") {
     return node.id === AUTOMATIC_QUALITY
       ? { label: label(node), value: resolutionOf(node.video) }

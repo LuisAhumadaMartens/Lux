@@ -8635,9 +8635,99 @@ void PluginPanelOpen(umbra::ui::Harness& harness) {
     choice.label_key = "menu.literal";
     choice.label_args = {{.name = "text", .value = std::string(name)}};
     choice.kind = umbra::ui::MenuItemKind::kChoice;
+    choice.selected = name == "Yes";
     root->children.push_back(std::move(choice));
   }
   harness.Send(umbra::ui::OpenPluginPanel{.root = std::move(root)});
+}
+
+std::shared_ptr<const umbra::ui::ViewModel> AsSettingsPage(
+    const umbra::ui::ViewModel& plugin, bool nested = false) {
+  auto snapshot = std::make_shared<umbra::ui::ViewModel>(plugin);
+  auto root = std::make_shared<umbra::ui::MenuNode>();
+  root->kind = umbra::ui::MenuItemKind::kSubmenu;
+  if (nested) {
+    umbra::ui::MenuNode section;
+    section.kind = umbra::ui::MenuItemKind::kSubmenu;
+    section.children.push_back(*plugin.menu.root);
+    root->children.push_back(std::move(section));
+  } else {
+    root->children.push_back(*plugin.menu.root);
+  }
+  snapshot->menu.root = std::move(root);
+  snapshot->menu.plugin = false;
+  snapshot->menu.path =
+      nested ? std::vector<std::uint32_t>{0, 0} : std::vector<std::uint32_t>{0};
+  return snapshot;
+}
+
+void ExpectSameMenuLook(const MenuLayout& plugin, const MenuLayout& settings) {
+  ASSERT_TRUE(plugin.look && settings.look);
+  EXPECT_EQ(plugin.panel, settings.panel);
+  EXPECT_EQ(plugin.full_player, settings.full_player);
+  EXPECT_EQ(plugin.look->kind, settings.look->kind);
+  EXPECT_EQ(plugin.look->corner, settings.look->corner);
+  EXPECT_EQ(plugin.look->opacity, settings.look->opacity);
+  EXPECT_EQ(plugin.look->scale, settings.look->scale);
+  EXPECT_EQ(plugin.look->list_top, settings.look->list_top);
+  EXPECT_EQ(plugin.look->captions_aside, settings.look->captions_aside);
+  EXPECT_EQ(plugin.look->television, settings.look->television);
+  ASSERT_EQ(plugin.close.has_value(), settings.close.has_value());
+  if (plugin.close) {
+    EXPECT_EQ(plugin.close->hit, settings.close->hit);
+    EXPECT_EQ(plugin.close->icon, settings.close->icon);
+  }
+}
+
+void ExpectSameMenuRow(const MenuRowLayout& plugin,
+                       const MenuRowLayout& settings) {
+  EXPECT_EQ(plugin.hit, settings.hit);
+  EXPECT_EQ(plugin.label.origin, settings.label.origin);
+  EXPECT_EQ(plugin.label.font_size, settings.label.font_size);
+  EXPECT_EQ(plugin.label.text, settings.label.text);
+  EXPECT_EQ(plugin.highlighted, settings.highlighted);
+  EXPECT_EQ(plugin.header, settings.header);
+  EXPECT_EQ(plugin.selected, settings.selected);
+  EXPECT_EQ(plugin.check, settings.check);
+  ASSERT_EQ(plugin.leading.has_value(), settings.leading.has_value());
+  if (plugin.leading) {
+    EXPECT_EQ(plugin.leading->icon, settings.leading->icon);
+    EXPECT_EQ(plugin.leading->box, settings.leading->box);
+  }
+}
+
+TEST_F(LayoutTest, APlugInPanelMatchesADawnSettingsPage) {
+  const auto dawn = OpenDesktopTheme(ThemeRequest{.id = "cat.lux.theme.dawn"});
+  ASSERT_TRUE(dawn.ok()) << dawn.status();
+  ASSERT_FALSE(dawn->fell_back);
+  const auto style = StyleOf(*dawn->feed, umbra::theme::Palette::kSrgb);
+  ASSERT_TRUE(style.ok()) << style.status();
+  ASSERT_EQ(style->settings_menu, "panel");
+  settings_menu_ = style->settings_menu;
+  theme_layout_ = dawn->layout;
+  restyle_ = [&style](Style& target, const umbra::theme::Selection&) {
+    target = *style;
+  };
+  for (const auto& [viewport, mode] :
+       {std::pair{Size{960, 540}, umbra::ui::Layout::kDesktop},
+        std::pair{Size{400, 225}, umbra::ui::Layout::kMobile},
+        std::pair{Size{330, 587}, umbra::ui::Layout::kMobile},
+        std::pair{Size{1920, 1080}, umbra::ui::Layout::kTv}}) {
+    SCOPED_TRACE(viewport.width);
+    configure_ = [mode](umbra::ui::UiConfig& config) { config.layout = mode; };
+    const Layout plugin = Compute(PluginPanelOpen, viewport);
+    snapshot_ = AsSettingsPage(*snapshot_);
+    const Layout settings = Relayout(viewport);
+    ASSERT_TRUE(plugin.menu && settings.menu);
+    ExpectSameMenuLook(*plugin.menu, *settings.menu);
+    ASSERT_EQ(plugin.menu->rows.size(), 3U);
+    ASSERT_EQ(plugin.menu->rows.size(), settings.menu->rows.size());
+    EXPECT_TRUE(plugin.menu->rows.front().header);
+    EXPECT_TRUE(plugin.menu->rows[1].highlighted);
+    for (std::size_t index = 0; index < plugin.menu->rows.size(); ++index) {
+      ExpectSameMenuRow(plugin.menu->rows[index], settings.menu->rows[index]);
+    }
+  }
 }
 
 TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
@@ -8656,6 +8746,77 @@ TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
     EXPECT_EQ(row.hit.width, 200.0F);
   }
   EXPECT_TRUE(layout.menu->rows.front().highlighted);
+}
+
+TEST_F(LayoutTest, APlugInSharesListSheetAndDrawerSettingsRows) {
+  for (const auto& [style, look] :
+       {std::pair{"list", MenuLookKind::kList},
+        std::pair{"sheet", MenuLookKind::kSheet},
+        std::pair{"drawer", MenuLookKind::kDrawer}}) {
+    SCOPED_TRACE(style);
+    settings_menu_ = style;
+    const Size viewport{960, 540};
+    const Layout plugin = Compute(PluginPanelOpen, viewport);
+    const bool list = look == MenuLookKind::kList;
+    snapshot_ = AsSettingsPage(*snapshot_, !list);
+    const Layout settings = Relayout(viewport);
+    ASSERT_TRUE(plugin.menu && settings.menu && plugin.menu->look);
+    EXPECT_EQ(plugin.menu->look->kind, look);
+    ExpectSameMenuLook(*plugin.menu, *settings.menu);
+    ASSERT_EQ(plugin.menu->rows.size(), list ? 2U : 3U);
+    ASSERT_EQ(settings.menu->rows.size(), 3U);
+    for (std::size_t index = 0; index < plugin.menu->rows.size(); ++index) {
+      ExpectSameMenuRow(plugin.menu->rows[index],
+                        settings.menu->rows[index + (list ? 1 : 0)]);
+    }
+  }
+}
+
+TEST_F(LayoutTest, APlugInKeepsItsRolesAndLabelsWhenItsIdsMatchSettings) {
+  for (const std::string_view style : {"panel", "list", "sheet", "drawer"}) {
+    SCOPED_TRACE(style);
+    settings_menu_ = style;
+    const Size viewport{330, 587};
+    Compute(PluginPanelOpen, viewport);
+    auto snapshot = std::make_shared<umbra::ui::ViewModel>(*snapshot_);
+    auto root = std::make_shared<umbra::ui::MenuNode>(*snapshot->menu.root);
+    umbra::ui::MenuNode submenu = root->children.front();
+    submenu.kind = umbra::ui::MenuItemKind::kSubmenu;
+    submenu.selected = false;
+    submenu.children.push_back(root->children.back());
+    root->children.front().id = "quality:auto";
+    root->children.front().video = umbra::ui::MenuVideo{.height = 2160};
+    root->children.front().group = "menu.quality";
+    root->children.back().id = "control:statistics";
+    root->children.back().kind = umbra::ui::MenuItemKind::kToggle;
+    root->children.back().selected = true;
+    root->children.insert(root->children.begin(), std::move(submenu));
+    snapshot->menu.root = std::move(root);
+    snapshot_ = std::move(snapshot);
+    const Layout layout = Relayout(viewport);
+    ASSERT_TRUE(layout.menu);
+    const auto& rows = layout.menu->rows;
+    ASSERT_EQ(rows.size(), style == "list" ? 3U : 4U);
+    const MenuRowLayout& choice = rows[rows.size() - 2];
+    EXPECT_EQ(choice.label.text, "Yes");
+    EXPECT_FALSE(choice.divider || choice.tag || choice.value);
+    const MenuRowLayout& toggle = rows.back();
+    EXPECT_EQ(toggle.label.text, "No");
+    EXPECT_FALSE(toggle.command);
+    EXPECT_TRUE(toggle.selected);
+    if (style != "list") {
+      ASSERT_TRUE(toggle.leading);
+      EXPECT_EQ(toggle.leading->icon, IconId::kCheck);
+    }
+    const AccessibilityTree tree =
+        BuildAccessibilityTree({.view_model = snapshot_.get(),
+                                .layout = &layout,
+                                .catalogue = &catalogue_});
+    const AccessibleNode* accessible = tree.Find(kAccessibleMenuItemBase + 2);
+    ASSERT_NE(accessible, nullptr);
+    EXPECT_EQ(accessible->role, AccessibleRole::kMenuItemCheckbox);
+    EXPECT_EQ(accessible->checked, std::optional(true));
+  }
 }
 
 TEST_F(MenuMotionTest, AListComesFromTheSideOfItsChoicesAndLeavesInOneStep) {
