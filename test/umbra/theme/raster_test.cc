@@ -1,6 +1,8 @@
 #include "umbra/theme/raster.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../../../umbra/theme/raster_scan.h"
 #include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
@@ -54,6 +57,65 @@ double Area(const CoverageBitmap& bitmap) {
     sum += value;
   }
   return sum / 255.0;
+}
+
+TEST(RasteriseIcon, ScanCrossingsMatchBaselineCoverage) {
+  const Rings rings = {
+      {{-1, 0.015625},
+       {7, 8.015625},
+       {1, 8.015625},
+       {7, 0.015625},
+       {3.5, 4.015625},
+       {3.5, 0.015625}},
+      {{1.25, 1.515625}, {6.75, 1.515625}, {6.75, 5.515625}, {1.25, 5.515625}},
+      {{1.25, 1.515625}, {6.75, 5.515625}, {1.25, 5.515625}, {6.75, 1.515625}},
+  };
+  constexpr std::array<std::array<std::uint32_t, 64>, 2> expected{{
+      {{
+          0x3f800000, 0x3f800000, 0x3f800000, 0x3f000000, 0x00000000,
+          0x00000000, 0x3d780000, 0x00000000, 0x3f040000, 0x3f56c000,
+          0x3f800000, 0x3f000000, 0x00000000, 0x3e1a8000, 0x3e488000,
+          0x00000000, 0x00000000, 0x3e9d5000, 0x3ed97000, 0x3ef04000,
+          0x3e4ee000, 0x3f35d000, 0x3f3f5800, 0x00000000, 0x00000000,
+          0x3f400000, 0x3ef80000, 0x3eb61000, 0x3f452000, 0x3f800000,
+          0x3f400000, 0x00000000, 0x00000000, 0x3f400000, 0x3f800000,
+          0x3f797000, 0x3f800000, 0x3f800000, 0x3f400000, 0x00000000,
+          0x00000000, 0x3ec00000, 0x3f268000, 0x3f800000, 0x3f5e0000,
+          0x3f000000, 0x3ec00000, 0x00000000, 0x00000000, 0x3d1b0000,
+          0x3f535000, 0x3f800000, 0x3f800000, 0x3ef80000, 0x00000000,
+          0x00000000, 0x00000000, 0x3f1d0000, 0x3f800000, 0x3f800000,
+          0x3f800000, 0x3f800000, 0x3ef80000, 0x00000000,
+      }},
+      {{
+          0x3f800000, 0x3f800000, 0x3f800000, 0x3f000000, 0x00000000,
+          0x00000000, 0x3d780000, 0x00000000, 0x3f040000, 0x3f56c000,
+          0x3f800000, 0x3f000000, 0x00000000, 0x3e1a8000, 0x3e488000,
+          0x00000000, 0x00000000, 0x3e9d5000, 0x3ed97000, 0x3ef04000,
+          0x3e4ee000, 0x3f35d000, 0x3f3f5800, 0x00000000, 0x00000000,
+          0x3f400000, 0x3ef80000, 0x3eaab000, 0x3f2b5800, 0x3f800000,
+          0x3f400000, 0x00000000, 0x00000000, 0x3f3fd800, 0x3f1b4800,
+          0x3ee14000, 0x3d260000, 0x3f1b4800, 0x3f3fd800, 0x00000000,
+          0x00000000, 0x3e3b0000, 0x3e22c000, 0x3f745000, 0x3ef80000,
+          0x00000000, 0x3e3b0000, 0x00000000, 0x00000000, 0x3d1b0000,
+          0x3f535000, 0x3f800000, 0x3f800000, 0x3ef80000, 0x00000000,
+          0x00000000, 0x00000000, 0x3f1d0000, 0x3f800000, 0x3f800000,
+          0x3f800000, 0x3f800000, 0x3ef80000, 0x00000000,
+      }},
+  }};
+  const std::array rules{FillRule::kNonZero, FillRule::kEvenOdd};
+  for (size_t r = 0; r < rules.size(); ++r) {
+    std::vector<float> coverage;
+    const PixelBounds bounds = ScanRings(rings, rules[r], 8, 8, coverage);
+    EXPECT_EQ(bounds.left, 0);
+    EXPECT_EQ(bounds.top, 0);
+    EXPECT_EQ(bounds.right, 7);
+    EXPECT_EQ(bounds.bottom, 8);
+    ASSERT_EQ(coverage.size(), expected[r].size());
+    for (size_t i = 0; i < coverage.size(); ++i) {
+      EXPECT_EQ(std::bit_cast<std::uint32_t>(coverage[i]), expected[r][i])
+          << "rule " << r << ", pixel " << i;
+    }
+  }
 }
 
 TEST(RasteriseIcon, FillsAlignedRectangleExactly) {

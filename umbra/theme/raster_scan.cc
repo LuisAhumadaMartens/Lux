@@ -117,6 +117,9 @@ class RowAccumulator {
 void Order(std::vector<Crossing>& crossings) {
   size_t shifts = kShiftsPerCrossing * crossings.size();
   for (size_t i = 1; i < crossings.size(); ++i) {
+    if (shifts != 0 && !(crossings[i - 1].x > crossings[i].x)) {
+      continue;
+    }
     const Crossing moved = crossings[i];
     size_t at = i;
     for (; at > 0 && shifts > 0 && crossings[at - 1].x > moved.x; --at) {
@@ -136,9 +139,11 @@ void Advance(std::vector<Crossing>& active, double y) {
   for (const Crossing& crossing : active) {
     const Edge& edge = *crossing.edge;
     if (edge.bottom > y) {
-      active[kept++] = {.x = edge.x_at_top + ((y - edge.top) * edge.slope),
-                        .edge = &edge,
-                        .direction = crossing.direction};
+      const double x = edge.x_at_top + ((y - edge.top) * edge.slope);
+      if (&crossing != &active[kept]) {
+        active[kept] = crossing;
+      }
+      active[kept++].x = x;
     }
   }
   active.resize(kept);
