@@ -269,6 +269,26 @@ test("the inspector puts the real player into the chosen theme, moment and size"
   }
 });
 
+test("the inspector turns the loading ring and hides it on Controls", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/#moment=loading`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    const ring = page.locator("#player .spinner > svg");
+    await ring.waitFor();
+    const transform = () => ring.evaluate(node => getComputedStyle(node).transform);
+    const before = await transform();
+    await page.waitForTimeout(250);
+    assert.notEqual(await transform(), before);
+    await page.locator("input[name=moment][value=controls]").check();
+    await ring.waitFor({ state: "hidden" });
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the demo keeps a visitor's own videos until they are removed", { skip, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   try {

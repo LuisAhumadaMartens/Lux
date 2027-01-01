@@ -136,10 +136,13 @@ article pre:focus-visible{outline-offset:-3px}
 .piece .drawn{bottom:auto;top:calc(-1px*var(--piece-y)*var(--piece-scale));left:calc(-1px*var(--piece-x)*var(--piece-scale));transform:scale(var(--piece-scale));transform-origin:0 0}
 .look button{display:block;width:100%;padding:0;text-align:left;font-size:15px;font-weight:550;color:var(--muted)}
 .look:hover button,.look [aria-pressed=true]{color:var(--fg)}
+#preset-list,#own-list{scrollbar-width:thin;scrollbar-color:var(--button) transparent}
 @supports selector(::-webkit-scrollbar){
  #theme-list,#preset-list,#own-list{scrollbar-width:auto;scrollbar-color:auto}
  :is(#theme-list,#preset-list,#own-list)::-webkit-scrollbar{width:8px;height:8px}
  :is(#theme-list,#preset-list,#own-list)::-webkit-scrollbar-thumb{background:var(--button);border-radius:8px}
+ :is(#preset-list,#own-list)::-webkit-scrollbar-track:horizontal{margin-inline:10px}
+ #theme-list::-webkit-scrollbar-track:horizontal{margin-inline:var(--page-gutter)}
 }
 .shelf-actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding-top:12px;font-size:15px}
 .shelf-actions a:not(#inspect-open){color:var(--link)}.shelf-actions a:not(#inspect-open):hover{text-decoration:underline}
@@ -194,7 +197,7 @@ article pre:focus-visible{outline-offset:-3px}
 .note{display:flex;gap:7px;margin:8px 0 0;color:var(--warn);font-size:13.5px;overflow-wrap:anywhere}
 .note:before{content:"";flex:none;width:17px;height:17px;margin-top:2px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.1'/%3E%3C/svg%3E") center/contain no-repeat}
 #source-kind:not(:empty){display:inline-block;margin-right:8px;background:var(--tint);color:var(--link);border-radius:4px;padding:1px 6px}
-#preset-list,#own-list{display:flex;align-items:flex-start;gap:clamp(18px,2vw,26px);list-style:none;margin:8px -10px 0;padding:8px 10px 14px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:8px;scrollbar-width:thin;scrollbar-color:var(--button) transparent}
+#preset-list,#own-list{display:flex;align-items:flex-start;gap:clamp(18px,2vw,26px);list-style:none;margin:8px -10px 0;padding:8px 10px 14px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:10px}
 #preset-list>li[data-kind]{display:none}
 #own-videos{margin-top:30px}#own-videos h3{margin:0;font-size:16px;letter-spacing:-.02em}
 .form-title{display:flex;align-items:center;justify-content:space-between}

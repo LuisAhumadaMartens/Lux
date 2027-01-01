@@ -1,4 +1,4 @@
-import { LuxUi, LuxUiSection } from "lux/ui-binding";
+import { LuxUi, LuxUiSection, LuxUiViewSection } from "lux/ui-binding";
 import { defineLuxPlayer } from "lux/player-element";
 import { loadEngine } from "./engine.mjs";
 import { matchScreen } from "./home-source.mjs";
@@ -55,8 +55,9 @@ function createUi(owner, options) {
   const read = ui.section.bind(ui);
   ui.section = name => {
     const own = read(name);
-    if (name !== "modes" || !held) return own;
-    return { ...own, ...held };
+    if (name === "modes" && held) return { ...own, ...held };
+    if (name === "animation" && held?.spinner) return { ...own, loops: [{ slot: "loading" }] };
+    return own;
   };
   return ui;
 }
@@ -65,7 +66,8 @@ function hold(state) {
   held = state;
   if (!ui) return;
   ui.section("controls");
-  ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiSection.MODES | 1 << LuxUiSection.CONTROLS } }));
+  const changed = 1 << LuxUiSection.MODES | 1 << LuxUiSection.CONTROLS | 1 << LuxUiViewSection.ANIMATION;
+  ui.dispatchEvent(new CustomEvent("frame", { detail: { changed } }));
 }
 
 function known() {
