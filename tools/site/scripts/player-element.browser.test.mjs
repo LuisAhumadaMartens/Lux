@@ -1897,15 +1897,16 @@ test("volume returns to the level at the lift after an uneven glide", async () =
     await mute.hover();
     await expanded(mute, true);
     await page.mouse.move(1, 1);
-    const lift = await fixture(page, ({ element }) => {
+    const { lift, moved } = await fixture(page, ({ element }) => {
       const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      input.style.width = "96px";
       const rect = input.getBoundingClientRect();
       const style = getComputedStyle(input);
       const range = input.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
       const now = performance.now() + 200;
-      const finger = [5, 5, 5, 5, 5];
+      const finger = Array(12).fill(2);
       const glide = Array.from({ length: 29 }, (_, index) =>
-        5 * 0.65 ** Math.floor((index + 1) / 2) * 0.94 ** Math.ceil((index + 1) / 2));
+        2 * 0.65 ** Math.floor((index + 1) / 2) * 0.94 ** Math.ceil((index + 1) / 2));
       [...finger, ...glide].forEach((deltaX, index) => {
         const event = new WheelEvent("wheel", {
           bubbles: true, cancelable: true, composed: true, deltaX,
@@ -1915,12 +1916,12 @@ test("volume returns to the level at the lift after an uneven glide", async () =
         Object.defineProperty(event, "momentum", { value: undefined });
         input.dispatchEvent(event);
       });
-      return 0.7 - 25 / range;
+      return { lift: 0.7 - 24 / range, moved: Number(input.value) };
     });
-    const level = async () => (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").at(-1)[1].value;
-    assert.ok(lift - await level() > 0.05);
-    await page.waitForTimeout(600);
-    assert.ok(Math.abs(await level() - lift) < 0.06, `${await level()} ${lift}`);
+    assert.ok(lift - moved > 0.05, `moved to ${moved}, lift ${lift}`);
+    await page.waitForFunction(([from]) => globalThis.fixture.ui.calls.filter((call) => call[1] === "SET_VOLUME").at(-1)[2].value > from + 0.02, [moved]);
+    const rested = (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").at(-1)[1].value;
+    assert.ok(rested > lift - 1e-6 && rested - lift < 3 * 2 / 96 + 1e-6, `rested at ${rested}, lift ${lift}`);
   });
 });
 
