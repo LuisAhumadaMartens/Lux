@@ -4190,7 +4190,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("touchstart", (event) => {
-      if (this.#pointer?.beside && event.cancelable) {
+      if (this.#pointer?.finger && event.cancelable) {
         event.preventDefault();
       }
     }, { passive: false });
