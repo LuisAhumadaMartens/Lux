@@ -30,6 +30,7 @@ add_library(antumbra_desktop_ui STATIC
   error_details_layout.cc
   reconnect_layout.cc
   chapter_gaps.cc
+  seek_preview.cc
   layout.cc
   ad_bar.cc
   ad_motion.cc

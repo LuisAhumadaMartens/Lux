@@ -91,6 +91,7 @@ public enum UiStringCatalogue {
     "notice.subtitles": ["en": "Subtitles can’t be shown.", "es": "No se pueden mostrar los subtítulos.", "ca": "No es poden mostrar els subtítols.", "ru": "Не удаётся показать субтитры.", "en-XA": "[Súbtítlés çáñ’t bé shówñ. ~~~]", "ar-XB": "[Subtitles can’t be shown.]"],
     "notice.up_next": ["en": "Up next", "es": "A continuación", "ca": "A continuació", "ru": "Далее", "en-XA": "[Úp ñéxt ~~~]", "ar-XB": "[Up next]"],
     "notice.up_next_in": ["en": "Up next in {seconds}", "es": "A continuación en {seconds}", "ca": "A continuació en {seconds}", "ru": "Далее через {seconds}", "en-XA": "[Úp ñéxt íñ {seconds} ~~~]", "ar-XB": "[Up next in {seconds}]"],
+    "seek.ad_mark": ["en": "Ad", "es": "Anuncio", "ca": "Anunci", "ru": "Реклама", "en-XA": "[Ád ~~~]", "ar-XB": "[Ad]"],
     "statistics.audio": ["en": "Audio", "es": "Audio", "ca": "Àudio", "ru": "Аудио", "en-XA": "[Áúdíó ~~~]", "ar-XB": "[Audio]"],
     "statistics.bitrate": ["en": "Bit rate", "es": "Tasa de bits", "ca": "Taxa de bits", "ru": "Битрейт", "en-XA": "[Bít ráté ~~~]", "ar-XB": "[Bit rate]"],
     "statistics.buffer": ["en": "Buffer", "es": "Búfer", "ca": "Memòria", "ru": "Буфер", "en-XA": "[Búffér ~~~]", "ar-XB": "[Buffer]"],

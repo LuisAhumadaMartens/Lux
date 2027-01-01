@@ -47,6 +47,8 @@ struct ThemedChromeMotion {
   ChromeTransition glass_presence;
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
+  ChromeTransition seek_preview;
+  double seek_preview_fraction = 0;
   LineMotion seek_line;
   ChromeFade captions_pop;
   std::optional<bool> captions_on;
@@ -56,7 +58,7 @@ struct ThemedChromeMotion {
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
            glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
-           !captions_pop.Settled();
+           seek_preview.Active() || !captions_pop.Settled();
   }
 };
 

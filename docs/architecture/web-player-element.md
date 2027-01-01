@@ -833,10 +833,29 @@ mask.
 - At least 16 px of line stay between a cut and the clear space around an ad mark, dot or dash. With less, the cut is
   left out and returns once that ad has played, so no short piece of line stands between them.
 - There are no chapters on a live stream, during an ad, in a player under 240 px or on the volume.
-- While a finger drags the seek bar, the time above it is headed by the chapter's name in bold, on one line of at most
-  148 px that ends in an ellipsis. A chapter without a title shows no name.
+- The time above the seek bar is headed by the chapter's name, on one line of at most 148 px that ends in an
+  ellipsis. A chapter without a title shows no name.
 
 The `seekbar-chapter` part is gone, since no element is drawn at a cut.
+
+### Time above the seek bar
+
+While a mouse or pen points at the seek bar, while any pointer drags it and on a television while it seeks, the time
+of the place pointed at is drawn above the line. `web/seek_preview.mjs` holds its numbers and its style, and the look is
+the same in every theme:
+
+- The time follows the pointer, not the playhead. On a live stream with rewind it is the time behind live.
+- The text is 12 px with tabular figures, white with a `0 1px 3px #000` shadow and no box. The chapter's name, weight
+  650, stands 1 px above the time.
+- The label is centred over the pointer, its lower edge 14 px above the line. Its centre stays at least 60 px from
+  either end of the line.
+- Over an ad mark that has not played yet, a bold "Ad" in `#ffc83d` stands beside the time.
+- It appears and goes in 0.12 s, at once with reduced motion, and takes no presses. It goes when the pointer leaves,
+  when the controls hide and when a drag ends or is cancelled.
+- Captions keep at least 5 px away from it. In a player under 480 px they hide while a finger drags.
+
+No preview picture is drawn yet ([#2477](https://github.com/LuisAhumadaMartens/lux/issues/2477)). Its place, 120 px
+wide at 16:9 with 10 px corners and a 1.5 px border, 5 px above the name, is left clear in the design.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile
