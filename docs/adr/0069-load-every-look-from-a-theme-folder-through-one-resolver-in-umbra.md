@@ -619,9 +619,16 @@ Every piece of interface text resolves its font in one order:
 1. the theme's bundled font, only if the theme declares one and it passes the checks below;
 2. the inherited font: on the web, the font the page gives the player element; in a native app, the font the
    app registers with the UI module;
-3. the system interface font.
+3. the system interface font: on the web `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`, that is
+   Inter where it is installed and otherwise the platform's interface font, with nothing downloaded; on the desktop
+   the Inter that the UI module embeds, or the system font the app registers, and then the fonts the system has.
 
 A character the first font lacks falls to the next, so a title in another script still renders.
+
+The official themes name their own order, `["system"]`, at weight 500 (their `typography.font_weight.regular`), so
+their time, chapter and preview text, menus, errors, notices, statistics, ad band and live label are a sans-serif on
+any page. They leave out the inherited font on purpose. A theme can still start with `inherit`, and an app that wants
+the page's font can still choose it.
 
 - A DTCG `fontFamily` token is a list drawn from three kinds of entry: a key of the manifest's `fonts` section,
   `inherit` and `system`. It must end with `system`, and the contract's default is `["inherit", "system"]`. A theme

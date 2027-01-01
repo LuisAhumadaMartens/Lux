@@ -5,6 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { decodePng } from "./png-pixels.mjs";
+import { SYSTEM_FONTS } from "../../../web/theme_values.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -535,7 +536,7 @@ test("draws interface text in a bundled font under a policy with no font-src", {
     const state = await fontState(tab);
     assert.deepEqual(state.faces, ["loaded"]);
     assert.match(state.time, /^"?lux-theme-font-[0-9a-z]+-\d+-0"?, /);
-    assert.ok(state.time.endsWith(`, ${state.host}, system-ui`), state.time);
+    assert.ok(state.time.endsWith(`, ${state.host}, ${SYSTEM_FONTS}`), state.time);
     assert.equal(state.menu, state.time);
     assert.equal(state.captions, state.host);
     assert.equal(state.overlay, state.host);
@@ -577,8 +578,8 @@ test("follows the page font and releases its bundled font with the element", { s
     await tab.evaluate(() => {
       globalThis.fixture.element.style.fontFamily = "monospace";
     });
-    await tab.waitForFunction(() => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
-      .fontFamily.endsWith(", monospace, system-ui"));
+    await tab.waitForFunction((systemFonts) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
+      .fontFamily.endsWith(`, monospace, ${systemFonts}`), SYSTEM_FONTS);
     const counts = await tab.evaluate(() => {
       const element = globalThis.fixture.element;
       const count = () => [...document.fonts].filter((face) => face.family.includes("lux-theme-font-")).length;
@@ -597,12 +598,12 @@ test("follows the page font and releases its bundled font with the element", { s
 });
 
 async function assertSameSizeFontChange(tab, changeAncestor = false) {
-  const ending = (family) => tab.waitForFunction((expectedFamily) => {
+  const ending = (family) => tab.waitForFunction(({ expectedFamily, systemFonts }) => {
     const element = globalThis.fixture.element;
     const host = getComputedStyle(element).fontFamily;
     const time = getComputedStyle(element.shadowRoot.querySelector(".time")).fontFamily;
-    return host.includes(expectedFamily) && time.endsWith(`, ${host}, system-ui`);
-  }, family);
+    return host.includes(expectedFamily) && time.endsWith(`, ${host}, ${systemFonts}`);
+  }, { expectedFamily: family, systemFonts: SYSTEM_FONTS });
   const probeSize = (family) => tab.evaluate(({ value, ancestor }) => {
     const element = globalThis.fixture.element;
     const target = ancestor ? element.parentElement : element;

@@ -38,7 +38,8 @@ import {
 } from "./volume_slider.mjs";
 import { ThemeStage } from "./theme_stage.mjs";
 import {
-  clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, preferredGamut, surfaceColor, themeContexts, tokenProperties,
+  clockTexts, CONTEXT_ATTRIBUTES, CONTEXT_QUERIES, cssColor, drawsThemeFont, preferredGamut, surfaceColor, themeContexts,
+  tokenProperties,
 } from "./theme_values.mjs";
 import { MENU_MOTION_STYLE, MenuMotion, menuMoves } from "./menu_motion.mjs";
 import {
@@ -1326,6 +1327,9 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 }
 .root[data-lux-fonts] :is(.region-host, .controls, .menu, .stats, .error, .ad-band, .rotate-hint, .spinner, .time-probe) {
   font-family: var(--lux-typography-font_family-ui);
+}
+.root[data-lux-fonts] :is(.region-host, .controls, .menu, .stats, .ad-band, .rotate-hint, .spinner, .time-probe) {
+  font-weight: var(--lux-typography-font_weight-regular);
 }
 .seekbar {
   position: relative;
@@ -3107,7 +3111,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#themeSheet.cssRules[0].style.cssText = "";
       this.#useThemeSheet(this.#themeSheet);
     }
-    this.#root.toggleAttribute("data-lux-fonts", themed && families.size > 0);
+    this.#root.toggleAttribute("data-lux-fonts", themed && drawsThemeFont(this.#sections.theme_tokens?.tokens, families));
     this.#syncInheritedFontWatch();
     if (!themed) {
       return;

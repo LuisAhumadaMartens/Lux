@@ -23,7 +23,9 @@ GENERIC_FAMILIES = frozenset({
     "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji",
     "fangsong",
 })
-CSS_FAMILIES = {"inherit": "", "system": "system-ui"}
+CSS_FAMILIES = {"inherit": ""}
+SYSTEM_FONT_NAMES = ("Inter", "-apple-system", "BlinkMacSystemFont", "Segoe UI", "sans-serif")
+SYSTEM_FONTS = 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
 MEDIA = {
     ("scheme", "light"): "(prefers-color-scheme: light)",
     ("contrast", "high"): "(prefers-contrast: more)",
@@ -428,7 +430,8 @@ class CssWriter:
             names = [CSS_FAMILIES.get(name, name) for name in names]
             names = [name for name in names if name]
             return ", ".join(
-                name if name in GENERIC_FAMILIES
+                SYSTEM_FONTS if name == "system"
+                else name if name in GENERIC_FAMILIES
                 else '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
                 for name in names)
         if kind == "cubicBezier":

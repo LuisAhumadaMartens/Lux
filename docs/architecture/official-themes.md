@@ -16,6 +16,11 @@ not refer to its sources. It is packed, compiled, copied and checked like any ot
 | `recipes/<name>.json` | What one theme changes |
 | `recipe.schema.json` | The traits a recipe can hold, with their types and bounds |
 
+The base names the official themes' own font order. `typography.font_family.ui` is the primitive
+`typography.font_family.player`, which is `["system"]`, so the player's text never takes the page's font, and
+`typography.font_weight.regular` is 500. On the web `system` is `Inter, -apple-system, BlinkMacSystemFont,
+"Segoe UI", sans-serif`; on the desktop it is the Inter that the UI module embeds. Captions keep their own rule.
+
 ## Change the base
 
 1. Edit the files under `base/`.
