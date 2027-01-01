@@ -1716,6 +1716,8 @@ input.volume {
   white-space: nowrap;
 }
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button {
+  position: relative;
+  z-index: 2;
   min-width: calc(var(--lux-spacing-large) + var(--control-button-across) * 2);
   min-height: calc(var(--lux-spacing-large) + var(--control-button-above) + var(--control-button-below));
   margin: calc(var(--control-icon-inset) - var(--control-button-above))

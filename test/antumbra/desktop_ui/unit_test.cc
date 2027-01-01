@@ -1779,15 +1779,16 @@ TEST(InputTranslatorTest, TouchVolumePopupExpiresAfterItsTapTimeout) {
 TEST(InputTranslatorTest, APressBesideTheTouchVolumePopupOnlyClosesIt) {
   using umbra::ui::ControlId;
   Layout layout = LayoutWithVolumeButton();
-  layout.controls.push_back(ControlLayout{.id = ControlId::kVolume,
-                                          .hit = {200, 190, 40, 90}});
+  layout.controls.push_back(
+      ControlLayout{.id = ControlId::kVolume, .hit = {200, 190, 40, 90}});
   layout.controls.push_back(ControlLayout{.id = ControlId::kSeekBar,
                                           .hit = {20, 285, 600, 46},
                                           .track = {20, 305, 600, 4}});
   layout.controls.push_back(
       ControlLayout{.id = ControlId::kPlayPause, .hit = {40, 278, 50, 38}});
   layout.volume_hover = Rect{200, 190, 40, 150};
-  for (const Point target : {Point{120, 307}, Point{65, 303}, Point{400, 120}}) {
+  for (const Point target :
+       {Point{120, 307}, Point{65, 303}, Point{400, 120}}) {
     InputTranslator translator;
     auto speaker = Button(SDL_EVENT_MOUSE_BUTTON_DOWN, 220, 320, true);
     static_cast<void>(translator.Translate(speaker, layout, true));
@@ -1798,8 +1799,9 @@ TEST(InputTranslatorTest, APressBesideTheTouchVolumePopupOnlyClosesIt) {
     EXPECT_TRUE(translator.Translate(press, layout, true).empty());
     EXPECT_FALSE(translator.VolumeOpen());
     EXPECT_FALSE(translator.Dragging());
-    EXPECT_TRUE(translator.Translate(Motion(target.x, target.y, true), layout,
-                                     true).empty());
+    EXPECT_TRUE(
+        translator.Translate(Motion(target.x, target.y, true), layout, true)
+            .empty());
     EXPECT_TRUE(Release(translator, press, layout, true, {}).empty());
   }
 }
@@ -3389,14 +3391,14 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
         umbra::ui::ProgressStyle{.rest_height_px = 4, .awake_height_px = 7};
   };
   for (const std::string_view theme_name : {"beam", "laser"}) {
-    const std::optional<DesktopTheme> theme = testing::CommittedTheme(theme_name);
+    const std::optional<DesktopTheme> theme =
+        testing::CommittedTheme(theme_name);
     ASSERT_TRUE(theme.has_value());
     theme_layout_ = theme->layout;
-    for (const Size viewport : {Size{960, 540}, Size{600, 338}, Size{400, 225},
-                                Size{390, 693}}) {
-      SCOPED_TRACE(::testing::Message()
-                   << theme_name << " " << viewport.width << "x"
-                   << viewport.height);
+    for (const Size viewport :
+         {Size{960, 540}, Size{600, 338}, Size{400, 225}, Size{390, 693}}) {
+      SCOPED_TRACE(::testing::Message() << theme_name << " " << viewport.width
+                                        << "x" << viewport.height);
       volume_touch_ = false;
       const Layout mouse = Compute(PlayingWithMenu, viewport);
       volume_touch_ = true;
@@ -3406,8 +3408,9 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       EXPECT_FLOAT_EQ(seek->hit.height, 46);
       EXPECT_FLOAT_EQ(seek->hit.Bottom(), viewport.height);
       InputTranslator translator;
-      const auto press = Button(SDL_EVENT_MOUSE_BUTTON_DOWN, seek->hit.Centre().x,
-                                seek->hit.Bottom() - 1, true);
+      const auto press =
+          Button(SDL_EVENT_MOUSE_BUTTON_DOWN, seek->hit.Centre().x,
+                 seek->hit.Bottom() - 1, true);
       EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
           translator.Translate(press, mouse, true)));
       EXPECT_TRUE(translator.TouchKeepsTrackAwake());
@@ -3425,10 +3428,12 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
         if (pointed != nullptr && pointed->region == "bottom") {
           EXPECT_FLOAT_EQ(pointed->icon.y - button.icon.y, 9);
         }
-        EXPECT_EQ(touch.HitTest({button.icon.Centre().x, button.hit.Bottom() - 1}),
-                  button.id);
-        EXPECT_EQ(touch.HitTest({button.icon.Centre().x, seek->hit.Bottom() - 1}),
-                  ControlId::kSeekBar);
+        EXPECT_EQ(
+            touch.HitTest({button.icon.Centre().x, button.hit.Bottom() - 1}),
+            button.id);
+        EXPECT_EQ(
+            touch.HitTest({button.icon.Centre().x, seek->hit.Bottom() - 1}),
+            ControlId::kSeekBar);
       }
       EXPECT_GE(seek->track.y - lowest_glyph, 15);
       ASSERT_TRUE(touch.captions.has_value());
@@ -3452,8 +3457,9 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       EXPECT_NEAR(badge->hit.Bottom() - badge->badge.Bottom(), 6, 0.001);
       EXPECT_NEAR(badge->badge.x - badge->hit.x, 8, 0.001);
       EXPECT_NEAR(badge->hit.Right() - badge->badge.Right(), 8, 0.001);
-      EXPECT_EQ(live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
-                ControlId::kLive);
+      EXPECT_EQ(
+          live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
+          ControlId::kLive);
     }
   }
 }
