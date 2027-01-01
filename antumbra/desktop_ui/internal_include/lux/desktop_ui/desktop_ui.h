@@ -38,6 +38,7 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
@@ -94,6 +95,8 @@ class DesktopUi {
   void SetCaptionBitmaps(
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
+  void SetCaptionAppearance(
+      std::optional<umbra::text::CaptionAppearance> appearance);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
   void SetNextVideo(std::optional<NextVideoCard> next);
   [[nodiscard]] bool WantsStatistics() const;
@@ -200,6 +203,7 @@ class DesktopUi {
   std::vector<std::shared_ptr<const umbra::player::BitmapCue>> caption_bitmaps_;
   std::int64_t caption_media_time_us_ = 0;
   penumbra::CaptionPreferences caption_preferences_;
+  std::optional<umbra::text::CaptionAppearance> caption_appearance_;
   CaptionLayoutOptions caption_layout_;
   std::unique_ptr<CaptionMotions> caption_motions_;
   std::vector<std::string> caption_tracks_;

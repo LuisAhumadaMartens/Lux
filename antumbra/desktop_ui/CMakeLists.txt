@@ -29,6 +29,7 @@ add_library(antumbra_desktop_ui STATIC
   interface_fonts.cc
   error_details_layout.cc
   reconnect_layout.cc
+  caption_look.cc
   layout.cc
   ad_bar.cc
   ad_motion.cc
@@ -84,6 +85,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::base
     umbra::caption_layout
     umbra::caption_preferences
+    umbra::caption_style
     umbra::embedded_themes
     umbra::settings
     umbra::text_analysis
