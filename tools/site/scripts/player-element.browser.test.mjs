@@ -1409,22 +1409,32 @@ test("touch scrolling still changes volume when scroll mode is none", async () =
     settings: { ...defaults, "ui.scroll_on_line": "none" },
     sections: { volume: 0.25 },
   }, async (page) => {
-    await page.mouse.move(320, 180);
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
+    await page.mouse.move(1, 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const result = await fixture(page, ({ element }) => {
       const input = element.shadowRoot.querySelector('[data-control="volume"]');
       const rect = input.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      const range = Math.max(1, input.clientWidth
+        - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
       const event = new WheelEvent("wheel", {
-        bubbles: true, cancelable: true, composed: true, deltaY: 12,
+        bubbles: true, cancelable: true, composed: true, deltaX: -1,
         clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
       });
+      Object.defineProperty(event, "timeStamp", { value: performance.now() + 200 });
       Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
       input.dispatchEvent(event);
-      return event.defaultPrevented;
+      const value = globalThis.fixture.ui.calls
+        .filter((call) => call[0] === "dispatch" && call[1] === "SET_VOLUME")
+        .at(-1)?.[2].value;
+      return { prevented: event.defaultPrevented, range, value };
     });
-    assert.equal(result, true);
+    assert.equal(result.prevented, true);
     assert.deepEqual((await intents(page)).filter(([kind]) => kind === "SET_VOLUME"), [
-      ["SET_VOLUME", { value: 0.125 }],
+      ["SET_VOLUME", { value: 0.25 - (1 / result.range) }],
     ]);
   });
 });
@@ -1432,18 +1442,27 @@ test("touch scrolling still changes volume when scroll mode is none", async () =
 test("volume ignores the unmarked glide after a finger scroll ends", async () => {
   await withPlayer({}, {
     settings: { ...defaults, "ui.scroll_on_line": "both" },
-    sections: { volume: 0.2 },
+    sections: { volume: 0.7 },
   }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
     await page.mouse.move(1, 1);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     const result = await fixture(page, ({ element }) => {
       const input = element.shadowRoot.querySelector('[data-control="volume"]');
+      input.style.width = "96px";
       const rect = input.getBoundingClientRect();
-      const now = performance.now();
-      const deltas = [-6, -6, -6, -6, -6, ...Array.from({ length: 16 }, (_, index) => -6 * (0.89 ** (index + 1)))];
-      const values = deltas.map((deltaY, index) => {
+      const style = getComputedStyle(input);
+      const range = Math.max(1, input.clientWidth
+        - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight));
+      const now = performance.now() + 200;
+      const delta = range * 0.06;
+      const deltas = [-delta, -delta, -delta, -delta, -delta,
+        ...Array.from({ length: 16 }, (_, index) => -delta * (0.89 ** (index + 1)))];
+      const values = deltas.map((deltaX, index) => {
         const event = new WheelEvent("wheel", {
-          bubbles: true, cancelable: true, composed: true, deltaY,
+          bubbles: true, cancelable: true, composed: true, deltaX,
           clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2,
         });
         Object.defineProperty(event, "timeStamp", { value: now + index * 16 });
@@ -1463,9 +1482,15 @@ test("volume ignores the unmarked glide after a finger scroll ends", async () =>
   });
 });
 
-test("a volume popup near the top edge opens below its anchor", async () => {
-  await withPlayer({}, { settings: defaults }, async (page) => {
+test("an upwards volume near the top edge opens sideways", async () => {
+  await withPlayer({}, {
+    settings: {
+      ...defaults,
+      "ui.controls.volume_side": "layout",
+    },
+  }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });
+    await update(page, { layout: upwards });
     await mute.evaluate((node) => {
       const frame = node.getRootNode().querySelector("[part=root]").getBoundingClientRect();
       const button = node.getBoundingClientRect();
@@ -1475,8 +1500,8 @@ test("a volume popup near the top edge opens below its anchor", async () => {
     const slider = page.getByRole("slider", { name: "Volume" });
     const volume = await slider.boundingBox();
     const button = await mute.boundingBox();
-    assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
-    assert.ok(volume.y >= button.y + button.height && volume.height > 48);
+    assert.equal(await slider.getAttribute("aria-orientation"), "horizontal");
+    assert.ok(volume.width > 48 && button.y < 48);
   });
 });
 

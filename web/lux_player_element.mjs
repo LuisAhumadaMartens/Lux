@@ -5310,15 +5310,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (!finger && !this.#wheelOrigin.allows("volume")) {
       return;
     }
-    if (!input.hasAttribute("data-volume-popup")) {
-      if (input.parentElement.getAttribute("data-volume-mode") === "off") {
-        return;
-      }
-      if (event.currentTarget === input && event.deltaY !== 0) {
-        event.preventDefault();
-        this.#wheelOrigin.use("volume");
-        this.#send("VOLUME_STEPS", { argument: -Math.sign(event.deltaY) });
-      }
+    if (!input.hasAttribute("data-volume-popup")
+      && input.parentElement.getAttribute("data-volume-mode") === "off") {
       return;
     }
     if (finger) {

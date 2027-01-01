@@ -1183,18 +1183,9 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
-      bool seek_scroll_allowed = false;
-      bool volume_scroll_allowed = false;
-      if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-        const auto scroll_setting = player_.settings().Get("ui.scroll_on_line");
-        const auto* mode = scroll_setting.has_value()
-                               ? std::get_if<std::string>(&*scroll_setting)
-                               : nullptr;
-        if (mode != nullptr) {
-          seek_scroll_allowed = *mode == "both" || *mode == "seek";
-          volume_scroll_allowed = *mode == "both" || *mode == "volume";
-        }
-      }
+      const auto [seek_scroll_allowed, volume_scroll_allowed] =
+          event.type == SDL_EVENT_MOUSE_WHEEL ? WheelScrollPermissions()
+                                              : std::pair<bool, bool>{};
       const std::string density = ui_->Contexts().density;
       static_cast<void>(ui_->HandleEvent(
           event, seek_devices, seek_scroll_allowed, volume_scroll_allowed));
@@ -1210,6 +1201,18 @@ class DesktopWindow::Impl final
       }
     }
     return true;
+  }
+
+  std::pair<bool, bool> WheelScrollPermissions() {
+    const auto scroll_setting = player_.settings().Get("ui.scroll_on_line");
+    const auto* mode = scroll_setting.has_value()
+                           ? std::get_if<std::string>(&*scroll_setting)
+                           : nullptr;
+    if (mode == nullptr) {
+      return {};
+    }
+    return {*mode == "both" || *mode == "seek",
+            *mode == "both" || *mode == "volume"};
   }
 
   void RetryPlayback() {

@@ -128,6 +128,20 @@ class InputTranslator {
     std::vector<std::pair<float, double>> decay;
   };
 
+  bool ContinueSeekScroll(const SDL_MouseWheelEvent& wheel,
+                          const Layout& layout, bool seek_scroll_allowed,
+                          std::vector<umbra::ui::Input>& out);
+  bool ContinueVolumeScroll(const SDL_MouseWheelEvent& wheel,
+                            bool volume_scroll_allowed,
+                            std::vector<umbra::ui::Input>& out);
+  bool StartSeekScroll(const SDL_MouseWheelEvent& wheel,
+                       const ControlLayout& seek, Point point, bool vertical,
+                       std::vector<umbra::ui::Input>& out);
+  bool RemoveMouseDevice(SDL_MouseID device,
+                         std::vector<umbra::ui::Input>& out);
+  void StartVolumeScroll(const SDL_MouseWheelEvent& wheel, const Layout& layout,
+                         double current_volume,
+                         std::vector<umbra::ui::Input>& out);
   void MoveScroll(const SDL_MouseWheelEvent& wheel, const ControlLayout& seek,
                   std::vector<umbra::ui::Input>& out);
   void ReportTrackDistance(Point point, const Layout& layout,
