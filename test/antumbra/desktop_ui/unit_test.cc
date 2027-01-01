@@ -9924,20 +9924,23 @@ TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
 
 TEST_F(LayoutTest, ATouchSettingsPanelCoversChromeAtTabletWidths) {
   settings_menu_ = "panel";
-  for (const float width : {620.0F, 800.0F}) {
+  for (const float width : {620.0F, 799.0F}) {
     const Size viewport{width, width * 9.0F / 16.0F};
     volume_touch_ = true;
     const Layout touch = Compute(MenuInQuality, viewport);
     ASSERT_TRUE(touch.menu.has_value());
     EXPECT_EQ(touch.viewport_controls, umbra::ui::ViewportControls::kWide);
     EXPECT_TRUE(touch.MenuCoversChrome());
+    EXPECT_FLOAT_EQ(touch.menu->panel.Bottom(), viewport.height - 10.0F);
+    EXPECT_GE(touch.menu->panel.y, 10.0F);
     volume_touch_ = false;
     const Layout mouse = Compute(MenuInQuality, viewport);
     ASSERT_TRUE(mouse.menu.has_value());
     EXPECT_FALSE(mouse.MenuCoversChrome());
+    EXPECT_FLOAT_EQ(mouse.menu->panel.Bottom(), viewport.height - 72.0F);
   }
   volume_touch_ = true;
-  const Layout beyond_tablet = Compute(MenuInQuality, Size{801, 451});
+  const Layout beyond_tablet = Compute(MenuInQuality, Size{800, 450});
   ASSERT_TRUE(beyond_tablet.menu.has_value());
   EXPECT_FALSE(beyond_tablet.MenuCoversChrome());
 }

@@ -2096,11 +2096,6 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
 .root:is([data-width-compact], [data-upright]):not([data-ad]):has(.menu:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
   visibility: hidden;
 }
-@container (620px <= width <= 800px) {
-  .root[data-touch-input]:not([data-ad]):has(.menu[data-menu-style="panel"]:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
-    visibility: hidden;
-  }
-}
 .root[data-width-compact]:not([data-ad]) .bar,
 .root[data-width-compact]:not([data-ad]):has([data-control="live"]:not([hidden])) .region .row:has(.progress) {
   flex-wrap: wrap;
@@ -8651,10 +8646,10 @@ export class LuxPlayerElement extends HTMLElement {
     const menu = this.#parts.menu;
     const width = root.clientWidth;
     const touchPanel = root.hasAttribute("data-touch-input")
-      && !menu.hidden && !menu.inert
+      && !menu.hasAttribute("data-portrait")
       && menu.getAttribute("data-menu-style") === "panel"
       && width >= playerWidthThresholds.compact
-      && width <= playerWidthThresholds.touchPanelMenuMax;
+      && width < playerWidthThresholds.touchPanelMenuMax;
     return root.hasAttribute("data-width-compact") || root.hasAttribute("data-upright") || touchPanel;
   }
 
