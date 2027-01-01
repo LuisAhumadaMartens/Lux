@@ -1889,8 +1889,8 @@ ${VOLUME_STYLE}.root[data-tight] .region {
   --menu-scroll-inset: var(--lux-spacing-none);
   --menu-scroll-block: calc(var(--menu-pad-block) - var(--menu-scroll-inset));
   --menu-scroll-bottom: calc(var(--menu-pad-bottom, var(--menu-pad-block)) - var(--menu-scroll-inset));
-  --menu-scroll-start: calc(var(--menu-pad-inline) - var(--menu-scroll-side, 0px));
-  --menu-scroll-end: calc(var(--menu-pad-end, var(--menu-pad-inline)) - var(--menu-scroll-side, 0px));
+  --menu-scroll-start: calc(var(--menu-pad-inline) - var(--menu-scroll-side, var(--lux-spacing-none)));
+  --menu-scroll-end: calc(var(--menu-pad-end, var(--menu-pad-inline)) - var(--menu-scroll-side, var(--lux-spacing-none)));
   position: relative;
   flex: auto;
   min-height: 0;
@@ -1994,7 +1994,8 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
 .root[data-width-small]:not([data-ad]) .menu-scroll {
   scrollbar-width: thin;
 }
-.root:not([data-ad]) .menu-scroll[data-more] {
+.root:not([data-ad]) .menu-scroll[data-more],
+.menu[data-menu-style="panel"] > .menu-scroll[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
   mask-size: 100% calc(100% + 2 * var(--menu-scroll-inset));

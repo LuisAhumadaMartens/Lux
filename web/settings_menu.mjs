@@ -144,7 +144,7 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-compact]:not([data-ad]) .menu[data-menu-style="panel"] .menu-close {
   position: absolute;
   top: calc(var(--menu-close-top) - var(--menu-scroll-inset));
-  inset-inline-end: calc(var(--menu-close-end) - var(--menu-scroll-side, 0px));
+  inset-inline-end: calc(var(--menu-close-end) - var(--menu-scroll-side, var(--lux-spacing-none)));
   width: var(--lux-width-small-menu-close-size);
   min-width: 0;
   height: var(--lux-width-small-menu-close-size);

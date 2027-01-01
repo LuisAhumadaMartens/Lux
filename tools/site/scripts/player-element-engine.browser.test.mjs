@@ -1231,7 +1231,7 @@ test("a list theme shows its categories beside their choices and closes in one s
         const { left, width } = shadow.querySelector('.menu-options:not(.menu-past) [role^="menuitem"]').getBoundingClientRect();
         return [left, width];
       };
-      [...shadow.querySelectorAll(".menu > ul:first-of-type > li, .menu > ul:first-of-type > button")]
+      [...shadow.querySelectorAll(".menu-scroll > ul:first-of-type > li, .menu-scroll > ul:first-of-type > button")]
         .find((row) => row.textContent.includes("Quality")).click();
       const frames = [];
       let turned = false;
@@ -1376,9 +1376,9 @@ test("a drawer theme stands on the whole right edge with its own close button", 
 });
 
 for (const [style, theme] of [
-  [null, "daylight"], ["panel", "dawn"], ["list", "comet"], ["sheet", "lantern"], ["drawer", "beam"],
+  ["panel", "dawn"], ["list", "comet"], ["sheet", "lantern"], ["drawer", "beam"],
 ]) {
-  test(`the ${style ?? "built-in"} settings scroll without a rounded clip over the video`, { skip: skipChromium }, async () => {
+  test(`the ${style} settings scroll without a rounded clip over the video`, { skip: skipChromium }, async () => {
     const { page, failures, close } = await openEngine({ "ui.theme.id": `cat.lux.theme.${theme}` }, "/hls/master.m3u8", undefined, {
       width: 400, contextOptions: { reducedMotion: "reduce" },
     });

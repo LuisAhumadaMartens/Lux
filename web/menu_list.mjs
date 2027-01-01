@@ -44,7 +44,7 @@ export const LIST_MENU_STYLE = `${ROOT} {
   --menu-pad-block: var(--menu-list-pad-y);
   --menu-pad-inline: var(--menu-list-pad-start);
   --menu-pad-end: var(--menu-list-pad-end);
-  --menu-corner-radius: 0px;
+  --menu-corner-radius: var(--lux-spacing-none);
   position: absolute;
   inset: 0;
   z-index: calc(var(--lux-layer-controls) + 1);

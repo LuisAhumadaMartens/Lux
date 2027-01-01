@@ -156,7 +156,7 @@ ${ROOT}[data-menu-style="drawer"] {
   --menu-pad-block: var(--sheet-drawer-pad-block);
   --menu-pad-inline: var(--sheet-drawer-pad-inline);
   --menu-pad-bottom: var(--sheet-drawer-pad-bottom);
-  --menu-corner-radius: 0px;
+  --menu-corner-radius: var(--lux-spacing-none);
   inset: 0 0 0 auto;
   width: var(--sheet-drawer-width);
   max-width: 100%;
@@ -174,7 +174,7 @@ ${ROOT}[data-small] {
   --menu-pad-block: var(--sheet-small-pad-block);
   --menu-pad-inline: var(--sheet-small-pad-inline);
   --menu-pad-bottom: var(--menu-pad-block);
-  --menu-corner-radius: 0px;
+  --menu-corner-radius: var(--lux-spacing-none);
   inset: 0;
   width: auto;
   max-width: none;
@@ -469,7 +469,7 @@ ${ROOT}:is([data-menu-style="drawer"], [data-compact]) .menu-close {
   display: grid;
   place-items: center;
   top: calc(var(--sheet-close-edge) - var(--menu-scroll-inset));
-  inset-inline-end: calc(var(--sheet-close-edge) - var(--menu-scroll-side, 0px));
+  inset-inline-end: calc(var(--sheet-close-edge) - var(--menu-scroll-side, var(--lux-spacing-none)));
   z-index: 1;
   width: var(--sheet-close);
   height: var(--sheet-close);
