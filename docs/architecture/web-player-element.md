@@ -721,6 +721,11 @@ over 280 milliseconds. With reduced motion the picture stays still during the dr
 immediately. System-owned native video fullscreen uses the platform's own gestures.
 See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
 
+On a touch-screen Mac, a finger slide can arrive as scroll events. It uses the same thresholds and ends at the
+first momentum event or after 420 milliseconds without events. Browsers without momentum information use the
+scroll decay to estimate the lift point. The scroll gesture opens page-owned fullscreen because a wheel event
+does not provide browser fullscreen activation. Trackpad scrolling remains available to the page.
+
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
 `height`, measured on the fullscreen surface (the dialog in pseudo-fullscreen, the element otherwise). The IMA

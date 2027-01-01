@@ -224,11 +224,11 @@ export class PresentationController {
     return this.fullscreen ? "fullscreen" : "inline";
   }
 
-  async enterFullscreen(options, transition = (change) => change()) {
+  async enterFullscreen(options, transition = (change) => change(), preferPseudo = false) {
     if (this.fullscreen || this.#scrollRestore !== null) {
       return;
     }
-    let mode = this.#resolve();
+    let mode = preferPseudo && typeof this.#dialog.showModal === "function" ? FullscreenMode.PSEUDO : this.#resolve();
     if (mode === null) {
       throw unsupported("Fullscreen is not available");
     }

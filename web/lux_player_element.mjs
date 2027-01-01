@@ -2572,8 +2572,11 @@ export class LuxPlayerElement extends HTMLElement {
   #slideTime = 0;
   #slideHeight = 0;
   #slideContact = null;
+  #slideWheel = null;
+  #slideWheelTimer = null;
   #slideScrollEnabled = false;
   #fullscreenFromSlide = false;
+  #fullscreenFromWheel = false;
   #slideTransition = null;
   #swipedAt = Number.NEGATIVE_INFINITY;
   #lastActivity = Number.NEGATIVE_INFINITY;
@@ -4249,6 +4252,7 @@ export class LuxPlayerElement extends HTMLElement {
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
     surface.addEventListener("pointermove", (event) => this.#onSlideMove(event));
     surface.addEventListener("pointerup", (event) => this.#onSurfacePointerUp(event));
+    surface.addEventListener("wheel", (event) => this.#onSlideWheel(event), { passive: false });
     for (const type of ["pointercancel", "lostpointercapture"]) {
       surface.addEventListener(type, (event) => {
         if (this.#slideContact?.id === event.pointerId && (type === "pointercancel" || event.target === surface)) {
@@ -6747,7 +6751,9 @@ export class LuxPlayerElement extends HTMLElement {
     if (mode === 2) {
       request = controller.enterPictureInPicture();
     } else if (mode === 1) {
-      request = transition === undefined ? this.requestFullscreen() : controller.enterFullscreen(undefined, transition);
+      request = this.#fullscreenFromWheel
+        ? controller.enterFullscreen(undefined, transition, true)
+        : transition === undefined ? this.requestFullscreen() : controller.enterFullscreen(undefined, transition);
     } else {
       request = controller.exitPictureInPicture().then(() => transition === undefined
         ? this.exitFullscreen() : controller.exitFullscreen(transition));
@@ -7027,6 +7033,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSurfacePointerDown(event) {
+    if (event.pointerType === "touch" && this.#slideWheel !== null) this.#cancelSlide(event.timeStamp);
     if (!this.#canSlide()) return;
     const fullscreen = this.#presentationController.presentation === "fullscreen";
     const bounds = fullscreen ? this.#root.getBoundingClientRect() : null;
@@ -7068,6 +7075,10 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#slide === null && event.isTrusted) {
       this.#parts.surface.setPointerCapture(event.pointerId);
     }
+    this.#showSlide(slide);
+  }
+
+  #showSlide(slide) {
     this.#slide = slide;
     if (slide.snapped) globalThis.navigator.vibrate?.(8);
     if (this.#reducesMotion()) return;
@@ -7102,6 +7113,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #cancelSlide(timeStamp) {
+    globalThis.clearTimeout(this.#slideWheelTimer);
+    this.#slideWheelTimer = null;
+    this.#slideWheel = null;
     const wasSliding = this.#slide !== null;
     if (wasSliding) {
       this.#swipedAt = timeStamp;
@@ -7113,6 +7127,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #resetSlide() {
+    globalThis.clearTimeout(this.#slideWheelTimer);
+    this.#slideWheelTimer = null;
+    this.#slideWheel = null;
     this.#swipe.cancel();
     this.#finishSlide();
     if (this.#slideFrame !== null) {
@@ -7133,22 +7150,120 @@ export class LuxPlayerElement extends HTMLElement {
       this.#clearSlideContact();
       return;
     }
+    this.#completeSlide(armed, fullscreen, event.timeStamp, event.pointerType);
+  }
+
+  #completeSlide(armed, fullscreen, timeStamp, pointerType, fromWheel = false) {
     this.#finishSlide();
     this.#surfaceTap = null;
-    this.#swipedAt = event.timeStamp;
-    this.#usePointer(event.pointerType);
+    this.#swipedAt = timeStamp;
+    this.#usePointer(pointerType);
     if (!armed || !this.#canSlide() || fullscreen !== (this.#presentationController.presentation === "fullscreen")) {
       this.#send("SHOW_CONTROLS");
       return;
     }
     this.#resetSlide();
     this.#fullscreenFromSlide = true;
+    this.#fullscreenFromWheel = fromWheel;
     try {
       this.#send("TOGGLE_FULLSCREEN");
     } finally {
       this.#fullscreenFromSlide = false;
+      this.#fullscreenFromWheel = false;
     }
     this.#send("SHOW_CONTROLS");
+  }
+
+  #onSlideWheel(event) {
+    if (event.ctrlKey || !event.cancelable) return;
+    const consume = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    let wheel = this.#slideWheel;
+    const age = event.timeStamp - (wheel?.time ?? Number.NEGATIVE_INFINITY);
+    if (wheel && age > (wheel.done || wheel.rejected ? 180 : 460)) {
+      if (!wheel.done && !wheel.rejected) this.#endSlideWheel();
+      wheel = this.#slideWheel = null;
+    }
+    if (wheel?.rejected) {
+      wheel.time = event.timeStamp;
+      return;
+    }
+    if (wheel?.done) {
+      wheel.time = event.timeStamp;
+      consume();
+      return;
+    }
+    if (event.momentum === true) {
+      if (wheel) {
+        consume();
+        wheel.time = event.timeStamp;
+        this.#endSlideWheel();
+      }
+      return;
+    }
+    if (!wheel) {
+      const bounds = this.#root.getBoundingClientRect();
+      const fullscreen = this.#presentationController.presentation === "fullscreen";
+      const onSeek = this.#inWheelGrabArea(event, this.#fingerSeekRect());
+      if (!this.#canSlide() || this.#slideContact !== null || this.#wheel?.state === "drag" || onSeek
+        || !(this.#root.hasAttribute("data-touch-input") || this.#cursorIsElsewhere(event))
+        || (fullscreen && (event.clientY < bounds.top + 24 || event.clientY > bounds.bottom - 24))) return;
+      const start = { pointerType: "touch", pointerId: -1, clientX: 0, clientY: 0 };
+      if (!this.#swipe.begin(start, fullscreen, { top: -Infinity, bottom: Infinity })) return;
+      wheel = this.#slideWheel = {
+        time: event.timeStamp, fullscreen, x: 0, horizontal: 0, lastDelta: 0, decay: [], gliding: false,
+        rejected: false, done: false,
+      };
+    }
+    if (!this.#canSlide()) {
+      this.#cancelSlide(event.timeStamp);
+      this.#slideWheel = null;
+      return;
+    }
+    wheel.time = event.timeStamp;
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
+    const dx = event.deltaX * unit;
+    const dy = event.deltaY * unit;
+    globalThis.clearTimeout(this.#slideWheelTimer);
+    this.#slideWheelTimer = globalThis.setTimeout(() => this.#endSlideWheel(), FINGER_WHEEL_IDLE_MS);
+    if (this.#swipe.sliding && typeof event.momentum !== "boolean" && dy && gliding(wheel, dy)) {
+      this.#swipe.cancel();
+      this.#swipe.begin({ pointerType: "touch", pointerId: -1, clientX: 0, clientY: 0 }, wheel.fullscreen,
+        { top: -Infinity, bottom: Infinity });
+      const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
+      const slide = this.#swipe.move(point);
+      if (slide !== null) this.#showSlide(slide);
+      consume();
+      this.#endSlideWheel();
+      return;
+    }
+    wheel.horizontal += Math.abs(dx);
+    wheel.x += wheel.fullscreen ? -dy : dy;
+    if (!this.#swipe.sliding && (wheel.x < 0 || wheel.horizontal > Math.max(4, wheel.x))) {
+      wheel.rejected = true;
+      this.#swipe.cancel();
+      return;
+    }
+    consume();
+    const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
+    const slide = this.#swipe.move(point);
+    if (slide !== null) this.#showSlide(slide);
+    else if (!this.#swipe.tracking) wheel.rejected = true;
+  }
+
+  #endSlideWheel() {
+    globalThis.clearTimeout(this.#slideWheelTimer);
+    this.#slideWheelTimer = null;
+    const wheel = this.#slideWheel;
+    if (!wheel || wheel.done || wheel.rejected) return;
+    wheel.done = true;
+    const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
+    const armed = this.#swipe.end(point);
+    if (armed !== null) this.#completeSlide(armed, wheel.fullscreen, wheel.time, "touch", true);
+    else if (this.#slide !== null) this.#cancelSlide(wheel.time);
+    this.#slideWheel = wheel;
   }
 
   #animateSlideFullscreen(change) {
