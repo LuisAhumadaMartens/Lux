@@ -38,6 +38,7 @@ class WebVttCueStyleSheet {
     std::optional<bool> italic;
     std::optional<bool> underline;
     std::optional<std::uint32_t> foreground_argb;
+    std::optional<std::uint32_t> background_argb;
   };
 
   struct Rule {

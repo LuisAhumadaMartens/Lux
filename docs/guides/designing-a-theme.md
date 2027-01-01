@@ -225,7 +225,12 @@ A theme with a `panel` settings menu picks how the quality levels look with `ui.
 default: one row for each level, with its bit rate in a `detailed` theme. `bars` draws one bar for each level, from the
 lowest to the highest, with Auto and what plays now under them. Only a `detailed` theme offers a codec choice.
 
-This adds a desktop layout with everything in one row. Phones and televisions keep the two-row layout.
+`ui.progress.segments` set to `chapters` cuts the seek line at each chapter boundary with a real gap that lets the
+picture through: 3 px where `ui.progress.rest_height_px` is up to 5, and 4 px above that. The gap runs through every part
+of the line, the cut ends are straight, and the chapter's name heads the time while a finger drags the line. Every
+official theme sets it. Cuts are left out near an ad mark, on live streams, during ads and in players under 240 px.
+
+This adds a desktop layout with everything in one row. Phones and televisions keep their existing layouts.
 
 ```json title="test/fixtures/theme_design/layout.json"
 {

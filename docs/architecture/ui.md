@@ -50,14 +50,16 @@ Each region is a `std::variant`, so it is never in two states at once and a stat
 | Scrub | `Idle`, `Scrubbing{fraction, exact}` |
 | Focus | `None{restore}`, `On{target, restore}` |
 
-Facts that are not modes (the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, ad
-markers, the playback rate and resample ratio, and the playhead) live in `Media`.
+`Media` holds source presence, the `paused` attribute, volume, mute, duration, the seekable window, buffered ranges, ad
+markers, playback rate, resample ratio and playhead as facts, not modes.
 
 ```mermaid
 stateDiagram-v2
   state Playback {
     [*] --> Idle
-    Idle --> Loading: LoadStarted
+    Idle --> Loading: LoadStarted while loading or Waiting with a source
+    Idle --> Paused: CanPlay while paused with a source
+    Idle --> Playing: PlaybackStarted with a source
     Loading --> Paused: CanPlay while paused
     Loading --> Playing: CanPlay while playing
     Paused --> Playing: play (intent or event)
@@ -526,8 +528,9 @@ the result to the renderer.
   The "Up next" card rests at the same height, whether or not the controls show.
 - `ui.controls.shadows` puts a shadow behind the icons, the time, the played line and the knob. An ad break and high
   contrast draw the bar without it.
-- `ui.controls.centre_play` shows a play button in the middle of a paused video. The renderer sends the same intent as
-  for a press on the play button of the bar. The button hides in an ad break, with an open menu, while the spinner
+- `ui.controls.centre_play` shows a play button in the middle of a paused video or an idle player with a source and an
+  enabled play control. The renderer sends the same intent as for a press on the play button of the bar. The button hides
+  in an ad break, with an open menu, while the spinner
   shows, after the end and after an error.
 - `ui.controls.volume_side` and `ui.controls.volume_direction` say where the volume is and how its slider opens, as
   [Volume](#volume) describes.

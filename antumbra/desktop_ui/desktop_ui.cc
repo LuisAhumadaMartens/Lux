@@ -457,6 +457,11 @@ void DesktopUi::SetCaptionPreferences(
   caption_preferences_ = preferences;
 }
 
+void DesktopUi::SetCaptionAppearance(
+    std::optional<umbra::text::CaptionAppearance> appearance) {
+  caption_appearance_ = std::move(appearance);
+}
+
 void DesktopUi::SetCaptionLayout(const CaptionLayoutOptions& options) {
   caption_layout_ = options;
 }
@@ -1298,6 +1303,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.caption_bitmaps = &caption_bitmaps_;
   input.media_time_us = caption_media_time_us_;
   input.caption_preferences = caption_preferences_;
+  input.caption_appearance = caption_appearance_;
   input.caption_layout = caption_layout_;
   draw_list_ = Compose(input);
   overlay_->SetDrawList(draw_list_, caption_fonts_);

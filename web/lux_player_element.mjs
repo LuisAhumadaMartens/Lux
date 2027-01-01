@@ -19,6 +19,10 @@ import { ThemeAnimator } from "./theme_animator.mjs";
 import { themeIcon } from "./theme_icons.mjs";
 import { AD_BAR_FIT, AD_BAR_STYLE, adBarContent, adBarSpacing, applyAdBar } from "./ad_bar.mjs";
 import { AD_DOTS_STYLE, AdDots } from "./ad_dots.mjs";
+import {
+  adClearSpaces, CHAPTER_GAPS_STYLE, chapterGaps, chapterGapWidth, chapterMask, chaptersDrawn, chapterTitleAt,
+  labelChapter,
+} from "./chapter_gaps.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
@@ -99,9 +103,6 @@ export const DEFAULT_LABELS = Object.freeze({
 const AD_CLOCK_SIZE = "13px";
 const STATISTICS_MENU_ITEM = "control:statistics";
 const DEFAULT_TRACK_PX = 4;
-const CHAPTER_CUT = Object.freeze({
-  top: "-1px", bottom: "-1px", width: "4px", marginInlineStart: "-2px", background: "rgb(10 12 22 / .92)",
-});
 
 const SETTING_DEFAULTS = Object.freeze({
   "ui.keyboard_shortcuts.enabled": true,
@@ -1030,6 +1031,7 @@ ${ERROR_DETAILS_STYLE}
 ${GLASS_STYLE}
 ${CENTRE_PLAY_STYLE}
 ${AD_DOTS_STYLE}
+${CHAPTER_GAPS_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -1535,9 +1537,6 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 }
 .root[data-control-glass][data-ad] .region[data-region="bottom"] > .glass {
   display: none;
-}
-.chapter-cut {
-  position: absolute;
 }
 .marker {
   width: var(--lux-spacing-tight);
@@ -6060,19 +6059,28 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #chapterCuts(range) {
-    if (this.#sections.progress?.segments !== "chapters") {
-      return [];
-    }
-    const edges = new Set((range.bar.chapters ?? []).flatMap((chapter) => [chapter.start_us, chapter.end_us]));
-    return [...edges]
-      .filter((time) => time > range.start && time < range.end)
-      .map((time) => {
-        const node = element("div", { part: "seekbar-chapter", class: "chapter-cut" });
-        Object.assign(node.style, CHAPTER_CUT);
-        node.style.insetInlineStart = `${percent(time - range.start, range.length)}%`;
-        return node;
-      });
+  #renderChapterGaps(range) {
+    const { seekbar, track } = this.#parts;
+    const progress = this.#sections.progress;
+    const width = track.clientWidth;
+    const shown = range !== null && chaptersDrawn({
+      segments: progress?.segments, live: range.bar.live, ad: this.#sections.modes?.ad.active === true,
+      width: this.#root.clientWidth,
+    });
+    const tv = this.#root.dataset.layout === "tv";
+    const gap = chapterGapWidth(progress?.rest_height_px || DEFAULT_TRACK_PX, { tv });
+    const gaps = !shown ? [] : chapterGaps(range.bar.chapters ?? [], {
+      start: range.start, end: range.end, width, gap,
+      clear: adClearSpaces(range.bar.ad_markers ?? [], {
+        start: range.start, end: range.end, width, position: range.bar.playhead.position_us,
+        dots: this.#dotted, edge: seekbar.closest('[data-region="edge"]') !== null, tv,
+        awakeHeight: progress?.awake_height_px || progress?.rest_height_px || DEFAULT_TRACK_PX,
+      }),
+    });
+    const mask = chapterMask(gaps, { width, gap, rtl: this.#parts.controls.dir === "rtl" });
+    seekbar.toggleAttribute("data-chapter-gaps", mask !== null);
+    if (mask === null) seekbar.style.removeProperty("--chapter-gaps");
+    else seekbar.style.setProperty("--chapter-gaps", mask);
   }
 
   #renderSeek() {
@@ -6107,6 +6115,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #renderMarkers() {
     const range = this.#seekWindow();
+    this.#renderChapterGaps(range);
     if (range === null || range.bar.live) {
       this.#adDots.render([], { document: this.ownerDocument, start: 0, end: 0 });
       this.#parts.markers.replaceChildren();
@@ -6134,7 +6143,7 @@ export class LuxPlayerElement extends HTMLElement {
         }
         return node;
       });
-    this.#parts.markers.replaceChildren(...this.#chapterCuts(range), ...adMarkers, ...this.#cueMarkers
+    this.#parts.markers.replaceChildren(...adMarkers, ...this.#cueMarkers
       .filter((time) => time >= startSeconds && time <= range.end / 1e6)
       .map((time) => {
         const node = element("div", { part: "seekbar-marker", class: "marker" });
@@ -6187,6 +6196,8 @@ export class LuxPlayerElement extends HTMLElement {
       parts.scrubTime.textContent = bar.live
         ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
         : formatClock(Math.round(seconds));
+      labelChapter(parts.scrubTime, parts.seekbar.hasAttribute("data-chapter-gaps")
+        ? chapterTitleAt(bar.chapters ?? [], seekPosition) : "", this.ownerDocument);
     }
     let text;
     let secondary = "";

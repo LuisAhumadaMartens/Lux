@@ -8088,6 +8088,22 @@ TEST_F(LayoutTest, TheCentrePlayButtonFollowsTheWidthAndTheInput) {
   EXPECT_FALSE(playing->pressable);
 }
 
+TEST_F(LayoutTest, AnIdleSourceWithPlayEnabledShowsTheCentrePlayAndNoSpinner) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.centre_play = umbra::ui::CentrePlay::kBare;
+  };
+  auto idle_with_source = [](umbra::ui::Harness& harness) {
+    harness.Send(umbra::ui::EngineEvent{
+        umbra::ui::LoadStarted{.paused = true, .loading = false}});
+  };
+  const Layout layout = Compute(idle_with_source, Size{960, 540});
+  EXPECT_FALSE(layout.spinner.has_value());
+  ASSERT_TRUE(layout.centre_play.has_value());
+  EXPECT_TRUE(layout.centre_play->shown);
+  EXPECT_TRUE(layout.centre_play->pressable);
+  EXPECT_EQ(layout.centre_play->icon_id, IconId::kPlay);
+}
+
 TEST_F(LayoutTest, AButtonTakesAPointItSharesWithTheSeekBar) {
   Layout layout;
   ControlLayout seek;

@@ -1738,6 +1738,34 @@ for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare
   });
 }
 
+test("keeps the loading-ring shadow aligned with its spinner when statistics are open", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    await tab.evaluate(() => { globalThis.fixture.element.statsVisible = true; });
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".stats").hidden === false);
+    const centres = await tab.evaluate(() => {
+      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+      const spinner = root.querySelector(".spinner");
+      const shadow = root.querySelector(".ring-shadow");
+      root.setAttribute("data-loading-ring", "");
+      root.style.setProperty("--ring-area", "72px");
+      root.style.setProperty("--ring-top", "0.5");
+      spinner.hidden = false;
+      shadow.hidden = false;
+      const centre = (node) => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left + bounds.width / 2;
+      };
+      const loading = [centre(spinner), centre(shadow)];
+      root.setAttribute("data-reconnecting", "");
+      const reconnecting = [centre(spinner), centre(shadow)];
+      return { loading, reconnecting };
+    });
+    assert.equal(centres.loading[0], centres.loading[1]);
+    assert.notEqual(centres.reconnecting[0], centres.loading[0]);
+    assert.equal(centres.reconnecting[0], centres.reconnecting[1]);
+  });
+});
+
 test("fills the code squares of a glass theme darker", { skip }, async () => {
   const bundle = await readFile(resolve(repositoryRoot, "themes/opal.lux"), "utf8");
   await withPlayer({}, async (tab) => {

@@ -154,6 +154,7 @@ struct ReplayCentrePlacementChanged {
 
 struct LoadStarted {
   bool paused = true;
+  bool loading = true;
 };
 struct SourceCleared {
   bool paused = true;

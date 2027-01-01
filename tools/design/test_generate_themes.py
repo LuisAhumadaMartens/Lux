@@ -20,7 +20,7 @@ ALTERNATIVES = {
     "bar.near_opacity": 0.16,
     "bar.knob": "never",
     "bar.loaded": True,
-    "bar.chapters": True,
+    "bar.chapters": False,
     "time.mode": "split",
     "time.separator": "|",
     "time.text_px": 15,
