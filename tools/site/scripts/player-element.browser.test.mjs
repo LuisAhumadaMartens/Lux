@@ -1480,11 +1480,11 @@ const scrollSeekBar = (page, steps, at = 0.25) => fixture(page, ({ element }, { 
   const shadow = element.shadowRoot;
   const rect = shadow.querySelector("[part=seekbar-track]").getBoundingClientRect();
   const now = performance.now();
-  return list.map(({ x = 0, pixels = 0, y = 0, at = start, offsetX = 0, offsetY, momentum, inverted, time }) => {
+  return list.map(({ x = 0, pixels = 0, y = 0, mode = 0, at = start, offsetX = 0, offsetY, momentum, inverted, time }) => {
     const clientX = rect.left + rect.width * at + offsetX;
     const clientY = offsetY === undefined ? rect.top + rect.height / 2 : rect.top + offsetY;
     const event = new WheelEvent("wheel", {
-      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width + pixels, deltaY: y, clientX, clientY,
+      bubbles: true, cancelable: true, composed: true, deltaX: x * rect.width + pixels, deltaY: y, deltaMode: mode, clientX, clientY,
     });
     Object.defineProperty(event, "momentum", { value: momentum === "unsupported" ? undefined : momentum === true });
     if (inverted !== undefined) {
@@ -2003,6 +2003,62 @@ test("a scroll before the mouse has been seen stays with the page unless the set
     ]), [true, true]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
   });
+});
+
+test("mouse wheel notches seek one step on the line when enabled", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [
+      { y: 1, mode: 1, inverted: false },
+      { y: -3, mode: 1, inverted: false },
+      { y: 120, inverted: true },
+      { y: -120, inverted: true },
+      { y: 100, inverted: true, momentum: true },
+    ], 0.7), [true, true, true, true, false]);
+    assert.deepEqual(await intents(page), [
+      ["SEEK_STEPS", { argument: -1 }],
+      ["SEEK_STEPS", { argument: 1 }],
+      ["SEEK_STEPS", { argument: 1 }],
+      ["SEEK_STEPS", { argument: -1 }],
+    ]);
+  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
+});
+
+test("disabled mouse wheel notches remain page scrolls", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    assert.deepEqual(await scrollSeekBar(page, [{ y: 100, inverted: false }], 0.7), [false]);
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
+test("mouse wheel notches do not take over a page scroll until it pauses", async () => {
+  await withSeekBar(async (page) => {
+    await restCursorOnSeekBar(page, 0.7);
+    await clearCalls(page);
+    const prevented = await fixture(page, ({ element }) => {
+      const bar = element.shadowRoot.querySelector("[part=seekbar]");
+      const track = element.shadowRoot.querySelector("[part=seekbar-track]").getBoundingClientRect();
+      const x = track.left + track.width * 0.7;
+      const y = track.top + track.height / 2;
+      const now = performance.now();
+      const fire = (target, time) => {
+        const event = new WheelEvent("wheel", { bubbles: true, composed: true, cancelable: true, deltaY: 3, deltaMode: 1, clientX: x, clientY: y });
+        Object.defineProperty(event, "timeStamp", { value: now + time });
+        Object.defineProperty(event, "webkitDirectionInvertedFromDevice", { value: false });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      return [fire(document.body, 0), fire(bar, 100), fire(bar, 400), fire(bar, 701), fire(bar, 717)];
+    });
+    assert.deepEqual(prevented, [false, false, false, true, true]);
+    assert.deepEqual(await intents(page), [
+      ["SEEK_STEPS", { argument: -1 }],
+      ["SEEK_STEPS", { argument: -1 }],
+    ]);
+  }, { settings: { ...defaults, "ui.seek_on_horizontal_scroll": true } });
 });
 
 test("the mouse position is forgotten when the page changes visibility or the player reconnects", async () => {
