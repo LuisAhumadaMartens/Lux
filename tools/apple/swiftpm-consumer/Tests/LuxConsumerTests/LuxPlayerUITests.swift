@@ -446,7 +446,7 @@ final class LuxUIRenderingTests: XCTestCase {
     @MainActor
     func testMotionChangesReachTheEngineAndPreserveLoadingAndBufferingSpeech() throws {
         let player = try LuxPlayer()
-        try player.setSetting("cat.lux.theme.edge", for: LuxSettings.uiThemeId)
+        try player.setSetting("cat.lux.theme.laser", for: LuxSettings.uiThemeId)
         let ui = try LuxUI(player: player, layout: Destination.current.layout)
         let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
         let density = DesignTokens.Density.platformDefault

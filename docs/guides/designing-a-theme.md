@@ -12,7 +12,7 @@ sRGB](https://github.com/LuisAhumadaMartens/Lux/issues/1758). Drawing your whole
 or the [desktop window API](../architecture/desktop-ui.md#switching-and-registering-themes).
 
 A Lux theme is a folder of data: a manifest, design tokens and SVG icons. It holds no code, style sheets or markup, so
-one theme describes the look on every platform. This guide turns a copy of the classic theme into a theme called Dusk,
+one theme describes the look on every platform. This guide turns a copy of the Daylight theme into a theme called Dusk,
 with a teal accent, a one-row control bar and a rounder play icon.
 
 You need `lux-theme`, the `lux-theme` target of a desktop build of Lux (see [CONTRIBUTING](../../CONTRIBUTING.md)).
@@ -72,7 +72,7 @@ and under 240 pixels they are not offered. A theme needs nothing for this.
 ## Start from a copy
 
 ```sh
-cp -R themes/classic dusk
+cp -R themes/daylight dusk
 ```
 
 A theme folder holds these files. `theme.json` is the only one that is required, and anything not listed here is
@@ -101,7 +101,7 @@ the life of the theme.
   "id": "com.example.theme.dusk",
   "name": "Dusk",
   "version": "0.1.0",
-  "description": "Classic with a teal accent, a one-row control bar and a rounder play icon."
+  "description": "Daylight with a teal accent, a one-row control bar and a rounder play icon."
 }
 ```
 
@@ -111,11 +111,11 @@ Then check it, and check again after each change.
 lux-theme check --strict dusk
 ```
 
-The copy is accepted. It keeps a few contrast warnings from the classic theme, for its pressed buttons.
+The copy is accepted. It keeps contrast warnings from the Daylight theme, whose buttons pass the minimum ratio but not the enhanced one.
 
 ## Change the accent colour
 
-Tokens name every colour, size and duration that a renderer reads. The classic theme keeps them in three tiers:
+Tokens name every colour, size and duration that a renderer reads. The Daylight theme keeps its accent and track colours in `tokens/theme.tokens.json` and the rest in three tiers:
 
 - **primitives** are the palette, such as `color.blue.500`;
 - **semantic** tokens give a primitive a role, such as `color.accent.played`;
@@ -154,6 +154,7 @@ Then add it to the end of the base files in the manifest:
   "tokens": {
     "base": [
       "tokens/primitives.tokens.json",
+      "tokens/theme.tokens.json",
       "tokens/semantic.tokens.json",
       "tokens/components.tokens.json",
       "tokens/accent.tokens.json"
@@ -229,7 +230,7 @@ picture through: 3 px where `ui.progress.rest_height_px` is up to 5, and 4 px ab
 of the line, the cut ends are straight, and the chapter's name heads the time while a finger drags the line. Every
 official theme sets it. Cuts are left out near an ad mark, on live streams, during ads and in players under 240 px.
 
-This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.
+This adds a desktop layout with everything in one row. Phones and televisions keep their existing layouts.
 
 ```json title="test/fixtures/theme_design/layout.json"
 {
@@ -247,7 +248,7 @@ This adds a desktop layout with everything in one row. Phones and televisions ke
       "rest": "trailing",
       "regions": {
         "bottom": {
-          "surface": "band",
+          "surface": "bar",
           "rows": [
             [
               { "item": "slot", "slot": "leading" },
@@ -263,7 +264,7 @@ This adds a desktop layout with everything in one row. Phones and televisions ke
 }
 ```
 
-A `surface` is what a region is drawn on. `band` is the scrim that the classic theme defines under `surfaces`.
+A `surface` is what a region is drawn on. `bar` is the scrim that the Daylight theme defines under `surfaces`.
 
 ## Change an icon
 
@@ -280,7 +281,7 @@ The reader accepts shapes, groups, gradients and clip paths. Paint is `currentCo
 file, and a `data-token` attribute can name a colour token instead. Literal colours, text, images, styles, scripts and
 external references are rejected.
 
-Save this as `dusk/icons/play.svg`, over the classic icon:
+Save this as `dusk/icons/play.svg`, over the Daylight icon:
 
 ```xml title="test/fixtures/theme_design/play.svg"
 <svg viewBox="0 0 24 24"><path d="M 8 5.5 C 8 4.3 9.3 3.6 10.3 4.2 L 19.5 10.3 C 20.7 11.1 20.7 12.9 19.5 13.7 L 10.3 19.8 C 9.3 20.4 8 19.7 8 18.5 Z"/></svg>
@@ -453,6 +454,7 @@ Add it to the base files of `dusk-faint/theme.json`:
   "tokens": {
     "base": [
       "tokens/primitives.tokens.json",
+      "tokens/theme.tokens.json",
       "tokens/semantic.tokens.json",
       "tokens/components.tokens.json",
       "tokens/accent.tokens.json",
@@ -506,18 +508,18 @@ Build your folder into Lux with the CMake variable `LUX_THEMES`, which lists the
 the tools that [CONTRIBUTING](../../CONTRIBUTING.md) lists for a desktop build.
 
 ```sh
-cmake --preset release -DLUX_BUILD_TESTS=OFF -DLUX_THEMES="dusk;themes/classic"
+cmake --preset release -DLUX_BUILD_TESTS=OFF -DLUX_THEMES="dusk;themes/daylight"
 cmake --build --preset release
 ```
 
 The build compiles `dusk` with `lux-theme` and stops if the theme is rejected. The list replaces the official themes,
-and its first folder is the default, so this player starts with Dusk and also holds Classic. It takes folders, not
+and its first folder is the default, so this player starts with Dusk and also holds Daylight. It takes folders, not
 `.lux` bundles. CMake remembers the list in the build directory; configure with `-ULUX_THEMES` to embed the official
 themes again. [Embedding themes](../architecture/theme-bundle.md#embedding-themes-in-the-build) covers cross builds.
 
 Two settings choose what a player draws from what it embeds:
 
-- `ui.theme.id` is the `id` of a manifest, such as `cat.lux.theme.classic`. Empty selects the default theme.
+- `ui.theme.id` is the `id` of a manifest, such as `cat.lux.theme.daylight`. Empty selects the default theme.
 - `ui.theme.options` is a list of `name=value` entries, such as `accent=amber`.
 
 Use the active theme's declarations when offering choices in an app. Omitting an entry selects its declared

@@ -90,6 +90,7 @@
   <string name="notice_subtitles" formatted="false">[Súbtítlés çáñ’t bé shówñ. ~~~]</string>
   <string name="notice_up_next" formatted="false">[Úp ñéxt ~~~]</string>
   <string name="notice_up_next_in" formatted="false">[Úp ñéxt íñ {seconds} ~~~]</string>
+  <string name="seek_ad_mark" formatted="false">[Ád ~~~]</string>
   <string name="statistics_audio" formatted="false">[Áúdíó ~~~]</string>
   <string name="statistics_bitrate" formatted="false">[Bít ráté ~~~]</string>
   <string name="statistics_buffer" formatted="false">[Búffér ~~~]</string>

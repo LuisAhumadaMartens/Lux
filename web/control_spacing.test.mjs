@@ -29,6 +29,12 @@ test("a narrow player limits the distances and the text", () => {
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 620, height: 348 }).side, 36);
 });
 
+test("the area under a button stops above a bar along the edge", () => {
+  const sides = ({ buttonAbove, buttonBelow }) => [buttonAbove, buttonBelow];
+  assert.deepEqual(sides(controlSpacing(COMET, { ...WIDE, width: 240, height: 135, edge: true })), [14, 6]);
+  assert.deepEqual(sides(controlSpacing(COMET, { ...WIDE, width: 620, height: 348, edge: true })), [10, 10]);
+});
+
 test("an upright player has its own distances", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 360, height: 640 }),
     {
@@ -66,6 +72,12 @@ test("neighbouring pointer targets meet in the middle of the space between them"
       assert.equal(seekReach, Math.min(Math.ceil(rowGap / 2), reach));
     }
   }
+});
+
+test("large pointer targets stop at the gap to the row of the seek bar", () => {
+  const { buttonAbove, rowGap, rowReach } = controlSpacing(DAWN, { ...WIDE, target: 66 });
+  assert.ok(buttonAbove > rowReach);
+  assert.equal(rowReach, Math.max(rowGap, 12));
 });
 
 test("touch buttons have the design's area around their icon", () => {

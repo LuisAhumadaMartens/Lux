@@ -4,7 +4,7 @@
 see [ADR-0041](../docs/adr/0041-releases-and-package-publication.md).
 
 The [contract](contract/README.md) defines the public token names, types, descriptions, stability,
-component aliases, dimension bounds and contrast roles. The [classic token sources](../themes/classic/tokens/)
+component aliases, dimension bounds and contrast roles. The [design token sources](../tools/design/tokens/)
 hold the values staged for the first official theme in the stable DTCG 2025.10
 [Format](https://www.designtokens.org/TR/2025.10/format/),
 [Color](https://www.designtokens.org/TR/2025.10/color/) and
@@ -45,7 +45,7 @@ amend accepted ADRs.
 
 ## Contexts and rollout
 
-`tools/design/classic.resolver.json` follows the DTCG Resolver 2025.10 module. Its orthogonal modifiers and defaults are:
+`tools/design/tokens.resolver.json` follows the DTCG Resolver 2025.10 module. Its orthogonal modifiers and defaults are:
 
 | Modifier | Contexts | Default |
 |-----------|----------|---------|

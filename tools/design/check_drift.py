@@ -10,8 +10,8 @@ from replay_defaults import SOURCE_PATH
 from token_model import COMMAND, ROOT
 from up_next_defaults import SOURCE_PATH as UP_NEXT_PATH
 
-SOURCE = "themes/classic/tokens"
-RESOLVER = "tools/design/classic.resolver.json"
+SOURCE = "tools/design/tokens"
+RESOLVER = "tools/design/tokens.resolver.json"
 GIT = ("git", "-c", "user.name=drift", "-c", "user.email=drift@invalid",
        "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false")
 

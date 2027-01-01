@@ -815,14 +815,14 @@ TEST_F(CApiUiTest, SettingsChangedThroughTheApiReachTheRunningUi) {
   ASSERT_NE(driver, nullptr);
   Take(ui);
   EXPECT_TRUE(Has(Read(ui, LUX_UI_SECTION_CONTROLS), R"("name":"mute")"));
-  EXPECT_EQ(driver->Config().auto_hide_ms, 3000);
+  EXPECT_EQ(driver->Config().auto_hide_ms, 2500);
   const std::string_view delay_key = "ui.controls.auto_hide_ms";
   ASSERT_EQ(lux_settings_set(player_handle_, delay_key.data(), delay_key.size(),
                              "1200", 4),
             LUX_STATUS_OK);
   const lux_ui_intent activity = Intent(LUX_UI_INTENT_POINTER_ACTIVITY);
   ASSERT_EQ(lux_ui_dispatch(ui, &activity), LUX_STATUS_OK);
-  EXPECT_EQ(driver->Config().auto_hide_ms, 3000);
+  EXPECT_EQ(driver->Config().auto_hide_ms, 2500);
   const std::string_view options_key = "ui.theme.options";
   const std::string_view kept = "controls=always";
   ASSERT_EQ(lux_settings_set(player_handle_, options_key.data(),
@@ -907,6 +907,7 @@ umbra::ui::PictureGeometry Picture(int32_t width, int32_t height,
 }
 
 TEST_F(CApiUiTest, TheSizeSectionReportsTheFixedRatioBeforeAnyPicture) {
+  SetSetting(player_handle_, "ui.size.mode", "fixed");
   const lux_ui_handle ui = CreateUi();
   const lux_ui_frame first = Take(ui);
   EXPECT_NE(first.changed_sections & Bit(LUX_UI_SECTION_SIZE), 0U);
@@ -919,6 +920,7 @@ TEST_F(CApiUiTest, TheSizeSectionReportsTheFixedRatioBeforeAnyPicture) {
 }
 
 TEST_F(CApiUiTest, TheSizeSectionFollowsTheSizeSettings) {
+  SetSetting(player_handle_, "ui.size.mode", "fixed");
   const lux_ui_handle ui = CreateUi();
   const lux_ui_frame first = Take(ui);
   SetSetting(player_handle_, "ui.size.aspect_ratio", "4:3");
@@ -997,6 +999,7 @@ TEST_F(CApiUiTest, TheSizeVersionRisesOncePerLatchAndNotForARenditionSwitch) {
 }
 
 TEST_F(CApiUiTest, TheModesSectionCarriesTheRatioOfThePictureShown) {
+  SetSetting(player_handle_, "ui.size.mode", "fixed");
   const lux_ui_handle ui = CreateUi();
   umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
   ASSERT_NE(driver, nullptr);
@@ -2181,8 +2184,28 @@ TEST_F(CApiUiThemeTest, TheAnimationAndSurfaceSectionsCrossTheAbi) {
   EXPECT_NE(surfaces.Find("filters")->Find("frost"), nullptr);
 }
 
-TEST_F(CApiUiThemeTest, WithoutAThemeTheAnimationSectionSchedulesNothing) {
+TEST_F(CApiUiThemeTest, AThemeWithoutAnimationsSchedulesNothing) {
+  const std::string fixture = umbra::theme::manifest_testing::ReadText(
+      std::string(LUX_THEME_FIXTURES) + "/harbour.theme.json");
+  const std::size_t start = fixture.find(R"("animations": {)");
+  ASSERT_NE(start, std::string::npos);
+  std::size_t end = fixture.find('{', start);
+  for (int depth = 0; end < fixture.size(); ++end) {
+    if (fixture[end] == '{') {
+      ++depth;
+    } else if (fixture[end] == '}') {
+      --depth;
+    }
+    if (depth == 0) {
+      break;
+    }
+  }
+  std::unique_ptr<umbra::theme::ThemeFeed> feed =
+      MakeFeed(fixture.substr(start, end - start + 1), R"("animations": {})");
+  ASSERT_NE(feed, nullptr);
   const lux_ui_handle ui = CreateUi();
+  ASSERT_EQ(umbra::c_api::internal::AttachUiTheme(ui, std::move(feed)),
+            LUX_STATUS_OK);
   Take(ui);
   ShowControlsAgain(ui);
   const lux_ui_frame frame = Take(ui);
@@ -2417,7 +2440,7 @@ TEST_F(CApiUiThemeTest, ANewUiCarriesTheBuildsDefaultTheme) {
     EXPECT_FALSE(Read(ui, section).empty()) << section;
   }
   const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
-  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+  EXPECT_EQ(StringOf(palette.Find("theme")), "cat.lux.theme.dawn");
   EXPECT_EQ(StringOf(palette.Find("palette")), "srgb");
   EXPECT_EQ(lux_ui_report_gamut(ui, LUX_UI_GAMUT_REC2020), LUX_STATUS_OK);
   EXPECT_NE(Take(ui).changed_sections & (1U << LUX_UI_SECTION_THEME_PALETTE),
@@ -2428,24 +2451,31 @@ TEST_F(CApiUiThemeTest, ANewUiCarriesTheBuildsDefaultTheme) {
 }
 
 TEST_F(CApiUiThemeTest, UiThemeIdNamingTheDefaultSelectsIt) {
-  SetThemeId("cat.lux.theme.classic");
+  SetThemeId("cat.lux.theme.dawn");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(
       StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
-      "cat.lux.theme.classic");
+      "cat.lux.theme.dawn");
 }
 
-TEST_F(CApiUiThemeTest, UiThemeIdNamingNoEmbeddedThemeRefusesTheUi) {
+TEST_F(CApiUiThemeTest, UiThemeIdNamingNoEmbeddedThemeDrawsTheDefault) {
   SetThemeId("cat.lux.theme.missing");
-  lux_ui_config config{};
-  config.struct_size = sizeof(config);
-  lux_ui_handle ui = 9;
-  EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui),
-            LUX_STATUS_INVALID_ARGUMENT);
-  EXPECT_EQ(ui, 0U);
-  SetThemeId("");
-  EXPECT_NE(CreateUi(), 0U);
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.dawn");
+}
+
+TEST_F(CApiUiThemeTest, MissingThemeWithStaleOptionsDrawsTheDefault) {
+  SetThemeId("cat.lux.theme.missing");
+  SetApp("ui.theme.options", "accent=amber");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.dawn");
 }
 
 TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndKeepsTheBuildsDefaultTheme) {
@@ -2457,7 +2487,7 @@ TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndKeepsTheBuildsDefaultTheme) {
   EXPECT_EQ(Take(ui).changed_sections, kEverySection);
   EXPECT_EQ(
       StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
-      "cat.lux.theme.classic");
+      "cat.lux.theme.dawn");
 }
 
 TEST_F(CApiUiThemeTest, ANewUiLaysOutTheBuildsDefaultTheme) {
@@ -2465,43 +2495,43 @@ TEST_F(CApiUiThemeTest, ANewUiLaysOutTheBuildsDefaultTheme) {
   Take(ui);
   const Json layout = Parsed(Read(ui, LUX_UI_SECTION_LAYOUT));
   EXPECT_TRUE(std::get<bool>(layout.Find("active")->value));
-  EXPECT_EQ(StringOf(layout.Find("name")), "two_row");
+  EXPECT_EQ(StringOf(layout.Find("name")), "two_rows");
 }
 
 TEST_F(CApiUiThemeTest, ANewUiFallsBackFromALayoutTheThemeLacks) {
   SetApp("ui.layout.desktop", "nowhere");
   const lux_ui_handle ui = CreateDrawingUi();
   Take(ui);
-  EXPECT_EQ(LayoutName(ui), "two_row");
+  EXPECT_EQ(LayoutName(ui), "two_rows");
 }
 
 TEST_F(CApiUiThemeTest, TheProgressSectionFollowsItsThemeNotTheApp) {
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
-            "buffered");
-  SetApp("ui.progress.rest", "line");
+            "line");
+  SetApp("ui.progress.rest", "hidden");
   EXPECT_EQ(Take(ui).changed_sections, 0U);
-  EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  EXPECT_EQ(Setting("ui.progress.rest"), "line");
+  SetApp("ui.theme.id", "cat.lux.theme.daylight");
   Take(ui);
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
-            "line");
+            "buffered");
 }
 
 TEST_F(CApiUiThemeTest, AUiInstallsTheSettingsOfItsThemeAndRemovesThem) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.meridian");
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
   EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
-  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  EXPECT_EQ(Setting("ui.time.mode"), "split_remaining");
   EXPECT_EQ(Setting("ui.progress.rest"), "line");
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "line");
   const umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
   ASSERT_NE(driver, nullptr);
-  EXPECT_EQ(driver->Config().time_mode, umbra::ui::TimeMode::kRemaining);
+  EXPECT_EQ(driver->Config().time_mode, umbra::ui::TimeMode::kSplitRemaining);
   EXPECT_EQ(driver->Config().progress_rest, umbra::ui::ProgressRest::kLine);
   ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
@@ -2518,7 +2548,8 @@ TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
   ASSERT_EQ(lux_ui_destroy(first), LUX_STATUS_OK);
   const penumbra::test::FakePlayer* port_player = ports_.back()->LatestPlayer();
   ASSERT_NE(port_player, nullptr);
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
+  SetApp("ui.theme.options", "fill=ambient");
   const std::size_t before = port_player->DisplayUpdates().size();
   const lux_ui_handle ui = CreateUi();
   ASSERT_GT(port_player->DisplayUpdates().size(), before);
@@ -2530,18 +2561,18 @@ TEST_F(CApiUiThemeTest, TheThemeSettingsReachTheEngineBeforeTheCallReturns) {
 }
 
 TEST_F(CApiUiThemeTest, AppValuesOutrankTheThemeOnlyOutsideWhatItOwns) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.meridian");
   SetApp("ui.time.mode", "elapsed_total");
   SetApp("ui.progress.rest", "hidden");
-  SetApp("ui.video.fill.mode", "solid");
+  SetApp("ui.video.fill.mode", "ambient");
   SetApp("ui.video.fit", "contain");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   EXPECT_EQ(Setting("ui.video.fit"), "contain");
-  EXPECT_EQ(Setting("ui.video.fill.mode"), "ambient");
-  EXPECT_EQ(Setting("ui.time.mode"), "remaining");
+  EXPECT_EQ(Setting("ui.video.fill.mode"), "solid");
+  EXPECT_EQ(Setting("ui.time.mode"), "split_remaining");
   EXPECT_EQ(Setting("ui.progress.rest"), "line");
-  EXPECT_EQ(Setting("ui.progress.knob"), "never");
+  EXPECT_EQ(Setting("ui.progress.knob"), "awake");
   EXPECT_EQ(StringOf(Parsed(Read(ui, LUX_UI_SECTION_PROGRESS)).Find("rest")),
             "line");
   ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
@@ -2613,7 +2644,7 @@ TEST_F(CApiUiThemeTest, AnOmittedCycleDoesNotUseLegacyToggleValues) {
 }
 
 TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
@@ -2629,7 +2660,7 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeReplacesTheSettingsLayer) {
 }
 
 TEST_F(CApiUiThemeTest, AThemeWithARejectedSettingLeavesNoThemeLayer) {
-  SetApp("ui.theme.id", "cat.lux.theme.edge");
+  SetApp("ui.theme.id", "cat.lux.theme.laser");
   const lux_ui_handle ui = CreateUi();
   Take(ui);
   std::unique_ptr<umbra::theme::ThemeFeed> feed = MakeFeed(
@@ -2644,7 +2675,16 @@ TEST_F(CApiUiThemeTest, AThemeWithARejectedSettingLeavesNoThemeLayer) {
 
 TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {
   SetApp("ui.layout.tv", "nowhere");
+  const std::string_view order =
+      "\"trailing\": [\n          \"settings\",\n          \"pip\",\n"
+      "          \"fullscreen\"";
+  const std::string_view reversed =
+      "\"trailing\": [\n          \"fullscreen\",\n          \"pip\",\n"
+      "          \"settings\"";
   const lux_ui_handle ui = CreateUi(LUX_UI_LAYOUT_TV);
+  ASSERT_EQ(
+      umbra::c_api::internal::AttachUiTheme(ui, MakeFeed(order, reversed)),
+      LUX_STATUS_OK);
   Take(ui);
   const std::string controls = Read(ui, LUX_UI_SECTION_CONTROLS);
   const std::string focus = Read(ui, LUX_UI_SECTION_FOCUS);
@@ -2654,6 +2694,9 @@ TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {
   ASSERT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
   SetApp("ui.layout.tv", "");
   const lux_ui_handle drawing = CreateDrawingUi(LUX_UI_LAYOUT_TV);
+  ASSERT_EQ(
+      umbra::c_api::internal::AttachUiTheme(drawing, MakeFeed(order, reversed)),
+      LUX_STATUS_OK);
   Take(drawing);
   EXPECT_NE(Read(drawing, LUX_UI_SECTION_CONTROLS), controls);
   EXPECT_NE(Read(drawing, LUX_UI_SECTION_FOCUS), focus);
@@ -2671,7 +2714,7 @@ TEST_F(CApiUiThemeTest, AnAttachedThemeMovesNoControlOfARendererThatDrawsNone) {
   EXPECT_FALSE(std::get<bool>(
       Parsed(Read(ui, LUX_UI_SECTION_LAYOUT)).Find("active")->value));
   const Json palette = Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE));
-  EXPECT_NE(StringOf(palette.Find("theme")), "cat.lux.theme.classic");
+  EXPECT_NE(StringOf(palette.Find("theme")), "cat.lux.theme.daylight");
 }
 
 TEST_F(CApiUiThemeTest, AConfigurationThatEndsBeforeTheLayoutFlagDrawsNone) {

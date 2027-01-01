@@ -93,6 +93,7 @@ internal object UiStringCatalogue {
     "notice.subtitles" to mapOf("en" to "Subtitles can’t be shown.", "es" to "No se pueden mostrar los subtítulos.", "ca" to "No es poden mostrar els subtítols.", "ru" to "Не удаётся показать субтитры.", "en-XA" to "[Súbtítlés çáñ’t bé shówñ. ~~~]", "ar-XB" to "[Subtitles can’t be shown.]"),
     "notice.up_next" to mapOf("en" to "Up next", "es" to "A continuación", "ca" to "A continuació", "ru" to "Далее", "en-XA" to "[Úp ñéxt ~~~]", "ar-XB" to "[Up next]"),
     "notice.up_next_in" to mapOf("en" to "Up next in {seconds}", "es" to "A continuación en {seconds}", "ca" to "A continuació en {seconds}", "ru" to "Далее через {seconds}", "en-XA" to "[Úp ñéxt íñ {seconds} ~~~]", "ar-XB" to "[Up next in {seconds}]"),
+    "seek.ad_mark" to mapOf("en" to "Ad", "es" to "Anuncio", "ca" to "Anunci", "ru" to "Реклама", "en-XA" to "[Ád ~~~]", "ar-XB" to "[Ad]"),
     "statistics.audio" to mapOf("en" to "Audio", "es" to "Audio", "ca" to "Àudio", "ru" to "Аудио", "en-XA" to "[Áúdíó ~~~]", "ar-XB" to "[Audio]"),
     "statistics.bitrate" to mapOf("en" to "Bit rate", "es" to "Tasa de bits", "ca" to "Taxa de bits", "ru" to "Битрейт", "en-XA" to "[Bít ráté ~~~]", "ar-XB" to "[Bit rate]"),
     "statistics.buffer" to mapOf("en" to "Buffer", "es" to "Búfer", "ca" to "Memòria", "ru" to "Буфер", "en-XA" to "[Búffér ~~~]", "ar-XB" to "[Buffer]"),

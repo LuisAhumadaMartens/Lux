@@ -10,7 +10,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXAMPLES = "test/themes/guide"
 GUIDES = ("docs/guides/theme-fonts.md", "docs/guides/theme-icons.md")
-STARTING_THEME = "themes/classic"
+STARTING_THEME = "themes/daylight"
 PATCH = "theme.patch.json"
 FACE = "test/antumbra/desktop_ui/captions/noto_sans_hebrew_subset.ttf"
 FACE_LICENCE = "test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt"

@@ -90,6 +90,7 @@
   <string name="notice_subtitles" formatted="false">No se pueden mostrar los subtítulos.</string>
   <string name="notice_up_next" formatted="false">A continuación</string>
   <string name="notice_up_next_in" formatted="false">A continuación en {seconds}</string>
+  <string name="seek_ad_mark" formatted="false">Anuncio</string>
   <string name="statistics_audio" formatted="false">Audio</string>
   <string name="statistics_bitrate" formatted="false">Tasa de bits</string>
   <string name="statistics_buffer" formatted="false">Búfer</string>

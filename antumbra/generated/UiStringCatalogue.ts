@@ -89,6 +89,7 @@ export type UiStringKey =
   | "notice.subtitles"
   | "notice.up_next"
   | "notice.up_next_in"
+  | "seek.ad_mark"
   | "statistics.audio"
   | "statistics.bitrate"
   | "statistics.buffer"
@@ -850,6 +851,14 @@ export const uiStrings = {
     "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
     "es": "A continuación en {seconds}",
     "ru": "Далее через {seconds}"
+  },
+  "seek.ad_mark": {
+    "ar-XB": "[Ad]",
+    "ca": "Anunci",
+    "en": "Ad",
+    "en-XA": "[Ád ~~~]",
+    "es": "Anuncio",
+    "ru": "Реклама"
   },
   "statistics.audio": {
     "ar-XB": "[Audio]",

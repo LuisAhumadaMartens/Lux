@@ -227,7 +227,7 @@ TEST(SectionDecodeTest, TechnicalDetailsDefaultToHidden) {
 }
 
 TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
-  for (const std::string name : {"classic", "edge", "inline"}) {
+  for (const std::string name : {"daylight", "laser", "comet"}) {
     std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + name + ".luxc",
                        std::ios::binary);
     const std::vector<std::uint8_t> bytes(
@@ -257,7 +257,7 @@ TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
       const auto animations =
           DecodeAnimationsSection(body(ThemeSection::kAnimations));
       ASSERT_TRUE(animations.ok()) << name << " " << animations.status();
-      EXPECT_EQ(animations->empty(), name != "edge") << name;
+      EXPECT_FALSE(animations->empty()) << name;
       const auto id = DecodeThemeId(body(ThemeSection::kPalette));
       ASSERT_TRUE(id.ok()) << id.status();
       EXPECT_EQ(*id, expected);
