@@ -1,7 +1,7 @@
 string(REPLACE "|" ";" IDS "${IDS}")
 string(REPLACE "|" ";" COMPILED "${COMPILED}")
 
-set(_format 4)
+set(_format 6)
 set(_shared_fragment 2147483648)
 
 function(read_number output hex byte)
@@ -71,7 +71,10 @@ foreach(_file IN LISTS COMPILED)
   math(EXPR _position "${_position} + 1")
 endforeach()
 
-set(_arrays "")
+set(_heads "")
+set(_heads_size 0)
+set(_structures "")
+set(_structures_size 0)
 set(_entries "")
 set(_shared_hex "")
 set(_shared_ends "")
@@ -104,17 +107,24 @@ foreach(_id IN LISTS IDS)
   endforeach()
   string(SHA256 _key "${_structure_${_position}}")
   if(NOT DEFINED _structure_of_${_key})
-    set(_structure_of_${_key} kStructure${_position})
-    array_text(_array kStructure${_position} "${_structure_${_position}}")
-    string(APPEND _arrays "${_array}")
+    string(LENGTH "${_structure_${_position}}" _size)
+    math(EXPR _size "${_size} / 2")
+    set(_structure_of_${_key} "${_structures_size}, ${_size}")
+    string(APPEND _structures "${_structure_${_position}}")
+    math(EXPR _structures_size "${_structures_size} + ${_size}")
   endif()
-  array_text(_array kTheme${_position} "${_head_${_position}}${_theme}")
-  string(APPEND _arrays "${_array}")
+  set(_head "${_head_${_position}}${_theme}")
+  string(LENGTH "${_head}" _size)
+  math(EXPR _size "${_size} / 2")
+  string(APPEND _heads "${_head}")
   string(APPEND _entries
-    "    {.id = \"${_id}\",\n     .compiled = kTheme${_position},\n"
+    "    {.id = \"${_id}\",\n"
+    "     .compiled = std::span(kHeads).subspan(${_heads_size}, ${_size}),\n"
     "     .shared = {.fragments = kFragments,\n"
     "                .fragment_ends = kFragmentEnds,\n"
-    "                .structure = ${_structure_of_${_key}}}},\n")
+    "                .structure = std::span(kStructures).subspan(\n"
+    "                    ${_structure_of_${_key}})}},\n")
+  math(EXPR _heads_size "${_heads_size} + ${_size}")
   math(EXPR _position "${_position} + 1")
 endforeach()
 
@@ -128,11 +138,14 @@ else()
     "constexpr std::uint32_t kFragmentEnds[] = {${_shared_ends}};\n\n")
 endif()
 
+array_text(_head_array kHeads "${_heads}")
+array_text(_structure_array kStructures "${_structures}")
+
 set(_text "#include <cstdint>\n#include <span>\n\n")
 string(APPEND _text "#include \"umbra/theme/embedded_themes.h\"\n\n")
 string(APPEND _text "namespace umbra::theme {\n\n")
 string(APPEND _text "std::span<const EmbeddedTheme> ${FUNCTION}();\n\nnamespace {\n\n")
-string(APPEND _text "${_shared}${_arrays}")
+string(APPEND _text "${_shared}${_head_array}${_structure_array}")
 string(APPEND _text "constexpr EmbeddedTheme kThemes[] = {\n${_entries}};\n\n}\n\n")
 string(APPEND _text
   "std::span<const EmbeddedTheme> ${FUNCTION}() { return kThemes; }\n\n}\n")

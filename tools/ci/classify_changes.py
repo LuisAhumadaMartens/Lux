@@ -47,7 +47,7 @@ SITE_FILES = frozenset({
     ".typos-adr.toml", ".typos.toml", ".vale.ini", "design/contract/contract.json"})
 SITE_PREFIXES = (
     "docs/", "tools/site/", "tools/vale/", "settings/", ".github/workflows/",
-    "tools/ci/", "brand/", "themes/classic/tokens/")
+    "tools/ci/", "brand/", "tools/design/tokens/")
 SITE_HEADER_PREFIXES = ("umbra/", "penumbra/", "antumbra/")
 SHADER_PREFIXES = (
     "penumbra/desktop/video/shaders/", "tools/shaders/", "cmake/ports/sdl3-shadercross/")
@@ -82,7 +82,7 @@ def is_docs_only(path):
 
 
 def needs_tokens(path):
-    if path in TOKEN_DOCS:
+    if path in TOKEN_DOCS or path in ("ui/replay.json", "ui/up_next.json"):
         return True
     return not is_docs_only(path) and path.startswith(TOKEN_PREFIXES)
 

@@ -143,6 +143,11 @@ public enum class PlaybackSeekDefaultMode(override val value: String) : LuxSetti
   Fast("fast"),
 }
 
+public enum class PlaybackSeekDragMode(override val value: String) : LuxSettingValue {
+  Accurate("accurate"),
+  Fast("fast"),
+}
+
 public enum class PlaybackSeekFastModeSnap(override val value: String) : LuxSettingValue {
   Previous("previous"),
   Nearest("nearest"),
@@ -251,6 +256,20 @@ public enum class UiTimeMode(override val value: String) : LuxSettingValue {
   SplitTotal("split_total"),
   SplitRemaining("split_remaining"),
   Remaining("remaining"),
+}
+
+public enum class VideoPreferredCodec(override val value: String) : LuxSettingValue {
+  Auto("auto"),
+  H264("h264"),
+  Hevc("hevc"),
+  Av1("av1"),
+  Vp9("vp9"),
+}
+
+public enum class VideoPreferredRange(override val value: String) : LuxSettingValue {
+  Auto("auto"),
+  Hdr("hdr"),
+  Sdr("sdr"),
 }
 
 public object LuxSettings {
@@ -549,6 +568,8 @@ public object LuxSettings {
   @JvmField
   public val PLAYBACK_SEEK_DEFAULT_MODE: LuxSettingKey<PlaybackSeekDefaultMode> = enumSetting("playback.seek.default_mode", PlaybackSeekDefaultMode.entries)
   @JvmField
+  public val PLAYBACK_SEEK_DRAG_MODE: LuxSettingKey<PlaybackSeekDragMode> = enumSetting("playback.seek.drag_mode", PlaybackSeekDragMode.entries)
+  @JvmField
   public val PLAYBACK_SEEK_FAST_MODE_SNAP: LuxSettingKey<PlaybackSeekFastModeSnap> = enumSetting("playback.seek.fast_mode_snap", PlaybackSeekFastModeSnap.entries)
   @JvmField
   public val PLAYBACK_SYNC_AUDIO_OFFSET_MS: LuxSettingKey<Long> = longSetting("playback.sync.audio_offset_ms")
@@ -639,6 +660,10 @@ public object LuxSettings {
   @JvmField
   public val UI_CONTROLS_AUTO_HIDE_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_ms")
   @JvmField
+  public val UI_CONTROLS_AUTO_HIDE_TOUCH_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_touch_ms")
+  @JvmField
+  public val UI_CONTROLS_AUTO_HIDE_TV_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_tv_ms")
+  @JvmField
   public val UI_CONTROLS_HIDDEN: LuxSettingKey<List<String>> = stringListSetting("ui.controls.hidden")
   @JvmField
   public val UI_CONTROLS_IDLE: LuxSettingKey<UiControlsIdle> = enumSetting("ui.controls.idle", UiControlsIdle.entries)
@@ -712,6 +737,10 @@ public object LuxSettings {
   public val UI_TIME_TOGGLE: LuxSettingKey<List<String>> = stringListSetting("ui.time.toggle")
   @JvmField
   public val UI_TV_SEEK_STEP_MS: LuxSettingKey<Long> = longSetting("ui.tv.seek_step_ms")
+  @JvmField
+  public val VIDEO_PREFERRED_CODEC: LuxSettingKey<VideoPreferredCodec> = enumSetting("video.preferred_codec", VideoPreferredCodec.entries)
+  @JvmField
+  public val VIDEO_PREFERRED_RANGE: LuxSettingKey<VideoPreferredRange> = enumSetting("video.preferred_range", VideoPreferredRange.entries)
   @JvmStatic
   public val all: List<LuxSettingKey<*>>
     get() = listOf(
@@ -862,6 +891,7 @@ public object LuxSettings {
       PLAYBACK_RATE_MAX,
       PLAYBACK_RATE_MIN,
       PLAYBACK_SEEK_DEFAULT_MODE,
+      PLAYBACK_SEEK_DRAG_MODE,
       PLAYBACK_SEEK_FAST_MODE_SNAP,
       PLAYBACK_SYNC_AUDIO_OFFSET_MS,
       PLAYBACK_SYNC_FRAME_DROP_LATENESS_PERCENT,
@@ -907,6 +937,8 @@ public object LuxSettings {
       TRACKS_AUDIO_PREFER_DESCRIPTIONS,
       TRACKS_AUDIO_PREFERRED_LANGUAGES,
       UI_CONTROLS_AUTO_HIDE_MS,
+      UI_CONTROLS_AUTO_HIDE_TOUCH_MS,
+      UI_CONTROLS_AUTO_HIDE_TV_MS,
       UI_CONTROLS_HIDDEN,
       UI_CONTROLS_IDLE,
       UI_CONTROLS_ORDER,
@@ -944,5 +976,7 @@ public object LuxSettings {
       UI_TIME_MODE,
       UI_TIME_TOGGLE,
       UI_TV_SEEK_STEP_MS,
+      VIDEO_PREFERRED_CODEC,
+      VIDEO_PREFERRED_RANGE,
     )
 }

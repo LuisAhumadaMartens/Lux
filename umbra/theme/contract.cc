@@ -31,6 +31,18 @@ class ContractReader {
     contract.version = Integer(Member(*top, "contract"), "contract");
     contract.format = Integer(Member(*top, "format"), "format");
     contract.schemes = Strings(Member(*top, "schemes"), "schemes");
+    const auto& menu = Object(Member(*top, "settingsMenu"), "settingsMenu");
+    contract.settings_menu_styles =
+        Strings(Member(menu, "styles"), "settingsMenu.styles");
+    contract.default_settings_menu =
+        String(Member(menu, "default"), "settingsMenu.default");
+    if (!contract.settings_menu_styles.contains(
+            contract.default_settings_menu)) {
+      Fail("settingsMenu.default");
+    }
+    const auto& statistics = Object(Member(*top, "statistics"), "statistics");
+    contract.statistics_surfaces =
+        Strings(Member(statistics, "surfaces"), "statistics.surfaces");
     ReadTokens(*top, contract);
     ReadIcons(*top, contract);
     ReadControls(*top, contract);
@@ -170,6 +182,17 @@ class ContractReader {
         Object(Member(top, "icons"), "icons");
     contract.replaceable_icons =
         Strings(Member(icons, "replaceable"), "icons.replaceable");
+    if (const base::JsonValue* introduction = Member(icons, "introduced")) {
+      for (const base::JsonMember& icon :
+           Object(introduction, "icons.introduced")) {
+        const int64_t version = Integer(&icon.value, icon.key);
+        if (!contract.replaceable_icons.contains(icon.key) || version < 2 ||
+            version > contract.version) {
+          Fail(icon.key);
+        }
+        contract.icon_introduction.emplace(icon.key, version);
+      }
+    }
     contract.route_icons = Strings(Member(icons, "route"), "icons.route");
     const base::JsonValue::Object& route =
         Object(Member(top, "routeControls"), "routeControls");
@@ -292,6 +315,14 @@ class ContractReader {
       const base::JsonValue::Object& body = Object(&slot.value, slot.key);
       AnimationSlot parsed;
       parsed.is_loop = String(Member(body, "kind"), slot.key) == "loop";
+      if (const base::JsonValue* reduced = Member(body, "reduced")) {
+        const std::optional<bool> allowed = AsBool(reduced);
+        if (!allowed.has_value()) {
+          Fail("animations.slots.reduced");
+        } else {
+          parsed.allows_reduced = *allowed;
+        }
+      }
       parsed.direction = String(Member(body, "direction"), slot.key);
       parsed.icons = StringList(Member(body, "icons"), slot.key);
       parsed.targets = Strings(Member(body, "targets"), slot.key);

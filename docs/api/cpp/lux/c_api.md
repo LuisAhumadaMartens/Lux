@@ -914,8 +914,9 @@ The modes section reports the effective control bar direction after applying `ui
 
 \var lux_ui_config::draws_theme_layout
 Set to 1 when the renderer places its controls from the layout section. The UI then orders the controls and builds the
-focus graph as the theme's layout says. With 0, also the value for a configuration that ends before this field, the
-layout section stays inactive and the controls keep their slot arrangement. Only 0 and 1 are valid.
+focus graph as the theme's layout says, and a theme's settings menu style moves through the menu as that style draws
+it. With 0, also the value for a configuration that ends before this field, the layout section stays inactive, the
+controls keep their slot arrangement and the menu opens one page at a time. Only 0 and 1 are valid.
 
 \struct lux_ui_contexts
 What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
@@ -971,7 +972,8 @@ One event that the host's ad provider observed, reported so that the UI enters, 
 The UI ad event structure.
 
 \var lux_ui_ad_event::struct_size
-The caller-supplied size, at least `sizeof(lux_ui_ad_event)`.
+The caller-supplied size, `sizeof(lux_ui_ad_event)`. The smaller size from before
+`duration_seconds` was added is still accepted.
 
 \var lux_ui_ad_event::type
 The event, as a `LUX_UI_AD_EVENT_*` value.
@@ -995,6 +997,10 @@ The position in the creative, read for `LUX_UI_AD_EVENT_PROGRESS`. A negative or
 \var lux_ui_ad_event::skip_offset_seconds
 The position from which the creative can be skipped, read for `LUX_UI_AD_EVENT_AD_START`. A negative or non-finite value
 means that it cannot be skipped.
+
+\var lux_ui_ad_event::duration_seconds
+The length of the running advertisement, or a negative or not-a-number value when
+it is not known. It is read only when `struct_size` covers it.
 
 \struct lux_theme_registration
 One theme bundle to register with a player, and what the app allows it to replace.
@@ -1557,6 +1563,9 @@ Asks the ad provider to pause the current creative.
 \def LUX_UI_EFFECT_AD_RESUME
 Asks the ad provider to resume the current creative.
 
+\def LUX_UI_EFFECT_PLAY_NEXT
+Asks the host to play the next video, after the countdown ends or the viewer chooses to play it now.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
@@ -1575,14 +1584,15 @@ Asks to seek to the fraction of the seek bar in `value`, from 0 to 1. The UI cla
 
 \def LUX_UI_INTENT_SCRUB_BEGIN
 Asks to start a scrub at the fraction of the seek bar in `value`, from 0 to 1. The UI clamps a finite value outside
-that range.
+that range. The scrub previews the fraction immediately. Seeking begins on the first move to a different fraction.
 
 \def LUX_UI_INTENT_SCRUB_MOVE
 Asks to move the scrub to the fraction of the seek bar in `value`, from 0 to 1. The UI clamps a finite value outside
 that range.
 
 \def LUX_UI_INTENT_SCRUB_END
-Asks to end the scrub with a precise seek to its position. It uses no operand.
+Asks to end the scrub with a seek to its position. A drag ends with a precise seek. A release without movement
+uses `playback.seek.default_mode`. It uses no operand.
 
 \def LUX_UI_INTENT_SCRUB_CANCEL
 Asks to end the scrub without that final seek. It uses no operand.
@@ -1660,7 +1670,9 @@ Asks to activate the highlighted menu item. It uses no operand.
 
 \def LUX_UI_INTENT_MENU_PICK
 Asks to highlight and activate the item at the index in `argument`, 0 or more, in the open menu level, as a pointer
-does. An index past the end of the level changes nothing.
+does. An index past the end of the level changes nothing. A settings menu that shows every section at once (the
+`sheet` and `drawer` styles) also takes a choice inside a section of its first page: the low 16 bits of `argument`
+are the index of the choice and the bits above them are the index of the section plus 1.
 
 \def LUX_UI_INTENT_SKIP_AD
 Asks to skip the ad; the UI emits `LUX_UI_EFFECT_SKIP_AD` when its skip control is enabled. It uses no operand.
@@ -1711,8 +1723,66 @@ Reports the distance in logical pixels from the pointer to the progress track, f
 intent clears it. The value must be finite.
 
 \def LUX_UI_INTENT_CYCLE_TIME_MODE
-Asks to advance the time display to the next mode in `ui.time.toggle`, wrapping at the end. It does nothing when that
+Asks to advance the time display to the next mode in the active theme’s clock cycle, wrapping at the end. It does nothing when that
 setting is empty. It uses no operand.
+
+\def LUX_UI_INTENT_USE_INPUT
+Reports the kind of input the viewer uses now, which sets the delay before the controls hide. It uses the `argument`
+operand: 0 is a mouse, a pen or a trackpad, 1 is touch and 2 is a remote control. It does not show the controls.
+
+\def LUX_UI_INTENT_DISMISS_NOTICE
+Takes away the notice that `modes.notice` asks for, before its time ends. It does nothing when no notice stands and
+does not show the controls. It uses no operand.
+
+\def LUX_UI_INTENT_PLAY_NEXT
+Asks to play the next video now. It does nothing unless the Up next card is showing. It uses no operand.
+
+\def LUX_UI_INTENT_CANCEL_UP_NEXT
+Stops the Up next countdown and leaves the card. It does nothing unless the countdown is running. It uses no operand.
+
+\def LUX_UI_INTENT_REPORT_UP_NEXT
+Reports whether the host has a next video to offer. A value above zero means it has one.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_BEGIN
+Reports that the viewer started holding the settings button, which opens the statistics code after five seconds. Bit 0
+of the `argument` operand says the hold is by touch and bit 1 that it is by a key. When statistics are not offered, a
+hold by a key opens the settings at once and any other hold does nothing.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_MOVE
+Reports how far the held pointer is from where it went down, in the `value` operand and in logical pixels. A finger may
+drift 44 and a mouse 24 before the hold is dropped.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_END
+Reports that the held pointer or key was released. A key released before the hold completes opens the settings. It uses
+no operand.
+
+\def LUX_UI_INTENT_STATISTICS_HOLD_CANCEL
+Drops the hold without any effect. It uses no operand.
+
+\def LUX_UI_INTENT_STATISTICS_SHOW_CODE
+Shows the code screen without a hold, for a secondary click on the settings button. A `value` above zero asks for the
+touch screen with its hint.
+
+\def LUX_UI_INTENT_STATISTICS_ENTER_CODE
+Enters one direction of the statistics code. The `argument` operand is one of the `LUX_UI_DIRECTION_` values and a
+`value` above zero says it was swiped. It closes the statistics panel instead when the panel is open and no menu is.
+
+\def LUX_UI_INTENT_STATISTICS_CLOSE
+Closes the code screen, or the statistics panel when no code screen is shown. It uses no operand.
+
+\def LUX_UI_INTENT_REPORT_AD_VOLUME
+Reports whether the ad bar has room for the volume control. A `value` of zero swaps it for a button that turns the
+sound on and shows only while the sound is off. A `value` above zero brings the volume control back.
+
+\def LUX_UI_INTENT_TOGGLE_ERROR_DETAILS
+Opens or closes More details on a fatal error that offers them. It does nothing otherwise. It uses no operand.
+
+\def LUX_UI_INTENT_POINTER_LEFT_PLAYER
+Reports that the mouse left the player, including through the window edge. Unlike `LUX_UI_INTENT_POINTER_LEFT`, this
+reports leaving the whole player, not just its controls. It uses no operand.
+
+\def LUX_UI_INTENT_POINTER_ENTERED_PLAYER
+Reports that the mouse re-entered the player. It restores the normal pointer auto-hide delay. It uses no operand.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
@@ -1912,7 +1982,7 @@ Reports that the client-side break has finished, so lux_player_get_current_ad_br
 Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and `LUX_STATUS_WRONG_THREAD` off the owner
 thread.
 
-\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping)
+\fn lux_status lux_player_set_ad_time_mapping(lux_handle player, const lux_ad_time_mapping* mapping, uint8_t* accepted)
 Sets the time mapping of an ad provider that maps the stream itself, such as the IMA DAI stream manager, or removes
 it when `mapping` is null.
 
@@ -1924,11 +1994,11 @@ ends its use, and the player then calls `release`, when it is set, once.
 
 Passing a mapping signals the stitched ad model. When the load has committed to another model, the player keeps
 that model's timeline and calls only the mapping's optional `release` callback, once, before the setter returns.
-The call returns `LUX_STATUS_OK` for both an accepted and a refused mapping. Passing null clears the mapping
-under every model.
+On `LUX_STATUS_OK`, the call writes 1 to `accepted` when the player accepts the mapping and 0 when it refuses it.
+Passing null clears the mapping under every model and writes 1.
 
-Returns `LUX_STATUS_INVALID_ARGUMENT` for an undersized record or a missing function other than `release`, without
-calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
+Returns `LUX_STATUS_INVALID_ARGUMENT` for a null `accepted` pointer, an undersized record or a missing function other
+than `release`, without calling `release`. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released handle and
 `LUX_STATUS_WRONG_THREAD` off the owner thread.
 
 \fn lux_status lux_player_set_timed_metadata_enabled(lux_handle player, uint8_t enabled)
@@ -2139,6 +2209,21 @@ Reads the HTML network state value from zero to three.
 \fn lux_status lux_player_get_statistics(lux_handle player, lux_statistics* statistics)
 Reads the statistics snapshot and identifies populated values in its presence mask. A caller built against an earlier header may pass a smaller `struct_size`, and only the fields that fit are written.
 
+\fn lux_status lux_player_set_playback_report_enabled(lux_handle player, uint8_t enabled)
+Starts or stops collecting the playback report for this player, with `enabled` one or zero. Collection starts off, and it
+does not depend on `qoe.enabled`. Turning it off discards what was collected.
+
+\fn lux_status lux_player_get_playback_report(lux_handle player, char* report, size_t* report_size)
+Copies the report as UTF-8 JSON without a terminator into a caller-supplied buffer. With a buffer that is too small, or
+none, it returns `LUX_STATUS_BUFFER_TOO_SMALL` and writes the size needed to `report_size`. Each call writes the report
+as it is at that moment, and ages and counts change, so the size needed can grow between two calls. Offer more room than
+the last size and call again while the result is `LUX_STATUS_BUFFER_TOO_SMALL`.
+
+The object holds the `session` identifier and Lux `version`, the `startup` time, the `stalls` count and `stalledTime`,
+quality `switches`, `dropped` and `presented` frames, whether the viewer `chosen` the video track, the `video` and `audio`
+facts, and one entry in `points` for each second of the last minute. Times are in seconds and rates in bits per second.
+A value that is not known is null.
+
 \fn lux_status lux_player_get_error(lux_handle player, lux_error_info* error, char* message, size_t* message_size)
 Reads the current media error and copies its message when a buffer is supplied.
 
@@ -2196,6 +2281,14 @@ strings use a zero count), and a non-null output pointer. A kind beyond
 `LUX_STATUS_UNSUPPORTED` means the player has no way to load URLs. JavaScript
 exposes it as `LuxPlayer.addTextTrackFromUrl(url, kind, label, language)`.
 
+\fn lux_status lux_player_remove_text_track(lux_handle player, lux_track_handle track)
+Removes a text track that the application added, and its captions from the picture.
+
+An added track otherwise stays when the source changes. A download that is still running for the track has no further
+effect. The handle stays valid until `lux_text_track_release`. A handle that is released or belongs to another player
+returns `LUX_STATUS_INVALID_HANDLE`. A track of the stream, or one that is already removed, returns
+`LUX_STATUS_INVALID_ARGUMENT`. JavaScript exposes it as `LuxPlayer.removeTextTrack(track)`.
+
 \fn lux_status lux_text_track_release(lux_track_handle track)
 Releases a text-track handle.
 
@@ -2222,9 +2315,11 @@ Attaches a UI to a player and writes its handle.
 
 `player` is the player to attach to, in any state: the UI starts from what the player is doing at the time. `config`
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
-from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode`. The UI starts with the theme that
+from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode`. The UI starts with the theme that
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
-resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
+resolved with the entries of `ui.theme.options`. When `ui.theme.id` names a theme that the player does not hold, the UI
+starts with the build's first theme, and the theme report says that the selection was not applied. `ui` receives the
+handle, and is set to zero when the call fails.
 
 The call installs the theme's settings in the player's theme layer, so `lux_settings_get` returns them until the UI is
 destroyed. A value that the application or the user set still wins. A theme with a setting value that the player rejects
@@ -2233,8 +2328,7 @@ leaves no theme layer, and the call still succeeds.
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
 not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
-the player already has a UI, or when the build embeds no theme with the identifier in `ui.theme.id` or the theme cannot be
-resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+the player already has a UI, or when the selected theme cannot be resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.
@@ -2419,7 +2513,7 @@ an ad break whatever its own visibility. `control_id` receives the identifier to
 `LUX_UI_INTENT_ACTIVATE_CUSTOM` and the focus intents. Identifiers start at 64 and follow the order of registration.
 
 Texts are UTF-8, and names are compared byte for byte. A name belongs to one control: it cannot be the name of
-another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `settings`, `pip`, `fullscreen`
+another custom control or of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `captions`, `settings`, `pip`, `fullscreen`
 or `skip_ad`), whether or not that control is hidden by `ui.controls.hidden`. A UI holds at most 64 custom controls,
 so identifiers are 64 to 127. A control cannot be removed; hide it with `lux_ui_update_control`. Controls belong to
 the UI handle, and a UI created later starts with none.
@@ -2605,6 +2699,39 @@ Sign-language video track kind.
 \def LUX_VIDEO_TRACK_METADATA
 Metadata video track kind.
 
+\def LUX_VIDEO_CODEC_UNKNOWN
+The video codec family is not known.
+
+\def LUX_VIDEO_CODEC_H264
+The video codec family is H.264.
+
+\def LUX_VIDEO_CODEC_HEVC
+The video codec family is HEVC.
+
+\def LUX_VIDEO_CODEC_AV1
+The video codec family is AV1.
+
+\def LUX_VIDEO_CODEC_VP9
+The video codec family is VP9.
+
+\def LUX_VIDEO_CODEC_VP8
+The video codec family is VP8.
+
+\def LUX_VIDEO_CODEC_THEORA
+The video codec family is Theora.
+
+\def LUX_VIDEO_RANGE_SDR
+Standard dynamic range.
+
+\def LUX_VIDEO_RANGE_PQ
+HDR with the PQ transfer.
+
+\def LUX_VIDEO_RANGE_HLG
+HDR with the hybrid log-gamma transfer.
+
+\def LUX_VIDEO_RANGE_DOLBY_VISION
+Dolby Vision.
+
 \def LUX_STYLED_CUE_SNAP_TO_LINES
 Styled cue flag: the line value counts lines instead of a percentage.
 
@@ -2727,7 +2854,7 @@ Caller-owned description of one video rendition.
 The video track record structure.
 
 \var lux_video_track::struct_size
-The caller-supplied structure size in bytes, at least `sizeof(lux_video_track)`.
+The caller-supplied structure size in bytes, at least up to and including `codec_size`.
 
 \var lux_video_track::kind
 The track's kind, one of the `LUX_VIDEO_TRACK_` values.
@@ -2752,6 +2879,21 @@ The language tag's size in bytes.
 
 \var lux_video_track::codec_size
 The codec string's size in bytes.
+
+\var lux_video_track::width
+Width in pixels, or zero when unknown. Written only when `struct_size` covers it, as are the four fields below.
+
+\var lux_video_track::codec_family
+One of the `LUX_VIDEO_CODEC_` values.
+
+\var lux_video_track::frame_rate
+Frames per second, or zero when unknown.
+
+\var lux_video_track::dynamic_range
+One of the `LUX_VIDEO_RANGE_` values.
+
+\var lux_video_track::playable
+One when the platform can play the rendition.
 
 \struct lux_stitched_ad_break
 Caller-owned description of one server-stitched ad break. Its identifier is stored in a separate byte buffer.

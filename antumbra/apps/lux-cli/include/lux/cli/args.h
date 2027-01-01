@@ -27,6 +27,9 @@ struct Options {
   std::optional<std::int64_t> wall_clock_offset_ms;
   std::optional<std::string> scenario_path;
   std::optional<DisplaySize> display_size;
+  std::optional<std::string> next_source;
+  std::optional<std::string> next_title;
+  std::optional<std::string> caption_style_path;
   bool headless = false;
   bool fullscreen = false;
   bool list_settings = false;

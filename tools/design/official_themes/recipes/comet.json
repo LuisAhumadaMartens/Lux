@@ -2,6 +2,7 @@
   "name": "Comet",
   "version": "0.1.0",
   "description": "One row with a thick bar that opens near the pointer, large type and settings as a quiet list.",
+  "volume_side": "beside_play",
   "layout": "inline",
   "bar": {
     "rest_px": 10,
@@ -17,9 +18,9 @@
     "side_px": 36,
     "bottom_px": 24,
     "gap_px": 22,
-    "buttons_px": 26
+    "buttons_px": 26,
+    "captions_px": 72
   },
   "settings": "list",
-  "skip": "number",
-  "volume": "upwards"
+  "skip": "number"
 }

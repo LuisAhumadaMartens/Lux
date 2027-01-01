@@ -1,10 +1,10 @@
 - group "Media player":
+  - button "Replay"
   - group "Media player":
     - slider "Seek": "0.0033"
-    - button "Play"
+    - button "Replay"
     - button "Mute"
     - slider "Volume": "1"
     - text: 0:02 / 10:00
-    - button "Statistics"
     - button "Full screen"
   - status: Paused

@@ -13,6 +13,7 @@ add_executable(umbra_observability_unittests
   evidence_log_test.cc
   floor_test.cc
   log_test.cc
+  playback_history_test.cc
   port_sink_test.cc
   settings_binding_test.cc
   statistics_model_test.cc

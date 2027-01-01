@@ -17,6 +17,12 @@ TARGET_KINDS = {
     "knob": "knob",
     "track": "track",
     "preview": "preview",
+    "menu": "menu",
+    "menu.header": "menu.header",
+    "menu.categories": "menu.categories",
+    "menu.page": "menu.page",
+    "menu.rows": "menu.rows",
+    "menu.selection": "menu.selection",
 }
 
 

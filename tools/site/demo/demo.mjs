@@ -1,11 +1,14 @@
 import { defineLuxPlayer } from "lux/player-element";
 import { SettingsModel, renderSettingsPanel } from "lux/settings-panel";
 import { findPreset } from "./presets.mjs";
+import { createSampleAd } from "./sample-ad.mjs";
 import {
   networkFailureMessage,
   parseSourceUrl,
   permalinkFor,
+  readAdChoices,
   readSelection,
+  sampleAdDefaults,
   parseSubtitleUrl,
   sourceKind,
   sourceProblemMessages,
@@ -14,6 +17,7 @@ import {
 } from "./state.mjs";
 
 const showingMode = 2;
+const invalidArgument = 1;
 const subtitlesKind = 0;
 
 const networkErrorCode = 2;
@@ -42,6 +46,7 @@ const themeOptionsKey = "ui.theme.options";
 const seekStepKey = "ui.controls.seek_step_ms";
 const swipeKey = "ui.fullscreen.swipe_gesture";
 const orientationKey = "ui.fullscreen.lock_orientation";
+const statisticsKey = "ui.statistics.enabled";
 
 function themeOptionsFor(theme, entries) {
   const allowed = new Map((theme?.options ?? []).map(({ key, values }) => [key, values]));
@@ -121,10 +126,14 @@ function mountThemePicker(root, model, themes, translate) {
       (field) => field.validity.valid ? Math.round(field.valueAsNumber * 1000) : model.get(seekStepKey),
       (field, value) => { field.value = String(value / 1000); });
   }
-  if (model.descriptor(swipeKey)) {
-    addSetting(swipeKey, "Slide to fullscreen", make(document, "input", { type: "checkbox" }),
-      (input) => input.checked, (input, value) => { input.checked = value; });
+  function addToggle(key, text) {
+    if (model.descriptor(key)) {
+      addSetting(key, text, make(document, "input", { type: "checkbox" }),
+        (input) => input.checked, (input, value) => { input.checked = value; });
+    }
   }
+  addToggle(statisticsKey, "Allow statistics");
+  addToggle(swipeKey, "Slide to fullscreen");
   const orientation = model.descriptor(orientationKey);
   if (orientation) {
     const labels = { content: "Follow video", landscape: "Always sideways", none: "Follow device" };
@@ -214,6 +223,8 @@ export async function startDemo({
   themes,
   loadEngine,
   translate = (text) => text,
+  adClips,
+  openLink = (href) => globalThis.open(href, "_blank", "noopener"),
 }) {
   defineLuxPlayer();
   const part = (id) => document.getElementById(id);
@@ -243,13 +254,30 @@ export async function startDemo({
   };
   let engine = null;
   let forcedOutputPath = null;
+  let sampleAd = null;
+
+  const adPlay = part("ad-play");
+  const adInputs = { muted: part("ad-muted"), count: part("ad-count"), skip: part("ad-skip"), link: part("ad-link") };
+  const adChoices = () => ({
+    muted: adInputs.muted.checked,
+    count: Number(adInputs.count.value),
+    skip: adInputs.skip.checked,
+    link: adInputs.link.checked,
+  });
+
+  function showAdChoices(choices) {
+    adInputs.muted.checked = choices.muted;
+    adInputs.count.value = String(choices.count);
+    adInputs.skip.checked = choices.skip;
+    adInputs.link.checked = choices.link;
+  }
 
   function updateStats() {
     player.statsExtras = { ...extras };
   }
 
   function updatePermalink() {
-    const base = permalinkFor(location.href, selection);
+    const base = permalinkFor(location.href, selection, adChoices());
     const href = model.permalink(base);
     permalink.value = href;
     try {
@@ -266,19 +294,32 @@ export async function startDemo({
     }
   }
 
-  function attachSubtitle(href) {
-    let track = null;
+  let addedSubtitle = null;
+
+  function detachSubtitle() {
+    const track = addedSubtitle;
+    addedSubtitle = null;
+    if (track === null) return;
     try {
-      track = engine.player.addTextTrackFromUrl(href, subtitlesKind, subtitleLabel(href), "");
-      track.mode = showingMode;
+      engine.player.removeTextTrack(track);
+    } catch (error) {
+      if (error?.status !== invalidArgument) throw error;
+    } finally {
+      track.dispose();
+    }
+  }
+
+  function attachSubtitle(href) {
+    try {
+      addedSubtitle = engine.player.addTextTrackFromUrl(href, subtitlesKind, subtitleLabel(href), "");
+      addedSubtitle.mode = showingMode;
     } catch (error) {
       setMessage(message, `The subtitles could not be added: ${error?.message ?? error}`, "warning");
-    } finally {
-      track?.dispose();
     }
   }
 
   function chooseSource(href, presetId, announce, subtitle = null) {
+    sampleAd?.cancel();
     selection.preset = presetId;
     selection.src = presetId === null ? href : null;
     selection.sub = subtitle;
@@ -298,6 +339,7 @@ export async function startDemo({
       forcedOutputPath = forcedPath;
       engine.player.setSetting("engine.output_path", forcedPath ?? model.get("engine.output_path"));
     }
+    detachSubtitle();
     player.setAttribute("src", href);
     part("source-kind").textContent = sourceKind(href);
     if (subtitle !== null) {
@@ -384,6 +426,29 @@ export async function startDemo({
 
   model.subscribe(updatePermalink);
 
+  showAdChoices(readAdChoices(location.search));
+  for (const control of Object.values(adInputs)) {
+    control.addEventListener("change", updatePermalink);
+  }
+  part("theme-reset").addEventListener("click", () => {
+    showAdChoices(sampleAdDefaults);
+    updatePermalink();
+  });
+  adPlay.addEventListener("click", () => {
+    setMessage(message, "", "info");
+    if (selection.preset === null && selection.src === null && presets.length > 0) {
+      chooseSource(new URL(presets[0].url, location.href).href, presets[0].id, true);
+    }
+    try {
+      if (sampleAd.start(engine.player, adChoices())) {
+        adPlay.disabled = true;
+        player.scrollIntoView({ block: "nearest" });
+      }
+    } catch (error) {
+      setMessage(message, `${translate("The sample ad could not be played.")} ${error?.message ?? error}`, "warning");
+    }
+  });
+
   player.addEventListener("error", (event) => {
     const code = event.detail?.error?.code ?? player.player?.error?.code;
     if (code === networkErrorCode) {
@@ -417,6 +482,21 @@ export async function startDemo({
   } else {
     await model.applyTo(engine.player);
     player.attachPlayer(engine.player);
+    if (engine.createPlayer !== undefined) {
+      sampleAd = createSampleAd({
+        element: player,
+        createPlayer: engine.createPlayer,
+        clips: adClips,
+        openLink,
+        onEnd: (reason) => {
+          adPlay.disabled = false;
+          if (reason === "failed") {
+            setMessage(message, translate("The sample ad could not be played."), "warning");
+          }
+        },
+      });
+      adPlay.disabled = false;
+    }
     engineStatus.textContent = `Playback engine ready (${engine.label}).`;
     engineStatus.setAttribute("data-state", "ready");
     document.documentElement.setAttribute("data-engine", "ready");

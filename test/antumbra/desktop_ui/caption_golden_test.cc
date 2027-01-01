@@ -2292,7 +2292,9 @@ TEST_P(CaptionGoldenTest, ControlsAvoidanceKeepsCaptionsAboveTheControls) {
 }
 
 TEST_P(CaptionGoldenTest, AuthoredCaptionsAvoidOnlyTheOpenMenu) {
-  auto rig = MakeRig(testing::RigOptions{});
+  testing::RigOptions options;
+  options.width = 620;
+  auto rig = MakeRig(options);
   if (rig == nullptr) {
     return;
   }

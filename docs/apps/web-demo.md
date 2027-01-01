@@ -32,17 +32,44 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   appear when the selected theme declares them. The stream keeps playing as you make changes. Options from
   other themes stay in the permalink and take effect again when applicable. If two themes declare the same
   option and the new theme excludes the selected value, the new theme uses its own default.
-- **Preview settings.** Set the skip step in seconds, allow a swipe on the video to enter or leave fullscreen,
-  or choose the orientation for fullscreen on a phone. The permalink carries these settings along with the theme
-  selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
+- **Preview settings.** Set the skip step in seconds, choose whether playback statistics can be opened, allow a
+  swipe on the video to enter or leave fullscreen, or choose the orientation for fullscreen on a phone. The
+  permalink carries these settings along with the theme selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
   A build without the engine can still record these choices.
-- **Statistics overlay.** The statistics button of the player shows the engine counters, the output path the engine
-  chose for the loaded stream and its reason code, the engine build, and whether the page is cross-origin isolated.
+- **Sample ad.** **Play a sample ad** starts a short ad break in the player and returns to the video afterwards,
+  at the position it left. The choices beside the button decide whether the break starts muted (on by default),
+  holds one or two ads, can be skipped after five seconds and has a link. The permalink carries the choices that
+  differ from the defaults. See [the sample ad](#the-sample-ad).
+- **Statistics overlay.** Holding the settings button and entering the code shown opens the numbers and
+  graphs of the loaded stream. Its copy button adds the output path the engine chose with its reason code, the engine
+  build, and whether the page is cross-origin isolated. Clear **Allow statistics** to remove that way in.
 - **Settings.** Every key in the schema appears in the panel. Keys that apply on the next load or on restart are
   held until the engine is restarted.
 
 The page is responsive and uses native form controls. On television browsers, use Up and Down to move between
 presets and Left and Right to move between the theme preview controls.
+
+## The sample ad
+
+The sample ad lets anyone try the ad controls by hand. It loads no ad SDK and asks no ad server for anything. The
+two ads are the first ten seconds of each [sample film](../guides/sample-films.md) on `media.lux.cat`, which
+allows that origin only on `lux.cat`, so a copy of the demo served elsewhere cannot play them.
+
+The page runs the break with the public player element, as
+[a page with its own ad provider](../architecture/web-player-element.md) does:
+
+- It plays the ad in a second `LuxPlayer`, on a `<video>` inside the element's `adContainer`, capped at 720p. The
+  video's player is only paused, so it keeps its position, buffer and tracks. A player with no stream chosen loads
+  the first preset.
+- It reports the break with `reportAdEvent`, so the element draws the ad controls of the selected theme, and it
+  answers the `uieffect` requests to pause, resume, skip and follow the link. A theme changed during the break
+  keeps the ad. A new stream ends it.
+- The ad follows the player's volume and mute. It sets the `muted` property of its `<video>` as well, because
+  iPhone Safari ignores writes to `volume`. A break that started muted and that nobody changed gives the earlier
+  mute state back.
+
+The official themes show an Unmute button on a muted ad. The constants of the `uieffect` kinds come from the `lux/ui-binding` entry of the demo's import
+map, which is `lux_ui.mjs`.
 
 ## The homepage player
 
@@ -99,15 +126,15 @@ presets depend on this.
 ## Import rule
 
 The demo is a thin embedder. It imports only the specifiers in the import map of `index.html`
-(`lux`, `lux/player-element`, `lux/settings-panel`, `lux/output-selection`, `lux/wasm-loader` and
-`lux/fetch-transport`) and its own modules. A unit test fails on any other import, so behaviour the demo needs
+(`lux`, `lux/player-element`, `lux/ui-binding`, `lux/settings-panel`, `lux/output-selection`, `lux/wasm-loader`
+and `lux/fetch-transport`) and its own modules. A unit test fails on any other import, so behaviour the demo needs
 belongs in the SDK.
 
 ## Checks
 
 | Check | Where it runs | What it covers |
 | --- | --- | --- |
-| `tools/site/scripts/demo.test.mjs` | Pages workflow, `pnpm test` | Permalinks, address validation, preset schema, build output, theme list, import rule, preset probe |
+| `tools/site/scripts/demo.test.mjs` | Pages workflow, `pnpm test` | Permalinks, sample ad choices, address validation, preset schema, build output, theme list, import rule, preset probe |
 | `tools/site/scripts/demo.browser.test.mjs` | Pages workflow, and the WebAssembly CI job with the built engine | The page in headless Chromium on desktop, iPhone and Android phone profiles, with a fake player and, in CI, the real bindings, including every official theme through the switcher during playback |
 | `tools/site/scripts/website-policy.browser.test.mjs` | Pages workflow, on the assembled site | Every policed page loads without a policy violation; documentation search, the playground's engine and theme checker, the compressed font and the guide search field |
 | `tools/site/demo/check-presets.mjs` | Daily `demo-smoke.yml` schedule | Every preset answers a ranged cross-origin request with the expected kind of content |
@@ -154,7 +181,7 @@ The URL fragment stores the preview's CSS values.
 ### Export
 
 After editing a token, choose **Download theme folder (ZIP)** in the **Export** section. Extract the ZIP to get
-the edited tokens, the other Classic assets and a manifest with a fresh theme identifier. Select the extracted
+the edited tokens, the other assets of the Daylight theme and a manifest with a fresh theme identifier. Select the extracted
 folder in **Check a theme**, or run `lux-theme check playground-theme` and
 `lux-theme pack playground-theme -o playground-theme.lux` to check and package it.
 
@@ -162,7 +189,7 @@ Each export starts at version `0.1.0` with the name **Playground theme**. To pub
 theme, keep the identifier from its first manifest and increase the version.
 
 The same edits are available as a patch against the shipped files in
-`themes/classic/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
+`tools/design/tokens/`. Apply it from the repository root with `git apply`, regenerate the outputs with
 `python3 tools/design/generate_tokens.py` and run `python3 tools/design/check_tokens.py`.
 
 The export keeps the tier rules that the token validator enforces. Semantic tokens alias primitives and

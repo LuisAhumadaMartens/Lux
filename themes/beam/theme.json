@@ -7,7 +7,7 @@
   "description": "The bar runs along the lower edge and is always in view, with settings in a side drawer.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 1
+    "contract": 2
   },
   "schemes": [
     "dark"
@@ -50,6 +50,36 @@
       }
     }
   },
+  "options": {
+    "controls": {
+      "description": "Whether the controls hide as the theme says or stay on screen.",
+      "values": [
+        "theme",
+        "always"
+      ],
+      "default": "theme",
+      "settings": {
+        "always": {
+          "ui.controls.auto_hide_ms": 0,
+          "ui.controls.auto_hide_touch_ms": 0,
+          "ui.controls.auto_hide_tv_ms": 0
+        }
+      }
+    },
+    "fill": {
+      "description": "Whether the area around the picture is filled as the theme says or with the ambient picture.",
+      "values": [
+        "theme",
+        "ambient"
+      ],
+      "default": "theme",
+      "settings": {
+        "ambient": {
+          "ui.video.fill.mode": "ambient"
+        }
+      }
+    }
+  },
   "routeControls": {
     "airplay": {
       "tint": "{color.control.foreground}",
@@ -77,7 +107,18 @@
     "pip": "icons/pip.svg",
     "captions": "icons/captions.svg",
     "spinner": "icons/spinner.svg",
-    "open_external": "icons/open-external.svg"
+    "open_external": "icons/open-external.svg",
+    "arrow_up": "icons/arrow-up.svg",
+    "arrow_right": "icons/arrow-right.svg",
+    "arrow_down": "icons/arrow-down.svg",
+    "arrow_left": "icons/arrow-left.svg",
+    "back": "icons/back.svg",
+    "check": "icons/check.svg",
+    "chevron": "icons/chevron.svg",
+    "close": "icons/close.svg",
+    "copy": "icons/copy.svg",
+    "captions_on": "icons/captions-on.svg",
+    "stats": "icons/stats.svg"
   },
   "animations": {
     "controls.show": {
@@ -237,6 +278,12 @@
       "color": "{color.surface.scrim}"
     }
   },
+  "settingsMenu": "drawer",
+  "detailed": true,
+  "statistics": {
+    "surface": "corner",
+    "inSettings": true
+  },
   "layoutDefaults": {
     "desktop": "edge",
     "mobile": "edge",
@@ -258,6 +305,7 @@
         "trailing": [
           "mute",
           "volume",
+          "captions",
           "settings",
           "pip",
           "fullscreen"
@@ -303,20 +351,47 @@
       }
     }
   },
+  "clock": {
+    "mode": "elapsed_total",
+    "cycle": [
+      "elapsed_total",
+      "elapsed_remaining"
+    ]
+  },
   "settings": {
     "ui.progress.rest": "line",
     "ui.progress.wake": "hover",
+    "ui.progress.rest_height_px": 4,
+    "ui.progress.awake_height_px": 7,
+    "ui.progress.rest_opacity": 0.2,
+    "ui.progress.near_opacity": 0.2,
+    "ui.progress.show_buffered": false,
     "ui.progress.knob": "never",
-    "ui.progress.segments": "none",
-    "ui.time.mode": "elapsed_total",
-    "ui.time.toggle": [
-      "elapsed_total",
-      "elapsed_remaining"
-    ],
-    "ui.progress.proximity_px": 130,
+    "ui.progress.segments": "chapters",
+    "ui.surface.bottom_shade.height": 0.42,
+    "ui.surface.bottom_shade.smallest_height": 0.6,
+    "ui.surface.bottom_shade.rest_strength": 1,
+    "ui.surface.bottom_shade.near_strength": 1,
+    "ui.controls.spacing.gap_px": 14,
+    "ui.controls.spacing.button_gap_px": 22,
+    "ui.controls.spacing.row_gap_px": 12,
+    "ui.controls.spacing.side_px": 24,
+    "ui.controls.spacing.bottom_px": 20,
+    "ui.controls.spacing.captions_px": 66,
+    "ui.controls.shadows": true,
+    "ui.time.separator": "dot",
+    "ui.controls.centre_play": "bare",
+    "ui.controls.volume_direction": "upwards",
+    "ui.controls.volume_side": "beside_play",
+    "ui.controls.skip_feedback": "number",
     "ui.progress.preview": "thumbnail",
+    "ui.progress.ad_marks": "dot",
+    "ui.controls.captions_button": true,
     "ui.controls.auto_hide_ms": 2500,
+    "ui.controls.auto_hide_touch_ms": 3000,
+    "ui.controls.auto_hide_tv_ms": 4000,
     "ui.controls.idle": "hidden",
+    "ui.spinner.size_px": 56,
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}"
   }

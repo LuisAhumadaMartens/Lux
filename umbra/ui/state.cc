@@ -33,17 +33,49 @@ bool ChromeVisible(const UiState& state) {
 
 bool MenuIsOpen(const UiState& state) { return Is<menu::Open>(state.menu); }
 
+bool HasLiveDvr(const Media& media) {
+  constexpr Micros kMinimumDvrWindowUs = 30'000'000;
+  return media.live && media.dvr_enabled &&
+         media.window_end_us - media.window_start_us >= kMinimumDvrWindowUs;
+}
+
+bool LiveEnded(const UiState& state) {
+  return Is<playback::Ended>(state.playback) && !InAdBreak(state) &&
+         (state.media.live || state.media.was_live);
+}
+
+bool ReplayAvailable(const UiState& state) {
+  if (!Is<playback::Ended>(state.playback) || InAdBreak(state)) {
+    return false;
+  }
+  if (state.media.live) {
+    return HasLiveDvr(state.media);
+  }
+  return !state.media.was_live || state.media.rewindable;
+}
+
+bool LiveOver(const UiState& state) {
+  return LiveEnded(state) && !ReplayAvailable(state);
+}
+
+bool UpNextShown(const UiState& state) {
+  return state.up_next.available && Is<playback::Ended>(state.playback) &&
+         !InAdBreak(state) && !LiveEnded(state);
+}
+
 bool CanSeek(const UiState& state) {
   const bool ready = Is<playback::Paused>(state.playback) ||
                      Is<playback::Playing>(state.playback) ||
                      Is<playback::Buffering>(state.playback) ||
                      Is<playback::Ended>(state.playback);
   return ready && !InAdBreak(state) &&
-         state.media.window_end_us > state.media.window_start_us;
+         (!LiveEnded(state) || ReplayAvailable(state)) &&
+         state.media.window_end_us > state.media.window_start_us &&
+         (!state.media.live || HasLiveDvr(state.media));
 }
 
 bool PlaybackAvailable(const UiState& state) {
-  return !Is<playback::Idle>(state.playback) &&
+  return (!Is<playback::Idle>(state.playback) || state.media.has_source) &&
          !Is<playback::Error>(state.playback);
 }
 
@@ -106,9 +138,10 @@ double EffectiveRate(const UiState& state) {
 }
 
 const std::vector<MenuNode>* MenuItems(const UiState& state,
-                                       const std::vector<std::uint32_t>& path) {
-  const MenuNode* node = state.menu_root.get();
-  for (const std::uint32_t index : path) {
+                                       const menu::Open& open) {
+  const MenuNode* node =
+      (open.plugin_root ? open.plugin_root : state.menu_root).get();
+  for (const std::uint32_t index : open.path) {
     if (node == nullptr || index >= node->children.size() ||
         node->children[index].kind != MenuItemKind::kSubmenu) {
       return nullptr;

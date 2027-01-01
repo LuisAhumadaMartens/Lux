@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
+import { promisify } from "node:util";
 
 import { buildDemo, collectSdkFiles, demoFiles, demoMedia, engineFiles, importSpecifiers, repositoryRoot, themeCatalogue } from "../demo/build.mjs";
 import { checkPreset, checkPresets, probeAddress } from "../demo/check-presets.mjs";
@@ -14,7 +16,9 @@ import {
   parseSourceUrl,
   parseSubtitleUrl,
   permalinkFor,
+  readAdChoices,
   readSelection,
+  sampleAdDefaults,
   sourceKind,
   subtitleLabel,
 } from "../demo/state.mjs";
@@ -94,6 +98,18 @@ test("subtitle addresses are optional but follow the same rules as stream addres
   assert.equal(parseSubtitleUrl("a.example/en.srt").reason, "invalid");
   assert.equal(parseSubtitleUrl("https://user:secret@a.example/en.srt").reason, "credentials");
   assert.equal(parseSubtitleUrl(`https://a.example/${"x".repeat(maximumSourceLength)}`).reason, "too_long");
+});
+
+test("the sample ad choices round-trip through the permalink and leave the defaults out", () => {
+  const selection = { preset: "big-buck-bunny-dash", src: null, sub: null };
+  const base = "https://lux.cat/demo/?ad-count=2#set.ui.theme.id=cat.lux.theme.comet";
+  assert.deepEqual(readAdChoices(""), sampleAdDefaults);
+  assert.deepEqual(readAdChoices("?ad-muted=1&ad-count=7&ad-skip=yes"), sampleAdDefaults);
+  assert.equal(permalinkFor(base, selection), "https://lux.cat/demo/?preset=big-buck-bunny-dash");
+  const choices = { muted: false, count: 2, skip: true, link: true };
+  const href = permalinkFor(base, selection, choices);
+  assert.equal(new URL(href).search, "?preset=big-buck-bunny-dash&ad-muted=0&ad-count=2&ad-skip=1&ad-link=1");
+  assert.deepEqual(readAdChoices(new URL(href).search), choices);
 });
 
 test("a subtitle track is labelled with its file name", () => {
@@ -230,6 +246,7 @@ function fixtureRoot(files) {
 
 const fixtureEntries = {
   "lux.mjs": "export const lux = 1;\n",
+  "lux_ui.mjs": "export const ui = 1;\n",
   "fetch_transport.mjs": "export const a = 1;\n",
   "output_selection.mjs": "export const b = 1;\n",
   "settings_panel.mjs": "export const c = 1;\n",
@@ -268,6 +285,7 @@ test("collectSdkFiles follows imports, re-exports and module-relative assets", (
       "lazy.mjs",
       "lux.mjs",
       "lux_player_element.mjs",
+      "lux_ui.mjs",
       "nested/shared.mjs",
       "nested/two.mjs",
       "one.mjs",
@@ -441,6 +459,31 @@ after(async () => {
 
 const preset = (path, kind) => ({ id: "probe", title: "Probe", kind, url: `${probeOrigin}${path}`, source: "https://example.com/", terms: "test" });
 
+test("scheduled smoke probes the deployed list and fails if that list is unavailable", async () => {
+  const mediaPath = "/live/demo/media/ok.m3u8";
+  routes.set(mediaPath, routes.get("/ok.m3u8"));
+  routes.set("/live/demo/presets.json", {
+    type: "application/json",
+    body: JSON.stringify([{ ...preset("/ok.m3u8", "hls"), url: "./media/ok.m3u8" }]),
+    status: 200,
+  });
+  const run = promisify(execFile);
+  const args = [join(demoRoot, "check-presets.mjs")];
+  const env = { ...process.env, DEMO_USE_DEPLOYED_PRESETS: "1" };
+  try {
+    const { stdout } = await run(process.execPath, args, {
+      env: { ...env, DEMO_URL: `${probeOrigin}/live/demo/` },
+    });
+    assert.equal(stdout.trim(), "ok probe");
+    await assert.rejects(run(process.execPath, args, {
+      env: { ...env, DEMO_URL: `${probeOrigin}/missing/demo/` },
+    }), /Could not fetch the deployed preset list: HTTP 404/);
+  } finally {
+    routes.delete("/live/demo/presets.json");
+    routes.delete(mediaPath);
+  }
+});
+
 test("checkPreset accepts a reachable stream of each kind and sends a range and an origin", async () => {
   for (const [path, kind] of [["/ok.m3u8", "hls"], ["/bom.m3u8", "hls"], ["/ok.mpd", "dash"], ["/ok.mp4", "progressive"], ["/ok.webm", "progressive"], ["/exact.m3u8", "hls"], ["/redirect.m3u8", "hls"]]) {
     const result = await checkPreset(preset(path, kind));
@@ -535,4 +578,13 @@ test("the emulation profiles describe a desktop, an iPhone and an Android phone"
   const copy = contextOptions("android");
   copy.viewport.width = 1;
   assert.equal(profiles.android.viewport.width, 412);
+});
+
+test("the published page has every element the demo looks up", () => {
+  const script = readFileSync(join(demoRoot, "demo.mjs"), "utf8");
+  const page = readFileSync(join(demoRoot, "../src/website/Demo.astro"), "utf8");
+  const ids = [...new Set([...script.matchAll(/\bpart\("([^"]+)"\)/g)].map(([, id]) => id))];
+  assert.ok(ids.includes("ad-play"));
+  assert.deepEqual(ids.filter((id) => !page.includes(` id="${id}"`)), []);
+  assert.deepEqual(ids.filter((id) => !indexHtml.includes(` id="${id}"`)), []);
 });

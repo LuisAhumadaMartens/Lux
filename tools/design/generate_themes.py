@@ -15,7 +15,6 @@ SCHEMA = f"{SOURCES}/recipe.schema.json"
 THEMES = "themes"
 COMMAND = "python3 tools/design/generate_themes.py"
 IDENTIFIER = "cat.lux.theme."
-HAND_WRITTEN = ("classic", "edge", "inline")
 TOKEN_FILE = "tokens/theme.tokens.json"
 COPIED = ("tokens", "icons", "decorations")
 TV_SCALE = 1.5
@@ -23,28 +22,15 @@ BUTTON_BOX = 24
 ICON_SIDE = 22
 TARGETS = {"side": (44, 1), "side_touch": (48, 1), "side_tv": (72, TV_SCALE)}
 
+SEPARATORS = {"/": "slash", "|": "bar", "·": "dot"}
+
 PENDING = {
-    "time.separator": 2900,
-    "spacing.bottom_px": 2900,
-    "spacing.gap_px": 2900,
-    "spacing.buttons_px": 2900,
-    "ad_accent": 2900,
-    "play_button": 2900,
-    "shade_rest_opacity": 2900,
-    "settings": 2875,
-    "skip": 2875,
-    "volume": 2875,
-    "details": 1686,
+    "ad_accent": 2941,
 }
 
 PARTLY_DRAWN = {
-    "bar.rest_px": 2900,
-    "bar.awake_px": 2900,
-    "bar.rest_opacity": 2900,
-    "bar.knob": 2900,
-    "bar.loaded": 2900,
-    "bar.chapters": 2900,
-    "glass": 2900,
+    "settings": 2875,
+    "details": 2744,
 }
 
 
@@ -155,19 +141,44 @@ def theme_tokens(recipe):
 
 
 def progress_settings(bar):
-    appears = bar["rest_opacity"] == 0 and bar["near_opacity"] > 0
     return {
         "ui.progress.rest": "buffered" if bar["loaded"] else "line",
-        "ui.progress.wake": "proximity" if appears else "hover",
+        "ui.progress.wake": "hover",
+        "ui.progress.rest_height_px": bar["rest_px"],
+        "ui.progress.awake_height_px": bar["awake_px"],
+        "ui.progress.rest_opacity": bar["rest_opacity"],
+        "ui.progress.near_opacity": bar["near_opacity"],
+        "ui.progress.show_buffered": bar["loaded"],
         "ui.progress.knob": bar["knob"],
         "ui.progress.segments": "chapters" if bar["chapters"] else "none",
     }
 
 
-def time_settings(mode):
+def shade_settings(shade):
+    return {
+        "ui.surface.bottom_shade.height": shade["height"],
+        "ui.surface.bottom_shade.smallest_height": shade["smallest_height"],
+        "ui.surface.bottom_shade.rest_strength": shade["rest_opacity"],
+        "ui.surface.bottom_shade.near_strength": 1,
+    }
+
+
+def spacing_settings(spacing):
+    return {
+        "ui.controls.spacing.gap_px": spacing["gap_px"],
+        "ui.controls.spacing.button_gap_px": spacing["buttons_px"],
+        "ui.controls.spacing.row_gap_px": spacing["rows_px"],
+        "ui.controls.spacing.side_px": spacing["side_px"],
+        "ui.controls.spacing.bottom_px": spacing["bottom_px"],
+        "ui.controls.spacing.captions_px": spacing["captions_px"],
+        "ui.controls.shadows": True,
+    }
+
+
+def clock_of(mode):
     if mode == "split":
-        return {"ui.time.mode": "split_remaining", "ui.time.toggle": ["split_remaining", "split_total"]}
-    return {"ui.time.mode": "elapsed_total", "ui.time.toggle": ["elapsed_total", "elapsed_remaining"]}
+        return {"mode": "split_remaining", "cycle": ["split_remaining", "split_total"]}
+    return {"mode": "elapsed_total", "cycle": ["elapsed_total", "elapsed_remaining"]}
 
 
 def bar_surface(glass):
@@ -179,8 +190,24 @@ def bar_surface(glass):
         "surfaces": {"bar": {
             "kind": "glass", "filter": "bar_glass", "tint": "{color.ink}",
             "fallback": "{color.surface.elevated}"}},
-        "settings": {"ui.surface.glass.enabled": True},
+        "settings": {
+            "ui.surface.glass.enabled": True,
+            "ui.controls.glass": "awake" if glass == "awake" else "inset"},
     }
+
+
+def statistics_of(recipe):
+    if recipe["glass"] != "never":
+        surface = "glass"
+    elif recipe["layout"] == "edge":
+        surface = "corner"
+    else:
+        surface = "box" if recipe["details"] else "bare"
+    return {"surface": surface, "inSettings": recipe["details"]}
+
+
+def quality_settings(quality):
+    return {} if quality == "list" else {"ui.controls.quality_menu": quality}
 
 
 def manifest_of(template, recipe, layout):
@@ -198,11 +225,23 @@ def manifest_of(template, recipe, layout):
     if "filters" in surface:
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
+    document["settingsMenu"] = recipe["settings"]
+    if recipe["details"]:
+        document["detailed"] = True
+    document["statistics"] = statistics_of(recipe)
     document["layoutDefaults"] = {kind: name for kind in layout["classes"]}
     document["layouts"] = {name: layout}
+    document["clock"] = clock_of(recipe["time"]["mode"])
     document["settings"] = {
         **progress_settings(recipe["bar"]),
-        **time_settings(recipe["time"]["mode"]),
+        **shade_settings(recipe["shade"]),
+        **spacing_settings(recipe["spacing"]),
+        "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
+        "ui.controls.centre_play": recipe["play_button"],
+        "ui.controls.volume_direction": recipe["volume"],
+        "ui.controls.volume_side": recipe["volume_side"],
+        "ui.controls.skip_feedback": recipe["skip"],
+        **quality_settings(recipe["quality"]),
         **template["settings"],
         **surface.get("settings", {}),
     }
@@ -212,8 +251,6 @@ def manifest_of(template, recipe, layout):
 def read_recipe(root, path, defaults, validator):
     recipe = read_json(path)
     where = f"{RECIPES}/{path.name}"
-    if path.stem in HAND_WRITTEN:
-        raise RecipeError(f"{where}: {THEMES}/{path.stem} is written by hand and cannot have a recipe")
     problems = validator.messages(recipe)
     if problems:
         raise RecipeError("\n".join(f"{where}: {problem}" for problem in problems))
@@ -281,7 +318,7 @@ def stale(root, outputs):
         for name in outputs if listed.get(name) != IDENTIFIER + name)
     problems.extend(
         f"{THEMES}/{name} has no recipe in {RECIPES}"
-        for name in listed if name not in outputs and name not in HAND_WRITTEN)
+        for name in listed if name not in outputs)
     return problems
 
 

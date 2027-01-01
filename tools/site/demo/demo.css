@@ -41,6 +41,7 @@ lux-player {
   background: var(--lux-color-neutral-950);
 }
 
+.sample-ad,
 .theme-picker {
   display: flex;
   flex-wrap: wrap;
@@ -77,6 +78,7 @@ lux-player {
   gap: var(--lux-spacing-tight);
 }
 
+.sample-ad select,
 .theme-picker select,
 .theme-picker input[type="number"] {
   min-height: var(--lux-target-minimum);
@@ -92,6 +94,7 @@ lux-player {
   width: 5em;
 }
 
+label.theme-field,
 .theme-field:has(input[type="checkbox"]) label {
   display: inline-flex;
   align-items: center;
@@ -130,6 +133,11 @@ button {
 
 button:hover {
   background: var(--lux-player-button-background-hover);
+}
+
+.sample-ad button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 button[aria-pressed="true"] {

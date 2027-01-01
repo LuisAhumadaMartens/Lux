@@ -81,6 +81,11 @@ class FakeNode {
     return this.attributes.get(name) ?? null;
   }
 
+  getBoundingClientRect() {
+    const { x, y, width, height } = displayedRect(this);
+    return { left: x, top: y, width, height };
+  }
+
   animate(keyframes, options) {
     this.animations.push({ keyframes, options });
   }
@@ -181,7 +186,7 @@ test("a cue element is painted for each cue of the document, in order", () => {
   assert.equal(nodes.length, 2);
   assert.deepEqual(nodes.map((node) => node.getAttribute("data-caption-cue")), ["1", "2"]);
   assert.equal(nodes[1].style.getPropertyValue("max-width"), "40%");
-  assert.equal(nodes[1].style.getPropertyValue("visibility"), "visible");
+  assert.equal(nodes[1].style.getPropertyValue("visibility"), "inherit");
 });
 
 test("the safe rectangle takes the inset of the document", () => {
@@ -391,11 +396,23 @@ test("touching stacked captions keep distinct targets above a full width bar", (
   ]);
 });
 
-test("a caption with no free place covers as little of the controls as it can", () => {
-  const { layer } = makeLayer();
-  layer.setOccupiedRects([{ x: 0, y: 12, width: 1000, height: 488 }]);
-  layer.paint(documentOf([cue("a", "AA")]));
-  assert.deepEqual(displayedRect(cueNodes(layer)[0]), { x: 490, y: 0, width: 20, height: 20 });
+test("the placement cases shared with C++, Swift and Kotlin put a caption where they say", () => {
+  const { cases } = JSON.parse(readFileSync(new URL("../test/umbra/text/caption_placement_cases.json", import.meta.url)));
+  assert.ok(cases.length > 0);
+  for (const { name, home, safe, occupied, expected } of cases) {
+    const [left, top, width, height] = safe;
+    const { layer } = makeLayer({
+      size: { width, height },
+      layer: { measure: () => ({ width: home[2], height: home[3] }) },
+    });
+    layer.setOccupiedRects(occupied.map(([x, y, w, h]) => ({ x: x - left, y: y - top, width: w, height: h })));
+    layer.paint(documentOf([cue("a", "A", { placement: "fixed", box: {
+      horizontal: axis({ offset: ((home[0] - left) / width) * 100 }),
+      vertical: axis({ offset: ((home[1] - top) / height) * 100 }),
+    } })]));
+    const { x, y } = displayedRect(cueNodes(layer)[0]);
+    assert.deepEqual([x + left, y + top], expected, name);
+  }
 });
 
 test("a displaced cue leaves the clear home of another authored cue available", () => {
@@ -1269,7 +1286,7 @@ test("a bitmap cue is drawn once, fitted and centred in its region of the pictur
   assert.deepEqual(canvasRects(layer), [{ left: 350, top: 300, width: 300, height: 150 }]);
   assert.equal(painted[0].canvas.width, 100);
   assert.equal(painted[0].canvas.height, 50);
-  assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "visible");
+  assert.equal(painted[0].canvas.style.getPropertyValue("visibility"), "inherit");
   layer.paint(document);
   assert.deepEqual(reads, ["1"]);
   layer.paint(documentOf([]));
@@ -1324,4 +1341,63 @@ test("disabled captions, unreadable pixels and disposal leave no bitmap behind",
   assert.deepEqual(layer.bitmapLayer.children, []);
   layer.dispose();
   assert.deepEqual(container.children, []);
+});
+
+test("placed captions take the middle of the room beside the settings and come back", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "Caption")], { safe_area: { inset_percent: 5 } }));
+  const [node] = cueNodes(layer);
+  const home = rectOf(node).x;
+  layer.setAside({ left: 12, right: 312 });
+  assert.equal(node.style.getPropertyValue("max-width"), "676px");
+  assert.equal(rectOf(node).x + 50 + rectOf(node).width / 2, 350);
+  assert.deepEqual(node.animations, [{
+    keyframes: [{ translate: "150px 0px" }, { translate: "0px 0px" }],
+    options: { duration: 200, easing: "cubic-bezier(.2,.9,.25,1)", composite: "add" },
+  }]);
+  layer.setAside({ left: 12, right: 312 });
+  assert.equal(node.animations.length, 1);
+  layer.setAside(null);
+  assert.equal(node.style.getPropertyValue("max-width"), "100%");
+  assert.equal(rectOf(node).x, home);
+  assert.equal(node.animations[1].keyframes[0].translate, "-150px 0px");
+});
+
+test("a caption beside the settings still rises above the controls", () => {
+  const { layer } = makeLayer();
+  layer.paint(documentOf([cue("1", "A".repeat(67))], { safe_area: { inset_percent: 5 } }));
+  layer.setAside({ left: 12, right: 312 });
+  layer.setOccupiedRects([{ x: 0, y: 400, width: 1000, height: 100 }]);
+  const rect = displayedRect(cueNodes(layer)[0]);
+  assert.equal(rect.x + 50, 15);
+  assert.equal(rect.y + 25 + rect.height, 400);
+});
+
+test("captions move beside the settings at once with reduced motion", () => {
+  const { layer } = makeLayer({ layer: { reduceMotion: () => true } });
+  layer.paint(documentOf([cue("1", "Caption")]));
+  layer.setAside({ left: 12, right: 312 });
+  assert.equal(rectOf(cueNodes(layer)[0]).x, 315);
+  assert.deepEqual(cueNodes(layer)[0].animations, []);
+});
+
+test("captions with a place of their own ignore the settings", () => {
+  const fixed = cue("fixed", "Fixed", { placement: "fixed" });
+  const vertical = cue("tall", "Tall", {
+    writing_mode: "vertical_rl",
+    box: { horizontal: axis({ from: "end", anchor: "end", unit: "lines", offset: 1 }), vertical: axis({ extent: 100 }) },
+  });
+  const { layer } = makeLayer();
+  layer.paint(documentOf([fixed, vertical]));
+  const before = cueNodes(layer).map(rectOf);
+  layer.setAside({ left: 12, right: 312 });
+  assert.deepEqual(cueNodes(layer).map(rectOf), before);
+
+  const { layer: still } = makeLayer();
+  still.paint(documentOf([cue("1", "Caption")], { avoid_controls: false }));
+  const [node] = cueNodes(still);
+  const place = rectOf(node).x;
+  still.setAside({ left: 12, right: 312 });
+  assert.equal(rectOf(node).x, place);
+  assert.deepEqual(node.animations, []);
 });

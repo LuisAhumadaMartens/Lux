@@ -178,8 +178,8 @@ The source passes the cap to the state machine with `SampleSink::OnRenditionCap`
 builds a policy, so a source in manual selection (`automatic` false) leaves the last cap in place. The machine turns
 the display box and the overload of its tracker, and the cap, into `OutputConditionsUpdate` and `RenditionCapUpdate`
 metrics, which the statistics model keeps. The C ABI and the web binding expose the fields through `lux_statistics`
-(`display_width` to `rendition_cap_reason`, presence bits 10 to 14), and the `<lux-player>` statistics panel shows
-"Display 1280×720" and "Capped at 720p (display)", "(decode)" or "(setting)".
+(`display_width` to `rendition_cap_reason`, presence bits 10 to 14), and the text copied from the `<lux-player>`
+statistics panel carries "Display: 1280×720" and "Capped at: 720p (display)", "(decode)" or "(setting)".
 
 ## Tests
 

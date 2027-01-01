@@ -870,7 +870,7 @@ TEST(ReferencePlayerTest, InjectedErrorsReachTheCallbacksWithTheCurrentTicket) {
     player = std::move(*result);
   });
   ASSERT_NE(player, nullptr);
-  auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player.get());
+  PlayerTestHooks* const hooks = player->TestHooks();
   ASSERT_NE(hooks, nullptr);
   const PortError failure = {.status = absl::DataLossError("corrupt"),
                              .category = PortErrorCategory::kDecode,
@@ -942,6 +942,7 @@ class ReferenceAudioPlayerTest : public testing::Test {
     config.sync = sync_;
     config.display = display_;
     config.decoder = decoder_;
+    options_.audio_converter = &port_;
     config.allow_preroll = allow_preroll_;
     config.evidence = evidence_;
     Run([&] {

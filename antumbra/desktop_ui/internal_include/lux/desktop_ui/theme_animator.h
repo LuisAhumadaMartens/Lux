@@ -84,6 +84,7 @@ class ThemeAnimator {
                             std::int64_t now_us) const;
   [[nodiscard]] Pose Knob(std::int64_t now_us) const;
   [[nodiscard]] Pose Track(std::int64_t now_us) const;
+  [[nodiscard]] Pose Replay(std::int64_t now_us) const;
 
   [[nodiscard]] std::optional<IconMotion> Control(umbra::ui::ControlId id,
                                                   IconId icon,
@@ -142,6 +143,7 @@ class ThemeAnimator {
       transitions_;
   std::optional<umbra::ui::AnimationSlot> loop_slot_;
   Loop loop_;
+  std::optional<std::int64_t> replay_start_us_;
   std::uint64_t seen_ = 0;
 };
 

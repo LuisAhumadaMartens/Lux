@@ -25,6 +25,7 @@
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/manifest.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
 
@@ -67,16 +68,6 @@ std::vector<std::string> StringMembers(const base::JsonValue* value) {
     }
   }
   return strings;
-}
-
-LayoutSet PrototypeLayouts(std::string_view example) {
-  const std::filesystem::path path = std::filesystem::path(LUX_THEME_FIXTURES) /
-                                     (std::string(example) + ".theme.json");
-  const base::JsonValue manifest = ParseText(ReadText(path));
-  const auto* members = std::get_if<base::JsonValue::Object>(&manifest.value);
-  EXPECT_NE(members, nullptr) << path;
-  return members == nullptr ? LayoutSet()
-                            : ReadLayouts(*members, EmbeddedContract());
 }
 
 std::vector<OfficialTheme> LoadOfficialThemes() {
@@ -158,7 +149,7 @@ bool HasErrorFor(const std::vector<Diagnostic>& diagnostics,
 TEST(OfficialThemesTest, TheIndexListsAtLeastTheDefaultTheme) {
   const std::vector<OfficialTheme> themes = LoadOfficialThemes();
   ASSERT_FALSE(themes.empty());
-  EXPECT_EQ(themes.front().folder, "classic");
+  EXPECT_EQ(themes.front().folder, "dawn");
 }
 
 TEST(OfficialThemesTest, EveryThemePassesEveryPairInEveryContextAndPalette) {
@@ -274,71 +265,70 @@ TEST(OfficialThemesTest, EveryThemeServesEveryClassAndSchemeWithEveryIcon) {
       defaulted.insert(layout_class);
     }
     EXPECT_EQ(defaulted, contract.layout_classes) << theme.folder;
-    const base::JsonValue manifest = ParseText(theme.files.at("theme.json"));
-    const base::JsonValue* declared = manifest.Find("icons");
-    ASSERT_NE(declared, nullptr) << theme.folder;
-    std::set<std::string> icons;
-    for (const std::string& icon : contract.replaceable_icons) {
-      if (declared->Find(icon) != nullptr) {
-        icons.insert(icon);
-      }
-    }
-    EXPECT_EQ(icons, contract.replaceable_icons) << theme.folder;
-  }
-}
-
-TEST(OfficialThemesTest, LayoutsKeepThePrototypeRowsAndItems) {
-  const std::map<std::string, std::string> examples = {
-      {"classic", "slate"}, {"inline", "thread"}, {"edge", "harbour"}};
-  std::size_t checked = 0;
-  for (const OfficialTheme& theme : LoadOfficialThemes()) {
-    const auto example = examples.find(theme.folder);
-    if (example == examples.end()) {
-      continue;
-    }
-    ++checked;
-    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
-    ASSERT_NE(resolver, nullptr);
-    EXPECT_EQ(std::set<std::string>(theme.schemes.begin(), theme.schemes.end()),
-              EmbeddedContract().schemes)
-        << theme.folder;
-    const LayoutSet expected = PrototypeLayouts(example->second);
-    ASSERT_FALSE(expected.layouts.empty()) << example->second;
-    EXPECT_EQ(resolver->Layouts().layouts, expected.layouts) << theme.folder;
-    EXPECT_EQ(resolver->Layouts().defaults, expected.defaults) << theme.folder;
-  }
-  EXPECT_EQ(checked, examples.size());
-}
-
-TEST(OfficialThemesTest, TheEdgeAccentOptionRecoloursThePlayedTrack) {
-  for (const OfficialTheme& theme : LoadOfficialThemes()) {
-    if (theme.folder != "edge") {
-      continue;
-    }
-    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
-    ASSERT_NE(resolver, nullptr);
     std::vector<Diagnostic> diagnostics;
-    const std::shared_ptr<const ResolvedTheme> blue =
+    EXPECT_TRUE(ValidateTheme(theme.files, contract,
+                              ValidationOptions{.official = true}, diagnostics))
+        << theme.folder << "\n"
+        << Describe(diagnostics);
+    const std::shared_ptr<const ResolvedTheme> resolved =
         resolver->Resolve(Selection{}, diagnostics);
-    const std::shared_ptr<const ResolvedTheme> amber =
-        resolver->Resolve(Selection{.contexts = {},
-                                    .options = {"accent=amber"},
-                                    .token_overrides = {},
-                                    .palette = Palette::kSrgb},
-                          diagnostics);
-    ASSERT_NE(blue, nullptr) << Describe(diagnostics);
-    ASSERT_NE(amber, nullptr) << Describe(diagnostics);
-    const std::vector<Rgba>& before =
-        blue->tokens.at("color.accent.played").colours;
-    const std::vector<Rgba>& after =
-        amber->tokens.at("color.accent.played").colours;
-    ASSERT_EQ(before.size(), 1U);
-    ASSERT_EQ(after.size(), 1U);
-    EXPECT_GT(before.front().blue, before.front().red);
-    EXPECT_GT(after.front().red, after.front().blue);
-    return;
+    ASSERT_NE(resolved, nullptr) << Describe(diagnostics);
+    ASSERT_NE(resolved->icons, nullptr);
+    EXPECT_EQ(resolved->icons->size(), contract.replaceable_icons.size())
+        << theme.folder;
+    for (const std::string& icon : contract.replaceable_icons) {
+      EXPECT_TRUE(resolved->icons->contains(icon))
+          << theme.folder << " " << icon;
+    }
   }
-  FAIL() << "the edge theme is not listed";
+}
+
+std::map<std::string, std::string> SettingText(const ResolvedTheme& theme) {
+  std::map<std::string, std::string> text;
+  for (const auto& [key, value] : theme.settings) {
+    const absl::StatusOr<std::string> written = SerializeCanonicalJson(value);
+    EXPECT_TRUE(written.ok()) << written.status();
+    text[key] = written.value_or("");
+  }
+  return text;
+}
+
+std::map<std::string, std::string> SettingsWith(
+    const ThemeResolver& resolver, const std::vector<std::string>& options) {
+  std::vector<Diagnostic> diagnostics;
+  const std::shared_ptr<const ResolvedTheme> resolved =
+      resolver.Resolve(Selection{.contexts = {},
+                                 .options = options,
+                                 .token_overrides = {},
+                                 .palette = Palette::kSrgb},
+                       diagnostics);
+  EXPECT_NE(resolved, nullptr) << Describe(diagnostics);
+  return resolved == nullptr ? std::map<std::string, std::string>()
+                             : SettingText(*resolved);
+}
+
+TEST(OfficialThemesTest, EveryThemeKeepsItsLookUntilAnAppChoosesAnOption) {
+  const std::vector<OfficialTheme> themes = LoadOfficialThemes();
+  ASSERT_FALSE(themes.empty());
+  for (const OfficialTheme& theme : themes) {
+    SCOPED_TRACE(theme.folder);
+    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
+    ASSERT_NE(resolver, nullptr);
+    const std::map<std::string, std::string> look = SettingsWith(*resolver, {});
+    EXPECT_EQ(SettingsWith(*resolver, {"controls=theme", "fill=theme"}), look);
+    ASSERT_TRUE(look.contains("ui.controls.auto_hide_ms"));
+    EXPECT_NE(look.at("ui.controls.auto_hide_ms"), "0");
+
+    std::map<std::string, std::string> kept = look;
+    kept["ui.controls.auto_hide_ms"] = "0";
+    kept["ui.controls.auto_hide_touch_ms"] = "0";
+    kept["ui.controls.auto_hide_tv_ms"] = "0";
+    EXPECT_EQ(SettingsWith(*resolver, {"controls=always"}), kept);
+
+    std::map<std::string, std::string> ambient = look;
+    ambient["ui.video.fill.mode"] = "\"ambient\"";
+    EXPECT_EQ(SettingsWith(*resolver, {"fill=ambient"}), ambient);
+  }
 }
 
 }

@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 import XCTest
 
-private let officialThemes = ["cat.lux.theme.classic", "cat.lux.theme.inline", "cat.lux.theme.edge"]
+private let officialThemes = ["cat.lux.theme.daylight", "cat.lux.theme.comet", "cat.lux.theme.laser"]
 
 @MainActor
 private func televisionModel(theme: String) throws -> (player: LuxPlayer, model: LuxUIModel) {
@@ -116,19 +116,19 @@ final class LuxThemeFocusTests: XCTestCase {
 
     @MainActor
     func testAProgressBarSharingARowTakesItsOwnLine() throws {
-        let (classicPlayer, classic) = try televisionModel(theme: "cat.lux.theme.classic")
-        let (inlinePlayer, inline) = try televisionModel(theme: "cat.lux.theme.inline")
+        let (daylightPlayer, daylight) = try televisionModel(theme: "cat.lux.theme.daylight")
+        let (cometPlayer, comet) = try televisionModel(theme: "cat.lux.theme.comet")
 
-        for row in try XCTUnwrap(classic.viewModel.layout.region("bottom")).rows {
+        for row in try XCTUnwrap(daylight.viewModel.layout.region("bottom")).rows {
             XCTAssertEqual(row.progressLines, [row])
         }
-        let shared = try XCTUnwrap(inline.viewModel.layout.region("bottom")?.rows.first)
+        let shared = try XCTUnwrap(comet.viewModel.layout.region("bottom")?.rows.first)
         let lines = shared.progressLines
         XCTAssertEqual(lines.count, 2)
         XCTAssertEqual(lines.first?.map(\.item), ["progress"])
         XCTAssertEqual(lines.last?.count, shared.count)
         XCTAssertFalse(lines.last?.contains { $0.item == "progress" } ?? true)
-        withExtendedLifetime((classicPlayer, inlinePlayer)) {}
+        withExtendedLifetime((daylightPlayer, cometPlayer)) {}
     }
 
     @MainActor
@@ -188,7 +188,7 @@ final class LuxThemeFocusTests: XCTestCase {
 
     @MainActor
     func testAFocusedButtonTakesTheFocusFillUnlessItIsPressedOrDisabled() throws {
-        let (player, model) = try televisionModel(theme: "cat.lux.theme.classic")
+        let (player, model) = try televisionModel(theme: "cat.lux.theme.daylight")
         let marker = solid(red: 1, green: 0, blue: 1)
         var overrides = DesignTokens.Overrides()
         overrides.lux_token_player_sbutton_sbackground_sfocus = marker

@@ -23,7 +23,7 @@
 namespace umbra::theme {
 
 inline constexpr std::string_view kCompiledMagic = "LUXC";
-inline constexpr std::uint32_t kCompiledFormat = 4;
+inline constexpr std::uint32_t kCompiledFormat = 6;
 inline constexpr size_t kCompiledHeaderBytes = 24;
 inline constexpr std::uint32_t kSharedFragment = 1U << 31U;
 inline constexpr size_t kMaxOptionCombinations = 64;
@@ -39,6 +39,7 @@ struct CompiledTheme {
   std::vector<std::string_view> schemes;
   std::vector<std::string_view> densities;
   std::vector<std::string_view> settings;
+  std::vector<std::vector<std::string_view>> members;
   LayoutSet layouts;
   std::vector<std::string_view> fragments;
   std::vector<std::vector<std::uint32_t>> chunks;

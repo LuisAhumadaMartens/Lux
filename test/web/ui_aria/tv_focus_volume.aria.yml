@@ -4,6 +4,5 @@
     - button "Pause"
     - button "Mute"
     - text: 0:00 / 10:00
-    - button "Statistics"
     - button "Full screen"
   - status: Playing

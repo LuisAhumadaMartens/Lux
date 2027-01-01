@@ -25,6 +25,7 @@
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -262,7 +263,12 @@ TEST_P(LayoutCaseTest, DpadTraversalVisitsEveryFocusableItemOnceInLayoutOrder) {
   const auto snapshot = harness.Snapshot();
   ASSERT_TRUE(snapshot->layout.active);
   std::vector<ControlId> expected = FocusableInOrder(*snapshot);
-  ASSERT_GE(expected.size(), 6U);
+  const bool television = item.layout_enum == Layout::kTv;
+  ASSERT_GE(expected.size(), television ? 4U : 6U);
+  if (television) {
+    EXPECT_EQ(std::ranges::find(expected, ControlId::kMute), expected.end());
+    EXPECT_EQ(std::ranges::find(expected, ControlId::kVolume), expected.end());
+  }
   if (item.name == "thread_inline") {
     const auto seek = std::ranges::find(expected, ControlId::kSeekBar);
     ASSERT_NE(seek, expected.end());
@@ -436,6 +442,127 @@ TEST(ThemeLayoutView, TheAdBandIsFixedAndFollowsTheLayoutRows) {
       }
     }
   }
+}
+
+TEST(ThemeLayoutView, AThemeWithSpacingPlacesTheAdControlsBesidePlay) {
+  UiConfig config = ConfigFor(Cases()[0]);
+  config.control_spacing = ControlSpacing{};
+  Harness harness(config);
+  Populate(harness);
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
+                              .skippable = true,
+                              .countdown_seconds = 5,
+                              .pod_index = 1,
+                              .pod_size = 2,
+                              .click_through = true});
+  harness.Send(AdSkipAvailable{});
+  const auto snapshot = harness.Snapshot();
+  EXPECT_TRUE(snapshot->layout.ad_band.empty());
+  const LayoutItemView* trailing = FindItem(snapshot->layout, "trailing");
+  ASSERT_NE(trailing, nullptr);
+  ASSERT_GE(trailing->controls.size(), 2U);
+  EXPECT_EQ(trailing->controls[0], ControlId::kAdLearnMore);
+  EXPECT_EQ(trailing->controls[1], ControlId::kSkipAd);
+  EXPECT_EQ(Edge(*snapshot, ControlId::kAdLearnMore, Direction::kRight),
+            ControlId::kSkipAd);
+  EXPECT_EQ(Edge(*snapshot, ControlId::kSkipAd, Direction::kLeft),
+            ControlId::kAdLearnMore);
+}
+
+class AdSoundButton : public ::testing::Test {
+ protected:
+  static UiConfig Config() {
+    UiConfig config = ConfigFor(Cases()[0]);
+    config.control_spacing = ControlSpacing{.gap_px = 16,
+                                            .button_gap_px = 20,
+                                            .row_gap_px = 12,
+                                            .side_px = 20,
+                                            .bottom_px = 14};
+    return config;
+  }
+
+  static Harness& Start(Harness& harness, bool muted, bool fits = false) {
+    Populate(harness);
+    harness.Send(VolumeChanged{.volume = 1, .muted = muted});
+    harness.Send(ReportAdVolume{.fits = fits});
+    harness.Send(AdBreakStarted{
+        .owner = AdInputOwner::kUi, .skippable = true, .click_through = true});
+    return harness;
+  }
+
+  static ControlView Mute(Harness& harness) {
+    const auto snapshot = harness.Snapshot();
+    const ControlView* mute =
+        FindControl(snapshot->controls.controls, ControlId::kMute);
+    return mute == nullptr ? ControlView{} : *mute;
+  }
+};
+
+TEST_F(AdSoundButton, ShowsWhileTheSoundIsOffAndLeavesNoTrace) {
+  Harness harness(Config());
+  Start(harness, true);
+  const ControlView mute = Mute(harness);
+  EXPECT_TRUE(mute.visible);
+  EXPECT_TRUE(mute.focusable);
+  EXPECT_EQ(mute.label_key, "control.unmute");
+  EXPECT_EQ(mute.icon_token, "icon.volume_off");
+  EXPECT_FALSE(mute.pressed.has_value());
+  const auto snapshot = harness.Snapshot();
+  EXPECT_FALSE(
+      FindControl(snapshot->controls.controls, ControlId::kVolume)->visible);
+  harness.Send(VolumeChanged{.volume = 1, .muted = false});
+  EXPECT_FALSE(Mute(harness).visible);
+  harness.Send(VolumeChanged{.volume = 0, .muted = false});
+  EXPECT_TRUE(Mute(harness).visible);
+  harness.Send(AdBreakEnded{});
+  EXPECT_TRUE(Mute(harness).visible);
+  EXPECT_EQ(Mute(harness).label_key, "control.mute");
+}
+
+TEST_F(AdSoundButton, LeadsTheAdButtonsWithTheSoundOnOrOff) {
+  for (const bool muted : {true, false}) {
+    Harness harness(Config());
+    Start(harness, muted);
+    const auto snapshot = harness.Snapshot();
+    const LayoutItemView* trailing = FindItem(snapshot->layout, "trailing");
+    ASSERT_NE(trailing, nullptr);
+    ASSERT_GE(trailing->controls.size(), 3U);
+    EXPECT_EQ(trailing->controls[0], ControlId::kMute);
+    EXPECT_EQ(trailing->controls[1], ControlId::kAdLearnMore);
+    EXPECT_EQ(trailing->controls[2], ControlId::kSkipAd);
+  }
+}
+
+TEST_F(AdSoundButton, PassesTheFocusToPause) {
+  Harness harness(Config());
+  Start(harness, true);
+  harness.Send(FocusControl{.id = ControlId::kMute});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kMute);
+  harness.Send(VolumeChanged{.volume = 1, .muted = false});
+  EXPECT_EQ(harness.Snapshot()->focus.target, ControlId::kPlayPause);
+}
+
+TEST_F(AdSoundButton, StaysAwayFromTelevisionsAndBarsWithRoom) {
+  UiConfig tv = Config();
+  tv.layout = Layout::kTv;
+  Harness television(tv);
+  EXPECT_FALSE(Mute(Start(television, true)).visible);
+  Harness roomy(Config());
+  Start(roomy, false, true);
+  EXPECT_TRUE(Mute(roomy).visible);
+  EXPECT_EQ(Mute(roomy).label_key, "control.mute");
+  EXPECT_TRUE(
+      FindControl(roomy.Snapshot()->controls.controls, ControlId::kVolume)
+          ->visible);
+}
+
+TEST_F(AdSoundButton, NeedsAThemeWithItsOwnSpacing) {
+  UiConfig config = Config();
+  config.control_spacing.reset();
+  Harness harness(config);
+  Start(harness, false);
+  EXPECT_TRUE(Mute(harness).visible);
+  EXPECT_EQ(Mute(harness).label_key, "control.mute");
 }
 
 TEST(ThemeLayoutView, WithoutAThemeLayoutTheViewModelKeepsTheLegacyGraph) {
@@ -727,7 +854,7 @@ std::set<ControlId> TabStops(Harness& harness, bool backward) {
   return stops;
 }
 
-void ExpectOperableByKeyboardAndName(Harness& harness,
+void ExpectOperableByKeyboardAndName(Harness& harness, Layout layout,
                                      const Situation& situation,
                                      const std::set<std::string>& catalogue,
                                      std::string_view context) {
@@ -743,6 +870,11 @@ void ExpectOperableByKeyboardAndName(Harness& harness,
         << "', which the strings catalogue lacks, in " << context;
   }
   for (const std::string& name : situation.required) {
+    if (layout == Layout::kTv && (name == "mute" || name == "volume")) {
+      EXPECT_FALSE(focusable_names.contains(name))
+          << name << " is on a television in " << context;
+      continue;
+    }
     EXPECT_TRUE(focusable_names.contains(name))
         << name << " cannot take focus in " << context;
   }
@@ -751,6 +883,99 @@ void ExpectOperableByKeyboardAndName(Harness& harness,
   EXPECT_EQ(TabStops(harness, false), expected) << "Tab in " << context;
   EXPECT_EQ(TabStops(harness, true), expected) << "Shift+Tab in " << context;
   ExpectDpadConnectsEveryControl(harness, context);
+}
+
+UiConfig CaptionsButtonConfig() {
+  UiConfig config;
+  config.captions_button = true;
+  config.theme_layout = Select("harbour", "desktop", "edge");
+  return config;
+}
+
+void OfferCaptions(Harness& harness, bool showing) {
+  harness.Send(
+      CaptionsChanged{.showing = showing, .animate = false, .available = true});
+}
+
+TEST(CaptionsButton, IsListedOnlyWhenAViewThatDrawsTheThemeWantsIt) {
+  UiConfig unwanted = CaptionsButtonConfig();
+  unwanted.captions_button = false;
+  UiConfig legacy = CaptionsButtonConfig();
+  legacy.theme_layout = nullptr;
+  for (const UiConfig& config : {unwanted, legacy}) {
+    Harness harness(config);
+    Populate(harness);
+    OfferCaptions(harness, true);
+    EXPECT_EQ(FindControl(harness.Snapshot()->controls.controls,
+                          ControlId::kCaptions),
+              nullptr);
+  }
+}
+
+TEST(CaptionsButton, ShowsWhetherSubtitlesShowOnceTheVideoHasSome) {
+  Harness harness(CaptionsButtonConfig());
+  Populate(harness);
+  const ControlView* control =
+      FindControl(harness.Snapshot()->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_FALSE(control->visible);
+
+  OfferCaptions(harness, false);
+  auto snapshot = harness.Snapshot();
+  control = FindControl(snapshot->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_TRUE(control->visible);
+  EXPECT_TRUE(control->enabled);
+  EXPECT_EQ(control->pressed, false);
+  EXPECT_EQ(control->label_key, "control.subtitles");
+  EXPECT_EQ(control->icon_token, "icon.captions");
+
+  OfferCaptions(harness, true);
+  snapshot = harness.Snapshot();
+  control = FindControl(snapshot->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_EQ(control->pressed, true);
+  EXPECT_EQ(control->icon_token, "icon.captions_on");
+
+  harness.Send(SourceCleared{.paused = true});
+  snapshot = harness.Snapshot();
+  control = FindControl(snapshot->controls.controls, ControlId::kCaptions);
+  ASSERT_NE(control, nullptr);
+  EXPECT_FALSE(control->visible);
+}
+
+TEST(CaptionsButton, TurnsSubtitlesOnAndOff) {
+  Harness harness(CaptionsButtonConfig());
+  Populate(harness);
+  OfferCaptions(harness, false);
+  harness.ClearEffects();
+
+  harness.Send(Activate{.id = ControlId::kCaptions});
+
+  EXPECT_TRUE(
+      std::ranges::any_of(harness.Effects(), [](const SequencedEffect& effect) {
+        return std::holds_alternative<PlayerToggleCaptions>(effect.effect);
+      }));
+}
+
+TEST(CaptionsButton, LeavesSmallAndUprightPlayers) {
+  for (const ViewportControls mode :
+       {ViewportControls::kSmall, ViewportControls::kNarrow,
+        ViewportControls::kUpright, ViewportControls::kMinimal,
+        ViewportControls::kWide, ViewportControls::kCompact}) {
+    UiConfig config = CaptionsButtonConfig();
+    config.viewport_controls = mode;
+    Harness harness(config);
+    Populate(harness);
+    OfferCaptions(harness, false);
+    const auto snapshot = harness.Snapshot();
+    const ControlView* control =
+        FindControl(snapshot->controls.controls, ControlId::kCaptions);
+    ASSERT_NE(control, nullptr);
+    EXPECT_EQ(control->visible, mode == ViewportControls::kWide ||
+                                    mode == ViewportControls::kCompact)
+        << static_cast<int>(mode);
+  }
 }
 
 TEST(OfficialThemeFocus, EveryControlIsReachableAndNamedInEveryLayoutClass) {
@@ -777,13 +1002,15 @@ TEST(OfficialThemeFocus, EveryControlIsReachableAndNamedInEveryLayoutClass) {
             config.rtl = rtl;
             config.theme_layout =
                 std::make_shared<const theme::ThemeLayout>(candidate);
+            config.captions_button = true;
             Harness harness(config);
             harness.Send(SetMenu{.root = SampleMenu()});
             harness.Prepare(true);
             situation.enter(harness);
+            OfferCaptions(harness, false);
             ASSERT_TRUE(harness.Snapshot()->layout.active);
             ExpectOperableByKeyboardAndName(
-                harness, situation, catalogue,
+                harness, layout, situation, catalogue,
                 absl::StrCat(theme.folder, "/", candidate.name, " ",
                              layout_class, " ", situation.name,
                              rtl ? " right to left" : ""));

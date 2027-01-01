@@ -114,9 +114,24 @@ A player holds the bundled style and up to 64 registered ones. Registering an `i
 attaches nothing, and is attached at once when a style with that `id` is registered, so the order of the two steps
 does not matter.
 
+### A theme's suggestion
+
+A theme manifest may name a style with its `captionStyle` member:
+
+```json
+{ "captionStyle": "com.example.captions.cinema" }
+```
+
+The member is the theme layer of `text.caption_style.id`, as `fit` is of `ui.video.fit`, so the setting's usual order
+decides: a value the app or the viewer sets replaces the theme's suggestion, and an empty value there attaches no
+style at all. An identifier that is not a reverse-DNS name of three to eight lower-case labels refuses the theme with
+`theme.settings.value`. An identifier the player does not hold is accepted and attaches nothing, so a theme works
+without the style it names. See the [theme format](theme-format.md).
+
 Umbra resolves the attached style, the device's unrequired preferences and the bundled default into the `style`
 member of the [caption document](../architecture/ui-projection.md#the-document), which every renderer reads.
 
-The store, the setting and the `style` member exist today. The registration functions of the C ABI and the SDKs, and
-the renderers that draw from `style`, follow in the issues that ADR-0093 lists; until a renderer moves, it draws the
-bundled look from the theme's tokens as before.
+The store, the setting and the `style` member exist today. The desktop player draws from the resolved style
+([desktop captions](../architecture/desktop-ui.md#caption-styles)), and `lux-cli --caption-style <file>` registers one.
+The registration functions of the C ABI and the SDKs, and the other renderers that draw from `style`, follow in the
+issues that ADR-0093 lists; until a renderer moves, it draws the bundled look from the theme's tokens as before.

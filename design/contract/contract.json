@@ -1,5 +1,5 @@
 {
-  "contract": 1,
+  "contract": 2,
   "format": 1,
   "schemes": [
     "dark",
@@ -557,18 +557,43 @@
       "spinner",
       "volume_low",
       "volume_off",
-      "volume_on"
+      "volume_on",
+      "arrow_down",
+      "arrow_left",
+      "arrow_right",
+      "arrow_up",
+      "back",
+      "captions_on",
+      "check",
+      "chevron",
+      "close",
+      "copy",
+      "stats"
     ],
     "route": [
       "airplay",
       "cast"
-    ]
+    ],
+    "introduced": {
+      "arrow_down": 2,
+      "arrow_left": 2,
+      "arrow_right": 2,
+      "arrow_up": 2,
+      "back": 2,
+      "captions_on": 2,
+      "check": 2,
+      "chevron": 2,
+      "close": 2,
+      "copy": 2,
+      "stats": 2
+    }
   },
   "controls": {
     "placeable": [
       "play_pause",
       "mute",
       "volume",
+      "captions",
       "settings",
       "pip",
       "fullscreen",
@@ -629,6 +654,14 @@
       "controlsPerSlot": 32
     }
   },
+  "settingsMenu": {
+    "styles": ["panel", "list", "sheet", "drawer"],
+    "default": "panel"
+  },
+  "statistics": {
+    "surfaces": ["bare", "box", "glass", "corner"],
+    "default": "box"
+  },
   "animations": {
     "limits": {
       "transitionMs": 2000,
@@ -669,7 +702,13 @@
       "items",
       "knob",
       "track",
-      "preview"
+      "preview",
+      "menu",
+      "menu.header",
+      "menu.categories",
+      "menu.page",
+      "menu.rows",
+      "menu.selection"
     ],
     "slots": {
       "controls.show": {
@@ -785,6 +824,34 @@
           "preview"
         ]
       },
+      "menu.open": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
+      },
+      "menu.page": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
+      },
+      "menu.choice": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu.selection"]
+      },
+      "menu.close": {
+        "kind": "transition",
+        "direction": "forwards",
+        "reduced": false,
+        "icons": [],
+        "targets": ["menu", "menu.header", "menu.categories", "menu.page", "menu.rows"]
+      },
       "error": {
         "kind": "transition",
         "direction": "forwards",
@@ -893,21 +960,50 @@
   "settings": {
     "themeable": {
       "ui.controls.auto_hide_ms": "optional",
+      "ui.controls.auto_hide_touch_ms": "optional",
+      "ui.controls.auto_hide_tv_ms": "optional",
+      "ui.controls.captions_button": "optional",
+      "ui.controls.centre_play": "optional",
+      "ui.controls.glass": "optional",
       "ui.controls.idle": "optional",
+      "ui.controls.shadows": "optional",
+      "ui.controls.quality_menu": "optional",
+      "ui.controls.skip_feedback": "optional",
+      "ui.controls.spacing.bottom_px": "optional",
+      "ui.controls.spacing.captions_px": "optional",
+      "ui.controls.spacing.button_gap_px": "optional",
+      "ui.controls.spacing.gap_px": "optional",
+      "ui.controls.spacing.row_gap_px": "optional",
+      "ui.controls.spacing.side_px": "optional",
+      "ui.controls.volume_direction": "optional",
+      "ui.controls.volume_side": "optional",
       "ui.layout.desktop": "optional",
       "ui.layout.mobile": "optional",
       "ui.layout.tv": "optional",
+      "ui.progress.ad_marks": "optional",
+      "ui.progress.awake_height_px": "optional",
       "ui.progress.knob": "required",
+      "ui.progress.near_opacity": "optional",
       "ui.progress.preview": "required",
       "ui.progress.proximity_px": "optional",
       "ui.progress.rest": "required",
+      "ui.progress.rest_height_px": "optional",
+      "ui.progress.rest_opacity": "optional",
       "ui.progress.segments": "required",
+      "ui.progress.show_buffered": "optional",
       "ui.progress.wake": "required",
       "ui.size.dynamic.follow_ads": "optional",
       "ui.size.dynamic.max_aspect_ratio": "optional",
       "ui.size.dynamic.min_aspect_ratio": "optional",
+      "ui.spinner.delay_ms": "optional",
+      "ui.spinner.size_px": "optional",
+      "ui.surface.bottom_shade.height": "optional",
+      "ui.surface.bottom_shade.near_strength": "optional",
+      "ui.surface.bottom_shade.rest_strength": "optional",
+      "ui.surface.bottom_shade.smallest_height": "optional",
       "ui.surface.glass.enabled": "optional",
       "ui.time.mode": "required",
+      "ui.time.separator": "optional",
       "ui.time.toggle": "optional",
       "ui.video.fill.color": "required",
       "ui.video.fill.filter": "optional",
@@ -916,7 +1012,8 @@
     "members": {
       "fit": "ui.video.fit",
       "sizing": "ui.size.mode",
-      "aspectRatio": "ui.size.aspect_ratio"
+      "aspectRatio": "ui.size.aspect_ratio",
+      "captionStyle": "text.caption_style.id"
     },
     "neverThemeable": [
       "ui.theme.signature",

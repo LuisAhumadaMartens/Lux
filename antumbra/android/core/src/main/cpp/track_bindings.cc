@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -16,7 +17,7 @@ namespace antumbra::android {
 namespace {
 
 constexpr jsize kAudioTrackIntCount = 5;
-constexpr jsize kVideoTrackLongCount = 8;
+constexpr jsize kVideoTrackLongCount = 13;
 constexpr jsize kTextTrackIntCount = 2;
 constexpr jsize kActiveCueLongCount = 1;
 constexpr jsize kActiveCueDoubleCount = 2;
@@ -148,7 +149,12 @@ jbyteArray VideoTrack(JNIEnv* env, jclass, jlong handle, jint index,
       static_cast<jlong>(track.id_size),
       static_cast<jlong>(track.label_size),
       static_cast<jlong>(track.language_size),
-      static_cast<jlong>(track.codec_size)};
+      static_cast<jlong>(track.codec_size),
+      static_cast<jlong>(track.width),
+      static_cast<jlong>(track.codec_family),
+      std::bit_cast<jlong>(track.frame_rate),
+      static_cast<jlong>(track.dynamic_range),
+      static_cast<jlong>(track.playable)};
   env->SetLongArrayRegion(longs, 0, kVideoTrackLongCount, values.data());
   return strings;
 }
@@ -256,6 +262,13 @@ jint AddTextTrackFromUrl(JNIEnv* env, jclass, jlong handle, jint kind,
     return 0;
   }
   return AddedTextTrackIndex(env, handle, track);
+}
+
+void RemoveTextTrack(JNIEnv* env, jclass, jlong handle, jint index) {
+  const ScopedTextTrack track(env, handle, index);
+  if (track.Valid()) {
+    Check(env, lux_player_remove_text_track(ToHandle(handle), track.get()));
+  }
 }
 
 jint ActiveCueCount(JNIEnv* env, jclass, jlong handle, jint index) {
@@ -569,6 +582,7 @@ bool RegisterTrackBindings(JNIEnv* env) {
       {"addTextTrack", "(JI[B[B)I", reinterpret_cast<void*>(&AddTextTrack)},
       {"addTextTrackFromUrl", "(JI[B[B[B)I",
        reinterpret_cast<void*>(&AddTextTrackFromUrl)},
+      {"removeTextTrack", "(JI)V", reinterpret_cast<void*>(&RemoveTextTrack)},
       {"activeCueCount", "(JI)I", reinterpret_cast<void*>(&ActiveCueCount)},
       {"activeCue", "(JII[J[D)[B", reinterpret_cast<void*>(&ActiveCue)},
       {"cueCount", "(JI)I", reinterpret_cast<void*>(&CueCount)},

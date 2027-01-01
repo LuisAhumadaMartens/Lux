@@ -117,7 +117,8 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_TRISTATE_", "OFF ON UNCHANGED"),
             ("LUX_UI_EFFECT_", (
                 "REQUEST_PRESENTATION BACK_TO_APP CUSTOM_ACTION MENU_CHOICE "
-                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH AD_PAUSE AD_RESUME")),
+                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH AD_PAUSE AD_RESUME "
+                "PLAY_NEXT")),
             ("LUX_UI_INTENT_", (
                 "TOGGLE_PLAY PLAY PAUSE SEEK_STEPS SEEK_TO_FRACTION "
                 "SCRUB_BEGIN SCRUB_MOVE SCRUB_END SCRUB_CANCEL SET_VOLUME "
@@ -129,12 +130,20 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MENU_PICK SKIP_AD ACTIVATE_CUSTOM PASS_BACK ENTER_PIP "
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
-                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE")),
+                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE "
+                "USE_INPUT DISMISS_NOTICE PLAY_NEXT CANCEL_UP_NEXT REPORT_UP_NEXT "
+                "STATISTICS_HOLD_BEGIN STATISTICS_HOLD_MOVE STATISTICS_HOLD_END STATISTICS_HOLD_CANCEL STATISTICS_SHOW_CODE STATISTICS_ENTER_CODE STATISTICS_CLOSE REPORT_AD_VOLUME TOGGLE_ERROR_DETAILS "
+                "POINTER_LEFT_PLAYER POINTER_ENTERED_PLAYER")),
             ("LUX_UI_AD_EVENT_", (
                 "BREAK_START AD_START PROGRESS SKIPPABLE_STATE_CHANGE PAUSE "
                 "RESUME BREAK_END")),
         ]
         for prefix, names in groups:
+            expected.update({prefix + name: str(index)
+                             for index, name in enumerate(names.split())})
+        for prefix, names in (
+                ("LUX_VIDEO_CODEC_", "UNKNOWN H264 HEVC AV1 VP9 VP8 THEORA"),
+                ("LUX_VIDEO_RANGE_", "SDR PQ HLG DOLBY_VISION")):
             expected.update({prefix + name: str(index)
                              for index, name in enumerate(names.split())})
         flag_groups = [

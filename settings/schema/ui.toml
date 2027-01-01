@@ -4,16 +4,47 @@ release = "0.1.0"
 [[settings]]
 key = "ui.controls.auto_hide_ms"
 themeable = "optional"
+theme_owned = true
 type = "duration"
 default = 3000
-range = { min = 1, max = 9223372036854775807 }
+range = { min = 0, max = 9223372036854775807 }
 unit = "ms"
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Inactivity before the controls hide. The default of 3000 ms follows #97."
+description = "Inactivity before the controls hide. Zero stops them hiding on their own. The default of 3000 ms follows #97."
+
+[[settings]]
+key = "ui.controls.auto_hide_touch_ms"
+themeable = "optional"
+theme_owned = true
+type = "duration"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Inactivity before the controls hide after touch, and in the mobile layout until the first input. Zero uses `ui.controls.auto_hide_ms`."
+
+[[settings]]
+key = "ui.controls.auto_hide_tv_ms"
+themeable = "optional"
+theme_owned = true
+type = "duration"
+default = 0
+range = { min = 0, max = 9223372036854775807 }
+unit = "ms"
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Inactivity before the controls hide after a remote control, and in the television layout until the first input. Zero uses `ui.controls.auto_hide_ms`."
 
 [[settings]]
 key = "ui.controls.seek_step_ms"
@@ -29,6 +60,30 @@ since = "0.1.0"
 description = "Keyboard and D-pad seek step. The default of 5000 ms follows #97. Ports may supply a different port default."
 
 [[settings]]
+key = "ui.statistics.enabled"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Whether playback statistics can be opened. When off there is no hold on the settings button, no code and no panel, whatever `qoe.enabled` says."
+
+[[settings]]
+key = "ui.error.details"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Whether the error panel offers More details: the error name and reason, and what Lux recorded of the server reply, the server origin, the attempts and the codec. Off by default, and never offered for an error without recorded details."
+
+[[settings]]
 key = "ui.seek_on_horizontal_scroll"
 type = "boolean"
 default = false
@@ -38,7 +93,7 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default."
+description = "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default."
 
 [[settings]]
 key = "ui.tv.seek_step_ms"
@@ -52,6 +107,93 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Seek step for one left or right press on a television remote while the scrubber is focused. Holding the button repeats the step before the seek commits. Shared with the Google TV D-pad."
+
+[[settings]]
+key = "ui.controls.captions_button"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "A subtitles button in the control bar, filled while subtitles show. It appears when the video has a subtitle or caption track."
+
+[[settings]]
+key = "ui.controls.skip_feedback"
+type = "enum"
+default = "icon"
+values = [
+  { value = "icon", description = "The icon of the theme's seek animation, and nothing when the theme has none." },
+  { value = "number", description = "The seconds skipped as a large signed number beside the big play button." },
+  { value = "arrow", description = "A round arrow with the seconds skipped inside it, turning a little on each skip." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "What a skip by the arrow keys or a double tap shows."
+
+[[settings]]
+key = "ui.controls.quality_menu"
+type = "enum"
+default = "list"
+values = [
+  { value = "list", description = "One row for each quality level." },
+  { value = "bars", description = "One bar for each quality level, from the lowest to the highest, with what plays now written under them." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "How the themed settings panel draws the quality levels."
+
+[[settings]]
+key = "ui.controls.volume_direction"
+type = "enum"
+default = "sideways"
+values = [
+  { value = "sideways", description = "To the right of the mute button, or to its left in a mirrored bar. What is in the way slides over." },
+  { value = "upwards", description = "Above the mute button. Small players, ads, a bar with a live seek line on its own row, and players without the height open it sideways instead." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "The direction in which the volume slider opens."
+
+[[settings]]
+key = "ui.controls.volume_side"
+type = "enum"
+default = "layout"
+values = [
+  { value = "layout", description = "The mute button stays where the theme's layout puts it, which in the official themes is the right group of the bar." },
+  { value = "beside_play", description = "The mute button and its slider sit in the left group, straight after play and pause." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "The side of the control bar that holds the volume."
 
 [[settings]]
 key = "ui.controls.volume_step"
@@ -75,9 +217,26 @@ unit = "ms"
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
+themeable = "optional"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "Delay before the buffering spinner appears. The default of 500 ms follows #97."
+
+[[settings]]
+key = "ui.spinner.size_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Width of the buffering spinner in logical pixels. Zero uses the size of the renderer. Small players draw a smaller one."
 
 [[settings]]
 key = "ui.controls.hidden"
@@ -355,6 +514,241 @@ since = "0.1.0"
 description = "Selects a named layout that serves the television class. An empty value selects the active theme's television default."
 
 [[settings]]
+key = "ui.controls.spacing.gap_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Gap in logical pixels between the items of a control row at the bottom of the player. Zero keeps the spacing of the design tokens and ignores the other `ui.controls.spacing` settings."
+
+[[settings]]
+key = "ui.controls.spacing.button_gap_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Gap in logical pixels between neighbouring buttons. Zero uses `ui.controls.spacing.gap_px`. Where the pointer targets of two buttons would overlap, they meet in the middle of the gap."
+
+[[settings]]
+key = "ui.controls.spacing.row_gap_px"
+type = "integer"
+default = 12
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Gap in logical pixels between two control rows."
+
+[[settings]]
+key = "ui.controls.spacing.side_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the sides of the player to the controls."
+
+[[settings]]
+key = "ui.controls.spacing.bottom_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the bottom of the player to the controls."
+
+[[settings]]
+key = "ui.controls.spacing.captions_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Distance in logical pixels from the bottom of the player to the captions while the controls show. Zero keeps captions directly above the controls."
+
+[[settings]]
+key = "ui.controls.centre_play"
+type = "enum"
+default = "none"
+values = [
+  { value = "none", description = "No button." },
+  { value = "bare", description = "The icon alone." },
+  { value = "disc", description = "The icon on a translucent disc." },
+  { value = "glass", description = "The icon on a disc of glass." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "The large play button in the middle of a paused video. With touch it also pauses while the controls show."
+
+[[settings]]
+key = "ui.progress.ad_marks"
+type = "enum"
+default = "block"
+values = [
+  { value = "block", description = "Each break is a block on the track, as wide as the break." },
+  { value = "dot", description = "Each break to come is a dot in a gap in the track. The dot and its gap go away once the break has passed." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "How the progress track marks its ad breaks. `dot` needs `ui.progress.rest_height_px`."
+
+[[settings]]
+key = "ui.controls.glass"
+type = "enum"
+default = "full"
+values = [
+  { value = "full", description = "The glass fills the width of the player." },
+  { value = "inset", description = "The glass is a rounded panel with a margin around it." },
+  { value = "awake", description = "As `inset`, and the glass appears only while the pointer is near the controls." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Shape of the glass behind the bottom controls, for a theme that puts them on glass. `inset` and `awake` need `ui.controls.spacing.gap_px`."
+
+[[settings]]
+key = "ui.controls.shadows"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Whether icons, the time, the played line and the knob have a soft shadow that keeps them readable on a bright picture."
+
+[[settings]]
+key = "ui.progress.rest_height_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 64 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Height in logical pixels of the progress track at rest or with the pointer near. Zero keeps the existing progress rendering."
+
+[[settings]]
+key = "ui.progress.awake_height_px"
+type = "integer"
+default = 0
+range = { min = 0, max = 64 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Height in logical pixels of the awake progress track. Zero uses the resting height."
+
+[[settings]]
+key = "ui.progress.rest_opacity"
+type = "double"
+default = 0.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Opacity of the unplayed track at rest when a resting height is set. The played line keeps its full strength."
+
+[[settings]]
+key = "ui.progress.near_opacity"
+type = "double"
+default = 0.2
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Opacity of the unplayed track while the pointer is in the lower third of the player, outside the track."
+
+[[settings]]
+key = "ui.progress.show_buffered"
+type = "boolean"
+default = true
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Whether a track with a custom resting height draws the buffered range in states that show it."
+
+[[settings]]
 key = "ui.progress.rest"
 type = "enum"
 default = "buffered"
@@ -368,6 +762,7 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "How the progress track looks while it is not awake."
@@ -387,6 +782,7 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "What wakes the progress track from its resting look. On touch and television layouts, where no pointer hovers, a track that wakes on hover or proximity is awake whenever the controls are visible."
@@ -402,6 +798,7 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "optional"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "Distance in logical pixels from the progress track within which the pointer wakes it when `ui.progress.wake` is `proximity`."
@@ -414,13 +811,14 @@ default = "always"
 values = [
   { value = "always", description = "Show the knob whether or not the track is awake." },
   { value = "awake", description = "Show the knob only while the track is awake." },
-  { value = "never", description = "Never show the knob." },
+  { value = "never", description = "Hide the knob except during touch scrubbing or TV seek focus on styled tracks." },
 ]
 unit = ""
 platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "When the progress track shows its knob."
@@ -439,6 +837,7 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "Whether the progress track is split into segments."
@@ -458,6 +857,7 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "What the progress track previews at the pointer or scrub position."
@@ -479,9 +879,30 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
-description = "How the time display reads before the viewer cycles it."
+description = "Legacy clock mode for older theme manifests. The active theme supplies its own clock mode and can offer alternatives through its declared options."
+
+
+[[settings]]
+key = "ui.time.separator"
+type = "enum"
+default = "slash"
+values = [
+  { value = "slash", description = "A slash." },
+  { value = "bar", description = "A vertical bar." },
+  { value = "dot", description = "A dot at half height." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "The mark between the two times when the time display shows both."
 
 
 [[settings]]
@@ -493,9 +914,10 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "optional"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
-description = "The `ui.time.mode` values that a click on the time display cycles through, in order, wrapping at the end. Names that are not time modes are ignored. The empty default makes the time display inert."
+description = "Legacy clock cycle for older theme manifests. The active theme declares the cycle, and an empty cycle makes its time display inert."
 
 
 [[settings]]
@@ -511,10 +933,71 @@ platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados
 audience = "integrator"
 stability = "experimental"
 themeable = "optional"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "What remains of the control layer after the controls auto-hide."
 
+
+[[settings]]
+key = "ui.surface.bottom_shade.height"
+type = "double"
+default = 0.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Fraction of player height covered by the bottom shade. Zero keeps the existing control surface."
+
+[[settings]]
+key = "ui.surface.bottom_shade.smallest_height"
+type = "double"
+default = 0.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Fraction of player height covered by the bottom shade in the smallest layout. Zero uses the regular shade height."
+
+[[settings]]
+key = "ui.surface.bottom_shade.rest_strength"
+type = "double"
+default = 1.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Strength of the bottom shade at rest, as a fraction of the gradient opacity."
+
+[[settings]]
+key = "ui.surface.bottom_shade.near_strength"
+type = "double"
+default = 1.0
+range = { min = 0.0, max = 1.0 }
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Strength of the bottom shade while the pointer is near, as a fraction of the gradient opacity."
 
 [[settings]]
 key = "ui.surface.glass.enabled"
@@ -560,6 +1043,7 @@ platforms = ["linux", "macos", "windows", "web"]
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "What shows where the picture does not. A theme must set it. Solid stays the default on every platform until device evidence supports ambient."
@@ -574,6 +1058,7 @@ platforms = ["linux", "macos", "windows", "ios", "ipados", "tvos", "web"]
 audience = "integrator"
 stability = "experimental"
 themeable = "required"
+theme_owned = true
 apply = "live"
 since = "0.1.0"
 description = "The colour of the solid fill and the fallback of the ambient fill: a token reference such as {player.video.backdrop}, or a colour in #RRGGBB or #RRGGBBAA form. A theme must set it."

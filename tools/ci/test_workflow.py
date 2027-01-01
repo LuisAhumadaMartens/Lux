@@ -10,7 +10,8 @@ import unittest
 import yaml
 
 from main_failures import job_names
-from require_android_jobs import ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS, EMULATOR_JOBS
+from require_android_jobs import (ALWAYS_JOBS as ANDROID_ALWAYS_JOBS, ANDROID_JOBS,
+                                  EMULATOR_JOBS, SAMPLE_JOBS)
 from require_apple_jobs import GATED_JOBS
 from require_ci_jobs import (FOUNDATION_JOBS, FULL_JOBS, FULL_PATH_JOBS, PATH_JOBS,
                              NIGHTLY_PATH_JOBS, REDUCED_PULL_REQUEST_JOBS,
@@ -115,7 +116,7 @@ class WorkflowTest(unittest.TestCase):
                          "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
         self.assertEqual(step["shell"], "bash")
         self.assertNotIn("continue-on-error", step)
-        self.assertIn('for theme in classic inline edge; do', step["run"])
+        self.assertIn('for theme in daylight comet laser; do', step["run"])
         self.assertIn('check-benchmark "bench-theme-activation-$theme"', step["run"])
         self.assertIn('--build-dir build/release', step["run"])
         self.assertIn('--output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json"', step["run"])
@@ -1431,7 +1432,7 @@ class AndroidWorkflowTest(unittest.TestCase):
                      "antumbra/generated/**", "tools/android/**", "tools/layering/**",
                      "test/android/**", "test/umbra/base/**", "test/umbra/settings/**",
                      "test/umbra_base_smoke_test.cc",
-                     "penumbra/android/**", "test/penumbra_android/**",
+                     "penumbra/android/**", "penumbra/file_stream/**", "test/penumbra_android/**",
                      "test/penumbra_conformance/**", "test/penumbra_interface/**",
                      "test/penumbra_desktop/http_test_server.*",
                      "docs/architecture/android-packaging.md",
@@ -1491,6 +1492,9 @@ class AndroidWorkflowTest(unittest.TestCase):
             "(github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')) || "
             "steps.classify.outputs.android == 'true' }}")
         self.assertEqual(gate["outputs"]["emulator"], "${{ github.event_name != 'pull_request' }}")
+        self.assertEqual(gate["outputs"]["sample"],
+                         "${{ github.event_name == 'pull_request' && "
+                         "steps.classify.outputs.sample == 'true' }}")
         classify = next(step for step in gate["steps"] if step.get("id") == "classify")
         self.assertEqual(classify["run"],
                          'python3 tools/ci/classify_android.py >> "$GITHUB_OUTPUT"')
@@ -1507,6 +1511,12 @@ class AndroidWorkflowTest(unittest.TestCase):
                 self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true' && "
                                  "needs.gate.outputs.emulator == 'true'")
                 self.assertIn("gate", jobs[name]["needs"])
+        for name in SAMPLE_JOBS:
+            with self.subTest(job=name):
+                self.assertEqual(jobs[name]["if"], "needs.gate.outputs.run == 'true' && "
+                                 "needs.gate.outputs.sample == 'true'")
+                self.assertIn("gate", jobs[name]["needs"])
+                self.assertIn("android-test-build", jobs[name]["needs"])
         self.assertIn("android-aar", jobs["android-smoke"]["needs"])
 
     def test_gradle_builds_retry_refused_downloads(self):
@@ -1615,6 +1625,18 @@ class AndroidWorkflowTest(unittest.TestCase):
                        if step.get("name") == "Run the network transport tests")
         self.assertEqual(network["if"], instrumented["if"])
 
+    def test_sample_picker_tests_run_in_the_path_gated_emulator_job(self):
+        job = self.workflow["jobs"]["android-sample-emulator"]
+        steps = {step.get("name"): step for step in job["steps"]}
+        self.assertIn("android-test-build", job["needs"])
+        self.assertIn("android-emulator-inputs", steps["Download the emulator inputs"]["with"]["name"])
+        self.assertIn("system-images;android-36;google_apis;x86_64",
+                      steps["Enable KVM and create the phone emulator"]["run"])
+        picker_tests = steps["Run the sample document picker lifecycle tests"]["run"]
+        self.assertIn("page-size --expected 4096", picker_tests)
+        self.assertIn("android-sample-mobile-debug-androidTest.apk", picker_tests)
+        self.assertIn("cat.lux.sample.test/androidx.test.runner.AndroidJUnitRunner", picker_tests)
+
     def test_failure_drill_runs_the_canary_only_on_request(self):
         inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
         self.assertEqual(str(inputs["failure_drill"]["default"]).lower(), "false")
@@ -1672,7 +1694,7 @@ class AndroidWorkflowTest(unittest.TestCase):
         step = summary["steps"][-1]
         self.assertEqual(step["env"], {"ANDROID_NEEDS": "${{ toJSON(needs) }}"})
         self.assertEqual(step["run"], "python3 tools/ci/require_android_jobs.py")
-        self.assertEqual(set(ANDROID_ALWAYS_JOBS + ANDROID_JOBS + EMULATOR_JOBS),
+        self.assertEqual(set(ANDROID_ALWAYS_JOBS + ANDROID_JOBS + EMULATOR_JOBS + SAMPLE_JOBS),
                          set(jobs) - {"android-ok", "duplicate-schedule"})
 
     def test_unrelated_label_cannot_publish_a_skipped_android_ok(self):

@@ -2,6 +2,8 @@
   "name": "Lantern",
   "version": "0.1.0",
   "description": "One row on a sheet of glass, with an even bar and glass settings.",
+  "volume": "upwards",
+  "volume_side": "beside_play",
   "layout": "inline",
   "bar": {
     "rest_px": 6,
@@ -13,12 +15,14 @@
     "text_px": 13
   },
   "spacing": {
-    "buttons_px": 18
+    "buttons_px": 18,
+    "captions_px": 88
   },
   "glass": "always",
   "play_button": "glass",
-  "shade_rest_opacity": 0,
+  "shade": {
+    "rest_opacity": 0
+  },
   "settings": "sheet",
-  "volume": "upwards",
   "details": true
 }

@@ -127,7 +127,7 @@ export class ThemeStage {
       this.#errorIcon = this.#element("error-icon icon");
       this.#errorIcon.setAttribute("data-drawn", "");
       this.#errorIcon.append(picture);
-      this.#parts.error.prepend(this.#errorIcon);
+      this.#parts.errorBody.prepend(this.#errorIcon);
     }
   }
 
@@ -194,7 +194,7 @@ export class ThemeStage {
       return this.#errorIcon?.querySelector(":scope > svg") ?? null;
     }
     if (slot === "captionsToggle") {
-      return this.#root.querySelector("button[data-control] .icon[data-icon=\"icon.captions\"] > svg");
+      return this.#root.querySelector("button[data-control=\"captions\"] .icon > svg, button[data-control] .icon[data-icon=\"icon.captions\"] > svg");
     }
     return this.#controlIcon(ICON_CONTROLS[slot])?.querySelector(":scope > svg") ?? null;
   }

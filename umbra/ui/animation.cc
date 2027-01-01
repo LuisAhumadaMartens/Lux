@@ -49,6 +49,11 @@ void AddIconChange(std::vector<Candidate>& found, AnimationSlot slot,
   if (was == nullptr || now == nullptr || was->icon_token == now->icon_token) {
     return;
   }
+  if (slot == AnimationSlot::kPlayPause &&
+      (was->label_key == "control.replay" ||
+       now->label_key == "control.replay")) {
+    return;
+  }
   found.push_back(Candidate{.slot = slot,
                             .direction = Direction(forwards),
                             .mirrored = false,
@@ -228,7 +233,9 @@ void StartAnimations(UiState& next, const UiState& previous,
   }
   for (Candidate& candidate : found) {
     if ((config.animated_slots & AnimationSlotBit(candidate.slot)) == 0 ||
-        !MayStart(candidate.slot, next)) {
+        !MayStart(candidate.slot, next) ||
+        (candidate.slot == AnimationSlot::kSeek &&
+         config.skip_feedback != SkipFeedback::kIcon)) {
       continue;
     }
     if (next.animations.size() >= kMaxPendingAnimations) {

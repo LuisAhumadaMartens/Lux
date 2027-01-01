@@ -5,7 +5,7 @@ hold is the same in all of them. `tools/design/official_themes/` keeps that shar
 each theme, and `tools/design/generate_themes.py` writes the complete folders under `themes/`. A generated folder does
 not refer to its sources. It is packed, compiled, copied and checked like any other theme.
 
-`themes/classic/`, `themes/inline/` and `themes/edge/` are not generated.
+Every folder under `themes/` is generated. `dawn` comes first in `themes/index.json` and is the default look.
 
 | Path under `tools/design/official_themes/` | Contents |
 |------|----------|
@@ -15,6 +15,11 @@ not refer to its sources. It is packed, compiled, copied and checked like any ot
 | `base/defaults.json` | The value of every trait that a recipe does not mention |
 | `recipes/<name>.json` | What one theme changes |
 | `recipe.schema.json` | The traits a recipe can hold, with their types and bounds |
+
+The base names the official themes' own font order. `typography.font_family.ui` is the primitive
+`typography.font_family.player`, which is `["system"]`, so the player's text never takes the page's font, and
+`typography.font_weight.regular` is 500. The web uses `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+sans-serif`. The desktop uses the Inter font embedded by the UI module. Captions keep their own rule.
 
 ## Change the base
 
@@ -58,32 +63,48 @@ it once the format can carry it. The last column names the issue that adds the m
 | Trait | Default | Meaning | State |
 |-------|---------|---------|-------|
 | `layout` | `two_rows` | A file in `base/layouts/` | Drawn |
-| `bar.rest_px` | 4 | Height of the bar at rest | Desktop only ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.awake_px` | 8 | Height of the bar under the pointer | Web only ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.rest_opacity` | 0 | Strength of the unplayed part at rest | 0 makes the bar wake when the pointer is near. The strength drawn is always `bar.near_opacity` ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `bar.rest_px` | 4 | Height of the bar at rest and with the pointer near | Drawn |
+| `bar.awake_px` | 8 | Height of the bar under the pointer | Drawn |
+| `bar.rest_opacity` | 0 | Strength of the unplayed part at rest | Drawn |
 | `bar.near_opacity` | 0.2 | Strength of the unplayed part with the pointer near | Drawn |
-| `bar.knob` | `awake` | When the knob shows | Desktop only ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.loaded` | `false` | Whether the loaded part shows | Drawn at rest on desktop; always drawn on the web and while awake ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `bar.knob` | `awake` | When the knob shows | Drawn |
+| `bar.loaded` | `false` | Whether the loaded part shows | Drawn |
+| `bar.chapters` | `true` | Whether the bar is cut at chapters | Drawn as a real gap on web and desktop ([#3067](https://github.com/LuisAhumadaMartens/Lux/issues/3067)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
-| `time.separator` | `/` | Sign between the two times | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `time.text_px` | 13.5 | Size of the times and the menu text | Drawn |
+| `time.separator` | `/` | Sign between the two times | Drawn |
+| `time.text_px` | 13.5 | Size of the times and of the text in the built-in menu | Drawn |
 | `spacing.side_px` | 20 | From the controls to the side edges | Drawn |
-| `spacing.bottom_px` | 14 | From the controls to the lower edge | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `spacing.gap_px` | 16 | Between the parts of a row | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `spacing.buttons_px` | 20 | Between the buttons on the right | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `glass` | `never` | Whether the controls sit on glass | `awake` is drawn as `always` ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
+| `spacing.bottom_px` | 14 | From the controls to the lower edge | Drawn |
+| `spacing.gap_px` | 16 | Between the parts of a row | Drawn |
+| `spacing.buttons_px` | 20 | Between the buttons on the right | Drawn |
+| `spacing.rows_px` | 12 | Between two rows of controls | Drawn |
+| `spacing.captions_px` | 80 | From the captions to the lower edge while the controls show | Drawn |
+| `glass` | `never` | Whether the controls sit on glass | Drawn |
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
-| `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `play_button` | `bare` | What the big play button sits on | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `shade_rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Not drawn ([#2900](https://github.com/LuisAhumadaMartens/Lux/issues/2900)) |
-| `settings` | `panel` | Style of the settings menu | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
-| `skip` | `arrow` | Look of the skip feedback | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
-| `volume` | `sideways` | Direction in which the volume slider opens | Not drawn ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
-| `details` | `false` | Whether technical facts show in the controls | Not drawn ([#1686](https://github.com/LuisAhumadaMartens/Lux/issues/1686)) |
+| `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |
+| `play_button` | `bare` | What the big play button sits on | Drawn |
+| `shade.height` | 0.42 | Height of the bottom shade, as a part of the player's height | Drawn, except behind glass |
+| `shade.smallest_height` | 0.6 | The same in a player narrower than 240 pixels | Drawn, except behind glass |
+| `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
+| `settings` | `panel` | Style of the settings menu | `panel` and `list` drawn; the other styles use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
+| `skip` | `arrow` | Look of the skip feedback | Drawn |
+| `quality` | `list` | How a `panel` settings menu draws the quality levels | Drawn |
+| `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
+| `volume_side` | `layout` | Side of the bar that holds the volume | Drawn |
+| `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |
 
-The players centre a 22 pixel icon in a larger touch target. The generator subtracts that difference from
-`spacing.side_px`, so that the icon, and not its target, sits at the theme's margin.
+*Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a
+theme, and draw one state of the bar over a flat shade with their own distances between controls.
 
-On a TV the sizes are one and a half times as large, and phones and tablets use a touch target of 48 pixels. Both come
-from the density files in `base/tokens/`.
+The margins and gaps measure from the icon, not from its larger touch target. On the web and on desktop the values under
+`spacing` are settings, and the two players place the icons with them. The generator also writes a padding token from
+`spacing.side_px`, less the part of the target beyond the icon, for the players that do not read those settings and for
+ad breaks.
+
+Buttons are exactly `spacing.button_gap_px` apart. A player narrower than 620 pixels limits that gap to 16 pixels, and one
+narrower than 480 pixels to 14. An upright player always uses 16. With touch the gap is at least 23 pixels, and exactly
+20 in a player narrower than 480 pixels that is not upright. A touch target never moves a button. Where two targets
+would overlap, they meet in the middle of the space between them.
+
+On a TV the sizes are one and a half times as large, and phones and tablets use a touch target of up to 48 pixels. Both
+come from the density files in `base/tokens/`.

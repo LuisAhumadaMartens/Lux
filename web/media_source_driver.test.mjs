@@ -686,6 +686,19 @@ test("playback rate pauses at zero, clamps and starts the element", async () => 
   assert.equal(environment.element.currentTime, 9);
 });
 
+test("a silent volume also mutes an element whose volume cannot be set", () => {
+  const environment = makeEnvironment();
+  opened(environment);
+  Object.defineProperty(environment.element, "volume", { get: () => 1, set: () => {} });
+  environment.element.muted = true;
+  environment.controller.setVolume(1);
+  assert.equal(environment.element.muted, true);
+  environment.controller.setVolume(0);
+  assert.equal(environment.element.muted, true);
+  environment.controller.setVolume(0.4);
+  assert.equal(environment.element.muted, false);
+});
+
 test("a blocked play call is reported as not allowed and aborts are ignored", async () => {
   const environment = makeEnvironment();
   opened(environment);

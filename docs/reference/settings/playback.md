@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-18 settings in the `playback` namespace. See the [settings reference index](README.md).
+19 settings in the `playback` namespace. See the [settings reference index](README.md).
 
 <a id="playback.background.enabled"></a>
 
@@ -184,6 +184,27 @@ Default seek mode for user interface seek controls. The default is `accurate`. H
 |-------|---------|
 | `accurate` | Seek to the requested media time. |
 | `fast` | Seek to a nearby keyframe. |
+
+<a id="playback.seek.drag_mode"></a>
+
+## `playback.seek.drag_mode`
+
+Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"accurate"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `accurate` | Show the exact frame at the pointer and hold playback until the drag ends. |
+| `fast` | Show a nearby keyframe while dragging and seek to the exact frame on release. |
 
 <a id="playback.seek.fast_mode_snap"></a>
 

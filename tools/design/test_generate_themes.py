@@ -20,7 +20,7 @@ ALTERNATIVES = {
     "bar.near_opacity": 0.16,
     "bar.knob": "never",
     "bar.loaded": True,
-    "bar.chapters": True,
+    "bar.chapters": False,
     "time.mode": "split",
     "time.separator": "|",
     "time.text_px": 15,
@@ -28,14 +28,20 @@ ALTERNATIVES = {
     "spacing.bottom_px": 24,
     "spacing.gap_px": 22,
     "spacing.buttons_px": 26,
+    "spacing.rows_px": 9,
+    "spacing.captions_px": 98,
     "glass": "always",
     "accent": "#0096ff",
     "ad_accent": "#ffc24b",
     "play_button": "disc",
-    "shade_rest_opacity": 0.5,
+    "shade.height": 0.5,
+    "shade.smallest_height": 0.7,
+    "shade.rest_opacity": 0.5,
     "settings": "list",
     "skip": "number",
+    "quality": "bars",
     "volume": "upwards",
+    "volume_side": "beside_play",
     "details": True,
 }
 
@@ -123,25 +129,24 @@ class GenerateThemesTest(unittest.TestCase):
         (self.root / generate_themes.RECIPES / "beta.json").unlink()
         self.assertEqual(self.problems(), [f"themes/beta has no recipe in {generate_themes.RECIPES}"])
 
-    def test_a_theme_written_by_hand_needs_no_recipe(self):
-        self.write_index("classic", "edge", "inline", "alpha", "beta")
-        self.assertEqual(self.problems(), [])
-
-    def test_a_recipe_cannot_replace_a_theme_written_by_hand(self):
-        folder = self.root / "themes/classic"
-        folder.mkdir()
-        (folder / "theme.json").write_text("{}", encoding="utf-8")
-        self.add("Classic")
-        output = io.StringIO()
-        with mock.patch.object(generate_themes, "ROOT", self.root), contextlib.redirect_stderr(output):
-            self.assertEqual(generate_themes.main([]), 1)
-        self.assertIn("themes/classic is written by hand", output.getvalue())
-        self.assertEqual((folder / "theme.json").read_text(encoding="utf-8"), "{}")
-
     def test_an_invisible_track_stays_invisible(self):
         self.add("Alpha", bar={"near_opacity": 0})
         tokens = json.loads(generate_themes.render(self.root)["alpha"][generate_themes.TOKEN_FILE])
         self.assertEqual(tokens["color"]["theme"]["track"]["$value"]["alpha"], 0)
+
+    def test_recipes_declare_their_clock_and_cycle(self):
+        self.add("Beta", time={"mode": "split"})
+        generated = generate_themes.render(self.root)
+        for name, modes in (
+            ("alpha", ["elapsed_total", "elapsed_remaining"]),
+            ("beta", ["split_remaining", "split_total"]),
+        ):
+            with self.subTest(theme=name):
+                manifest = json.loads(generated[name]["theme.json"])
+                self.assertEqual(manifest["requires"]["contract"], 2)
+                self.assertEqual(manifest["clock"], {"mode": modes[0], "cycle": modes})
+                self.assertNotIn("ui.time.mode", manifest["settings"])
+                self.assertNotIn("ui.time.toggle", manifest["settings"])
 
     def test_text_that_looks_like_an_array_is_kept(self):
         description = "Steps of [1,  2] pixels."
@@ -218,6 +223,19 @@ class GenerateThemesTest(unittest.TestCase):
                 issue = issues.get(trait)
                 if issue is not None:
                     self.assertIn(f"/issues/{issue})", rows[trait])
+
+    def test_the_statistics_look_follows_glass_layout_and_details(self):
+        for traits, surface, listed in (
+            ({"glass": "never", "layout": "two", "details": False}, "bare", False),
+            ({"glass": "never", "layout": "two", "details": True}, "box", True),
+            ({"glass": "never", "layout": "edge", "details": False}, "corner", False),
+            ({"glass": "never", "layout": "edge", "details": True}, "corner", True),
+            ({"glass": "always", "layout": "edge", "details": True}, "glass", True),
+            ({"glass": "wake", "layout": "inline", "details": False}, "glass", False),
+        ):
+            with self.subTest(traits=traits):
+                self.assertEqual({"surface": surface, "inSettings": listed},
+                                 generate_themes.statistics_of(traits))
 
     def test_an_unknown_trait_fails(self):
         self.add("Alpha", colour="#ffffff")

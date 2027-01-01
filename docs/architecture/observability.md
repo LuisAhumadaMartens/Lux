@@ -226,6 +226,42 @@ with `during_startup` set while the session has not yet started, and a failure w
 session of its own so that it counts. `PlaybackSessionEnded` carries the time spent in Playing, which is the
 watched time of the stalled-time percentage.
 
+## Local playback history
+
+`PlayerAccess::EnablePlaybackHistory` starts or stops collection for an
+individual player on its control sequence. Collection starts off. Renderers can
+turn it on independently of `qoe.enabled`, trace categories and metrics sinks.
+Turning collection off or loading a source clears the window. The timer runs
+only while collection is active.
+
+The player samples once per second and keeps a rolling 60-second window. It reads
+contiguous buffer ahead from the sample store or the URL player's buffered
+ranges, including ranges that touch without a gap. The sample pipeline reports
+bandwidth once its adaptive bitrate estimator has measured a transfer. The
+estimator can retain its estimate across source changes.
+
+Sample coverage follows presentation timestamps on each track. Adjacent
+samples join across up to one microsecond of timestamp rounding. An ended
+track limits coverage at gaps before its final sample. The other tracks can
+continue once playback reaches that track's end.
+
+A read returns points in time order with their ages against the same monotonic
+clock. The player leaves unavailable values empty. This lets a renderer
+show unavailable values and gaps on a common time axis. Client-side linear ad
+playback on a separate pipeline leaves a gap in the content history. A fatal
+playback error stops new samples while the existing points age out.
+
+Each point also holds the bit rate of the chosen video rendition, the frames
+dropped since the point before, the delay behind a live broadcast and whether
+playback stalled in that second. While it collects, the player keeps a second
+statistics model that `qoe.enabled` does not reach, so the session totals are
+there when quality reporting is off. `PlayerAccess::ReadPlaybackReport` returns
+the points with those totals, a random session identifier for each load and the
+stream facts of the chosen video and audio. `lux_player_get_playback_report`
+serves the same report as JSON, after
+`lux_player_set_playback_report_enabled` has started it. Nothing leaves the
+device.
+
 ## Playback evidence
 
 The presentation log of [ADR-0052](../adr/0052-record-what-a-player-presents-in-one-log-and-check-it-with-one-tool.md)

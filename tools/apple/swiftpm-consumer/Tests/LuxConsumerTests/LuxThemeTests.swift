@@ -14,10 +14,10 @@ final class LuxThemeTests: XCTestCase {
         XCTAssertTrue(created.applied)
         XCTAssertNil(created.registered)
 
-        try player.setSetting("cat.lux.theme.edge", for: LuxSettings.uiThemeId)
+        try player.setSetting("cat.lux.theme.laser", for: LuxSettings.uiThemeId)
         let switched = try XCTUnwrap(try player.themeReport)
         XCTAssertTrue(switched.applied, String(describing: switched))
-        XCTAssertEqual(switched.id, "cat.lux.theme.edge")
+        XCTAssertEqual(switched.id, "cat.lux.theme.laser")
 
         try player.setSetting("cat.example.theme.nowhere", for: LuxSettings.uiThemeId)
         let refused = try XCTUnwrap(try player.themeReport)

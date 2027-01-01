@@ -75,6 +75,7 @@ export interface LuxUiAdReport {
     | "adbreakend" | "alladscompleted";
   readonly currentTime?: number;
   readonly skipOffset?: number;
+  readonly duration?: number;
   readonly podPosition?: number;
   readonly podSize?: number;
   readonly skippable?: boolean;
@@ -93,6 +94,7 @@ export declare const LuxUiEffect: Readonly<{
   AD_CLICK_THROUGH: 6;
   AD_PAUSE: 7;
   AD_RESUME: 8;
+  PLAY_NEXT: 9;
 }>;
 
 export declare const LuxUiIntent: Readonly<{
@@ -142,6 +144,22 @@ export declare const LuxUiIntent: Readonly<{
   AD_CLICK_THROUGH: 43;
   POINTER_TRACK_DISTANCE: 44;
   CYCLE_TIME_MODE: 45;
+  USE_INPUT: 46;
+  DISMISS_NOTICE: 47;
+  PLAY_NEXT: 48;
+  CANCEL_UP_NEXT: 49;
+  REPORT_UP_NEXT: 50;
+  STATISTICS_HOLD_BEGIN: 51;
+  STATISTICS_HOLD_MOVE: 52;
+  STATISTICS_HOLD_END: 53;
+  STATISTICS_HOLD_CANCEL: 54;
+  STATISTICS_SHOW_CODE: 55;
+  STATISTICS_ENTER_CODE: 56;
+  STATISTICS_CLOSE: 57;
+  REPORT_AD_VOLUME: 58;
+  TOGGLE_ERROR_DETAILS: 59;
+  POINTER_LEFT_PLAYER: 60;
+  POINTER_ENTERED_PLAYER: 61;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;
@@ -211,16 +229,27 @@ export interface LuxUiControlsSection {
   readonly items: readonly LuxUiControl[];
 }
 
+export interface LuxUiMenuVideo {
+  readonly width: number;
+  readonly height: number;
+  readonly frame_rate: number;
+  readonly codec: "unknown" | "h264" | "hevc" | "av1" | "vp9" | "vp8" | "theora";
+  readonly range: "sdr" | "pq" | "hlg" | "dolby-vision";
+  readonly bitrate_bps: number;
+}
+
 export interface LuxUiMenuNode {
   readonly id: string;
   readonly label_key: string;
   readonly kind: "submenu" | "choice" | "toggle";
   readonly selected: boolean;
   readonly label_args?: LuxUiTextArgs;
+  readonly video?: LuxUiMenuVideo;
   readonly children: readonly LuxUiMenuNode[];
 }
 
 export interface LuxUiMenuSection {
+  readonly plugin?: boolean;
   readonly version: number;
   readonly open: boolean;
   readonly path: readonly number[];
@@ -239,10 +268,18 @@ export interface LuxUiSeekBarSection {
   readonly duration_known: boolean;
   readonly live: boolean;
   readonly at_live_edge: boolean;
+  readonly live_offset_us?: number;
   readonly window_us: readonly [number, number];
   readonly buffered_us: readonly (readonly [number, number])[];
   readonly ad_markers: readonly LuxUiAdMarker[];
   readonly scrub: { readonly fraction: number; readonly position_us: number } | null;
+  readonly chapters?: readonly { readonly start_us: number; readonly end_us: number; readonly title: string }[];
+  readonly ad?: {
+    readonly position_us: number;
+    readonly rate: number;
+    readonly anchor_us: number;
+    readonly duration_us: number | null;
+  };
 }
 
 export interface LuxUiAdMarker {
@@ -291,12 +328,32 @@ export interface LuxUiWarning {
   readonly sequence: number;
 }
 
+export interface LuxUiNotice {
+  readonly code: number;
+  readonly sequence: number;
+  readonly kind?: "connection_lost" | "connection_restored";
+}
+
 export interface LuxUiModesSection {
   readonly version: number;
   readonly phase: LuxUiPhase;
   readonly spinner: boolean;
-  readonly error: { readonly code: number; readonly retryable: boolean } | null;
+  readonly error: {
+    readonly code: number;
+    readonly retryable: boolean;
+    readonly details?: {
+      readonly open: boolean;
+      readonly rows: readonly { readonly label_key: string; readonly value: string; readonly limit: number }[];
+    };
+  } | null;
   readonly warning?: LuxUiWarning | null;
+  readonly notice?: LuxUiNotice | null;
+  readonly reconnecting?: { readonly attempt: number; readonly attempts: number };
+  readonly skip?: {
+    readonly side: "back" | "forward";
+    readonly seconds: number;
+    readonly sequence: number;
+  };
   readonly chrome_visible: boolean;
   readonly ad: {
     readonly active: boolean;
@@ -345,6 +402,20 @@ export interface LuxUiLayoutSection {
   readonly name: string;
   readonly regions: readonly LuxUiLayoutRegion[];
   readonly ad_band: readonly string[];
+  readonly spacing?: {
+    readonly gap_px: number;
+    readonly button_gap_px: number;
+    readonly row_gap_px: number;
+    readonly side_px: number;
+    readonly bottom_px: number;
+    readonly captions_px?: number;
+  };
+  readonly shadows?: boolean;
+  readonly glass?: "inset" | "awake";
+  readonly centre_play?: "bare" | "disc" | "glass";
+  readonly volume_direction?: "upwards";
+  readonly skip_feedback?: "number" | "arrow";
+  readonly spinner_size_px?: number;
 }
 
 export interface LuxUiProgressSection {
@@ -356,10 +427,23 @@ export interface LuxUiProgressSection {
   readonly proximity_px: number;
   readonly knob: "always" | "awake" | "never";
   readonly segments: "none" | "chapters";
+  readonly ad_marks?: "dot";
   readonly preview: "none" | "time" | "thumbnail";
   readonly idle: "hidden" | "progress";
   readonly time_mode: "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   readonly time_toggle: boolean;
+  readonly time_separator?: "bar" | "dot";
+  readonly rest_height_px?: number;
+  readonly awake_height_px?: number;
+  readonly rest_opacity?: number;
+  readonly near_opacity?: number;
+  readonly show_buffered?: boolean;
+  readonly bottom_shade?: {
+    readonly height: number;
+    readonly rest_strength: number;
+    readonly near_strength: number;
+    readonly smallest_height: number;
+  };
 }
 
 export type LuxUiAnimationSlot =
@@ -433,6 +517,10 @@ export interface LuxUiThemeIconsSection extends LuxUiThemeDocument {
 }
 
 export interface LuxUiThemeAnimationsSection extends LuxUiThemeDocument {
+  readonly settings_menu?: "panel" | "list" | "sheet" | "drawer";
+  readonly statistics_surface?: "bare" | "box" | "glass" | "corner";
+  readonly statistics_in_settings?: boolean;
+  readonly detailed?: boolean;
   readonly palette: LuxUiThemeColour["space"];
   readonly animations: Readonly<Record<string, unknown>>;
 }

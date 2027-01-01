@@ -151,6 +151,8 @@ class TypeScriptEmitter(Emitter):
         }
         if setting.themeable != "no":
             descriptor["themeable"] = setting.themeable
+        if setting.theme_owned:
+            descriptor["themeOwned"] = True
         return descriptor
 
     def panel_declarations(self):
@@ -190,6 +192,7 @@ class TypeScriptEmitter(Emitter):
             '  readonly audience: "integrator" | "end_user";',
             '  readonly stability: "stable" | "experimental";',
             '  readonly themeable?: "no" | "optional" | "required";',
+            "  readonly themeOwned?: boolean;",
             "  readonly since: string;",
             "  readonly deprecated: boolean;",
             "  readonly replacement: string;",

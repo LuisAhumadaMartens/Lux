@@ -65,8 +65,13 @@ class DemoPlayer extends FakeMediaPlayer {
   }
 }
 
+const fakeAds = globalThis.location.search.includes("fake-ads");
+const adPlayers = [];
 const presets = await (await fetch("./presets.json")).json();
 const themes = await (await fetch("./themes.json")).json();
+if (globalThis.location.search.includes("plain")) {
+  themes[1] = { ...themes[1], options: [] };
+}
 const player = new DemoPlayer({
   "ui.controls.auto_hide_ms": 3000,
   "ui.controls.seek_step_ms": 5000,
@@ -74,7 +79,13 @@ const player = new DemoPlayer({
   "ui.keyboard_shortcuts.enabled": true,
   "ui.spatial_navigation": "auto",
 });
-globalThis.fixture = { player };
+globalThis.fixture = { player, adPlayers, opened: [] };
+const createPlayer = () => {
+  const ad = new DemoPlayer();
+  ad.dispose = () => ad.calls.push(["dispose"]);
+  adPlayers.push(ad);
+  return ad;
+};
 globalThis.demo = await startDemo({
   document,
   location: globalThis.location,
@@ -82,7 +93,8 @@ globalThis.demo = await startDemo({
   storage: globalThis.localStorage,
   presets,
   themes,
-  loadEngine: async () => ({ player, label: "single-threaded" }),
+  loadEngine: async () => ({ player, label: "single-threaded", createPlayer: fakeAds ? createPlayer : undefined }),
+  openLink: (href) => globalThis.fixture.opened.push(href),
 });
 `;
 
@@ -267,7 +279,7 @@ test("a subtitle address is sideloaded as a showing track after the stream and k
     const recorded = await calls(page);
     assert.deepEqual(recorded.map(([name]) => name), ["src", "addTextTrackFromUrl", "play"]);
     assert.deepEqual(recorded[1], ["addTextTrackFromUrl", "https://media.example/subs/English%20SDH.vtt", 0, "English SDH.vtt", ""]);
-    assert.deepEqual(await trackState(page), [{ mode: 2, disposed: true }]);
+    assert.deepEqual(await trackState(page), [{ mode: 2, disposed: false }]);
     const url = new URL(await location(page));
     assert.equal(url.searchParams.get("src"), "https://media.example/a.mp4");
     assert.equal(url.searchParams.get("sub"), "https://media.example/subs/English%20SDH.vtt");
@@ -297,6 +309,28 @@ test("choosing a preset clears the subtitle address", async () => {
     assert.equal(await page.locator("#subtitle-input").inputValue(), "");
     assert.equal((await subtitleCalls(page)).length, 1);
     assert.equal(new URL(await location(page)).search, "?preset=flower-progressive");
+  });
+});
+
+test("the subtitles of the previous source never stay", async () => {
+  await withDemo("", {}, async ({ page }) => {
+    const attached = () => page.evaluate(() => globalThis.fixture.player.tracks.map((track) => track.url));
+    const submit = async (source, subtitle) => {
+      await page.locator("#source-input").fill(source);
+      await page.locator("#subtitle-input").fill(subtitle);
+      await page.locator("button[type=submit]").click();
+    };
+    for (let round = 0; round < 3; round += 1) {
+      await submit("https://media.example/a.mp4", "https://media.example/a.vtt");
+      assert.deepEqual(await attached(), ["https://media.example/a.vtt"]);
+    }
+    await submit("https://media.example/b.mp4", "https://media.example/b.vtt");
+    assert.deepEqual(await attached(), ["https://media.example/b.vtt"]);
+    await page.evaluate(() => { globalThis.fixture.player.tracks.length = 0; });
+    await submit("https://media.example/c.mp4", "https://media.example/c.vtt");
+    assert.deepEqual(await attached(), ["https://media.example/c.vtt"]);
+    await page.locator('button[data-preset="flower-progressive"]').click();
+    assert.deepEqual(await attached(), []);
   });
 });
 
@@ -359,8 +393,12 @@ const themeSettings = async (page) => (await calls(page))
 test("the theme switcher sets the theme and keeps it in the permalink", async () => {
   await withDemo("", {}, async ({ page }) => {
     const select = page.getByLabel("Theme", { exact: true });
-    assert.deepEqual(await select.locator("option").allInnerTexts(), themes.map(({ name }) => name));
-    assert.equal(await select.inputValue(), themes[0].id);
+    const names = await select.locator("option").allInnerTexts();
+    assert.equal(themes.length, 17);
+    assert.equal(themes[0].id, "cat.lux.theme.dawn");
+    assert.deepEqual(names, themes.map(({ name }) => name));
+    assert.doesNotMatch(names.join("\n"), /\b(?:classic|edge|inline)\b/i);
+    assert.equal(await select.inputValue(), "cat.lux.theme.dawn");
     await select.selectOption(themes[1].id);
     await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
     await select.selectOption(themes[0].id);
@@ -377,7 +415,7 @@ test("a permalink with a theme selects it in the switcher", async () => {
 });
 
 test("theme options and preview settings round-trip and reset without changing the stream", async () => {
-  const edge = themes.find(({ id }) => id === "cat.lux.theme.edge");
+  const laser = themes.find(({ id }) => id === "cat.lux.theme.laser");
   let link;
   await withDemo("", { options: contextOptions("iphone") }, async ({ page }) => {
     await page.locator('button[data-preset="av-markers"]').click();
@@ -393,16 +431,17 @@ test("theme options and preview settings round-trip and reset without changing t
     await previous.click();
     await previous.click();
     assert.equal(await select.inputValue(), themes.at(-1).id);
-    await select.selectOption(edge.id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "blue");
-    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "floating");
-    await page.getByLabel("Accent", { exact: true }).selectOption("amber");
-    await page.getByLabel("Dock", { exact: true }).selectOption("bare");
+    await select.selectOption(laser.id);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "theme");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "theme");
+    await page.getByLabel("Controls", { exact: true }).selectOption("always");
+    await page.getByLabel("Fill", { exact: true }).selectOption("ambient");
     await select.selectOption(themes[0].id);
-    assert.equal(await page.locator("#theme-options").isHidden(), true);
-    await select.selectOption(edge.id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
-    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "always");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
+    await select.selectOption(laser.id);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "always");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
 
     const skip = page.getByLabel("Skip seconds");
     await skip.fill("12.5");
@@ -410,6 +449,8 @@ test("theme options and preview settings round-trip and reset without changing t
     await skip.press("Shift+ArrowLeft");
     assert.equal(await skip.evaluate((input) => input === document.activeElement), true);
     await skip.press("Tab");
+    assert.equal(await page.getByLabel("Allow statistics").isChecked(), true);
+    await page.getByLabel("Allow statistics").uncheck();
     await page.getByLabel("Slide to fullscreen").check();
     await page.getByLabel("Phone fullscreen orientation").selectOption("none");
     await page.waitForFunction(() => globalThis.location.hash.includes("lock_orientation=none"));
@@ -419,14 +460,16 @@ test("theme options and preview settings round-trip and reset without changing t
     const applied = new Map((await calls(page)).filter(([name]) => name === "setSetting")
       .map(([, key, value]) => [key, value]));
     assert.equal(applied.get("ui.controls.seek_step_ms"), 12500);
+    assert.equal(applied.get("ui.statistics.enabled"), false);
     assert.equal(applied.get("ui.fullscreen.swipe_gesture"), true);
     assert.equal(applied.get("ui.fullscreen.lock_orientation"), "none");
-    assert.deepEqual(applied.get("ui.theme.options"), ["accent=amber", "dock=bare"]);
+    assert.deepEqual(applied.get("ui.theme.options"), ["controls=always", "fill=ambient"]);
 
     await page.getByRole("button", { name: "Reset preview settings" }).click();
     await page.waitForFunction(() => globalThis.location.hash === "");
     assert.equal(await select.inputValue(), themes[0].id);
     assert.equal(await skip.inputValue(), "5");
+    assert.equal(await page.getByLabel("Allow statistics").isChecked(), true);
     assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), false);
     assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "content");
     assert.equal(await page.evaluate(() => globalThis.fixture.player.currentTime), 1);
@@ -437,12 +480,25 @@ test("theme options and preview settings round-trip and reset without changing t
       .map(([, , value]) => value), ["mse", "auto"]);
   });
   await withDemo(link, {}, async ({ page }) => {
-    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), edge.id);
-    assert.equal(await page.getByLabel("Accent", { exact: true }).inputValue(), "amber");
-    assert.equal(await page.getByLabel("Dock", { exact: true }).inputValue(), "bare");
+    assert.equal(await page.getByLabel("Theme", { exact: true }).inputValue(), laser.id);
+    assert.equal(await page.getByLabel("Controls", { exact: true }).inputValue(), "always");
+    assert.equal(await page.getByLabel("Fill", { exact: true }).inputValue(), "ambient");
     assert.equal(await page.getByLabel("Skip seconds").inputValue(), "12.5");
+    assert.equal(await page.getByLabel("Allow statistics").isChecked(), false);
     assert.equal(await page.getByLabel("Slide to fullscreen").isChecked(), true);
     assert.equal(await page.getByLabel("Phone fullscreen orientation").inputValue(), "none");
+  });
+});
+
+test("a theme without options shows no option controls", async () => {
+  await withDemo("?plain", {}, async ({ page }) => {
+    const select = page.getByLabel("Theme", { exact: true });
+    assert.equal(await page.locator("#theme-options").isHidden(), false);
+    await select.selectOption(themes[1].id);
+    await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
+    assert.equal(await page.locator("#theme-options").isHidden(), true);
+    await select.selectOption(themes[0].id);
+    assert.equal(await page.locator("#theme-options").isHidden(), false);
   });
 });
 
@@ -485,7 +541,7 @@ test("every official theme renders through the switcher while playback carries o
     });
     await page.locator('[data-control="settings"]').click();
     await page.getByRole("menuitem", { name: "Speed" }).click();
-    const speed = page.getByRole("menu", { name: "Speed" });
+    const speed = page.getByRole("menu", { name: "Speed" }).or(page.getByRole("group", { name: "Speed" }));
     await speed.waitFor();
     const select = page.getByLabel("Theme", { exact: true });
     for (const id of [...themes.slice(1).map((theme) => theme.id), themes[0].id]) {
@@ -497,15 +553,11 @@ test("every official theme renders through the switcher while playback carries o
         ]))) === expected;
       }, { expected: JSON.stringify(themeRows[id]) });
       assert.deepEqual(await drawnRows(page), themeRows[id], id);
-      if (id === "cat.lux.theme.edge") {
-        const previousColour = await page.locator("lux-player").evaluate((element) =>
-          getComputedStyle(element).getPropertyValue("--lux-color-accent-played"));
-        assert.ok(previousColour);
-        await page.getByLabel("Accent", { exact: true }).selectOption("amber");
-        await page.waitForFunction(() => globalThis.location.hash.includes("accent%3Damber"));
-        await page.waitForFunction((colour) =>
-          getComputedStyle(document.querySelector("lux-player")).getPropertyValue("--lux-color-accent-played") !== colour,
-        previousColour);
+      if (id === "cat.lux.theme.laser") {
+        await page.getByLabel("Fill", { exact: true }).selectOption("ambient");
+        await page.waitForFunction(() => globalThis.location.hash.includes("fill%3Dambient"));
+        await page.waitForFunction(() => document.querySelector("lux-player").player
+          .getSetting("ui.theme.options").includes("fill=ambient"));
       }
       assert.equal(await speed.isVisible(), true);
       await page.waitForFunction(() => [...document.querySelector("lux-player").shadowRoot.querySelectorAll(".row > .time")]
@@ -609,40 +661,53 @@ test("changing a setting updates the permalink and keeps the stream", async () =
   });
 });
 
-test("the statistics overlay shows the WASM variant and isolation", async () => {
+async function watchClipboard(page) {
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: (text) => { globalThis.copied = text; return Promise.resolve(); } },
+    });
+  });
+}
+
+async function copiedLines(page) {
+  await page.evaluate(() => { globalThis.copied = undefined; });
+  await page.locator("#player [part~=stats-copy-button]").click();
+  await page.waitForFunction(() => globalThis.copied !== undefined);
+  return page.evaluate(() => globalThis.copied.split("\n"));
+}
+
+test("the copied statistics hold the page diagnostics that the overlay does not show", async () => {
   await withDemo("", {}, async ({ page }) => {
+    await watchClipboard(page);
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
-    const rows = await page.evaluate(() => {
-      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt, dd");
-      const result = {};
-      for (let index = 0; index < stats.length; index += 2) {
-        result[stats[index].textContent] = stats[index + 1].textContent;
-      }
-      return result;
-    });
-    assert.equal(rows["Output path"], undefined);
-    assert.equal(rows["WASM variant"], "single-threaded");
-    assert.equal(rows.Isolation, "not isolated");
+    const lines = await copiedLines(page);
     const methods = await page.evaluate(() => [
-      String(document.fullscreenEnabled), typeof Element.prototype.requestFullscreen,
-      typeof Element.prototype.webkitRequestFullscreen, typeof HTMLVideoElement.prototype.webkitEnterFullscreen,
+      `document.fullscreenEnabled: ${document.fullscreenEnabled}`,
+      `Element.requestFullscreen: ${typeof Element.prototype.requestFullscreen}`,
+      `Element.webkitRequestFullscreen: ${typeof Element.prototype.webkitRequestFullscreen}`,
+      `video.webkitEnterFullscreen: ${typeof HTMLVideoElement.prototype.webkitEnterFullscreen}`,
     ]);
-    assert.deepEqual([rows["document.fullscreenEnabled"], rows["Element.requestFullscreen"],
-      rows["Element.webkitRequestFullscreen"], rows["video.webkitEnterFullscreen"]], methods);
+    for (const line of ["WASM variant: single-threaded", "Isolation: not isolated", ...methods]) {
+      assert.ok(lines.includes(line), line);
+    }
+    assert.equal(lines.some((line) => line.startsWith("Output path")), false);
+    const shown = await page.locator("#player .stats dt").allTextContents();
+    assert.deepEqual(shown.filter((label) => /WASM|Isolation|ullscreen/.test(label)), []);
   });
 });
 
-test("fullscreen diagnostics can be reached on a narrow player", async () => {
+test("the last statistics row can be reached on a narrow player", async () => {
   const options = { ...contextOptions("iphone"), viewport: { width: 320, height: 640 } };
   await withDemo("", { options }, async ({ page }) => {
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
-    const panel = page.locator("#player dl");
-    const label = panel.locator("dt", { hasText: "video.webkitEnterFullscreen" });
+    const panel = page.locator("#player .stats");
+    const label = panel.locator("dt").last();
     assert.match(await panel.evaluate((element) => getComputedStyle(element).overflowY), /^(auto|scroll)$/);
     await label.scrollIntoViewIfNeeded();
     const reachable = await label.evaluate((row) => {
-      const panel = row.parentElement;
+      const panel = row.closest(".stats");
       const bounds = row.getBoundingClientRect();
       const hit = row.getRootNode().elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
       return panel.scrollTop > 0 && hit === row;
@@ -669,16 +734,13 @@ test("the WebCodecs preset forces its output path for its own load and the next 
   });
 });
 
-test("the statistics overlay takes the output path from the engine alone", async () => {
+test("the statistics overlay copies the output path from the engine alone", async () => {
   await withDemo("", {}, async ({ page }) => {
-    const rows = () => page.evaluate(() => {
-      const stats = document.getElementById("player").shadowRoot.querySelectorAll("dt");
-      return [...stats].filter((term) => term.textContent.startsWith("Output path"))
-        .map((term) => [term.textContent, term.nextElementSibling.textContent]);
-    });
+    const copied = async () => (await copiedLines(page)).filter((line) => line.startsWith("Output path"));
+    await watchClipboard(page);
     await page.evaluate(() => { document.getElementById("player").statsVisible = true; });
     await page.waitForFunction(() => document.getElementById("player").shadowRoot.querySelector("dd") !== null);
-    assert.deepEqual(await rows(), []);
+    assert.deepEqual(await copied(), []);
     await page.locator('button[data-preset="flower-progressive"]').click();
     await page.evaluate(() => {
       const { player } = globalThis.fixture;
@@ -686,7 +748,7 @@ test("the statistics overlay takes the output path from the engine alone", async
       player.committedOutputReason = "only_path_that_plays";
       player.dispatchEvent(new CustomEvent("outputcommitted"));
     });
-    assert.deepEqual(await rows(), [["Output path", "webcodecs (only_path_that_plays)"]]);
+    assert.deepEqual(await copied(), ["Output path: webcodecs (only_path_that_plays)"]);
   });
 });
 
@@ -756,16 +818,16 @@ const guideCases = {
 };
 
 async function guideTheme(example) {
-  const classic = join(repositoryRoot, "themes/classic");
-  const paths = ["theme.json", "LICENCE", "preview.svg"];
+  const start = join(repositoryRoot, "themes/daylight");
+  const paths = ["theme.json", "LICENCE"];
   for (const directory of ["icons", "tokens"]) {
-    for (const name of await readdir(join(classic, directory))) {
+    for (const name of await readdir(join(start, directory))) {
       paths.push(`${directory}/${name}`);
     }
   }
   const files = {};
   for (const path of paths) {
-    const content = await readFile(join(classic, path), "utf8");
+    const content = await readFile(join(start, path), "utf8");
     files[path] = path.endsWith(".json") ? JSON.parse(content) : content;
   }
   for (const icon of await readdir(join(guideExamples, "icons"))) {
@@ -891,6 +953,24 @@ async function checkGuideAnimation(page, { trigger, selector, property, duration
     assert.ok(samples.delays.includes(0) && samples.delays.includes(24), JSON.stringify(samples.delays));
   }
 }
+
+test("the real player closes an open statistics panel when they are not allowed", { skip: !withWasm }, async () => {
+  await withDemo("", { engine: "real" }, async ({ page }) => {
+    await page.waitForSelector("html[data-engine=ready]");
+    await page.locator("#source-input").fill(`${origin}/media/clip.webm`);
+    await page.locator("#source-form button[type=submit]").click();
+    await page.waitForFunction(() => document.getElementById("player").player.currentTime > 0, null, { timeout: 20000 });
+    const panel = page.locator("#player .stats");
+    const openPanel = () => page.evaluate(() => { document.getElementById("player").statsVisible = true; });
+    await openPanel();
+    await panel.waitFor({ state: "visible" });
+    await page.getByLabel("Allow statistics").uncheck();
+    await panel.waitFor({ state: "hidden" });
+    await openPanel();
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await panel.isHidden(), true);
+  });
+});
 
 test("the real engine shows a subtitle file entered next to the stream", { skip: !withWasm }, async () => {
   mode = "real";
@@ -1026,6 +1106,217 @@ for (const preset of ["big-buck-bunny-dash", "tears-of-steel-dash"]) {
     });
   });
 }
+
+const adState = (page) => page.evaluate(() => {
+  const { player, adPlayers, opened } = globalThis.fixture;
+  const ad = adPlayers.at(-1);
+  return {
+    content: { paused: player.paused, muted: player.muted },
+    ad: ad === undefined ? null : { src: ad.src, muted: ad.muted, paused: ad.paused, calls: ad.calls.map(([name]) => name) },
+    silent: globalThis.document.getElementById("player").adContainer.querySelector("video")?.muted,
+    videos: globalThis.document.getElementById("player").adContainer.querySelectorAll("video").length,
+    opened,
+  };
+});
+
+const adEffect = (page, kind) => page.evaluate((wanted) => {
+  globalThis.document.getElementById("player").dispatchEvent(new CustomEvent("uieffect", { detail: { kind: wanted } }));
+}, kind);
+
+const adAt = (page, seconds) => page.evaluate((time) => {
+  const ad = globalThis.fixture.adPlayers.at(-1);
+  ad.emit("playing");
+  ad.currentTime = time;
+}, seconds);
+
+const adEffects = { skip: 4, click: 6, pause: 7, resume: 8 };
+
+test("the sample ad choices are kept in the permalink", async () => {
+  await withDemo("?preset=big-buck-bunny-dash", {}, async ({ page }) => {
+    assert.equal(await page.locator("#ad-play").isDisabled(), true);
+    assert.equal(await page.locator("#ad-muted").isChecked(), true);
+    assert.equal(new URL(await location(page)).search, "?preset=big-buck-bunny-dash");
+    await page.locator("#ad-muted").uncheck();
+    await page.locator("#ad-count").selectOption("2");
+    await page.locator("#ad-skip").check();
+    await page.locator("#ad-link").check();
+    const href = await location(page);
+    assert.equal(new URL(href).search, "?preset=big-buck-bunny-dash&ad-muted=0&ad-count=2&ad-skip=1&ad-link=1");
+    await page.goto(href);
+    await page.waitForSelector("html[data-demo=ready]");
+    assert.equal(await page.locator("#ad-muted").isChecked(), false);
+    assert.equal(await page.locator("#ad-count").inputValue(), "2");
+    assert.equal(await page.locator("#ad-skip").isChecked(), true);
+    assert.equal(await page.locator("#ad-link").isChecked(), true);
+    await page.locator("#theme-reset").click();
+    assert.equal(await page.locator("#ad-muted").isChecked(), true);
+    assert.equal(await page.locator("#ad-count").inputValue(), "1");
+    assert.equal(new URL(await location(page)).search, "?preset=big-buck-bunny-dash");
+  });
+});
+
+test("the sample ad follows the player's requests and returns to the video", async () => {
+  await withDemo("?fake-ads", {}, async ({ page }) => {
+    await page.clock.install();
+    await page.locator('button[data-preset="big-buck-bunny-dash"]').click();
+    await page.locator("#ad-count").selectOption("2");
+    await page.locator("#ad-skip").check();
+    await page.locator("#ad-link").check();
+    await page.locator("#ad-play").click();
+    let state = await adState(page);
+    assert.deepEqual(state.content, { paused: true, muted: true });
+    assert.equal(state.ad.src, "https://media.lux.cat/samples/chile/master.m3u8");
+    assert.equal(state.ad.muted, true);
+    assert.equal(state.silent, true);
+    assert.equal(state.videos, 1);
+    assert.equal(await page.locator("#ad-play").isDisabled(), true);
+
+    await adEffect(page, adEffects.pause);
+    assert.equal((await adState(page)).ad.paused, true);
+    await adEffect(page, adEffects.resume);
+    assert.equal((await adState(page)).ad.paused, false);
+    await adEffect(page, adEffects.click);
+    state = await adState(page);
+    assert.deepEqual(state.opened, ["https://lux.cat/"]);
+    assert.equal(state.ad.paused, true);
+    await adEffect(page, adEffects.resume);
+
+    await adEffect(page, adEffects.skip);
+    assert.equal((await adState(page)).ad.src, "https://media.lux.cat/samples/chile/master.m3u8");
+    await adAt(page, 6);
+    await page.clock.runFor(400);
+    await adEffect(page, adEffects.skip);
+    state = await adState(page);
+    assert.equal(state.ad.src, "https://media.lux.cat/samples/golden-gate/master.m3u8");
+    assert.equal(state.videos, 1);
+
+    await adAt(page, 10);
+    await page.clock.runFor(400);
+    state = await adState(page);
+    assert.deepEqual(state.content, { paused: false, muted: false });
+    assert.equal(state.videos, 0);
+    assert.equal(state.ad.calls.at(-1), "dispose");
+    assert.equal(await page.locator("#ad-play").isDisabled(), false);
+  });
+});
+
+test("a sample ad that stops arriving is given up and a new stream drops the break", async () => {
+  await withDemo("?fake-ads", {}, async ({ page }) => {
+    await page.clock.install();
+    await page.locator("#ad-play").click();
+    assert.equal(new URL(await location(page)).search, `?preset=${demoPresets[0].id}`);
+    await page.clock.runFor(21000);
+    assert.equal(await page.locator("#message").innerText(), "The sample ad could not be played.");
+    let state = await adState(page);
+    assert.equal(state.videos, 0);
+    assert.deepEqual(state.content, { paused: true, muted: false });
+
+    await page.locator("#ad-play").click();
+    await page.evaluate(() => globalThis.fixture.adPlayers.at(-1).fail(4));
+    assert.equal((await adState(page)).videos, 0);
+    assert.equal(await page.locator("#message").innerText(), "The sample ad could not be played.");
+
+    await page.locator("#ad-play").click();
+    assert.equal((await adState(page)).videos, 1);
+    assert.equal(await page.locator("#message").isHidden(), true);
+    await page.locator('button[data-preset="big-buck-bunny-dash"]').click();
+    state = await adState(page);
+    assert.equal(state.videos, 0);
+    assert.equal(state.content.muted, false);
+    assert.equal(state.ad.calls.at(-1), "dispose");
+    assert.equal(await page.locator("#ad-play").isDisabled(), false);
+  });
+});
+
+const adClipDirectory = join(repositoryRoot, "test/fixtures/web/hls_switch");
+const adBarTheme = "#set.ui.theme.id=cat.lux.theme.comet";
+
+async function serveMedia(page) {
+  await page.route("https://media.lux.cat/**", async (route) => {
+    const [, , , ...parts] = new URL(route.request().url()).pathname.split("/");
+    const path = join(adClipDirectory, ...parts);
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      contentType: types.get(extname(path)) ?? "video/mp4",
+      body: await readFile(path),
+    });
+  });
+}
+
+async function startPlayingClip(page) {
+  await serveMedia(page);
+  await page.locator("#source-input").fill("https://media.lux.cat/samples/content/master.m3u8");
+  await page.locator("button[type=submit]").tap();
+  await page.waitForFunction(() => globalThis.document.getElementById("player").player.currentTime > 1);
+}
+
+const contentState = (page) => page.evaluate(() => {
+  const element = globalThis.document.getElementById("player");
+  const ad = element.adContainer.querySelector("video");
+  return {
+    time: element.player.currentTime,
+    paused: element.player.paused,
+    muted: element.player.muted,
+    ad: ad === null ? null : { muted: ad.muted, time: ad.currentTime },
+  };
+});
+
+const adPlaying = (page) => page.waitForFunction(
+  () => globalThis.document.getElementById("player").adContainer.querySelector("video")?.currentTime > 0.5);
+
+const adGone = (page) => page.locator("lux-player video[data-sample-ad]").waitFor({ state: "detached", timeout: 30000 });
+
+for (const [name, profile] of phones) {
+  test(`with the built engine a muted sample ad is unmuted on ${name} and the video comes back`, { skip: !withWasm }, async () => {
+    await withDemo(adBarTheme, { engine: "real", options: contextOptions(profile) }, async ({ page }) => {
+      await startPlayingClip(page);
+      await page.locator("#ad-play").tap();
+      await adPlaying(page);
+      const before = await contentState(page);
+      assert.equal(before.paused, true);
+      assert.equal(before.muted, true);
+      assert.equal(before.ad.muted, true);
+      await page.getByRole("button", { name: "Unmute", exact: true }).tap();
+      await page.waitForFunction(() => globalThis.document.getElementById("player")
+        .adContainer.querySelector("video").muted === false);
+      await adGone(page);
+      await page.waitForFunction((time) => globalThis.document.getElementById("player").player.currentTime > time, before.time);
+      const after = await contentState(page);
+      assert.equal(after.paused, false);
+      assert.equal(after.muted, false);
+      assert.ok(after.time < before.time + 5, `the video went on from ${before.time}, not ${after.time}`);
+    });
+  });
+}
+
+test("with the built engine a skippable sample ad keeps running through a theme change", { skip: !withWasm }, async () => {
+  await withDemo(adBarTheme, { engine: "real", options: contextOptions("desktop") }, async ({ page }) => {
+    await serveMedia(page);
+    await page.locator("#ad-count").selectOption("2");
+    await page.locator("#ad-skip").check();
+    await page.locator("#ad-link").check();
+    await page.locator("#source-input").fill("https://media.lux.cat/samples/content/master.m3u8");
+    await page.locator("button[type=submit]").click();
+    await page.waitForFunction(() => globalThis.document.getElementById("player").player.currentTime > 0.5);
+    await page.locator("#ad-play").click();
+    await adPlaying(page);
+    await page.locator('lux-player [data-control="ad_learn_more"]').waitFor({ state: "visible" });
+    await page.locator("#theme-next").click();
+    assert.equal(await page.locator("#theme-select").inputValue(), "cat.lux.theme.glimmer");
+    await page.locator("lux-player [part=root][data-ad]").waitFor({ state: "attached" });
+    await page.locator("lux-player").hover();
+    const skip = page.getByRole("button", { name: "Skip ad", exact: true }).and(page.locator("button:enabled"));
+    await skip.click({ timeout: 20000 });
+    await page.waitForFunction(() => {
+      const ad = globalThis.document.getElementById("player").adContainer.querySelector("video");
+      return ad !== null && ad.currentTime > 0.5 && ad.currentTime < 4;
+    });
+    await page.locator("lux-player").hover();
+    await skip.click({ timeout: 20000 });
+    await adGone(page);
+    assert.equal((await contentState(page)).muted, false);
+  });
+});
 
 for (const [name, profile] of phones) {
   test(`the page works on ${name}`, async () => {

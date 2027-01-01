@@ -188,6 +188,34 @@ TEST(PlaybackLoopTest, WindowedLoopPumpsWithoutWaitingUntilWindowCloses) {
   EXPECT_TRUE(player.played);
 }
 
+TEST(PlaybackLoopTest, AnEndedWindowStaysOpenOnlyWhenAsked) {
+  for (const bool stay : {false, true}) {
+    FakePlayer player;
+    FakeQueue queue;
+    player.is_ended = true;
+    int pumps = 0;
+    std::ostringstream errors;
+    EXPECT_EQ(
+        RunPlaybackLoop(
+            player, queue, std::nullopt, true, [&pumps] { return ++pumps < 3; },
+            errors, NeverInterrupted{}, stay),
+        0);
+    EXPECT_EQ(pumps, stay ? 3 : 0) << stay;
+  }
+}
+
+TEST(PlaybackLoopTest, AHeadlessRunEndsWithPlaybackEvenWhenAskedToStay) {
+  FakePlayer player;
+  FakeQueue queue;
+  player.is_ended = true;
+  std::ostringstream errors;
+  EXPECT_EQ(RunPlaybackLoop(
+                player, queue, std::nullopt, false, [] { return true; }, errors,
+                NeverInterrupted{}, true),
+            0);
+  EXPECT_EQ(queue.waits, 0);
+}
+
 TEST(PlaybackLoopTest, ReportsErrorWhenPlaybackEndsInSameTurn) {
   FakePlayer player;
   FakeQueue queue;

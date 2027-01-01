@@ -3,7 +3,7 @@
   "format": 1,
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 1
+    "contract": 2
   },
   "schemes": ["dark"],
   "sizing": "dynamic",
@@ -25,6 +25,26 @@
       "dynamic-range": {
         "hdr": ["tokens/dynamic-range-hdr.tokens.json"]
       }
+    }
+  },
+  "options": {
+    "controls": {
+      "description": "Whether the controls hide as the theme says or stay on screen.",
+      "values": ["theme", "always"],
+      "default": "theme",
+      "settings": {
+        "always": {
+          "ui.controls.auto_hide_ms": 0,
+          "ui.controls.auto_hide_touch_ms": 0,
+          "ui.controls.auto_hide_tv_ms": 0
+        }
+      }
+    },
+    "fill": {
+      "description": "Whether the area around the picture is filled as the theme says or with the ambient picture.",
+      "values": ["theme", "ambient"],
+      "default": "theme",
+      "settings": { "ambient": { "ui.video.fill.mode": "ambient" } }
     }
   },
   "routeControls": {
@@ -54,7 +74,18 @@
     "pip": "icons/pip.svg",
     "captions": "icons/captions.svg",
     "spinner": "icons/spinner.svg",
-    "open_external": "icons/open-external.svg"
+    "open_external": "icons/open-external.svg",
+    "arrow_up": "icons/arrow-up.svg",
+    "arrow_right": "icons/arrow-right.svg",
+    "arrow_down": "icons/arrow-down.svg",
+    "arrow_left": "icons/arrow-left.svg",
+    "back": "icons/back.svg",
+    "check": "icons/check.svg",
+    "chevron": "icons/chevron.svg",
+    "close": "icons/close.svg",
+    "copy": "icons/copy.svg",
+    "captions_on": "icons/captions-on.svg",
+    "stats": "icons/stats.svg"
   },
   "animations": {
     "controls.show": {
@@ -209,10 +240,14 @@
     }
   },
   "settings": {
-    "ui.progress.proximity_px": 130,
     "ui.progress.preview": "thumbnail",
+    "ui.progress.ad_marks": "dot",
+    "ui.controls.captions_button": true,
     "ui.controls.auto_hide_ms": 2500,
+    "ui.controls.auto_hide_touch_ms": 3000,
+    "ui.controls.auto_hide_tv_ms": 4000,
     "ui.controls.idle": "hidden",
+    "ui.spinner.size_px": 56,
     "ui.video.fill.mode": "solid",
     "ui.video.fill.color": "{player.video.backdrop}"
   }

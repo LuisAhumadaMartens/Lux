@@ -415,7 +415,7 @@ if(LUX_CONFORMANCE_ASSETS AND TARGET lux-cli AND LUX_PORT STREQUAL "desktop"
       lux_add_evidence_test(NAME theme_switch CLIP stamped-h264-aac-mp4 WINDOWED
         SCENARIO scenarios/theme-switch.json SET decode.prefer_hardware=never
         THEME_SEQUENCE
-          cat.lux.theme.classic,cat.lux.theme.inline,cat.lux.theme.edge,cat.lux.theme.classic
+          cat.lux.theme.daylight,cat.lux.theme.comet,cat.lux.theme.laser,cat.lux.theme.daylight
         REQUIRE C0 C1 C2 C10 C11 C12 ALLOW "${_windowed_plain_drop_allowance}")
     endif()
   endif()

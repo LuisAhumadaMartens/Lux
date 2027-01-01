@@ -199,7 +199,7 @@
       "root": null
     },
     "seek_bar": {
-      "version": 2,
+      "version": 4,
       "playhead": {
         "position_us": 0,
         "rate": 1,
@@ -282,6 +282,7 @@
       "spinner": false,
       "error": null,
       "warning": null,
+      "notice": null,
       "chrome_visible": true,
       "ad": {
         "active": false,
