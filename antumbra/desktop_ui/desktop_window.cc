@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/desktop_ui.h"
 #include "lux/desktop_ui/desktop_window_access.h"
+#include "lux/desktop_ui/display_hdr.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/motion.h"
 #include "lux/desktop_ui/playback_pressure.h"
@@ -1009,6 +1010,9 @@ class DesktopWindow::Impl final
       ShareTheme();
     }
     ReportSystemMotion(*driver_, preference, system_reduced);
+    if (presenter_ != nullptr) {
+      driver_->SetDisplayHdr(DisplayShowsHdr(presenter_->Capabilities()));
+    }
     pressure_.Report(*driver_,
                      umbra::player::internal::ReadPlaybackPressure(player_));
     ui_->SetGlassSurfaces(

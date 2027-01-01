@@ -20,6 +20,7 @@ add_library(antumbra_desktop_ui STATIC
   desktop_theme.cc
   desktop_ui.cc
   desktop_window.cc
+  display_hdr.cc
   draw_list.cc
   font_face.cc
   font_memory.cc
