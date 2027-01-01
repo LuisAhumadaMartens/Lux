@@ -201,7 +201,7 @@ every theme layout:
   `ui.controls.idle = progress` the track stays at full opacity when the other controls hide, and a progress item that
   shared its region with other rows then moves down to where the remaining rows are. The renderer reports
   `PointerTrackDistance` in logical pixels on every pointer movement, zero anywhere in the seek bar's hit target.
-  Chapter segments and thumbnail previews are not drawn yet.
+  Thumbnail previews are not drawn yet.
 - With `spacing` in the `layout` section, `BarSpacingFor` turns the values of the theme into the distances for the
   window, with the limits of small windows, portrait, touch and television. The icons then sit at the margins and their
   targets reach beyond them by the distances in [the shared interface](ui.md). `ButtonTarget` and `SeekTarget` end a
@@ -874,8 +874,14 @@ the build tree, and the CI build job uploads both with its reports.
 against the built-in provider, one process per case.
 
 The row that holds Play also shows the ad's progress: the time left and a bar that cannot be sought. With
-`ui.progress.segments` set to `chapters`, the seek bar is cut at each boundary of the
-[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md).
+`ui.progress.segments` set to `chapters`, which every official theme sets, the seek bar is cut at each boundary of the
+[chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) with a real gap.
+`chapter_gaps.cc` works out the gaps, and `compose.cc` draws every part of the line (empty, buffered, soft and filled)
+clipped to the pieces between them, so nothing is painted in a gap and the cut ends are straight while the ends of the
+whole line stay round. The soft shadow under the filled part is clipped the same way, so the picture shows through the
+gap unshaded. The gap is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. A cut
+closer than 16 px to the clear space around an ad mark, dot or dash is left out until that ad has played. There are no
+chapters on a live stream, during an ad, in a window under 240 px or on the volume.
 
 A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
 Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the

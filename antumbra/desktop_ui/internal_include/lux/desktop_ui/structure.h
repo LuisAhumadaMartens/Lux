@@ -105,10 +105,6 @@ inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
 inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
 inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
-inline constexpr Rgba kChapterCutColour{10.0F / 255, 12.0F / 255, 22.0F / 255,
-                                        0.92F};
-inline constexpr float kChapterCutWidth = 4.0F;
-inline constexpr float kChapterCutOverhang = 1.0F;
 inline constexpr float kAdRailOpacity = 0.22F;
 inline constexpr float kMinimumAdTrackWidth = 20.0F;
 inline constexpr std::int64_t kClockSecondUs = 1'000'000;
