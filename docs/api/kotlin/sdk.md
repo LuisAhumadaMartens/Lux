@@ -49,7 +49,7 @@ Whether `close()` has run.
 
 ## `core.LuxPlayer.source`
 
-Address of the media, as `src`. Setting it cancels a pending `prepare` call.
+Address of the media, as `src`. A `file` URL plays a local file. Setting it cancels a pending `prepare` call.
 
 ## `core.LuxPlayer.autoplay`
 
@@ -274,7 +274,9 @@ Adds an empty text track and returns its position in `textTracks`.
 
 ## `core.LuxPlayer.addTextTrackFromUrl`
 
-Adds a text track filled from a subtitle file at `url` and returns its position in `textTracks`.
+Adds a text track filled from a subtitle file at `url` and returns its position in `textTracks`. The URL uses `http`,
+`https` or `file`. A `content` URI from the system document picker is not accepted: copy the document into the
+application's storage and pass the `file` URL of the copy.
 
 ## `core.LuxPlayer.activeCues`
 
