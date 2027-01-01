@@ -383,6 +383,112 @@ test("every list in the demo opens as the site's own menu and the engine setting
   }
 });
 
+test("the fields of the demo follow the site's own design", { skip, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+    const row = (key) => page.locator(`.lux-setting[data-key="${key}"]`);
+    const move = (field, value) => field.evaluate((element, next) => {
+      element.value = next;
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    }, value);
+
+    await page.locator("#own-open").click();
+    const address = page.locator("#source-input");
+    const problem = page.locator("#source-input-note");
+    await address.fill("ftp://media.example/a.mp4");
+    await address.press("Enter");
+    assert.match(await problem.innerText(), /Only http and https/);
+    assert.equal(await page.locator("#message").isVisible(), false);
+    assert.equal(await address.getAttribute("aria-invalid"), "true");
+    await page.evaluate((href) => window.luxSwitchLanguage(href), `${origin}/es/demo/?preset=av-markers-ts`);
+    await page.locator("html[lang=es-CL]").waitFor();
+    assert.match(await problem.innerText(), /Solo|solo/);
+    await address.press("Backspace");
+    assert.equal(await problem.isVisible(), false);
+    assert.equal(await address.getAttribute("aria-invalid"), null);
+    await page.evaluate((href) => window.luxSwitchLanguage(href), `${origin}/demo/?preset=av-markers-ts`);
+    await page.locator("html[lang=en-GB]").waitFor();
+
+    await page.getByText("All engine settings", { exact: false }).click();
+    const filter = page.getByLabel("Find a setting", { exact: true });
+    await filter.fill("colour");
+    const colour = row("text.text_colour");
+    const code = colour.getByLabel("text.text_colour, colour code", { exact: true });
+    assert.equal(await code.inputValue(), "#FFFFFF");
+    await move(colour.getByRole("slider"), "560");
+    assert.equal(await colour.getByRole("slider").getAttribute("aria-valuetext"), "#9900FF");
+    await code.fill("#329d");
+    await code.press("Enter");
+    assert.equal(await code.inputValue(), "#9900FF");
+    await code.fill("#f00");
+    await code.press("Enter");
+    assert.equal(await code.inputValue(), "#FF0000");
+    await code.fill("329dff");
+    await code.press("Enter");
+    assert.equal(await code.inputValue(), "#329DFF");
+    await colour.getByRole("button", { name: "Reset text.text_colour", exact: true }).click();
+    await page.waitForFunction((element) => element.value === "#FFFFFF", await code.elementHandle());
+    assert.equal(await colour.getByRole("slider").inputValue(), "0");
+
+    await page.getByRole("button", { name: "Clear search", exact: true }).click();
+    assert.equal(await filter.inputValue(), "");
+    assert.equal(await filter.evaluate((element) => element === document.activeElement), true);
+    assert.equal(await page.getByRole("button", { name: "Clear search", exact: true }).isVisible(), false);
+
+    await filter.fill("ui.controls.volume_step");
+    const volume = row("ui.controls.volume_step");
+    const filled = () => volume.getByRole("slider").evaluate((element) => Number(element.style.getPropertyValue("--p")));
+    const before = await filled();
+    await volume.locator("[data-step=more]").click();
+    await page.waitForFunction(([element, last]) => Number(element.style.getPropertyValue("--p")) > last, [await volume.getByRole("slider").elementHandle(), before]);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("hints use the site's own design for the pointer and the keyboard", { skip }, async () => {
+  const { context, page, violations, errors } = await watched();
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(`${origin}/guides/start/`);
+    const hint = page.getByRole("tooltip");
+    const scheme = page.locator("#scheme");
+    await scheme.hover();
+    await hint.waitFor();
+    assert.equal(await hint.innerText(), "Switch to light mode");
+    assert.equal(await scheme.getAttribute("title"), null);
+    await hint.hover();
+    await page.waitForTimeout(300);
+    assert.equal(await hint.isVisible(), true);
+    await page.mouse.move(20, 500);
+    await hint.waitFor({ state: "hidden" });
+    assert.equal(await scheme.getAttribute("title"), "Switch to light mode");
+    await scheme.click();
+    await page.mouse.move(20, 500);
+    await page.waitForTimeout(300);
+    assert.equal(await scheme.getAttribute("title"), "Switch to dark mode");
+    await page.evaluate(() => document.documentElement.classList.remove("pointing"));
+    await page.locator("#language").focus();
+    await hint.waitFor();
+    assert.equal(await hint.innerText(), "Language");
+    await page.keyboard.press("Escape");
+    await hint.waitFor({ state: "hidden" });
+
+    await page.locator("#query").fill("theme");
+    await page.getByRole("button", { name: "Clear search", exact: true }).click();
+    assert.equal(await page.locator("#query").inputValue(), "");
+    assert.equal(await page.locator("#results").isVisible(), false);
+    assert.equal(await page.locator("#links").isVisible(), true);
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
 test("one page blends into the next where the browser can do it", { skip, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched();
   try {

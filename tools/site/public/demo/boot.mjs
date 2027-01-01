@@ -1,3 +1,4 @@
+import { dressFields } from "./fields.mjs";
 import { bringIntoList, fadeEdges } from "./list.mjs";
 import { ownVideos } from "./own-videos.mjs";
 import { groupSettings } from "./setting-groups.mjs";
@@ -141,6 +142,7 @@ async function boot() {
     }
   });
   arrangeFilms(films);
+  const nameFields = dressFields({ root: get("settings"), model, text });
   const nameGroups = groupSettings({ root: get("settings"), filter: get("filter"), model, text });
   const own = ownVideos({
     list: get("own-list"), section: get("own-videos"), player, storage: storage(), text,
@@ -182,6 +184,7 @@ async function boot() {
     describeEngine();
     own.show();
     nameGroups();
+    nameFields();
     updatePermalink();
   });
   if (!engine) return;
@@ -196,7 +199,12 @@ async function boot() {
     if (tile) bringIntoList(get("theme-list"), tile);
   });
   get("source-form").addEventListener("submit", () => {
-    if (get("source-form").querySelector("[aria-invalid=true]")) return;
+    const wrong = get("source-form").querySelector("[aria-invalid=true]");
+    if (wrong) {
+      uncover();
+      wrong.focus();
+      return;
+    }
     own.add({ url: player.getAttribute("src"), sub: get("subtitle-input").value.trim() || undefined });
     mark();
     openOwn(false);

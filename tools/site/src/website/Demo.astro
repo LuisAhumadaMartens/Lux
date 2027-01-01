@@ -65,13 +65,15 @@ const design = root+"guides/designing-a-theme/";
       <form id="source-form" novalidate hidden>
         <div class="form-title"><label for="source-input">{t("Your own video")}</label><button type="button" id="own-close" class="bin" aria-label={t("Close")} title={t("Close")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
         <div class="row">
-          <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/stream.m3u8"/>
+          <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" aria-describedby="source-input-note" placeholder="https://example.com/stream.m3u8"/>
           <button type="submit" class="strong">{t("Play")}</button>
         </div>
+        <p id="source-input-note" class="note" role="alert" data-live hidden></p>
         <button type="button" id="captions" aria-expanded="false" aria-controls="subtitle-row">{t("+ Subtitles")}</button>
         <div id="subtitle-row" hidden>
           <label for="subtitle-input">{t("Subtitle URL")}</label>
-          <input id="subtitle-input" name="sub" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/subtitles.vtt"/>
+          <input id="subtitle-input" name="sub" type="url" autocomplete="off" spellcheck="false" aria-describedby="subtitle-input-note" placeholder="https://example.com/subtitles.vtt"/>
+          <p id="subtitle-input-note" class="note" role="alert" data-live hidden></p>
         </div>
         <p class="hint"><span id="source-kind" data-live hidden></span>{t("Its server has to let other websites play it. The address is kept in this browser until you remove it.")}</p>
       </form>
@@ -112,7 +114,11 @@ const design = root+"guides/designing-a-theme/";
 
     <details class="advanced">
       <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{t("All engine settings")} <small>{t("For developers")}</small></summary>
-      <label>{t("Find a setting")} <input type="search" placeholder={t("Try buffering or audio")} id="filter"/></label>
+      <label for="filter">{t("Find a setting")}</label>
+      <div class="finder">
+        <input type="search" placeholder={t("Try buffering or audio")} id="filter"/>
+        <button type="button" class="clear" aria-label={t("Clear search")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+      </div>
       <div id="settings" data-live data-titles={JSON.stringify(settingGroups(lang))}></div>
     </details>
   </main>

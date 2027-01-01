@@ -105,6 +105,14 @@
     listen();
   }
 
+  document.addEventListener("click",event => {
+    const field = event.target.closest?.(".clear")?.parentElement.querySelector("input");
+    if (!field) return;
+    field.value = "";
+    field.dispatchEvent(new Event("input",{ bubbles:true }));
+    field.focus();
+  });
+
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",setup);
   else setup();
 })();

@@ -45,7 +45,7 @@ export function examples(root = repositoryRoot) {
       label: "Android", status: "In development", guide: null, href: folder("antumbra/apps/android-sample"),
       description: "One Kotlin sample app that changes its layout for phones and televisions.",
       code: excerpt(android, [
-        ["player = LuxPlayer()", 2], ["playerView = LuxPlayerComposeView(this).apply {", 4], ["player.source = url.toString()", 2],
+        ["player = LuxPlayer()", 2], ["playerView = LuxPlayerComposeView(this).apply {", 4], ["player.source = address.toString()", 2],
       ], root),
     },
     {

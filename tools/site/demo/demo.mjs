@@ -440,22 +440,50 @@ export async function startDemo({
     event.preventDefault();
   });
 
+  const problems = new Map();
+
+  function noteFor(field) {
+    return part(`${field.id}-note`) ?? message;
+  }
+
+  function showProblem(field, text) {
+    problems.set(field, text);
+    field.setAttribute("aria-invalid", "true");
+    setMessage(noteFor(field), translate(text), "error");
+  }
+
+  function clearProblem(field) {
+    field.removeAttribute("aria-invalid");
+    if (problems.delete(field)) {
+      setMessage(noteFor(field), "", "info");
+    }
+  }
+
+  for (const field of [input, subtitleInput]) {
+    field.addEventListener("input", () => clearProblem(field));
+  }
+
+  function relabelAll() {
+    relabel();
+    for (const [field, text] of problems) {
+      setMessage(noteFor(field), translate(text), "error");
+    }
+  }
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const parsed = parseSourceUrl(input.value);
     if (!parsed.ok) {
-      setMessage(message, translate(sourceProblemMessages[parsed.reason]), "error");
-      input.setAttribute("aria-invalid", "true");
+      showProblem(input, sourceProblemMessages[parsed.reason]);
       return;
     }
     const subtitle = parseSubtitleUrl(subtitleInput.value);
     if (!subtitle.ok) {
-      setMessage(message, translate(subtitleProblemMessages[subtitle.reason]), "error");
-      subtitleInput.setAttribute("aria-invalid", "true");
+      showProblem(subtitleInput, subtitleProblemMessages[subtitle.reason]);
       return;
     }
-    input.removeAttribute("aria-invalid");
-    subtitleInput.removeAttribute("aria-invalid");
+    clearProblem(input);
+    clearProblem(subtitleInput);
     if (chooseSource(parsed.url, null, true, subtitle.url)) {
       play();
     }
@@ -566,11 +594,11 @@ export async function startDemo({
       chooseSource(parsed.url, null, false, subtitle.ok ? subtitle.url : null);
       if (!subtitle.ok) {
         subtitleInput.value = requested.sub;
-        setMessage(message, translate(subtitleProblemMessages[subtitle.reason]), "error");
+        showProblem(subtitleInput, subtitleProblemMessages[subtitle.reason]);
       }
     } else {
       input.value = requested.src;
-      setMessage(message, translate(sourceProblemMessages[parsed.reason]), "error");
+      showProblem(input, sourceProblemMessages[parsed.reason]);
     }
   } else if (defaultPreset !== null) {
     const preset = findPreset(presets, defaultPreset);
@@ -579,5 +607,5 @@ export async function startDemo({
     updatePermalink();
   }
   document.documentElement.setAttribute("data-demo", "ready");
-  return { model, selection, engine, chooseTheme, relabel, updatePermalink };
+  return { model, selection, engine, chooseTheme, relabel: relabelAll, updatePermalink };
 }

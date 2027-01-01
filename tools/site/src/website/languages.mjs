@@ -288,6 +288,7 @@ const messages = {
   "Player": ["Reproductor","Reproductor"],
   "Loading the playback engine…": ["Cargando el motor de reproducción…","S’està carregant el motor de reproducció…"],
   "Subtitle URL": ["URL de los subtítulos","URL dels subtítols"],
+  "Clear search": ["Borrar la búsqueda","Esborra la cerca"],
   "Find a setting": ["Buscar un ajuste","Cerca un ajust"],
   "Try buffering or audio": ["Prueba con «buffer» o «audio»","Prova «buffer» o «audio»"]
 };
@@ -302,6 +303,7 @@ const controls = {
   "changed": ["cambiados","canviats"],
   "No setting has that name.": ["Ningún ajuste tiene ese nombre.","Cap ajust no té aquest nom."],
   "Remove": ["Quitar","Treu"],
+  "colour code": ["código del color","codi del color"],
   "The subtitles could not be added:": ["No se pudieron agregar los subtítulos:","No s’han pogut afegir els subtítols:"],
   "Playback did not start:": ["No se pudo iniciar la reproducción:","No s’ha pogut iniciar la reproducció:"],
   "There is no preset called": ["No hay ningún video llamado","No hi ha cap vídeo anomenat"],

@@ -25,11 +25,12 @@ const [action, preset] = presets[slug] || ["Open the demo", ""];
     <aside class="directory" aria-label={t("Browse guides")}>
       <button id="menu" aria-expanded="false" aria-controls="chapters">{t("Browse guides")} <span>⌄</span></button>
       <div id="chapters">
-        <label class="search">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+        <div class="search">
+          <label for="query"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg></label>
           <input type="search" id="query" aria-label={t("Search guide titles and sections")} placeholder={t("Search guides")} autocomplete="off"/>
           <kbd>/</kbd>
-        </label>
+          <button type="button" class="clear" aria-label={t("Clear search")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+        </div>
         <div id="results" data-live aria-live="polite" hidden></div>
         <div id="links">
           {groups.map(([name,items]) => <section>

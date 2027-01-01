@@ -77,6 +77,7 @@ const policy = [
   {scripted && <script src={assets+(home ? "preview.js" : "workspace.js")} is:inline defer></script>}
   {["home","inspect","marketplace","demo"].includes(page) && <script src={assets+"choices.js"} is:inline defer></script>}
   <script src={assets+"focus.js"} is:inline defer></script>
+  <script src={assets+"hints.js"} is:inline defer></script>
   {demo && <script src={assets+"menus.js"} is:inline defer></script>}
   {demo && <script src={assets+"steppers.js"} is:inline defer></script>}
   {!branding && !missing && <script src={assets+"language.js"} is:inline defer></script>}
@@ -125,5 +126,6 @@ const policy = [
     <GitHub/>
   </footer>
   {demo && <div id="select-menu" popover="auto" role="listbox" data-live></div>}
+  <div id="hint" popover="manual" role="tooltip" data-live></div>
   <canvas id="focus-dots" width="0" height="0" aria-hidden="true" data-live></canvas>
 </body></html>
