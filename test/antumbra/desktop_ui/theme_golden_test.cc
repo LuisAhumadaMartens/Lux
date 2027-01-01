@@ -1225,6 +1225,58 @@ TEST_P(ThemeMatrixTest, ErrorDetailsFollowTheMenuStyle) {
   }
 }
 
+TEST_P(ThemeMatrixTest, TheSeekLineShowsWhereYouPoint) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  constexpr std::array<std::string_view, 3> kThemes = {"dawn", "lantern",
+                                                       "daylight"};
+  for (const std::string_view theme : kThemes) {
+    SCOPED_TRACE(theme);
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+        ThemeRequest{.id = "cat.lux.theme." + std::string(theme),
+                     .options = {},
+                     .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = 600;
+    options.height = 338;
+    options.config =
+        ThemeSettingsPlayer().Config(opened->feed->Settings(), kDesktop.layout);
+    options.config.theme_layout =
+        opened->feed->SelectLayout(std::string(kDesktop.name), {}, diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Start(rig->harness);
+    rig->harness.Send(umbra::ui::SeekToFraction{.fraction = 0.5});
+    static_cast<void>(rig->Render());
+    const ControlLayout* seek =
+        rig->ui->GetLayout().Find(umbra::ui::ControlId::kSeekBar);
+    ASSERT_NE(seek, nullptr);
+    const Rect track = seek->track;
+    const auto point = [&](float fraction, const std::string& name) {
+      SDL_MouseMotionEvent motion{};
+      motion.type = SDL_EVENT_MOUSE_MOTION;
+      motion.x = track.x + (track.width * fraction);
+      motion.y = track.Centre().y;
+      SDL_Event event{};
+      std::memcpy(&event, &motion, sizeof(motion));
+      static_cast<void>(rig->ui->HandleEvent(event));
+      static_cast<void>(rig->Render());
+      rig->harness.AdvanceMillis(400);
+      const RgbaImage image = rig->Render();
+      testing::ExpectGolden(name, image, suffix, ToleranceFor(image));
+    };
+    point(0.8F, "point_ahead_" + std::string(theme));
+    point(0.2F, "point_behind_" + std::string(theme));
+  }
+}
+
 TEST_P(ThemeMatrixTest, TheSkipFeedbackFollowsTheTheme) {
   const std::string suffix =
       GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu

@@ -38,6 +38,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/live_ended_style.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/menu_style.h"
@@ -2118,6 +2119,7 @@ double FractionOf(const Window& window, Micros position_us) {
 
 struct TrackLook {
   std::optional<double> preview;
+  LineDrawing line;
   float height = 0;
   float rail_opacity = 0;
   float knob_scale = 0;
@@ -2520,6 +2522,33 @@ class Painter {
     return 1.0F;
   }
 
+  void UpdateSeekLine(bool television) {
+    const umbra::ui::SeekBarSection& seek_bar = view_model_->seek_bar;
+    const Window window = WindowOf(seek_bar);
+    const bool held = seek_bar.scrub.has_value();
+    const bool ad = view_model_->modes.ad_active;
+    const bool pointing = !held && !television && !ad && !input_.touch_input;
+    LineMotion still_line;
+    LineMotion& line = input_.chrome_motion == nullptr
+                           ? still_line
+                           : input_.chrome_motion->seek_line;
+    track_look_.line = line.Update(
+        LineSample{
+            .target = PlayheadFraction(seek_bar, Position()),
+            .value = static_cast<double>(held ? seek_bar.scrub->position_us
+                                              : Position()),
+            .rate_per_us = held ? 0 : seek_bar.playhead.rate,
+            .tolerance = kSeekJumpUs,
+            .fraction_per_unit =
+                window.end > window.start
+                    ? 1.0 / static_cast<double>(window.end - window.start)
+                    : 0.0,
+            .pointer = pointing ? track_look_.preview : std::nullopt,
+            .held = held,
+            .still = ad || input_.reduced_motion},
+        input_.now_us);
+  }
+
   void UpdateThemedTrack() {
     const auto& progress = view_model_->progress;
     const auto* themed = ThemedProgress();
@@ -2538,6 +2567,7 @@ class Painter {
     track_look_.preview =
         TrackPreview(static_cast<float>(theme.rest_height_px));
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    UpdateSeekLine(tv);
     const bool tv_focus = focused && tv;
     track_look_.tv_focus = tv_focus;
     const bool wake_by_setting =
@@ -3241,13 +3271,14 @@ class Painter {
     }
     const auto& seek_bar = view_model_->seek_bar;
     const Window window = WindowOf(seek_bar);
-    const double fraction = PlayheadFraction(seek_bar, Position());
+    const LineDrawing& line = track_look_.line;
     const bool edge = control.region == "edge";
     const Rect placed = ThemedTrack(control);
     const Rect track = WholePixels(control, placed);
     const float alpha = TrackAlpha();
     const float radius = track.height / 2;
-    const float played = track.width * static_cast<float>(fraction);
+    const float played = track.width * static_cast<float>(line.solid);
+    const float dot_at = track.width * static_cast<float>(line.dot);
     auto rail = kProgressRailColour;
     rail.alpha = track_look_.rail_opacity * alpha;
     const float dot = CutTrackForAds(control, placed, window);
@@ -3261,13 +3292,11 @@ class Painter {
         buffered.alpha = kSeekBufferOpacity * alpha;
         PaintBuffered(seek_bar, window, track, control.rtl, buffered, radius);
       }
-      if (track_look_.preview.has_value()) {
-        auto highlight = rail;
-        highlight.alpha = kSeekPreviewOpacity * alpha;
+      if (line.soft.has_value()) {
         PaintTrackSegment(
             track, control.rtl, 0,
-            track.width * static_cast<float>(*track_look_.preview), highlight,
-            radius);
+            track.width * static_cast<float>(std::max(line.dot, *line.soft)),
+            Scaled(style_.played, kLineSoftOpacity * alpha), radius);
       }
       if (ShowsShadows() && control.growth != TrackGrowth::kFromEdge &&
           played > 0 && track_cuts_.empty()) {
@@ -3294,9 +3323,9 @@ class Painter {
       if (edge) {
         Rect visible = placed;
         visible.height = track_look_.height;
-        PaintEdgeSeekKnob(visible, control.rtl, played, scale, colour);
+        PaintEdgeSeekKnob(visible, control.rtl, dot_at, scale, colour);
       } else {
-        PaintSeekKnob(placed, control.rtl, played, kSeekKnobDiameter * scale,
+        PaintSeekKnob(placed, control.rtl, dot_at, kSeekKnobDiameter * scale,
                       colour, track_look_.tv_focus);
       }
     }
