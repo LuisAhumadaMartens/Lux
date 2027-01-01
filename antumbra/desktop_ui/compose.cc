@@ -4685,7 +4685,7 @@ class Painter {
         side * (kSkipRingBox + (2 * kSkipHaloBleed)) / kSkipRingBox;
     const Rect halo_area{centre.x - (spread / 2), centre.y - (spread / 2),
                          spread, spread};
-    list_.PushMotion(RotationAbout(centre, frame.beat * kSkipTurnRadians),
+    list_.PushMotion(RotationAbout(box.Centre(), frame.beat * kSkipTurnRadians),
                      1.0F);
     ShapeCells cells{.needed = disc ? 1U : 2U, .stands_in = false};
     if (!disc) {

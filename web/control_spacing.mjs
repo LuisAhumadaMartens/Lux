@@ -95,6 +95,7 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     box,
     gap: sizes.gap_px * scale,
     buttonGap,
+    muteGap: (touch ? Math.max(sizes.gap_px, TOUCH_BUTTON_GAP) : sizes.gap_px) * scale,
     rowGap,
     side: sizes.side_px * scale,
     bottom,

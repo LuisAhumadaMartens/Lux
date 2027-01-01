@@ -963,6 +963,48 @@ TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::PointerActivity>(*intent));
 }
 
+TEST(InputTranslatorTest, OnlyAKeyPressAsksForFocusRings) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  InputTranslator translator;
+  EXPECT_FALSE(translator.GetInteraction().keyboard);
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_TAB;
+  for (const std::uint32_t type :
+       {SDL_EVENT_FINGER_DOWN, SDL_EVENT_MOUSE_BUTTON_DOWN}) {
+    static_cast<void>(translator.Translate(key, layout, true));
+    EXPECT_TRUE(translator.GetInteraction().keyboard);
+    SDL_Event press{};
+    press.type = type;
+    static_cast<void>(translator.Translate(press, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().keyboard);
+  }
+}
+
+TEST(InputTranslatorTest, AKeyTakesTheMenuOverFromThePointer) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.menu.emplace();
+  layout.menu->panel = {0, 0, 640, 360};
+  layout.menu->rows.emplace_back().hit = {100, 100, 100, 30};
+  InputTranslator translator;
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.x = 120.0F;
+  move.motion.y = 110.0F;
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_DOWN;
+  for (int round = 0; round < 2; ++round) {
+    static_cast<void>(translator.Translate(move, layout, true));
+    EXPECT_EQ(translator.GetInteraction().menu_row,
+              std::optional<std::size_t>(0));
+    static_cast<void>(translator.Translate(key, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().menu_row.has_value());
+  }
+}
+
 TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
@@ -4343,6 +4385,61 @@ TEST_F(ComposeTest, ViewerBackgroundPreferencesOverrideAuthoredBackgrounds) {
   const DrawList list = RunCaptions({cue}, 500000, Size{480, 270}, preferences,
                                     Rect{0, 0, 480, 270});
   EXPECT_EQ(CaptionBoxes(list).size(), 1U);
+}
+
+TEST_F(ComposeTest, TheSkipCircleStaysAroundItsNumberWhileItTurns) {
+  constexpr Point kCircle{12.0F / 24, 13.3F / 24};
+  const SkipShapes shapes = BuildSkipShapes();
+  for (const umbra::ui::CentrePlay kind :
+       {umbra::ui::CentrePlay::kBare, umbra::ui::CentrePlay::kDisc}) {
+    configure_ = [kind](umbra::ui::UiConfig& config) {
+      config.skip_feedback = umbra::ui::SkipFeedback::kArrow;
+      config.centre_play = kind;
+    };
+    layout_ = Compute(testing::Playing, Size{960, 540});
+    std::optional<Point> middle;
+    for (const float beat : {0.0F, 0.25F, 0.5F, 1.0F}) {
+      SCOPED_TRACE(beat);
+      FrameInput input;
+      input.view_model = snapshot_.get();
+      input.layout = &layout_;
+      input.style = &style_;
+      input.shaper = &Shaper();
+      input.catalogue = &catalogue_;
+      input.chrome_alpha = 1;
+      input.skip = SkipFrame{.backwards = false,
+                             .seconds = 10,
+                             .arrival = 1,
+                             .alpha = 1,
+                             .beat = beat};
+      input.skip_shapes = &shapes;
+      const DrawList list = Compose(input);
+      std::vector<Affine> motions;
+      int circles = 0;
+      for (const DrawCommand& command : list.Commands()) {
+        if (const auto* push = std::get_if<PushMotionCommand>(&command)) {
+          motions.push_back(push->transform);
+        } else if (std::holds_alternative<PopMotionCommand>(command)) {
+          motions.pop_back();
+        } else if (const auto* icon = std::get_if<IconCommand>(&command);
+                   icon != nullptr && icon->shape != nullptr &&
+                   icon->shape == shapes.For(0, false).ring) {
+          ++circles;
+          ASSERT_FALSE(motions.empty());
+          const Point at = motions.back().Apply(
+              Point{icon->rect.x + (icon->rect.width * kCircle.x),
+                    icon->rect.y + (icon->rect.height * kCircle.y)});
+          if (!middle.has_value()) {
+            middle = at;
+            EXPECT_NEAR(at.x, 960 * 0.8F, 0.01F);
+          }
+          EXPECT_NEAR(at.x, middle->x, 0.01F);
+          EXPECT_NEAR(at.y, middle->y, 0.01F);
+        }
+      }
+      EXPECT_EQ(circles, 1);
+    }
+  }
 }
 
 TEST_F(ComposeTest, SkipsTransparentAuthoredBackgrounds) {
@@ -8319,6 +8416,14 @@ void AsListMenu(umbra::ui::UiConfig& config) {
   config.list_menu = true;
 }
 
+void ExpectEvenSides(const MenuRowLayout& row, float space) {
+  const float width = row.label.shaped.advance * row.label.font_size;
+  const float before = row.label.origin.x - row.hit.x;
+  const float after = row.hit.Right() - row.label.origin.x - width;
+  EXPECT_NEAR(before, space, 1.0F / 32) << row.label.text;
+  EXPECT_NEAR(after, space, 1.0F / 32) << row.label.text;
+}
+
 TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
   settings_menu_ = "list";
   for (const bool mirrored : {false, true}) {
@@ -8336,11 +8441,16 @@ TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
       if (row.category) {
         ++categories;
         EXPECT_NEAR(mirrored ? row.hit.x : row.hit.Right(),
-                    mirrored ? 274.0F : 686.0F, 1.0F / 32);
+                    mirrored ? 264.0F : 696.0F, 1.0F / 32);
+        ExpectEvenSides(row, 10);
+        ASSERT_TRUE(row.press.has_value());
+        EXPECT_NEAR(row.press->width, row.hit.width + 34, 1.0F / 32);
+        EXPECT_NEAR(mirrored ? row.press->x : row.press->Right(),
+                    mirrored ? 264.0F : 696.0F, 1.0F / 32);
         EXPECT_FALSE(row.check.has_value());
       } else {
         ++choices;
-        EXPECT_EQ(row.hit.x, mirrored ? 40.0F : 720.0F);
+        EXPECT_EQ(row.hit.x, mirrored ? 50.0F : 710.0F);
         EXPECT_EQ(row.hit.width, 200.0F);
         EXPECT_FALSE(row.highlighted);
         EXPECT_TRUE(row.check.has_value());
@@ -8368,6 +8478,7 @@ TEST_F(LayoutTest, AListOnATelevisionKeepsItsSizeAndPadsItsRows) {
     if (row.category) {
       ++categories;
       EXPECT_NEAR(row.hit.Right(), 704.0F, 1.0F / 32);
+      ExpectEvenSides(row, 13);
     } else {
       EXPECT_EQ(row.hit.x, 720.0F);
       EXPECT_EQ(row.hit.width, 200.0F);
@@ -8376,6 +8487,113 @@ TEST_F(LayoutTest, AListOnATelevisionKeepsItsSizeAndPadsItsRows) {
   EXPECT_GT(categories, 1);
   ASSERT_TRUE(layout.menu->close.has_value());
   EXPECT_EQ(layout.menu->close->hit.Centre().x, 933.0F);
+}
+
+TEST_F(LayoutTest, AListRingsOnlyTheKeyboardsRowInsideItsEdge) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(MenuOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  const auto focused =
+      std::ranges::find(layout.menu->rows, true, &MenuRowLayout::highlighted);
+  ASSERT_NE(focused, layout.menu->rows.end());
+  for (const bool keyboard : {false, true}) {
+    SCOPED_TRACE(keyboard);
+    Interaction interaction;
+    EXPECT_FALSE(interaction.keyboard);
+    interaction.keyboard = keyboard;
+    interaction.menu_row = 1;
+    DrawList list;
+    PaintListMenu(list, *layout.menu, style_, interaction, 1, MenuPageMotion{});
+    std::vector<RoundedRectCommand> rings;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* shape = std::get_if<RoundedRectCommand>(&command);
+      if (shape != nullptr && shape->border_width > 0) {
+        rings.push_back(*shape);
+      }
+    }
+    ASSERT_EQ(rings.size(), keyboard ? 1U : 0U);
+    if (keyboard) {
+      EXPECT_EQ(rings.front().rect, focused->hit);
+      EXPECT_EQ(rings.front().radius, 11);
+      EXPECT_EQ(rings.front().border_width, 2);
+    }
+  }
+}
+
+TEST_F(LayoutTest, AListOptionWinsWhereACategoryReachesIt) {
+  settings_menu_ = "list";
+  for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+    SCOPED_TRACE(static_cast<int>(locale));
+    configure_ = AsListMenu;
+    const Layout layout = Compute(MenuOpen, Size{400.0F, 225.0F}, {}, locale);
+    ASSERT_TRUE(layout.menu.has_value());
+    int options = 0;
+    for (std::size_t index = 0; index < layout.menu->rows.size(); ++index) {
+      const MenuRowLayout& row = layout.menu->rows[index];
+      if (row.category) {
+        continue;
+      }
+      ++options;
+      for (const float x : {row.hit.x + 0.5F, row.hit.Right() - 0.5F}) {
+        EXPECT_EQ(layout.menu->HitRow(Point{x, row.hit.Centre().y}), index);
+      }
+    }
+    EXPECT_GT(options, 1);
+  }
+}
+
+TEST_F(LayoutTest, TouchKeepsTheSpeakerTheSameDistanceFromPlay) {
+  using umbra::ui::ControlId;
+  volume_touch_ = true;
+  for (const int button_gap : {18, 26}) {
+    configure_ = [button_gap](umbra::ui::UiConfig& config) {
+      config.control_spacing =
+          umbra::ui::ControlSpacing{.gap_px = 16,
+                                    .button_gap_px = button_gap,
+                                    .row_gap_px = 12,
+                                    .side_px = 20,
+                                    .bottom_px = 14,
+                                    .captions_px = 80};
+    };
+    for (const Size viewport : {Size{960, 540}, Size{400, 225}}) {
+      SCOPED_TRACE(viewport.width);
+      const Layout layout = Compute(testing::Playing, viewport);
+      const ControlLayout* play = layout.Find(ControlId::kPlayPause);
+      const ControlLayout* mute = layout.Find(ControlId::kMute);
+      ASSERT_NE(play, nullptr);
+      ASSERT_NE(mute, nullptr);
+      EXPECT_FLOAT_EQ(mute->icon.Centre().x - play->icon.Centre().x, 47.0F);
+      EXPECT_TRUE(play->hit.Intersected(mute->hit).Empty());
+      EXPECT_GE(mute->hit.width, 44.0F);
+    }
+  }
+}
+
+TEST_F(LayoutTest, AListShadeEasesWithoutAnEdge) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(MenuOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  DrawList list;
+  PaintListMenu(list, *layout.menu, style_, Interaction{}, 1, MenuPageMotion{});
+  std::vector<float> opacity;
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* shape = std::get_if<RoundedRectCommand>(&command);
+    if (shape != nullptr && shape->rect.height == 540) {
+      opacity.push_back(shape->fill.alpha);
+    }
+  }
+  ASSERT_EQ(opacity.size(), 240U);
+  EXPECT_NEAR(opacity.front(), 0.1F, 0.005F);
+  EXPECT_NEAR(opacity[120], 0.76F, 0.01F);
+  EXPECT_NEAR(opacity.back(), 0.93F, 0.001F);
+  for (std::size_t index = 2; index < opacity.size(); ++index) {
+    const float step = opacity[index] - opacity[index - 1];
+    const float before = opacity[index - 1] - opacity[index - 2];
+    EXPECT_GE(step, 0) << index;
+    EXPECT_LT(std::abs(step - before), 0.003F) << index;
+  }
 }
 
 TEST_F(LayoutTest, AListDrawsOnlyItsChosenRowsBold) {
@@ -8434,7 +8652,7 @@ TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
   ASSERT_EQ(layout.menu->rows.size(), 2U);
   for (const MenuRowLayout& row : layout.menu->rows) {
     EXPECT_FALSE(row.category);
-    EXPECT_EQ(row.hit.x, 720.0F);
+    EXPECT_EQ(row.hit.x, 710.0F);
     EXPECT_EQ(row.hit.width, 200.0F);
   }
   EXPECT_TRUE(layout.menu->rows.front().highlighted);

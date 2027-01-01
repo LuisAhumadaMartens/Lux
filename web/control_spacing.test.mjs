@@ -10,7 +10,7 @@ const WIDE = { width: 960, height: 540, touch: false, tv: false, target: 44, edg
 test("a wide player uses the theme's distances", () => {
   assert.deepEqual(controlSpacing(COMET, WIDE),
     {
-      box: 24, gap: 22, buttonGap: 26, rowGap: 12, side: 36, bottom: 24, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
+      box: 24, gap: 22, buttonGap: 26, muteGap: 22, rowGap: 12, side: 36, bottom: 24, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: null,
     });
 });
@@ -18,12 +18,12 @@ test("a wide player uses the theme's distances", () => {
 test("a narrow player limits the distances and the text", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 619, height: 348 }),
     {
-      box: 24, gap: 14, buttonGap: 16, rowGap: 12, side: 18, bottom: 14, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
+      box: 24, gap: 14, buttonGap: 16, muteGap: 14, rowGap: 12, side: 18, bottom: 14, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 13,
     });
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 479, height: 270 }),
     {
-      box: 24, gap: 11, buttonGap: 14, rowGap: 9, side: 12, bottom: 10, buttonAbove: 10, buttonAcross: 7, buttonBelow: 10, rowReach: 10, seekReach: 5,
+      box: 24, gap: 11, buttonGap: 14, muteGap: 11, rowGap: 9, side: 12, bottom: 10, buttonAbove: 10, buttonAcross: 7, buttonBelow: 10, rowReach: 10, seekReach: 5,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 12,
     });
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 620, height: 348 }).side, 36);
@@ -38,7 +38,7 @@ test("the area under a button stops above a bar along the edge", () => {
 test("an upright player has its own distances", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 360, height: 640 }),
     {
-      box: 24, gap: 12, buttonGap: 16, rowGap: 12, side: 16, bottom: 18, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
+      box: 24, gap: 12, buttonGap: 16, muteGap: 12, rowGap: 12, side: 16, bottom: 18, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 23, separatorMargin: 6, glass: null, text: null,
     });
 });
@@ -50,12 +50,13 @@ test("touch spreads the buttons and the rows, and lifts them off a bar at the ed
   const small = controlSpacing(COMET, { ...phone, width: 400, height: 225 });
   assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [20, 9, 42]);
   assert.equal(controlSpacing(COMET, phone).buttonGap, 26);
+  assert.deepEqual([sizes, small, controlSpacing(COMET, phone)].map(({ muteGap }) => muteGap), [23, 23, 23]);
 });
 
 test("a television scales the distances by one and a half", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 1920, height: 1080, tv: true, target: 72 }),
     {
-      box: 36, gap: 33, buttonGap: 39, rowGap: 18, side: 54, bottom: 36, buttonAbove: 18, buttonAcross: 18, buttonBelow: 18, rowReach: 9, seekReach: 9,
+      box: 36, gap: 33, buttonGap: 39, muteGap: 33, rowGap: 18, side: 54, bottom: 36, buttonAbove: 18, buttonAcross: 18, buttonBelow: 18, rowReach: 9, seekReach: 9,
       glassTop: 18, edgeInset: 25.5, separatorMargin: 9, glass: null, text: null,
     });
 });

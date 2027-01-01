@@ -896,6 +896,11 @@ test("Chromium enters picture-in-picture by touch in a compact phone player", { 
     const button = page.getByRole("menuitemcheckbox", { name: "Picture in picture", exact: true });
     assert.equal(await page.getByRole("button", { name: "Picture in picture", exact: true }).count(), 0);
     await settings.tap();
+    await button.waitFor();
+    const ringed = () => fixture(page, ({ element }) => element.shadowRoot.querySelectorAll(".menu :focus-visible").length);
+    assert.equal(await ringed(), 0);
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await ringed(), 1);
     await button.scrollIntoViewIfNeeded();
     const bounds = await root.boundingBox();
     const target = await button.boundingBox();
@@ -1179,11 +1184,38 @@ test("a list theme shows its categories beside their choices and closes in one s
         return [Math.round(box.width), Math.round(box.left - category.right)];
       });
     });
-    assert.deepEqual([...new Set((await columns()).map(String))], ["200,34"]);
+    assert.deepEqual([...new Set((await columns()).map(String))], ["200,14"]);
     await page.keyboard.press("ArrowRight");
     await choices("Quality").locator("[aria-checked=true]:focus").waitFor();
     await page.keyboard.press("ArrowLeft");
     await focused("Quality");
+    const rows = () => fixture(page, ({ element }) => {
+      const list = element.shadowRoot.querySelector(".menu > ul:not(.menu-options)");
+      return [...list.children].map((row) => {
+        const box = row.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(row);
+        const word = text.getBoundingClientRect();
+        const style = getComputedStyle(row);
+        const pressed = element.shadowRoot.elementFromPoint(box.left - 30, box.top + box.height / 2);
+        return {
+          start: word.left - box.left, end: box.right - word.right, right: box.right, width: box.width,
+          ring: row.matches(":focus-visible") ? [style.outlineWidth, style.outlineOffset, style.borderRadius] : null,
+          reaches: pressed?.closest("[role^=menuitem]") === row,
+        };
+      });
+    });
+    const even = (measured) => {
+      for (const row of measured) {
+        assert.ok(Math.abs(row.start - 10) < .6 && Math.abs(row.end - 10) < .6, JSON.stringify(row));
+        assert.ok(Math.abs(row.right - measured[0].right) < .1);
+        assert.equal(row.reaches, true);
+      }
+      assert.ok(new Set(measured.map(({ width }) => Math.round(width))).size > 1);
+    };
+    const measured = await rows();
+    even(measured);
+    assert.deepEqual(measured.filter(({ ring }) => ring !== null).map(({ ring }) => ring), [["2px", "-2px", "11px"]]);
 
     await category("Speed").click();
     await choices("Speed").waitFor();
@@ -1192,7 +1224,27 @@ test("a list theme shows its categories beside their choices and closes in one s
     await choices("Speed").locator("[aria-checked=true]", { hasText: "1.5×" }).waitFor();
     assert.equal(await fixture(page, ({ player }) => player.playbackRate), 1.5);
 
-    await category("Quality").click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const turn = await fixture(page, async ({ element }) => {
+      const shadow = element.shadowRoot;
+      const box = () => {
+        const { left, width } = shadow.querySelector('.menu-options:not(.menu-past) [role^="menuitem"]').getBoundingClientRect();
+        return [left, width];
+      };
+      [...shadow.querySelectorAll(".menu > ul:first-of-type > li, .menu > ul:first-of-type > button")]
+        .find((row) => row.textContent.includes("Quality")).click();
+      const frames = [];
+      let turned = false;
+      const end = performance.now() + 400;
+      while (performance.now() < end) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        turned ||= shadow.querySelector(".menu-past") !== null;
+        frames.push(box().map(Math.round).join());
+      }
+      return { turned, frames: [...new Set(frames)].length };
+    });
+    assert.deepEqual(turn, { turned: true, frames: 1 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await choices("Quality").waitFor();
     await category("Speed").click();
     await choices("Speed").waitFor();
@@ -1231,7 +1283,16 @@ test("a list theme shows its categories beside their choices and closes in one s
     await near.waitFor();
     await settings.click();
     await choices("Quality").waitFor();
-    assert.deepEqual([...new Set((await columns()).map(String))], ["140,20"]);
+    assert.deepEqual([...new Set((await columns()).map(String))], ["140,0"]);
+    assert.deepEqual(await fixture(page, ({ element }) => {
+      const shadow = element.shadowRoot;
+      const rows = [...shadow.querySelectorAll('.menu-options:not(.menu-past) [role^="menuitem"]')];
+      return rows.filter((row) => {
+        const box = row.getBoundingClientRect();
+        const inside = box.bottom < element.getBoundingClientRect().bottom;
+        return inside && !row.contains(shadow.elementFromPoint(box.left + 1, box.top + box.height / 2));
+      }).map((row) => row.textContent);
+    }), []);
     assert.deepEqual(failures, []);
   } finally {
     await context.close();
