@@ -999,7 +999,7 @@ What wakes the progress track from its resting look. On touch and television lay
 
 ## `ui.seek_on_horizontal_scroll`
 
-Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default.
+Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default.
 
 | Field | Value |
 |-------|-------|
