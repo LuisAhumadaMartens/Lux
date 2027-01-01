@@ -7090,12 +7090,16 @@ export class LuxPlayerElement extends HTMLElement {
       this.#fillMenuRow(item, entry, divided);
       return;
     }
-    if (style !== "list" || !item.hasAttribute("data-index")) {
+    if (style !== "list") {
       item.textContent = entry.label;
       return;
     }
-    item.replaceChildren(element("span", { class: "menu-dot", "aria-hidden": "true" }),
-      element("span", { class: "menu-label", text: entry.label }));
+    const label = element("span", { class: "menu-label", text: entry.label });
+    if (!item.hasAttribute("data-index")) {
+      item.replaceChildren(label);
+      return;
+    }
+    item.replaceChildren(element("span", { class: "menu-dot", "aria-hidden": "true" }), label);
   }
 
   #moveColumns(opening, turn, shown, categories, options) {
@@ -7225,6 +7229,8 @@ export class LuxPlayerElement extends HTMLElement {
     const root = this.#root;
     const style = menuStyle(this.#sections.theme_animations?.settings_menu);
     const menu = this.#parts.menu;
+    if (style === "list") menu.dir = this.#sections.modes?.rtl === true ? "rtl" : "ltr";
+    else menu.removeAttribute("dir");
     this.#parts.menuList.classList.toggle("menu-options", style === "list" && this.#sections.menu.plugin === true);
     if (isSheetStyle(style)) {
       applySheetMenu(menu, style, {

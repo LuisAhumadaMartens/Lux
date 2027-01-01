@@ -42,7 +42,6 @@ TEST(DefaultIconsTest, TheDefaultSetCoversEveryReplaceableIcon) {
   for (const DefaultIcon& icon : EmbeddedIcons()) {
     names.insert(icon.name);
   }
-  EXPECT_EQ(names.erase("replay"), 1U);
   EXPECT_EQ(names, contract.replaceable_icons);
 }
 

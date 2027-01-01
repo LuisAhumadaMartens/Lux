@@ -87,9 +87,6 @@ ${ROOT}[data-list-narrow] .menu-options {
 ${ROOT}[hidden] {
   display: none;
 }
-.controls[dir="rtl"] + ${SELECTOR} {
-  direction: rtl;
-}
 ${SELECTOR} ul {
   display: grid;
   align-content: safe center;
@@ -128,7 +125,7 @@ ${SELECTOR}[data-plugin] .menu-back .icon {
   width: var(--menu-list-close-icon);
   height: var(--menu-list-close-icon);
 }
-.controls[dir="rtl"] + ${SELECTOR} .menu-back .icon {
+${SELECTOR}[dir="rtl"] .menu-back .icon {
   transform: scaleX(-1);
 }
 ${SELECTOR} .menu-options {
