@@ -27,6 +27,9 @@
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "scenarios.h"
+#include "umbra/settings/platform.h"
+#include "umbra/settings/settings_keys.h"
+#include "umbra/settings/store.h"
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/embedded_themes.h"
@@ -110,11 +113,48 @@ class LoadingRingTest : public ::testing::Test {
     const absl::StatusOr<Style> style = StyleOf(*theme_.feed);
     ASSERT_TRUE(style.ok()) << style.status();
     style_ = *style;
+    umbra::settings::Store settings(umbra::settings::GetRegistry(),
+                                    umbra::settings::Platform::kLinux);
+    ASSERT_TRUE(settings.ReplaceThemeJson(theme_.feed->Settings()).ok());
+    const umbra::settings::Snapshot snapshot = settings.TakeSnapshot();
+    centre_play_ =
+        CentrePlayOf(snapshot.Get(umbra::settings::kUiControlsCentrePlay));
+    glass_ = GlassOf(snapshot.Get(umbra::settings::kUiControlsGlass));
+  }
+
+  static umbra::ui::CentrePlay CentrePlayOf(
+      umbra::settings::UiControlsCentrePlay value) {
+    switch (value) {
+      case umbra::settings::UiControlsCentrePlay::kNone:
+        return umbra::ui::CentrePlay::kNone;
+      case umbra::settings::UiControlsCentrePlay::kBare:
+        return umbra::ui::CentrePlay::kBare;
+      case umbra::settings::UiControlsCentrePlay::kDisc:
+        return umbra::ui::CentrePlay::kDisc;
+      case umbra::settings::UiControlsCentrePlay::kGlass:
+        return umbra::ui::CentrePlay::kGlass;
+    }
+    return umbra::ui::CentrePlay::kNone;
+  }
+
+  static umbra::ui::ControlGlass GlassOf(
+      umbra::settings::UiControlsGlass value) {
+    switch (value) {
+      case umbra::settings::UiControlsGlass::kFull:
+        return umbra::ui::ControlGlass::kFull;
+      case umbra::settings::UiControlsGlass::kInset:
+        return umbra::ui::ControlGlass::kInset;
+      case umbra::settings::UiControlsGlass::kAwake:
+        return umbra::ui::ControlGlass::kAwake;
+    }
+    return umbra::ui::ControlGlass::kFull;
   }
 
   void Enter(Scenario scenario, Size window, Locale locale = Locale::kEnglish) {
     umbra::ui::UiConfig config;
     config.theme_layout = theme_.layout;
+    config.centre_play = centre_play_;
+    config.control_glass = glass_;
     config.viewport_controls = ViewportControlsFor(window, true);
     harness_ = std::make_unique<umbra::ui::Harness>(config);
     scenario(*harness_);
@@ -167,6 +207,8 @@ class LoadingRingTest : public ::testing::Test {
 
   DesktopTheme theme_;
   Style style_;
+  umbra::ui::CentrePlay centre_play_ = umbra::ui::CentrePlay::kNone;
+  umbra::ui::ControlGlass glass_ = umbra::ui::ControlGlass::kFull;
   std::unique_ptr<TextShaper> shaper_;
   StringCatalogue catalogue_{Locale::kEnglish};
   std::unique_ptr<umbra::ui::Harness> harness_;
