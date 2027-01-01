@@ -174,6 +174,8 @@ inline constexpr float kHdrBadgeFont = 10.0F;
 inline constexpr float kHdrBadgeTracking = 0.04F;
 inline constexpr float kHdrBadgePaddingX = 5.0F;
 inline constexpr float kHdrBadgePaddingY = 3.0F;
+inline constexpr ButtonReach kHdrBadgeReach{
+    .above = 12.0F, .across = 8.0F, .below = 12.0F};
 inline constexpr float kHdrBadgeRemoteOpacity = 0.2F;
 inline constexpr float kHdrBadgeFocusScale = 1.12F;
 inline constexpr float kHdrBadgeFocusRing = 4.0F;

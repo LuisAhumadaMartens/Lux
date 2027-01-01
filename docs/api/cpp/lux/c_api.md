@@ -1795,7 +1795,7 @@ Leaves range selection to the player.
 Selects HDR output when available.
 
 \def LUX_UI_PICTURE_RANGE_SDR
-Selects SDR output.
+Selects standard dynamic range output.
 
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.

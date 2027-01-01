@@ -424,7 +424,7 @@
     },
     {
       "status": "Proposed exclusion",
-      "reason": "Picture-range transport values are interpreted by the C API dispatch.",
+      "reason": "The picture range uses Kotlin enum values at the binding boundary.",
       "symbols": {
         "": "LUX_UI_INTENT_SET_PICTURE_RANGE LUX_UI_PICTURE_RANGE_AUTO LUX_UI_PICTURE_RANGE_HDR LUX_UI_PICTURE_RANGE_SDR"
       }

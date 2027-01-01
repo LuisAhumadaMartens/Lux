@@ -963,7 +963,7 @@ for (const theme of [DAYLIGHT, COMET, LASER]) {
 
 test("labels the HDR pill and hides it below 620px", { skip }, async () => {
   await withPlayer({
-    settings: { "ui.theme.id": "cat.lux.theme.dawn" },
+    settings: { "ui.theme.id": DAYLIGHT },
     size: { width: 620, height: 360 },
     playback: {
       layout: "desktop",
@@ -981,7 +981,9 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
       const controls = ui.section("controls").items;
       const layout = {
         active: true,
+        name: "two_rows",
         ad_band: [],
+        spacing: { gap_px: 10, button_gap_px: 20, row_gap_px: 10, side_px: 18, bottom_px: 20, captions_px: 60 },
         regions: [{
           region: "bottom",
           rows: [[{ item: "slot", slot: "trailing", controls: ["hdr"] }]],
@@ -1007,19 +1009,15 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
         layout,
       });
     });
-    const measure = (width) => tab.evaluate(async (wantedWidth) => {
+    const measure = (width, height = 360) => tab.evaluate(async ({ width, height }) => {
       const element = globalThis.fixture.element;
       element.shadowRoot.querySelector(".root").setAttribute("data-controls", "visible");
-      element.style.width = `${wantedWidth}px`;
+      element.style.width = `${width}px`;
+      element.style.height = `${height}px`;
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const button = element.shadowRoot.querySelector('[data-control="hdr"]');
       const label = button.querySelector(".label");
       const style = getComputedStyle(label);
-      const root = element.shadowRoot.querySelector(".root");
-      const sheets = [...element.shadowRoot.styleSheets, ...element.shadowRoot.adoptedStyleSheets];
-      const labelRule = sheets
-        .flatMap((sheet) => [...sheet.cssRules])
-        .find((rule) => rule.selectorText === 'button[data-control="hdr"] .label');
       return {
         ariaLabel: button.getAttribute("aria-label"),
         pressed: button.getAttribute("aria-pressed"),
@@ -1030,7 +1028,7 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
           border: style.borderColor,
           borderRadius: style.borderRadius,
           borderWidth: style.borderWidth,
-          declaredBorderWidth: labelRule.style.borderWidth,
+          stroke: style.getPropertyValue("--hdr-badge-stroke").trim(),
           color: style.color,
           fontSize: style.fontSize,
           fontWeight: style.fontWeight,
@@ -1039,9 +1037,8 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
           padding: style.padding,
           transitionDuration: style.transitionDuration,
         },
-        strokeToken: getComputedStyle(root).getPropertyValue("--lux-player-live-badge-stroke").trim(),
       };
-    }, width);
+    }, { width, height });
     const wide = await measure(620);
     assert.deepEqual(wide, {
       ariaLabel: "HDR", pressed: "true", text: "HDR", visible: true,
@@ -1050,7 +1047,7 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
         border: "rgb(255, 255, 255)",
         borderRadius: "6px",
         borderWidth: "1px",
-        declaredBorderWidth: "var(--lux-player-live-badge-stroke)",
+        stroke: "1.5px",
         color: "rgb(12, 16, 32)",
         fontSize: "10px",
         fontWeight: "700",
@@ -1059,19 +1056,31 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
         padding: "3px 5px",
         transitionDuration: "0.15s",
       },
-      strokeToken: "1.5px",
     });
     const target = await tab.evaluate(() => {
       const button = globalThis.fixture.element.shadowRoot.querySelector('[data-control="hdr"]');
       const { width, height } = button.getBoundingClientRect();
-      return { width, height };
+      const label = button.querySelector(".label").getBoundingClientRect();
+      return { width, height, reachInline: width - label.width, reachBlock: height - label.height };
     });
     assert.ok(target.width >= 24 && target.height >= 24, `HDR hit target is ${target.width}x${target.height}`);
+    assert.equal(target.reachInline, 16);
+    assert.equal(target.reachBlock, 24);
+    await tab.getByRole("button", { name: "HDR", exact: true }).click();
+    const activation = await tab.evaluate(() => globalThis.fixture.ui.calls
+      .find(([method, kind, options]) => method === "dispatch" && kind === "ACTIVATE" && options.argument === 15));
+    assert.ok(activation, "the HDR pill sends its shared activation intent");
+    await tab.mouse.move(0, 0);
     assert.deepEqual(await measure(619), {
       ariaLabel: "HDR", pressed: "true", text: "HDR", visible: false,
       appearance: wide.appearance,
-      strokeToken: "1.5px",
     });
+    assert.equal((await measure(390, 693)).visible, true);
+    await tab.evaluate(() => {
+      const ui = globalThis.fixture.ui;
+      ui.update({ layout: { ...ui.section("layout"), name: "inline" } });
+    });
+    assert.equal((await measure(390, 693)).visible, false);
     const remoteAppearance = await tab.evaluate(() => {
       const element = globalThis.fixture.element;
       const root = element.shadowRoot.querySelector(".root");

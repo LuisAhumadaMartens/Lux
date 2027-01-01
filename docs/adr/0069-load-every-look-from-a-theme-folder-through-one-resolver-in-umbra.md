@@ -975,6 +975,14 @@ No code names a removed identifier. The other refusals are unchanged: a signatur
 theme that cannot be resolved, still fails the call in the C ABI. The drawing code that works without a theme remains
 only as the fallback for a theme that cannot be loaded.
 
+### Amendment — HDR range control
+
+Detailed themes put an HDR pill first in the trailing controls when both HDR and SDR renditions are playable.
+Its pressed state follows the active rendition. Activating it selects SDR when HDR is playing, or returns to
+automatic range selection when SDR is playing. The pill is hidden during ads, below 620 px on landscape bars,
+and on upright live and inline bars. The picture-range intent extends the existing UI ABI under
+[ADR-0051](0051-drive-the-headless-ui-from-one-shared-driver-and-project-it-over-the-c-abi.md).
+
 ## Consequences
 
 **Positive**

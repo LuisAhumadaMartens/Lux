@@ -645,12 +645,23 @@ TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
 TEST_F(CApiUiTest, SetPictureRangeAcceptsEveryPreference) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (const int32_t preference :
-       {LUX_UI_PICTURE_RANGE_AUTO, LUX_UI_PICTURE_RANGE_HDR,
-        LUX_UI_PICTURE_RANGE_SDR}) {
+  constexpr std::string_view key = "video.preferred_range";
+  struct Case {
+    int32_t argument;
+    std::string_view setting;
+  };
+  for (const Case test : {Case{LUX_UI_PICTURE_RANGE_HDR, "hdr"},
+                          Case{LUX_UI_PICTURE_RANGE_SDR, "sdr"},
+                          Case{LUX_UI_PICTURE_RANGE_AUTO, "auto"}}) {
     const lux_ui_intent intent =
-        Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, preference);
-    EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK);
+        Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, test.argument);
+    ASSERT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK);
+    std::array<char, 16> value{};
+    std::size_t size = value.size();
+    ASSERT_EQ(lux_settings_get(player_handle_, key.data(), key.size(),
+                               value.data(), &size),
+              LUX_STATUS_OK);
+    EXPECT_EQ((std::string_view{value.data(), size}), test.setting);
   }
 }
 

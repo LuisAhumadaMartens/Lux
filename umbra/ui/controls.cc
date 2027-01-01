@@ -206,6 +206,13 @@ const MenuNode* FindMenuNode(const MenuNode* root, std::string_view id) {
 }
 
 void FillHdr(const UiState& state, const UiConfig& config, ControlView& view) {
+  if (InAdBreak(state) ||
+      !AllowsViewportControl(config.viewport_controls, view.id) ||
+      (config.viewport_controls == ViewportControls::kUpright &&
+       (state.media.live || (config.theme_layout != nullptr &&
+                             config.theme_layout->name == "inline")))) {
+    return;
+  }
   const MenuNode* hdr = FindMenuNode(state.menu_root.get(), "picture:hdr");
   const MenuNode* sdr = FindMenuNode(state.menu_root.get(), "picture:sdr");
   const MenuNode* current = FindMenuNode(state.menu_root.get(), "picture:auto");

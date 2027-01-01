@@ -328,6 +328,10 @@ enum class ViewportControls {
       id == ControlId::kCaptions) {
     return false;
   }
+  if (id == ControlId::kHdr) {
+    return mode == ViewportControls::kWide ||
+           mode == ViewportControls::kUpright;
+  }
   return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
 }
 

@@ -3021,21 +3021,15 @@ class Painter {
     const bool focus = Focused(control.id);
     const bool key_mode = view_model_->modes.layout == umbra::ui::Layout::kTv ||
                           view_model_->focus.target.has_value();
-    const Point centre = control.hit.Centre();
+    const Point centre = control.badge.Centre();
     const float visual_scale = focus ? kHdrBadgeFocusScale : 1.0F;
-    const float text_width =
-        control.label->shaped.advance * control.label->font_size;
-    const float width =
-        (text_width + (2.0F * kHdrBadgePaddingX) + (2.0F * kLiveBadgeBorder)) *
-        visual_scale;
-    const float height = (kHdrBadgeFont + (2.0F * kHdrBadgePaddingY) +
-                          (2.0F * kLiveBadgeBorder)) *
-                         visual_scale;
+    const float width = control.badge.width * visual_scale;
+    const float height = control.badge.height * visual_scale;
     const float radius = kLiveBadgeRadius * visual_scale;
     const Rect badge{centre.x - (width / 2.0F), centre.y - (height / 2.0F),
                      width, height};
     Rgba fill;
-    Rgba border =
+    const Rgba border =
         Scaled(kLiveBadgeWhite,
                hover || active || focus ? 1.0F : kLiveBadgeOutlineOpacity);
     Rgba text = Scaled(kLiveBadgeWhite,
