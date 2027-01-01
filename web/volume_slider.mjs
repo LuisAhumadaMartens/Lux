@@ -208,7 +208,7 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   inset-inline-start: 50%;
 }
 .root[data-control-spacing]:not([data-touch-input], [data-ad]) .controls .slot.leading > [data-control="mute"]:not(:first-child) {
-  --mute-across: clamp(0px, var(--control-gap) - var(--control-button-across), var(--control-button-across));
+  --mute-across: min(var(--control-gap) - var(--control-button-across), var(--control-button-across));
 
   min-width: calc(var(--control-box) + var(--mute-across) * 2);
   margin-inline: calc(var(--control-gap) - var(--control-button-gap) - var(--mute-across)) calc(-1 * var(--mute-across));
