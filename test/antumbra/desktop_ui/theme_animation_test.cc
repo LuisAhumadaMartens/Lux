@@ -138,9 +138,10 @@ class PressureSource {
   PlaybackPressureReporter reporter_{{}};
 };
 
-std::string FixtureText(const std::string& name) {
+std::string FixtureText(const std::string& name,
+                        std::string_view root = LUX_UI_ANIMATION_FIXTURE_DIR) {
   const std::optional<std::string> text =
-      testing::ReadFile(std::string(LUX_UI_ANIMATION_FIXTURE_DIR) + "/" + name);
+      testing::ReadFile(std::string(root) + "/" + name);
   EXPECT_TRUE(text.has_value()) << name;
   return text.value_or(std::string{});
 }
@@ -209,7 +210,8 @@ DesktopTheme LaserWith(const Change& change) {
 }
 
 void AddMotion(JsonValue::Object& manifest, umbra::theme::ThemeFiles& files) {
-  const JsonValue fixture = ParsedObject(FixtureText("motion.json"));
+  const JsonValue fixture =
+      ParsedObject(FixtureText("motion.json", LUX_UI_MOTION_FIXTURE_DIR));
   for (const char* member : {"animations", "decorations"}) {
     const JsonValue* value = fixture.Find(member);
     ASSERT_NE(value, nullptr) << member;
@@ -217,7 +219,7 @@ void AddMotion(JsonValue::Object& manifest, umbra::theme::ThemeFiles& files) {
   }
   for (const char* name :
        {"decorations/seek-ripple.svg", "decorations/seek-ripple-wide.svg"}) {
-    files[name] = FixtureText(name);
+    files[name] = FixtureText(name, LUX_UI_MOTION_FIXTURE_DIR);
   }
 }
 
