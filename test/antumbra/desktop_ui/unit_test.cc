@@ -1429,7 +1429,7 @@ TEST(CursorVisibilityTest, FollowsChromeAndRestoresOnMouseFocusAndClose) {
   std::vector<bool> changes;
   {
     CursorVisibility cursor(
-        [](void* context, bool visible) noexcept {
+        [](void* context, bool visible) {
           static_cast<std::vector<bool>*>(context)->push_back(visible);
           return true;
         },
@@ -1479,7 +1479,7 @@ TEST(CursorVisibilityTest, RetriesFailedRestoreOnCloseAndHideOnNextCycle) {
   std::vector<bool> changes;
   {
     CursorVisibility cursor(
-        [](void* context, bool visible) noexcept {
+        [](void* context, bool visible) {
           auto& values = *static_cast<std::vector<bool>*>(context);
           values.push_back(visible);
           return values.size() != 1 && values.size() != 3;

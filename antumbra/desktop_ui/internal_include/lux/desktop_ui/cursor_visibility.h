@@ -8,7 +8,7 @@ namespace lux::desktop_ui {
 
 class CursorVisibility {
  public:
-  using SetVisible = bool (*)(void*, bool) noexcept;
+  using SetVisible = bool (*)(void*, bool);
   explicit CursorVisibility(SetVisible set_visible, void* context = nullptr)
       : set_visible_(set_visible), context_(context) {}
 

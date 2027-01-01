@@ -68,7 +68,7 @@
 namespace lux::desktop_ui {
 namespace {
 
-bool SetCursorVisible(void*, bool visible) noexcept {
+bool SetCursorVisible([[maybe_unused]] void* context, bool visible) {
   const bool changed = visible ? SDL_ShowCursor() : SDL_HideCursor();
   if (!changed) {
     LUX_LOG(kRender, kWarning) << "Cannot " << (visible ? "show" : "hide")
