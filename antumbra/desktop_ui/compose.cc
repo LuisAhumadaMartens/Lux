@@ -2232,7 +2232,13 @@ class Painter {
     if (layout_->error.has_value()) {
       PaintError(*layout_->error);
     } else if (!StatisticsFillPlayer()) {
-      PaintControls(ended);
+      if (input_.slide_chrome_opacity < 1) {
+        list_.PushMotion({}, input_.slide_chrome_opacity);
+        PaintControls(ended);
+        list_.PopMotion();
+      } else {
+        PaintControls(ended);
+      }
     }
     if (input_.caption_motions != nullptr) {
       input_.caption_motions->active = false;
@@ -2240,7 +2246,8 @@ class Painter {
     if (captions) {
       const auto first = list_.Size();
       Pose shown;
-      shown.opacity = input_.menu_pose.covered_opacity;
+      shown.opacity =
+          input_.menu_pose.covered_opacity * input_.slide_chrome_opacity;
       Moved(shown, {}, [&] {
         AboveCaptionStrip(
             0, [&] { PaintBitmapCaptions(&list_, input_, occupied_); });
@@ -4121,6 +4128,7 @@ class Painter {
     const auto hide_duration =
         tv ? kTvShadeHideDurationUs : kShadeHideDurationUs;
     const float strength =
+        input_.slide_chrome_opacity *
         Animate(&ThemedChromeMotion::shade_strength, visible ? target : 0.0F,
                 visible ? show_duration : hide_duration);
     if (strength > 0) {
@@ -5040,7 +5048,17 @@ class Painter {
                           : input_.animator->Region("centre", 0, input_.now_us);
     Moved(pose, error.panel, [&] {
       PaintErrorSurface(error);
-      PaintErrorBody(error);
+      const auto& details = input_.error_details_pose;
+      if (details.sheet) {
+        list_.PushClip(*details.sheet);
+      }
+      Pose body;
+      body.translate = details.body;
+      body.opacity = details.body_alpha;
+      Moved(body, {}, [&] { PaintErrorBody(error); });
+      if (details.sheet) {
+        list_.PopClip();
+      }
     });
     list_.PopMotion();
     for (const ErrorButton& button : error.buttons) {
@@ -5102,9 +5120,11 @@ class Painter {
 
   void PaintErrorSurface(const ErrorLayout& error) {
     if (error.style == CardStyle::kSheet) {
-      PaintCard(error.surface, error.surface_radius, kErrorSheetBlur, {},
+      const Rect surface =
+          input_.error_details_pose.sheet.value_or(error.surface);
+      PaintCard(surface, error.surface_radius, kErrorSheetBlur, {},
                 kErrorSheetSurface, input_.error_alpha);
-      list_.StrokeRoundedRect(error.surface, error.surface_radius,
+      list_.StrokeRoundedRect(surface, error.surface_radius,
                               kErrorSheetBorderWidth, kErrorSheetBorder);
       return;
     }
@@ -5120,6 +5140,18 @@ class Painter {
       return;
     }
     const ErrorDetailsLayout& details = *error.details;
+    if (details.heading) {
+      PaintText(details.heading->shaped, details.heading->origin,
+                details.heading->font_size, kErrorText,
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    Pose rows;
+    rows.translate = input_.error_details_pose.rows;
+    rows.opacity = input_.error_details_pose.rows_alpha;
+    Moved(rows, {}, [&] { PaintErrorRows(error.style, details); });
+  }
+
+  void PaintErrorRows(CardStyle style, const ErrorDetailsLayout& details) {
     if (!details.box.Empty()) {
       list_.DrawSoftShadow(SoftShadowCommand{
           .rect = details.box,
@@ -5132,14 +5164,9 @@ class Painter {
     }
     if (details.rule) {
       list_.FillRoundedRect(*details.rule, 0,
-                            error.style == CardStyle::kDrawer
+                            style == CardStyle::kDrawer
                                 ? kErrorDetailsDrawerRule
                                 : kErrorDetailsSheetRule);
-    }
-    if (details.heading) {
-      PaintText(details.heading->shaped, details.heading->origin,
-                details.heading->font_size, kErrorText,
-                GlyphStyle{.bold = true, .italic = false, .sideways = false});
     }
     for (const TextBlock& label : details.labels) {
       PaintText(label.shaped, label.origin, label.font_size,
@@ -5151,11 +5178,12 @@ class Painter {
   }
 
   void PaintErrorDetailsButton(const ErrorLayout& error,
-                               const ErrorButton& button, Rgba foreground) {
+                               const ErrorButton& button, Rgba foreground,
+                               bool tv_focused) {
     if (!button.text) {
       return;
     }
-    if (!error.plain_retry) {
+    if (!error.plain_retry && !tv_focused) {
       list_.FillRoundedRect(button.hit, button.hit.height / 2,
                             kErrorDetailsActionSurface);
     }
@@ -5172,45 +5200,112 @@ class Painter {
 
   void PaintErrorBody(const ErrorLayout& error) {
     PaintErrorDetails(error);
+    const auto& offsets = input_.error_details_pose.summary;
+    Pose part;
     if (!error.icon.Empty()) {
-      PaintIcon(error.icon, IconId::kError, kErrorText, 1,
-                input_.animator == nullptr
-                    ? std::nullopt
-                    : input_.animator->Error(input_.now_us));
+      part.translate = offsets.icon;
+      Moved(part, {}, [&] {
+        PaintIcon(error.icon, IconId::kError, kErrorText, 1,
+                  input_.animator == nullptr
+                      ? std::nullopt
+                      : input_.animator->Error(input_.now_us));
+      });
     }
-    for (const TextBlock& line : error.title) {
-      PaintText(line.shaped, line.origin, line.font_size, kErrorText,
-                GlyphStyle{.bold = true, .italic = false, .sideways = false});
-    }
-    for (const TextBlock& line : error.message) {
-      PaintText(line.shaped, line.origin, line.font_size,
-                Scaled(kErrorText, kErrorAdviceOpacity));
-    }
-    for (const ErrorButton& button : error.buttons) {
-      if (button.action != ErrorAction::kLeaveFullscreen) {
-        PaintErrorButton(error, button);
+    part.translate = offsets.title;
+    Moved(part, {}, [&] {
+      for (const TextBlock& line : error.title) {
+        PaintText(line.shaped, line.origin, line.font_size, kErrorText,
+                  GlyphStyle{.bold = true, .italic = false, .sideways = false});
       }
+    });
+    part.translate = offsets.advice;
+    Moved(part, {}, [&] {
+      for (const TextBlock& line : error.message) {
+        PaintText(line.shaped, line.origin, line.font_size,
+                  Scaled(kErrorText, kErrorAdviceOpacity));
+      }
+    });
+    for (const ErrorButton& button : error.buttons) {
+      switch (button.action) {
+        case ErrorAction::kLeaveFullscreen:
+          continue;
+        case ErrorAction::kBack:
+          part.translate = {};
+          break;
+        case ErrorAction::kCopy:
+          part.translate = offsets.code;
+          break;
+        case ErrorAction::kRetry:
+        case ErrorAction::kDetails:
+          part.translate = offsets.actions;
+          break;
+      }
+      Moved(part, {}, [&] { PaintErrorButton(error, button); });
     }
+  }
+
+  Rect ErrorFocusBox(const ErrorButton& button) const {
+    if (button.action == ErrorAction::kBack) {
+      return button.icon.Inflated(kTvErrorBackSpread);
+    }
+    if (button.action == ErrorAction::kLeaveFullscreen) {
+      const Point centre = button.hit.Centre();
+      const float half = kErrorExitSize / 2;
+      return Rect{centre.x - half, centre.y - half, kErrorExitSize,
+                  kErrorExitSize}
+          .Inflated(kTvErrorExitSpread);
+    }
+    return button.hit;
   }
 
   void PaintErrorButton(const ErrorLayout& error, const ErrorButton& button) {
     const bool focused = error.focus == button.action;
-    const bool hovered = error.hover == button.action;
-    if (focused) {
-      list_.StrokeRoundedRect(button.hit.Inflated(2), button.hit.height / 2, 2,
-                              kErrorText);
+    const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
+    if (!tv || !focused) {
+      if (focused) {
+        list_.StrokeRoundedRect(button.hit.Inflated(2), button.hit.height / 2,
+                                2, kErrorText);
+      }
+      PaintErrorButtonFace(error, button, tv, false);
+      return;
     }
+    const Rect box = ErrorFocusBox(button);
+    const bool back = button.action == ErrorAction::kBack;
+    const bool exit = button.action == ErrorAction::kLeaveFullscreen;
+    const float scale = back || exit ? kTvErrorIconScale : kTvErrorPillScale;
+    Pose focus;
+    focus.scale = {scale, scale};
+    Moved(focus, box, [&] {
+      const float radius = box.height / 2;
+      if (!back) {
+        list_.DrawSoftShadow(SoftShadowCommand{
+            .rect = box,
+            .radius = radius,
+            .offset = kTvErrorFocusShadowOffset,
+            .sigma = exit ? kTvErrorExitShadowSigma : kTvErrorFocusShadowSigma,
+            .alpha = kTvErrorFocusShadowOpacity});
+      }
+      list_.FillRoundedRect(box, radius, kErrorText);
+      PaintErrorButtonFace(error, button, tv, true);
+    });
+  }
+
+  void PaintErrorButtonFace(const ErrorLayout& error, const ErrorButton& button,
+                            bool tv, bool tv_focused) {
+    const bool focused = error.focus == button.action;
+    const bool hovered = error.hover == button.action;
+    const Rgba ink = tv_focused ? kErrorRetryText : kErrorText;
     if (button.action == ErrorAction::kLeaveFullscreen) {
       const Point centre = button.hit.Centre();
       PaintIcon(Rect{centre.x - (kErrorExitIconSize / 2),
                      centre.y - (kErrorExitIconSize / 2), kErrorExitIconSize,
                      kErrorExitIconSize},
-                IconId::kFullscreenExit, kErrorText, 1, std::nullopt);
+                IconId::kFullscreenExit, ink, 1, std::nullopt);
       return;
     }
     if (button.action == ErrorAction::kBack) {
-      PaintIcon(button.icon, error.rtl ? IconId::kChevron : IconId::kBack,
-                kErrorText, 1, std::nullopt);
+      PaintIcon(button.icon, error.rtl ? IconId::kChevron : IconId::kBack, ink,
+                1, std::nullopt);
       return;
     }
     if (!button.text.has_value()) {
@@ -5219,17 +5314,24 @@ class Painter {
     if (button.action == ErrorAction::kDetails) {
       PaintErrorDetailsButton(
           error, button,
-          Scaled(kErrorText, error.plain_retry && !focused && !hovered
-                                 ? kErrorDetailsListActionOpacity
-                                 : 1.0F));
+          Scaled(ink, error.plain_retry && !focused && !hovered
+                          ? kErrorDetailsListActionOpacity
+                          : 1.0F),
+          tv_focused);
       return;
     }
     const TextBlock& label = *button.text;
     Rgba foreground =
-        Scaled(kErrorText, focused || hovered ? 1.0F : kErrorCodeOpacity);
+        Scaled(ink, focused || hovered ? 1.0F : kErrorCodeOpacity);
     GlyphStyle glyph_style;
     if (button.action == ErrorAction::kRetry) {
-      if (error.plain_retry) {
+      if (tv) {
+        if (!tv_focused) {
+          list_.FillRoundedRect(button.hit, button.hit.height / 2,
+                                Scaled(kErrorText, kTvErrorRetryOpacity));
+        }
+        foreground = ink;
+      } else if (error.plain_retry) {
         foreground = kErrorText;
         glyph_style.bold = true;
       } else {

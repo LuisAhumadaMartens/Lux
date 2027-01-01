@@ -257,12 +257,73 @@ ${LIST_ACTION}.error-more {
 }
 `;
 
+const ERROR_MOTION_EASING = "cubic-bezier(.2,.9,.25,1)";
+const ERROR_MOTION_PARTS = [".error-symbol", ".error-title", ".error-message", ".error-actions", ".error-code"];
+
+export class ErrorDetailsMotion {
+  #animations = [];
+
+  capture(error) {
+    const body = error.querySelector(".error-body");
+    const parts = ERROR_MOTION_PARTS.flatMap((selector) => [...error.querySelectorAll(selector)])
+      .filter((node) => node.getClientRects().length > 0)
+      .map((node) => [node, node.getBoundingClientRect()]);
+    return { body, box: body.getBoundingClientRect(), parts };
+  }
+
+  stop() {
+    for (const animation of this.#animations) animation.cancel();
+    this.#animations = [];
+  }
+
+  move(error, before, open) {
+    this.stop();
+    const root = error.closest(".root");
+    const width = root.clientWidth;
+    const box = before.body.getBoundingClientRect();
+    if (open && width >= 240 && width < 480) {
+      this.#animate(before.body, [{ opacity: 0, translate: "28px 0" }, {}], 190);
+    } else if (root.hasAttribute("data-theme-full") && root.dataset.themeStyle === "sheet"
+        && width >= 480 && Math.abs(box.height - before.box.height) > 1) {
+      this.#animate(before.body, [
+        { height: `${before.box.height}px`, overflow: "hidden", alignContent: "start" },
+        { height: `${box.height}px`, overflow: "hidden", alignContent: "start" },
+      ], 200);
+    } else {
+      for (const [node, old] of before.parts) {
+        if (node.getClientRects().length === 0) continue;
+        const next = node.getBoundingClientRect();
+        const dx = old.left - next.left;
+        const dy = old.top - next.top;
+        if (Math.abs(dx) + Math.abs(dy) > 1) {
+          this.#animate(node, [{ translate: `${dx}px ${dy}px` }, {}], 200);
+        }
+      }
+    }
+    if (open) {
+      const rows = error.querySelector(".error-rows");
+      const from = root.dataset.themeStyle === "list" && !root.hasAttribute("data-theme-portrait")
+        ? "24px 0" : "0 -8px";
+      this.#animate(rows, [{ opacity: 0, translate: from }, {}], 200);
+    }
+  }
+
+  #animate(node, frames, duration) {
+    const animation = node.animate(frames, { duration, easing: ERROR_MOTION_EASING, fill: "backwards" });
+    this.#animations.push(animation);
+    animation.onfinish = () => {
+      this.#animations = this.#animations.filter((item) => item !== animation);
+    };
+  }
+}
+
 export class ErrorDetails {
   #element;
   #list;
   #heading;
   #label;
   #drawn = "";
+  #motion = new ErrorDetailsMotion();
 
   constructor({ element, moreIcon, backIcon, toggle }) {
     this.#element = element;
@@ -282,9 +343,13 @@ export class ErrorDetails {
     return !this.panel.hidden;
   }
 
-  render(error, details, text) {
-    this.more.hidden = details === null;
+  render(error, details, text, motion = true) {
     const open = details !== null && details.open === true;
+    const changed = details !== null && error.dataset.details !== undefined &&
+      (error.dataset.details === "open") !== open;
+    const before = changed && motion ? this.#motion.capture(error) : null;
+    if (details === null || !motion) this.#motion.stop();
+    this.more.hidden = details === null;
     this.panel.hidden = !open;
     if (details === null) {
       delete error.dataset.details;
@@ -309,6 +374,7 @@ export class ErrorDetails {
         this.#element("dd", { text: value, dir: "auto" }),
       ])));
     }
+    if (before !== null) this.#motion.move(error, before, open);
     return open ? rows.map(([label, value]) => `${label}: ${value}`) : [];
   }
 }

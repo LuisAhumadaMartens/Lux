@@ -4966,7 +4966,8 @@ export class LuxPlayerElement extends HTMLElement {
       }
       errorCode.hidden = this.#layout === "tv";
       errorCodeText.hidden = !errorCode.hidden;
-      const rows = errorDetails.render(error, failure.details ?? null, (key, args) => this.#text(key, args));
+      const rows = errorDetails.render(error, failure.details ?? null, (key, args) => this.#text(key, args),
+        !opened && !this.#reducesMotion());
       this.#errorCopyText = [code, ...rows].join("\n");
       errorCode.setAttribute("aria-label", this.#text(rows.length > 0 ? "error.copy_details" : "error.copy_code", { code }));
       errorRetry.hidden = failure.retryable !== true;

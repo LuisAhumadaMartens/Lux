@@ -14,6 +14,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/draw_list.h"
+#include "lux/desktop_ui/error_details_layout.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/line_pointing.h"
@@ -84,6 +85,7 @@ struct FrameInput {
   std::int64_t now_us = 0;
   Interaction interaction;
   float chrome_alpha = 0;
+  float slide_chrome_opacity = 1;
   bool touch_input = false;
   bool volume_touch = false;
   bool volume_held = false;
@@ -111,6 +113,7 @@ struct FrameInput {
   float notice_slide = 0;
   float error_alpha = 1.0F;
   float error_arrival = 1.0F;
+  ErrorDetailsPose error_details_pose;
   std::int64_t statistics_readings_us = 0;
   float up_next_progress = 0;
   float ending_alpha = 1.0F;
