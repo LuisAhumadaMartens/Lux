@@ -6,6 +6,7 @@ import android.media.MediaCodecList
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
@@ -14,7 +15,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxEvent
 import cat.lux.LuxEventType
+import cat.lux.LuxTextTrackKind
+import cat.lux.LuxTextTrackMode
 import cat.lux.testing.LuxMediaServer
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -241,6 +245,35 @@ class LuxPlayerPlaybackTest {
                 assertFalse(player.seeking)
                 assertEquals(FAST_SEEK_KEYFRAME, player.currentTime, TOLERANCE_SECONDS)
             }
+        }
+    }
+
+    @Test
+    fun playsALocalFileWithASideloadedLocalSubtitleFile() {
+        val cache = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val directory = File(cache, "lux local files")
+        directory.deleteRecursively()
+        assertTrue(directory.mkdirs())
+        try {
+            val video = File(directory, "numbered caf\u00e9 #1.mp4")
+            video.writeBytes(asset("conformance/frame_numbered.mp4"))
+            val subtitles = File(directory, "captions 50%.vtt")
+            subtitles.writeText("WEBVTT\n\n00:00.000 --> 01:00.000\nFrom a local file\n")
+            withSurfacePlayer(640, 360, Uri.fromFile(video).toString(), { LuxPlayer() }) { player, frames ->
+                awaitOnMain(player, "the local video") { it.duration.isFinite() }
+                val index = onMain {
+                    player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, Uri.fromFile(subtitles).toString())
+                        .also { player.setTextTrackMode(it, LuxTextTrackMode.Showing) }
+                }
+                awaitOnMain(player, "the sideloaded cue") { it.activeCues(index).isNotEmpty() && frames.get() > 0 }
+                onMain {
+                    assertNull(player.error)
+                    assertEquals(CONFORMANCE_SECONDS, player.duration, TOLERANCE_SECONDS)
+                    assertEquals("From a local file", player.cues(index).single().runs.single().text)
+                }
+            }
+        } finally {
+            directory.deleteRecursively()
         }
     }
 

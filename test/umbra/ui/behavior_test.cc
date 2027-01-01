@@ -156,7 +156,7 @@ TEST(AutoHide, PointerOverTheControlsPinsTheChrome) {
 }
 
 TEST(AutoHide, LeavingThePlayerShortensTheDeadlineAndClearsPointerPin) {
-  for (bool over_controls : {false, true}) {
+  for (const bool over_controls : {false, true}) {
     Harness harness;
     harness.Prepare(true);
     if (over_controls) {
@@ -183,7 +183,7 @@ TEST(AutoHide, ReenteringThePlayerRestoresTheNormalDeadline) {
 }
 
 TEST(AutoHide, LeavingDuringScrubWaitsUntilReleaseOrCancel) {
-  for (bool cancel : {false, true}) {
+  for (const bool cancel : {false, true}) {
     Harness harness;
     harness.Prepare(true);
     harness.Send(PointerEntered{});
@@ -274,7 +274,7 @@ TEST(AutoHide, PlayerLeaveDoesNotShortenAdOrOtherInputDelays) {
   ad.AdvanceMillis(1);
   EXPECT_FALSE(ChromeShown(ad));
 
-  for (InputKind kind : {InputKind::kTouch, InputKind::kRemote}) {
+  for (const InputKind kind : {InputKind::kTouch, InputKind::kRemote}) {
     Harness harness;
     harness.Prepare(true);
     harness.Send(UseInput{.kind = kind});

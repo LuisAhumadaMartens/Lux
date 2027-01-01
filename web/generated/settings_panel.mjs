@@ -5488,7 +5488,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default.",
+    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
