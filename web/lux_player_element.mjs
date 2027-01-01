@@ -48,6 +48,7 @@ import {
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
 import { WheelOrigin } from "./wheel_origin.mjs";
+import { isWheelNotch } from "./wheel_notch.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -7527,6 +7528,17 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (!finger && !this.#wheelOrigin.fresh) {
+        return;
+      }
+      if (!finger && enabled && isWheelNotch(event)) {
+        const track = this.#parts.track.getBoundingClientRect();
+        if (event.clientY < track.top - 14 || event.clientY > track.bottom + 14) {
+          return;
+        }
+        event.preventDefault();
+        this.#wheelOrigin.use();
+        const natural = event.webkitDirectionInvertedFromDevice ?? /^Mac/.test(navigator.platform);
+        this.#send("SEEK_STEPS", { argument: Math.sign(event.deltaY) * (natural ? 1 : -1) });
         return;
       }
       if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {
