@@ -336,18 +336,18 @@ class DesktopUiSlotAnimationTest : public UiGpuTest {
   }
 
   static std::unique_ptr<Rig> MakeAnimatedRig(bool reduced_motion) {
-    const std::optional<DesktopTheme> edge = testing::CommittedTheme("laser");
+    const std::optional<DesktopTheme> laser = testing::CommittedTheme("laser");
     absl::StatusOr<testing::AnimationVectors> vectors =
         testing::ReadAnimationVectors();
-    if (!edge.has_value() || !vectors.ok()) {
+    if (!laser.has_value() || !vectors.ok()) {
       ADD_FAILURE() << "The theme or the vectors cannot be read";
       return nullptr;
     }
     RigOptions options;
     options.ui.theme =
-        std::make_shared<VectorFeed>(edge->feed, *std::move(vectors));
+        std::make_shared<VectorFeed>(laser->feed, *std::move(vectors));
     options.ui.contexts.reduced_motion = reduced_motion;
-    options.config.theme_layout = edge->layout;
+    options.config.theme_layout = laser->layout;
     std::unique_ptr<Rig> rig = MakeRig(options);
     if (rig != nullptr && reduced_motion) {
       rig->harness.Send(umbra::ui::SystemMotionChanged{.reduced = true});

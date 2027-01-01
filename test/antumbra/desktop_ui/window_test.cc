@@ -1727,17 +1727,17 @@ TEST_F(DesktopWindowSeekTest, ANewThemeSharesItsFilterStacks) {
   Dispatch();
   Frame();
 
-  const absl::StatusOr<DesktopTheme> edge = OpenDesktopTheme(
+  const absl::StatusOr<DesktopTheme> laser = OpenDesktopTheme(
       ThemeRequest{.id = "cat.lux.theme.laser", .options = {}, .layout = {}});
-  ASSERT_TRUE(edge.ok()) << edge.status();
-  const auto stack = edge->feed->AmbientFilters().find("ambient");
-  ASSERT_NE(stack, edge->feed->AmbientFilters().end());
+  ASSERT_TRUE(laser.ok()) << laser.status();
+  const auto stack = laser->feed->AmbientFilters().find("ambient");
+  ASSERT_NE(stack, laser->feed->AmbientFilters().end());
   EXPECT_EQ(SinkFill().mode, penumbra::VideoFillMode::kAmbient);
   EXPECT_EQ(SinkFill().filter, stack->second);
 }
 
-constexpr std::string_view kClassicTheme = "cat.lux.theme.daylight";
-constexpr std::string_view kEdgeTheme = "cat.lux.theme.laser";
+constexpr std::string_view kDaylightTheme = "cat.lux.theme.daylight";
+constexpr std::string_view kLaserTheme = "cat.lux.theme.laser";
 constexpr std::string_view kDuskTheme = "cat.example.theme.dusk";
 
 void ReplaceFirst(std::string& text, std::string_view from, std::string_view to,
@@ -1877,7 +1877,7 @@ TEST_F(DesktopWindowThemeTest, TheStartOfTheWindowIsReported) {
 
   EXPECT_EQ(report.operation, ThemeOperation::kSelection);
   EXPECT_TRUE(report.applied);
-  EXPECT_EQ(report.id, kClassicTheme);
+  EXPECT_EQ(report.id, kDaylightTheme);
   EXPECT_TRUE(report.diagnostics.empty());
 }
 
@@ -1893,12 +1893,12 @@ TEST_F(DesktopWindowThemeTest, ALiveSwitchLeavesPlaybackAlone) {
   double position = 0.0;
   Do([this, &position] { position = player_->current_time(); });
 
-  Choose("ui.theme.id", kEdgeTheme);
+  Choose("ui.theme.id", kLaserTheme);
   const ThemeReport report = Report();
 
   EXPECT_TRUE(report.applied);
-  EXPECT_EQ(report.id, kEdgeTheme);
-  EXPECT_EQ(DrawnTheme(), kEdgeTheme);
+  EXPECT_EQ(report.id, kLaserTheme);
+  EXPECT_EQ(DrawnTheme(), kLaserTheme);
   EXPECT_EQ(Fake(), pipeline);
   EXPECT_EQ(pipeline->StopCalls(), stops);
   EXPECT_EQ(pipeline->FlushCalls(), flushes);
@@ -1911,8 +1911,8 @@ TEST_F(DesktopWindowThemeTest, ALiveSwitchLeavesPlaybackAlone) {
 
 TEST_F(DesktopWindowThemeTest, AFailedSelectionKeepsTheDrawnTheme) {
   Prepare();
-  Choose("ui.theme.id", kEdgeTheme);
-  ASSERT_EQ(DrawnTheme(), kEdgeTheme);
+  Choose("ui.theme.id", kLaserTheme);
+  ASSERT_EQ(DrawnTheme(), kLaserTheme);
 
   Choose("ui.theme.id", "cat.lux.absent");
   const ThemeReport report = Report();
@@ -1921,14 +1921,14 @@ TEST_F(DesktopWindowThemeTest, AFailedSelectionKeepsTheDrawnTheme) {
   EXPECT_EQ(report.id, "cat.lux.absent");
   EXPECT_TRUE(Names(report, "theme.library.unknown") ||
               Names(report, "theme.registry.unknown"));
-  EXPECT_EQ(DrawnTheme(), kEdgeTheme);
+  EXPECT_EQ(DrawnTheme(), kLaserTheme);
 }
 
 TEST_F(DesktopWindowThemeTest, ARefusedOptionOfTheDrawnThemeIsNotApplied) {
   Prepare();
-  Choose("ui.theme.id", kEdgeTheme);
+  Choose("ui.theme.id", kLaserTheme);
   ASSERT_TRUE(Report().applied);
-  ASSERT_EQ(DrawnTheme(), kEdgeTheme);
+  ASSERT_EQ(DrawnTheme(), kLaserTheme);
 
   Do([this] {
     ASSERT_FALSE(player_->settings().Set("ui.theme.options",
@@ -1938,9 +1938,9 @@ TEST_F(DesktopWindowThemeTest, ARefusedOptionOfTheDrawnThemeIsNotApplied) {
 
   EXPECT_EQ(report.operation, ThemeOperation::kSelection);
   EXPECT_FALSE(report.applied);
-  EXPECT_EQ(report.id, kEdgeTheme);
+  EXPECT_EQ(report.id, kLaserTheme);
   EXPECT_FALSE(report.diagnostics.empty());
-  EXPECT_EQ(DrawnTheme(), kEdgeTheme);
+  EXPECT_EQ(DrawnTheme(), kLaserTheme);
 }
 
 TEST_F(DesktopWindowThemeTest, ABuildWithoutTheLoaderRefusesToRegister) {
@@ -1978,7 +1978,7 @@ TEST_F(DesktopWindowThemeTest, ARegistrationAnswersAnEarlierSelection) {
   UseRuntimeThemes();
   Choose("ui.theme.id", kDuskTheme);
   ASSERT_FALSE(Report().applied);
-  ASSERT_EQ(DrawnTheme(), kClassicTheme);
+  ASSERT_EQ(DrawnTheme(), kDaylightTheme);
 
   const ThemeReport report = Register(Packed(DuskFiles("1.0.0")));
 
@@ -2034,7 +2034,7 @@ TEST_F(DesktopWindowThemeTest, AContrastFailureKeepsTheDrawnTheme) {
 
   EXPECT_FALSE(report.registered);
   EXPECT_TRUE(Names(report, "theme.contrast.error"));
-  EXPECT_EQ(DrawnTheme(), kClassicTheme);
+  EXPECT_EQ(DrawnTheme(), kDaylightTheme);
 }
 
 TEST_F(DesktopWindowThemeTest, ARequiredSignatureReturnsToTheBuildsTheme) {
@@ -2048,9 +2048,9 @@ TEST_F(DesktopWindowThemeTest, ARequiredSignatureReturnsToTheBuildsTheme) {
   const ThemeReport report = Report();
 
   EXPECT_TRUE(report.applied);
-  EXPECT_EQ(report.id, kClassicTheme);
+  EXPECT_EQ(report.id, kDaylightTheme);
   EXPECT_TRUE(Names(report, "theme.registry.signature"));
-  EXPECT_EQ(DrawnTheme(), kClassicTheme);
+  EXPECT_EQ(DrawnTheme(), kDaylightTheme);
   EXPECT_FALSE(Register(Packed(DuskFiles("1.1.0"))).registered);
 }
 
@@ -2071,8 +2071,8 @@ TEST_F(DesktopWindowThemeTest,
   const ThemeReport report = Report();
 
   EXPECT_TRUE(report.applied);
-  EXPECT_EQ(report.id, kClassicTheme);
-  EXPECT_EQ(DrawnTheme(), kClassicTheme);
+  EXPECT_EQ(report.id, kDaylightTheme);
+  EXPECT_EQ(DrawnTheme(), kDaylightTheme);
 }
 
 TEST_F(DesktopWindowLifetimeTest,

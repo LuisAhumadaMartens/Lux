@@ -4,7 +4,7 @@
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
-- **Amended:** 2026-12-31, the classic, inline and edge themes are removed and Dawn is the default (#2883)
+- **Amended:** 2026-12-31, the first three themes are removed and Dawn is the default (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
 
@@ -126,7 +126,7 @@ never decides whether the theme is safe.
   metadata. Together they name one release of a theme.
 - Token files stay pure DTCG, so DTCG tools read them. Colours are DTCG colour values and are authored in
   OKLCH: `{"colorSpace": "oklch", "components": [0.662, 0.187, 249.8]}` is the blue the maintainer chose for the
-  classic two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
+  original two-row look. sRGB and Display P3 are accepted as inputs. A theme may define private primitives; it
   must give every semantic token a value and may override component tokens.
 - The contract, not a theme, owns token names, types, descriptions, stability levels, the ranges of dimension
   tokens such as `target.minimum` for each density, the contrast pairs of #58 with their roles, the default
@@ -945,10 +945,10 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
 
 ### Amendment, 2026-12-31: the official set replaces the first three themes
 
-The `classic`, `inline` and `edge` themes are removed, and their identifiers are not reused. Daylight, Comet and Laser
-serve their purposes. `dawn` is first in `themes/index.json`, so an empty `ui.theme.id` selects it on every platform.
-The token sources that `classic` held move to `tools/design/tokens/`; they feed the generated token outputs and are not
-a theme.
+The first three themes are removed, and their identifiers are not reused. Daylight, Comet and Laser serve their
+respective purposes. `dawn` is first in `themes/index.json`, so an empty `ui.theme.id` selects it on every platform.
+The token sources formerly held by the original default move to `tools/design/tokens/`; they feed the generated token
+outputs and are not a theme.
 
 An identifier that no theme of the build or the application holds, such as one that an application saved before this
 change, draws the default theme when a UI is created, and the selection report says that the request was not applied.

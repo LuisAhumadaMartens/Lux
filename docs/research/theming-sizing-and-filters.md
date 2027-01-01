@@ -221,7 +221,7 @@ machine.
 | Switching a theme on the web | 0.6 ms in Chromium, 0.8 ms to 1.0 ms in WebKit | `page.mjs`: one constructed style sheet replaced with 400 custom properties, then style recomputed for 200 elements; mean of 50 switches |
 | Switching 400 theme properties in the built web player | 0.964 ms to 0.998 ms per switch across six runs | Headless Chromium 161, WebAssembly release on an Apple M5 Max. Each run measures 50 switches and recomputes styles for 200 elements. |
 | Switching between two recent palettes in the built web player | 0.554 ms to 0.624 ms per switch with parsed style sheet reuse, compared with 0.980 ms to 1.118 ms before | Three alternating before-and-after runs in headless Chromium on an Apple M5 Max with the same WebAssembly release. Each run switches 400 properties 50 times and recomputes styles for 200 elements after every switch. |
-| Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.1 ms to 1.4 ms of processor time for `classic`, `inline` and `edge`, within the 4 ms budget | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
+| Activating an embedded theme on desktop, with its icon atlas at four pixels per unit | 1.1 ms to 1.4 ms of processor time for the three since-retired themes, within the 4 ms budget; Daylight, Comet and Laser were not remeasured | `theme_activation_benchmark`, release build on an Apple M5 Max, 2026-12-25 |
 | Applying a theme under a strict content security policy | Works in both engines | `run.mjs` serves the page with `style-src 'self'` and `img-src 'self'` |
 
 The policy run shows which mechanisms a web renderer may use. A constructed style sheet adopted by the shadow
@@ -299,7 +299,7 @@ and sizing, versions, animations and fonts. The
 [format notes](../../design/contract/README.md) list the boundary cases and the default-layout round trip.
 Slate and Harbour show animations, Harbour bundles a font, and Thread has neither.
 
-The maintainer's blue for the classic two-row look, `oklch(66.2% 0.187 249.8)`, converts to red −2.4, green 149.9
+The maintainer's blue for the original two-row look, `oklch(66.2% 0.187 249.8)`, converts to red −2.4, green 149.9
 and blue 255.0 on a scale of 255. The rounded OKLCH triple is therefore a hair outside sRGB, and the gamut
 mapping specified in ADR-0069 brings it to `#0096FF`.
 

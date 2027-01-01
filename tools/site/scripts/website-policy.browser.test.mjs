@@ -136,6 +136,13 @@ test("the playground loads its engine and checks a theme under its policy", { sk
 test("the published demo lists themes and names a shared calibration preset in each language", { skip }, async () => {
   const { context, page, violations, errors } = await watched();
   try {
+    const officialThemes = JSON.parse(await readFile(join(siteDirectory, "demo/themes.json"), "utf8"));
+    const themeIds = officialThemes.map(({ id }) => id);
+    const themeNames = officialThemes.map(({ name }) => name);
+    assert.equal(officialThemes.length, 17);
+    assert.equal(themeIds[0], "cat.lux.theme.dawn");
+    assert.equal(themeNames[0], "Dawn");
+    assert.doesNotMatch(themeNames.join("\n"), /\b(?:classic|edge|inline)\b/i);
     for (const [path, label, presetTitle] of [
       ["demo/", "Theme", "A/V calibration markers in MPEG-TS"],
       ["es/demo/", "Diseño", "Marcas de calibración en MPEG-TS"],
@@ -145,7 +152,10 @@ test("the published demo lists themes and names a shared calibration preset in e
       const themes = page.getByRole("combobox", { name: label, exact: true });
       await themes.waitFor({ timeout: 5_000 });
       await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
-      assert.ok(await themes.locator("option").count() > 1, path);
+      const options = themes.locator("option");
+      assert.deepEqual(await options.evaluateAll((items) => items.map(({ value }) => value)), themeIds, path);
+      assert.deepEqual(await options.allTextContents(), themeNames, path);
+      assert.equal(await themes.inputValue(), "cat.lux.theme.dawn", path);
       const selected = page.locator('button[data-preset="av-markers-ts"][aria-pressed="true"]');
       await selected.getByText("HLS", { exact: true }).waitFor();
       assert.equal(await selected.getAttribute("title"), presetTitle);
@@ -179,13 +189,13 @@ test("the published demo previews and resets theme options in each language", { 
         (id) => document.getElementById("theme-select").value !== id, defaultTheme,
       );
       await themes.selectOption("cat.lux.theme.laser");
-      await page.getByLabel("Accent", { exact: true }).selectOption("amber");
+      await page.getByLabel("Controls", { exact: true }).selectOption("always");
       await page.getByRole("spinbutton", { name: skipSeconds, exact: true }).waitFor();
       await page.waitForFunction(() => new URLSearchParams(location.hash.slice(1))
-        .get("set.ui.theme.options") === "accent=amber");
+        .get("set.ui.theme.options") === "controls=always");
       const link = new URL(await page.locator("#permalink").inputValue());
       assert.equal(link.searchParams.get("preset"), "av-markers-ts");
-      assert.equal(new URLSearchParams(link.hash.slice(1)).get("set.ui.theme.options"), "accent=amber");
+      assert.equal(new URLSearchParams(link.hash.slice(1)).get("set.ui.theme.options"), "controls=always");
       await page.getByRole("button", { name: reset, exact: true }).click();
       await page.waitForFunction(() => !location.hash.includes("set.ui.theme"));
       assert.equal(await themes.inputValue(), defaultTheme);

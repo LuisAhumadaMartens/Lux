@@ -371,8 +371,12 @@ const themeSettings = async (page) => (await calls(page))
 test("the theme switcher sets the theme and keeps it in the permalink", async () => {
   await withDemo("", {}, async ({ page }) => {
     const select = page.getByLabel("Theme", { exact: true });
-    assert.deepEqual(await select.locator("option").allInnerTexts(), themes.map(({ name }) => name));
-    assert.equal(await select.inputValue(), themes[0].id);
+    const names = await select.locator("option").allInnerTexts();
+    assert.equal(themes.length, 17);
+    assert.equal(themes[0].id, "cat.lux.theme.dawn");
+    assert.deepEqual(names, themes.map(({ name }) => name));
+    assert.doesNotMatch(names.join("\n"), /\b(?:classic|edge|inline)\b/i);
+    assert.equal(await select.inputValue(), "cat.lux.theme.dawn");
     await select.selectOption(themes[1].id);
     await page.waitForFunction((id) => globalThis.location.hash.includes(id), themes[1].id);
     await select.selectOption(themes[0].id);

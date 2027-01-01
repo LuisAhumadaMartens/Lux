@@ -1135,6 +1135,10 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
     umbra::theme::ThemeSelection fallback = selection;
     fallback.id = {};
     feed = themes->store->Open(fallback, problems);
+    if (feed == nullptr && !fallback.options.empty()) {
+      fallback.options = {};
+      feed = themes->store->Open(fallback, problems);
+    }
   }
   if (feed == nullptr) {
     themes->report =

@@ -35,7 +35,7 @@ struct Scene {
   std::int64_t duration_us = 0;
 };
 
-std::unique_ptr<Scene> EdgeScene(umbra::ui::AnimationSlot slot) {
+std::unique_ptr<Scene> LaserScene(umbra::ui::AnimationSlot slot) {
   const std::optional<DesktopTheme> theme = testing::CommittedTheme("laser");
   if (!theme.has_value()) {
     return nullptr;
@@ -80,9 +80,9 @@ std::unique_ptr<Scene> EdgeScene(umbra::ui::AnimationSlot slot) {
 
 void Frames(benchmark::State& state, umbra::ui::AnimationSlot slot,
             umbra::ui::ControlId control, IconId icon) {
-  const std::unique_ptr<Scene> scene = EdgeScene(slot);
+  const std::unique_ptr<Scene> scene = LaserScene(slot);
   if (scene == nullptr) {
-    state.SkipWithError("the edge theme cannot be animated");
+    state.SkipWithError("the laser theme cannot be animated");
     return;
   }
   const Rect box{0, 0, 44, 44};

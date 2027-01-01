@@ -167,13 +167,14 @@ work of a first activation on a display at twice the standard density, for each 
 reads the embedded themes, opens the compiled one, selects the desktop layout, resolves the style, decodes the
 animations for both motion preferences and draws the atlas, with its animation cells, at four pixels per unit. It does
 not include the upload of the atlas to the GPU. On 2026-12-25, with a load average above 300 on the reference Mac, the
-median processor time was between 1.1 and 1.4 ms.
+median processor time for the three since-retired themes was between 1.1 and 1.4 ms. Daylight, Comet and Laser have not
+been remeasured.
 
 The benchmark repeats the steps of `DesktopUi::SetTheme`, which needs a window presenter, so work added to theme
 activation has to be added to the benchmark too.
 
-ADR-0069 also allows one 60 Hz frame under the low-memory profile. That profile does no less work during activation,
-so the desktop figure is well inside the frame, but it has not been measured on a constrained device.
+ADR-0069 also allows one 60 Hz frame under the low-memory profile. That profile does no less work during activation.
+The historical desktop figures are well inside the frame, but activation has not been measured on a constrained device.
 
 Scheduled and manually dispatched macOS CI checks the 4 ms limit against the median CPU time of five Release
 benchmark repetitions for each theme. The job summary records the processor and all three results. The macOS
@@ -205,19 +206,19 @@ two, four and eight pixels per unit. Before stroked lines formed single rings, t
 microseconds. With a load average near 40 the redraw at eight pixels per unit exceeded 0.5 ms.
 
 The atlas budget covers the rasterising share of activation. `ActivateDefaultTheme` also resolves the `daylight`
-theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. It measured between 4.1 and
-5.9 ms from run to run, mostly spent creating the resolver. That can exceed 4 ms, and no budget gates it: an embedded
-theme is meant to arrive already resolved, and the [embedded theme activation](#embedded-theme-activation) budgets
-cover that path.
+theme from its folder files through `ThemeResolver`, as a theme loaded at run time would. For the since-retired
+original default, it measured between 4.1 and 5.9 ms from run to run, mostly spent creating the resolver. Daylight has
+not been remeasured. That path can exceed 4 ms, and no budget gates it: an embedded theme is meant to arrive already
+resolved, and the [embedded theme activation](#embedded-theme-activation) budgets cover that path.
 
 ### Theme animation
 
 The limit is the same 0.5 ms of processor time a frame. `theme_animation_benchmark` animates twelve icons with the
 `laser` theme at four pixels per unit. `MorphTwelveIcons` is the budgeted case: each icon plays the fullscreen morph and
-is posed and rasterised again. `MoveTwelveIcons` scales the icons without rasterising them, which took 6 microseconds.
-On 2026-12-24, with a load average between 30 and 50 on the reference Mac, the morphing frame took 452 to 455
-microseconds. It took about 630 microseconds before the rasteriser's byte conversion and solid compositing loops could
-be vectorised.
+is posed and rasterised again. `MoveTwelveIcons` scales the icons without rasterising them. For the since-retired theme
+previously used by this benchmark, moving took 6 microseconds. On 2026-12-24, with a load average between 30 and 50 on
+the reference Mac, the morphing frame took 452 to 455 microseconds. It took about 630 microseconds before the
+rasteriser's byte conversion and solid compositing loops could be vectorised. Laser has not been remeasured.
 
 Scheduled and manually dispatched macOS CI applies the same limit to the median CPU time of five Release benchmark
 repetitions. The job summary records the processor and result. The macOS reports artefact includes

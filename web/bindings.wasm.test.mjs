@@ -404,6 +404,18 @@ assert.equal(LuxPlayer.instances.size, baseline);
 
 {
   const player = LuxPlayer.create(module);
+  player.setSetting("ui.theme.id", "cat.example.theme.nowhere");
+  player.setSetting("ui.theme.options", ["accent=amber"]);
+  const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
+  ui.takeFrame();
+  assert.equal(ui.section("theme_palette").theme, "cat.lux.theme.dawn");
+  assert.equal(player.getThemeReport().applied, false);
+  ui.dispose();
+  player.dispose();
+}
+
+{
+  const player = LuxPlayer.create(module);
   const ui = LuxUi.create(player, { layout: "desktop", drawsThemeLayout: true, requestFrame: null });
   ui.takeFrame();
   assert.equal(ui.section("layout").active, true);

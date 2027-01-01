@@ -325,7 +325,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_wasm_classifier_selects_theme_screenshot_inputs(self):
         for path in ("themes/comet/theme.json", "themes/comet.luxc",
-                     "test/web/theme_golden/theme_inline_tv_dark.png",
+                     "test/web/theme_golden/theme_comet_tv_dark.png",
                      "test/fixtures/themes/golden_state.json",
                      "tools/site/scripts/block-font.mjs",
                      "tools/site/scripts/fake-media-player.mjs",

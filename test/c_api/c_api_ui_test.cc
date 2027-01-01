@@ -2467,6 +2467,16 @@ TEST_F(CApiUiThemeTest, UiThemeIdNamingNoEmbeddedThemeDrawsTheDefault) {
       "cat.lux.theme.dawn");
 }
 
+TEST_F(CApiUiThemeTest, MissingThemeWithStaleOptionsDrawsTheDefault) {
+  SetThemeId("cat.lux.theme.missing");
+  SetApp("ui.theme.options", "accent=amber");
+  const lux_ui_handle ui = CreateUi();
+  Take(ui);
+  EXPECT_EQ(
+      StringOf(Parsed(Read(ui, LUX_UI_SECTION_THEME_PALETTE)).Find("theme")),
+      "cat.lux.theme.dawn");
+}
+
 TEST_F(CApiUiThemeTest, AnUnusableFeedIsRefusedAndKeepsTheBuildsDefaultTheme) {
   const lux_ui_handle ui = CreateUi();
   EXPECT_EQ(umbra::c_api::internal::AttachUiTheme(ui, nullptr),
