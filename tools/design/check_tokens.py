@@ -79,7 +79,7 @@ def read_json(path):
 
 
 def resolver_file(token_root):
-    return token_root.parents[2] / "tools/design" / f"{token_root.parent.name}.resolver.json"
+    return token_root.parent / "tokens.resolver.json"
 
 
 def read_resolver(path):
@@ -528,7 +528,7 @@ def check_tier_rules(current, primitive_paths, semantic_paths, component_paths, 
 
 
 def run(root):
-    token_root = (root / "themes/classic/tokens").resolve()
+    token_root = (root / "tools/design/tokens").resolve()
     resolver_path = resolver_file(token_root)
     resolver = read_resolver(resolver_path)
     base = resolver_path.parent

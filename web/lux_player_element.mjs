@@ -1340,6 +1340,10 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   touch-action: none;
   cursor: pointer;
 }
+.root [data-control="mute"],
+.root input.volume[data-volume-open] {
+  touch-action: none;
+}
 .seekbar input[type="range"] {
   pointer-events: none;
 }
@@ -3574,7 +3578,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
-      source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      source, observeResize: false, occupiedRects: () => this.#captionObstacles(),
+      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true,
       pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
@@ -3984,7 +3989,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
+      dialog, surface, picture, video, canvas, poster, shade, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
       error, errorBody: errorSummary, errorDetails, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, statsShade, stats, statsRows, statsClose, statsCopy,
@@ -4052,6 +4057,13 @@ export class LuxPlayerElement extends HTMLElement {
       if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
         this.#rejectedPointerRelease = null;
       }
+      const volumeTouchPointerId = this.#volumeDrag?.type === "touch" ? this.#volumeDragPointer
+        : this.#volumePress?.type === "touch" ? this.#volumePress.id : null;
+      if (event.pointerType === "touch" && volumeTouchPointerId !== null && volumeTouchPointerId !== event.pointerId) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
         event.preventDefault();
         event.stopPropagation();
@@ -4070,6 +4082,11 @@ export class LuxPlayerElement extends HTMLElement {
         this.#cancelVolumeOpen();
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
+      }
+      const volumeInput = this.#controlNodes.get("volume")?.input;
+      if (event.pointerType === "touch" && volumeInput?.hasAttribute("data-volume-open")
+        && !this.#isVolumeControl(event.target)) {
+        this.#volumeSwallowClick = true;
       }
       if (!this.#isVolumeControl(event.target)) {
         this.#volumeTapped = false;
@@ -4115,6 +4132,12 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
+      if (this.#volumeSwallowClick) {
+        this.#volumeSwallowClick = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (event.detail === 0) {
         return;
       }
@@ -4143,6 +4166,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#surfaceTap = null;
       this.#releasedPointerType = "";
       this.#volumeMousePressFromTouch = false;
+      this.#volumeSwallowClick = false;
     });
     for (const label of [time, timeSecondary]) {
       label.addEventListener("click", () => {
@@ -4173,12 +4197,30 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     root.addEventListener("wheel", (event) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented) {
+        event.stopPropagation();
+        return;
+      }
       this.#onSeekWheel(event);
-      if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
-        this.#wheelOrigin.use("seek");
+      if (event.defaultPrevented) {
+        event.stopPropagation();
+        if (this.#wheel?.state !== "page" && this.#wheel !== null) {
+          this.#wheelOrigin.use("seek");
+        }
       }
     }, { passive: false });
+    const stopTouchEvents = (event) => {
+      const touch = event.type.startsWith("touch") || event.pointerType === "touch";
+      if (!touch) return;
+      if (event.type === "touchmove" && this.#hasTouchDrag() && event.cancelable) {
+        event.preventDefault();
+      }
+      event.stopPropagation();
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel",
+      "touchstart", "touchmove", "touchend", "touchcancel"]) {
+      root.addEventListener(type, stopTouchEvents, type === "touchmove" ? { passive: false } : undefined);
+    }
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
@@ -4800,6 +4842,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
+      if (this.#adBar !== null) {
+        this.#fitThemeLayout();
+        this.#syncAdInset();
+      }
       this.#scheduleFit();
     });
     this.#fitFrame = globalThis.requestAnimationFrame(() => {
@@ -5221,6 +5267,10 @@ export class LuxPlayerElement extends HTMLElement {
   #isVolumeControl(node) {
     return node instanceof Element
       && node.closest('[data-control="mute"], [data-control="volume"], .volume-frame') !== null;
+  }
+
+  #hasTouchDrag() {
+    return this.#pointer?.finger === true || this.#volumeDrag?.type === "touch" || this.#volumePress?.type === "touch";
   }
 
   #listenVolumeHover(node) {
@@ -6345,11 +6395,15 @@ export class LuxPlayerElement extends HTMLElement {
     labelChapter(node, parts.seekbar.hasAttribute("data-chapter-gaps")
       ? chapterTitleAt(bar.chapters ?? [], position) : "", document);
     placeSeekPreview(node, {
-      left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv }),
-      bottom: seekPreviewBottom({ seekbarBottom: line.bottom, lineTop: parts.track.getBoundingClientRect().top, tv }),
+      left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv, finger: found.finger }),
+      bottom: seekPreviewBottom({
+        seekbarBottom: line.bottom, lineTop: parts.track.getBoundingClientRect().top, tv, finger: found.finger,
+        edge: parts.seekbar.closest('[data-region="edge"]') !== null,
+      }),
       tv,
       reducedMotion: this.#reducesMotion(),
     });
+    this.#captionLayer?.updateAvoidance();
   }
 
   #drawSeekLine(fraction, position, range, held) {
@@ -8473,6 +8527,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]) {
       chrome.hidden = !this.controls;
     }
+    parts.shade.hidden = !this.controls;
     this.#renderReplay();
     this.#renderCentrePlay();
     parts.controls.setAttribute("aria-label", this.#labels.player);

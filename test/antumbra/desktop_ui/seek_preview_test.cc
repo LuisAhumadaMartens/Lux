@@ -25,19 +25,25 @@ float CharacterWidth(std::string_view text) {
 }
 
 TEST(SeekPreviewTest, TheCentreFollowsThePointerAndStaysSixtyFromEachEnd) {
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0.5, false, 1), 400);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0, false, 1), 160);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 1, false, 1), 640);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0.05, false, 1), 160);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0.25, true, 1), 550);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 1, true, 1), 160);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(Rect{0, 0, 100, 4}, 0.1, false, 1), 50);
-  EXPECT_FLOAT_EQ(SeekPreviewCentre(Rect{0, 0, 1200, 4}, 0, false, 1.5F), 90);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0.5, false, {}), 400);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0, false, {}), 160);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 1, false, {}), 640);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0.05, false, {}), 160);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0.25, true, {}), 550);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 1, true, {}), 160);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(kLine, 0, false, {.finger = true}), 180);
+  EXPECT_FLOAT_EQ(SeekPreviewCentre(Rect{0, 0, 100, 4}, 0.1, false, {}), 50);
+  EXPECT_FLOAT_EQ(
+      SeekPreviewCentre(Rect{0, 0, 1200, 4}, 0, false, {.scale = 1.5F}), 90);
 }
 
 TEST(SeekPreviewTest, TheLowerEdgeIsFourteenAboveTheLine) {
-  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, 1), 386);
-  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, 1.5F), 379);
+  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, {}), 386);
+  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, {.scale = 1.5F}), 379);
+  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, {.finger = true}), 366);
+  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, {.edge = true}), 350);
+  EXPECT_FLOAT_EQ(SeekPreviewBottom(kLine, {.finger = true, .edge = true}),
+                  343);
 }
 
 TEST(SeekPreviewTest, AnAdMarkNotYetPassedIsMarked) {

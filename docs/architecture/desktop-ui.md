@@ -164,7 +164,7 @@ atlas holds coverage only, so a `stop_color` track changes the stop's opacity an
 [performance budgets](performance-budgets.md#theme-animation).
 
 The desktop tests read the [animation reference vectors](theme-bundle.md#reference-vectors) and compare the sampler
-with every entry. They also put that section into the `edge` theme and, for every slot, draw it playing, skipped,
+with every entry. They also put that section into the `laser` theme and, for every slot, draw it playing, skipped,
 giving way part of the way through and with reduced motion. A captions button registered by the test stands in for
 `captionsToggle`, because the default controls have none. They also publish loading, playing and buffering to a
 recording accessibility bridge, and check that the accessibility tree and announcements are the same with and without
@@ -557,8 +557,8 @@ stays in Display P3 ([palette and gamut](#palette-and-gamut)).
 
 The window differs from the C ABI in three ways:
 
-- A window cannot refuse to exist, so at creation an unknown or unusable theme falls back to the default theme, with
-  `applied` false in the report and a logged warning.
+- A window cannot refuse to exist, so at creation an unusable theme falls back to the default theme as an unknown one
+  does, with `applied` false in the report and a logged warning.
 - `RegisterTheme` takes the themes into the window, not into the player.
 - The call returns the report as a `ThemeReport` value.
 
@@ -825,7 +825,7 @@ whole string. Non-desktop outputs are catalogue data only; their runtime formatt
 | Target | Covers |
 |--------|--------|
 | `desktop_ui_unit_test` | The accessibility tree (roles, names, values, stable identifiers, hidden chrome, the menu, the error panel, announcements and the action mapping), the updates between two trees (added, removed and changed nodes, focus and announcements posted once), the publisher (one update per change, each announcement once, requests resolved against the published tree), on macOS the NSAccessibility elements (roles, values, frames, actions as requests, removal and teardown), shaping (kerning, tabular digits, right-to-left order), the glyph atlas, icons, strings, easing and fades, layout invariants (minimum targets, no overlap, narrowing and wrapping in small windows, mirrored controls and slider coordinates, token density), the accessibility audit of every official theme, the rows of each example theme layout, the time modes, theme and layout fallbacks, the settings menu (track and quality lists, panel placement, scrolling, mirroring, pointer picks, dismissal, hover and wheel), the draw list's determinism the extrapolated playhead at 144 Hz and theme animation timing, state, posing and the reference vectors. No GPU |
-| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; `edge` theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
+| `desktop_ui_golden_test` (label `golden`) | Golden screenshots through the real SDL_GPU path (Metal on macOS, lavapipe on Linux CI) for playing with controls, paused, buffering, error, controls hidden, the focus ring, high contrast, both pseudo-locales and the settings menu at its top level, scrolled in a submenu and mirrored; the two-row television, inline, edge and hybrid layouts; a token override; reduced motion; Laser theme animations at fixed times, each also checked to end where a skipped one does and loaded from the committed compiled theme whatever `LUX_THEMES` embeds; every animation slot playing, skipped, giving way and with reduced motion; HiDPI; resource leak counters; and injected SDL keyboard and mouse events that drive play, pause, seek and volume |
 | `desktop_ui_literal_lint`, `desktop_ui_literal_lint.unit` | The literal-value lint and its tests |
 | `conformance.desktop_vast_playback` | The built-in VAST provider in a real window, with creatives and beacons from a loopback server. See [Ad scenarios](#ad-scenarios) |
 
@@ -886,7 +886,8 @@ chapters on a live stream, during an ad, in a window under 240 px or on the volu
 While the mouse points at the seek bar, while a pointer drags it and on a television while it seeks, the time of the
 place pointed at is drawn above the line with the same numbers as the web element: 12 px tabular figures, white with a
 1 px shadow blurred over 3 px and no box, the chapter's name in bold 1 px above it and cut with an ellipsis at 148 px,
-its lower edge 14 px above the line and its centre at least 60 px from either end. Over an ad mark not yet played a bold
+its lower edge 14 px above the line and its centre at least 60 px from either end. While a finger drags these are 34 px
+and 80 px, and over a line along the lower edge of the window 50 px, or 57 px under a finger. Over an ad mark not yet played a bold
 "Ad" in the ad mark colour stands beside the time, and on a live stream it shows the time behind live. It fades in and
 out in 0.12 s, at once with reduced motion. Captions keep 5 px away from it, and in a window under 480 px they hide while
 a finger drags. `seek_preview.cc` holds its placement, and `compose.cc` draws it. The desktop font has one bold weight,

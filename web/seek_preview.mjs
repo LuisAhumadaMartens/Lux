@@ -6,9 +6,13 @@ export const SEEK_PREVIEW = Object.freeze({
   nameWidthPx: 148,
   nameGapPx: 1,
   abovePx: 14,
+  aboveFingerPx: 34,
+  aboveEdgePx: 50,
+  aboveEdgeFingerPx: 57,
   endClearancePx: 60,
+  fingerEndClearancePx: 80,
   fadeMs: 120,
-  captionGapPx: 5,
+  captionGapPx: 6,
   fingerCaptionWidthPx: 480,
   markReachPx: 4.5,
   ink: "#fff",
@@ -60,16 +64,21 @@ export function seekPreviewScale({ tv = false } = {}) {
   return tv ? TV_SCALE : 1;
 }
 
-export function seekPreviewLeft(fraction, { width, rtl = false, tv = false }) {
+export function seekPreviewLeft(fraction, { width, rtl = false, tv = false, finger = false }) {
   if (!(width > 0)) return 0;
-  const reach = SEEK_PREVIEW.endClearancePx * seekPreviewScale({ tv });
+  const reach = (finger ? SEEK_PREVIEW.fingerEndClearancePx : SEEK_PREVIEW.endClearancePx) * seekPreviewScale({ tv });
   const visual = (rtl ? 1 - fraction : fraction) * width;
   if (width <= reach * 2) return width / 2;
   return Math.min(Math.max(visual, reach), width - reach);
 }
 
-export function seekPreviewBottom({ seekbarBottom, lineTop, tv = false }) {
-  return seekbarBottom - lineTop + SEEK_PREVIEW.abovePx * seekPreviewScale({ tv });
+function seekPreviewAbove({ finger, edge }) {
+  if (edge) return finger ? SEEK_PREVIEW.aboveEdgeFingerPx : SEEK_PREVIEW.aboveEdgePx;
+  return finger ? SEEK_PREVIEW.aboveFingerPx : SEEK_PREVIEW.abovePx;
+}
+
+export function seekPreviewBottom({ seekbarBottom, lineTop, tv = false, finger = false, edge = false }) {
+  return seekbarBottom - lineTop + seekPreviewAbove({ finger, edge }) * seekPreviewScale({ tv });
 }
 
 export function adMarkAt(markers, { position, playhead, start, end, width }) {

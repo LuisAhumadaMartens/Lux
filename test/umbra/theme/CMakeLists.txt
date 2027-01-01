@@ -101,16 +101,16 @@ if(LUX_THEME_TOOL OR (LUX_PORT STREQUAL "desktop"
     AND NOT CMAKE_CROSSCOMPILING))
   set(_second "${CMAKE_CURRENT_BINARY_DIR}/second_theme/second")
   file(REMOVE_RECURSE "${_second}")
-  file(COPY "${PROJECT_SOURCE_DIR}/themes/classic/" DESTINATION "${_second}")
-  file(GLOB_RECURSE _classic_files "${PROJECT_SOURCE_DIR}/themes/classic/*")
+  file(COPY "${PROJECT_SOURCE_DIR}/themes/daylight/" DESTINATION "${_second}")
+  file(GLOB_RECURSE _daylight_files "${PROJECT_SOURCE_DIR}/themes/daylight/*")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    ${_classic_files})
+    ${_daylight_files})
   file(READ "${_second}/theme.json" _second_manifest)
-  string(REPLACE "cat.lux.theme.classic" "cat.lux.theme.second"
+  string(REPLACE "cat.lux.theme.daylight" "cat.lux.theme.second"
     _second_manifest "${_second_manifest}")
   file(WRITE "${_second}/theme.json" "${_second_manifest}")
   lux_embed_themes(umbra_theme_test_embedded
-    FOLDERS themes/classic "${_second}")
+    FOLDERS themes/daylight "${_second}")
   add_executable(umbra_embedded_themes_unittests embedded_themes_test.cc)
   target_compile_definitions(umbra_embedded_themes_unittests PRIVATE
     LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")

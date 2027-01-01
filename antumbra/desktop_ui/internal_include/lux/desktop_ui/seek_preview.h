@@ -16,7 +16,11 @@ inline constexpr float kSeekPreviewTextSize = 12.0F;
 inline constexpr float kSeekPreviewNameWidth = 148.0F;
 inline constexpr float kSeekPreviewNameGap = 1.0F;
 inline constexpr float kSeekPreviewAbove = 14.0F;
+inline constexpr float kSeekPreviewAboveFinger = 34.0F;
+inline constexpr float kSeekPreviewAboveEdge = 50.0F;
+inline constexpr float kSeekPreviewAboveEdgeFinger = 57.0F;
 inline constexpr float kSeekPreviewEndClearance = 60.0F;
+inline constexpr float kSeekPreviewFingerEndClearance = 80.0F;
 inline constexpr std::int64_t kSeekPreviewFadeUs = 120'000;
 inline constexpr float kSeekPreviewCaptionGap = 5.0F;
 inline constexpr float kSeekPreviewFingerCaptionWidth = 480.0F;
@@ -24,6 +28,12 @@ inline constexpr float kSeekPreviewShadowOffset = 1.0F;
 inline constexpr float kSeekPreviewShadowSigma = 1.5F;
 inline constexpr float kSeekPreviewMarkReach = 4.5F;
 inline constexpr std::string_view kSeekPreviewEllipsis = "\xE2\x80\xA6";
+
+struct SeekPreviewPlace {
+  float scale = 1;
+  bool finger = false;
+  bool edge = false;
+};
 
 struct AdMarkQuery {
   umbra::ui::Micros position = 0;
@@ -34,8 +44,9 @@ struct AdMarkQuery {
 };
 
 [[nodiscard]] float SeekPreviewCentre(const Rect& line, double fraction,
-                                      bool rtl, float scale);
-[[nodiscard]] float SeekPreviewBottom(const Rect& line, float scale);
+                                      bool rtl, const SeekPreviewPlace& place);
+[[nodiscard]] float SeekPreviewBottom(const Rect& line,
+                                      const SeekPreviewPlace& place);
 [[nodiscard]] bool AdMarkAt(std::span<const umbra::ui::AdTimelineMarker> marks,
                             const AdMarkQuery& query);
 [[nodiscard]] umbra::ui::Micros RoundToSecond(umbra::ui::Micros value);

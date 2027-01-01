@@ -25,11 +25,20 @@ std::size_t LastCodePointStart(std::string_view text) {
   return 0;
 }
 
+float PreviewAbove(const SeekPreviewPlace& place) {
+  if (place.edge) {
+    return place.finger ? kSeekPreviewAboveEdgeFinger : kSeekPreviewAboveEdge;
+  }
+  return place.finger ? kSeekPreviewAboveFinger : kSeekPreviewAbove;
+}
+
 }
 
 float SeekPreviewCentre(const Rect& line, double fraction, bool rtl,
-                        float scale) {
-  const float reach = kSeekPreviewEndClearance * scale;
+                        const SeekPreviewPlace& place) {
+  const float reach = (place.finger ? kSeekPreviewFingerEndClearance
+                                    : kSeekPreviewEndClearance) *
+                      place.scale;
   if (line.width <= 2 * reach) {
     return line.Centre().x;
   }
@@ -39,8 +48,8 @@ float SeekPreviewCentre(const Rect& line, double fraction, bool rtl,
                     line.Right() - reach);
 }
 
-float SeekPreviewBottom(const Rect& line, float scale) {
-  return line.y - (kSeekPreviewAbove * scale);
+float SeekPreviewBottom(const Rect& line, const SeekPreviewPlace& place) {
+  return line.y - (PreviewAbove(place) * place.scale);
 }
 
 bool AdMarkAt(std::span<const umbra::ui::AdTimelineMarker> marks,

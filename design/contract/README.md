@@ -33,7 +33,7 @@ Example Sans, are placeholders.
 
 `tokens` lists the public semantic and component names and their DTCG types. Each entry in `tokenMetadata`
 holds a description and stability. Component entries also carry the default semantic alias. The staged
-[classic sources](../../themes/classic/tokens/) repeat these fields as standalone DTCG documents. The design
+[design token sources](../../tools/design/tokens/) repeat these fields as standalone DTCG documents. The design
 check compares their base metadata and default aliases with the contract. A theme owns its private primitives.
 
 `dimensionRanges` gives inclusive bounds in logical pixels for each density. The `default` entry applies

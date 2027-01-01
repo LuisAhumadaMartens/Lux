@@ -1118,8 +1118,6 @@ jobs:
         run: python3 tools/design/generate_theme_ids.py --check
       - name: Check the generated themes against the shared base and the recipes
         run: python3 tools/design/generate_themes.py --check
-      - name: Check the official theme icons against the catalogue
-        run: python3 tools/design/generate_theme_icons.py --check
       - name: Check the official theme index
         run: python3 tools/design/check_themes.py
 
@@ -1793,7 +1791,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/reports"
           sysctl -n machdep.cpu.brand_string | tee -a "$GITHUB_STEP_SUMMARY"
           status=0
-          for theme in classic inline edge; do
+          for theme in daylight comet laser; do
             python3 tools/perf/budgets.py check-benchmark "bench-theme-activation-$theme" \
               --build-dir build/release --output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json" \
               2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=1

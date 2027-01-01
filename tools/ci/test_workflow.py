@@ -116,7 +116,7 @@ class WorkflowTest(unittest.TestCase):
                          "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
         self.assertEqual(step["shell"], "bash")
         self.assertNotIn("continue-on-error", step)
-        self.assertIn('for theme in classic inline edge; do', step["run"])
+        self.assertIn('for theme in daylight comet laser; do', step["run"])
         self.assertIn('check-benchmark "bench-theme-activation-$theme"', step["run"])
         self.assertIn('--build-dir build/release', step["run"])
         self.assertIn('--output "$RUNNER_TEMP/reports/theme-activation-$theme-budget.json"', step["run"])

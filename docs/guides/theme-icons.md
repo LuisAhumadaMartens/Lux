@@ -9,8 +9,8 @@ draw their own artwork.
 
 ## Try the examples
 
-The files in this guide go on top of a copy of the official [classic theme](../../themes/classic/theme.json), which
-already lists an icon file for every replaceable icon. Copy `themes/classic`, give the theme your own `id`, replace
+The files in this guide go on top of a copy of the official [Daylight theme](../../themes/daylight/theme.json), which
+already lists an icon file for every replaceable icon. Copy `themes/daylight`, give the theme your own `id`, replace
 the files and check the folder with [`lux-theme`](../../antumbra/apps/lux-theme/README.md):
 
 ```sh
@@ -18,7 +18,7 @@ lux-theme check --strict my-theme
 lux-theme pack --strict -o my-theme.luxtheme my-theme
 ```
 
-The classic theme reports some contrast warnings. A warning does not reject a theme.
+The Daylight theme reports some contrast warnings. A warning does not reject a theme.
 
 ## Which icons you can replace
 

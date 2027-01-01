@@ -116,9 +116,10 @@ function dragged(type = "mouse") {
     lose: () => { state.lost += 1; state.drag = null; },
   });
   const send = (target, name, fields = {}) => {
-    const event = new Event(name);
+    const event = new Event(name, { bubbles: true, cancelable: true });
     for (const [key, value] of Object.entries(fields)) Object.defineProperty(event, key, { value });
     target.dispatchEvent(event);
+    return event;
   };
   return { view, document, state, send, abort };
 }
@@ -152,7 +153,7 @@ test("another pointer, a held button, a captured leave and a finger's menu do no
   mouse.send(mouse.document, "visibilitychange");
   assert.equal(mouse.state.lost, 0);
   const finger = dragged("touch");
-  finger.send(finger.view, "contextmenu");
+  assert.equal(finger.send(finger.view, "contextmenu").defaultPrevented, true);
   finger.send(finger.view, "pointermove", { pointerType: "mouse", pointerId: 1, buttons: 0 });
   assert.equal(finger.state.lost, 0);
   finger.send(finger.view, "blur");

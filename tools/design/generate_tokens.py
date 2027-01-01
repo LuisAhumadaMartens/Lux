@@ -77,7 +77,7 @@ def render_docs(catalogue):
     lines = [
         "# Design token reference",
         "",
-        f"Generated from [`themes/classic/tokens/`](../../themes/classic/tokens/) by `{COMMAND}`;",
+        f"Generated from [`tools/design/tokens/`](../../tools/design/tokens/) by `{COMMAND}`;",
         "do not edit it by hand. [Generated outputs](../../design/README.md#generated-outputs) explains the",
         "output files, the unit mapping and colour handling.",
         "",
@@ -145,7 +145,7 @@ def render_outputs(root):
     up_next = up_next_defaults.load(root)
     properties = replay_defaults.css_properties(replay)
     properties.update(up_next_defaults.css_properties(up_next))
-    outputs = render(load(root / "themes/classic/tokens"), properties)
+    outputs = render(load(root / "tools/design/tokens"), properties)
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     outputs[up_next_defaults.HEADER_PATH] = up_next_defaults.render_header(up_next)
     outputs[up_next_defaults.CARD_HEADER_PATH] = up_next_defaults.render_card_header(up_next)

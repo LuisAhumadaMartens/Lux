@@ -38,7 +38,7 @@ test("the numbers are the approved design's", () => {
   assert.equal(SEEK_PREVIEW.abovePx, 14);
   assert.equal(SEEK_PREVIEW.endClearancePx, 60);
   assert.equal(SEEK_PREVIEW.fadeMs, 120);
-  assert.equal(SEEK_PREVIEW.captionGapPx, 5);
+  assert.equal(SEEK_PREVIEW.captionGapPx, 6);
   assert.equal(SEEK_PREVIEW.fingerCaptionWidthPx, 480);
   assert.equal(SEEK_PREVIEW.ink, "#fff");
   assert.equal(SEEK_PREVIEW.shadow, "0 1px 3px #000");
@@ -65,11 +65,16 @@ test("the centre follows the pointer and stays 60 px from either end", () => {
   assert.equal(seekPreviewLeft(1, { width: 600, rtl: true }), 60);
   assert.equal(seekPreviewLeft(0.1, { width: 100 }), 50);
   assert.equal(seekPreviewLeft(0, { width: 1200, tv: true }), 90);
+  assert.equal(seekPreviewLeft(0, { width: 600, finger: true }), 80);
+  assert.equal(seekPreviewLeft(1, { width: 600, finger: true }), 520);
 });
 
 test("the lower edge is 14 px above the line", () => {
   assert.equal(seekPreviewBottom({ seekbarBottom: 500, lineTop: 480 }), 34);
   assert.equal(seekPreviewBottom({ seekbarBottom: 500, lineTop: 480, tv: true }), 41);
+  assert.equal(seekPreviewBottom({ seekbarBottom: 500, lineTop: 480, finger: true }), 54);
+  assert.equal(seekPreviewBottom({ seekbarBottom: 500, lineTop: 496, edge: true }), 54);
+  assert.equal(seekPreviewBottom({ seekbarBottom: 500, lineTop: 496, edge: true, finger: true }), 61);
 });
 
 test("an ad mark not yet passed shows Ad beside the time", () => {
@@ -87,7 +92,7 @@ test("an ad mark not yet passed shows Ad beside the time", () => {
 
 test("captions keep 5 px away and hide under 480 px while a finger drags", () => {
   assert.deepEqual(captionClearance({ left: 100, top: 200, width: 40, height: 16 }),
-    { left: 95, top: 195, width: 50, height: 26 });
+    { left: 94, top: 194, width: 52, height: 28 });
   assert.equal(captionClearance(null), null);
   assert.equal(hidesCaptionsWhileDragging({ finger: true, width: 479 }), true);
   assert.equal(hidesCaptionsWhileDragging({ finger: true, width: 480 }), false);

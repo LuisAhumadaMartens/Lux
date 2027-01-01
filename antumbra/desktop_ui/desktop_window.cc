@@ -186,6 +186,8 @@ struct WindowLifetime {
 
 }
 
+namespace {
+
 CaptionStyleReport PublicCaptionStyleReport(
     const umbra::text::CaptionStyleReport& report) {
   CaptionStyleReport result{
@@ -202,6 +204,8 @@ CaptionStyleReport PublicCaptionStyleReport(
         .message = diagnostic.message});
   }
   return result;
+}
+
 }
 
 void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
