@@ -16,6 +16,7 @@ const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
+export const CONTROL_FOCUS = Object.freeze({ ring: "2px", gap: "3px", corner: "8px", ink: "#0c1020", shade: "rgb(0 0 0 / 35%)" });
 export const SEEK_AREA = Object.freeze({
   pointer: 14, "touch-above": 26, "touch-below": 14, "split-above": 12, "split-below": 16, edge: 46,
 });

@@ -25,7 +25,7 @@ import {
 } from "./chapter_gaps.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
-import { captionPlacement, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
@@ -1078,6 +1078,26 @@ ${SEEK_PREVIEW_STYLE}
   background: transparent;
   mask: none;
 }
+.controls button:focus-visible:has(.icon[data-drawn]):has(> .label:empty) {
+  outline: none;
+}
+.controls button:focus-visible:has(> .label:empty) .icon[data-drawn] {
+  outline: var(--control-focus-ring, calc(var(--lux-spacing-tight) / 2)) solid var(--lux-player-focus-ring);
+  outline-offset: var(--control-focus-gap, calc(var(--lux-spacing-tight) / 2));
+  border-radius: var(--control-focus-corner, var(--lux-radius-medium));
+}
+.root[data-layout="tv"][data-control-spacing]:not([data-ad]) .controls .region[data-region="bottom"] button:focus-visible:has(> .label:empty) .icon[data-drawn] {
+  --control-focus-spread: calc(var(--control-box) / 3);
+
+  outline: none;
+  border-radius: 50%;
+  background: var(--lux-player-focus-ring);
+  box-shadow: 0 0 0 var(--control-focus-spread) var(--lux-player-focus-ring),
+    0 calc(var(--control-focus-spread) / 2) calc(var(--control-focus-spread) * 2.25) var(--control-focus-spread) var(--control-focus-shade);
+  color: var(--control-focus-ink);
+  filter: none;
+  transform: scale(1.1);
+}
 .spinner[data-drawn] {
   background: transparent;
   mask: none;
@@ -1239,8 +1259,8 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible, input:focus-visible, .time[role="button"]:focus-visible {
-  outline: var(--lux-spacing-tight) solid var(--lux-player-focus-ring);
-  outline-offset: var(--lux-spacing-tight);
+  outline: var(--control-focus-ring, calc(var(--lux-spacing-tight) / 2)) solid var(--lux-player-focus-ring);
+  outline-offset: var(--control-focus-gap, calc(var(--lux-spacing-tight) / 2));
 }
 .icon {
   display: inline-block;
@@ -4711,6 +4731,9 @@ export class LuxPlayerElement extends HTMLElement {
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
     }
+    for (const [name, value] of Object.entries(CONTROL_FOCUS)) {
+      root.style.setProperty(`--control-focus-${name}`, value);
+    }
     for (const [name, value] of Object.entries(SEEK_AREA)) {
       root.style.setProperty(`--seek-area-${name}`, `${value}px`);
     }
@@ -5930,6 +5953,11 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #chromeLeaves() {
+    const modes = this.#sections.modes;
+    return modes !== undefined && !modes.chrome_visible && !modes.pip.suspended && !modes.ad.active;
+  }
+
   #updateControl(entry, item) {
     const node = entry.node;
     const label = this.#label(item.label_key);
@@ -5940,7 +5968,8 @@ export class LuxPlayerElement extends HTMLElement {
       : !this.#adBar.volume && (item.name === "volume" || (item.name === "mute" && item.label_key !== "control.unmute"));
     const minimalAdAction = item.name === "ad_learn_more" && this.#root.hasAttribute("data-width-minimal");
     const available = item.enabled && !pipDuringAd && !narrowAdVolume && !minimalAdAction;
-    node.hidden = !item.visible || pipDuringAd || narrowAdVolume || minimalAdAction;
+    entry.shown = item.visible;
+    node.hidden = (this.#chromeLeaves() ? node.hidden : !item.visible) || pipDuringAd || narrowAdVolume || minimalAdAction;
     node.setAttribute("data-control-id", String(item.control_id));
     const labelled = entry.input ?? node;
     labelled.setAttribute("data-control-id", String(item.control_id));
@@ -8719,8 +8748,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #renderReplay() {
-    const button = this.#controlNodes.get("replay_centre")?.node;
-    this.#parts.replayOverlay.hidden = !this.controls || button === undefined || button.hidden;
+    const replay = this.#controlNodes.get("replay_centre");
+    this.#parts.replayOverlay.hidden = !this.controls || replay === undefined || replay.node.hidden || replay.shown === false;
   }
 
   #renderEnding() {
