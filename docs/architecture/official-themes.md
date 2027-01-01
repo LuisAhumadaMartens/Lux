@@ -5,7 +5,7 @@ hold is the same in all of them. `tools/design/official_themes/` keeps that shar
 each theme, and `tools/design/generate_themes.py` writes the complete folders under `themes/`. A generated folder does
 not refer to its sources. It is packed, compiled, copied and checked like any other theme.
 
-`themes/classic/`, `themes/inline/` and `themes/edge/` are not generated.
+Every folder under `themes/` is generated. `dawn` comes first in `themes/index.json` and is the default look.
 
 | Path under `tools/design/official_themes/` | Contents |
 |------|----------|

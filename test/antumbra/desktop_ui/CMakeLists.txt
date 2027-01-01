@@ -93,7 +93,8 @@ target_compile_definitions(desktop_ui_golden_test PRIVATE
   LUX_W3C_IMSC_DIR="${PROJECT_SOURCE_DIR}/test/umbra/text/imsc"
   LUX_W3C_PNG_DIR="${PROJECT_SOURCE_DIR}/test/umbra/text/png"
   LUX_UI_ACTUAL_DIR="${CMAKE_CURRENT_BINARY_DIR}/actual"
-  LUX_UI_ANIMATION_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
+  LUX_UI_ANIMATION_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation"
+  LUX_UI_MOTION_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation_motion")
 if(LUX_THEME_FONTS)
   target_compile_definitions(desktop_ui_golden_test PRIVATE
     LUX_TEST_THEME_FONTS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.lux")

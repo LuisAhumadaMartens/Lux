@@ -518,7 +518,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        catalogue = load(root / "themes/classic/tokens")
+        catalogue = load(root / "tools/design/tokens")
         if args.css is not None:
             label = "css"
             css = root / CSS_PATH if args.css is True else args.css

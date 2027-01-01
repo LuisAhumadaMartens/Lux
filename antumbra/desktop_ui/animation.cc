@@ -21,6 +21,9 @@ float Axis(float first, float second, float t) {
 
 float EvaluateEasing(const CubicBezier& curve, float progress) {
   const float x = std::clamp(progress, 0.0F, 1.0F);
+  if (x == 0.0F || x == 1.0F) {
+    return x;
+  }
   float low = 0;
   float high = 1;
   const auto x1 = static_cast<float>(curve.x1);

@@ -98,11 +98,12 @@ void ResolveAndDrawEmbeddedTheme(benchmark::State& state, const char* id) {
     }
   }
 }
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, classic, "cat.lux.theme.classic")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, daylight,
+                  "cat.lux.theme.daylight")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, inline, "cat.lux.theme.inline")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, comet, "cat.lux.theme.comet")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, edge, "cat.lux.theme.edge")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, laser, "cat.lux.theme.laser")
     ->Unit(benchmark::kMicrosecond);
 
 }

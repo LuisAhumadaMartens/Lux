@@ -29,6 +29,12 @@ test("a narrow player limits the distances and the text", () => {
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 620, height: 348 }).side, 36);
 });
 
+test("the area under a button stops above a bar along the edge", () => {
+  const sides = ({ buttonAbove, buttonBelow }) => [buttonAbove, buttonBelow];
+  assert.deepEqual(sides(controlSpacing(COMET, { ...WIDE, width: 240, height: 135, edge: true })), [14, 6]);
+  assert.deepEqual(sides(controlSpacing(COMET, { ...WIDE, width: 620, height: 348, edge: true })), [10, 10]);
+});
+
 test("an upright player has its own distances", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 360, height: 640 }),
     {

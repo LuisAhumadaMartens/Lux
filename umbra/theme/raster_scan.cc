@@ -71,17 +71,17 @@ class RowAccumulator {
       return;
     }
     constexpr float kWeight = 1.0F / kRasterSubScanlines;
+    const float weight = static_cast<float>(samples) * kWeight;
     const int first = static_cast<int>(from);
     const int last = static_cast<int>(to);
     first_ = std::min(first_, first);
     last_ = std::max(last_, last);
     if (first == last) {
-      partial_[first] += static_cast<float>(to - from) * kWeight;
+      partial_[first] += static_cast<float>(to - from) * weight;
       return;
     }
-    const float weight = static_cast<float>(samples) * kWeight;
     partial_[first] += static_cast<float>(first + 1 - from) * weight;
-    partial_[last] += static_cast<float>(to - last) * kWeight;
+    partial_[last] += static_cast<float>(to - last) * weight;
     runs_[first + 1] += weight;
     runs_[last] -= weight;
   }
@@ -117,6 +117,9 @@ class RowAccumulator {
 void Order(std::vector<Crossing>& crossings) {
   size_t shifts = kShiftsPerCrossing * crossings.size();
   for (size_t i = 1; i < crossings.size(); ++i) {
+    if (shifts != 0 && !(crossings[i - 1].x > crossings[i].x)) {
+      continue;
+    }
     const Crossing moved = crossings[i];
     size_t at = i;
     for (; at > 0 && shifts > 0 && crossings[at - 1].x > moved.x; --at) {
@@ -136,9 +139,11 @@ void Advance(std::vector<Crossing>& active, double y) {
   for (const Crossing& crossing : active) {
     const Edge& edge = *crossing.edge;
     if (edge.bottom > y) {
-      active[kept++] = {.x = edge.x_at_top + ((y - edge.top) * edge.slope),
-                        .edge = &edge,
-                        .direction = crossing.direction};
+      const double x = edge.x_at_top + ((y - edge.top) * edge.slope);
+      if (&crossing != &active[kept]) {
+        active[kept] = crossing;
+      }
+      active[kept++].x = x;
     }
   }
   active.resize(kept);
@@ -169,14 +174,9 @@ bool AccumulateSpans(const std::vector<Crossing>& crossings, FillRule rule,
   return touched;
 }
 
-bool CanReuseCrossings(const std::vector<Crossing>& active, double last_y,
-                       int width) {
-  return std::ranges::all_of(active, [last_y, width](const Crossing& crossing) {
-    if (crossing.edge->bottom <= last_y || crossing.edge->slope != 0) {
-      return false;
-    }
-    const double x = std::clamp(crossing.x, 0.0, static_cast<double>(width));
-    return x == static_cast<int>(x);
+bool CanReuseCrossings(const std::vector<Crossing>& active, double last_y) {
+  return std::ranges::all_of(active, [last_y](const Crossing& crossing) {
+    return crossing.edge->bottom > last_y && crossing.edge->slope == 0;
   });
 }
 
@@ -208,7 +208,7 @@ PixelBounds ScanRings(const Rings& rings, FillRule rule, int width, int height,
       const double last_y = row + (1.0 - (0.5 / kRasterSubScanlines));
       const bool reuse = sub == 0 &&
                          (next == edges.size() || edges[next].top > last_y) &&
-                         CanReuseCrossings(active, last_y, width);
+                         CanReuseCrossings(active, last_y);
       if (AccumulateSpans(active, rule, accumulator,
                           reuse ? kRasterSubScanlines : 1)) {
         touched = true;

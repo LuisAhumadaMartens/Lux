@@ -68,7 +68,7 @@ class ThemeReleaseTest(unittest.TestCase):
         entries, problems = theme_release.check_themes.read_index(theme_release.ROOT)
         self.assertEqual(problems, [])
         self.assertEqual(len(names), len(entries))
-        self.assertIn("cat.lux.theme.classic-", " ".join(names))
+        self.assertIn("cat.lux.theme.daylight-", " ".join(names))
 
     def test_bundles_are_the_committed_bytes_and_are_checked_strictly(self):
         theme_release.build_bundles(self.root, self.tool(), self.output)
