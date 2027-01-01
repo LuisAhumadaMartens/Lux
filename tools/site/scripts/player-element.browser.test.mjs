@@ -7214,8 +7214,20 @@ test("panel settings place compact commands before Statistics", async () => {
           },
         });
       }, command);
-      const actual = await page.locator("lux-player .menu [role^=menuitem]").allTextContents();
-      assert.deepEqual(actual, expected);
+      const rows = page.locator("lux-player .menu [role^=menuitem]");
+      assert.deepEqual(await rows.allTextContents(), expected);
+      const focusedRow = () => fixture(page, ({ element }) => element.shadowRoot.activeElement.textContent);
+      const statistics = rows.getByText("Statistics", { exact: true });
+      assert.equal(await focusedRow(), "Statistics");
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await focusedRow(), expected[0]);
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await focusedRow(), "Statistics");
+      await page.keyboard.press("Enter");
+      assert.deepEqual((await intents(page)).at(-1), ["MENU_PICK", { argument: 0 }]);
+      const intentCount = (await intents(page)).length;
+      await statistics.click();
+      assert.deepEqual((await intents(page)).slice(intentCount), [["MENU_PICK", { argument: 0 }]]);
     });
   }
 });
