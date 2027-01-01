@@ -90,7 +90,12 @@ test("the preview names the chapter in bold, and a chapter without a title shows
   const made = [];
   const document = {
     createElement: (tag) => {
-      const node = { tag, attributes: new Map(), setAttribute(name, value) { this.attributes.set(name, value); } };
+      const node = {
+        tag,
+        attributes: new Map(),
+        style: { values: new Map(), setProperty(name, value) { this.values.set(name, value); } },
+        setAttribute(name, value) { this.attributes.set(name, value); },
+      };
       made.push(node);
       return node;
     },
@@ -101,6 +106,7 @@ test("the preview names the chapter in bold, and a chapter without a title shows
   assert.equal(prepended.tag, "b");
   assert.equal(prepended.attributes.get("class"), "scrub-chapter");
   assert.equal(prepended.attributes.get("dir"), "auto");
+  assert.equal(prepended.style.values.get("--chapter-title-width"), "148px");
   prepended = null;
   labelChapter(preview, "", document);
   assert.equal(prepended, null);

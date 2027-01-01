@@ -13,7 +13,7 @@ export const CHAPTER_GAPS_STYLE = `.seekbar[data-chapter-gaps] .track {
   mask-image: var(--chapter-gaps);
 }
 .root[data-progress-states] .seekbar[data-ad-dots][data-chapter-gaps] .track {
-  mask-image: var(--ad-gaps, linear-gradient(#000, #000)), var(--chapter-gaps);
+  mask-image: var(--ad-gaps, linear-gradient(currentcolor, currentcolor)), var(--chapter-gaps);
   mask-composite: intersect;
 }
 .root[data-width-minimal] .seekbar[data-chapter-gaps] .track {
@@ -21,7 +21,7 @@ export const CHAPTER_GAPS_STYLE = `.seekbar[data-chapter-gaps] .track {
 }
 .scrub-chapter {
   display: block;
-  max-width: ${TITLE_WIDTH_PX}px;
+  max-width: var(--chapter-title-width);
   overflow: hidden;
   font-weight: 700;
   text-overflow: ellipsis;
@@ -96,6 +96,7 @@ export function labelChapter(node, title, document) {
   const label = document.createElement("b");
   label.setAttribute("class", "scrub-chapter");
   label.setAttribute("dir", "auto");
+  label.style.setProperty("--chapter-title-width", `${TITLE_WIDTH_PX}px`);
   label.textContent = title;
   node.prepend(label);
 }
