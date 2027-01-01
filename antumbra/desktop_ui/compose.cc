@@ -2929,7 +2929,8 @@ class Painter {
     }
     Moved(minimal ? Pose{} : TrackPose(), track, [&] {
       Occupy(track, alpha);
-      list_.FillRoundedRect(track, radius, Scaled(style_.track, alpha));
+      PaintTrackSegment(track, control.rtl, 0, track.width,
+                        Scaled(style_.track, alpha), radius);
       if (!resting || progress.rest == umbra::ui::ProgressRest::kBuffered) {
         PaintBuffered(seek_bar, window, track, control.rtl,
                       Scaled(style_.buffered, alpha), radius);
@@ -3164,6 +3165,23 @@ class Painter {
     }
   }
 
+  template <typename Paint>
+  void PaintClearOfChapters(Paint paint) {
+    if (chapter_pieces_.empty()) {
+      paint();
+      return;
+    }
+    const std::size_t count = chapter_pieces_.size();
+    for (std::size_t index = 0; index < count; ++index) {
+      const float left = index == 0 ? 0 : chapter_pieces_[index].start;
+      const float right = index + 1 == count ? input_.viewport.width
+                                             : chapter_pieces_[index].end;
+      list_.PushClip(Rect{left, 0, right - left, input_.viewport.height});
+      paint();
+      list_.PopClip();
+    }
+  }
+
   void PaintWholeSegment(const Rect& segment, const Rgba& colour,
                          float radius) {
     std::vector<Point> cuts;
@@ -3300,10 +3318,12 @@ class Painter {
       }
       if (ShowsShadows() && control.growth != TrackGrowth::kFromEdge &&
           played > 0 && track_cuts_.empty()) {
-        PaintBoxShadow(Rect{track.FromStart(0, played, control.rtl), track.y,
-                            played, track.height},
-                       kControlShadowOffset, kPlayedShadowSigma,
-                       kPlayedShadowOpacity * alpha);
+        PaintClearOfChapters([&] {
+          PaintBoxShadow(Rect{track.FromStart(0, played, control.rtl), track.y,
+                              played, track.height},
+                         kControlShadowOffset, kPlayedShadowSigma,
+                         kPlayedShadowOpacity * alpha);
+        });
       }
       PaintTrackSegment(track, control.rtl, 0, played,
                         Scaled(style_.played, alpha), radius);

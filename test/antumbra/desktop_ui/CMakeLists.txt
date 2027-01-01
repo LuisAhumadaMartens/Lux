@@ -74,7 +74,8 @@ set_tests_properties(theme_animation_benchmark PROPERTIES LABELS benchmark)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/actual")
 add_executable(desktop_ui_golden_test
   attachment_font_test.cc gpu_test.cc caption_golden_test.cc dash_stpp_window_test.cc
-  presenter_window_test.cc theme_animation_slots_test.cc theme_animation_test.cc
+  chapter_gaps_golden_test.cc presenter_window_test.cc
+  theme_animation_slots_test.cc theme_animation_test.cc
   statistics_window_test.cc theme_golden_test.cc window_test.cc
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop/offscreen_presenter.cc")
 target_include_directories(desktop_ui_golden_test PRIVATE

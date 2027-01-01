@@ -852,7 +852,8 @@ The row that holds Play also shows the ad's progress: the time left and a bar th
 [chapters track](../adr/0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) with a real gap.
 `chapter_gaps.cc` works out the gaps, and `compose.cc` draws every part of the line (empty, buffered, soft and filled)
 clipped to the pieces between them, so nothing is painted in a gap and the cut ends are straight while the ends of the
-whole line stay round. The gap is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. A cut
+whole line stay round. The soft shadow under the filled part is clipped the same way, so the picture shows through the
+gap unshaded. The gap is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. A cut
 closer than 16 px to the clear space around an ad mark, dot or dash is left out until that ad has played. There are no
 chapters on a live stream, during an ad, in a window under 240 px or on the volume.
 
