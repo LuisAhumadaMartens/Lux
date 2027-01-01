@@ -1231,6 +1231,12 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.controls.idle"
     },
+    "ui.controls.main_action": {
+      "default": "end",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.main_action"
+    },
     "ui.controls.order": {
       "default": [],
       "type": "string_list",
@@ -1333,6 +1339,12 @@
       "default": false,
       "type": "boolean",
       "url": "reference/settings/ui/#ui.error.details"
+    },
+    "ui.focus.style": {
+      "default": "fill",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.focus.style"
     },
     "ui.fullscreen.lock_orientation": {
       "default": "content",
@@ -1609,6 +1621,18 @@
       "themeable": "optional",
       "type": "string_list",
       "url": "reference/settings/ui/#ui.time.toggle"
+    },
+    "ui.touch.picture_tap": {
+      "default": "controls",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.touch.picture_tap"
+    },
+    "ui.touch.play_button": {
+      "default": "centre",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.touch.play_button"
     },
     "ui.tv.seek_step_ms": {
       "default": 10000,

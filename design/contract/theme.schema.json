@@ -310,6 +310,10 @@
         "ui.controls.auto_hide_touch_ms",
         "ui.controls.auto_hide_tv_ms",
         "ui.controls.captions_button",
+        "ui.touch.picture_tap",
+        "ui.touch.play_button",
+        "ui.controls.main_action",
+        "ui.focus.style",
         "ui.controls.centre_play",
         "ui.controls.glass",
         "ui.controls.idle",
@@ -752,6 +756,10 @@
     "typedSettings": {
       "properties": {
         "ui.controls.captions_button": { "type": "boolean" },
+        "ui.touch.picture_tap": { "enum": ["controls", "play_pause"] },
+        "ui.touch.play_button": { "enum": ["centre", "bar", "both"] },
+        "ui.controls.main_action": { "enum": ["end", "start"] },
+        "ui.focus.style": { "enum": ["fill", "ring"] },
         "ui.controls.centre_play": { "enum": ["none", "bare", "disc", "glass"] },
         "ui.controls.glass": { "enum": ["full", "inset", "awake"] },
         "ui.controls.shadows": { "type": "boolean" },

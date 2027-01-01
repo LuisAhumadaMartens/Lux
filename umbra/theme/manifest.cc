@@ -213,7 +213,22 @@ struct NamedSetting {
   std::string_view problem;
 };
 
-constexpr std::array<NamedSetting, 8> kNamedSettings{{
+constexpr std::array<NamedSetting, 12> kNamedSettings{{
+    {.key = "ui.touch.picture_tap",
+     .names = {"controls", "play_pause"},
+     .problem = "what a single touch tap on the picture does expects controls, "
+                "play_pause"},
+    {.key = "ui.touch.play_button",
+     .names = {"centre", "bar", "both"},
+     .problem = "where play and pause appear after touch input expects centre, "
+                "bar, both"},
+    {.key = "ui.controls.main_action",
+     .names = {"end", "start"},
+     .problem = "where the main action appears in a pair of buttons expects "
+                "end, start"},
+    {.key = "ui.focus.style",
+     .names = {"fill", "ring"},
+     .problem = "how keyboard focus is drawn on a computer expects fill, ring"},
     {.key = "ui.controls.centre_play",
      .names = {"none", "bare", "disc", "glass"},
      .problem = "the centre play button is none, bare, disc or glass"},

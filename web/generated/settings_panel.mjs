@@ -4475,6 +4475,37 @@ export const settingsPanelDescriptors = [
     "themeOwned": true
   },
   {
+    "key": "ui.controls.main_action",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "end",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "end",
+        "description": "Place the main action at the reading end."
+      },
+      {
+        "value": "start",
+        "description": "Place the main action at the reading start."
+      }
+    ],
+    "description": "Where the main action appears in a pair of buttons.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.order",
     "group": "ui",
     "kind": "string_list",
@@ -4907,6 +4938,37 @@ export const settingsPanelDescriptors = [
     "since": "0.1.0",
     "deprecated": false,
     "replacement": ""
+  },
+  {
+    "key": "ui.focus.style",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "fill",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "fill",
+        "description": "Fill the focused control with white and use dark ink."
+      },
+      {
+        "value": "ring",
+        "description": "Draw a two-pixel outline around the focused control."
+      }
+    ],
+    "description": "How keyboard focus is drawn on a computer.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
   },
   {
     "key": "ui.fullscreen.lock_orientation",
@@ -6106,6 +6168,72 @@ export const settingsPanelDescriptors = [
     "format": "",
     "values": [],
     "description": "Legacy clock cycle for older theme manifests. The active theme declares the cycle, and an empty cycle makes its time display inert.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.touch.picture_tap",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "controls",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "controls",
+        "description": "Show or hide the controls."
+      },
+      {
+        "value": "play_pause",
+        "description": "Play or pause the video."
+      }
+    ],
+    "description": "What a single touch tap on the picture does.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.touch.play_button",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "centre",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "centre",
+        "description": "Use the centre button when space allows."
+      },
+      {
+        "value": "bar",
+        "description": "Use the control bar when space allows."
+      },
+      {
+        "value": "both",
+        "description": "Use both buttons when space allows."
+      }
+    ],
+    "description": "Where Play and Pause appear after touch input.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

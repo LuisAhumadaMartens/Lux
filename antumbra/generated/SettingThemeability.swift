@@ -11,6 +11,7 @@ enum SettingThemeability {
         case "ui.controls.centre_play": .optional
         case "ui.controls.glass": .optional
         case "ui.controls.idle": .optional
+        case "ui.controls.main_action": .optional
         case "ui.controls.quality_menu": .optional
         case "ui.controls.shadows": .optional
         case "ui.controls.skip_feedback": .optional
@@ -22,6 +23,7 @@ enum SettingThemeability {
         case "ui.controls.spacing.side_px": .optional
         case "ui.controls.volume_direction": .optional
         case "ui.controls.volume_side": .optional
+        case "ui.focus.style": .optional
         case "ui.layout.desktop": .optional
         case "ui.layout.mobile": .optional
         case "ui.layout.tv": .optional
@@ -53,6 +55,8 @@ enum SettingThemeability {
         case "ui.time.mode": .required
         case "ui.time.separator": .optional
         case "ui.time.toggle": .optional
+        case "ui.touch.picture_tap": .optional
+        case "ui.touch.play_button": .optional
         case "ui.video.fill.color": .required
         case "ui.video.fill.filter": .optional
         case "ui.video.fill.mode": .required

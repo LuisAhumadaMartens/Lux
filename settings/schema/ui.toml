@@ -643,6 +643,79 @@ since = "0.1.0"
 description = "The large play button in the middle of a paused video. With touch it also pauses while the controls show."
 
 [[settings]]
+key = "ui.touch.picture_tap"
+type = "enum"
+default = "controls"
+values = [
+  { value = "controls", description = "Show or hide the controls." },
+  { value = "play_pause", description = "Play or pause the video." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "What a single touch tap on the picture does."
+
+[[settings]]
+key = "ui.touch.play_button"
+type = "enum"
+default = "centre"
+values = [
+  { value = "centre", description = "Use the centre button when space allows." },
+  { value = "bar", description = "Use the control bar when space allows." },
+  { value = "both", description = "Use both buttons when space allows." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Where Play and Pause appear after touch input."
+
+[[settings]]
+key = "ui.controls.main_action"
+type = "enum"
+default = "end"
+values = [
+  { value = "end", description = "Place the main action at the reading end." },
+  { value = "start", description = "Place the main action at the reading start." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Where the main action appears in a pair of buttons."
+
+[[settings]]
+key = "ui.focus.style"
+type = "enum"
+default = "fill"
+values = [
+  { value = "fill", description = "Fill the focused control with white and use dark ink." },
+  { value = "ring", description = "Draw a two-pixel outline around the focused control." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "How keyboard focus is drawn on a computer."
+
+[[settings]]
 key = "ui.progress.ad_marks"
 type = "enum"
 default = "block"

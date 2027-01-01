@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-80 settings in the `ui` namespace. See the [settings reference index](README.md).
+84 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -170,6 +170,29 @@ What remains of the control layer after the controls auto-hide.
 |-------|---------|
 | `hidden` | Hide the whole control layer, track included, when the controls hide. |
 | `progress` | Keep the progress track visible when the controls hide. |
+
+<a id="ui.controls.main_action"></a>
+
+## `ui.controls.main_action`
+
+Where the main action appears in a pair of buttons.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"end"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `end` | Place the main action at the reading end. |
+| `start` | Place the main action at the reading start. |
 
 <a id="ui.controls.order"></a>
 
@@ -536,6 +559,29 @@ Whether the error panel offers More details: the error name and reason, and what
 | Stability | Experimental |
 | Since | 0.1.0 |
 | Themeable | `no` |
+
+<a id="ui.focus.style"></a>
+
+## `ui.focus.style`
+
+How keyboard focus is drawn on a computer.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"fill"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `fill` | Fill the focused control with white and use dark ink. |
+| `ring` | Draw a two-pixel outline around the focused control. |
 
 <a id="ui.fullscreen.lock_orientation"></a>
 
@@ -1501,6 +1547,53 @@ Legacy clock cycle for older theme manifests. The active theme declares the cycl
 | Since | 0.1.0 |
 | Themeable | `optional` |
 | Owned by the theme | yes |
+
+<a id="ui.touch.picture_tap"></a>
+
+## `ui.touch.picture_tap`
+
+What a single touch tap on the picture does.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"controls"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `controls` | Show or hide the controls. |
+| `play_pause` | Play or pause the video. |
+
+<a id="ui.touch.play_button"></a>
+
+## `ui.touch.play_button`
+
+Where Play and Pause appear after touch input.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"centre"` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+| Value | Meaning |
+|-------|---------|
+| `centre` | Use the centre button when space allows. |
+| `bar` | Use the control bar when space allows. |
+| `both` | Use both buttons when space allows. |
 
 <a id="ui.tv.seek_step_ms"></a>
 

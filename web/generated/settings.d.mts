@@ -192,6 +192,7 @@ export interface LuxSettingValues {
   "ui.controls.glass": "full" | "inset" | "awake";
   "ui.controls.hidden": readonly string[];
   "ui.controls.idle": "hidden" | "progress";
+  "ui.controls.main_action": "end" | "start";
   "ui.controls.order": readonly string[];
   "ui.controls.quality_menu": "list" | "bars";
   "ui.controls.rtl_layout": "mirror" | "menus-only";
@@ -209,6 +210,7 @@ export interface LuxSettingValues {
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
   "ui.error.details": boolean;
+  "ui.focus.style": "fill" | "ring";
   "ui.fullscreen.lock_orientation": "none" | "landscape" | "content";
   "ui.fullscreen.mode": "auto" | "element" | "pseudo" | "native_video";
   "ui.fullscreen.swipe_gesture": boolean;
@@ -257,6 +259,8 @@ export interface LuxSettingValues {
   "ui.time.mode": "elapsed_total" | "elapsed_remaining" | "split_total" | "split_remaining" | "remaining";
   "ui.time.separator": "slash" | "bar" | "dot";
   "ui.time.toggle": readonly string[];
+  "ui.touch.picture_tap": "controls" | "play_pause";
+  "ui.touch.play_button": "centre" | "bar" | "both";
   "ui.video.fill.color": string;
   "ui.video.fill.filter": string;
   "ui.video.fill.mode": "solid" | "ambient";

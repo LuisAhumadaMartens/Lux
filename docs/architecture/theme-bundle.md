@@ -496,6 +496,33 @@ are the error name and reason from the catalogue, then whatever was recorded of 
 host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The `settingsMenu`
 style shapes errors and playback notices on web and desktop.
 
+### Touch, focus and paired actions
+
+`ui.touch.picture_tap` chooses `controls` or `play_pause`. A double tap
+on either side retains the playback state from before the tap. A mouse
+click on the picture toggles playback.
+
+`ui.touch.play_button` chooses `centre`, `bar` or `both` after touch
+input. Players under 240 logical pixels use the centre control. From 240
+through 339 the bar is used. The bar also covers ad breaks, statistics
+and Up next. A theme with `ui.controls.centre_play = "none"` uses the bar
+when space allows. The centre remains actionable under the loading ring
+and the bar supplies the accessible button when both are visible.
+
+`ui.focus.style` chooses `fill` or `ring` for keyboard focus on a
+computer. Tab and arrow navigation in menus reveal focus. Pointer presses
+hide it. Television navigation uses filled focus.
+
+`ui.controls.main_action` chooses the reading `end` or `start` of an
+action pair. The default is `end`. Place the main and quiet buttons in the
+same row, mirror the row with the locale, and give initial focus to the
+main button. Directional focus follows the physical positions. Plug-ins
+drawing their own buttons should read the effective setting each time
+they lay out the pair. On the web, call `orderActionPair(main, quiet)` on
+the player with two sibling buttons to apply the effective order. Native
+player surfaces use the shared action-pair ordering helper before placing
+the row in the locale's reading direction.
+
 ### Notices
 
 A notice is a small card at the top left of the player, mirrored for right-to-left locales on desktop. It holds the
