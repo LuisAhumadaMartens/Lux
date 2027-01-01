@@ -6,7 +6,12 @@ const TV_SCALE = 1.5;
 const TOUCH_BUTTON_GAP = 23;
 const SMALL_TOUCH_BUTTON_GAP = 20;
 const TOUCH_ROW_GAP = 18;
-const TOUCH_EDGE_LIFT = 32;
+const TOUCH_EDGE_LIFT = 9;
+export const EDGE_TOUCH_REACH = Object.freeze({
+  time: Object.freeze({ above: 20, across: 8, below: 4 }),
+  badge: Object.freeze({ above: 20, across: 8, below: 6 }),
+});
+const EDGE_TOUCH_BUTTON = Object.freeze({ above: 20, across: 11, below: 3 });
 const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
 const EDGE_INSET = 17;
@@ -27,7 +32,7 @@ const REWIND_SECONDS = 30;
 const CAPTIONS = Object.freeze({
   rest: 24,
   smallRest: 12,
-  touchEdge: 30,
+  touchEdgeCard: 30,
   touchPortraitLive: 24,
   narrowLive: 12,
   smallThreeRows: 72,
@@ -43,6 +48,7 @@ const PORTRAIT = Object.freeze({ side_px: 16, bottom_px: 18, gap_px: 12, button_
 const COMPACT = Object.freeze({ side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, text_px: 13 });
 const SMALL = Object.freeze({ side_px: 12, bottom_px: 10, gap_px: 11, button_gap_px: 14, text_px: 12 });
 const EDGE_TRACK = 4;
+const EDGE_TOUCH_BOTTOM = EDGE_TRACK + 11 + TOUCH_EDGE_LIFT;
 
 function buttonReach(reach, { touch, tv }) {
   if (tv) return { above: reach, across: reach, below: reach };
@@ -57,6 +63,7 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
   let sizes = { ...spacing, text_px: null };
   let small = false;
   const portrait = height > width;
+  const touchEdge = touch && edge && !tv;
   if (portrait) {
     sizes = { ...sizes, ...PORTRAIT };
   } else if (across < COMPACT_WIDTH) {
@@ -72,8 +79,7 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
     sizes.row_gap_px = Math.max(sizes.row_gap_px, TOUCH_ROW_GAP);
   }
   if (touch) {
-    sizes.button_gap_px = small ? SMALL_TOUCH_BUTTON_GAP : Math.max(sizes.button_gap_px, TOUCH_BUTTON_GAP);
-    sizes.bottom_px += edge ? TOUCH_EDGE_LIFT : 0;
+    sizes.button_gap_px = small && !touchEdge ? SMALL_TOUCH_BUTTON_GAP : Math.max(sizes.button_gap_px, TOUCH_BUTTON_GAP);
   }
   const box = CONTROL_BOX * scale;
   const reach = (target - box) / 2;
@@ -86,14 +92,14 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
   }
   const buttonGap = sizes.button_gap_px * scale;
   const rowGap = sizes.row_gap_px * scale;
-  const bottom = sizes.bottom_px * scale;
-  const button = buttonReach(reach, { touch, tv });
+  const bottom = touchEdge ? EDGE_TOUCH_BOTTOM - (inset?.bottom ?? 0) : sizes.bottom_px * scale;
+  const button = touchEdge ? EDGE_TOUCH_BUTTON : buttonReach(reach, { touch, tv });
   const room = bottom + (inset?.bottom ?? 0);
   const below = Math.min(edge ? Math.max(room - EDGE_TRACK * scale, 0) : room, button.below);
   const halfRow = Math.floor(rowGap / 2);
   return {
     box,
-    gap: sizes.gap_px * scale,
+    gap: touchEdge ? Math.max(sizes.gap_px, EDGE_TOUCH_BUTTON.across + EDGE_TOUCH_REACH.time.across) : sizes.gap_px * scale,
     buttonGap,
     muteGap: (touch ? Math.max(sizes.gap_px, TOUCH_BUTTON_GAP) : sizes.gap_px) * scale,
     rowGap,
@@ -151,12 +157,12 @@ export function captionPlacement(captions, { width, height, touch, tv, edge, row
     bottom = small && !touch ? CAPTIONS.smallRest : CAPTIONS.rest;
   }
   if (shown) {
-    bottom += touch && edge ? CAPTIONS.touchEdge : 0;
+    bottom += touch && edge && !tv ? TOUCH_EDGE_LIFT : 0;
     bottom += touch && portrait && live !== "none" && !edge ? CAPTIONS.touchPortraitLive : 0;
     bottom += narrow && live !== "none" && rows > 2 ? CAPTIONS.narrowLive : 0;
   }
   const text = narrow ? CAPTION_TEXT.narrow : small ? CAPTION_TEXT.small
     : compact || portrait ? CAPTION_TEXT.compact : null;
-  const card = bar + (small && touch && edge ? CAPTIONS.touchEdge : 0);
+  const card = bar + (small && touch && edge ? CAPTIONS.touchEdgeCard : 0);
   return { bottom: bottom * scale, card: card * scale, text: text === null ? null : text * scale };
 }

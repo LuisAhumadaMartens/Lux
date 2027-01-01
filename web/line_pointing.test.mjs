@@ -127,7 +127,7 @@ function dragged(type = "mouse") {
 test("a mouse drag ends by each way a release can go missing", () => {
   const endings = [
     ["move without the button", ({ view, send }) => send(view, "pointermove", { pointerType: "mouse", pointerId: 1, buttons: 0 })],
-    ["menu", ({ view, send }) => send(view, "contextmenu")],
+    ["menu", ({ view, send }) => send(view, "contextmenu", { button: 2 })],
     ["page hide", ({ view, send }) => send(view, "pagehide")],
     ["native drag", ({ view, send }) => send(view, "dragstart")],
     ["window blur", ({ view, send }) => send(view, "blur")],
@@ -149,6 +149,8 @@ test("another pointer, a held button, a captured leave and a finger's menu do no
   mouse.send(mouse.view, "pointermove", { pointerType: "mouse", pointerId: 2, buttons: 0 });
   mouse.send(mouse.view, "pointermove", { pointerType: "mouse", pointerId: 1, buttons: 1 });
   mouse.send(mouse.view, "pointermove", { pointerType: "touch", pointerId: 1, buttons: 0 });
+  mouse.send(mouse.view, "contextmenu", { pointerType: "touch", button: 2 });
+  mouse.send(mouse.view, "contextmenu", { button: 0 });
   mouse.send(mouse.document.documentElement, "pointerleave", { pointerId: 1 });
   mouse.send(mouse.document, "visibilitychange");
   assert.equal(mouse.state.lost, 0);

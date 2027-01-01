@@ -120,7 +120,7 @@ export function watchDragEnds({ view, document, signal, drag, lose }) {
     if (held?.type === "touch") {
       event.preventDefault();
       event.stopPropagation();
-    } else if (mouse() !== null) {
+    } else if (mouse() !== null && event.button === 2 && (!event.pointerType || event.pointerType === "mouse")) {
       lose();
     }
   }, capture);

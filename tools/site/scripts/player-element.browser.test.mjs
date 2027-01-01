@@ -1044,7 +1044,7 @@ for (const sideways of [false, true]) {
             document.dispatchEvent(new Event("visibilitychange"));
             delete document.hidden;
           } else if (kind === "contextmenu") {
-            window.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+            window.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, button: 2 }));
           } else {
             const event = new PointerEvent(kind, { bubbles: true, pointerId: 1, pointerType: "mouse", buttons: 0 });
             (kind === "pointermove" ? window : node).dispatchEvent(event);
@@ -3208,101 +3208,234 @@ test("a press ends a scroll drag and disconnecting the player cancels one", asyn
   });
 });
 
-test("a second finger leaves the first finger in control of a phone seek drag", {
-  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
-}, async () => {
-  await withPlayer({
-    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
-  }, { settings: defaults, state: playing }, async (page) => {
-    const seekbar = page.locator("lux-player [part=seekbar]");
-    const box = await seekbar.boundingBox();
-    const point = (id, fraction) => ({
-      id, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
-    });
-    const session = await page.context().newCDPSession(page);
-    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
-    try {
-      await touch("touchStart", point(1, 0.25));
-      await touch("touchMove", point(1, 0.4));
-      await touch("touchStart", point(1, 0.4), point(2, 0.9));
-      await touch("touchMove", point(1, 0.7), point(2, 0.9));
-      await touch("touchEnd");
-      const sent = await intents(page);
-      assert.deepEqual(sent.map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE", "SCRUB_END"]);
-      assert.ok(Math.abs(sent[2][1].value - 0.7) < 0.02, JSON.stringify(sent));
-    } finally {
-      await session.detach();
-    }
-  });
-});
+const touchLineContext = { viewport: { width: 760, height: 640 }, hasTouch: true, reducedMotion: "reduce" };
+const touchLinePlayer = {
+  settings: defaults,
+  state: playing,
+  sections: { volume: 0.25 },
+  init: () => {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (query) => query === "(any-pointer: fine)"
+      ? Object.assign(new EventTarget(), { matches: true })
+      : matchMedia(query);
+  },
+};
 
-test("a touch seek suppresses long-press menus and keeps touch events inside the player", {
-  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
-}, async () => {
-  await withPlayer({
-    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
-  }, { settings: defaults, state: playing }, async (page) => {
-    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
-    const point = (fraction) => ({
-      x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
-    });
-    const session = await page.context().newCDPSession(page);
-    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
-    await page.evaluate(() => {
-      globalThis.parentTouchEvents = [];
-      for (const type of ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "touchend"]) {
-        window.addEventListener(type, () => globalThis.parentTouchEvents.push(type));
+for (const line of ["seek", "volume"]) {
+  test(`native touch holds a single finger on the ${line} line`, async (t) => {
+    await withPlayer(touchLineContext, touchLinePlayer, async (page) => {
+      const seek = line === "seek";
+      const mute = page.getByRole("button", { name: "Mute" });
+      const target = page.locator(seek ? ".seekbar" : "input.volume");
+      const active = seek ? "data-touch-contact" : "data-volume-drag";
+      const contact = seek ? target : target.locator("..");
+      const track = page.locator(seek ? "[part=seekbar-track]" : ".volume-track");
+      const action = seek ? "SCRUB_MOVE" : "SET_VOLUME";
+      const actions = async () => (await intents(page)).filter(([kind]) => kind === action);
+      const openVolume = async () => {
+        if (await mute.getAttribute("aria-expanded") !== "true") await mute.tap();
+        assert.equal(await mute.getAttribute("aria-expanded"), "true");
+        assert.equal(await mute.evaluate((button) => getComputedStyle(button).touchAction), "none");
+      };
+      const at = async (fraction, id = 1) => {
+        const box = await track.boundingBox();
+        return { id, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2) };
+      };
+      await fixture(page, ({ element }) => {
+        globalThis.lineInput = { ids: [], released: [], menus: [], contacts: [] };
+        const root = element.shadowRoot;
+        root.addEventListener("pointerdown", (event) => {
+          if (event.isTrusted && event.pointerType === "touch") {
+            globalThis.lineInput.ids.push(event.pointerId);
+            globalThis.lineInput.contacts.push(event.composedPath()[0].closest(".seekbar, input.volume") !== null);
+          }
+        }, true);
+        root.addEventListener("pointerup", (event) => {
+          if (event.isTrusted && event.pointerType === "touch") globalThis.lineInput.released.push(event.pointerId);
+        }, true);
+        window.addEventListener("contextmenu", (event) => globalThis.lineInput.menus.push(event), true);
+      });
+      if (!seek) await openVolume();
+      await clearCalls(page);
+      const tap = await at(0.4);
+      await page.touchscreen.tap(tap.x, tap.y);
+      assert.equal(await page.evaluate(() => globalThis.lineInput.contacts.at(-1)), true);
+      assert.equal(await contact.getAttribute(active), null);
+      const tapped = (await intents(page)).map(([kind]) => kind);
+      assert.ok(tapped.includes(seek ? "SCRUB_END" : "SET_VOLUME"), JSON.stringify(tapped));
+      assert.ok(tapped.every((kind) => kind.startsWith("SCRUB_") || kind === "SET_VOLUME"), JSON.stringify(tapped));
+
+      if (browserName !== "chromium") {
+        t.diagnostic(`${browserName} supplies native taps through Playwright. Held contacts, multiple contacts and cancellation use Chromium CDP.`);
+        return;
+      }
+
+      const session = await page.context().newCDPSession(page);
+      const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      const picture = { id: 1, x: 300, y: 130 };
+      try {
+        await clearCalls(page);
+        await touch("touchStart", picture);
+        await touch("touchStart", picture, await at(0.7, 2));
+        await touch("touchMove", picture, await at(0.8, 2));
+        assert.equal(await contact.getAttribute(active), null);
+        assert.deepEqual(await intents(page), []);
+        await touch("touchEnd");
+
+        if (!seek) {
+          const box = await mute.boundingBox();
+          const speaker = { id: 1, x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
+          const other = { ...picture, id: 2 };
+          await clearCalls(page);
+          await touch("touchStart", speaker);
+          await touch("touchStart", speaker, other);
+          await touch("touchMove", { ...speaker, x: speaker.x + 60 }, other);
+          assert.equal(await contact.getAttribute(active), null);
+          await touch("touchEnd");
+          assert.ok((await intents(page)).every(([kind]) => kind !== "SET_VOLUME" && kind !== "ACTIVATE"));
+        }
+        if (!seek) await openVolume();
+        await clearCalls(page);
+        const first = await at(0.35);
+        const second = { ...picture, id: 2 };
+        await touch("touchStart", first);
+        await touch("touchMove", await at(0.5));
+        assert.equal(await contact.getAttribute(active), "");
+        await page.waitForTimeout(700);
+        const held = await page.evaluate(() => {
+          const emitted = globalThis.lineInput.menus.at(-1);
+          if (emitted !== undefined) return emitted.defaultPrevented;
+          const menu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+          document.body.dispatchEvent(menu);
+          return menu.defaultPrevented;
+        });
+        assert.ok(held);
+        assert.equal(await contact.getAttribute(active), "");
+        const beforeSecond = (await actions()).length;
+        await touch("touchStart", await at(0.5), second);
+        const movedSecond = { ...second, x: second.x + 70 };
+        await touch("touchMove", await at(0.5), movedSecond);
+        await touch("touchEnd", movedSecond);
+        assert.ok(await page.evaluate(() => globalThis.lineInput.released.at(-1) === globalThis.lineInput.ids.at(-1)));
+        assert.equal((await actions()).length, beforeSecond);
+        assert.equal(await contact.getAttribute(active), "");
+        await touch("touchMove", await at(0.78));
+        assert.ok(Math.abs((await actions()).at(-1)[1].value - 0.78) < 0.035);
+        await touch("touchEnd");
+        assert.equal(await contact.getAttribute(active), "");
+        assert.equal((await intents(page)).filter(([kind]) => kind === "SCRUB_END").length, seek ? 1 : 0);
+
+        for (const ending of ["outside", "cancel", "hidden", "capture"]) {
+          if (!seek) await openVolume();
+          await clearCalls(page);
+          await touch("touchStart", await at(0.4));
+          await touch("touchMove", await at(0.55));
+          assert.equal(await contact.getAttribute(active), "", ending);
+          if (ending === "outside") {
+            await touch("touchMove", { id: 1, x: 700, y: 160 });
+            await touch("touchEnd");
+          } else if (ending === "cancel") {
+            await touch("touchCancel");
+          } else if (ending === "hidden") {
+            await page.evaluate(() => {
+              Object.defineProperty(document, "hidden", { configurable: true, value: true });
+              document.dispatchEvent(new Event("visibilitychange"));
+              delete document.hidden;
+            });
+          } else {
+            await target.evaluate((node, isSeek) => {
+              const pointerId = globalThis.lineInput.ids.at(-1);
+              if (isSeek) {
+                node.querySelector(".track").dispatchEvent(new PointerEvent("lostpointercapture", {
+                  bubbles: true, composed: true, pointerId, pointerType: "touch",
+                }));
+              }
+            }, seek);
+            assert.equal(await contact.getAttribute(active), "");
+            await target.evaluate((node) => node.releasePointerCapture(globalThis.lineInput.ids.at(-1)));
+            await touch("touchMove", await at(0.6));
+          }
+          assert.equal(await contact.getAttribute(active), null, ending);
+          if (seek) assert.equal(await target.getAttribute("data-finger-scrub"), null, ending);
+          const before = (await actions()).length;
+          if (ending === "hidden" || ending === "capture") {
+            await touch("touchMove", await at(0.7));
+            await touch("touchEnd");
+          }
+          assert.equal((await actions()).length, before, ending);
+          const sent = (await intents(page)).map(([kind]) => kind);
+          assert.equal(sent.filter((kind) => kind === "SCRUB_END").length, seek ? 1 : 0, ending);
+          assert.ok(sent.every((kind) => kind.startsWith("SCRUB_") || kind === "SET_VOLUME"), JSON.stringify(sent));
+        }
+      } finally {
+        await session.detach();
       }
     });
-    try {
-      await touch("touchStart", { id: 1, ...point(0.25) });
-      await touch("touchMove", { id: 1, ...point(0.4) });
-      const menu = await page.evaluate(() => {
-        const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, composed: true });
-        document.body.dispatchEvent(event);
-        return event.defaultPrevented;
-      });
-      assert.equal(menu, true);
-      await touch("touchMove", { id: 1, ...point(0.65) });
-      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE"]);
-      assert.ok(Math.abs((await scrubPosition(page)) - 0.65) < 0.02);
-      assert.deepEqual(await page.evaluate(() => globalThis.parentTouchEvents), []);
-      await touch("touchEnd");
-      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE", "SCRUB_END"]);
-    } finally {
-      await session.detach();
+  });
+}
+
+test("a native tap beside the volume slider only closes it on the seek line, button and picture", async () => {
+  await withPlayer(touchLineContext, touchLinePlayer, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    for (const selector of ["[part=seekbar-track]", 'button[data-control="play_pause"]', ".surface"]) {
+      await mute.tap();
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      const box = await page.locator(`lux-player ${selector}`).first().boundingBox();
+      await clearCalls(page);
+      await page.touchscreen.tap(Math.round(box.x + box.width * 0.55), Math.round(box.y + box.height / 2));
+      assert.equal(await mute.getAttribute("aria-expanded"), "false", selector);
+      assert.deepEqual(await intents(page), [], selector);
     }
   });
 });
 
-test("a touch seek ends on cancellation and when the page is hidden", {
-  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+test("line drags stay inside a player in a scrolling carousel", {
+  skip: browserName !== "chromium" && "Requires Chromium touch drag injection",
 }, async () => {
-  await withPlayer({
-    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
-  }, { settings: defaults, state: playing }, async (page) => {
-    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
-    const point = (fraction) => ({
-      id: 1, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
+  await withPlayer(touchLineContext, touchLinePlayer, async (page) => {
+    await fixture(page, ({ element }) => {
+      const carousel = document.createElement("div");
+      const next = document.createElement("div");
+      Object.assign(carousel.style, { display: "flex", width: "640px", overflowX: "auto" });
+      Object.assign(next.style, { flex: "0 0 640px" });
+      element.style.flex = "0 0 640px";
+      element.before(carousel);
+      carousel.append(element, next);
+      document.body.style.minHeight = "220vh";
+      globalThis.carousel = carousel;
+      globalThis.pageMoves = [];
+      for (const owner of [carousel, window]) {
+        for (const type of ["pointerdown", "pointermove", "pointerup", "touchstart", "touchmove", "touchend", "wheel"]) {
+          owner.addEventListener(type, () => globalThis.pageMoves.push(type));
+        }
+      }
     });
+    const mute = page.getByRole("button", { name: "Mute" });
     const session = await page.context().newCDPSession(page);
     const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const scroll = () => page.evaluate(() => [window.scrollY, globalThis.carousel.scrollLeft]);
     try {
-      await touch("touchStart", point(0.25));
-      await touch("touchMove", point(0.4));
-      await touch("touchCancel");
-      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"]);
-
-      await clearCalls(page);
-      await touch("touchStart", point(0.3));
-      await touch("touchMove", point(0.45));
-      await page.evaluate(() => {
-        Object.defineProperty(document, "hidden", { configurable: true, value: true });
-        document.dispatchEvent(new Event("visibilitychange"));
-        delete document.hidden;
-      });
-      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"]);
+      for (const selector of ["[part=seekbar-track]", ".volume-track"]) {
+        if (selector === ".volume-track") await mute.tap();
+        const box = await page.locator(`lux-player ${selector}`).boundingBox();
+        const start = { x: Math.round(box.x + box.width * 0.4), y: Math.round(box.y + box.height / 2) };
+        await page.evaluate(() => { globalThis.pageMoves = []; });
+        await clearCalls(page);
+        await touch("touchStart", start);
+        await touch("touchMove", { x: start.x - 55, y: start.y - 85 });
+        assert.ok((await intents(page)).some(([kind]) => kind === (selector === ".volume-track" ? "SET_VOLUME" : "SCRUB_MOVE")));
+        await page.mouse.move(start.x, 150);
+        await page.mouse.wheel(140, 180);
+        await touch("touchEnd");
+        assert.deepEqual(await page.evaluate(() => globalThis.pageMoves), [], selector);
+        assert.deepEqual(await scroll(), [0, 0], selector);
+      }
+      await touch("touchStart", { x: 340, y: 240 });
+      for (const y of [215, 180, 145, 110]) {
+        await touch("touchMove", { x: 340, y });
+      }
       await touch("touchEnd");
+      await page.waitForFunction(() => window.scrollY > 0);
     } finally {
       await session.detach();
     }

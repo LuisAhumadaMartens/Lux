@@ -618,14 +618,18 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const bool using_touch = translator_.UsingTouch();
   const bool update_density =
       using_touch ? !translator_.VolumeOpen() &&
-                        (event.type == SDL_EVENT_FINGER_UP || volume_was_open)
+                        (event.type == SDL_EVENT_FINGER_UP || volume_was_open ||
+                         (!was_using_touch && translator_.Dragging()))
                   : was_using_touch;
   const bool density_changed = update_density && ApplyInputDensity();
+  const bool volume_dismissed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                                translator_.DismissingVolume();
   if (snapshot_ != nullptr && (focus_changed || density_changed ||
+                               volume_dismissed ||
                                translator_.VolumeOpen() != volume_was_open)) {
     UpdateLayout(layout_.viewport);
   }
-  const bool handled = !inputs.empty();
+  const bool handled = volume_dismissed || !inputs.empty();
   const bool volume_key = ChangesVolume(event, driver_.State(), inputs);
   for (umbra::ui::Input& input : inputs) {
     DispatchPastHiddenVolume(std::move(input));
@@ -1171,8 +1175,11 @@ void DesktopUi::AdvanceVolume(LayoutInput& layout_input) {
   layout_input.volume_open =
       window_focused_ && snapshot_->modes.chrome_visible &&
       (translator_.VolumeOpen() ||
-       (focused != nullptr && (focused->target == ControlId::kMute ||
-                               focused->target == ControlId::kVolume)));
+       (focused != nullptr &&
+        (driver_.State().input != umbra::ui::InputKind::kTouch ||
+         translator_.GetInteraction().keyboard) &&
+        (focused->target == ControlId::kMute ||
+         focused->target == ControlId::kVolume)));
   layout_input.volume_pointed =
       translator_.VolumePointed() ||
       (focused != nullptr && focused->target == ControlId::kVolume);

@@ -249,7 +249,7 @@ TEST_P(SeekPreviewGoldenTest, AnAdMarkNotYetPlayedShowsAdBesideTheTime) {
 }
 
 TEST_P(SeekPreviewGoldenTest, AFingerDragShowsTheTimeOfThePlaceDragged) {
-  for (const std::string_view theme : {"dawn", "spectrum"}) {
+  for (const std::string_view theme : {"beam", "dawn", "laser", "spectrum"}) {
     SCOPED_TRACE(theme);
     const std::unique_ptr<Rig> rig = ThemeRig(theme);
     if (rig == nullptr) {

@@ -130,6 +130,12 @@ inline constexpr ButtonReach kPointerReachTrim{
     .above = 0, .across = 2, .below = 0};
 inline constexpr ButtonReach kTouchReachTrim{
     .above = 2, .across = 1, .below = -2};
+inline constexpr ButtonReach kEdgeTouchButton{
+    .above = 20, .across = 11, .below = 3};
+inline constexpr ButtonReach kEdgeTouchClock{
+    .above = 20, .across = 8, .below = 4};
+inline constexpr ButtonReach kEdgeTouchBadge{
+    .above = 20, .across = 8, .below = 6};
 struct SeekReach {
   float above = 0;
   float below = 0;
@@ -138,9 +144,10 @@ struct SeekReach {
 inline constexpr SeekReach kPointerSeekReach{.above = 14, .below = 14};
 inline constexpr SeekReach kTouchSeekReach{.above = 26, .below = 14};
 inline constexpr SeekReach kSplitSeekReach{.above = 12, .below = 16};
-inline constexpr float kEdgeSeekReach = 46.0F;
+inline constexpr float kEdgeTouchSeekHeight = 46.0F;
+inline constexpr float kEdgeTouchLift = 9.0F;
+inline constexpr float kEdgeTouchBottom = 4.0F + 11.0F + kEdgeTouchLift;
 inline constexpr float kTouchRowGap = 18.0F;
-inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;
 inline constexpr float kEdgeTrackInset = 17.0F;
 inline constexpr float kPortraitEdgeTrackInset = 23.0F;
@@ -220,7 +227,7 @@ inline constexpr CaptionHeights kPortraitRewindCaptions{.plain = 100,
                                                         .glass = 112};
 inline constexpr CaptionHeights kCompactRewindCaptions{.plain = 82,
                                                        .glass = 96};
-inline constexpr float kTouchEdgeCaptionLift = 30.0F;
+inline constexpr float kTouchEdgeCardLift = 30.0F;
 inline constexpr float kTouchPortraitLiveCaptionLift = 24.0F;
 inline constexpr float kNarrowLiveCaptionLift = 12.0F;
 inline constexpr float kCompactCaptionText = 15.0F;

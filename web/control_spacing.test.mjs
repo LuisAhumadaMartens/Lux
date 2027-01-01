@@ -46,11 +46,21 @@ test("an upright player has its own distances", () => {
 test("touch spreads the buttons and the rows, and lifts them off a bar at the edge", () => {
   const phone = { ...WIDE, touch: true, target: 48, edge: true };
   const sizes = controlSpacing(DAWN, phone);
-  assert.deepEqual([sizes.buttonGap, sizes.rowGap, sizes.bottom], [23, 18, 46]);
+  assert.deepEqual([sizes.buttonGap, sizes.rowGap, sizes.bottom], [23, 18, 24]);
   const small = controlSpacing(COMET, { ...phone, width: 400, height: 225 });
-  assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [20, 9, 42]);
+  assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [23, 9, 24]);
   assert.equal(controlSpacing(COMET, phone).buttonGap, 26);
   assert.deepEqual([sizes, small, controlSpacing(COMET, phone)].map(({ muteGap }) => muteGap), [23, 23, 23]);
+});
+
+test("touch edge targets extend around the glyph at every width and orientation", () => {
+  for (const [width, height] of [[960, 540], [600, 338], [400, 225], [390, 693]]) {
+    for (const target of [44, 48]) {
+      const sizes = controlSpacing(DAWN, { width, height, target, touch: true, tv: false, edge: true });
+      assert.deepEqual([sizes.buttonAbove, sizes.buttonAcross, sizes.buttonBelow], [20, 11, 3]);
+      assert.equal(sizes.bottom, 24);
+    }
+  }
 });
 
 test("a television scales the distances by one and a half", () => {
@@ -131,7 +141,7 @@ test("captions rest where the theme and the size of the player put them", () => 
     [104, { width: 400, height: 225, rows: 2, glass: "inset" }, 74, 12, 13],
     [98, { width: 400, height: 225, rows: 3 }, 72, 12, 13],
     [98, { width: 330, height: 186, rows: 3, live: "fixed" }, 84, 12, 12],
-    [66, { width: 400, height: 225, rows: 1, touch: true, edge: true }, 78, 24, 13],
+    [66, { width: 400, height: 225, rows: 1, touch: true, edge: true }, 57, 24, 13],
     [104, { width: 600, height: 338, rows: 2, glass: "inset" }, 92, 24, 15],
     [80, { width: 960, height: 540, rows: 2, live: "fixed" }, 62, 24, null],
     [104, { width: 960, height: 540, rows: 2, glass: "inset", live: "fixed" }, 84, 24, null],
@@ -141,7 +151,7 @@ test("captions rest where the theme and the size of the player put them", () => 
     [72, { width: 600, height: 338, rows: 1, live: "rewind" }, 82, 24, 15],
     [88, { width: 600, height: 338, rows: 1, glass: "inset", live: "rewind" }, 96, 24, 15],
     [72, { width: 400, height: 225, rows: 1, live: "rewind" }, 58, 12, 13],
-    [66, { width: 960, height: 540, rows: 1, touch: true, edge: true }, 96, 24, null],
+    [66, { width: 960, height: 540, rows: 1, touch: true, edge: true }, 75, 24, null],
     [80, { width: 1920, height: 1080, rows: 2, tv: true }, 120, 36, null],
   ];
   for (const [captions, player, shown, hidden, text] of cases) {
