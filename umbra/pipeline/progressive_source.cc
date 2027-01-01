@@ -38,6 +38,7 @@
 #include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/pipeline/stream_configuration.h"
+#include "umbra/pipeline/video_variants.h"
 #include "umbra/player/tracks.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -290,7 +291,13 @@ class ProgressiveSource::Impl final
            .selected = first,
            .height = VideoTrackHeight(*format),
            .bitrate_bps = 0,
-           .codec = stream.codec_string});
+           .codec = stream.codec_string,
+           .width = 0,
+           .frame_rate = 0,
+           .codec_family = umbra::player::VideoCodecFamily::kUnknown,
+           .dynamic_range = umbra::player::VideoDynamicRange::kSdr,
+           .playable = true});
+      DescribeVideoStream(stream, video_tracks_.back());
     } else {
       audio_tracks_.push_back(
           {.id = std::move(id),

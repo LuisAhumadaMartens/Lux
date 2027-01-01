@@ -461,6 +461,59 @@ TEST_F(SampleStoreTest, AGapInRetainedVideoDoesNotResolveAFastSeek) {
                    .has_value());
 }
 
+TEST_F(SampleStoreTest, ContiguousCoverageUsesPresentationOrder) {
+  ASSERT_TRUE(store_
+                  .Append(kVideo, {Sample(kVideo, 0, 50, 10, true),
+                                   Sample(kVideo, 300, 100, 10),
+                                   Sample(kVideo, 50, 50, 10)})
+                  .ok());
+  ASSERT_TRUE(store_.Append(kAudio, {Sample(kAudio, 0, 375, 10, true)}).ok());
+
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(25)),
+            TimeDelta::FromMilliseconds(75));
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(100)),
+            TimeDelta::Zero());
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(200)),
+            TimeDelta::Zero());
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(300)),
+            TimeDelta::FromMilliseconds(75));
+}
+
+TEST_F(SampleStoreTest, EndedTracksOnlyStopLimitingCoverageAtTheirTail) {
+  ASSERT_TRUE(store_
+                  .Append(kVideo, {Sample(kVideo, 0, 100, 10, true),
+                                   Sample(kVideo, 300, 100, 10)})
+                  .ok());
+  ASSERT_TRUE(store_.Append(kAudio, {Sample(kAudio, 0, 500, 10, true)}).ok());
+  ASSERT_TRUE(store_.MarkEnded(kVideo).ok());
+
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(50)),
+            TimeDelta::FromMilliseconds(50));
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(200)),
+            TimeDelta::Zero());
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(350)),
+            TimeDelta::FromMilliseconds(150));
+  ASSERT_TRUE(store_.MarkEnded(kAudio).ok());
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(450)),
+            TimeDelta::FromMilliseconds(50));
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMilliseconds(500)),
+            TimeDelta::Zero());
+}
+
+TEST_F(SampleStoreTest, ContiguousCoverageJoinsRoundedSampleBoundaries) {
+  auto first = Sample(kAudio, 0, 0, 10, true);
+  auto second = first;
+  first.pts = {.value = 1'024, .time_base = penumbra::Rational::Of(1, 48'000)};
+  first.duration = first.pts;
+  second.pts = {.value = 2'048, .time_base = first.pts.time_base};
+  second.duration = first.duration;
+  ASSERT_TRUE(store_.Append(kVideo, {Sample(kVideo, 0, 100, 10, true)}).ok());
+  ASSERT_TRUE(store_.Append(kAudio, {first, second}).ok());
+
+  EXPECT_EQ(store_.ContiguousAhead(MediaTime::FromMicroseconds(21'333)),
+            TimeDelta::FromMicroseconds(42'667));
+}
+
 TEST_F(SampleStoreTest, VideoAccessPointsHaveNoKeyFrameAfterTheLastOne) {
   AppendSeconds(4);
   const auto last =

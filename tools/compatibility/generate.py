@@ -12,6 +12,7 @@ RELEASE = ROOT / "tools/compatibility/release-testing.json"
 WEB_RESULTS = ROOT / "tools/compatibility/web-results"
 AD_RESULTS = ROOT / "tools/compatibility/ad-results"
 APPLE_RESULTS = ROOT / "tools/compatibility/apple-results"
+ANDROID_RESULTS = ROOT / "tools/compatibility/android-results"
 APPLE_PLATFORM = "iOS, iPadOS, tvOS"
 APPLE_COLUMN = "iOS / iPadOS / tvOS"
 AD_BROWSERS = {
@@ -368,9 +369,9 @@ def load_apple_evidence(directory):
             continue
         device = report["environment"].get("device")
         system = report["environment"].get("os")
-        if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad)[A-Za-z0-9 ()-]*")
+        if (report["suite"] != "stream" or not matches(device, r"(?:iPhone|iPad|Apple TV)[A-Za-z0-9 ()-]*")
                 or not matches(system, r"[0-9]+(?:\.[0-9]+)+")):
-            raise MatrixError(f"{directory}: expected an iPhone or iPad simulator stream report")
+            raise MatrixError(f"{directory}: expected an Apple simulator stream report")
         counts = Counter()
         for case in report["cases"]:
             feature = case.get("feature")
@@ -385,7 +386,36 @@ def load_apple_evidence(directory):
     return {feature: sorted(row_links) for feature, row_links in links.items()}
 
 
-def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_evidence=None, apple_evidence=None):
+def load_android_evidence(directory):
+    import results
+
+    try:
+        reports = results.load_results(directory, {results.ANDROID_PLATFORM})
+    except results.ResultError as error:
+        raise MatrixError(str(error)) from error
+    links = {}
+    for report in reports:
+        environment = report["environment"]
+        emulator = results.ANDROID_EMULATORS.get(environment.get("device"))
+        if (report["suite"] != "stream" or emulator is None or environment.get("output_mode") != "emulator"
+                or environment.get("os") != f"API {emulator[0]}"):
+            raise MatrixError(f"{directory}: expected an Android emulator stream report")
+        url = report["cases"][0]["evidence"]
+        job_prefix = f"{WEB_RUNS}/{report['run']['id']}/job/"
+        if (not matches(url, re.escape(job_prefix) + r"[1-9][0-9]*")
+                or any(case["evidence"] != url for case in report["cases"])):
+            raise MatrixError(f"{directory}: expected one emulator test job in the reported Android run")
+        for case in report["cases"]:
+            feature = results.ANDROID_STREAM_CASES.get(case["id"])
+            if feature is None or case.get("feature") != feature[0]:
+                raise MatrixError(f"{directory}: invalid Android playback case {case['id']!r}")
+            if case["status"] == "passed":
+                links.setdefault(feature[0], set()).add(f"[{emulator[1]}, {feature[1]}]({url})")
+    return {feature: sorted(row_links) for feature, row_links in links.items()}
+
+
+def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_evidence=None, apple_evidence=None,
+                    android_evidence=None):
     validate(data)
     evidence = data["evidence"]
     lines = [
@@ -424,9 +454,14 @@ def render_document(data, web_evidence=None, ad_evidence=None, desktop_ad_eviden
                         ("Sources and protocols", APPLE_COLUMN), ("Codecs", "Apple (VideoToolbox/AudioToolbox)"),
                     ):
                         cell = "<br>".join([cell, *apple_evidence.get(row[0], [])])
+                    if android_evidence and (table["title"], column) == ("Sources and protocols", "Android / Google TV"):
+                        cell = "<br>".join([cell, *android_evidence.get(row[0], [])])
                 cells.append(cell)
             out_rows.append(cells)
         lines.extend([markdown_table(table["columns"], out_rows), ""])
+        if table["title"] == "Sources and protocols":
+            lines.extend(["Android and Google TV reference-device checks for hardware decoding, tunnelling, "
+                          "passthrough, refresh-rate switching and A/V synchronisation are unverified.", ""])
         lines.extend(table.get("notes", []))
         if table.get("notes"):
             lines.append("")
@@ -458,7 +493,8 @@ def render_release(data):
 def render():
     data = load()
     document = render_document(data, load_web_evidence(WEB_RESULTS), load_ad_evidence(AD_RESULTS),
-                               load_ad_evidence(AD_RESULTS, "Desktop"), load_apple_evidence(APPLE_RESULTS))
+                               load_ad_evidence(AD_RESULTS, "Desktop"), load_apple_evidence(APPLE_RESULTS),
+                               load_android_evidence(ANDROID_RESULTS))
     return {DOC: document, RELEASE: render_release(data)}
 
 

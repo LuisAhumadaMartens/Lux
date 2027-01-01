@@ -335,6 +335,39 @@ The volume off icon.
 \var lux::design_tokens::IconId::kVolume_on
 The volume on icon.
 
+\var lux::design_tokens::IconId::kArrow_down
+The arrow down icon.
+
+\var lux::design_tokens::IconId::kArrow_left
+The arrow left icon.
+
+\var lux::design_tokens::IconId::kArrow_right
+The arrow right icon.
+
+\var lux::design_tokens::IconId::kArrow_up
+The arrow up icon.
+
+\var lux::design_tokens::IconId::kBack
+The back icon.
+
+\var lux::design_tokens::IconId::kCaptions_on
+The captions on icon.
+
+\var lux::design_tokens::IconId::kCheck
+The check icon.
+
+\var lux::design_tokens::IconId::kChevron
+The chevron icon.
+
+\var lux::design_tokens::IconId::kClose
+The close icon.
+
+\var lux::design_tokens::IconId::kCopy
+The copy icon.
+
+\var lux::design_tokens::IconId::kStats
+The stats icon.
+
 \var lux::design_tokens::kIconIds
 Every IconId, in declaration order.
 
@@ -349,6 +382,9 @@ Identifier of a control in the theme contract.
 
 \var lux::design_tokens::ControlId::kAd_learn_more
 The ad learn more control.
+
+\var lux::design_tokens::ControlId::kCaptions
+The captions control.
 
 \var lux::design_tokens::ControlId::kFullscreen
 The fullscreen control.

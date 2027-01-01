@@ -25,6 +25,7 @@ namespace lux::desktop_ui {
 struct Pose {
   float opacity = 1;
   Point translate;
+  float translate_y_px = 0;
   Point scale{1, 1};
   float rotate = 0;
   Point scale_origin{0.5F, 0.5F};
@@ -81,9 +82,11 @@ class ThemeAnimator {
 
   [[nodiscard]] Pose Items(std::size_t index, std::int64_t now_us) const;
   [[nodiscard]] Pose Region(std::string_view name, std::size_t index,
-                            std::int64_t now_us) const;
+                            std::int64_t now_us, float bottom_height = 0) const;
+  [[nodiscard]] std::optional<float> TvCaptionDrop(std::int64_t now_us) const;
   [[nodiscard]] Pose Knob(std::int64_t now_us) const;
   [[nodiscard]] Pose Track(std::int64_t now_us) const;
+  [[nodiscard]] Pose Replay(std::int64_t now_us) const;
 
   [[nodiscard]] std::optional<IconMotion> Control(umbra::ui::ControlId id,
                                                   IconId icon,
@@ -97,6 +100,7 @@ class ThemeAnimator {
     const umbra::theme::ResolvedAnimation* animation = nullptr;
     std::int64_t start_us = 0;
     std::int64_t end_us = 0;
+    bool tv = false;
     bool backwards = false;
     bool mirrored = false;
     std::string from;
@@ -112,6 +116,7 @@ class ThemeAnimator {
   struct Playback {
     const umbra::theme::ResolvedAnimation* animation = nullptr;
     std::int64_t elapsed_us = 0;
+    bool tv = false;
     bool backwards = false;
     bool mirrored = false;
     std::string_view from;
@@ -122,7 +127,7 @@ class ThemeAnimator {
                                            std::int64_t now_us) const;
   [[nodiscard]] Pose Target(umbra::ui::AnimationSlot slot,
                             std::string_view target, std::size_t index,
-                            std::int64_t now_us) const;
+                            std::int64_t now_us, float bottom_height = 0) const;
   [[nodiscard]] IconMotion Icon(const Playback& playback,
                                 std::string_view icon) const;
   [[nodiscard]] std::vector<DecorationMotion> Decorations(
@@ -142,6 +147,7 @@ class ThemeAnimator {
       transitions_;
   std::optional<umbra::ui::AnimationSlot> loop_slot_;
   Loop loop_;
+  std::optional<std::int64_t> replay_start_us_;
   std::uint64_t seen_ = 0;
 };
 

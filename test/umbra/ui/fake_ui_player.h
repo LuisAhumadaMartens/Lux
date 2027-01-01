@@ -29,6 +29,9 @@ class FakeUiPlayer final : public UiPlayer {
     calls.push_back((precise ? "seek:" : "fast_seek:") +
                     std::to_string(position_us));
   }
+  void HoldForScrub(bool held) override {
+    calls.emplace_back(held ? "hold:true" : "hold:false");
+  }
   void SetVolume(double volume) override {
     calls.push_back("volume:" + std::to_string(volume));
   }
@@ -48,6 +51,14 @@ class FakeUiPlayer final : public UiPlayer {
   }
   [[nodiscard]] bool SelectAutomaticQuality() override {
     calls.emplace_back("quality:auto");
+    return accept_selection;
+  }
+  [[nodiscard]] bool SetVideoChoice(const VideoChoice& choice) override {
+    calls.push_back("video:" + std::to_string(static_cast<int>(choice.range)) +
+                    "," + std::to_string(static_cast<int>(choice.codec)));
+    if (accept_selection) {
+      tracks.video = choice;
+    }
     return accept_selection;
   }
   [[nodiscard]] bool SelectText(std::string_view id) override {

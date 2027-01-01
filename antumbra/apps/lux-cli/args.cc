@@ -237,6 +237,9 @@ enum class OptionKind {
   kWallClockOffset,
   kScenario,
   kDisplaySize,
+  kNext,
+  kNextTitle,
+  kCaptionStyle,
   kSource,
   kUnknown,
 };
@@ -283,6 +286,15 @@ OptionKind Classify(std::string_view argument) {
   if (argument == "--display-size") {
     return OptionKind::kDisplaySize;
   }
+  if (argument == "--next") {
+    return OptionKind::kNext;
+  }
+  if (argument == "--next-title") {
+    return OptionKind::kNextTitle;
+  }
+  if (argument == "--caption-style") {
+    return OptionKind::kCaptionStyle;
+  }
   if (argument.starts_with('-')) {
     return OptionKind::kUnknown;
   }
@@ -296,7 +308,9 @@ bool RequiresValue(OptionKind kind) {
          kind == OptionKind::kCapturePcm ||
          kind == OptionKind::kCaptureVideoDigests ||
          kind == OptionKind::kWallClockOffset ||
-         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize;
+         kind == OptionKind::kScenario || kind == OptionKind::kDisplaySize ||
+         kind == OptionKind::kNext || kind == OptionKind::kNextTitle ||
+         kind == OptionKind::kCaptionStyle;
 }
 
 std::optional<std::string> NextValue(const std::vector<std::string>& args,
@@ -397,6 +411,19 @@ bool ApplyOption(OptionKind kind, std::string value, Options* options,
     case OptionKind::kTrace:
       options->trace_categories = std::move(value);
       break;
+    case OptionKind::kNext:
+      options->next_source = std::move(value);
+      break;
+    case OptionKind::kNextTitle:
+      options->next_title = std::move(value);
+      break;
+    case OptionKind::kCaptionStyle:
+      if (value.empty()) {
+        *error = "--caption-style requires a non-empty path";
+        return false;
+      }
+      options->caption_style_path = std::move(value);
+      break;
     case OptionKind::kCaBundle:
       if (value.empty()) {
         *error = "--ca-bundle requires a non-empty path";
@@ -468,8 +495,17 @@ std::string CheckOptionCombinations(const Options& options) {
   if (options.fullscreen && options.headless) {
     return "--fullscreen cannot be combined with --headless";
   }
+  if (options.caption_style_path.has_value() && options.headless) {
+    return "--caption-style cannot be combined with --headless";
+  }
   if (options.display_size.has_value() && !options.headless) {
     return "--display-size requires --headless";
+  }
+  if (options.next_source.has_value() && options.headless) {
+    return "--next cannot be combined with --headless";
+  }
+  if (options.next_title.has_value() && !options.next_source.has_value()) {
+    return "--next-title requires --next";
   }
   if (options.scenario_path.has_value() && options.start_seconds.has_value()) {
     return "--start cannot be combined with --scenario";
@@ -533,9 +569,14 @@ std::string HelpText() {
          "  --start <seconds>    Start playback at a position\n"
          "  --headless            Play without a window\n"
          "  --fullscreen         Open the window in fullscreen\n"
+         "  --next <url-or-path>  Offer this video when the first one ends and "
+         "keep the window open\n"
+         "  --next-title <text>   Title shown for the next video\n"
          "  --display-size <WxH>  Display size in pixels that a headless run "
          "reports\n"
          "  --ca-bundle <path>    Use a PEM CA bundle for HTTPS\n"
+         "  --caption-style <path>  Register a caption style file with the "
+         "window\n"
          "  --wall-clock-offset-ms <n>  Run a headless capture player's clock "
          "this far ahead\n"
          "  --log-level <level>   verbose, debug, info, warning or error\n"

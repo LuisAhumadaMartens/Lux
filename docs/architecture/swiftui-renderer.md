@@ -122,7 +122,7 @@ Accessibility announcements follow the view model's announcement queue in either
 | Surfaces | A solid or scrim surface fills its region and a glass surface uses its fallback colour. A decoration is stretched along the top of its region. |
 | Title | The `title` item shows the `title` string the host passes to `LuxPlayerControls`. |
 
-The time display follows `ui.time.mode`, and a tap cycles through `ui.time.toggle`. Each digit sits in a cell as wide
+The time display starts in the active theme’s clock mode, and a tap advances through its cycle. Each digit sits in a cell as wide
 as the widest digit, and the readout reserves the width of its longest text, so it does not move while it counts.
 The readout sits on the theme's button background, which the contract checks for contrast, because nothing checks
 text against a scrim.
@@ -170,7 +170,7 @@ checks that the CSS, Kotlin and Swift outputs all need regeneration.
 
 Text never crosses the C ABI. The view model carries catalogue keys and arguments, and `LuxUIMessages` formats them
 with the generated `UiStringCatalogue`. The formatter implements the part of ICU MessageFormat the catalogue uses:
-plain arguments, `plural` with `#` and exact `=n` selectors, and `select`. Plural rules exist for English and Russian;
+plain arguments, `plural` with `#` and exact `=n` selectors, and `select`. Plural rules exist for English, Spanish, Catalan and Russian;
 every other language uses the `other` branch until its rules are added. A locale without a catalogue entry falls back
 to English. The binding takes its default layout direction from the current locale, even when the catalogue falls back.
 A host can set `rightToLeft` explicitly when creating `LuxUI`.
@@ -206,9 +206,9 @@ in the headless UI and match the D-pad model on Google TV.
   once.
 - The time readout is not a button on Apple TV, so it is never a focus stop outside the graph. Changing the time mode
   there is not offered.
-- The system focus engine moves focus between controls. Only the scrubber also passes left and right to the machine,
-  because there they seek. The volume control leaves them to the focus engine: if the machine handled the same press,
-  focus would sometimes move twice and skip the next control.
+- The system focus engine moves focus between controls. On the volume control, press Select to start adjusting.
+  The slider shows a thumb and left and right change the app volume by `ui.controls.volume_step`. Left increases the
+  volume when the bar runs right to left. Select or Back ends adjustment and the arrows move focus again.
 - When the overlay appears with nothing focused, `focusChrome` puts focus on the machine's default control, which is
   play/pause.
 - While the overlay is hidden, a full-screen remote surface takes the input so that any press or move shows the
@@ -270,6 +270,9 @@ tvOS version, remote generation, and stream ID.
    after release. Start another preview and press Back to cancel it.
 4. Open Settings and press Back three times. The first press closes Settings, the second hides the controls, and
    the third returns to the host.
+5. Focus the volume slider and press Select. Change the app volume with left and right, then press Select again.
+   Move to Mute and press Select twice to mute and restore the adjusted volume. Move right through the volume
+   slider to Fullscreen and press Select to enter. Select Fullscreen again to leave.
 
 ## Captions
 
@@ -285,7 +288,7 @@ draw something, and the ad band, `bottom` and `edge` regions count together.
 Apply `luxCaptionObstacle()` to the painted surface of an app badge or decoration in the player's overlay slot.
 The sample app marks the statistics panel and the report label this way. A standalone SwiftUI video view takes
 view-local rectangles with `avoidingCaptionObstacles(_:)` and a UIKit host sets `LuxVideoUIView.captionObstacles`. A cue or region moves only as far as needed
-to clear those rectangles. The display link eases the displacement over 135 ms. A move that no collision forces
+to clear those rectangles. When no position is clear, it moves up or down to where it covers the least of them. The display link eases the displacement over 135 ms. A move that no collision forces
 waits 100 ms, so the caption holds its place through a brief dismissal.
 Reduce Motion applies each displacement immediately. The [placement rules](../adr/0087-move-captions-around-visible-ui.md)
 also apply while playback is paused.

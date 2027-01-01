@@ -56,6 +56,9 @@ struct MkvFramePlan {
 
 class MatroskaDemuxer final : public Demuxer {
  public:
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kMatroska;
+  }
   explicit MatroskaDemuxer(DemuxerOutput& output);
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;

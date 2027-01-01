@@ -115,6 +115,7 @@ internal object LuxNative {
         language: ByteArray,
     ): Int
 
+    @JvmStatic external fun removeTextTrack(handle: Long, index: Int)
     @JvmStatic external fun activeCueCount(handle: Long, index: Int): Int
     @JvmStatic external fun activeCue(
         handle: Long,
@@ -182,7 +183,7 @@ internal object LuxNative {
 
     @JvmStatic external fun reportClientSideAdBreak(handle: Long, id: ByteArray, time: Double): Boolean
     @JvmStatic external fun endClientSideAdBreak(handle: Long)
-    @JvmStatic external fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?)
+    @JvmStatic external fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?): Boolean
     @JvmStatic external fun adBreakCount(handle: Long): Int
     @JvmStatic external fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
     @JvmStatic external fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?

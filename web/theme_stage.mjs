@@ -127,7 +127,7 @@ export class ThemeStage {
       this.#errorIcon = this.#element("error-icon icon");
       this.#errorIcon.setAttribute("data-drawn", "");
       this.#errorIcon.append(picture);
-      this.#parts.error.prepend(this.#errorIcon);
+      this.#parts.errorBody.prepend(this.#errorIcon);
     }
   }
 
@@ -149,9 +149,11 @@ export class ThemeStage {
     }
     const backdrop = this.#backdrop(region);
     const items = [...region.querySelectorAll(":scope > .row")].flatMap(itemsOfRow);
+    const sharedHeight = definition.tracks.some((track) => track.target === name && track.bottom_height !== undefined);
+    const knobs = sharedHeight ? region.querySelectorAll(".seekbar > .seek-knob") : [];
     return {
       node: region,
-      drawn: [backdrop.node, ...region.querySelectorAll(":scope > .decoration"), ...items.flatMap(contents)],
+      drawn: [backdrop.node, ...region.querySelectorAll(":scope > .decoration"), ...items.flatMap(contents), ...knobs],
       restore: () => {
         backdrop.users -= 1;
         if (backdrop.users === 0) {
@@ -194,7 +196,7 @@ export class ThemeStage {
       return this.#errorIcon?.querySelector(":scope > svg") ?? null;
     }
     if (slot === "captionsToggle") {
-      return this.#root.querySelector("button[data-control] .icon[data-icon=\"icon.captions\"] > svg");
+      return this.#root.querySelector("button[data-control=\"captions\"] .icon > svg, button[data-control] .icon[data-icon=\"icon.captions\"] > svg");
     }
     return this.#controlIcon(ICON_CONTROLS[slot])?.querySelector(":scope > svg") ?? null;
   }

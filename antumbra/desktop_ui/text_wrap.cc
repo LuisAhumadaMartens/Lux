@@ -117,4 +117,32 @@ std::vector<std::string> WrapText(const TextShaper& shaper,
   return lines;
 }
 
+ShapedText ElideToWidth(const TextShaper& shaper, TextDirection direction,
+                        std::string_view text, float font_size,
+                        float max_width) {
+  ShapedText shaped = shaper.Shape(text, direction);
+  if (shaped.advance * font_size <= max_width) {
+    return shaped;
+  }
+  std::vector<std::size_t> ends;
+  for (std::size_t end = 0; end < text.size();
+       end += CodePointLength(text, end)) {
+    ends.push_back(end);
+  }
+  const auto elided = [&](std::size_t end) {
+    return shaper.Shape(std::string(text.substr(0, end)) + "\u2026", direction);
+  };
+  std::size_t low = 0;
+  std::size_t high = ends.size();
+  while (low < high) {
+    const std::size_t middle = low + ((high - low) / 2);
+    if (elided(ends[middle]).advance * font_size <= max_width) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return elided(low == 0 ? 0 : ends[low - 1]);
+}
+
 }

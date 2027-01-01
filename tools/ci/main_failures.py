@@ -14,6 +14,14 @@ CONCLUSIONS = ("action_required", "cancelled", "failure", "neutral", "skipped", 
 SETTLED = ("success", "failure")
 PAGE_SIZE = 100
 WORKFLOW = ".github/workflows/ci.yml"
+IGNORED_LABEL_NAME_PREFIX = (
+    "${{ github.event.action == 'labeled' && github.event.label.name != 'full-ci' "
+    "&& 'Ignored label / ' || '' }}"
+)
+SKIPPED_LABEL_NAME_PREFIX = (
+    "${{ (((github.event.action == 'labeled') && (github.event.label.name != 'full-ci') "
+    "&& 'Ignored label / ') || '') }}"
+)
 
 
 class EvidenceError(ValueError):
@@ -37,7 +45,7 @@ def job_names(text):
             continue
         name = re.fullmatch(r"    name: (.+)", line)
         if current and name:
-            names[current] = name.group(1).strip().strip('"')
+            names[current] = name.group(1).strip().strip('"').removeprefix(IGNORED_LABEL_NAME_PREFIX)
     return names
 
 
@@ -82,11 +90,14 @@ def job_members(text, jobs):
     members = {job_id: [] for job_id in patterns}
     unplaced = []
     for job in jobs:
+        name = job["name"]
+        if job["conclusion"] == "skipped":
+            name = name.removeprefix(SKIPPED_LABEL_NAME_PREFIX).removeprefix(IGNORED_LABEL_NAME_PREFIX)
         owners = [job_id for job_id, names in patterns.items()
-                  if any(name.fullmatch(job["name"]) for name in names)]
+                  if any(pattern.fullmatch(name) for pattern in names)]
         if len(owners) == 1:
             members[owners[0]].append(job)
-        elif owners or job["conclusion"] != "skipped" or job["name"] not in unexpanded:
+        elif owners or job["conclusion"] != "skipped" or name not in unexpanded:
             unplaced.append(job["name"])
     return members, sorted(unplaced)
 

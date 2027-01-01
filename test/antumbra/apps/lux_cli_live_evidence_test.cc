@@ -107,8 +107,8 @@ TEST(LiveEvidenceTest, OtherWarningsCarryOnlyTheirCode) {
 }
 
 TEST(LiveEvidenceTest, NamesTheThemeAndLayoutInUse) {
-  EXPECT_EQ(FormatThemeEvidence("classic", "two_row"),
-            R"({"kind":"theme","theme":"classic","layout":"two_row"})");
+  EXPECT_EQ(FormatThemeEvidence("daylight", "two_row"),
+            R"({"kind":"theme","theme":"daylight","layout":"two_row"})");
   EXPECT_EQ(FormatPaletteEvidence("display-p3"),
             R"({"kind":"palette","palette":"display-p3"})");
 }

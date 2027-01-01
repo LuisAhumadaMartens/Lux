@@ -32,7 +32,7 @@ def needs_for(required, full, paths, **flags):
 SCENARIOS = (
     ("staging, native change", "pull_request", "false", "true",
      ALWAYS | CHEAP | REDUCED | WASM),
-    ("staging, documentation only", "pull_request", "false", "false", ALWAYS),
+    ("staging, documentation only", "pull_request", "false", "false", ALWAYS | WASM),
     ("promotion, native change", "pull_request", "true", "true",
      ALWAYS | CHEAP | FULL | WASM),
     ("promotion, documentation only", "pull_request", "true", "false",
@@ -72,11 +72,12 @@ class RequiredJobsTest(unittest.TestCase):
                           wasm="true", cxx="true")
         self.assertEqual(validation_error(needs, "pull_request"), "")
 
-    def test_documentation_only_staging_pull_request_skips_wasm(self):
-        needs = needs_for(ALWAYS | {"prose", "site"}, "false", "false", site="true")
+    def test_documentation_only_staging_pull_request_requires_wasm_reports(self):
+        needs = needs_for(ALWAYS | WASM | {"prose", "site"}, "false", "false", site="true")
         self.assertEqual(validation_error(needs, "pull_request"), "")
-        needs["wasm"]["result"] = "success"
+        needs["wasm"]["result"] = "skipped"
         self.assertIn("wasm", validation_error(needs, "pull_request"))
+        self.assertEqual(validation_error(needs, "push"), "")
 
     def test_promotion_pull_request_requires_wasm_for_unrelated_paths(self):
         needs = needs_for(ALWAYS | WASM | {"licence", "conformance-remote"}, "true", "false")

@@ -472,6 +472,7 @@ struct LiveInfo {
   std::optional<penumbra::TimeDelta> minimum_update_period;
   std::optional<penumbra::TimeDelta> target_segment_duration;
   std::optional<LiveServiceDescription> service_description;
+  bool growing_window = false;
 
   friend bool operator==(const LiveInfo&, const LiveInfo&) = default;
 };

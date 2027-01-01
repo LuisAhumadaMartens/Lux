@@ -2,12 +2,16 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "committed_theme.h"
 #include "driver_harness.h"
 #include "golden_expect.h"
@@ -21,6 +25,7 @@
 #include "scenarios.h"
 #include "ui_rig.h"
 #include "umbra/base/error_catalogue.h"
+#include "umbra/base/json.h"
 #include "umbra/player/port_access.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/contract.h"
@@ -133,17 +138,44 @@ class PressureSource {
   PlaybackPressureReporter reporter_{{}};
 };
 
-std::string FixtureText(const std::string& name) {
+std::string FixtureText(const std::string& name,
+                        std::string_view root = LUX_UI_ANIMATION_FIXTURE_DIR) {
   const std::optional<std::string> text =
-      testing::ReadFile(std::string(LUX_UI_ANIMATION_FIXTURE_DIR) + "/" + name);
+      testing::ReadFile(std::string(root) + "/" + name);
   EXPECT_TRUE(text.has_value()) << name;
   return text.value_or(std::string{});
 }
 
-DesktopTheme EdgeWithLoadingLoop() {
+using umbra::base::JsonMember;
+using umbra::base::JsonValue;
+
+using Change =
+    std::function<void(JsonValue::Object&, umbra::theme::ThemeFiles&)>;
+
+JsonValue ParsedObject(const std::string& text) {
+  absl::StatusOr<JsonValue> parsed = umbra::base::ParseJson(text, {});
+  EXPECT_TRUE(parsed.ok()) << parsed.status();
+  if (!parsed.ok() ||
+      !std::holds_alternative<JsonValue::Object>(parsed->value)) {
+    return {.value = JsonValue::Object{}};
+  }
+  return *std::move(parsed);
+}
+
+void Remove(JsonValue::Object& object, std::string_view key) {
+  std::erase_if(object,
+                [key](const JsonMember& member) { return member.key == key; });
+}
+
+void Set(JsonValue::Object& object, const std::string& key, JsonValue value) {
+  Remove(object, key);
+  object.push_back({.key = key, .value = std::move(value)});
+}
+
+DesktopTheme LaserWith(const Change& change) {
   std::vector<umbra::theme::Diagnostic> diagnostics;
   const std::optional<std::string> bundle =
-      testing::ReadFile(std::string(LUX_UI_THEME_DIR) + "/edge.lux");
+      testing::ReadFile(std::string(LUX_UI_THEME_DIR) + "/laser.lux");
   EXPECT_TRUE(bundle.has_value());
   std::optional<umbra::theme::ThemeFiles> files =
       umbra::theme::UnpackBundle(bundle.value_or(std::string{}), diagnostics);
@@ -151,20 +183,12 @@ DesktopTheme EdgeWithLoadingLoop() {
   if (!files.has_value()) {
     return {};
   }
-  const std::string fixture = FixtureText("loading.json");
-  const std::string member = R"("loading")";
-  const std::size_t first = fixture.find(member);
-  const std::size_t last = fixture.rfind('}', fixture.rfind('}') - 1);
-  std::string& manifest = (*files)["theme.json"];
-  const std::size_t animations = manifest.find(R"("animations")");
-  EXPECT_NE(first, std::string::npos);
-  EXPECT_NE(animations, std::string::npos);
-  if (first == std::string::npos || animations == std::string::npos) {
-    return {};
-  }
-  manifest.insert(manifest.find('{', animations) + 1,
-                  fixture.substr(first, last - first) + ",");
-  (*files)["icons/spinner.svg"] = FixtureText("icons/spinner.svg");
+  JsonValue manifest = ParsedObject((*files)["theme.json"]);
+  change(std::get<JsonValue::Object>(manifest.value), *files);
+  const absl::StatusOr<std::string> text =
+      umbra::base::SerializeCanonicalJson(manifest);
+  EXPECT_TRUE(text.ok()) << text.status();
+  (*files)["theme.json"] = text.value_or(std::string{});
   EXPECT_TRUE(umbra::theme::NormaliseSvgFiles(*files, diagnostics));
   const std::optional<std::string> packed =
       umbra::theme::PackBundle(*files, diagnostics);
@@ -185,6 +209,56 @@ DesktopTheme EdgeWithLoadingLoop() {
   return theme;
 }
 
+void AddMotion(JsonValue::Object& manifest, umbra::theme::ThemeFiles& files) {
+  const JsonValue fixture =
+      ParsedObject(FixtureText("motion.json", LUX_UI_MOTION_FIXTURE_DIR));
+  for (const char* member : {"animations", "decorations"}) {
+    const JsonValue* value = fixture.Find(member);
+    ASSERT_NE(value, nullptr) << member;
+    Set(manifest, member, *value);
+  }
+  for (const char* name :
+       {"decorations/seek-ripple.svg", "decorations/seek-ripple-wide.svg"}) {
+    files[name] = FixtureText(name, LUX_UI_MOTION_FIXTURE_DIR);
+  }
+}
+
+DesktopTheme MotionWithLoadingLoop() {
+  return LaserWith(
+      [](JsonValue::Object& manifest, umbra::theme::ThemeFiles& files) {
+        AddMotion(manifest, files);
+        const JsonValue fixture = ParsedObject(FixtureText("loading.json"));
+        const JsonValue* loading = fixture.Find("animations");
+        ASSERT_NE(loading, nullptr);
+        ASSERT_NE(loading->Find("loading"), nullptr);
+        for (JsonMember& member : manifest) {
+          if (member.key == "animations") {
+            Set(std::get<JsonValue::Object>(member.value.value), "loading",
+                *loading->Find("loading"));
+          }
+        }
+        files["icons/spinner.svg"] = FixtureText("icons/spinner.svg");
+      });
+}
+
+DesktopTheme Unmoving() {
+  return LaserWith([](JsonValue::Object& manifest, umbra::theme::ThemeFiles&) {
+    for (const char* member : {"animations", "clock", "icons", "options",
+                               "routeControls", "settingsMenu", "statistics"}) {
+      Remove(manifest, member);
+    }
+    Set(manifest, "requires", ParsedObject(R"({"contract": 1})"));
+    Set(manifest, "settings", ParsedObject(R"({"ui.progress.rest": "hidden",
+          "ui.progress.wake": "proximity", "ui.progress.proximity_px": 96,
+          "ui.progress.knob": "awake", "ui.progress.segments": "none",
+          "ui.progress.preview": "time", "ui.time.mode": "split_remaining",
+          "ui.time.toggle": ["split_remaining", "split_total"],
+          "ui.controls.auto_hide_ms": 2500, "ui.controls.idle": "hidden",
+          "ui.video.fill.mode": "solid",
+          "ui.video.fill.color": "{player.video.backdrop}"})"));
+  });
+}
+
 class DesktopUiAnimationTest : public UiGpuTest {
  protected:
   static DesktopTheme Theme(const std::string& name) {
@@ -200,7 +274,7 @@ class DesktopUiAnimationTest : public UiGpuTest {
     return options;
   }
 
-  static RigOptions Edge() { return Options(Theme("edge")); }
+  static RigOptions Motion() { return Options(LaserWith(AddMotion)); }
 
   static std::unique_ptr<Rig> PressedRig(const RigOptions& options) {
     std::unique_ptr<Rig> rig = MakeRig(options);
@@ -218,7 +292,7 @@ class DesktopUiAnimationTest : public UiGpuTest {
   }
 
   static void ExpectFrames(const Moment& moment) {
-    std::unique_ptr<Rig> rig = MakeRig(Edge());
+    std::unique_ptr<Rig> rig = MakeRig(Motion());
     if (rig == nullptr) {
       return;
     }
@@ -233,7 +307,7 @@ class DesktopUiAnimationTest : public UiGpuTest {
     const RgbaImage finished = rig->Render();
     EXPECT_FALSE(Same(middle, finished)) << moment.name;
 
-    std::unique_ptr<Rig> skipping = MakeRig(Edge());
+    std::unique_ptr<Rig> skipping = MakeRig(Motion());
     if (skipping == nullptr) {
       return;
     }
@@ -252,7 +326,7 @@ class DesktopUiAnimationTest : public UiGpuTest {
 };
 
 TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
-  std::unique_ptr<Rig> rig = MakeRig(Edge());
+  std::unique_ptr<Rig> rig = MakeRig(Motion());
   if (rig == nullptr) {
     return;
   }
@@ -276,9 +350,43 @@ TEST_P(DesktopUiAnimationTest, ReportsTheSlotsTheThemeAnimates) {
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots,
             config.reduced_animation_slots);
 
-  ASSERT_TRUE(rig->ui->SetTheme(Theme("classic").feed, {}).ok());
+  ASSERT_TRUE(rig->ui->SetTheme(Unmoving().feed, {}).ok());
   EXPECT_EQ(rig->harness.Driver().Config().animated_slots, 0);
   EXPECT_EQ(rig->harness.Driver().Config().reduced_animation_slots, 0);
+}
+
+TEST_P(DesktopUiAnimationTest, AThemeWithSpacingUsesTheUprightBar) {
+  for (const bool spaced : {true, false}) {
+    SCOPED_TRACE(spaced);
+    RigOptions options = Motion();
+    options.width = 360;
+    options.height = 640;
+    if (spaced) {
+      options.config.control_spacing = umbra::ui::ControlSpacing{
+          .gap_px = 16, .row_gap_px = 12, .side_px = 20, .bottom_px = 14};
+    }
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    static_cast<void>(rig->Render());
+    EXPECT_EQ(rig->harness.Driver().Config().viewport_controls,
+              spaced ? umbra::ui::ViewportControls::kUpright
+                     : umbra::ui::ViewportControls::kSmall);
+  }
+}
+
+TEST_P(DesktopUiAnimationTest, TheMenuFollowsTheThemeInUse) {
+  std::unique_ptr<Rig> rig = MakeRig(Motion());
+  if (rig == nullptr) {
+    return;
+  }
+  ASSERT_TRUE(rig->ui->SetTheme(Theme("dawn").feed, {}).ok());
+  static_cast<void>(rig->Render());
+  EXPECT_TRUE(rig->harness.Driver().Config().themed_menu);
+  ASSERT_TRUE(rig->ui->SetTheme(Unmoving().feed, {}).ok());
+  static_cast<void>(rig->Render());
+  EXPECT_FALSE(rig->harness.Driver().Config().themed_menu);
 }
 
 TEST_P(DesktopUiAnimationTest, ControlsAppearingMatchTheTheme) {
@@ -296,8 +404,8 @@ TEST_P(DesktopUiAnimationTest, TheErrorIconFadesIn) { ExpectFrames(kError); }
 TEST_P(DesktopUiAnimationTest, PressureEndsTheRunningTransition) {
   for (const Signal& signal : kSignals) {
     SCOPED_TRACE(signal.name);
-    std::unique_ptr<Rig> rig = MakeRig(Edge());
-    std::unique_ptr<Rig> pressed = PressedRig(Edge());
+    std::unique_ptr<Rig> rig = MakeRig(Motion());
+    std::unique_ptr<Rig> pressed = PressedRig(Motion());
     if (rig == nullptr || pressed == nullptr) {
       return;
     }
@@ -332,7 +440,7 @@ TEST_P(DesktopUiAnimationTest, PressureEndsTheRunningTransition) {
 }
 
 TEST_P(DesktopUiAnimationTest, PressureLeavesTheLoadingLoopOnItsStillIcon) {
-  const DesktopTheme theme = EdgeWithLoadingLoop();
+  const DesktopTheme theme = MotionWithLoadingLoop();
   ASSERT_NE(theme.feed, nullptr);
   for (const Signal& signal : kSignals) {
     SCOPED_TRACE(signal.name);

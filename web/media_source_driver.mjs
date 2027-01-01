@@ -45,6 +45,10 @@ const maximumRate = 16;
 const infinitePosition = Number.POSITIVE_INFINITY;
 const bufferedMarginSeconds = 0.5;
 const maximumSeekRetries = 4;
+const maximumPausedSeekBytes = 8 * 1024 * 1024;
+const maximumPausedSeekFragments = 2;
+const pausedSeekWaitMs = 70;
+const pausedSeekForwardWaitMs = 150;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
 
 export function selectMediaSourceClass(api, preference) {
@@ -288,6 +292,10 @@ function bufferedEnd(buffer) {
   return rangesOf(buffer).at(-1)?.[1] ?? 0;
 }
 
+function operationFailure(error) {
+  return error?.name === "QuotaExceededError" ? OperationOutcome.quotaExceeded : OperationOutcome.failed;
+}
+
 export class MediaSourceController {
   #api;
   #element;
@@ -312,6 +320,8 @@ export class MediaSourceController {
   #pendingSeek = null;
   #seekRetries = 0;
   #seekAnnounced = null;
+  #batchPausedSeeks;
+  #pausedSeek = null;
   #timestampOffset = 0;
   #timer = null;
   #closed = false;
@@ -320,6 +330,7 @@ export class MediaSourceController {
   #pending = [];
   #listeners = [];
   #rate = 0;
+  #silenced = false;
   #endRequested = false;
   #timeline = null;
   #liveRangeSet = false;
@@ -336,6 +347,7 @@ export class MediaSourceController {
       throw new TypeError("A media element is required");
     }
     this.#element = element;
+    this.#batchPausedSeeks = typeof element.webkitEnterFullscreen === "function";
     this.#sink = sink;
     this.#api = api;
     this.#options = {
@@ -382,6 +394,7 @@ export class MediaSourceController {
     this.#mediaSource = mediaSource;
     this.#listen(mediaSource, "sourceopen", () => this.#onSourceOpen(buffers));
     this.#listen(mediaSource, "sourceclose", () => {
+      this.#endPausedSeek(false);
       if (!this.#closed && this.#tracks.size > 0 && !this.#elementFailedToDecode()) {
         this.#fail(ElementErrorKind.sourceClosed, "The media source closed");
       }
@@ -393,27 +406,39 @@ export class MediaSourceController {
     for (const name of elementEvents) {
       this.#listen(this.#element, name, (event) => this.#onElementEvent(event));
     }
+    if (this.#batchPausedSeeks) {
+      this.#listen(this.#element, "play", () => this.#endPausedSeek());
+    }
     this.#observeDisplay();
     this.#attach(mediaSource);
   }
 
   append(operation, trackId, bytes, geometry) {
-    this.#run(trackId, operation, (queue) => queue.append(bytes), geometry);
+    if (!this.#batchPausedSeeks) {
+      this.#run(trackId, operation, (queue) => queue.append(bytes), geometry);
+      return;
+    }
+    this.#whenReady(trackId, (track) => this.#appendForPausedSeek(trackId, track, { operation, bytes, geometry }));
   }
 
   remove(operation, trackId, start, end) {
-    this.#run(trackId, operation, (queue) => queue.remove(start, end), { start, end });
+    this.#whenReady(trackId, (track) => {
+      this.#flushPausedTrack(trackId);
+      this.#execute(trackId, track, operation, (queue) => queue.remove(start, end), { start, end });
+    });
   }
 
   changeType(trackId, mimeType) {
     this.#desiredTypes.set(trackId, mimeType);
     this.#whenReady(trackId, (track) => {
+      this.#flushPausedTrack(trackId);
       this.#queueTypeChange(track, mimeType);
     });
   }
 
   reset(epoch, position) {
     const reset = { epoch, position, types: new Map(this.#desiredTypes) };
+    this.#endPausedSeek(false);
     this.#abandonSeekAhead();
     this.#reset = reset;
     this.#rotations = [];
@@ -430,11 +455,13 @@ export class MediaSourceController {
   }
 
   setTimeline(duration, start = null, end = null) {
+    for (const trackId of this.#pausedSeek?.tracks.keys() ?? []) this.#flushPausedTrack(trackId);
     this.#timeline = { duration, start, end, applied: false, trimmed: false };
     this.#settle();
   }
 
   setCurrentTime(position) {
+    this.#endPausedSeek();
     if (this.#pendingSeek !== null) {
       this.#pendingSeek = position;
       this.#seekRetries = 0;
@@ -450,6 +477,7 @@ export class MediaSourceController {
       this.#scheduleSnapshot();
       return;
     }
+    this.#endPausedSeek();
     this.#element.playbackRate = clampRate(rate);
     const started = this.#element.play();
     if (started && typeof started.catch === "function") {
@@ -471,10 +499,16 @@ export class MediaSourceController {
   }
 
   setVolume(volume) {
+    const silent = volume <= 0;
+    if (silent !== this.#silenced) {
+      this.#silenced = silent;
+      this.#element.muted = silent;
+    }
     this.#element.volume = volume;
   }
 
   endOfStream() {
+    this.#endPausedSeek();
     this.#endRequested = true;
     this.#settle();
   }
@@ -484,6 +518,7 @@ export class MediaSourceController {
       return;
     }
     this.#closed = true;
+    this.#endPausedSeek(false);
     this.#rotations = [];
     this.#publishRotation(0);
     this.#abandonSeekAhead();
@@ -786,38 +821,162 @@ export class MediaSourceController {
     }
   }
 
+  #canBatchPausedVideo() {
+    const element = this.#element;
+    return element.paused && !element.mediaKeys && !element.webkitKeys;
+  }
+
+  #appendForPausedSeek(trackId, track, entry) {
+    if (this.#pausedSeek !== null && !this.#canBatchPausedVideo()) this.#endPausedSeek();
+    const seek = this.#pausedSeek;
+    const { bytes, geometry, operation } = entry;
+    if (seek === null || !track.mimeType.startsWith("video/") || !geometry ||
+        !Number.isFinite(geometry.start) || !Number.isFinite(geometry.end) ||
+        geometry.start >= geometry.end || bytes.byteLength > maximumPausedSeekBytes) {
+      this.#flushPausedTrack(trackId);
+      this.#execute(trackId, track, operation, (queue) => queue.append(bytes), geometry);
+      return;
+    }
+
+    let batch = seek.tracks.get(trackId);
+    if (!batch) {
+      batch = { track, entries: [], bytes: 0, timer: null, covered: false };
+      seek.tracks.set(trackId, batch);
+    }
+    if (batch.entries.length === maximumPausedSeekFragments ||
+        batch.bytes + bytes.byteLength > maximumPausedSeekBytes) {
+      this.#flushPausedTrack(trackId);
+    }
+    batch.entries.push(entry);
+    batch.bytes += bytes.byteLength;
+
+    if (!batch.covered && batch.entries.length === maximumPausedSeekFragments) {
+      const firstEnds = batch.entries[0].geometry.end;
+      const spansDestination = firstEnds <= seek.position && geometry.end > seek.position;
+      const count = spansDestination ? maximumPausedSeekFragments : 1;
+      this.#flushPausedTrack(trackId, seek, count);
+    }
+    if (batch.entries.length > 0 && batch.timer === null) {
+      const wait = batch.covered ? pausedSeekForwardWaitMs : pausedSeekWaitMs;
+      batch.timer = this.#api.setTimeout(() => {
+        if (this.#pausedSeek === seek) this.#flushPausedTrack(trackId);
+      }, wait);
+    }
+  }
+
+  #flushPausedTrack(trackId, seek = this.#pausedSeek, count = maximumPausedSeekFragments) {
+    const batch = seek?.tracks.get(trackId);
+    if (!batch?.entries.length) return;
+    const entries = batch.entries.splice(0, count);
+    const size = entries.reduce((sum, entry) => sum + entry.bytes.byteLength, 0);
+    batch.bytes -= size;
+    const reachedDestination = !batch.covered &&
+      entries.some(({ geometry }) => geometry.start <= seek.position && seek.position < geometry.end);
+    if (batch.entries.length === 0 || reachedDestination) {
+      if (batch.timer !== null) this.#api.clearTimeout(batch.timer);
+      batch.timer = null;
+    }
+    batch.covered ||= reachedDestination;
+    if (entries.length === 1) {
+      const { operation, bytes, geometry } = entries[0];
+      this.#execute(trackId, batch.track, operation, (queue) => queue.append(bytes), geometry);
+    } else {
+      this.#appendSeekGroup(trackId, batch.track, entries, size);
+    }
+  }
+
+  #endPausedSeek(submit = true) {
+    const seek = this.#pausedSeek;
+    if (seek === null) return;
+    this.#pausedSeek = null;
+    for (const [trackId, batch] of seek.tracks) {
+      if (submit) {
+        this.#flushPausedTrack(trackId, seek);
+      } else {
+        if (batch.timer !== null) this.#api.clearTimeout(batch.timer);
+        batch.entries.length = 0;
+      }
+    }
+  }
+
+  #appendSeekGroup(trackId, track, entries, size) {
+    const data = new Uint8Array(size);
+    let offset = 0;
+    for (const { bytes } of entries) {
+      data.set(bytes, offset);
+      offset += bytes.byteLength;
+    }
+    const epoch = this.#epoch;
+    const queue = track.queue;
+    const append = (bytes) => queue.update(() => queue.sourceBuffer.appendBuffer(bytes));
+    queue.enqueue(async () => {
+      try {
+        await append(data);
+      } catch (error) {
+        if (error?.name !== "QuotaExceededError" || queue.disposed) throw error;
+        if (this.#acceptsOperation(epoch)) this.#endPausedSeek();
+        const results = [];
+        for (const { bytes } of entries) {
+          if (queue.disposed) break;
+          let outcome = OperationOutcome.done;
+          try {
+            await append(bytes);
+          } catch (failure) {
+            outcome = operationFailure(failure);
+          }
+          results.push({ outcome, ranges: rangesOf(queue.sourceBuffer) });
+        }
+        return results;
+      }
+      return null;
+    }).then(
+      (results) => {
+        if (!this.#acceptsOperation(epoch)) return;
+        for (const [index, { operation, geometry }] of entries.entries()) {
+          const { outcome = OperationOutcome.done, ranges } = results?.[index] ?? {};
+          if (outcome === OperationOutcome.done) this.#recordGeometry(epoch, track, queue, geometry);
+          this.#complete(epoch, queue, trackId, operation, outcome, ranges);
+        }
+      },
+      (error) => {
+        for (const { operation } of entries) {
+          this.#complete(epoch, queue, trackId, operation, operationFailure(error));
+        }
+      },
+    );
+  }
+
   #execute(trackId, track, operation, start, geometry) {
     const epoch = this.#epoch;
     const queue = track.queue;
     start(queue).then(
       () => {
-        if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
-          if (geometry.rotation !== undefined) {
-            this.#initialGeometry ??= geometry;
-            this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
-          }
-          this.#rotations = replaceRotationRange(this.#rotations, geometry);
-          this.#pruneRotation(queue.sourceBuffer);
-        }
+        this.#recordGeometry(epoch, track, queue, geometry);
         this.#complete(epoch, queue, trackId, operation, OperationOutcome.done);
       },
-      (error) => {
-        const outcome = error?.name === "QuotaExceededError"
-          ? OperationOutcome.quotaExceeded
-          : OperationOutcome.failed;
-        this.#complete(epoch, queue, trackId, operation, outcome);
-      },
+      (error) => this.#complete(epoch, queue, trackId, operation, operationFailure(error)),
     );
   }
 
-  #complete(epoch, queue, trackId, operation, outcome) {
+  #recordGeometry(epoch, track, queue, geometry) {
+    if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
+      if (geometry.rotation !== undefined) {
+        this.#initialGeometry ??= geometry;
+        this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
+      }
+      this.#rotations = replaceRotationRange(this.#rotations, geometry);
+      this.#pruneRotation(queue.sourceBuffer);
+    }
+  }
+
+  #complete(epoch, queue, trackId, operation, outcome, ranges) {
     if (!this.#acceptsOperation(epoch)) {
       return;
     }
     if (outcome === OperationOutcome.failed && this.#elementFailedToDecode()) {
       return;
     }
-    this.#sink.operation(operation, trackId, outcome, rangesOf(queue.sourceBuffer));
+    this.#sink.operation(operation, trackId, outcome, ranges ?? rangesOf(queue.sourceBuffer));
     this.#settle();
   }
 
@@ -899,6 +1058,8 @@ export class MediaSourceController {
     try {
       await Promise.all(tracks.map((track) => this.#drainTrack(track, reset)));
       if (!this.#isCurrentReset(reset)) return;
+      const batch = this.#batchPausedSeeks && reset.position != null && this.#canBatchPausedVideo() &&
+        !rangesOf(this.#element).some(([start, end]) => start <= reset.position && reset.position < end);
       const moved = reset.position != null && await this.#seekAheadOfRemoval(reset.position);
       if (!this.#isCurrentReset(reset)) return;
       await Promise.all(tracks.map((track) => this.#emptyTrack(track)));
@@ -906,6 +1067,14 @@ export class MediaSourceController {
       this.#settleTimeline();
       if (reset.position != null && !moved) {
         this.#assignSeek(reset.position);
+      }
+      if (batch && this.#canBatchPausedVideo()) {
+        this.#pausedSeek = {
+          position: reset.position,
+          assigned: this.#element.currentTime,
+          awaitingAnnouncement: !moved && this.#element.seeking,
+          tracks: new Map(),
+        };
       }
     } catch (error) {
       if (this.#isCurrentReset(reset)) {
@@ -928,6 +1097,9 @@ export class MediaSourceController {
   }
 
   #buffersIdle() {
+    if (this.#pausedSeek !== null && [...this.#pausedSeek.tracks.values()].some(({ entries }) => entries.length > 0)) {
+      return false;
+    }
     return [...this.#tracks.values()].every(({ queue }) => queue.idle);
   }
 
@@ -1091,7 +1263,16 @@ export class MediaSourceController {
       return;
     }
     if (event.type === "loadedmetadata") this.#hasMetadata = true;
+    const seek = this.#pausedSeek;
+    if (seek !== null && event.type === "seeking") {
+      if (seek.awaitingAnnouncement && this.#element.currentTime === seek.assigned) {
+        seek.awaitingAnnouncement = false;
+      } else {
+        this.#endPausedSeek();
+      }
+    }
     if (event.type === "error") {
+      this.#endPausedSeek(false);
       const code = this.#element.error?.code;
       const message = this.#element.error?.message || "Media element error";
       const kind = code === 3

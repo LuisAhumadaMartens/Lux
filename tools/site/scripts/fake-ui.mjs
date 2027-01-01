@@ -1,4 +1,7 @@
 const SECTION_NAMES = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+const THEME_ANIMATIONS_CHANGED = 1 << 9;
+const THEME_SURFACES_CHANGED = 1 << 10;
+const LAYOUT_CHANGED = 1 << 11;
 const SIZE_CHANGED = 1 << 13;
 const MAPPED_KEYS = new Set([
   "Space", "k", "j", "l", "m", "f", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "Escape", "Tab", "Shift+Tab",
@@ -11,18 +14,36 @@ const CONTROL_DEFAULTS = {
 export function controlsSection(overrides = {}) {
   const item = (fields) => ({ ...CONTROL_DEFAULTS, ...fields });
   const playing = overrides.playing === true;
+  const replay = overrides.phase === "ended" && !overrides.live && !overrides.adActive;
+  const replayFace = { label_key: "control.replay", icon_token: "icon.replay" };
   return {
     version: 1,
     items: [
       item({
         control_id: 2, name: "seek_bar", kind: "slider", role: "slider", slot: "progress", label_key: "control.seek",
         icon_token: "icon.seek", value_min: 0, value_max: 1, value_now: overrides.fraction ?? 0,
+        visible: overrides.showSeek !== false, enabled: overrides.showSeek !== false, focusable: overrides.showSeek !== false,
         value_text: overrides.seekText ?? { key: "value.time_of_total", args: { elapsed_s: overrides.elapsed ?? 0, total_s: overrides.total ?? 100 } },
       }),
       item({
         control_id: 1, name: "play_pause", kind: "button", role: "button", slot: "leading",
-        label_key: playing ? "control.pause" : "control.play", icon_token: playing ? "icon.pause" : "icon.play",
+        ...(replay ? replayFace : {
+          label_key: playing ? "control.pause" : "control.play", icon_token: playing ? "icon.pause" : "icon.play",
+        }),
       }),
+      ...(replay ? [item({
+        control_id: 11, name: "replay_centre", kind: "button", role: "button", slot: "leading", ...replayFace,
+      })] : []),
+      ...(overrides.upNext === undefined ? [] : [
+        item({
+          control_id: 12, name: "up_next_play", kind: "button", role: "button", slot: "centre",
+          label_key: "control.play_now", icon_token: "icon.play",
+        }),
+        item({
+          control_id: 13, name: "up_next_cancel", kind: "button", role: "button", slot: "centre",
+          label_key: "control.cancel", icon_token: "icon.close",
+        }),
+      ]),
       item({
         control_id: 3, name: "mute", kind: "toggle_button", role: "button", slot: "leading", pressed: overrides.muted === true,
         label_key: "control.mute", icon_token: overrides.muted === true ? "icon.volume_off" : "icon.volume_on",
@@ -73,7 +94,8 @@ export function defaultSections(overrides = {}) {
       duration_known: true,
       live: overrides.live ?? false,
       at_live_edge: overrides.atLiveEdge ?? false,
-      window_us: [0, duration],
+      live_offset_us: overrides.liveOffset,
+      window_us: [overrides.windowStart ?? 0, duration],
       buffered_us: overrides.buffered ?? [],
       scrub: null,
     },
@@ -82,6 +104,8 @@ export function defaultSections(overrides = {}) {
     modes: {
       version: 1,
       phase: overrides.phase ?? "paused",
+      live_ended: overrides.liveEnded,
+      up_next: overrides.upNext,
       spinner: false,
       error: null,
       chrome_visible: true,
@@ -98,6 +122,8 @@ export function defaultSections(overrides = {}) {
       video_fill_mode: overrides.videoFillMode ?? "solid",
       video_fill_color: overrides.videoFillColor ?? "{player.video.backdrop}",
     },
+    theme_surfaces: overrides.themeSurfaces,
+    theme_animations: overrides.themeAnimations,
     size: sizeSection({ mode: "fixed", latched: false, ...overrides.size }),
   };
 }
@@ -120,6 +146,12 @@ export class FakeLuxUi extends EventTarget {
     this.sections = structuredClone(sections);
     this.versions = SECTION_NAMES.map(() => 1);
     this.pendingChanged = 63 | (this.sections.size === undefined ? 0 : SIZE_CHANGED);
+    if (this.sections.theme_animations !== undefined) {
+      this.pendingChanged |= THEME_ANIMATIONS_CHANGED;
+    }
+    if (this.sections.theme_surfaces !== undefined) {
+      this.pendingChanged |= THEME_SURFACES_CHANGED;
+    }
     this.calls = [];
     this.disposed = false;
     this.clock = null;
@@ -222,6 +254,18 @@ export class FakeLuxUi extends EventTarget {
     if (Object.hasOwn(patch, "size")) {
       this.sections.size = structuredClone({ ...this.sections.size, ...patch.size });
       this.pendingChanged |= SIZE_CHANGED;
+    }
+    if (Object.hasOwn(patch, "layout")) {
+      this.sections.layout = structuredClone(patch.layout);
+      this.pendingChanged |= LAYOUT_CHANGED;
+    }
+    if (Object.hasOwn(patch, "theme_animations")) {
+      this.sections.theme_animations = structuredClone(patch.theme_animations);
+      this.pendingChanged |= THEME_ANIMATIONS_CHANGED;
+    }
+    if (Object.hasOwn(patch, "theme_surfaces")) {
+      this.sections.theme_surfaces = structuredClone(patch.theme_surfaces);
+      this.pendingChanged |= THEME_SURFACES_CHANGED;
     }
     this.applyPresentationAvailability();
     this.emitFrame();

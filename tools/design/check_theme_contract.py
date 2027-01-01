@@ -148,20 +148,37 @@ def animation_errors(contract, schema):
     found = sets_differ("animation slots", slots, schema_slots)
     for name, slot in slots.items():
         if name in schema_slots:
-            found += value_differs(
-                f"animation slot {name} kind", slot["kind"], animation_kind(schema_slots[name]["$ref"]))
+            kind = animation_kind(schema_slots[name]["$ref"])
+            expected = slot["kind"] if slot.get("reduced", True) else "menuTransition"
+            found += value_differs(f"animation slot {name} kind", expected, kind)
         found += [
             f"animation slot {name}: {icon} is not a replaceable icon"
             for icon in slot["icons"] if icon not in contract["icons"]["replaceable"]]
         found += [
             f"animation slot {name}: {target} is not a contract target"
             for target in slot["targets"] if target not in animations["targets"]]
-    track = defs(schema)["track"]["properties"]
+    definitions = defs(schema)
+    for kind in ("transition", "loop"):
+        tv = "tv" + kind.title()
+        found += value_differs(f"{kind} television variant", f"#/$defs/{tv}",
+                               definitions[kind]["properties"]["tv"]["$ref"])
+        found += value_differs(f"{tv} base", f"#/$defs/{kind}", definitions[tv]["$ref"])
+        for variant in ("tv", "reduced"):
+            found += value_differs(f"{tv} nested {variant}", False,
+                                   definitions[tv]["properties"][variant])
+    found += value_differs("television variant contract", contract["contract"], animations["tvContract"])
+    menu_transition = definitions["menuTransition"]
+    found += value_differs("menu transition base", "#/$defs/transition", menu_transition["$ref"])
+    found += value_differs("menu reduced variant", False, menu_transition["properties"]["reduced"])
+    found += value_differs("menu television variant", False, menu_transition["properties"]["tv"])
+    for name, slot in slots.items():
+        found += value_differs(f"animation slot {name} permits television variants",
+                               not name.startswith("menu."), slot.get("tv", True))
+    track = definitions["track"]["properties"]
     found += sets_differ("animation properties", animations["properties"], enum_of(track["property"]))
     reduced = defs(schema)["reducedTrackList"]["items"]["properties"]["property"]
     found += sets_differ("reduced animation properties", animations["reducedProperties"], enum_of(reduced))
     limits = animations["limits"]
-    definitions = defs(schema)
     pairs = (
         ("transition duration", limits["transitionMs"], definitions["transition"]["properties"]["duration_ms"]["maximum"]),
         ("transition delay", limits["delayMs"], definitions["transition"]["properties"]["delay_ms"]["maximum"]),
@@ -236,12 +253,15 @@ def setting_errors(contract, schema):
             found.append(f"settings: {key} has the unknown level {level}")
     found += sets_differ("themeable settings", themeable, enum_of(defs(schema)["themeableSetting"]))
     required = [key for key, level in themeable.items() if level == "required"]
-    found += sets_differ("required settings", required, schema["properties"]["settings"]["required"])
+    required_settings = schema["properties"]["settings"]["required"]
+    legacy_required = defs(schema)["legacyClockSettings"]["properties"]["settings"]["required"]
+    found += sets_differ("required settings", required, required_settings + legacy_required)
     found += sets_differ("named member settings", members.values(), enum_of(defs(schema)["memberSetting"]))
     member_references = {
         "fit": "#/properties/fit",
         "sizing": "#/properties/sizing",
         "aspectRatio": "#/$defs/aspectRatio",
+        "captionStyle": "#/properties/captionStyle",
     }
     found += sets_differ("named members", members, [
         name for name in member_references if name in schema["properties"]])
@@ -259,11 +279,29 @@ def setting_errors(contract, schema):
     return found
 
 
+def settings_menu_errors(contract, schema):
+    menu = contract["settingsMenu"]
+    schema_menu = schema["properties"]["settingsMenu"]
+    found = []
+    if menu["default"] not in menu["styles"]:
+        found.append("settings menu: the default is not a style")
+    return (
+        found
+        + sets_differ("settings menu styles", menu["styles"], enum_of(schema_menu))
+        + value_differs("settings menu default", menu["default"], schema_menu["default"])
+        + sets_differ("reconnecting styles", contract["reconnecting"]["styles"],
+                      enum_of(schema["properties"]["reconnecting"]))
+        + value_differs("reconnecting default", contract["reconnecting"]["default"],
+                        schema["properties"]["reconnecting"]["default"])
+    )
+
+
 SCHEMA_CHECKS = (
     ("identity", identity_errors),
     ("icons", icon_errors),
     ("controls", control_errors),
     ("layout", layout_errors),
+    ("settings menu", settings_menu_errors),
     ("animations", animation_errors),
     ("filters", filter_errors),
     ("settings", setting_errors),
@@ -315,7 +353,7 @@ def token_errors(contract, catalogue):
 
 
 def icon_set_errors(contract, icon_document):
-    names = [icon["name"] for icon in icon_document["icons"]]
+    names = [icon["name"] for icon in icon_document["icons"] if not icon.get("fixed", False)]
     return sets_differ("icon set", contract["icons"]["replaceable"], names)
 
 
@@ -347,15 +385,15 @@ def apply_edit(document, edit):
         raise ValueError(f"unknown edit {operation}")
 
 
-def manifest_errors(manifest, validator, targets):
+def manifest_errors(manifest, validator, animations):
     found = validator.messages(manifest)
     if found:
         return found
-    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator, targets)]
+    found += [f"{location}: {message}" for location, message in rule_errors(manifest, validator, animations)]
     return found
 
 
-def case_errors(cases, fixtures, validator, targets):
+def case_errors(cases, fixtures, validator, animations):
     found = []
     seen = set()
     for case in cases:
@@ -366,7 +404,7 @@ def case_errors(cases, fixtures, validator, targets):
         manifest = copy.deepcopy(fixtures[case["fixture"]])
         for edit in case["edits"]:
             apply_edit(manifest, edit)
-        problems = manifest_errors(manifest, validator, targets)
+        problems = manifest_errors(manifest, validator, animations)
         if case["expect"] == "valid" and problems:
             found.append(f"case {name}: expected valid, got {problems[0]}")
         if case["expect"] == "invalid" and not problems:
@@ -376,10 +414,10 @@ def case_errors(cases, fixtures, validator, targets):
     return found
 
 
-def fixture_errors(fixtures, validator, targets):
+def fixture_errors(fixtures, validator, animations):
     found = []
     for name, manifest in sorted(fixtures.items()):
-        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator, targets)]
+        found += [f"fixture {name}: {message}" for message in manifest_errors(manifest, validator, animations)]
     return found
 
 
@@ -425,15 +463,15 @@ def run(root):
     cases = load_json(root / CASES)
     found = design_value_errors(root / "design")
     found += agreement_errors(contract, schema)
-    found += token_errors(contract, token_model.load(root / "themes/classic/tokens"))
+    found += token_errors(contract, token_model.load(root / "tools/design/tokens"))
     found += icon_set_errors(contract, load_json(root / "design" / "icons" / "icons.json"))
     try:
         validator = Validator(schema)
     except SchemaError as error:
         return found + [f"schema: {error}"]
-    targets = set(contract["animations"]["targets"])
-    found += fixture_errors(fixtures, validator, targets)
-    found += case_errors(cases, fixtures, validator, targets)
+    animations = contract["animations"]
+    found += fixture_errors(fixtures, validator, animations)
+    found += case_errors(cases, fixtures, validator, animations)
     return found
 
 

@@ -943,6 +943,11 @@
       "type": "enum",
       "url": "reference/settings/playback/#playback.seek.default_mode"
     },
+    "playback.seek.drag_mode": {
+      "default": "accurate",
+      "type": "enum",
+      "url": "reference/settings/playback/#playback.seek.drag_mode"
+    },
     "playback.seek.fast_mode_snap": {
       "default": "previous",
       "type": "enum",
@@ -1050,6 +1055,7 @@
     },
     "text.caption_style.id": {
       "default": "",
+      "themeable": "optional",
       "type": "string",
       "url": "reference/settings/text/#text.caption_style.id"
     },
@@ -1184,6 +1190,36 @@
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.auto_hide_ms"
     },
+    "ui.controls.auto_hide_touch_ms": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "duration",
+      "url": "reference/settings/ui/#ui.controls.auto_hide_touch_ms"
+    },
+    "ui.controls.auto_hide_tv_ms": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "duration",
+      "url": "reference/settings/ui/#ui.controls.auto_hide_tv_ms"
+    },
+    "ui.controls.captions_button": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.controls.captions_button"
+    },
+    "ui.controls.centre_play": {
+      "default": "none",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.centre_play"
+    },
+    "ui.controls.glass": {
+      "default": "full",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.glass"
+    },
     "ui.controls.hidden": {
       "default": [],
       "type": "string_list",
@@ -1200,6 +1236,12 @@
       "type": "string_list",
       "url": "reference/settings/ui/#ui.controls.order"
     },
+    "ui.controls.quality_menu": {
+      "default": "list",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.quality_menu"
+    },
     "ui.controls.rtl_layout": {
       "default": "mirror",
       "type": "enum",
@@ -1209,6 +1251,66 @@
       "default": 5000,
       "type": "duration",
       "url": "reference/settings/ui/#ui.controls.seek_step_ms"
+    },
+    "ui.controls.shadows": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.controls.shadows"
+    },
+    "ui.controls.skip_feedback": {
+      "default": "icon",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.skip_feedback"
+    },
+    "ui.controls.spacing.bottom_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.bottom_px"
+    },
+    "ui.controls.spacing.button_gap_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.button_gap_px"
+    },
+    "ui.controls.spacing.captions_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.captions_px"
+    },
+    "ui.controls.spacing.gap_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.gap_px"
+    },
+    "ui.controls.spacing.row_gap_px": {
+      "default": 12,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.row_gap_px"
+    },
+    "ui.controls.spacing.side_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.spacing.side_px"
+    },
+    "ui.controls.volume_direction": {
+      "default": "sideways",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.volume_direction"
+    },
+    "ui.controls.volume_side": {
+      "default": "layout",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.volume_side"
     },
     "ui.controls.volume_step": {
       "default": 0.05,
@@ -1227,8 +1329,13 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.double_tap_seek.enabled"
     },
+    "ui.error.details": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.error.details"
+    },
     "ui.fullscreen.lock_orientation": {
-      "default": "landscape",
+      "default": "content",
       "type": "enum",
       "url": "reference/settings/ui/#ui.fullscreen.lock_orientation"
     },
@@ -1290,11 +1397,29 @@
       "type": "boolean",
       "url": "reference/settings/ui/#ui.pip.mirror_captions"
     },
+    "ui.progress.ad_marks": {
+      "default": "block",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.progress.ad_marks"
+    },
+    "ui.progress.awake_height_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.progress.awake_height_px"
+    },
     "ui.progress.knob": {
       "default": "always",
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.knob"
+    },
+    "ui.progress.near_opacity": {
+      "default": 0.2,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.progress.near_opacity"
     },
     "ui.progress.preview": {
       "default": "time",
@@ -1314,17 +1439,46 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.rest"
     },
+    "ui.progress.rest_height_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.progress.rest_height_px"
+    },
+    "ui.progress.rest_opacity": {
+      "default": 0.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.progress.rest_opacity"
+    },
     "ui.progress.segments": {
       "default": "none",
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.segments"
     },
+    "ui.progress.show_buffered": {
+      "default": true,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.progress.show_buffered"
+    },
     "ui.progress.wake": {
       "default": "always",
       "themeable": "required",
       "type": "enum",
       "url": "reference/settings/ui/#ui.progress.wake"
+    },
+    "ui.scroll_on_line": {
+      "default": "both",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.scroll_on_line"
+    },
+    "ui.seek_on_horizontal_scroll": {
+      "default": false,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.seek_on_horizontal_scroll"
     },
     "ui.size.aspect_ratio": {
       "default": "16:9",
@@ -1363,8 +1517,44 @@
     },
     "ui.spinner.delay_ms": {
       "default": 500,
+      "themeable": "optional",
       "type": "duration",
       "url": "reference/settings/ui/#ui.spinner.delay_ms"
+    },
+    "ui.spinner.size_px": {
+      "default": 0,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.spinner.size_px"
+    },
+    "ui.statistics.enabled": {
+      "default": true,
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.statistics.enabled"
+    },
+    "ui.surface.bottom_shade.height": {
+      "default": 0.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.height"
+    },
+    "ui.surface.bottom_shade.near_strength": {
+      "default": 1.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.near_strength"
+    },
+    "ui.surface.bottom_shade.rest_strength": {
+      "default": 1.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.rest_strength"
+    },
+    "ui.surface.bottom_shade.smallest_height": {
+      "default": 0.0,
+      "themeable": "optional",
+      "type": "double",
+      "url": "reference/settings/ui/#ui.surface.bottom_shade.smallest_height"
     },
     "ui.surface.glass.enabled": {
       "default": false,
@@ -1408,6 +1598,12 @@
       "type": "enum",
       "url": "reference/settings/ui/#ui.time.mode"
     },
+    "ui.time.separator": {
+      "default": "slash",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.time.separator"
+    },
     "ui.time.toggle": {
       "default": [],
       "themeable": "optional",
@@ -1447,6 +1643,16 @@
       "default": "auto",
       "type": "enum",
       "url": "reference/settings/video/#video.hdr.mode"
+    },
+    "video.preferred_codec": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/video/#video.preferred_codec"
+    },
+    "video.preferred_range": {
+      "default": "auto",
+      "type": "enum",
+      "url": "reference/settings/video/#video.preferred_range"
     },
     "video.tone_mapping.algorithm": {
       "default": "bt2390",

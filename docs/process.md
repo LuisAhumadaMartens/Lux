@@ -121,6 +121,10 @@ A pull request into `main` sets the classifier's
 `full_ci` output, so `ci-ok` requires the tier 2 job set; any other pull request without `full-ci` requires the tier
 1 set. A job that the changed paths do not select must report a skip, which `ci-ok` counts as a pass.
 
+Adding `full-ci` starts a new CI run for the pull request with tier 2 selected. Adding any other label starts no CI
+jobs. The skipped entries have distinct names containing `Ignored label /`, so they cannot replace `ci-ok` or
+the results of CI jobs that ran on the commit. Removing a label starts no CI run.
+
 **Promotion.** The orchestrator cuts a `promote/<name>` branch at the `staging` commit selected for promotion.
 Keep that branch frozen while the full matrix runs. To open the promotion pull request or update its description,
 the orchestrator runs the helper with a `gh` login that starts CI.
@@ -283,7 +287,7 @@ calibrated thresholds or real-device/output results remain explicit evidence gap
 | **Check C++ lint and feature policy** | Builds `debug` with pinned Linux Clang, runs clang-tidy over every owned translation unit with `WarningsAsErrors: '*'`, and enforces the ADR-0013 feature policy. |
 | **Build the C++ API reference** | Installs the pinned Doxygen 1.18.0 (checksum-verified download), proves with fixtures that undocumented and stale symbols fail, builds the reference from the installed headers and the `docs/api/cpp/` sidecars with every warning fatal, and uploads the HTML as the `cpp-api-reference` artefact. See [C++ API reference](../CONTRIBUTING.md#c-api-reference). |
 | **Check compiled shaders** | When a change touches the desktop HLSL sources or their generated outputs, `tools/shaders/` or the `sdl3-shadercross` port, configures `debug` on Linux, compares the generated shaders with their sources and uploads the `shaders-regenerated` artefact. It also checks the vertical effect coordinates on SDL GPU with lavapipe. It runs with or without `full-ci`. |
-| **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description add a label or push a commit to re-run it. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
+| **Check AI attribution** | On pull requests, fails when a commit has an assistant author or committer identity, a `Co-Authored-By` trailer naming one, or an attribution footer, or when the pull request title or description carries a footer such as "Generated with Claude Code" or a robot emoji ([`tools/ci/check_ai_attribution.py`](../tools/ci/check_ai_attribution.py)). It reads the pull request text from the event, so after editing a description push a commit to run it again. The same job rejects an added line that spells the repository `LuisAhumadaMartens/Lux` with a lower-case `l` ([`tools/ci/check_repository_casing.py`](../tools/ci/check_repository_casing.py)); lines already on the base branch are not read. Always contributes to `ci-ok`. |
 | **Validate settings** | Runs the stdlib-only TOML validator, base-revision compatibility checks, validator unit tests and deterministic parser fuzz smoke; always contributes to `ci-ok`. See [`settings/README.md`](../settings/README.md#validation). |
 | **Validate compatibility matrix** | Validates the matrix data, tier rules and evidence for supported cells, runs generator regression tests and checks the generated documentation and release-testing input for drift. See [`tools/compatibility/`](../tools/compatibility/). |
 | **Validate conformance manifest** | Validates the conformance manifest with the stdlib-only checker, rejects a stale attribution page, runs the parser and fetcher unit tests (local HTTP fixture, PyYAML parity required) and generates and verifies the synthetic clips offline; always contributes to `ci-ok`. See [`test/conformance/README.md`](../test/conformance/README.md#continuous-integration). |
@@ -334,10 +338,11 @@ NUL-delimited Git output preserves literal Unicode, tab and newline filenames.
 
 The classifier separately decides whether the **C++ API reference** job runs: for changes to `docs/api/**`, an `include/` directory under `umbra/` or `penumbra/`, `test/consumer/examples/**`, `tools/cpp-reference/**`, `errors/**`, `tools/errors/**` or the CI workflow, and, failing closed, for an empty diff or an event without a comparable base. On a labelled pull request, a change to the sidecars alone skips the C++ matrix but still builds the reference. `ci-ok` requires the job to succeed when it is needed and to be skipped otherwise.
 
-A pull request whose changes the fail-closed `wasm` classifier selects builds the WebAssembly release bundles and
-publishes size and startup reports. The promotion pull request and pull requests with `full-ci` always build them,
-compare the size and startup against the base branch and run the Wasm test suites when the classifier selects the
-changes. `ci-ok` requires the job to succeed when it is selected, including the bundle size gate. The ambient-fill
+Every pull request publishes WebAssembly size and startup reports for both release bundles against its base.
+An ordinary documentation pull request can share one build when the two trees have the same build inputs.
+The `wasm` classifier selects the changes that need the engine checks, and the full tier runs Wasm conformance
+when the classifier selects it. `ci-ok` requires the report job to succeed on each pull request, including its
+size and heap gates. The ambient-fill
 and theme animation browser tests time playback cadence only outside pull requests. Its inputs include
 CMake files and presets, the vcpkg manifest, Umbra code, the Penumbra interface and web port code, error
 catalogues, settings schemas, Wasm tools, the web loader and its smoke tests, and CI workflow changes. The

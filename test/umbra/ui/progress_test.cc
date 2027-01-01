@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -318,6 +319,46 @@ TEST(ProgressSection, VersionsOnlyWhenItsContentChanges) {
   EXPECT_GT(harness.Snapshot()->progress.version, before);
 }
 
+TEST(ProgressSection, ProjectsRestingTrackAndShadeStylingWhenEnabled) {
+  UiConfig config = ProgressConfig(ProgressWake::kHover);
+  Harness harness(config);
+  harness.Prepare(true);
+  const auto before = harness.Snapshot();
+  const auto legacy_json = ProgressSectionToJson(*before);
+  EXPECT_EQ(legacy_json.find("\"rest_height_px\""), std::string::npos);
+  EXPECT_EQ(legacy_json.find("\"bottom_shade\""), std::string::npos);
+
+  config.progress_style = ProgressStyle{
+      .rest_height_px = 4,
+      .awake_height_px = 8,
+      .rest_opacity = 0,
+      .near_opacity = 0.2,
+      .show_buffered = false,
+  };
+  config.bottom_shade = BottomShade{
+      .height = 0.42,
+      .rest_strength = 0.85,
+      .near_strength = 1,
+      .smallest_height = 0.6,
+  };
+  harness.Machine().SetConfig(config);
+  const auto after = harness.Snapshot();
+  EXPECT_GT(after->progress.version, before->progress.version);
+  EXPECT_EQ(after->progress.style, config.progress_style);
+  EXPECT_EQ(after->progress.bottom_shade, config.bottom_shade);
+  const auto json = ProgressSectionToJson(*after);
+  EXPECT_NE(json.find("\"rest_height_px\":4"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"awake_height_px\":8"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"rest_opacity\":0"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"near_opacity\":0.2"), std::string::npos) << json;
+  EXPECT_NE(json.find("\"show_buffered\":false"), std::string::npos) << json;
+  EXPECT_NE(
+      json.find("\"bottom_shade\":{\"height\":0.42,\"rest_strength\":0.85,"
+                "\"near_strength\":1,\"smallest_height\":0.6}"),
+      std::string::npos)
+      << json;
+}
+
 TEST(ProgressSection, SerialisesEveryParameter) {
   UiConfig config = ProgressConfig(ProgressWake::kProximity);
   config.progress_knob = ProgressKnob::kAwake;
@@ -342,6 +383,132 @@ TEST(ProgressSection, SerialisesEveryParameter) {
   EXPECT_NE(json.find("\"time_mode\":\"split_remaining\""), std::string::npos)
       << json;
   EXPECT_NE(json.find("\"time_toggle\":true"), std::string::npos) << json;
+}
+
+constexpr Micros kSecond = 1'000'000;
+
+std::optional<AdPlayback> Ad(Harness& harness) {
+  return harness.Snapshot()->seek_bar.ad;
+}
+
+void StartAd(Harness& harness, std::uint32_t index, std::uint32_t size) {
+  harness.Send(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi,
+                                          .skippable = false,
+                                          .provider_owns_skip = false,
+                                          .countdown_seconds = 0,
+                                          .pod_index = index,
+                                          .pod_size = size,
+                                          .click_through = false}});
+}
+
+void ReportAd(Harness& harness, Micros position,
+              std::optional<Micros> duration) {
+  harness.Send(EngineEvent{AdPlaybackStarted{}});
+  harness.Send(EngineEvent{
+      AdProgressChanged{.position_us = position, .duration_us = duration}});
+}
+
+TEST(AdProgress, CarriesTheKnownPositionAndDuration) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_FALSE(Ad(harness).has_value());
+  StartAd(harness, 0, 1);
+  ReportAd(harness, 3 * kSecond, 15 * kSecond);
+  const std::optional<AdPlayback> ad = Ad(harness);
+  ASSERT_TRUE(ad.has_value());
+  EXPECT_EQ(ad->playhead.position_us, 3 * kSecond);
+  EXPECT_EQ(ad->playhead.rate, 1.0);
+  EXPECT_EQ(ad->playhead.anchor_us, harness.NowMicros());
+  EXPECT_EQ(ad->duration_us, 15 * kSecond);
+}
+
+TEST(AdProgress, SaysWhenTheDurationIsNotKnown) {
+  Harness harness;
+  harness.Prepare(true);
+  StartAd(harness, 0, 1);
+  ReportAd(harness, 3 * kSecond, std::nullopt);
+  ASSERT_TRUE(Ad(harness).has_value());
+  EXPECT_FALSE(Ad(harness)->duration_us.has_value());
+  EXPECT_NE(SectionToJson(*harness.Snapshot(), Section::kSeekBar)
+                .find("\"duration_us\":null},\"scrub\""),
+            std::string::npos);
+}
+
+TEST(AdProgress, StandsStillWhilePausedAndNeverPassesTheDuration) {
+  Harness harness;
+  harness.Prepare(true);
+  StartAd(harness, 0, 1);
+  ReportAd(harness, 3 * kSecond, 5 * kSecond);
+  harness.AdvanceMillis(1000);
+  harness.Send(EngineEvent{AdPlaybackPaused{}});
+  EXPECT_EQ(Ad(harness)->playhead.position_us, 4 * kSecond);
+  EXPECT_EQ(Ad(harness)->playhead.rate, 0.0);
+  harness.AdvanceMillis(1000);
+  harness.Send(EngineEvent{AdPlaybackResumed{}});
+  EXPECT_EQ(Ad(harness)->playhead.position_us, 4 * kSecond);
+  harness.AdvanceMillis(3000);
+  harness.Send(EngineEvent{AdBufferingStarted{}});
+  EXPECT_EQ(Ad(harness)->playhead.position_us, 5 * kSecond);
+}
+
+TEST(AdProgress, StartsAgainForEachAdOfAPodAndEndsWithTheContent) {
+  Harness harness;
+  harness.Prepare(true);
+  StartAd(harness, 1, 2);
+  ReportAd(harness, 9 * kSecond, 10 * kSecond);
+  StartAd(harness, 2, 2);
+  EXPECT_EQ(Ad(harness)->playhead.position_us, 0);
+  EXPECT_FALSE(Ad(harness)->duration_us.has_value());
+  ReportAd(harness, kSecond, 20 * kSecond);
+  EXPECT_EQ(Ad(harness)->duration_us, 20 * kSecond);
+  harness.Send(EngineEvent{AdBreakEnded{}});
+  EXPECT_FALSE(Ad(harness).has_value());
+}
+
+std::vector<Chapter> Chapters(Harness& harness) {
+  return harness.Snapshot()->seek_bar.chapters;
+}
+
+TEST(Chapters, AreEmptyForContentWithoutThem) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_TRUE(Chapters(harness).empty());
+  EXPECT_EQ(SectionToJson(*harness.Snapshot(), Section::kSeekBar)
+                .find("\"chapters\""),
+            std::string::npos);
+}
+
+TEST(Chapters, KeepTheirGapsInOrder) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(EngineEvent{ChaptersChanged{
+      .chapters = {
+          {.start_us = 30 * kSecond, .end_us = 40 * kSecond, .title = "Second"},
+          {.start_us = 0, .end_us = 10 * kSecond, .title = "First"}}}});
+  const std::vector<Chapter> expected{
+      {.start_us = 0, .end_us = 10 * kSecond, .title = "First"},
+      {.start_us = 30 * kSecond, .end_us = 40 * kSecond, .title = "Second"}};
+  EXPECT_EQ(Chapters(harness), expected);
+}
+
+TEST(Chapters, DropEmptyEntriesTrimOverlapsAndAreBounded) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(EngineEvent{ChaptersChanged{
+      .chapters = {
+          {.start_us = 0, .end_us = 20 * kSecond, .title = "Long"},
+          {.start_us = 10 * kSecond, .end_us = 30 * kSecond, .title = "Next"},
+          {.start_us = 40 * kSecond, .end_us = 40 * kSecond, .title = "Empty"},
+          {.start_us = -kSecond, .end_us = kSecond, .title = "Early"}}}});
+  ASSERT_EQ(Chapters(harness).size(), 2U);
+  EXPECT_EQ(Chapters(harness).front().end_us, 10 * kSecond);
+  std::vector<Chapter> many;
+  many.reserve(300);
+  for (Micros index = 0; index < 300; ++index) {
+    many.push_back({.start_us = index, .end_us = index + 1, .title = ""});
+  }
+  harness.Send(EngineEvent{ChaptersChanged{.chapters = many}});
+  EXPECT_EQ(Chapters(harness).size(), 256U);
 }
 
 }

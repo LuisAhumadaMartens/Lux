@@ -127,7 +127,7 @@ test("the playground loads its engine and checks a theme under its policy", { sk
   await page.locator("#play-preview").click();
   await page.waitForFunction(() => document.getElementById("preview").currentTime > 0);
   await page.locator("#theme-bundle:not([disabled])").waitFor();
-  await page.locator("#theme-bundle").setInputFiles(join(import.meta.dirname, "../../../themes/classic.lux"));
+  await page.locator("#theme-bundle").setInputFiles(join(import.meta.dirname, "../../../themes/daylight.lux"));
   await page.locator("#theme-check-status", { hasText: /pass|error|warning|problem/i }).waitFor();
   await context.close();
   assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
@@ -136,6 +136,13 @@ test("the playground loads its engine and checks a theme under its policy", { sk
 test("the published demo lists themes and names a shared calibration preset in each language", { skip }, async () => {
   const { context, page, violations, errors } = await watched();
   try {
+    const officialThemes = JSON.parse(await readFile(join(siteDirectory, "demo/themes.json"), "utf8"));
+    const themeIds = officialThemes.map(({ id }) => id);
+    const themeNames = officialThemes.map(({ name }) => name);
+    assert.equal(officialThemes.length, 17);
+    assert.equal(themeIds[0], "cat.lux.theme.dawn");
+    assert.equal(themeNames[0], "Dawn");
+    assert.doesNotMatch(themeNames.join("\n"), /\b(?:classic|edge|inline)\b/i);
     for (const [path, label, presetTitle] of [
       ["demo/", "Theme", "A/V calibration markers in MPEG-TS"],
       ["es/demo/", "Diseño", "Marcas de calibración en MPEG-TS"],
@@ -145,7 +152,10 @@ test("the published demo lists themes and names a shared calibration preset in e
       const themes = page.getByRole("combobox", { name: label, exact: true });
       await themes.waitFor({ timeout: 5_000 });
       await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
-      assert.ok(await themes.locator("option").count() > 1, path);
+      const options = themes.locator("option");
+      assert.deepEqual(await options.evaluateAll((items) => items.map(({ value }) => value)), themeIds, path);
+      assert.deepEqual(await options.allTextContents(), themeNames, path);
+      assert.equal(await themes.inputValue(), "cat.lux.theme.dawn", path);
       const selected = page.locator('button[data-preset="av-markers-ts"][aria-pressed="true"]');
       await selected.getByText("HLS", { exact: true }).waitFor();
       assert.equal(await selected.getAttribute("title"), presetTitle);
@@ -162,6 +172,64 @@ test("the published demo lists themes and names a shared calibration preset in e
   }
 });
 
+test("the published demo previews and resets theme options in each language", { skip }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  try {
+    for (const [path, next, reset, skipSeconds] of [
+      ["demo/", "Next theme", "Reset preview settings", "Skip seconds"],
+      ["es/demo/", "Diseño siguiente", "Restablecer ajustes de vista previa", "Segundos de salto"],
+      ["ca/demo/", "Tema següent", "Restableix els ajustos de previsualització", "Segons de salt"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
+      await page.locator("html[data-demo=ready]").waitFor({ timeout: 15_000 });
+      const themes = page.locator("#theme-select");
+      const defaultTheme = await themes.inputValue();
+      await page.getByRole("button", { name: next, exact: true }).press("Enter");
+      await page.waitForFunction(
+        (id) => document.getElementById("theme-select").value !== id, defaultTheme,
+      );
+      await themes.selectOption("cat.lux.theme.laser");
+      await page.getByLabel("Controls", { exact: true }).selectOption("always");
+      await page.getByRole("spinbutton", { name: skipSeconds, exact: true }).waitFor();
+      await page.waitForFunction(() => new URLSearchParams(location.hash.slice(1))
+        .get("set.ui.theme.options") === "controls=always");
+      const link = new URL(await page.locator("#permalink").inputValue());
+      assert.equal(link.searchParams.get("preset"), "av-markers-ts");
+      assert.equal(new URLSearchParams(link.hash.slice(1)).get("set.ui.theme.options"), "controls=always");
+      await page.getByRole("button", { name: reset, exact: true }).click();
+      await page.waitForFunction(() => !location.hash.includes("set.ui.theme"));
+      assert.equal(await themes.inputValue(), defaultTheme);
+    }
+    assert.deepEqual({ violations, errors }, { violations: [], errors: [] });
+  } finally {
+    await context.close();
+  }
+});
+
+test("the published demo offers the sample ad in each language", { skip: skip || !withDemoEngine }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  try {
+    await page.route("https://media.lux.cat/**", (route) => route.abort());
+    for (const [path, play] of [
+      ["demo/", "Play a sample ad"],
+      ["es/demo/", "Reproducir un anuncio de ejemplo"],
+      ["ca/demo/", "Reprodueix un anunci d’exemple"],
+    ]) {
+      await page.goto(`${origin}/${path}?preset=av-markers-ts`);
+      await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
+      await page.locator("#poster.initial").waitFor();
+      await page.getByRole("button", { name: play, exact: true }).click();
+      await page.locator("#player video[data-sample-ad]").waitFor({ state: "attached" });
+      await page.locator("#player").waitFor();
+      assert.equal(await page.locator("#poster.initial").count(), 0, path);
+    }
+    assert.deepEqual(violations, []);
+    assert.deepEqual(errors.filter((error) => !error.includes("media.lux.cat") && !error.includes("ERR_FAILED")), []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("a guide example uses the compiled themes in the published demo", { skip: skip || !withDemoEngine }, async () => {
   const { context, page } = await watched();
   try {
@@ -170,10 +238,10 @@ test("a guide example uses the compiled themes in the published demo", { skip: s
     await page.locator("aside .sample").click();
     assert.equal(new URL(page.url()).searchParams.get("preset"), "flower-progressive");
     await page.locator("html[data-demo=ready][data-engine=ready]").waitFor();
-    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("cat.lux.theme.edge");
+    await page.getByRole("combobox", { name: "Theme", exact: true }).selectOption("cat.lux.theme.laser");
     await page.locator('#player [data-region="edge"]').waitFor({ state: "attached" });
     const report = await page.locator("#player").evaluate((element) => element.player.getThemeReport());
-    assert.equal(report.id, "cat.lux.theme.edge");
+    assert.equal(report.id, "cat.lux.theme.laser");
     assert.equal(report.applied, true);
   } finally {
     await context.close();
@@ -206,7 +274,7 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
       assert.deepEqual(previewRequests, [], path);
     }
     const themes = page.getByRole("combobox", { name: "Theme", exact: true });
-    await themes.selectOption("cat.lux.theme.edge");
+    await themes.selectOption("cat.lux.theme.laser");
     assert.deepEqual(previewRequests, []);
     await page.getByRole("button", { name: "Play preview", exact: true }).press("Enter");
     if (withDemoEngine) {
@@ -221,11 +289,11 @@ test("the homepage loads its preview engine only after Play", { skip, timeout: 1
       await edge.waitFor({ state: "attached" });
       const player = page.locator("#player");
       const playback = await player.evaluateHandle((element) => element.player);
-      await themes.selectOption("cat.lux.theme.classic");
+      await themes.selectOption("cat.lux.theme.daylight");
       await edge.waitFor({ state: "detached" });
       assert.equal(await player.evaluate((element, original) => element.player === original, playback), true);
       const report = await player.evaluate((element) => element.player.getThemeReport());
-      assert.equal(report.id, "cat.lux.theme.classic");
+      assert.equal(report.id, "cat.lux.theme.daylight");
       assert.equal(report.applied, true);
       await playback.dispose();
     } else {

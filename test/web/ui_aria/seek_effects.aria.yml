@@ -5,6 +5,5 @@
     - button "Mute"
     - slider "Volume": "1"
     - text: 5:00 / 10:00
-    - button "Statistics"
     - button "Full screen"
   - status: Playback position changed to 300 seconds

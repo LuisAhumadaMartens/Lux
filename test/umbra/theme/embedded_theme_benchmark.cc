@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -50,28 +51,33 @@ bool Activate(const std::string& id) {
   if (!animations.ok() || !reduced_animations.ok()) {
     return false;
   }
-  if (!animations->empty() || !reduced_animations->empty()) {
-    absl::StatusOr<IconMap> drawings =
-        DecodeIconsSection(body(ThemeSection::kIcons));
-    absl::StatusOr<IconMap> decorations =
-        DecodeDecorationsSection(body(ThemeSection::kIcons));
-    if (!drawings.ok() || !decorations.ok()) {
-      return false;
-    }
-    benchmark::DoNotOptimize(drawings);
-    benchmark::DoNotOptimize(decorations);
-  }
   const absl::StatusOr<std::string> theme_id =
       DecodeThemeId(body(ThemeSection::kPalette));
   absl::StatusOr<TokenMap> tokens =
       DecodeTokensSection(body(ThemeSection::kTokens));
-  const absl::StatusOr<IconMap> icons =
-      DecodeIconsSection(body(ThemeSection::kIcons));
-  if (!theme_id.ok() || !tokens.ok() || !icons.ok() || icons->empty()) {
+  if (!theme_id.ok() || !tokens.ok()) {
     return false;
   }
   benchmark::DoNotOptimize(tokens);
-  for (const auto& [name, icon] : *icons) {
+  IconMap icons;
+  if (!animations->empty() || !reduced_animations->empty()) {
+    auto drawings = DecodeDrawingsSection(body(ThemeSection::kIcons));
+    if (!drawings.ok()) {
+      return false;
+    }
+    benchmark::DoNotOptimize(drawings->decorations);
+    icons = std::move(drawings->icons);
+  } else {
+    auto drawings = DecodeIconsSection(body(ThemeSection::kIcons));
+    if (!drawings.ok()) {
+      return false;
+    }
+    icons = *std::move(drawings);
+  }
+  if (icons.empty()) {
+    return false;
+  }
+  for (const auto& [name, icon] : icons) {
     const absl::StatusOr<CoverageBitmap> bitmap =
         RasteriseIcon(icon, kIconPixels, kIconPixels);
     if (!bitmap.ok()) {
@@ -92,11 +98,12 @@ void ResolveAndDrawEmbeddedTheme(benchmark::State& state, const char* id) {
     }
   }
 }
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, classic, "cat.lux.theme.classic")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, daylight,
+                  "cat.lux.theme.daylight")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, inline, "cat.lux.theme.inline")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, comet, "cat.lux.theme.comet")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, edge, "cat.lux.theme.edge")
+BENCHMARK_CAPTURE(ResolveAndDrawEmbeddedTheme, laser, "cat.lux.theme.laser")
     ->Unit(benchmark::kMicrosecond);
 
 }

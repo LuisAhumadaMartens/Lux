@@ -4,6 +4,7 @@ import json
 import pathlib
 import re
 import sys
+import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOURCE = pathlib.Path('design/icons/icons.json')
@@ -17,18 +18,21 @@ MAX_ICONS = 64
 NAME = re.compile(r'[a-z][a-z0-9_]*\Z')
 IDENTIFIER = re.compile(r'[A-Z][A-Za-z0-9]*\Z')
 NUMBER = r'[0-9]+(?:\.[0-9]+)?'
+PATH_DATA = re.compile(r'M[0-9MAvlzZ .\-]+\Z')
 COMMAND = re.compile(rf'(?:M {NUMBER} {NUMBER}|L {NUMBER} {NUMBER}|C(?: {NUMBER}){{6}}|Z)(?: |\Z)')
 
 
-def load(root):
+def load_catalogue(root):
     icons = json.loads((root / SOURCE).read_text())['icons']
     tokens = set()
     ids = set()
     if not icons or len(icons) > MAX_ICONS:
         raise ValueError('icon count exceeds capacity')
     for icon in icons:
-        if set(icon) - {'name', 'id', 'path', 'aliases'}:
+        if set(icon) - {'name', 'id', 'path', 'aliases', 'svg', 'legacyPath', 'fixed'}:
             raise ValueError('unknown icon fields')
+        if 'fixed' in icon and icon['fixed'] is not True:
+            raise ValueError('fixed must be true when present')
         if not NAME.fullmatch(icon['name']) or not IDENTIFIER.fullmatch(icon['id']):
             raise ValueError('invalid icon name or identifier')
         if icon['id'] in ids:
@@ -38,10 +42,28 @@ def load(root):
             if not NAME.fullmatch(name) or name in tokens:
                 raise ValueError('invalid or duplicate token')
             tokens.add(name)
-        contours(icon['path'])
+        if 'svg' in icon:
+            if 'path' in icon or 'aliases' in icon:
+                raise ValueError('a theme glyph has one drawing and no aliases')
+            try:
+                element = ET.fromstring(icon['svg'])
+            except ET.ParseError as error:
+                raise ValueError('invalid SVG glyph') from error
+            if element.tag != 'path' or 'd' not in element.attrib or len(element):
+                raise ValueError('a theme glyph must be one SVG path')
+            if 'legacyPath' in icon:
+                contours(icon['legacyPath'])
+        else:
+            if 'legacyPath' in icon:
+                raise ValueError('a legacy path is only needed when a glyph changes')
+            contours(icon['path'])
     if 'Dot' not in ids:
         raise ValueError('missing fallback icon')
     return icons
+
+
+def load(root):
+    return [icon for icon in load_catalogue(root) if 'path' in icon]
 
 
 def load_web_only(root):
@@ -56,6 +78,39 @@ def load_web_only(root):
         taken.add(icon['name'])
         contours(icon['path'])
     return icons
+
+
+def load_strokes(root):
+    strokes = json.loads((root / SOURCE).read_text()).get('strokes', [])
+    names = set()
+    for stroke in strokes:
+        if set(stroke) != {'name', 'arc', 'tip'}:
+            raise ValueError('unknown stroked drawing fields')
+        if not NAME.fullmatch(stroke['name']) or stroke['name'] in names:
+            raise ValueError('invalid or duplicate stroked drawing')
+        if not all(PATH_DATA.fullmatch(stroke[part]) for part in ('arc', 'tip')):
+            raise ValueError('invalid stroked drawing')
+        names.add(stroke['name'])
+    return strokes
+
+
+def path_element(data):
+    return f'R"(<path d="{data}")"'
+
+
+def stroke_outputs(strokes):
+    constants = ''.join(
+        f'inline constexpr StrokedDrawing k{"".join(word.capitalize() for word in stroke["name"].split("_"))}{{\n'
+        f'    .arc = {path_element(stroke["arc"])},\n    .tip = {path_element(stroke["tip"])},\n'
+        f'    .outline = {path_element(stroke["arc"] + stroke["tip"])}}};\n'
+        for stroke in strokes
+    )
+    header = ('#ifndef LUX_DESKTOP_UI_GENERATED_STROKED_DRAWINGS_H_\n#define LUX_DESKTOP_UI_GENERATED_STROKED_DRAWINGS_H_\n\n'
+              '#include <string_view>\n\nnamespace lux::desktop_ui {\n\nstruct StrokedDrawing {\n  std::string_view arc;\n'
+              '  std::string_view tip;\n  std::string_view outline;\n};\n\n' + constants + '\n}\n\n#endif\n')
+    values = {stroke['name']: {'arc': stroke['arc'], 'tip': stroke['tip']} for stroke in strokes}
+    module = f'export const STROKES = {json.dumps(values, indent=2)};\n'
+    return {HEADERS / 'stroked_drawings.h': header.encode(), WEB / 'strokes.mjs': module.encode()}
 
 
 def orientation(a, b, c):
@@ -150,13 +205,18 @@ def contours(path):
     return result
 
 
-def outputs(icons, web_only=()):
+def outputs(icons, web_only=(), theme_glyphs=()):
     files = {}
-    entries = ',\n'.join('  k' + icon['id'] for icon in icons)
-    files[HEADERS / 'icon_ids.h'] = ('#ifndef LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n#define LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n\n#include <cstddef>\n#include <cstdint>\n\nnamespace lux::desktop_ui {\n\nenum class IconId : std::uint8_t {\n' + entries + '\n};\n\ninline constexpr std::size_t kIconCount = ' + str(len(icons)) + ';\n\n}\n\n#endif\n').encode()
-    pairs = [(name, icon['id']) for icon in icons for name in [icon['name'], *icon.get('aliases', [])]]
+    desktop = [*icons, *theme_glyphs]
+    entries = ',\n'.join('  k' + icon['id'] for icon in desktop)
+    files[HEADERS / 'icon_ids.h'] = ('#ifndef LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n#define LUX_DESKTOP_UI_GENERATED_ICON_IDS_H_\n\n#include <cstddef>\n#include <cstdint>\n\nnamespace lux::desktop_ui {\n\nenum class IconId : std::uint8_t {\n' + entries + '\n};\n\ninline constexpr std::size_t kIconCount = ' + str(len(desktop)) + ';\n\n}\n\n#endif\n').encode()
+    pairs = [(name, icon['id']) for icon in desktop for name in [icon['name'], *icon.get('aliases', [])]]
     files[DESKTOP / 'icon_tokens.inc'] = (''.join('    {.token = "icon.' + name + '", .icon = IconId::k' + ident + '},\n' for name, ident in pairs)).encode()
-    files[DESKTOP / 'icon_names.inc'] = (''.join('    {.icon = IconId::k' + icon['id'] + ', .name = "' + icon['name'] + '"},\n' for icon in icons)).encode()
+    files[DESKTOP / 'icon_names.inc'] = (''.join(
+        f'    {{.icon = IconId::k{icon["id"]}, .name = "{icon["name"]}", '
+        f'.has_legacy_fallback = {str("svg" in icon or "fixed" in icon).lower()}}},\n'
+        for icon in desktop
+    )).encode()
     files[APPLE / 'Contents.json'] = b'{"info":{"author":"xcode","version":1}}\n'
     sheet = []
     for index, icon in enumerate(icons):
@@ -171,6 +231,11 @@ def outputs(icons, web_only=()):
         sheet.append(f'<g transform="translate({(index % 6) * 100} {(index // 6) * 70})"><path transform="translate(38 2)" d="{path}"/><text x="50" y="46" text-anchor="middle" font-size="8">{name}</text></g>')
     files[WEB / 'sheet.svg'] = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 ' + str(((len(icons) + 5) // 6) * 70) + '">' + ''.join(sheet) + '</svg>\n').encode()
     web_tokens = {f'icon.{name}': f'{icon["name"]}.svg' for icon in icons for name in [icon['name'], *icon.get('aliases', [])]}
+    for icon in theme_glyphs:
+        file = icon['name'] + '.svg'
+        drawing = f'<path d="{icon["legacyPath"]}"/>' if 'legacyPath' in icon else icon['svg']
+        files[WEB / file] = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{drawing}</svg>\n'.encode()
+        web_tokens['icon.' + icon['name']] = file
     for icon in web_only:
         files[WEB / (icon['name'] + '.svg')] = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{icon["path"]}"/></svg>\n'.encode()
         web_tokens['icon.' + icon['name']] = icon['name'] + '.svg'
@@ -194,7 +259,13 @@ def main(argv=None):
     parser.add_argument('--check', action='store_true')
     args = parser.parse_args(argv)
     try:
-        files = outputs(load(ROOT), load_web_only(ROOT))
+        catalogue = load_catalogue(ROOT)
+        files = outputs(
+            [icon for icon in catalogue if 'path' in icon],
+            load_web_only(ROOT),
+            [icon for icon in catalogue if 'svg' in icon],
+        )
+        files.update(stroke_outputs(load_strokes(ROOT)))
     except (ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1

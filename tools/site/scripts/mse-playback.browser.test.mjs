@@ -4,6 +4,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { gzipSync } from "node:zlib";
 
 import {
   browserTypes, checkDashSeekEvidence, chromium, createFixtureServer, firefox, fixtures, isGStreamerWebKit,
@@ -553,6 +554,8 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
       });
       player.src = new URL("/clip.webm", location.href).href;
       player.load();
+      const warnings = [];
+      player.addEventListener("warning", (event) => warnings.push(event.detail.error?.code));
       const vtt = player.addTextTrackFromUrl(new URL("/captions.vtt", location.href).href, 0, "English", "en");
       const srt = player.addTextTrackFromUrl(new URL("/captions.srt", location.href).href, 1, "Deutsch", "de");
       const broken = player.addTextTrackFromUrl(new URL("/broken.vtt", location.href).href, 0, "Broken", "");
@@ -563,6 +566,7 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
       }
       await player.play();
       await until(() => player.getTextTracks().length === 2, "the unreadable tracks to go");
+      await until(() => warnings.filter((code) => code === 3).length >= 2, "subtitle warnings");
       await until(() => video.currentTime > 0.3, "playback");
       await until(() => vtt.activeCues.length === 1 && srt.activeCues.length === 1, "the cues");
       const state = {
@@ -579,10 +583,20 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
           }
         })(),
       };
+      player.src = new URL("/clip.webm?again", location.href).href;
+      const labels = () => player.getTextTracks().map((track) => track.label);
+      state.afterSource = labels();
+      player.removeTextTrack(vtt);
+      state.afterRemoval = labels();
+      player.removeTextTrack(srt);
+      state.afterAll = labels();
       player.dispose();
       return state;
     });
     assert.deepEqual(failures, []);
+    assert.deepEqual(result.afterSource, ["English", "Deutsch"]);
+    assert.deepEqual(result.afterRemoval, ["Deutsch"]);
+    assert.deepEqual(result.afterAll, []);
     assert.deepEqual(result.immediate, [[0, "English", "en"], [1, "Deutsch", "de"], [0, "Broken", ""], [0, "Missing", ""]]);
     assert.deepEqual(result.remaining, [[0, "English", "en"], [1, "Deutsch", "de"]]);
     assert.deepEqual(result.vtt, ["Hello from a sideloaded file"]);
@@ -594,6 +608,70 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
     }
     server.closeAllConnections();
     await new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+  }
+});
+
+test("sideloads complete gzip WebVTT with visible and hidden encoding headers", { skip }, async () => {
+  const firstCue = "The first cue. ".repeat(40).trimEnd();
+  const lastCue = "The final cue follows the compressed length.";
+  const first = `WEBVTT\n\n00:00:00.000 --> 00:00:01.000\n${firstCue}\n\n`;
+  const plain = Buffer.from(`${first}00:00:01.000 --> 00:00:02.000\n${lastCue}\n`);
+  const compressed = gzipSync(plain);
+  assert.ok(compressed.length < Buffer.byteLength(first));
+  const addFiles = (files) => {
+    files.set("/plain.vtt", {
+      body: plain, type: "text/vtt", headers: { "content-length": plain.length },
+    });
+    const gzip = {
+      body: compressed, type: "text/vtt", headers: {
+        "content-encoding": "gzip", "content-length": compressed.length,
+      },
+    };
+    files.set("/gzip.vtt", gzip);
+    files.set("/gzip-exposed.vtt", {
+      ...gzip, headers: { ...gzip.headers, "access-control-expose-headers": "content-encoding" },
+    });
+  };
+  const same = await createFixtureServer({ addFiles });
+  let cross;
+  let browser;
+  try {
+    cross = await createFixtureServer({ addFiles });
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    await page.goto(same.origin);
+    const urls = {
+      plain: `${same.origin}/plain.vtt`,
+      sameOrigin: `${same.origin}/gzip.vtt`,
+      exposed: `${cross.origin}/gzip-exposed.vtt`,
+      hidden: `${cross.origin}/gzip.vtt`,
+    };
+    await page.evaluate(async (sources) => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const video = document.createElement("video");
+      document.body.append(video);
+      const player = LuxPlayer.create(await createModule(), { video });
+      const tracks = Object.entries(sources).map(([label, url]) =>
+        player.addTextTrackFromUrl(url, 0, label, "en"));
+      globalThis.fixture = { player, tracks };
+    }, urls);
+    await page.waitForFunction(() => globalThis.fixture.tracks.every((track) => track.cues.length === 2));
+    const result = await page.evaluate(() => {
+      const { player, tracks } = globalThis.fixture;
+      const labels = player.getTextTracks().map((track) => track.label);
+      const cues = tracks.map((track) => track.cues.map((cue) => cue.runs.map((run) => run.text).join("")));
+      player.dispose();
+      return { labels, cues };
+    });
+    assert.deepEqual(result.labels, Object.keys(urls));
+    assert.deepEqual(result.cues, Object.keys(urls).map(() => [firstCue, lastCue]));
+  } finally {
+    await browser?.close();
+    await Promise.all([same, cross].filter(Boolean).map(({ server }) => {
+      server.closeAllConnections();
+      return new Promise((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+    }));
   }
 });
 
@@ -966,12 +1044,10 @@ test("the engine is told the element's size and the height of the decoded video"
 });
 
 async function addElementModules(files) {
-  for (const directory of ["web", "web/generated"]) {
-    for (const name of await readdir(resolve(repositoryRoot, directory))) {
-      if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
-        const path = directory === "web" ? `/${name}` : `/generated/${name}`;
-        files.set(path, { body: await readFile(resolve(repositoryRoot, directory, name)), type: "text/javascript" });
-      }
+  const directory = resolve(repositoryRoot, "web");
+  for (const name of await readdir(directory, { recursive: true })) {
+    if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
+      files.set(`/${name}`, { body: await readFile(resolve(directory, name)), type: "text/javascript" });
     }
   }
   files.set("/media/clip.webm", files.get("/clip.webm"));

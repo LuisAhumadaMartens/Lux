@@ -24,6 +24,9 @@ namespace umbra::demux {
 
 class FlvDemuxer final : public Demuxer {
  public:
+  [[nodiscard]] source::SourceType Type() const override {
+    return source::SourceType::kFlv;
+  }
   explicit FlvDemuxer(DemuxerOutput& output);
 
   void SetSourceInfo(std::optional<uint64_t> size, bool seekable) override;

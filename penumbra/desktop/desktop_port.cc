@@ -2,10 +2,12 @@
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -44,7 +46,6 @@
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/display_policy.h"
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
-#include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/http_content_range.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/rtmp_byte_stream_provider.h"
@@ -66,6 +67,7 @@
 #include "penumbra/desktop/video/video_sink.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/desktop/worker_decoder.h"
+#include "penumbra/file_stream/file_byte_stream_provider.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/crypto_provider.h"
@@ -93,6 +95,15 @@
 #include "penumbra/subtitle_charset/platform_converter.h"
 
 namespace penumbra::desktop {
+
+void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
+  const auto remaining = std::chrono::ceil<std::chrono::nanoseconds>(
+      deadline - std::chrono::steady_clock::now());
+  if (remaining.count() > 0) {
+    SDL_DelayPrecise(static_cast<uint64_t>(remaining.count()));
+  }
+}
+
 namespace {
 
 struct PlayerClockProbe {
@@ -194,6 +205,24 @@ class DesktopTaskRunner final : public ControlTaskRunner {
   std::thread worker_;
 };
 
+absl::Status PrimeCapturePresenter(GpuPresenter& presenter) {
+  constexpr std::array<uint8_t, 4> kBlackLuma{16, 16, 16, 16};
+  constexpr uint8_t kNeutralChroma = 128;
+  DecodedVideoFrame frame;
+  frame.format = PixelFormat::kI420;
+  frame.width = 2;
+  frame.height = 2;
+  frame.planes = {VideoPlane{.data = kBlackLuma.data(), .stride = 2},
+                  VideoPlane{.data = &kNeutralChroma, .stride = 1},
+                  VideoPlane{.data = &kNeutralChroma, .stride = 1}};
+  PresentRequest request;
+  request.frame = &frame;
+  if (const auto status = presenter.Present(request); !status.ok()) {
+    return status;
+  }
+  return presenter.ReadbackTarget().status();
+}
+
 class CapturingVideoSink final : public VideoSink {
  public:
   CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture,
@@ -229,11 +258,10 @@ class CapturingVideoSink final : public VideoSink {
     presenter_ = std::move(*presenter);
     if (overlay_ != nullptr) {
       presenter_->SetOverlaySource(overlay_);
-      if (const absl::Status primed = presenter_->Present(PresentRequest{});
-          !primed.ok()) {
-        capture_->SetFailure(primed.ToString());
-        return primed;
-      }
+    }
+    if (const auto status = PrimeCapturePresenter(*presenter_); !status.ok()) {
+      capture_->SetFailure(status.ToString());
+      return status;
     }
     frames_ = std::move(frames);
     started_ = true;
@@ -297,6 +325,7 @@ class CapturingVideoSink final : public VideoSink {
   }
 
   void Run() {
+    static_cast<void>(SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH));
     constexpr auto kInterval = std::chrono::milliseconds(2);
     auto deadline = std::chrono::steady_clock::now();
     auto playback_anchor = deadline;
@@ -380,6 +409,8 @@ class CapturingAudioSink final : public AudioSink {
 
  private:
   void Run() {
+    static_cast<void>(
+        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL));
     const auto channels = static_cast<size_t>(format_.channel_count);
     const size_t window_frames =
         std::max(static_cast<size_t>(format_.sample_rate / 100), size_t{1});
@@ -1039,9 +1070,11 @@ class DesktopPort final : public Port,
     ApplyDecodePolicy();
     auto probe = std::make_shared<PlayerClockProbe>();
     clock_probe_ = probe;
-    auto player =
-        CreateReferencePlayer(std::move(config), std::move(callbacks), *this,
-                              control_runner_, monotonic_micros_);
+    ReferencePlayerOptions options;
+    options.audio_converter = this;
+    auto player = CreateReferencePlayer(std::move(config), std::move(callbacks),
+                                        *this, control_runner_,
+                                        monotonic_micros_, std::move(options));
     if (!player.ok()) {
       clock_probe_.reset();
       return player.status();
@@ -1429,7 +1462,7 @@ class DesktopPort final : public Port,
         .first->second.get();
   }
 
-  class LeasedPlayer final : public Player, public ReferencePlayerTestHooks {
+  class LeasedPlayer final : public Player {
    public:
     LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<int> lease,
                  std::shared_ptr<PlayerClockProbe> probe,
@@ -1495,12 +1528,8 @@ class DesktopPort final : public Port,
       return player_->GetCurrentFrame(track_id);
     }
     absl::Status Stop() override { return player_->Stop(); }
-    absl::Status InjectError(PortError error) override {
-      auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player_.get());
-      if (hooks == nullptr) {
-        return absl::UnimplementedError("the player has no error injection");
-      }
-      return hooks->InjectError(std::move(error));
+    [[nodiscard]] PlayerTestHooks* TestHooks() override {
+      return player_->TestHooks();
     }
 
    private:
@@ -1692,7 +1721,7 @@ absl::Status desktop::SetMonotonicClockForTesting(
 
 absl::Status desktop::InjectPlayerErrorForTesting(Player& player,
                                                   PortError error) {
-  auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(&player);
+  PlayerTestHooks* const hooks = player.TestHooks();
   if (hooks == nullptr) {
     return absl::InvalidArgumentError("not a desktop player");
   }

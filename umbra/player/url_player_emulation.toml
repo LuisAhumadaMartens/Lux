@@ -157,6 +157,12 @@ note = "Umbra fetches, parses and renders the track against the URL player's clo
 
 [[member]]
 kind = "extension"
+name = "removeTextTrack"
+support = "full"
+note = "Only tracks that the application added can be removed, and Umbra holds those itself."
+
+[[member]]
+kind = "extension"
 name = "addTimedMetadataListener"
 support = "emulated"
 note = "Listeners are accepted but receive nothing, because the platform player demuxes the media and Umbra does not see its emsg boxes or ID3 tags."

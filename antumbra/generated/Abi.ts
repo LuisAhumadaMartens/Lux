@@ -85,6 +85,23 @@ export enum LuxVideoTrackKind {
   Metadata = 8,
 }
 
+export enum LuxVideoCodecFamily {
+  Unknown = 0,
+  H264 = 1,
+  Hevc = 2,
+  Av1 = 3,
+  Vp9 = 4,
+  Vp8 = 5,
+  Theora = 6,
+}
+
+export enum LuxVideoDynamicRange {
+  Sdr = 0,
+  Pq = 1,
+  Hlg = 2,
+  DolbyVision = 3,
+}
+
 export enum LuxStyledCueFlag {
   SnapToLines = 1,
   LineAuto = 2,
@@ -309,6 +326,7 @@ export enum LuxUiEffect {
   AdClickThrough = 6,
   AdPause = 7,
   AdResume = 8,
+  PlayNext = 9,
 }
 
 export enum LuxUiIntent {
@@ -358,6 +376,22 @@ export enum LuxUiIntent {
   AdClickThrough = 43,
   PointerTrackDistance = 44,
   CycleTimeMode = 45,
+  UseInput = 46,
+  DismissNotice = 47,
+  PlayNext = 48,
+  CancelUpNext = 49,
+  ReportUpNext = 50,
+  StatisticsHoldBegin = 51,
+  StatisticsHoldMove = 52,
+  StatisticsHoldEnd = 53,
+  StatisticsHoldCancel = 54,
+  StatisticsShowCode = 55,
+  StatisticsEnterCode = 56,
+  StatisticsClose = 57,
+  ReportAdVolume = 58,
+  ToggleErrorDetails = 59,
+  PointerLeftPlayer = 60,
+  PointerEnteredPlayer = 61,
 }
 
 export interface LuxLoadStartEvent {

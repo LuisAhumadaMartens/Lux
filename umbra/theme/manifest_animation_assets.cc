@@ -95,6 +95,9 @@ std::string TargetKind(std::string_view target) {
   if (target.find('.', dot + 1) != std::string_view::npos) {
     return {};
   }
+  if (head == "menu") {
+    return std::string(target);
+  }
   if (head == "icon") {
     return "icon.part";
   }
@@ -115,6 +118,9 @@ RestEnds RestFor(const std::string& slot, const AnimationSlot& info,
                  std::string_view target) {
   if (info.is_loop || slot == "controls.hide" || info.direction == "mirrored") {
     return {.start = false, .end = false};
+  }
+  if (slot == "menu.close") {
+    return {.start = true, .end = false};
   }
   if (info.direction == "reversible") {
     return {.start = target != "preview", .end = true};
@@ -173,6 +179,9 @@ class AssetChecker {
       CheckAnimation(name, info, slot.main, false);
       if (slot.reduced.has_value()) {
         CheckAnimation(name, info, *slot.reduced, true);
+      }
+      if (slot.tv.has_value()) {
+        CheckAnimation(name, info, *slot.tv, false);
       }
     }
   }

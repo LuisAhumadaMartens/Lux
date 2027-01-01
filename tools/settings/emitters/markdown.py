@@ -192,6 +192,8 @@ class MarkdownEmitter(Emitter):
         ]
         if namespace_of(setting.key) == "ui":
             rows.append(("Themeable", code(setting.themeable)))
+        if setting.theme_owned:
+            rows.append(("Owned by the theme", "yes"))
         if setting.deprecated:
             rows.append(("Deprecated", setting.deprecated_since))
         for alias, since, removal in setting.aliases:

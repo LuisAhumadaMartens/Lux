@@ -6,15 +6,36 @@ import { playgroundPolicy, withPolicy } from "../scripts/content-security-policy
 
 const repositoryRoot = fileURLToPath(new URL("../../../", import.meta.url));
 
-function writeThemeSource(destination) {
-  const root = join(repositoryRoot, "themes/classic");
-  const files = readdirSync(root, { recursive: true, withFileTypes: true })
+function folderFiles(root) {
+  return readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(root, join(entry.parentPath, entry.name)).replaceAll("\\", "/"))
     .filter((path) => path.split("/").every((segment) => !segment.startsWith(".")))
     .sort();
-  const source = Object.fromEntries(files.map((path) =>
-    [path, readFileSync(join(root, path)).toString("base64")]));
+}
+
+export function starterTheme() {
+  const theme = join(repositoryRoot, "themes/daylight");
+  const tokens = join(repositoryRoot, "tools/design/tokens");
+  const manifest = JSON.parse(readFileSync(join(theme, "theme.json"), "utf8"));
+  const declared = [...manifest.tokens.base, ...Object.values(manifest.tokens.contexts)
+    .flatMap((contexts) => Object.values(contexts).flat())];
+  const shared = new Set(folderFiles(tokens).map((name) => `tokens/${name}`));
+  manifest.tokens.base = manifest.tokens.base.filter((path) => shared.has(path));
+  const files = new Map(folderFiles(theme)
+    .filter((path) => !path.startsWith("tokens/"))
+    .map((path) => [path, readFileSync(join(theme, path))]));
+  for (const path of declared.filter((path) => shared.has(path))) {
+    files.set(path, readFileSync(join(tokens, path.slice("tokens/".length))));
+  }
+  files.set("theme.json", Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`));
+  return files;
+}
+
+function writeThemeSource(destination) {
+  const source = Object.fromEntries([...starterTheme()]
+    .sort(([left], [right]) => left < right ? -1 : 1)
+    .map(([path, content]) => [path, content.toString("base64")]));
   writeFileSync(destination, JSON.stringify(source));
 }
 

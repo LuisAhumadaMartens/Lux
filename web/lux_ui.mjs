@@ -68,7 +68,8 @@ export const LuxUiEffect = Object.freeze({
   SET_CAPTION_MIRRORING: 5,
   AD_CLICK_THROUGH: 6,
   AD_PAUSE: 7,
-  AD_RESUME: 8
+  AD_RESUME: 8,
+  PLAY_NEXT: 9
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -117,7 +118,23 @@ export const LuxUiIntent = Object.freeze({
   SEEK_TO_LIVE: 42,
   AD_CLICK_THROUGH: 43,
   POINTER_TRACK_DISTANCE: 44,
-  CYCLE_TIME_MODE: 45
+  CYCLE_TIME_MODE: 45,
+  USE_INPUT: 46,
+  DISMISS_NOTICE: 47,
+  PLAY_NEXT: 48,
+  CANCEL_UP_NEXT: 49,
+  REPORT_UP_NEXT: 50,
+  STATISTICS_HOLD_BEGIN: 51,
+  STATISTICS_HOLD_MOVE: 52,
+  STATISTICS_HOLD_END: 53,
+  STATISTICS_HOLD_CANCEL: 54,
+  STATISTICS_SHOW_CODE: 55,
+  STATISTICS_ENTER_CODE: 56,
+  STATISTICS_CLOSE: 57,
+  REPORT_AD_VOLUME: 58,
+  TOGGLE_ERROR_DETAILS: 59,
+  POINTER_LEFT_PLAYER: 60,
+  POINTER_ENTERED_PLAYER: 61
 });
 
 export const luxUiSectionNames = Object.freeze([
@@ -153,7 +170,7 @@ const configSize = 16;
 const intentSize = 24;
 const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
-const adEventSize = 40;
+const adEventSize = 48;
 const uint32Max = 2 ** 32 - 1;
 const adEventTypes = Object.freeze({
   adbreakstart: LuxUiAdEvent.BREAK_START,
@@ -355,6 +372,9 @@ export class LuxUi extends EventTarget {
       if (frame.changed !== 0) {
         this.dispatchEvent(new CustomEvent("frame", { detail: frame }));
       }
+      if (!this.released) {
+        this.drainEffects();
+      }
     };
     try {
       this.intentPointer = allocate(module, intentSize);
@@ -517,6 +537,7 @@ export class LuxUi extends EventTarget {
       module.HEAPU32[base + 5] = 0;
       module.HEAPF64[(pointer + 24) >>> 3] = adSeconds(event.currentTime);
       module.HEAPF64[(pointer + 32) >>> 3] = adSeconds(event.skipOffset);
+      module.HEAPF64[(pointer + 40) >>> 3] = adSeconds(event.duration);
       status = module._lux_ui_report_ad_event(this.handle, pointer);
     } finally {
       module._free(pointer);

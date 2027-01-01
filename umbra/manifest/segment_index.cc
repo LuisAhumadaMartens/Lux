@@ -372,7 +372,7 @@ MediaTime ExplicitSegmentIndex::EndOf(std::size_t position) const {
 }
 
 bool ExplicitSegmentIndex::Equals(const SegmentIndex& other) const {
-  const auto* that = dynamic_cast<const ExplicitSegmentIndex*>(&other);
+  const auto* that = other.AsExplicit();
   return that != nullptr &&
          FirstSequenceNumber() == that->FirstSequenceNumber() &&
          InitSections() == that->InitSections() &&
@@ -542,7 +542,7 @@ Segment TemplateSegmentIndex::At(std::size_t position) const {
 }
 
 bool TemplateSegmentIndex::Equals(const SegmentIndex& other) const {
-  const auto* that = dynamic_cast<const TemplateSegmentIndex*>(&other);
+  const auto* that = other.AsTemplate();
   return that != nullptr &&
          FirstSequenceNumber() == that->FirstSequenceNumber() &&
          media_template_ == that->media_template_ &&

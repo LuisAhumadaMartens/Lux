@@ -27,6 +27,7 @@
 #include "penumbra/android/video_decoder.h"
 #include "penumbra/android/video_output.h"
 #include "penumbra/android/video_sink.h"
+#include "penumbra/file_stream/file_byte_stream_provider.h"
 #include "penumbra/http_stream/http_byte_stream_provider.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
@@ -201,8 +202,11 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
     if (!config.output_mode.has_value()) {
       PunchOutVideo(config.streams);
     }
-    auto player = CreateReferencePlayer(std::move(config), std::move(callbacks),
-                                        *this, control_runner_);
+    ReferencePlayerOptions options;
+    options.audio_converter = this;
+    auto player =
+        CreateReferencePlayer(std::move(config), std::move(callbacks), *this,
+                              control_runner_, {}, std::move(options));
     if (!player.ok()) {
       return player.status();
     }
@@ -351,7 +355,7 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
 
   [[nodiscard]] std::vector<std::shared_ptr<ByteStreamProvider>>
   ByteStreamProviders() const override {
-    return {http_provider_};
+    return {http_provider_, file_provider_};
   }
 
   [[nodiscard]] std::vector<std::shared_ptr<ElementaryStreamProvider>>
@@ -423,6 +427,8 @@ class AndroidPort final : public Port, public PortableAudioConverterProvider {
   std::shared_ptr<AndroidVideoOutput> output_;
   PcmAudioCodecPlatform pcm_codecs_;
   std::shared_ptr<HttpByteStreamProvider> http_provider_;
+  std::shared_ptr<FileByteStreamProvider> file_provider_ =
+      std::make_shared<FileByteStreamProvider>();
   std::shared_ptr<ControlTaskRunner> control_runner_;
   std::unique_ptr<AndroidCaptionPreferenceProvider> caption_preferences_;
   std::shared_ptr<MemoryPressureObserver> memory_pressure_observer_;

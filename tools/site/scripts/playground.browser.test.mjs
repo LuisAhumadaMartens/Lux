@@ -143,8 +143,15 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     assert.equal(await background.getAttribute("aria-invalid"), "true");
     const shared = await page.getByLabel("Share this preview").inputValue();
     assert.match(shared, /#color.control.background=%23ffffff/);
+    await page.getByLabel("color.surface.scrim", { exact: true }).fill("#00000020");
+    await background.fill("#ffffff00");
+    assert.match(await buttonContrast.innerText(), /1\.\d\d:1\s+Below 4\.5:1/);
+    await page.getByLabel("color.surface.scrim", { exact: true }).fill("");
     await background.fill("#00000080");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /15\.65:1\s+Meets 4\.5:1 in preview/);
+    await page.getByLabel("color.surface.base", { exact: true }).fill("#00000080");
+    assert.match(await page.getByRole("row").filter({ hasText: "color.text.primary / color.surface.base" }).innerText(),
+      /Needs a backdrop/);
 
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();
@@ -222,7 +229,7 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     assert.equal(await background.getAttribute("aria-invalid"), "true");
 
     await background.fill("oklch(20% 0.04 260 / 50%)");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /13\.56:1\s+Meets 4\.5:1 in preview/);
     const shared = await page.getByLabel("Share this preview").inputValue();
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();
@@ -265,7 +272,7 @@ test("exports a complete edited theme and a source patch, and rejects an unexpor
     await page.getByLabel("color.accent.played", { exact: true }).fill("#ff8800");
     assert.match(await status.innerText(), /^1 override ready\.$/);
     const text = await patch.inputValue();
-    assert.match(text, /^diff --git a\/themes\/classic\/tokens\/primitives\.tokens\.json b\//);
+    assert.match(text, /^diff --git a\/tools\/design\/tokens\/primitives\.tokens\.json b\//);
     assert.match(text, /^\+\s+"hex": "#ff8800"$/m);
     assert.match(text, /^\+\s+"\$value": "\{playground\.color\.accent\.played\.value\}",$/m);
     const patchLink = page.getByRole("link", { name: "Download patch" });
@@ -354,7 +361,7 @@ test("packaged Wasm preview plays captions, opens settings and renders a playbac
     await page.getByRole("button", { name: "Preview playback error" }).click();
     const error = page.locator("lux-player [part=error]");
     await error.waitFor({ timeout: 5000 });
-    assert.match(await error.innerText(), /Playback error/);
+    assert.match(await error.innerText(), /LUX-\d{4}/);
     await page.getByRole("button", { name: "Play sample with captions" }).click();
     await error.waitFor({ state: "hidden", timeout: 5000 });
     await page.getByText("Caption preview", { exact: true }).waitFor({ timeout: 5000 });
@@ -389,8 +396,8 @@ test("a chosen theme folder and bundle are checked in the page", { skip: engine 
     const status = page.locator("#theme-check-status");
     await page.getByText("Nothing is uploaded.").waitFor();
     await page.getByLabel("Check as an official theme").check();
-    await page.getByLabel("Theme folder").setInputFiles(join(repositoryRoot, "themes/classic"));
-    await status.filter({ hasText: "classic is accepted" }).waitFor();
+    await page.getByLabel("Theme folder").setInputFiles(join(repositoryRoot, "themes/daylight"));
+    await status.filter({ hasText: "daylight is accepted" }).waitFor();
 
     await page.getByLabel("Theme bundle").setInputFiles(
       join(repositoryRoot, "test/fuzz/theme_bundle_fuzzer/corpus/minimal.lux"));

@@ -49,7 +49,7 @@ def render_reference(catalogue, command):
         "\\file lux/design_tokens/design_tokens.h",
         "Design tokens as constexpr values, resolved for a context.",
         "",
-        f"Generated from themes/classic/tokens/ by `{command}`; do not edit it by hand.",
+        f"Generated from tools/design/tokens/ by `{command}`; do not edit it by hand.",
         "",
         "\\namespace lux",
         "Lux's top-level namespace for design tokens.",

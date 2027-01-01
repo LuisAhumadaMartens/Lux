@@ -96,6 +96,15 @@ struct Ellipse {
   }
 };
 
+SvgPoint Rounded(SvgPoint point) {
+  constexpr double kScale = 1e9;
+  const auto round = [](double value) {
+    const double scaled = std::round(value * kScale);
+    return std::isfinite(scaled) ? (scaled / kScale) + 0.0 : value;
+  };
+  return {.x = round(point.x), .y = round(point.y)};
+}
+
 struct ArcAngles {
   double start;
   double extent;
@@ -341,11 +350,13 @@ absl::Status AppendSvgArc(std::vector<SvgCommand>& commands, size_t limit,
     const auto point =
         i + 1 == segments
             ? end
-            : Add(start, Scale(ellipse.Tangent(angles->start + (delta / 2)),
-                               2 * std::sin(delta / 2)));
+            : Rounded(
+                  Add(start, Scale(ellipse.Tangent(angles->start + (delta / 2)),
+                                   2 * std::sin(delta / 2))));
     const auto first =
-        Add(current, Scale(ellipse.Tangent(angle - step), step / 3));
-    const auto second = Add(point, Scale(ellipse.Tangent(angle), -step / 3));
+        Rounded(Add(current, Scale(ellipse.Tangent(angle - step), step / 3)));
+    const auto second =
+        Rounded(Add(point, Scale(ellipse.Tangent(angle), -step / 3)));
     const auto status = Emit(commands, limit,
                              {.op = SvgOp::kCubic,
                               .end = point,

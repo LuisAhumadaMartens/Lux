@@ -6,6 +6,8 @@ import re
 import subprocess
 import tempfile
 
+from build_xcframework import official_themes
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SELECTOR = "LuxConsumerTests/LuxThemeGoldenTests/testOfficialThemeGoldens"
@@ -13,9 +15,9 @@ SELECTOR = "LuxConsumerTests/LuxThemeGoldenTests/testOfficialThemeGoldens"
 
 def expected_names():
     state = json.loads((ROOT / "test/fixtures/themes/golden_state.json").read_text())
-    themes = json.loads((ROOT / "themes/index.json").read_text())["themes"]
+    themes = official_themes(ROOT)["themes"]
     return {f"theme_{theme['path']}_{layout}_{scheme}.png"
-            for theme in themes for layout in state["frames"] for scheme in state["schemes"]}
+            for theme in themes for layout in state["frames"] for scheme in theme["schemes"]}
 
 
 def exported_frames(directory):

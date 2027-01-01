@@ -31,10 +31,10 @@ class LuxThemeBindingsTest {
                     assertTrue(created.applied)
                     assertNull(created.registered)
 
-                    player.setSetting(LuxSettings.UI_THEME_ID, "cat.lux.theme.edge")
+                    player.setSetting(LuxSettings.UI_THEME_ID, "cat.lux.theme.laser")
                     val switched = requireNotNull(player.themeReport)
                     assertTrue(switched.applied)
-                    assertEquals("cat.lux.theme.edge", switched.id)
+                    assertEquals("cat.lux.theme.laser", switched.id)
 
                     player.setSetting(LuxSettings.UI_THEME_ID, "cat.example.theme.nowhere")
                     val refused = requireNotNull(player.themeReport)

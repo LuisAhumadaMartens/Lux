@@ -42,6 +42,11 @@ The view queues activity callbacks on the main thread, so an activity that alrea
 before or after calling `super`. Once the activity has reported the transition, the queued report leaves the
 current presentation in place, including any restored fullscreen state.
 
+The picture-in-picture window shows the activity itself, so Android needs no second caption track. While
+`ui.pip.mirror_captions` is on, which is the default, `LuxPlayerView` keeps drawing the `captions` composable in the
+window. With it off, the captions leave with the controls. Lux reads the setting when picture-in-picture starts. Draw
+captions relative to the size of the view, so that they stay in proportion in the small window.
+
 ## What it draws
 
 - The seek bar with the buffered ranges and the ad markers, and the time or the distance from the live edge.
@@ -78,7 +83,8 @@ cue or region identifiers and the safe rectangle. All rectangles use pixels rela
 Apply each returned pixel offset when drawing its group. Supply the
 caption document’s avoidance preference and the view’s reduced-motion preference. The chrome measures each
 visible surface, including individual items in the transparent ad band, and drops it when it leaves the view.
-A group whose home rectangle touches no visible UI keeps a zero offset. A collision moves a group at once, and
+A group whose home rectangle touches no visible UI keeps a zero offset. When no position in the safe rectangle is
+clear, the group moves up or down to where it covers the least UI. A collision moves a group at once, and
 any other move waits 100 ms, as [ADR-0087](../adr/0087-move-captions-around-visible-ui.md) specifies.
 
 With standalone `LuxPlayerChrome`, create a `LuxCaptionLayoutState` per view and pass it as `captionLayout`.

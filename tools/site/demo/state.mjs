@@ -89,7 +89,19 @@ export function readSelection(search) {
   };
 }
 
-export function permalinkFor(href, selection) {
+export const sampleAdDefaults = Object.freeze({ muted: true, count: 1, skip: false, link: false });
+
+export function readAdChoices(search) {
+  const parameters = new URLSearchParams(search);
+  return {
+    muted: parameters.get("ad-muted") !== "0",
+    count: parameters.get("ad-count") === "2" ? 2 : sampleAdDefaults.count,
+    skip: parameters.get("ad-skip") === "1",
+    link: parameters.get("ad-link") === "1",
+  };
+}
+
+export function permalinkFor(href, selection, ad = sampleAdDefaults) {
   const url = new URL(href);
   url.search = "";
   url.hash = "";
@@ -100,6 +112,18 @@ export function permalinkFor(href, selection) {
   }
   if (selection?.sub) {
     url.searchParams.set("sub", selection.sub);
+  }
+  if (!ad.muted) {
+    url.searchParams.set("ad-muted", "0");
+  }
+  if (ad.count !== sampleAdDefaults.count) {
+    url.searchParams.set("ad-count", String(ad.count));
+  }
+  if (ad.skip) {
+    url.searchParams.set("ad-skip", "1");
+  }
+  if (ad.link) {
+    url.searchParams.set("ad-link", "1");
   }
   return url.href;
 }

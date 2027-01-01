@@ -40,6 +40,7 @@ struct TrackSpec {
   int64_t stop = 0;
   int64_t stagger_ms = 0;
   std::vector<KeyframeSpec> keyframes;
+  std::optional<BottomTranslationHeight> bottom_height;
 };
 
 struct AnimationSpec {
@@ -54,6 +55,7 @@ struct AnimationSpec {
 struct SlotAnimation {
   AnimationSpec main;
   std::optional<AnimationSpec> reduced;
+  std::optional<AnimationSpec> tv;
 };
 
 using AnimationSet = std::map<std::string, SlotAnimation>;

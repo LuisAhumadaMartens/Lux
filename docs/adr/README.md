@@ -74,7 +74,7 @@ Settled decisions. Open questions live in
 | [0066](0066-compute-rtsp-digest-hashes-through-the-crypto-provider.md) | Compute RTSP Digest hashes through the crypto provider | Accepted |
 | [0067](0067-play-apple-sample-buffers-through-a-port-owned-player-that-reuses-the-presentation-controller.md) | Play Apple sample buffers through a port-owned player that reuses the presentation controller (recovery of the software fallback amended by [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md)) | Accepted |
 | [0068](0068-author-token-colours-in-oklch-and-map-gamuts-in-the-generator.md) | Author token colours in OKLCH and map gamuts in the generator | Accepted |
-| [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted |
+| [0069](0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) | Load every look from a theme folder through one resolver in Umbra | Accepted. Presentation ownership refined by [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) |
 | [0070](0070-size-the-player-from-a-preferred-aspect-ratio-and-fill-the-frame-through-bounded-filter-stacks.md) | Size the player from a preferred aspect ratio and fill the frame through bounded filter stacks (native fit on every platform superseded in part by [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)) | Accepted |
 | [0071](0071-replay-the-api-conformance-traces-through-each-sdk-with-a-test-only-c-driver.md) | Replay the API conformance traces through each SDK with a test-only C driver | Accepted |
 | [0072](0072-hand-one-output-between-the-content-and-a-creative-state-machine.md) | Hand one output between the content and a creative state machine | Accepted |
@@ -102,5 +102,15 @@ Settled decisions. Open questions live in
 | [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) | Retry a media segment request that the server answers with 425 Too Early | Accepted on merge |
 | [0095](0095-play-a-host-providers-ad-media-through-linear-ad-calls-on-the-player.md) | Play a host provider's ad media through linear ad calls on the player | Accepted on merge |
 | [0096](0096-offer-learn-more-for-a-host-reported-ad-with-a-click-through.md) | Offer Learn more for a host-reported ad with a click-through | Accepted on merge |
+| [0098](0098-render-plug-in-panels-with-the-settings-menu.md) | Render plug-in panels with the settings menu | Accepted on merge |
+| [0099](0099-project-replay-as-a-built-in-centre-control.md) | Project Replay as a built-in centre control | Accepted on merge |
+| [0100](0100-project-live-rewind-in-the-shared-controls.md) | Project live rewind in the shared controls | Accepted |
+| [0103](0103-time-playback-notices-in-the-shared-ui.md) | Time playback notices in the shared UI | Accepted on merge |
+| [0104](0104-open-statistics-with-a-hidden-hold-and-code.md) | Open statistics with a hidden hold and code | Accepted on merge |
+| [0106](0106-keep-player-policy-in-settings-and-presentation-in-the-theme.md) | Keep player policy in settings and presentation in the theme | Accepted on merge |
+| [0107](0107-slide-the-picture-to-change-fullscreen.md) | Slide the picture to enter and leave fullscreen | Accepted on merge |
+| [0108](0108-select-ordered-content-sources-within-one-load.md) | Select ordered content sources within one load | Accepted on merge |
+| [0109](0109-take-chapters-from-a-text-track-and-ad-progress-from-provider-events.md) | Take chapters from a text track and ad progress from provider events | Accepted on merge |
+| [0110](0110-group-the-quality-menu-by-resolution-and-keep-variant-choice-in-settings.md) | Group the quality menu by resolution and keep the variant choice in settings | Accepted on merge |
 
 New ADRs start from [0000-template.md](0000-template.md).

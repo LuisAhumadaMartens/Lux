@@ -163,6 +163,15 @@ std::map<std::string, SurfaceStyle, std::less<>> SurfaceStylesOf(
 
 }
 
+std::optional<Rgba> Style::ReplayDiscColour() const {
+  const auto disc = surfaces.find("replay-disc");
+  if (disc == surfaces.end() ||
+      disc->second.kind != umbra::theme::SurfaceKind::kSolid) {
+    return std::nullopt;
+  }
+  return disc->second.colour;
+}
+
 Style StyleOf(const umbra::theme::TokenMap& tokens,
               umbra::theme::Palette palette) {
   const Reader read(tokens, palette);
@@ -185,6 +194,8 @@ Style StyleOf(const umbra::theme::TokenMap& tokens,
   style.disabled_opacity = read.Number(TokenId::kOpacityDisabled);
   style.scrim = read.Colour(TokenId::kColorSurfaceScrim);
   style.elevated = read.Colour(TokenId::kColorSurfaceElevated);
+  style.overlay = read.Colour(TokenId::kColorSurfaceOverlay);
+  style.menu_hover = read.Colour(TokenId::kColorControlHover);
   style.border = read.Colour(TokenId::kColorBorderSubtle);
   style.text_primary = read.Colour(TokenId::kColorTextPrimary);
   style.text_secondary = read.Colour(TokenId::kColorTextSecondary);
@@ -228,8 +239,36 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   if (!surfaces.ok()) {
     return surfaces.status();
   }
+  const absl::StatusOr<std::string> settings_menu =
+      umbra::theme::DecodeSettingsMenu(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!settings_menu.ok()) {
+    return settings_menu.status();
+  }
+  const absl::StatusOr<umbra::theme::ThemeStatistics> statistics =
+      umbra::theme::DecodeStatisticsStyle(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!statistics.ok()) {
+    return statistics.status();
+  }
+  const absl::StatusOr<bool> detailed =
+      umbra::theme::DecodeDetailed(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!detailed.ok()) {
+    return detailed.status();
+  }
+  const absl::StatusOr<bool> reconnecting =
+      umbra::theme::DecodeThemedReconnect(feed.Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kAnimations)));
+  if (!reconnecting.ok()) {
+    return reconnecting.status();
+  }
   Style style = StyleOf(*tokens, palette);
+  style.themed_reconnecting = *reconnecting;
+  style.detailed = *detailed;
   style.surfaces = SurfaceStylesOf(*surfaces, style, palette);
+  style.settings_menu = *settings_menu;
+  style.statistics = *statistics;
   return style;
 }
 

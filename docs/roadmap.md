@@ -17,7 +17,7 @@ flowchart LR
 
 ## Where things stand
 
-M0 and M1 are complete. M2 to M5 are partly built. HLS and DASH parsing and segment playback, text parsers,
+M0 to M3 are complete. M4 and M5 are partly built. HLS and DASH parsing and segment playback, text parsers,
 VAST parsing and ad scheduling, and the web bindings are available. Work on M6 to M11 is ongoing. The
 [README](../README.md#what-works-today) records what was run and observed on `main`, area by area, and the
 [milestones](https://github.com/LuisAhumadaMartens/Lux/milestones) show open and closed issues.

@@ -1586,8 +1586,7 @@ TEST(DashOpenSeriesTest, ParserMarksEpochPublishedDurationTemplatesAsOpen) {
   const auto parsed = ParseDashMpd(ReadFixture("livesim2-testpic-2s.mpd"));
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   for (const auto& set : parsed->periods.front()->switching_sets) {
-    const auto* index = dynamic_cast<const TemplateSegmentIndex*>(
-        set->tracks.front()->segments.Index());
+    const auto* index = set->tracks.front()->segments.Index()->AsTemplate();
     ASSERT_NE(index, nullptr);
     ASSERT_TRUE(index->OpenSeries().has_value());
     EXPECT_EQ(index->OpenSeries()->duration_ticks, 2);
@@ -1614,8 +1613,7 @@ TEST(DashOpenSeriesTest, ClosedPeriodsAndTimelinesAreNeverOpen) {
     SCOPED_TRACE(xml);
     const auto parsed = ParseDashMpd(xml);
     ASSERT_TRUE(parsed.ok()) << parsed.status();
-    const auto* index = dynamic_cast<const TemplateSegmentIndex*>(
-        FirstTrack(*parsed).segments.Index());
+    const auto* index = FirstTrack(*parsed).segments.Index()->AsTemplate();
     ASSERT_NE(index, nullptr);
     EXPECT_FALSE(index->OpenSeries().has_value());
   }
@@ -1631,8 +1629,7 @@ TEST(DashOpenSeriesTest,
   const auto parsed = ParseDashMpd(xml);
   ASSERT_TRUE(parsed.ok()) << parsed.status();
   for (const auto& set : parsed->periods.front()->switching_sets) {
-    const auto* index = dynamic_cast<const TemplateSegmentIndex*>(
-        set->tracks.front()->segments.Index());
+    const auto* index = set->tracks.front()->segments.Index()->AsTemplate();
     ASSERT_NE(index, nullptr);
     ASSERT_TRUE(index->OpenSeries().has_value());
     EXPECT_EQ(index->OpenSeries()->first_sequence_number, 0);

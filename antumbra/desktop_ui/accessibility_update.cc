@@ -15,6 +15,11 @@ void Mark(std::uint8_t& changes, AccessibleChange change, bool differs) {
   }
 }
 
+bool SameElement(const AccessibleNode* previous, const AccessibleNode& next) {
+  return previous != nullptr && previous->role == next.role &&
+         previous->menu_target == next.menu_target;
+}
+
 std::uint8_t Changes(const AccessibleNode& before,
                      const AccessibleNode& after) {
   std::uint8_t changes = 0;
@@ -57,7 +62,7 @@ AccessibilityUpdate DiffAccessibilityTrees(const AccessibilityTree* previous,
   for (const AccessibleNode& node : next.nodes) {
     const AccessibleNode* before =
         previous == nullptr ? nullptr : previous->Find(node.id);
-    if (before == nullptr || before->role != node.role) {
+    if (!SameElement(before, node)) {
       update.added.push_back(node.id);
       continue;
     }
@@ -68,7 +73,7 @@ AccessibilityUpdate DiffAccessibilityTrees(const AccessibilityTree* previous,
   if (previous != nullptr) {
     for (const AccessibleNode& node : previous->nodes) {
       const AccessibleNode* after = next.Find(node.id);
-      if (after == nullptr || after->role != node.role) {
+      if (!SameElement(after, node)) {
         update.removed.push_back(node.id);
       }
     }

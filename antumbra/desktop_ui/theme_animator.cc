@@ -21,6 +21,7 @@
 #include "lux/desktop_ui/vector_pose.h"
 #include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/replay_defaults.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/animation.h"
 #include "umbra/ui/state.h"
@@ -195,6 +196,7 @@ void Join(Pose& pose, const Pose& other) {
   pose.opacity *= other.opacity;
   pose.translate.x += other.translate.x;
   pose.translate.y += other.translate.y;
+  pose.translate_y_px += other.translate_y_px;
   pose.scale.x *= other.scale.x;
   pose.scale.y *= other.scale.y;
   pose.rotate += other.rotate;
@@ -220,7 +222,7 @@ std::int64_t Longest(const ResolvedAnimation& animation, std::size_t targets) {
 
 bool Pose::Still() const {
   return opacity == 1 && translate == Point{} && scale == Point{1, 1} &&
-         rotate == 0;
+         rotate == 0 && translate_y_px == 0;
 }
 
 Affine Pose::Over(const Rect& box) const {
@@ -246,7 +248,8 @@ Affine Pose::Over(const Rect& box) const {
       .d = cosine,
       .e = turned.x - (turned.x * cosine) + (turned.y * sine),
       .f = turned.y - (turned.x * sine) - (turned.y * cosine)};
-  return Affine::Translation(translate.x * box.width, translate.y * box.height)
+  return Affine::Translation(translate.x * box.width,
+                             translate.y * box.height + translate_y_px)
       .After(rotation.After(scaling));
 }
 
@@ -315,6 +318,13 @@ void ThemeAnimator::Update(const umbra::ui::ViewModel& view_model,
   if (theme_ == nullptr) {
     return;
   }
+  const umbra::ui::ControlView* replay = umbra::ui::FindControl(
+      view_model.controls.controls, umbra::ui::ControlId::kReplayCentre);
+  if (replay == nullptr || !replay->visible) {
+    replay_start_us_.reset();
+  } else if (!replay_start_us_.has_value()) {
+    replay_start_us_ = now_us;
+  }
   const umbra::ui::AnimationSection& section = view_model.animations;
   if (section.give_way) {
     transitions_ = {};
@@ -337,11 +347,15 @@ void ThemeAnimator::Update(const umbra::ui::ViewModel& view_model,
         found == theme_->animations.end()) {
       continue;
     }
+    const auto& base = found->second;
+    const bool tv = start.tv && !start.reduced && base.tv != nullptr;
+    const ResolvedAnimation& animation = tv ? *base.tv : base;
     auto [from, to] = SourcesFor(start);
     transitions_.at(Index(start.slot)) =
-        Transition{.animation = &found->second,
+        Transition{.animation = &animation,
                    .start_us = start.at_us,
-                   .end_us = start.at_us + Longest(found->second, items),
+                   .end_us = start.at_us + Longest(animation, items),
+                   .tv = tv,
                    .backwards = start.direction ==
                                 umbra::ui::AnimationDirection::kBackwards,
                    .mirrored = start.mirrored,
@@ -365,11 +379,14 @@ void ThemeAnimator::Update(const umbra::ui::ViewModel& view_model,
   const auto found = theme_->animations.find(
       std::string(umbra::ui::AnimationSlotName(looping->slot)));
   const bool still = looping->static_icon || found == theme_->animations.end();
-  if (loop_slot_ != looping->slot || loop_.still != still) {
+  const ResolvedAnimation* animation = still ? nullptr : &found->second;
+  if (animation != nullptr && looping->tv && !looping->reduced &&
+      animation->tv != nullptr) {
+    animation = animation->tv.get();
+  }
+  if (loop_slot_ != looping->slot || loop_.animation != animation) {
     loop_slot_ = looping->slot;
-    loop_ = Loop{.animation = still ? nullptr : &found->second,
-                 .start_us = now_us,
-                 .still = still};
+    loop_ = Loop{.animation = animation, .start_us = now_us, .still = still};
   }
 }
 
@@ -393,6 +410,7 @@ std::optional<ThemeAnimator::Playback> ThemeAnimator::At(
   }
   return Playback{.animation = transition->animation,
                   .elapsed_us = now_us - transition->start_us,
+                  .tv = transition->tv,
                   .backwards = transition->backwards,
                   .mirrored = transition->mirrored,
                   .from = transition->from,
@@ -404,7 +422,7 @@ bool ThemeAnimator::Playing(AnimationSlot slot, std::int64_t now_us) const {
 }
 
 bool ThemeAnimator::Active(std::int64_t now_us) const {
-  if (loop_slot_.has_value() && !loop_.still) {
+  if ((loop_slot_.has_value() && !loop_.still) || !Replay(now_us).Still()) {
     return true;
   }
   return std::ranges::any_of(transitions_, [now_us](const auto& transition) {
@@ -412,8 +430,34 @@ bool ThemeAnimator::Active(std::int64_t now_us) const {
   });
 }
 
+Pose ThemeAnimator::Replay(std::int64_t now_us) const {
+  Pose pose;
+  if (theme_ == nullptr || theme_->reduced_motion ||
+      !replay_start_us_.has_value()) {
+    return pose;
+  }
+  const std::int64_t elapsed = now_us - *replay_start_us_;
+  if (elapsed >= umbra::theme::kReplayEntranceUs) {
+    return pose;
+  }
+  const double fraction =
+      static_cast<double>(std::max<std::int64_t>(elapsed, 0)) /
+      umbra::theme::kReplayEntranceUs;
+  const umbra::theme::ResolvedEasing easing{
+      .kind = umbra::theme::EasingKind::kCurve,
+      .curve = umbra::theme::kReplayEasing,
+      .samples = {}};
+  const double progress = umbra::theme::EvaluateEasing(easing, fraction);
+  pose.opacity = static_cast<float>(progress);
+  const auto scale =
+      static_cast<float>(Lerp(umbra::theme::kReplayInitialScale, 1, progress));
+  pose.scale = {scale, scale};
+  return pose;
+}
+
 Pose ThemeAnimator::Target(AnimationSlot slot, std::string_view target,
-                           std::size_t index, std::int64_t now_us) const {
+                           std::size_t index, std::int64_t now_us,
+                           float bottom_height) const {
   Pose pose;
   const std::optional<Playback> playback = At(slot, now_us);
   if (!playback.has_value()) {
@@ -426,7 +470,15 @@ Pose ThemeAnimator::Target(AnimationSlot slot, std::string_view target,
     const double position =
         TrackPosition(*playback->animation, track.stagger_ms, index,
                       playback->elapsed_us, playback->backwards);
-    Apply(pose, track, Shown(SampleTrack(track, position)), playback->mirrored);
+    TrackValue value = Shown(SampleTrack(track, position));
+    if (track.bottom_height.has_value()) {
+      pose.translate_y_px += static_cast<float>(
+          value.numbers[1] *
+          (bottom_height * track.bottom_height->desktop_scale +
+           track.bottom_height->extra_px));
+      value.numbers[1] = 0;
+    }
+    Apply(pose, track, value, playback->mirrored);
   }
   return pose;
 }
@@ -438,16 +490,33 @@ Pose ThemeAnimator::Items(std::size_t index, std::int64_t now_us) const {
 }
 
 Pose ThemeAnimator::Region(std::string_view name, std::size_t index,
-                           std::int64_t now_us) const {
+                           std::int64_t now_us, float bottom_height) const {
   const std::string named = "region." + std::string(name);
   Pose pose;
   for (const AnimationSlot slot :
        {AnimationSlot::kControlsShow, AnimationSlot::kControlsHide,
         AnimationSlot::kError}) {
     Join(pose, Target(slot, "region", index, now_us));
-    Join(pose, Target(slot, named, index, now_us));
+    Join(pose, Target(slot, named, index, now_us, bottom_height));
   }
   return pose;
+}
+
+std::optional<float> ThemeAnimator::TvCaptionDrop(std::int64_t now_us) const {
+  for (const AnimationSlot slot :
+       {AnimationSlot::kControlsShow, AnimationSlot::kControlsHide}) {
+    const auto playback = At(slot, now_us);
+    if (!playback.has_value() || !playback->tv) {
+      continue;
+    }
+    for (const auto& track : playback->animation->tracks) {
+      if (track.target == "region.bottom" && track.bottom_height.has_value()) {
+        return static_cast<float>(
+            std::clamp(Value(*playback, track).numbers[1], 0.0, 1.0));
+      }
+    }
+  }
+  return std::nullopt;
 }
 
 Pose ThemeAnimator::Knob(std::int64_t now_us) const {
@@ -604,7 +673,8 @@ std::optional<IconMotion> ThemeAnimator::Control(umbra::ui::ControlId id,
                                                  IconId icon,
                                                  std::int64_t now_us) const {
   std::optional<AnimationSlot> slot = SlotOf(id);
-  if (!slot.has_value() && icon == IconId::kCaptions) {
+  if (!slot.has_value() &&
+      (icon == IconId::kCaptions || icon == IconId::kCaptionsOn)) {
     slot = AnimationSlot::kCaptionsToggle;
   }
   if (!slot.has_value()) {

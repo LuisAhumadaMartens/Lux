@@ -14,6 +14,7 @@ export const demoFiles = Object.freeze([
   "state.mjs",
   "presets.mjs",
   "presets.json",
+  "sample-ad.mjs",
   "demo.css",
 ]);
 
@@ -105,7 +106,16 @@ export function collectSdkFiles(root = repositoryRoot) {
 
 export function themeCatalogue(root = repositoryRoot) {
   const read = (...parts) => JSON.parse(readFileSync(join(root, "themes", ...parts), "utf8"));
-  return read("index.json").themes.map(({ id, path }) => ({ id, name: read(path, "theme.json").name }));
+  return read("index.json").themes.map(({ id, path }) => {
+    const { name, options = {} } = read(path, "theme.json");
+    return {
+      id,
+      name,
+      options: Object.entries(options).map(([key, { description, values, default: fallback }]) => ({
+        key, description, values, default: fallback,
+      })),
+    };
+  });
 }
 
 export const engineFiles = Object.freeze(["lux_web_bindings.mjs", "lux_web_bindings.wasm"]);

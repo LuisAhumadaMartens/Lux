@@ -110,10 +110,22 @@ enum class ThemeIconId(val id: String) {
     Volume_low("volume_low"),
     Volume_off("volume_off"),
     Volume_on("volume_on"),
+    Arrow_down("arrow_down"),
+    Arrow_left("arrow_left"),
+    Arrow_right("arrow_right"),
+    Arrow_up("arrow_up"),
+    Back("back"),
+    Captions_on("captions_on"),
+    Check("check"),
+    Chevron("chevron"),
+    Close("close"),
+    Copy("copy"),
+    Stats("stats"),
 }
 
 enum class ThemeControlId(val id: String) {
     Ad_learn_more("ad_learn_more"),
+    Captions("captions"),
     Fullscreen("fullscreen"),
     Live("live"),
     Mute("mute"),

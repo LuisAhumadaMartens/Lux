@@ -141,6 +141,9 @@ An offer names one model and, optionally, the URL and type of the stream that ca
 
 ### The commitment
 
+[ADR-0108](0108-select-ordered-content-sources-within-one-load.md) keeps these early support checks for each source
+attempt. The load publishes the winning ad choice when the source reaches usable metadata.
+
 Each load commits its model **at most once**. The *commitment point* is the earliest time it can commit:
 
 - **On the pipeline,** the playback path is decided, the manifest is parsed and the output is committed (ADR-0061,

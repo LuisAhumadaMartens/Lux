@@ -120,6 +120,10 @@ struct LuxPlayerControlsBody: View {
                         .modifier(LuxUIControlBarHeight(model: model))
                 }
             }
+            if let replay = model.viewModel.controls.items.first(where: { $0.isCentreReplay && $0.visible }) {
+                LuxUIControlView(control: replay, model: model, icons: icons, theme: theme, remote: remote, focus: $focused)
+                    .luxCaptionObstacle()
+            }
             if modes.spinner {
                 spinner(theme: theme)
                     .luxCaptionObstacle()
@@ -186,7 +190,7 @@ struct LuxUIControlBar: View {
     let focus: FocusState<String?>.Binding
 
     var body: some View {
-        let controls = model.viewModel.controls.items.filter(\.visible)
+        let controls = model.viewModel.controls.items.filter { $0.visible && !$0.isCentreReplay }
         let progress = controls.filter { $0.slot == "progress" }
         let leading = controls.filter { $0.slot == "leading" }
         let trailing = controls.filter { $0.slot == "trailing" }
@@ -325,6 +329,7 @@ struct LuxUISlider: View {
     let focus: FocusState<String?>.Binding
 
     @State private var scrubbing = false
+    @State private var adjustingVolume = false
 
     private var isSeekBar: Bool { control.name == "seek_bar" }
 
@@ -338,6 +343,14 @@ struct LuxUISlider: View {
                 Capsule().fill(theme.seekTrack)
                 Capsule().fill(theme.seekPlayed)
                     .frame(width: max(0, proxy.size.width * fraction))
+                if adjustingVolume {
+                    let diameter = max(theme.spacingMedium, 8)
+                    Circle()
+                        .fill(theme.focusRing)
+                        .frame(width: diameter, height: diameter)
+                        .offset(x: (rightToLeft ? -1 : 1) * max(0, proxy.size.width - diameter) * fraction)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(height: max(theme.spacingMedium, 8))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -354,8 +367,12 @@ struct LuxUISlider: View {
         .disabled(!control.enabled)
         .modifier(
             LuxUISliderRemote(
-                remote: remote, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
-                focused: focus.wrappedValue == control.name))
+                remote: remote, model: model, focusable: control.isFocusTarget, seeks: control.takesRemoteSeek,
+                focused: focus.wrappedValue == control.name,
+                adjustingVolume: $adjustingVolume,
+                volumeStep: control.name == "volume" ? { forward in
+                    step(forward != rightToLeft ? 1 : -1)
+                } : nil))
         .modifier(LuxUIFocusBinding(focus: focus, name: control.isFocusTarget ? control.name : nil))
         .modifier(
             LuxUIFocusIndicator(
@@ -363,6 +380,7 @@ struct LuxUISlider: View {
         .accessibilityElement()
         .accessibilityLabel(label)
         .accessibilityValue(accessibilityValue)
+        .accessibilityAddTraits(adjustingVolume ? .isSelected : [])
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: step(1)
@@ -506,6 +524,7 @@ struct LuxUIScrubGesture: ViewModifier {
 extension LuxUIControl {
     public var isFocusTarget: Bool { visible && enabled && focusable }
 
+    fileprivate var isCentreReplay: Bool { name == "replay_centre" }
     var takesRemoteSeek: Bool { name == "seek_bar" }
 }
 
@@ -549,16 +568,32 @@ struct LuxUIRemoteCommands: ViewModifier {
 
 struct LuxUISliderRemote: ViewModifier {
     let remote: LuxRemoteController
+    let model: LuxUIModel
     let focusable: Bool
     let seeks: Bool
     let focused: Bool
+    @Binding var adjustingVolume: Bool
+    let volumeStep: ((Bool) -> Void)?
 
     func body(content: Content) -> some View {
         #if os(tvOS)
         content
             .focusable(focusable)
-            .onMoveCommand(perform: seekCommand)
-            .onTapGesture { remote.handle(.select) }
+            .onMoveCommand(perform: moveCommand)
+            .onTapGesture {
+                if volumeStep != nil, focused, focusable {
+                    adjustingVolume.toggle()
+                    model.send(.showControls)
+                } else {
+                    remote.handle(.select)
+                }
+            }
+            .onExitCommand(perform: exitAdjustmentCommand)
+            .onChange(of: focused && focusable) { _, canAdjust in
+                if !canAdjust {
+                    adjustingVolume = false
+                }
+            }
             .background {
                 if seeks {
                     LuxUISeekHold(remote: remote, focused: focused)
@@ -571,7 +606,22 @@ struct LuxUISliderRemote: ViewModifier {
     }
 
     #if os(tvOS)
-    private var seekCommand: ((MoveCommandDirection) -> Void)? {
+    private var exitAdjustmentCommand: (() -> Void)? {
+        guard adjustingVolume, focused, focusable else { return nil }
+        return {
+            adjustingVolume = false
+            model.send(.showControls)
+        }
+    }
+
+    private var moveCommand: ((MoveCommandDirection) -> Void)? {
+        if adjustingVolume, focused, focusable, let volumeStep {
+            return { direction in
+                if direction == .left || direction == .right {
+                    volumeStep(direction == .right)
+                }
+            }
+        }
         guard seeks else { return nil }
         return { direction in
             if direction == .left || direction == .right {

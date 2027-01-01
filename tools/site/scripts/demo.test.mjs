@@ -16,7 +16,9 @@ import {
   parseSourceUrl,
   parseSubtitleUrl,
   permalinkFor,
+  readAdChoices,
   readSelection,
+  sampleAdDefaults,
   sourceKind,
   subtitleLabel,
 } from "../demo/state.mjs";
@@ -96,6 +98,18 @@ test("subtitle addresses are optional but follow the same rules as stream addres
   assert.equal(parseSubtitleUrl("a.example/en.srt").reason, "invalid");
   assert.equal(parseSubtitleUrl("https://user:secret@a.example/en.srt").reason, "credentials");
   assert.equal(parseSubtitleUrl(`https://a.example/${"x".repeat(maximumSourceLength)}`).reason, "too_long");
+});
+
+test("the sample ad choices round-trip through the permalink and leave the defaults out", () => {
+  const selection = { preset: "big-buck-bunny-dash", src: null, sub: null };
+  const base = "https://lux.cat/demo/?ad-count=2#set.ui.theme.id=cat.lux.theme.comet";
+  assert.deepEqual(readAdChoices(""), sampleAdDefaults);
+  assert.deepEqual(readAdChoices("?ad-muted=1&ad-count=7&ad-skip=yes"), sampleAdDefaults);
+  assert.equal(permalinkFor(base, selection), "https://lux.cat/demo/?preset=big-buck-bunny-dash");
+  const choices = { muted: false, count: 2, skip: true, link: true };
+  const href = permalinkFor(base, selection, choices);
+  assert.equal(new URL(href).search, "?preset=big-buck-bunny-dash&ad-muted=0&ad-count=2&ad-skip=1&ad-link=1");
+  assert.deepEqual(readAdChoices(new URL(href).search), choices);
 });
 
 test("a subtitle track is labelled with its file name", () => {
@@ -232,6 +246,7 @@ function fixtureRoot(files) {
 
 const fixtureEntries = {
   "lux.mjs": "export const lux = 1;\n",
+  "lux_ui.mjs": "export const ui = 1;\n",
   "fetch_transport.mjs": "export const a = 1;\n",
   "output_selection.mjs": "export const b = 1;\n",
   "settings_panel.mjs": "export const c = 1;\n",
@@ -270,6 +285,7 @@ test("collectSdkFiles follows imports, re-exports and module-relative assets", (
       "lazy.mjs",
       "lux.mjs",
       "lux_player_element.mjs",
+      "lux_ui.mjs",
       "nested/shared.mjs",
       "nested/two.mjs",
       "one.mjs",
@@ -337,10 +353,13 @@ test("the build copies every module a new SDK import reaches", () => {
     }
     mkdirSync(join(root, "themes/plain"), { recursive: true });
     writeFileSync(join(root, "themes/index.json"), JSON.stringify({ themes: [{ id: "example.plain", path: "plain" }] }));
-    writeFileSync(join(root, "themes/plain/theme.json"), JSON.stringify({ name: "Plain" }));
+    writeFileSync(join(root, "themes/plain/theme.json"), JSON.stringify({
+      name: "Plain",
+      options: { accent: { values: ["red", "blue"], default: "blue", tokens: { red: ["tokens/red.json"] } } },
+    }));
     buildDemo({ output: join(output, "demo"), root });
     assert.deepEqual(JSON.parse(readFileSync(join(output, "demo/themes.json"), "utf8")), [
-      { id: "example.plain", name: "Plain" },
+      { id: "example.plain", name: "Plain", options: [{ key: "accent", values: ["red", "blue"], default: "blue" }] },
     ]);
     assert.ok(existsSync(join(output, "demo/lux/fresh.mjs")));
     assert.ok(!existsSync(join(output, "demo/lux/unrelated.mjs")));
@@ -559,4 +578,13 @@ test("the emulation profiles describe a desktop, an iPhone and an Android phone"
   const copy = contextOptions("android");
   copy.viewport.width = 1;
   assert.equal(profiles.android.viewport.width, 412);
+});
+
+test("the published page has every element the demo looks up", () => {
+  const script = readFileSync(join(demoRoot, "demo.mjs"), "utf8");
+  const page = readFileSync(join(demoRoot, "../src/website/Demo.astro"), "utf8");
+  const ids = [...new Set([...script.matchAll(/\bpart\("([^"]+)"\)/g)].map(([, id]) => id))];
+  assert.ok(ids.includes("ad-play"));
+  assert.deepEqual(ids.filter((id) => !page.includes(` id="${id}"`)), []);
+  assert.deepEqual(ids.filter((id) => !indexHtml.includes(` id="${id}"`)), []);
 });

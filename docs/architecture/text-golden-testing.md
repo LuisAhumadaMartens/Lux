@@ -114,8 +114,9 @@ WebVTT and SubRip sidecars combine plain and underlined runs. The IMSC text
 fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 
 `tools/conformance/manifest.py` checks the registered cases. Every golden must
-exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
-the registered style keys must match the vocabulary.
+exist, be exercised by a test in `caption_golden_test.cc`,
+`attachment_font_test.cc` or `caption_style_golden_test.cc` and be registered,
+and the registered style keys must match the vocabulary.
 
 ### Pinned W3C IMSC render cases
 
@@ -152,7 +153,7 @@ standard caption tolerance below applies to every frame.
 | `Direction001` | 0.5 s at the default viewport | The plain paragraph, because `ltr` is the initial value. The control is the same paragraph set right-to-left and right-aligned. |
 | `Display001`, `Visibility001` | 0.5 s at the default viewport | The plain paragraph, because `display="auto"` and `visibility="visible"` are the initial values. The control paints nothing. |
 | `Opacity001` | 0.5 s at the default viewport | A hand-built cue in a red region that fills the frame, with white text at full alpha. The control has the region and text at half alpha. |
-| `FontFamily001` | 0.5 s at the default viewport | The plain paragraph. The test checks that the parser names the `monospace` family on the last words, but the desktop renderer draws them in the bundled face, so this frame shows only the text and its layout ([#2827](https://github.com/LuisAhumadaMartens/Lux/issues/2827)). |
+| `FontFamily001` | 0.5 s at the default viewport | Three hand-built runs with the `monospace` family on the middle one. The test loads the monospace face through a fake system font provider. The control names no family, so it draws every word in the bundled face. |
 | `FontSize001` | 0.5 s at 640 × 480 | The plain paragraph with `24px` set to 5% of the frame height by hand, which is 24 px of the 480 px default root. The other words keep the player's caption size. The control gives every word that size. |
 | `FontStyle001`, `FontWeight001` | 0.5 s at the default viewport | Three hand-built runs with italic or bold on the first and last and neither on the middle one. The control is regular throughout. |
 | `cellresolution-001` | 0.5 s at the default viewport | A hand-built cue in the region at 10% across and down, 80% wide and high, anchored to its bottom and centred, with white text on black at a tenth of the frame height, one cell of the vector's ten rows. The control uses one of the fifteen default rows. |
@@ -207,6 +208,23 @@ Noto name and the Noto Project Authors copyright notice. The licences are
 [`noto_sans_hebrew_OFL.txt`](../../test/antumbra/desktop_ui/captions/noto_sans_hebrew_OFL.txt).
 Only the golden test loads these fonts.
 
+### Monospace test font
+
+`noto_sans_mono_subset.ttf` (SHA-256
+`9ccc4dceefd642a84f4f17de81db72fb4272f48e4c08f5361b0f599a1769965a`) holds the printable ASCII characters of Noto Sans
+Mono Regular 2.015. It was cut from the
+[unhinted face](https://github.com/notofonts/notofonts.github.io/blob/main/fonts/NotoSansMono/unhinted/ttf/NotoSansMono-Regular.ttf)
+(SHA-256 `b08581eed23b186c88738cebd46f40773650fbf8abc985d439a1642b6886af20`) with HarfBuzz 15.2.0:
+
+```sh
+hb-subset NotoSansMono-Regular.ttf --unicodes=U+0020-007E --layout-features='' --no-hinting \
+  --output-file=noto_sans_mono_subset.ttf
+```
+
+It keeps the Noto name and the Noto Project Authors copyright notice. The licence is
+[`noto_sans_mono_OFL.txt`](../../test/antumbra/desktop_ui/captions/noto_sans_mono_OFL.txt). Only the tests load this
+font.
+
 ## WebVTT placement matrix
 
 Golden images cannot cover every cue setting, so `unit_test.cc` also checks the
@@ -252,8 +270,8 @@ them afterwards so CI artefacts only contain real failures.
 
 The following cases remain outside the golden corpus.
 
-- Caption font family preference beyond replacing the author's face: only
-  Inter Regular is bundled, so every family value paints the same bundled face.
+- Golden frames of the `serif` and `sans-serif` families and of the viewer's
+  font family preference. Unit tests check which face each one selects.
 - Upright vertical text. The vertical goldens cover sideways Latin text in both
   directions. The Japanese golden covers horizontal text, because the desktop
   has no fallback font for the bundled face, and unit tests cover upright

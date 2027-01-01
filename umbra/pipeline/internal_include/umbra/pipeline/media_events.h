@@ -95,7 +95,19 @@ struct PlayCompletion {
   PlayResult result;
 };
 
-using QueueEntry = std::variant<MediaEvent, PlayCompletion>;
+struct ConnectionLoss {
+  int attempt = 0;
+  int attempt_limit = 0;
+
+  friend bool operator==(const ConnectionLoss&,
+                         const ConnectionLoss&) = default;
+};
+
+struct ConnectionChange {
+  std::optional<ConnectionLoss> loss;
+};
+
+using QueueEntry = std::variant<MediaEvent, PlayCompletion, ConnectionChange>;
 
 std::string_view MediaEventName(MediaEventType type);
 std::string_view NetworkStateName(NetworkState state);

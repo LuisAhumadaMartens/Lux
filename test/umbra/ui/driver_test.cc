@@ -36,13 +36,14 @@ class UiDriverTest : public testing::Test {
   };
 
   UiDriver::Options Options() {
-    UiDriver::Options options;
-    options.post_delayed_task = [this](std::function<void()> task,
-                                       Micros delay_us) {
-      tasks_.push_back({.due_us = Now() + delay_us, .run = std::move(task)});
-    };
-    options.request_frame = [this] { ++frames_requested_; };
-    return options;
+    return {.config = {},
+            .post_delayed_task =
+                [this](std::function<void()> task, Micros delay_us) {
+                  tasks_.push_back(
+                      {.due_us = Now() + delay_us, .run = std::move(task)});
+                },
+            .request_frame = [this] { ++frames_requested_; },
+            .host_effect_capacity = kDefaultHostEffectCapacity};
   }
 
   void Create() { Create(Options()); }
@@ -54,7 +55,7 @@ class UiDriverTest : public testing::Test {
     return absl::ToInt64Microseconds(clock_.NowTicks().SinceOrigin());
   }
 
-  void AdvanceMillis(int millis) {
+  void AdvanceMillis(std::int64_t millis) {
     const Micros target = Now() + (static_cast<Micros>(millis) * 1000);
     for (;;) {
       const auto due = std::ranges::min_element(
@@ -228,6 +229,32 @@ TEST_F(UiDriverTest, AttachShowsTheErrorAndNotTheWarningOfAFailedPlayer) {
   EXPECT_FALSE(snapshot->modes.warning.has_value());
 }
 
+TEST_F(UiDriverTest, TheConnectionSignalCarriesTheSampledLoss) {
+  player_.sample.has_source = true;
+  player_.sample.can_play = true;
+  player_.sample.paused = false;
+  Create();
+  player_.sample.connection = ConnectionLoss{.attempt = 2, .attempt_limit = 3};
+  player_.Emit(PlayerSignal::kConnection);
+  auto snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionLost);
+  player_.sample.connection.reset();
+  player_.Emit(PlayerSignal::kConnection);
+  snapshot = driver_->TakeSnapshot();
+  ASSERT_TRUE(snapshot->modes.notice.has_value());
+  EXPECT_EQ(snapshot->modes.notice->kind, NoticeKind::kConnectionRestored);
+}
+
+TEST_F(UiDriverTest, AttachHearsOfAConnectionAlreadyLost) {
+  player_.sample.has_source = true;
+  player_.sample.can_play = true;
+  player_.sample.paused = false;
+  player_.sample.connection = ConnectionLoss{.attempt = 3, .attempt_limit = 3};
+  Create();
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.notice.has_value());
+}
+
 TEST_F(UiDriverTest, AttachReproducesAPlayingPlayer) {
   player_.sample.has_source = true;
   player_.sample.can_play = true;
@@ -277,6 +304,55 @@ TEST_F(UiDriverTest, LiveDurationIsReportedAsLive) {
   EXPECT_TRUE(snapshot->seek_bar.live);
   EXPECT_EQ(snapshot->seek_bar.window_start_us, 10'000'000);
   EXPECT_EQ(snapshot->seek_bar.window_end_us, 70'000'000);
+}
+
+TEST_F(UiDriverTest, LiveMetadataHidesSpeedUntilTheStreamBecomesOnDemand) {
+  Create();
+  Load();
+  ASSERT_NE(driver_->TakeSnapshot()->menu.root, nullptr);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.at_live_edge = true;
+  player_.sample.seekable = TimeRange{.start_us = 0, .end_us = 60'000'000};
+  player_.Emit(PlayerSignal::kDurationChange);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children.empty());
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, 60'000'000);
+
+  player_.sample.live = false;
+  player_.sample.growing_live_window = false;
+  player_.sample.at_live_edge = false;
+  player_.Emit(PlayerSignal::kDurationChange);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->menu.root->children.size(), 1U);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us);
+}
+
+TEST_F(UiDriverTest, DvrPolicyChangesReprojectAnUnchangedSeekableRange) {
+  Create();
+  Load();
+  player_.sample.live = true;
+  player_.sample.growing_live_window = true;
+  player_.sample.seekable =
+      TimeRange{.start_us = 10'000'000, .end_us = 130'000'000};
+  player_.sample.position_us = 100'000'000;
+  player_.Emit(PlayerSignal::kDurationChange);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.dvr_enabled = false;
+  player_.Emit(PlayerSignal::kProgress);
+  auto snapshot = driver_->TakeSnapshot();
+  EXPECT_FALSE(snapshot->progress.visible);
+  EXPECT_FALSE(snapshot->seek_bar.live_offset_us.has_value());
+  player_.sample.dvr_enabled = true;
+  player_.Emit(PlayerSignal::kProgress);
+  snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->progress.visible);
+  EXPECT_EQ(snapshot->seek_bar.live_offset_us, -30'000'000);
+  player_.sample.at_live_edge = true;
+  player_.Emit(PlayerSignal::kLiveEdgeChange);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.live_offset_us, 120'000'000);
 }
 
 TEST_F(UiDriverTest, APausedLoadPlacesTheSeekBarAtThePlayersPosition) {
@@ -488,9 +564,14 @@ TEST_F(UiDriverTest, PlayerEffectsAreAppliedInOrderBeforeDispatchReturns) {
   EXPECT_EQ(player_.calls.back(), "pause");
   driver_->Dispatch(Intent{SeekToFraction{.fraction = 0.5}});
   EXPECT_EQ(player_.calls.back(), "seek:300000000");
-  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
-  EXPECT_EQ(player_.calls.back(), "fast_seek:150000000");
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.125}});
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.25}});
+  ASSERT_GE(player_.calls.size(), 2U);
+  EXPECT_EQ(player_.calls[player_.calls.size() - 2], "seek:150000000");
+  EXPECT_EQ(player_.calls.back(), "hold:true");
   driver_->Dispatch(Intent{ScrubCancel{}});
+  EXPECT_EQ(player_.calls.back(), "hold:false");
   driver_->Dispatch(Intent{ToggleMute{}});
   EXPECT_EQ(player_.calls.back(), "muted:true");
   driver_->Dispatch(Intent{SetVolume{.volume = 0.5}});
@@ -549,6 +630,40 @@ TEST_F(UiDriverTest, TimersPostedBeforeDestructionAreIgnored) {
   EXPECT_TRUE(tasks_.empty());
 }
 
+TEST_F(UiDriverTest, ASeekedThatALaterSeekSupersededChangesNothing) {
+  Create();
+  StartPlaying();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
+  driver_->Dispatch(Intent{ScrubEnd{}});
+  player_.sample.seeking = true;
+  player_.sample.position_us = 300'000'000;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_TRUE(driver_->State().media.seeking);
+  player_.sample.seeking = false;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_FALSE(driver_->State().media.seeking);
+}
+
+TEST_F(UiDriverTest, ADragIgnoresASeekedThatArrivesWhileItsSeekStillRuns) {
+  Create();
+  StartPlaying();
+  player_.calls.clear();
+  driver_->Dispatch(Intent{ScrubBegin{.fraction = 0.25}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.375}});
+  driver_->Dispatch(Intent{ScrubMove{.fraction = 0.5}});
+  const std::size_t sent = player_.calls.size();
+  player_.sample.seeking = true;
+  player_.Emit(PlayerSignal::kSeeked);
+  EXPECT_EQ(player_.calls.size(), sent);
+  player_.sample.seeking = false;
+  player_.Emit(PlayerSignal::kSeeked);
+  AdvanceMillis(34);
+  ASSERT_EQ(player_.calls.size(), sent + 1);
+  EXPECT_EQ(player_.calls.back(), "seek:300000000");
+}
+
 TEST_F(UiDriverTest, TheDefaultSeekModeChoosesPreciseOrFastSeeks) {
   Create();
   StartPlaying();
@@ -584,6 +699,32 @@ TEST_F(UiDriverTest,
   EXPECT_TRUE(driver_->TakeSnapshot()->modes.chrome_visible);
   AdvanceMillis(1);
   EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible);
+}
+
+TEST_F(UiDriverTest, TheHideDelayFollowsTheLastInput) {
+  Create();
+  StartPlaying();
+  UiConfig config = driver_->Config();
+  config.auto_hide_ms = 1000;
+  config.hide_delays =
+      HideDelays{.pointer_ms = 2500, .touch_ms = 3000, .remote_ms = 4000};
+  driver_->SetConfig(config);
+  driver_->Dispatch(Intent{HideControls{}});
+  const auto hides_after = [this](int delay_ms) {
+    driver_->Dispatch(Intent{ShowControls{}});
+    AdvanceMillis(delay_ms - 1);
+    EXPECT_TRUE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;
+    AdvanceMillis(1);
+    EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible) << delay_ms;
+  };
+  hides_after(1000);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kPointer}});
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.chrome_visible);
+  hides_after(2500);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kTouch}});
+  hides_after(3000);
+  driver_->Dispatch(Intent{UseInput{.kind = InputKind::kRemote}});
+  hides_after(4000);
 }
 
 TEST_F(UiDriverTest, HidingAControlRemovesItAndMovesFocusByTheExistingRule) {
@@ -751,6 +892,158 @@ TEST_F(UiDriverTest, TheMenuListsAudioAndQualityFromThePlayer) {
   EXPECT_EQ(snapshot->menu.root->children[1].id, "quality");
   EXPECT_EQ(snapshot->menu.root->children[1].children.size(), 4U);
   EXPECT_TRUE(snapshot->menu.root->children[1].children[0].selected);
+}
+
+TEST_F(UiDriverTest, ARefreshedTrackCatalogueReachesTheViewModelChapters) {
+  Create();
+  Load();
+  player_.tracks.chapters = {
+      {.start_us = 0, .end_us = 10'000'000, .title = "Intro"}};
+  player_.Emit(PlayerSignal::kTracksChanged);
+  ASSERT_EQ(driver_->TakeSnapshot()->seek_bar.chapters.size(), 1U);
+  EXPECT_EQ(driver_->TakeSnapshot()->seek_bar.chapters.front().title, "Intro");
+  player_.tracks.chapters.clear();
+  player_.Emit(PlayerSignal::kTracksChanged);
+  EXPECT_TRUE(driver_->TakeSnapshot()->seek_bar.chapters.empty());
+}
+
+TEST_F(UiDriverTest, AThemeWithItsOwnMenuNamesAndOrdersTheRows) {
+  Create();
+  Load();
+  player_.tracks.text = {
+      {.id = "t1", .label = "English", .language = "en", .showing = false}};
+  player_.Emit(PlayerSignal::kTracksChanged);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].label_key,
+            "menu.captions");
+  UiConfig themed = driver_->Config();
+  themed.themed_menu = true;
+  driver_->SetConfig(std::move(themed));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].label_key,
+            "menu.subtitles");
+}
+
+TEST_F(UiDriverTest, AThemeCanListTheStatisticsInItsMenu) {
+  Create();
+  Load();
+  UiConfig listed = driver_->Config();
+  listed.statistics = true;
+  listed.statistics_in_menu = true;
+  driver_->SetConfig(std::move(listed));
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_EQ(snapshot->menu.root->children.size(), 2U);
+  EXPECT_EQ(snapshot->menu.root->children.back().id, "control:statistics");
+  EXPECT_EQ(snapshot->menu.root->children.back().label_key, "statistics.title");
+
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+
+  const auto opened = driver_->TakeSnapshot();
+  EXPECT_FALSE(opened->menu.open);
+  ASSERT_TRUE(opened->modes.statistics.has_value());
+  EXPECT_TRUE(opened->modes.statistics->panel);
+  const std::vector<Effect> effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_EQ(std::get<MenuChoice>(effects.front()).item_id,
+            "control:statistics");
+}
+
+TEST_F(UiDriverTest, TheStatisticsRowLeavesWithItsSettingAndTinyPlayers) {
+  Create();
+  Load();
+  const std::size_t plain = driver_->TakeSnapshot()->menu.root->children.size();
+  UiConfig listed = driver_->Config();
+  listed.statistics = true;
+  listed.statistics_in_menu = true;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain + 1);
+  listed.statistics = false;
+  driver_->SetConfig(listed);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), plain);
+  listed.statistics = true;
+  listed.viewport_controls = ViewportControls::kMinimal;
+  driver_->SetConfig(listed);
+  for (const auto& row : driver_->TakeSnapshot()->menu.root->children) {
+    EXPECT_NE(row.id, "control:statistics");
+  }
+}
+
+TEST_F(UiDriverTest, CompactSettingsCanRequestPictureInPicture) {
+  Create();
+  Load();
+  UiConfig compact = driver_->Config();
+  compact.viewport_controls = ViewportControls::kCompact;
+  driver_->SetConfig(std::move(compact));
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  const auto snapshot = driver_->TakeSnapshot();
+  ASSERT_EQ(snapshot->menu.root->children.size(), 2U);
+  EXPECT_EQ(snapshot->menu.root->children[1].label_key, "control.pip");
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+  const std::vector<Effect> effects = DrainHostEffects();
+  ASSERT_EQ(effects.size(), 1U);
+  EXPECT_EQ(std::get<RequestPresentation>(effects.front()).mode,
+            PresentationMode::kPictureInPicture);
+  EXPECT_FALSE(driver_->TakeSnapshot()->menu.open);
+}
+
+TEST_F(UiDriverTest, AnUprightMenuOffersTheSoundAndLeavesOutPictureInPicture) {
+  Create();
+  Load();
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+  narrow.viewport_controls = ViewportControls::kUpright;
+  driver_->SetConfig(std::move(narrow));
+  const auto upright = driver_->TakeSnapshot();
+  ASSERT_EQ(upright->menu.root->children.size(), 2U);
+  EXPECT_EQ(upright->menu.root->children[1].label_key, "control.mute");
+}
+
+TEST_F(UiDriverTest, NarrowSettingsCanMuteAndKeepFocusWhenWidened) {
+  Create();
+  Load();
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(std::move(narrow));
+  driver_->Dispatch(Intent{OpenMenu{}});
+  driver_->Dispatch(Intent{MenuPick{.index = 1}});
+  ASSERT_FALSE(player_.calls.empty());
+  EXPECT_EQ(player_.calls.back(), "muted:true");
+  player_.sample.muted = true;
+  player_.Emit(PlayerSignal::kVolumeChange);
+  const auto muted = driver_->TakeSnapshot();
+  ASSERT_EQ(muted->menu.root->children.size(), 2U);
+  EXPECT_TRUE(muted->menu.root->children[1].selected);
+  EXPECT_TRUE(muted->menu.open);
+  EXPECT_EQ(muted->menu.highlighted, 1U);
+  UiConfig wide = driver_->Config();
+  wide.viewport_controls = ViewportControls::kWide;
+  driver_->SetConfig(std::move(wide));
+  const auto resized = driver_->TakeSnapshot();
+  EXPECT_TRUE(resized->menu.open);
+  EXPECT_EQ(resized->menu.highlighted, 0U);
+}
+
+TEST_F(UiDriverTest, HiddenControlsStayHiddenInSettingsWhenNarrow) {
+  Create();
+  Load();
+  driver_->NotifyPresentationAvailable(PresentationMode::kPictureInPicture,
+                                       true);
+  UiConfig narrow = driver_->Config();
+  narrow.viewport_controls = ViewportControls::kNarrow;
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
+  narrow.hidden_controls = {"pip", "mute"};
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 1U);
+  narrow.hidden_controls.clear();
+  driver_->SetConfig(narrow);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children.size(), 3U);
 }
 
 TEST_F(UiDriverTest, TrackSignalsRebuildTheMenu) {
@@ -923,6 +1216,60 @@ TEST_F(UiDriverTest, AQualityChoiceStaysManualUntilAutomaticOrANewLoad) {
       driver_->TakeSnapshot()->menu.root->children[1].children[0].selected);
 }
 
+TEST_F(UiDriverTest, APictureChoiceMovesAPinnedResolutionToTheChosenRange) {
+  player_.tracks.quality = {
+      {.id = "low", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  PickMenuItem(0, 2);
+  ASSERT_EQ(player_.calls.back(), "quality:sdr");
+  PickMenuItem(1, 1);
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kHdr);
+  EXPECT_EQ(player_.calls.back(), "quality:hdr");
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_TRUE(snapshot->menu.root->children[0].children[2].selected);
+  EXPECT_TRUE(snapshot->menu.root->children[1].children[1].selected);
+}
+
+TEST_F(UiDriverTest, APictureChoiceUnderAutomaticQualityPinsNothing) {
+  player_.tracks.quality = {
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  PickMenuItem(0, 2);
+  EXPECT_EQ(player_.tracks.video.range, RangePreference::kSdr);
+  EXPECT_EQ(player_.calls.back(), "video:2,0");
+}
+
+TEST_F(UiDriverTest, AnHdrDisplayShowsTheHdrVariantOfARow) {
+  player_.tracks.quality = {
+      {.id = "low", .label = "", .height = 360, .bitrate_bps = 800'000},
+      {.id = "sdr", .label = "", .height = 1080, .bitrate_bps = 5'000'000},
+      {.id = "hdr",
+       .label = "",
+       .height = 1080,
+       .bitrate_bps = 6'000'000,
+       .range = QualityRange::kPq}};
+  Create();
+  Load();
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].children[2].id,
+            "quality:track:sdr");
+  driver_->SetDisplayHdr(true);
+  EXPECT_EQ(driver_->TakeSnapshot()->menu.root->children[0].children[2].id,
+            "quality:track:hdr");
+}
+
 TEST_F(UiDriverTest, ARefusedQualityChoiceLeavesAutomaticSelected) {
   TwoAudioThreeQualities();
   Create();
@@ -954,6 +1301,62 @@ TEST_F(UiDriverTest, ForeignInputsReachTheMachineUnchanged) {
   effects = DrainHostEffects();
   ASSERT_EQ(effects.size(), 1U);
   EXPECT_TRUE(std::holds_alternative<AdClickThroughRequested>(effects.back()));
+}
+
+TEST_F(UiDriverTest, ASourceWithNothingLoadingRestsIdleWithPlayEnabled) {
+  player_.sample.has_source = true;
+  player_.sample.loading = false;
+  Create();
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_FALSE(initial->modes.spinner);
+  const ControlView* play =
+      FindControl(initial->controls.controls, ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  AdvanceMillis(500);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  driver_->Dispatch(Intent{TogglePlay{}});
+  EXPECT_EQ(player_.calls, std::vector<std::string>{"play"});
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  AdvanceMillis(Options().config.spinner_delay_ms - 1);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+  AdvanceMillis(1);
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
+}
+
+TEST_F(UiDriverTest, ADeferredLoadSignalRestsIdleUntilPlaybackWaits) {
+  Create();
+  player_.sample.has_source = true;
+  player_.sample.loading = false;
+  player_.Emit(PlayerSignal::kLoadStart);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  const auto initial = driver_->TakeSnapshot();
+  EXPECT_FALSE(initial->modes.spinner);
+  const ControlView* play =
+      FindControl(initial->controls.controls, ControlId::kPlayPause);
+  ASSERT_NE(play, nullptr);
+  EXPECT_TRUE(play->visible);
+  EXPECT_TRUE(play->enabled);
+
+  AdvanceMillis(500);
+  EXPECT_EQ(Phase(), PlaybackPhase::kIdle);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  player_.sample.loading = true;
+  player_.sample.paused = false;
+  player_.Emit(PlayerSignal::kWaiting);
+  EXPECT_EQ(Phase(), PlaybackPhase::kLoading);
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.spinner);
+
+  AdvanceMillis(Options().config.spinner_delay_ms);
+  EXPECT_TRUE(driver_->TakeSnapshot()->modes.spinner);
 }
 
 TEST(HostEffectTest, SplitsEffectsBetweenThePlayerAndTheHost) {

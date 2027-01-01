@@ -172,8 +172,9 @@ presets that the GoogleTest executables need. `-fno-exceptions` cannot be used a
 still hold `throw` expressions. `tools/wasm/size-report.mjs` fails a build whose symbol map names one of the wrappers.
 
 The WASM job also publishes `wasm-startup-report`, which measures both bundles in headless Chromium.
-On pull requests, the debug build and conformance suites run when the changed paths select WASM and the
-pull request targets `main` or carries `full-ci`; only those pull requests compare the bundles with their base. Each startup sample uses a fresh browser context, a local HTTP server
+Every pull request compares both release variants with its base. The debug build and conformance suites run
+when the changed paths select WASM and the pull request targets `main` or carries `full-ci`. Each startup sample
+uses a fresh browser context, a local HTTP server
 with caching disabled and an `application/wasm` response. The builds are sampled in alternating order. The
 report records five samples, their median and range for streaming instantiation and for the complete module
 factory call. The latter excludes importing the JavaScript glue and includes the streaming operation.
@@ -186,7 +187,11 @@ LUX_WASM_STARTUP_REPORT_DIR=build/wasm-startup-report node --test tools/site/scr
 ```
 
 The pull request report also measures the checked-out base revision. It uses the same Chromium instance and
-playback fixture for both revisions. Each revision serves its own SDK and bindings.
+playback fixture for both revisions. Each revision serves its own SDK and bindings. If the exact tested and
+base trees differ only in Markdown under `docs/`, `README.md` or `CONTRIBUTING.md`, an ordinary documentation
+pull request measures the same bundles on both sides. Its timing deltas show variation between samples of the
+same build. Both report artefacts include `revisions.json` with the pull request head, tested merge, base and
+whether they shared bundles.
 For each build and workload, the report measures the two revisions back to back and alternates which one
 runs first. The artefact records both commit hashes, all samples, and the median and range for each metric.
 Each change is the tested revision minus the base. To reproduce the comparison, pass a base checkout with
@@ -325,8 +330,25 @@ cmake --build build/wasm-oz --target lux_web_bindings
 module and the glue. The extra Binaryen pass saves 43,996 raw bytes and 234 Brotli bytes. Turning off the
 filesystem leaves the glue size unchanged and adds 268 Brotli bytes to the module.
 
-The binding already uses a C ABI. Reducing RTTI and splitting TTML out of the core module remain
-unmeasured. The FFmpeg add-on has its own scope and budget in #358.
+The binding already uses a C ABI. Splitting TTML out of the core module remains unmeasured. The FFmpeg
+add-on has its own scope and budget in #358.
+
+### Run-time type information and number formatting
+
+Release WebAssembly builds compile with `-fno-rtti`, and no code that they link formats a `double` with
+`std::to_chars`. Both rules hold the module about 80 KB smaller after gzip.
+
+| Module | Raw bytes before | Raw bytes after | Gzip bytes before | Gzip bytes after | Brotli bytes before | Brotli bytes after |
+|---|---:|---:|---:|---:|---:|---:|
+| `wasm-release` | 2736963 | 2476826 | 1096176 | 1012384 | 863765 | 794531 |
+| `wasm-threaded` | 2771915 | 2506220 | 1100569 | 1019568 | 865053 | 800200 |
+
+- Without run-time type information a release build rejects `dynamic_cast` and `typeid`. An interface that a
+  caller has to discover offers a virtual query, as described in the [port contract](port-contract.md).
+- libc++ links its fixed and precise conversion tables, about 115 KB before compression, when any code
+  formats a `double` with `std::to_chars`, in any format and with or without a precision. Use
+  `umbra/base/number_format.h`, whose functions write the same text from exact integer arithmetic. A new
+  caller of `std::to_chars` for a floating-point value brings the tables back.
 
 ### Chromium playback comparison
 

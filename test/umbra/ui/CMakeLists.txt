@@ -13,12 +13,16 @@ add_executable(umbra_ui_unittests
   animation_test.cc
   behavior_test.cc
   driver_test.cc
+  error_details_test.cc
   fuzz_test.cc
   golden_test.cc
   layout_test.cc
   player_menu_test.cc
   progress_test.cc
   sizing_test.cc
+  skip_feedback_test.cc
+  statistics_test.cc
+  up_next_test.cc
   view_model_json_test.cc)
 target_link_libraries(umbra_ui_unittests PRIVATE
   umbra::ui_test_support umbra::theme GTest::gtest_main)

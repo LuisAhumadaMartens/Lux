@@ -309,13 +309,15 @@ TEST_F(StoreTest, TheFillColourTakesATokenReferenceOrAHexColour) {
   EXPECT_EQ(store_.Get(kUiVideoFillColor), "#11223344");
 }
 
-TEST_F(StoreTest, AUserFillColourWinsOverTheTheme) {
+TEST_F(StoreTest, AnActiveThemeDecidesTheFillColour) {
   const auto theme = ThemeWithRequired(
       {Store::ThemeSetting{"ui.video.fill.mode", std::string("solid")},
        Store::ThemeSetting{"ui.video.fill.color", std::string("#102030")}});
   ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
   EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
   ASSERT_TRUE(store_.Set(Layer::kUser, kUiVideoFillColor, "#abcdef").ok());
+  EXPECT_EQ(store_.Get(kUiVideoFillColor), "#102030");
+  store_.ClearTheme();
   EXPECT_EQ(store_.Get(kUiVideoFillColor), "#abcdef");
 }
 
@@ -348,6 +350,58 @@ TEST_F(StoreTest, ReplacingThemeDropsOmittedOptionalValues) {
   const Snapshot snapshot = store_.TakeSnapshot();
   EXPECT_EQ(snapshot.Get(kUiLayoutDesktop), "port");
   EXPECT_EQ(snapshot.Get(kUiLayoutMobile), "mobile-theme");
+}
+
+TEST_F(StoreTest, AnAttachedThemeDecidesTheSettingsItOwns) {
+  constexpr std::array kLayers{Layer::kIntegrator, Layer::kUser,
+                               Layer::kSource};
+  const auto theme = ThemeWithRequired(
+      {Store::ThemeSetting{"ui.progress.knob", std::string("awake")}});
+  for (const Layer layer : kLayers) {
+    ASSERT_TRUE(store_.SetFromString(layer, "ui.progress.knob", "never").ok());
+    ASSERT_TRUE(
+        store_.SetFromString(layer, "ui.controls.idle", "progress").ok());
+    ASSERT_TRUE(store_.ReplaceTheme(theme).ok());
+    const Snapshot snapshot = store_.TakeSnapshot();
+    EXPECT_EQ(snapshot.Get(kUiProgressKnob), UiProgressKnob::kAwake);
+    EXPECT_EQ(snapshot.Get(kUiControlsIdle), UiControlsIdle::kHidden);
+    EXPECT_FALSE(snapshot.IsOverridden(kUiProgressKnob.Index()));
+    EXPECT_FALSE(snapshot.IsOverridden(kUiControlsIdle.Index()));
+
+    ASSERT_TRUE(store_.SetFromString(layer, "ui.progress.knob", "always").ok());
+    EXPECT_EQ(store_.Get(kUiProgressKnob), UiProgressKnob::kAwake);
+
+    store_.ClearTheme();
+    EXPECT_EQ(store_.Get(kUiProgressKnob), UiProgressKnob::kAlways);
+    EXPECT_EQ(store_.Get(kUiControlsIdle), UiControlsIdle::kProgress);
+    store_.Reset(layer);
+  }
+}
+
+TEST_F(StoreTest, AThemeThatArrivesTellsObserversOfTheSettingsItOwns) {
+  TestTaskEnvironment environment;
+  auto runner = environment.CreateSequencedTaskRunner(TaskPriority::kControl);
+  std::vector<UiControlsIdle> seen;
+  ASSERT_TRUE(
+      store_.SetFromString(Layer::kUser, "ui.controls.idle", "progress").ok());
+  auto subscription = store_.Observe<UiControlsIdle>(
+      kUiControlsIdle, runner,
+      [&seen](const UiControlsIdle& value) { seen.push_back(value); });
+  ASSERT_TRUE(subscription.ok());
+  ASSERT_TRUE(store_.ReplaceTheme(ThemeWithRequired({})).ok());
+  environment.RunUntilIdle();
+  store_.ClearTheme();
+  environment.RunUntilIdle();
+  EXPECT_EQ(seen, (std::vector<UiControlsIdle>{UiControlsIdle::kHidden,
+                                               UiControlsIdle::kProgress}));
+}
+
+TEST_F(StoreTest, OnlyThemeableSettingsAreOwnedByTheTheme) {
+  for (const SettingInfo& info : GetRegistry().settings) {
+    if (info.theme_owned) {
+      EXPECT_NE(info.themeable, Themeable::kNo) << info.name;
+    }
+  }
 }
 
 TEST_F(StoreTest, ThemeChangesNotifyOnlyWhenTheEffectiveValueChanges) {
@@ -787,12 +841,12 @@ TEST_F(StoreTest, WebPresentationSettingsValidateAndRespectPlatformSupport) {
   EXPECT_EQ(web.Get(kUiFullscreenMode), UiFullscreenMode::kAuto);
   EXPECT_TRUE(web.IsSupported(kUiFullscreenLockOrientation));
   EXPECT_EQ(web.Get(kUiFullscreenLockOrientation),
-            UiFullscreenLockOrientation::kLandscape);
+            UiFullscreenLockOrientation::kContent);
   ASSERT_TRUE(web.SetFromAssignment(Layer::kIntegrator,
-                                    "ui.fullscreen.lock_orientation=content")
+                                    "ui.fullscreen.lock_orientation=landscape")
                   .ok());
   EXPECT_EQ(web.Get(kUiFullscreenLockOrientation),
-            UiFullscreenLockOrientation::kContent);
+            UiFullscreenLockOrientation::kLandscape);
   EXPECT_TRUE(web.IsSupported(kUiFullscreenSwipeGesture));
   EXPECT_FALSE(web.Get(kUiFullscreenSwipeGesture));
   EXPECT_FALSE(store_.IsSupported(kUiFullscreenSwipeGesture));

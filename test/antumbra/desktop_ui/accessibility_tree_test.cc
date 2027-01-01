@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -57,6 +58,7 @@ struct Fixture {
   Fixture() {
     view_model.modes.chrome_visible = true;
     layout.viewport = Size{480, 300};
+    layout.volume_available = true;
     const ControlView play = Button(ControlId::kPlayPause, "control.play");
     ControlView mute = Button(ControlId::kMute, "control.mute");
     mute.kind = ControlKind::kToggleButton;
@@ -114,6 +116,15 @@ std::uint32_t IdOf(ControlId id) {
   return kAccessibleControlBase + static_cast<std::uint32_t>(id);
 }
 
+TEST(AccessibilityTreeTest, AVolumeSliderThatCannotOpenIsLeftOut) {
+  Fixture fixture;
+  fixture.layout.volume_available = false;
+  const AccessibilityTree tree = fixture.Build();
+
+  EXPECT_EQ(tree.Find(IdOf(ControlId::kVolume)), nullptr);
+  EXPECT_NE(tree.Find(IdOf(ControlId::kMute)), nullptr);
+}
+
 TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
   const Fixture fixture;
   const AccessibilityTree tree = fixture.Build();
@@ -150,6 +161,9 @@ TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
 
   const AccessibleNode* volume = tree.Find(IdOf(ControlId::kVolume));
   ASSERT_NE(volume, nullptr);
+  EXPECT_EQ(volume->role, AccessibleRole::kSlider);
+  EXPECT_EQ(volume->name, "Volume");
+  EXPECT_EQ(volume->value_now, std::optional<double>(0.5));
   EXPECT_EQ(volume->value_text, "50%");
 
   const AccessibleNode* settings = tree.Find(IdOf(ControlId::kSettings));
@@ -157,6 +171,14 @@ TEST(AccessibilityTreeTest, ControlsCarryRolesNamesValuesAndBounds) {
   EXPECT_EQ(settings->role, AccessibleRole::kMenuButton);
   EXPECT_EQ(settings->expanded, std::optional<bool>(false));
   EXPECT_EQ(tree.focus, std::optional<std::uint32_t>(play->id));
+}
+
+TEST(AccessibilityTreeTest, TvChromeOmitsTheVolumeSlider) {
+  Fixture fixture;
+  fixture.view_model.modes.layout = umbra::ui::Layout::kTv;
+  const AccessibilityTree tree = fixture.Build();
+  EXPECT_EQ(tree.Find(IdOf(ControlId::kVolume)), nullptr);
+  EXPECT_NE(tree.Find(IdOf(ControlId::kMute)), nullptr);
 }
 
 TEST(AccessibilityTreeTest, IdsStayStableAcrossBuilds) {
@@ -296,15 +318,117 @@ TEST(AccessibilityTreeTest, OpenMenuExposesItemsAndTakesFocus) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::MenuBack>(*back));
 }
 
+TEST(AccessibilityTreeTest, TheTwoColumnsOfAListKeepTheirOwnRows) {
+  Fixture fixture;
+  MenuNode automatic;
+  automatic.kind = MenuItemKind::kChoice;
+  automatic.selected = true;
+  MenuNode high = automatic;
+  high.selected = false;
+  MenuNode quality;
+  quality.kind = MenuItemKind::kSubmenu;
+  quality.children = {automatic, high};
+  MenuNode speed = quality;
+  speed.children = {high, high, automatic};
+  auto root = std::make_shared<MenuNode>();
+  root->children = {quality, speed};
+  fixture.view_model.menu.open = true;
+  fixture.view_model.menu.root = root;
+  fixture.view_model.menu.category = 1;
+  const auto target = [&root](const MenuNode& node) {
+    return std::shared_ptr<const MenuNode>(root, &node);
+  };
+
+  MenuLayout menu;
+  menu.look = MenuPanelLook{.kind = MenuLookKind::kList};
+  for (const std::size_t index : {0U, 1U}) {
+    MenuRowLayout row;
+    row.category = true;
+    row.item = static_cast<std::int32_t>(index);
+    row.selected = index == 1;
+    row.highlighted = index == 1;
+    row.target = target(root->children[index]);
+    menu.rows.push_back(row);
+  }
+  for (const std::size_t index : {0U, 1U, 2U}) {
+    MenuRowLayout row;
+    row.item = static_cast<std::int32_t>(index);
+    row.target = target(root->children[1].children[index]);
+    menu.rows.push_back(row);
+  }
+  fixture.layout.menu = menu;
+
+  const AccessibilityTree tree = fixture.Build();
+  const AccessibleNode* container = tree.Find(kAccessibleMenuId);
+  ASSERT_NE(container, nullptr);
+  EXPECT_EQ(container->children,
+            (std::vector<std::uint32_t>{
+                kAccessibleMenuCategoryBase, kAccessibleMenuCategoryBase + 1,
+                kAccessibleMenuItemBase, kAccessibleMenuItemBase + 1,
+                kAccessibleMenuItemBase + 2}));
+  const AccessibleNode* hidden = tree.Find(kAccessibleMenuCategoryBase);
+  const AccessibleNode* shown = tree.Find(kAccessibleMenuCategoryBase + 1);
+  const AccessibleNode* last = tree.Find(kAccessibleMenuItemBase + 2);
+  ASSERT_NE(hidden, nullptr);
+  ASSERT_NE(shown, nullptr);
+  ASSERT_NE(last, nullptr);
+  EXPECT_EQ(hidden->expanded, std::optional<bool>(false));
+  EXPECT_EQ(shown->expanded, std::optional<bool>(true));
+  EXPECT_EQ(shown->set_size, std::optional<std::uint32_t>(2));
+  EXPECT_EQ(last->role, AccessibleRole::kMenuItemRadio);
+  EXPECT_EQ(last->checked, std::optional<bool>(true));
+  EXPECT_EQ(last->position, std::optional<std::uint32_t>(3));
+  EXPECT_EQ(last->set_size, std::optional<std::uint32_t>(3));
+  EXPECT_EQ(tree.focus,
+            std::optional<std::uint32_t>(kAccessibleMenuCategoryBase + 1));
+
+  const auto pick = IntentForAction(tree, kAccessibleMenuCategoryBase,
+                                    AccessibleAction::kPress);
+  ASSERT_TRUE(pick.has_value());
+  EXPECT_EQ(std::get<umbra::ui::MenuPick>(*pick).index, 0U);
+  EXPECT_EQ(std::get<umbra::ui::MenuPick>(*pick).presented_item.get(),
+            root->children.data());
+}
+
+TEST(AccessibilityTreeTest, AMenuRowThatNamesItsActionHasNoCheckedState) {
+  for (const bool command : {false, true}) {
+    Fixture fixture;
+    auto root = std::make_shared<MenuNode>();
+    MenuNode mute;
+    mute.kind = MenuItemKind::kToggle;
+    root->children = {mute};
+    fixture.view_model.menu.open = true;
+    fixture.view_model.menu.root = root;
+    MenuLayout menu;
+    MenuRowLayout row;
+    row.item = 0;
+    row.command = command;
+    row.label.text = "Unmute";
+    menu.rows = {row};
+    fixture.layout.menu = menu;
+    const AccessibilityTree tree = fixture.Build();
+    const AccessibleNode* node = tree.Find(kAccessibleMenuItemBase);
+    ASSERT_NE(node, nullptr);
+    EXPECT_EQ(node->role, command ? AccessibleRole::kMenuItem
+                                  : AccessibleRole::kMenuItemCheckbox);
+    EXPECT_EQ(node->checked.has_value(), !command);
+    EXPECT_FALSE(node->expanded.has_value());
+  }
+}
+
 TEST(AccessibilityTreeTest, ErrorPanelIsAnAlertAndSpinnerMarksTheRootBusy) {
   Fixture fixture;
   fixture.view_model.modes.spinner = true;
   fixture.view_model.modes.error = umbra::ui::ErrorPanel{};
   ErrorLayout error;
   error.panel = Rect{100, 80, 280, 120};
-  error.title.push_back(Text("Playback failed"));
-  error.message.push_back(Text("The stream"));
-  error.message.push_back(Text("could not load."));
+  error.heading = "Playback failed";
+  error.advice = "The stream could not load.";
+  error.code = "LUX-8003";
+  error.buttons.push_back(ErrorButton{.action = ErrorAction::kCopy,
+                                      .hit = Rect{200, 120, 80, 40},
+                                      .text = Text("LUX-8003")});
+  error.focus = ErrorAction::kCopy;
   fixture.layout.error = error;
   const AccessibilityTree tree = fixture.Build();
 
@@ -314,6 +438,13 @@ TEST(AccessibilityTreeTest, ErrorPanelIsAnAlertAndSpinnerMarksTheRootBusy) {
   EXPECT_EQ(alert->role, AccessibleRole::kAlert);
   EXPECT_EQ(alert->name, "Playback failed");
   EXPECT_EQ(alert->description, "The stream could not load.");
+  const std::uint32_t copy_id = kAccessibleErrorActionBase +
+                                static_cast<std::uint32_t>(ErrorAction::kCopy);
+  const AccessibleNode* copy = tree.Find(copy_id);
+  ASSERT_NE(copy, nullptr);
+  EXPECT_TRUE(copy->focused);
+  EXPECT_TRUE(copy->Supports(AccessibleAction::kPress));
+  EXPECT_EQ(copy->name, "LUX-8003, copy");
 }
 
 TEST(AccessibilityTreeTest, AnnouncementsResolveOnceInOrder) {

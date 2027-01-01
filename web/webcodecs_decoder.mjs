@@ -1,5 +1,6 @@
 import { AudioOutput, audioLatencyHints } from "./audio_output.mjs";
 import { CanvasPresenter, videoFits } from "./canvas_presenter.mjs";
+import { CodecAnswers } from "./capability_probes.mjs";
 import { mediaSourceClaimRefuted } from "./media_source_driver.mjs";
 import { reportOutputCommit } from "./output_commit.mjs";
 
@@ -26,7 +27,6 @@ export const FrameOutputOperation = Object.freeze({
   reset: 6,
   decodeQueueSize: 7,
   destroyCodec: 8,
-  supportsCodec: 9,
   createCanvas: 10,
   startCanvas: 11,
   drawCanvas: 12,
@@ -148,7 +148,7 @@ export class FrameRegistry {
 
 export class CodecSupportRegistry {
   #api;
-  #known = new Map();
+  #known = new CodecAnswers();
   #session = null;
 
   constructor(api = globalThis) {
@@ -159,14 +159,13 @@ export class CodecSupportRegistry {
     this.#session = session;
   }
 
-  record(kind, codec, supported) {
-    const key = `${kind}:${codec}`;
-    const previous = this.#known.get(key);
-    this.#known.set(key, previous === true || supported === true);
+  record(kind, config, supported) {
+    this.#known.record(kind, config, supported);
   }
 
-  lookup(kind, codec) {
+  lookup(kind, config, allowCachedRefusal = true) {
     const name = kindName(kind);
+    const codec = config?.codec;
     if (name === null || typeof codec !== "string" || codec === "") {
       return CodecSupport.unknown;
     }
@@ -177,12 +176,17 @@ export class CodecSupportRegistry {
     if (typeof decoder?.isConfigSupported !== "function") {
       return CodecSupport.unsupported;
     }
-    const recorded = this.#known.get(`${name}:${codec}`);
-    const cached = this.#session?.KnownWebCodecs?.(name, codec);
-    if (recorded === true || cached === true) {
+    const sources = [this.#known, this.#session?.webcodecs].filter(Boolean);
+    const exact = sources.map((answers) => answers.of(name, config));
+    if (exact.includes(true)) {
       return CodecSupport.supported;
     }
-    return recorded === false || cached === false ? CodecSupport.unsupported : CodecSupport.unknown;
+    if (allowCachedRefusal && exact.includes(false)) {
+      return CodecSupport.unsupported;
+    }
+    return sources.some((answers) => answers.supportsSome(name, codec))
+      ? CodecSupport.supported
+      : CodecSupport.unknown;
   }
 }
 
@@ -412,7 +416,7 @@ export class CodecController {
     if (!this.#current(number) || this.#state !== "probing") {
       return;
     }
-    this.#support?.record(kindName(this.#kind), config.codec, result?.supported === true);
+    this.#support?.record(kindName(this.#kind), config, result?.supported === true);
     if (result?.supported !== true) {
       this.#fail(number, CodecFault.notSupported, `${config.codec} is not supported`);
       return;
@@ -718,11 +722,16 @@ export function createFrameOutputs(module, api = globalThis) {
       outputs.get(id)?.frames.closeAll();
       outputs.delete(id);
     },
-    supportsCodec: (id, kind, codec) => {
+    supportsCodec: (id, kind, codec, first = 0, second = 0, description = undefined,
+      video = {}, allowCachedRefusal = true) => {
       const { canvas } = output(id);
       if (kind === StreamKind.video && !canUseCanvas(canvas)) return CodecSupport.unsupported;
       if (kind === StreamKind.audio && !canUseAudio) return CodecSupport.unsupported;
-      return support.lookup(kind, codec);
+      const config = kind === StreamKind.video
+        ? buildConfiguration(kind, { ...video, codec, description, codedWidth: first, codedHeight: second })
+        : { codec, sampleRate: first, numberOfChannels: second };
+      return config === null ? CodecSupport.unknown
+        : support.lookup(kind, { ...config, description }, allowCachedRefusal);
     },
     closeFrame(id, frame) {
       outputs.get(id)?.frames.close(frame >>> 0);
@@ -742,6 +751,11 @@ export function createFrameOutputs(module, api = globalThis) {
     configure(core, configuration) {
       return controller(core).configure(configuration);
     },
+    supportsCodecRaw: (id, kind, codec, first, second, description, descriptionSize,
+      displayWidth, displayHeight, hardwareAcceleration, allowCachedRefusal = 1) => frameOutputs
+      .supportsCodec(id, kind, module.UTF8ToString(codec), first, second,
+        descriptionSize < 0 ? null : module.HEAPU8.subarray(description, description + descriptionSize),
+        { displayWidth, displayHeight, hardwareAcceleration }, allowCachedRefusal !== 0),
     configureRaw: (core, codec, description, descriptionSize, codedWidth, codedHeight,
       displayWidth, displayHeight, sampleRate, channelCount, hardwareAcceleration) => controller(core)
       .configure({
@@ -845,7 +859,6 @@ export function createFrameOutputs(module, api = globalThis) {
     [FrameOutputOperation.reset]: (a) => frameOutputs.reset(a),
     [FrameOutputOperation.decodeQueueSize]: (a) => frameOutputs.decodeQueueSize(a),
     [FrameOutputOperation.destroyCodec]: (a) => frameOutputs.destroyCodec(a),
-    [FrameOutputOperation.supportsCodec]: (a, b, c) => frameOutputs.supportsCodec(a, b, module.UTF8ToString(c)),
     [FrameOutputOperation.createCanvas]: (a, b) => frameOutputs.createCanvas(a >>> 0, b >>> 0),
     [FrameOutputOperation.startCanvas]: (a) => frameOutputs.startCanvas(a >>> 0),
     [FrameOutputOperation.drawCanvas]: (a, b, c, d, e) => frameOutputs.drawCanvas(a >>> 0, b >>> 0, c, d, e),

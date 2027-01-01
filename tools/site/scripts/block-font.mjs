@@ -1,7 +1,7 @@
 const UNITS_PER_EM = 1000;
 const ADVANCE = 500;
 const ASCENT = 800;
-const DESCENT = 200;
+const DESCENT = 199;
 const RANGES = [[0x20, 0x24f], [0x2000, 0x206f], [0x2212, 0x2212]];
 
 function words(...values) {
