@@ -4733,3 +4733,68 @@ test(`${browserName} fades the buttons out together with the controls`, { skip: 
     await close();
   }
 });
+
+test(`${browserName} shows the destination frame after a paused backward seek to unbuffered DASH media`, {
+  skip: skipDesktop,
+}, async (context) => {
+  const { page, failures, close } = await openEngine({}, "/seek-stamped/manifest.mpd");
+  try {
+    if (!(await mediaSourceSupports(page, { mseType: 'video/mp4; codecs="avc1.64000c"' }))) {
+      context.skip("MediaSource does not support H.264");
+      return;
+    }
+    await page.waitForFunction(() => {
+      const { element, player } = globalThis.fixture;
+      const video = element.videoElement;
+      return player.duration === 12 && video.readyState >= 2 && !video.seeking;
+    });
+    const seeks = [[3.62, 90], [2.1, 52], [5.98, 149], [9.5, 237], [7.3, 182]];
+    const shown = await fixture(page, async ({ element, player }, targets) => {
+      const { createCanvasStampReader } = await import("/web/evidence.mjs");
+      const read = createCanvasStampReader();
+      const video = element.videoElement;
+      const readFrame = () => {
+        const stamp = read(video);
+        return stamp === null ? null : stamp & 0xffffff;
+      };
+      const results = [];
+      let events = [];
+      for (const name of ["seeking", "seeked"]) {
+        video.addEventListener(name, () => events.push(name));
+      }
+      for (const [target] of targets) {
+        events = [];
+        const frames = [];
+        const previous = readFrame();
+        const buffered = Array.from({ length: video.buffered.length }, (_, index) =>
+          video.buffered.start(index) <= target && target < video.buffered.end(index)).includes(true);
+        player.currentTime = target;
+        const deadline = performance.now() + 1800;
+        do {
+          await new Promise(requestAnimationFrame);
+          const frame = readFrame();
+          if (frame !== null && frame !== frames.at(-1) && (frames.length > 0 || frame !== previous)) {
+            frames.push(frame);
+          }
+        } while (performance.now() < deadline);
+        const { buffered: ranges } = video;
+        const bufferedEnd = ranges.length ? ranges.end(ranges.length - 1) : 0;
+        results.push({ frames, events, buffered, bufferedEnd, time: video.currentTime, paused: video.paused });
+      }
+      return results;
+    }, seeks);
+    assert.equal(shown.at(-1).buffered, false);
+    assert.ok(shown.at(-1).bufferedEnd > 8, JSON.stringify(shown));
+    for (const [index, [target, frame]] of seeks.entries()) {
+      const { events, frames, time, paused } = shown[index];
+      assert.deepEqual(events, ["seeking", "seeked"], JSON.stringify(shown));
+      assert.equal(frames.at(-1), frame, JSON.stringify(shown));
+      if (index === seeks.length - 1) assert.deepEqual(frames, [frame], JSON.stringify(shown));
+      assert.ok(Math.abs(time - target) < 0.001, JSON.stringify(shown));
+      assert.equal(paused, true);
+    }
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
