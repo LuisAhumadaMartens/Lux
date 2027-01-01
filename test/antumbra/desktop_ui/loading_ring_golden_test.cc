@@ -9,7 +9,6 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "golden_expect.h"
-#include "golden_image.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
@@ -18,7 +17,7 @@
 #include "ui_rig.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player_ui/player_ui_adapter.h"
-#include "umbra/theme/feed.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/types.h"
 
 namespace lux::desktop_ui {
