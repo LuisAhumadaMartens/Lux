@@ -1231,10 +1231,80 @@ for (const sideways of [false, true]) {
       const mute = page.getByRole("button", { name: "Mute" });
       await mute.tap();
       assert.equal(await mute.getAttribute("aria-expanded"), "true");
+      await page.evaluate(() => {
+        globalThis.parentTouchEvents = [];
+        for (const type of ["pointerdown", "pointerup", "touchstart", "touchend", "click"]) {
+          window.addEventListener(type, () => globalThis.parentTouchEvents.push(type));
+        }
+      });
       await clearCalls(page);
       await page.getByRole("button", { name: "Play", exact: true }).tap();
       assert.equal(await mute.getAttribute("aria-expanded"), "false");
       assert.deepEqual(await intents(page), []);
+      assert.deepEqual(await page.evaluate(() => globalThis.parentTouchEvents), []);
+    });
+  });
+
+  test("a touch volume drag ends on cancellation and when the page is hidden", {
+    skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+  }, async () => {
+    await withPlayer({
+      viewport: { width: 720, height: 405 }, hasTouch: true, reducedMotion: "reduce",
+    }, {
+      settings: defaults,
+      sections: { volume: 0.25 },
+      init: () => {
+        const matchMedia = window.matchMedia.bind(window);
+        window.matchMedia = (query) => query === "(any-pointer: fine)"
+          ? Object.assign(new EventTarget(), { matches: true })
+          : matchMedia(query);
+      },
+    }, async (page) => {
+      await arranged(page);
+      const mute = page.getByRole("button", { name: "Mute" });
+      await mute.tap();
+      const volume = page.getByRole("slider", { name: "Volume" });
+      const track = volume.locator("..").locator(".volume-track");
+      const session = await page.context().newCDPSession(page);
+      const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+      const point = async (fraction) => {
+        const box = await track.boundingBox();
+        const vertical = (await volume.getAttribute("aria-orientation")) === "vertical";
+        return {
+          id: 1,
+          x: Math.round(vertical ? box.x + box.width / 2 : box.x + box.width * fraction),
+          y: Math.round(vertical ? box.y + box.height * (1 - fraction) : box.y + box.height / 2),
+        };
+      };
+      const setCount = async () => (await intents(page)).filter(([kind]) => kind === "SET_VOLUME").length;
+      try {
+        for (const ending of ["cancel", "hidden"]) {
+          if (await volume.getAttribute("data-volume-open") === null) {
+            await mute.tap();
+          }
+          await clearCalls(page);
+          await touch("touchStart", await point(0.25));
+          await touch("touchMove", await point(0.6));
+          const beforeEnd = await setCount();
+          assert.ok(beforeEnd > 0, ending);
+          if (ending === "cancel") {
+            await touch("touchCancel");
+          } else {
+            await page.evaluate(() => {
+              Object.defineProperty(document, "hidden", { configurable: true, value: true });
+              document.dispatchEvent(new Event("visibilitychange"));
+              delete document.hidden;
+            });
+            assert.equal(await volume.locator("..").getAttribute("data-volume-drag"), null, ending);
+            assert.equal(await setCount(), beforeEnd, ending);
+            await touch("touchEnd");
+          }
+          assert.equal(await volume.locator("..").getAttribute("data-volume-drag"), null, ending);
+          assert.equal(await setCount(), beforeEnd, ending);
+        }
+      } finally {
+        await session.detach();
+      }
     });
   });
 
@@ -2725,6 +2795,40 @@ test("a touch seek suppresses long-press menus and keeps touch events inside the
       assert.deepEqual(await page.evaluate(() => globalThis.parentTouchEvents), []);
       await touch("touchEnd");
       assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_MOVE", "SCRUB_END"]);
+    } finally {
+      await session.detach();
+    }
+  });
+});
+
+test("a touch seek ends on cancellation and when the page is hidden", {
+  skip: browserName !== "chromium" && "Requires Chromium touch event injection",
+}, async () => {
+  await withPlayer({
+    viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true,
+  }, { settings: defaults, state: playing }, async (page) => {
+    const box = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    const point = (fraction) => ({
+      id: 1, x: Math.round(box.x + box.width * fraction), y: Math.round(box.y + box.height / 2),
+    });
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    try {
+      await touch("touchStart", point(0.25));
+      await touch("touchMove", point(0.4));
+      await touch("touchCancel");
+      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"]);
+
+      await clearCalls(page);
+      await touch("touchStart", point(0.3));
+      await touch("touchMove", point(0.45));
+      await page.evaluate(() => {
+        Object.defineProperty(document, "hidden", { configurable: true, value: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+        delete document.hidden;
+      });
+      assert.deepEqual((await intents(page)).map(([kind]) => kind), ["SCRUB_BEGIN", "SCRUB_MOVE", "SCRUB_END"]);
+      await touch("touchEnd");
     } finally {
       await session.detach();
     }
