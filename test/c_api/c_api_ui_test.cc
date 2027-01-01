@@ -650,9 +650,10 @@ TEST_F(CApiUiTest, SetPictureRangeAcceptsEveryPreference) {
     int32_t argument;
     std::string_view setting;
   };
-  for (const Case test : {Case{LUX_UI_PICTURE_RANGE_HDR, "hdr"},
-                          Case{LUX_UI_PICTURE_RANGE_SDR, "sdr"},
-                          Case{LUX_UI_PICTURE_RANGE_AUTO, "auto"}}) {
+  for (const Case test :
+       {Case{.argument = LUX_UI_PICTURE_RANGE_HDR, .setting = "hdr"},
+        Case{.argument = LUX_UI_PICTURE_RANGE_SDR, .setting = "sdr"},
+        Case{.argument = LUX_UI_PICTURE_RANGE_AUTO, .setting = "auto"}}) {
     const lux_ui_intent intent =
         Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, test.argument);
     ASSERT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK);
