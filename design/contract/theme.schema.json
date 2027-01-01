@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
   "title": "Lux theme manifest",
-  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
+  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 3. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
@@ -46,7 +46,7 @@
           "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 2
+          "maximum": 3
         }
       }
     },
@@ -126,6 +126,15 @@
       "type": "string",
       "enum": ["panel", "list", "sheet", "drawer"],
       "default": "panel"
+    },
+    "cardStyles": {
+      "description": "Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "error": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] }
+      }
     },
     "detailed": {
       "description": "Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect.",
@@ -224,10 +233,17 @@
     "preview": { "$ref": "#/$defs/svgPath" }
   },
   "anyOf": [
-    { "properties": { "requires": { "properties": { "contract": { "minimum": 2 } } } } },
+    { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+    {
+      "properties": {
+        "requires": { "properties": { "contract": { "minimum": 2 } } },
+        "cardStyles": false
+      }
+    },
     {
       "properties": {
         "settingsMenu": false,
+        "cardStyles": false,
         "statistics": false,
         "detailed": false,
         "clock": false,

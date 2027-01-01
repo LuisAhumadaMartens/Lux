@@ -380,7 +380,7 @@ struct AdBarLayout {
 
 struct LayoutInput;
 
-[[nodiscard]] CardStyle CardStyleOf(const Style& style);
+[[nodiscard]] CardStyle CardStyleOf(std::string_view style);
 
 [[nodiscard]] bool ThemedUpright(const LayoutInput& input);
 

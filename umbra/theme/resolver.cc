@@ -128,6 +128,7 @@ class Loader {
     data_->base_files = StringList(Member(*tokens, "base"));
     ReadContexts(*tokens);
     ReadSettingsMenu(manifest);
+    ReadCardStyles(manifest);
     ReadStatistics(manifest);
     data_->detailed = AsBool(Member(manifest, "detailed")).value_or(false);
     ReadOptions(manifest);
@@ -165,8 +166,21 @@ class Loader {
       return;
     }
     const std::string* style = AsString(Member(manifest, "settingsMenu"));
-    data_->settings_menu =
+    data_->card_styles.settings_menu =
         style == nullptr ? data_->contract.default_settings_menu : *style;
+  }
+
+  void ReadCardStyles(const base::JsonValue::Object& manifest) {
+    const auto* cards = AsObject(Member(manifest, "cardStyles"));
+    if (cards == nullptr) {
+      return;
+    }
+    if (const std::string* error = AsString(Member(*cards, "error"))) {
+      data_->card_styles.error = *error;
+    }
+    if (const std::string* notice = AsString(Member(*cards, "notice"))) {
+      data_->card_styles.notice = *notice;
+    }
   }
 
   void ReadStatistics(const base::JsonValue::Object& manifest) {
@@ -845,7 +859,7 @@ class Resolution {
     theme->palette = selection_->palette;
     theme->contexts = selection_->contexts;
     theme->options = options_;
-    theme->settings_menu = data_->settings_menu;
+    theme->card_styles = data_->card_styles;
     theme->statistics = data_->statistics;
     theme->detailed = data_->detailed;
     theme->animations = std::move(animations);

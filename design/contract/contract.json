@@ -1,5 +1,5 @@
 {
-  "contract": 2,
+  "contract": 3,
   "format": 1,
   "schemes": [
     "dark",
@@ -658,6 +658,7 @@
     "styles": ["panel", "list", "sheet", "drawer"],
     "default": "panel"
   },
+  "cardStyles": ["error", "notice"],
   "statistics": {
     "surfaces": ["bare", "box", "glass", "corner"],
     "default": "box"

@@ -58,16 +58,20 @@ card and the notice at the top left.
 | `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
 | `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
+Use `cardStyles` with `requires.contract` set to `3` to pick the error and notice styles separately from
+the menu. For example, `"cardStyles": {"error": "sheet", "notice": "list"}` uses the glass error card and
+plain notice text. Either slot can be omitted to let that card follow the settings menu.
+
 Set `"detailed": true` in `theme.json` for a look that shows technical details: a notice about a warning carries its
 code, and "Reconnecting…" names the running attempt. A dropped connection needs nothing else from a theme.
 
 Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
 keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
 
-An application can also offer More details on the card, with `ui.error.details`. The menu style decides how the
-rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
+An application can also offer More details on the card, with `ui.error.details`. The error card style decides how
+the rows open: a dark box under the buttons (`panel`), inside a taller glass card (`sheet`), further down the same
 drawer (`drawer`), or in a second column beside the message (`list`). Under 480 pixels wide they fill the player,
-and under 240 pixels they are not offered. A theme needs nothing for this.
+and under 240 pixels the offer is hidden.
 
 ## Start from a copy
 

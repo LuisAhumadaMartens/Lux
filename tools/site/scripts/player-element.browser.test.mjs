@@ -8037,6 +8037,30 @@ test("open error details follow the menu style and the width of the player", asy
   }
 });
 
+test("error and notice styles override the settings menu independently", async () => {
+  await themedPlayer("panel", [960, 540], busy(true), async (page) => {
+    const original = await detailBoxes(page);
+    assert.ok(original.rows.top > original.title.bottom);
+    await update(page, {
+      theme_animations: { ...themeAnimations("panel"), error_style: "list", notice_style: "drawer" },
+    });
+    const list = await detailBoxes(page);
+    assert.ok(list.rows.left > list.title.right);
+    assert.equal(list.rows.right, 920);
+    assert.equal(list.icon, "none");
+
+    await update(page, { modes: { error: null, phase: "playing", notice: { code: 3001, sequence: 1 } } });
+    const notice = page.locator("lux-player .notice");
+    const player = page.locator("lux-player .root");
+    const [drawer, root] = await Promise.all([notice.boundingBox(), player.boundingBox()]);
+    assert.deepEqual([Math.round(root.x + root.width - drawer.x - drawer.width), Math.round(drawer.y - root.y)], [0, 20]);
+
+    await update(page, { theme_animations: themeAnimations("panel") });
+    const panel = await notice.boundingBox();
+    assert.deepEqual([Math.round(panel.x - root.x), Math.round(panel.y - root.y)], [16, 16]);
+  });
+});
+
 test("a player under 240 px offers no error details", async () => {
   await themedPlayer("panel", [220, 124], busy(true), async (page) => {
     assert.equal(await page.locator("lux-player .error-more").isVisible(), false);

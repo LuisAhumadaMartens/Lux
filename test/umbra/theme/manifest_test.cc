@@ -102,7 +102,7 @@ TEST(ContractTest, EmbeddedContractParses) {
   const absl::StatusOr<Contract> contract =
       ParseContract(EmbeddedContractJson());
   ASSERT_TRUE(contract.ok()) << contract.status();
-  EXPECT_EQ(contract->version, 2);
+  EXPECT_EQ(contract->version, 3);
   EXPECT_EQ(contract->format, 1);
   EXPECT_EQ(contract->semantic_tokens.size(),
             EmbeddedContract().semantic_tokens.size());
@@ -390,15 +390,15 @@ TEST(ManifestTest, ProgressAndBottomShadeSettingsRejectInvalidValues) {
 TEST(ManifestTest, NewerContractFailsAndOlderPasses) {
   const Contract& embedded = EmbeddedContract();
   const std::string manifest =
-      Edited("slate", {{"set", "/requires/contract", "3"}});
+      Edited("slate", {{"set", "/requires/contract", "4"}});
   ExpectRule(Validate(FilesFor(manifest, embedded), embedded),
-             "theme.contract.newer", "contract 3");
+             "theme.contract.newer", "contract 4");
 
   absl::StatusOr<Contract> newer = ParseContract(
       absl::StrReplaceAll(std::string(EmbeddedContractJson()),
-                          {{"\"contract\": 2", "\"contract\": 3"}}));
+                          {{"\"contract\": 3", "\"contract\": 4"}}));
   ASSERT_TRUE(newer.ok());
-  ASSERT_EQ(newer->version, 3);
+  ASSERT_EQ(newer->version, 4);
   const std::vector<Diagnostic> accepted =
       Validate(FilesFor(manifest, *newer), *newer);
   EXPECT_FALSE(HasErrors(accepted)) << Describe(accepted);
@@ -503,6 +503,34 @@ TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
   EXPECT_FALSE(HasErrors(ValidateEdited(
       "slate", {{"set", "/requires/contract", "2"},
                 {"set", "/icons/check", R"("icons/play.svg")"}})));
+}
+
+TEST(ManifestTest, CardStylesRequireContractThree) {
+  const EditStep cards{"set", "/cardStyles",
+                       R"({"error":"sheet","notice":"drawer"})"};
+  ExpectRule(
+      ValidateEdited("slate", {{"set", "/requires/contract", "2"}, cards}),
+      "theme.contract.requires", "/cardStyles");
+  EXPECT_FALSE(HasErrors(
+      ValidateEdited("slate", {{"set", "/requires/contract", "3"}, cards})));
+}
+
+TEST(ManifestTest, CardStylesCheckEveryRoleAndValue) {
+  const EditStep version{"set", "/requires/contract", "3"};
+  ExpectRule(ValidateEdited("slate", {version, {"set", "/cardStyles", "[]"}}),
+             "theme.card.style", "/cardStyles");
+  ExpectRule(
+      ValidateEdited("slate",
+                     {version, {"set", "/cardStyles", R"({"other":"panel"})"}}),
+      "theme.card.style", "/cardStyles/other");
+  for (const std::string_view card : {"error", "notice"}) {
+    for (const std::string_view invalid : {R"("glass")", "2"}) {
+      const std::string json = absl::StrCat("{\"", card, "\":", invalid, "}");
+      ExpectRule(
+          ValidateEdited("slate", {version, {"set", "/cardStyles", json}}),
+          "theme.card.style", absl::StrCat("/cardStyles/", card));
+    }
+  }
 }
 
 TEST(ManifestTest, ClocksNeedContractTwo) {

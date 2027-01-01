@@ -56,6 +56,12 @@ struct ThemeStatistics {
                          const ThemeStatistics&) = default;
 };
 
+struct ThemeCardStyles {
+  std::string settings_menu;
+  std::string error;
+  std::string notice;
+};
+
 struct ResolvedTheme {
   std::string id;
   Palette palette = Palette::kSrgb;
@@ -63,7 +69,7 @@ struct ResolvedTheme {
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
   std::map<std::string, base::JsonValue> settings;
-  std::string settings_menu;
+  ThemeCardStyles card_styles;
   ThemeStatistics statistics;
   bool detailed = false;
   std::map<std::string, ResolvedAnimation> animations;

@@ -68,7 +68,7 @@ struct ThemeData {
   std::map<std::string, TokenFile> token_files;
   std::map<std::string, base::JsonValue> settings;
   LayoutSet layouts;
-  std::string settings_menu;
+  ThemeCardStyles card_styles;
   ThemeStatistics statistics;
   bool detailed = false;
   AnimationSet animations;

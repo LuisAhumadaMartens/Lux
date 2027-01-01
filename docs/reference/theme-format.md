@@ -19,7 +19,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 2. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
+| `#` | The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 3. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats. | `$schema` `"https://json-schema.org/draft/2020-12/schema"`<br>`$id` `"https://lux.cat/schemas/theme/1/theme.schema.json"`<br>`title` `"Lux theme manifest"`<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"]` |
 | `#/allOf/0` |  |  |
 | `#/allOf/0/anyOf/0` |  | `required` `["clock"]` |
 | `#/allOf/0/anyOf/1` |  | [`legacyClockSettings`](#definition-legacyclocksettings) |
@@ -33,7 +33,7 @@ at the location where they appear.
 | `#/properties/authors/items` |  | `type` `"string"`<br>`minLength` `1`<br>`maxLength` `128` |
 | `#/properties/licence` | SPDX licence expression for the folder's contents. | `type` `"string"`<br>`maxLength` `128` |
 | `#/properties/requires` |  | Required<br>`type` `"object"`<br>`additionalProperties` `false`<br>`required` `["contract"]` |
-| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `2` |
+| `#/properties/requires/properties/contract` | Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against. | Required<br>`type` `"integer"`<br>`minimum` `1`<br>`maximum` `3` |
 | `#/properties/schemes` | Colour schemes the theme provides. The first is its default. | Required<br>`type` `"array"`<br>`minItems` `1`<br>`maxItems` `2`<br>`uniqueItems` `true` |
 | `#/properties/schemes/items` |  | `enum` `["dark", "light"]` |
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
@@ -61,6 +61,9 @@ at the location where they appear.
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
 | `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
+| `#/properties/cardStyles` | Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/cardStyles/properties/error` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
+| `#/properties/cardStyles/properties/notice` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
 | `#/properties/detailed` | Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/statistics/properties/surface` | What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`. | `type` `"string"`<br>`enum` `["bare", "box", "glass", "corner"]`<br>`default` `"box"` |
@@ -101,20 +104,25 @@ at the location where they appear.
 | `#/properties/preview` |  | [`svgPath`](#definition-svgpath) |
 | `#/anyOf/0` |  |  |
 | `#/anyOf/0/properties/requires` |  |  |
-| `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `2` |
+| `#/anyOf/0/properties/requires/properties/contract` |  | `minimum` `3` |
 | `#/anyOf/1` |  |  |
-| `#/anyOf/1/properties/settingsMenu` |  | `false` |
-| `#/anyOf/1/properties/statistics` |  | `false` |
-| `#/anyOf/1/properties/detailed` |  | `false` |
-| `#/anyOf/1/properties/clock` |  | `false` |
-| `#/anyOf/1/properties/options` |  |  |
-| `#/anyOf/1/properties/options/additionalProperties` |  |  |
-| `#/anyOf/1/properties/options/additionalProperties/properties/clock` |  | `false` |
-| `#/anyOf/1/properties/animations` |  |  |
-| `#/anyOf/1/properties/animations/patternProperties/^menu\.` |  | `false` |
-| `#/anyOf/1/properties/icons` |  |  |
-| `#/anyOf/1/properties/icons/propertyNames` |  |  |
-| `#/anyOf/1/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
+| `#/anyOf/1/properties/requires` |  |  |
+| `#/anyOf/1/properties/requires/properties/contract` |  | `minimum` `2` |
+| `#/anyOf/1/properties/cardStyles` |  | `false` |
+| `#/anyOf/2` |  |  |
+| `#/anyOf/2/properties/settingsMenu` |  | `false` |
+| `#/anyOf/2/properties/cardStyles` |  | `false` |
+| `#/anyOf/2/properties/statistics` |  | `false` |
+| `#/anyOf/2/properties/detailed` |  | `false` |
+| `#/anyOf/2/properties/clock` |  | `false` |
+| `#/anyOf/2/properties/options` |  |  |
+| `#/anyOf/2/properties/options/additionalProperties` |  |  |
+| `#/anyOf/2/properties/options/additionalProperties/properties/clock` |  | `false` |
+| `#/anyOf/2/properties/animations` |  |  |
+| `#/anyOf/2/properties/animations/patternProperties/^menu\.` |  | `false` |
+| `#/anyOf/2/properties/icons` |  |  |
+| `#/anyOf/2/properties/icons/propertyNames` |  |  |
+| `#/anyOf/2/properties/icons/propertyNames/not` |  | `enum` `["arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on", "check", "chevron", "close", "copy", "stats"]` |
 
 ## Reusable schema definitions
 
@@ -703,7 +711,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/contract` | `2` |
+| `/contract` | `3` |
 
 ### Contract entry `format`
 
@@ -1055,6 +1063,12 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | --- | --- |
 | `/settingsMenu/styles` | `"panel"`, `"list"`, `"sheet"`, `"drawer"` |
 | `/settingsMenu/default` | `"panel"` |
+
+### Contract entry `cardStyles`
+
+| Entry | Value |
+| --- | --- |
+| `/cardStyles` | `"error"`, `"notice"` |
 
 ### Contract entry `statistics`
 
