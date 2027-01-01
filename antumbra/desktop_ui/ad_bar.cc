@@ -13,6 +13,7 @@ namespace {
 
 constexpr float kTouchTarget = 44;
 constexpr float kOneRowBottom = 18;
+constexpr float kTouchAdEdgeLift = 32;
 constexpr float kPanelSide = 10;
 constexpr float kPanelBottom = 8;
 constexpr float kPanelLine = 1;
@@ -215,7 +216,7 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
     sizes.below += sizes.panel_bottom + (scale * kPanelLine);
     sizes.above = usual.glass_top + (scale * kPanelLine);
   } else if (!sizes.stacked) {
-    const float lift = conditions.edge && touch ? kTouchEdgeLift : 0.0F;
+    const float lift = conditions.edge && touch ? kTouchAdEdgeLift : 0.0F;
     sizes.below = scale * (kOneRowBottom + lift);
   }
   sizes.box = usual.box;

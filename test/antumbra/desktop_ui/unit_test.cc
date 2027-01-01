@@ -1776,6 +1776,60 @@ TEST(InputTranslatorTest, TouchVolumePopupExpiresAfterItsTapTimeout) {
   EXPECT_FALSE(translator.VolumeOpen());
 }
 
+SDL_Event FingerButton(Point point) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.x = point.x;
+  event.button.y = point.y;
+  return event;
+}
+
+SDL_Event FingerMotion(Point point) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_MOTION;
+  event.motion.which = SDL_TOUCH_MOUSEID;
+  event.motion.state = SDL_BUTTON_LMASK;
+  event.motion.x = point.x;
+  event.motion.y = point.y;
+  return event;
+}
+
+ControlLayout HitOnly(umbra::ui::ControlId id, Rect hit, Rect track = {}) {
+  ControlLayout control;
+  control.id = id;
+  control.hit = hit;
+  control.track = track;
+  return control;
+}
+
+TEST(InputTranslatorTest, APressBesideTheTouchVolumePopupOnlyClosesIt) {
+  using umbra::ui::ControlId;
+  Layout layout = LayoutWithVolumeButton();
+  layout.controls.push_back(HitOnly(ControlId::kVolume, {200, 190, 40, 90}));
+  layout.controls.push_back(
+      HitOnly(ControlId::kSeekBar, {20, 285, 600, 46}, {20, 305, 600, 4}));
+  layout.controls.push_back(HitOnly(ControlId::kPlayPause, {40, 278, 50, 38}));
+  layout.volume_hover = Rect{200, 190, 40, 150};
+  for (const Point target :
+       {Point{120, 307}, Point{65, 303}, Point{400, 120}}) {
+    InputTranslator translator;
+    auto speaker = FingerButton({220, 320});
+    static_cast<void>(translator.Translate(speaker, layout, true));
+    static_cast<void>(Release(translator, speaker, layout, true, {}));
+    ASSERT_TRUE(translator.VolumeOpen());
+
+    auto press = FingerButton(target);
+    EXPECT_TRUE(translator.Translate(press, layout, true).empty());
+    EXPECT_FALSE(translator.VolumeOpen());
+    EXPECT_FALSE(translator.Dragging());
+    EXPECT_TRUE(
+        translator.Translate(FingerMotion(target), layout, true).empty());
+    EXPECT_TRUE(Release(translator, press, layout, true, {}).empty());
+  }
+}
+
 TEST(InputTranslatorTest, VolumeTapStartedBeforeTimeoutStillMutes) {
   const Layout layout = LayoutWithVolumeButton();
   InputTranslator translator;
@@ -3345,6 +3399,91 @@ TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
     EXPECT_EQ(layout.HitTest({middle.x, 270 - above_px}),
               umbra::ui::ControlId::kSeekBar)
         << above;
+  }
+}
+
+TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
+  using umbra::ui::ControlId;
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 14,
+                                                       .button_gap_px = 22,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 24,
+                                                       .bottom_px = 20,
+                                                       .captions_px = 66};
+    config.progress_style =
+        umbra::ui::ProgressStyle{.rest_height_px = 4, .awake_height_px = 7};
+  };
+  for (const std::string theme_name : {"beam", "laser"}) {
+    const std::optional<DesktopTheme> theme =
+        testing::CommittedTheme(theme_name);
+    ASSERT_TRUE(theme.has_value());
+    theme_layout_ = theme->layout;
+    for (const Size viewport :
+         {Size{960, 540}, Size{600, 338}, Size{400, 225}, Size{390, 693}}) {
+      SCOPED_TRACE(::testing::Message() << theme_name << " " << viewport.width
+                                        << "x" << viewport.height);
+      volume_touch_ = false;
+      const Layout mouse = Compute(PlayingWithMenu, viewport);
+      volume_touch_ = true;
+      const Layout touch = Relayout(viewport);
+      const ControlLayout* seek = touch.Find(ControlId::kSeekBar);
+      ASSERT_NE(seek, nullptr);
+      EXPECT_FLOAT_EQ(seek->hit.height, 50);
+      EXPECT_FLOAT_EQ(seek->hit.Bottom(), viewport.height);
+      InputTranslator translator;
+      const auto press =
+          FingerButton({seek->hit.Centre().x, seek->hit.Bottom() - 1});
+      EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+          translator.Translate(press, mouse, true)));
+      EXPECT_TRUE(translator.TouchKeepsTrackAwake());
+      float lowest_glyph = 0;
+      for (const ControlLayout& button : touch.controls) {
+        if (button.region != "bottom" || button.slider || button.icon.Empty()) {
+          continue;
+        }
+        EXPECT_FLOAT_EQ(button.icon.y - button.hit.y, 20);
+        EXPECT_FLOAT_EQ(button.hit.Bottom() - button.icon.Bottom(), 3);
+        EXPECT_FLOAT_EQ(button.icon.x - button.hit.x, 11);
+        EXPECT_FLOAT_EQ(button.hit.Right() - button.icon.Right(), 11);
+        lowest_glyph = std::max(lowest_glyph, button.icon.Bottom());
+        const ControlLayout* pointed = mouse.Find(button.id);
+        if (pointed != nullptr && pointed->region == "bottom") {
+          EXPECT_FLOAT_EQ(pointed->icon.y - button.icon.y, 9);
+        }
+        EXPECT_EQ(
+            touch.HitTest({button.icon.Centre().x, button.hit.Bottom() - 1}),
+            button.id);
+        EXPECT_EQ(
+            touch.HitTest({button.icon.Centre().x, seek->hit.Bottom() - 1}),
+            ControlId::kSeekBar);
+      }
+      EXPECT_GE(seek->track.y - lowest_glyph, 15);
+      ASSERT_TRUE(touch.captions.has_value());
+      ASSERT_TRUE(mouse.captions.has_value());
+      EXPECT_FLOAT_EQ(touch.captions->shown - mouse.captions->shown, 9);
+      if (touch.time_box) {
+        ASSERT_TRUE(touch.time_touch.has_value());
+        const Rect clock = *touch.time_box;
+        const Rect hit = *touch.time_touch;
+        const float height = touch.time_font_size * kTimeLineHeight;
+        EXPECT_NEAR(clock.Centre().y - height / 2 - hit.y, 20, 0.001);
+        EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + height / 2), 4, 0.001);
+        EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
+        EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
+        EXPECT_FALSE(touch.HitTest({clock.Centre().x, hit.Bottom() - 1}));
+      }
+      const Layout live = Compute(testing::LiveBehind, viewport);
+      const ControlLayout* badge = live.Find(ControlId::kLive);
+      ASSERT_NE(badge, nullptr);
+      EXPECT_NEAR(badge->badge.y - badge->hit.y, 20, 0.001);
+      EXPECT_NEAR(badge->hit.Bottom() - badge->badge.Bottom(), 6, 0.001);
+      EXPECT_NEAR(badge->badge.x - badge->hit.x, 8, 0.001);
+      EXPECT_NEAR(badge->hit.Right() - badge->badge.Right(), 8, 0.001);
+      EXPECT_EQ(
+          live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
+          ControlId::kLive);
+    }
   }
 }
 
@@ -8056,14 +8195,14 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
        .text = {}},
       {.conditions =
            {.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 22, 26, 18, 36, 56},
+       .sizes = {24, 22, 26, 18, 36, 33},
        .text = {}},
       {.conditions = {.viewport = {384, 216}, .target = 48, .touch = true},
        .sizes = {24, 11, 20, 9, 12, 10},
        .text = 12},
       {.conditions =
            {.viewport = {384, 216}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 11, 20, 9, 12, 42},
+       .sizes = {24, 11, 20, 9, 12, 19},
        .text = 12},
       {.conditions = {.viewport = {1920, 1080}, .target = 72, .tv = true},
        .sizes = {36, 33, 39, 18, 54, 36},
@@ -8143,7 +8282,7 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
       {.captions_px = 66,
        .conditions =
            {.viewport = {400, 225}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 78, .hidden = 24, .card = 78, .text = 13}},
+       .placement = {.shown = 57, .hidden = 24, .card = 78, .text = 13}},
       {.captions_px = 104,
        .conditions = {.viewport = {600, 338}, .rows = 2, .glass = true},
        .placement = {.shown = 92, .hidden = 24, .card = 92, .text = 15}},
@@ -8194,7 +8333,7 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
       {.captions_px = 66,
        .conditions =
            {.viewport = {960, 540}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 96, .hidden = 24, .card = 66, .text = {}}},
+       .placement = {.shown = 75, .hidden = 24, .card = 66, .text = {}}},
       {.captions_px = 80,
        .conditions = {.viewport = {1920, 1080}, .rows = 2, .tv = true},
        .placement = {.shown = 120, .hidden = 36, .card = 120, .text = {}}},

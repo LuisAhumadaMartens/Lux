@@ -149,6 +149,7 @@ test("another pointer, a held button, a captured leave and a finger's menu do no
   mouse.send(mouse.view, "pointermove", { pointerType: "mouse", pointerId: 2, buttons: 0 });
   mouse.send(mouse.view, "pointermove", { pointerType: "mouse", pointerId: 1, buttons: 1 });
   mouse.send(mouse.view, "pointermove", { pointerType: "touch", pointerId: 1, buttons: 0 });
+  mouse.send(mouse.view, "contextmenu", { pointerType: "touch", button: 2 });
   mouse.send(mouse.document.documentElement, "pointerleave", { pointerId: 1 });
   mouse.send(mouse.document, "visibilitychange");
   assert.equal(mouse.state.lost, 0);
