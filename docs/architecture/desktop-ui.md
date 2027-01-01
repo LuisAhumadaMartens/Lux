@@ -883,6 +883,16 @@ gap unshaded. The gap is 3 px wide where the line at rest is up to 5 px high, an
 closer than 16 px to the clear space around an ad mark, dot or dash is left out until that ad has played. There are no
 chapters on a live stream, during an ad, in a window under 240 px or on the volume.
 
+While the mouse points at the seek bar, while a pointer drags it and on a television while it seeks, the time of the
+place pointed at is drawn above the line with the same numbers as the web element: 12 px tabular figures, white with a
+1 px shadow blurred over 3 px and no box, the chapter's name in bold 1 px above it and cut with an ellipsis at 148 px,
+its lower edge 14 px above the line and its centre at least 60 px from either end. While a finger drags these are 34 px
+and 80 px, and over a line along the lower edge of the window 50 px, or 57 px under a finger. Over an ad mark not yet played a bold
+"Ad" in the ad mark colour stands beside the time, and on a live stream it shows the time behind live. It fades in and
+out in 0.12 s, at once with reduced motion. Captions keep 5 px away from it, and in a window under 480 px they hide while
+a finger drags. `seek_preview.cc` holds its placement, and `compose.cc` draws it. The desktop font has one bold weight,
+which stands in for the design's 650.
+
 A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
 Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the
 [rules of the web player](web-player-element.md#ad-geometry): the opaque strip is measured from its controls, so
