@@ -248,6 +248,7 @@ def setting_errors(contract, schema):
         "fit": "#/properties/fit",
         "sizing": "#/properties/sizing",
         "aspectRatio": "#/$defs/aspectRatio",
+        "captionStyle": "#/properties/captionStyle",
     }
     found += sets_differ("named members", members, [
         name for name in member_references if name in schema["properties"]])
