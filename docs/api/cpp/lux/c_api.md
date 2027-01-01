@@ -1777,6 +1777,13 @@ sound on and shows only while the sound is off. A `value` above zero brings the 
 \def LUX_UI_INTENT_TOGGLE_ERROR_DETAILS
 Opens or closes More details on a fatal error that offers them. It does nothing otherwise. It uses no operand.
 
+\def LUX_UI_INTENT_POINTER_LEFT_PLAYER
+Reports that the mouse left the player, including through the window edge. Unlike `LUX_UI_INTENT_POINTER_LEFT`, this
+reports leaving the whole player, not just its controls. It uses no operand.
+
+\def LUX_UI_INTENT_POINTER_ENTERED_PLAYER
+Reports that the mouse re-entered the player. It restores the normal pointer auto-hide delay. It uses no operand.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 
