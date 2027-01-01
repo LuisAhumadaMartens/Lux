@@ -39,6 +39,7 @@ ANDROID_PREFIXES = (
     "antumbra/generated/",
     "cmake/",
     "penumbra/android/",
+    "penumbra/file_stream/",
     "penumbra/http_stream/",
     "penumbra/interface/",
     "penumbra/protocol/",
@@ -58,6 +59,7 @@ ANDROID_PREFIXES = (
     "tools/android/",
     "umbra/",
 )
+SAMPLE_PREFIXES = ("antumbra/apps/android-sample/",)
 
 
 def is_android_input(path):
@@ -68,12 +70,20 @@ def touches_android(files):
     return files is None or not files or any(is_android_input(path) for path in files)
 
 
+def touches_sample(files):
+    return files is None or not files or any(path.startswith(SAMPLE_PREFIXES) for path in files)
+
+
 def main():
     if os.environ.get("EVENT") != "pull_request":
         android = True
+        sample = True
     else:
-        android = touches_android(changed_files())
+        files = changed_files()
+        android = touches_android(files)
+        sample = touches_sample(files)
     print(f"android={'true' if android else 'false'}")
+    print(f"sample={'true' if sample else 'false'}")
 
 
 if __name__ == "__main__":
