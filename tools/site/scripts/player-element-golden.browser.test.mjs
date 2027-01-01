@@ -67,25 +67,34 @@ after(async () => {
   }
 });
 
-async function render(viewModel, inspect) {
-  const context = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" });
+async function render(viewModel, inspect, { width = 640, height, layout } = {}) {
+  const context = await browser.newContext({
+    viewport: { width: 900, height: height === undefined ? 600 : 650 },
+    reducedMotion: "reduce", hasTouch: layout === "mobile",
+  });
   try {
     const page = await context.newPage();
     await page.goto(`${origin}/`);
-    await page.evaluate(async (sections) => {
+    await page.evaluate(async ({ sections, width, height, layout }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { FakeMediaPlayer } = await import("/fake.mjs");
       const { FakeLuxUi } = await import("/fake-ui.mjs");
       defineLuxPlayer();
-      document.body.innerHTML = "<lux-player id=\"p\" controls style=\"display:block;width:640px\"></lux-player>";
+      document.body.innerHTML = "<lux-player id=\"p\" controls></lux-player>";
       const element = document.getElementById("p");
+      element.style.display = "block";
+      element.style.width = `${width}px`;
+      if (height !== undefined) element.style.height = `${height}px`;
       element.uiFactory = (player, options) => {
         const ui = new FakeLuxUi(player, options, sections);
         ui.clock = sections.seek_bar.playhead.anchor_us;
         return ui;
       };
-      element.player = new FakeMediaPlayer({ "ui.pip.enabled": false });
-    }, viewModel);
+      element.player = new FakeMediaPlayer({
+        "ui.pip.enabled": false,
+        ...(layout === undefined ? {} : { "ui.spatial_navigation": layout === "tv" ? "on" : "off" }),
+      });
+    }, { sections: viewModel, width, height, layout });
     return await inspect(page.locator("lux-player"));
   } finally {
     await context.close();
@@ -119,19 +128,108 @@ for (const name of goldens) {
 }
 
 test("an ad hides the plug-in panel even if the menu section still contains it", async () => {
-  const panel = JSON.parse(readFileSync(resolve(goldenDirectory, "chapters_panel.json"), "utf8"));
-  const ad = JSON.parse(readFileSync(resolve(goldenDirectory, "ad_break_provider.json"), "utf8"));
-  ad.view_model.menu = panel.view_model.menu;
-  const snapshot = await snapshotOf(ad.view_model);
-  assert.doesNotMatch(snapshot, /Chapters|Opening|Credits|menuitem/);
+  const { view_model: ad } = JSON.parse(readFileSync(resolve(goldenDirectory, "ad_break_provider.json"), "utf8"));
+  for (const style of ["panel", "list", "sheet", "drawer"]) {
+    const { menu, theme_animations } = chapterPanel(style);
+    const snapshot = await snapshotOf({ ...ad, menu, theme_animations });
+    assert.doesNotMatch(snapshot, /Chapters|Opening|Credits|menuitem/, style);
+  }
 });
 
-test("the chapter panel draws the same parts as a settings page", async () => {
+function chapterPanel(style) {
   const { view_model: view } = JSON.parse(readFileSync(resolve(goldenDirectory, "chapters_panel.json"), "utf8"));
-  const panelImage = (player) => player.locator(".menu").screenshot({ animations: "disabled" });
-  const panel = await render(view, panelImage);
+  view.theme_animations = { settings_menu: style, detailed: true };
+  return view;
+}
+
+function chapterSettings(view) {
   const page = view.menu.root;
-  view.menu = { ...view.menu, plugin: false, path: [0], root: { ...page, children: [page] } };
-  const settings = await render(view, panelImage);
-  assert.ok(panel.equals(settings), "plug-in and settings pages with the same content must match");
+  const paged = ["sheet", "drawer"].includes(view.theme_animations.settings_menu);
+  const parent = { ...page, id: "settings", children: paged ? [{ ...page, id: "section", children: [page] }] : [page] };
+  return { ...view, menu: { ...view.menu, plugin: false, path: paged ? [0, 0] : [0], root: parent } };
+}
+
+async function menuLook(player) {
+  const menu = player.locator(".menu");
+  await menu.waitFor({ state: "visible" });
+  return menu.evaluate((node) => {
+    const look = (item, properties) => {
+      if (item === null || getComputedStyle(item).display === "none") return null;
+      const { x, y, width, height } = item.getBoundingClientRect();
+      const css = getComputedStyle(item);
+      return { box: [x, y, width, height], css: properties.map((name) => css.getPropertyValue(name)) };
+    };
+    const active = node.getRootNode().activeElement;
+    const rows = [...node.querySelectorAll("[data-index]")];
+    const back = node.querySelector(".menu-back");
+    return {
+      style: node.dataset.menuStyle,
+      plugin: node.hasAttribute("data-plugin"),
+      z: Number(getComputedStyle(node).zIndex),
+      surface: look(node, ["border-radius", "background", "box-shadow", "font-size", "overflow"]),
+      back: look(back, ["padding", "font-size", "font-weight", "border-radius"]),
+      close: look(node.querySelector(".menu-close"), ["background", "border-radius"]),
+      rows: rows.map((row) => ({
+        role: row.getAttribute("role"),
+        label: row.textContent,
+        row: look(row, ["padding", "border-radius", "font-size", "font-weight", "color", "background-color", "opacity", "outline"]),
+        mark: look(row.querySelector(".menu-dot, .menu-check, .icon"), ["background-color", "color"]),
+      })),
+      focus: rows.indexOf(active),
+      extras: node.querySelectorAll("[data-break], .menu-tag, [data-menu-control]").length,
+    };
+  });
+}
+
+test("the chapter panel matches a Dawn settings page across player layouts", async () => {
+  const { settingsMenu } = JSON.parse(readFileSync(resolve(repositoryRoot, "themes/dawn/theme.json"), "utf8"));
+  const view = chapterPanel(settingsMenu);
+  for (const frame of [
+    { width: 800, height: 450, layout: "desktop" },
+    { width: 400, height: 225, layout: "mobile" },
+    { width: 330, height: 587, layout: "mobile" },
+    { width: 800, height: 450, layout: "tv" },
+  ]) {
+    view.modes.layout = frame.layout;
+    const { z, plugin, ...panel } = await render(view, menuLook, frame);
+    const { z: settingsZ, plugin: settingsPlugin, ...settings } = await render(chapterSettings(view), menuLook, frame);
+    assert.equal(panel.style, "panel");
+    assert.equal(panel.focus, 0);
+    assert.equal(panel.surface.css.at(-1), "visible");
+    assert.ok(plugin && !settingsPlugin && z >= settingsZ);
+    assert.deepEqual(panel, settings, JSON.stringify(frame));
+  }
+});
+
+test("a list, sheet and drawer share their settings surface and choice rows with the chapter panel", async () => {
+  for (const style of ["list", "sheet", "drawer"]) {
+    const view = chapterPanel(style);
+    const panel = await render(view, menuLook);
+    const settings = await render(chapterSettings(view), menuLook);
+    assert.equal(panel.style, style);
+    assert.ok(panel.plugin && panel.back !== null);
+    assert.equal(panel.focus, 0);
+    assert.equal(panel.extras, 0);
+    assert.deepEqual(panel.surface, settings.surface, style);
+    assert.deepEqual(panel.rows, settings.rows, style);
+    assert.deepEqual(panel.close, settings.close, style);
+    if (style !== "list") assert.deepEqual(panel.back, settings.back, style);
+  }
+});
+
+test("plug-in rows keep their roles and labels when their identifiers match settings", async () => {
+  for (const style of ["panel", "list", "sheet", "drawer"]) {
+    const view = chapterPanel(style);
+    const [opening, credits] = view.menu.root.children;
+    view.menu.root.children = [
+      { ...opening, kind: "submenu", children: [credits], selected: false },
+      { ...credits, id: "control:statistics", kind: "toggle", selected: true },
+      { ...opening, id: "quality:auto", video: { height: 2160 }, group: "menu.quality" },
+    ];
+    const panel = await render(view, menuLook, { width: 330, height: 587, layout: "mobile" });
+    assert.equal(panel.extras, 0, style);
+    assert.deepEqual(panel.rows.map(({ role, label }) => [role, label]), [
+      ["menuitem", "Opening"], ["menuitemcheckbox", "Credits"], ["menuitemradio", "Opening"],
+    ], style);
+  }
 });

@@ -988,7 +988,14 @@ std::optional<SettingValue> Settings::Get(std::string_view key) const {
   if (!found.has_value()) {
     return std::nullopt;
   }
-  return impl_->Store().TakeSnapshot().GetValue(found->index);
+  const settings::Snapshot snapshot = impl_->Store().TakeSnapshot();
+  if (key == "ui.scroll_on_line" &&
+      snapshot.IsOverridden(settings::kUiSeekOnHorizontalScroll.Index()) &&
+      !snapshot.IsOverridden(found->index)) {
+    return SettingValue{std::string(
+        snapshot.Get(settings::kUiSeekOnHorizontalScroll) ? "both" : "volume")};
+  }
+  return snapshot.GetValue(found->index);
 }
 
 void Settings::SetChangeHandler(
@@ -2720,15 +2727,15 @@ class Player::Impl {
                   return;
                 }
                 internal::TextTrackWarnings warnings;
-                if (!result.ok() ||
-                    !internal::LoadTextTrackPayload(
+                const bool loaded =
+                    result.ok() &&
+                    internal::LoadTextTrackPayload(
                         *track, *result, fallback_encoding, auto_detect, 0.0,
-                        &warnings, parse, std::move(converter))) {
-                  RemoveTextTrack(track);
-                  return;
-                }
-                if (track->kind() == TextTrackKind::kChapters &&
-                    track->mode() == TextTrackMode::kDisabled) {
+                        &warnings, parse, std::move(converter));
+                if (!loaded) {
+                  warnings = {.invalid_payload = true};
+                } else if (track->kind() == TextTrackKind::kChapters &&
+                           track->mode() == TextTrackMode::kDisabled) {
                   track->set_mode(TextTrackMode::kHidden);
                 }
                 for (base::ErrorDetail& detail :
@@ -2739,6 +2746,9 @@ class Player::Impl {
                       .detail = std::move(detail),
                       .track_id = std::string(),
                       .drm_session = std::nullopt});
+                }
+                if (!loaded && !alive.expired()) {
+                  RemoveTextTrack(track);
                 }
               },
               absl::ZeroDuration()));

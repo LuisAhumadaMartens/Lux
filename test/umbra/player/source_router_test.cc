@@ -1722,6 +1722,72 @@ TEST_F(SourceRouterTest, LoadsSubRipTextUrlWithTheSrtExtension) {
   EXPECT_EQ(track->cues().front().runs.front().text, "A subtitle");
 }
 
+TEST_F(SourceRouterTest, ChecksHttpTextLengthOnlyWhenTrustworthy) {
+  const std::string payload =
+      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA subtitle\n";
+  struct Response {
+    std::string_view encoding;
+    size_t length;
+    bool body_may_be_decoded;
+    absl::StatusCode expected;
+  };
+  const Response responses[] = {
+      {"gzip", 1024, true, absl::StatusCode::kOk},
+      {"", 1024, true, absl::StatusCode::kOk},
+      {"", payload.size(), false, absl::StatusCode::kOk},
+      {"", payload.size() + 1, false, absl::StatusCode::kDataLoss},
+  };
+  auto transport = std::make_shared<source::test::FakeHttpTransport>();
+  auto provider =
+      source::HttpByteStreamProvider::Create({.transport = transport,
+                                              .runner = runner_,
+                                              .redactor = redactor_,
+                                              .credentials = nullptr,
+                                              .observer = nullptr},
+                                             {});
+  ASSERT_TRUE(provider.ok()) << provider.status();
+  auto registry = std::make_shared<source::SchemeRegistry>();
+  ASSERT_TRUE(registry->RegisterByteStream(*provider).ok());
+  auto resolver = std::make_shared<source::SourceResolver>(registry, redactor_);
+  auto load = CreateTextTrackUrlLoader(resolver, runner_, redactor_);
+  size_t index = 0;
+  for (const Response& response : responses) {
+    SCOPED_TRACE(index);
+    std::optional<absl::StatusOr<std::string>> loaded;
+    ASSERT_TRUE(runner_->PostTask([&] {
+      load("https://example.test/subtitle.vtt", payload.size() + 1,
+           [&](absl::StatusOr<std::string> result) {
+             loaded = std::move(result);
+           });
+    }));
+    environment_.RunUntilIdle();
+    ASSERT_EQ(transport->Requests().size(), index + 1);
+    penumbra::HttpResponseHead head;
+    head.status = 200;
+    head.headers = {
+        {.name = "Content-Type", .value = "text/vtt"},
+        {.name = "Content-Length", .value = std::to_string(response.length)}};
+    head.body_may_be_decoded = response.body_may_be_decoded;
+    if (!response.encoding.empty()) {
+      head.headers.push_back({.name = "Content-Encoding",
+                              .value = std::string(response.encoding)});
+    }
+    ASSERT_TRUE(transport->Requests()[index]
+                    ->callbacks->OnResponse(std::move(head))
+                    .ok());
+    transport->Chunk(index,
+                     std::vector<uint8_t>(payload.begin(), payload.end()));
+    transport->Complete(index, 200, payload.size());
+    environment_.RunUntilIdle();
+    ASSERT_TRUE(loaded.has_value());
+    EXPECT_EQ(loaded->status().code(), response.expected) << loaded->status();
+    if (loaded->ok()) {
+      EXPECT_EQ(**loaded, payload);
+    }
+    ++index;
+  }
+}
+
 TEST_F(SourceRouterTest, DiscoversHlsSubtitleRenditionMetadata) {
   std::ifstream input(std::string(LUX_ROUTER_FIXTURE_DIR) +
                       "/apple_multivariant.m3u8");

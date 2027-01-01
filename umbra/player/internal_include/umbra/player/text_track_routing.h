@@ -126,6 +126,7 @@ struct DashTextTiming {
 struct TextTrackWarnings {
   bool out_of_subset = false;
   bool undecodable_image = false;
+  bool invalid_payload = false;
 };
 [[nodiscard]] base::ErrorDetail TextFeatureUnsupportedDetail(
     const TextTrack& track);

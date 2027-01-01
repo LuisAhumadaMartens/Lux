@@ -107,6 +107,14 @@ test("a menu without details of the video shows the choices alone", () => {
   assert.deepEqual(rows(level), [["quality", "quality:auto", undefined], ["picture", "picture:auto", undefined]]);
 });
 
+test("a plug-in page uses its own labels for player choice identifiers", () => {
+  const level = settings(true);
+  const quality = level.children[0];
+  assert.deepEqual(menuRowText(quality, level, texts, true), { label: "quality", value: "quality:auto" });
+  assert.deepEqual(menuRowText(quality.children[0], quality, { ...texts, detailed: true }, true),
+    { label: "quality:auto", value: undefined });
+});
+
 test("the quality page tags 4K and HD and shows the resolution beside Auto", () => {
   assert.deepEqual(rows(settings(true).children[0]), [
     ["quality:auto", "2160p", undefined], ["quality:1", undefined, "HD"], ["quality:2", undefined, undefined], ["quality:3", undefined, "4K"],

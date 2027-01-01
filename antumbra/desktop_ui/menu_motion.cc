@@ -62,7 +62,7 @@ float Between(float from, float to, float progress) {
 
 std::optional<std::size_t> Chosen(const MenuLayout& menu) {
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
-    if (menu.rows[index].selected) {
+    if (menu.rows[index].selected && !menu.rows[index].category) {
       return index;
     }
   }
@@ -132,8 +132,11 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
   const auto& path = view_model.menu.path;
   if (menu_.has_value() && IsSheetMenu(menu_) && menu_->page != nullptr &&
       menu.page != nullptr) {
-    if (menu_->page->id != menu.page->id) {
-      const bool forwards = !menu.rows.empty() && menu.rows.front().header;
+    const bool plugin = view_model.menu.plugin;
+    if (plugin ? path != path_ : menu_->page->id != menu.page->id) {
+      const bool forwards =
+          plugin ? path.size() > path_.size()
+                 : !menu.rows.empty() && menu.rows.front().header;
       Turn(forwards == view_model.modes.rtl, now_us);
       return;
     }
@@ -145,8 +148,9 @@ void MenuMotion::Change(const umbra::ui::ViewModel& view_model,
   }
   if (menu_.has_value() && IsList(menu_)) {
     const std::uint32_t shown = ShownCategory(view_model.menu);
-    if (shown != category_) {
-      Turn(shown < category_, now_us);
+    const bool plugin = view_model.menu.plugin;
+    if (plugin ? path != path_ : shown != category_) {
+      Turn(plugin ? path.size() < path_.size() : shown < category_, now_us);
       return;
     }
     const std::optional<float> before = ListDotY(*menu_);

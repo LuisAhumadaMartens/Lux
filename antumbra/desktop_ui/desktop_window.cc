@@ -1259,13 +1259,12 @@ class DesktopWindow::Impl final
                            player_.settings())
                            .Get(umbra::settings::kUiDoubleTapSeekDevices);
       }
-      const bool seek_on_horizontal_scroll =
-          event.type == SDL_EVENT_MOUSE_WHEEL &&
-          umbra::player::internal::SettingsAccess::Snapshot(player_.settings())
-              .Get(umbra::settings::kUiSeekOnHorizontalScroll);
+      const auto [seek_scroll_allowed, volume_scroll_allowed] =
+          event.type == SDL_EVENT_MOUSE_WHEEL ? WheelScrollPermissions()
+                                              : std::pair<bool, bool>{};
       const std::string density = ui_->Contexts().density;
-      static_cast<void>(
-          ui_->HandleEvent(event, seek_devices, seek_on_horizontal_scroll));
+      static_cast<void>(ui_->HandleEvent(
+          event, seek_devices, seek_scroll_allowed, volume_scroll_allowed));
       if (alive.Expired()) {
         return false;
       }
@@ -1278,6 +1277,18 @@ class DesktopWindow::Impl final
       }
     }
     return true;
+  }
+
+  std::pair<bool, bool> WheelScrollPermissions() {
+    const auto scroll_setting = player_.settings().Get("ui.scroll_on_line");
+    const auto* mode = scroll_setting.has_value()
+                           ? std::get_if<std::string>(&*scroll_setting)
+                           : nullptr;
+    if (mode == nullptr) {
+      return {};
+    }
+    return {*mode == "both" || *mode == "seek",
+            *mode == "both" || *mode == "volume"};
   }
 
 #ifdef __APPLE__
