@@ -1107,6 +1107,7 @@ async function assertGlassDock(tab, message) {
 for (const [theme, glass, dot] of [["cat.lux.theme.lantern", true, 0], ["cat.lux.theme.lumen", false, 14]]) {
   test(`renders the upward volume with ${glass ? "a glass capsule and no dot" : "a bare line and a dot"}`, { skip }, async () => {
     await withPlayer({ settings: { "ui.theme.id": theme }, context: { reducedMotion: "reduce" } }, async (tab) => {
+      await tab.addStyleTag({ url: "/design-tokens.css" });
       await tab.evaluate(() => { globalThis.fixture.player.volume = 0.5; });
       const mute = tab.getByRole("button", { name: "Mute", exact: true });
       const slider = tab.getByRole("slider", { name: "Volume", exact: true });
