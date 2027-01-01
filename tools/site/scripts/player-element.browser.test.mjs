@@ -2740,6 +2740,76 @@ test("DOM focus follows the focus section and a keyboard focus change is reporte
   });
 });
 
+test("hidden controls park focus without scrolling and restore the nearest available control", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    await play.focus();
+    await page.evaluate(() => {
+      document.body.style.height = "3000px";
+      window.scrollTo(0, 1000);
+    });
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.id), "root");
+    assert.equal(await page.evaluate(() => window.scrollY), 1000);
+    await page.keyboard.press("ArrowRight");
+    assert.equal((await keys(page)).at(-1), "ArrowRight");
+    assert.equal((await intents(page)).some(([kind]) => kind === "SHOW_CONTROLS"), false);
+    await page.keyboard.press("Enter");
+    assert.deepEqual((await intents(page)).at(-1), ["SHOW_CONTROLS", {}]);
+    await update(page, { controlsOverrides: { showSeek: false }, modes: { chrome_visible: true } });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "play_pause");
+    await play.focus();
+    await update(page, { modes: { chrome_visible: false } });
+    await fixture(page, ({ ui }) => {
+      const controls = ui.section("controls");
+      Object.assign(controls.items.find((item) => item.name === "play_pause"), { visible: false, enabled: false });
+      ui.update({ controls });
+    });
+    await page.keyboard.press("Enter");
+    await update(page, { modes: { chrome_visible: true } });
+    assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "mute");
+    assert.notEqual(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.id), "root");
+  });
+});
+
+test("hiding and waking controls do not take focus from outside the player", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, state: playing }, async (page) => {
+    await page.getByRole("button", { name: "Play", exact: true }).focus();
+    await update(page, { modes: { chrome_visible: false } });
+    await page.evaluate(() => {
+      const outside = document.createElement("button");
+      outside.id = "outside";
+      document.body.append(outside);
+      outside.focus();
+    });
+    await update(page, { modes: { chrome_visible: true }, focus: { target: "mute" } });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+    await update(page, { modes: { chrome_visible: false }, focus: { target: "play_pause" } });
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+    await page.keyboard.press("ArrowDown");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "outside");
+  });
+});
+
+test("a remote wake reports its input and a later control focus cancels the parked focus", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: { ...defaults, "ui.spatial_navigation": "on" }, state: playing,
+  }, async (page) => {
+    await page.getByRole("button", { name: "Play", exact: true }).focus();
+    await update(page, { modes: { chrome_visible: false } });
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.ok((await rawIntents(page)).some(([kind]) => kind === "USE_INPUT"));
+    await update(page, { modes: { chrome_visible: true } });
+    await update(page, { modes: { chrome_visible: false } });
+    await update(page, { modes: { chrome_visible: true } });
+    await page.getByRole("button", { name: "Mute", exact: true }).focus();
+    await clearCalls(page);
+    await page.keyboard.press("ArrowRight");
+    assert.deepEqual(await keys(page), ["ArrowRight"]);
+  });
+});
+
 test("a mouse click focuses a control without telling the machine", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await page.getByRole("button", { name: "Mute" }).click();
@@ -3939,6 +4009,103 @@ test("pointer input over the player sends activity and pins the controls", async
   });
 });
 
+test("leaving the player has its own pointer signal from picture, button and seek line", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const surface = page.locator("lux-player [part=surface]");
+    const button = page.getByRole("button", { name: "Play" });
+    const seek = page.locator("lux-player [part=seekbar]");
+    for (const target of [surface, button, seek]) {
+      await target.hover();
+      await clearCalls(page);
+      await page.mouse.move(1, 1);
+      const sent = (await rawIntents(page)).map(([kind]) => kind);
+      assert.ok(sent.includes("POINTER_LEFT_PLAYER"), JSON.stringify(sent));
+      await clearCalls(page);
+      await surface.hover({ position: { x: 20, y: 20 } });
+      assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_ENTERED_PLAYER"));
+    }
+    await page.getByRole("button", { name: "Mute" }).hover();
+    await page.getByRole("slider", { name: "Volume" }).hover();
+    await clearCalls(page);
+    await page.mouse.move(1, 1);
+    assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+  });
+});
+
+test("a mouse seek released outside reports the player boundary after the drag", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seek = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(seek.x + seek.width / 2, seek.y + seek.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(1, 1);
+    await clearCalls(page);
+    await page.mouse.up();
+    const sent = (await rawIntents(page)).map(([kind]) => kind);
+    assert.ok(sent.includes("POINTER_LEFT_PLAYER"), JSON.stringify(sent));
+    assert.ok(sent.includes("SCRUB_END") || sent.includes("SEEK_TO_FRACTION"), JSON.stringify(sent));
+  });
+});
+
+test("a mouse volume drag reports leaving only after release outside", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    await page.getByRole("button", { name: "Mute" }).hover();
+    const volume = page.getByRole("slider", { name: "Volume" });
+    const box = await volume.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await clearCalls(page);
+    await page.mouse.move(1, 1);
+    assert.ok(!(await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+    await page.mouse.up();
+    assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+  });
+});
+
+test("a captured drag that returns to the player does not report a leave", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seek = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const point = [seek.x + seek.width / 2, seek.y + seek.height / 2];
+    await page.mouse.move(...point);
+    await page.mouse.down();
+    await clearCalls(page);
+    await page.mouse.move(1, 1);
+    await page.mouse.move(...point);
+    await page.mouse.up();
+    assert.ok(!(await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+  });
+});
+
+test("the cursor hides with the controls and returns on mouse movement or leaving", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const surface = page.locator("lux-player [part=surface]");
+    const root = page.locator("lux-player [part=root]");
+    const cursor = () => surface.evaluate((node) => getComputedStyle(node).cursor);
+    await surface.hover({ position: { x: 20, y: 20 } });
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await cursor(), "none");
+    await update(page, { modes: { notice: { code: 3001, sequence: 1 } } });
+    const notice = page.locator("lux-player [part=notice]");
+    assert.notEqual(await notice.evaluate((node) => getComputedStyle(node).cursor), "none");
+    assert.notEqual(await page.locator("lux-player [part=notice-close]").evaluate((node) => getComputedStyle(node).cursor), "none");
+    await update(page, { modes: { notice: null } });
+    await update(page, { modes: { chrome_visible: true } });
+    assert.equal(await cursor(), "none");
+    await surface.hover({ position: { x: 40, y: 30 } });
+    assert.notEqual(await cursor(), "none");
+    await update(page, { modes: { chrome_visible: false } });
+    await page.mouse.move(1, 1);
+    assert.equal(await root.getAttribute("data-cursor-hidden"), null);
+    await update(page, { modes: { chrome_visible: true } });
+    await update(page, { modes: { chrome_visible: false } });
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    assert.equal(await root.getAttribute("data-cursor-hidden"), null);
+    await update(page, { modes: { chrome_visible: true } });
+    await update(page, { modes: { chrome_visible: false } });
+    await page.locator("lux-player").evaluate((element) => element.remove());
+    assert.equal(await root.count(), 0);
+  });
+});
+
 test("a click on the surface toggles playback with a fine pointer and the controls on a touch device", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await page.locator("lux-player [part=surface]").click({ position: { x: 20, y: 20 } });
@@ -4656,6 +4823,109 @@ const fullscreenSlides = {
 
 const fullscreenIntents = async (page) => (await intents(page)).filter(([kind]) => kind === "TOGGLE_FULLSCREEN");
 
+const scrollPicture = (page, steps, selector = ".surface") => fixture(page, ({ element }, options) => {
+  const target = element.shadowRoot.querySelector(options.selector);
+  const rect = target.getBoundingClientRect();
+  return options.steps.map(({ x = 0, y = 0, momentum = false }) => {
+    const event = new WheelEvent("wheel", {
+      bubbles: true, composed: true, cancelable: true, clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 3, deltaX: x, deltaY: y,
+    });
+    Object.defineProperty(event, "momentum", { value: momentum === "unsupported" ? undefined : momentum });
+    Object.defineProperty(event, "timeStamp", { value: performance.now() });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+}, { steps, selector });
+
+test("a Mac finger scroll releases the fullscreen slide on momentum and uses page fullscreen", async () => {
+  await withPlayer({}, { settings: { ...fullscreenSlides, "ui.fullscreen.mode": "auto" }, state: playing }, async (page) => {
+    await refuseFullscreen(page);
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await fixture(page, ({ ui }) => {
+      const dispatch = ui.dispatch.bind(ui);
+      ui.dispatch = (kind, options) => {
+        dispatch(kind, options);
+        if (kind === "TOGGLE_FULLSCREEN") {
+          ui.emitEffect({ kind: 0, sequence: 1, presentation: 1, enabled: false, text: "" });
+        }
+      };
+    });
+    await clearCalls(page);
+    assert.deepEqual(await scrollPicture(page, [{ y: 20 }, { y: 55 }, { y: 40, momentum: true }]), [true, true, true]);
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+  });
+});
+
+test("a Mac finger scroll ends after inactivity and does not count explicit momentum", async () => {
+  await withPlayer({}, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await page.clock.install();
+    await page.mouse.move(1, 1);
+    await page.clock.fastForward(30);
+    await clearCalls(page);
+    assert.deepEqual(await scrollPicture(page, [{ y: 45 }, { y: 50, momentum: true }]), [true, true]);
+    assert.deepEqual(await fullscreenIntents(page), []);
+    await page.clock.fastForward(200);
+    assert.deepEqual(await scrollPicture(page, [{ y: 80, momentum: "unsupported" }]), [true]);
+    await page.clock.fastForward(420);
+    assert.equal((await fullscreenIntents(page)).length, 1);
+  });
+});
+
+test("a Mac finger scroll ignores an inferred glide and leaves other directions to the page", async () => {
+  await withPlayer({}, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await page.clock.install();
+    await page.mouse.move(1, 1);
+    await page.clock.fastForward(30);
+    await clearCalls(page);
+    assert.deepEqual(await scrollPicture(page, [{ y: -25 }, { y: -80 }]), [false, false]);
+    await page.clock.fastForward(200);
+    const decay = [20, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3];
+    await scrollPicture(page, decay.map((y) => ({ y, momentum: "unsupported" })));
+    assert.deepEqual(await fullscreenIntents(page), []);
+    await page.clock.fastForward(200);
+    await scrollPicture(page, [60, 10, 9, 8.1, 7.29, 6.56, 5.9, 5.31, 4.78, 4.3]
+      .map((y) => ({ y, momentum: "unsupported" })));
+    assert.deepEqual(await fullscreenIntents(page), []);
+  });
+});
+
+test("Mac scroll slides disarm on reversal and exclude controls and a trackpad", async () => {
+  await withPlayer({}, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await page.clock.install();
+    const surface = await page.locator("lux-player").evaluate((element) => {
+      const rect = element.shadowRoot.querySelector(".surface").getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 3 };
+    });
+    await page.mouse.move(surface.x, surface.y);
+    await page.clock.fastForward(30);
+    await clearCalls(page);
+    assert.deepEqual(await scrollPicture(page, [{ y: 80 }, { momentum: true }]), [false, false]);
+    await page.mouse.move(1, 1);
+    await page.clock.fastForward(30);
+    await scrollPicture(page, [{ y: 80 }, { y: -30 }, { momentum: true }]);
+    assert.deepEqual(await fullscreenIntents(page), []);
+    await page.clock.fastForward(200);
+    await scrollPicture(page, [{ y: 90 }, { momentum: true }], ".seekbar");
+    assert.deepEqual(await fullscreenIntents(page), []);
+  });
+});
+
+test("a Mac scroll slide leaves fullscreen", async () => {
+  await withPlayer({}, { settings: fullscreenSlides, state: playing }, async (page) => {
+    await emitPresentation(page, 1, 1);
+    await fullscreenDialog(page).waitFor({ state: "visible" });
+    await page.mouse.move(1, 1);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await clearCalls(page);
+    assert.deepEqual(await scrollPicture(page, [{ y: -72 }, { momentum: true }]), [true, true]);
+    assert.deepEqual(await fullscreenIntents(page), [["TOGGLE_FULLSCREEN", {}]]);
+  });
+});
+
 async function slideOnPicture(page, {
   start = [140, 110], moves = [[0, -3], [0, -18], [0, -55], [0, -96]],
   selector = ".surface", cancel = false, secondFinger = false, sampleFrames = false,
@@ -4752,6 +5022,88 @@ test("fullscreen slide animates the pseudo-fullscreen transition in both directi
       assert.ok(Math.abs(leave.final[key] - enter.initial[key]) < 1, `inline ${key}`);
     }
     assert.equal(await fullscreenDialog(page).evaluate((dialog) => dialog.open), false);
+  });
+});
+
+const refuseFullscreen = (page) => page.evaluate(() => {
+  globalThis.fullscreenRequests = 0;
+  const refuse = () => {
+    globalThis.fullscreenRequests += 1;
+    return Promise.reject(new TypeError("Cannot request fullscreen without transient activation"));
+  };
+  Object.defineProperty(Document.prototype, "fullscreenEnabled", { get: () => true, configurable: true });
+  Element.prototype.requestFullscreen = refuse;
+  Element.prototype.webkitRequestFullscreen = refuse;
+});
+const followFullscreenIntents = (page) => fixture(page, ({ ui }) => {
+  const dispatch = ui.dispatch.bind(ui);
+  let sequence = 0;
+  ui.dispatch = (kind, options) => {
+    dispatch(kind, options);
+    if (kind === "TOGGLE_FULLSCREEN") {
+      sequence += 1;
+      ui.emitEffect({ kind: 0, sequence, presentation: sequence % 2, enabled: false, text: "" });
+    }
+  };
+});
+
+for (const reducedMotion of ["no-preference", "reduce"]) {
+  test(`a tablet fills the page when a slide may not open real fullscreen (${reducedMotion})`, async () => {
+    const settings = { ...fullscreenSlides, "ui.fullscreen.mode": "auto" };
+    await withPlayer({ ...ipad, reducedMotion }, { settings, state: playing }, async (page) => {
+      await refuseFullscreen(page);
+      await followFullscreenIntents(page);
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await clearCalls(page);
+      await slideOnPicture(page);
+      await fullscreenDialog(page).waitFor({ state: "visible" });
+      assert.equal(await page.evaluate(() => globalThis.fullscreenRequests), 1);
+      assert.equal(await page.evaluate(() => document.fullscreenElement), null);
+      assert.equal((await reported(page)).at(-1), "FULLSCREEN");
+      assert.equal(await page.locator("lux-player .error").isVisible(), false);
+      await slideOnPicture(page, { start: [140, 300], moves: [[0, 20], [0, 100]] });
+      await fullscreenDialog(page).waitFor({ state: "hidden" });
+      assert.equal((await fullscreenIntents(page)).length, 2);
+      assert.deepEqual(errors, []);
+    });
+  });
+}
+
+test("a fullscreen slide ends quietly when the browser closes fullscreen before the finger lifts", async () => {
+  const settings = { ...fullscreenSlides, "ui.fullscreen.mode": "auto" };
+  await withPlayer(ipad, { settings, state: playing }, async (page) => {
+    await fixture(page, ({ element }) => {
+      let active = element;
+      for (const name of ["fullscreenElement", "webkitFullscreenElement"]) {
+        Object.defineProperty(document, name, { configurable: true, get: () => active });
+      }
+      globalThis.closeFullscreen = () => {
+        active = null;
+        document.dispatchEvent(new Event("fullscreenchange"));
+      };
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    assert.equal((await reported(page)).at(-1), "FULLSCREEN");
+    await clearCalls(page);
+    await fixture(page, ({ element }) => {
+      const target = element.shadowRoot.querySelector(".surface");
+      const fire = (type, y) => target.dispatchEvent(new PointerEvent(type, {
+        pointerId: 7, pointerType: "touch", isPrimary: true, clientX: 140, clientY: 200 + y, bubbles: true, composed: true,
+      }));
+      fire("pointerdown", 0);
+      for (const y of [3, 20, 60, 100]) fire("pointermove", y);
+      globalThis.closeFullscreen();
+      fire("pointermove", 110);
+      fire("pointerup", 110);
+    });
+    assert.deepEqual(await fullscreenIntents(page), []);
+    assert.equal((await reported(page)).at(-1), "INLINE");
+    await page.waitForFunction(() => {
+      const shadow = globalThis.fixture.element.shadowRoot;
+      return shadow.querySelector(".picture").style.transform === ""
+        && !shadow.querySelector(".root").hasAttribute("data-sliding");
+    });
   });
 });
 

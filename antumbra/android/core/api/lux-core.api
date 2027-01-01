@@ -961,7 +961,9 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field PlayNext Lcat/lux/LuxUiIntent;
 	public static final field PointerActivity Lcat/lux/LuxUiIntent;
 	public static final field PointerEntered Lcat/lux/LuxUiIntent;
+	public static final field PointerEnteredPlayer Lcat/lux/LuxUiIntent;
 	public static final field PointerLeft Lcat/lux/LuxUiIntent;
+	public static final field PointerLeftPlayer Lcat/lux/LuxUiIntent;
 	public static final field PointerTrackDistance Lcat/lux/LuxUiIntent;
 	public static final field ReportAdVolume Lcat/lux/LuxUiIntent;
 	public static final field ReportUpNext Lcat/lux/LuxUiIntent;
