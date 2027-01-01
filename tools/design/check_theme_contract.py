@@ -276,6 +276,10 @@ def settings_menu_errors(contract, schema):
         found
         + sets_differ("settings menu styles", menu["styles"], enum_of(schema_menu))
         + value_differs("settings menu default", menu["default"], schema_menu["default"])
+        + sets_differ("reconnecting styles", contract["reconnecting"]["styles"],
+                      enum_of(schema["properties"]["reconnecting"]))
+        + value_differs("reconnecting default", contract["reconnecting"]["default"],
+                        schema["properties"]["reconnecting"]["default"])
     )
 
 

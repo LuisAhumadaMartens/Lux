@@ -4883,15 +4883,29 @@ class Painter {
   }
 
   void PaintReconnect(const ReconnectLayout& status) {
+    if (status.style.has_value() && *status.style != CardStyle::kList) {
+      const float radius = *status.style == CardStyle::kSheet
+                               ? kNoticeSheetRadius
+                               : kNoticeRadius;
+      PaintNoticeSurface(*status.style, status.surface, status.surface, radius,
+                         1);
+    }
     for (const TextBlock& line : status.text) {
-      PaintReconnectLine(line, 1);
+      PaintReconnectLine(line, 1, status.style == CardStyle::kList);
     }
     for (const TextBlock& line : status.detail) {
-      PaintReconnectLine(line, kReconnectDetailOpacity);
+      PaintReconnectLine(line, kReconnectDetailOpacity,
+                         status.style == CardStyle::kList);
     }
   }
 
-  void PaintReconnectLine(const TextBlock& line, float alpha) {
+  void PaintReconnectLine(const TextBlock& line, float alpha, bool list) {
+    if (list) {
+      PaintNoticeGlow(line, line.origin, alpha);
+      PaintText(line.shaped, line.origin, line.font_size,
+                Scaled(kNoticeText, alpha));
+      return;
+    }
     float x = line.origin.x;
     for (const ShapedGlyph& glyph : line.shaped.glyphs) {
       const Point at{x + (glyph.x_offset * line.font_size),
@@ -4913,7 +4927,8 @@ class Painter {
     const auto moved = [shift, slide](const Rect& rect) {
       return Rect{rect.x + slide, rect.y + shift, rect.width, rect.height};
     };
-    PaintNoticeSurface(notice, moved(notice.surface), alpha);
+    PaintNoticeSurface(notice.style, moved(notice.card), moved(notice.surface),
+                       notice.radius, alpha);
     if (!notice.icon.Empty()) {
       PaintIcon(moved(notice.icon), IconId::kError, kNoticeText, alpha,
                 std::nullopt);
@@ -4943,43 +4958,37 @@ class Painter {
     }
   }
 
-  void PaintNoticeSurface(const NoticeLayout& notice, const Rect& surface,
-                          float alpha) {
-    if (notice.style == CardStyle::kList) {
+  void PaintNoticeSurface(CardStyle style, const Rect& card,
+                          const Rect& surface, float radius, float alpha) {
+    if (style == CardStyle::kList) {
       PaintNoticeHalo(surface, alpha);
       return;
     }
     list_.DrawSoftShadow(
-        SoftShadowCommand{.rect = Rect{notice.card.x + input_.notice_slide,
-                                       notice.card.y + input_.notice_shift,
-                                       notice.card.width, notice.card.height},
-                          .radius = notice.radius,
+        SoftShadowCommand{.rect = card,
+                          .radius = radius,
                           .offset = kNoticeShadowOffset,
                           .sigma = kNoticeShadowBlur / 2,
                           .alpha = kNoticeShadow.alpha * alpha});
-    if (notice.style == CardStyle::kSheet) {
+    if (style == CardStyle::kSheet) {
       penumbra::VideoFilterStack filter;
       filter.operation_count = 1;
       filter.operations[0] = penumbra::VideoFilterOperation{
           .kind = penumbra::VideoFilterKind::kSaturate,
           .amount = kNoticeSheetSaturation,
           .colour = {}};
-      PaintCard(surface, notice.radius, kNoticeSheetBlur, filter,
+      PaintCard(surface, radius, kNoticeSheetBlur, filter,
                 Scaled(kNoticeSheetSurface, alpha), alpha);
-      list_.StrokeRoundedRect(surface, notice.radius, kNoticeSheetBorderWidth,
+      list_.StrokeRoundedRect(surface, radius, kNoticeSheetBorderWidth,
                               Scaled(kNoticeSheetBorder, alpha));
       return;
     }
-    if (notice.style != CardStyle::kDrawer) {
-      list_.FillRoundedRect(surface, notice.radius,
-                            Scaled(kNoticeSurface, alpha));
+    if (style != CardStyle::kDrawer) {
+      list_.FillRoundedRect(surface, radius, Scaled(kNoticeSurface, alpha));
       return;
     }
-    list_.PushClip(Rect{notice.card.x + input_.notice_slide,
-                        notice.card.y + input_.notice_shift, notice.card.width,
-                        notice.card.height});
-    list_.FillRoundedRect(surface, notice.radius,
-                          Scaled(kNoticeDrawerSurface, alpha));
+    list_.PushClip(card);
+    list_.FillRoundedRect(surface, radius, Scaled(kNoticeDrawerSurface, alpha));
     list_.PopClip();
   }
 

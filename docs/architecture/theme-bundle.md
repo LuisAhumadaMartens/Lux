@@ -286,6 +286,9 @@ the schema cannot:
 - **Reduced motion.** A `reduced` variant may animate `opacity`, `fill`, `stroke` and `stop_color` only. A transition
   lasts at most 200 ms and a loop at least 1000 ms.
 
+On web and desktop, `menu.open`, `menu.page`, `menu.choice` and `menu.close` enable the matching transitions for
+`settingsMenu`. When a slot is absent, its event takes effect immediately. Reduced motion disables all four menu slots.
+
 The resolver publishes `ResolvedTheme::animations` for the selection's motion context. In the `reduced` context a slot
 that has a `reduced` variant plays it, and a slot without one is absent, which means the player shows the end state or
 the static icon. Each resolved animation holds explicit values:
@@ -485,9 +488,8 @@ clipboard, followed by the rows of the details while they are open.
 
 When the application sets `ui.error.details`, an error with recorded details also offers More details. The rows
 are the error name and reason from the catalogue, then whatever was recorded of the server reply, the server
-host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. Theme-defined error, notice and reconnecting presentations
-will use the slots from [issue #2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875).
-Reconnecting follows in [issue #2322](https://github.com/LuisAhumadaMartens/Lux/issues/2322).
+host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The `settingsMenu`
+style shapes errors and playback notices on web and desktop.
 
 ### Notices
 
@@ -499,10 +501,18 @@ moves at once when reduced motion is on. The token generator writes its default 
 
 A dropped connection has two notices of its own, one while the loaded part still plays and one when the connection is
 back. When the buffer runs out first, the picture dims and "Reconnecting…" stands under the spinner until data
-arrives or the error card takes over.
+arrives or the error card takes over. The optional `reconnecting` member defaults to `plain`. The `settingsMenu` value
+gives the label the corresponding notice treatment and sets `themed_reconnecting` in the resolved
+`theme_animations` section. The web player uses the theme's regular font weight in this treatment.
 
 A theme with `"detailed": true` adds the code to a notice about a warning and the number of the running attempt under
-"Reconnecting…". Declare `requires.contract` as `2` when using this member.
+"Reconnecting…". Both members require contract 2.
+
+### Seek previews and fonts
+
+With chapter segments enabled, the seek preview uses the title of the chapter at the pointed time, including a single
+chapter that spans the whole film. The preview shows the time alone for an untitled chapter. On web, late font loading
+triggers another measurement of the clock and control bar.
 
 ## Official themes
 

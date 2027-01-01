@@ -58,8 +58,9 @@ clip geometry.
 
 Menu tracks target the menu container, header, category list, active page, choice rows or selection
 indicator. The role names apply across menu pages. They support opacity, translation, scale and
-rotation. Use contract version 2 for these slots. The theme checker and compiler accept them while
-renderer support is being added.
+rotation. Use contract version 2 for these slots. On web and desktop, declaring a slot enables the
+menu style's transition for that event. These renderers use the style's own timing and motion.
+Reduced motion makes all four events immediate.
 
 ### End at rest
 

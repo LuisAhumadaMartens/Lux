@@ -210,6 +210,25 @@ def quality_settings(quality):
     return {} if quality == "list" else {"ui.controls.quality_menu": quality}
 
 
+def menu_animations(style):
+    def track(target, prop, start, end, easing="{motion.easing.standard}"):
+        return {"target": target, "property": prop, "keyframes": [
+            {"at": 0, "value": start, "easing": easing}, {"at": 1, "value": end},
+        ]}
+
+    open_ms = {"panel": 180, "sheet": 180, "list": 130, "drawer": 220}[style]
+    closed = (track("menu", "translate", [0, 0], [1, 0]) if style == "drawer"
+              else track("menu", "opacity", 1, 0, [0.4, 0, 0.9, 0.6]))
+    opening = (track("menu", "translate", [1, 0], [0, 0]) if style == "drawer"
+               else track("menu", "opacity", 0, 1))
+    return {
+        "menu.open": {"duration_ms": open_ms, "tracks": [opening]},
+        "menu.page": {"duration_ms": 200, "tracks": [track("menu.page", "opacity", 0, 1)]},
+        "menu.choice": {"duration_ms": 170, "tracks": [track("menu.selection", "scale", [0.4, 0.4], [1, 1])]},
+        "menu.close": {"duration_ms": 110, "tracks": [closed]},
+    }
+
+
 def manifest_of(template, recipe, layout):
     name = recipe["layout"]
     document = {
@@ -226,6 +245,7 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
+    document["animations"].update(menu_animations(recipe["settings"]))
     if recipe["details"]:
         document["detailed"] = True
     document["statistics"] = statistics_of(recipe)

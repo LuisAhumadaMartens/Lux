@@ -45,8 +45,18 @@ struct MenuPose {
   MenuPageMotion page;
 };
 
+struct MenuMotionTracks {
+  bool open = false;
+  bool page = false;
+  bool choice = false;
+  bool close = false;
+
+  bool operator==(const MenuMotionTracks&) const = default;
+};
+
 class MenuMotion {
  public:
+  void SetTracks(MenuMotionTracks tracks);
   void Follow(const umbra::ui::ViewModel& view_model, const Layout& layout,
               std::int64_t now_us, bool reduced);
 
@@ -64,6 +74,7 @@ class MenuMotion {
   void PoseClosing(float ms, MenuPose& pose) const;
   void PosePage(std::int64_t now_us, MenuPageMotion& page) const;
 
+  MenuMotionTracks tracks_;
   bool followed_ = false;
   bool open_ = false;
   bool covers_ = false;

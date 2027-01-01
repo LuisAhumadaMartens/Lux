@@ -61,6 +61,7 @@ at the location where they appear.
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
 | `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
+| `#/properties/reconnecting` | Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment. | `type` `"string"`<br>`enum` `["plain", "settingsMenu"]`<br>`default` `"plain"` |
 | `#/properties/detailed` | Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/statistics/properties/surface` | What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`. | `type` `"string"`<br>`enum` `["bare", "box", "glass", "corner"]`<br>`default` `"box"` |
@@ -106,6 +107,7 @@ at the location where they appear.
 | `#/anyOf/1/properties/settingsMenu` |  | `false` |
 | `#/anyOf/1/properties/statistics` |  | `false` |
 | `#/anyOf/1/properties/detailed` |  | `false` |
+| `#/anyOf/1/properties/reconnecting` |  | `false` |
 | `#/anyOf/1/properties/clock` |  | `false` |
 | `#/anyOf/1/properties/options` |  |  |
 | `#/anyOf/1/properties/options/additionalProperties` |  |  |
@@ -1055,6 +1057,13 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | --- | --- |
 | `/settingsMenu/styles` | `"panel"`, `"list"`, `"sheet"`, `"drawer"` |
 | `/settingsMenu/default` | `"panel"` |
+
+### Contract entry `reconnecting`
+
+| Entry | Value |
+| --- | --- |
+| `/reconnecting/styles` | `"plain"`, `"settingsMenu"` |
+| `/reconnecting/default` | `"plain"` |
 
 ### Contract entry `statistics`
 

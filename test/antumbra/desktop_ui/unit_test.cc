@@ -54,7 +54,9 @@
 #include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/motion.h"
+#include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/seek_preview.h"
 #include "lux/desktop_ui/skip_feedback.h"
 #include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
@@ -65,6 +67,7 @@
 #include "lux/desktop_ui/text_wrap.h"
 #include "lux/desktop_ui/theme_animator.h"
 #include "lux/desktop_ui/volume_slider.h"
+#include "manifest_test_support.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/interface/port_types.h"
@@ -84,9 +87,12 @@
 #include "umbra/text/caption_preferences.h"
 #include "umbra/text/ttml_parser.h"
 #include "umbra/theme/animation.h"
+#include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contract.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/runtime_loader.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
@@ -4245,6 +4251,20 @@ class ComposeTest : public LayoutTest {
     return Compose(input);
   }
 
+  DrawList DrawLayout(const Layout& layout, std::optional<Point> pointer = {}) {
+    FrameInput input;
+    input.view_model = snapshot_.get();
+    input.layout = &layout;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.interaction.pointer = pointer;
+    input.chrome_alpha = 1;
+    input.glass_surfaces = glass_surfaces_;
+    input.viewport = layout.viewport;
+    return Compose(input);
+  }
+
   DrawList RunSurfaces(const SurfaceStyle& surface, float chrome_alpha = 1) {
     layout_ = Compute(testing::Playing, Size{480, 270});
     EXPECT_FALSE(layout_.surfaces.empty());
@@ -4364,6 +4384,119 @@ class ComposeTest : public LayoutTest {
   bool glass_surfaces_ = false;
   Layout layout_;
 };
+
+TEST_F(ComposeTest, CustomReconnectThemesPaintGlassAndSolidSurfaces) {
+  const auto reconnecting = [](umbra::ui::Harness& harness) {
+    testing::Reconnecting(harness);
+  };
+  glass_surfaces_ = true;
+  for (const std::string menu : {"sheet", "drawer"}) {
+    SCOPED_TRACE(menu);
+    settings_menu_ = menu;
+    const DrawList plain = Run(reconnecting, 1);
+    ASSERT_TRUE(layout_.reconnecting.has_value());
+    EXPECT_FALSE(layout_.reconnecting->style.has_value());
+    EXPECT_EQ(Fills(plain, kNoticeDrawerSurface), 0U);
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    auto files =
+        umbra::theme::UnpackBundle(testing::DefaultBundle(), diagnostics);
+    ASSERT_TRUE(files.has_value());
+    using umbra::theme::manifest_testing::Edit;
+    using umbra::theme::manifest_testing::Parse;
+    using umbra::theme::manifest_testing::Serialise;
+    auto manifest = Parse(files->at("theme.json"));
+    Edit(manifest, "set", "/id",
+         umbra::base::JsonValue{.value = "cat.lux.test.reconnecting." + menu});
+    Edit(manifest, "set", "/settingsMenu",
+         umbra::base::JsonValue{.value = menu});
+    Edit(manifest, "set", "/reconnecting", Parse(R"("settingsMenu")"));
+    Edit(manifest, "set", "/detailed", Parse("true"));
+    files->at("theme.json") = Serialise(manifest);
+    auto bundle = umbra::theme::PackBundle(*files, diagnostics);
+    ASSERT_TRUE(bundle.has_value());
+    auto feed = umbra::theme::LoadThemeBundle(
+        *bundle, umbra::theme::EmbeddedContract(), {}, diagnostics);
+    ASSERT_NE(feed, nullptr);
+    auto style = StyleOf(*feed);
+    ASSERT_TRUE(style.ok()) << style.status();
+    style_ = *std::move(style);
+    const Layout layout = Relayout(layout_.viewport);
+    ASSERT_TRUE(layout.reconnecting.has_value());
+    const ReconnectLayout& status = *layout.reconnecting;
+    ASSERT_FALSE(status.detail.empty());
+    const DrawList drawing = DrawLayout(layout);
+    if (menu == "sheet") {
+      EXPECT_EQ(status.style, CardStyle::kSheet);
+      const auto glass = GlassOf(drawing);
+      EXPECT_TRUE(std::ranges::any_of(glass, [&](const GlassCommand& card) {
+        return card.rect == status.surface && card.tint == kNoticeSheetSurface;
+      }));
+    } else {
+      EXPECT_EQ(status.style, CardStyle::kDrawer);
+      EXPECT_EQ(Fills(drawing, kNoticeDrawerSurface), 1U);
+    }
+  }
+}
+
+TEST_F(ComposeTest, SeekPreviewShapesRightToLeftAndFitsOrOmitsItsTitle) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.progress_style =
+        umbra::ui::ProgressStyle{.rest_height_px = 4, .awake_height_px = 7};
+    config.progress_segments = umbra::ui::ProgressSegments::kChapters;
+  };
+  constexpr Size viewport{960, 540};
+  static_cast<void>(Compute(testing::Playing, viewport));
+  const auto measure = [](std::string_view text) {
+    return Shaper().Shape(text, TextDirection::kAuto).advance *
+           kSeekPreviewTextSize;
+  };
+  const std::string rtl = "פרק 12 סוף";
+  const std::string long_title =
+      "The extraordinarily long opening chapter spreads across the entire "
+      "film without a single cut.";
+  const std::string fitted =
+      FitPreviewName(long_title, kSeekPreviewNameWidth, measure);
+  ASSERT_TRUE(fitted.ends_with(kSeekPreviewEllipsis));
+  ASSERT_GT(measure(long_title), kSeekPreviewNameWidth);
+  ASSERT_LE(measure(fitted), kSeekPreviewNameWidth);
+
+  const std::vector<std::pair<std::string_view, std::string_view>> cases = {
+      {rtl, rtl}, {long_title, fitted}, {"", ""}};
+  for (const auto& [title, expected] : cases) {
+    SCOPED_TRACE(title);
+    harness_->Send(umbra::ui::ChaptersChanged{
+        .chapters = {{.start_us = 0,
+                      .end_us = 600'000'000,
+                      .title = std::string(title)}}});
+    snapshot_ = harness_->Snapshot();
+    const Layout layout = Relayout(viewport);
+    const ControlLayout* seek = layout.Find(umbra::ui::ControlId::kSeekBar);
+    ASSERT_NE(seek, nullptr);
+    const DrawList drawing = DrawLayout(layout, seek->track.Centre());
+    std::vector<std::uint32_t> clock_glyphs;
+    std::vector<std::uint32_t> title_glyphs;
+    for (const DrawCommand& command : drawing.Commands()) {
+      const auto* glyph = std::get_if<GlyphCommand>(&command);
+      if (glyph != nullptr && glyph->font_size == kSeekPreviewTextSize &&
+          glyph->origin.y < seek->track.y &&
+          glyph->origin.y > seek->track.y - 50) {
+        (glyph->style.bold ? title_glyphs : clock_glyphs)
+            .push_back(glyph->glyph);
+      }
+    }
+    EXPECT_FALSE(clock_glyphs.empty());
+    const TextDirection direction = title == rtl ? TextDirection::kRightToLeft
+                                                 : TextDirection::kLeftToRight;
+    std::vector<std::uint32_t> expected_glyphs;
+    if (!expected.empty()) {
+      for (const ShapedGlyph& glyph :
+           Shaper().Shape(expected, direction).glyphs) {
+        expected_glyphs.push_back(glyph.glyph);
+      }
+    }
+    EXPECT_EQ(title_glyphs, expected_glyphs);
+  }
+}
 
 TEST_F(ComposeTest, PaintsTheFinishedBroadcastInBoldEvenWithoutChrome) {
   for (const float chrome_alpha : {1.0F, 0.0F}) {
@@ -8937,6 +9070,7 @@ class MenuMotionTest : public LayoutTest {
   void Start(void (*scenario)(umbra::ui::Harness&), Size viewport) {
     viewport_ = viewport;
     static_cast<void>(Compute(scenario, viewport));
+    motion_.SetTracks(tracks_);
     Follow(0);
   }
 
@@ -8959,6 +9093,8 @@ class MenuMotionTest : public LayoutTest {
   Size viewport_;
   Layout layout_;
   MenuMotion motion_;
+  MenuMotionTracks tracks_{
+      .open = true, .page = true, .choice = true, .close = true};
 };
 
 TEST_F(MenuMotionTest, ThePanelGrowsOutOfTheGearAndShrinksBack) {
@@ -9529,6 +9665,39 @@ TEST_F(MenuMotionTest, NothingMovesWhenReducedOrWithoutAStyle) {
   Start(WithMenu, Size{960, 540});
   Toggle(200'000);
   EXPECT_FALSE(motion_.Active(200'000));
+}
+
+TEST_F(MenuMotionTest, EachOmittedTrackLeavesItsEventStill) {
+  for (const auto& [omitted, reduced] :
+       {std::pair{&MenuMotionTracks::open, false},
+        std::pair{&MenuMotionTracks::page, false},
+        std::pair{&MenuMotionTracks::choice, false},
+        std::pair{&MenuMotionTracks::close, false},
+        std::pair{&MenuMotionTracks::open, true}}) {
+    tracks_ = {.open = true, .page = true, .choice = true, .close = true};
+    tracks_.*omitted = reduced;
+    motion_ = {};
+    Start(WithMenu, Size{960, 540});
+    Toggle(10'000);
+    EXPECT_EQ(motion_.Active(10'000), tracks_.open);
+    if (reduced) {
+      Follow(20'000, true);
+      EXPECT_FALSE(motion_.Active(20'000));
+    }
+    harness_->Send(umbra::ui::MenuPick{.index = 1});
+    Follow(300'000, reduced);
+    EXPECT_EQ(motion_.Active(300'000), tracks_.page && !reduced);
+    ASSERT_TRUE(layout_.menu.has_value());
+    ASSERT_GT(layout_.menu->rows.size(), 2U);
+    for (MenuRowLayout& row : layout_.menu->rows) {
+      row.selected = false;
+    }
+    layout_.menu->rows.back().selected = true;
+    motion_.Follow(*snapshot_, layout_, 600'000, reduced);
+    EXPECT_EQ(motion_.Active(600'000), tracks_.choice && !reduced);
+    Toggle(900'000, reduced);
+    EXPECT_EQ(motion_.Active(900'000), tracks_.close && !reduced);
+  }
 }
 
 TEST_F(MenuMotionTest, AMenuThatIsOpenInTheFirstFrameStandsStill) {

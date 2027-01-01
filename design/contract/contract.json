@@ -658,6 +658,10 @@
     "styles": ["panel", "list", "sheet", "drawer"],
     "default": "panel"
   },
+  "reconnecting": {
+    "styles": ["plain", "settingsMenu"],
+    "default": "plain"
+  },
   "statistics": {
     "surfaces": ["bare", "box", "glass", "corner"],
     "default": "box"

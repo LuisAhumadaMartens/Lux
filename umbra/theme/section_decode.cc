@@ -614,7 +614,10 @@ absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(std::string_view body) {
   return statistics;
 }
 
-absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
+namespace {
+
+absl::StatusOr<bool> DecodeAnimationFlag(std::string_view body,
+                                         std::string_view name) {
   const absl::StatusOr<base::JsonValue> parsed =
       base::ParseJson(body, kAnimationLimits);
   if (!parsed.ok()) {
@@ -624,15 +627,25 @@ absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
   if (root == nullptr) {
     return Malformed();
   }
-  const base::JsonValue* detailed = Member(*root, "detailed");
-  if (detailed == nullptr) {
+  const base::JsonValue* value = Member(*root, name);
+  if (value == nullptr) {
     return false;
   }
-  const std::optional<bool> flag = AsBool(detailed);
+  const std::optional<bool> flag = AsBool(value);
   if (!flag.has_value()) {
     return Malformed();
   }
   return *flag;
+}
+
+}
+
+absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
+  return DecodeAnimationFlag(body, "detailed");
+}
+
+absl::StatusOr<bool> DecodeThemedReconnect(std::string_view body) {
+  return DecodeAnimationFlag(body, "themed_reconnecting");
 }
 
 absl::StatusOr<std::string> DecodeSettingsMenu(std::string_view body) {

@@ -298,6 +298,11 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   if (!animations.ok()) {
     return animations.status();
   }
+  const MenuMotionTracks menu_tracks{
+      .open = animations->contains("menu.open"),
+      .page = animations->contains("menu.page"),
+      .choice = animations->contains("menu.choice"),
+      .close = animations->contains("menu.close")};
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
@@ -334,6 +339,7 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
   options_.contexts = contexts;
   theme_id_ = *std::move(id);
   style_ = *style;
+  menu_motion_.SetTracks(menu_tracks);
   animator_.SetTheme(*std::move(sources));
   animated_slots_ = current | other;
   reduced_animation_slots_ = contexts.reduced_motion ? current : other;

@@ -2917,6 +2917,27 @@ test("pointing at the seek bar shows the time there 14 px above the line, kept 6
   });
 });
 
+test("a single chapter spanning the film names the seek preview without a cut", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = {
+        rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake", segments: "chapters",
+      };
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    });
+    await update(page, { seek_bar: { chapters: [{ start_us: 0, end_us: 100_000_000, title: "The whole film" }] } });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await restCursorOnSeekBar(page, 0.5);
+    const preview = page.locator("lux-player .scrub-time");
+    const chapter = preview.locator(".scrub-chapter");
+    await chapter.waitFor({ state: "visible" });
+    assert.equal(await chapter.textContent(), "The whole film");
+    assert.equal(await preview.locator(".scrub-clock").textContent(), "0:50");
+    assert.equal(await page.locator("lux-player [part=seekbar]").getAttribute("data-chapter-gaps"), null);
+  });
+});
+
 test("a finger wheel scrub wakes a themed track immediately and clears parked mouse hover on lift", async () => {
   await withSeekBar(async (page) => {
     await fixture(page, async ({ ui }) => {
@@ -7990,7 +8011,9 @@ test("TV list plug-in pages keep their usual travel distance", async () => {
       }],
     };
     const menu = { open: true, plugin: true, path: [], highlighted: 0, root };
-    await update(page, { theme_animations: themeAnimations("list"), menu });
+    await update(page, {
+      theme_animations: { ...themeAnimations("list"), animations: { "menu.page": {} } }, menu,
+    });
     const panel = page.locator('lux-player .menu[data-menu-style="list"][data-plugin]');
     await panel.waitFor();
     await update(page, { menu: { ...menu, path: [0] } });
@@ -8000,6 +8023,73 @@ test("TV list plug-in pages keep their usual travel distance", async () => {
         .map((frame) => frame.translate).filter(Boolean).map((value) => Number.parseFloat(value))));
     assert.deepEqual(keyframes, [32]);
   });
+});
+
+test("omitting a menu slot leaves its event still while the declared slots move", async () => {
+  const entry = (id, selected) => ({ id, kind: "choice", label_key: "menu.audio", selected, children: [] });
+  const root = {
+    id: "settings", label_key: "control.settings", kind: "submenu", selected: false,
+    children: [{ id: "audio", label_key: "menu.audio", kind: "submenu", selected: false,
+      children: [entry("first", true), entry("second", false)] }],
+  };
+  const menu = { open: true, path: [], highlighted: 0, root };
+  const slots = ["open", "page", "choice", "close"];
+  for (const omitted of [...slots, null]) {
+    await withPlayer({ reducedMotion: "no-preference" }, {
+      settings: defaults, state: playing,
+      init: () => {
+        const animate = Element.prototype.animate;
+        globalThis.menuAnimations = new WeakSet();
+        Element.prototype.animate = function (...args) {
+          const animation = animate.apply(this, args);
+          if (this.closest(".menu")) {
+            globalThis.menuAnimations.add(animation);
+            animation.pause();
+          }
+          return animation;
+        };
+      },
+      sections: { themeAnimations: {
+        ...themeAnimations("panel"),
+        animations: Object.fromEntries(slots.filter((slot) => slot !== omitted).map((slot) => [`menu.${slot}`, {}])),
+      } },
+    }, async (page) => {
+      const panel = page.locator("lux-player .menu");
+      const moving = () => panel.evaluate((node) => node.getAnimations({ subtree: true })
+        .some((motion) => globalThis.menuAnimations.has(motion)));
+      const settle = () => panel.evaluate(async (node) => {
+        for (const motion of node.getAnimations({ subtree: true })) {
+          if (globalThis.menuAnimations.has(motion)) motion.finish();
+        }
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      });
+      await update(page, { menu });
+      assert.equal(await moving(), omitted !== "open", "open");
+      await settle();
+      const audio = root.children[0];
+      await update(page, { menu: { ...menu, path: [0] } });
+      assert.equal(await moving(), omitted !== "page", "page");
+      if (omitted === null) {
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await panel.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        assert.equal(await panel.getAttribute("data-turning"), null);
+        assert.equal(await moving(), false);
+      }
+      await settle();
+      const selected = { ...root, children: [{ ...audio, children: [entry("first", false), entry("second", true)] }] };
+      await update(page, { menu: { ...menu, path: [0], root: selected } });
+      assert.equal(await moving(), omitted !== "choice" && omitted !== null, "choice");
+      await update(page, { menu: { ...menu, open: false } });
+      assert.equal(await moving(), omitted !== "close" && omitted !== null, "close");
+      await settle();
+      if (omitted === null) {
+        await update(page, { menu });
+        assert.equal(await moving(), false, "reduced open");
+        await update(page, { menu: { ...menu, path: [0] } });
+        assert.equal(await moving(), false, "reduced page");
+      }
+    });
+  }
 });
 
 async function reconnectingPlayer(detailed, [width, height], body) {

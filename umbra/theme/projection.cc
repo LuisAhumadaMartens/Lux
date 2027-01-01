@@ -376,6 +376,9 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   if (theme.statistics.in_settings) {
     body.Add("statistics_in_settings", Flag(true));
   }
+  if (theme.themed_reconnecting) {
+    body.Add("themed_reconnecting", Flag(true));
+  }
   if (theme.detailed) {
     body.Add("detailed", Flag(true));
   }

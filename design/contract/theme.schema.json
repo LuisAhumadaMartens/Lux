@@ -127,6 +127,12 @@
       "enum": ["panel", "list", "sheet", "drawer"],
       "default": "panel"
     },
+    "reconnecting": {
+      "description": "Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment.",
+      "type": "string",
+      "enum": ["plain", "settingsMenu"],
+      "default": "plain"
+    },
     "detailed": {
       "description": "Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect.",
       "type": "boolean",
@@ -230,6 +236,7 @@
         "settingsMenu": false,
         "statistics": false,
         "detailed": false,
+        "reconnecting": false,
         "clock": false,
         "options": { "additionalProperties": { "properties": { "clock": false } } },
         "animations": { "patternProperties": { "^menu\\.": false } },

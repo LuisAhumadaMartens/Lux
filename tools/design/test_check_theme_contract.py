@@ -178,6 +178,29 @@ class AcceptanceTest(unittest.TestCase):
                 self.assertTrue(problems("slate", edit))
                 self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
 
+    def test_strict_schema_rejects_bad_contract_two_slots_by_path(self):
+        cases = {
+            **{f"/icons/{name}": False for name in CONTRACT["icons"]["introduced"]},
+            "/settings/ui.controls.skip_feedback": "seconds",
+            "/statistics/surface": "glassless",
+            "/detailed": 0,
+            "/reconnecting": "drawer",
+        }
+        for path, value in cases.items():
+            with self.subTest(path=path):
+                edits = [("set", "/requires/contract", 2)]
+                if path.startswith("/statistics/"):
+                    edits.append(("set", "/statistics", {}))
+                self.assertTrue(any(message.startswith(f"{path}:")
+                                    for message in problems("slate", *edits, ("set", path, value))))
+
+    def test_reconnecting_uses_contract_two(self):
+        for style in CONTRACT["reconnecting"]["styles"]:
+            with self.subTest(style=style):
+                edit = ("set", "/reconnecting", style)
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
+
     def test_identity_members(self):
         self.assertTrue(problems("thread", ("remove", "/id")))
         self.assertTrue(problems("thread", ("set", "/version", "1.0")))
