@@ -25,7 +25,7 @@ import {
 } from "./chapter_gaps.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
-import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
@@ -1699,7 +1699,7 @@ input.volume {
   padding: var(--control-button-above) 0 var(--control-button-below);
   gap: 0;
 }
-.root[data-control-spacing]:not([data-ad]) .controls :is(.row:has(> .progress:only-child) + .row, .row[data-wrapped]) button {
+.root[data-control-spacing]:not([data-ad], [data-touch-edge]) .controls :is(.row:has(> .progress:only-child) + .row, .row[data-wrapped]) button {
   --control-button-above: var(--control-row-reach);
 }
 .root[data-control-spacing]:not([data-ad]) .controls .row button[data-control="live"] {
@@ -1714,6 +1714,33 @@ input.volume {
   font-size: var(--control-text, inherit);
   line-height: 1.35;
   white-space: nowrap;
+}
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button {
+  position: relative;
+  z-index: 2;
+  min-width: calc(var(--lux-spacing-large) + var(--control-button-across) * 2);
+  min-height: calc(var(--lux-spacing-large) + var(--control-button-above) + var(--control-button-below));
+  margin: calc(var(--control-icon-inset) - var(--control-button-above))
+    calc(var(--control-icon-inset) - var(--control-button-across))
+    calc(var(--control-icon-inset) - var(--control-button-below));
+}
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] {
+  --control-icon-inset: calc((var(--control-box) - var(--lux-spacing-large)) / 2);
+}
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button[data-control="live"] {
+  min-width: 0;
+  min-height: 0;
+  margin: calc(-1 * var(--control-badge-above)) calc(-1 * var(--control-badge-across)) calc(-1 * var(--control-badge-below));
+  padding: var(--control-badge-above) var(--control-badge-across) var(--control-badge-below);
+}
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty) {
+  position: relative;
+  z-index: 1;
+}
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty)::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--control-time-above)) calc(-1 * var(--control-time-across)) calc(-1 * var(--control-time-below));
 }
 .root[data-control-spacing]:not([data-ad]) .controls .separator {
   margin: 0 var(--control-separator-margin);
@@ -1791,7 +1818,7 @@ input.volume {
   --seek-top: calc(100% - var(--seek-drawn));
   --seek-below: calc(var(--seek-area-pointer) * 0);
 }
-.root[data-control-spacing][data-progress-states]:is([data-layout="mobile"], [data-touch-input]):not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
+.root[data-control-spacing][data-progress-states]:is([data-layout="mobile"], [data-touch-input]):not([data-ad], [data-layout="tv"]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
   --seek-above: var(--seek-area-edge);
   --seek-below: calc(var(--seek-area-pointer) * 0);
 }
@@ -2368,11 +2395,13 @@ export class LuxPlayerElement extends HTMLElement {
   #volumeOpenFrame = null;
   #volumePress = null;
   #volumeDrag = null;
+  #volumeDropped = null;
   #volumeLineMotion = new LineMotion();
   #volumePoint = null;
   #volumeLineFrame = null;
   #volumeOpenedAt = null;
   #volumeSwallowClick = false;
+  #touchPointers = new Set();
   #volumeSettable = volumeCanBeSet(globalThis.document);
   #cursorMoves = [];
   #cursorWatch = null;
@@ -4028,12 +4057,8 @@ export class LuxPlayerElement extends HTMLElement {
       }
       const volumeTouchPointerId = this.#volumeDrag?.type === "touch" ? this.#volumeDragPointer
         : this.#volumePress?.type === "touch" ? this.#volumePress.id : null;
-      if (event.pointerType === "touch" && volumeTouchPointerId !== null && volumeTouchPointerId !== event.pointerId) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
-      if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
+      if ((event.pointerType === "touch" && volumeTouchPointerId !== null && volumeTouchPointerId !== event.pointerId)
+        || (this.#pointer !== null && this.#pointer.id !== event.pointerId)) {
         event.preventDefault();
         event.stopPropagation();
         if (event.isTrusted) {
@@ -4042,6 +4067,8 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       this.#releasedPointerType = "";
+      this.#volumeSwallowClick = false;
+      this.#volumeDropped = null;
       const mute = this.#controlNodes.get("mute")?.node;
       this.#volumeMousePressFromTouch = event.pointerType === "mouse" && event.isPrimary && event.button === 0
         && mute !== undefined && mute.contains(event.target)
@@ -4055,7 +4082,18 @@ export class LuxPlayerElement extends HTMLElement {
       const volumeInput = this.#controlNodes.get("volume")?.input;
       if (event.pointerType === "touch" && volumeInput?.hasAttribute("data-volume-open")
         && !this.#isVolumeControl(event.target)) {
+        this.#cancelVolumeClose();
+        this.#volumeHovered = false;
+        this.#volumeTapped = false;
+        const focused = this.shadowRoot.activeElement;
+        if (this.#isVolumeControl(focused)) focused.blur();
+        this.#syncVolumePopup(null);
+        this.#surfaceTap = null;
         this.#volumeSwallowClick = true;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.isTrusted) root.setPointerCapture(event.pointerId);
+        return;
       }
       if (!this.#isVolumeControl(event.target)) {
         this.#volumeTapped = false;
@@ -4101,12 +4139,6 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
-      if (this.#volumeSwallowClick) {
-        this.#volumeSwallowClick = false;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
       if (event.detail === 0) {
         return;
       }
@@ -4115,7 +4147,8 @@ export class LuxPlayerElement extends HTMLElement {
         || ((!event.pointerId || event.pointerId < 0)
           && Math.abs(event.clientX - release.x) <= 1 && Math.abs(event.clientY - release.y) <= 1));
       this.#rejectedPointerRelease = null;
-      if (this.#pointer !== null || rejected) {
+      if (this.#pointer !== null || rejected || this.#volumeSwallowClick) {
+        if (!rejected || !this.#hasTouchDrag()) this.#volumeSwallowClick = false;
         event.preventDefault();
         event.stopImmediatePropagation();
       }
@@ -4132,6 +4165,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#releasedPointerType = "";
     });
     root.addEventListener("pointercancel", () => {
+      if (this.#hasTouchDrag()) return;
       this.#surfaceTap = null;
       this.#releasedPointerType = "";
       this.#volumeMousePressFromTouch = false;
@@ -4164,7 +4198,9 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointermove", (event) => this.#onSeekPointerMove(event));
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
-    seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
+    seekbar.addEventListener("lostpointercapture", (event) => {
+      if (event.target === seekbar) this.#onSeekPointerCancel(event);
+    });
     root.addEventListener("wheel", (event) => {
       if (event.defaultPrevented) {
         event.stopPropagation();
@@ -4180,7 +4216,7 @@ export class LuxPlayerElement extends HTMLElement {
     }, { passive: false });
     const stopTouchEvents = (event) => {
       const touch = event.type.startsWith("touch") || event.pointerType === "touch";
-      if (!touch) return;
+      if (!touch && !(event.type === "pointermove" && this.#hasTouchDrag())) return;
       if (event.type === "touchmove" && this.#hasTouchDrag() && event.cancelable) {
         event.preventDefault();
       }
@@ -4630,6 +4666,10 @@ export class LuxPlayerElement extends HTMLElement {
     const { spacing, shadows, glass } = this.#sections.layout ?? {};
     const spaced = this.#themeLayout.active && spacing !== undefined;
     root.toggleAttribute("data-control-spacing", spaced);
+    const layout = root.dataset.layout;
+    const edge = this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null;
+    const touchEdge = spaced && edge && layout === "mobile";
+    root.toggleAttribute("data-touch-edge", touchEdge);
     if (this.#syncUpright()) {
       this.#renderMenu();
       this.#paintSeek();
@@ -4653,13 +4693,12 @@ export class LuxPlayerElement extends HTMLElement {
     if (!spaced) {
       return;
     }
-    const layout = root.dataset.layout;
     const width = root.clientWidth;
     const height = this.#visibleHeight();
     const sizes = controlSpacing(spacing, {
       width, height, touch: layout === "mobile", tv: layout === "tv",
       target: Number.parseFloat(getComputedStyle(root).getPropertyValue("--lux-target-minimum")) || 0,
-      edge: this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null,
+      edge,
       glass,
     });
     for (const [name, value] of Object.entries(sizes.glass ?? {})) {
@@ -4674,6 +4713,13 @@ export class LuxPlayerElement extends HTMLElement {
     }
     for (const [name, value] of Object.entries(SEEK_AREA)) {
       root.style.setProperty(`--seek-area-${name}`, `${value}px`);
+    }
+    if (touchEdge) {
+      for (const [control, reach] of Object.entries(EDGE_TOUCH_REACH)) {
+        for (const [side, value] of Object.entries(reach)) {
+          root.style.setProperty(`--control-${control}-${side}`, `${value}px`);
+        }
+      }
     }
     if (sizes.text === null) {
       root.style.removeProperty("--control-text");
@@ -5580,7 +5626,7 @@ export class LuxPlayerElement extends HTMLElement {
     const width = this.#root.clientWidth;
     const { room, shared } = volumeRoom({ row, frame, mute, ad });
     const line = row.querySelector(":scope > .progress");
-    const speaker = (mute.querySelector(".icon svg") ?? mute).getBoundingClientRect();
+    const speaker = this.#volumeSpeakerBox(mute);
     const viewport = this.#root.getBoundingClientRect();
     const region = mute.closest(".region");
     const capsule = region?.hasAttribute("data-glass") === true;
@@ -5604,12 +5650,17 @@ export class LuxPlayerElement extends HTMLElement {
     return "side";
   }
 
+  #volumeSpeakerBox(mute) {
+    const face = this.#root.hasAttribute("data-touch-edge") ? ".icon" : ".icon svg";
+    return (mute.querySelector(face) ?? mute).getBoundingClientRect();
+  }
+
   #placeUpwardVolume(mute, frame, open) {
     const parent = frame.offsetParent;
     if (parent === null) {
       return;
     }
-    const speaker = (mute.querySelector(".icon svg") ?? mute).getBoundingClientRect();
+    const speaker = this.#volumeSpeakerBox(mute);
     const region = mute.closest(".region") ?? this.#parts.controls;
     const box = upwardBox({
       speaker, bar: region.getBoundingClientRect(), capsule: frame.hasAttribute("data-volume-capsule"),
@@ -5690,6 +5741,9 @@ export class LuxPlayerElement extends HTMLElement {
     const press = this.#volumePress;
     const id = this.#volumeDragPointer ?? press?.id;
     const node = drag?.node ?? press?.node;
+    if (drag?.type === "touch" && event?.type !== "pointerup" && event?.type !== "pointercancel") {
+      this.#volumeDropped = drag.input.value;
+    }
     this.#volumeDragPointer = null;
     this.#volumeDrag = null;
     this.#volumePress = null;
@@ -5722,6 +5776,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       const touch = event.pointerType === "touch" || this.#volumeMousePressFromTouch;
+      if (touch && this.#touchPointers.size > 1) return;
       const volume = this.#controlNodes.get("volume");
       const mode = volume?.node.getAttribute("data-volume-mode");
       if (node === input) {
@@ -5746,6 +5801,7 @@ export class LuxPlayerElement extends HTMLElement {
     node.addEventListener("pointermove", (event) => {
       const press = this.#volumePress;
       if (press?.id === event.pointerId && press.node === node) {
+        if (press.multiple) return;
         const vertical = this.#controlNodes.get("volume")?.node.getAttribute("data-volume-mode") === "up";
         if (!press.pulls && !stillWhereOpened(press, event, press.finger)) {
           this.#startVolumeDrag(node, event, false);
@@ -5768,7 +5824,9 @@ export class LuxPlayerElement extends HTMLElement {
     });
     node.addEventListener("pointerup", (event) => {
       const press = this.#volumePress;
-      if (press?.id === event.pointerId && press.node === node && !press.pulls) {
+      if (press?.id === event.pointerId && press.node === node && press.multiple) {
+        this.#volumeSwallowClick = true;
+      } else if (press?.id === event.pointerId && press.node === node && !press.pulls) {
         const mute = this.#sections.controls?.items.find((item) => item.name === "mute");
         if (mute !== undefined) {
           this.#send("ACTIVATE", { argument: mute.control_id });
@@ -5781,7 +5839,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     for (const type of ["pointercancel", "lostpointercapture"]) {
       node.addEventListener(type, (event) => {
-        if (event.target === node && ((this.#volumePress?.id === event.pointerId && this.#volumePress.node === node)
+        if ((type === "pointercancel" || event.target === node)
+          && ((this.#volumePress?.id === event.pointerId && this.#volumePress.node === node)
           || (event.pointerId === this.#volumeDragPointer && this.#volumeDrag?.node === node))) {
           this.#endVolumeDrag(event);
         }
@@ -5803,6 +5862,10 @@ export class LuxPlayerElement extends HTMLElement {
       input.addEventListener("input", () => {
         if (this.#volumeDrag !== null) {
           input.value = String(this.#volumeDrag.value ?? input.value);
+          return;
+        }
+        if (this.#volumeDropped !== null) {
+          input.value = this.#volumeDropped;
           return;
         }
         showLevel(input);
@@ -5831,10 +5894,6 @@ export class LuxPlayerElement extends HTMLElement {
       this.#listenVolumePress(button, null);
     }
     button.addEventListener("click", (event) => {
-      if (item.name === "mute" && this.#volumeSwallowClick) {
-        this.#volumeSwallowClick = false;
-        return;
-      }
       const touch = this.#clickPointerType(event) === "touch";
       const input = this.#controlNodes.get("volume")?.input;
       if (item.name === "mute" && touch) {
@@ -6501,6 +6560,56 @@ export class LuxPlayerElement extends HTMLElement {
   #watchDrags() {
     this.#dragWatch?.abort();
     this.#dragWatch = new AbortController();
+    this.#touchPointers.clear();
+    const view = this.ownerDocument.defaultView;
+    const capture = { capture: true, signal: this.#dragWatch.signal };
+    const contains = (event) => event.composedPath().includes(this.#root);
+    const consume = (event) => {
+      if (event.cancelable) event.preventDefault();
+      event.stopPropagation();
+    };
+    view?.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "touch") return;
+      this.#touchPointers.add(event.pointerId);
+      if (this.#volumePress?.type === "touch" && this.#volumePress.id !== event.pointerId) {
+        this.#volumePress.multiple = true;
+      }
+      if (this.#hasTouchDrag() && !contains(event)) consume(event);
+    }, capture);
+    for (const type of ["pointerup", "pointercancel"]) {
+      view?.addEventListener(type, (event) => {
+        this.#touchPointers.delete(event.pointerId);
+        if (this.#volumeDropped !== null) {
+          view.requestAnimationFrame(() => {
+            this.#volumeDropped = null;
+          });
+        }
+        if (event.pointerType === "touch" && this.#hasTouchDrag() && !contains(event)) consume(event);
+      }, capture);
+    }
+    view?.addEventListener("pointermove", (event) => {
+      if (!this.#hasTouchDrag()) return;
+      const owner = this.#pointer?.id ?? this.#volumeDragPointer ?? this.#volumePress?.id;
+      if (event.pointerId !== owner || !contains(event)) consume(event);
+    }, capture);
+    for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+      view?.addEventListener(type, (event) => {
+        if (this.#hasTouchDrag() && !contains(event)) consume(event);
+      }, { ...capture, passive: false });
+    }
+    view?.addEventListener("wheel", (event) => {
+      if (this.#hasTouchDrag()) consume(event);
+    }, { ...capture, passive: false });
+    view?.addEventListener("keydown", () => {
+      this.#volumeDropped = null;
+    }, capture);
+    view?.addEventListener("pagehide", () => this.#touchPointers.clear(), capture);
+    view?.addEventListener("blur", (event) => {
+      if (event.target === view) this.#touchPointers.clear();
+    }, capture);
+    this.ownerDocument.addEventListener("visibilitychange", () => {
+      if (this.ownerDocument.hidden) this.#touchPointers.clear();
+    }, capture);
     watchDragEnds({
       view: this.ownerDocument.defaultView,
       document: this.ownerDocument,
@@ -7822,7 +7931,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
       return;
     }
-    if (event.pointerType === "touch" && !event.isPrimary) {
+    if (event.pointerType === "touch" && (!event.isPrimary || this.#touchPointers.size > 1)) {
       return;
     }
     this.#seekLanding = null;
@@ -8129,7 +8238,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #startsBesideSeekBar(event) {
-    if (!this.#isFingerPress(event) || !event.isPrimary || !event.isTrusted || event.button !== 0
+    if (!this.#isFingerPress(event) || !event.isPrimary || !event.isTrusted || event.button !== 0 || this.#touchPointers.size > 1
         || this.#ui === null || this.#pointer !== null || !this.controls || !this.#chromeVisible()) {
       return false;
     }
@@ -8139,10 +8248,15 @@ export class LuxPlayerElement extends HTMLElement {
     if (seek.disabled || !this.#menuGone() || root.hasAttribute("data-ad") || root.hasAttribute("data-width-minimal")
         || root.hasAttribute("data-pip-suspended") || seekbar.contains(target) || seekbar.closest(".parked") !== null
         || ![surface, controls, centreRegions].some((host) => host.contains(target))
-        || target.closest("button, input, select, a, [role=button], [role=slider], .volume") !== null) {
+        || target.closest("button, input, select, a, [role=button], [role=slider], .volume") !== null
+        || (root.hasAttribute("data-touch-edge") && target.closest(".time") !== null)) {
       return false;
     }
     const rect = track.getBoundingClientRect();
+    if (root.hasAttribute("data-control-spacing") && seekbar.closest('.region[data-region="edge"]') !== null) {
+      return rect.width > 0 && event.clientX > rect.left - 12 && event.clientX < rect.right + 12
+        && event.clientY >= rect.bottom - SEEK_AREA.edge && event.clientY < rect.bottom;
+    }
     return rect.width > 0 && this.#inSeekGrabArea(event, rect);
   }
 
