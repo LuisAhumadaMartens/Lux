@@ -237,7 +237,7 @@ Proposed exclusions await maintainer review.
 |---|---:|---|---|
 | `lux/design_tokens/design_tokens.h` | 220 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
 | `lux/design_tokens/theme_ids.h` | 139 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
-| `lux/desktop_ui/desktop_window.h` | 79 | Proposed exclusion | This is the native desktop window and its options. Android hosts its own player view. |
+| `lux/desktop_ui/desktop_window.h` | 92 | Proposed exclusion | This is the native desktop window and its options. Android hosts its own player view. |
 | `penumbra/interface/crypto_provider.h` | 30 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/decoded_frame.h` | 48 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/decoder_types.h` | 30 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
