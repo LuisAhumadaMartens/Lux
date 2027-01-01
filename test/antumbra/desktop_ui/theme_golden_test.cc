@@ -234,7 +234,7 @@ class ThemeMatrixTest : public UiGpuTest {
       const std::function<void(testing::DriverHarness&)>& prepare = nullptr,
       std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>*
           presenter = nullptr,
-      std::optional<bool>* volume_vertical = nullptr) {
+      std::optional<bool>* volume_vertical = nullptr, bool caption = true) {
     const JsonValue& size = Member(state.frames, frame.name);
     const std::int64_t width =
         window.has_value() ? window->width : Integer(Member(size, "width"));
@@ -266,7 +266,9 @@ class ThemeMatrixTest : public UiGpuTest {
       *presenter = rig->presenter;
     }
     Present(rig->harness, state);
-    rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
+    if (caption) {
+      rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
+    }
     if (prepare) {
       prepare(rig->harness);
     }
@@ -354,6 +356,14 @@ class ThemeMatrixTest : public UiGpuTest {
 
 TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
   const SharedState state = ReadSharedState();
+  const std::array<penumbra::desktop::PixelSize, 3> sizes = {
+      penumbra::desktop::PixelSize{.width = 960, .height = 540},
+      penumbra::desktop::PixelSize{.width = 600, .height = 338},
+      penumbra::desktop::PixelSize{.width = 400, .height = 225}};
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
   int checked = 0;
   for (const OfficialTheme& theme : OfficialThemes()) {
     SCOPED_TRACE(theme.path);
@@ -369,19 +379,25 @@ TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
     const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
         ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
     ASSERT_TRUE(opened.ok()) << opened.status();
-    std::optional<bool> vertical;
-    Rect seek_track;
-    const std::optional<RgbaImage> image = RenderFrame(
-        opened->feed, kDesktop, theme.schemes.front(), state,
-        penumbra::desktop::PixelSize{.width = 960, .height = 540}, &seek_track,
-        [](testing::DriverHarness& harness) {
-          harness.Send(
-              umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});
-        },
-        nullptr, &vertical);
-    ASSERT_TRUE(image.has_value());
-    ASSERT_TRUE(vertical.has_value());
-    EXPECT_EQ(*vertical, Text(*direction) == "upwards");
+    for (const penumbra::desktop::PixelSize& size : sizes) {
+      SCOPED_TRACE(std::to_string(size.width) + "x" +
+                   std::to_string(size.height));
+      std::optional<bool> vertical;
+      const std::optional<RgbaImage> image = RenderFrame(
+          opened->feed, kDesktop, theme.schemes.front(), state, size, nullptr,
+          [](testing::DriverHarness& harness) {
+            harness.Send(
+                umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});
+          },
+          nullptr, &vertical);
+      ASSERT_TRUE(image.has_value());
+      ASSERT_TRUE(vertical.has_value());
+      EXPECT_EQ(*vertical, size.width >= 480 && Text(*direction) == "upwards");
+      const std::string golden = "volume_" + theme.path + "_" +
+                                 std::to_string(size.width) + "x" +
+                                 std::to_string(size.height);
+      testing::ExpectGolden(golden, *image, suffix, ToleranceFor(*image));
+    }
   }
   EXPECT_GE(checked, 17);
 }
@@ -859,7 +875,7 @@ TEST_P(ThemeMatrixTest, TheRestingProgressBarHasSharpEdges) {
       Rect track;
       const std::optional<RgbaImage> image =
           RenderFrame(opened->feed, frame, "dark", state, window, &track,
-                      nullptr, &presenter);
+                      nullptr, &presenter, nullptr, false);
       if (!image.has_value()) {
         return;
       }

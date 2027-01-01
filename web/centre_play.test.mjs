@@ -41,17 +41,35 @@ test("the button shows only over a picture that a press can play", () => {
     return !button.node.hidden;
   };
   assert.equal(shown({}), true);
+  assert.equal(shown({ modes: { ...PAUSED, phase: "idle" } }), true);
   assert.equal(button.node.attributes.has("data-playing"), false);
   assert.equal(shown({ control: { ...PLAY, icon_token: "icon.pause" } }), true);
   assert.equal(button.node.attributes.has("data-playing"), true);
   for (const changes of [
     { kind: undefined }, { covered: true }, { control: undefined }, { control: { ...PLAY, enabled: false } },
-    { modes: undefined }, { modes: { ...PAUSED, spinner: true } }, { modes: { ...PAUSED, phase: "ended" } },
+    { modes: undefined }, { kind: "bare", modes: { ...PAUSED, spinner: true } },
+    { kind: "bare", modes: { ...PAUSED, phase: "loading" } }, { modes: { ...PAUSED, phase: "ended" } },
     { modes: { ...PAUSED, ad: { active: true } } }, { modes: { ...PAUSED, pip: { suspended: true } } },
     { player: { ...WIDE, width: 300 } },
   ]) {
     assert.equal(shown(changes), false, JSON.stringify(changes));
   }
+});
+
+test("a disc stays where it is while the ring takes the place of its drawing", () => {
+  const button = new CentrePlay({ document: fakeDocument(), setIcon: () => {}, toggle: () => true });
+  const render = (modes, kind = "disc") => {
+    button.render({ kind, control: PLAY, modes, covered: false, player: WIDE });
+    return { shown: !button.node.hidden, loading: button.node.attributes.has("data-loading") };
+  };
+  assert.deepEqual(render(PAUSED), { shown: true, loading: false });
+  assert.deepEqual(render({ ...PAUSED, phase: "loading" }), { shown: true, loading: false });
+  assert.deepEqual(render({ ...PAUSED, phase: "loading", spinner: true }), { shown: true, loading: true });
+  assert.equal(button.node.style.values.get("--centre-play-size"), "72px");
+  assert.deepEqual(render({ ...PAUSED, phase: "buffering", spinner: true }, "glass"), { shown: true, loading: true });
+  assert.deepEqual(render({ ...PAUSED, phase: "error", spinner: true }), { shown: false, loading: false });
+  assert.deepEqual(render({ ...PAUSED, spinner: true }, "bare"), { shown: false, loading: false });
+  assert.deepEqual(render(PAUSED), { shown: true, loading: false });
 });
 
 test("a press that toggles playback does not reach the picture", () => {

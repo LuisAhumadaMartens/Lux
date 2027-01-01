@@ -64,7 +64,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `bar.near_opacity` | 0.2 | Strength of the unplayed part with the pointer near | Drawn |
 | `bar.knob` | `awake` | When the knob shows | Drawn |
 | `bar.loaded` | `false` | Whether the loaded part shows | Drawn |
-| `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |
+| `bar.chapters` | `true` | Whether the bar is cut at chapters | Drawn as a real gap on web and desktop ([#3067](https://github.com/LuisAhumadaMartens/Lux/issues/3067)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
 | `time.separator` | `/` | Sign between the two times | Drawn |
 | `time.text_px` | 13.5 | Size of the times and of the text in the built-in menu | Drawn |
@@ -85,6 +85,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `skip` | `arrow` | Look of the skip feedback | Drawn |
 | `quality` | `list` | How a `panel` settings menu draws the quality levels | Drawn |
 | `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
+| `volume_side` | `layout` | Side of the bar that holds the volume | Drawn |
 | `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |
 
 *Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a

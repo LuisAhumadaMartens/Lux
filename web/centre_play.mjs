@@ -139,11 +139,15 @@ export class CentrePlay {
 
   render({ kind, control, modes, covered, player }) {
     const sizes = kind === undefined ? null : centrePlaySizes(kind, player);
-    const shown = sizes !== null && sizes.box > 0 && !covered && control?.visible === true && control.enabled
-      && modes !== undefined && !modes.ad.active && !modes.spinner && !modes.pip.suspended
-      && !HIDDEN_PHASES.has(modes.phase);
+    const placed = sizes !== null && sizes.box > 0 && !covered && control?.visible === true && control.enabled
+      && modes !== undefined && !modes.ad.active && !modes.pip.suspended;
+    const disc = kind === "disc" || kind === "glass";
+    const loading = placed && disc && modes.spinner === true && modes.phase !== "error";
+    const waiting = placed && disc && modes.phase === "loading";
+    const shown = loading || waiting || (placed && !modes.spinner && !HIDDEN_PHASES.has(modes.phase));
     const node = this.#node;
     node.hidden = !shown;
+    node.toggleAttribute("data-loading", loading);
     if (!shown) return;
     node.dataset.kind = kind;
     node.toggleAttribute("data-playing", control.icon_token !== "icon.play");

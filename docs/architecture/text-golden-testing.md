@@ -114,8 +114,9 @@ WebVTT and SubRip sidecars combine plain and underlined runs. The IMSC text
 fixture checks an inline underline reset in the sidecar and in both MP4 layouts.
 
 `tools/conformance/manifest.py` checks the registered cases. Every golden must
-exist, be exercised by a test in `caption_golden_test.cc` and be registered, and
-the registered style keys must match the vocabulary.
+exist, be exercised by a test in `caption_golden_test.cc`,
+`attachment_font_test.cc` or `caption_style_golden_test.cc` and be registered,
+and the registered style keys must match the vocabulary.
 
 ### Pinned W3C IMSC render cases
 

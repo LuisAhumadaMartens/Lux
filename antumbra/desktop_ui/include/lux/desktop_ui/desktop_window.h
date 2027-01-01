@@ -67,6 +67,21 @@ struct ThemeReport {
   std::vector<ThemeDiagnostic> diagnostics;
 };
 
+enum class CaptionStyleSeverity : std::uint8_t { kWarning, kError };
+
+struct CaptionStyleDiagnostic {
+  CaptionStyleSeverity severity = CaptionStyleSeverity::kError;
+  std::string rule;
+  std::string member;
+  std::string message;
+};
+
+struct CaptionStyleReport {
+  bool registered = false;
+  std::string id;
+  std::vector<CaptionStyleDiagnostic> diagnostics;
+};
+
 struct VideoEffectParameter {
   std::string name;
   float value = 0.0F;
@@ -121,6 +136,7 @@ class DesktopWindow {
   [[nodiscard]] ThemeReport RegisterTheme(
       const ThemeRegistration& registration);
   [[nodiscard]] ThemeReport LatestThemeReport();
+  [[nodiscard]] CaptionStyleReport RegisterCaptionStyle(std::string_view json);
   [[nodiscard]] VideoEffectStatus RegisterVideoEffect(
       const VideoEffect& effect);
 
