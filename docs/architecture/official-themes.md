@@ -18,8 +18,8 @@ Every folder under `themes/` is generated. `dawn` comes first in `themes/index.j
 
 The base names the official themes' own font order. `typography.font_family.ui` is the primitive
 `typography.font_family.player`, which is `["system"]`, so the player's text never takes the page's font, and
-`typography.font_weight.regular` is 500. On the web `system` is `Inter, -apple-system, BlinkMacSystemFont,
-"Segoe UI", sans-serif`; on the desktop it is the Inter that the UI module embeds. Captions keep their own rule.
+`typography.font_weight.regular` is 500. The web uses `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+sans-serif`. The desktop uses the Inter font embedded by the UI module. Captions keep their own rule.
 
 ## Change the base
 

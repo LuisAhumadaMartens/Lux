@@ -1750,7 +1750,7 @@ test("keeps the finger seek preview clear of captions in every theme, size and l
                   return {
                     width: captions.clientWidth,
                     dragging: root.querySelector(".seekbar").hasAttribute("data-finger-scrub"),
-                    narrow: root.hasAttribute("data-narrow-finger-scrub"),
+                    narrow: root.hasAttribute("data-preview-hides-captions"),
                   };
                 });
                 assert.equal(visibility, "hidden", `${theme}, ${width}x${height}, ${language}: ${JSON.stringify(state)}`);

@@ -282,6 +282,7 @@ class ValidatorTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(
                     validate.ValidationError, "only UI settings"):
                 validate.validate_setting(dict(record, key=key, themeable="optional"), release)
+        validate.validate_setting(dict(record, key="text.caption_style.id", themeable="optional"), release)
 
     def test_only_a_themeable_setting_can_be_owned_by_the_theme(self):
         release = (0, 1, 0)

@@ -1055,6 +1055,7 @@
     },
     "text.caption_style.id": {
       "default": "",
+      "themeable": "optional",
       "type": "string",
       "url": "reference/settings/text/#text.caption_style.id"
     },

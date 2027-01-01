@@ -549,7 +549,8 @@ text uses the font of the host page, which is the inherited font of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
 system fonts. The official themes instead name their own order, `Inter, -apple-system, BlinkMacSystemFont,
 "Segoe UI", sans-serif`, at weight 500, so a page without any font or one that sets `font-family: serif` still shows
-their text in a sans-serif. Nothing is downloaded: where Inter is not installed, the platform's interface font is used.
+their text in a sans-serif. The browser downloads no fonts. If the system lacks Inter, the platform's interface font
+fills in.
 An app that wants the page's font sets `--lux-typography-font_family-ui: inherit` on the element, which wins over the
 theme's value on `:host`, or uses a theme that starts with `inherit`. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
 shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
@@ -571,10 +572,10 @@ its faces again with that document's `FontFace` and registers them in that docum
 A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
 `inherit`, and `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` for `system`. A key with no accepted
 font is left out, so it can never select an installed font of the same name. While a font is bundled, or the theme's
-order does not start with `inherit`, the controls, title, menu, statistics, error, notices, ad band, spinner and rotate
+order does not start with `inherit`, the controls, title, menu, statistics, error, notices, ad band, spinner, and rotate
 hint take `--lux-typography-font_family-ui`, and all of them but the error take the weight
 `--lux-typography-font_weight-regular`. The time probe takes the same font, so the widths the player measures follow
-it and are measured again when Inter arrives late. Captions, the `overlay` slot and the ad container keep the page
+it. The player measures them again when Inter arrives late. Captions, the `overlay` slot, and the ad container keep the page
 font, and captions keep the rule of
 [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md).
 
@@ -877,10 +878,30 @@ mask.
 - At least 16 px of line stay between a cut and the clear space around an ad mark, dot or dash. With less, the cut is
   left out and returns once that ad has played, so no short piece of line stands between them.
 - There are no chapters on a live stream, during an ad, in a player under 240 px or on the volume.
-- While a finger drags the seek bar, the time above it is headed by the chapter's name in bold, on one line of at most
-  148 px that ends in an ellipsis. A chapter without a title shows no name.
+- The time above the seek bar is headed by the chapter's name, on one line of at most 148 px that ends in an
+  ellipsis. A chapter without a title shows no name.
 
 The `seekbar-chapter` part is gone, since no element is drawn at a cut.
+
+### Time above the seek bar
+
+While a mouse or pen points at the seek bar, while any pointer drags it and on a television while it seeks, the time
+of the place pointed at is drawn above the line. `web/seek_preview.mjs` holds its numbers and its style, and the look is
+the same in every theme:
+
+- The time follows the pointer, not the playhead. On a live stream with rewind it is the time behind live.
+- The text is 12 px with tabular figures, white with a `0 1px 3px #000` shadow and no box. The chapter's name, weight
+  650, stands 1 px above the time.
+- The label is centred over the pointer, its lower edge 14 px above the line, and 34 px while a finger drags. Where
+  the line runs along the lower edge of the player, the label clears the buttons: 50 px, and 57 px under a finger. Its
+  centre stays at least 60 px from either end of the line, and 80 px while a finger drags.
+- Over an ad mark that has not played yet, a bold "Ad" in `#ffc83d` stands beside the time.
+- It appears and goes in 0.12 s, at once with reduced motion, and takes no presses. It goes when the pointer leaves,
+  when the controls hide and when a drag ends or is cancelled.
+- Captions keep at least 5 px away from it. In a player under 480 px they hide while a finger drags.
+
+No preview picture is drawn yet ([#2477](https://github.com/LuisAhumadaMartens/lux/issues/2477)). Its place, 120 px
+wide at 16:9 with 10 px corners and a 1.5 px border, 5 px above the name, is left clear in the design.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

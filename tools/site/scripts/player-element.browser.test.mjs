@@ -2262,7 +2262,7 @@ for (const start of [{}, { y: 10 }, { x: -0.016, y: 20 }]) {
       assert.equal(calls.at(-1), "SCRUB_END");
       assert.equal(calls.filter((call) => call.startsWith("SCRUB_BEGIN")).length, 1);
       assert.equal(await seekbar.getAttribute("data-finger-scrub"), null);
-      assert.equal(await tooltip.isVisible(), false);
+      await tooltip.waitFor({ state: "hidden", timeout: 1000 });
       assert.equal((await track.boundingBox()).height, restingHeight);
     });
   });
@@ -2480,6 +2480,49 @@ test("a touch beside the seek bar is left alone behind a menu, an ad, a card or 
     await clearCalls(page);
     await page.touchscreen.tap(point.x, point.y);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.25", "SCRUB_END"]);
+  });
+});
+
+test("pointing at the seek bar shows the time there 14 px above the line, kept 60 px from each end", async () => {
+  await withSeekBar(async (page) => {
+    await fixture(page, async ({ ui }) => {
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
+      ui.sections.progress = {
+        rest_height_px: 4, awake_height_px: 8, wake: "hover", rest: "line", knob: "awake",
+      };
+      ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.PROGRESS } }));
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const label = page.locator("lux-player .scrub-time");
+    const seekbar = page.locator("lux-player [part=seekbar]");
+    const track = page.locator("lux-player [part=seekbar-track]");
+    await restCursorOnSeekBar(page, 0.5);
+    await label.waitFor({ state: "visible", timeout: 1000 });
+    assert.equal(await label.textContent(), "0:50");
+    const style = await label.evaluate((node) => {
+      const css = getComputedStyle(node);
+      return { size: css.fontSize, background: css.backgroundColor, events: css.pointerEvents, shadow: css.textShadow };
+    });
+    assert.equal(style.size, "12px");
+    assert.equal(style.background, "rgba(0, 0, 0, 0)");
+    assert.equal(style.events, "none");
+    assert.match(style.shadow, /rgb\(0, 0, 0\) 0px 1px 3px/);
+    const bar = await seekbar.boundingBox();
+    const placed = async () => {
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const box = await label.boundingBox();
+      const line = await track.boundingBox();
+      return { centre: box.x + box.width / 2, gap: line.y - (box.y + box.height) };
+    };
+    const middle = await placed();
+    assert.ok(Math.abs(middle.centre - (bar.x + bar.width / 2)) < 1);
+    assert.ok(Math.abs(middle.gap - 14) < 1);
+    await restCursorOnSeekBar(page, 0.01);
+    assert.ok(Math.abs((await placed()).centre - (bar.x + 60)) < 1);
+    await restCursorOnSeekBar(page, 0.99);
+    assert.ok(Math.abs((await placed()).centre - (bar.x + bar.width - 60)) < 1);
+    await restCursorAwayFromSeekBar(page);
+    await label.waitFor({ state: "hidden", timeout: 1000 });
   });
 });
 
