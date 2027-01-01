@@ -47,6 +47,7 @@ import {
 } from "./themed_cards.mjs";
 import { measureDigitCell, renderTimecode } from "./timecode.mjs";
 import { errorTextKey, formatClock, resolveUiLocale, uiDirection, uiString, videoFillCss } from "./ui_format.mjs";
+import { WheelOrigin } from "./wheel_origin.mjs";
 
 export const FORWARDED_EVENTS = Object.freeze([
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled", "loadedmetadata",
@@ -2547,7 +2548,10 @@ export class LuxPlayerElement extends HTMLElement {
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
+  #wheelOrigin = new WheelOrigin();
   #hiddenSeekInsets = null;
+  #hiddenFocus = null;
+  #restoreHiddenFocus = false;
   #wheelFrame = null;
   #nextVideo = null;
   #volumeHovered = false;
@@ -2574,6 +2578,8 @@ export class LuxPlayerElement extends HTMLElement {
   #slideTime = 0;
   #slideHeight = 0;
   #slideContact = null;
+  #slideWheel = null;
+  #slideWheelFrame = null;
   #slideScrollEnabled = false;
   #fullscreenFromSlide = false;
   #slideTransition = null;
@@ -3901,6 +3907,8 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#pointer = null;
     this.#wheel = null;
+    this.#hiddenFocus = null;
+    this.#restoreHiddenFocus = false;
     try {
       ui.dispose();
     } catch {
@@ -4150,6 +4158,10 @@ export class LuxPlayerElement extends HTMLElement {
     root.addEventListener("keyup", (event) => this.#onKeyUp(event));
     root.addEventListener("focusin", (event) => this.#onFocusIn(event));
     root.addEventListener("focusout", (event) => {
+      if (!root.contains(event.relatedTarget)) {
+        this.#hiddenFocus = null;
+        this.#restoreHiddenFocus = false;
+      }
       if (this.#isVolumeControl(event.target) && !this.#isVolumeControl(event.relatedTarget)) {
         this.#syncVolumePopup(event.relatedTarget);
       }
@@ -4265,6 +4277,7 @@ export class LuxPlayerElement extends HTMLElement {
     surface.addEventListener("pointerdown", (event) => this.#onSurfacePointerDown(event));
     surface.addEventListener("pointermove", (event) => this.#onSlideMove(event));
     surface.addEventListener("pointerup", (event) => this.#onSurfacePointerUp(event));
+    surface.addEventListener("wheel", (event) => this.#onSlideWheel(event), { passive: false });
     for (const type of ["pointercancel", "lostpointercapture"]) {
       surface.addEventListener(type, (event) => {
         if (this.#slideContact?.id === event.pointerId && (type === "pointercancel" || event.target === surface)) {
@@ -4277,7 +4290,12 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointerup", (event) => this.#onSeekPointerUp(event));
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
-    root.addEventListener("wheel", (event) => this.#onSeekWheel(event), { passive: false });
+    root.addEventListener("wheel", (event) => {
+      this.#onSeekWheel(event);
+      if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
+        this.#wheelOrigin.use();
+      }
+    }, { passive: false });
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
@@ -4473,7 +4491,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (dirty.has("controls") || dirty.has("layout") || adChanged) {
       this.#renderControls();
     }
-    if (dirty.has("layout") && focused !== null && focused !== undefined && focused.isConnected
+    if (dirty.has("layout") && this.#chromeVisible() && focused !== null && focused !== undefined && focused.isConnected
       && focused !== this.#root.getRootNode().activeElement) {
       focused.focus({ preventScroll: true });
     }
@@ -4493,6 +4511,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (!tabbingFromMenu && (dirty.has("focus") || dirty.has("menu") || dirty.has("controls"))) {
       this.#applyFocus();
     }
+    this.#restoreFocusOnWake();
     if (dirty.has("announcements")) {
       this.#renderAnnouncements();
     }
@@ -4567,6 +4586,17 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes.pip.suspended;
     const visible = modes.chrome_visible && !suspended;
     if (!visible && this.#chromeVisible()) {
+      const active = this.#root.getRootNode().activeElement;
+      if ([parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]
+        .some((chrome) => chrome.contains(active))) {
+        const bounds = active.getBoundingClientRect();
+        const saved = { node: active, name: active.getAttribute("data-control"),
+          x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+        this.#root.focus({ preventScroll: true });
+        if (this.#root.getRootNode().activeElement === this.#root) {
+          this.#hiddenFocus = saved;
+        }
+      }
       const track = parts.track.getBoundingClientRect();
       const root = this.#root.getBoundingClientRect();
       this.#hiddenSeekInsets = track.width > 0 ? {
@@ -4802,7 +4832,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderMenu();
     this.#renderStats();
     this.#paintSeek();
-    if (active !== null && this.#root.contains(active) && !this.#menuContainsFocus()) {
+    if (active !== null && this.#root.contains(active) && !this.#menuContainsFocus() && this.#hiddenFocus === null) {
       const destination = this.#visibleControl(active) ? active : this.#compactFocusTarget();
       destination.focus({ preventScroll: true });
     }
@@ -6740,6 +6770,10 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #applyFocus() {
+    const active = this.#root.getRootNode().activeElement;
+    if (this.#hiddenFocus !== null || (active === null && !this.#pageHasNoFocus())) {
+      return;
+    }
     const target = this.#sections.focus?.target;
     if (target === null || target === undefined || this.#menuLevel() !== null || !this.#parts.error.hidden) {
       return;
@@ -6749,7 +6783,6 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     const focusable = entry.input ?? entry.node;
-    const active = this.#root.getRootNode().activeElement;
     if (active !== null && this.adContainer.contains(active)) {
       return;
     }
@@ -6838,7 +6871,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (mode === 2) {
       request = controller.enterPictureInPicture();
     } else if (mode === 1) {
-      request = transition === undefined ? this.requestFullscreen() : controller.enterFullscreen(undefined, transition);
+      request = this.#fullscreenFromSlide
+        ? controller.enterFullscreen(undefined, transition, true) : this.requestFullscreen();
     } else {
       request = controller.exitPictureInPicture().then(() => transition === undefined
         ? this.exitFullscreen() : controller.exitFullscreen(transition));
@@ -7118,6 +7152,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSurfacePointerDown(event) {
+    if (event.pointerType === "touch" && this.#slideWheel !== null) this.#cancelSlide(event.timeStamp);
     if (!this.#canSlide()) return;
     const fullscreen = this.#presentationController.presentation === "fullscreen";
     const bounds = fullscreen ? this.#root.getBoundingClientRect() : null;
@@ -7159,6 +7194,10 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#slide === null && event.isTrusted) {
       this.#parts.surface.setPointerCapture(event.pointerId);
     }
+    this.#showSlide(slide);
+  }
+
+  #showSlide(slide) {
     this.#slide = slide;
     if (slide.snapped) globalThis.navigator.vibrate?.(8);
     if (this.#reducesMotion()) return;
@@ -7193,6 +7232,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #cancelSlide(timeStamp) {
+    this.#stopWatchingSlideWheel();
+    this.#slideWheel = null;
     const wasSliding = this.#slide !== null;
     if (wasSliding) {
       this.#swipedAt = timeStamp;
@@ -7204,6 +7245,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #resetSlide() {
+    this.#stopWatchingSlideWheel();
+    this.#slideWheel = null;
     this.#swipe.cancel();
     this.#finishSlide();
     if (this.#slideFrame !== null) {
@@ -7224,10 +7267,14 @@ export class LuxPlayerElement extends HTMLElement {
       this.#clearSlideContact();
       return;
     }
+    this.#completeSlide(armed, fullscreen, event.timeStamp, event.pointerType);
+  }
+
+  #completeSlide(armed, fullscreen, timeStamp, pointerType) {
     this.#finishSlide();
     this.#surfaceTap = null;
-    this.#swipedAt = event.timeStamp;
-    this.#usePointer(event.pointerType);
+    this.#swipedAt = timeStamp;
+    this.#usePointer(pointerType);
     if (!armed || !this.#canSlide() || fullscreen !== (this.#presentationController.presentation === "fullscreen")) {
       this.#send("SHOW_CONTROLS");
       return;
@@ -7240,6 +7287,115 @@ export class LuxPlayerElement extends HTMLElement {
       this.#fullscreenFromSlide = false;
     }
     this.#send("SHOW_CONTROLS");
+  }
+
+  #onSlideWheel(event) {
+    if (event.ctrlKey || !event.cancelable) return;
+    const consume = () => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    let wheel = this.#slideWheel;
+    const age = event.timeStamp - (wheel?.time ?? Number.NEGATIVE_INFINITY);
+    if (wheel && age > (wheel.done || wheel.rejected ? 180 : 460)) {
+      if (!wheel.done && !wheel.rejected) this.#endSlideWheel();
+      wheel = this.#slideWheel = null;
+    }
+    if (wheel?.rejected) {
+      wheel.time = event.timeStamp;
+      return;
+    }
+    if (wheel?.done) {
+      wheel.time = event.timeStamp;
+      consume();
+      return;
+    }
+    if (event.momentum === true) {
+      if (wheel) {
+        consume();
+        wheel.time = event.timeStamp;
+        this.#endSlideWheel();
+      }
+      return;
+    }
+    if (!wheel) {
+      const bounds = this.#root.getBoundingClientRect();
+      const fullscreen = this.#presentationController.presentation === "fullscreen";
+      const onSeek = this.#inWheelGrabArea(event, this.#fingerSeekRect());
+      if (!this.#canSlide() || this.#slideContact !== null || this.#wheel?.state === "drag" || onSeek
+        || !(this.#root.hasAttribute("data-touch-input") || this.#cursorIsElsewhere(event))
+        || (fullscreen && (event.clientY < bounds.top + 24 || event.clientY > bounds.bottom - 24))) return;
+      const start = { pointerType: "touch", pointerId: -1, clientX: 0, clientY: 0 };
+      if (!this.#swipe.begin(start, fullscreen, { top: -Infinity, bottom: Infinity })) return;
+      wheel = this.#slideWheel = {
+        time: event.timeStamp, fullscreen, x: 0, horizontal: 0, lastDelta: 0, decay: [], gliding: false,
+        rejected: false, done: false,
+      };
+    }
+    if (!this.#canSlide()) {
+      this.#cancelSlide(event.timeStamp);
+      this.#slideWheel = null;
+      return;
+    }
+    wheel.time = event.timeStamp;
+    const unit = event.deltaMode === 1 ? WHEEL_LINE_PX : 1;
+    const dx = event.deltaX * unit;
+    const dy = event.deltaY * unit;
+    wheel.deadline = globalThis.performance.now() + FINGER_WHEEL_IDLE_MS;
+    this.#watchSlideWheel();
+    if (this.#swipe.sliding && typeof event.momentum !== "boolean" && dy && gliding(wheel, dy)) {
+      this.#swipe.cancel();
+      this.#swipe.begin({ pointerType: "touch", pointerId: -1, clientX: 0, clientY: 0 }, wheel.fullscreen,
+        { top: -Infinity, bottom: Infinity });
+      const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
+      const slide = this.#swipe.move(point);
+      if (slide !== null) this.#showSlide(slide);
+      consume();
+      this.#endSlideWheel();
+      return;
+    }
+    wheel.horizontal += Math.abs(dx);
+    wheel.x += wheel.fullscreen ? -dy : dy;
+    if (!this.#swipe.sliding && (wheel.x < 0 || wheel.horizontal > Math.max(4, wheel.x))) {
+      wheel.rejected = true;
+      this.#swipe.cancel();
+      return;
+    }
+    consume();
+    const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
+    const slide = this.#swipe.move(point);
+    if (slide !== null) this.#showSlide(slide);
+    else if (!this.#swipe.tracking) wheel.rejected = true;
+  }
+
+  #watchSlideWheel() {
+    this.#slideWheelFrame ??= globalThis.requestAnimationFrame((now) => {
+      this.#slideWheelFrame = null;
+      if (now >= this.#slideWheel?.deadline) {
+        this.#endSlideWheel();
+      } else if (this.#slideWheel !== null) {
+        this.#watchSlideWheel();
+      }
+    });
+  }
+
+  #stopWatchingSlideWheel() {
+    if (this.#slideWheelFrame !== null) {
+      globalThis.cancelAnimationFrame(this.#slideWheelFrame);
+      this.#slideWheelFrame = null;
+    }
+  }
+
+  #endSlideWheel() {
+    this.#stopWatchingSlideWheel();
+    const wheel = this.#slideWheel;
+    if (!wheel || wheel.done || wheel.rejected) return;
+    wheel.done = true;
+    const point = { pointerId: -1, clientX: wheel.horizontal, clientY: wheel.fullscreen ? wheel.x : -wheel.x };
+    const armed = this.#swipe.end(point);
+    if (armed !== null) this.#completeSlide(armed, wheel.fullscreen, wheel.time, "touch");
+    else if (this.#slide !== null) this.#cancelSlide(wheel.time);
+    this.#slideWheel = wheel;
   }
 
   #animateSlideFullscreen(change) {
@@ -7443,6 +7599,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cursorWatch = new AbortController();
     const options = { capture: true, passive: true, signal: this.#cursorWatch.signal };
     this.ownerDocument.defaultView?.addEventListener("pointermove", (event) => this.#rememberCursor(event), options);
+    this.ownerDocument.defaultView?.addEventListener("wheel", (event) => this.#wheelOrigin.observe(event), options);
     this.ownerDocument.addEventListener("visibilitychange", () => { this.#cursorMoves = []; }, options);
   }
 
@@ -7450,6 +7607,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cursorWatch?.abort();
     this.#cursorWatch = null;
     this.#cursorMoves = [];
+    this.#wheelOrigin = new WheelOrigin();
   }
 
   #rememberCursor(event) {
@@ -7515,6 +7673,9 @@ export class LuxPlayerElement extends HTMLElement {
       }
       if (!finger && wheel?.state === "page" && age < FINGER_WHEEL_IDLE_MS) {
         wheel.time = event.timeStamp;
+        return;
+      }
+      if (!finger && !this.#wheelOrigin.fresh) {
         return;
       }
       if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {
@@ -7738,6 +7899,10 @@ export class LuxPlayerElement extends HTMLElement {
   #onFocusIn(event) {
     const node = event.composedPath()[0];
     const name = node?.getAttribute?.("data-control");
+    if (name != null && this.#hiddenFocus !== null) {
+      this.#hiddenFocus = null;
+      this.#restoreHiddenFocus = false;
+    }
     if (name === null || name === undefined || this.#sections.focus === undefined) {
       return;
     }
@@ -7754,6 +7919,30 @@ export class LuxPlayerElement extends HTMLElement {
     if (Number.isInteger(id) && id > 0) {
       this.#send("FOCUS_CONTROL", { argument: id });
     }
+  }
+
+  #restoreFocusOnWake() {
+    const saved = this.#hiddenFocus;
+    if (!this.#restoreHiddenFocus || saved === null || !this.#chromeVisible()
+      || this.#root.getRootNode().activeElement !== this.#root) {
+      return;
+    }
+    const entry = this.#controlNodes.get(saved.name);
+    const original = this.#visibleControl(saved.node) ? saved.node : entry?.input ?? entry?.node;
+    const candidates = [...this.#controlNodes.values()]
+      .map((control) => control.input ?? control.node)
+      .filter((node) => this.#visibleControl(node));
+    candidates.sort((a, b) => {
+      const distance = (node) => {
+        const bounds = node.getBoundingClientRect();
+        return (bounds.left + bounds.width / 2 - saved.x) ** 2 + (bounds.top + bounds.height / 2 - saved.y) ** 2;
+      };
+      return distance(a) - distance(b);
+    });
+    const target = this.#visibleControl(original) ? original : candidates[0] ?? this.#root;
+    this.#hiddenFocus = null;
+    this.#restoreHiddenFocus = false;
+    target.focus({ preventScroll: true });
   }
 
   #shortcutsEnabled() {
@@ -7829,6 +8018,18 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (this.#layout === "tv") {
       this.#reportInput("remote");
+    }
+    if (this.#hiddenFocus !== null && !this.#sections.modes?.pip.suspended
+      && this.#root.getRootNode().activeElement === this.#root
+      && event.key !== "Tab" && event.key !== "Shift") {
+      this.#restoreHiddenFocus = true;
+      this.#swallowSpaceKeyUp = event.key === " ";
+      if (this.#layout === "tv" || event.key === "Enter" || !this.#shortcutsEnabled()) {
+        this.#send("SHOW_CONTROLS");
+        this.#restoreFocusOnWake();
+        event.preventDefault();
+        return;
+      }
     }
     const key = event.key;
     const target = event.composedPath()[0];

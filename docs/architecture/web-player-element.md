@@ -636,7 +636,7 @@ The player listens for `wheel` across its surface and uses the point where the g
 | Input | What happens |
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
-| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling |
+| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
 | A vertical scroll from a trackpad or wheel | Goes to the page, even if it turns sideways later |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
@@ -747,7 +747,16 @@ returns the picture to rest without overshoot. The fullscreen request runs on re
 A slide that opens or closes pseudo-fullscreen animates the player between its inline and fullscreen bounds
 over 280 milliseconds. With reduced motion the picture stays still during the drag and presentation changes
 immediately. System-owned native video fullscreen uses the platform's own gestures.
+
+Some browsers refuse fullscreen after a slide because it does not count as a tap. iPad Safari is one of them.
+The player then fills the page and reports no error; the browser's own bars stay. The fullscreen button still opens
+real fullscreen. If the browser closes that fullscreen before the finger lifts, the slide ends without another request.
 See [ADR-0107](../adr/0107-slide-the-picture-to-change-fullscreen.md).
+
+On a touch-screen Mac, a finger slide can arrive as scroll events. It uses the same thresholds and ends at the
+first momentum event or after 420 milliseconds without events. Browsers without momentum information use the
+scroll decay to estimate the lift point. The scroll gesture opens page-owned fullscreen because a wheel event
+does not provide browser fullscreen activation. Trackpad scrolling remains available to the page.
 
 After every fullscreen transition the element raises one `presentationresize` event on the element, two animation
 frames after the change so the layout is final. Its `detail` has `presentation`, `fullscreenMode`, `width` and
