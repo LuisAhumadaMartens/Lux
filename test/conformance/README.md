@@ -9,6 +9,19 @@ generates each asset into a local, content-addressed cache and verifies it.
 Third-party works are credited on the generated
 [attribution page](ATTRIBUTION.md).
 
+## Fixture replacements
+
+| Former parser fixture | Coverage | Replacement case in `PublishedDashMpdTest` |
+| --- | --- | --- |
+| `dashif-livesim2-testpic-2s-vod.mpd` | Numbered audio and video segments over one hour, inferred adaptation set IDs, rational frame rate | `lux-dash-number-vod` |
+| `dashif-livesim2-segtimeline-1-testpic-2s-live.mpd` | Rolling live `SegmentTimeline`, uneven audio segments, repeated video segments, 64-bit timestamps and `$Time$` URLs | `lux-dash-timeline-live` |
+| `dashif-livesim2-testpic-2s-multi-period-live.mpd` | Inferred duration at a period boundary, large `startNumber` and `presentationTimeOffset`, open segment series in the final period | `lux-dash-multi-period-live` |
+
+Run `python3 test/conformance/generators/dash_parser.py` from the repository root to regenerate the three MPDs.
+Add `--check` to verify the checked-in files byte for byte.
+The MPDs describe fictional media and run offline in the manifest parser suite. The conformance catalogue still
+registers the corresponding remote streams for end-to-end playback.
+
 ## Entry kinds
 
 | Kind | Source | Integrity | Where it runs |
