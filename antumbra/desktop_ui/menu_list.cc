@@ -240,6 +240,9 @@ class ListMenu {
 
   [[nodiscard]] std::string LabelOf(const MenuNode& node,
                                     const MenuNode& level) const {
+    if (view_model_->menu.plugin) {
+      return input_->catalogue->Resolve(node.label_key, node.label_args);
+    }
     const MenuRowText text = MenuRowTextOf(node, level, *input_->catalogue);
     if (node.kind == MenuItemKind::kSubmenu) {
       return text.label;

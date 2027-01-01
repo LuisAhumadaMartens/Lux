@@ -641,12 +641,15 @@ void NoteTtmlWarnings(const text::TtmlDocument& document,
 
 base::ErrorDetail TextWarningDetail(base::ErrorCode code,
                                     const TextTrack& track,
-                                    std::string_view format) {
+                                    std::string_view format = {}) {
   const base::ErrorCatalogueEntry* entry = base::FindError(code);
   assert(entry != nullptr);
-  return base::ErrorDetail(
-      code, entry->category, entry->severity, entry->retryable,
-      {{"track", track.id()}, {"format", std::string(format)}}, nullptr);
+  std::map<std::string, std::string> context = {{"track", track.id()}};
+  if (!format.empty()) {
+    context.emplace("format", format);
+  }
+  return base::ErrorDetail(code, entry->category, entry->severity,
+                           entry->retryable, std::move(context), nullptr);
 }
 
 }
@@ -660,6 +663,9 @@ std::vector<base::ErrorDetail> TextTrackWarningDetails(
   if (warnings.undecodable_image) {
     details.push_back(
         TextWarningDetail(base::ErrorCode::kTextInvalid, track, "ttml"));
+  }
+  if (warnings.invalid_payload) {
+    details.push_back(TextWarningDetail(base::ErrorCode::kTextInvalid, track));
   }
   return details;
 }

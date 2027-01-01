@@ -10,7 +10,7 @@ rows can still be writable settings in the current implementation. See the
 
 | Area | Settings | What they control |
 | ---- | -------- | ----------------- |
-| Input | `ui.controls.seek_step_ms`, `ui.tv.seek_step_ms`, `ui.controls.volume_step`, `ui.seek_on_horizontal_scroll`, `ui.double_tap_seek.enabled`, `ui.double_tap_seek.devices`, `ui.keyboard_shortcuts.enabled`, `ui.spatial_navigation` | Available playback inputs and their effects |
+| Input | `ui.controls.seek_step_ms`, `ui.tv.seek_step_ms`, `ui.controls.volume_step`, `ui.seek_on_horizontal_scroll` (legacy), `ui.double_tap_seek.enabled`, `ui.double_tap_seek.devices`, `ui.keyboard_shortcuts.enabled`, `ui.spatial_navigation` | Available playback inputs and their effects |
 | Full screen | `ui.fullscreen.mode`, `ui.fullscreen.lock_orientation`, `ui.fullscreen.swipe_gesture` | Presentation mode, device orientation and whether the gesture is available |
 | System integration | `ui.pip.enabled`, `ui.pip.auto_enter`, `ui.pip.mirror_captions`, `ui.now_playing.enabled` | Integration with system surfaces and controls |
 | Diagnostics | `ui.statistics.enabled` | Whether viewers can open playback statistics |
@@ -29,6 +29,7 @@ rows can still be writable settings in the current implementation. See the
 | Layout | `ui.layout.desktop`, `ui.layout.mobile`, `ui.layout.tv`, `ui.controls.order`, `ui.controls.hidden` | Layouts, control placement, order, and visibility. Player policy and the capabilities of the current mode determine which controls are available |
 | Idle and busy states | `ui.controls.auto_hide_ms`, `ui.controls.idle`, `ui.spinner.delay_ms` | How and when shared UI states appear |
 | Seek bar | `ui.progress.rest`, `ui.progress.wake`, `ui.progress.proximity_px`, `ui.progress.knob`, `ui.progress.segments`, `ui.progress.preview` | Rest and awake presentation, the knob, segment marks, and seek preview |
+| Scroll routing | `ui.scroll_on_line` | Whether line scrolling seeks, changes volume, does both, or remains with the page |
 | Clock | Manifest `clock`. Older themes can supply `ui.time.mode` and `ui.time.toggle` | Initial format and cycle on activation. The layout places the time labels |
 | Surfaces | `ui.surface.glass.enabled` | Control surface treatment, with a solid fallback on renderers without glass |
 | Picture | `ui.video.fit`, `ui.video.fill.mode`, `ui.video.fill.color`, `ui.video.fill.filter` | Fit within the box and the surrounding fill |
