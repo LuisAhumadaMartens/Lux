@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -1599,11 +1600,10 @@ absl::StatusOr<PixelRect> GpuPresenter::RecordVideoPass(
     placement =
         PlaceVideoInTarget(shape.size, target.size, shape.sample_aspect_ratio,
                            request.bounds, request.fit);
-    placement.visible = IntersectPixelRects(
-        placement.visible, PixelRect{.x = 0,
-                                     .y = 0,
-                                     .width = target.size.width,
-                                     .height = target.size.height});
+    const auto vertical_offset = static_cast<int32_t>(std::lround(
+        picture_offset_.load(std::memory_order_relaxed) * pixel_density_));
+    placement = OffsetVideoPlacement(placement, vertical_offset, target.size,
+                                     request.bounds);
     const std::optional<ConversionParams> params =
         ComputeConversionParams(frame.format, frame.color, frame.size.width,
                                 frame.size.height, frame.rotation);
