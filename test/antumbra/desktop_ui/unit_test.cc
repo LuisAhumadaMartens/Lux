@@ -3075,8 +3075,9 @@ TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
   ASSERT_FALSE(volume->vertical);
   const Point middle = volume->track.Centre();
   EXPECT_EQ(layout.HitTest(middle), umbra::ui::ControlId::kVolume);
-  for (float above = 1; above <= 18; ++above) {
-    EXPECT_EQ(layout.HitTest({middle.x, 270 - above}),
+  for (int above = 1; above <= 18; ++above) {
+    const float above_px = static_cast<float>(above);
+    EXPECT_EQ(layout.HitTest({middle.x, 270 - above_px}),
               umbra::ui::ControlId::kSeekBar)
         << above;
   }
@@ -9126,6 +9127,221 @@ class ProgressTrackTest : public ComposeTest {
     return parts;
   }
 };
+
+TEST(VolumeLineInputTest, PressPublishesTheLandingBeforeThePlayerReportsIt) {
+  testing::DriverHarness harness;
+  testing::Start(harness);
+  Layout layout;
+  layout.viewport = Size{480, 270};
+  ControlLayout volume;
+  volume.id = umbra::ui::ControlId::kVolume;
+  volume.slider = true;
+  volume.track = Rect{100, 100, 100, 4};
+  volume.hit = volume.track.Inflated(10);
+  layout.controls.push_back(volume);
+  InputTranslator translator;
+  LineMotion line;
+  const auto draw = [&](std::int64_t now_us) {
+    const auto snapshot = harness.Driver().TakeSnapshot();
+    const auto* view = umbra::ui::FindControl(snapshot->controls.controls,
+                                              umbra::ui::ControlId::kVolume);
+    EXPECT_NE(view, nullptr);
+    const double level = view == nullptr ? 0 : view->value_now;
+    return line.Update(LineSample{.target = level,
+                                  .value = level,
+                                  .rate_per_us = 0,
+                                  .tolerance = 0.001,
+                                  .fraction_per_unit = 1,
+                                  .pointer = std::nullopt,
+                                  .held = translator.VolumeDragging(),
+                                  .still = false},
+                       now_us);
+  };
+  EXPECT_NEAR(draw(0).dot, 0.7, 0.0001);
+  SDL_Event press{};
+  press.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  press.button.button = SDL_BUTTON_LEFT;
+  press.button.which = 1;
+  press.button.x = 180;
+  press.button.y = 102;
+  for (const auto& input : translator.Translate(press, layout, true)) {
+    harness.Send(input);
+  }
+  ASSERT_TRUE(translator.VolumeDragging());
+  EXPECT_NEAR(draw(1000).dot, 0.7, 0.0001);
+  EXPECT_NEAR(draw(1000 + kLineGlideUs / 2).dot, 0.7875, 0.0001);
+  EXPECT_NE(std::ranges::find(harness.Player().calls, "volume:0.800000"),
+            harness.Player().calls.end());
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.which = 1;
+  move.motion.state = SDL_BUTTON_LMASK;
+  move.motion.x = 120;
+  move.motion.y = 102;
+  for (const auto& input : translator.Translate(move, layout, true)) {
+    harness.Send(input);
+  }
+  EXPECT_NEAR(draw(1001 + kLineGlideUs / 2).dot, 0.2, 0.0001);
+  EXPECT_NE(std::ranges::find(harness.Player().calls, "volume:0.200000"),
+            harness.Player().calls.end());
+}
+
+TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
+  using umbra::ui::ControlId;
+  for (const int direction : {0, 1, 2}) {
+    SCOPED_TRACE(direction);
+    static_cast<void>(Compute(testing::Playing, Size{480, 270}));
+    umbra::ui::ViewModel model = *snapshot_;
+    auto volume = std::ranges::find_if(
+        model.controls.controls,
+        [](const auto& control) { return control.id == ControlId::kVolume; });
+    ASSERT_NE(volume, model.controls.controls.end());
+    volume->value_min = 0;
+    volume->value_max = 1;
+    volume->value_now = 0.4;
+    Layout layout;
+    layout.viewport = Size{480, 270};
+    ControlLayout control;
+    control.id = ControlId::kVolume;
+    control.slider = true;
+    control.vertical = direction == 2;
+    control.rtl = direction == 1;
+    control.track =
+        control.vertical ? Rect{100, 100, 4, 100} : Rect{100, 100, 100, 4};
+    control.hit = control.track.Inflated(10);
+    control.knob_diameter = 14;
+    layout.controls.push_back(control);
+    ThemedChromeMotion motion;
+    FrameInput input;
+    input.view_model = &model;
+    input.layout = &layout;
+    input.style = &style_;
+    input.shaper = &Shaper();
+    input.catalogue = &catalogue_;
+    input.viewport = layout.viewport;
+    input.chrome_alpha = 1;
+    input.chrome_motion = &motion;
+    const auto point = [&](float fraction) {
+      return control.vertical ? Point{102, 200 - (100 * fraction)}
+                              : Point{control.rtl ? 200 - (100 * fraction)
+                                                  : 100 + (100 * fraction),
+                                      102};
+    };
+    const auto width = [&](const DrawList& list, float opacity) {
+      for (const auto& command : list.Commands()) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        if (box != nullptr && box->fill.red == style_.played.red &&
+            box->fill.green == style_.played.green &&
+            box->fill.blue == style_.played.blue &&
+            std::abs(box->fill.alpha - style_.played.alpha * opacity) <
+                0.0001F &&
+            (control.vertical ? box->rect.width == 4 : box->rect.height == 4)) {
+          return control.vertical ? box->rect.height : box->rect.width;
+        }
+      }
+      return 0.0F;
+    };
+    const auto knob = [&](const DrawList& list) -> std::optional<Point> {
+      for (const auto& command : list.Commands()) {
+        const auto* box = std::get_if<RoundedRectCommand>(&command);
+        if (box != nullptr && box->fill == style_.played &&
+            box->rect.width == 14 && box->rect.height == 14 &&
+            (control.vertical ? box->rect.Centre().x == 102
+                              : box->rect.Centre().y == 102)) {
+          return box->rect.Centre();
+        }
+      }
+      return std::nullopt;
+    };
+    static_cast<void>(Compose(input));
+    input.interaction.pointer = point(0.8F);
+    input.now_us = 1000;
+    static_cast<void>(Compose(input));
+    EXPECT_TRUE(motion.Active());
+    input.now_us += kLineGlideUs / 2;
+    DrawList drawing = Compose(input);
+    EXPECT_NEAR(width(drawing, 0.5F), 75, 0.01F);
+    EXPECT_NEAR(width(drawing, 1), 40, 0.01F);
+    input.now_us += kLineGlideUs / 2;
+    drawing = Compose(input);
+    EXPECT_NEAR(width(drawing, 0.5F), 80, 0.01F);
+    EXPECT_FALSE(motion.volume_line.Active());
+    input.interaction.pointer = point(0.2F);
+    drawing = Compose(input);
+    EXPECT_NEAR(width(drawing, 0.5F), 40, 0.01F);
+    EXPECT_NEAR(width(drawing, 1), 20, 0.01F);
+    ASSERT_TRUE(knob(drawing).has_value());
+    EXPECT_NEAR(knob(drawing)->x, point(0.4F).x, 0.01F);
+    EXPECT_NEAR(knob(drawing)->y, point(0.4F).y, 0.01F);
+    input.interaction.pointer.reset();
+    static_cast<void>(Compose(input));
+    input.now_us += kLineGlideUs;
+    EXPECT_FLOAT_EQ(width(Compose(input), 0.5F), 0);
+    volume->value_now = 0.8;
+    drawing = Compose(input);
+    EXPECT_NEAR(width(drawing, 1), 40, 0.01F);
+    input.now_us += kLineGlideUs / 2;
+    drawing = Compose(input);
+    EXPECT_NEAR(width(drawing, 1), 75, 0.01F);
+    ASSERT_TRUE(knob(drawing).has_value());
+    EXPECT_NEAR(knob(drawing)->x, point(0.75F).x, 0.01F);
+    EXPECT_NEAR(knob(drawing)->y, point(0.75F).y, 0.01F);
+    volume->value_now = 1;
+    EXPECT_NEAR(width(Compose(input), 1), 75, 0.01F);
+    input.now_us += kLineGlideUs;
+    EXPECT_NEAR(width(Compose(input), 1), 100, 0.01F);
+    EXPECT_FALSE(motion.volume_line.Active());
+  }
+}
+
+TEST_F(ComposeTest, VolumeSoftIsSuppressedAndReducedMotionSkipsGlides) {
+  using umbra::ui::ControlId;
+  volume_open_ = true;
+  Layout layout = Compute(testing::FocusedVolume, Size{960, 540});
+  const ControlLayout* control = layout.Find(ControlId::kVolume);
+  ASSERT_NE(control, nullptr);
+  umbra::ui::ViewModel model = *snapshot_;
+  ThemedChromeMotion motion;
+  FrameInput input;
+  input.view_model = &model;
+  input.layout = &layout;
+  input.style = &style_;
+  input.shaper = &Shaper();
+  input.catalogue = &catalogue_;
+  input.viewport = layout.viewport;
+  input.chrome_alpha = 1;
+  input.chrome_motion = &motion;
+  input.interaction.pointer = control->track.Centre();
+  const auto soft = [&] {
+    Rgba colour = style_.played;
+    colour.alpha *= kLineSoftOpacity;
+    return Fills(Compose(input), colour);
+  };
+  EXPECT_GT(soft(), 0U);
+  input.volume_touch = true;
+  EXPECT_EQ(soft(), 0U);
+  input.volume_touch = false;
+  model.modes.layout = umbra::ui::Layout::kTv;
+  EXPECT_EQ(soft(), 0U);
+  model.modes.layout = umbra::ui::Layout::kDesktop;
+  model.modes.ad_active = true;
+  EXPECT_EQ(soft(), 0U);
+  auto volume = std::ranges::find_if(
+      model.controls.controls,
+      [](const auto& item) { return item.id == ControlId::kVolume; });
+  ASSERT_NE(volume, model.controls.controls.end());
+  volume->value_now = 0.3;
+  static_cast<void>(Compose(input));
+  EXPECT_FALSE(motion.volume_line.Active());
+  model.modes.ad_active = false;
+  input.volume_held = true;
+  EXPECT_EQ(soft(), 0U);
+  input.volume_held = false;
+  input.reduced_motion = true;
+  volume->value_now = 0.1;
+  static_cast<void>(Compose(input));
+  EXPECT_FALSE(motion.volume_line.Active());
+}
 
 TEST_F(ProgressTrackTest, AdDotsSitInGapsUntilTheirBreakHasPassed) {
   Configure(umbra::ui::ProgressRest::kLine, umbra::ui::ProgressKnob::kAwake,

@@ -113,6 +113,20 @@ TEST(LineMotionTest, AHeldLineStaysUnderThePointerAfterLanding) {
   EXPECT_NEAR(line.Update(At(0.9), 3000 + kLineGlideUs).dot, 0.9, kNear);
 }
 
+TEST(LineMotionTest, MovingDuringTheLandingGlideFollowsTheHeldValueAtOnce) {
+  LineMotion line;
+  line.Update(At(0.1), 0);
+  LineSample held = At(0.5);
+  held.held = true;
+  EXPECT_NEAR(line.Update(held, 1000).dot, 0.1, kNear);
+  EXPECT_NEAR(line.Update(held, 1000 + kHalf).dot, 0.45, kNear);
+  held.target = held.value = 0.7;
+  EXPECT_NEAR(line.Update(held, 1001 + kHalf).dot, 0.7, kNear);
+  EXPECT_FALSE(line.Active());
+  held.target = held.value = 0.8;
+  EXPECT_NEAR(line.Update(held, 1002 + kHalf).dot, 0.8, kNear);
+}
+
 TEST(LineMotionTest, AStillLineNeverGlides) {
   LineMotion line;
   line.Update(At(0.2), 0);
@@ -206,6 +220,48 @@ TEST_F(DragEndTest, ARightClickAndALostWindowEndTheDrag) {
     event.type = type;
     EXPECT_TRUE(EndsTheScrub(Send(event))) << type;
     EXPECT_FALSE(translator_.Dragging()) << type;
+  }
+}
+
+TEST_F(DragEndTest, VolumeKeepsTheLastLevelWhenAnInterruptionEndsTheDrag) {
+  layout_.controls.front().id = umbra::ui::ControlId::kVolume;
+  layout_.volume_available = true;
+  constexpr std::array kLost = {
+      SDL_EVENT_WINDOW_FOCUS_LOST, SDL_EVENT_WINDOW_HIDDEN,
+      SDL_EVENT_WINDOW_MINIMIZED, SDL_EVENT_MOUSE_REMOVED};
+  for (const SDL_EventType type : kLost) {
+    Press();
+    EXPECT_TRUE(Send(Motion(2, 0)).empty());
+    EXPECT_TRUE(translator_.Dragging());
+    SDL_Event event{};
+    event.type = type;
+    if (type == SDL_EVENT_MOUSE_REMOVED) {
+      event.mdevice.which = 1;
+    }
+    const auto inputs = Send(event);
+    for (const auto& input : inputs) {
+      const auto* intent = std::get_if<umbra::ui::Intent>(&input);
+      EXPECT_TRUE(intent == nullptr ||
+                  !std::holds_alternative<umbra::ui::SetVolume>(*intent));
+    }
+    EXPECT_FALSE(translator_.Dragging()) << type;
+  }
+  for (const bool right_click : {false, true}) {
+    Press();
+    SDL_Event event = Motion(1, 0);
+    if (right_click) {
+      event = {};
+      event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+      event.button.button = SDL_BUTTON_RIGHT;
+      event.button.which = 1;
+    }
+    const auto inputs = Send(event);
+    for (const auto& input : inputs) {
+      const auto* intent = std::get_if<umbra::ui::Intent>(&input);
+      EXPECT_TRUE(intent == nullptr ||
+                  !std::holds_alternative<umbra::ui::SetVolume>(*intent));
+    }
+    EXPECT_FALSE(translator_.Dragging());
   }
 }
 

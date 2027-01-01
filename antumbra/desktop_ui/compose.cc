@@ -2215,6 +2215,7 @@ class Painter {
     collect_occupied_ = captions && input_.caption_layout.avoid_controls;
     clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
     UpdateThemedTrack();
+    UpdateVolumeLine();
     if (view_model_->modes.reconnecting.has_value()) {
       list_.FillRoundedRect(
           {0, 0, layout_->viewport.width, layout_->viewport.height}, 0,
@@ -2314,6 +2315,16 @@ class Painter {
     const bool over_chrome =
         over_disc && input_.chrome_alpha > 0 &&
         layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal;
+    PaintControlsBeforeChrome(menu_covers_chrome, over_disc, over_chrome);
+    if (input_.chrome_alpha > 0) {
+      PaintVisibleChrome(ended, menu_covers_chrome, over_chrome);
+    } else {
+      PaintRestingControls(menu_covers_chrome);
+    }
+  }
+
+  void PaintControlsBeforeChrome(bool menu_covers_chrome, bool over_disc,
+                                 bool over_chrome) {
     if (!over_disc) {
       PaintWaiting();
     }
@@ -2327,47 +2338,62 @@ class Painter {
     if (over_disc && !over_chrome) {
       PaintWaiting();
     }
-    if (input_.chrome_alpha > 0) {
-      const bool hold_to_band = view_model_->modes.ad_active &&
-                                input_.animator != nullptr &&
-                                input_.animator->Active(input_.now_us);
-      if (hold_to_band) {
-        list_.PushClip(layout_->band);
-        clip_ = clip_.Intersected(layout_->band);
-      }
-      if (!menu_covers_chrome) {
-        if (UpNextUnderChrome()) {
-          PaintUpNext();
-        }
-        Pose covered;
-        covered.opacity = input_.menu_pose.covered_opacity;
-        covered.translate = {0, input_.menu_pose.covered_drop};
-        Moved(covered, {}, [&] { PaintChrome(ended); });
-      }
-      if (hold_to_band) {
-        list_.PopClip();
-        clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
-      }
-      if (!menu_covers_chrome) {
-        PaintLiveEnded();
-        if (!UpNextUnderChrome()) {
-          PaintUpNext();
-        }
-      }
-      if (over_chrome) {
-        PaintWaiting();
-      }
-      if (layout_->menu.has_value()) {
-        Occupy(layout_->menu->panel);
-        PaintMovingMenu(*layout_->menu);
-      } else if (input_.menu_pose.leaving != nullptr) {
-        PaintMovingMenu(*input_.menu_pose.leaving);
-      }
-    } else if (!menu_covers_chrome) {
-      PaintRestingTrack();
+  }
+
+  void PaintVisibleChrome(bool ended, bool menu_covers_chrome,
+                          bool over_chrome) {
+    const bool hold_to_band = view_model_->modes.ad_active &&
+                              input_.animator != nullptr &&
+                              input_.animator->Active(input_.now_us);
+    if (hold_to_band) {
+      list_.PushClip(layout_->band);
+      clip_ = clip_.Intersected(layout_->band);
+    }
+    if (!menu_covers_chrome) {
+      PaintChromeUnderMenu(ended);
+    }
+    if (hold_to_band) {
+      list_.PopClip();
+      clip_ = {0, 0, input_.viewport.width, input_.viewport.height};
+    }
+    if (!menu_covers_chrome) {
       PaintLiveEnded();
+      if (!UpNextUnderChrome()) {
+        PaintUpNext();
+      }
+    }
+    if (over_chrome) {
+      PaintWaiting();
+    }
+    PaintMenuOverlay();
+  }
+
+  void PaintChromeUnderMenu(bool ended) {
+    if (UpNextUnderChrome()) {
       PaintUpNext();
     }
+    Pose covered;
+    covered.opacity = input_.menu_pose.covered_opacity;
+    covered.translate = {0, input_.menu_pose.covered_drop};
+    Moved(covered, {}, [&] { PaintChrome(ended); });
+  }
+
+  void PaintMenuOverlay() {
+    if (layout_->menu.has_value()) {
+      Occupy(layout_->menu->panel);
+      PaintMovingMenu(*layout_->menu);
+    } else if (input_.menu_pose.leaving != nullptr) {
+      PaintMovingMenu(*input_.menu_pose.leaving);
+    }
+  }
+
+  void PaintRestingControls(bool menu_covers_chrome) {
+    if (menu_covers_chrome) {
+      return;
+    }
+    PaintRestingTrack();
+    PaintLiveEnded();
+    PaintUpNext();
   }
 
   [[nodiscard]] bool MenuCoversChrome() const {
@@ -2619,6 +2645,53 @@ class Painter {
         input_.now_us);
   }
 
+  void UpdateVolumeLine() {
+    const ControlView* view = umbra::ui::FindControl(
+        view_model_->controls.controls, ControlId::kVolume);
+    if (view == nullptr) {
+      if (input_.chrome_motion != nullptr) {
+        input_.chrome_motion->volume_line = {};
+      }
+      return;
+    }
+    const double span = view->value_max - view->value_min;
+    const double fraction =
+        span > 0
+            ? std::clamp((view->value_now - view->value_min) / span, 0.0, 1.0)
+            : 0.0;
+    const bool show_soft =
+        !input_.volume_held && !input_.volume_touch &&
+        view_model_->modes.layout != umbra::ui::Layout::kTv &&
+        !view_model_->modes.ad_active;
+    std::optional<double> pointer;
+    const ControlLayout* volume = layout_->Find(ControlId::kVolume);
+    if (show_soft && view_model_->modes.chrome_visible &&
+        !layout_->menu.has_value() && volume != nullptr &&
+        input_.interaction.pointer.has_value() &&
+        volume->hit.Contains(*input_.interaction.pointer)) {
+      pointer = SliderFraction(*volume, *input_.interaction.pointer);
+    }
+    LineMotion still_line;
+    LineMotion& line = input_.chrome_motion == nullptr
+                           ? still_line
+                           : input_.chrome_motion->volume_line;
+    volume_line_ =
+        line.Update(LineSample{.target = fraction,
+                               .value = fraction,
+                               .rate_per_us = 0,
+                               .tolerance = kVolumeJump,
+                               .fraction_per_unit = 1,
+                               .pointer = pointer,
+                               .held = input_.volume_held,
+                               .still = view_model_->modes.ad_active ||
+                                        input_.reduced_motion},
+                    input_.now_us);
+    if (!show_soft) {
+      volume_line_.soft.reset();
+      volume_line_.solid = volume_line_.dot;
+    }
+  }
+
   void UpdateThemedTrack() {
     const auto& progress = view_model_->progress;
     const auto* themed = ThemedProgress();
@@ -2838,51 +2911,110 @@ class Painter {
     }
   }
 
+  struct ButtonPaint {
+    Rect face;
+    Rect icon;
+    float radius = 0;
+    Rgba background;
+    std::optional<Rgba> replay_disc;
+    bool themed_disc = false;
+    bool bare_replay = false;
+    bool glass_disc = false;
+  };
+
+  [[nodiscard]] ButtonPaint PrepareButtonPaint(
+      const ControlLayout& control, const ButtonColours& colours) const {
+    ButtonPaint paint;
+    paint.face = control.hit;
+    paint.icon = control.icon;
+    paint.radius = style_.button_radius;
+    paint.background = colours.background;
+    if (layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal &&
+        control.id == ControlId::kPlayPause) {
+      const auto centre_kind = view_model_->layout.centre_play;
+      paint.face = Rect{paint.face.Centre().x - (kMinimalPlaySize / 2.0F),
+                        paint.face.Centre().y - (kMinimalPlaySize / 2.0F),
+                        kMinimalPlaySize, kMinimalPlaySize};
+      if (centre_kind == umbra::ui::CentrePlay::kDisc ||
+          centre_kind == umbra::ui::CentrePlay::kGlass) {
+        paint.icon =
+            paint.icon.Inflated((kMinimalDiscIcon - paint.icon.width) / 2);
+        paint.radius = paint.face.width / 2;
+        paint.background = kCentrePlayDisc;
+      }
+    }
+    const bool centre_replay = control.id == ControlId::kReplayCentre;
+    paint.replay_disc =
+        centre_replay ? style_.ReplayDiscColour() : std::nullopt;
+    const auto centre_kind = view_model_->layout.centre_play;
+    paint.glass_disc = centre_kind == umbra::ui::CentrePlay::kGlass;
+    paint.themed_disc =
+        centre_replay && !paint.replay_disc.has_value() &&
+        (centre_kind == umbra::ui::CentrePlay::kDisc || paint.glass_disc);
+    paint.bare_replay =
+        centre_replay && !Hovered(control.id) && !Focused(control.id);
+    if (centre_replay) {
+      paint.radius = paint.face.height / 2;
+    }
+    return paint;
+  }
+
+  void PaintButtonFace(const ButtonPaint& paint, float alpha) {
+    if (paint.themed_disc) {
+      Occupy(paint.face, kCentrePlayDisc.alpha * alpha);
+      PaintCentreDisc(paint.face, paint.glass_disc, alpha);
+    } else if (paint.replay_disc.has_value() || !paint.bare_replay) {
+      const Rgba fill = paint.replay_disc.value_or(paint.background);
+      Occupy(paint.face, fill.alpha * alpha);
+      list_.FillRoundedRect(paint.face, paint.radius, Scaled(fill, alpha));
+    }
+  }
+
+  [[nodiscard]] bool IsMinimalPlayPause(const ControlLayout& control) const {
+    return layout_->viewport_controls ==
+               umbra::ui::ViewportControls::kMinimal &&
+           control.id == ControlId::kPlayPause;
+  }
+
+  void PaintButtonContents(const ControlLayout& control,
+                           const ControlView& view, const ButtonPaint& paint,
+                           const ButtonColours& colours, float icon_alpha,
+                           const std::optional<IconMotion>& motion) {
+    if (control.label.has_value()) {
+      const bool at_edge = view_model_->seek_bar.at_live_edge;
+      const Rgba& dot = at_edge ? style_.accent : style_.text_secondary;
+      PaintIcon(control.icon, control.icon_id, Scaled(dot, icon_alpha),
+                icon_alpha, motion);
+      PaintText(control.label->shaped, control.label->origin,
+                control.label->font_size,
+                Scaled(colours.foreground, icon_alpha));
+      return;
+    }
+    const Rgba& foreground =
+        (paint.themed_disc || paint.replay_disc.has_value() ||
+         paint.bare_replay)
+            ? kReplayForeground
+            : colours.foreground;
+    Pose turned;
+    if (control.id == ControlId::kSettings) {
+      turned.rotate = input_.menu_pose.gear_turn;
+    }
+    const Rect icon = CaptionsIcon(paint.icon, view);
+    const float ink_alpha = icon_alpha * CaptionsInk(view);
+    Moved(turned, icon, [&] {
+      PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, ink_alpha),
+                      icon_alpha, motion);
+    });
+  }
+
   void PaintButton(const ControlLayout& control, const ControlView& view) {
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);
-    Rect face = control.hit;
-    Rect icon = control.icon;
-    float radius = style_.button_radius;
-    Rgba background = colours.background;
-    if (layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal &&
-        control.id == ControlId::kPlayPause) {
-      face = Rect{face.Centre().x - (kMinimalPlaySize / 2.0F),
-                  face.Centre().y - (kMinimalPlaySize / 2.0F), kMinimalPlaySize,
-                  kMinimalPlaySize};
-      const auto kind = view_model_->layout.centre_play;
-      if (kind == umbra::ui::CentrePlay::kDisc ||
-          kind == umbra::ui::CentrePlay::kGlass) {
-        icon = icon.Inflated((kMinimalDiscIcon - icon.width) / 2);
-        radius = face.width / 2;
-        background = kCentrePlayDisc;
-      }
-    }
-    const bool centre_replay = control.id == ControlId::kReplayCentre;
-    const std::optional<Rgba> replay_disc =
-        centre_replay ? style_.ReplayDiscColour() : std::nullopt;
-    const auto centre_kind = view_model_->layout.centre_play;
-    const bool themed_disc = centre_replay && !replay_disc.has_value() &&
-                             (centre_kind == umbra::ui::CentrePlay::kDisc ||
-                              centre_kind == umbra::ui::CentrePlay::kGlass);
-    const bool bare_replay =
-        centre_replay && !Hovered(control.id) && !Focused(control.id);
-    if (centre_replay) {
-      radius = face.height / 2;
-    }
-    if (themed_disc) {
-      Occupy(face, kCentrePlayDisc.alpha * alpha);
-      PaintCentreDisc(face, centre_kind == umbra::ui::CentrePlay::kGlass,
-                      alpha);
-    } else if (replay_disc.has_value() || !bare_replay) {
-      const Rgba fill = replay_disc.value_or(background);
-      Occupy(face, fill.alpha * alpha);
-      list_.FillRoundedRect(face, radius, Scaled(fill, alpha));
-    }
+    const ButtonPaint paint = PrepareButtonPaint(control, colours);
+    PaintButtonFace(paint, alpha);
     float icon_alpha = disabled ? alpha * style_.disabled_opacity : alpha;
-    if (layout_->viewport_controls == umbra::ui::ViewportControls::kMinimal &&
-        control.id == ControlId::kPlayPause) {
+    if (IsMinimalPlayPause(control)) {
       const bool spinning =
           layout_->spinner.has_value() && layout_->spinner->ring;
       icon_alpha *= Animate(&ThemedChromeMotion::centre_icon,
@@ -2894,33 +3026,10 @@ class Painter {
                                 .sigma = kIconShadowSigma * ControlScale(),
                                 .alpha = kIconShadowOpacity * icon_alpha};
     }
-    if (control.label.has_value()) {
-      const bool at_edge = view_model_->seek_bar.at_live_edge;
-      const Rgba& dot = at_edge ? style_.accent : style_.text_secondary;
-      PaintIcon(control.icon, control.icon_id, Scaled(dot, icon_alpha),
-                icon_alpha, motion);
-      PaintText(control.label->shaped, control.label->origin,
-                control.label->font_size,
-                Scaled(colours.foreground, icon_alpha));
-    } else {
-      const Rgba& foreground =
-          (themed_disc || replay_disc.has_value() || bare_replay)
-              ? kReplayForeground
-              : colours.foreground;
-      Pose turned;
-      if (control.id == ControlId::kSettings) {
-        turned.rotate = input_.menu_pose.gear_turn;
-      }
-      icon = CaptionsIcon(icon, view);
-      const float ink_alpha = icon_alpha * CaptionsInk(view);
-      Moved(turned, icon, [&] {
-        PaintTurnedIcon(icon, control.icon_id, Scaled(foreground, ink_alpha),
-                        icon_alpha, motion);
-      });
-    }
+    PaintButtonContents(control, view, paint, colours, icon_alpha, motion);
     icon_shadow_.reset();
     if (Focused(control.id)) {
-      PaintRing(face, radius);
+      PaintRing(paint.face, paint.radius);
     }
   }
 
@@ -3468,7 +3577,8 @@ class Painter {
           track.width * static_cast<float>(FractionOf(window, marker.start_us));
       if (dots) {
         const float at = track.FromStart(from, 0, control.rtl);
-        clear.push_back(LineSpan{at - dot_reach, at + dot_reach});
+        clear.push_back(
+            LineSpan{.start = at - dot_reach, .end = at + dot_reach});
         continue;
       }
       const float to = std::max(
@@ -3477,7 +3587,7 @@ class Painter {
                             window, marker.start_us + marker.duration_us)));
       const float a = track.FromStart(from, 0, control.rtl);
       const float b = track.FromStart(to, 0, control.rtl);
-      clear.push_back(LineSpan{std::min(a, b), std::max(a, b)});
+      clear.push_back(LineSpan{.start = std::min(a, b), .end = std::max(a, b)});
     }
     const std::vector<LineSpan> gaps =
         ChapterGaps(ChapterLine{.x = track.x,
@@ -3642,7 +3752,7 @@ class Painter {
     list_.FillRoundedRect(track, radius, Scaled(kVolumeTrackColour, alpha));
   }
 
-  void PaintVolume(const ControlLayout& control, const ControlView& view) {
+  void PaintVolume(const ControlLayout& control) {
     const float alpha = input_.chrome_alpha;
     const bool popup = control.drawn.has_value();
     const Rect shown = control.drawn.value_or(control.track);
@@ -3666,28 +3776,34 @@ class Painter {
       Occupy(shown, alpha);
       list_.FillRoundedRect(shown, radius, Scaled(style_.track, alpha));
     }
-    const double span = view.value_max - view.value_min;
-    const double fraction =
-        span > 0
-            ? std::clamp((view.value_now - view.value_min) / span, 0.0, 1.0)
-            : 0.0;
-    const float filled = (control.vertical ? track.height : track.width) *
-                         static_cast<float>(fraction);
+    const float length = control.vertical ? track.height : track.width;
+    const float filled = length * static_cast<float>(volume_line_.solid);
+    const float dot_at = length * static_cast<float>(volume_line_.dot);
     const float end_x = control.vertical
                             ? track.Centre().x
-                            : track.FromStart(filled, 0, control.rtl);
+                            : track.FromStart(dot_at, 0, control.rtl);
     const float end_y =
-        control.vertical ? track.Bottom() - filled : track.Centre().y;
-    if (filled > 0) {
+        control.vertical ? track.Bottom() - dot_at : track.Centre().y;
+    const auto paint_fill = [&](float extent, const Rgba& colour) {
+      if (extent <= 0) {
+        return;
+      }
       const Rect fill =
           control.vertical
-              ? Rect{track.x, end_y, track.width, filled}.Intersected(shown)
-              : Rect{track.FromStart(0, filled, control.rtl), track.y, filled,
+              ? Rect{track.x, track.Bottom() - extent, track.width, extent}
+                    .Intersected(shown)
+              : Rect{track.FromStart(0, extent, control.rtl), track.y, extent,
                      track.height};
       if (!fill.Empty()) {
-        list_.FillRoundedRect(fill, radius, Scaled(style_.played, alpha));
+        list_.FillRoundedRect(fill, radius, colour);
       }
+    };
+    if (volume_line_.soft.has_value()) {
+      paint_fill(length * static_cast<float>(
+                              std::max(volume_line_.dot, *volume_line_.soft)),
+                 Scaled(style_.played, kLineSoftOpacity * alpha));
     }
+    paint_fill(filled, Scaled(style_.played, alpha));
     const float diameter = control.knob_diameter;
     if (diameter > 0 && (!control.vertical || end_y >= shown.y)) {
       const Rect knob{end_x - (diameter / 2), end_y - (diameter / 2), diameter,
@@ -4096,7 +4212,7 @@ class Painter {
     }
     Pose pose;
     pose.opacity = alpha;
-    Moved(pose, volume->hit, [&] { PaintVolume(*volume, *view); });
+    Moved(pose, volume->hit, [&] { PaintVolume(*volume); });
   }
 
   void PaintAdBar(const AdBarLayout& bar) {
@@ -4192,7 +4308,7 @@ class Painter {
         } else if (control.pill.has_value()) {
           PaintPill(control, *control.pill);
         } else if (control.slider) {
-          PaintVolume(control, *view);
+          PaintVolume(control);
         } else {
           PaintButton(control, *view);
         }
@@ -4942,6 +5058,7 @@ class Painter {
   const Layout* layout_;
   DrawList list_;
   TrackLook track_look_;
+  LineDrawing volume_line_;
   std::vector<Point> track_cuts_;
   std::vector<LineSpan> chapter_pieces_;
   float cut_radius_ = 0;

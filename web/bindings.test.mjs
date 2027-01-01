@@ -1041,6 +1041,30 @@ test("a text track added from a URL keeps its kind, label, language and source",
   player.dispose();
 });
 
+test("a relative text track URL is resolved against the page", (context) => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: { baseURI: "https://example.test/watch/film" } });
+  context.after(() => {
+    if (had === undefined) {
+      delete globalThis.document;
+    } else {
+      Object.defineProperty(globalThis, "document", had);
+    }
+  });
+  const module = createModule();
+  const player = LuxPlayer.create(module);
+  for (const [given, loaded] of [
+    ["/films/a.en.vtt", "https://example.test/films/a.en.vtt"],
+    ["a.en.vtt", "https://example.test/watch/a.en.vtt"],
+    ["https://media.example.test/a.vtt", "https://media.example.test/a.vtt"],
+  ]) {
+    const track = player.addTextTrackFromUrl(given, 0, "English", "en");
+    assert.equal(module.tracks.get(track.handle).url, loaded);
+    track.dispose();
+  }
+  player.dispose();
+});
+
 test("adding a text track from a URL surfaces the status and releases scratch memory", () => {
   const module = createModule();
   const player = LuxPlayer.create(module);

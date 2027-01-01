@@ -1042,6 +1042,7 @@ test("gives the seek bar the design's area above and below its track", { skip },
     ["dawn", [14, 14], [26, 14]],
     ["horizon", [14, 14], [12, 16]],
     ["laser", [14, 0], [46, 0]],
+    ["beam", [14, 0], [46, 0]],
   ]) {
     for (const [frame, [above, below]] of [[desktop, pointer], [mobile, touch]]) {
       const context = { ...frame.context, viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" };
@@ -1312,6 +1313,7 @@ for (const { theme, glass, dot, settings, reshape, checkDock } of volumeLooks) {
       assert.deepEqual(look.track, [look.awake, 96]);
       assert.equal(look.fill, 48);
       assert.equal(look.dot, dot);
+      await mute.hover();
       for (const level of [0, 1]) {
         await tab.evaluate((value) => { globalThis.fixture.player.volume = value; }, level);
         await tab.waitForFunction((value) => globalThis.fixture.element.shadowRoot
@@ -1650,6 +1652,99 @@ const captionCue = {
   }],
   bitmap_cues: [],
 };
+
+test("keeps the finger seek preview clear of captions in every theme, size and language", {
+  skip,
+  timeout: 180_000,
+}, async () => {
+  const options = inFrame(frames[0], OFFICIAL[0]);
+  options.size = { width: 960, height: 540 };
+  options.context = { ...options.context, hasTouch: true, viewport: { width: 1000, height: 800 } };
+  await withPlayer(options, async (tab) => {
+    await tab.evaluate((document) => {
+      globalThis.captionDocument = structuredClone(document);
+      globalThis.captionVersion = 1;
+      const { element } = globalThis.fixture;
+      element.captionsFactory = () => ({
+        take: () => ({ changed: true, version: globalThis.captionVersion, showing: 1, cueCount: 1 }),
+        read: () => globalThis.captionDocument,
+      });
+      element.player.tracks = [{ id: "en", kind: 0, label: "English", language: "en", mode: 2 }];
+      element.player.emit("loadedmetadata");
+      globalThis.fixture.ui.update({ modes: { chrome_visible: true } });
+    }, captionCue);
+    await tab.locator("lux-player [data-caption-cue]").waitFor({ state: "attached" });
+    const session = await tab.context().newCDPSession(tab);
+    const touch = (type, ...touchPoints) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+    const sizes = [[960, 540], [600, 338], [400, 225], [330, 587], [390, 693]];
+    const languages = [
+      ["en", "A caption that needs room"],
+      ["es", "Un subtítulo largo que necesita espacio"],
+      ["ca", "Un subtítol llarg que necessita espai"],
+    ];
+    const settle = () => tab.evaluate(() => new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    }));
+    try {
+      for (const theme of OFFICIAL) {
+        for (const [width, height] of sizes) {
+          await tab.evaluate(({ id, w, h }) => {
+            globalThis.fixture.element.style.width = `${w}px`;
+            globalThis.fixture.element.style.height = `${h}px`;
+            globalThis.fixture.player.setSetting("ui.theme.id", id);
+          }, { id: theme, w: width, h: height });
+          await settle();
+          for (const [language, text] of languages) {
+            await tab.evaluate(({ lang, caption }) => {
+              const { element } = globalThis.fixture;
+              element.lang = lang;
+              const current = globalThis.captionDocument;
+              current.cues[0].runs[0].text = caption;
+              globalThis.captionVersion += 1;
+              element.player.emit("loadedmetadata");
+            }, { lang: language, caption: text });
+            await settle();
+            const track = await tab.locator("lux-player [part=seekbar-track]").boundingBox();
+            await touch("touchStart", {
+              id: 1, x: Math.round(track.x + track.width / 2), y: Math.round(track.y + track.height / 2),
+            });
+            for (const fraction of [0.1, 0.5, 0.9]) {
+              await touch("touchMove", {
+                id: 1, x: Math.round(track.x + track.width * fraction),
+                y: Math.round(track.y + track.height / 2),
+              });
+              const visibility = await tab.locator("lux-player [part=captions]").evaluate((node) => getComputedStyle(node).visibility);
+              if (width < 480) {
+                const state = await tab.evaluate(() => {
+                  const root = globalThis.fixture.element.shadowRoot.querySelector("[part=root]");
+                  const captions = root.querySelector("[part=captions]");
+                  return {
+                    width: captions.clientWidth,
+                    dragging: root.querySelector(".seekbar").hasAttribute("data-finger-scrub"),
+                    narrow: root.hasAttribute("data-narrow-finger-scrub"),
+                  };
+                });
+                assert.equal(visibility, "hidden", `${theme}, ${width}x${height}, ${language}: ${JSON.stringify(state)}`);
+              } else {
+                const gap = await tab.evaluate(() => {
+                  const root = globalThis.fixture.element.shadowRoot;
+                  const cue = root.querySelector("[data-caption-cue]").getBoundingClientRect();
+                  const preview = root.querySelector(".scrub-time").getBoundingClientRect();
+                  return Math.max(cue.left - preview.right, preview.left - cue.right,
+                    cue.top - preview.bottom, preview.top - cue.bottom);
+                });
+                assert.ok(gap >= 5, `${theme}, ${width}x${height}, ${language}, ${fraction}: ${gap}px`);
+              }
+            }
+            await touch("touchEnd");
+          }
+        }
+      }
+    } finally {
+      await session.detach();
+    }
+  });
+});
 
 for (const [theme, look] of [["cat.lux.theme.comet", "number"], ["cat.lux.theme.dawn", "arrow"]]) {
   test(`keeps the ${look} skip feedback clear of the controls and above a one-line caption at each width`, { skip }, async () => {

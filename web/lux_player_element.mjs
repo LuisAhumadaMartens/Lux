@@ -723,6 +723,9 @@ video[data-lux-mse-rotation="270"] {
   z-index: var(--lux-layer-captions);
   pointer-events: none;
 }
+.root[data-narrow-finger-scrub] .captions {
+  visibility: hidden;
+}
 .overlay {
   position: absolute;
   inset: 0;
@@ -1334,6 +1337,10 @@ button[data-control="live"][data-live-edge="true"] .label::before {
   align-items: center;
   touch-action: none;
   cursor: pointer;
+}
+.root [data-control="mute"],
+.root input.volume[data-volume-open] {
+  touch-action: none;
 }
 .seekbar input[type="range"] {
   pointer-events: none;
@@ -2386,6 +2393,7 @@ export class LuxPlayerElement extends HTMLElement {
   #collecting = false;
   #lastErrorCode = "";
   #announced = 0;
+  #lastAnnouncement = null;
   #playheadFrame = null;
   #pointer = null;
   #wheel = null;
@@ -2408,6 +2416,9 @@ export class LuxPlayerElement extends HTMLElement {
   #volumeOpenFrame = null;
   #volumePress = null;
   #volumeDrag = null;
+  #volumeLineMotion = new LineMotion();
+  #volumePoint = null;
+  #volumeLineFrame = null;
   #volumeOpenedAt = null;
   #volumeSwallowClick = false;
   #volumeSettable = volumeCanBeSet(globalThis.document);
@@ -2498,6 +2509,10 @@ export class LuxPlayerElement extends HTMLElement {
     this.#lineFrame = null;
     this.#paintSeek();
   };
+  #volumeLineTick = () => {
+    this.#volumeLineFrame = null;
+    this.#paintVolumeLine();
+  };
   #tick = () => {
     this.#playheadFrame = null;
     this.#paintSeek();
@@ -2570,6 +2585,12 @@ export class LuxPlayerElement extends HTMLElement {
     this.#dragWatch?.abort();
     this.#dragWatch = null;
     this.#resetSeekLine();
+    if (this.#volumeLineFrame !== null) {
+      globalThis.cancelAnimationFrame?.(this.#volumeLineFrame);
+      this.#volumeLineFrame = null;
+    }
+    this.#volumeLineMotion.reset();
+    this.#volumePoint = null;
     this.#syncSlideScroll();
     this.#resetSlide();
     this.#resetVolumePopup();
@@ -2600,6 +2621,7 @@ export class LuxPlayerElement extends HTMLElement {
       if (this.#ui !== null && this.#uiRtl !== (uiDirection(this.#locale()) === "rtl")) {
         this.#recreateUi();
       } else {
+        this.#renderControls();
         this.#renderMenu();
       }
     } else if (name === "poster") {
@@ -3402,6 +3424,10 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#root !== null) {
       this.#root.setAttribute("dir", uiDirection(this.#locale()));
     }
+    if (this.#lastAnnouncement !== null) {
+      const { region, key, args } = this.#lastAnnouncement;
+      region.textContent = this.#text(key, args);
+    }
   }
 
   #applySource() {
@@ -3567,7 +3593,8 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     this.#captionLayer = new CaptionLayer(this.#parts.captions, {
-      source, observeResize: false, occupiedRects: () => this.#captionObstacles(), reduceMotion: () => this.#reducesMotion(),
+      source, observeResize: false, occupiedRects: () => this.#captionObstacles(),
+      reduceMotion: () => this.#reducesMotion() || this.#pointer?.finger === true || this.#wheel?.finger === true,
       pictureRect: () => this.#captionPicture(),
     });
     this.#syncCaptions();
@@ -3637,10 +3664,10 @@ export class LuxPlayerElement extends HTMLElement {
     const sy = parts.captions.clientHeight / frame.height;
     const rectangles = [];
     const view = this.ownerDocument.defaultView;
-    const addBox = (box) => {
+    const addBox = (box, margin = 0) => {
       if (box.width > 0 && box.height > 0) {
-        rectangles.push({ x: (box.left - frame.left) * sx, y: (box.top - frame.top) * sy,
-          width: box.width * sx, height: box.height * sy });
+        rectangles.push({ x: (box.left - margin - frame.left) * sx, y: (box.top - margin - frame.top) * sy,
+          width: (box.width + margin * 2) * sx, height: (box.height + margin * 2) * sy });
       }
     };
     const visible = (node) => {
@@ -3698,6 +3725,7 @@ export class LuxPlayerElement extends HTMLElement {
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
     for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
+    if (visible(parts.scrubTime)) addBox(parts.scrubTime.getBoundingClientRect(), 5);
     const publishOverlay = (node) => {
       const css = view.getComputedStyle(node);
       if (css.display === "none" || css.opacity === "0") return;
@@ -4041,6 +4069,13 @@ export class LuxPlayerElement extends HTMLElement {
       if (this.#rejectedPointerRelease?.pointerId === event.pointerId) {
         this.#rejectedPointerRelease = null;
       }
+      const volumeTouchPointerId = this.#volumeDrag?.type === "touch" ? this.#volumeDragPointer
+        : this.#volumePress?.type === "touch" ? this.#volumePress.id : null;
+      if (event.pointerType === "touch" && volumeTouchPointerId !== null && volumeTouchPointerId !== event.pointerId) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (this.#pointer !== null && this.#pointer.id !== event.pointerId) {
         event.preventDefault();
         event.stopPropagation();
@@ -4059,6 +4094,11 @@ export class LuxPlayerElement extends HTMLElement {
         this.#cancelVolumeOpen();
         this.#root.setAttribute("data-touch-input", "");
         this.#pinPointer(false);
+      }
+      const volumeInput = this.#controlNodes.get("volume")?.input;
+      if (event.pointerType === "touch" && volumeInput?.hasAttribute("data-volume-open")
+        && !this.#isVolumeControl(event.target)) {
+        this.#volumeSwallowClick = true;
       }
       if (!this.#isVolumeControl(event.target)) {
         this.#volumeTapped = false;
@@ -4104,6 +4144,12 @@ export class LuxPlayerElement extends HTMLElement {
       }
     }, { capture: true });
     root.addEventListener("click", (event) => {
+      if (this.#volumeSwallowClick) {
+        this.#volumeSwallowClick = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (event.detail === 0) {
         return;
       }
@@ -4132,6 +4178,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#surfaceTap = null;
       this.#releasedPointerType = "";
       this.#volumeMousePressFromTouch = false;
+      this.#volumeSwallowClick = false;
     });
     for (const label of [time, timeSecondary]) {
       label.addEventListener("click", () => {
@@ -4162,12 +4209,30 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     root.addEventListener("wheel", (event) => {
-      if (event.defaultPrevented) return;
+      if (event.defaultPrevented) {
+        event.stopPropagation();
+        return;
+      }
       this.#onSeekWheel(event);
-      if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
-        this.#wheelOrigin.use("seek");
+      if (event.defaultPrevented) {
+        event.stopPropagation();
+        if (this.#wheel?.state !== "page" && this.#wheel !== null) {
+          this.#wheelOrigin.use("seek");
+        }
       }
     }, { passive: false });
+    const stopTouchEvents = (event) => {
+      const touch = event.type.startsWith("touch") || event.pointerType === "touch";
+      if (!touch) return;
+      if (event.type === "touchmove" && this.#hasTouchDrag() && event.cancelable) {
+        event.preventDefault();
+      }
+      event.stopPropagation();
+    };
+    for (const type of ["pointerdown", "pointermove", "pointerup", "pointercancel",
+      "touchstart", "touchmove", "touchend", "touchcancel"]) {
+      root.addEventListener(type, stopTouchEvents, type === "touchmove" ? { passive: false } : undefined);
+    }
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
     for (const event of ["loadedmetadata", "resize"]) {
       video.addEventListener(event, () => this.#reportFullscreenAvailability());
@@ -5215,6 +5280,10 @@ export class LuxPlayerElement extends HTMLElement {
       && node.closest('[data-control="mute"], [data-control="volume"], .volume-frame') !== null;
   }
 
+  #hasTouchDrag() {
+    return this.#pointer?.finger === true || this.#volumeDrag?.type === "touch" || this.#volumePress?.type === "touch";
+  }
+
   #listenVolumeHover(node) {
     node.addEventListener("pointerenter", (event) => {
       if (event.pointerType === "mouse" && this.#volumeTapped
@@ -5236,6 +5305,41 @@ export class LuxPlayerElement extends HTMLElement {
       }
     });
     node.addEventListener("wheel", (event) => this.#onVolumeWheel(event), { passive: false });
+  }
+
+  #pointAtVolume(event) {
+    const { node: frame, input } = this.#controlNodes.get("volume") ?? {};
+    const mute = this.#controlNodes.get("mute")?.node;
+    if (frame === undefined || mute === undefined || !input.hasAttribute("data-volume-open")
+      || event.pointerType === "touch" || this.#root.hasAttribute("data-touch-input")
+      || this.#root.hasAttribute("data-ad") || this.#root.dataset.layout === "tv") {
+      return;
+    }
+    const line = this.#volumeLine(mute, frame);
+    this.#volumePoint = clamp(levelOn(line, line.vertical ? event.clientY : event.clientX), 0, 1);
+    this.#paintVolumeLine();
+  }
+
+  #paintVolumeLine() {
+    const { node: frame, input } = this.#controlNodes.get("volume") ?? {};
+    if (frame === undefined) return;
+    const value = clamp(Number(input.value), 0, 1);
+    const drag = this.#volumeDrag;
+    const pointing = !this.#root.hasAttribute("data-touch-input")
+      && !this.#root.hasAttribute("data-ad") && this.#root.dataset.layout !== "tv";
+    const line = this.#volumeLineMotion.update({
+      target: value, value, tolerance: 0.001,
+      pointer: pointing ? (drag !== null ? (drag.type === "touch" ? null : value) : this.#volumePoint) : null,
+      held: drag?.moved === true,
+      still: this.#reducesMotion() || this.#root.hasAttribute("data-ad") || drag?.moved === true,
+    }, globalThis.performance.now() * 1000);
+    frame.style.setProperty("--volume-fraction", String(line.dot));
+    frame.style.setProperty("--volume-solid", String(line.solid));
+    frame.style.setProperty("--volume-soft", String(line.soft === null ? 0 : Math.max(line.dot, line.soft)));
+    if (this.#volumeLineMotion.active && this.#volumeLineFrame === null && this.#connected
+      && typeof globalThis.requestAnimationFrame === "function") {
+      this.#volumeLineFrame = globalThis.requestAnimationFrame(this.#volumeLineTick);
+    }
   }
 
   #cancelVolumeOpen() {
@@ -5337,6 +5441,7 @@ export class LuxPlayerElement extends HTMLElement {
     const value = clamp(Number(input.value) + delta * unit * (natural ? 1 : -1), 0, 1);
     input.value = String(value);
     showLevel(input);
+    this.#paintVolumeLine();
     this.#send("SET_VOLUME", { value });
     if (finger) {
       this.#send("POINTER_ACTIVITY");
@@ -5409,6 +5514,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (popup) {
       input.setAttribute("aria-orientation", mode === "up" ? "vertical" : "horizontal");
       showLevel(input);
+      if (!open) this.#volumePoint = null;
+      this.#paintVolumeLine();
     } else {
       input.removeAttribute("aria-orientation");
     }
@@ -5525,7 +5632,10 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cancelVolumeClose();
     this.#volumePress = null;
     this.#volumeDragPointer = event.pointerId;
-    this.#volumeDrag = { node, input, waits, line: this.#volumeLine(mute, frame) };
+    this.#volumeDrag = {
+      node, input, waits, line: this.#volumeLine(mute, frame),
+      type: this.#volumeMousePressFromTouch ? "touch" : event.pointerType, moved: false,
+    };
     node.setPointerCapture(event.pointerId);
     frame.setAttribute("data-volume-drag", "");
     if (event.pointerType === "touch") {
@@ -5544,16 +5654,47 @@ export class LuxPlayerElement extends HTMLElement {
     drag.value = clamp(level, 0, 1);
     drag.input.value = String(drag.value);
     showLevel(drag.input);
+    this.#paintVolumeLine();
     this.#send("SET_VOLUME", { value: drag.value });
   }
 
+  #endVolumeDrag(event = null) {
+    const drag = this.#volumeDrag;
+    const press = this.#volumePress;
+    const id = this.#volumeDragPointer ?? press?.id;
+    const node = drag?.node ?? press?.node;
+    this.#volumeDragPointer = null;
+    this.#volumeDrag = null;
+    this.#volumePress = null;
+    if (node !== undefined && id !== undefined && node.hasPointerCapture(id)) node.releasePointerCapture(id);
+    if (drag !== null) {
+      const target = event === null ? null : this.shadowRoot.elementFromPoint(event.clientX, event.clientY);
+      if (drag.type !== "touch" && this.#isVolumeControl(target)) {
+        this.#cancelVolumeClose();
+        this.#volumeHovered = true;
+      } else {
+        this.#closeVolumeAfter(drag.type === "touch" ? VOLUME_TOUCH_DRAG_LEAVE_MS : VOLUME_MOUSE_DRAG_LEAVE_MS);
+      }
+    }
+    this.#syncVolumePopup();
+  }
+
   #listenVolumePress(node, input) {
+    if (node === input) {
+      node.addEventListener("pointermove", (event) => {
+        if (this.#volumeDrag === null) this.#pointAtVolume(event);
+      });
+      node.addEventListener("pointerleave", () => {
+        this.#volumePoint = null;
+        this.#paintVolumeLine();
+      });
+    }
     node.addEventListener("pointerdown", (event) => {
       this.#volumeSwallowClick = false;
       if (!event.isTrusted || !event.isPrimary || event.button !== 0) {
         return;
       }
-      const touch = event.pointerType === "touch";
+      const touch = event.pointerType === "touch" || this.#volumeMousePressFromTouch;
       const volume = this.#controlNodes.get("volume");
       const mode = volume?.node.getAttribute("data-volume-mode");
       if (node === input) {
@@ -5564,14 +5705,14 @@ export class LuxPlayerElement extends HTMLElement {
         this.#cancelVolumeClose();
         if (mode === "side" && volume.node.closest(".trailing") !== null
           && stillWhereOpened(this.#volumeOpenedAt, event, touch)) {
-          this.#volumePress = { id: event.pointerId, x: event.clientX, y: event.clientY, node, finger: touch };
+          this.#volumePress = { id: event.pointerId, x: event.clientX, y: event.clientY, node, finger: touch, type: touch ? "touch" : event.pointerType };
           this.#volumeDragPointer = event.pointerId;
           node.setPointerCapture(event.pointerId);
           return;
         }
         this.#startVolumeDrag(node, event, false);
       } else if ((mode === "side" || mode === "up") && !(touch && this.#root.clientWidth < SMALL_PLAYER_PX)) {
-        this.#volumePress = { id: event.pointerId, x: event.clientX, y: event.clientY, node, pulls: true };
+        this.#volumePress = { id: event.pointerId, x: event.clientX, y: event.clientY, node, pulls: true, type: touch ? "touch" : event.pointerType };
         node.setPointerCapture(event.pointerId);
       }
     });
@@ -5590,6 +5731,7 @@ export class LuxPlayerElement extends HTMLElement {
         return;
       }
       if (event.pointerId === this.#volumeDragPointer && this.#volumeDrag?.node === node) {
+        this.#volumeDrag.moved = true;
         this.#dragVolume(event);
         if (event.pointerType === "touch" && event.timeStamp - this.#lastActivity >= ACTIVITY_INTERVAL_MS) {
           this.#lastActivity = event.timeStamp;
@@ -5605,28 +5747,19 @@ export class LuxPlayerElement extends HTMLElement {
           this.#send("ACTIVATE", { argument: mute.control_id });
         }
       }
-    });
-    node.addEventListener("lostpointercapture", (event) => {
-      if (this.#volumePress?.id === event.pointerId && this.#volumePress.node === node) {
-        this.#volumePress = null;
-        if (node === input) {
-          this.#volumeDragPointer = null;
-          this.#syncVolumePopup();
-        }
-        return;
-      }
-      if (event.pointerId === this.#volumeDragPointer && this.#volumeDrag?.node === node) {
-        this.#volumeDragPointer = null;
-        this.#volumeDrag = null;
-        const target = this.shadowRoot.elementFromPoint(event.clientX, event.clientY);
-        if (event.pointerType === "touch" || !this.#isVolumeControl(target)) {
-          this.#closeVolumeAfter(event.pointerType === "touch" ? VOLUME_TOUCH_DRAG_LEAVE_MS : VOLUME_MOUSE_DRAG_LEAVE_MS);
-        } else {
-          this.#volumeHovered = true;
-        }
-        this.#syncVolumePopup();
+      if ((press?.id === event.pointerId && press.node === node)
+        || (event.pointerId === this.#volumeDragPointer && this.#volumeDrag?.node === node)) {
+        this.#endVolumeDrag(event);
       }
     });
+    for (const type of ["pointercancel", "lostpointercapture"]) {
+      node.addEventListener(type, (event) => {
+        if (event.target === node && ((this.#volumePress?.id === event.pointerId && this.#volumePress.node === node)
+          || (event.pointerId === this.#volumeDragPointer && this.#volumeDrag?.node === node))) {
+          this.#endVolumeDrag(event);
+        }
+      });
+    }
   }
 
   #createControl(item) {
@@ -5646,6 +5779,7 @@ export class LuxPlayerElement extends HTMLElement {
           return;
         }
         showLevel(input);
+        this.#paintVolumeLine();
         this.#send("SET_VOLUME", { value: clamp(Number(input.value), 0, 1) });
       });
       this.#listenVolumeHover(input);
@@ -5763,7 +5897,11 @@ export class LuxPlayerElement extends HTMLElement {
       entry.input.min = String(item.value_min ?? 0);
       entry.input.max = String(item.value_max ?? 1);
       entry.input.value = String(item.value_now ?? 0);
+      if (this.#volumeDrag?.input === entry.input && this.#volumeDrag.value !== undefined) {
+        entry.input.value = String(this.#volumeDrag.value);
+      }
       showLevel(entry.input);
+      if (item.name === "volume") this.#paintVolumeLine();
     }
     if (item.value_text === undefined) {
       entry.input.removeAttribute("aria-valuetext");
@@ -6189,6 +6327,8 @@ export class LuxPlayerElement extends HTMLElement {
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (seekPosition - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
+    this.#root.toggleAttribute("data-narrow-finger-scrub",
+      fingerFraction != null && parts.captions.clientWidth < SMALL_PLAYER_PX);
     parts.scrubTime.hidden = fingerFraction == null;
     if (fingerFraction != null) {
       const visualFraction = parts.controls.dir === "rtl" ? 1 - fraction : fraction;
@@ -6198,6 +6338,7 @@ export class LuxPlayerElement extends HTMLElement {
         : formatClock(Math.round(seconds));
       labelChapter(parts.scrubTime, parts.seekbar.hasAttribute("data-chapter-gaps")
         ? chapterTitleAt(bar.chapters ?? [], seekPosition) : "", this.ownerDocument);
+      this.#captionLayer?.updateAvoidance();
     }
     let text;
     let secondary = "";
@@ -6298,6 +6439,19 @@ export class LuxPlayerElement extends HTMLElement {
         };
       },
       lose: () => this.#endSeek(),
+    });
+    watchDragEnds({
+      view: this.ownerDocument.defaultView,
+      document: this.ownerDocument,
+      signal: this.#dragWatch.signal,
+      drag: () => {
+        const held = this.#volumeDrag ?? this.#volumePress;
+        const id = this.#volumeDragPointer ?? this.#volumePress?.id;
+        return held == null || id == null ? null : {
+          id, type: held.type, captured: () => held.node.hasPointerCapture(id),
+        };
+      },
+      lose: () => this.#endVolumeDrag(),
     });
   }
 
@@ -6931,6 +7085,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#announced = entry.sequence;
       const region = entry.politeness === "assertive" ? this.#parts.assertiveLive : this.#parts.politeLive;
+      this.#lastAnnouncement = { region, key: entry.key, args: entry.args };
       region.textContent = this.#text(entry.key, entry.args);
     }
   }
@@ -7638,7 +7793,9 @@ export class LuxPlayerElement extends HTMLElement {
 
   #endFingerFeedback() {
     this.#parts.seekbar.removeAttribute("data-finger-scrub");
+    this.#root.removeAttribute("data-narrow-finger-scrub");
     this.#parts.scrubTime.hidden = true;
+    this.#captionLayer?.updateAvoidance();
   }
 
   #onSeekPointerCancel(event) {

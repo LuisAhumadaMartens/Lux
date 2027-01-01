@@ -4,6 +4,7 @@
 
 #include <optional>
 
+#include "lux/desktop_ui/geometry.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/text/caption_style.h"
 

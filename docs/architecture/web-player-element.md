@@ -599,6 +599,11 @@ The element translates input into intents and keys and does not decide what they
   leaves the bar. The first pointer keeps control until the drag ends. Release applies the final pointer position
   before sending `SCRUB_END`. A fraction of zero is at the right edge of a mirrored bar and at the left edge
   otherwise. See [When a drag ends](#when-a-drag-ends).
+- During a finger drag, the player stops pointer and gesture events from bubbling to a page carousel. The first
+  finger keeps control while the player ignores other fingers. While a seek or volume drag is active, the player
+  cancels `touchmove`. Long presses keep the drag active and open no context menu. A finger on the picture still
+  lets the browser scroll the page.
+- A tap outside an open volume popover closes it without activating the tapped control.
 - A Mac with a touch screen can send a finger drag as scrolling on the seek bar. See
   [Scrolling on the seek bar](#scrolling-on-the-seek-bar).
 - For a primary mouse press on the seek control, the element starts finger scrubbing if the press is more

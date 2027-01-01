@@ -53,6 +53,7 @@
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
@@ -1271,6 +1272,8 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
+  input.volume_touch = translator_.UsingTouch();
+  input.volume_held = translator_.VolumeDragging();
   input.animator = &animator_;
   input.chrome_motion = &chrome_motion_;
   input.chrome_alpha = ChromeAlpha();

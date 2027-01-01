@@ -2,7 +2,6 @@
 
 #include <gtest/gtest.h>
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -10,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -25,19 +25,21 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
+#include "lux/desktop_ui/structure.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "scenarios.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
 #include "umbra/settings/store.h"
+#include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/layout.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
-#include "umbra/ui/ui_player.h"
 #include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
@@ -144,7 +146,8 @@ class LoadingRingTest : public ::testing::Test {
     return umbra::ui::ControlGlass::kFull;
   }
 
-  void Enter(Scenario scenario, Size window, Locale locale = Locale::kEnglish) {
+  void Enter(const Scenario& scenario, Size window,
+             Locale locale = Locale::kEnglish) {
     umbra::ui::UiConfig config;
     config.theme_layout = theme_.layout;
     config.centre_play = centre_play_;
@@ -184,7 +187,7 @@ class LoadingRingTest : public ::testing::Test {
     float area = 0;
   };
 
-  std::optional<Triangle> TriangleIn(const Layout& layout) const {
+  [[nodiscard]] std::optional<Triangle> TriangleIn(const Layout& layout) const {
     if (layout.centre_play.has_value()) {
       return Triangle{.centre = layout.centre_play->icon.Centre(),
                       .area = layout.centre_play->icon.width};
@@ -325,8 +328,10 @@ TEST_F(LoadingRingTest, TheRingTakesTheCentreAndHeightOfTheTriangle) {
   for (const std::string& id : OfficialThemes()) {
     Open(id);
     std::vector<Size> windows;
+    windows.reserve(kLandscapeWidths.size() + kUprightWindows.size());
     for (const float width : kLandscapeWidths) {
-      windows.push_back(Size{width, std::round(width * 9 / 16)});
+      windows.emplace_back(width,
+                           static_cast<float>(std::round(width * 9 / 16)));
     }
     windows.insert(windows.end(), kUprightWindows.begin(),
                    kUprightWindows.end());

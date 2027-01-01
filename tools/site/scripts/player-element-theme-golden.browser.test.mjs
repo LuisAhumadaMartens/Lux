@@ -61,6 +61,14 @@ const pointFrames = ["dawn", "lantern", "daylight"].flatMap((path) => [["ahead",
   name: `point_${side}_${path}`,
   pointer,
 })));
+const volumePointFrames = ["dawn", "lantern", "daylight"].flatMap((path) => [["ahead", .8], ["behind", .2]].map(([side, volumePoint]) => ({
+  theme: themes.find((theme) => theme.path === path),
+  frame: { ...frames.find(({ name }) => name === "desktop"), width: 600, height: 338 },
+  scheme: themes.find((theme) => theme.path === path).schemes[0],
+  name: `volume_point_${side}_${path}`,
+  volume: true,
+  volumePoint,
+})));
 const contentFrames = ["chapters", "ad_bar"].flatMap((content) => ["spectrum", "lantern"].map((path) => ({
   theme: themes.find((theme) => theme.path === path),
   frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
@@ -220,7 +228,7 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume, pointer }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume, pointer, volumePoint }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
@@ -503,6 +511,21 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       const orientation = opened.mode === "off"
         ? null
         : await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
+      if (volumePoint !== undefined) {
+        const track = await tab.locator("lux-player .volume-track").boundingBox();
+        await tab.mouse.move(
+          orientation === "vertical" ? track.x + track.width / 2 : track.x + track.width * volumePoint,
+          orientation === "vertical" ? track.y + track.height * (1 - volumePoint) : track.y + track.height / 2,
+        );
+        const line = await tab.locator("lux-player .volume-frame").evaluate((node) => ({
+          dot: Number(node.style.getPropertyValue("--volume-fraction")),
+          solid: Number(node.style.getPropertyValue("--volume-solid")),
+          soft: Number(node.style.getPropertyValue("--volume-soft")),
+        }));
+        assert.ok(Math.abs(line.solid - Math.min(line.dot, volumePoint)) < .03);
+        assert.ok(Math.abs(line.soft - Math.max(line.dot, volumePoint)) < .03);
+        return await tab.screenshot({ animations: "disabled", caret: "hide" });
+      }
       return {
         ...opened,
         orientation,
@@ -777,7 +800,7 @@ function within({ pixels, mean }) {
 }
 
 test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
-  const wanted = [...matrix, ...progressFrames, ...pointFrames, ...contentFrames, ...menuFrames]
+  const wanted = [...matrix, ...progressFrames, ...pointFrames, ...volumePointFrames, ...contentFrames, ...menuFrames]
     .map((entry) => `${entry.name}.png`).concat(volumeGoldens).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
@@ -788,7 +811,7 @@ test("the recorded frames cover every official theme and each progress state", {
   assert.deepEqual(recorded.sort(), wanted, "record the frames with LUX_UPDATE_GOLDENS=1");
 });
 
-for (const entry of [...matrix, ...progressFrames, ...pointFrames, ...contentFrames, ...menuFrames]) {
+for (const entry of [...matrix, ...progressFrames, ...pointFrames, ...volumePointFrames, ...contentFrames, ...menuFrames]) {
   test(`the element draws ${entry.name} as recorded`, { skip }, async () => {
     const actual = await renderFrame(entry);
     const golden = resolve(goldenDirectory, `${entry.name}.png`);
