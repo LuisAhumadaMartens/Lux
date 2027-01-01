@@ -18,6 +18,7 @@ const goldenDirectory = resolve(repositoryRoot, "test/web/theme_golden");
 const outputDirectory = resolve(repositoryRoot, "build/web-theme-golden");
 const update = process.env.LUX_UPDATE_GOLDENS === "1";
 const skip = process.env.LUX_TEST_WASM_BINDINGS !== "1" && "needs the wasm-release module; set LUX_TEST_WASM_BINDINGS=1";
+const volumeTokens = readFileSync(resolve(repositoryRoot, "antumbra/generated/design-tokens.css"), "utf8");
 
 const channelLimit = 24;
 const pixelLimit = 48;
@@ -36,6 +37,16 @@ const matrix = themes.flatMap((theme) => frames.flatMap((frame) => theme.schemes
   scheme,
   name: `theme_${theme.path}_${frame.name}_${scheme}`,
 }))));
+const volumePositions = {
+  "beside play, sideways": ["dawn", "aurora", "daylight", "twilight", "comet"],
+  "end group, sideways": ["eclipse", "spectrum", "opal", "horizon", "glimmer"],
+  "beside play, upwards": ["lantern", "meridian", "beam"],
+  "end group, upwards": ["laser", "lumen", "haze", "firefly"],
+};
+const volumeSizes = [[960, 540], [600, 338], [400, 225]];
+const volumeGoldens = themes
+  .filter(({ path }) => Object.values(volumePositions).flat().includes(path))
+  .flatMap(({ path }) => volumeSizes.map(([width, height]) => `volume_${path}_${width}x${height}.png`));
 const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
   theme: themes.find(({ path }) => path === "classic"),
   frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
@@ -144,6 +155,56 @@ before(async () => {
   }
 });
 
+test("volume positions have matching goldens at wide, compact and narrow sizes", { skip }, async () => {
+  const official = themes.filter(({ path }) => Object.values(volumePositions).flat().includes(path));
+  for (const theme of official) {
+    const [position] = Object.entries(volumePositions).find(([, names]) => names.includes(theme.path));
+    const beside = position.startsWith("beside play");
+    for (const [width, height] of volumeSizes) {
+      const frame = { ...frames.find(({ name }) => name === "desktop"), width, height };
+      const seen = await renderFrame({ theme, frame, scheme: theme.schemes[0], volume: true });
+      assert.equal(seen.besidePlay, beside, `${theme.path} at ${width}: beside play`);
+      if (!beside) assert.equal(seen.endGroup, true, `${theme.path} at ${width}: in the end group`);
+      if (seen.orientation === null) {
+        assert.equal(width, 400, `${theme.path}: unexpected hidden slider at ${width}`);
+        assert.equal(seen.width, 0, `${theme.path}: hidden slider has no width`);
+      } else {
+        assert.equal(seen.orientation, width === 400 ? "horizontal" : (position.endsWith("upwards") ? "vertical" : "horizontal"),
+          `${theme.path} at ${width}: orientation`);
+        if (width === 960 && !position.endsWith("upwards")) {
+          assert.equal(seen.width, seen.sharesLine ? 84 : 96, `${theme.path}: wide length`);
+        }
+        if (width === 600) {
+          if (position.endsWith("upwards") && seen.orientation === "vertical") {
+            assert.equal(seen.width, ["lantern", "haze", "firefly"].includes(theme.path) ? 38 : 44,
+              `${theme.path}: upward width`);
+          } else {
+            assert.ok([44, 48, 52, 56, 60, 64, 68, 72].includes(seen.width),
+              `${theme.path}: compact length is ${seen.width}`);
+          }
+        }
+        if (width === 400) assert.ok([44, 46, 50, 54, 58].includes(seen.width),
+          `${theme.path}: narrow length is ${seen.width}`);
+      }
+      const name = `volume_${theme.path}_${width}x${height}.png`;
+      const golden = resolve(goldenDirectory, name);
+      if (update) {
+        await writeFile(golden, seen.image);
+        continue;
+      }
+      const outcome = await compare(await readFile(golden), seen.image);
+      if (!within(outcome)) {
+        await writeFile(resolve(outputDirectory, `${name}.actual.png`), seen.image);
+        if (outcome.difference !== null) {
+          await writeFile(resolve(outputDirectory, `${name}.diff.png`), Buffer.from(outcome.difference, "base64"));
+        }
+      }
+      assert.ok(within(outcome),
+        `${name}: ${outcome.pixels} pixels differ, mean difference ${outcome.mean.toFixed(3)}; see ${outputDirectory}`);
+    }
+  }
+});
+
 after(async () => {
   try {
     await browser?.close();
@@ -166,8 +227,11 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     const problems = [];
     tab.on("pageerror", (error) => problems.push(String(error)));
     await tab.goto(`${origin}/`);
+    if (volume) {
+      await tab.addStyleTag({ content: volumeTokens });
+    }
     await tab.clock.install();
-    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu }) => {
+    await tab.evaluate(async ({ themeId, shared, size, density, layout, wantedScheme, changedTheme, progressState, content, menu, volume }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { LuxUi, LuxUiViewSection } = await import("/web/lux_ui.mjs");
@@ -362,21 +426,24 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       progressState,
       content,
       menu,
+      volume,
     });
     await tab.waitForFunction(() => {
       const shadow = globalThis.fixture.element.shadowRoot;
       return shadow.querySelector(".region [data-control='seek_bar']") !== null
         && shadow.querySelector("[data-caption-cue]") !== null;
     });
-    const observed = await tab.evaluate(async () => {
+    const observed = await tab.evaluate(async ({ volume }) => {
       const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       await document.fonts.ready;
       await settle();
       const { element, errors } = globalThis.fixture;
-      for (const node of element.shadowRoot.querySelectorAll("*")) {
-        if (node.localName !== "style"
-          && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.data.trim() !== "")) {
-          node.style.setProperty("text-decoration", "line-through solid 0.4em", "important");
+      if (!volume) {
+        for (const node of element.shadowRoot.querySelectorAll("*")) {
+          if (node.localName !== "style"
+            && [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.data.trim() !== "")) {
+            node.style.setProperty("text-decoration", "line-through solid 0.4em", "important");
+          }
         }
       }
       await settle();
@@ -385,7 +452,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         layout: element.shadowRoot.querySelector(".root").dataset.layout,
         wideGamut: matchMedia("(color-gamut: p3)").matches,
       };
-    });
+    }, { volume });
     await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
@@ -413,14 +480,27 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
           aboveIcon: speaker.y - 12 - frame.bottom,
           aboveBar: region.top - frame.bottom,
           capsule: root.querySelector(".volume-frame").hasAttribute("data-volume-capsule"),
+          mode: root.querySelector(".volume-frame").dataset.volumeMode,
         };
       });
       const closed = await measure();
       await tab.getByRole("button", { name: "Mute" }).hover();
-      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
-        .querySelector("input.volume").hasAttribute("data-volume-open"));
-      const orientation = await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
-      return { ...await measure(), orientation, moved: closed.speaker };
+      await tab.waitForFunction(() => {
+        const root = globalThis.fixture.element.shadowRoot;
+        const frame = root.querySelector(".volume-frame");
+        return frame.dataset.volumeMode === "off"
+          || root.querySelector("input.volume").hasAttribute("data-volume-open");
+      });
+      const opened = await measure();
+      const orientation = opened.mode === "off"
+        ? null
+        : await tab.getByRole("slider", { name: "Volume" }).getAttribute("aria-orientation");
+      return {
+        ...opened,
+        orientation,
+        moved: closed.speaker,
+        image: await tab.screenshot({ animations: "disabled", caret: "hide" }),
+      };
     }
     if (menu !== undefined) {
       assert.deepEqual(await tab.evaluate(() => {
@@ -676,7 +756,8 @@ function within({ pixels, mean }) {
 }
 
 test("the recorded frames cover every official theme and each progress state", { skip }, async () => {
-  const wanted = [...matrix, ...progressFrames, ...contentFrames, ...menuFrames].map((entry) => `${entry.name}.png`).sort();
+  const wanted = [...matrix, ...progressFrames, ...contentFrames, ...menuFrames]
+    .map((entry) => `${entry.name}.png`).concat(volumeGoldens).sort();
   const recorded = await readdir(goldenDirectory).catch(() => []);
   if (update) {
     await Promise.all(recorded.filter((name) => !wanted.includes(name))
@@ -732,13 +813,6 @@ test("a change to one theme colour only fails that scheme's frames", { skip: ski
     assert.equal(within(outcome), !changed, `${entry.name} differs in ${outcome.pixels} pixels`);
   }
 });
-
-const volumePositions = {
-  "beside play, sideways": ["dawn", "aurora", "daylight", "twilight", "comet"],
-  "end group, sideways": ["eclipse", "spectrum", "opal", "horizon", "glimmer"],
-  "beside play, upwards": ["lantern", "meridian", "beam"],
-  "end group, upwards": ["laser", "lumen", "haze", "firefly"],
-};
 
 test("each official theme holds its volume in its own position and size", { skip }, async () => {
   const official = themes.filter(({ path }) => Object.values(volumePositions).flat().includes(path));

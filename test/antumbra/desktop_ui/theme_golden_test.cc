@@ -386,11 +386,10 @@ TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
           nullptr, &vertical);
       ASSERT_TRUE(image.has_value());
       ASSERT_TRUE(vertical.has_value());
-      EXPECT_EQ(*vertical,
-                size.width >= 480 && Text(*direction) == "upwards");
-      const std::string golden =
-          "volume_" + theme.path + "_" + std::to_string(size.width) + "x" +
-          std::to_string(size.height);
+      EXPECT_EQ(*vertical, size.width >= 480 && Text(*direction) == "upwards");
+      const std::string golden = "volume_" + theme.path + "_" +
+                                 std::to_string(size.width) + "x" +
+                                 std::to_string(size.height);
       testing::ExpectGolden(golden, *image, suffix, ToleranceFor(*image));
     }
   }

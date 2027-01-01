@@ -1155,6 +1155,60 @@ test("a touch-only tablet with a desktop layout keeps volume to mute", async () 
   });
 });
 
+test("a touchscreen computer under 480 px mutes on the first tap", async () => {
+  await withPlayer({
+    hasTouch: true,
+    reducedMotion: "reduce",
+    viewport: { width: 479, height: 270 },
+  }, {
+    settings: defaults,
+    sections: { volume: 0.25, layout: "desktop" },
+    init: () => {
+      const matchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query) => query === "(any-pointer: fine)"
+        ? Object.assign(new EventTarget(), { matches: true })
+        : matchMedia(query);
+    },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const volume = page.getByRole("slider", { name: "Volume" });
+    await mute.tap();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 3 }]]);
+    assert.equal(await mute.getAttribute("aria-expanded"), "false");
+    assert.equal(await volume.getAttribute("data-volume-open"), null);
+  });
+});
+
+test("removing the fine pointer closes an open volume popup", async () => {
+  await withPlayer({ reducedMotion: "reduce" }, {
+    settings: defaults,
+    sections: { volume: 0.25 },
+    init: () => {
+      const matchMedia = window.matchMedia.bind(window);
+      const finePointer = new EventTarget();
+      finePointer.matches = true;
+      window.matchMedia = (query) => query === "(any-pointer: fine)"
+        ? finePointer
+        : matchMedia(query);
+      globalThis.removeFinePointer = () => {
+        finePointer.matches = false;
+        finePointer.dispatchEvent(new Event("change"));
+      };
+    },
+  }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const volume = page.locator("lux-player input.volume");
+    await mute.hover();
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector("input.volume").hasAttribute("data-volume-open"));
+    await page.evaluate(() => globalThis.removeFinePointer());
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot
+      .querySelector(".volume-frame").dataset.volumeMode === "off");
+    assert.equal(await volume.getAttribute("data-volume-open"), null);
+    assert.equal(await mute.getAttribute("aria-expanded"), null);
+  });
+});
+
 test("touch reported as mouse away from a parked cursor opens volume before muting", async () => {
   await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });

@@ -2447,6 +2447,7 @@ export class LuxPlayerElement extends HTMLElement {
   #environmentWatch = null;
   #environmentListener = () => {
     this.#reportEnvironment();
+    this.#syncVolumePopup();
     this.#reportFullscreenAvailability();
     const hadShade = this.#root.hasAttribute("data-bottom-shade");
     this.#applyProgressAppearance();

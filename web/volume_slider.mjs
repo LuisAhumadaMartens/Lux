@@ -30,7 +30,7 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   position: relative;
   order: 0;
   width: 0;
-  height: 24px;
+  height: var(--lux-volume-side-height);
   margin: 0;
   margin-inline-start: calc(var(--volume-gap-before) * -1);
 }
@@ -39,7 +39,7 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
 }
 .root .volume-frame[data-volume-mode="side"]:has(> [data-volume-open]) {
   width: var(--volume-length);
-  margin-inline: calc(13px - var(--volume-gap-before)) 5px;
+  margin-inline: calc(var(--lux-volume-side-before) - var(--volume-gap-before)) var(--lux-volume-side-after);
   opacity: 1;
   pointer-events: auto;
   transition-delay: 0s, 0s, .05s;
@@ -47,8 +47,8 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
 .root .volume-frame[data-volume-mode="up"]:not([hidden]) {
   position: absolute;
   z-index: var(--lux-layer-controls);
-  width: 44px;
-  height: 124px;
+  width: var(--lux-volume-up-width);
+  height: var(--lux-volume-up-height);
   clip-path: inset(100% 0 0 0);
 }
 .root .volume-frame[data-volume-mode="up"][data-volume-motion]:not([hidden]) {
@@ -57,35 +57,35 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
 .root .volume-frame[data-volume-mode="up"]:has(> [data-volume-open]) {
   opacity: 1;
   pointer-events: auto;
-  clip-path: inset(0 -8px);
+  clip-path: var(--lux-volume-up-open-clip);
   transition-delay: 0s;
 }
 .root .volume-frame[data-volume-mode="up"][data-volume-capsule]:not([hidden]) {
   box-sizing: border-box;
-  width: 38px;
-  border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 19px;
-  background: var(--volume-glass-colour, rgb(16 18 30 / 68%));
-  clip-path: inset(calc(100% - 38px) 0 0 0 round 19px);
+  width: var(--lux-volume-capsule-width);
+  border: var(--lux-volume-capsule-border);
+  border-radius: var(--lux-volume-capsule-radius);
+  background: var(--volume-glass-colour, var(--lux-volume-glass-fallback));
+  clip-path: var(--lux-volume-capsule-closed-clip);
 }
 .root[data-touch-input] .volume-frame[data-volume-mode="up"][data-volume-capsule]:not([hidden]) {
-  width: 48px;
-  border-radius: 24px;
-  clip-path: inset(calc(100% - 48px) 0 0 0 round 24px);
+  width: var(--lux-volume-capsule-touch-width);
+  border-radius: var(--lux-volume-capsule-touch-radius);
+  clip-path: var(--lux-volume-capsule-touch-closed-clip);
 }
 .root .volume-frame[data-volume-mode="up"][data-volume-capsule]:has(> [data-volume-open]) {
-  clip-path: inset(0 -1px round 19px);
+  clip-path: var(--lux-volume-capsule-open-clip);
 }
 .root[data-touch-input] .volume-frame[data-volume-mode="up"][data-volume-capsule]:has(> [data-volume-open]) {
-  clip-path: inset(0 -1px round 24px);
+  clip-path: var(--lux-volume-capsule-touch-open-clip);
 }
 .root .volume-frame[data-volume-mode] > input.volume {
   position: absolute;
   z-index: 1;
   box-sizing: border-box;
-  inset: -8px auto auto -10px;
-  width: calc(100% + 20px);
-  height: calc(100% + 16px);
+  inset: var(--lux-volume-input-side-inset);
+  width: var(--lux-volume-input-side-width);
+  height: var(--lux-volume-input-side-height);
   min-width: 0;
   max-width: none;
   margin: 0;
@@ -99,16 +99,16 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   pointer-events: auto;
 }
 .root .volume-frame[data-volume-mode="up"] > input.volume {
-  inset: 4px 0 auto;
+  inset: var(--lux-volume-input-up-inset);
   width: 100%;
-  height: calc(100% - 8px);
+  height: var(--lux-volume-input-up-height);
   writing-mode: vertical-lr;
   direction: rtl;
 }
 .root .volume-frame[data-volume-mode="up"][data-volume-capsule] > input.volume {
-  inset: 3px -2px auto;
-  width: calc(100% + 4px);
-  height: calc(100% - 6px);
+  inset: var(--lux-volume-input-capsule-inset);
+  width: var(--lux-volume-input-capsule-width);
+  height: var(--lux-volume-input-capsule-height);
 }
 .volume-track {
   display: none;
@@ -120,8 +120,8 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   top: 50%;
   height: var(--volume-rest);
   translate: 0 -50%;
-  border-radius: 99px;
-  background: rgb(255 255 255 / 30%);
+  border-radius: var(--lux-radius-scale-pill);
+  background: var(--lux-volume-track-empty);
   transition: height .16s, width .16s;
   pointer-events: none;
 }
@@ -132,18 +132,18 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   width: calc(var(--volume-fraction, 0) * 100%);
   border-radius: inherit;
   background: var(--lux-player-seekbar-played);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  box-shadow: var(--lux-volume-fill-shadow);
 }
 .volume-knob {
   position: absolute;
-  top: calc(50% - 7px);
+  top: calc(50% + var(--lux-volume-knob-offset));
   inset-inline-start: calc(var(--volume-fraction, 0) * 100%);
-  width: 14px;
-  height: 14px;
-  margin-inline-start: -7px;
+  width: var(--lux-volume-knob-size);
+  height: var(--lux-volume-knob-size);
+  margin-inline-start: var(--lux-volume-knob-offset);
   border-radius: 50%;
   background: var(--lux-player-seekbar-played);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 50%);
+  box-shadow: var(--lux-volume-knob-shadow);
   scale: 0;
   transition: scale .15s;
 }
@@ -156,20 +156,20 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   height: var(--volume-awake);
 }
 .volume-frame[data-volume-mode]:has(input:focus-visible) > .volume-track {
-  outline: 2px solid #fff;
-  outline-offset: 5px;
+  outline: var(--lux-volume-focus-outline);
+  outline-offset: var(--lux-volume-focus-outline-offset);
 }
 .volume-frame[data-volume-mode="up"] > .volume-track {
-  inset: 14px auto 14px 50%;
+  inset: var(--lux-volume-up-track-inset);
   width: var(--volume-rest);
   height: auto;
   translate: -50% 0;
 }
 .volume-frame[data-volume-mode="up"]:not([data-volume-capsule]) > .volume-track {
-  box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 1px 7px rgb(0 0 0 / 40%);
+  box-shadow: var(--lux-volume-bare-shadow);
 }
 .volume-frame[data-volume-mode="up"][data-volume-capsule] > .volume-track {
-  inset-block: 13px;
+  inset-block: var(--lux-volume-capsule-track-inset-block);
 }
 [dir="rtl"] .volume-frame[data-volume-mode="up"] > .volume-track {
   translate: 50% 0;
@@ -184,7 +184,7 @@ export const VOLUME_STYLE = `.volume-frame:not([hidden]) {
   height: calc(var(--volume-fraction, 0) * 100%);
 }
 .volume-frame[data-volume-mode="up"] .volume-knob {
-  top: calc((1 - var(--volume-fraction, 0)) * 100% - 7px);
+  top: calc((1 - var(--volume-fraction, 0)) * 100% + var(--lux-volume-knob-offset));
   inset-inline-start: 50%;
 }
 .root[data-control-spacing]:not([data-touch-input], [data-ad]) .controls .slot.leading > [data-control="mute"]:not(:first-child) {
