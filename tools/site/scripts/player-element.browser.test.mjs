@@ -875,6 +875,135 @@ for (const sideways of [false, true]) {
     }
   };
 
+  test(`the ${orientation} volume animates pointing and successive level changes`, async () => {
+    await withPlayer({}, { settings: defaults, sections: { volume: 0.5 } }, async (page) => {
+      await arranged(page);
+      const mute = page.getByRole("button", { name: "Mute" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+      await page.clock.install();
+      await page.clock.pauseAt(Date.now() + 10_000);
+      await mute.hover();
+      await page.clock.runFor(400);
+      await expanded(mute, true);
+      await volume.locator("..").evaluate((frame) => { frame.style.transition = "none"; });
+      const track = volume.locator("..").locator(".volume-track");
+      const box = await track.boundingBox();
+      const along = (fraction) => sideways
+        ? [box.x + box.width * fraction, box.y + box.height / 2]
+        : [box.x + box.width / 2, box.y + box.height * (1 - fraction)];
+      const drawn = () => volume.locator("..").evaluate((frame) => ({
+        dot: Number(frame.style.getPropertyValue("--volume-fraction")),
+        solid: Number(frame.style.getPropertyValue("--volume-solid")),
+        soft: Number(frame.style.getPropertyValue("--volume-soft")),
+      }));
+      await page.mouse.move(...along(0.8));
+      let line = await drawn();
+      assert.ok(Math.abs(line.soft - 0.5) < 0.03, JSON.stringify(line));
+      await page.clock.runFor(90);
+      line = await drawn();
+      assert.ok(line.soft > 0.7 && line.soft < 0.8, JSON.stringify(line));
+      await page.clock.runFor(100);
+      line = await drawn();
+      assert.ok(Math.abs(line.soft - 0.8) < 0.03);
+      await page.mouse.move(1, 1);
+      await page.clock.runFor(85);
+      line = await drawn();
+      assert.ok(line.soft > 0.5 && line.soft < 0.6, JSON.stringify(line));
+      await page.clock.runFor(100);
+      assert.equal((await drawn()).soft, 0);
+      await update(page, { controlsOverrides: { volume: 0.8 } });
+      line = await drawn();
+      assert.ok(Math.abs(line.dot - 0.5) < 0.03);
+      await page.clock.runFor(85);
+      const midway = (await drawn()).dot;
+      assert.ok(midway > 0.6 && midway < 0.8);
+      await update(page, { controlsOverrides: { volume: 0.2 } });
+      line = await drawn();
+      assert.ok(Math.abs(line.dot - midway) < 0.03);
+      await page.clock.runFor(190);
+      line = await drawn();
+      assert.ok(Math.abs(line.dot - 0.2) < 0.03);
+    });
+  });
+
+  test(`the ${orientation} volume shows pointing and ends interrupted drags`, async () => {
+    await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.5 } }, async (page) => {
+      await arranged(page);
+      const mute = page.getByRole("button", { name: "Mute" });
+      const volume = page.getByRole("slider", { name: "Volume" });
+      await mute.hover();
+      await expanded(mute, true);
+      const track = volume.locator("..").locator(".volume-track");
+      const box = await track.boundingBox();
+      const along = (fraction) => sideways
+        ? [box.x + box.width * fraction, box.y + box.height / 2]
+        : [box.x + box.width / 2, box.y + box.height * (1 - fraction)];
+      const drawn = () => volume.locator("..").evaluate((frame) => ({
+        dot: Number(frame.style.getPropertyValue("--volume-fraction")),
+        solid: Number(frame.style.getPropertyValue("--volume-solid")),
+        soft: Number(frame.style.getPropertyValue("--volume-soft")),
+      }));
+      await page.mouse.move(...along(0.8));
+      let line = await drawn();
+      assert.ok(Math.abs(line.dot - 0.5) < 0.02);
+      assert.ok(Math.abs(line.solid - 0.5) < 0.02);
+      assert.ok(Math.abs(line.soft - 0.8) < 0.03);
+      await page.mouse.move(...along(0.2));
+      line = await drawn();
+      assert.ok(Math.abs(line.dot - 0.5) < 0.02);
+      assert.ok(Math.abs(line.solid - 0.2) < 0.03);
+      assert.ok(Math.abs(line.soft - 0.5) < 0.02);
+
+      for (const ending of ["blur", "pagehide", "visibilitychange", "contextmenu", "pointercancel", "lostpointercapture", "pointermove"]) {
+        await page.mouse.move(...along(0.4));
+        await clearCalls(page);
+        await page.mouse.down();
+        await page.mouse.move(...along(0.6));
+        const before = (await intents(page)).filter(([kind]) => kind === "SET_VOLUME");
+        assert.ok(before.length >= 1, ending);
+        await volume.evaluate((node, kind) => {
+          if (kind === "blur") {
+            window.dispatchEvent(new Event("blur"));
+          } else if (kind === "pagehide") {
+            window.dispatchEvent(new Event("pagehide"));
+          } else if (kind === "visibilitychange") {
+            Object.defineProperty(document, "hidden", { configurable: true, value: true });
+            document.dispatchEvent(new Event("visibilitychange"));
+            delete document.hidden;
+          } else if (kind === "contextmenu") {
+            window.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+          } else {
+            const event = new PointerEvent(kind, { bubbles: true, pointerId: 1, pointerType: "mouse", buttons: 0 });
+            (kind === "pointermove" ? window : node).dispatchEvent(event);
+          }
+        }, ending);
+        await page.mouse.move(...along(0.9));
+        await page.mouse.up();
+        const after = (await intents(page)).filter(([kind]) => kind === "SET_VOLUME");
+        assert.equal(after.length, before.length, ending);
+        assert.ok(Math.abs(Number(await volume.inputValue()) - before.at(-1)[1].value) < 0.001, ending);
+      }
+      await page.mouse.move(...along(0.4));
+      await clearCalls(page);
+      await page.mouse.down();
+      await volume.evaluate((node) => {
+        node.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
+        window.dispatchEvent(new PointerEvent("pointermove", { pointerId: 99, pointerType: "mouse", buttons: 0 }));
+      });
+      await page.mouse.move(...along(0.6));
+      assert.ok((await intents(page)).filter(([kind]) => kind === "SET_VOLUME").length >= 2);
+      await page.mouse.up();
+      await page.clock.install();
+      await page.clock.pauseAt(Date.now() + 10_000);
+      await page.mouse.move(...along(0.4));
+      await page.mouse.down();
+      await page.mouse.move(...along(0.6));
+      await page.mouse.up();
+      await page.clock.runFor(1_000);
+      assert.equal(await mute.getAttribute("aria-expanded"), "true");
+    });
+  });
+
   test(`the ${orientation} volume popup works with mouse and keyboard without disturbing the bar`, async () => {
     await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: sections.volume } }, async (page) => {
       await arranged(page);
