@@ -1583,7 +1583,7 @@ test("keyboard and remote wake hidden controls with their previous focus", { ski
     });
     try {
       await ready(page);
-      for (const key of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter", "Space"]) {
+      for (const key of ["Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]) {
         await page.locator("lux-player [data-control=play_pause]").focus();
         await fixture(page, ({ element }) => element.ui.dispatch("HIDE_CONTROLS"));
         await page.waitForFunction(() => {
@@ -1594,14 +1594,24 @@ test("keyboard and remote wake hidden controls with their previous focus", { ski
         const before = await fixture(page, ({ element }) =>
           [...element.shadowRoot.querySelectorAll('[aria-live]')].map((node) => node.textContent));
         const paused = await fixture(page, ({ player }) => player.paused);
+        const toggles = !tv && key === "Space";
         await page.keyboard.press(key);
+        if (!tv && key.startsWith("Arrow")) {
+          await fixture(page, ({ element }) => element.ui.dispatch("SHOW_CONTROLS"));
+        }
         await page.waitForFunction(() => {
           const shadow = globalThis.fixture.element.shadowRoot;
           return shadow.querySelector(".root").dataset.controls === "visible"
             && shadow.activeElement?.getAttribute("data-control") === "play_pause";
         });
-        assert.deepEqual(await fixture(page, ({ element }) =>
-          [...element.shadowRoot.querySelectorAll('[aria-live]')].map((node) => node.textContent)), before);
+        if (toggles) {
+          await page.waitForFunction((was) => globalThis.fixture.player.paused !== was, paused);
+          continue;
+        }
+        if (tv || key === "Enter") {
+          assert.deepEqual(await fixture(page, ({ element }) =>
+            [...element.shadowRoot.querySelectorAll('[aria-live]')].map((node) => node.textContent)), before);
+        }
         assert.equal(await fixture(page, ({ player }) => player.paused), paused);
       }
       assert.deepEqual(failures, []);

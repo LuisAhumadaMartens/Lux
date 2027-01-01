@@ -7885,11 +7885,13 @@ export class LuxPlayerElement extends HTMLElement {
       && this.#root.getRootNode().activeElement === this.#root
       && event.key !== "Tab" && event.key !== "Shift") {
       this.#restoreHiddenFocus = true;
-      this.#send("SHOW_CONTROLS");
-      this.#restoreFocusOnWake();
       this.#swallowSpaceKeyUp = event.key === " ";
-      event.preventDefault();
-      return;
+      if (this.#layout === "tv" || event.key === "Enter" || !this.#shortcutsEnabled()) {
+        this.#send("SHOW_CONTROLS");
+        this.#restoreFocusOnWake();
+        event.preventDefault();
+        return;
+      }
     }
     const key = event.key;
     const target = event.composedPath()[0];

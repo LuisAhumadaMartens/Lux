@@ -2605,6 +2605,9 @@ test("hidden controls park focus without scrolling and restore the nearest avail
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.id), "root");
     assert.equal(await page.evaluate(() => window.scrollY), 1000);
     await page.keyboard.press("ArrowRight");
+    assert.equal((await keys(page)).at(-1), "ArrowRight");
+    assert.equal((await intents(page)).some(([kind]) => kind === "SHOW_CONTROLS"), false);
+    await page.keyboard.press("Enter");
     assert.deepEqual((await intents(page)).at(-1), ["SHOW_CONTROLS", {}]);
     await update(page, { controlsOverrides: { showSeek: false }, modes: { chrome_visible: true } });
     assert.equal(await fixture(page, ({ element }) => element.shadowRoot.activeElement?.getAttribute("data-control")), "play_pause");
