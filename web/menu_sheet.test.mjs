@@ -120,6 +120,16 @@ test("a page lists its choices with one tick", () => {
     [1, 0, 0]);
 });
 
+test("a plug-in toggle is checked independently of the choices on its page", () => {
+  const toggle = { ...choice("notifications", true), kind: "toggle" };
+  for (const style of ["sheet", "drawer"]) {
+    const [row] = items(sheetPageContent(submenu("plugin", [toggle]), tools(style)));
+    assert.equal(row.attributes.role, "menuitemcheckbox");
+    assert.equal(row.attributes["aria-checked"], "true");
+    assert.equal(all([row]).filter(({ attributes }) => attributes["data-token"] === "icon.check").length, 1);
+  }
+});
+
 test("the sheet takes its size from the player and rests above the controls", () => {
   const attributes = new Set();
   const styles = new Map();
