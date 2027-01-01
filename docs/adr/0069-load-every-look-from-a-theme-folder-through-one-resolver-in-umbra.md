@@ -264,8 +264,11 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
   settings menu keeps the choice. It is off unless a theme or an application turns it on, so a theme written before it
   looks as it did. Only a view that draws the theme's layout offers the control.
 - `ui.controls.volume_direction` (`sideways` or `upwards`) picks where the volume slider opens. `sideways`, the
-  default, opens it beside the mute button where there is free room and above it otherwise. `upwards` never opens it to
-  the side.
+  default, opens it beside the mute button, and what is in the way slides over. `upwards` opens it above the button and
+  moves nothing, except where the player has no room above.
+- `ui.controls.volume_side` (`layout` or `beside_play`) picks the side of the bar that holds the volume. `layout`, the
+  default, keeps mute where the layout lists it; `beside_play` puts it after play. It is a new value in the theme
+  format, added on 2026-12-31 with the volume of the official themes.
 - `ui.controls.quality_menu` (`list` or `bars`) picks how a `panel` settings menu draws the quality levels. `list`,
   the default, is one row each. `bars` is a bar for each level, from the lowest to the highest, with Auto and what plays
   now under them, followed by the Picture and Codec choices as segmented controls. A theme sets it in the `settings`
@@ -462,10 +465,10 @@ it.
 
 ### Volume popover
 
-The theme can choose whether the volume slider opens sideways or upwards. Both directions use a single
-volume control and leave the control row in place. Until the theme contract exposes the direction,
-the web and desktop renderers open towards inline start if there is room and otherwise open vertically.
-An ad break keeps the slider in the control row to avoid covering the ad. TV layouts omit the slider.
+The theme chooses the side of the bar that holds the volume and whether the slider opens sideways or upwards, so
+the four positions of the official themes need no renderer change. The renderers draw the slider as a short piece of the
+theme's seek line and open it only on request. TV layouts of a theme show neither mute nor a slider.
+[Volume](../architecture/ui.md#volume) describes the behaviour.
 
 ### Icons and decorations
 

@@ -43,13 +43,14 @@ The supported subset follows what `StyledTextRun` can express.
   `[lang="code"]` parts. Rules with other selectors, such as `#id`, pseudo-classes, descendant combinators, `ruby`,
   `rt` and `::cue-region`, are skipped. A `c` type matches a run inside a `<c>` span, and `lang` matches a run with a
   language.
-- Properties: `color` (names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`), `font-weight`,
-  `font-style`, and `text-decoration` or `text-decoration-line` for underlining. Other properties are ignored.
+- Properties: `color` and `background-color` (names, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`),
+  `font-weight`, `font-style`, and `text-decoration` or `text-decoration-line` for underlining. Other properties are
+  ignored. `background-color` sets the box behind the matching runs.
 - Cascade: a rule with a more specific selector wins over a less specific one, and later rules win between equal ones.
   Author rules override the emphasis implied by `<b>`, `<i>` and `<u>`.
 - At most 4096 rules are compiled for one document.
 
-The viewer's caption preferences still override the author colour, as for every other format.
+The viewer's caption preferences still override the author colours, as for every other format.
 
 ## Cue text
 

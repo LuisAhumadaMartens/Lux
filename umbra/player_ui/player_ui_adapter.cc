@@ -500,6 +500,8 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
               settings::UiControlsVolumeDirection::kUpwards
           ? ui::VolumeDirection::kUpwards
           : ui::VolumeDirection::kSideways;
+  config.volume_beside_play = snapshot.Get(settings::kUiControlsVolumeSide) ==
+                              settings::UiControlsVolumeSide::kBesidePlay;
   config.quality_bars = snapshot.Get(settings::kUiControlsQualityMenu) ==
                         settings::UiControlsQualityMenu::kBars;
   config.skip_feedback =
@@ -802,6 +804,7 @@ ui::PlayerSample PlayerUiAdapter::Sample() const {
   sample.has_source = !player_.src().empty();
   sample.can_play =
       player_.ready_state() >= player::ReadyState::kHaveFutureData;
+  sample.loading = player_.network_state() == player::NetworkState::kLoading;
   sample.paused = player_.paused();
   sample.ended = player_.ended();
   sample.seeking = player_.seeking();

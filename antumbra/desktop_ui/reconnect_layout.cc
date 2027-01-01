@@ -46,6 +46,37 @@ void Append(ReconnectLayout& status, const LayoutInput& input,
   }
 }
 
+std::string AttemptText(const LayoutInput& input, std::int64_t attempt,
+                        std::int64_t attempt_limit) {
+  return input.catalogue->Resolve(
+      "notice.attempt",
+      {umbra::ui::TextArg{.name = "attempt", .value = attempt},
+       umbra::ui::TextArg{.name = "attempts", .value = attempt_limit}});
+}
+
+bool PlaceReconnectBelowRing(const SpinnerLayout& ring,
+                             const LayoutInput& input, float& top, float& font,
+                             bool& detail) {
+  const float width = input.viewport.width;
+  const bool upright = input.viewport.height > width;
+  top = ring.centre.y + (std::max(ring.ring_height, ring.disc) / 2) +
+        ring.ring_gap;
+  if (upright) {
+    return false;
+  }
+  if (width < kNoticeCompactWidth) {
+    font = kReconnectCompactFontSize;
+  }
+  if (width < kNoticeShortWidth) {
+    detail = false;
+  }
+  if (width < kNoticeTinyWidth) {
+    font = kReconnectTinyFontSize;
+  }
+  return width < kNoticeCompactWidth &&
+         input.view_model->layout.glass != umbra::ui::ControlGlass::kFull;
+}
+
 }
 
 void PlaceReconnect(Layout& layout, const LayoutInput& input) {
@@ -53,6 +84,7 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   if (!modes.reconnecting.has_value() || !layout.spinner.has_value()) {
     return;
   }
+  const auto& reconnecting = *modes.reconnecting;
   const float width = input.viewport.width;
   const float height = input.viewport.height;
   const bool upright = height > width;
@@ -66,17 +98,21 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
                    .font = kReconnectFontSize * scale,
                    .detail_font = kReconnectDetailFontSize * scale,
                    .detail = input.style->detailed};
-  if (!upright && width < kNoticeCompactWidth) {
+  bool same_line = false;
+  if (spinner.ring) {
+    same_line =
+        PlaceReconnectBelowRing(spinner, input, box.top, box.font, box.detail);
+  } else if (!upright && width < kNoticeCompactWidth) {
     spinner.centre.y = (height / 2) - kReconnectCompactOffset;
     box.top = (height / 2) + kReconnectCompactOffset;
     box.font = kReconnectCompactFontSize;
   }
-  if (!upright && width < kNoticeShortWidth) {
+  if (!spinner.ring && !upright && width < kNoticeShortWidth) {
     spinner.centre.y = height * kReconnectShortSpinnerCentre;
     box.top = spinner.centre.y + kReconnectShortOffset;
     box.detail = false;
   }
-  if (!upright && width < kNoticeTinyWidth) {
+  if (!spinner.ring && !upright && width < kNoticeTinyWidth) {
     box.font = kReconnectTinyFontSize;
     spinner.side = std::min(spinner.side, kReconnectTinySpinnerSize);
     spinner.radius = spinner.side / 2;
@@ -93,15 +129,18 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   ReconnectLayout status;
   status.message = input.catalogue->Resolve("notice.reconnecting", {});
   float top = box.top;
-  Append(status, input, status.message, box.font, top, box, false);
+  if (same_line && box.detail) {
+    status.message = absl::StrCat(
+        status.message, " ",
+        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit));
+    Append(status, input, status.message, box.font, top, box, false);
+    box.detail = false;
+  } else {
+    Append(status, input, status.message, box.font, top, box, false);
+  }
   if (box.detail) {
-    const std::string attempt = input.catalogue->Resolve(
-        "notice.attempt",
-        {umbra::ui::TextArg{.name = "attempt",
-                            .value = std::int64_t{modes.reconnecting->attempt}},
-         umbra::ui::TextArg{
-             .name = "attempts",
-             .value = std::int64_t{modes.reconnecting->attempt_limit}}});
+    const std::string attempt =
+        AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit);
     Append(status, input, attempt, box.detail_font, top, box, true);
     status.message = absl::StrCat(status.message, " ", attempt);
   }

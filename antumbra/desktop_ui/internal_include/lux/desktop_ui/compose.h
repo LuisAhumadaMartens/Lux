@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/theme_animator.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -48,6 +49,10 @@ struct ThemedChromeMotion {
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
   LineMotion seek_line;
+  LineMotion volume_line;
+  ChromeTransition ring;
+  ChromeTransition centre_icon;
+  std::optional<SpinnerLayout> last_ring;
   ChromeFade captions_pop;
   std::optional<bool> captions_on;
 
@@ -56,6 +61,7 @@ struct ThemedChromeMotion {
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
            glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
+           volume_line.Active() || ring.Active() || centre_icon.Active() ||
            !captions_pop.Settled();
   }
 };
@@ -77,6 +83,8 @@ struct FrameInput {
   Interaction interaction;
   float chrome_alpha = 0;
   bool touch_input = false;
+  bool volume_touch = false;
+  bool volume_held = false;
   bool glass_surfaces = false;
   bool high_contrast = false;
   Size viewport;
@@ -90,6 +98,7 @@ struct FrameInput {
       caption_bitmaps = nullptr;
   std::int64_t media_time_us = 0;
   penumbra::CaptionPreferences caption_preferences;
+  std::optional<umbra::text::CaptionAppearance> caption_appearance;
   CaptionLayoutOptions caption_layout;
   CaptionMotions* caption_motions = nullptr;
   std::span<const std::string> caption_tracks;
@@ -104,7 +113,6 @@ struct FrameInput {
   float up_next_progress = 0;
   float ending_alpha = 1.0F;
   std::optional<float> volume_alpha;
-  float volume_slide = 0;
   const ThemeAnimator* animator = nullptr;
   ThemedChromeMotion* chrome_motion = nullptr;
   AdBarPose ad_pose;

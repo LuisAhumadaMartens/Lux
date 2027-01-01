@@ -1,0 +1,9 @@
+{
+  "format": 1,
+  "id": "com.example.captions.outline",
+  "name": "Outline and shadow",
+  "text": {"colour": "#fff4c0"},
+  "outline": {"colour": "#000000", "width": 0.08},
+  "shadow": {"colour": "#000000b3", "x": 0.06, "y": 0.08},
+  "background": {"colour": "#00000000"}
+}

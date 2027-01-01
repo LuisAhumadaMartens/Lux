@@ -274,7 +274,7 @@ const layouts = [
       top: [["title"]],
       bottom: [
         ["progress*(seek_bar)"],
-        ["leading(play_pause)", "time", "spacer*", "trailing(settings mute pip fullscreen)"],
+        ["leading(play_pause)", "time", "spacer*", "trailing(settings pip fullscreen)"],
       ],
     },
   },
@@ -1104,69 +1104,81 @@ async function assertGlassDock(tab, message) {
   }, message);
 }
 
-for (const knob of ["always", "never"]) {
-  const glass = knob === "never";
-  const theme = glass ? EDGE : "cat.lux.theme.classic";
-  test(`renders the vertical volume rail with ${glass ? "a glass surface and no knob" : "a solid surface and a knob"}`, { skip }, async () => {
-    await withPlayer({
-      settings: { "ui.theme.id": theme, "ui.surface.glass.enabled": glass },
-      context: { reducedMotion: "reduce" },
-    }, async (tab) => {
-      if (glass) await assertGlassDock(tab, "volume");
-      else await assertSolidDock(tab, "volume");
+for (const [theme, glass, dot] of [["cat.lux.theme.lantern", true, 0], ["cat.lux.theme.lumen", false, 14]]) {
+  test(`renders the upward volume with ${glass ? "a glass capsule and no dot" : "a bare line and a dot"}`, { skip }, async () => {
+    await withPlayer({ settings: { "ui.theme.id": theme }, context: { reducedMotion: "reduce" } }, async (tab) => {
       await tab.evaluate(() => { globalThis.fixture.player.volume = 0.5; });
       const mute = tab.getByRole("button", { name: "Mute", exact: true });
       const slider = tab.getByRole("slider", { name: "Volume", exact: true });
       await mute.hover();
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector("input.volume").hasAttribute("data-volume-open"));
       assert.equal(await slider.getAttribute("aria-orientation"), "vertical");
       assert.equal(await slider.getAttribute("aria-valuetext"), "50%");
-      const panel = slider.locator("..");
-      const appearance = await panel.evaluate((node) => {
-        const computed = getComputedStyle(node);
-        const tint = document.createElement("div");
-        tint.style.backgroundColor = computed.getPropertyValue("--volume-glass-colour");
-        document.body.append(tint);
-        const glassColour = getComputedStyle(tint).backgroundColor;
-        tint.remove();
-        return { background: computed.backgroundColor, border: computed.borderTop, glassColour };
+      const drawn = () => slider.evaluate((node) => {
+        const frame = node.parentElement;
+        const track = frame.querySelector(".volume-track");
+        const dot = frame.querySelector(".volume-knob");
+        const speaker = frame.parentElement.querySelector('[data-control="mute"]').getBoundingClientRect();
+        const computed = getComputedStyle(frame);
+        const box = frame.getBoundingClientRect();
+        const line = track.getBoundingClientRect();
+        return {
+          capsule: frame.hasAttribute("data-volume-capsule"),
+          background: computed.backgroundColor,
+          border: computed.borderTopWidth,
+          frame: [box.width, box.height],
+          offCentre: Math.abs(box.x + box.width / 2 - speaker.x - speaker.width / 2),
+          track: [line.width, line.height],
+          fill: frame.querySelector(".volume-fill").getBoundingClientRect().height,
+          dot: getComputedStyle(dot).display === "none" || getComputedStyle(dot).visibility === "hidden"
+            || Number(getComputedStyle(dot).opacity) === 0 || getComputedStyle(dot).scale === "0"
+            ? 0 : dot.getBoundingClientRect().width,
+          awake: parseFloat(computed.getPropertyValue("--volume-awake")),
+        };
       });
-      if (glass) {
-        assert.equal(appearance.background, appearance.glassColour);
-        assert.equal(appearance.border, "1px solid rgba(255, 255, 255, 0.16)");
-      } else {
-        assert.equal(appearance.background, "rgba(14, 17, 30, 0.94)");
+      await tab.locator(".volume-frame > input.volume").hover();
+      const look = await drawn();
+      assert.equal(look.capsule, glass);
+      assert.equal(look.background, glass ? "rgba(16, 18, 30, 0.68)" : "rgba(0, 0, 0, 0)");
+      assert.equal(look.border, glass ? "1px" : "0px");
+      assert.deepEqual(look.frame, [glass ? 38 : 44, 124]);
+      assert.ok(look.offCentre <= 0.5, `the slider is ${look.offCentre}px off the speaker`);
+      assert.deepEqual(look.track, [look.awake, 96]);
+      assert.equal(look.fill, 48);
+      assert.equal(look.dot, dot);
+      for (const level of [0, 1]) {
+        await tab.evaluate((value) => { globalThis.fixture.player.volume = value; }, level);
+        await tab.waitForFunction((value) => globalThis.fixture.element.shadowRoot
+          .querySelector("input.volume").getAttribute("aria-valuetext") === `${value * 100}%`, level);
+        assert.equal((await drawn()).fill, level * 96);
       }
-      const image = decodePng(await panel.screenshot({ scale: "css" }));
-      const centreX = Math.floor(image.width / 2);
-      const centreY = Math.floor(image.height / 2);
-      const railWidth = (y) => {
-        const background = image.pixel(centreX - 12, y);
-        return Array.from({ length: 21 }, (_, x) => image.pixel(centreX + x - 10, y))
-          .filter((pixel) => pixel.some((channel, index) => Math.abs(channel - background[index]) > 24)).length;
-      };
-      assert.equal(railWidth(centreY + 20), glass ? 8 : 5);
-      const widestAtValue = Math.max(...Array.from({ length: 11 }, (_, y) => railWidth(centreY + y - 5)));
-      assert.equal(widestAtValue, glass ? 8 : 13);
-      if (glass) {
-        const played = image.pixel(centreX, centreY + 20);
-        const capWidths = Array.from({ length: 6 }, (_, row) => {
-          return Array.from({ length: 8 }, (_, column) => image.pixel(centreX + column - 4, centreY + row - 1))
-            .filter((pixel) => pixel.every((channel, index) => Math.abs(channel - played[index]) < 24)).length;
-        });
-        assert.ok(capWidths.some((width) => width > 0 && width <= 4), `the fill has a rounded cap: ${capWidths}`);
-        const unplayed = image.pixel(centreX, centreY - 20);
-        for (const [level, colour] of [[0, unplayed], [1, played]]) {
-          await tab.evaluate((value) => { globalThis.fixture.player.volume = value; }, level);
-          await tab.waitForFunction((value) => globalThis.fixture.element.shadowRoot
-            .querySelector("#volume-slider").getAttribute("aria-valuetext") === `${value * 100}%`, level);
-          const endpoint = decodePng(await slider.screenshot({ scale: "css" }));
-          for (const y of [centreY - 40, centreY + 40]) {
-            const pixel = endpoint.pixel(centreX, y);
-            assert.ok(pixel.every((channel, index) => Math.abs(channel - colour[index]) <= 2),
-              `volume ${level * 100}% paints ${colour} throughout the rail, got ${pixel}`);
-          }
-        }
-      }
+    });
+  });
+}
+
+for (const theme of ["cat.lux.theme.laser", "cat.lux.theme.beam"]) {
+  test(`keeps the seek line of ${theme} pressable under the open volume`, { skip }, async () => {
+    await withPlayer({ settings: { "ui.theme.id": theme }, size: { width: 400, height: 225 }, context: { reducedMotion: "reduce" } }, async (tab) => {
+      const mute = tab.getByRole("button", { name: "Mute", exact: true });
+      await mute.waitFor();
+      await mute.hover();
+      await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot
+        .querySelector(".volume-frame[data-volume-mode=\"side\"] > input.volume[data-volume-open]"));
+      const reached = await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const bottom = shadow.querySelector("#root").getBoundingClientRect().bottom;
+        const line = shadow.querySelector(".volume-track").getBoundingClientRect();
+        const under = (x, y) => shadow.elementFromPoint(x, y)?.closest("button, .seekbar, .volume-frame")?.classList[0];
+        const at = [0.05, 0.5, 0.95].map((part) => line.left + line.width * part);
+        return {
+          slider: at.map((x) => under(x, line.top + line.height / 2)),
+          seek: [0.25, 0.5, 0.75].flatMap((part) => Array.from({ length: 18 }, (_, height) => (
+            under(line.left + line.width * part, bottom - height - 1)))),
+        };
+      });
+      assert.deepEqual(reached.slider, ["volume-frame", "volume-frame", "volume-frame"]);
+      assert.deepEqual(new Set(reached.seek), new Set(["seekbar"]));
     });
   });
 }
@@ -1565,6 +1577,34 @@ for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare
     });
   });
 }
+
+test("keeps the loading-ring shadow aligned with its spinner when statistics are open", { skip }, async () => {
+  await withPlayer({}, async (tab) => {
+    await tab.evaluate(() => { globalThis.fixture.element.statsVisible = true; });
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".stats").hidden === false);
+    const centres = await tab.evaluate(() => {
+      const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+      const spinner = root.querySelector(".spinner");
+      const shadow = root.querySelector(".ring-shadow");
+      root.setAttribute("data-loading-ring", "");
+      root.style.setProperty("--ring-area", "72px");
+      root.style.setProperty("--ring-top", "0.5");
+      spinner.hidden = false;
+      shadow.hidden = false;
+      const centre = (node) => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.left + bounds.width / 2;
+      };
+      const loading = [centre(spinner), centre(shadow)];
+      root.setAttribute("data-reconnecting", "");
+      const reconnecting = [centre(spinner), centre(shadow)];
+      return { loading, reconnecting };
+    });
+    assert.equal(centres.loading[0], centres.loading[1]);
+    assert.notEqual(centres.reconnecting[0], centres.loading[0]);
+    assert.equal(centres.reconnecting[0], centres.reconnecting[1]);
+  });
+});
 
 test("fills the code squares of a glass theme darker", { skip }, async () => {
   const bundle = await readFile(resolve(repositoryRoot, "themes/opal.lux"), "utf8");
