@@ -7841,7 +7841,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #endFingerFeedback() {
     this.#parts.seekbar.removeAttribute("data-finger-scrub");
-    this.#paintSeek();
+    this.#showSeekPreview(false);
   }
 
   #onSeekPointerCancel(event) {

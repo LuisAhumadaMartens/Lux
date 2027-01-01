@@ -84,7 +84,7 @@ ${SELECTOR} ul {
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
-${SELECTOR} ul:has(+ .menu-options) {
+${SELECTOR} ul:not(.menu-options):has(+ .menu-options) {
   justify-items: end;
   margin-inline: calc(var(--menu-list-reach) * -1) calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1);
   padding-inline-start: var(--menu-list-reach);
@@ -99,6 +99,7 @@ ${SELECTOR}[data-plugin] .menu-back {
   margin-inline-end: calc(var(--menu-list-lead) * -1);
 }
 ${SELECTOR} .menu-options {
+  position: relative;
   flex: none;
   box-sizing: border-box;
   width: calc(var(--menu-list-width) + var(--menu-list-inset) * 2);

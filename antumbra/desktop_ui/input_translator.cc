@@ -1131,6 +1131,9 @@ std::vector<Input> InputTranslator::Translate(
       event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_KEY_DOWN) {
     interaction_.keyboard = event.type == SDL_EVENT_KEY_DOWN;
   }
+  if (event.type == SDL_EVENT_KEY_DOWN) {
+    interaction_.menu_row.reset();
+  }
   switch (event.type) {
     case SDL_EVENT_MOUSE_MOTION:
       MoveStatisticsPress(EventAs<SDL_MouseMotionEvent>(event), out);

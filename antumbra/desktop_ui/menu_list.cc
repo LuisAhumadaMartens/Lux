@@ -471,7 +471,7 @@ struct ColumnPaint {
 
 bool Focused(const ColumnPaint& paint, std::size_t index) {
   const MenuRowLayout& row = paint.menu->rows[index];
-  return row.highlighted && !paint.interaction->menu_row.has_value() &&
+  return row.highlighted &&
          (paint.look.television || paint.interaction->keyboard);
 }
 

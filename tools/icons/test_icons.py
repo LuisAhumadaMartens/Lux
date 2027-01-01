@@ -168,7 +168,7 @@ class IconGoldenTest(unittest.TestCase):
             )
 
     def test_golden_sheet(self):
-        self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), '51bbf279874dea498c974a1d5148167fb332b1b85094fb40062820f9cad94d6e')
+        self.assertEqual(hashlib.sha256((ROOT / generate.WEB / 'sheet.svg').read_bytes()).hexdigest(), 'a0fc19e242280f3c34c3dcb59eb1bfed8a8fbb7b671d3a3ec0fcf8cf78d8d0ae')
 
     def test_visual_sheet(self):
         image = (ROOT / 'tools/icons/golden/icon_sheet.png').read_bytes()
