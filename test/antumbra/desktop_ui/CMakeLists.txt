@@ -2,8 +2,8 @@ find_package(ZLIB REQUIRED)
 find_package(Freetype REQUIRED)
 
 add_executable(desktop_ui_unit_test
-  accessibility_publisher_test.cc accessibility_tree_test.cc accessibility_update_test.cc chapter_gaps_test.cc
-  display_hdr_test.cc font_memory_test.cc interface_fonts_test.cc line_pointing_test.cc loading_ring_test.cc
+  accessibility_publisher_test.cc accessibility_tree_test.cc accessibility_update_test.cc caption_look_test.cc
+  chapter_gaps_test.cc display_hdr_test.cc font_memory_test.cc interface_fonts_test.cc line_pointing_test.cc loading_ring_test.cc
   playback_pressure_test.cc system_fallback_test.cc theme_animation_vectors_test.cc theme_animator_test.cc
   theme_audit_test.cc theme_icon_atlas_test.cc unit_test.cc up_next_test.cc video_effects_test.cc
   window_sizing_test.cc)
@@ -20,8 +20,9 @@ target_include_directories(desktop_ui_unit_test PRIVATE
   "${PROJECT_SOURCE_DIR}/test/umbra/theme"
   "${PROJECT_SOURCE_DIR}/test/umbra/ui")
 target_link_libraries(desktop_ui_unit_test PRIVATE
-  lux::desktop_ui umbra::caption_preferences umbra::settings
-  umbra::observability umbra::text umbra::theme umbra::ui_test_support
+  lux::desktop_ui umbra::caption_preferences umbra::caption_style
+  umbra::settings umbra::observability umbra::text umbra::theme
+  umbra::ui_test_support
   penumbra::desktop_fonts Freetype::Freetype umbra::theme_font_sanitiser lux_theme_tool GTest::gtest_main)
 if(LUX_THEME_FONTS)
   target_compile_definitions(desktop_ui_unit_test PRIVATE
@@ -71,8 +72,8 @@ set_tests_properties(theme_animation_benchmark PROPERTIES LABELS benchmark)
 
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/actual")
 add_executable(desktop_ui_golden_test
-  attachment_font_test.cc gpu_test.cc caption_golden_test.cc dash_stpp_window_test.cc
-  chapter_gaps_golden_test.cc loading_ring_golden_test.cc presenter_window_test.cc
+  attachment_font_test.cc gpu_test.cc caption_golden_test.cc caption_style_golden_test.cc
+  dash_stpp_window_test.cc chapter_gaps_golden_test.cc loading_ring_golden_test.cc presenter_window_test.cc
   theme_animation_slots_test.cc theme_animation_test.cc
   statistics_window_test.cc theme_golden_test.cc window_test.cc
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop/offscreen_presenter.cc")
@@ -98,8 +99,8 @@ if(LUX_THEME_FONTS)
     LUX_TEST_THEME_FONTS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.lux")
 endif()
 target_link_libraries(desktop_ui_golden_test PRIVATE
-  lux::desktop_ui umbra::caption_preferences umbra::observability
-  umbra::pipeline umbra::settings umbra::text
+  lux::desktop_ui umbra::caption_preferences umbra::caption_style
+  umbra::observability umbra::pipeline umbra::settings umbra::text
   umbra::theme umbra::ui_test_support lux_test::fake_port lux_test::player_fixture
   umbra_caption_conformance_fixture GTest::gtest_main ZLIB::ZLIB)
 if(APPLE)

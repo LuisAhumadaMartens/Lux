@@ -979,6 +979,35 @@ sees the cue and releases the texture when a draw list no longer holds it
 presenter holds textures only for cues that are active, so bitmap memory stays inside that budget. An unchanged cue
 set uploads nothing.
 
+## Caption styles
+
+`RefreshCaptionFrame` resolves the caption look with `umbra::text::ResolveCaptionAppearance` on every frame, beside the
+caption preferences, and passes it to `DesktopUi::SetCaptionAppearance`. The window owns a `CaptionStyleStore`.
+`DesktopWindow::RegisterCaptionStyle` takes the JSON of a [caption style](../reference/caption-styles.md) and returns
+the report as a value: whether it was registered, its `id` and each diagnostic. Changing `text.caption_style.id`, or
+registering the style it names, changes the next frame.
+
+The compositor takes these defaults from the appearance, and no longer from the theme's text, scrim, spacing and radius
+tokens:
+
+- the colour of text that carries none of its own, the colour of the box behind it and the colour of the window;
+- the padding of the box and the radius of its corners, in em of the caption font size;
+- the outline and the shadow, in em, drawn under the text; a style with neither keeps the device's edge style;
+- the font family and size scale of the device, when the viewer set none.
+
+The rule of [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)
+holds one field at a time: a caption preference wins, then the author's colour, background and font, then the
+appearance. A `preferences.edge_style` replaces the outline, the shadow and the appearance's edge style together.
+
+With no style attached and no device default, the appearance is the bundled style: near-white text and a black box at
+72 per cent, padded by 0.667 em with corners of 0.333 em, each rounded to a whole pixel. In the default theme at the
+default density that is the padding and radius the spacing and radius tokens gave, so its caption frames are
+unchanged. At other densities, and in themes whose caption font, text colour or scrim differ from the default theme,
+the box now follows the caption font size and the bundled colours instead of the theme's tokens, as
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md#consequences)
+expects. The golden frames `caption_style_attached_*` draw a style with an outline, a shadow and
+a transparent box over plain WebVTT, styled WebVTT and IMSC, and with a text, box and edge preference on top.
+
 ## Cue placement
 
 Every text cue is shaped, wrapped and placed the same way, whatever its format. The compositor reads the WebVTT
