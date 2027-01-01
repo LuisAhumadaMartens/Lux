@@ -1676,6 +1676,15 @@ export class LuxPlayer extends EventTarget {
     }
   }
 
+  removeTextTrack(track) {
+    this.ensureLive();
+    if (!(track instanceof LuxTextTrack) || track.player !== this) {
+      throw new TypeError("The track must be a text track of this player");
+    }
+    track.ensureLive();
+    check(this.module, this.module._lux_player_remove_text_track(this.handle, track.handle), "remove text track");
+  }
+
   call(name, operation, ...args) {
     this.ensureLive();
     check(this.module, this.module[name](this.handle, ...args), operation);

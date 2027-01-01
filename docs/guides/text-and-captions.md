@@ -60,7 +60,8 @@ int main() try {
 }
 ```
 
-The web SDK offers the same two calls as `addTextTrack` and `addTextTrackFromUrl`. The cue memory of a player is
+An added track stays when the source changes, so call `Player::RemoveTextTrack()` when it belongs to the previous video.
+The web SDK offers the same calls as `addTextTrack`, `addTextTrackFromUrl` and `removeTextTrack`. The cue memory of a player is
 bounded by `text.cue_memory_budget_kb` (1024 by default), and each parser has its own bound: `text.ttml.max_document_bytes`
 and `text.webvtt.max_cue_text_bytes`.
 
