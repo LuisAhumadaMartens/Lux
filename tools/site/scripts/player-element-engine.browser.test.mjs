@@ -86,7 +86,6 @@ const types = new Map([
   [".ttml", "application/ttml+xml"],
 ]);
 const routes = [
-  ["/seek-stamped/", resolve(repositoryRoot, "test/fixtures/web/dash_seek")],
   ["/web/", resolve(repositoryRoot, "web")],
   ["/engine/single/", bindingsDirectory],
   ["/engine/threaded/", threadedBindingsDirectory],
