@@ -81,6 +81,9 @@ class LuxMediaBindingsTest {
             assertEquals(LuxTextTrackMode.Showing, showing.mode)
             assertEquals(track.id, showing.id)
             assertEquals(player.textTracks, player.tracks.value.text)
+            val extra = player.addTextTrack(LuxTextTrackKind.Subtitles)
+            player.removeTextTrack(extra)
+            assertEquals(listOf(track.id), player.textTracks.map { it.id })
 
             val cue =
                 LuxTextCue(

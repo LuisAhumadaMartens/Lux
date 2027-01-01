@@ -137,6 +137,9 @@ class GpuPresenter final : public WindowPresenter {
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;
   void SetAmbientEffects(const AmbientEffects& effects) override;
   void SetWindowLifetime(std::shared_ptr<void> lifetime) override;
+  void SetPictureOffset(float logical_points) override {
+    picture_offset_.store(logical_points, std::memory_order_relaxed);
+  }
   [[nodiscard]] RefreshRate CurrentRefreshRate() const override;
   [[nodiscard]] PresenterStats Stats() const override;
   [[nodiscard]] PresenterCapabilities Capabilities() const override;
@@ -357,6 +360,7 @@ class GpuPresenter final : public WindowPresenter {
   ShaderPtr hdr10_encode_shader_;
   ShaderPtr ambient_filter_shader_;
   AmbientEffects ambient_effects_;
+  std::atomic<float> picture_offset_{0.0F};
   std::map<std::shared_ptr<const AmbientEffect>, EffectPipeline>
       effect_pipelines_;
   SamplerPtr luma_sampler_;

@@ -54,16 +54,16 @@ private struct ThemeDestination {
     var examples: [(theme: String, layout: String, expected: String)] {
         if layout == .tv {
             return [
-                ("cat.lux.theme.classic", "", "two_row_tv"),
-                ("cat.lux.theme.inline", "", "inline"),
-                ("cat.lux.theme.edge", "", "edge"),
+                ("cat.lux.theme.daylight", "", "two_row_tv"),
+                ("cat.lux.theme.comet", "", "inline"),
+                ("cat.lux.theme.laser", "", "edge"),
             ]
         }
         return [
-            ("cat.lux.theme.classic", "", "two_row"),
-            ("cat.lux.theme.inline", "", "inline"),
-            ("cat.lux.theme.edge", "edge", "edge"),
-            ("cat.lux.theme.edge", "", "hybrid"),
+            ("cat.lux.theme.daylight", "", "two_row"),
+            ("cat.lux.theme.comet", "", "inline"),
+            ("cat.lux.theme.laser", "edge", "edge"),
+            ("cat.lux.theme.laser", "", "hybrid"),
         ]
     }
 }
@@ -147,12 +147,14 @@ final class LuxThemeSectionTests: XCTestCase {
     }
 
     @MainActor
-    func testFitAndFillFollowTheSettings() throws {
+    func testFitFollowsTheSettingsAndTheThemeDecidesTheFill() throws {
         let (player, model) = try themedModel(
             layout: .mobile, settings: ["ui.video.fit": "cover", "ui.video.fill.color": "#112233"])
+        let backdrop = try XCTUnwrap(model.viewModel.theme.color(.playerVideoBackdrop))
 
         XCTAssertEqual(model.videoPresentation.fit, .cover)
-        XCTAssertEqual(model.videoPresentation.fill, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertNotEqual(backdrop, LuxUIThemeColor(hex: "#112233"))
+        XCTAssertEqual(model.videoPresentation.fill, backdrop)
         withExtendedLifetime(player) {}
     }
 

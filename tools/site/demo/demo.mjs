@@ -17,6 +17,7 @@ import {
 } from "./state.mjs";
 
 const showingMode = 2;
+const invalidArgument = 1;
 const subtitlesKind = 0;
 
 const networkErrorCode = 2;
@@ -339,15 +340,27 @@ export async function startDemo({
     }
   }
 
-  function attachSubtitle(href) {
-    let track = null;
+  let addedSubtitle = null;
+
+  function detachSubtitle() {
+    const track = addedSubtitle;
+    addedSubtitle = null;
+    if (track === null) return;
     try {
-      track = engine.player.addTextTrackFromUrl(href, subtitlesKind, subtitleLabel(href), "");
-      track.mode = showingMode;
+      engine.player.removeTextTrack(track);
+    } catch (error) {
+      if (error?.status !== invalidArgument) throw error;
+    } finally {
+      track.dispose();
+    }
+  }
+
+  function attachSubtitle(href) {
+    try {
+      addedSubtitle = engine.player.addTextTrackFromUrl(href, subtitlesKind, subtitleLabel(href), "");
+      addedSubtitle.mode = showingMode;
     } catch (error) {
       setMessage(message, `${translate("The subtitles could not be added:")} ${error?.message ?? error}`, "warning");
-    } finally {
-      track?.dispose();
     }
   }
 
@@ -372,6 +385,7 @@ export async function startDemo({
       forcedOutputPath = forcedPath;
       engine.player.setSetting("engine.output_path", forcedPath ?? model.get("engine.output_path"));
     }
+    detachSubtitle();
     player.setAttribute("src", href);
     part("source-kind").textContent = sourceKind(href);
     if (subtitle !== null) {

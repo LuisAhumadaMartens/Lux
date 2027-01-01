@@ -579,10 +579,20 @@ test("subtitle files added by URL fill their tracks and unreadable ones disappea
           }
         })(),
       };
+      player.src = new URL("/clip.webm?again", location.href).href;
+      const labels = () => player.getTextTracks().map((track) => track.label);
+      state.afterSource = labels();
+      player.removeTextTrack(vtt);
+      state.afterRemoval = labels();
+      player.removeTextTrack(srt);
+      state.afterAll = labels();
       player.dispose();
       return state;
     });
     assert.deepEqual(failures, []);
+    assert.deepEqual(result.afterSource, ["English", "Deutsch"]);
+    assert.deepEqual(result.afterRemoval, ["Deutsch"]);
+    assert.deepEqual(result.afterAll, []);
     assert.deepEqual(result.immediate, [[0, "English", "en"], [1, "Deutsch", "de"], [0, "Broken", ""], [0, "Missing", ""]]);
     assert.deepEqual(result.remaining, [[0, "English", "en"], [1, "Deutsch", "de"]]);
     assert.deepEqual(result.vtt, ["Hello from a sideloaded file"]);
@@ -966,12 +976,10 @@ test("the engine is told the element's size and the height of the decoded video"
 });
 
 async function addElementModules(files) {
-  for (const directory of ["web", "web/generated"]) {
-    for (const name of await readdir(resolve(repositoryRoot, directory))) {
-      if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
-        const path = directory === "web" ? `/${name}` : `/generated/${name}`;
-        files.set(path, { body: await readFile(resolve(repositoryRoot, directory, name)), type: "text/javascript" });
-      }
+  const directory = resolve(repositoryRoot, "web");
+  for (const name of await readdir(directory, { recursive: true })) {
+    if (name.endsWith(".mjs") && !name.endsWith(".test.mjs")) {
+      files.set(`/${name}`, { body: await readFile(resolve(directory, name)), type: "text/javascript" });
     }
   }
   files.set("/media/clip.webm", files.get("/clip.webm"));

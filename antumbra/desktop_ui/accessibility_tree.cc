@@ -228,7 +228,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
     AccessibleNode node;
     node.bounds = row.hit;
     node.menu_target = row.target;
-    node.name = row.label.text;
+    node.name = row.name.empty() ? row.label.text : row.name;
     node.focusable = true;
     node.focused = row.highlighted;
     node.actions = ActionBits(AccessibleAction::kPress);
@@ -437,7 +437,8 @@ void AddControls(const umbra::ui::ViewModel& view_model, const Layout& layout,
         (!card && !umbra::ui::AllowsViewportControl(layout.viewport_controls,
                                                     control.id)) ||
         (control.id == ControlId::kVolume &&
-         view_model.modes.layout == umbra::ui::Layout::kTv) ||
+         (view_model.modes.layout == umbra::ui::Layout::kTv ||
+          !layout.volume_available)) ||
         layout.MenuCoversChrome()) {
       continue;
     }

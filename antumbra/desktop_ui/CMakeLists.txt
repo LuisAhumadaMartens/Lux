@@ -20,6 +20,7 @@ add_library(antumbra_desktop_ui STATIC
   desktop_theme.cc
   desktop_ui.cc
   desktop_window.cc
+  display_hdr.cc
   draw_list.cc
   font_face.cc
   font_memory.cc
@@ -29,15 +30,22 @@ add_library(antumbra_desktop_ui STATIC
   interface_fonts.cc
   error_details_layout.cc
   reconnect_layout.cc
+  loading_ring.cc
+  chapter_gaps.cc
+  seek_preview.cc
+  caption_look.cc
   layout.cc
   ad_bar.cc
   ad_motion.cc
   menu_layout.cc
+  menu_groups.cc
   menu_list.cc
   menu_sheet.cc
   menu_motion.cc
   menu_values.cc
+  volume_slider.cc
   menu_paint.cc
+  line_pointing.cc
   motion.cc
   overlay_builder.cc
   playback_pressure.cc
@@ -82,6 +90,7 @@ target_link_libraries(antumbra_desktop_ui
     umbra::base
     umbra::caption_layout
     umbra::caption_preferences
+    umbra::caption_style
     umbra::embedded_themes
     umbra::settings
     umbra::text_analysis
@@ -111,9 +120,9 @@ if(LUX_BUILD_ADS)
 endif()
 if(APPLE)
   target_sources(antumbra_desktop_ui PRIVATE accessibility_bridge_mac.mm
-    motion_mac.mm window_sizing_mac.mm)
+    fullscreen_slide_mac.mm motion_mac.mm window_sizing_mac.mm)
   set_source_files_properties(accessibility_bridge_mac.mm motion_mac.mm
-    window_sizing_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    fullscreen_slide_mac.mm window_sizing_mac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(antumbra_desktop_ui PRIVATE "-framework AppKit")
 endif()
 lux_target_options(antumbra_desktop_ui)

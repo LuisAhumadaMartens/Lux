@@ -722,6 +722,10 @@ function readHandleString(module, handle, functionName) {
   }
 }
 
+function pageBaseUrl() {
+  return globalThis.document?.baseURI ?? globalThis.location?.href;
+}
+
 export class LuxPlayer extends EventTarget {
   static nextToken = 1;
   static create(module, options = {}) {
@@ -1030,7 +1034,7 @@ export class LuxPlayer extends EventTarget {
     }
   }
   setSource(source) {
-    const base = globalThis.document?.baseURI ?? globalThis.location?.href;
+    const base = pageBaseUrl();
     const url = resolveSourceUrl(source, base);
     const bytes = writeString(this.module, url);
     try {
@@ -1652,7 +1656,7 @@ export class LuxPlayer extends EventTarget {
     const allocations = [];
     let trackPointer = 0;
     try {
-      const urlBytes = writeString(this.module, url);
+      const urlBytes = writeString(this.module, resolveSourceUrl(url, pageBaseUrl()));
       allocations.push(urlBytes.pointer);
       const labelBytes = writeString(this.module, label);
       allocations.push(labelBytes.pointer);
@@ -1670,6 +1674,15 @@ export class LuxPlayer extends EventTarget {
       }
       this.module._free(trackPointer);
     }
+  }
+
+  removeTextTrack(track) {
+    this.ensureLive();
+    if (!(track instanceof LuxTextTrack) || track.player !== this) {
+      throw new TypeError("The track must be a text track of this player");
+    }
+    track.ensureLive();
+    check(this.module, this.module._lux_player_remove_text_track(this.handle, track.handle), "remove text track");
   }
 
   call(name, operation, ...args) {

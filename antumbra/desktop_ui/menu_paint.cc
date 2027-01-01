@@ -82,8 +82,115 @@ struct PanelPaint {
   float alpha = 1;
 };
 
+struct GroupInk {
+  Rgba text;
+  bool marked = false;
+};
+
+GroupInk PaintChoiceFill(DrawList& list, const MenuRowLayout& row,
+                         const PanelPaint& paint, float corner, float rest,
+                         bool current) {
+  const Style& style = *paint.style;
+  const float alpha = paint.alpha;
+  const bool remote = paint.look->television;
+  if (current && remote) {
+    list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
+    return {.text = kPanelFocusInk, .marked = true};
+  }
+  if (row.selected && !remote) {
+    list.FillRoundedRect(row.hit, corner, Scaled(kPanelFocusFill, alpha));
+    return {.text = kPanelFocusInk, .marked = true};
+  }
+  const float fill = row.selected ? kSegmentRemoteOpacity : rest;
+  if (fill > 0) {
+    list.FillRoundedRect(row.hit, corner,
+                         Scaled(style.text_primary, alpha * fill));
+  }
+  return {.text = style.text_primary, .marked = false};
+}
+
+void PaintFocusRing(DrawList& list, const Rect& box, float corner,
+                    const PanelPaint& paint) {
+  list.StrokeRoundedRect(box.Inflated(kPanelRingOffset + kPanelRing),
+                         corner + kPanelRingOffset + kPanelRing, kPanelRing,
+                         Scaled(paint.style->focus_ring, paint.alpha));
+}
+
+void PaintBar(DrawList& list, const MenuRowLayout& row, const PanelPaint& paint,
+              bool hovered, bool current) {
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const float alpha = paint.alpha;
+  const bool focused = current && look.television;
+  const float corner = kGroupBarCorner * look.scale;
+  Rgba ink = style.text_primary;
+  Rgba fill = Scaled(style.text_primary,
+                     row.playing ? kGroupBarPlayingOpacity : kGroupBarOpacity);
+  if (focused) {
+    list.FillRoundedRect(row.hit, kGroupBarFocusCorner * look.scale,
+                         Scaled(kPanelFocusFill, alpha));
+    ink = kPanelFocusInk;
+    fill = kPanelFocusInk;
+  } else if (row.selected) {
+    fill = look.television ? Scaled(style.text_primary, kGroupBarRemoteOpacity)
+                           : style.played;
+  } else if (hovered) {
+    list.FillRoundedRect(row.hit, corner, Scaled(style.menu_hover, alpha));
+  }
+  if (row.bar.has_value()) {
+    list.FillRoundedRect(*row.bar, corner, Scaled(fill, alpha));
+  }
+  PaintBlock(list, row.label, Scaled(ink, alpha));
+  if (current && !look.television) {
+    PaintFocusRing(list, row.hit, corner, paint);
+  }
+}
+
+void PaintChoice(DrawList& list, const MenuRowLayout& row,
+                 const PanelPaint& paint, bool hovered, bool current) {
+  const MenuPanelLook& look = *paint.look;
+  const Style& style = *paint.style;
+  const float alpha = paint.alpha;
+  const bool pill = row.shape == MenuRowShape::kPill;
+  if (row.divider.has_value()) {
+    list.FillRoundedRect(*row.divider, 0,
+                         Scaled(style.text_primary, alpha * kPanelLineOpacity));
+  }
+  if (row.well.has_value()) {
+    list.FillRoundedRect(*row.well, kSegmentCorner * look.scale,
+                         Scaled(style.text_primary, alpha * kSegmentOpacity));
+  }
+  if (row.caption.has_value()) {
+    PaintBlock(list, *row.caption,
+               Scaled(style.text_primary, alpha * kSegmentLabelOpacity));
+  }
+  const float corner =
+      pill ? row.hit.height / 2 : kSegmentChoiceCorner * look.scale;
+  const GroupInk ink = PaintChoiceFill(list, row, paint, corner,
+                                       pill ? kPillOpacity : 0.0F, current);
+  if (hovered && !ink.marked) {
+    list.FillRoundedRect(row.hit, corner, Scaled(style.menu_hover, alpha));
+  }
+  PaintBlock(list, row.label, Scaled(ink.text, alpha));
+  if (row.value.has_value()) {
+    PaintBlock(list, *row.value,
+               Scaled(style.text_primary, alpha * kNowOpacity));
+  }
+  if (current && !look.television) {
+    PaintFocusRing(list, row.hit, corner, paint);
+  }
+}
+
 void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
                    const PanelPaint& paint, bool hovered, bool current) {
+  if (row.shape == MenuRowShape::kBar) {
+    PaintBar(list, row, paint, hovered, current);
+    return;
+  }
+  if (row.shape != MenuRowShape::kRow) {
+    PaintChoice(list, row, paint, hovered, current);
+    return;
+  }
   const MenuPanelLook& look = *paint.look;
   const Style& style = *paint.style;
   const float alpha = paint.alpha;
@@ -141,11 +248,17 @@ void PaintPage(DrawList& list, const MenuLayout& menu,
   const bool hovering = interaction.menu_row.has_value();
   for (std::size_t index = 0; index < menu.rows.size(); ++index) {
     const MenuRowLayout& row = menu.rows[index];
-    const bool cut =
-        row.label.origin.y - row.label.font_size < look.list_top && !row.header;
+    const bool cut = !row.header &&
+                     (row.shape != MenuRowShape::kRow ||
+                      row.label.origin.y - row.label.font_size < look.list_top);
     if (cut) {
-      list.PushClip(Rect{menu.panel.x, look.list_top, menu.panel.width,
-                         menu.panel.Bottom() - look.list_top});
+      const float reach = kGroupBarReach * look.scale;
+      const bool resting_bar = row.shape == MenuRowShape::kBar &&
+                               row.bar.has_value() &&
+                               row.bar->y >= look.list_top - reach;
+      const float top = resting_bar ? look.list_top - reach : look.list_top;
+      list.PushClip(
+          Rect{menu.panel.x, top, menu.panel.width, menu.panel.Bottom() - top});
     }
     PaintPanelRow(list, row, paint, hovering && *interaction.menu_row == index,
                   !hovering && row.highlighted &&

@@ -193,6 +193,7 @@ export interface LuxSettingValues {
   "ui.controls.hidden": readonly string[];
   "ui.controls.idle": "hidden" | "progress";
   "ui.controls.order": readonly string[];
+  "ui.controls.quality_menu": "list" | "bars";
   "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
   "ui.controls.shadows": boolean;
@@ -204,6 +205,7 @@ export interface LuxSettingValues {
   "ui.controls.spacing.row_gap_px": number;
   "ui.controls.spacing.side_px": number;
   "ui.controls.volume_direction": "sideways" | "upwards";
+  "ui.controls.volume_side": "layout" | "beside_play";
   "ui.controls.volume_step": number;
   "ui.double_tap_seek.devices": readonly string[];
   "ui.error.details": boolean;

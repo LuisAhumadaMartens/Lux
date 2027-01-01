@@ -587,6 +587,8 @@ values = [
   { name = "StatisticsClose", c_name = "STATISTICS_CLOSE", value = 57 },
   { name = "ReportAdVolume", c_name = "REPORT_AD_VOLUME", value = 58 },
   { name = "ToggleErrorDetails", c_name = "TOGGLE_ERROR_DETAILS", value = 59 },
+  { name = "PointerLeftPlayer", c_name = "POINTER_LEFT_PLAYER", value = 60 },
+  { name = "PointerEnteredPlayer", c_name = "POINTER_ENTERED_PLAYER", value = 61 },
 ]
 
 [event_struct]

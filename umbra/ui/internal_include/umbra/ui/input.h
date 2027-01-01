@@ -45,6 +45,8 @@ struct ToggleControls {};
 struct PointerActivity {};
 struct PointerEntered {};
 struct PointerLeft {};
+struct PointerLeftPlayer {};
+struct PointerEnteredPlayer {};
 struct PointerTrackDistance {
   double distance_px = 0;
 };
@@ -139,7 +141,8 @@ using Intent = std::variant<
     UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext,
     BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
     CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
-    CloseStatistics, ReportAdVolume, ToggleErrorDetails>;
+    CloseStatistics, ReportAdVolume, ToggleErrorDetails, PointerLeftPlayer,
+    PointerEnteredPlayer>;
 
 struct KeyboardInput {
   Intent intent;
@@ -151,6 +154,7 @@ struct ReplayCentrePlacementChanged {
 
 struct LoadStarted {
   bool paused = true;
+  bool loading = true;
 };
 struct SourceCleared {
   bool paused = true;

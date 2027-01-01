@@ -24,9 +24,12 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
+#include "lux/desktop_ui/menu_style.h"
+#include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
+#include "lux/desktop_ui/volume_slider.h"
 #include "scenarios.h"
 #include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
@@ -265,33 +268,78 @@ class ThemeAuditTest : public ::testing::Test {
   void ExpectFullSizeTargets(Size window) {
     const Layout layout = Place(window, false);
     ExpectNoOverlap(layout);
+    const std::vector<ControlId> focusable = Focusable();
     std::optional<Layout> volume_open;
     if (layout.volume_available) {
       EXPECT_EQ(layout.Find(ControlId::kVolume), nullptr);
       harness_->Send(umbra::ui::FocusControl{.id = ControlId::kVolume});
       volume_open = Place(window);
       EXPECT_TRUE(volume_open->volume_hover.has_value());
-      for (const ControlLayout& closed : layout.controls) {
-        const ControlLayout* open = volume_open->Find(closed.id);
-        ASSERT_NE(open, nullptr);
-        EXPECT_EQ(open->hit, closed.hit);
-      }
+      ExpectOnlyMakesRoom(layout, *volume_open);
+    } else if (std::ranges::find(focusable, ControlId::kVolume) !=
+               focusable.end()) {
+      EXPECT_LE(window.width, kSmallPlayerWidth);
     }
     const Rect screen{0, 0, window.width, window.height};
-    for (const ControlId id : Focusable()) {
+    for (const ControlId id : focusable) {
       SCOPED_TRACE(static_cast<int>(id));
-      const Layout& active =
-          id == ControlId::kVolume && volume_open ? *volume_open : layout;
+      const bool volume = id == ControlId::kVolume;
+      if (volume && !volume_open) {
+        continue;
+      }
+      const Layout& active = volume ? *volume_open : layout;
       const ControlLayout* control = active.Find(id);
       ASSERT_NE(control, nullptr);
-      EXPECT_GE(control->hit.width, style_.target);
-      EXPECT_GE(control->hit.height, style_.target);
+      if (volume) {
+        EXPECT_EQ(std::min(control->hit.width, control->hit.height),
+                  kVolumeGrab);
+        EXPECT_GE(std::max(control->hit.width, control->hit.height),
+                  style_.target);
+      } else {
+        EXPECT_GE(control->hit.width, style_.target);
+        EXPECT_GE(control->hit.height, style_.target);
+      }
       EXPECT_GE(control->hit.x, screen.x);
       EXPECT_GE(control->hit.y, screen.y);
       EXPECT_LE(control->hit.Right(), screen.Right());
       EXPECT_LE(control->hit.Bottom(), screen.Bottom());
       EXPECT_EQ(active.HitTest(control->hit.Centre()), id);
       EXPECT_FALSE(active.IntersectsProviderReserved(control->hit));
+    }
+  }
+
+  [[nodiscard]] float Leading(const Rect& rect) const {
+    return snapshot_->modes.rtl ? -rect.Right() : rect.x;
+  }
+
+  [[nodiscard]] float Trailing(const Rect& rect) const {
+    return snapshot_->modes.rtl ? -rect.x : rect.Right();
+  }
+
+  void ExpectOnlyMakesRoom(const Layout& closed, const Layout& open) {
+    const ControlLayout* mute = closed.Find(ControlId::kMute);
+    const ControlLayout* volume = open.Find(ControlId::kVolume);
+    ASSERT_NE(mute, nullptr);
+    ASSERT_NE(volume, nullptr);
+    const std::vector<ControlId> focusable = Focusable();
+    const bool upward = volume->hit.height > volume->hit.width;
+    for (const ControlLayout& before : closed.controls) {
+      SCOPED_TRACE(static_cast<int>(before.id));
+      const ControlLayout* after = open.Find(before.id);
+      ASSERT_NE(after, nullptr);
+      EXPECT_EQ(after->hit.y, before.hit.y);
+      EXPECT_EQ(after->hit.height, before.hit.height);
+      const bool kept = open.volume_right_group
+                            ? Leading(before.hit) >= Trailing(mute->hit)
+                            : Leading(before.hit) <= Leading(mute->hit);
+      if (upward || kept) {
+        EXPECT_EQ(after->hit, before.hit);
+      } else if (before.id != ControlId::kSeekBar) {
+        EXPECT_EQ(after->hit.width, before.hit.width);
+      }
+      if (std::ranges::find(focusable, before.id) != focusable.end()) {
+        EXPECT_EQ(open.HitTest(after->hit.Centre()), before.id);
+      }
     }
   }
 
@@ -375,6 +423,11 @@ class ThemeAuditTest : public ::testing::Test {
         EXPECT_FALSE(control.focusable);
         continue;
       }
+      if (control.id == ControlId::kVolume && !layout.volume_available) {
+        EXPECT_EQ(node, nullptr);
+        EXPECT_LE(window.width, kSmallPlayerWidth);
+        continue;
+      }
       ASSERT_NE(node, nullptr);
       ASSERT_FALSE(control.label_key.empty());
       EXPECT_EQ(node->name, catalogue_.Resolve(control.label_key, {}));
@@ -408,7 +461,10 @@ class ThemeAuditTest : public ::testing::Test {
     }
     switch (row.shape) {
       case MenuRowShape::kRow:
-        return touch ? 42.0F : drawer ? 26.0F : kPanelRow;
+        if (touch) {
+          return 42.0F;
+        }
+        return drawer ? 26.0F : kPanelRow;
       case MenuRowShape::kPill:
         return touch ? 44.0F : 26.875F;
       case MenuRowShape::kChip:
@@ -416,11 +472,28 @@ class ThemeAuditTest : public ::testing::Test {
           return 42.875F;
         }
         return upright && row.label.font_size < 12.5F ? 23.525F : 24.875F;
+      case MenuRowShape::kBar:
+        return touch ? kGroupTouchBarsHeight : kGroupBarsHeight;
       case MenuRowShape::kSegment:
       case MenuRowShape::kOpener:
         break;
     }
-    return touch ? 42.875F : drawer ? 22.875F : 24.875F;
+    if (touch) {
+      return 42.875F;
+    }
+    return drawer ? 22.875F : 24.875F;
+  }
+
+  void ExpectSheetRow(const MenuRowLayout& row, const MenuLayout& menu,
+                      Size window) const {
+    const float height = SheetRow(row, menu.look->kind, window);
+    if (row.hit.height > 0 && row.hit.Bottom() < menu.panel.Bottom() &&
+        row.hit.y > menu.panel.y) {
+      EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
+    }
+    if (row.highlighted) {
+      EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
+    }
   }
 
   void ExpectMenuRows(Size window, std::set<std::int32_t>& reached,
@@ -436,15 +509,7 @@ class ThemeAuditTest : public ::testing::Test {
         EXPECT_GE(row.hit.width, style_.target);
       }
       if (sheet) {
-        const float height = SheetRow(row, layout.menu->look->kind, window);
-        if (row.hit.height > 0 &&
-            row.hit.Bottom() < layout.menu->panel.Bottom() &&
-            row.hit.y > layout.menu->panel.y) {
-          EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
-        }
-        if (row.highlighted) {
-          EXPECT_NEAR(row.hit.height, height, 1.0F / 32);
-        }
+        ExpectSheetRow(row, *layout.menu, window);
       } else if (!layout.menu->look.has_value()) {
         EXPECT_GE(row.hit.height, style_.target);
       } else if (layout.menu->look->kind == MenuLookKind::kList) {

@@ -3672,13 +3672,14 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered.",
+    "description": "Attaches the caption style with this identifier, either one the build bundles or one registered with the player. An empty value attaches none, so captions follow the device's caption preferences. An identifier the player does not hold attaches none until it is registered. A theme may suggest a style with its `captionStyle` member, which is this setting's theme layer, so the app's and the viewer's values replace it.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
     "since": "0.1.0",
     "deprecated": false,
-    "replacement": ""
+    "replacement": "",
+    "themeable": "optional"
   },
   {
     "key": "text.cea608.default_channel",
@@ -4494,6 +4495,37 @@ export const settingsPanelDescriptors = [
     "replacement": ""
   },
   {
+    "key": "ui.controls.quality_menu",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "list",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "list",
+        "description": "One row for each quality level."
+      },
+      {
+        "value": "bars",
+        "description": "One bar for each quality level, from the lowest to the highest, with what plays now written under them."
+      }
+    ],
+    "description": "How the themed settings panel draws the quality levels.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
     "key": "ui.controls.rtl_layout",
     "group": "ui",
     "kind": "enum",
@@ -4745,14 +4777,45 @@ export const settingsPanelDescriptors = [
     "values": [
       {
         "value": "sideways",
-        "description": "Beside the mute button where there is free room, and upwards otherwise."
+        "description": "To the right of the mute button, or to its left in a mirrored bar. What is in the way slides over."
       },
       {
         "value": "upwards",
-        "description": "Always above the mute button, or below it where only that side has room."
+        "description": "Above the mute button. Small players, ads, a bar with a live seek line on its own row, and players without the height open it sideways instead."
       }
     ],
     "description": "The direction in which the volume slider opens.",
+    "apply": "live",
+    "audience": "integrator",
+    "stability": "experimental",
+    "since": "0.1.0",
+    "deprecated": false,
+    "replacement": "",
+    "themeable": "optional",
+    "themeOwned": true
+  },
+  {
+    "key": "ui.controls.volume_side",
+    "group": "ui",
+    "kind": "enum",
+    "control": "select",
+    "default": "layout",
+    "minimum": null,
+    "maximum": null,
+    "rangeMessage": "",
+    "unit": "",
+    "format": "",
+    "values": [
+      {
+        "value": "layout",
+        "description": "The mute button stays where the theme's layout puts it, which in the official themes is the right group of the bar."
+      },
+      {
+        "value": "beside_play",
+        "description": "The mute button and its slider sit in the left group, straight after play and pause."
+      }
+    ],
+    "description": "The side of the control bar that holds the volume.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -4927,7 +4990,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. Off by default. Other directions leave page scrolling available.",
+    "description": "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. On macOS the gesture works with or without reduced motion. Off by default. Other directions leave page scrolling available.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",
@@ -5457,7 +5520,7 @@ export const settingsPanelDescriptors = [
     "unit": "",
     "format": "",
     "values": [],
-    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. Off by default.",
+    "description": "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

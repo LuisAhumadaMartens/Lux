@@ -1777,6 +1777,13 @@ sound on and shows only while the sound is off. A `value` above zero brings the 
 \def LUX_UI_INTENT_TOGGLE_ERROR_DETAILS
 Opens or closes More details on a fatal error that offers them. It does nothing otherwise. It uses no operand.
 
+\def LUX_UI_INTENT_POINTER_LEFT_PLAYER
+Reports that the mouse left the player, including through the window edge. Unlike `LUX_UI_INTENT_POINTER_LEFT`, this
+reports leaving the whole player, not just its controls. It uses no operand.
+
+\def LUX_UI_INTENT_POINTER_ENTERED_PLAYER
+Reports that the mouse re-entered the player. It restores the normal pointer auto-hide delay. It uses no operand.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 
@@ -2274,6 +2281,14 @@ strings use a zero count), and a non-null output pointer. A kind beyond
 `LUX_STATUS_UNSUPPORTED` means the player has no way to load URLs. JavaScript
 exposes it as `LuxPlayer.addTextTrackFromUrl(url, kind, label, language)`.
 
+\fn lux_status lux_player_remove_text_track(lux_handle player, lux_track_handle track)
+Removes a text track that the application added, and its captions from the picture.
+
+An added track otherwise stays when the source changes. A download that is still running for the track has no further
+effect. The handle stays valid until `lux_text_track_release`. A handle that is released or belongs to another player
+returns `LUX_STATUS_INVALID_HANDLE`. A track of the stream, or one that is already removed, returns
+`LUX_STATUS_INVALID_ARGUMENT`. JavaScript exposes it as `LuxPlayer.removeTextTrack(track)`.
+
 \fn lux_status lux_text_track_release(lux_track_handle track)
 Releases a text-track handle.
 
@@ -2302,7 +2317,9 @@ Attaches a UI to a player and writes its handle.
 gives the layout and the direction of the renderer's surface. The other UI settings are read once, during the call,
 from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode`. The UI starts with the theme that
 `ui.theme.id` names among the themes embedded in the build, or with the build's first theme when the setting is empty,
-resolved with the entries of `ui.theme.options`. `ui` receives the handle, and is set to zero when the call fails.
+resolved with the entries of `ui.theme.options`. When `ui.theme.id` names a theme that the player does not hold, the UI
+starts with the build's first theme, and the theme report says that the selection was not applied. `ui` receives the
+handle, and is set to zero when the call fails.
 
 The call installs the theme's settings in the player's theme layer, so `lux_settings_get` returns them until the UI is
 destroyed. A value that the application or the user set still wins. A theme with a setting value that the player rejects
@@ -2311,8 +2328,7 @@ leaves no theme layer, and the call still succeeds.
 Returns `LUX_STATUS_INVALID_HANDLE` when `player` does not identify a live player, and `LUX_STATUS_WRONG_THREAD` off
 the player's owner thread. Returns `LUX_STATUS_INVALID_ARGUMENT` when `config` or `ui` is null, when `struct_size` does
 not cover `right_to_left`, when `layout` is not a `LUX_UI_LAYOUT_*` value, when `right_to_left` is neither 0 nor 1, when
-the player already has a UI, or when the build embeds no theme with the identifier in `ui.theme.id` or the theme cannot be
-resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
+the player already has a UI, or when the selected theme cannot be resolved with `ui.theme.options`. Returns `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
 \fn lux_status lux_ui_destroy(lux_ui_handle ui)
 Detaches the UI from its player and invalidates its handle.

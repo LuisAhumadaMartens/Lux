@@ -4,6 +4,7 @@
 #include "penumbra/interface/port.h"
 #include "penumbra/interface/port_types.h"
 #include "umbra/player/player.h"
+#include "umbra/text/caption_style.h"
 
 namespace lux::desktop_ui {
 
@@ -11,7 +12,8 @@ class DesktopUi;
 
 void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
                          DesktopUi& ui, double media_time,
-                         penumbra::CaptionPreferences& platform_preferences);
+                         penumbra::CaptionPreferences& platform_preferences,
+                         const umbra::text::CaptionStyleStore& styles);
 
 }
 

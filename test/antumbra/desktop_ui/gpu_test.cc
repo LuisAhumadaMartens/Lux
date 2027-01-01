@@ -58,6 +58,7 @@
 #include "umbra/player/player_access.h"
 #include "umbra/player/settings_access.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/resolver.h"
@@ -205,6 +206,29 @@ std::size_t GlyphsOfFace(const DrawList& list, std::size_t face_id) {
 }
 
 #ifdef LUX_TEST_THEME_FONTS
+std::shared_ptr<umbra::theme::ThemeFeed> InheritingDefaultTheme() {
+  static auto kStore = umbra::theme::MakeRuntimeThemeStore({}, nullptr);
+  std::string bundle = testing::DefaultBundle();
+  const auto replace = [&bundle](std::string_view from, std::string_view to) {
+    const std::size_t at = bundle.find(from);
+    EXPECT_NE(at, std::string::npos) << from;
+    if (at != std::string::npos) {
+      bundle.replace(at, from.size(), to);
+    }
+  };
+  replace(R"("$value":"{typography.font_family.player}")",
+          R"("$value":["inherit","system"])");
+  replace(R"("id":"cat.lux.theme.dawn")", R"("id":"cat.example.inherited")");
+  umbra::theme::RegistrationRequest request;
+  request.bundle = bundle;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  umbra::theme::RegisteredTheme registered;
+  EXPECT_TRUE(kStore->Register(request, registered, diagnostics));
+  umbra::theme::ThemeSelection selection;
+  selection.id = registered.id;
+  return kStore->Open(selection, diagnostics);
+}
+
 TEST_P(DesktopUiGoldenTest, SwitchingToARegisteredThemeInstallsItsFontStack) {
   auto rig = MakeRig(Options());
   if (rig == nullptr) {
@@ -236,12 +260,14 @@ TEST_P(DesktopUiGoldenTest, SwitchingToARegisteredThemeInstallsItsFontStack) {
 }
 #endif
 
+#ifdef LUX_TEST_THEME_FONTS
 TEST_P(DesktopUiGoldenTest,
        AnInterfaceFontReplacesTheBundledFontOnTheNextFrame) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
   if (rig == nullptr) {
     return;
   }
+  ASSERT_TRUE(rig->ui->SetTheme(InheritingDefaultTheme(), {}).ok());
   testing::Playing(rig->harness);
   rig->ui->Frame(0);
   const DrawList bundled = rig->ui->GetDrawList();
@@ -257,6 +283,23 @@ TEST_P(DesktopUiGoldenTest,
   rig->ui->Frame(0);
   EXPECT_EQ(rig->ui->GetDrawList(), bundled);
 }
+
+TEST_P(DesktopUiGoldenTest, AnOfficialThemeKeepsItsOwnFontOverAnInterfaceFont) {
+  std::unique_ptr<Rig> rig = MakeRig(Options());
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Playing(rig->harness);
+  rig->ui->Frame(0);
+  const DrawList own = rig->ui->GetDrawList();
+  ASSERT_TRUE(
+      rig->ui
+          ->SetInterfaceFont(ReadCaptionFixture("noto_sans_hebrew_subset.ttf"))
+          .ok());
+  rig->ui->Frame(0);
+  EXPECT_EQ(rig->ui->GetDrawList(), own);
+}
+#endif
 
 TEST_P(DesktopUiGoldenTest, AFadingNoticeKeepsAskingForFrames) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
@@ -300,12 +343,14 @@ TEST_P(DesktopUiGoldenTest, AnUnreadableInterfaceFontKeepsTheCurrentFonts) {
   EXPECT_EQ(rig->ui->GetDrawList(), before);
 }
 
+#ifdef LUX_TEST_THEME_FONTS
 TEST_P(DesktopUiGoldenTest,
        ACaptionInAScriptTheFirstFontLacksUsesTheSystemFont) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
   if (rig == nullptr) {
     return;
   }
+  ASSERT_TRUE(rig->ui->SetTheme(InheritingDefaultTheme(), {}).ok());
   testing::Playing(rig->harness);
   ASSERT_TRUE(
       rig->ui->SetSystemFont(ReadCaptionFixture("noto_sans_arabic_subset.ttf"))
@@ -318,6 +363,7 @@ TEST_P(DesktopUiGoldenTest,
   rig->ui->Frame(0);
   EXPECT_GT(GlyphsOfFace(rig->ui->GetDrawList(), kSystemFaceId), 0U);
 }
+#endif
 
 TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {
   std::unique_ptr<Rig> rig = MakeRig(Options());
@@ -337,6 +383,28 @@ TEST_P(DesktopUiGoldenTest, CaptionPreferencesApplyOnTheNextFrame) {
   rig->ui->SetCaptionPreferences(preferences);
   rig->ui->Frame(0);
   EXPECT_EQ(rig->ui->GetDrawList(), visible);
+}
+
+TEST_P(DesktopUiGoldenTest, PictureOffsetMovesVideoAndClipsItToTarget) {
+  RigOptions options = Options();
+  options.density = 2.0F;
+  std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  rig->presenter->Get().SetOverlaySource(nullptr);
+  penumbra::desktop::PresentRequest request;
+  request.frame = &rig->backdrop.Frame();
+  rig->presenter->Window().SetPictureOffset(0);
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> still = rig->presenter->ReadbackTarget();
+  ASSERT_TRUE(still.ok()) << still.status();
+
+  rig->presenter->Window().SetPictureOffset(20.0F);
+  ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
+  const absl::StatusOr<RgbaImage> shifted = rig->presenter->ReadbackTarget();
+  ASSERT_TRUE(shifted.ok()) << shifted.status();
+  EXPECT_NE(Pixel(*still, 480, 10), Pixel(*shifted, 480, 10));
 }
 
 TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
@@ -368,7 +436,8 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
   testing::Playing(rig->harness);
   penumbra::test::FakePort preferences_port(nullptr);
   penumbra::CaptionPreferences cached;
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  const umbra::text::CaptionStyleStore styles;
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   const auto boxes = [&] {
     std::vector<Rect> result;
@@ -405,7 +474,7 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
   penumbra::desktop::testing::TestFrame wide(penumbra::PixelFormat::kI420, 480,
                                              120, color);
   request.frame = &wide.Frame();
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   ASSERT_TRUE(rig->presenter->Get().Present(request).ok());
   const auto letterboxed = boxes();
@@ -415,11 +484,11 @@ TEST_P(DesktopUiGoldenTest, PositionedCaptionsFollowThePresentedVideoRect) {
 
   const std::size_t with_ass = rig->ui->GetDrawList().Commands().size();
   ASSERT_FALSE(player->settings().Set("text.ass.enabled", false));
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   EXPECT_LT(rig->ui->GetDrawList().Commands().size(), with_ass);
   ASSERT_FALSE(player->settings().Set("text.ass.enabled", true));
-  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached);
+  RefreshCaptionFrame(*player, preferences_port, *rig->ui, 0.5, cached, styles);
   rig->ui->Frame(0);
   EXPECT_EQ(rig->ui->GetDrawList().Commands().size(), with_ass);
 }
@@ -454,9 +523,10 @@ TEST_P(DesktopUiGoldenTest, CaptionFramePollsPlatformAndPlayerSettings) {
   });
   changed.join();
   penumbra::CaptionPreferences cached;
+  const umbra::text::CaptionStyleStore styles;
   const auto refresh = [&] {
     RefreshCaptionFrame(*player, preferences_port, *rig->ui,
-                        player->current_time(), cached);
+                        player->current_time(), cached, styles);
     rig->ui->Frame(0);
   };
   const auto glyph = [&]() -> const GlyphCommand* {
@@ -516,9 +586,10 @@ TEST_P(DesktopUiGoldenTest, CaptionLayoutSettingsReachTheCompositor) {
   testing::Playing(rig->harness);
   penumbra::test::FakePort preferences_port(nullptr);
   penumbra::CaptionPreferences cached;
+  const umbra::text::CaptionStyleStore styles;
   const auto bottom = [&] {
     RefreshCaptionFrame(*player, preferences_port, *rig->ui,
-                        player->current_time(), cached);
+                        player->current_time(), cached, styles);
     rig->ui->Frame(0);
     for (const auto& command : rig->ui->GetDrawList().Commands()) {
       if (const auto* rect = std::get_if<RoundedRectCommand>(&command)) {
@@ -1203,11 +1274,12 @@ SDL_Event MouseButton(SDL_EventType type, float x, float y) {
   return event;
 }
 
-SDL_Event MouseMotion(float x, float y) {
+SDL_Event MouseMotion(float x, float y, SDL_MouseButtonFlags held = 0) {
   SDL_MouseMotionEvent motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;
   motion.x = x;
   motion.y = y;
+  motion.state = held;
   SDL_Event event{};
   std::memcpy(&event, &motion, sizeof(motion));
   return event;
@@ -1276,7 +1348,9 @@ class DesktopUiInputTest : public UiGpuTest {
     RigOptions options = Options();
     options.width = width;
     options.height = height;
-    if (!vertical) {
+    if (vertical) {
+      options.config.volume_direction = umbra::ui::VolumeDirection::kUpwards;
+    } else {
       auto theme = std::make_shared<umbra::theme::ThemeLayout>(
           *testing::DefaultTheme().layout);
       auto& leading = theme->slots.at(0).controls;
@@ -1673,7 +1747,7 @@ TEST_P(DesktopUiInputTest, FatalErrorCancelsAnInProgressSeek) {
   const Point point = seek->track.Centre();
   const float dragged = seek->track.x + (seek->track.width * 3 / 4);
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, point.x, point.y));
-  Send(MouseMotion(dragged, point.y));
+  Send(MouseMotion(dragged, point.y, SDL_BUTTON_LMASK));
   ASSERT_FALSE(Seeks(Calls()).empty());
   rig_->harness.Send(umbra::ui::PlaybackFailed{
       .code = umbra::base::ErrorCode::kNetworkTimeout});
@@ -1750,7 +1824,7 @@ TEST_P(DesktopUiInputTest, DraggingTheSeekBarScrubsAndSeeksOnRelease) {
   const float end = seek->track.x + (seek->track.width * 3 / 4);
   Send(MouseButton(SDL_EVENT_MOUSE_BUTTON_DOWN, start, y));
   EXPECT_TRUE(Calls().empty());
-  Send(MouseMotion(end, y));
+  Send(MouseMotion(end, y, SDL_BUTTON_LMASK));
   const std::vector<SeekCall> previews = Seeks(Calls());
   ASSERT_EQ(previews.size(), 1U);
   EXPECT_TRUE(previews.front().precise);

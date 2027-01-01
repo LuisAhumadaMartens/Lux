@@ -23,11 +23,34 @@ constexpr std::string_view kAutomaticPicture = "picture:auto";
 constexpr std::string_view kUsualSpeed = "speed:1";
 constexpr std::int32_t kFullHdLines = 1080;
 constexpr std::int32_t kUltraHdLines = 2160;
+constexpr std::int64_t kBitsPerTenthMegabit = 100'000;
+constexpr std::string_view kBarsGroup = "menu.quality";
+
+std::string_view CodecName(umbra::ui::QualityCodec codec) {
+  switch (codec) {
+    case umbra::ui::QualityCodec::kH264:
+      return "H.264";
+    case umbra::ui::QualityCodec::kHevc:
+      return "HEVC";
+    case umbra::ui::QualityCodec::kAv1:
+      return "AV1";
+    case umbra::ui::QualityCodec::kVp9:
+      return "VP9";
+    case umbra::ui::QualityCodec::kVp8:
+      return "VP8";
+    case umbra::ui::QualityCodec::kTheora:
+      return "Theora";
+    case umbra::ui::QualityCodec::kUnknown:
+      break;
+  }
+  return "";
+}
 
 const MenuNode* ChosenIn(const MenuNode& submenu) {
   const auto chosen =
       std::ranges::find_if(submenu.children, [](const MenuNode& child) {
-        return child.kind == MenuItemKind::kChoice && child.selected;
+        return child.kind == MenuItemKind::kChoice && child.selected &&
+               (child.group.empty() || child.group == kBarsGroup);
       });
   return chosen == submenu.children.end() ? nullptr : &*chosen;
 }
@@ -66,7 +89,7 @@ std::optional<MenuVideo> PlayingIn(const MenuNode& level) {
 }
 
 MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
-                          const StringCatalogue& catalogue) {
+                          const StringCatalogue& catalogue, bool detailed) {
   const auto label = [&catalogue](const MenuNode& node) {
     return catalogue.Resolve(node.label_key, node.label_args);
   };
@@ -76,6 +99,9 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
       text.value = Resolution(item.video);
     } else {
       text.tag = ResolutionTag(item.video);
+      if (detailed && item.video.has_value()) {
+        text.value = MegabitsText(item.video->bitrate_bps);
+      }
     }
     return text;
   }
@@ -104,6 +130,41 @@ MenuRowText MenuRowTextOf(const MenuNode& item, const MenuNode& level,
     text.tag = range;
   }
   return text;
+}
+
+std::string MegabitsText(std::int64_t bits_per_second) {
+  if (bits_per_second <= 0) {
+    return {};
+  }
+  const std::int64_t tenths =
+      (bits_per_second + (kBitsPerTenthMegabit / 2)) / kBitsPerTenthMegabit;
+  return absl::StrCat(tenths / 10, ".", tenths % 10, " Mbit/s");
+}
+
+std::string PlayingText(const std::optional<MenuVideo>& video) {
+  if (!video.has_value()) {
+    return {};
+  }
+  std::string text = Resolution(video);
+  absl::StrAppend(&text, text.empty() ? "" : " ", Range(video));
+  const std::string_view codec = CodecName(video->codec);
+  if (!codec.empty()) {
+    absl::StrAppend(&text, ", ", codec);
+  }
+  const std::string rate = MegabitsText(video->bitrate_bps);
+  if (!rate.empty()) {
+    absl::StrAppend(&text, ", ", rate);
+  }
+  return text;
+}
+
+std::string BarText(const std::optional<MenuVideo>& video,
+                    const std::string& label) {
+  if (!video.has_value() || video->height <= 0) {
+    return label;
+  }
+  return video->height == kUltraHdLines ? std::string("4K")
+                                        : absl::StrCat(video->height);
 }
 
 }

@@ -58,7 +58,7 @@ TEST(ScenarioParserTest, ParsesEveryActionAndSeekMode) {
         {"do":"select_quality","index":"auto"},
         {"do":"rate","rate":0.5},
         {"do":"rate","rate":1e0},
-        {"do":"theme","id":"cat.lux.theme.edge"},
+        {"do":"theme","id":"cat.lux.theme.laser"},
         {"do":"pause"},
         {"after":{"event":"seeked"},"do":"wait"}]})");
   ASSERT_TRUE(result.error.empty()) << result.error;
@@ -68,7 +68,7 @@ TEST(ScenarioParserTest, ParsesEveryActionAndSeekMode) {
   EXPECT_EQ(steps[9].wait, ScenarioWait::kEvent);
   EXPECT_EQ(steps[9].event, "seeked");
   EXPECT_EQ(steps[7].action, ScenarioAction::kTheme);
-  EXPECT_EQ(steps[7].theme, "cat.lux.theme.edge");
+  EXPECT_EQ(steps[7].theme, "cat.lux.theme.laser");
   EXPECT_TRUE(steps[0].fast);
   EXPECT_FALSE(steps[1].fast);
   EXPECT_EQ(steps[2].action, ScenarioAction::kSelectAudio);

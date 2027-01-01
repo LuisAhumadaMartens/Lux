@@ -74,6 +74,7 @@
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>
   <string name="menu_quality_now" formatted="false">Quality, now {value}</string>
+  <string name="menu_quality_playing_now" formatted="false">Now: {value}</string>
   <string name="menu_speed" formatted="false">Speed</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtitles</string>
@@ -89,6 +90,7 @@
   <string name="notice_subtitles" formatted="false">Subtitles can’t be shown.</string>
   <string name="notice_up_next" formatted="false">Up next</string>
   <string name="notice_up_next_in" formatted="false">Up next in {seconds}</string>
+  <string name="seek_ad_mark" formatted="false">Ad</string>
   <string name="statistics_audio" formatted="false">Audio</string>
   <string name="statistics_bitrate" formatted="false">Bit rate</string>
   <string name="statistics_buffer" formatted="false">Buffer</string>

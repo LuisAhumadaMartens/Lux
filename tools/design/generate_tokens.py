@@ -7,6 +7,7 @@ import notice_defaults
 import replay_defaults
 import skip_defaults
 import up_next_defaults
+import volume_defaults
 from token_cpp import render_cpp
 from token_reference import render_reference
 from token_languages import render_kotlin, render_swift, render_ts
@@ -76,7 +77,7 @@ def render_docs(catalogue):
     lines = [
         "# Design token reference",
         "",
-        f"Generated from [`themes/classic/tokens/`](../../themes/classic/tokens/) by `{COMMAND}`;",
+        f"Generated from [`tools/design/tokens/`](../../tools/design/tokens/) by `{COMMAND}`;",
         "do not edit it by hand. [Generated outputs](../../design/README.md#generated-outputs) explains the",
         "output files, the unit mapping and colour handling.",
         "",
@@ -125,7 +126,7 @@ def render(catalogue, fixed_properties=None):
     css = CssWriter(catalogue).render(fixed_properties)
     defaults = (
         error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
-        + skip_defaults.render_css())
+        + skip_defaults.render_css() + volume_defaults.render_css())
     return {
         CSS_PATH: css.replace(error_defaults.CSS_BASE, defaults, 1),
         error_defaults.HEADER_PATH: error_defaults.render_header(),
@@ -144,12 +145,13 @@ def render_outputs(root):
     up_next = up_next_defaults.load(root)
     properties = replay_defaults.css_properties(replay)
     properties.update(up_next_defaults.css_properties(up_next))
-    outputs = render(load(root / "themes/classic/tokens"), properties)
+    outputs = render(load(root / "tools/design/tokens"), properties)
     outputs[replay_defaults.HEADER_PATH] = replay_defaults.render_header(replay)
     outputs[up_next_defaults.HEADER_PATH] = up_next_defaults.render_header(up_next)
     outputs[up_next_defaults.CARD_HEADER_PATH] = up_next_defaults.render_card_header(up_next)
     outputs[skip_defaults.HEADER_PATH] = skip_defaults.render_header()
     outputs[skip_defaults.WEB_PATH] = skip_defaults.render_web()
+    outputs[volume_defaults.WEB_PATH] = volume_defaults.render_web()
     return outputs
 
 

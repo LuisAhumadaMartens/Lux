@@ -263,6 +263,7 @@ struct MenuNode {
   std::vector<MenuNode> children;
   std::vector<TextArg> label_args;
   std::optional<MenuVideo> video = std::nullopt;
+  std::string group{std::string_view{}};
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 
@@ -365,6 +366,9 @@ struct UiConfig {
   bool themed_menu = false;
   bool captions_button = false;
   bool list_menu = false;
+  bool panel_menu = false;
+  bool detailed_menu = false;
+  bool quality_bars = false;
   FlatMenu flat_menu = FlatMenu::kNone;
   bool statistics_in_menu = false;
   MotionPreference motion = MotionPreference::kPlatform;
@@ -385,6 +389,7 @@ struct UiConfig {
   ControlGlass control_glass = ControlGlass::kFull;
   CentrePlay centre_play = CentrePlay::kNone;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
+  bool volume_beside_play = false;
   SkipFeedback skip_feedback = SkipFeedback::kIcon;
   AdMarks ad_marks = AdMarks::kBlock;
   std::int64_t spinner_size_px = 0;

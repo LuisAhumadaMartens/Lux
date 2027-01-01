@@ -5,7 +5,7 @@ hold is the same in all of them. `tools/design/official_themes/` keeps that shar
 each theme, and `tools/design/generate_themes.py` writes the complete folders under `themes/`. A generated folder does
 not refer to its sources. It is packed, compiled, copied and checked like any other theme.
 
-`themes/classic/`, `themes/inline/` and `themes/edge/` are not generated.
+Every folder under `themes/` is generated. `dawn` comes first in `themes/index.json` and is the default look.
 
 | Path under `tools/design/official_themes/` | Contents |
 |------|----------|
@@ -15,6 +15,11 @@ not refer to its sources. It is packed, compiled, copied and checked like any ot
 | `base/defaults.json` | The value of every trait that a recipe does not mention |
 | `recipes/<name>.json` | What one theme changes |
 | `recipe.schema.json` | The traits a recipe can hold, with their types and bounds |
+
+The base names the official themes' own font order. `typography.font_family.ui` is the primitive
+`typography.font_family.player`, which is `["system"]`, so the player's text never takes the page's font, and
+`typography.font_weight.regular` is 500. The web uses `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+sans-serif`. The desktop uses the Inter font embedded by the UI module. Captions keep their own rule.
 
 ## Change the base
 
@@ -64,7 +69,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `bar.near_opacity` | 0.2 | Strength of the unplayed part with the pointer near | Drawn |
 | `bar.knob` | `awake` | When the knob shows | Drawn |
 | `bar.loaded` | `false` | Whether the loaded part shows | Drawn |
-| `bar.chapters` | `false` | Whether the bar is cut at chapters | Set in the theme, but no player draws it ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |
+| `bar.chapters` | `true` | Whether the bar is cut at chapters | Drawn as a real gap on web and desktop ([#3067](https://github.com/LuisAhumadaMartens/Lux/issues/3067)) |
 | `time.mode` | `combined` | Both times together, or one on each side | Drawn |
 | `time.separator` | `/` | Sign between the two times | Drawn |
 | `time.text_px` | 13.5 | Size of the times and of the text in the built-in menu | Drawn |
@@ -83,7 +88,9 @@ it once the format can carry it. The last column names the issue that adds the m
 | `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
 | `settings` | `panel` | Style of the settings menu | `panel` and `list` drawn; the other styles use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `skip` | `arrow` | Look of the skip feedback | Drawn |
+| `quality` | `list` | How a `panel` settings menu draws the quality levels | Drawn |
 | `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
+| `volume_side` | `layout` | Side of the bar that holds the volume | Drawn |
 | `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |
 
 *Drawn* means on the web and on desktop. The Apple and Android players take the colours, sizes, icons, and layout of a

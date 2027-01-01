@@ -591,6 +591,14 @@ export const uiStrings = {
     "es": "Calidad, ahora {value}",
     "ru": "Качество, сейчас {value}"
   },
+  "menu.quality.playing_now": {
+    "ar-XB": "[Now: {value}]",
+    "ca": "Ara: {value}",
+    "en": "Now: {value}",
+    "en-XA": "[Ñów: {value} ~~~]",
+    "es": "Ahora: {value}",
+    "ru": "Сейчас: {value}"
+  },
   "menu.speed": {
     "ar-XB": "[Speed]",
     "ca": "Velocitat",
@@ -710,6 +718,14 @@ export const uiStrings = {
     "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
     "es": "A continuación en {seconds}",
     "ru": "Далее через {seconds}"
+  },
+  "seek.ad_mark": {
+    "ar-XB": "[Ad]",
+    "ca": "Anunci",
+    "en": "Ad",
+    "en-XA": "[Ád ~~~]",
+    "es": "Anuncio",
+    "ru": "Реклама"
   },
   "statistics.audio": {
     "ar-XB": "[Audio]",

@@ -2649,8 +2649,31 @@ class Player::Impl {
                                           std::string language) {
     auto track = std::make_shared<TextTrack>(
         kind, std::move(label), std::move(language), CueMemoryBudgetBytes());
+    std::erase_if(
+        added_text_tracks_,
+        [](const std::weak_ptr<TextTrack>& added) { return added.expired(); });
+    added_text_tracks_.push_back(track);
     tracks_.Add(track);
     return track;
+  }
+
+  bool HasAddedTextTrack(const std::shared_ptr<TextTrack>& track) const {
+    return track != nullptr &&
+           std::ranges::any_of(added_text_tracks_,
+                               [&track](const std::weak_ptr<TextTrack>& added) {
+                                 return added.lock() == track;
+                               });
+  }
+
+  bool RemoveTextTrack(const std::shared_ptr<TextTrack>& track) {
+    if (!HasAddedTextTrack(track)) {
+      return false;
+    }
+    std::erase_if(added_text_tracks_,
+                  [&track](const std::weak_ptr<TextTrack>& added) {
+                    return added.lock() == track;
+                  });
+    return tracks_.Remove(track->id());
   }
 
   std::shared_ptr<TextTrack> AddTextTrackFromUrl(std::string url,
@@ -2660,7 +2683,7 @@ class Player::Impl {
     std::shared_ptr<TextTrack> track =
         AddTextTrack(kind, std::move(label), std::move(language));
     if (!load_text_track_) {
-      tracks_.Remove(track->id());
+      RemoveTextTrack(track);
       return nullptr;
     }
     const std::optional<SettingValue> max_bytes_setting =
@@ -2671,7 +2694,7 @@ class Player::Impl {
         settings_.Get("text.charset.auto_detect");
     if (!max_bytes_setting.has_value() || !fallback_setting.has_value() ||
         !auto_detect_setting.has_value()) {
-      tracks_.Remove(track->id());
+      RemoveTextTrack(track);
       return nullptr;
     }
     const auto max_bytes =
@@ -2693,7 +2716,7 @@ class Player::Impl {
               [this, alive, track, fallback_encoding, auto_detect, parse,
                converter = std::move(converter),
                result = std::move(result)]() mutable {
-                if (alive.expired()) {
+                if (alive.expired() || !HasAddedTextTrack(track)) {
                   return;
                 }
                 internal::TextTrackWarnings warnings;
@@ -2701,7 +2724,7 @@ class Player::Impl {
                     !internal::LoadTextTrackPayload(
                         *track, *result, fallback_encoding, auto_detect, 0.0,
                         &warnings, parse, std::move(converter))) {
-                  tracks_.Remove(track->id());
+                  RemoveTextTrack(track);
                   return;
                 }
                 if (track->kind() == TextTrackKind::kChapters &&
@@ -3823,6 +3846,7 @@ class Player::Impl {
   std::uint64_t decryption_generation_ = 0;
   std::unique_ptr<EvidenceStream> evidence_;
   TextTrackList tracks_;
+  std::vector<std::weak_ptr<TextTrack>> added_text_tracks_;
   std::uint64_t late_video_reports_ = 0;
   internal::UrlInterstitials url_interstitials_;
   pipeline::PlaybackStateMachine machine_;
@@ -4355,6 +4379,10 @@ std::shared_ptr<TextTrack> Player::AddTextTrackFromUrl(std::string url,
                                                        TextTrackKind kind) {
   return impl_->AddTextTrackFromUrl(std::move(url), std::move(label),
                                     std::move(language), kind);
+}
+
+bool Player::RemoveTextTrack(const std::shared_ptr<TextTrack>& track) {
+  return impl_->RemoveTextTrack(track);
 }
 
 Subscription Player::AddAdRestrictionListener(

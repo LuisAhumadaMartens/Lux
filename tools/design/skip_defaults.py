@@ -21,7 +21,7 @@ TYPE = {
     "long_number": 0.82,
     "long_above": 99,
 }
-RING = {"disc_ring": 0.76, "ring_lift": 0.045, "ring_box": 24, "halo_bleed": 4}
+RING = {"disc_ring": 0.76, "ring_lift": round(1.3 / 24, 6), "ring_box": 24, "halo_bleed": 4}
 HALO = {"layers": 18, "widening": 8, "step": 0.45, "opacity": 0.003, "opacity_step": 0.0011}
 STROKES = (
     {"bar_up_to": 4, "ring": 1.55, "weight": 600},

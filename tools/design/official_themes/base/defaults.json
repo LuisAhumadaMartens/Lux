@@ -7,7 +7,7 @@
     "near_opacity": 0.2,
     "knob": "awake",
     "loaded": false,
-    "chapters": false
+    "chapters": true
   },
   "time": { "mode": "combined", "separator": "/", "text_px": 13.5 },
   "spacing": { "side_px": 20, "bottom_px": 14, "gap_px": 16, "buttons_px": 20, "rows_px": 12, "captions_px": 80 },
@@ -18,6 +18,8 @@
   "shade": { "height": 0.42, "smallest_height": 0.6, "rest_opacity": 1 },
   "settings": "panel",
   "skip": "arrow",
+  "quality": "list",
   "volume": "sideways",
+  "volume_side": "layout",
   "details": false
 }

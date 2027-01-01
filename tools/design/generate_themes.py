@@ -15,7 +15,6 @@ SCHEMA = f"{SOURCES}/recipe.schema.json"
 THEMES = "themes"
 COMMAND = "python3 tools/design/generate_themes.py"
 IDENTIFIER = "cat.lux.theme."
-HAND_WRITTEN = ("classic", "edge", "inline")
 TOKEN_FILE = "tokens/theme.tokens.json"
 COPIED = ("tokens", "icons", "decorations")
 TV_SCALE = 1.5
@@ -207,6 +206,10 @@ def statistics_of(recipe):
     return {"surface": surface, "inSettings": recipe["details"]}
 
 
+def quality_settings(quality):
+    return {} if quality == "list" else {"ui.controls.quality_menu": quality}
+
+
 def manifest_of(template, recipe, layout):
     name = recipe["layout"]
     document = {
@@ -236,7 +239,9 @@ def manifest_of(template, recipe, layout):
         "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
         "ui.controls.centre_play": recipe["play_button"],
         "ui.controls.volume_direction": recipe["volume"],
+        "ui.controls.volume_side": recipe["volume_side"],
         "ui.controls.skip_feedback": recipe["skip"],
+        **quality_settings(recipe["quality"]),
         **template["settings"],
         **surface.get("settings", {}),
     }
@@ -246,8 +251,6 @@ def manifest_of(template, recipe, layout):
 def read_recipe(root, path, defaults, validator):
     recipe = read_json(path)
     where = f"{RECIPES}/{path.name}"
-    if path.stem in HAND_WRITTEN:
-        raise RecipeError(f"{where}: {THEMES}/{path.stem} is written by hand and cannot have a recipe")
     problems = validator.messages(recipe)
     if problems:
         raise RecipeError("\n".join(f"{where}: {problem}" for problem in problems))
@@ -315,7 +318,7 @@ def stale(root, outputs):
         for name in outputs if listed.get(name) != IDENTIFIER + name)
     problems.extend(
         f"{THEMES}/{name} has no recipe in {RECIPES}"
-        for name in listed if name not in outputs and name not in HAND_WRITTEN)
+        for name in listed if name not in outputs)
     return problems
 
 

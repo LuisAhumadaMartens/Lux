@@ -70,16 +70,6 @@ std::vector<std::string> StringMembers(const base::JsonValue* value) {
   return strings;
 }
 
-LayoutSet PrototypeLayouts(std::string_view example) {
-  const std::filesystem::path path = std::filesystem::path(LUX_THEME_FIXTURES) /
-                                     (std::string(example) + ".theme.json");
-  const base::JsonValue manifest = ParseText(ReadText(path));
-  const auto* members = std::get_if<base::JsonValue::Object>(&manifest.value);
-  EXPECT_NE(members, nullptr) << path;
-  return members == nullptr ? LayoutSet()
-                            : ReadLayouts(*members, EmbeddedContract());
-}
-
 std::vector<OfficialTheme> LoadOfficialThemes() {
   std::vector<OfficialTheme> themes;
   const std::filesystem::path root(LUX_OFFICIAL_THEMES);
@@ -159,7 +149,7 @@ bool HasErrorFor(const std::vector<Diagnostic>& diagnostics,
 TEST(OfficialThemesTest, TheIndexListsAtLeastTheDefaultTheme) {
   const std::vector<OfficialTheme> themes = LoadOfficialThemes();
   ASSERT_FALSE(themes.empty());
-  EXPECT_EQ(themes.front().folder, "classic");
+  EXPECT_EQ(themes.front().folder, "dawn");
 }
 
 TEST(OfficialThemesTest, EveryThemePassesEveryPairInEveryContextAndPalette) {
@@ -291,60 +281,6 @@ TEST(OfficialThemesTest, EveryThemeServesEveryClassAndSchemeWithEveryIcon) {
           << theme.folder << " " << icon;
     }
   }
-}
-
-TEST(OfficialThemesTest, LayoutsKeepThePrototypeRowsAndItems) {
-  const std::map<std::string, std::string> examples = {
-      {"classic", "slate"}, {"inline", "thread"}, {"edge", "harbour"}};
-  std::size_t checked = 0;
-  for (const OfficialTheme& theme : LoadOfficialThemes()) {
-    const auto example = examples.find(theme.folder);
-    if (example == examples.end()) {
-      continue;
-    }
-    ++checked;
-    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
-    ASSERT_NE(resolver, nullptr);
-    EXPECT_EQ(std::set<std::string>(theme.schemes.begin(), theme.schemes.end()),
-              EmbeddedContract().schemes)
-        << theme.folder;
-    const LayoutSet expected = PrototypeLayouts(example->second);
-    ASSERT_FALSE(expected.layouts.empty()) << example->second;
-    EXPECT_EQ(resolver->Layouts().layouts, expected.layouts) << theme.folder;
-    EXPECT_EQ(resolver->Layouts().defaults, expected.defaults) << theme.folder;
-  }
-  EXPECT_EQ(checked, examples.size());
-}
-
-TEST(OfficialThemesTest, TheEdgeAccentOptionRecoloursThePlayedTrack) {
-  for (const OfficialTheme& theme : LoadOfficialThemes()) {
-    if (theme.folder != "edge") {
-      continue;
-    }
-    const std::unique_ptr<ThemeResolver> resolver = CreateResolver(theme);
-    ASSERT_NE(resolver, nullptr);
-    std::vector<Diagnostic> diagnostics;
-    const std::shared_ptr<const ResolvedTheme> blue =
-        resolver->Resolve(Selection{}, diagnostics);
-    const std::shared_ptr<const ResolvedTheme> amber =
-        resolver->Resolve(Selection{.contexts = {},
-                                    .options = {"accent=amber"},
-                                    .token_overrides = {},
-                                    .palette = Palette::kSrgb},
-                          diagnostics);
-    ASSERT_NE(blue, nullptr) << Describe(diagnostics);
-    ASSERT_NE(amber, nullptr) << Describe(diagnostics);
-    const std::vector<Rgba>& before =
-        blue->tokens.at("color.accent.played").colours;
-    const std::vector<Rgba>& after =
-        amber->tokens.at("color.accent.played").colours;
-    ASSERT_EQ(before.size(), 1U);
-    ASSERT_EQ(after.size(), 1U);
-    EXPECT_GT(before.front().blue, before.front().red);
-    EXPECT_GT(after.front().red, after.front().blue);
-    return;
-  }
-  FAIL() << "the edge theme is not listed";
 }
 
 std::map<std::string, std::string> SettingText(const ResolvedTheme& theme) {

@@ -1055,6 +1055,7 @@
     },
     "text.caption_style.id": {
       "default": "",
+      "themeable": "optional",
       "type": "string",
       "url": "reference/settings/text/#text.caption_style.id"
     },
@@ -1235,6 +1236,12 @@
       "type": "string_list",
       "url": "reference/settings/ui/#ui.controls.order"
     },
+    "ui.controls.quality_menu": {
+      "default": "list",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.quality_menu"
+    },
     "ui.controls.rtl_layout": {
       "default": "mirror",
       "type": "enum",
@@ -1298,6 +1305,12 @@
       "themeable": "optional",
       "type": "enum",
       "url": "reference/settings/ui/#ui.controls.volume_direction"
+    },
+    "ui.controls.volume_side": {
+      "default": "layout",
+      "themeable": "optional",
+      "type": "enum",
+      "url": "reference/settings/ui/#ui.controls.volume_side"
     },
     "ui.controls.volume_step": {
       "default": 0.05,

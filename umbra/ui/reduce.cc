@@ -101,6 +101,7 @@ bool IsActivity(const Input& input) {
   }
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
+           std::holds_alternative<PointerLeftPlayer>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
            std::holds_alternative<ReportUpNext>(*intent) ||
            std::holds_alternative<ReportAdVolume>(*intent) ||
@@ -197,6 +198,8 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<UseInput>(intent) ||
          std::holds_alternative<PointerEntered>(intent) ||
          std::holds_alternative<PointerLeft>(intent) ||
+         std::holds_alternative<PointerLeftPlayer>(intent) ||
+         std::holds_alternative<PointerEnteredPlayer>(intent) ||
          std::holds_alternative<Back>(intent) ||
          std::holds_alternative<PassBack>(intent) ||
          std::holds_alternative<EnterPip>(intent) ||
@@ -549,7 +552,8 @@ void ReduceCatalog(UiState& next, const Input& input) {
 void ReduceTrackPointer(UiState& next, const Input& input) {
   if (const auto* track = As<PointerTrackDistance>(input)) {
     next.track_distance_px = std::max(track->distance_px, 0.0);
-  } else if (As<PointerLeft>(input) != nullptr) {
+  } else if (As<PointerLeft>(input) != nullptr ||
+             As<PointerLeftPlayer>(input) != nullptr) {
     next.track_distance_px.reset();
   }
 }
@@ -706,8 +710,10 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
   ResumeAfterSeek(media, view, input, fx);
 }
 
-Media ResetMedia(const Media& previous, bool paused, Micros now_us) {
+Media ResetMedia(const Media& previous, bool paused, bool has_source,
+                 Micros now_us) {
   Media media;
+  media.has_source = has_source;
   media.paused = paused;
   media.volume = previous.volume;
   media.muted = previous.muted;
@@ -829,9 +835,9 @@ void EndCatchUp(Media& media, Micros now_us) {
 
 void ReduceMediaEvent(Media& media, const View& view, const Input& input) {
   if (const auto* load = As<LoadStarted>(input)) {
-    media = ResetMedia(media, load->paused, view.now_us);
+    media = ResetMedia(media, load->paused, true, view.now_us);
   } else if (const auto* cleared = As<SourceCleared>(input)) {
-    media = ResetMedia(media, cleared->paused, view.now_us);
+    media = ResetMedia(media, cleared->paused, false, view.now_us);
   } else if (As<PlaybackStarted>(input) != nullptr) {
     media.paused = false;
   } else if (As<PlaybackPaused>(input) != nullptr ||
@@ -916,14 +922,48 @@ PlaybackRegion WithSpinner(const PlaybackRegion& region,
   return region;
 }
 
+bool WaitingForData(const PlaybackRegion& region) {
+  return Is<playback::Loading>(region) || Is<playback::Buffering>(region);
+}
+
+bool IdleWithSource(const PlaybackRegion& region, const Media& media) {
+  return Is<playback::Idle>(region) && media.has_source;
+}
+
+bool CanPlayFrom(const PlaybackRegion& region, const Media& media) {
+  return WaitingForData(region) || IdleWithSource(region, media);
+}
+
+bool CanStartPlaybackFrom(const PlaybackRegion& region, const Media& media) {
+  return CanPlayFrom(region, media) || Is<playback::Paused>(region) ||
+         Is<playback::Ended>(region);
+}
+
+PlaybackRegion ReduceLoadStarted(const PlaybackRegion& region, const View& view,
+                                 const LoadStarted& load, Fx& fx) {
+  if (!load.loading) {
+    return playback::Idle{};
+  }
+  return Is<playback::Loading>(region) ? region : EnterLoading(view, fx);
+}
+
+PlaybackRegion ReduceWaiting(const PlaybackRegion& region, const View& view,
+                             Fx& fx) {
+  if (IdleWithSource(region, view.next->media)) {
+    return EnterLoading(view, fx);
+  }
+  if (Is<playback::Playing>(region) && !view.next->media.paused) {
+    return EnterBuffering(view, fx);
+  }
+  return region;
+}
+
 PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
                                    const View& view, const Input& input,
                                    Fx& fx) {
-  const bool waiting_for_data =
-      Is<playback::Loading>(region) || Is<playback::Buffering>(region);
   const bool paused = view.next->media.paused;
-  if (As<LoadStarted>(input) != nullptr) {
-    return Is<playback::Loading>(region) ? region : EnterLoading(view, fx);
+  if (const auto* load = As<LoadStarted>(input)) {
+    return ReduceLoadStarted(region, view, *load, fx);
   }
   if (As<SourceCleared>(input) != nullptr) {
     return playback::Idle{};
@@ -941,18 +981,16 @@ PlaybackRegion ReducePlaybackEvent(const PlaybackRegion& region,
       !Is<playback::Error>(region)) {
     return playback::Ended{};
   }
-  if (As<CanPlay>(input) != nullptr && waiting_for_data) {
+  if (As<CanPlay>(input) != nullptr && CanPlayFrom(region, view.next->media)) {
     return paused ? PlaybackRegion{playback::Paused{}}
                   : PlaybackRegion{playback::Playing{}};
   }
   if (As<PlaybackStarted>(input) != nullptr &&
-      (waiting_for_data || Is<playback::Paused>(region) ||
-       Is<playback::Ended>(region))) {
+      CanStartPlaybackFrom(region, view.next->media)) {
     return playback::Playing{};
   }
-  if (As<Waiting>(input) != nullptr && Is<playback::Playing>(region) &&
-      !paused) {
-    return EnterBuffering(view, fx);
+  if (As<Waiting>(input) != nullptr) {
+    return ReduceWaiting(region, view, fx);
   }
   if (const auto* timer = As<TimerFired>(input);
       timer != nullptr && timer->kind == TimerKind::kSpinner) {
@@ -971,6 +1009,9 @@ PlaybackRegion ReducePlayback(const PlaybackRegion& region, const View& view,
   }
   if (!paused && (Is<playback::Paused>(next) || Is<playback::Ended>(next))) {
     return playback::Playing{};
+  }
+  if (!paused && Is<playback::Idle>(next) && view.next->media.has_source) {
+    return EnterLoading(view, fx);
   }
   if (paused &&
       (Is<playback::Playing>(next) || Is<playback::Buffering>(next))) {
@@ -1174,6 +1215,36 @@ menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
   return column;
 }
 
+bool SameSegment(const std::vector<MenuNode>& items, std::uint32_t first,
+                 std::uint32_t second) {
+  return !items[first].group.empty() &&
+         items[first].group == items[second].group;
+}
+
+std::uint32_t NextLine(const std::vector<MenuNode>& items, std::uint32_t from,
+                       bool down) {
+  const auto count = static_cast<std::uint32_t>(items.size());
+  const std::uint32_t step = down ? 1 : count - 1;
+  std::uint32_t found = from;
+  do {
+    found = (found + step) % count;
+  } while (found != from && SameSegment(items, from, found));
+  if (items[found].group.empty()) {
+    return found;
+  }
+  std::uint32_t first = found;
+  while (first > 0 && SameSegment(items, found, first - 1)) {
+    --first;
+  }
+  for (std::uint32_t index = first;
+       index < count && SameSegment(items, found, index); ++index) {
+    if (items[index].selected) {
+      return index;
+    }
+  }
+  return first;
+}
+
 bool OnFirstFlatPage(const View& view, const menu::Open& open) {
   return ShowsFlat(*view.config, open) && view.next->menu_root != nullptr &&
          OnFlatFirstPage(open, *view.next->menu_root);
@@ -1186,11 +1257,17 @@ MenuRegion NavigateMenu(const menu::Open& open, const View& view,
     return FlatMoved(open, *view.next->menu_root, *view.config, direction);
   }
   menu::Open moved = open;
-  const auto count = static_cast<std::uint32_t>(items.size());
-  if (direction == Direction::kDown) {
-    moved.highlighted = (open.highlighted + 1) % count;
-  } else if (direction == Direction::kUp) {
-    moved.highlighted = (open.highlighted + count - 1) % count;
+  const std::uint32_t at = open.highlighted;
+  const bool forward = Forward(view.config->rtl, direction);
+  if (direction == Direction::kDown || direction == Direction::kUp) {
+    moved.highlighted = NextLine(items, at, direction == Direction::kDown);
+  } else if (forward && at + 1 < items.size() &&
+             SameSegment(items, at, at + 1)) {
+    moved.highlighted = at + 1;
+  } else if (!forward && at > 0 && SameSegment(items, at, at - 1)) {
+    moved.highlighted = at - 1;
+  } else if (forward && !items[at].group.empty()) {
+    return open;
   } else if (ShowsColumns(*view.config, open) && open.path.empty()) {
     return Forward(view.config->rtl, direction) ? EnterCategory(open, items)
                                                 : MenuRegion{open};
@@ -1545,6 +1622,37 @@ bool HoldsChrome(const StatisticsState& statistics) {
          (statistics.hold.has_value() && !statistics.hold->completed);
 }
 
+bool PinsChanged(const chrome::Pinned& pins, const chrome::Pinned& before,
+                 const UiState& previous) {
+  return pins.menu != MenuIsOpen(previous) || pins.pointer != before.pointer ||
+         pins.scrub != Is<scrub::Scrubbing>(previous.scrub) ||
+         pins.statistics != before.statistics;
+}
+
+ChromeRegion AutoHideChrome(const ChromeRegion& region, const View& view,
+                            Fx& fx) {
+  const UiState& next = *view.next;
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  if (hide_delay_ms == 0) {
+    return chrome::Shown{};
+  }
+  const bool pointer = !next.input || *next.input == InputKind::kPointer;
+  const Micros delay =
+      MillisToMicros(next.pointer_outside_player && pointer && !InAdBreak(next)
+                         ? 500
+                         : hide_delay_ms);
+  const Micros deadline = view.now_us + delay;
+  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
+    if (deadline < hiding->deadline_us) {
+      return chrome::AutoHiding{.deadline_us = deadline,
+                                .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+    }
+    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
+  }
+  return chrome::AutoHiding{.deadline_us = deadline,
+                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+}
+
 ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                           const Input& input, Fx& fx) {
   if (InPip(*view.next)) {
@@ -1564,20 +1672,25 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                       .statistics = HoldsChrome(next.statistics)};
   if (As<PointerEntered>(input) != nullptr) {
     pins.pointer = true;
-  } else if (As<PointerLeft>(input) != nullptr) {
+  } else if (As<PointerLeft>(input) != nullptr ||
+             As<PointerLeftPlayer>(input) != nullptr) {
     pins.pointer = false;
   }
   if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
     return chrome::Hidden{};
   }
   const bool activity = IsActivity(input) || InPip(prev);
-  const bool pins_changed = pins.menu != MenuIsOpen(prev) ||
-                            pins.pointer != before.pointer ||
-                            pins.scrub != Is<scrub::Scrubbing>(prev.scrub) ||
-                            pins.statistics != before.statistics;
+  const bool pins_changed = PinsChanged(pins, before, prev);
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!activity && !pins_changed && !playing_changed) {
+  const bool outside_changed =
+      next.pointer_outside_player != prev.pointer_outside_player;
+  const bool ad_changed =
+      next.pointer_outside_player && InAdBreak(next) != InAdBreak(prev);
+  const bool input_changed =
+      next.pointer_outside_player && next.input != prev.input;
+  if (!activity && !pins_changed && !playing_changed && !outside_changed &&
+      !ad_changed && !input_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
@@ -1589,17 +1702,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
-  if (hide_delay_ms == 0) {
-    return chrome::Shown{};
-  }
-  const Micros delay = MillisToMicros(hide_delay_ms);
-  const Micros deadline = view.now_us + delay;
-  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
-    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
-  }
-  return chrome::AutoHiding{.deadline_us = deadline,
-                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+  return AutoHideChrome(region, view, fx);
 }
 
 std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
@@ -2136,6 +2239,11 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   Fx fx{.effects = {}, .next_timer = previous.next_timer};
   ReduceCatalog(next, in);
   ReduceTrackPointer(next, in);
+  if (As<PointerLeftPlayer>(in) != nullptr) {
+    next.pointer_outside_player = true;
+  } else if (As<PointerEnteredPlayer>(in) != nullptr) {
+    next.pointer_outside_player = false;
+  }
   if (const auto* use = As<UseInput>(in)) {
     next.input = use->kind;
   }

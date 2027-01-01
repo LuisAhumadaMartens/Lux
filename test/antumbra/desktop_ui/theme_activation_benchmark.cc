@@ -95,11 +95,11 @@ void ActivateEmbeddedTheme(benchmark::State& state, const char* id) {
     }
   }
 }
-BENCHMARK_CAPTURE(ActivateEmbeddedTheme, classic, "cat.lux.theme.classic")
+BENCHMARK_CAPTURE(ActivateEmbeddedTheme, daylight, "cat.lux.theme.daylight")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ActivateEmbeddedTheme, inline, "cat.lux.theme.inline")
+BENCHMARK_CAPTURE(ActivateEmbeddedTheme, comet, "cat.lux.theme.comet")
     ->Unit(benchmark::kMicrosecond);
-BENCHMARK_CAPTURE(ActivateEmbeddedTheme, edge, "cat.lux.theme.edge")
+BENCHMARK_CAPTURE(ActivateEmbeddedTheme, laser, "cat.lux.theme.laser")
     ->Unit(benchmark::kMicrosecond);
 
 }

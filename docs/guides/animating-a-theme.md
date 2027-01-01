@@ -149,7 +149,7 @@ samples of its response over the segment, so every player draws the same curve.
 
 These are small on purpose. They show how the primitives fit together, not what your theme should look like. Each JSON
 file holds an `animations` member to merge into `theme.json`, and each SVG file replaces the icon of the same name in
-the theme's `icons` folder. They work on top of a copy of the [classic theme](../../themes/classic/theme.json), and the
+the theme's `icons` folder. They work on top of a copy of the [Daylight theme](../../themes/daylight/theme.json), and the
 tests run `lux-theme check` on each of them in that way.
 
 ### Showing the controls

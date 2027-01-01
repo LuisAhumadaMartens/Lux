@@ -94,6 +94,9 @@ void UiDriver::SetDefaultSeekMode(DefaultSeekMode mode) {
 void UiDriver::SetConfig(UiConfig config) {
   const bool menu_changed =
       config.themed_menu != Config().themed_menu ||
+      config.panel_menu != Config().panel_menu ||
+      config.detailed_menu != Config().detailed_menu ||
+      config.quality_bars != Config().quality_bars ||
       config.statistics_in_menu != Config().statistics_in_menu ||
       config.statistics != Config().statistics ||
       config.viewport_controls != Config().viewport_controls ||
@@ -129,8 +132,9 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
       captions_available_sent_ = false;
       chapters_sent_.clear();
       has_sent_ = false;
-      Dispatch(EngineEvent{LoadStarted{.paused = player_.Sample().paused}});
       const PlayerSample sample = player_.Sample();
+      Dispatch(EngineEvent{
+          LoadStarted{.paused = sample.paused, .loading = sample.loading}});
       SyncMedia(sample);
       if (sample.warning) {
         Dispatch(EngineEvent{*sample.warning});
@@ -226,7 +230,8 @@ void UiDriver::OnPlayerSignal(PlayerSignal signal) {
 void UiDriver::Attach() {
   const PlayerSample sample = player_.Sample();
   if (sample.has_source) {
-    Dispatch(EngineEvent{LoadStarted{.paused = sample.paused}});
+    Dispatch(EngineEvent{
+        LoadStarted{.paused = sample.paused, .loading = sample.loading}});
   }
   SyncMedia(sample);
   RefreshMenu();
@@ -238,11 +243,11 @@ void UiDriver::Attach() {
         PlaybackFailed{.code = *sample.error, .facts = sample.error_facts}});
     return;
   }
-  if (sample.warning) {
-    Dispatch(EngineEvent{*sample.warning});
-  }
   if (sample.can_play) {
     Dispatch(EngineEvent{CanPlay{}});
+  }
+  if (sample.warning) {
+    Dispatch(EngineEvent{*sample.warning});
   }
   if (sample.connection) {
     Dispatch(EngineEvent{ConnectionChanged{.loss = sample.connection}});
@@ -550,7 +555,10 @@ void UiDriver::RefreshMenu(bool animate_captions) {
                     viewport != ViewportControls::kMinimal};
   std::shared_ptr<const MenuNode> menu = BuildPlayerMenu(
       tracks, manual_quality_id_, compact, sent_.live && has_sent_,
-      Config().themed_menu, display_hdr_);
+      Config().themed_menu, display_hdr_,
+      {.detailed = Config().detailed_menu,
+       .panel = Config().panel_menu,
+       .quality_bars = Config().quality_bars});
   if (menu_ != nullptr && *menu_ == *menu) {
     return;
   }

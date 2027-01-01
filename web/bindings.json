@@ -115,6 +115,7 @@
     ["getTextTracks", "(): LuxTextTrack[]"],
     ["addTextTrack", "(kind: LuxTextTrackKind, label: string, language: string): LuxTextTrack"],
     ["addTextTrackFromUrl", "(url: string, kind: LuxTextTrackKind, label: string, language: string): LuxTextTrack"],
+    ["removeTextTrack", "(track: LuxTextTrack): void"],
     ["getSetting", "<K extends LuxSettingKey>(key: K): LuxSettingValues[K]"],
     ["setSetting", "<K extends LuxSettingKey>(key: K, value: LuxSettingValues[K]): void"],
     ["setAppSetting", "<K extends LuxSettingKey>(key: K, value: LuxSettingValues[K]): void"],

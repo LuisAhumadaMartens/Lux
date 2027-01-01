@@ -20,7 +20,7 @@ ALTERNATIVES = {
     "bar.near_opacity": 0.16,
     "bar.knob": "never",
     "bar.loaded": True,
-    "bar.chapters": True,
+    "bar.chapters": False,
     "time.mode": "split",
     "time.separator": "|",
     "time.text_px": 15,
@@ -39,7 +39,9 @@ ALTERNATIVES = {
     "shade.rest_opacity": 0.5,
     "settings": "list",
     "skip": "number",
+    "quality": "bars",
     "volume": "upwards",
+    "volume_side": "beside_play",
     "details": True,
 }
 
@@ -126,21 +128,6 @@ class GenerateThemesTest(unittest.TestCase):
     def test_a_deleted_recipe_is_reported(self):
         (self.root / generate_themes.RECIPES / "beta.json").unlink()
         self.assertEqual(self.problems(), [f"themes/beta has no recipe in {generate_themes.RECIPES}"])
-
-    def test_a_theme_written_by_hand_needs_no_recipe(self):
-        self.write_index("classic", "edge", "inline", "alpha", "beta")
-        self.assertEqual(self.problems(), [])
-
-    def test_a_recipe_cannot_replace_a_theme_written_by_hand(self):
-        folder = self.root / "themes/classic"
-        folder.mkdir()
-        (folder / "theme.json").write_text("{}", encoding="utf-8")
-        self.add("Classic")
-        output = io.StringIO()
-        with mock.patch.object(generate_themes, "ROOT", self.root), contextlib.redirect_stderr(output):
-            self.assertEqual(generate_themes.main([]), 1)
-        self.assertIn("themes/classic is written by hand", output.getvalue())
-        self.assertEqual((folder / "theme.json").read_text(encoding="utf-8"), "{}")
 
     def test_an_invisible_track_stays_invisible(self):
         self.add("Alpha", bar={"near_opacity": 0})

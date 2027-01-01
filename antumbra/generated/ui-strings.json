@@ -926,6 +926,20 @@
         "ru": "Качество, сейчас {value}"
       }
     },
+    "menu.quality.playing_now": {
+      "arguments": {
+        "value": "string"
+      },
+      "description": "Line in the quality page of the settings menu that names what plays now, for example 1440p HDR, AV1, 3.9 Mbit/s.",
+      "locales": {
+        "ar-XB": "[Now: {value}]",
+        "ca": "Ara: {value}",
+        "en": "Now: {value}",
+        "en-XA": "[Ñów: {value} ~~~]",
+        "es": "Ahora: {value}",
+        "ru": "Сейчас: {value}"
+      }
+    },
     "menu.speed": {
       "arguments": {},
       "description": "Settings menu entry that opens the list of playback speeds.",
@@ -1111,6 +1125,18 @@
         "en-XA": "[Úp ñéxt íñ {seconds} ~~~]",
         "es": "A continuación en {seconds}",
         "ru": "Далее через {seconds}"
+      }
+    },
+    "seek.ad_mark": {
+      "arguments": {},
+      "description": "Short word beside the time above the seek line when the pointed place is an advertisement not yet played.",
+      "locales": {
+        "ar-XB": "[Ad]",
+        "ca": "Anunci",
+        "en": "Ad",
+        "en-XA": "[Ád ~~~]",
+        "es": "Anuncio",
+        "ru": "Реклама"
       }
     },
     "statistics.audio": {

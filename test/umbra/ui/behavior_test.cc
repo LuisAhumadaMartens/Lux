@@ -155,6 +155,148 @@ TEST(AutoHide, PointerOverTheControlsPinsTheChrome) {
   EXPECT_FALSE(ChromeShown(harness));
 }
 
+TEST(AutoHide, LeavingThePlayerShortensTheDeadlineAndClearsPointerPin) {
+  for (const bool over_controls : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    if (over_controls) {
+      harness.Send(PointerEntered{});
+    }
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(499);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, ReenteringThePlayerRestoresTheNormalDeadline) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(499);
+  harness.Send(PointerEnteredPlayer{});
+  harness.AdvanceMillis(2999);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, LeavingDuringScrubWaitsUntilReleaseOrCancel) {
+  for (const bool cancel : {false, true}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(PointerEntered{});
+    harness.Send(ScrubBegin{.fraction = 0.25});
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(5000);
+    EXPECT_TRUE(ChromeShown(harness));
+    if (cancel) {
+      harness.Send(ScrubCancel{});
+    } else {
+      harness.Send(ScrubEnd{});
+    }
+    harness.AdvanceMillis(499);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, LeavingWhileMenuIsOpenWaitsUntilItCloses) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SampleMenu()});
+  harness.Send(OpenMenu{});
+  ASSERT_TRUE(MenuIsOpen(harness.State()));
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(MenuBack{});
+  harness.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, LeavingWhilePausedWaitsUntilPlaybackResumes) {
+  Harness harness;
+  harness.Prepare(false);
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.Send(PlaybackStarted{});
+  harness.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, PlayerLeaveDoesNotHideDuringLoadingErrorOrEnd) {
+  for (const Input& transition :
+       {Input{Waiting{}}, Input{LoadStarted{}},
+        Input{PlaybackFailed{.code = base::ErrorCode::kNetworkTimeout}},
+        Input{PlaybackEnded{}}}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(200);
+    harness.Send(transition);
+    harness.AdvanceMillis(5000);
+    EXPECT_TRUE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, ReenteringDuringScrubRestoresNormalDeadline) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ScrubBegin{.fraction = 0.25});
+  harness.Send(PointerLeftPlayer{});
+  harness.Send(PointerEnteredPlayer{});
+  harness.Send(ScrubEnd{});
+  harness.AdvanceMillis(2999);
+  EXPECT_TRUE(ChromeShown(harness));
+  harness.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(harness));
+}
+
+TEST(AutoHide, PlayerLeaveDoesNotShortenAdOrOtherInputDelays) {
+  Harness ad;
+  ad.Prepare(true);
+  ad.Send(PointerLeftPlayer{});
+  ad.AdvanceMillis(200);
+  ad.Send(AdBreakStarted{});
+  ad.AdvanceMillis(500);
+  EXPECT_TRUE(ChromeShown(ad));
+  ad.Send(AdBreakEnded{});
+  ad.AdvanceMillis(499);
+  EXPECT_TRUE(ChromeShown(ad));
+  ad.AdvanceMillis(1);
+  EXPECT_FALSE(ChromeShown(ad));
+
+  for (const InputKind kind : {InputKind::kTouch, InputKind::kRemote}) {
+    Harness harness;
+    harness.Prepare(true);
+    harness.Send(UseInput{.kind = kind});
+    harness.Send(PointerLeftPlayer{});
+    harness.AdvanceMillis(2999);
+    EXPECT_TRUE(ChromeShown(harness));
+    harness.AdvanceMillis(1);
+    EXPECT_FALSE(ChromeShown(harness));
+  }
+}
+
+TEST(AutoHide, PlayerLeaveRespectsAlwaysOnControls) {
+  UiConfig config;
+  config.auto_hide_ms = 0;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(PointerEntered{});
+  harness.Send(PointerLeftPlayer{});
+  harness.AdvanceMillis(5000);
+  EXPECT_TRUE(ChromeShown(harness));
+}
+
 TEST(AutoHide, ATapTogglesTheChrome) {
   Harness harness;
   harness.Prepare(false);
@@ -1635,7 +1777,63 @@ TEST(Menu, AListFollowsItsCategoryWhenTheItemsChange) {
   EXPECT_EQ(harness.Snapshot()->menu.path, std::vector<std::uint32_t>{1});
 }
 
-MenuNode FlatSection(std::string id, std::vector<std::string> choices,
+std::shared_ptr<const MenuNode> SegmentedMenu() {
+  MenuNode page{.id = "picture",
+                .label_key = "menu.picture",
+                .kind = MenuItemKind::kSubmenu,
+                .selected = false,
+                .children = {},
+                .label_args = {}};
+  for (const auto& [id, group, selected] :
+       {std::tuple{"row", "", false}, std::tuple{"a", "menu.codec", false},
+        std::tuple{"b", "menu.codec", true},
+        std::tuple{"c", "menu.codec", false}}) {
+    page.children.push_back(MenuNode{.id = id,
+                                     .label_key = "menu.literal",
+                                     .kind = MenuItemKind::kChoice,
+                                     .selected = selected,
+                                     .children = {},
+                                     .label_args = {},
+                                     .video = std::nullopt,
+                                     .group = group});
+  }
+  MenuNode root;
+  root.children.push_back(std::move(page));
+  return std::make_shared<const MenuNode>(std::move(root));
+}
+
+TEST(Menu, ASegmentIsOneLineThatLeftAndRightWalk) {
+  UiConfig config;
+  config.themed_menu = true;
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(SetMenu{.root = SegmentedMenu()});
+  harness.Send(OpenMenu{});
+  harness.Send(MenuActivate{});
+  const auto at = [&harness] { return harness.Snapshot()->menu.highlighted; };
+  const auto go = [&harness](Direction direction) {
+    harness.Send(MenuNavigate{.direction = direction});
+  };
+  go(Direction::kDown);
+  EXPECT_EQ(at(), 2U);
+  go(Direction::kRight);
+  EXPECT_EQ(at(), 3U);
+  go(Direction::kRight);
+  EXPECT_EQ(at(), 3U);
+  go(Direction::kLeft);
+  go(Direction::kLeft);
+  EXPECT_EQ(at(), 1U);
+  go(Direction::kDown);
+  EXPECT_EQ(at(), 0U);
+  go(Direction::kUp);
+  EXPECT_EQ(at(), 2U);
+  go(Direction::kLeft);
+  EXPECT_EQ(at(), 1U);
+  go(Direction::kLeft);
+  EXPECT_TRUE(harness.Snapshot()->menu.path.empty());
+}
+
+MenuNode FlatSection(const std::string& id, std::vector<std::string> choices,
                      std::size_t chosen) {
   MenuNode node{.id = id,
                 .label_key = "menu.literal",

@@ -1102,6 +1102,7 @@ void PaintFill(DrawList& list, const MenuRowLayout& row, const Painting& paint,
       break;
     case MenuRowShape::kRow:
     case MenuRowShape::kOpener:
+    case MenuRowShape::kBar:
       if (hovered) {
         list.FillRoundedRect(row.hit, radius, Scaled(kInk, alpha * kHoverFill));
       }

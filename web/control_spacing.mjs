@@ -11,6 +11,9 @@ const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
+export const SEEK_AREA = Object.freeze({
+  pointer: 14, "touch-above": 26, "touch-below": 14, "split-above": 12, "split-below": 16, edge: 46,
+});
 const INSET_GLASS = Object.freeze({ side: 20, bottom: 16, block: 12, inline: 18, radius: 18 });
 const PORTRAIT_GLASS = Object.freeze({ side: 12, bottom: 12, block: 12, inline: 14, radius: 18 });
 const SMALL_GLASS = Object.freeze({ side: 8, bottom: 8, block: 9, inline: 12, radius: 14 });
@@ -39,6 +42,7 @@ const CAPTION_TEXT = Object.freeze({ compact: 15, small: 13, narrow: 12 });
 const PORTRAIT = Object.freeze({ side_px: 16, bottom_px: 18, gap_px: 12, button_gap_px: 16 });
 const COMPACT = Object.freeze({ side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, text_px: 13 });
 const SMALL = Object.freeze({ side_px: 12, bottom_px: 10, gap_px: 11, button_gap_px: 14, text_px: 12 });
+const EDGE_TRACK = 4;
 
 function buttonReach(reach, { touch, tv }) {
   if (tv) return { above: reach, across: reach, below: reach };
@@ -84,18 +88,21 @@ export function controlSpacing(spacing, { width, height, touch, tv, target, edge
   const rowGap = sizes.row_gap_px * scale;
   const bottom = sizes.bottom_px * scale;
   const button = buttonReach(reach, { touch, tv });
+  const room = bottom + (inset?.bottom ?? 0);
+  const below = Math.min(edge ? Math.max(room - EDGE_TRACK * scale, 0) : room, button.below);
   const halfRow = Math.floor(rowGap / 2);
   return {
     box,
     gap: sizes.gap_px * scale,
     buttonGap,
+    muteGap: (touch ? Math.max(sizes.gap_px, TOUCH_BUTTON_GAP) : sizes.gap_px) * scale,
     rowGap,
     side: sizes.side_px * scale,
     bottom,
-    buttonAbove: button.above,
+    buttonAbove: button.above + Math.min(room, button.below) - below,
     buttonAcross: Math.min(buttonGap / 2, button.across),
-    buttonBelow: Math.min(bottom + (inset?.bottom ?? 0), button.below),
-    rowReach: tv ? Math.min(halfRow, reach) : button.above,
+    buttonBelow: below,
+    rowReach: tv ? Math.min(halfRow, reach) : Math.min(button.above, Math.max(rowGap, TOUCH_REACH)),
     seekReach: Math.min(rowGap - halfRow, reach),
     glassTop: inset === null ? GLASS_TOP * scale : inset.block,
     glass: inset,

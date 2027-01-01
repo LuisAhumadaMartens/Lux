@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/cursor_visibility.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/input_translator.h"
@@ -37,6 +38,7 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/system_fonts.h"
 #include "umbra/player/text_track.h"
+#include "umbra/text/caption_style.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
@@ -93,6 +95,8 @@ class DesktopUi {
   void SetCaptionBitmaps(
       std::vector<std::shared_ptr<const umbra::player::BitmapCue>> bitmaps);
   void SetCaptionPreferences(penumbra::CaptionPreferences preferences);
+  void SetCaptionAppearance(
+      std::optional<umbra::text::CaptionAppearance> appearance);
   void SetCaptionLayout(const CaptionLayoutOptions& options);
   void SetNextVideo(std::optional<NextVideoCard> next);
   [[nodiscard]] bool WantsStatistics() const;
@@ -118,8 +122,10 @@ class DesktopUi {
   bool FollowGamut(penumbra::desktop::OverlayGamut gamut);
   bool ApplyInputDensity();
   void RevealVolume(bool volume_key, std::int64_t now_us);
+  void DispatchPastHiddenVolume(umbra::ui::Input input);
   void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
+  void HandleErrorBoundary(const SDL_Event& event);
   void RunErrorAction(ErrorAction action);
   void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);
   void ExpireScroll();
@@ -136,6 +142,7 @@ class DesktopUi {
   void DispatchCloseStatistics();
   void RememberStatisticsCode();
   [[nodiscard]] bool StatisticsMoving() const;
+  void AdvanceVolume(LayoutInput& layout_input);
   void UpdateLayout(Size viewport);
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
@@ -169,11 +176,14 @@ class DesktopUi {
   std::shared_ptr<const FontFace> shared_face_;
   std::shared_ptr<TextShaper> shaper_;
   std::shared_ptr<UiOverlayBuilder> overlay_;
+  CursorVisibility cursor_;
   InputTranslator translator_;
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;
   ChromeFade volume_fade_;
   ChromeFade volume_motion_;
+  ChromeFade volume_thicken_;
+  bool volume_shown_ = false;
   ChromeFade notice_fade_;
   std::optional<std::int64_t> error_since_us_;
   bool error_arriving_ = false;
@@ -198,6 +208,7 @@ class DesktopUi {
   std::vector<std::shared_ptr<const umbra::player::BitmapCue>> caption_bitmaps_;
   std::int64_t caption_media_time_us_ = 0;
   penumbra::CaptionPreferences caption_preferences_;
+  std::optional<umbra::text::CaptionAppearance> caption_appearance_;
   CaptionLayoutOptions caption_layout_;
   std::unique_ptr<CaptionMotions> caption_motions_;
   std::vector<std::string> caption_tracks_;

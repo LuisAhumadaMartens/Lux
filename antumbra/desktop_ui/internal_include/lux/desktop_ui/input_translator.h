@@ -43,16 +43,23 @@ class InputTranslator {
     return using_touch_ && !touch_seek_ended_;
   }
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
+  [[nodiscard]] bool VolumeDragging() const { return drag_ == Drag::kVolume; }
   [[nodiscard]] bool VolumeOpen() const {
     return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
   }
   [[nodiscard]] bool VolumeClosePending() const {
-    return volume_close_us_.has_value();
+    return volume_close_us_.has_value() || volume_open_us_.has_value();
+  }
+  [[nodiscard]] bool VolumePointed() const {
+    return volume_pointed_ || drag_ == Drag::kVolume;
   }
   bool ExpireVolume(std::int64_t now_us);
   void RevealVolume(std::int64_t now_us);
   void CloseVolume() {
     volume_close_us_.reset();
+    volume_open_us_.reset();
+    volume_opened_at_.reset();
+    volume_pointed_ = false;
     volume_hovered_ = false;
     volume_tapped_ = false;
   }
@@ -109,9 +116,12 @@ class InputTranslator {
                            std::vector<umbra::ui::Input>& out);
   void Leave(std::vector<umbra::ui::Input>& out);
   void MoveDrag(Point point, const Layout& layout,
-                std::vector<umbra::ui::Input>& out) const;
+                std::vector<umbra::ui::Input>& out);
+  void MoveVolumeDrag(Point point, const Layout& layout,
+                      std::vector<umbra::ui::Input>& out);
   void OnMotion(const SDL_MouseMotionEvent& motion, const Layout& layout,
                 bool chrome_visible, std::vector<umbra::ui::Input>& out);
+  void UpdatePointerBand(bool in_band, std::vector<umbra::ui::Input>& out);
   void OnTouchMotion(Point point, const Layout& layout,
                      std::vector<umbra::ui::Input>& out);
   void OnMouseButton(const SDL_MouseButtonEvent& button, const Layout& layout,
@@ -121,7 +131,7 @@ class InputTranslator {
   void OnButtonDown(Point point, bool touch, const Layout& layout,
                     bool chrome_visible, std::vector<umbra::ui::Input>& out);
   void PressControl(const ControlLayout& control, Point point, bool touch,
-                    std::vector<umbra::ui::Input>& out);
+                    const Layout& layout, std::vector<umbra::ui::Input>& out);
   void OnButtonUp(const SDL_MouseButtonEvent& button, Point point,
                   const Layout& layout, bool chrome_visible,
                   std::span<const std::string> seek_devices,
@@ -136,6 +146,7 @@ class InputTranslator {
                         std::span<const std::string> seek_devices,
                         std::vector<umbra::ui::Input>& out);
 
+  void ReleaseDrag(std::vector<umbra::ui::Input>& out);
   void CancelPress(std::vector<umbra::ui::Input>& out);
   void ScrollMenuByTouch(Point point, float anchor_y, const MenuLayout& menu,
                          std::vector<umbra::ui::Input>& out);
@@ -170,7 +181,10 @@ class InputTranslator {
   void ReleaseInMenu(const MenuLayout& menu, std::optional<std::size_t> row,
                      bool over_close, std::vector<umbra::ui::Input>& out);
 
-  void UpdateVolumeHover(bool hovered, std::int64_t delay_us);
+  void UpdateVolumeHover(bool hovered, std::int64_t delay_us,
+                         bool right_group = false);
+  void StartVolumePull(Point point, const Layout& layout,
+                       std::vector<umbra::ui::Input>& out);
   void CloseVolumeAfter(std::int64_t delay_us);
 
   Interaction interaction_;
@@ -191,6 +205,13 @@ class InputTranslator {
   std::optional<Uint64> volume_scroll_ns_;
   bool using_touch_ = false;
   std::optional<std::int64_t> volume_close_us_;
+  std::optional<std::int64_t> volume_open_us_;
+  std::optional<Point> volume_opened_at_;
+  std::optional<Point> volume_pull_;
+  std::optional<Point> volume_held_;
+  bool volume_waits_ = false;
+  bool volume_held_finger_ = false;
+  bool volume_pointed_ = false;
   std::int64_t now_us_ = 0;
   bool volume_hovered_ = false;
   bool volume_tapped_ = false;
@@ -199,6 +220,7 @@ class InputTranslator {
   bool pointer_in_band_ = false;
   bool track_reported_ = false;
   bool press_started_on_video_ = false;
+  bool volume_leave_pending_ = false;
   std::optional<TimeSide> pressed_clock_;
   bool chrome_visible_at_press_ = false;
 };

@@ -120,7 +120,7 @@ The driver turns a signal into engine events for the machine.
 
 | Signal | Engine events, in order |
 | --- | --- |
-| `kLoadStart` | `LoadStarted{paused}`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
+| `kLoadStart` | `LoadStarted{paused, loading}`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
 | `kEmptied` | `SourceCleared{paused}`, then the menu. The manual quality choice and the last shown caption track are cleared. |
 | `kCanPlay` | Changed media events, then `CanPlay` |
 | `kPlaying` | `PlaybackStarted` |
@@ -140,9 +140,12 @@ The driver turns a signal into engine events for the machine.
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
 
-`LoadStarted` and `SourceCleared` carry the player's `paused` attribute. The media load algorithm pauses a playing
-element without firing `pause`, so this is the only signal that moves the play button back to Play on a source change. A
-`play()` made before these signals arrive is kept, because the sample already reads as not paused.
+`LoadStarted` and `SourceCleared` carry the player's `paused` attribute. `LoadStarted` also carries whether the sample
+is loading. The media load algorithm pauses a playing element without firing `pause`, so this is the only signal that
+moves the play button back to Play on a source change. The driver keeps a `play()` request made before these signals
+arrive because the sample already reads as not paused. If the player has a source but no load is in progress, the
+playback region stays idle and the play control stays available. `Waiting` moves it to loading once playback waits for
+data.
 
 The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
 presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
@@ -157,8 +160,8 @@ A driver can be created over a player in any state. It reads one sample and disp
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
 otherwise `PlaybackWarned` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted`
 when it can start and is not paused, `Seeking` or
-`Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused but cannot play yet shows as
-loading until its `canplay` or `playing` event arrives.
+`Seeked{position}`, and `PlaybackEnded` when ended. An unpaused player stays in the loading state until it receives its
+`canplay` or `playing` event. A source at rest stays idle until playback waits for data.
 
 ## Effects
 
@@ -208,6 +211,19 @@ so does destroying the adapter.
 `PlayerSignal::kSeeked` does not say which seek finished, and events are delivered after the player has moved on. The
 driver drops the signal while the player reports `seeking`, so an earlier seek neither sends the next drag position
 nor clears the seeking state of the release seek. That keeps the bar, the time and the picture from moving back.
+
+### Pointer leaving the player
+
+The host reports a mouse leaving or re-entering the whole player, including at the window edge, with
+`PointerLeftPlayer` and `PointerEnteredPlayer`. These are distinct from `PointerEntered` and `PointerLeft`, which
+pin and unpin the controls while the pointer is over them. Leaving the player also clears the controls' pointer pin.
+
+While content is playing, a player leave starts a 500 ms auto-hide delay. Reentry restores the configured pointer
+inactivity delay. An open menu or seek scrub keeps the controls shown; if the pointer is still outside when it
+closes or the scrub ends, the 500 ms starts then. Hosts defer a volume-drag leave until release outside, because
+volume dragging has no shared scrub state. Paused, loading, error and ended playback do not start the delay, and ads
+retain their normal auto-hide behaviour. A zero pointer delay keeps controls always on; touch and remote input keep
+their own delays. Shortening an existing deadline arms a new timer generation so the old timer cannot hide early.
 
 ## Live configuration
 
@@ -331,6 +347,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SCRUB_END`, `SCRUB_CANCEL` | — | — |
 | `SET_VOLUME` | — | Volume, 0 to 1 |
 | `SHOW_CONTROLS`, `HIDE_CONTROLS`, `TOGGLE_CONTROLS`, `POINTER_ACTIVITY`, `POINTER_ENTERED`, `POINTER_LEFT` | — | — |
+| `POINTER_LEFT_PLAYER`, `POINTER_ENTERED_PLAYER` | — | — |
 | `NAVIGATE`, `MOVE_FOCUS`, `MENU_NAVIGATE` | `LUX_UI_DIRECTION_*` | — |
 | `BACK`, `ACTIVATE_FOCUSED`, `FOCUS_CHROME`, `PASS_BACK` | — | — |
 | `ACTIVATE`, `FOCUS_CONTROL`, `ACTIVATE_CUSTOM` | A `control_id` from the controls section, 1 to 65535 | — |
@@ -513,7 +530,9 @@ golden file that records it.
 ### `menu`
 
 `open`, `path` (the indices of the open submenus), `highlighted` (an index in the open level) and `root`. `root` is
-`null` or a node: `{id, label_key, kind, selected, label_args, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`null` or a node: `{id, label_key, kind, selected, label_args, group, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`group` is present only on a choice that is drawn with its neighbours as one control: `menu.quality` for the quality
+bars, and `menu.picture` or `menu.codec` for a segmented control inside a page. It is also the key of their label.
 `label_args` is present only when the label has arguments; a track label arrives as `label_key` `menu.literal` with
 the argument `text`.
 

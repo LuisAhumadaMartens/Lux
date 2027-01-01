@@ -74,6 +74,7 @@
   <string name="menu_quality_auto" formatted="false">Auto</string>
   <string name="menu_quality_auto_now" formatted="false">Auto, {value}</string>
   <string name="menu_quality_now" formatted="false">Qualitat, ara {value}</string>
+  <string name="menu_quality_playing_now" formatted="false">Ara: {value}</string>
   <string name="menu_speed" formatted="false">Velocitat</string>
   <string name="menu_speed_normal" formatted="false">Normal</string>
   <string name="menu_subtitles" formatted="false">Subtítols</string>
@@ -89,6 +90,7 @@
   <string name="notice_subtitles" formatted="false">No es poden mostrar els subtítols.</string>
   <string name="notice_up_next" formatted="false">A continuació</string>
   <string name="notice_up_next_in" formatted="false">A continuació en {seconds}</string>
+  <string name="seek_ad_mark" formatted="false">Anunci</string>
   <string name="statistics_audio" formatted="false">Àudio</string>
   <string name="statistics_bitrate" formatted="false">Taxa de bits</string>
   <string name="statistics_buffer" formatted="false">Memòria</string>

@@ -23,6 +23,7 @@ struct Playhead {
 };
 
 struct Media {
+  bool has_source = false;
   bool paused = true;
   double volume = 1;
   bool muted = false;
@@ -262,6 +263,7 @@ struct UiState {
   bool connection_announced = false;
   std::uint64_t connection_notices = 0;
   std::optional<InputKind> input;
+  bool pointer_outside_player = false;
   bool captions = false;
   bool captions_available = false;
   bool fullscreen_available = true;

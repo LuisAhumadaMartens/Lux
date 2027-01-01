@@ -12,6 +12,7 @@
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/menu_groups.h"
 #include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_sheet.h"
 #include "lux/desktop_ui/menu_style.h"
@@ -337,6 +338,9 @@ class SettingsPanel {
                          : 0.0F;
     const float row = (touch_ ? kPanelTouchRow : kPanelRow) * scale_;
     const std::vector<MenuNode>& items = level_->node->children;
+    if (HasGroups(*level_->node)) {
+      return PlaceGroups(header, row);
+    }
     const bool divided = HasDivider(items);
     const Frame frame = PlaceFrame();
     const float chrome = (2 * kPanelPadding * scale_) + header +
@@ -349,12 +353,7 @@ class SettingsPanel {
     menu_.page = Shared(*level_->node);
     menu_.full_player = full_player_;
     menu_.more_below = last < items.size();
-    menu_.look = MenuPanelLook{
-        .scale = scale_,
-        .corner = frame.corner,
-        .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
-        .captions_aside = full_player_ ? 0.0F : kPanelCaptionsAside * scale_,
-        .television = television_};
+    menu_.look = LookOf(frame);
     const float used = (static_cast<float>(last - first) * row) + header +
                        (2 * kPanelPadding * scale_) +
                        DividerSpace(items, first, last);
@@ -364,16 +363,7 @@ class SettingsPanel {
                       ? Rect{0, 0, width, height}
                       : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
                              frame.width, wanted};
-    top_ = menu_.panel.y + (kPanelPadding * scale_);
-    if (compact_) {
-      PlaceClose();
-    }
-    if (page) {
-      PlaceHeader(header);
-    } else if (compact_) {
-      PlaceTitle(header);
-    }
-    menu_.look->list_top = top_;
+    PlaceHeading(header);
     const bool cut_top =
         scrolls && !menu_.more_below &&
         PlaceCutTop(items, first, row, menu_.panel.height - used);
@@ -399,6 +389,99 @@ class SettingsPanel {
     float available = 0;
     float corner = 0;
   };
+
+  [[nodiscard]] MenuPanelLook LookOf(const Frame& frame) const {
+    return MenuPanelLook{
+        .scale = scale_,
+        .corner = frame.corner,
+        .opacity = full_player_ ? kPanelSmallOpacity : 0.0F,
+        .captions_aside = full_player_ ? 0.0F : kPanelCaptionsAside * scale_,
+        .television = television_};
+  }
+
+  void PlaceHeading(float header) {
+    top_ = menu_.panel.y + (kPanelPadding * scale_);
+    if (compact_) {
+      PlaceClose();
+    }
+    if (level_->parent != nullptr) {
+      PlaceHeader(header);
+    } else if (compact_) {
+      PlaceTitle(header);
+    }
+    if (menu_.look) {
+      menu_.look->list_top = top_;
+    }
+  }
+
+  MenuLayout PlaceGroups(float header, float row) {
+    const auto [width, height] = metrics_->input->viewport;
+    const Frame frame = PlaceFrame();
+    const MenuGroupMetrics groups{.input = metrics_->input,
+                                  .font = metrics_->font,
+                                  .scale = scale_,
+                                  .touch = touch_,
+                                  .mirrored = metrics_->mirrored,
+                                  .left = 0,
+                                  .width = 0};
+    const std::vector<MenuBlock> blocks =
+        MenuBlocks(groups, *level_->node, row);
+    const float chrome = (2 * kPanelPadding * scale_) + header;
+    float total = 0;
+    float shown = 0;
+    for (const MenuBlock& block : blocks) {
+      total += block.height;
+      const std::size_t at = view_model_->menu.highlighted;
+      if (at >= block.first && at < block.last) {
+        shown = total;
+      }
+    }
+    const float wanted = std::min(chrome + total, frame.available);
+    const float visible = std::max(0.0F, wanted - chrome);
+    const float scroll =
+        std::clamp(shown - visible, 0.0F, std::max(0.0F, total - visible));
+
+    menu_.page = Shared(*level_->node);
+    menu_.full_player = full_player_;
+    menu_.more_below = total - scroll > visible + kFitTolerance;
+    menu_.look = LookOf(frame);
+    menu_.panel = full_player_
+                      ? Rect{0, 0, width, height}
+                      : Rect{frame.x, std::max(0.0F, frame.bottom - wanted),
+                             frame.width, wanted};
+    PlaceHeading(header);
+    const float list_top = top_;
+    const float list_bottom = menu_.panel.Bottom();
+    top_ -= scroll;
+    const Rect across = RowRect(0);
+    MenuGroupMetrics placed = groups;
+    placed.left = across.x;
+    placed.width = across.width;
+    for (const MenuBlock& block : blocks) {
+      const float top = top_;
+      if (top + block.height > list_top && top < list_bottom) {
+        if (block.kind == MenuBlockKind::kRow) {
+          PlaceItem(level_->node->children, block.first, false, block.height);
+        } else {
+          for (MenuRowLayout& made : PlaceMenuBlock(
+                   placed, *level_->node, view_model_->menu.root, block, top)) {
+            menu_.rows.push_back(std::move(made));
+          }
+        }
+      }
+      top_ = top + block.height;
+    }
+    for (MenuRowLayout& made : menu_.rows) {
+      if (made.header) {
+        continue;
+      }
+      const float from = std::max(made.hit.y, list_top);
+      const float to = std::min(made.hit.Bottom(), list_bottom);
+      made.hit.y = from;
+      made.hit.height = std::max(0.0F, to - from);
+    }
+    return std::move(menu_);
+  }
 
   [[nodiscard]] std::shared_ptr<const MenuNode> Shared(
       const MenuNode& node) const {
@@ -592,7 +675,8 @@ class SettingsPanel {
                row.hit.width - (2 * padding), 1};
     }
     const MenuRowText text =
-        MenuRowTextOf(item, *level_->node, *metrics_->input->catalogue);
+        MenuRowTextOf(item, *level_->node, *metrics_->input->catalogue,
+                      metrics_->style->detailed);
     row.label = Text(text.label);
     const float side = kPanelIcon * scale_;
     float label = padding;
@@ -698,12 +782,17 @@ class SettingsPanel {
 }
 
 std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
+  std::optional<std::size_t> category;
   for (std::size_t index = 0; index < rows.size(); ++index) {
-    if (rows[index].hit.Contains(point)) {
+    if (!rows[index].press.value_or(rows[index].hit).Contains(point)) {
+      continue;
+    }
+    if (!rows[index].category) {
       return index;
     }
+    category = index;
   }
-  return std::nullopt;
+  return category;
 }
 
 namespace {

@@ -78,7 +78,6 @@ inline constexpr float kAwakeRailOpacity = 0.3F;
 inline constexpr float kTvRailMinimumOpacity = 0.2F;
 inline constexpr float kTvFocusRailOpacity = 0.36F;
 inline constexpr float kSeekBufferOpacity = 0.26F;
-inline constexpr float kSeekPreviewOpacity = 0.25F;
 inline constexpr float kSeekKnobDiameter = 14.0F;
 inline constexpr float kTvTrackScale = 1.5F;
 inline constexpr float kFocusTrackGrowth = 3.0F;
@@ -106,10 +105,6 @@ inline constexpr std::int64_t kShadeHideDurationUs = 110'000;
 inline constexpr std::int64_t kTvShadeDurationUs = 360'000;
 inline constexpr std::int64_t kTvShadeHideDurationUs = 240'000;
 inline constexpr Rgba kProgressRailColour{1, 1, 1, 1};
-inline constexpr Rgba kChapterCutColour{10.0F / 255, 12.0F / 255, 22.0F / 255,
-                                        0.92F};
-inline constexpr float kChapterCutWidth = 4.0F;
-inline constexpr float kChapterCutOverhang = 1.0F;
 inline constexpr float kAdRailOpacity = 0.22F;
 inline constexpr float kMinimumAdTrackWidth = 20.0F;
 inline constexpr std::int64_t kClockSecondUs = 1'000'000;
@@ -135,6 +130,15 @@ inline constexpr ButtonReach kPointerReachTrim{
     .above = 0, .across = 2, .below = 0};
 inline constexpr ButtonReach kTouchReachTrim{
     .above = 2, .across = 1, .below = -2};
+struct SeekReach {
+  float above = 0;
+  float below = 0;
+};
+
+inline constexpr SeekReach kPointerSeekReach{.above = 14, .below = 14};
+inline constexpr SeekReach kTouchSeekReach{.above = 26, .below = 14};
+inline constexpr SeekReach kSplitSeekReach{.above = 12, .below = 16};
+inline constexpr float kEdgeSeekReach = 46.0F;
 inline constexpr float kTouchRowGap = 18.0F;
 inline constexpr float kTouchEdgeLift = 32.0F;
 inline constexpr float kGlassBarTop = 12.0F;

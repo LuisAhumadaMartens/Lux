@@ -27,6 +27,7 @@ The report records what an application can call, not what plays on Android today
 | `Player::Load` | `LuxPlayer.load`, `LuxPlayer.prepare` | Bound | Bound. `prepare` also sets the source and suspends until its metadata is loaded. |
 | `Player::Pause` | `LuxPlayer.pause` | Bound | Bound. |
 | `Player::Play` | `LuxPlayer.play`, `LuxPlayer.awaitPlay` | Bound | Bound. `awaitPlay` suspends until the request settles. |
+| `Player::RemoveTextTrack` | `LuxPlayer.removeTextTrack` | Bound | Bound. |
 | `Player::ReportClientSideAdBreak` | `LuxPlayer.reportClientSideAdBreak` | Bound | Bound. |
 | `Player::SeekToContentTime` | `LuxPlayer.seekToContentTime` | Bound | Bound. |
 | `Player::SeekToLive` | `LuxPlayer.seekToLive` | Bound | Bound. |
@@ -237,7 +238,7 @@ Proposed exclusions await maintainer review.
 |---|---:|---|---|
 | `lux/design_tokens/design_tokens.h` | 220 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
 | `lux/design_tokens/theme_ids.h` | 139 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
-| `lux/desktop_ui/desktop_window.h` | 79 | Proposed exclusion | This is the native desktop window and its options. Android hosts its own player view. |
+| `lux/desktop_ui/desktop_window.h` | 92 | Proposed exclusion | This is the native desktop window and its options. Android hosts its own player view. |
 | `penumbra/interface/crypto_provider.h` | 30 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/decoded_frame.h` | 48 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/decoder_types.h` | 30 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
@@ -260,7 +261,7 @@ Proposed exclusions await maintainer review.
 | `umbra/base/error_catalogue.h` | 24 | Proposed exclusion | Native error category and severity types, catalogue storage and lookup serve the C++ engine. |
 | `umbra/base/error_detail.h` | 9 | Proposed exclusion | LuxPlayerError exposes the error code and message. The engine keeps the native context map and causal chain. |
 | `umbra/base/url_redactor.h` | 16 | Proposed exclusion | Redaction runs in the engine before Kotlin receives diagnostic data. |
-| `umbra/c_api/abi.h` | 285 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
+| `umbra/c_api/abi.h` | 287 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
 | `umbra/c_api/c_api.h` | 369 | Proposed exclusion | Direct access to raw handles, buffers, callbacks and constants. JNI translates them at the binding boundary. Functions are checked separately. |
 | `umbra/c_api/error_codes.h` | 40 | Bound | Kotlin generates the matching error constants from the same catalogue. |
 | `umbra/drm/drm.h` | 72 | Follow-up | #235 covers the SDK key-system configuration and session API. |
@@ -281,7 +282,7 @@ Proposed exclusions await maintainer review.
 
 ## C ABI functions
 
-The JNI sources call 125 C ABI functions. These are not called.
+The JNI sources call 126 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|
