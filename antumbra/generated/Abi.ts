@@ -390,6 +390,8 @@ export enum LuxUiIntent {
   StatisticsClose = 57,
   ReportAdVolume = 58,
   ToggleErrorDetails = 59,
+  PointerLeftPlayer = 60,
+  PointerEnteredPlayer = 61,
 }
 
 export interface LuxLoadStartEvent {

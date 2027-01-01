@@ -917,6 +917,21 @@ test("a phone falls back to its dialog if native fullscreen refuses the request"
   assert.equal(t.controller.fullscreenMode, "pseudo");
 });
 
+test("a tablet fills the page after a slide if the browser refuses fullscreen without a tap", async () => {
+  const t = setup({ phone: false });
+  t.win.Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("Cannot request fullscreen without transient activation"));
+  t.controller.attach();
+  await assert.rejects(t.controller.enterFullscreen(), { name: "TypeError" });
+  assert.equal(t.controller.fullscreen, false);
+  const changes = [];
+  await t.controller.enterFullscreen(undefined, (change) => { changes.push("page"); change(); }, true);
+  assert.deepEqual(changes, ["page"]);
+  assert.equal(t.controller.fullscreenMode, "pseudo");
+  assert.equal(t.dialog.open, true);
+  await t.controller.exitFullscreen();
+  assert.equal(t.controller.fullscreen, false);
+});
+
 test("an active native session hands off to the ad dialog, then restores on native confirmation", async () => {
   const t = setup({ doc: { fullscreenEnabled: false } });
   const modes = [];

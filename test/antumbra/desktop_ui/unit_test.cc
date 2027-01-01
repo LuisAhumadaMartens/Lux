@@ -36,6 +36,7 @@
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/cursor_visibility.h"
 #include "lux/desktop_ui/desktop_theme.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/embedded_font.h"
@@ -1232,6 +1233,266 @@ Layout LayoutWithVolumeButton() {
   mute.hit = Rect{200, 300, 40, 40};
   layout.controls = {mute};
   return layout;
+}
+
+TEST(InputTranslatorTest, WindowLeaveSignalsPlayerExitFromPictureAndControls) {
+  Layout layout = LayoutWithVolumeButton();
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{0, 244, 640, 44};
+  seek.track = Rect{0, 264, 640, 4};
+  layout.controls.push_back(seek);
+  layout.volume_hover = Rect{200, 160, 40, 180};
+  for (const Point point :
+       {Point{50, 50}, Point{220, 320}, Point{100, 265}, Point{220, 200}}) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.which = 1;
+    event.motion.x = point.x;
+    event.motion.y = point.y;
+    static_cast<void>(translator.Translate(event, layout, true));
+    event = {};
+    event.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    EXPECT_TRUE(Contains<umbra::ui::PointerLeftPlayer>(
+        translator.Translate(event, layout, true)));
+    event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
+    EXPECT_TRUE(Contains<umbra::ui::PointerEnteredPlayer>(
+        translator.Translate(event, layout, true)));
+  }
+}
+
+TEST(InputTranslatorTest, WindowLeaveUsesTheShortTimerAndReentryCancelsIt) {
+  Layout layout = LayoutWithVolumeButton();
+  ControlLayout seek;
+  seek.id = umbra::ui::ControlId::kSeekBar;
+  seek.hit = Rect{0, 244, 640, 44};
+  seek.track = Rect{0, 264, 640, 4};
+  layout.controls.push_back(seek);
+  layout.volume_hover = Rect{200, 160, 40, 180};
+  for (const Point point :
+       {Point{50, 50}, Point{220, 320}, Point{100, 265}, Point{220, 200}}) {
+    for (const bool reenter : {false, true}) {
+      umbra::ui::UiConfig config;
+      config.auto_hide_ms = 2500;
+      testing::DriverHarness harness(config);
+      testing::Playing(harness);
+      InputTranslator translator;
+      const auto send = [&](const SDL_Event& event) {
+        for (auto& input : translator.Translate(event, layout, true)) {
+          harness.Driver().Dispatch(std::move(input));
+        }
+      };
+      SDL_Event event{};
+      event.type = SDL_EVENT_MOUSE_MOTION;
+      event.motion.which = 1;
+      event.motion.x = point.x;
+      event.motion.y = point.y;
+      send(event);
+      event = {};
+      event.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+      send(event);
+      harness.AdvanceMillis(499);
+      EXPECT_FALSE(std::holds_alternative<umbra::ui::chrome::Hidden>(
+          harness.Driver().State().chrome));
+      if (reenter) {
+        event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
+        send(event);
+      }
+      harness.AdvanceMillis(1);
+      EXPECT_EQ(std::holds_alternative<umbra::ui::chrome::Hidden>(
+                    harness.Driver().State().chrome),
+                !reenter);
+      if (reenter) {
+        harness.AdvanceMillis(2499);
+        EXPECT_TRUE(std::holds_alternative<umbra::ui::chrome::Hidden>(
+            harness.Driver().State().chrome));
+      }
+    }
+  }
+}
+
+TEST(InputTranslatorTest, VolumeDragDefersPlayerLeaveUntilReleaseOutside) {
+  Layout layout;
+  layout.viewport = Size{640, 360};
+  layout.volume_available = true;
+  ControlLayout volume;
+  volume.id = umbra::ui::ControlId::kVolume;
+  volume.slider = true;
+  volume.hit = Rect{100, 100, 104, 104};
+  volume.track = Rect{102, 150, 100, 4};
+  layout.controls = {volume};
+  layout.volume_hover = volume.hit;
+  for (const bool reenter : {false, true}) {
+    InputTranslator translator;
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.which = 1;
+    event.motion.x = 127;
+    event.motion.y = 151;
+    static_cast<void>(translator.Translate(event, layout, true));
+    event = {};
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.which = 1;
+    event.button.x = 127;
+    event.button.y = 151;
+    static_cast<void>(translator.Translate(event, layout, true));
+    ASSERT_TRUE(translator.Dragging());
+    SDL_Event leave{};
+    leave.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    const auto left = translator.Translate(leave, layout, true);
+    EXPECT_FALSE(Contains<umbra::ui::PointerLeftPlayer>(left));
+    EXPECT_FALSE(Contains<umbra::ui::PointerLeft>(left));
+    if (reenter) {
+      leave.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
+      EXPECT_TRUE(Contains<umbra::ui::PointerEnteredPlayer>(
+          translator.Translate(leave, layout, true)));
+    }
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.x = reenter ? 127 : 700;
+    const auto released = translator.Translate(event, layout, true);
+    EXPECT_EQ(Contains<umbra::ui::PointerLeftPlayer>(released), !reenter);
+    EXPECT_FALSE(translator.Dragging());
+  }
+}
+
+TEST(InputTranslatorTest, DragOutsideHidesOnlyAfterReleaseAndDelay) {
+  for (const bool volume_drag : {false, true}) {
+    Layout layout;
+    layout.viewport = Size{640, 360};
+    layout.volume_available = true;
+    ControlLayout control;
+    control.id = volume_drag ? umbra::ui::ControlId::kVolume
+                             : umbra::ui::ControlId::kSeekBar;
+    control.slider = true;
+    control.hit = Rect{100, 100, 104, 104};
+    control.track = Rect{102, 150, 100, 4};
+    layout.controls = {control};
+    if (volume_drag) {
+      layout.volume_hover = control.hit;
+    }
+    umbra::ui::UiConfig config;
+    config.auto_hide_ms = 2500;
+    testing::DriverHarness harness(config);
+    testing::Playing(harness);
+    InputTranslator translator;
+    const auto send = [&](const SDL_Event& event) {
+      for (auto& input : translator.Translate(event, layout, true)) {
+        harness.Driver().Dispatch(std::move(input));
+      }
+    };
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.which = 1;
+    event.motion.x = 127;
+    event.motion.y = 151;
+    send(event);
+    event = {};
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.which = 1;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.x = 127;
+    event.button.y = 151;
+    send(event);
+    ASSERT_TRUE(translator.Dragging());
+    event = {};
+    event.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    send(event);
+    event = {};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.which = 1;
+    event.motion.state = SDL_BUTTON_LMASK;
+    event.motion.x = 700;
+    event.motion.y = 500;
+    send(event);
+    harness.AdvanceMillis(3000);
+    EXPECT_FALSE(std::holds_alternative<umbra::ui::chrome::Hidden>(
+        harness.Driver().State().chrome));
+    event = {};
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.which = 1;
+    event.button.button = SDL_BUTTON_LEFT;
+    event.button.x = 700;
+    event.button.y = 500;
+    send(event);
+    harness.AdvanceMillis(499);
+    EXPECT_FALSE(std::holds_alternative<umbra::ui::chrome::Hidden>(
+        harness.Driver().State().chrome));
+    harness.AdvanceMillis(1);
+    EXPECT_TRUE(std::holds_alternative<umbra::ui::chrome::Hidden>(
+        harness.Driver().State().chrome));
+  }
+}
+
+TEST(CursorVisibilityTest, FollowsChromeAndRestoresOnMouseFocusAndClose) {
+  std::vector<bool> changes;
+  {
+    CursorVisibility cursor([&](bool visible) {
+      changes.push_back(visible);
+      return true;
+    });
+    SDL_Event event{};
+    event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
+    cursor.HandleEvent(event);
+    cursor.Frame(true, false);
+    cursor.Frame(false, false);
+    EXPECT_EQ(changes, (std::vector<bool>{false}));
+    cursor.Frame(true, false);
+    EXPECT_EQ(changes, (std::vector<bool>{false}));
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.which = 1;
+    cursor.HandleEvent(event);
+    EXPECT_EQ(changes, (std::vector<bool>{false, true}));
+    cursor.Frame(false, false);
+    event.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    cursor.HandleEvent(event);
+    EXPECT_EQ(changes, (std::vector<bool>{false, true, false, true}));
+    cursor.Frame(true, false);
+    cursor.Frame(false, false);
+    EXPECT_EQ(changes.size(), 4U);
+    event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
+    cursor.HandleEvent(event);
+    cursor.Frame(false, false);
+    event.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    cursor.HandleEvent(event);
+    EXPECT_EQ(changes,
+              (std::vector<bool>{false, true, false, true, false, true}));
+    cursor.Frame(false, false);
+    EXPECT_EQ(changes.size(), 6U);
+    event.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
+    cursor.HandleEvent(event);
+    cursor.Frame(true, false);
+    cursor.Frame(false, false);
+    cursor.Frame(false, true);
+    EXPECT_EQ(changes.size(), 8U);
+    cursor.Frame(true, false);
+    cursor.Frame(false, false);
+  }
+  EXPECT_EQ(changes.size(), 10U);
+  EXPECT_TRUE(changes.back());
+}
+
+TEST(CursorVisibilityTest, RetriesFailedRestoreOnCloseAndHideOnNextCycle) {
+  std::vector<bool> changes;
+  {
+    CursorVisibility cursor([&](bool visible) {
+      changes.push_back(visible);
+      return changes.size() != 1 && changes.size() != 3;
+    });
+    SDL_Event event{};
+    event.type = SDL_EVENT_WINDOW_MOUSE_ENTER;
+    cursor.HandleEvent(event);
+    cursor.Frame(false, false);
+    cursor.Frame(false, false);
+    EXPECT_EQ(changes.size(), 1U);
+    cursor.Frame(true, false);
+    cursor.Frame(false, false);
+    event.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+    cursor.HandleEvent(event);
+    EXPECT_EQ(changes, (std::vector<bool>{false, false, true}));
+  }
+  EXPECT_EQ(changes, (std::vector<bool>{false, false, true, true}));
 }
 
 TEST(InputTranslatorTest, VolumePopoverFollowsMouseHoverWithDelayedDismissal) {
