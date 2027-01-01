@@ -54,6 +54,7 @@
 #include "umbra/ui/player_menu.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
+#include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
 namespace {
