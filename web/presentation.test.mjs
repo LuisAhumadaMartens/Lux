@@ -230,6 +230,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
   const events = [];
   const intents = [];
   const hints = [];
+  const turns = [];
   const controller = new PresentationController({
     host,
     dialog,
@@ -248,6 +249,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     emit: (type, detail) => events.push([type, detail]),
     intent: (kind) => intents.push(kind),
     hint: (visibleNow) => hints.push(visibleNow),
+    setTurned: (turned) => turns.push(turned),
     phone: () => phone,
     document,
     window: win,
@@ -261,7 +263,7 @@ function setup({ prefixed = false, settings = {}, doc = {}, orientation = {}, po
     ad = active;
     controller.updateAdBreak();
   };
-  return { controller, host, dialog, layouts, video, style, document, win, windows, locks, handlers, queries, reports, events, intents, hints, flush, timers, setAd };
+  return { controller, host, dialog, layouts, video, style, document, win, windows, locks, handlers, queries, reports, events, intents, hints, turns, flush, timers, setAd };
 }
 
 test("element fullscreen is reported, resized once and left through the document", async () => {
@@ -429,7 +431,7 @@ test("the lock follows the video shape under the content setting", async () => {
   assert.deepEqual(forced.locks, [["lock", "landscape"]]);
 });
 
-test("pseudo-fullscreen uses the compensated MSE shape for its lock and rotate hint", async () => {
+test("pseudo-fullscreen uses the compensated MSE shape for its lock and CSS turn", async () => {
   const settings = { "ui.fullscreen.mode": "pseudo", "ui.fullscreen.lock_orientation": "content" };
   const t = setup({ settings, portrait: true, orientation: { reject: true } });
   t.video.dataset = { luxMseRotation: "90" };
@@ -441,7 +443,8 @@ test("pseudo-fullscreen uses the compensated MSE shape for its lock and rotate h
   t.video.dispatchEvent(new Event("lux-mse-rotation"));
   await Promise.resolve();
   assert.deepEqual(t.locks.at(-1), ["lock", "landscape"]);
-  assert.equal(t.hints.at(-1), true);
+  assert.equal(t.hints.at(-1), false);
+  assert.equal(t.turns.at(-1), true);
 });
 
 test("a video that changes shape in fullscreen relocks under the content setting only", async () => {
@@ -573,7 +576,7 @@ test("no lock is requested unless the setting asks for one or the platform has n
   assert.deepEqual(absent.locks, []);
 });
 
-test("a refused lock leaves the orientation alone and the rotate hint shows in portrait", async () => {
+test("a refused lock turns the wide picture in portrait and leaves it upright after exit", async () => {
   const t = setup({
     settings: { "ui.fullscreen.mode": "pseudo", "ui.fullscreen.lock_orientation": "landscape" },
     orientation: { reject: true },
@@ -583,10 +586,48 @@ test("a refused lock leaves the orientation alone and the rotate hint shows in p
   await t.controller.enterFullscreen();
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(t.hints.at(-1), true);
+  assert.equal(t.hints.at(-1), false);
+  assert.equal(t.turns.at(-1), true);
   await t.controller.exitFullscreen();
   assert.equal(t.hints.at(-1), false);
+  assert.equal(t.turns.at(-1), false);
   assert.deepEqual(t.locks, [["lock", "landscape"]]);
+});
+
+test("a wide phone video uses page fullscreen when the browser only offers native video", async () => {
+  const settings = { "ui.fullscreen.lock_orientation": "content" };
+  const t = setup({ settings, doc: { fullscreenEnabled: false }, portrait: true, orientation: { absent: true } });
+  t.controller.attach();
+  assert.equal(t.controller.fullscreenMode, "pseudo");
+  await t.controller.enterFullscreen();
+  assert.equal(t.turns.at(-1), true);
+  t.queries[0].matches = false;
+  t.queries[0].dispatchEvent(new Event("change"));
+  assert.equal(t.turns.at(-1), false);
+  t.queries[0].matches = true;
+  t.queries[0].dispatchEvent(new Event("change"));
+  assert.equal(t.turns.at(-1), true);
+  t.setAd(true);
+  assert.equal(t.turns.at(-1), false);
+  assert.equal(t.hints.at(-1), false);
+  t.setAd(false);
+  assert.equal(t.turns.at(-1), true);
+  settings["ui.fullscreen.lock_orientation"] = "none";
+  t.controller.orientationSettingChanged();
+  assert.equal(t.turns.at(-1), false);
+  assert.equal(t.hints.at(-1), false);
+});
+
+test("an upright phone video and a wide tablet video never use the CSS turn", async () => {
+  for (const phone of [true, false]) {
+    const settings = { "ui.fullscreen.mode": "pseudo", "ui.fullscreen.lock_orientation": "landscape" };
+    const t = setup({ settings, phone, portrait: true, orientation: { absent: true } });
+    if (phone) t.video.videoHeight = 2000;
+    t.controller.attach();
+    await t.controller.enterFullscreen();
+    assert.equal(t.turns.at(-1), false);
+    assert.equal(t.hints.at(-1), !phone);
+  }
 });
 
 test("the rotate hint follows the orientation and stays away from a portrait video or a held lock", async () => {

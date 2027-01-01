@@ -82,8 +82,7 @@ class InputTranslator {
   struct SurfaceClick {
     SDL_MouseID device;
     int step;
-
-    friend bool operator==(const SurfaceClick&, const SurfaceClick&) = default;
+    bool chrome_visible;
   };
 
   struct Swipe {

@@ -945,6 +945,48 @@ TEST(InputTranslatorTest, SeeksForEveryPairInARunOfTaps) {
   EXPECT_EQ(sought, (std::vector<bool>{false, true, false, true}));
 }
 
+TEST(InputTranslatorTest, TouchSeekUsesTheOuterRegionsAndRestoresChrome) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  const std::vector<std::string> devices{"touch"};
+  for (const auto& [x, steps] :
+       std::array<std::pair<float, int>, 5>{{{223.0F, -1},
+                                             {224.0F, 0},
+                                             {320.0F, 0},
+                                             {416.0F, 0},
+                                             {417.0F, 1}}}) {
+    for (const bool initially_visible : {false, true}) {
+      InputTranslator translator;
+      SDL_Event event{};
+      event.button.button = SDL_BUTTON_LEFT;
+      event.button.which = SDL_TOUCH_MOUSEID;
+      event.button.x = x;
+      event.button.y = 30.0F;
+      const auto tap = [&](std::uint8_t count, bool visible) {
+        event.button.clicks = count;
+        event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        static_cast<void>(
+            translator.Translate(event, layout, visible, false, devices));
+        return Release(translator, event, layout, visible, devices);
+      };
+      EXPECT_TRUE(
+          Contains<umbra::ui::ToggleControls>(tap(1, initially_visible)));
+      const auto second = tap(2, !initially_visible);
+      if (steps == 0) {
+        EXPECT_TRUE(Contains<umbra::ui::ToggleControls>(second));
+        EXPECT_FALSE(Contains<umbra::ui::SeekSteps>(second));
+      } else {
+        ASSERT_EQ(second.size(), 1U);
+        const auto& intent = std::get<umbra::ui::Intent>(second.front());
+        const auto* seek = std::get_if<umbra::ui::SeekSteps>(&intent);
+        ASSERT_NE(seek, nullptr);
+        EXPECT_EQ(seek->steps, steps);
+        EXPECT_EQ(seek->chrome_visible, initially_visible);
+      }
+    }
+  }
+}
+
 TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};

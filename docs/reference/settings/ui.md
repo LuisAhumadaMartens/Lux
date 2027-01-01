@@ -482,7 +482,7 @@ Keyboard volume step as a fraction of full scale. The default of 0.05 follows #9
 
 ## `ui.double_tap_seek.devices`
 
-Enable a one-step seek on a double tap or click on either half of the video surface for the selected device classes. An empty list disables the gesture.
+Enable a one-step seek for the selected device classes. Touch uses a double tap in the outer 35% on either side of the picture. A mouse double-click uses either half. An empty list disables the gesture.
 
 | Field | Value |
 |-------|-------|
