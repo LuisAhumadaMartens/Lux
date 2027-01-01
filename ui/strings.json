@@ -1042,6 +1042,17 @@
       }
     },
     {
+      "key": "seek.ad_mark",
+      "description": "Short word beside the time above the seek line when the pointed place is an advertisement not yet played.",
+      "arguments": {},
+      "locales": {
+        "en": "Ad",
+        "ru": "Реклама",
+        "es": "Anuncio",
+        "ca": "Anunci"
+      }
+    },
+    {
       "key": "statistics.audio",
       "description": "Label of the audio row in statistics.",
       "arguments": {},

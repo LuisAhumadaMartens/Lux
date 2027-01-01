@@ -976,6 +976,7 @@
       "ui.controls.spacing.row_gap_px": "optional",
       "ui.controls.spacing.side_px": "optional",
       "ui.controls.volume_direction": "optional",
+      "ui.scroll_on_line": "optional",
       "ui.controls.volume_side": "optional",
       "ui.layout.desktop": "optional",
       "ui.layout.mobile": "optional",
@@ -1012,7 +1013,8 @@
     "members": {
       "fit": "ui.video.fit",
       "sizing": "ui.size.mode",
-      "aspectRatio": "ui.size.aspect_ratio"
+      "aspectRatio": "ui.size.aspect_ratio",
+      "captionStyle": "text.caption_style.id"
     },
     "neverThemeable": [
       "ui.theme.signature",

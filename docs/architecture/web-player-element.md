@@ -163,8 +163,8 @@ it hides the controls and the captions. The categories stand right-aligned besid
 plug-in panel has its title in place of the categories. Both columns slide in from the side of the choices and leave in
 one step, a change of category moves only the choices, and the dot travels to a new choice. A television keeps the same
 text and columns, fills the focused row in white, pads the rows at their sides, brings the columns closer and tints the
-shown category. Choosing a category keeps the focus on it, the arrows move between the columns, and Back closes the menu.
-The
+shown category. In settings, choosing a category keeps the focus on it, the arrows move between the columns, and Back
+closes the menu. On a plug-in page, Back returns to the parent page or closes the panel from its root. The
 [headless UI](ui.md#menu-tree-and-pointer-selection) holds the shown category, so the desktop player behaves the same.
 
 ## Preferred aspect ratio
@@ -544,10 +544,15 @@ or out, their opacity makes them that ancestor, so the blur appears when the fad
 
 ## Fonts and the time display
 
-For a theme with no bundled font the element sets no `font-family`, so its text uses the font of the host page,
-which is the inherited font of
+For a theme whose font order starts with `inherit` and that bundles no font, the element sets no `font-family`, so its
+text uses the font of the host page, which is the inherited font of
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md); characters the page font lacks fall through to the browser's
-system fonts. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
+system fonts. The official themes instead name their own order, `Inter, -apple-system, BlinkMacSystemFont,
+"Segoe UI", sans-serif`, at weight 500, so a page without any font or one that sets `font-family: serif` still shows
+their text in a sans-serif. The browser downloads no fonts. If the system lacks Inter, the platform's interface font
+fills in.
+An app that wants the page's font sets `--lux-typography-font_family-ui: inherit` on the element, which wins over the
+theme's value on `:host`, or uses a theme that starts with `inherit`. The time display always requests tabular figures. A hidden probe made of the ten digits sits in the
 shadow root and a `ResizeObserver` watches it, so a change of font, whether the page font loads late or the page
 changes it, measures the digits again. When their widths differ with tabular figures on, the font has none, and
 `web/timecode.mjs` writes each digit of the time into an inline box as wide as the widest digit, in `em`. The time
@@ -565,10 +570,14 @@ inline frame with its own copy, therefore never share a name. When a document ad
 its faces again with that document's `FontFace` and registers them in that document's `document.fonts`.
 
 A `fontFamily` token is written as the bundled families it names, the host element's computed `font-family` for
-`inherit`, and `system-ui` for `system`. A key with no accepted font is left out, so it can never select an installed
-font of the same name. While a font is bundled, the controls, title, menu, statistics, error, ad band, spinner and
-rotate hint take `--lux-typography-font_family-ui`. Captions, the `overlay` slot and the ad container keep the page
-font.
+`inherit`, and `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` for `system`. A key with no accepted
+font is left out, so it can never select an installed font of the same name. While a font is bundled, or the theme's
+order does not start with `inherit`, the controls, title, menu, statistics, error, notices, ad band, spinner, and rotate
+hint take `--lux-typography-font_family-ui`, and all of them but the error take the weight
+`--lux-typography-font_weight-regular`. The time probe takes the same font, so the widths the player measures follow
+it. The player measures them again when Inter arrives late. Captions, the `overlay` slot, and the ad container keep the page
+font, and captions keep the rule of
+[ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md).
 
 CSS cannot write `inherit` inside a list of families, so the element copies the host's computed `font-family` into
 the token and has to copy it again whenever the page changes it. A second hidden probe in the shadow root keeps the
@@ -671,16 +680,19 @@ The player listens for `wheel` across its surface and uses the point where the g
 | Input | What happens |
 | --- | --- |
 | A detected finger scroll that starts in the grab area | Scrubs from the point touched and prevents page scrolling, even if it starts vertically or changes direction |
-| A mostly sideways trackpad or tilt-wheel scroll that starts on the bar | Scrolls the page by default. With [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll) enabled, it scrubs from the playhead and prevents page scrolling. A scroll that starts elsewhere stays with the page until a pause longer than 300 ms |
-| A mouse-wheel click on the line | With `ui.seek_on_horizontal_scroll` enabled, seeks by one `ui.controls.seek_step_ms` step. Otherwise it goes to the page |
-| A vertical trackpad scroll | Usually goes to the page, even if it turns sideways later |
+| A trackpad scroll that starts within 14 px of the seek line | With [`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) set to `both` or `seek` (the default is `both`), scrubs from the playhead and prevents page scrolling. Either axis moves the seek line 1 px per 1 px; moving up or right moves forwards. The four modes select both controls, seek only, volume only, or neither |
+| A mouse-wheel click on the seek line | With `ui.scroll_on_line` set to `both` or `seek`, sends one `ui.controls.seek_step_ms` step per click, independent of the reported pixel delta |
+| A trackpad scroll over the volume control | With `ui.scroll_on_line` set to `both` or `volume`, adjusts volume continuously at 1 px per 1 px of the slider's range on its main axis and 96 px on the other axis; moving up or right increases it. Wheel clicks use one `ui.controls.volume_step` step (5% by default) |
+| A scroll that starts elsewhere, or on a disabled line | Stays with the page. A gesture that began elsewhere can be claimed only after a pause longer than 300 ms |
 | A pinch or momentum from a scroll that started elsewhere | Goes to the browser |
 
 Browsers do not reliably identify wheel hardware. Pixel-mode notches are recognised from their delta
-and legacy wheel values, so some trackpad events can be mistaken for wheel clicks.
+and legacy wheel values, so some trackpad events can be mistaken for wheel clicks. The short 0.17 s glide
+after a wheel step is retained. Momentum added after a finger lifts is ignored.
 
 For a detected finger scroll, the grab area extends 30 px above the track, 18 px below it and 12 px past
-either end. The first scroll event reveals hidden controls and starts the seek. Settings, statistics, volume
+either end. Touch scrolling remains available in every `ui.scroll_on_line` mode. The first scroll event reveals
+hidden controls and starts the seek. Settings, statistics, volume
 controls and ads do not start a seek. The finger keeps control as it
 moves outside the grab area. On contact, the track grows and any parked mouse hover clears. The time label
 follows the finger while scrubbing.
@@ -869,10 +881,30 @@ mask.
 - At least 16 px of line stay between a cut and the clear space around an ad mark, dot or dash. With less, the cut is
   left out and returns once that ad has played, so no short piece of line stands between them.
 - There are no chapters on a live stream, during an ad, in a player under 240 px or on the volume.
-- While a finger drags the seek bar, the time above it is headed by the chapter's name in bold, on one line of at most
-  148 px that ends in an ellipsis. A chapter without a title shows no name.
+- The time above the seek bar is headed by the chapter's name, on one line of at most 148 px that ends in an
+  ellipsis. A chapter without a title shows no name.
 
 The `seekbar-chapter` part is gone, since no element is drawn at a cut.
+
+### Time above the seek bar
+
+While a mouse or pen points at the seek bar, while any pointer drags it and on a television while it seeks, the time
+of the place pointed at is drawn above the line. `web/seek_preview.mjs` holds its numbers and its style, and the look is
+the same in every theme:
+
+- The time follows the pointer, not the playhead. On a live stream with rewind it is the time behind live.
+- The text is 12 px with tabular figures, white with a `0 1px 3px #000` shadow and no box. The chapter's name, weight
+  650, stands 1 px above the time.
+- The label is centred over the pointer, its lower edge 14 px above the line, and 34 px while a finger drags. Where
+  the line runs along the lower edge of the player, the label clears the buttons: 50 px, and 57 px under a finger. Its
+  centre stays at least 60 px from either end of the line, and 80 px while a finger drags.
+- Over an ad mark that has not played yet, a bold "Ad" in `#ffc83d` stands beside the time.
+- It appears and goes in 0.12 s, at once with reduced motion, and takes no presses. It goes when the pointer leaves,
+  when the controls hide and when a drag ends or is cancelled.
+- Captions keep at least 5 px away from it. In a player under 480 px they hide while a finger drags.
+
+No preview picture is drawn yet ([#2477](https://github.com/LuisAhumadaMartens/lux/issues/2477)). Its place, 120 px
+wide at 16:9 with 10 px corners and a 1.5 px border, 5 px above the name, is left clear in the design.
 
 The seek bar, the content time, settings, the statistics panel and the picture-in-picture button are hidden during a
 break, as [ADR-0042](../adr/0042-keep-player-chrome-off-the-ad-and-reduce-it-to-an-ad-band.md) requires. On inline mobile

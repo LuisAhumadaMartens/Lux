@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "lux/desktop_ui/compose.h"
@@ -29,8 +30,10 @@ class InputTranslator {
   [[nodiscard]] std::vector<umbra::ui::Input> Translate(
       const SDL_Event& event, const Layout& layout, bool chrome_visible,
       bool fullscreen = false, std::span<const std::string> seek_devices = {},
-      bool seek_on_horizontal_scroll = false, bool volume_focused = false,
-      std::int64_t now_us = 0, bool settings_focused = false);
+      bool seek_scroll_allowed = false, bool volume_focused = false,
+      std::int64_t now_us = 0, bool settings_focused = false,
+      bool volume_scroll_allowed = true, double current_volume = 1,
+      double current_seek_fraction = 0);
   bool SelectMouseForMotion(const SDL_Event& event);
   void EndScroll(std::vector<umbra::ui::Input>& out);
   void CancelInteraction(std::vector<umbra::ui::Input>& out);
@@ -47,6 +50,7 @@ class InputTranslator {
   [[nodiscard]] bool VolumeOpen() const {
     return volume_hovered_ || volume_tapped_ || drag_ == Drag::kVolume;
   }
+  [[nodiscard]] bool DismissingVolume() const { return dismissing_volume_; }
   [[nodiscard]] bool VolumeClosePending() const {
     return volume_close_us_.has_value() || volume_open_us_.has_value();
   }
@@ -105,11 +109,42 @@ class InputTranslator {
     SDL_MouseID device;
     float origin;
     float position;
-    float travel;
+    float travel_x;
+    float travel_y;
     bool scrubbing;
     Uint64 time_ns;
+    bool vertical;
+    float last_delta;
+    bool gliding;
+    std::vector<std::pair<float, float>> decay;
   };
 
+  struct VolumeScroll {
+    SDL_MouseID device;
+    double position;
+    float last_delta;
+    Uint64 time_ns;
+    bool gliding;
+    bool vertical;
+    float range_px;
+    std::vector<std::pair<float, double>> decay;
+  };
+
+  bool ContinueSeekScroll(const SDL_MouseWheelEvent& wheel,
+                          const Layout& layout, bool seek_scroll_allowed,
+                          std::vector<umbra::ui::Input>& out);
+  bool ContinueVolumeScroll(const SDL_MouseWheelEvent& wheel,
+                            const Layout& layout, bool volume_scroll_allowed,
+                            std::vector<umbra::ui::Input>& out);
+  bool StartSeekScroll(const SDL_MouseWheelEvent& wheel,
+                       const ControlLayout& seek, bool vertical,
+                       double current_seek_fraction,
+                       std::vector<umbra::ui::Input>& out);
+  bool RemoveMouseDevice(SDL_MouseID device,
+                         std::vector<umbra::ui::Input>& out);
+  void StartVolumeScroll(const SDL_MouseWheelEvent& wheel, const Layout& layout,
+                         double current_volume,
+                         std::vector<umbra::ui::Input>& out);
   void MoveScroll(const SDL_MouseWheelEvent& wheel, const ControlLayout& seek,
                   std::vector<umbra::ui::Input>& out);
   void ReportTrackDistance(Point point, const Layout& layout,
@@ -151,7 +186,9 @@ class InputTranslator {
   void ScrollMenuByTouch(Point point, float anchor_y, const MenuLayout& menu,
                          std::vector<umbra::ui::Input>& out);
   void OnWheel(const SDL_MouseWheelEvent& wheel, const Layout& layout,
-               bool chrome_visible, bool seek_on_horizontal_scroll,
+               bool chrome_visible, bool seek_scroll_allowed,
+               bool volume_scroll_allowed, double current_volume,
+               double current_seek_fraction,
                std::vector<umbra::ui::Input>& out);
   void OnKeyDown(const SDL_KeyboardEvent& key, const Layout& layout,
                  bool fullscreen, bool volume_focused,
@@ -165,7 +202,9 @@ class InputTranslator {
   void EndStatisticsKey(const SDL_KeyboardEvent& key,
                         std::vector<umbra::ui::Input>& out);
   void OnScroll(const SDL_MouseWheelEvent& wheel, const Layout& layout,
-                bool chrome_visible, bool seek_on_horizontal_scroll,
+                bool chrome_visible, bool seek_scroll_allowed,
+                bool volume_scroll_allowed, double current_volume,
+                double current_seek_fraction,
                 std::vector<umbra::ui::Input>& out);
   bool ReleaseStatistics(Point point, const Layout& layout,
                          std::vector<umbra::ui::Input>& out);
@@ -197,6 +236,7 @@ class InputTranslator {
   std::optional<SDL_MouseButtonEvent> held_touch_release_;
   std::optional<SDL_MouseID> press_device_;
   std::optional<Scroll> scroll_;
+  std::optional<VolumeScroll> volume_scroll_;
   std::optional<Swipe> swipe_;
   std::optional<Hold> hold_;
   std::optional<WheelSwipe> wheel_swipe_;
@@ -215,6 +255,7 @@ class InputTranslator {
   std::int64_t now_us_ = 0;
   bool volume_hovered_ = false;
   bool volume_tapped_ = false;
+  bool dismissing_volume_ = false;
   bool touch_seek_ended_ = false;
   Drag drag_ = Drag::kNone;
   bool pointer_in_band_ = false;

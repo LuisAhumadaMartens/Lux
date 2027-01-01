@@ -55,6 +55,8 @@
   {"name": "skip feedback unknown", "fixture": "thread", "edits": [["set", "/settings/ui.controls.skip_feedback", "ring"]], "expect": "invalid"},
   {"name": "volume direction upwards", "fixture": "thread", "edits": [["set", "/settings/ui.controls.volume_direction", "upwards"]], "expect": "valid"},
   {"name": "volume direction unknown", "fixture": "thread", "edits": [["set", "/settings/ui.controls.volume_direction", "down"]], "expect": "invalid"},
+  {"name": "scroll on line both", "fixture": "thread", "edits": [["set", "/settings/ui.scroll_on_line", "both"]], "expect": "valid"},
+  {"name": "scroll on line unknown", "fixture": "thread", "edits": [["set", "/settings/ui.scroll_on_line", "page"]], "expect": "invalid"},
   {"name": "volume side beside play", "fixture": "thread", "edits": [["set", "/settings/ui.controls.volume_side", "beside_play"]], "expect": "valid"},
   {"name": "volume side unknown", "fixture": "thread", "edits": [["set", "/settings/ui.controls.volume_side", "right"]], "expect": "invalid"},
   {"name": "clock replaces legacy mode", "fixture": "thread", "edits": [["set", "/requires/contract", 2], ["remove", "/settings/ui.time.mode"], ["set", "/clock", {"mode": "split_remaining", "cycle": ["split_remaining", "split_total"]}]], "expect": "valid"},

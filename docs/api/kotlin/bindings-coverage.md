@@ -27,6 +27,7 @@ The report records what an application can call, not what plays on Android today
 | `Player::Load` | `LuxPlayer.load`, `LuxPlayer.prepare` | Bound | Bound. `prepare` also sets the source and suspends until its metadata is loaded. |
 | `Player::Pause` | `LuxPlayer.pause` | Bound | Bound. |
 | `Player::Play` | `LuxPlayer.play`, `LuxPlayer.awaitPlay` | Bound | Bound. `awaitPlay` suspends until the request settles. |
+| `Player::RemoveTextTrack` | `LuxPlayer.removeTextTrack` | Bound | Bound. |
 | `Player::ReportClientSideAdBreak` | `LuxPlayer.reportClientSideAdBreak` | Bound | Bound. |
 | `Player::SeekToContentTime` | `LuxPlayer.seekToContentTime` | Bound | Bound. |
 | `Player::SeekToLive` | `LuxPlayer.seekToLive` | Bound | Bound. |
@@ -282,7 +283,7 @@ Proposed exclusions await maintainer review.
 
 ## C ABI functions
 
-The JNI sources call 125 C ABI functions. These are not called.
+The JNI sources call 126 C ABI functions. These are not called.
 
 | C ABI function | Reason |
 |---|---|

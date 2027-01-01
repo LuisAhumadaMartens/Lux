@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, panelSizes } from "./settings_menu.mjs";
+import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, panelSizes } from "./settings_menu.mjs";
 
 const WIDE = { tv: false, touch: false, portrait: false, rows: 2, fixedLive: false };
 
@@ -13,6 +13,14 @@ test("only a style that the player draws replaces the built-in menu", () => {
   for (const name of [undefined, "", "Sheet", "tray", "grid"]) {
     assert.equal(menuStyle(name), null);
   }
+});
+
+test("television page turns enlarge panels, but not lists, sheets, or drawers", () => {
+  for (const style of ["list", "sheet", "drawer"]) {
+    assert.equal(menuTransitionScale({ tv: true, style }), 1);
+  }
+  assert.equal(menuTransitionScale({ tv: true, style: "panel" }), 1.5);
+  assert.equal(menuTransitionScale({ tv: false, style: "panel" }), 1);
 });
 
 test("the panel rests above the rows of controls", () => {
@@ -97,6 +105,14 @@ test("the rows of the menu name what plays", () => {
 test("a menu without details of the video shows the choices alone", () => {
   const level = submenu("", [submenu("quality", [choice("quality:auto", true)]), submenu("picture", [choice("picture:auto", true)])]);
   assert.deepEqual(rows(level), [["quality", "quality:auto", undefined], ["picture", "picture:auto", undefined]]);
+});
+
+test("a plug-in page uses its own labels for player choice identifiers", () => {
+  const level = settings(true);
+  const quality = level.children[0];
+  assert.deepEqual(menuRowText(quality, level, texts, true), { label: "quality", value: "quality:auto" });
+  assert.deepEqual(menuRowText(quality.children[0], quality, { ...texts, detailed: true }, true),
+    { label: "quality:auto", value: undefined });
 });
 
 test("the quality page tags 4K and HD and shows the resolution beside Auto", () => {

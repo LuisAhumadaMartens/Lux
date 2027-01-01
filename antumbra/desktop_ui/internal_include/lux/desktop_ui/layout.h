@@ -189,6 +189,7 @@ enum class MenuRowShape : std::uint8_t {
 struct MenuRowLayout {
   std::shared_ptr<const umbra::ui::MenuNode> target;
   Rect hit;
+  std::optional<Rect> press;
   TextBlock label;
   std::optional<TextBlock> value;
   std::optional<MenuTagLayout> tag;
@@ -393,6 +394,8 @@ struct Layout {
   std::vector<ControlLayout> controls;
   std::optional<Rect> time_box;
   std::optional<Rect> secondary_time_box;
+  std::optional<Rect> time_touch;
+  std::optional<Rect> secondary_time_touch;
   std::string_view time_region;
   std::string_view secondary_time_region;
   bool combined_time = true;
@@ -436,6 +439,7 @@ struct Layout {
       Point point) const;
   [[nodiscard]] bool MenuCoversChrome() const;
   [[nodiscard]] std::optional<TimeSide> HitClock(Point point) const;
+  [[nodiscard]] std::optional<TimeSide> TouchClockAt(Point point) const;
   [[nodiscard]] bool InBand(Point point) const;
   [[nodiscard]] bool IntersectsProviderReserved(const Rect& view) const;
 };

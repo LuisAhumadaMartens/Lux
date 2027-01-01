@@ -53,6 +53,7 @@ PLAYER_BINDINGS = {
     "text_tracks": (["getTextTracks"], "Bound as LuxTextTrack objects that own their handles."),
     "AddTextTrack": (["addTextTrack"], "Bound."),
     "AddTextTrackFromUrl": (["addTextTrackFromUrl"], "Bound."),
+    "RemoveTextTrack": (["removeTextTrack"], "Bound."),
     "audio_tracks": (["get audioTracks", "getAudioTracks"], "Bound as LuxAudioTrack snapshots."),
     "video_tracks": (["get videoTracks", "getVideoTracks"], "Bound as LuxVideoTrack snapshots."),
     "SelectAudioTrack": (["selectAudioTrack"], "Bound."),

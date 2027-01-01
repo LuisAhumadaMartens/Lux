@@ -1139,6 +1139,18 @@
         "ru": "Далее через {seconds}"
       }
     },
+    "seek.ad_mark": {
+      "arguments": {},
+      "description": "Short word beside the time above the seek line when the pointed place is an advertisement not yet played.",
+      "locales": {
+        "ar-XB": "[Ad]",
+        "ca": "Anunci",
+        "en": "Ad",
+        "en-XA": "[Ád ~~~]",
+        "es": "Anuncio",
+        "ru": "Реклама"
+      }
+    },
     "statistics.audio": {
       "arguments": {},
       "description": "Label of the audio row in statistics.",

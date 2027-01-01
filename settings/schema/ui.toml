@@ -93,7 +93,26 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Lets sideways scrolling from a trackpad or tilt wheel seek when the gesture starts on the seek bar. On the web, a mouse-wheel click on the line also seeks by one step. Off by default."
+description = "Legacy scrolling option. When explicitly set, true maps to `ui.scroll_on_line = both` and false maps to `ui.scroll_on_line = volume`. Use `ui.scroll_on_line` for new applications."
+
+[[settings]]
+key = "ui.scroll_on_line"
+type = "enum"
+default = "both"
+values = [
+  { value = "both", description = "Scrolling on the seek line seeks, and scrolling on the volume control changes the volume." },
+  { value = "seek", description = "Scrolling on the seek line seeks." },
+  { value = "volume", description = "Scrolling on the volume control changes the volume." },
+  { value = "none", description = "Scrolling on either control remains page scrolling." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+apply = "live"
+since = "0.1.0"
+description = "Whether a trackpad or mouse wheel on the seek line or volume control moves that control. A disallowed line leaves scrolling to the page. A touchscreen finger scroll always controls both lines. Defaults to both."
 
 [[settings]]
 key = "ui.tv.seek_step_ms"
@@ -349,12 +368,12 @@ key = "ui.fullscreen.swipe_gesture"
 type = "boolean"
 default = false
 unit = ""
-platforms = ["web"]
+platforms = ["macos", "web"]
 audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. Off by default. Other directions leave page scrolling available."
+description = "Lets a touch slide on the picture enter fullscreen on release (up) or leave it (down). The picture follows the finger in the useful direction. With reduced motion the gesture works without moving the picture. On macOS the gesture works with or without reduced motion. Off by default. Other directions leave page scrolling available."
 
 [[settings]]
 key = "ui.pip.enabled"

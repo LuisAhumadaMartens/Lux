@@ -49,6 +49,7 @@
 #include "lux/desktop_ui/input_translator.h"
 #include "lux/desktop_ui/interface_fonts.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/menu_list.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/motion.h"
@@ -962,6 +963,48 @@ TEST(InputTranslatorTest, TouchMotionDoesNotRevealControlsBeforeThePress) {
   EXPECT_TRUE(std::holds_alternative<umbra::ui::PointerActivity>(*intent));
 }
 
+TEST(InputTranslatorTest, OnlyAKeyPressAsksForFocusRings) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  InputTranslator translator;
+  EXPECT_FALSE(translator.GetInteraction().keyboard);
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_TAB;
+  for (const std::uint32_t type :
+       {SDL_EVENT_FINGER_DOWN, SDL_EVENT_MOUSE_BUTTON_DOWN}) {
+    static_cast<void>(translator.Translate(key, layout, true));
+    EXPECT_TRUE(translator.GetInteraction().keyboard);
+    SDL_Event press{};
+    press.type = type;
+    static_cast<void>(translator.Translate(press, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().keyboard);
+  }
+}
+
+TEST(InputTranslatorTest, AKeyTakesTheMenuOverFromThePointer) {
+  Layout layout;
+  layout.viewport = Size{640.0F, 360.0F};
+  layout.menu.emplace();
+  layout.menu->panel = {0, 0, 640, 360};
+  layout.menu->rows.emplace_back().hit = {100, 100, 100, 30};
+  InputTranslator translator;
+  SDL_Event move{};
+  move.type = SDL_EVENT_MOUSE_MOTION;
+  move.motion.x = 120.0F;
+  move.motion.y = 110.0F;
+  SDL_Event key{};
+  key.type = SDL_EVENT_KEY_DOWN;
+  key.key.key = SDLK_DOWN;
+  for (int round = 0; round < 2; ++round) {
+    static_cast<void>(translator.Translate(move, layout, true));
+    EXPECT_EQ(translator.GetInteraction().menu_row,
+              std::optional<std::size_t>(0));
+    static_cast<void>(translator.Translate(key, layout, true));
+    EXPECT_FALSE(translator.GetInteraction().menu_row.has_value());
+  }
+}
+
 TEST(InputTranslatorTest, SurfaceTapTogglesControlsOnlyOnFingerUp) {
   Layout layout;
   layout.viewport = Size{640.0F, 360.0F};
@@ -1733,6 +1776,60 @@ TEST(InputTranslatorTest, TouchVolumePopupExpiresAfterItsTapTimeout) {
   EXPECT_FALSE(translator.VolumeOpen());
 }
 
+SDL_Event FingerButton(Point point) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+  event.button.which = SDL_TOUCH_MOUSEID;
+  event.button.button = SDL_BUTTON_LEFT;
+  event.button.x = point.x;
+  event.button.y = point.y;
+  return event;
+}
+
+SDL_Event FingerMotion(Point point) {
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_MOTION;
+  event.motion.which = SDL_TOUCH_MOUSEID;
+  event.motion.state = SDL_BUTTON_LMASK;
+  event.motion.x = point.x;
+  event.motion.y = point.y;
+  return event;
+}
+
+ControlLayout HitOnly(umbra::ui::ControlId id, Rect hit, Rect track = {}) {
+  ControlLayout control;
+  control.id = id;
+  control.hit = hit;
+  control.track = track;
+  return control;
+}
+
+TEST(InputTranslatorTest, APressBesideTheTouchVolumePopupOnlyClosesIt) {
+  using umbra::ui::ControlId;
+  Layout layout = LayoutWithVolumeButton();
+  layout.controls.push_back(HitOnly(ControlId::kVolume, {200, 190, 40, 90}));
+  layout.controls.push_back(
+      HitOnly(ControlId::kSeekBar, {20, 285, 600, 46}, {20, 305, 600, 4}));
+  layout.controls.push_back(HitOnly(ControlId::kPlayPause, {40, 278, 50, 38}));
+  layout.volume_hover = Rect{200, 190, 40, 150};
+  for (const Point target :
+       {Point{120, 307}, Point{65, 303}, Point{400, 120}}) {
+    InputTranslator translator;
+    auto speaker = FingerButton({220, 320});
+    static_cast<void>(translator.Translate(speaker, layout, true));
+    static_cast<void>(Release(translator, speaker, layout, true, {}));
+    ASSERT_TRUE(translator.VolumeOpen());
+
+    auto press = FingerButton(target);
+    EXPECT_TRUE(translator.Translate(press, layout, true).empty());
+    EXPECT_FALSE(translator.VolumeOpen());
+    EXPECT_FALSE(translator.Dragging());
+    EXPECT_TRUE(
+        translator.Translate(FingerMotion(target), layout, true).empty());
+    EXPECT_TRUE(Release(translator, press, layout, true, {}).empty());
+  }
+}
+
 TEST(InputTranslatorTest, VolumeTapStartedBeforeTimeoutStillMutes) {
   const Layout layout = LayoutWithVolumeButton();
   InputTranslator translator;
@@ -1764,6 +1861,7 @@ TEST(InputTranslatorTest, HorizontalWheelOpensSidewaysVolumePopover) {
   wheel.wheel.mouse_x = 220;
   wheel.wheel.mouse_y = 320;
   wheel.wheel.x = 1;
+  wheel.wheel.integer_x = 1;
   EXPECT_TRUE(Contains<umbra::ui::VolumeSteps>(
       translator.Translate(wheel, layout, true)));
   EXPECT_TRUE(translator.VolumeOpen());
@@ -1823,6 +1921,8 @@ TEST(InputTranslatorTest, VolumePopoverUsesItsAxisForPointerAndKeyboard) {
     event.wheel.mouse_y = 152;
     event.wheel.y = vertical ? 1.0F : 0.0F;
     event.wheel.x = vertical ? 0.0F : 1.0F;
+    event.wheel.integer_y = vertical ? 1 : 0;
+    event.wheel.integer_x = vertical ? 0 : 1;
     const auto scrolled = translator.Translate(event, layout, true);
     ASSERT_EQ(scrolled.size(), 1U);
     EXPECT_TRUE(Contains<umbra::ui::VolumeSteps>(scrolled));
@@ -2645,6 +2745,7 @@ TEST_F(LayoutTest, PointerInputInsideTheProviderRegionIsNotForwarded) {
   SDL_Event wheel{};
   wheel.type = SDL_EVENT_MOUSE_WHEEL;
   wheel.wheel.y = -1;
+  wheel.wheel.integer_y = -1;
   const Point reserved = layout.provider_reserved.Centre();
   wheel.wheel.mouse_x = reserved.x;
   wheel.wheel.mouse_y = reserved.y;
@@ -2653,13 +2754,7 @@ TEST_F(LayoutTest, PointerInputInsideTheProviderRegionIsNotForwarded) {
   const Point band = layout.band.Centre();
   wheel.wheel.mouse_x = band.x;
   wheel.wheel.mouse_y = band.y;
-  const auto inputs = translator.Translate(wheel, layout, true);
-  ASSERT_EQ(inputs.size(), 1U);
-  const auto* intent = std::get_if<umbra::ui::Intent>(&inputs.front());
-  ASSERT_NE(intent, nullptr);
-  const auto* steps = std::get_if<umbra::ui::VolumeSteps>(intent);
-  ASSERT_NE(steps, nullptr);
-  EXPECT_EQ(steps->steps, -1);
+  EXPECT_TRUE(translator.Translate(wheel, layout, true).empty());
 }
 
 TEST(InputTranslatorTest, EscapeLeavesFullscreenDuringAnAdBreak) {
@@ -2714,8 +2809,8 @@ class ScrollScrubTest : public LayoutTest {
     SDL_Event event{};
     event.wheel.type = SDL_EVENT_MOUSE_WHEEL;
     event.wheel.timestamp = time_ms * Uint64{1'000'000};
-    event.wheel.x = x;
-    event.wheel.y = y;
+    event.wheel.x = x / 10.0F;
+    event.wheel.y = y / 10.0F;
     event.wheel.direction = direction;
     event.wheel.mouse_x =
         seek_.track.x + (seek_.track.width * static_cast<float>(fraction));
@@ -2725,9 +2820,13 @@ class ScrollScrubTest : public LayoutTest {
 
   std::vector<umbra::ui::Intent> Send(const SDL_Event& event,
                                       bool chrome_visible = true,
-                                      bool seek_on_horizontal_scroll = true) {
-    return Intents(translator_.Translate(event, layout_, chrome_visible, false,
-                                         {}, seek_on_horizontal_scroll));
+                                      bool seek_scroll_allowed = true,
+                                      bool volume_scroll_allowed = true,
+                                      double volume = 0.5,
+                                      double seek_fraction = 0.25) {
+    return Intents(translator_.Translate(
+        event, layout_, chrome_visible, false, {}, seek_scroll_allowed, false,
+        0, false, volume_scroll_allowed, volume, seek_fraction));
   }
 
   std::vector<umbra::ui::Intent> End() {
@@ -2765,7 +2864,7 @@ class ScrollScrubTest : public LayoutTest {
   }
 
   [[nodiscard]] double Units(double fraction) const {
-    return fraction * seek_.track.width / 10.0;
+    return fraction * seek_.track.width;
   }
 
   Layout layout_;
@@ -2777,8 +2876,7 @@ TEST_F(ScrollScrubTest, WheelSeekingIsOffByDefault) {
   const auto across = static_cast<float>(-Units(0.1));
   EXPECT_TRUE(translator_.Translate(Wheel(across, 0, 0.25, 100), layout_, true)
                   .empty());
-  EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(
-      Send(Wheel(across, 0.2F, 0.25, 116), true, false)));
+  EXPECT_TRUE(Send(Wheel(across, 0.2F, 0.25, 116), true, false).empty());
   EXPECT_FALSE(translator_.Scrolling());
 }
 
@@ -2838,15 +2936,36 @@ TEST_F(ScrollScrubTest, AHorizontalScrollOnTheSeekBarScrubsFromThePointer) {
   EXPECT_TRUE(End().empty());
 }
 
+TEST_F(ScrollScrubTest,
+       TrackpadSeekStartsAtThePlayheadAndMovesTenPointsPerUnit) {
+  const double playhead = 0.5;
+  for (int index = 0; index < 3; ++index) {
+    SDL_Event event = Wheel(-1, 0, 0.25, 100 + (index * 16));
+    event.wheel.integer_x = 1;
+    const auto inputs = Send(event, true, true, true, 0.5, playhead);
+    if (index < 2) {
+      EXPECT_TRUE(inputs.empty());
+      continue;
+    }
+    ASSERT_EQ(inputs.size(), 2U);
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(inputs, 0), playhead, 1e-4);
+    EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(inputs, 1),
+                playhead + (3.0 / seek_.track.width), 1e-4);
+  }
+}
+
 TEST_F(ScrollScrubTest, AnUninvertedScrollMovesTheOtherWayAndStopsAtTheEnds) {
-  const auto begin = Send(Wheel(static_cast<float>(Units(0.2)), 0, 0.5, 100,
-                                SDL_MOUSEWHEEL_NORMAL));
+  const auto begin = Send(
+      Wheel(static_cast<float>(Units(0.2)), 0, 0.5, 100, SDL_MOUSEWHEEL_NORMAL),
+      true, true, true, 0.5, 0.5);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.7, 1e-4);
   const auto past = Send(
-      Wheel(static_cast<float>(Units(2)), 0, 0.5, 116, SDL_MOUSEWHEEL_NORMAL));
+      Wheel(static_cast<float>(Units(2)), 0, 0.5, 116, SDL_MOUSEWHEEL_NORMAL),
+      true, true, true, 0.5, 0.5);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(past, 0), 1.0, 1e-4);
   const auto back = Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.5, 132,
-                               SDL_MOUSEWHEEL_NORMAL));
+                               SDL_MOUSEWHEEL_NORMAL),
+                         true, true, true, 0.5, 0.5);
   EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(back, 0), 0.9, 1e-4);
 }
 
@@ -2859,7 +2978,7 @@ TEST_F(ScrollScrubTest, AJitterTooSmallToBeADragDoesNotSeek) {
 TEST_F(ScrollScrubTest, APauseStartsANewScrub) {
   const auto step = static_cast<float>(-Units(0.1));
   ASSERT_EQ(Send(Wheel(step, 0, 0.25, 100)).size(), 2U);
-  const auto later = Send(Wheel(step, 0, 0.6, 600));
+  const auto later = Send(Wheel(step, 0, 0.6, 600), true, true, true, 0.5, 0.6);
   ASSERT_EQ(later.size(), 3U);
   EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(later[0]));
   EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(later, 1), 0.6, 1e-4);
@@ -2872,24 +2991,224 @@ TEST_F(ScrollScrubTest, AnotherMouseStartsItsOwnScrub) {
   ASSERT_EQ(Send(first).size(), 2U);
   SDL_Event second = Wheel(step, 0, 0.6, 116);
   second.wheel.which = 2;
-  const auto inputs = Send(second);
+  const auto inputs = Send(second, true, true, true, 0.5, 0.6);
   ASSERT_EQ(inputs.size(), 3U);
   EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubEnd>(inputs[0]));
   EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(inputs, 1), 0.6, 1e-4);
 }
 
-TEST_F(ScrollScrubTest, AVerticalScrollKeepsChangingTheVolumeAndNeverSeeks) {
-  EXPECT_TRUE(Only<umbra::ui::VolumeSteps>(Send(Wheel(0, 1, 0.25, 100))));
-  const auto across = static_cast<float>(-Units(0.1));
-  EXPECT_TRUE(Send(Wheel(across, 0, 0.25, 116)).empty());
-  EXPECT_FALSE(translator_.Scrolling());
-  EXPECT_EQ(Send(Wheel(across, 0, 0.25, 700)).size(), 2U);
+TEST_F(ScrollScrubTest, AVerticalScrollOnTheSeekLineScrubsFromThePointer) {
+  const auto begin = Send(Wheel(0, static_cast<float>(-Units(0.1)), 0.25, 100));
+  ASSERT_EQ(begin.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubBegin>(begin, 0), 0.25, 1e-4);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(begin, 1), 0.35, 1e-4);
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(End()));
+}
+
+TEST_F(ScrollScrubTest, SeekWheelTargetExtendsFourteenPixelsFromTheLine) {
+  const auto step = static_cast<float>(-Units(0.1));
+  SDL_Event outside = Wheel(step, 0, 0.25, 100);
+  outside.wheel.mouse_y = seek_.track.Centre().y + 14.1F;
+  EXPECT_TRUE(Send(outside).empty());
+  SDL_Event inside = Wheel(step, 0, 0.25, 116);
+  inside.wheel.mouse_y = seek_.track.Centre().y + 13.9F;
+  const auto inputs = Send(inside);
+  ASSERT_EQ(inputs.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(inputs, 1), 0.35, 1e-4);
 }
 
 TEST_F(ScrollScrubTest, ASlightVerticalStartOnTheBarLeavesTheVolumeAlone) {
   EXPECT_TRUE(Send(Wheel(0, 0.2F, 0.25, 100)).empty());
-  EXPECT_EQ(Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.25, 116)).size(),
-            2U);
+  const auto horizontal =
+      Send(Wheel(static_cast<float>(-Units(0.1)), 0, 0.25, 116));
+  ASSERT_EQ(horizontal.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(horizontal, 1), 0.35, 1e-4);
+}
+
+TEST_F(ScrollScrubTest, SeekChoosesItsAxisFromAccumulatedTravel) {
+  EXPECT_TRUE(Send(Wheel(-1.1F, -1.2F, 0.25, 100)).empty());
+  EXPECT_TRUE(Send(Wheel(-2.3F, -1.9F, 0.25, 116)).empty());
+  const auto inputs = Send(Wheel(-1.0F, 0, 0.25, 132));
+  ASSERT_EQ(inputs.size(), 2U);
+  EXPECT_NEAR(Fraction<umbra::ui::ScrubMove>(inputs, 1),
+              0.25 + (3.3 / seek_.track.width), 1e-4);
+}
+
+TEST_F(ScrollScrubTest,
+       VolumeWheelUsesStepsForTicksAndContinuousMotionForTrackpads) {
+  const ControlLayout* mute = layout_.Find(umbra::ui::ControlId::kMute);
+  const ControlLayout* volume = layout_.Find(umbra::ui::ControlId::kVolume);
+  if (volume == nullptr && layout_.closed_volume.has_value()) {
+    volume = &*layout_.closed_volume;
+  }
+  ASSERT_NE(mute, nullptr);
+  ASSERT_NE(volume, nullptr);
+  const Point point = mute->hit.Centre();
+  const double slider_range =
+      volume->vertical ? volume->track.height : volume->track.width;
+  ASSERT_GT(slider_range, 0);
+  for (const int ticks : {-1, 1}) {
+    const Uint64 timestamp = ticks < 0 ? 100U : 116U;
+    SDL_Event tick = Wheel(0, static_cast<float>(ticks * 10), 0.25, timestamp);
+    tick.wheel.mouse_x = point.x;
+    tick.wheel.mouse_y = point.y;
+    tick.wheel.integer_y = ticks;
+    const auto steps = Send(tick, true, false);
+    ASSERT_TRUE(Only<umbra::ui::VolumeSteps>(steps));
+    const auto* volume_steps =
+        std::get_if<umbra::ui::VolumeSteps>(&steps.front());
+    ASSERT_NE(volume_steps, nullptr);
+    EXPECT_EQ(volume_steps->steps, -ticks);
+  }
+
+  SDL_Event trackpad = Wheel(0, 1, 0.25, 200);
+  trackpad.wheel.mouse_x = point.x;
+  trackpad.wheel.mouse_y = point.y;
+  trackpad.wheel.integer_y = 1;
+  const auto changed = Send(trackpad, true, false);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(changed));
+  const auto* set_volume = std::get_if<umbra::ui::SetVolume>(&changed.front());
+  ASSERT_NE(set_volume, nullptr);
+  const double vertical_range = volume->vertical ? slider_range : 96.0;
+  EXPECT_NEAR(set_volume->volume, 0.5 - (1.0 / vertical_range), 1e-4);
+  SDL_Event reversed = Wheel(0, -1, 0.25, 216);
+  reversed.wheel.mouse_x = point.x;
+  reversed.wheel.mouse_y = point.y;
+  const auto restored = Send(reversed, true, false);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(restored));
+  EXPECT_NEAR(std::get<umbra::ui::SetVolume>(restored.front()).volume, 0.5,
+              1e-4);
+  SDL_Event sideways = Wheel(1, 0, 0.25, 232);
+  sideways.wheel.mouse_x = point.x;
+  sideways.wheel.mouse_y = point.y;
+  const auto horizontal = Send(sideways, true, false);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(horizontal));
+  const double horizontal_range = volume->vertical ? 96.0 : slider_range;
+  EXPECT_NEAR(std::get<umbra::ui::SetVolume>(horizontal.front()).volume,
+              0.5 - (1.0 / horizontal_range), 1e-4);
+  SDL_Event disabled = Wheel(0, 1, 0.25, 248);
+  disabled.wheel.mouse_x = point.x;
+  disabled.wheel.mouse_y = point.y;
+  EXPECT_TRUE(Send(disabled, true, false, false).empty());
+}
+
+TEST_F(ScrollScrubTest, GlideAfterLiftDoesNotContinueSeekingOrChangingVolume) {
+  const float seek_delta = -6.0F;
+  const auto seek_start = Send(Wheel(seek_delta, 0, 0.25, 100));
+  ASSERT_EQ(seek_start.size(), 2U);
+  double seek_at_lift = Fraction<umbra::ui::ScrubMove>(seek_start, 1);
+  for (int index = 1; index <= 4; ++index) {
+    const auto moved = Send(Wheel(seek_delta, 0, 0.25, 100 + (index * 16)));
+    ASSERT_TRUE(Only<umbra::ui::ScrubMove>(moved));
+    seek_at_lift = Fraction<umbra::ui::ScrubMove>(moved, 0);
+  }
+  double seek_after_glide = -1;
+  float seek_tail = seek_delta;
+  for (int index = 1; index <= 10; ++index) {
+    seek_tail *= 0.89F;
+    const auto moved = Send(Wheel(seek_tail, 0, 0.25, 196 + (index * 16)));
+    ASSERT_TRUE(Only<umbra::ui::ScrubMove>(moved));
+    seek_after_glide = Fraction<umbra::ui::ScrubMove>(moved, 0);
+  }
+  EXPECT_NEAR(seek_after_glide, seek_at_lift, 1e-4);
+  const auto seek_braking = Send(Wheel(seek_tail * 0.65F, 0, 0.25, 372));
+  ASSERT_TRUE(Only<umbra::ui::ScrubMove>(seek_braking));
+  EXPECT_DOUBLE_EQ(Fraction<umbra::ui::ScrubMove>(seek_braking, 0),
+                   seek_at_lift);
+  EXPECT_TRUE(Only<umbra::ui::ScrubEnd>(End()));
+
+  const ControlLayout* mute = layout_.Find(umbra::ui::ControlId::kMute);
+  ASSERT_NE(mute, nullptr);
+  const Point point = mute->hit.Centre();
+  const auto volume_wheel = [this, point](float delta, Uint64 time) {
+    SDL_Event event = Wheel(0, delta, 0.25, time);
+    event.wheel.mouse_x = point.x;
+    event.wheel.mouse_y = point.y;
+    return Send(event, true, false, true, 0.2);
+  };
+  const auto volume_start = volume_wheel(-6, 500);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(volume_start));
+  double volume_at_lift =
+      std::get<umbra::ui::SetVolume>(volume_start.front()).volume;
+  for (int index = 1; index <= 4; ++index) {
+    const auto changed = volume_wheel(-6, 500 + (index * 16));
+    ASSERT_TRUE(Only<umbra::ui::SetVolume>(changed));
+    volume_at_lift = std::get<umbra::ui::SetVolume>(changed.front()).volume;
+  }
+  double volume_after_glide = -1;
+  float volume_tail = -6.0F;
+  for (int index = 1; index <= 10; ++index) {
+    volume_tail *= 0.89F;
+    const auto changed = volume_wheel(volume_tail, 596 + (index * 16));
+    ASSERT_TRUE(Only<umbra::ui::SetVolume>(changed));
+    volume_after_glide = std::get<umbra::ui::SetVolume>(changed.front()).volume;
+  }
+  EXPECT_NEAR(volume_after_glide, volume_at_lift, 1e-4);
+  const auto volume_braking = volume_wheel(volume_tail * 0.65F, 772);
+  ASSERT_TRUE(Only<umbra::ui::SetVolume>(volume_braking));
+  EXPECT_DOUBLE_EQ(
+      std::get<umbra::ui::SetVolume>(volume_braking.front()).volume,
+      volume_at_lift);
+
+  SDL_Event lost{};
+  lost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
+  static_cast<void>(Send(lost));
+  SDL_Event outside = Wheel(0, 6, 0.25, 788);
+  outside.wheel.mouse_y = 5;
+  EXPECT_TRUE(Send(outside).empty());
+}
+
+TEST_F(ScrollScrubTest, SeekWheelTicksUseStepsInBothDirectionsAndAxes) {
+  for (const bool vertical : {false, true}) {
+    for (const int ticks : {-1, 1}) {
+      InputTranslator translator;
+      SDL_Event event =
+          Wheel(vertical ? 0 : static_cast<float>(ticks * 10),
+                vertical ? static_cast<float>(ticks * 10) : 0, 0.4, 100);
+      event.wheel.integer_x = vertical ? 0 : ticks;
+      event.wheel.integer_y = vertical ? ticks : 0;
+      const auto inputs = Intents(translator.Translate(
+          event, layout_, true, false, {}, true, false, 0, false, false, 0.5));
+      ASSERT_TRUE(Only<umbra::ui::SeekSteps>(inputs));
+      const auto* steps = std::get_if<umbra::ui::SeekSteps>(&inputs.front());
+      ASSERT_NE(steps, nullptr);
+      EXPECT_EQ(steps->steps, -ticks);
+    }
+  }
+}
+
+TEST_F(ScrollScrubTest, FourScrollModesRouteOnlyTheirEnabledLines) {
+  for (const bool seek_allowed : {false, true}) {
+    for (const bool volume_allowed : {false, true}) {
+      InputTranslator translator;
+      const auto seek = Intents(translator.Translate(
+          Wheel(-static_cast<float>(Units(0.1)), 0, 0.25, 100), layout_, true,
+          false, {}, seek_allowed, false, 0, false, volume_allowed, 0.5));
+      EXPECT_EQ(seek.size(), seek_allowed ? 2U : 0U);
+      if (seek_allowed) {
+        EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubBegin>(seek[0]));
+        EXPECT_TRUE(std::holds_alternative<umbra::ui::ScrubMove>(seek[1]));
+      }
+      std::vector<umbra::ui::Input> ended;
+      translator.EndScroll(ended);
+
+      const ControlLayout* mute = layout_.Find(umbra::ui::ControlId::kMute);
+      ASSERT_NE(mute, nullptr);
+      const Point point = mute->hit.Centre();
+      SDL_Event volume_wheel = Wheel(0, 10, 0.25, 200);
+      volume_wheel.wheel.mouse_x = point.x;
+      volume_wheel.wheel.mouse_y = point.y;
+      volume_wheel.wheel.integer_y = 1;
+      const auto volume = Intents(translator.Translate(
+          volume_wheel, layout_, true, false, {}, seek_allowed, false, 0, false,
+          volume_allowed, 0.5));
+      if (volume_allowed) {
+        ASSERT_TRUE(Only<umbra::ui::VolumeSteps>(volume));
+      } else {
+        EXPECT_TRUE(volume.empty());
+      }
+    }
+  }
 }
 
 TEST_F(ScrollScrubTest, AScrollAwayFromAShownSeekBarDoesNotSeek) {
@@ -3114,10 +3433,95 @@ TEST_F(LayoutTest, ASidewaysVolumeLeavesAnEdgeSeekLinePressable) {
   const Point middle = volume->track.Centre();
   EXPECT_EQ(layout.HitTest(middle), umbra::ui::ControlId::kVolume);
   for (int above = 1; above <= 18; ++above) {
-    const float above_px = static_cast<float>(above);
+    const auto above_px = static_cast<float>(above);
     EXPECT_EQ(layout.HitTest({middle.x, 270 - above_px}),
               umbra::ui::ControlId::kSeekBar)
         << above;
+  }
+}
+
+TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
+  using umbra::ui::ControlId;
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 14,
+                                                       .button_gap_px = 22,
+                                                       .row_gap_px = 12,
+                                                       .side_px = 24,
+                                                       .bottom_px = 20,
+                                                       .captions_px = 66};
+    config.progress_style =
+        umbra::ui::ProgressStyle{.rest_height_px = 4, .awake_height_px = 7};
+  };
+  for (const std::string theme_name : {"beam", "laser"}) {
+    const std::optional<DesktopTheme> theme =
+        testing::CommittedTheme(theme_name);
+    ASSERT_TRUE(theme.has_value());
+    theme_layout_ = theme->layout;
+    for (const Size viewport :
+         {Size{960, 540}, Size{600, 338}, Size{400, 225}, Size{390, 693}}) {
+      SCOPED_TRACE(::testing::Message() << theme_name << " " << viewport.width
+                                        << "x" << viewport.height);
+      volume_touch_ = false;
+      const Layout mouse = Compute(PlayingWithMenu, viewport);
+      volume_touch_ = true;
+      const Layout touch = Relayout(viewport);
+      const ControlLayout* seek = touch.Find(ControlId::kSeekBar);
+      ASSERT_NE(seek, nullptr);
+      EXPECT_FLOAT_EQ(seek->hit.height, 50);
+      EXPECT_FLOAT_EQ(seek->hit.Bottom(), viewport.height);
+      InputTranslator translator;
+      const auto press =
+          FingerButton({seek->hit.Centre().x, seek->hit.Bottom() - 1});
+      EXPECT_TRUE(Contains<umbra::ui::ScrubBegin>(
+          translator.Translate(press, mouse, true)));
+      EXPECT_TRUE(translator.TouchKeepsTrackAwake());
+      float lowest_glyph = 0;
+      for (const ControlLayout& button : touch.controls) {
+        if (button.region != "bottom" || button.slider || button.icon.Empty()) {
+          continue;
+        }
+        EXPECT_FLOAT_EQ(button.icon.y - button.hit.y, 20);
+        EXPECT_FLOAT_EQ(button.hit.Bottom() - button.icon.Bottom(), 3);
+        EXPECT_FLOAT_EQ(button.icon.x - button.hit.x, 11);
+        EXPECT_FLOAT_EQ(button.hit.Right() - button.icon.Right(), 11);
+        lowest_glyph = std::max(lowest_glyph, button.icon.Bottom());
+        const ControlLayout* pointed = mouse.Find(button.id);
+        if (pointed != nullptr && pointed->region == "bottom") {
+          EXPECT_FLOAT_EQ(pointed->icon.y - button.icon.y, 9);
+        }
+        EXPECT_EQ(
+            touch.HitTest({button.icon.Centre().x, button.hit.Bottom() - 1}),
+            button.id);
+        EXPECT_EQ(
+            touch.HitTest({button.icon.Centre().x, seek->hit.Bottom() - 1}),
+            ControlId::kSeekBar);
+      }
+      EXPECT_GE(seek->track.y - lowest_glyph, 15);
+      ASSERT_TRUE(touch.captions.has_value());
+      ASSERT_TRUE(mouse.captions.has_value());
+      EXPECT_FLOAT_EQ(touch.captions->shown - mouse.captions->shown, 9);
+      if (touch.time_box) {
+        ASSERT_TRUE(touch.time_touch.has_value());
+        const Rect clock = *touch.time_box;
+        const Rect hit = *touch.time_touch;
+        const float height = touch.time_font_size * kTimeLineHeight;
+        EXPECT_NEAR(clock.Centre().y - height / 2 - hit.y, 20, 0.001);
+        EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + height / 2), 4, 0.001);
+        EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
+        EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
+        EXPECT_FALSE(touch.HitTest({clock.Centre().x, hit.Bottom() - 1}));
+      }
+      const Layout live = Compute(testing::LiveBehind, viewport);
+      const ControlLayout* badge = live.Find(ControlId::kLive);
+      ASSERT_NE(badge, nullptr);
+      EXPECT_NEAR(badge->badge.y - badge->hit.y, 20, 0.001);
+      EXPECT_NEAR(badge->hit.Bottom() - badge->badge.Bottom(), 6, 0.001);
+      EXPECT_NEAR(badge->badge.x - badge->hit.x, 8, 0.001);
+      EXPECT_NEAR(badge->hit.Right() - badge->badge.Right(), 8, 0.001);
+      EXPECT_EQ(
+          live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
+          ControlId::kLive);
+    }
   }
 }
 
@@ -4380,6 +4784,61 @@ TEST_F(ComposeTest, ViewerBackgroundPreferencesOverrideAuthoredBackgrounds) {
   const DrawList list = RunCaptions({cue}, 500000, Size{480, 270}, preferences,
                                     Rect{0, 0, 480, 270});
   EXPECT_EQ(CaptionBoxes(list).size(), 1U);
+}
+
+TEST_F(ComposeTest, TheSkipCircleStaysAroundItsNumberWhileItTurns) {
+  constexpr Point kCircle{12.0F / 24, 13.3F / 24};
+  const SkipShapes shapes = BuildSkipShapes();
+  for (const umbra::ui::CentrePlay kind :
+       {umbra::ui::CentrePlay::kBare, umbra::ui::CentrePlay::kDisc}) {
+    configure_ = [kind](umbra::ui::UiConfig& config) {
+      config.skip_feedback = umbra::ui::SkipFeedback::kArrow;
+      config.centre_play = kind;
+    };
+    layout_ = Compute(testing::Playing, Size{960, 540});
+    std::optional<Point> middle;
+    for (const float beat : {0.0F, 0.25F, 0.5F, 1.0F}) {
+      SCOPED_TRACE(beat);
+      FrameInput input;
+      input.view_model = snapshot_.get();
+      input.layout = &layout_;
+      input.style = &style_;
+      input.shaper = &Shaper();
+      input.catalogue = &catalogue_;
+      input.chrome_alpha = 1;
+      input.skip = SkipFrame{.backwards = false,
+                             .seconds = 10,
+                             .arrival = 1,
+                             .alpha = 1,
+                             .beat = beat};
+      input.skip_shapes = &shapes;
+      const DrawList list = Compose(input);
+      std::vector<Affine> motions;
+      int circles = 0;
+      for (const DrawCommand& command : list.Commands()) {
+        if (const auto* push = std::get_if<PushMotionCommand>(&command)) {
+          motions.push_back(push->transform);
+        } else if (std::holds_alternative<PopMotionCommand>(command)) {
+          motions.pop_back();
+        } else if (const auto* icon = std::get_if<IconCommand>(&command);
+                   icon != nullptr && icon->shape != nullptr &&
+                   icon->shape == shapes.For(0, false).ring) {
+          ++circles;
+          ASSERT_FALSE(motions.empty());
+          const Point at = motions.back().Apply(
+              Point{icon->rect.x + (icon->rect.width * kCircle.x),
+                    icon->rect.y + (icon->rect.height * kCircle.y)});
+          if (!middle.has_value()) {
+            middle = at;
+            EXPECT_NEAR(at.x, 960 * 0.8F, 0.01F);
+          }
+          EXPECT_NEAR(at.x, middle->x, 0.01F);
+          EXPECT_NEAR(at.y, middle->y, 0.01F);
+        }
+      }
+      EXPECT_EQ(circles, 1);
+    }
+  }
 }
 
 TEST_F(ComposeTest, SkipsTransparentAuthoredBackgrounds) {
@@ -7774,14 +8233,14 @@ TEST(BarSpacingTest, FollowsThePlayerAndTheInput) {
        .text = {}},
       {.conditions =
            {.viewport = {960, 540}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 22, 26, 18, 36, 56},
+       .sizes = {24, 22, 26, 18, 36, 33},
        .text = {}},
       {.conditions = {.viewport = {384, 216}, .target = 48, .touch = true},
        .sizes = {24, 11, 20, 9, 12, 10},
        .text = 12},
       {.conditions =
            {.viewport = {384, 216}, .target = 48, .touch = true, .edge = true},
-       .sizes = {24, 11, 20, 9, 12, 42},
+       .sizes = {24, 11, 20, 9, 12, 19},
        .text = 12},
       {.conditions = {.viewport = {1920, 1080}, .target = 72, .tv = true},
        .sizes = {36, 33, 39, 18, 54, 36},
@@ -7861,7 +8320,7 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
       {.captions_px = 66,
        .conditions =
            {.viewport = {400, 225}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 78, .hidden = 24, .card = 78, .text = 13}},
+       .placement = {.shown = 57, .hidden = 24, .card = 78, .text = 13}},
       {.captions_px = 104,
        .conditions = {.viewport = {600, 338}, .rows = 2, .glass = true},
        .placement = {.shown = 92, .hidden = 24, .card = 92, .text = 15}},
@@ -7912,7 +8371,7 @@ TEST(CaptionPlacementTest, FollowsTheThemeAndTheSizeOfThePlayer) {
       {.captions_px = 66,
        .conditions =
            {.viewport = {960, 540}, .rows = 1, .touch = true, .edge = true},
-       .placement = {.shown = 96, .hidden = 24, .card = 66, .text = {}}},
+       .placement = {.shown = 75, .hidden = 24, .card = 66, .text = {}}},
       {.captions_px = 80,
        .conditions = {.viewport = {1920, 1080}, .rows = 2, .tv = true},
        .placement = {.shown = 120, .hidden = 36, .card = 120, .text = {}}},
@@ -8356,6 +8815,14 @@ void AsListMenu(umbra::ui::UiConfig& config) {
   config.list_menu = true;
 }
 
+void ExpectEvenSides(const MenuRowLayout& row, float space) {
+  const float width = row.label.shaped.advance * row.label.font_size;
+  const float before = row.label.origin.x - row.hit.x;
+  const float after = row.hit.Right() - row.label.origin.x - width;
+  EXPECT_NEAR(before, space, 1.0F / 32) << row.label.text;
+  EXPECT_NEAR(after, space, 1.0F / 32) << row.label.text;
+}
+
 TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
   settings_menu_ = "list";
   for (const bool mirrored : {false, true}) {
@@ -8373,11 +8840,16 @@ TEST_F(LayoutTest, AListMenuStandsCategoriesBesideChoicesOverTheWholePlayer) {
       if (row.category) {
         ++categories;
         EXPECT_NEAR(mirrored ? row.hit.x : row.hit.Right(),
-                    mirrored ? 274.0F : 686.0F, 1.0F / 32);
+                    mirrored ? 264.0F : 696.0F, 1.0F / 32);
+        ExpectEvenSides(row, 10);
+        ASSERT_TRUE(row.press.has_value());
+        EXPECT_NEAR(row.press->width, row.hit.width + 34, 1.0F / 32);
+        EXPECT_NEAR(mirrored ? row.press->x : row.press->Right(),
+                    mirrored ? 264.0F : 696.0F, 1.0F / 32);
         EXPECT_FALSE(row.check.has_value());
       } else {
         ++choices;
-        EXPECT_EQ(row.hit.x, mirrored ? 40.0F : 720.0F);
+        EXPECT_EQ(row.hit.x, mirrored ? 50.0F : 710.0F);
         EXPECT_EQ(row.hit.width, 200.0F);
         EXPECT_FALSE(row.highlighted);
         EXPECT_TRUE(row.check.has_value());
@@ -8405,6 +8877,7 @@ TEST_F(LayoutTest, AListOnATelevisionKeepsItsSizeAndPadsItsRows) {
     if (row.category) {
       ++categories;
       EXPECT_NEAR(row.hit.Right(), 704.0F, 1.0F / 32);
+      ExpectEvenSides(row, 13);
     } else {
       EXPECT_EQ(row.hit.x, 720.0F);
       EXPECT_EQ(row.hit.width, 200.0F);
@@ -8413,6 +8886,113 @@ TEST_F(LayoutTest, AListOnATelevisionKeepsItsSizeAndPadsItsRows) {
   EXPECT_GT(categories, 1);
   ASSERT_TRUE(layout.menu->close.has_value());
   EXPECT_EQ(layout.menu->close->hit.Centre().x, 933.0F);
+}
+
+TEST_F(LayoutTest, AListRingsOnlyTheKeyboardsRowInsideItsEdge) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(MenuOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  const auto focused =
+      std::ranges::find(layout.menu->rows, true, &MenuRowLayout::highlighted);
+  ASSERT_NE(focused, layout.menu->rows.end());
+  for (const bool keyboard : {false, true}) {
+    SCOPED_TRACE(keyboard);
+    Interaction interaction;
+    EXPECT_FALSE(interaction.keyboard);
+    interaction.keyboard = keyboard;
+    interaction.menu_row = 1;
+    DrawList list;
+    PaintListMenu(list, *layout.menu, style_, interaction, 1, MenuPageMotion{});
+    std::vector<RoundedRectCommand> rings;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* shape = std::get_if<RoundedRectCommand>(&command);
+      if (shape != nullptr && shape->border_width > 0) {
+        rings.push_back(*shape);
+      }
+    }
+    ASSERT_EQ(rings.size(), keyboard ? 1U : 0U);
+    if (keyboard) {
+      EXPECT_EQ(rings.front().rect, focused->hit);
+      EXPECT_EQ(rings.front().radius, 11);
+      EXPECT_EQ(rings.front().border_width, 2);
+    }
+  }
+}
+
+TEST_F(LayoutTest, AListOptionWinsWhereACategoryReachesIt) {
+  settings_menu_ = "list";
+  for (const Locale locale : {Locale::kEnglish, Locale::kPseudoMirrored}) {
+    SCOPED_TRACE(static_cast<int>(locale));
+    configure_ = AsListMenu;
+    const Layout layout = Compute(MenuOpen, Size{400.0F, 225.0F}, {}, locale);
+    ASSERT_TRUE(layout.menu.has_value());
+    int options = 0;
+    for (std::size_t index = 0; index < layout.menu->rows.size(); ++index) {
+      const MenuRowLayout& row = layout.menu->rows[index];
+      if (row.category) {
+        continue;
+      }
+      ++options;
+      for (const float x : {row.hit.x + 0.5F, row.hit.Right() - 0.5F}) {
+        EXPECT_EQ(layout.menu->HitRow(Point{x, row.hit.Centre().y}), index);
+      }
+    }
+    EXPECT_GT(options, 1);
+  }
+}
+
+TEST_F(LayoutTest, TouchKeepsTheSpeakerTheSameDistanceFromPlay) {
+  using umbra::ui::ControlId;
+  volume_touch_ = true;
+  for (const int button_gap : {18, 26}) {
+    configure_ = [button_gap](umbra::ui::UiConfig& config) {
+      config.control_spacing =
+          umbra::ui::ControlSpacing{.gap_px = 16,
+                                    .button_gap_px = button_gap,
+                                    .row_gap_px = 12,
+                                    .side_px = 20,
+                                    .bottom_px = 14,
+                                    .captions_px = 80};
+    };
+    for (const Size viewport : {Size{960, 540}, Size{400, 225}}) {
+      SCOPED_TRACE(viewport.width);
+      const Layout layout = Compute(testing::Playing, viewport);
+      const ControlLayout* play = layout.Find(ControlId::kPlayPause);
+      const ControlLayout* mute = layout.Find(ControlId::kMute);
+      ASSERT_NE(play, nullptr);
+      ASSERT_NE(mute, nullptr);
+      EXPECT_FLOAT_EQ(mute->icon.Centre().x - play->icon.Centre().x, 47.0F);
+      EXPECT_TRUE(play->hit.Intersected(mute->hit).Empty());
+      EXPECT_GE(mute->hit.width, 44.0F);
+    }
+  }
+}
+
+TEST_F(LayoutTest, AListShadeEasesWithoutAnEdge) {
+  settings_menu_ = "list";
+  configure_ = AsListMenu;
+  const Layout layout = Compute(MenuOpen, Size{960.0F, 540.0F});
+  ASSERT_TRUE(layout.menu.has_value());
+  DrawList list;
+  PaintListMenu(list, *layout.menu, style_, Interaction{}, 1, MenuPageMotion{});
+  std::vector<float> opacity;
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* shape = std::get_if<RoundedRectCommand>(&command);
+    if (shape != nullptr && shape->rect.height == 540) {
+      opacity.push_back(shape->fill.alpha);
+    }
+  }
+  ASSERT_EQ(opacity.size(), 240U);
+  EXPECT_NEAR(opacity.front(), 0.1F, 0.005F);
+  EXPECT_NEAR(opacity[120], 0.76F, 0.01F);
+  EXPECT_NEAR(opacity.back(), 0.93F, 0.001F);
+  for (std::size_t index = 2; index < opacity.size(); ++index) {
+    const float step = opacity[index] - opacity[index - 1];
+    const float before = opacity[index - 1] - opacity[index - 2];
+    EXPECT_GE(step, 0) << index;
+    EXPECT_LT(std::abs(step - before), 0.003F) << index;
+  }
 }
 
 TEST_F(LayoutTest, AListDrawsOnlyItsChosenRowsBold) {
@@ -8454,9 +9034,100 @@ void PluginPanelOpen(umbra::ui::Harness& harness) {
     choice.label_key = "menu.literal";
     choice.label_args = {{.name = "text", .value = std::string(name)}};
     choice.kind = umbra::ui::MenuItemKind::kChoice;
+    choice.selected = name == "Yes";
     root->children.push_back(std::move(choice));
   }
   harness.Send(umbra::ui::OpenPluginPanel{.root = std::move(root)});
+}
+
+std::shared_ptr<const umbra::ui::ViewModel> AsSettingsPage(
+    const umbra::ui::ViewModel& plugin, bool nested = false) {
+  auto snapshot = std::make_shared<umbra::ui::ViewModel>(plugin);
+  auto root = std::make_shared<umbra::ui::MenuNode>();
+  root->kind = umbra::ui::MenuItemKind::kSubmenu;
+  if (nested) {
+    umbra::ui::MenuNode section;
+    section.kind = umbra::ui::MenuItemKind::kSubmenu;
+    section.children.push_back(*plugin.menu.root);
+    root->children.push_back(std::move(section));
+  } else {
+    root->children.push_back(*plugin.menu.root);
+  }
+  snapshot->menu.root = std::move(root);
+  snapshot->menu.plugin = false;
+  snapshot->menu.path =
+      nested ? std::vector<std::uint32_t>{0, 0} : std::vector<std::uint32_t>{0};
+  return snapshot;
+}
+
+void ExpectSameMenuLook(const MenuLayout& plugin, const MenuLayout& settings) {
+  ASSERT_TRUE(plugin.look && settings.look);
+  EXPECT_EQ(plugin.panel, settings.panel);
+  EXPECT_EQ(plugin.full_player, settings.full_player);
+  EXPECT_EQ(plugin.look->kind, settings.look->kind);
+  EXPECT_EQ(plugin.look->corner, settings.look->corner);
+  EXPECT_EQ(plugin.look->opacity, settings.look->opacity);
+  EXPECT_EQ(plugin.look->scale, settings.look->scale);
+  EXPECT_EQ(plugin.look->list_top, settings.look->list_top);
+  EXPECT_EQ(plugin.look->captions_aside, settings.look->captions_aside);
+  EXPECT_EQ(plugin.look->television, settings.look->television);
+  ASSERT_EQ(plugin.close.has_value(), settings.close.has_value());
+  if (plugin.close) {
+    EXPECT_EQ(plugin.close->hit, settings.close->hit);
+    EXPECT_EQ(plugin.close->icon, settings.close->icon);
+  }
+}
+
+void ExpectSameMenuRow(const MenuRowLayout& plugin,
+                       const MenuRowLayout& settings) {
+  EXPECT_EQ(plugin.hit, settings.hit);
+  EXPECT_EQ(plugin.label.origin, settings.label.origin);
+  EXPECT_EQ(plugin.label.font_size, settings.label.font_size);
+  EXPECT_EQ(plugin.label.text, settings.label.text);
+  EXPECT_EQ(plugin.highlighted, settings.highlighted);
+  EXPECT_EQ(plugin.header, settings.header);
+  EXPECT_EQ(plugin.selected, settings.selected);
+  EXPECT_EQ(plugin.check, settings.check);
+  ASSERT_EQ(plugin.leading.has_value(), settings.leading.has_value());
+  if (plugin.leading) {
+    EXPECT_EQ(plugin.leading->icon, settings.leading->icon);
+    EXPECT_EQ(plugin.leading->box, settings.leading->box);
+  }
+}
+
+TEST_F(LayoutTest, APlugInPanelMatchesADawnSettingsPage) {
+  const auto dawn = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(dawn.ok()) << dawn.status();
+  ASSERT_FALSE(dawn->fell_back);
+  const auto style = StyleOf(*dawn->feed, umbra::theme::Palette::kSrgb);
+  ASSERT_TRUE(style.ok()) << style.status();
+  ASSERT_EQ(style->settings_menu, "panel");
+  settings_menu_ = style->settings_menu;
+  theme_layout_ = dawn->layout;
+  restyle_ = [&style](Style& target, const umbra::theme::Selection&) {
+    target = *style;
+  };
+  for (const auto& [viewport, mode] :
+       {std::pair{Size{960, 540}, umbra::ui::Layout::kDesktop},
+        std::pair{Size{400, 225}, umbra::ui::Layout::kMobile},
+        std::pair{Size{330, 587}, umbra::ui::Layout::kMobile},
+        std::pair{Size{1920, 1080}, umbra::ui::Layout::kTv}}) {
+    SCOPED_TRACE(viewport.width);
+    configure_ = [mode](umbra::ui::UiConfig& config) { config.layout = mode; };
+    const Layout plugin = Compute(PluginPanelOpen, viewport);
+    snapshot_ = AsSettingsPage(*snapshot_);
+    const Layout settings = Relayout(viewport);
+    ASSERT_TRUE(plugin.menu && settings.menu);
+    ExpectSameMenuLook(*plugin.menu, *settings.menu);
+    ASSERT_EQ(plugin.menu->rows.size(), 3U);
+    ASSERT_EQ(plugin.menu->rows.size(), settings.menu->rows.size());
+    EXPECT_TRUE(plugin.menu->rows.front().header);
+    EXPECT_TRUE(plugin.menu->rows[1].highlighted);
+    for (std::size_t index = 0; index < plugin.menu->rows.size(); ++index) {
+      ExpectSameMenuRow(plugin.menu->rows[index], settings.menu->rows[index]);
+    }
+  }
 }
 
 TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
@@ -8471,10 +9142,81 @@ TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {
   ASSERT_EQ(layout.menu->rows.size(), 2U);
   for (const MenuRowLayout& row : layout.menu->rows) {
     EXPECT_FALSE(row.category);
-    EXPECT_EQ(row.hit.x, 720.0F);
+    EXPECT_EQ(row.hit.x, 710.0F);
     EXPECT_EQ(row.hit.width, 200.0F);
   }
   EXPECT_TRUE(layout.menu->rows.front().highlighted);
+}
+
+TEST_F(LayoutTest, APlugInSharesListSheetAndDrawerSettingsRows) {
+  for (const auto& [style, look] :
+       {std::pair{"list", MenuLookKind::kList},
+        std::pair{"sheet", MenuLookKind::kSheet},
+        std::pair{"drawer", MenuLookKind::kDrawer}}) {
+    SCOPED_TRACE(style);
+    settings_menu_ = style;
+    const Size viewport{960, 540};
+    const Layout plugin = Compute(PluginPanelOpen, viewport);
+    const bool list = look == MenuLookKind::kList;
+    snapshot_ = AsSettingsPage(*snapshot_, !list);
+    const Layout settings = Relayout(viewport);
+    ASSERT_TRUE(plugin.menu && settings.menu && plugin.menu->look);
+    EXPECT_EQ(plugin.menu->look->kind, look);
+    ExpectSameMenuLook(*plugin.menu, *settings.menu);
+    ASSERT_EQ(plugin.menu->rows.size(), list ? 2U : 3U);
+    ASSERT_EQ(settings.menu->rows.size(), 3U);
+    for (std::size_t index = 0; index < plugin.menu->rows.size(); ++index) {
+      ExpectSameMenuRow(plugin.menu->rows[index],
+                        settings.menu->rows[index + (list ? 1 : 0)]);
+    }
+  }
+}
+
+TEST_F(LayoutTest, APlugInKeepsItsRolesAndLabelsWhenItsIdsMatchSettings) {
+  for (const std::string_view style : {"panel", "list", "sheet", "drawer"}) {
+    SCOPED_TRACE(style);
+    settings_menu_ = style;
+    const Size viewport{330, 587};
+    Compute(PluginPanelOpen, viewport);
+    auto snapshot = std::make_shared<umbra::ui::ViewModel>(*snapshot_);
+    auto root = std::make_shared<umbra::ui::MenuNode>(*snapshot->menu.root);
+    umbra::ui::MenuNode submenu = root->children.front();
+    submenu.kind = umbra::ui::MenuItemKind::kSubmenu;
+    submenu.selected = false;
+    submenu.children.push_back(root->children.back());
+    root->children.front().id = "quality:auto";
+    root->children.front().video = umbra::ui::MenuVideo{.height = 2160};
+    root->children.front().group = "menu.quality";
+    root->children.back().id = "control:statistics";
+    root->children.back().kind = umbra::ui::MenuItemKind::kToggle;
+    root->children.back().selected = true;
+    root->children.insert(root->children.begin(), std::move(submenu));
+    snapshot->menu.root = std::move(root);
+    snapshot_ = std::move(snapshot);
+    const Layout layout = Relayout(viewport);
+    ASSERT_TRUE(layout.menu);
+    const auto& rows = layout.menu->rows;
+    ASSERT_EQ(rows.size(), style == "list" ? 3U : 4U);
+    const MenuRowLayout& choice = rows[rows.size() - 2];
+    EXPECT_EQ(choice.label.text, "Yes");
+    EXPECT_FALSE(choice.divider || choice.tag || choice.value);
+    const MenuRowLayout& toggle = rows.back();
+    EXPECT_EQ(toggle.label.text, "No");
+    EXPECT_FALSE(toggle.command);
+    EXPECT_TRUE(toggle.selected);
+    if (style != "list") {
+      ASSERT_TRUE(toggle.leading);
+      EXPECT_EQ(toggle.leading->icon, IconId::kCheck);
+    }
+    const AccessibilityTree tree =
+        BuildAccessibilityTree({.view_model = snapshot_.get(),
+                                .layout = &layout,
+                                .catalogue = &catalogue_});
+    const AccessibleNode* accessible = tree.Find(kAccessibleMenuItemBase + 2);
+    ASSERT_NE(accessible, nullptr);
+    EXPECT_EQ(accessible->role, AccessibleRole::kMenuItemCheckbox);
+    EXPECT_EQ(accessible->checked, std::optional(true));
+  }
 }
 
 TEST_F(MenuMotionTest, AListComesFromTheSideOfItsChoicesAndLeavesInOneStep) {
@@ -9207,7 +9949,7 @@ TEST(VolumeLineInputTest, PressPublishesTheLandingBeforeThePlayerReportsIt) {
   }
   ASSERT_TRUE(translator.VolumeDragging());
   EXPECT_NEAR(draw(1000).dot, 0.7, 0.0001);
-  EXPECT_NEAR(draw(1000 + kLineGlideUs / 2).dot, 0.7875, 0.0001);
+  EXPECT_NEAR(draw(1000 + (kLineGlideUs / 2)).dot, 0.7875, 0.0001);
   EXPECT_NE(std::ranges::find(harness.Player().calls, "volume:0.800000"),
             harness.Player().calls.end());
   SDL_Event move{};
@@ -9219,9 +9961,45 @@ TEST(VolumeLineInputTest, PressPublishesTheLandingBeforeThePlayerReportsIt) {
   for (const auto& input : translator.Translate(move, layout, true)) {
     harness.Send(input);
   }
-  EXPECT_NEAR(draw(1001 + kLineGlideUs / 2).dot, 0.2, 0.0001);
+  EXPECT_NEAR(draw(1001 + (kLineGlideUs / 2)).dot, 0.2, 0.0001);
   EXPECT_NE(std::ranges::find(harness.Player().calls, "volume:0.200000"),
             harness.Player().calls.end());
+}
+
+Point VolumeLinePoint(const ControlLayout& control, float fraction) {
+  return control.vertical ? Point{102, 200 - (100 * fraction)}
+                          : Point{control.rtl ? 200 - (100 * fraction)
+                                              : 100 + (100 * fraction),
+                                  102};
+}
+
+float VolumeLineWidth(const DrawList& list, const Style& style,
+                      const ControlLayout& control, float opacity) {
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* box = std::get_if<RoundedRectCommand>(&command);
+    if (box != nullptr && box->fill.red == style.played.red &&
+        box->fill.green == style.played.green &&
+        box->fill.blue == style.played.blue &&
+        std::abs(box->fill.alpha - (style.played.alpha * opacity)) < 0.0001F &&
+        (control.vertical ? box->rect.width == 4 : box->rect.height == 4)) {
+      return control.vertical ? box->rect.height : box->rect.width;
+    }
+  }
+  return 0.0F;
+}
+
+std::optional<Point> VolumeLineKnob(const DrawList& list, const Style& style,
+                                    const ControlLayout& control) {
+  for (const DrawCommand& command : list.Commands()) {
+    const auto* box = std::get_if<RoundedRectCommand>(&command);
+    if (box != nullptr && box->fill == style.played && box->rect.width == 14 &&
+        box->rect.height == 14 &&
+        (control.vertical ? box->rect.Centre().x == 102
+                          : box->rect.Centre().y == 102)) {
+      return box->rect.Centre();
+    }
+  }
+  return std::nullopt;
 }
 
 TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
@@ -9259,75 +10037,48 @@ TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
     input.viewport = layout.viewport;
     input.chrome_alpha = 1;
     input.chrome_motion = &motion;
-    const auto point = [&](float fraction) {
-      return control.vertical ? Point{102, 200 - (100 * fraction)}
-                              : Point{control.rtl ? 200 - (100 * fraction)
-                                                  : 100 + (100 * fraction),
-                                      102};
-    };
-    const auto width = [&](const DrawList& list, float opacity) {
-      for (const auto& command : list.Commands()) {
-        const auto* box = std::get_if<RoundedRectCommand>(&command);
-        if (box != nullptr && box->fill.red == style_.played.red &&
-            box->fill.green == style_.played.green &&
-            box->fill.blue == style_.played.blue &&
-            std::abs(box->fill.alpha - style_.played.alpha * opacity) <
-                0.0001F &&
-            (control.vertical ? box->rect.width == 4 : box->rect.height == 4)) {
-          return control.vertical ? box->rect.height : box->rect.width;
-        }
-      }
-      return 0.0F;
-    };
-    const auto knob = [&](const DrawList& list) -> std::optional<Point> {
-      for (const auto& command : list.Commands()) {
-        const auto* box = std::get_if<RoundedRectCommand>(&command);
-        if (box != nullptr && box->fill == style_.played &&
-            box->rect.width == 14 && box->rect.height == 14 &&
-            (control.vertical ? box->rect.Centre().x == 102
-                              : box->rect.Centre().y == 102)) {
-          return box->rect.Centre();
-        }
-      }
-      return std::nullopt;
-    };
     static_cast<void>(Compose(input));
-    input.interaction.pointer = point(0.8F);
+    input.interaction.pointer = VolumeLinePoint(control, 0.8F);
     input.now_us = 1000;
     static_cast<void>(Compose(input));
     EXPECT_TRUE(motion.Active());
     input.now_us += kLineGlideUs / 2;
     DrawList drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 0.5F), 75, 0.01F);
-    EXPECT_NEAR(width(drawing, 1), 40, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 0.5F), 75, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 40, 0.01F);
     input.now_us += kLineGlideUs / 2;
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 0.5F), 80, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 0.5F), 80, 0.01F);
     EXPECT_FALSE(motion.volume_line.Active());
-    input.interaction.pointer = point(0.2F);
+    input.interaction.pointer = VolumeLinePoint(control, 0.2F);
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 0.5F), 40, 0.01F);
-    EXPECT_NEAR(width(drawing, 1), 20, 0.01F);
-    ASSERT_TRUE(knob(drawing).has_value());
-    EXPECT_NEAR(knob(drawing)->x, point(0.4F).x, 0.01F);
-    EXPECT_NEAR(knob(drawing)->y, point(0.4F).y, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 0.5F), 40, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 20, 0.01F);
+    const std::optional<Point> first_knob =
+        VolumeLineKnob(drawing, style_, control);
+    ASSERT_TRUE(first_knob.has_value());
+    EXPECT_NEAR(first_knob->x, VolumeLinePoint(control, 0.4F).x, 0.01F);
+    EXPECT_NEAR(first_knob->y, VolumeLinePoint(control, 0.4F).y, 0.01F);
     input.interaction.pointer.reset();
     static_cast<void>(Compose(input));
     input.now_us += kLineGlideUs;
-    EXPECT_FLOAT_EQ(width(Compose(input), 0.5F), 0);
+    EXPECT_FLOAT_EQ(VolumeLineWidth(Compose(input), style_, control, 0.5F), 0);
     volume->value_now = 0.8;
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 1), 40, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 40, 0.01F);
     input.now_us += kLineGlideUs / 2;
     drawing = Compose(input);
-    EXPECT_NEAR(width(drawing, 1), 75, 0.01F);
-    ASSERT_TRUE(knob(drawing).has_value());
-    EXPECT_NEAR(knob(drawing)->x, point(0.75F).x, 0.01F);
-    EXPECT_NEAR(knob(drawing)->y, point(0.75F).y, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(drawing, style_, control, 1), 75, 0.01F);
+    const std::optional<Point> second_knob =
+        VolumeLineKnob(drawing, style_, control);
+    ASSERT_TRUE(second_knob.has_value());
+    EXPECT_NEAR(second_knob->x, VolumeLinePoint(control, 0.75F).x, 0.01F);
+    EXPECT_NEAR(second_knob->y, VolumeLinePoint(control, 0.75F).y, 0.01F);
     volume->value_now = 1;
-    EXPECT_NEAR(width(Compose(input), 1), 75, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(Compose(input), style_, control, 1), 75, 0.01F);
     input.now_us += kLineGlideUs;
-    EXPECT_NEAR(width(Compose(input), 1), 100, 0.01F);
+    EXPECT_NEAR(VolumeLineWidth(Compose(input), style_, control, 1), 100,
+                0.01F);
     EXPECT_FALSE(motion.volume_line.Active());
   }
 }
@@ -9335,7 +10086,7 @@ TEST_F(ComposeTest, VolumeLinePointsAndGlidesInBothDirections) {
 TEST_F(ComposeTest, VolumeSoftIsSuppressedAndReducedMotionSkipsGlides) {
   using umbra::ui::ControlId;
   volume_open_ = true;
-  Layout layout = Compute(testing::FocusedVolume, Size{960, 540});
+  const Layout layout = Compute(testing::FocusedVolume, Size{960, 540});
   const ControlLayout* control = layout.Find(ControlId::kVolume);
   ASSERT_NE(control, nullptr);
   umbra::ui::ViewModel model = *snapshot_;
@@ -10142,6 +10893,7 @@ TEST_F(MenuInputTest, TheWheelOverThePanelMovesTheHighlightInsteadOfTheVolume) {
   event.wheel.mouse_x = over.x;
   event.wheel.mouse_y = over.y;
   event.wheel.y = -1;
+  event.wheel.integer_y = -1;
   auto inputs = translator.Translate(event, layout_, true);
   const auto* navigate = First<umbra::ui::MenuNavigate>(inputs);
   ASSERT_NE(navigate, nullptr);
@@ -10150,7 +10902,7 @@ TEST_F(MenuInputTest, TheWheelOverThePanelMovesTheHighlightInsteadOfTheVolume) {
   event.wheel.mouse_x = 5;
   event.wheel.mouse_y = 5;
   inputs = translator.Translate(event, layout_, true);
-  EXPECT_EQ(Count<umbra::ui::VolumeSteps>(inputs), 1U);
+  EXPECT_TRUE(inputs.empty());
 }
 
 TEST_F(MenuInputTest, ClicksReachThePlayerMenuEndToEnd) {

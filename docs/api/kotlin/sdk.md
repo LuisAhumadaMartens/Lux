@@ -278,6 +278,12 @@ Adds a text track filled from a subtitle file at `url` and returns its position 
 `https` or `file`. A `content` URI from the system document picker is not accepted: copy the document into the
 application's storage and pass the `file` URL of the copy.
 
+## `core.LuxPlayer.removeTextTrack`
+
+Removes the text track at `index` in `textTracks` and its captions from the picture. The tracks behind it move up by one
+position. Only a track that the application added can be removed. Another track throws a `LuxException` with
+`LuxStatus.InvalidArgument`.
+
 ## `core.LuxPlayer.activeCues`
 
 The plain-text cues of a track that are active at the current time.

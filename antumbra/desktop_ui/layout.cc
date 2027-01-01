@@ -57,6 +57,12 @@ constexpr float kVolumeSliderTargets = 3;
 constexpr float kProgressTargets = 3;
 constexpr float kSameRowTolerance = 0.5F;
 
+Rect WithReach(const Rect& box, const ButtonReach& reach) {
+  return Rect{box.x - reach.across, box.y - reach.above,
+              box.width + 2 * reach.across,
+              box.height + reach.above + reach.below};
+}
+
 ControlLayout PlaceControl(const ControlView& control, const Rect& hit,
                            const Style& style, bool rtl) {
   ControlLayout placed;
@@ -1078,7 +1084,9 @@ class Packer {
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
       edge_overlay_ = HoldsRows("bottom") && HoldsRows("edge");
-      spacing_ = BarSpacingFor(*spacing, Conditions(edge_overlay_));
+      const BarConditions conditions = Conditions(edge_overlay_);
+      edge_touch_ = conditions.edge && conditions.touch && !conditions.tv;
+      spacing_ = BarSpacingFor(*spacing, conditions);
       if (spacing->captions_px > 0) {
         PlaceCaptions(spacing->captions_px);
       }
@@ -1475,7 +1483,7 @@ class Packer {
     }
     const bool edge = HoldsRows("bottom") && HoldsRows("edge");
     const BarConditions conditions = Conditions(edge);
-    const BarSpacing usual = BarSpacingFor(*spacing, conditions);
+    const BarSpacing usual = BarSpacingFor(*spacing, Conditions(false));
     const auto& progress = view_model_->progress.style;
     const float track =
         progress.has_value()
@@ -2079,8 +2087,10 @@ class Packer {
     }
     if (first.control != nullptr && second.control != nullptr &&
         first.control->id == ControlId::kPlayPause &&
-        second.control->id == ControlId::kMute && !input_->volume_touch) {
-      return Bar().gap;
+        second.control->id == ControlId::kMute) {
+      return edge_touch_ || input_->volume_touch
+                 ? std::max(Bar().gap, kTouchButtonGap)
+                 : Bar().gap;
     }
     return IsButton(first) && IsButton(second) ? Bar().button_gap : Bar().gap;
   }
@@ -2596,9 +2606,12 @@ class Packer {
 
   Rect PlaceLiveClock(const Element& element, const Rect& hit, bool styled) {
     if (element.separator_width == 0 || layout_.controls.empty() ||
-        layout_.controls.back().id != ControlId::kLive ||
-        std::abs(layout_.controls.back().hit.Centre().y - hit.Centre().y) >
-            kSameRowTolerance) {
+        layout_.controls.back().id != ControlId::kLive) {
+      return hit;
+    }
+    const ControlLayout& badge = layout_.controls.back();
+    const Rect& box = edge_touch_ ? badge.badge : badge.hit;
+    if (std::abs(box.Centre().y - hit.Centre().y) > kSameRowTolerance) {
       return hit;
     }
     TextBlock separator;
@@ -2649,8 +2662,11 @@ class Packer {
     }
     SeekReach reach = touch ? kTouchSeekReach : kPointerSeekReach;
     if (edge) {
-      reach =
-          SeekReach{.above = touch ? kEdgeSeekReach : reach.above, .below = 0};
+      if (edge_touch_) {
+        return Rect{track.x, track.y - kEdgeSeekReach, track.width,
+                    track.height + kEdgeSeekReach};
+      }
+      reach.below = 0;
     } else if (touch && between_rows_) {
       reach = kSplitSeekReach;
     }
@@ -2698,7 +2714,14 @@ class Packer {
             PlaceAny(*element.control, place, *input_, *style_, metrics_));
         layout_.controls.back().region = region_;
         if (styled && IsButton(element)) {
-          layout_.controls.back().hit = ButtonTarget(place);
+          ControlLayout& control = layout_.controls.back();
+          if (edge_touch_ && region_ == "bottom") {
+            control.hit = control.id == ControlId::kLive
+                              ? WithReach(control.badge, kEdgeTouchBadge)
+                              : WithReach(control.icon, kEdgeTouchButton);
+          } else {
+            control.hit = ButtonTarget(place);
+          }
         }
         break;
       case ElementKind::kSeek:
@@ -2708,8 +2731,16 @@ class Packer {
         break;
       case ElementKind::kTime: {
         const bool primary = element.side == TimeSide::kPrimary;
-        (primary ? layout_.time_box : layout_.secondary_time_box) =
+        const Rect clock =
             primary ? PlaceLiveClock(element, place, styled) : place;
+        (primary ? layout_.time_box : layout_.secondary_time_box) = clock;
+        if (styled && edge_touch_ && region_ == "bottom") {
+          const float height = TimeFont() * kTimeLineHeight;
+          const Rect text{clock.x, clock.Centre().y - height / 2, clock.width,
+                          height};
+          (primary ? layout_.time_touch : layout_.secondary_time_touch) =
+              WithReach(text, kEdgeTouchClock);
+        }
         (primary ? layout_.time_baseline : layout_.secondary_time_baseline) =
             BaselineIn(metrics_, TimeFont(), place.y, place.height);
         layout_.time_font_size = TimeFont();
@@ -2841,6 +2872,7 @@ class Packer {
   bool between_rows_ = false;
   std::optional<BarSpacing> spacing_;
   bool edge_overlay_ = false;
+  bool edge_touch_ = false;
   TrackGrowth track_growth_ = TrackGrowth::kFromCentre;
   bool has_clock_ = false;
   Layout layout_;
@@ -2878,8 +2910,8 @@ float CaptionLift(const CaptionConditions& conditions, float width,
                   bool portrait) {
   const bool live = conditions.live != LiveKind::kNone;
   float lift = 0;
-  if (conditions.touch && conditions.edge) {
-    lift += kTouchEdgeCaptionLift;
+  if (conditions.touch && conditions.edge && !conditions.tv) {
+    lift += kEdgeTouchLift;
   }
   if (conditions.touch && portrait && live && !conditions.edge) {
     lift += kTouchPortraitLiveCaptionLift;
@@ -2934,7 +2966,7 @@ std::optional<ControlId> Layout::HitTest(Point point) const {
     }
     behind = control.id;
   }
-  return behind;
+  return TouchClockAt(point).has_value() ? std::nullopt : behind;
 }
 
 CardStyle CardStyleOf(const Style& style) {
@@ -2998,10 +3030,23 @@ std::optional<TimeSide> Layout::HitClock(Point point) const {
   if (!clock_cycle) {
     return std::nullopt;
   }
+  if (time_touch.has_value() || secondary_time_touch.has_value()) {
+    return TouchClockAt(point);
+  }
   if (time_box && time_box->Contains(point)) {
     return TimeSide::kPrimary;
   }
   if (secondary_time_box && secondary_time_box->Contains(point)) {
+    return TimeSide::kSecondary;
+  }
+  return std::nullopt;
+}
+
+std::optional<TimeSide> Layout::TouchClockAt(Point point) const {
+  if (time_touch && time_touch->Contains(point)) {
+    return TimeSide::kPrimary;
+  }
+  if (secondary_time_touch && secondary_time_touch->Contains(point)) {
     return TimeSide::kSecondary;
   }
   return std::nullopt;
@@ -3052,7 +3097,7 @@ std::string ClockText(const umbra::ui::SeekBarSection& seek_bar,
 }
 
 bool Layout::InBand(Point point) const {
-  return band.Contains(point) ||
+  return band.Contains(point) || TouchClockAt(point).has_value() ||
          (volume_hover.has_value() && volume_hover->Contains(point)) ||
          std::ranges::any_of(
              areas, [point](const Rect& area) { return area.Contains(point); });
@@ -3154,6 +3199,7 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   const float width = conditions.viewport.width / scale;
   const bool portrait = conditions.viewport.height > conditions.viewport.width;
   const bool small = !portrait && width < kSmallBarWidth;
+  const bool touch_edge = conditions.touch && conditions.edge && !conditions.tv;
   if (portrait) {
     sizes.gap = kPortraitBar.gap;
     sizes.button_gap = kPortraitBar.button_gap;
@@ -3173,7 +3219,6 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   if (conditions.touch) {
     sizes.button_gap = small ? kSmallTouchButtonGap
                              : std::max(sizes.button_gap, kTouchButtonGap);
-    sizes.bottom += conditions.edge ? kTouchEdgeLift : 0;
   }
   const bool panel = conditions.glass != umbra::ui::ControlGlass::kFull;
   if (panel) {
@@ -3185,6 +3230,9 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
     sizes.glass_side = glass.side;
     sizes.glass_bottom = glass.bottom;
     sizes.glass_radius = glass.radius;
+  }
+  if (touch_edge) {
+    sizes.bottom += kEdgeTouchLift;
   }
   sizes.box = kControlBox * scale;
   for (float* size :
@@ -3198,7 +3246,8 @@ BarSpacing BarSpacingFor(const umbra::ui::ControlSpacing& spacing,
   }
   sizes.edge_inset = conditions.fullscreen ? 0 : sizes.edge_inset * scale;
   sizes.reach = (conditions.target - sizes.box) / 2;
-  const ButtonReach button = ButtonReachFor(sizes.reach, conditions);
+  const ButtonReach button =
+      touch_edge ? kEdgeTouchButton : ButtonReachFor(sizes.reach, conditions);
   sizes.button_above = button.above;
   sizes.button_across = std::min(sizes.button_gap / 2, button.across);
   sizes.button_below = std::min(sizes.bottom, button.below);
@@ -3222,7 +3271,7 @@ CaptionPlacement CaptionPlacementFor(std::int64_t captions_px,
       .shown = resting + CaptionLift(conditions, width, portrait),
       .hidden = small && !conditions.touch ? kSmallCaptionRest : kCaptionRest,
       .card = resting + (small && conditions.touch && conditions.edge
-                             ? kTouchEdgeCaptionLift
+                             ? kTouchEdgeCardLift
                              : 0),
       .text = CaptionTextSize(width, portrait)};
   if (placement.text.has_value()) {

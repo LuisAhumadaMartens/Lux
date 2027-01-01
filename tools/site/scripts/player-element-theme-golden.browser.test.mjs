@@ -228,13 +228,13 @@ after(async () => {
   }
 });
 
-async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume, pointer, volumePoint }, changedTheme = null) {
+async function renderFrame({ theme, frame, scheme, progressState, content, menu, box, edges, volume, pointer, volumePoint, touchTargets }, changedTheme = null) {
   const context = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
     deviceScaleFactor: 1,
     colorScheme: scheme,
     reducedMotion: "reduce",
-    hasTouch: frame.name === "mobile",
+    hasTouch: frame.name === "mobile" || touchTargets !== undefined,
     isMobile: frame.name === "mobile",
   });
   try {
@@ -268,6 +268,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         elapsed: shared.position_seconds,
         total: shared.duration_seconds,
         volume: shared.volume_percent / 100,
+        live: content === "live",
+        liveOffset: content === "live" ? -30_000_000 : undefined,
       });
       const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
       const barStates = progressState === undefined ? {} : {
@@ -408,7 +410,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       element.style.height = `${size.height}px`;
       document.body.append(element);
       const textSheet = new CSSStyleSheet();
-      textSheet.replaceSync("*, *::before, *::after { font-family: LuxBlocks !important; }");
+      textSheet.replaceSync(`*, *::before, *::after { font-family: LuxBlocks !important; }
+        .scrub-time { text-decoration: line-through solid 0.4em !important; }`);
       element.shadowRoot.adoptedStyleSheets = [...element.shadowRoot.adoptedStyleSheets, textSheet];
       element.videoElement.style.backgroundColor = "#5f7385";
       const errors = [];
@@ -472,6 +475,48 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     await tab.clock.runFor(captionAvoidanceSettlingMs);
     assert.deepEqual(observed, { errors: [], layout: frame.name, wideGamut: false });
     assert.deepEqual(problems, []);
+    if (touchTargets) {
+      return await tab.evaluate(() => {
+        const shadow = globalThis.fixture.element.shadowRoot;
+        const seek = shadow.querySelector('.region[data-region="edge"] .seekbar');
+        const line = seek.querySelector(".track").getBoundingClientRect();
+        const at = (x, y) => shadow.elementFromPoint(x, y);
+        const onSeek = (x, y) => seek.contains(at(x, y));
+        const targets = [];
+        let lowest = 0;
+        for (const node of shadow.querySelectorAll('.region[data-region="bottom"] :is(button, .time:not(:empty))')) {
+          const badge = node.matches('[data-control="live"]');
+          const time = node.matches(".time");
+          const glyph = (time ? node : node.querySelector(badge ? ".label" : ".icon")).getBoundingClientRect();
+          if (glyph.width === 0 || glyph.height === 0) continue;
+          const button = !badge && !time;
+          const kind = time ? "time" : badge ? "badge" : node.dataset.control;
+          const across = button ? shadow.host.clientWidth < 480 && shadow.host.clientHeight < 480 ? 10 : 11 : 8;
+          const below = button ? 3 : badge ? 6 : 4;
+          const x = glyph.x + glyph.width / 2;
+          const y = glyph.y + glyph.height / 2;
+          const hit = (left, top) => node.contains(at(left, top));
+          if (button) lowest = Math.max(lowest, glyph.bottom);
+          targets.push({
+            kind,
+            hit: [hit(x, glyph.top - 19), hit(x, glyph.bottom + below - 1),
+              hit(time ? glyph.left + 1 : glyph.left - across + 1, y), hit(glyph.right + across - 1, y)],
+            outside: [hit(x, glyph.top - 21), hit(x, glyph.bottom + below + 1),
+              hit(glyph.left - across - 1, y), hit(glyph.right + across + 1, y)],
+            under: x < line.left || x >= line.right || onSeek(x, line.bottom - 2),
+          });
+        }
+        const from = Math.ceil(line.left);
+        const to = Math.floor(line.right);
+        const x = Array.from({ length: to - from }, (_, offset) => from + offset + 0.5)
+          .find((at) => onSeek(at, line.top - 45));
+        return {
+          targets,
+          gap: line.top - lowest,
+          line: [x !== undefined, x !== undefined && onSeek(x, line.top - 47)],
+        };
+      });
+    }
     if (volume) {
       const measure = () => tab.evaluate(() => {
         const root = globalThis.fixture.element.shadowRoot;
@@ -687,9 +732,13 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         element.style.width = `${width}px`;
         element.style.height = `${height}px`;
       }, { width: frame.width, height: frame.height });
-      const restoredTrack = await player.locator(".track").boundingBox();
-      await tab.mouse.move(restoredTrack.x + restoredTrack.width / 2, restoredTrack.y + restoredTrack.height / 2);
-      assert.equal(await seekbar.getAttribute("data-hover"), "");
+      const hovered = () => player.locator(".seekbar").evaluate((node) => node.getAttribute("data-hover") === "");
+      for (let attempt = 0; attempt < 50 && !await hovered(); attempt += 1) {
+        const { x, y, width, height } = await player.locator(".track").boundingBox();
+        await tab.mouse.move(x + width / 2 + attempt % 2, y + height / 2);
+        await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
+      assert.equal(await hovered(), true);
       const rootHas = (name) => tab.evaluate((attribute) =>
         globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
       await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
@@ -712,6 +761,30 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     await context.close();
   }
 }
+
+test("Laser and Beam place the touch targets around the glyphs and above the edge line", { skip }, async () => {
+  for (const theme of themes.filter(({ path }) => path === "laser" || path === "beam")) {
+    for (const [name, width, height, density, gap] of [
+      ["mobile", 960, 540, "phone", 26], ["mobile", 600, 338, "phone", 20],
+      ["mobile", 400, 225, "phone", 16], ["mobile", 390, 693, "phone", 24],
+    ]) {
+      for (const content of [undefined, "live"]) {
+        const frame = { name, width, height, density };
+        const seen = await renderFrame({ theme, frame, scheme: theme.schemes[0], content, touchTargets: true });
+        const where = `${theme.path} ${name} ${width}x${height} ${content ?? "video"}`;
+        assert.ok(Math.abs(seen.gap - gap) < 0.1, `${where}: gap ${seen.gap}`);
+        assert.deepEqual(seen.line, [true, false], where);
+        assert.ok(seen.targets.some(({ kind }) => kind === "time"), where);
+        if (content === "live") assert.ok(seen.targets.some(({ kind }) => kind === "badge"), where);
+        for (const { kind, hit, outside, under } of seen.targets) {
+          assert.deepEqual(hit, [true, true, true, true], `${where}: ${kind}`);
+          assert.deepEqual(outside, [false, false, false, false], `${where}: ${kind}`);
+          assert.ok(under, `${where}: under ${kind}`);
+        }
+      }
+    }
+  }
+});
 
 async function compare(expected, actual) {
   const context = await browser.newContext();

@@ -10,7 +10,7 @@ const WIDE = { width: 960, height: 540, touch: false, tv: false, target: 44, edg
 test("a wide player uses the theme's distances", () => {
   assert.deepEqual(controlSpacing(COMET, WIDE),
     {
-      box: 24, gap: 22, buttonGap: 26, rowGap: 12, side: 36, bottom: 24, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
+      box: 24, gap: 22, buttonGap: 26, muteGap: 22, rowGap: 12, side: 36, bottom: 24, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: null,
     });
 });
@@ -18,12 +18,12 @@ test("a wide player uses the theme's distances", () => {
 test("a narrow player limits the distances and the text", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 619, height: 348 }),
     {
-      box: 24, gap: 14, buttonGap: 16, rowGap: 12, side: 18, bottom: 14, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
+      box: 24, gap: 14, buttonGap: 16, muteGap: 14, rowGap: 12, side: 18, bottom: 14, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 13,
     });
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 479, height: 270 }),
     {
-      box: 24, gap: 11, buttonGap: 14, rowGap: 9, side: 12, bottom: 10, buttonAbove: 10, buttonAcross: 7, buttonBelow: 10, rowReach: 10, seekReach: 5,
+      box: 24, gap: 11, buttonGap: 14, muteGap: 11, rowGap: 9, side: 12, bottom: 10, buttonAbove: 10, buttonAcross: 7, buttonBelow: 10, rowReach: 10, seekReach: 5,
       glassTop: 12, edgeInset: 17, separatorMargin: 6, glass: null, text: 12,
     });
   assert.equal(controlSpacing(COMET, { ...WIDE, width: 620, height: 348 }).side, 36);
@@ -38,7 +38,7 @@ test("the area under a button stops above a bar along the edge", () => {
 test("an upright player has its own distances", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 360, height: 640 }),
     {
-      box: 24, gap: 12, buttonGap: 16, rowGap: 12, side: 16, bottom: 18, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
+      box: 24, gap: 12, buttonGap: 16, muteGap: 12, rowGap: 12, side: 16, bottom: 18, buttonAbove: 10, buttonAcross: 8, buttonBelow: 10, rowReach: 10, seekReach: 6,
       glassTop: 12, edgeInset: 23, separatorMargin: 6, glass: null, text: null,
     });
 });
@@ -46,16 +46,28 @@ test("an upright player has its own distances", () => {
 test("touch spreads the buttons and the rows, and lifts them off a bar at the edge", () => {
   const phone = { ...WIDE, touch: true, target: 48, edge: true };
   const sizes = controlSpacing(DAWN, phone);
-  assert.deepEqual([sizes.buttonGap, sizes.rowGap, sizes.bottom], [23, 18, 46]);
+  assert.deepEqual([sizes.buttonGap, sizes.rowGap, sizes.bottom], [23, 18, 23]);
   const small = controlSpacing(COMET, { ...phone, width: 400, height: 225 });
-  assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [20, 9, 42]);
+  assert.deepEqual([small.buttonGap, small.rowGap, small.bottom], [20, 9, 19]);
   assert.equal(controlSpacing(COMET, phone).buttonGap, 26);
+  assert.deepEqual([sizes, small, controlSpacing(COMET, phone)].map(({ muteGap }) => muteGap), [23, 23, 23]);
+});
+
+test("touch edge targets extend around the glyph at every width and orientation", () => {
+  for (const [width, height] of [[960, 540], [600, 338], [400, 225], [390, 693]]) {
+    const pointer = controlSpacing(DAWN, { width, height, target: 44, touch: false, tv: false, edge: true });
+    for (const target of [44, 48]) {
+      const sizes = controlSpacing(DAWN, { width, height, target, touch: true, tv: false, edge: true });
+      assert.deepEqual([sizes.buttonAbove, sizes.buttonAcross, sizes.buttonBelow], [20, width === 400 ? 10 : 11, 3]);
+      assert.equal(sizes.bottom, pointer.bottom + 9);
+    }
+  }
 });
 
 test("a television scales the distances by one and a half", () => {
   assert.deepEqual(controlSpacing(COMET, { ...WIDE, width: 1920, height: 1080, tv: true, target: 72 }),
     {
-      box: 36, gap: 33, buttonGap: 39, rowGap: 18, side: 54, bottom: 36, buttonAbove: 18, buttonAcross: 18, buttonBelow: 18, rowReach: 9, seekReach: 9,
+      box: 36, gap: 33, buttonGap: 39, muteGap: 33, rowGap: 18, side: 54, bottom: 36, buttonAbove: 18, buttonAcross: 18, buttonBelow: 18, rowReach: 9, seekReach: 9,
       glassTop: 18, edgeInset: 25.5, separatorMargin: 9, glass: null, text: null,
     });
 });
@@ -72,6 +84,12 @@ test("neighbouring pointer targets meet in the middle of the space between them"
       assert.equal(seekReach, Math.min(Math.ceil(rowGap / 2), reach));
     }
   }
+});
+
+test("large pointer targets stop at the gap to the row of the seek bar", () => {
+  const { buttonAbove, rowGap, rowReach } = controlSpacing(DAWN, { ...WIDE, target: 66 });
+  assert.ok(buttonAbove > rowReach);
+  assert.equal(rowReach, Math.max(rowGap, 12));
 });
 
 test("touch buttons have the design's area around their icon", () => {
@@ -124,7 +142,7 @@ test("captions rest where the theme and the size of the player put them", () => 
     [104, { width: 400, height: 225, rows: 2, glass: "inset" }, 74, 12, 13],
     [98, { width: 400, height: 225, rows: 3 }, 72, 12, 13],
     [98, { width: 330, height: 186, rows: 3, live: "fixed" }, 84, 12, 12],
-    [66, { width: 400, height: 225, rows: 1, touch: true, edge: true }, 78, 24, 13],
+    [66, { width: 400, height: 225, rows: 1, touch: true, edge: true }, 57, 24, 13],
     [104, { width: 600, height: 338, rows: 2, glass: "inset" }, 92, 24, 15],
     [80, { width: 960, height: 540, rows: 2, live: "fixed" }, 62, 24, null],
     [104, { width: 960, height: 540, rows: 2, glass: "inset", live: "fixed" }, 84, 24, null],
@@ -134,7 +152,7 @@ test("captions rest where the theme and the size of the player put them", () => 
     [72, { width: 600, height: 338, rows: 1, live: "rewind" }, 82, 24, 15],
     [88, { width: 600, height: 338, rows: 1, glass: "inset", live: "rewind" }, 96, 24, 15],
     [72, { width: 400, height: 225, rows: 1, live: "rewind" }, 58, 12, 13],
-    [66, { width: 960, height: 540, rows: 1, touch: true, edge: true }, 96, 24, null],
+    [66, { width: 960, height: 540, rows: 1, touch: true, edge: true }, 75, 24, null],
     [80, { width: 1920, height: 1080, rows: 2, tv: true }, 120, 36, null],
   ];
   for (const [captions, player, shown, hidden, text] of cases) {

@@ -138,6 +138,7 @@ internal class LuxStrings(private val resources: Resources) {
                 "notice.subtitles" to R.string.notice_subtitles,
                 "notice.up_next" to R.string.notice_up_next,
                 "notice.up_next_in" to R.string.notice_up_next_in,
+                "seek.ad_mark" to R.string.seek_ad_mark,
                 "statistics.audio" to R.string.statistics_audio,
                 "statistics.bitrate" to R.string.statistics_bitrate,
                 "statistics.buffer" to R.string.statistics_buffer,

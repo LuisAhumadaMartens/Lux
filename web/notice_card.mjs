@@ -35,7 +35,7 @@ export const NOTICE_STYLE = `
   -webkit-font-smoothing: antialiased;
 }
 .root[data-lux-fonts] .notice {
-  font-family: var(--lux-player-font-family);
+  font-family: var(--lux-typography-font_family-ui);
 }
 .notice[hidden], .notice button[hidden], .notice code[hidden] {
   display: none;
@@ -211,7 +211,7 @@ export const RECONNECT_STYLE = `
   -webkit-font-smoothing: antialiased;
 }
 .root[data-lux-fonts] .reconnecting {
-  font-family: var(--lux-player-font-family);
+  font-family: var(--lux-typography-font_family-ui);
 }
 .root[data-layout="tv"] .reconnecting {
   --reconnect-scale: var(--lux-reconnect-television-scale);

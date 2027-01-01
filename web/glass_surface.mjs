@@ -17,9 +17,11 @@ export const GLASS_STYLE = `.region[data-glass] {
   position: absolute;
   inset: 0;
   z-index: -1;
-  overflow: hidden;
   border-radius: inherit;
   pointer-events: none;
+}
+.glass:has(> *) {
+  overflow: hidden;
 }
 .glass > * {
   position: absolute;

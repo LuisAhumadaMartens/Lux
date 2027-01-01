@@ -4,6 +4,7 @@
 - **Date:** 2026-12-20
 - **Amended:** 2026-12-23, compiled themes are the default (#1946)
 - **Amended:** 2026-12-30, a theme sets the look of the statistics panel (#1686)
+- **Amended:** 2026-12-31, themes can select scroll routing
 - **Amended:** 2026-12-31, the first three themes are removed and Dawn is the default (#2883)
 - **Deciders:** @LuisAhumadaMartens
 - **Definition issue:** #1660
@@ -620,9 +621,16 @@ Every piece of interface text resolves its font in one order:
 1. the theme's bundled font, only if the theme declares one and it passes the checks below;
 2. the inherited font: on the web, the font the page gives the player element; in a native app, the font the
    app registers with the UI module;
-3. the system interface font.
+3. the system interface font: on the web `Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`, that is
+   Inter where it is installed and otherwise the platform's interface font, with nothing downloaded; on the desktop
+   the Inter that the UI module embeds, or the system font the app registers, and then the fonts the system has.
 
 A character the first font lacks falls to the next, so a title in another script still renders.
+
+The official themes name their own order, `["system"]`, at weight 500 (their `typography.font_weight.regular`), so
+their time, chapter and preview text, menus, errors, notices, statistics, ad band and live label are a sans-serif on
+any page. They leave out the inherited font on purpose. A theme can still start with `inherit`, and an app that wants
+the page's font can still choose it.
 
 - A DTCG `fontFamily` token is a list drawn from three kinds of entry: a key of the manifest's `fonts` section,
   `inherit` and `system`. It must end with `system`, and the contract's default is `["inherit", "system"]`. A theme
@@ -945,6 +953,14 @@ The SwiftUI renderer hosts the platform route controls alongside Lux's themed vi
   inherited font in the font order above.
 - Theme output follows the colour rules above. The generated-token proposal in #1682 can share mapping test
   vectors with the resolver independently of its rules for generated style sheets.
+
+### Amendment — scroll routing
+
+The optional themeable setting `ui.scroll_on_line` lets a theme or application select `both`, `seek`, `volume`
+or `none`, with `both` as the default. Web and desktop renderers apply this policy to wheel and trackpad input;
+direct touch seeking remains available in every mode. The former `ui.seek_on_horizontal_scroll` key remains
+readable for compatibility: an explicit `true` maps to `both`, an explicit `false` maps to `volume`, and an
+explicit `ui.scroll_on_line` value takes precedence.
 
 ### Amendment, 2026-12-31: the official set replaces the first three themes
 

@@ -5,6 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { decodePng } from "./png-pixels.mjs";
+import { SYSTEM_FONTS } from "../../../web/theme_values.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -117,7 +118,7 @@ after(async () => {
 
 async function withPlayer(options, body) {
   const { path = "/", settings = {}, context: contextOptions = {}, emulate = null, attributes = {},
-    size = { width: 800, height: 450 }, playback = null, font = null, discreteFontTransition = true,
+    size = { width: 800, height: 450 }, playback = null, font = null, fontOrder = null, discreteFontTransition = true,
     reshape = null } = options;
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...contextOptions });
   try {
@@ -141,7 +142,7 @@ async function withPlayer(options, body) {
       });
     });
     await tab.goto(`${origin}${path}`);
-    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled, reshaped }) => {
+    await tab.evaluate(async ({ values, hostAttributes, hostSize, shared, bundled, fontOrder, reshaped }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
@@ -157,21 +158,21 @@ async function withPlayer(options, body) {
       let shownUi = null;
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
-      if (bundled !== null) {
+      if (bundled !== null || fontOrder !== null) {
         const create = element.uiFactory;
         element.uiFactory = (target, uiOptions) => {
           const ui = create(target, uiOptions);
           const read = ui.section.bind(ui);
           ui.section = (name) => {
             const section = read(name);
-            if (name === "theme_fonts") {
+            if (name === "theme_fonts" && bundled !== null) {
               return { fonts: { ui: { family: "Bundled", faces: [{ data: bundled, style: "normal", weight: [400, 400] }] } } };
             }
             if (name !== "theme_tokens") {
               return section;
             }
             const tokens = structuredClone(section);
-            tokens.tokens["typography.font_family.ui"].value = ["ui", "inherit", "system"];
+            tokens.tokens["typography.font_family.ui"].value = fontOrder ?? ["ui", "inherit", "system"];
             return tokens;
           };
           return ui;
@@ -277,7 +278,7 @@ async function withPlayer(options, body) {
         element.player = media;
       }
       globalThis.fixture = { element, player, errors, get ui() { return shownUi; } };
-    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font, reshaped: reshape });
+    }, { values: settings, hostAttributes: attributes, hostSize: size, shared: playback, bundled: font, fontOrder, reshaped: reshape });
     await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
@@ -657,13 +658,41 @@ async function timeFonts(tab) {
   return [];
 }
 
+test("draws every official theme in its own font order instead of the page font", { skip }, async () => {
+  for (const pageFont of [null, "serif"]) {
+    await withPlayer({ settings: { "ui.theme.id": OFFICIAL[0] } }, async (tab) => {
+      if (pageFont !== null) {
+        await tab.evaluate((font) => {
+          document.body.style.fontFamily = font;
+        }, pageFont);
+      }
+      for (const theme of OFFICIAL) {
+        await tab.evaluate((id) => globalThis.fixture.player.setSetting("ui.theme.id", id), theme);
+        await tab.waitForFunction((family) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
+          .fontFamily === family, SYSTEM_FONTS);
+        const state = await fontState(tab);
+        assert.deepEqual(state.faces, [], theme);
+        assert.equal(state.time, SYSTEM_FONTS, theme);
+        assert.equal(state.menu, SYSTEM_FONTS, theme);
+        assert.equal(state.captions, state.host, theme);
+        assert.equal(state.overlay, state.host, theme);
+        if (pageFont === null) {
+          assert.notEqual(state.time, state.host, theme);
+        } else {
+          assert.equal(state.host, pageFont, theme);
+        }
+      }
+    });
+  }
+});
+
 test("draws interface text in a bundled font under a policy with no font-src", { skip }, async () => {
   const font = (await readFile(fontFile)).toString("base64");
   await withPlayer({ path: "/fontless", font }, async (tab) => {
     const state = await fontState(tab);
     assert.deepEqual(state.faces, ["loaded"]);
     assert.match(state.time, /^"?lux-theme-font-[0-9a-z]+-\d+-0"?, /);
-    assert.ok(state.time.endsWith(`, ${state.host}, system-ui`), state.time);
+    assert.ok(state.time.endsWith(`, ${state.host}, ${SYSTEM_FONTS}`), state.time);
     assert.equal(state.menu, state.time);
     assert.equal(state.captions, state.host);
     assert.equal(state.overlay, state.host);
@@ -705,8 +734,8 @@ test("follows the page font and releases its bundled font with the element", { s
     await tab.evaluate(() => {
       globalThis.fixture.element.style.fontFamily = "monospace";
     });
-    await tab.waitForFunction(() => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
-      .fontFamily.endsWith(", monospace, system-ui"));
+    await tab.waitForFunction((systemFonts) => getComputedStyle(globalThis.fixture.element.shadowRoot.querySelector(".time"))
+      .fontFamily.endsWith(`, monospace, ${systemFonts}`), SYSTEM_FONTS);
     const counts = await tab.evaluate(() => {
       const element = globalThis.fixture.element;
       const count = () => [...document.fonts].filter((face) => face.family.includes("lux-theme-font-")).length;
@@ -725,12 +754,12 @@ test("follows the page font and releases its bundled font with the element", { s
 });
 
 async function assertSameSizeFontChange(tab, changeAncestor = false) {
-  const ending = (family) => tab.waitForFunction((expectedFamily) => {
+  const ending = (family) => tab.waitForFunction(({ expectedFamily, systemFonts }) => {
     const element = globalThis.fixture.element;
     const host = getComputedStyle(element).fontFamily;
     const time = getComputedStyle(element.shadowRoot.querySelector(".time")).fontFamily;
-    return host.includes(expectedFamily) && time.endsWith(`, ${host}, system-ui`);
-  }, family);
+    return host.includes(expectedFamily) && time.endsWith(`, ${host}, ${systemFonts}`);
+  }, { expectedFamily: family, systemFonts: SYSTEM_FONTS });
   const probeSize = (family) => tab.evaluate(({ value, ancestor }) => {
     const element = globalThis.fixture.element;
     const target = ancestor ? element.parentElement : element;
@@ -791,7 +820,7 @@ test("moves its bundled font into the document that adopts the element", { skip 
 });
 
 test("leaves interface text alone for a theme with no bundled font", { skip }, async () => {
-  await withPlayer({}, async (tab) => {
+  await withPlayer({ fontOrder: ["inherit", "system"] }, async (tab) => {
     const state = await fontState(tab);
     assert.deepEqual(state.faces, []);
     assert.equal(state.time, state.host);
@@ -1079,7 +1108,8 @@ test("labels the HDR pill and hides it below 620px", { skip }, async () => {
 
 test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
   const [, mobile] = frames;
-  await withPlayer({ ...inFrame(mobile, LASER), reshape: { layout: HYBRID_LAYOUT } }, async (tab) => {
+  const size = { width: 384, height: 160 };
+  await withPlayer({ ...inFrame(mobile, LASER), size, reshape: { layout: HYBRID_LAYOUT } }, async (tab) => {
     const place = () => tab.evaluate(async () => {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -1096,8 +1126,8 @@ test("folds the centre controls of a short player into the bottom row and restor
     await tab.setViewportSize({ width: 800, height: 450 });
     await resize(800, 450);
     assert.deepEqual(await place(), { region: "centre", focused: true });
-    await tab.setViewportSize({ width: 384, height: 216 });
-    await resize(384, 216);
+    await tab.setViewportSize({ width: 384, height: 160 });
+    await resize(384, 160);
     assert.deepEqual(await place(), { region: "bottom", focused: true });
     await tab.evaluate(() => {
       const style = document.createElement("style");
@@ -1629,7 +1659,10 @@ function misfits(tab, width, language) {
     const found = shown.filter(({ box }) => box.left < host.left - 0.5 || box.right > host.right + 0.5
       || box.top < host.top - 0.5 || box.bottom > host.bottom + 0.5).map(({ name }) => `clipped ${name}`);
     for (const { node, name } of shown) {
-      if (node.textContent.trim() !== "" && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1) {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const written = node.matches(".time") ? text.getBoundingClientRect().width : node.scrollWidth;
+      if (node.textContent.trim() !== "" && node.clientWidth > 0 && written > node.clientWidth + 1) {
         found.push(`spilt ${name}`);
       }
     }
@@ -1872,7 +1905,7 @@ test("keeps the finger seek preview clear of captions in every theme, size and l
                   return {
                     width: captions.clientWidth,
                     dragging: root.querySelector(".seekbar").hasAttribute("data-finger-scrub"),
-                    narrow: root.hasAttribute("data-narrow-finger-scrub"),
+                    narrow: root.hasAttribute("data-preview-hides-captions"),
                   };
                 });
                 assert.equal(visibility, "hidden", `${theme}, ${width}x${height}, ${language}: ${JSON.stringify(state)}`);
@@ -1946,10 +1979,11 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
       const element = globalThis.fixture.element;
       const menu = element.shadowRoot.querySelector("[part~=menu]");
+      const scroller = menu.querySelector(".menu-scroll");
       const host = element.getBoundingClientRect();
       const panel = menu.getBoundingClientRect();
-      const fades = menu.hasAttribute("data-more") && getComputedStyle(menu).maskImage !== "none";
-      return { above: panel.top - host.top, scrolls: menu.scrollHeight > menu.clientHeight, fades };
+      const fades = scroller.hasAttribute("data-more") && getComputedStyle(scroller).maskImage !== "none";
+      return { above: panel.top - host.top, scrolls: scroller.scrollHeight > scroller.clientHeight, fades };
     });
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);

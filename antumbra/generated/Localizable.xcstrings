@@ -3823,6 +3823,48 @@
         }
       }
     },
+    "seek.ad_mark": {
+      "comment": "Short word beside the time above the seek line when the pointed place is an advertisement not yet played.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ad"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anuncio"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anunci"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Реклама"
+          }
+        },
+        "en-XA": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ád ~~~]"
+          }
+        },
+        "ar-XB": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "[Ad]"
+          }
+        }
+      }
+    },
     "statistics.audio": {
       "comment": "Label of the audio row in statistics.",
       "extractionState": "manual",

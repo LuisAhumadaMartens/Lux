@@ -1,6 +1,6 @@
 const WIDE = Object.freeze({
-  font: 16, "row-gap": 3, "row-y": 4, "row-x": 0, gap: 34, "pad-y": 20, "pad-start": 40, "pad-end": 40,
-  width: 200, "min-height": 230, dot: 7, "dot-gap": 9, radius: 8, close: 26, "close-end": 14,
+  font: 16, "row-gap": 3, "row-y": 4, "row-x": 10, lead: 10, gap: 34, reach: 34, "pad-y": 20, "pad-start": 40, "pad-end": 40,
+  width: 200, "min-height": 230, dot: 7, "dot-gap": 9, radius: 11, close: 26, "close-end": 14,
   "close-top": 14, "close-icon": 22, "close-reach": 10, fade: 34, ring: 2, "ring-offset": 3, inset: 5,
 });
 const SMALL = Object.freeze({
@@ -10,7 +10,7 @@ const SMALL = Object.freeze({
 const PORTRAIT = Object.freeze({ gap: 20, "pad-start": 20, "pad-end": 20, width: 140 });
 const TOUCH = Object.freeze({ "row-y": 9 });
 const SMALL_TOUCH = Object.freeze({ "row-y": 8 });
-const TELEVISION = Object.freeze({ "row-y": 5, "row-x": 13, gap: 16, radius: 11 });
+const TELEVISION = Object.freeze({ "row-y": 5, "row-x": 13, lead: 0, gap: 16 });
 const SHADE = "4 6 14";
 const COLOURS = Object.freeze({
   "--menu-list-ink": "#fff",
@@ -18,9 +18,13 @@ const COLOURS = Object.freeze({
   "--menu-list-focus-ink": "#0c1020",
   "--menu-list-shown-fill": "rgb(255 255 255 / 16%)",
 });
+export const LIST_SHADE = Object.freeze([
+  [0, .93], [20, .925], [30, .905], [40, .85], [50, .76], [62, .62], [75, .42], [88, .22], [100, .1],
+]);
+const shadeStops = LIST_SHADE.map(([at, opacity]) => `rgb(${SHADE} / ${Math.round(opacity * 1000) / 10}%) ${at}%`).join(", ");
 const OVER = Object.freeze({
-  wide: `linear-gradient(to left, rgb(${SHADE} / 93%) 30%, rgb(${SHADE} / 62%) 62%, rgb(${SHADE} / 10%))`,
-  mirrored: `linear-gradient(to right, rgb(${SHADE} / 93%) 30%, rgb(${SHADE} / 62%) 62%, rgb(${SHADE} / 10%))`,
+  wide: `linear-gradient(to left, ${shadeStops})`,
+  mirrored: `linear-gradient(to right, ${shadeStops})`,
   portrait: `rgb(${SHADE} / 86%)`,
   small: `rgb(${SHADE} / 90%)`,
 });
@@ -37,22 +41,19 @@ const ROOT = `.root ${STRONG}`;
 const TV = `.root[data-layout="tv"] ${STRONG}`;
 
 export const LIST_MENU_STYLE = `${ROOT} {
+  --menu-pad-block: var(--menu-list-pad-y);
+  --menu-pad-inline: var(--menu-list-pad-start);
+  --menu-pad-end: var(--menu-list-pad-end);
+  --menu-corner-radius: var(--lux-spacing-none);
   position: absolute;
   inset: 0;
   z-index: calc(var(--lux-layer-controls) + 1);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--menu-list-gap);
   box-sizing: border-box;
   width: auto;
   min-width: 0;
   max-width: none;
   max-height: none;
   margin: 0;
-  padding-block: var(--menu-list-pad-y);
-  padding-inline: var(--menu-list-pad-start) var(--menu-list-pad-end);
-  overflow: hidden;
   border-radius: inherit;
   background: var(--menu-list-over);
   box-shadow: none;
@@ -60,7 +61,13 @@ export const LIST_MENU_STYLE = `${ROOT} {
   font-size: var(--menu-list-font);
   font-weight: 500;
   line-height: 1.35;
-  mask-image: none;
+}
+${ROOT} > .menu-scroll {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--menu-list-gap);
+  overflow: hidden;
 }
 ${ROOT}[hidden] {
   display: none;
@@ -80,14 +87,42 @@ ${SELECTOR} ul {
   overscroll-behavior: contain;
   scrollbar-width: none;
 }
+${SELECTOR} ul:not(.menu-options):has(+ .menu-options) {
+  justify-items: end;
+  margin-inline: calc(var(--menu-list-reach) * -1) calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1);
+  padding-inline-start: var(--menu-list-reach);
+}
+${ROOT}[data-plugin] > .menu-scroll[data-more],
 ${SELECTOR} ul[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--menu-list-fade)), transparent);
 }
+${ROOT}[data-plugin] > .menu-scroll {
+  align-items: safe center;
+  overflow: auto;
+  scrollbar-width: none;
+}
+${SELECTOR}[data-plugin] .menu-options {
+  max-height: none;
+  overflow: visible;
+}
+${SELECTOR}[data-plugin] .menu-back {
+  margin-inline-end: calc(var(--menu-list-lead) * -1);
+}
+${SELECTOR}[data-plugin] .menu-back .icon {
+  flex: none;
+  width: var(--menu-list-close-icon);
+  height: var(--menu-list-close-icon);
+}
+.controls[dir="rtl"] + ${SELECTOR} .menu-back .icon {
+  transform: scaleX(-1);
+}
 ${SELECTOR} .menu-options {
+  position: relative;
   flex: none;
   box-sizing: border-box;
   width: calc(var(--menu-list-width) + var(--menu-list-inset) * 2);
   min-height: min(var(--menu-list-min-height) + var(--menu-list-inset) * 2, 100% + var(--menu-list-inset) * 2);
+  margin-inline: calc((var(--menu-list-inset) + var(--menu-list-lead)) * -1) calc(var(--menu-list-lead) - var(--menu-list-inset));
 }
 ${ROOT} :is([role^="menuitem"], .menu-back) {
   display: flex;
@@ -107,11 +142,19 @@ ${ROOT} :is([role^="menuitem"], .menu-back) {
   text-align: start;
   white-space: nowrap;
 }
-${ROOT} [role="menuitem"] {
+${ROOT} [role="menuitem"]:not([data-index]) {
+  position: relative;
   justify-content: flex-end;
+  max-width: 100%;
   opacity: .62;
 }
-${ROOT} :is([role="menuitemradio"], [role="menuitemcheckbox"]) {
+${ROOT} [role="menuitem"]:not([data-index])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  inset-inline-start: calc(var(--menu-list-reach) * -1);
+}
+${ROOT} [role^="menuitem"][data-index] {
   opacity: .72;
 }
 ${ROOT} :is([role="menuitem"][data-shown], [aria-checked="true"]) {
@@ -123,6 +166,9 @@ ${ROOT} [role^="menuitem"]::after {
 }
 ${ROOT} :is([role^="menuitem"], .menu-back, .menu-close):focus-visible {
   outline: var(--menu-list-ring) solid var(--lux-player-focus-ring);
+  outline-offset: calc(var(--menu-list-ring) * -1);
+}
+${ROOT} .menu-close:focus-visible {
   outline-offset: var(--menu-list-ring-offset);
 }
 ${SELECTOR} .menu-dot {
@@ -171,7 +217,8 @@ ${SELECTOR} .menu-past {
   inset: auto;
   box-sizing: border-box;
   max-height: none;
-  padding: 0;
+  margin: 0;
+  padding: var(--menu-list-inset);
 }
 .root:not([data-ad]):has(${SELECTOR}:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
   visibility: hidden;
@@ -243,9 +290,9 @@ export function takeOptions(options) {
   return past;
 }
 
-export function turnList(motion, { menu, categories, options, past, down, from }) {
+export function turnList(motion, { scroller, categories, options, past, down, from }) {
   const way = down ? 1 : -1;
-  menu.append(past);
+  scroller.append(past);
   motion.drop(past, { opacity: 0, translate: `0 ${-way * TURN.past}px` }, TURN.leave);
   const rows = [...options.children];
   const step = Math.min(TURN.step, TURN.spread / rows.length);

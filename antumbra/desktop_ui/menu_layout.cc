@@ -127,8 +127,9 @@ std::string ValueOf(const Metrics& metrics, const MenuNode& node) {
 }
 
 bool IsCommand(const Metrics& metrics, const MenuNode& node) {
-  return node.id == kStatisticsItem ||
-         (!metrics.style->settings_menu.empty() && node.id == kMuteItem);
+  return !metrics.input->view_model->menu.plugin &&
+         (node.id == kStatisticsItem ||
+          (!metrics.style->settings_menu.empty() && node.id == kMuteItem));
 }
 
 struct Draft {
@@ -322,6 +323,8 @@ class SettingsPanel {
       : metrics_(&metrics),
         level_(&level),
         view_model_(metrics.input->view_model),
+        plugin_(view_model_->menu.plugin),
+        back_(plugin_ || level.parent != nullptr),
         television_(view_model_->modes.layout == umbra::ui::Layout::kTv),
         scale_(television_ ? kPanelTelevisionScale : 1.0F) {}
 
@@ -332,13 +335,13 @@ class SettingsPanel {
     compact_ = !portrait_ && width < kCompactPlayerWidth;
     touch_ = metrics_->input->volume_touch ||
              view_model_->modes.layout == umbra::ui::Layout::kMobile;
-    const bool page = level_->parent != nullptr;
     const float header =
-        page || compact_ ? (touch_ ? kPanelTouchHeader : kPanelHeader) * scale_
-                         : 0.0F;
+        (back_ || compact_)
+            ? (touch_ ? kPanelTouchHeader : kPanelHeader) * scale_
+            : 0.0F;
     const float row = (touch_ ? kPanelTouchRow : kPanelRow) * scale_;
     const std::vector<MenuNode>& items = level_->node->children;
-    if (HasGroups(*level_->node)) {
+    if (!plugin_ && HasGroups(*level_->node)) {
       return PlaceGroups(header, row);
     }
     const bool divided = HasDivider(items);
@@ -404,7 +407,7 @@ class SettingsPanel {
     if (compact_) {
       PlaceClose();
     }
-    if (level_->parent != nullptr) {
+    if (back_) {
       PlaceHeader(header);
     } else if (compact_) {
       PlaceTitle(header);
@@ -529,12 +532,14 @@ class SettingsPanel {
             .corner = kPanelCorner * scale_};
   }
 
-  static bool Divides(const std::vector<MenuNode>& items, std::size_t index) {
-    return index > 0 && items[index].kind != MenuItemKind::kSubmenu &&
+  [[nodiscard]] bool Divides(const std::vector<MenuNode>& items,
+                             std::size_t index) const {
+    return !plugin_ && index > 0 &&
+           items[index].kind != MenuItemKind::kSubmenu &&
            items[index - 1].kind == MenuItemKind::kSubmenu;
   }
 
-  static bool HasDivider(const std::vector<MenuNode>& items) {
+  [[nodiscard]] bool HasDivider(const std::vector<MenuNode>& items) const {
     for (std::size_t index = 0; index < items.size(); ++index) {
       if (Divides(items, index)) {
         return true;
@@ -624,16 +629,18 @@ class SettingsPanel {
     menu_.rows.push_back(std::move(row));
   }
 
-  static std::optional<IconId> ItemIcon(const MenuNode& item) {
-    if (item.id == kStatisticsItem) {
-      return IconId::kStats;
-    }
-    if (item.id == "control:pip") {
-      return IconId::kPip;
-    }
-    if (item.id == "control:mute") {
-      return item.label_key == "control.unmute" ? IconId::kVolumeOff
-                                                : IconId::kVolumeOn;
+  [[nodiscard]] std::optional<IconId> ItemIcon(const MenuNode& item) const {
+    if (!plugin_) {
+      if (item.id == kStatisticsItem) {
+        return IconId::kStats;
+      }
+      if (item.id == "control:pip") {
+        return IconId::kPip;
+      }
+      if (item.id == kMuteItem) {
+        return item.label_key == "control.unmute" ? IconId::kVolumeOff
+                                                  : IconId::kVolumeOn;
+      }
     }
     return item.selected ? std::optional(IconId::kCheck) : std::nullopt;
   }
@@ -675,8 +682,12 @@ class SettingsPanel {
                row.hit.width - (2 * padding), 1};
     }
     const MenuRowText text =
-        MenuRowTextOf(item, *level_->node, *metrics_->input->catalogue,
-                      metrics_->style->detailed);
+        plugin_
+            ? MenuRowText{.label = LabelOf(*metrics_, item),
+                          .value = ValueOf(*metrics_, item),
+                          .tag = {}}
+            : MenuRowTextOf(item, *level_->node, *metrics_->input->catalogue,
+                            metrics_->style->detailed);
     row.label = Text(text.label);
     const float side = kPanelIcon * scale_;
     float label = padding;
@@ -769,6 +780,8 @@ class SettingsPanel {
   const Metrics* metrics_;
   const Level* level_;
   const umbra::ui::ViewModel* view_model_;
+  bool plugin_;
+  bool back_;
   bool television_;
   float scale_;
   bool portrait_ = false;
@@ -782,12 +795,17 @@ class SettingsPanel {
 }
 
 std::optional<std::size_t> MenuLayout::HitRow(Point point) const {
+  std::optional<std::size_t> category;
   for (std::size_t index = 0; index < rows.size(); ++index) {
-    if (rows[index].hit.Contains(point)) {
+    if (!rows[index].press.value_or(rows[index].hit).Contains(point)) {
+      continue;
+    }
+    if (!rows[index].category) {
       return index;
     }
+    category = index;
   }
-  return std::nullopt;
+  return category;
 }
 
 namespace {
@@ -827,7 +845,7 @@ std::optional<MenuLayout> PlaceMenu(const LayoutInput& input,
   metrics.style = &style;
   metrics.font = input.shaper->Metrics();
   metrics.mirrored = view_model.modes.rtl;
-  if (style.settings_menu == kPanelStyle && !view_model.menu.plugin) {
+  if (style.settings_menu == kPanelStyle) {
     return SettingsPanel(metrics, *level).Place();
   }
 

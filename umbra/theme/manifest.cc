@@ -26,15 +26,15 @@
 namespace umbra::theme {
 namespace {
 
-constexpr std::array<std::string_view, 30> kKnownMembers = {
-    "$schema",       "format",      "id",       "name",
-    "version",       "description", "authors",  "licence",
-    "requires",      "schemes",     "fit",      "sizing",
-    "aspectRatio",   "tokens",      "options",  "icons",
-    "routeControls", "decorations", "fonts",    "settingsMenu",
-    "animations",    "filters",     "surfaces", "layoutDefaults",
-    "layouts",       "settings",    "clock",    "preview",
-    "statistics",    "detailed"};
+constexpr std::array<std::string_view, 31> kKnownMembers = {
+    "$schema",        "format",        "id",          "name",
+    "version",        "description",   "authors",     "licence",
+    "requires",       "schemes",       "fit",         "sizing",
+    "aspectRatio",    "captionStyle",  "tokens",      "options",
+    "icons",          "routeControls", "decorations", "fonts",
+    "settingsMenu",   "animations",    "filters",     "surfaces",
+    "layoutDefaults", "layouts",       "settings",    "clock",
+    "preview",        "statistics",    "detailed"};
 
 constexpr std::array<std::string_view, 10> kRequiredMembers = {
     "format",  "id",     "name",    "version",        "requires",
@@ -302,26 +302,12 @@ std::optional<std::string> ControlAppearanceSettingProblem(
   return std::nullopt;
 }
 
-std::optional<std::string> SettingValueProblem(std::string_view key,
-                                               const base::JsonValue* value) {
-  if (!IsSetting(value)) {
-    return std::string(
-        "a setting is a boolean, a number, a string of at most 256 "
-        "characters or an array of at most 64 short strings");
+std::optional<std::string> SizeSettingProblem(std::string_view key,
+                                              const base::JsonValue* value) {
+  if (key == "ui.size.mode" && !IsOneOf(value, {"fixed", "dynamic"})) {
+    return std::string("sizing is fixed or dynamic");
   }
-  if (key == "ui.size.mode") {
-    if (!IsOneOf(value, {"fixed", "dynamic"})) {
-      return std::string("sizing is fixed or dynamic");
-    }
-  } else if (key == "ui.video.fit") {
-    if (!IsOneOf(value, {"contain", "cover", "stretch"})) {
-      return std::string("fit is contain, cover or stretch");
-    }
-  } else if (key == "ui.video.fill.mode") {
-    if (!IsOneOf(value, {"solid", "ambient"})) {
-      return std::string("fill mode is solid or ambient");
-    }
-  } else if (key == "ui.size.aspect_ratio") {
+  if (key == "ui.size.aspect_ratio") {
     const std::string* text = AsString(value);
     if (text == nullptr || !IsAspectRatio(*text)) {
       return std::string("an aspect ratio is two integers from 1 to 10000");
@@ -333,9 +319,39 @@ std::optional<std::string> SettingValueProblem(std::string_view key,
       return std::string(
           "an aspect-ratio bound is empty or two integers from 1 to 10000");
     }
-  } else if (key == "ui.size.dynamic.follow_ads") {
-    if (!AsBool(value).has_value()) {
-      return std::string("following ads is a boolean");
+  } else if (key == "ui.size.dynamic.follow_ads" &&
+             !AsBool(value).has_value()) {
+    return std::string("following ads is a boolean");
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> SettingValueProblem(std::string_view key,
+                                               const base::JsonValue* value) {
+  if (!IsSetting(value)) {
+    return std::string(
+        "a setting is a boolean, a number, a string of at most 256 "
+        "characters or an array of at most 64 short strings");
+  }
+  if (key.starts_with("ui.size.")) {
+    return SizeSettingProblem(key, value);
+  }
+  if (key == "text.caption_style.id") {
+    const std::string* text = AsString(value);
+    if (text == nullptr || !IsThemeId(*text)) {
+      return std::string(
+          "a caption style is a reverse-DNS identifier of three to eight "
+          "lower-case labels");
+    }
+  }
+  if (key == "ui.video.fit") {
+    if (!IsOneOf(value, {"contain", "cover", "stretch"})) {
+      return std::string("fit is contain, cover or stretch");
+    }
+  }
+  if (key == "ui.video.fill.mode") {
+    if (!IsOneOf(value, {"solid", "ambient"})) {
+      return std::string("fill mode is solid or ambient");
     }
   }
   return ControlAppearanceSettingProblem(key, value);

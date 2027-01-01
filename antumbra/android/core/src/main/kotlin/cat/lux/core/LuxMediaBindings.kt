@@ -14,6 +14,7 @@ internal interface LuxMediaBindings {
     fun setTextTrackMode(handle: Long, index: Int, mode: Int)
     fun addTextTrack(handle: Long, kind: Int, label: ByteArray, language: ByteArray): Int
     fun addTextTrackFromUrl(handle: Long, kind: Int, url: ByteArray, label: ByteArray, language: ByteArray): Int
+    fun removeTextTrack(handle: Long, index: Int)
     fun activeCueCount(handle: Long, index: Int): Int
     fun activeCue(handle: Long, index: Int, cue: Int, longs: LongArray, doubles: DoubleArray): ByteArray
     fun cueCount(handle: Long, index: Int): Int
@@ -118,6 +119,8 @@ internal object NativeMediaBindings : LuxMediaBindings {
         label: ByteArray,
         language: ByteArray,
     ): Int = LuxNative.addTextTrackFromUrl(handle, kind, url, label, language)
+
+    override fun removeTextTrack(handle: Long, index: Int) = LuxNative.removeTextTrack(handle, index)
 
     override fun activeCueCount(handle: Long, index: Int): Int = LuxNative.activeCueCount(handle, index)
 

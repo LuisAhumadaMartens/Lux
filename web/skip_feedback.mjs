@@ -62,7 +62,8 @@ export const SKIP_FEEDBACK_STYLE = `.skip-feedback {
   width: 100%;
   height: 100%;
   overflow: visible;
-  translate: 0 -${SKIP.ringLift * 100}%;
+  translate: 0 -${(SKIP.ringLift * 100).toFixed(4)}%;
+  transform-origin: 50% ${(50 + SKIP.ringLift * 100).toFixed(4)}%;
 }
 .skip-feedback[data-side="back"] .skip-face > svg { transform: scaleX(-1); }
 .skip-halo {

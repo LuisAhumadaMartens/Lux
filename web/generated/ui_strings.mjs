@@ -727,6 +727,14 @@ export const uiStrings = {
     "es": "A continuación en {seconds}",
     "ru": "Далее через {seconds}"
   },
+  "seek.ad_mark": {
+    "ar-XB": "[Ad]",
+    "ca": "Anunci",
+    "en": "Ad",
+    "en-XA": "[Ád ~~~]",
+    "es": "Anuncio",
+    "ru": "Реклама"
+  },
   "statistics.audio": {
     "ar-XB": "[Audio]",
     "ca": "Àudio",

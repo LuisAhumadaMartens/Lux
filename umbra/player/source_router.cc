@@ -2196,6 +2196,11 @@ class TextPayloadRequest final
           absl::ResourceExhaustedError("text payload exceeds its byte limit"));
       return;
     }
+    const std::optional<uint64_t> size = data_source_->Info().size;
+    if (size.has_value() && bytes->size() < *size) {
+      Finish(absl::DataLossError("text payload is shorter than declared"));
+      return;
+    }
     Finish(std::string(reinterpret_cast<const char*>(bytes->data()),
                        bytes->size()));
   }

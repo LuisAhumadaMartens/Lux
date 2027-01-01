@@ -1143,6 +1143,49 @@ TEST_F(PlayerTest, AddTextTrackFromUrlLoadsAndParsesItsPayload) {
   EXPECT_EQ(player_->text_tracks().item(0), track);
 }
 
+TEST_F(PlayerTest, RemoveTextTrackRemovesOnlyAddedTracks) {
+  Create();
+  Do([&] {
+    const auto generated =
+        player_->AddTextTrack(TextTrackKind::kSubtitles, "English", "en");
+    const auto loaded = player_->AddTextTrackFromUrl(
+        "https://example.test/subtitle.data", "Deutsch", "de");
+    const auto foreign = std::make_shared<TextTrack>(TextTrackKind::kSubtitles,
+                                                     "Stream", "fr", 1024U);
+    player_->text_tracks().Add(foreign);
+    EXPECT_FALSE(player_->RemoveTextTrack(nullptr));
+    EXPECT_FALSE(player_->RemoveTextTrack(foreign));
+    ASSERT_EQ(player_->text_tracks().length(), 3U);
+    EXPECT_TRUE(player_->RemoveTextTrack(generated));
+    EXPECT_FALSE(player_->RemoveTextTrack(generated));
+    ASSERT_EQ(player_->text_tracks().length(), 2U);
+    EXPECT_EQ(player_->text_tracks().item(0), loaded);
+    EXPECT_TRUE(player_->RemoveTextTrack(loaded));
+    ASSERT_EQ(player_->text_tracks().length(), 1U);
+    EXPECT_EQ(player_->text_tracks().item(0), foreign);
+  });
+}
+
+TEST_F(PlayerTest, RemovingATextTrackIgnoresItsPendingLoad) {
+  Create();
+  std::shared_ptr<TextTrack> track;
+  size_t warnings = 0;
+  Subscription warning;
+  Do([&] {
+    warning = player_->AddEventListener<WarningEvent>(
+        [&](const WarningEvent&) { ++warnings; });
+    track = player_->AddTextTrackFromUrl("https://example.test/subtitle.data",
+                                         "English", "en");
+    ASSERT_NE(track, nullptr);
+    EXPECT_TRUE(player_->RemoveTextTrack(track));
+  });
+  env_.RunUntilIdle();
+  Dispatch();
+  EXPECT_TRUE(track->cues().empty());
+  EXPECT_EQ(player_->text_tracks().length(), 0U);
+  EXPECT_EQ(warnings, 0U);
+}
+
 TEST_F(PlayerTest, GivesThePortsSubtitleCharsetConverterToTextTracks) {
   const auto converter =
       std::make_shared<const test::HiraganaSubtitleCharsetConverter>();
@@ -2699,6 +2742,25 @@ TEST_F(PlayerTest, TypedUserCaptionPreferencesAreExplicitAndValidated) {
     snapshot = internal::SettingsAccess::Snapshot(settings);
     EXPECT_TRUE(snapshot.IsExplicitlySet(settings::kTextFontSizePercent));
     EXPECT_EQ(snapshot.Get(settings::kTextFontSizePercent), 100);
+  });
+}
+
+TEST_F(PlayerTest, LegacyScrollSettingMapsToThemeableScrollOption) {
+  Create();
+  ASSERT_NE(player_, nullptr);
+  Do([this] {
+    auto& settings = player_->settings();
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("both")));
+    ASSERT_FALSE(settings.Set("ui.seek_on_horizontal_scroll", false));
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("volume")));
+    ASSERT_FALSE(settings.Set("ui.seek_on_horizontal_scroll", true));
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("both")));
+    ASSERT_FALSE(settings.Set("ui.scroll_on_line", std::string("none")));
+    EXPECT_EQ(settings.Get("ui.scroll_on_line"),
+              SettingValue(std::string("none")));
   });
 }
 

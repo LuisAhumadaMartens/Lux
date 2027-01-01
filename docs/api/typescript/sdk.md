@@ -1642,6 +1642,10 @@ Adds an application-created text track with the specified purpose, label and lan
 
 Adds a text track and loads its cues from the supplied URL. A relative URL is resolved against the page, as for `src`.
 
+## `LuxPlayer.removeTextTrack`
+
+Removes a text track that the application added with `addTextTrack` or `addTextTrackFromUrl`, and its captions from the picture. An added track otherwise stays when `src` changes. A download that is still running for the track has no further effect. Throws a `LuxBindingError` with the invalid-argument status for a track of the stream or one that is already removed, and a `TypeError` for a track of another player. Dispose the `LuxTextTrack` afterwards as usual.
+
 ## `LuxPlayer.getSetting`
 
 Reads the effective value of a setting. The key determines the type of the returned value.

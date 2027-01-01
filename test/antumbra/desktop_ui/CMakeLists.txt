@@ -4,8 +4,8 @@ find_package(Freetype REQUIRED)
 add_executable(desktop_ui_unit_test
   accessibility_publisher_test.cc accessibility_tree_test.cc accessibility_update_test.cc caption_look_test.cc
   chapter_gaps_test.cc display_hdr_test.cc font_memory_test.cc interface_fonts_test.cc line_pointing_test.cc loading_ring_test.cc
-  playback_pressure_test.cc system_fallback_test.cc theme_animation_vectors_test.cc theme_animator_test.cc
-  theme_audit_test.cc theme_icon_atlas_test.cc unit_test.cc up_next_test.cc video_effects_test.cc
+  playback_pressure_test.cc seek_preview_test.cc system_fallback_test.cc theme_animation_vectors_test.cc theme_animator_test.cc
+  theme_audit_test.cc theme_font_order_test.cc theme_icon_atlas_test.cc unit_test.cc up_next_test.cc video_effects_test.cc
   window_sizing_test.cc)
 target_compile_definitions(desktop_ui_unit_test PRIVATE
   LUX_TEST_COMPILED_FONT_THEME="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.luxc"
@@ -29,8 +29,8 @@ if(LUX_THEME_FONTS)
     LUX_TEST_THEME_FONTS="${PROJECT_SOURCE_DIR}/test/fixtures/theme_fonts/font.lux")
 endif()
 if(APPLE)
-  target_sources(desktop_ui_unit_test PRIVATE accessibility_bridge_mac_test.mm)
-  set_source_files_properties(accessibility_bridge_mac_test.mm
+  target_sources(desktop_ui_unit_test PRIVATE accessibility_bridge_mac_test.mm fullscreen_slide_mac_test.mm)
+  set_source_files_properties(accessibility_bridge_mac_test.mm fullscreen_slide_mac_test.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(desktop_ui_unit_test PRIVATE "-framework AppKit")
 endif()
@@ -74,8 +74,9 @@ file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/actual")
 add_executable(desktop_ui_golden_test
   attachment_font_test.cc gpu_test.cc caption_golden_test.cc caption_style_golden_test.cc
   dash_stpp_window_test.cc chapter_gaps_golden_test.cc loading_ring_golden_test.cc presenter_window_test.cc
+  seek_preview_golden_test.cc
   theme_animation_slots_test.cc theme_animation_test.cc
-  statistics_window_test.cc theme_golden_test.cc window_test.cc
+  statistics_window_test.cc theme_golden_test.cc volume_positions_test.cc window_test.cc
   "${PROJECT_SOURCE_DIR}/test/penumbra_desktop/offscreen_presenter.cc")
 target_include_directories(desktop_ui_golden_test PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}"

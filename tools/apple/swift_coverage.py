@@ -51,6 +51,7 @@ PLAYER_BINDINGS = {
     "text_tracks": ("LuxPlayer.textTracks", "Bound as an array of LuxTextTrack values without cues; setTextTrackMode(_:at:) changes a mode."),
     "AddTextTrack": (None, "Excluded because the Swift wrapper does not create text tracks."),
     "AddTextTrackFromUrl": (None, "Excluded because the Swift wrapper does not create text tracks."),
+    "RemoveTextTrack": (None, "Excluded because the Swift wrapper does not create text tracks."),
     "audio_tracks": ("LuxPlayer.audioTracks", "Bound as an array of LuxAudioTrack values."),
     "video_tracks": ("LuxPlayer.videoTracks", "Bound as an array of LuxVideoTrack values."),
     "SelectAudioTrack": ("LuxPlayer.selectAudioTrack", "Bound; the result is false when the player refuses the selection."),

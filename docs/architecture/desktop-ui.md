@@ -30,6 +30,8 @@ platform headers. It is built when
   press state and the chrome's fade value. It reads no clock and no GPU state, so its output is deterministic.
 - The playhead is extrapolated per frame with `position + rate × (t − anchor)`, clamped to the seekable window,
   as ADR-0028 specifies. The seek bar therefore moves smoothly at 120 and 144 Hz without a snapshot per refresh.
+- On macOS, the opt-in fullscreen slide applies a resistive vertical offset to the video placement. The presenter
+  clips the translated picture to the fixed target; reduced motion leaves it at rest.
 - `UiOverlayBuilder` implements `penumbra::desktop::OverlaySource`. It turns the draw list into an `OverlayFrame`
   (vertices, batches and atlas updates) and includes no GPU header, so any presenter can draw it. `DesktopUi` passes
   it to `Presenter::SetOverlaySource`; the presenter calls `BuildOverlay` once per `Present` after it has acquired
@@ -628,7 +630,7 @@ Leaving the window or releasing a mouse drag outside the slider closes it after 
 keeps it open for 2.2 seconds. The wheel adjusts volume over the button or the slider. For the sideways slider,
 scrolling along its main axis also adjusts volume. When the up or down arrow changes the volume with no control focused,
 the slider shows for 1.2 seconds.
-Desktop uses one configured volume step per SDL wheel event so the popup honours
+Desktop wheel clicks use one configured volume step so the popup honours
 [`ui.controls.volume_step`](../reference/settings/ui.md#ui.controls.volume_step) like the other desktop wheel targets.
 Touching the volume controls keeps the existing control row density. Desktop draws the capsule, the line, the dot and
 their shadows with the overlay's shape primitives.
@@ -636,18 +638,38 @@ their shadows with the overlay's shape primitives.
 `DesktopUi` sends each input to `UiDriver::Dispatch` and reads snapshots with `UiDriver::TakeSnapshot`. The desktop
 renderer tracks scroll and volume popup deadlines against the same clock as the driver.
 
-Sideways scrolls seek on the bar when [`ui.seek_on_horizontal_scroll`](../reference/settings/ui.md#ui.seek_on_horizontal_scroll)
-is enabled. The setting is off by default and takes effect on the next wheel event. The scroll starts at the pointer
-and moves ten points for each unit of the wheel event. It follows `playback.seek.drag_mode` as a drag does. It ends
-after 420 ms without scrolling, or at once on a press or a key. Losing focus cancels it. While it lasts, vertical movement is ignored. A vertical scroll changes the volume,
-and a sideways wobble inside it does not seek. With scroll seeking enabled, vertical movement under half a unit over
-the seek bar is ignored so the start of a drag does not change the volume.
+[`ui.scroll_on_line`](../reference/settings/ui.md#ui.scroll_on_line) selects `both`, `seek`, `volume` or `none`,
+defaulting to `both`. A mouse wheel or trackpad scroll on the seek line seeks when the mode includes `seek`;
+the 14 px target follows the line centre. A mouse-wheel tick sends one configured seek step. Continuous input
+starts at the playhead, follows `playback.seek.drag_mode` and ends after 420 ms without scrolling, a press or a key.
+SDL's trackpad deltas are scaled by ten points per unit, and the wheel tick count is trusted only when the movement
+itself is at least one unit; accumulated integer deltas alone do not turn a trackpad movement into a click. The
+dominant wheel axis supplies motion at 1 px per 1 px, so vertical trackpad movement can seek along a horizontal line;
+moving up or right advances. Scrolling on the speaker or volume slider changes the volume when the mode includes
+`volume`; wheel ticks use one configured volume step (5% by default). Continuous motion uses the slider's length on
+its main axis and 96 px on the other axis; moving up or right raises volume. The glide tail is ignored so inertial
+movement does not continue changing either value. Direct touch input continues to control the line regardless of
+this setting.
+An explicit legacy `ui.seek_on_horizontal_scroll` value maps `true` to `both` and `false` to `volume`, unless
+`ui.scroll_on_line` is explicitly overridden.
 
 On a touchscreen Mac, AppKit can deliver a finger drag as a scroll. SDL skips direct touches in its Cocoa
 backend and forwards finger and trackpad scrolls with the same mouse ID and the last pointer position. The wheel event
 carries neither a fresh contact position nor an end phase. Finger drags that arrive through this path therefore use the
 same setting, hit target and 420 ms idle period as a trackpad. SDL leaves momentum off by default through
 `SDL_MAC_SCROLL_MOMENTUM`. Native finger events on platforms that provide them drag the bar with either setting.
+
+With [`ui.fullscreen.swipe_gesture`](../reference/settings/ui.md#ui.fullscreen.swipe_gesture) enabled, slide up on
+the picture to enter real fullscreen on macOS or down to leave it. The picture follows the slide after 14 points
+and stays clipped to the player. The gesture arms at 72 points with a soft pull, disarms below 52 points and
+springs back on an early release. With reduced motion the same gesture works while the picture stays still.
+
+The AppKit bridge compares the scroll location with a settled cursor location, using the same 12-sample history,
+8 ms settling time and 4-point displacement as the web player. It leaves other wheel events to SDL, excludes
+controls and overlays, and finishes at momentum or after 420 ms. For phase-less events, a bounded decay
+estimator also ends the slide at an inferred lift. Both heuristics can misclassify input. Testing on a physical
+touchscreen would verify how scroll events map to AppKit locations. SDL's Cocoa backend skips direct touches
+and can emit finger events for a trackpad.
 
 ## Window and driver
 
@@ -882,6 +904,16 @@ whole line stay round. The soft shadow under the filled part is clipped the same
 gap unshaded. The gap is 3 px wide where the line at rest is up to 5 px high, and 4 px in the others. A cut
 closer than 16 px to the clear space around an ad mark, dot or dash is left out until that ad has played. There are no
 chapters on a live stream, during an ad, in a window under 240 px or on the volume.
+
+While the mouse points at the seek bar, while a pointer drags it and on a television while it seeks, the time of the
+place pointed at is drawn above the line with the same numbers as the web element: 12 px tabular figures, white with a
+1 px shadow blurred over 3 px and no box, the chapter's name in bold 1 px above it and cut with an ellipsis at 148 px,
+its lower edge 14 px above the line and its centre at least 60 px from either end. While a finger drags these are 34 px
+and 80 px, and over a line along the lower edge of the window 50 px, or 57 px under a finger. Over an ad mark not yet played a bold
+"Ad" in the ad mark colour stands beside the time, and on a live stream it shows the time behind live. It fades in and
+out in 0.12 s, at once with reduced motion. Captions keep 5 px away from it, and in a window under 480 px they hide while
+a finger drags. `seek_preview.cc` holds its placement, and `compose.cc` draws it. The desktop font has one bold weight,
+which stands in for the design's 650.
 
 A theme with `spacing` draws one row for the ad, `Layout::ad_bar`: Play, the pod position, the time left, the progress,
 Learn more, Skip, the volume and fullscreen. `ad_bar.h` holds its numbers and `Packer::PlaceAdRow` places it, with the
