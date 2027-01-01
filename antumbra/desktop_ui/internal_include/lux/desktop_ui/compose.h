@@ -16,6 +16,7 @@
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
+#include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/skip_feedback.h"
 #include "lux/desktop_ui/strings.h"
@@ -46,6 +47,7 @@ struct ThemedChromeMotion {
   ChromeTransition glass_presence;
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
+  LineMotion seek_line;
   ChromeTransition ring;
   ChromeTransition centre_icon;
   std::optional<SpinnerLayout> last_ring;
@@ -56,8 +58,8 @@ struct ThemedChromeMotion {
     return track_height.Active() || rail_opacity.Active() ||
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active() || ad_dots.Active() || ring.Active() ||
-           centre_icon.Active() || !captions_pop.Settled();
+           glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
+           ring.Active() || centre_icon.Active() || !captions_pop.Settled();
   }
 };
 
