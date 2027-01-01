@@ -36,11 +36,17 @@
         "root": "penumbra/http_stream",
         "rule": "The HTTP byte stream is shared by the ports whose platform supplies an HTTP transport. It uses the Penumbra interface, Abseil and itself, and includes no Umbra, platform or port header.",
         "allow": ["cxx-standard-library", "c-standard-library", "abseil", "penumbra-interface", "penumbra-http-stream"]
+      },
+      {
+        "name": "penumbra file byte stream",
+        "root": "penumbra/file_stream",
+        "rule": "The file byte stream is shared by the ports whose platform has a file system. It uses the standard library, the Penumbra interface, Abseil and itself, and includes no Umbra, platform or port header.",
+        "allow": ["cxx-standard-library", "c-standard-library", "abseil", "penumbra-interface", "penumbra-file-stream"]
       }
     ],
     "ports": {
       "root": "penumbra",
-      "shared": ["interface", "protocol", "reference_player", "subtitle_charset", "http_stream"],
+      "shared": ["interface", "protocol", "reference_player", "subtitle_charset", "http_stream", "file_stream"],
       "rule": "Ports depend on the Penumbra interface and their platform, never on each other (architecture overview, section 1, rule 2)."
     },
     "entries": [
@@ -112,6 +118,11 @@
         "id": "penumbra-http-stream",
         "patterns": ["penumbra/http_stream/*"],
         "rationale": "The shared HTTP byte stream component's own headers (ADR-0026)."
+      },
+      {
+        "id": "penumbra-file-stream",
+        "patterns": ["penumbra/file_stream/*"],
+        "rationale": "The shared file byte stream component's own headers."
       }
     ]
   },
@@ -191,7 +202,7 @@
     ],
     "ports": {
       "targets": ["penumbra::*"],
-      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset"],
+      "shared": ["penumbra::interface", "penumbra::protocol", "penumbra::reference_player", "penumbra::subtitle_charset", "penumbra::file_stream"],
       "rule": "A port may link its platform libraries and the Penumbra interface, but never another port (architecture overview, section 1, rule 2)."
     },
     "forbidden": [

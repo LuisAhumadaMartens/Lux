@@ -272,6 +272,14 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
   }
   const bool in_band =
       chrome_visible && (layout.InBand(point) || volume_interaction);
+  UpdatePointerBand(in_band, out);
+  if (!volume_interaction) {
+    ReportTrackDistance(point, layout, out);
+  }
+  MoveDrag(point, layout, out);
+}
+
+void InputTranslator::UpdatePointerBand(bool in_band, std::vector<Input>& out) {
   if (in_band != pointer_in_band_) {
     pointer_in_band_ = in_band;
     if (in_band) {
@@ -280,10 +288,6 @@ void InputTranslator::OnMotion(const SDL_MouseMotionEvent& motion,
       out.emplace_back(umbra::ui::Intent{umbra::ui::PointerLeft{}});
     }
   }
-  if (!volume_interaction) {
-    ReportTrackDistance(point, layout, out);
-  }
-  MoveDrag(point, layout, out);
 }
 
 void InputTranslator::OnTouchMotion(Point point, const Layout& layout,

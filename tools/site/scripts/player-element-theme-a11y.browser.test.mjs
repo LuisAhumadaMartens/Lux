@@ -689,6 +689,21 @@ const adSoundCases = [
 ];
 const unmute = (tab) => tab.getByRole("button", { name: "Unmute", exact: true });
 
+test("a laser edge ad sound button receives a pointer click", { skip }, async () => {
+  const theme = officialThemes.find(({ name }) => name === "laser");
+  assert.ok(theme);
+  const variant = variants(theme).find(({ screen, layout }) => screen === "desktop" && layout === "edge");
+  assert.ok(variant);
+  const item = adSoundCases.find(({ screen, size }) => screen === "desktop" && size[0] === 330);
+  assert.ok(item);
+  await withPlayer(variant, "dark", async (tab) => {
+    await startSmallAd(tab, item);
+    await unmute(tab).waitFor({ state: "visible", ...stateTimeout });
+    await unmute(tab).click();
+    assert.equal(await tab.evaluate(() => globalThis.fixture.player.muted), false);
+  });
+});
+
 async function startSmallAd(tab, { size: [width, height], links }) {
   await tab.locator("lux-player").evaluate((element, size) => Object.assign(element.style, size),
     { width: `${width}px`, height: `${height}px` });

@@ -1,5 +1,5 @@
-#ifndef PENUMBRA_DESKTOP_FILE_BYTE_STREAM_PROVIDER_H_
-#define PENUMBRA_DESKTOP_FILE_BYTE_STREAM_PROVIDER_H_
+#ifndef PENUMBRA_FILE_STREAM_FILE_BYTE_STREAM_PROVIDER_H_
+#define PENUMBRA_FILE_STREAM_FILE_BYTE_STREAM_PROVIDER_H_
 
 #include <filesystem>
 #include <memory>
@@ -11,7 +11,7 @@
 #include "absl/status/statusor.h"
 #include "penumbra/interface/stream_provider.h"
 
-namespace penumbra::desktop {
+namespace penumbra {
 
 [[nodiscard]] absl::StatusOr<std::filesystem::path> PathFromFileUrl(
     std::string_view url);
