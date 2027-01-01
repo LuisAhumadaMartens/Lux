@@ -9,6 +9,7 @@ import { drawThemes } from "./theme-drawings.mjs";
 const element = document.getElementById("player");
 const stage = document.querySelector(".stage");
 const screen = stage.querySelector(".screen");
+const scene = stage.querySelector(".scene");
 const message = document.getElementById("message");
 const optionRoot = document.getElementById("theme-options");
 const list = document.getElementById("theme-list");
@@ -20,6 +21,9 @@ const text = window.luxText;
 const startAt = 13;
 const optionLabels = { theme: "Theme’s own", always: "Always visible", ambient: "Light from the film", Fill: "Around the film" };
 const themeSetting = "ui.theme.id";
+const sceneWidth = 1100;
+const closeUp = 380;
+const wholeScene = 860;
 const realSizes = {
   medium: [640, 360],
   small: [426, 240],
@@ -30,6 +34,8 @@ const realSizes = {
   tablet: [1024, 640, "tablet"],
   tv: [1280, 720, "tv"],
 };
+const firstSize = stage.clientWidth < 620 ? "mini" : "large";
+const usual = input => input.name === "size" ? input.value === firstSize : input.defaultChecked;
 const chosen = name => document.querySelector(`input[name="${name}"]:checked`)?.value;
 const switched = name => document.getElementById(name).checked;
 const inputs = () => [...document.querySelectorAll(".lab input[name]:not([name^=option-])")];
@@ -49,13 +55,13 @@ function readAddress() {
   theme = names.has(wanted.get("theme")) ? wanted.get("theme") : firstTheme;
   for (const input of inputs()) {
     if (input.type === "checkbox") input.checked = wanted.has(input.name) ? wanted.get(input.name) === "on" : input.defaultChecked;
-    else if (wanted.has(input.name) ? wanted.get(input.name) === input.value : input.name !== "text" && input.defaultChecked) input.checked = true;
+    else if (wanted.has(input.name) ? wanted.get(input.name) === input.value : input.name !== "text" && usual(input)) input.checked = true;
   }
   arrange();
 }
 
 function writeAddress() {
-  const values = inputs().filter(input => input.checked !== input.defaultChecked && (input.type === "checkbox" || input.checked) && input.name !== "text")
+  const values = inputs().filter(input => input.checked !== usual(input) && (input.type === "checkbox" || input.checked) && input.name !== "text")
     .map(input => [input.name, input.type === "checkbox" ? input.checked ? "on" : "off" : input.value]);
   if (theme !== firstTheme) values.unshift(["theme", theme]);
   history.replaceState(null, "", location.pathname + location.search + (values.length > 0 ? "#" + new URLSearchParams(values) : ""));
@@ -175,23 +181,48 @@ function showOptions() {
   arrange();
 }
 
+const between = (from, to, part) => from + (to - from) * part;
+const within = (value, low, high) => Math.min(Math.max(value, low), high);
+
 function settle() {
   const size = stage.dataset.size;
-  const narrow = stage.clientWidth < 620;
-  const wide = narrow ? 800 : 1100;
-  stage.style.setProperty("--tall", narrow && size === "phone" ? 1.25 : 0.5625);
-  stage.style.setProperty("--wide", wide);
-  stage.style.setProperty("--unit", stage.clientWidth / wide);
-  const real = realSizes[size];
-  if (!real) {
-    for (const name of ["width", "height", "transform"]) screen.style.removeProperty(name);
-    return;
+  const width = stage.clientWidth;
+  const far = within((width - closeUp) / (wholeScene - closeUp), 0, 1);
+  const tall = size === "phone" ? between(1.25, 0.5625, far) : 0.5625;
+  stage.style.setProperty("--tall", tall);
+  const height = width * tall;
+  let real = realSizes[size];
+  let place = [0, 0, 1];
+  if (real) {
+    const page = scene.getBoundingClientRect();
+    const drawn = page.width / sceneWidth;
+    const inScene = node => {
+      const box = node.getBoundingClientRect();
+      return { x: (box.x - page.x) / drawn, y: (box.y - page.y) / drawn, width: box.width / drawn, height: box.height / drawn };
+    };
+    const slot = scene.querySelector(`[data-place="${size}"] .slot`);
+    const hole = inScene(slot);
+    const target = inScene(slot.closest(".case") ?? slot);
+    const near = Math.min(width * 0.9 / target.width, height * 0.9 / target.height);
+    const zoom = near ** (1 - far) * (width / sceneWidth) ** far;
+    const camera = (start, length, room, whole) => {
+      const margin = Math.min(room * 0.05, (room - length * zoom) / 2);
+      const wanted = room / 2 - between(start + length / 2, whole / 2, far) * zoom;
+      const inView = within(wanted, margin - start * zoom, room - margin - (start + length) * zoom);
+      return within(inView, Math.min(room - whole * zoom, 0), 0);
+    };
+    const x = camera(target.x, target.width, width, sceneWidth);
+    const y = camera(target.y, target.height, height, sceneWidth * tall);
+    scene.style.transform = `translate(${x}px,${y}px) scale(${zoom})`;
+    place = [x + hole.x * zoom, y + hole.y * zoom, hole.width * zoom / real[0]];
+  } else {
+    const large = Math.max(width, 854);
+    real = [large, large * 9 / 16];
+    place[2] = width / large;
   }
-  const outer = stage.getBoundingClientRect();
-  const slot = stage.querySelector(`[data-place="${size}"] .slot`).getBoundingClientRect();
   screen.style.width = real[0] + "px";
   screen.style.height = real[1] + "px";
-  screen.style.transform = `translate(${slot.x - outer.x}px,${slot.y - outer.y}px) scale(${slot.width / real[0]})`;
+  screen.style.transform = `translate(${place[0]}px,${place[1]}px) scale(${place[2]})`;
 }
 
 function resize() {

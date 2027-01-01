@@ -271,13 +271,16 @@ test("the inspector puts the real player into the chosen theme, moment and size"
 
 test("the inspector keeps the player at its real size inside every drawn place", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
   const { context, page, violations, errors } = await watched({ reducedMotion: "reduce" });
-  const real = { medium: 640, small: 426, mini: 320, tiny: 240, phone: 390, sideways: 844, tablet: 1024, tv: 1280 };
+  const real = { large: 854, medium: 640, small: 426, mini: 320, tiny: 240, phone: 390, sideways: 844, tablet: 1024, tv: 1280 };
   const fit = (size) => page.evaluate((size) => {
     const box = (node) => node.getBoundingClientRect();
     const screen = document.querySelector(".stage .screen");
-    const slot = document.querySelector(`[data-place="${size}"] .slot`);
+    const stage = document.querySelector(".stage");
+    const slot = document.querySelector(`[data-place="${size}"] .slot`) ?? stage;
     return {
       width: screen.offsetWidth,
+      fills: box(screen).width / box(stage).width,
+      cut: Math.max(box(stage).x - box(screen).x, box(stage).y - box(screen).y, box(screen).right - box(stage).right, box(screen).bottom - box(stage).bottom),
       off: Math.max(...["x", "y", "width", "height"].map((side) => Math.abs(box(screen)[side] - box(slot)[side]))),
       sideways: document.documentElement.scrollWidth - innerWidth,
     };
@@ -286,13 +289,15 @@ test("the inspector keeps the player at its real size inside every drawn place",
     await serveHomeFilm(page);
     await page.goto(`${origin}/inspect/#size=tv`);
     await page.locator("html[data-inspect=ready]").waitFor();
-    for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 820, height: 900 }, { width: 600, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       for (const [size, width] of Object.entries(real)) {
         await page.locator(`input[name=size][value=${size}]`).check();
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         const found = await fit(size);
-        assert.equal(found.width, width, size);
+        if (size !== "large" || viewport.width < 900) assert.equal(found.width, width, size);
+        assert.ok(found.cut < 1, `${size} is cut by ${found.cut}px at ${viewport.width}`);
+        if (size === "tiny") assert.ok(viewport.width > 1000 ? found.fills < 0.25 : viewport.width > 400 || found.fills > 0.85, `tiny fills ${found.fills} at ${viewport.width}`);
         assert.ok(found.off < 1, `${size} is ${found.off}px away from its place`);
         assert.equal(found.sideways, 0, size);
       }
@@ -315,8 +320,28 @@ test("the inspector keeps the player at its real size inside every drawn place",
       const { player } = document.querySelector("#player");
       return Math.abs(player.currentTime / player.duration - 0.5) < 0.03;
     });
+    assertPreviewPolicy(violations, errors);
+  } finally {
+    await context.close();
+  }
+});
+
+test("the inspector opens on a size that is easy to tap on a phone and remembers Large", { skip: skip || !withDemoEngine, timeout: 60_000 }, async () => {
+  const { context, page, violations, errors } = await watched({ viewport: { width: 390, height: 844 } });
+  const size = () => page.evaluate(() => [document.querySelector("input[name=size]:checked").value, document.querySelector(".stage").dataset.size]);
+  try {
+    await serveHomeFilm(page);
+    await page.goto(`${origin}/inspect/`);
+    await page.locator("html[data-inspect=ready]").waitFor();
+    assert.deepEqual(await size(), ["mini", "mini"]);
+    assert.equal(new URL(page.url()).hash, "");
     await page.locator("input[name=size][value=large]").check();
-    assert.equal(await page.evaluate(() => document.querySelector(".screen").offsetWidth === document.querySelector(".stage").clientWidth), true);
+    assert.equal(new URL(page.url()).hash, "#size=large");
+    await page.reload();
+    await page.locator("html[data-inspect=ready]").waitFor();
+    assert.deepEqual(await size(), ["large", "large"]);
+    await page.locator("#lab-reset").click();
+    assert.deepEqual(await size(), ["mini", "mini"]);
     assertPreviewPolicy(violations, errors);
   } finally {
     await context.close();
