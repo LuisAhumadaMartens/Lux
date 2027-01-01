@@ -7179,6 +7179,59 @@ async function themedPlayer(style, [width, height], modes, body) {
   });
 }
 
+test("panel settings place compact commands before Statistics", async () => {
+  for (const [size, command, expected] of [
+    [[600, 338], "pip", ["Picture in picture", "Statistics"]],
+    [[330, 587], "mute", ["Mute", "Statistics"]],
+  ]) {
+    await themedPlayer("panel", size, {}, async (page) => {
+      await page.waitForFunction(({ width }) => {
+        const root = document.querySelector("lux-player").shadowRoot.querySelector("[part=root]");
+        return root.hasAttribute(width < 480 ? "data-width-narrow" : "data-width-compact");
+      }, { width: size[0] });
+      if (size[0] < 480) {
+        await page.locator("lux-player").evaluate((element) => {
+          element.shadowRoot.querySelector("[part=root]").setAttribute("data-upright", "");
+        });
+      }
+      await page.evaluate(async (name) => {
+        const { controlsSection } = await import("/fake-ui.mjs");
+        const controls = controlsSection({ menuOpen: true });
+        const item = controls.items.find((control) => control.name === name);
+        Object.assign(item, { visible: true, enabled: true, focusable: true });
+        globalThis.fixture.ui.pictureInPictureAvailable = name === "pip";
+        globalThis.fixture.ui.update({
+          controls,
+          menu: {
+            open: true, path: [], highlighted: 0,
+            root: {
+              id: "", label_key: "", kind: "choice", selected: false,
+              children: [{
+                id: "control:statistics", label_key: "statistics.title",
+                kind: "command", selected: false, children: [],
+              }],
+            },
+          },
+        });
+      }, command);
+      const rows = page.locator("lux-player .menu [role^=menuitem]");
+      assert.deepEqual(await rows.allTextContents(), expected);
+      const focusedRow = () => fixture(page, ({ element }) => element.shadowRoot.activeElement.textContent);
+      const statistics = rows.getByText("Statistics", { exact: true });
+      assert.equal(await focusedRow(), "Statistics");
+      await page.keyboard.press("ArrowUp");
+      assert.equal(await focusedRow(), expected[0]);
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await focusedRow(), "Statistics");
+      await page.keyboard.press("Enter");
+      assert.deepEqual((await intents(page)).at(-1), ["MENU_PICK", { argument: 0 }]);
+      const intentCount = (await intents(page)).length;
+      await statistics.click();
+      assert.deepEqual((await intents(page)).slice(intentCount), [["MENU_PICK", { argument: 0 }]]);
+    });
+  }
+});
+
 async function reconnectingPlayer(detailed, [width, height], body) {
   const animations = { ...themeAnimations("panel"), ...(detailed ? { detailed: true } : {}) };
   await withPlayer({ reducedMotion: "reduce" }, {
