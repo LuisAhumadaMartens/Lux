@@ -1147,6 +1147,7 @@ for (const [theme, glass, dot] of [["cat.lux.theme.lantern", true, 0], ["cat.lux
       assert.deepEqual(look.track, [look.awake, 96]);
       assert.equal(look.fill, 48);
       assert.equal(look.dot, dot);
+      await mute.hover();
       for (const level of [0, 1]) {
         await tab.evaluate((value) => { globalThis.fixture.player.volume = value; }, level);
         await tab.waitForFunction((value) => globalThis.fixture.element.shadowRoot
