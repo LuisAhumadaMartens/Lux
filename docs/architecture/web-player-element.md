@@ -222,6 +222,36 @@ part and its button the `notice-close` part. The button sends `DISMISS_NOTICE`.
 `modes.reconnecting` is present while playback waits for a dropped connection. The player dims the picture and draws
 the `reconnecting` part, a status under the spinner.
 
+#### The loading ring
+
+In a theme with a centre play button, the loading and buffering ring stands exactly where the triangle of the big play
+button is, with the same centre and the same drawing area of 24 units. In those units the ring has radius 7, a line of
+2.4, round ends and an arc of 288°.
+
+| Player width | Drawing area | Ring height | Line | Centre |
+|---|---|---|---|---|
+| 620 and up, or upright | 72 (Laser and Beam 60) | 49 (41) | 7.2 (6) | 50% |
+| 480 to 620 | 54 | 37 | 5.4 | 50% |
+| 340 to 480 | 52 | 36 | 5.2 | 41% |
+| 240 to 340 | 42 | 29 | 4.2 | 37%, or 28% where the bar is tall |
+| Under 240 | 36 | 25 | 3.6 | 46%, where the small play button is |
+
+With a disc (Lantern, Haze, Opal, Firefly and Daylight) the drawing area is 36, 30, then 28 below 480 px. From 240 to
+340 px there is no big play button, and the bar is tall in Opal and, while a live stream can rewind, in the glass themes
+and Horizon. The player works that out from the layout: a glass bar with two rows, or a live stream that can rewind with
+a glass bar or three rows.
+
+- A theme with a disc keeps the same disc behind the ring. When play turns into loading the disc neither moves nor
+  blinks; only the drawing inside changes, in 0.16 s. Without a disc, the ring and its still soft shadow fade in
+  together in 0.16 s, and out again the same way.
+- The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
+  still.
+- "Reconnecting…" stands below the ring, which does not move for it. In glass players under 480 px the attempt number
+  is on the same line. With statistics open, the ring still moves to the free side.
+- The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
+
+`web/loading_ring.mjs` places the ring and its shadow, and `web/centre_play.mjs` keeps the disc while the ring turns.
+
 ### Playback errors
 
 The error panel uses the [centred default](theme-bundle.md#playback-error-presentation). Its title and advice

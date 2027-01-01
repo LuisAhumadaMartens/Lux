@@ -21,6 +21,7 @@
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/icons.h"
 #include "lux/desktop_ui/live_ended_style.h"
+#include "lux/desktop_ui/loading_ring.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/player_widths.h"
 #include "lux/desktop_ui/reconnect_layout.h"
@@ -880,6 +881,12 @@ void PlaceContentElements(Layout& layout, const LayoutInput& input,
   if (modes.spinner) {
     SpinnerLayout spinner;
     spinner.centre = Point{input.viewport.width / 2, input.viewport.height / 2};
+    if (const std::optional<RingPlacement> ring = ThemedLoadingRing(
+            input, layout.viewport_controls ==
+                       umbra::ui::ViewportControls::kUpright)) {
+      layout.spinner = RingSpinner(*ring);
+      return;
+    }
     spinner.side = ThemedSpinnerSide(input);
     spinner.themed = spinner.side > 0;
     if (!spinner.themed) {
@@ -1794,12 +1801,16 @@ class Packer {
     const umbra::ui::CentrePlay kind = view_model_->layout.centre_play;
     const ControlView* play = Visible(ControlId::kPlayPause);
     if (kind == umbra::ui::CentrePlay::kNone || !view_model_->layout.active ||
-        play == nullptr || !play->enabled || modes.ad_active || modes.spinner ||
+        play == nullptr || !play->enabled || modes.ad_active ||
         modes.suspended || layout_.error.has_value() ||
         layout_.menu.has_value() ||
         modes.phase == umbra::ui::PlaybackPhase::kEnded ||
-        modes.phase == umbra::ui::PlaybackPhase::kError ||
-        modes.phase == umbra::ui::PlaybackPhase::kLoading) {
+        modes.phase == umbra::ui::PlaybackPhase::kError) {
+      return std::nullopt;
+    }
+    const bool holds_disc = DiscCentrePlay(kind);
+    if (!holds_disc &&
+        (modes.spinner || modes.phase == umbra::ui::PlaybackPhase::kLoading)) {
       return std::nullopt;
     }
     const bool tv = modes.layout == umbra::ui::Layout::kTv;
@@ -1834,13 +1845,19 @@ class Packer {
     const IconId icon_id = IconFromToken(play->icon_token);
     const bool touch = input_->volume_touch;
     const bool scrubbing = view_model_->seek_bar.scrub.has_value();
-    const bool shown = touch ? !scrubbing : icon_id == IconId::kPlay;
+    const bool loading = holds_disc && modes.spinner;
+    const bool waiting =
+        holds_disc && modes.phase == umbra::ui::PlaybackPhase::kLoading;
+    const bool shown =
+        loading || waiting || (touch ? !scrubbing : icon_id == IconId::kPlay);
     return CentrePlayLayout{.box = square(tier.box * scale),
                             .icon = square(icon * scale),
                             .icon_id = icon_id,
                             .kind = kind,
                             .shown = shown,
-                            .pressable = shown && !tv && modes.chrome_visible};
+                            .pressable = shown && !loading && !waiting && !tv &&
+                                         modes.chrome_visible,
+                            .loading = loading};
   }
 
   [[nodiscard]] bool VolumeFitsBeside(const Rect& popup, const Rect& rail,

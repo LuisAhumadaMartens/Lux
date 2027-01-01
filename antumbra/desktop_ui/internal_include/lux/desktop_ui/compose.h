@@ -46,6 +46,9 @@ struct ThemedChromeMotion {
   ChromeTransition glass_presence;
   ChromeTransition glass_fullness;
   ChromeTransition ad_dots;
+  ChromeTransition ring;
+  ChromeTransition centre_icon;
+  std::optional<SpinnerLayout> last_ring;
   ChromeFade captions_pop;
   std::optional<bool> captions_on;
 
@@ -53,8 +56,8 @@ struct ThemedChromeMotion {
     return track_height.Active() || rail_opacity.Active() ||
            knob_scale.Active() || shade_strength.Active() ||
            centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active() || ad_dots.Active() ||
-           !captions_pop.Settled();
+           glass_fullness.Active() || ad_dots.Active() || ring.Active() ||
+           centre_icon.Active() || !captions_pop.Settled();
   }
 };
 

@@ -40,6 +40,7 @@ import {
 } from "./menu_sheet.mjs";
 import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
 import { NOTICE_STYLE, NoticeCard, RECONNECT_STYLE, ReconnectStatus } from "./notice_card.mjs";
+import { LOADING_RING_STYLE, LoadingRing, loadingRingPlacement, tallRingBar } from "./loading_ring.mjs";
 import {
   NARROW_UP_NEXT, STACKED_UP_NEXT, THEMED_ERROR_STYLE, THEMED_NOTICE_STYLE, THEMED_UP_NEXT_STYLE, UP_NEXT_CLEARANCE,
   applyThemeStyle,
@@ -2331,7 +2332,7 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
 .root[data-width-small]:has(.stats:not([hidden], [data-portrait])) .seek-feedback {
   display: none;
 }
-${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${RECONNECT_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
+${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${RECONNECT_STYLE}${LOADING_RING_STYLE}${STATISTICS_PANEL_STYLE}.sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -2595,6 +2596,8 @@ export class LuxPlayerElement extends HTMLElement {
   #adDots = null;
   #dotted = false;
   #centrePlay = null;
+  #loadingRing = null;
+  #ringPlacement = null;
   #skipFeedback = null;
   #timeText = null;
   #timeCells = null;
@@ -3990,6 +3993,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#setIcon(upNextArt.querySelector(".icon"), "icon.play");
     upNextArt.addEventListener("click", () => this.#send("PLAY_NEXT"));
     const spinnerIcon = element("div", { part: "spinner", class: "spinner", role: "status", hidden: "" });
+    this.#loadingRing = new LoadingRing({ document: this.ownerDocument });
     const errorTitle = element("h3", { class: "error-title" });
     const errorMessage = element("div", { class: "error-message" });
     const errorSymbol = iconNode();
@@ -4076,7 +4080,7 @@ export class LuxPlayerElement extends HTMLElement {
     const minimalProgress = element("div", { class: "minimal-progress" });
     const minimalChrome = element("div", { class: "minimal-chrome" }, [minimalPlay, minimalFullscreen, minimalProgress]);
     const root = element("div", { id: "root", part: "root", class: "root", tabindex: "0", role: "group", "data-controls": "visible" }, [
-      surface, captions, overlay, replayOverlay, liveEnded, upNext, spinnerIcon, error, this.#notice.host, this.#reconnecting.node, adBand, statsShade, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
+      surface, captions, overlay, replayOverlay, liveEnded, upNext, this.#loadingRing.shadow, spinnerIcon, error, this.#notice.host, this.#reconnecting.node, adBand, statsShade, stats, rotateHint, topRegions, centreRegions, minimalChrome, controls, menu,
       adContainer, politeLive, assertiveLive,
     ]);
     const frame = element("div", { part: "frame", class: "frame" }, [root]);
@@ -4580,6 +4584,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncAdInset();
     parts.spinner.hidden = !modes.spinner;
     parts.spinner.setAttribute("aria-busy", String(modes.spinner));
+    this.#renderLoadingRing(modes);
     this.#syncThemeStyle();
     this.#renderFailure(modes.ad.active ? null : modes.error);
     this.#renderNotice(modes);
@@ -4595,7 +4600,42 @@ export class LuxPlayerElement extends HTMLElement {
     this.#root.setAttribute("data-layout", touch && layout === "desktop" ? "mobile" : layout);
   }
 
+  #renderLoadingRing(modes) {
+    const placement = this.#ringPlacement;
+    this.#loadingRing.render({ placement, spinning: modes?.spinner === true, disc: placement?.disc > 0 });
+  }
+
+  #placeLoadingRing() {
+    const layout = this.#sections.layout;
+    const kind = this.#themeLayout.active ? layout?.centre_play : undefined;
+    const root = this.#root;
+    let placement = null;
+    if (kind !== undefined && kind !== "none") {
+      const range = this.#seekWindow();
+      placement = loadingRingPlacement(kind, {
+        width: root.clientWidth,
+        tv: root.dataset.layout === "tv",
+        upright: root.hasAttribute("data-upright"),
+        edge: layout.regions.some(({ region }) => region === "edge"),
+        tallBar: tallRingBar({
+          glass: layout.glass,
+          rows: layout.regions.find(({ region }) => region === "bottom")?.rows.length ?? 0,
+          live: range === null ? "none" : liveKind({ live: range.bar.live, start: range.start, end: range.end }),
+        }),
+      });
+    }
+    this.#ringPlacement = placement;
+    this.#loadingRing.place(root, placement);
+    root.toggleAttribute("data-ring-glass", placement !== null && layout.glass !== undefined && layout.glass !== "full");
+    this.#renderLoadingRing(this.#sections.modes);
+    return placement !== null;
+  }
+
   #applySpinnerSize() {
+    if (this.#placeLoadingRing()) {
+      this.#parts.spinner.style.removeProperty("--spinner-size");
+      return;
+    }
     const size = this.#themeLayout.active ? this.#sections.layout?.spinner_size_px ?? 0 : 0;
     const { spinner } = this.#parts;
     if (size === 0) {

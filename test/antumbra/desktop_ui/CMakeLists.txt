@@ -3,7 +3,8 @@ find_package(Freetype REQUIRED)
 
 add_executable(desktop_ui_unit_test accessibility_publisher_test.cc
   accessibility_tree_test.cc accessibility_update_test.cc font_memory_test.cc
-  interface_fonts_test.cc playback_pressure_test.cc system_fallback_test.cc
+  interface_fonts_test.cc loading_ring_test.cc playback_pressure_test.cc
+  system_fallback_test.cc
   theme_animation_vectors_test.cc theme_animator_test.cc theme_audit_test.cc
   theme_icon_atlas_test.cc
   unit_test.cc up_next_test.cc video_effects_test.cc window_sizing_test.cc)

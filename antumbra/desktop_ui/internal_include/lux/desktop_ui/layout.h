@@ -160,6 +160,10 @@ struct SpinnerLayout {
   float dot = 0;
   float side = 0;
   bool themed = false;
+  bool ring = false;
+  float ring_height = 0;
+  float ring_gap = 0;
+  float disc = 0;
 };
 
 struct MenuGlyph {
@@ -267,6 +271,7 @@ struct CentrePlayLayout {
   umbra::ui::CentrePlay kind = umbra::ui::CentrePlay::kBare;
   bool shown = false;
   bool pressable = false;
+  bool loading = false;
 
   friend bool operator==(const CentrePlayLayout&,
                          const CentrePlayLayout&) = default;

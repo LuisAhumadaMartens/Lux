@@ -29,6 +29,7 @@ add_library(antumbra_desktop_ui STATIC
   interface_fonts.cc
   error_details_layout.cc
   reconnect_layout.cc
+  loading_ring.cc
   layout.cc
   ad_bar.cc
   ad_motion.cc
