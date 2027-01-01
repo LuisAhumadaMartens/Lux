@@ -1645,6 +1645,7 @@ SDL_Event PointerAt(SDL_EventType type, float x) {
   event.type = type;
   if (type == SDL_EVENT_MOUSE_MOTION) {
     event.motion.which = 1;
+    event.motion.state = SDL_BUTTON_LMASK;
     event.motion.x = x;
     event.motion.y = 320;
   } else {
