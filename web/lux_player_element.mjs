@@ -1730,10 +1730,10 @@ input.volume {
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button[data-control="live"] {
   min-width: 0;
   min-height: 0;
-  margin: 0;
-  padding: 0;
+  margin: calc(-1 * var(--control-badge-above)) calc(-1 * var(--control-badge-across)) calc(-1 * var(--control-badge-below));
+  padding: var(--control-badge-above) var(--control-badge-across) var(--control-badge-below);
 }
-.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] :is(.time:not(:empty), button[data-control="live"] .label) {
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty) {
   position: relative;
   z-index: 1;
 }
@@ -1741,11 +1741,6 @@ input.volume {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--control-time-above)) calc(-1 * var(--control-time-across)) calc(-1 * var(--control-time-below));
-}
-.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] button[data-control="live"] .label::after {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--control-badge-above)) calc(-1 * var(--control-badge-across)) calc(-1 * var(--control-badge-below));
 }
 .root[data-control-spacing]:not([data-ad]) .controls .separator {
   margin: 0 var(--control-separator-margin);
@@ -1777,9 +1772,6 @@ input.volume {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
 
   margin-block: 0;
-}
-.root[data-touch-edge]:not([data-ad], [data-progress-states]) .region[data-region="edge"] .seekbar {
-  height: var(--seek-area-edge);
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .track {
   bottom: 0;
@@ -1827,7 +1819,7 @@ input.volume {
   --seek-below: calc(var(--seek-area-pointer) * 0);
 }
 .root[data-control-spacing][data-progress-states]:is([data-layout="mobile"], [data-touch-input]):not([data-ad], [data-layout="tv"]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
-  --seek-above: calc(var(--seek-area-edge) - var(--seek-drawn));
+  --seek-above: var(--seek-area-edge);
   --seek-below: calc(var(--seek-area-pointer) * 0);
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .region[data-region="bottom"] .row:has(+ .row > .progress:only-child > .seekbar:is([data-always-awake], [data-hover], [data-contact], [data-scrub], :has(input:focus-visible))) {

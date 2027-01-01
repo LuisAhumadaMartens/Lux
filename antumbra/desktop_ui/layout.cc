@@ -1069,9 +1069,6 @@ class Packer {
       const BarConditions conditions = Conditions(edge_overlay_);
       edge_touch_ = conditions.edge && conditions.touch && !conditions.tv;
       spacing_ = BarSpacingFor(*spacing, conditions);
-      if (edge_touch_) {
-        spacing_->bottom -= (spacing_->box - style_->large) / 2;
-      }
       if (spacing->captions_px > 0) {
         PlaceCaptions(spacing->captions_px);
       }
@@ -2645,8 +2642,8 @@ class Packer {
     SeekReach reach = touch ? kTouchSeekReach : kPointerSeekReach;
     if (edge) {
       if (edge_touch_) {
-        return Rect{track.x, track.Bottom() - kEdgeTouchSeekHeight, track.width,
-                    kEdgeTouchSeekHeight};
+        return Rect{track.x, track.y - kEdgeSeekReach, track.width,
+                    track.height + kEdgeSeekReach};
       }
       reach.below = 0;
     } else if (touch && between_rows_) {

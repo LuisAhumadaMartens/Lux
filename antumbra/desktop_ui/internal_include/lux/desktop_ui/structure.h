@@ -144,7 +144,7 @@ struct SeekReach {
 inline constexpr SeekReach kPointerSeekReach{.above = 14, .below = 14};
 inline constexpr SeekReach kTouchSeekReach{.above = 26, .below = 14};
 inline constexpr SeekReach kSplitSeekReach{.above = 12, .below = 16};
-inline constexpr float kEdgeTouchSeekHeight = 46.0F;
+inline constexpr float kEdgeSeekReach = 46.0F;
 inline constexpr float kEdgeTouchLift = 9.0F;
 inline constexpr float kTouchRowGap = 18.0F;
 inline constexpr float kGlassBarTop = 12.0F;

@@ -3405,7 +3405,7 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       const Layout touch = Relayout(viewport);
       const ControlLayout* seek = touch.Find(ControlId::kSeekBar);
       ASSERT_NE(seek, nullptr);
-      EXPECT_FLOAT_EQ(seek->hit.height, 46);
+      EXPECT_FLOAT_EQ(seek->hit.height, 50);
       EXPECT_FLOAT_EQ(seek->hit.Bottom(), viewport.height);
       InputTranslator translator;
       const auto press =
