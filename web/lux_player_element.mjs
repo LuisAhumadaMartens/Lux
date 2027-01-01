@@ -936,6 +936,13 @@ ${ERROR_DETAILS_STYLE}
   transition: opacity var(--lux-motion-duration-medium) var(--lux-motion-easing-standard),
     visibility 0s linear var(--lux-motion-duration-medium);
 }
+.root[data-cursor-hidden],
+.root[data-cursor-hidden] :not(.notice, .notice *, .error, .error *, .stats, .stats *, .reconnecting, .reconnecting *) {
+  cursor: none !important;
+}
+.root[data-cursor-hidden] :is(.notice, .error, .stats, .reconnecting) {
+  cursor: auto;
+}
 @media (prefers-reduced-motion: reduce) {
   .root:not([data-motion]) .controls, .root:not([data-motion])[data-controls="hidden"] .controls {
     transition: none;
@@ -1627,10 +1634,16 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .region:is([data-glass], [data-backdrop]):is([data-region="bottom"], [data-region="edge"]) {
   padding-top: var(--control-glass-top);
 }
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"]:has(~ .region[data-region="edge"]) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
   position: absolute;
   inset: auto 0 0;
   padding: 0 var(--control-edge-inset);
+  pointer-events: none;
 }
 :host(:fullscreen) .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"],
 .frame[data-fullscreen] .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
@@ -2402,6 +2415,7 @@ export class LuxPlayerElement extends HTMLElement {
   #surfaceTap = null;
   #releasedPointerType = "";
   #pointerOverChrome = false;
+  #pointerOutsidePlayer = false;
   #swipe = new SwipeGesture();
   #slide = null;
   #slideMotion = null;
@@ -3975,8 +3989,26 @@ export class LuxPlayerElement extends HTMLElement {
     this.#setIcon(errorDetails.more.lastChild, "icon.chevron");
     this.#setIcon(errorDetails.back.firstChild, "icon.back");
 
-    root.addEventListener("pointerenter", (event) => this.#updateProgressPointer(event));
-    root.addEventListener("pointerleave", () => this.#clearProgressPointer());
+    root.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse" || event.pointerType === "pen") {
+        root.removeAttribute("data-cursor-hidden");
+        if (!root.hasAttribute("data-touch-input")) {
+          this.#pointerOutsidePlayer = false;
+          this.#send("POINTER_ENTERED_PLAYER");
+        }
+      }
+      this.#updateProgressPointer(event);
+    });
+    root.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse" || event.pointerType === "pen") {
+        root.removeAttribute("data-cursor-hidden");
+        if (!root.hasAttribute("data-touch-input")) {
+          this.#pointerOutsidePlayer = true;
+          this.#send("POINTER_LEFT_PLAYER");
+        }
+      }
+      this.#clearProgressPointer();
+    });
     root.addEventListener("pointermove", (event) => {
       if (!root.hasPointerCapture(event.pointerId)) {
         this.#onPointerMove(event);
@@ -4125,9 +4157,10 @@ export class LuxPlayerElement extends HTMLElement {
     seekbar.addEventListener("pointercancel", (event) => this.#onSeekPointerCancel(event));
     seekbar.addEventListener("lostpointercapture", (event) => this.#onSeekPointerCancel(event));
     root.addEventListener("wheel", (event) => {
+      if (event.defaultPrevented) return;
       this.#onSeekWheel(event);
       if (event.defaultPrevented && this.#wheel?.state !== "page" && this.#wheel !== null) {
-        this.#wheelOrigin.use();
+        this.#wheelOrigin.use("seek");
       }
     }, { passive: false });
     seek.addEventListener("input", () => this.#send("SEEK_TO_FRACTION", { value: clamp(Number(seek.value), 0, 1) }));
@@ -4420,6 +4453,7 @@ export class LuxPlayerElement extends HTMLElement {
     const suspended = modes.pip.suspended;
     const visible = modes.chrome_visible && !suspended;
     if (!visible && this.#chromeVisible()) {
+      this.#root.setAttribute("data-cursor-hidden", "");
       const active = this.#root.getRootNode().activeElement;
       if ([parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]
         .some((chrome) => chrome.contains(active))) {
@@ -5222,7 +5256,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #onVolumeWheel(event) {
     const input = this.#controlNodes.get("volume")?.input;
-    if (event.ctrlKey || this.#wheel?.state === "drag" || input === undefined || input.disabled) {
+    if (event.ctrlKey || !event.cancelable || this.#wheel?.state === "drag" || input === undefined || input.disabled) {
+      return;
+    }
+    const finger = this.#cursorIsElsewhere(event);
+    if (!finger && !this.#wheelOrigin.allows("volume")) {
       return;
     }
     if (!input.hasAttribute("data-volume-popup")) {
@@ -5231,15 +5269,16 @@ export class LuxPlayerElement extends HTMLElement {
       }
       if (event.currentTarget === input && event.deltaY !== 0) {
         event.preventDefault();
+        this.#wheelOrigin.use("volume");
         this.#send("VOLUME_STEPS", { argument: -Math.sign(event.deltaY) });
       }
       return;
     }
     event.preventDefault();
+    this.#wheelOrigin.use("volume");
     if (event.momentum === true) {
       return;
     }
-    const finger = this.#cursorIsElsewhere(event);
     if (finger) {
       this.#usePointer("touch");
     }
@@ -6953,6 +6992,7 @@ export class LuxPlayerElement extends HTMLElement {
         || (this.#pointer !== null && this.#pointer.id !== event.pointerId)) {
       return;
     }
+    if (event.pointerType === "mouse") this.#root.removeAttribute("data-cursor-hidden");
     if (this.#wheel?.finger && this.#wheel.state === "drag") {
       return;
     }
@@ -6961,6 +7001,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
     if (this.#root.hasAttribute("data-touch-input")) {
       return;
+    }
+    if (this.#pointerOutsidePlayer) {
+      this.#pointerOutsidePlayer = false;
+      this.#send("POINTER_ENTERED_PLAYER");
     }
     this.#pinPointer(this.#isOverChrome(event.target));
     if (event.timeStamp - this.#lastActivity < ACTIVITY_INTERVAL_MS) {
@@ -7591,6 +7635,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cursorWatch = new AbortController();
     const options = { capture: true, passive: true, signal: this.#cursorWatch.signal };
     this.ownerDocument.defaultView?.addEventListener("pointermove", (event) => this.#rememberCursor(event), options);
+    this.ownerDocument.defaultView?.addEventListener("blur", () => this.#root.removeAttribute("data-cursor-hidden"), options);
     this.ownerDocument.defaultView?.addEventListener("wheel", (event) => this.#wheelOrigin.observe(event), options);
     this.ownerDocument.addEventListener("visibilitychange", () => { this.#cursorMoves = []; }, options);
   }
@@ -7599,6 +7644,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#cursorWatch?.abort();
     this.#cursorWatch = null;
     this.#cursorMoves = [];
+    this.#root.removeAttribute("data-cursor-hidden");
     this.#wheelOrigin = new WheelOrigin();
   }
 
@@ -7667,7 +7713,7 @@ export class LuxPlayerElement extends HTMLElement {
         wheel.time = event.timeStamp;
         return;
       }
-      if (!finger && !this.#wheelOrigin.fresh) {
+      if (!finger && !this.#wheelOrigin.allows("seek")) {
         return;
       }
       if (!finger && Math.abs(deltaX) <= Math.abs(deltaY)) {

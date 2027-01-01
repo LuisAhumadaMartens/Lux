@@ -101,6 +101,7 @@ bool IsActivity(const Input& input) {
   }
   return !(std::holds_alternative<HideControls>(*intent) ||
            std::holds_alternative<PointerLeft>(*intent) ||
+           std::holds_alternative<PointerLeftPlayer>(*intent) ||
            std::holds_alternative<PointerTrackDistance>(*intent) ||
            std::holds_alternative<ReportUpNext>(*intent) ||
            std::holds_alternative<ReportAdVolume>(*intent) ||
@@ -197,6 +198,8 @@ bool AllowedWhileSuspended(const Intent& intent) {
          std::holds_alternative<UseInput>(intent) ||
          std::holds_alternative<PointerEntered>(intent) ||
          std::holds_alternative<PointerLeft>(intent) ||
+         std::holds_alternative<PointerLeftPlayer>(intent) ||
+         std::holds_alternative<PointerEnteredPlayer>(intent) ||
          std::holds_alternative<Back>(intent) ||
          std::holds_alternative<PassBack>(intent) ||
          std::holds_alternative<EnterPip>(intent) ||
@@ -549,7 +552,8 @@ void ReduceCatalog(UiState& next, const Input& input) {
 void ReduceTrackPointer(UiState& next, const Input& input) {
   if (const auto* track = As<PointerTrackDistance>(input)) {
     next.track_distance_px = std::max(track->distance_px, 0.0);
-  } else if (As<PointerLeft>(input) != nullptr) {
+  } else if (As<PointerLeft>(input) != nullptr ||
+             As<PointerLeftPlayer>(input) != nullptr) {
     next.track_distance_px.reset();
   }
 }
@@ -1581,6 +1585,30 @@ bool HoldsChrome(const StatisticsState& statistics) {
          (statistics.hold.has_value() && !statistics.hold->completed);
 }
 
+ChromeRegion AutoHideChrome(const ChromeRegion& region, const View& view,
+                            Fx& fx) {
+  const UiState& next = *view.next;
+  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
+  if (hide_delay_ms == 0) {
+    return chrome::Shown{};
+  }
+  const bool pointer = !next.input || *next.input == InputKind::kPointer;
+  const Micros delay =
+      MillisToMicros(next.pointer_outside_player && pointer && !InAdBreak(next)
+                         ? 500
+                         : hide_delay_ms);
+  const Micros deadline = view.now_us + delay;
+  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
+    if (deadline < hiding->deadline_us) {
+      return chrome::AutoHiding{.deadline_us = deadline,
+                                .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+    }
+    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
+  }
+  return chrome::AutoHiding{.deadline_us = deadline,
+                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+}
+
 ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                           const Input& input, Fx& fx) {
   if (InPip(*view.next)) {
@@ -1600,7 +1628,8 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                       .statistics = HoldsChrome(next.statistics)};
   if (As<PointerEntered>(input) != nullptr) {
     pins.pointer = true;
-  } else if (As<PointerLeft>(input) != nullptr) {
+  } else if (As<PointerLeft>(input) != nullptr ||
+             As<PointerLeftPlayer>(input) != nullptr) {
     pins.pointer = false;
   }
   if (As<HideControls>(input) != nullptr && !pins.menu && !pins.scrub) {
@@ -1613,7 +1642,14 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
                             pins.statistics != before.statistics;
   const bool playing = IsPlaying(next);
   const bool playing_changed = playing != IsPlaying(prev);
-  if (!activity && !pins_changed && !playing_changed) {
+  const bool outside_changed =
+      next.pointer_outside_player != prev.pointer_outside_player;
+  const bool ad_changed =
+      next.pointer_outside_player && InAdBreak(next) != InAdBreak(prev);
+  const bool input_changed =
+      next.pointer_outside_player && next.input != prev.input;
+  if (!activity && !pins_changed && !playing_changed && !outside_changed &&
+      !ad_changed && !input_changed) {
     return region;
   }
   if (pins.menu || pins.pointer || pins.scrub || pins.statistics) {
@@ -1625,17 +1661,7 @@ ChromeRegion ReduceChrome(const ChromeRegion& region, const View& view,
   if (Is<chrome::Hidden>(region) && !activity) {
     return region;
   }
-  const std::int64_t hide_delay_ms = view.config->HideDelayMs(next.input);
-  if (hide_delay_ms == 0) {
-    return chrome::Shown{};
-  }
-  const Micros delay = MillisToMicros(hide_delay_ms);
-  const Micros deadline = view.now_us + delay;
-  if (const auto* hiding = std::get_if<chrome::AutoHiding>(&region)) {
-    return chrome::AutoHiding{.deadline_us = deadline, .timer = hiding->timer};
-  }
-  return chrome::AutoHiding{.deadline_us = deadline,
-                            .timer = fx.Arm(TimerKind::kAutoHide, delay)};
+  return AutoHideChrome(region, view, fx);
 }
 
 std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
@@ -2172,6 +2198,11 @@ Step Reduce(const UiState& previous, const UiConfig& config, Micros now_us,
   Fx fx{.effects = {}, .next_timer = previous.next_timer};
   ReduceCatalog(next, in);
   ReduceTrackPointer(next, in);
+  if (As<PointerLeftPlayer>(in) != nullptr) {
+    next.pointer_outside_player = true;
+  } else if (As<PointerEnteredPlayer>(in) != nullptr) {
+    next.pointer_outside_player = false;
+  }
   if (const auto* use = As<UseInput>(in)) {
     next.input = use->kind;
   }

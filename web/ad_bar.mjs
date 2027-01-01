@@ -196,10 +196,19 @@ export const AD_BAR_STYLE = `.ad-status {
   backdrop-filter: none;
   box-shadow: none;
 }
+.root[data-ad-bar="edge"] .region[data-region="bottom"] {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.root[data-ad-bar="edge"] .region[data-region="bottom"] .row :is(button, input) {
+  pointer-events: auto;
+}
 .root[data-ad-bar="edge"] .region[data-region="edge"] {
   position: absolute;
   inset: auto 0 0;
   padding: 0 var(--ad-bar-edge-inset);
+  pointer-events: none;
 }
 :host(:fullscreen) .root[data-ad-bar="edge"] .region[data-region="edge"],
 .frame[data-fullscreen] .root[data-ad-bar="edge"] .region[data-region="edge"] {

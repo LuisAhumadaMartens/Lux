@@ -19,6 +19,7 @@
 #include "lux/desktop_ui/animation.h"
 #include "lux/desktop_ui/caption_fonts.h"
 #include "lux/desktop_ui/compose.h"
+#include "lux/desktop_ui/cursor_visibility.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/input_translator.h"
@@ -121,6 +122,7 @@ class DesktopUi {
   void DispatchPastHiddenVolume(umbra::ui::Input input);
   void ReportInputKind(const SDL_Event& event);
   void HandleErrorInput(const SDL_Event& event, const ErrorLayout& error);
+  void HandleErrorBoundary(const SDL_Event& event);
   void RunErrorAction(ErrorAction action);
   void StepErrorFocus(std::span<const ErrorButton> buttons, bool reverse);
   void ExpireScroll();
@@ -171,6 +173,7 @@ class DesktopUi {
   std::shared_ptr<const FontFace> shared_face_;
   std::shared_ptr<TextShaper> shaper_;
   std::shared_ptr<UiOverlayBuilder> overlay_;
+  CursorVisibility cursor_;
   InputTranslator translator_;
   std::int64_t scroll_time_us_ = 0;
   ChromeFade fade_;

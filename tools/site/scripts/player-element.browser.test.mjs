@@ -1209,6 +1209,61 @@ test("removing the fine pointer closes an open volume popup", async () => {
   });
 });
 
+test("page scrolling past the volume waits for a pause, but finger scrolling does not", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await clearCalls(page);
+    const result = await fixture(page, ({ element, ui }) => {
+      const button = element.shadowRoot.querySelector('[data-control="mute"]');
+      const slider = element.shadowRoot.querySelector('input[data-control="volume"]');
+      const box = button.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      const now = performance.now() + 1000;
+      const fire = (target, time, clientX = x, clientY = y) => {
+        const event = new WheelEvent("wheel", {
+          bubbles: true, cancelable: true, composed: true, clientX, clientY, deltaY: 12,
+        });
+        Object.defineProperty(event, "timeStamp", { value: now + time });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const prevented = [
+        fire(document.body, 0), fire(button, 100), fire(slider, 400),
+        fire(button, 701), fire(slider, 710), fire(document.body, 720),
+        fire(button, 730), fire(button, 740, x + 20, y),
+      ];
+      return { prevented, changes: ui.intents("SET_VOLUME").length };
+    });
+    assert.deepEqual(result.prevented, [false, false, false, true, true, false, false, true]);
+    assert.equal(result.changes, 3);
+  });
+});
+
+test("a native page scroll stays with the page as the volume control appears", async () => {
+  await withPlayer({}, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    const box = await mute.boundingBox();
+    await fixture(page, ({ element }) => {
+      document.body.style.minHeight = "300vh";
+      element.style.position = "fixed";
+      element.style.pointerEvents = "none";
+    });
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction(() => window.scrollY > 0);
+    const before = await page.evaluate(() => window.scrollY);
+    await clearCalls(page);
+    await fixture(page, ({ element }) => { element.style.pointerEvents = ""; });
+    await page.mouse.wheel(0, 100);
+    await page.waitForFunction((y) => window.scrollY > y || globalThis.fixture.ui.intents("SET_VOLUME").length > 0, before);
+    assert.ok(await page.evaluate(() => window.scrollY) > before);
+    assert.deepEqual(await intents(page), []);
+  });
+});
+
 test("touch reported as mouse away from a parked cursor opens volume before muting", async () => {
   await withPlayer({ reducedMotion: "reduce" }, { settings: defaults, sections: { volume: 0.25 } }, async (page) => {
     const mute = page.getByRole("button", { name: "Mute" });
@@ -4124,6 +4179,105 @@ test("pointer input over the player sends activity and pins the controls", async
     await clearCalls(page);
     await page.locator("lux-player [part=surface]").hover({ position: { x: 20, y: 20 } });
     assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT"));
+  });
+});
+
+test("leaving the player has its own pointer signal from picture, button and seek line", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const surface = page.locator("lux-player [part=surface]");
+    const button = page.getByRole("button", { name: "Play" });
+    const seek = page.locator("lux-player [part=seekbar]");
+    for (const target of [surface, button, seek]) {
+      await target.hover();
+      await clearCalls(page);
+      await page.mouse.move(1, 1);
+      const sent = (await rawIntents(page)).map(([kind]) => kind);
+      assert.ok(sent.includes("POINTER_LEFT_PLAYER"), JSON.stringify(sent));
+      await clearCalls(page);
+      await surface.hover({ position: { x: 20, y: 20 } });
+      assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_ENTERED_PLAYER"));
+    }
+    await page.getByRole("button", { name: "Mute" }).hover();
+    await page.getByRole("slider", { name: "Volume" }).hover();
+    await clearCalls(page);
+    await page.mouse.move(1, 1);
+    assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+  });
+});
+
+test("a mouse seek released outside reports the player boundary after the drag", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seek = await page.locator("lux-player [part=seekbar]").boundingBox();
+    await page.mouse.move(seek.x + seek.width / 2, seek.y + seek.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(1, 1);
+    await clearCalls(page);
+    await page.mouse.up();
+    const sent = (await rawIntents(page)).map(([kind]) => kind);
+    assert.ok(sent.includes("POINTER_LEFT_PLAYER"), JSON.stringify(sent));
+    assert.ok(sent.includes("SCRUB_END") || sent.includes("SEEK_TO_FRACTION"), JSON.stringify(sent));
+  });
+});
+
+test("a mouse volume drag reports leaving only after release outside", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const mute = page.getByRole("button", { name: "Mute" });
+    await mute.hover();
+    await expanded(mute, true);
+    const volume = page.getByRole("slider", { name: "Volume" });
+    const box = await volume.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await clearCalls(page);
+    await page.mouse.move(1, 1);
+    assert.ok(!(await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+    await page.mouse.up();
+    assert.ok((await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+  });
+});
+
+test("a captured drag that returns to the player does not report a leave", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const seek = await page.locator("lux-player [part=seekbar]").boundingBox();
+    const point = [seek.x + seek.width / 2, seek.y + seek.height / 2];
+    await page.mouse.move(...point);
+    await page.mouse.down();
+    await clearCalls(page);
+    await page.mouse.move(1, 1);
+    await page.mouse.move(...point);
+    await page.mouse.up();
+    assert.ok(!(await rawIntents(page)).some(([kind]) => kind === "POINTER_LEFT_PLAYER"));
+  });
+});
+
+test("the cursor hides with the controls and returns on mouse movement or leaving", async () => {
+  await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
+    const surface = page.locator("lux-player [part=surface]");
+    const root = page.locator("lux-player [part=root]");
+    const cursor = () => surface.evaluate((node) => getComputedStyle(node).cursor);
+    await surface.hover({ position: { x: 20, y: 20 } });
+    await update(page, { modes: { chrome_visible: false } });
+    assert.equal(await cursor(), "none");
+    await update(page, { modes: { notice: { code: 3001, sequence: 1 } } });
+    const notice = page.locator("lux-player [part=notice]");
+    assert.notEqual(await notice.evaluate((node) => getComputedStyle(node).cursor), "none");
+    assert.notEqual(await page.locator("lux-player [part=notice-close]").evaluate((node) => getComputedStyle(node).cursor), "none");
+    await update(page, { modes: { notice: null } });
+    await update(page, { modes: { chrome_visible: true } });
+    assert.equal(await cursor(), "none");
+    await surface.hover({ position: { x: 40, y: 30 } });
+    assert.notEqual(await cursor(), "none");
+    await update(page, { modes: { chrome_visible: false } });
+    await page.mouse.move(1, 1);
+    assert.equal(await root.getAttribute("data-cursor-hidden"), null);
+    await update(page, { modes: { chrome_visible: true } });
+    await update(page, { modes: { chrome_visible: false } });
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    assert.equal(await root.getAttribute("data-cursor-hidden"), null);
+    await update(page, { modes: { chrome_visible: true } });
+    await update(page, { modes: { chrome_visible: false } });
+    await page.locator("lux-player").evaluate((element) => element.remove());
+    assert.equal(await root.count(), 0);
   });
 });
 

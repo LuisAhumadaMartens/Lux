@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/desktop_ui.h"
 
 #include <SDL3/SDL_clipboard.h>
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
@@ -50,6 +51,7 @@
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/system_fonts.h"
+#include "umbra/observability/log.h"
 #include "umbra/player/text_track.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
@@ -65,6 +67,26 @@
 
 namespace lux::desktop_ui {
 namespace {
+
+bool SetCursorVisible([[maybe_unused]] void* context, bool visible) {
+  const bool changed = visible ? SDL_ShowCursor() : SDL_HideCursor();
+  if (!changed) {
+    LUX_LOG(kRender, kWarning) << "Cannot " << (visible ? "show" : "hide")
+                               << " the mouse cursor: " << SDL_GetError();
+  }
+  return changed;
+}
+
+bool PointerInside(const SDL_Event& event, const Rect& viewport) {
+  if (event.type == SDL_EVENT_MOUSE_MOTION) {
+    return viewport.Contains({event.motion.x, event.motion.y});
+  }
+  if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+      event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    return viewport.Contains({event.button.x, event.button.y});
+  }
+  return false;
+}
 
 umbra::ui::FlatMenu FlatMenuOf(std::string_view style) {
   if (style == "sheet") {
@@ -214,6 +236,7 @@ DesktopUi::DesktopUi(penumbra::desktop::WindowPresenter& presenter,
       driver_(driver),
       options_(options),
       catalogue_(options.locale),
+      cursor_(SetCursorVisible),
       caption_motions_(std::make_unique<CaptionMotions>()) {}
 
 DesktopUi::~DesktopUi() {
@@ -527,8 +550,11 @@ bool DesktopUi::TrackWindowFocus(const SDL_Event& event) {
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_on_horizontal_scroll) {
+  const Rect viewport{0, 0, layout_.viewport.width, layout_.viewport.height};
+  cursor_.HandleEvent(event, PointerInside(event, viewport));
   const bool focus_changed = TrackWindowFocus(event);
   if (layout_.error.has_value()) {
+    HandleErrorBoundary(event);
     HandleErrorInput(event, *layout_.error);
     return true;
   }
@@ -610,6 +636,18 @@ void DesktopUi::DispatchPastHiddenVolume(umbra::ui::Input input) {
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
   if (!layout_.volume_available && focused != nullptr &&
       focused->target == umbra::ui::ControlId::kVolume) {
+    driver_.Dispatch(std::move(input));
+  }
+}
+
+void DesktopUi::HandleErrorBoundary(const SDL_Event& event) {
+  if (event.type != SDL_EVENT_WINDOW_MOUSE_LEAVE &&
+      event.type != SDL_EVENT_WINDOW_MOUSE_ENTER) {
+    return;
+  }
+  for (umbra::ui::Input& input :
+       translator_.Translate(event, layout_, false, false, {}, false, false,
+                             driver_.NowMicros())) {
     driver_.Dispatch(std::move(input));
   }
 }
@@ -991,6 +1029,11 @@ bool DesktopUi::Frame(std::int64_t now_us) {
   }
   frame_time_us_ = now_us;
   if (snapshot_ != nullptr) {
+    cursor_.Frame(snapshot_->modes.chrome_visible,
+                  snapshot_->modes.notice.has_value() ||
+                      snapshot_->modes.warning.has_value() ||
+                      snapshot_->modes.error.has_value() ||
+                      snapshot_->modes.reconnecting.has_value());
     animator_.Update(*snapshot_, now_us);
     UpdateUpNextClock(now_us);
   }
