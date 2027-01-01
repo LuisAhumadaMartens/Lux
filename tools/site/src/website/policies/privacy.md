@@ -8,6 +8,7 @@ The site keeps some choices in your browser so they're still there when you come
 
 - whether you picked the light or the dark look
 - the player settings you change in the demo
+- the addresses of your own videos that you play in the demo, each with a small picture, until you remove it there
 - display choices in the documentation and API references, such as the theme and the sidebar
 
 Nothing uses these to follow you, and clearing the site data removes them. In some browsers the C++ API reference stores its display choices in cookies, which the browser sends back to lux.cat with later requests.

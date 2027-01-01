@@ -4,6 +4,7 @@ import Landscape from "./Landscape.astro";
 import { groups, guidePath } from "./guides.mjs";
 import { repository, sitePath, siteUrl } from "../site.mjs";
 
+import { guideData } from "./structured-data.mjs";
 import { translator } from "./languages.mjs";
 const { lang } = Astro.props;
 const t = translator(lang);
@@ -12,14 +13,14 @@ const { slug, label, root, title, group, article, headings } = page;
 const i = directory.findIndex(item => item.slug === slug);
 const neighbours = [directory[i-1], directory[i+1]];
 const presets = {
-  web: ["Play an MP4", "flower-progressive"],
-  "live-streaming": ["Try HLS", "apple-bipbop-fmp4"],
-  "quality-tracks-and-buffering": ["Try DASH", "big-buck-bunny-dash"],
+  web: ["Play a film", "golden-gate-hls"],
+  "live-streaming": ["Try HLS", "golden-gate-hls"],
+  "quality-tracks-and-buffering": ["Try DASH", "golden-gate-dash"],
   performance: ["Try WebCodecs", "webcodecs-vp8-vorbis"]
 };
 const [action, preset] = presets[slug] || ["Open the demo", ""];
 ---
-<Shell title={(slug === "web" ? "Web" : title)+" · "+t("Docs")} description={page.description} lang={lang} path={guidePath(slug)}>
+<Shell title={(slug === "web" ? "Web" : title)+" · "+t("Docs")} description={page.description} lang={lang} path={guidePath(slug)} original={page.fallback} data={page.fallback ? undefined : guideData({ lang, title, description: page.description, path: guidePath(slug) })}>
   <div class="manual wrap">
     <aside class="directory" aria-label={t("Browse guides")}>
       <button id="menu" aria-expanded="false" aria-controls="chapters">{t("Browse guides")} <span>⌄</span></button>
@@ -29,7 +30,7 @@ const [action, preset] = presets[slug] || ["Open the demo", ""];
           <input type="search" id="query" aria-label={t("Search guide titles and sections")} placeholder={t("Search guides")} autocomplete="off"/>
           <kbd>/</kbd>
         </label>
-        <div id="results" aria-live="polite" hidden></div>
+        <div id="results" data-live aria-live="polite" hidden></div>
         <div id="links">
           {groups.map(([name,items]) => <section>
             <h2>{t(name)}</h2>
@@ -68,7 +69,7 @@ const [action, preset] = presets[slug] || ["Open the demo", ""];
         <div><Landscape lang={lang}/><span aria-hidden="true">▶</span></div>
         {t(action)} ↗
       </a>
-      {slug === "live-streaming" && <a class="also" href={root+"demo/?preset=big-buck-bunny-dash"}>{t("Try DASH")} ↗</a>}
+      {slug === "live-streaming" && <a class="also" href={root+"demo/?preset=golden-gate-dash"}>{t("Try DASH")} ↗</a>}
     </aside>
   </div>
 </Shell>

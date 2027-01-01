@@ -4,13 +4,30 @@
   const accent = new URLSearchParams(location.search).get("accent");
   if (accent === "solid" || accent === "all") document.documentElement.dataset.accent = accent;
   let strings;
+  let source;
   window.luxText = value => {
-    if (document.body?.dataset?.ui) strings ??= JSON.parse(document.body.dataset.ui);
+    const ui = document.body?.dataset?.ui;
+    if (ui && ui !== source) {
+      source = ui;
+      strings = JSON.parse(ui);
+    }
     return strings?.[value] ?? value;
   };
+  const root = document.documentElement;
+  const moves = new Set(["Tab","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown"]);
+  for (const name of ["pageswap","pagereveal"]) window.addEventListener(name,event => event.viewTransition?.ready.catch(() => {}));
+  root.classList.add("pointing");
+  window.addEventListener("pointerdown",() => root.classList.add("pointing"),true);
+  window.addEventListener("keydown",event => {
+    if (moves.has(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey) root.classList.remove("pointing");
+  },true);
   const key = "lux-proposal-light";
   function apply(light) {
-    document.documentElement.classList.toggle("light",light);
+    if (root.classList.contains("light") !== light) {
+      root.classList.add("recolouring");
+      root.classList.toggle("light",light);
+      requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("recolouring")));
+    }
     const toggle = document.getElementById("scheme");
     if (toggle) {
       const action = window.luxText(light ? "Switch to dark mode" : "Switch to light mode");
@@ -24,6 +41,7 @@
     apply(light);
   }
   sync();
+  window.addEventListener("luxlanguage",sync);
   window.addEventListener("pageshow",sync);
   window.addEventListener("storage",sync);
   matchMedia("(prefers-color-scheme: light)").addEventListener?.("change",sync);
@@ -48,6 +66,10 @@
       link.search = location.search;
       if (!document.body.classList.contains("docs")) link.hash = location.hash;
       languages.hidePopover();
+      if (window.luxSwitchLanguage && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        window.luxSwitchLanguage(link.href);
+      }
     };
     enableLight();
   }
