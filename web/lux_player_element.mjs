@@ -6502,7 +6502,7 @@ export class LuxPlayerElement extends HTMLElement {
       }));
   }
 
-  #paintSeek() {
+  #paintSeek(previewGeometry) {
     this.#renderAdProgress();
     const range = this.#seekWindow();
     const ui = this.#ui;
@@ -6540,7 +6540,7 @@ export class LuxPlayerElement extends HTMLElement {
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (seekPosition - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
-    this.#paintSeekPreview(range, fingerFraction);
+    this.#paintSeekPreview(range, fingerFraction, previewGeometry);
     let text;
     let secondary = "";
     if (bar.live) {
@@ -6596,7 +6596,7 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #paintSeekPreview(range, fingerFraction) {
+  #paintSeekPreview(range, fingerFraction, geometry) {
     const parts = this.#parts;
     const node = parts.scrubTime;
     const found = this.#seekPreviewFraction(range, fingerFraction);
@@ -6610,8 +6610,11 @@ export class LuxPlayerElement extends HTMLElement {
     const time = bar.live
       ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
       : formatClock(Math.round((position - range.start) / 1e6));
-    const rect = this.#rectReader();
-    const line = rect(parts.seekbar);
+    if (geometry === undefined) {
+      const rect = this.#rectReader();
+      geometry = { line: rect(parts.seekbar), trackTop: rect(parts.track).top };
+    }
+    const { line, trackTop } = geometry;
     const ad = !bar.live && adMarkAt(bar.ad_markers ?? [], {
       position, playhead: bar.playhead.position_us, start: range.start, end: range.end, width: line.width,
     });
@@ -6620,7 +6623,7 @@ export class LuxPlayerElement extends HTMLElement {
     placeSeekPreview(node, {
       left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv, finger: found.finger }),
       bottom: seekPreviewBottom({
-        seekbarBottom: line.bottom, lineTop: rect(parts.track).top, tv, finger: found.finger,
+        seekbarBottom: line.bottom, lineTop: trackTop, tv, finger: found.finger,
         edge: parts.seekbar.closest('[data-region="edge"]') !== null,
       }),
       tv,
@@ -6670,10 +6673,10 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
-  #pointAtSeek(fraction) {
+  #pointAtSeek(fraction, previewGeometry) {
     if (this.#seekPoint !== fraction) {
       this.#seekPoint = fraction;
-      this.#paintSeek();
+      this.#paintSeek(previewGeometry);
     }
   }
 
@@ -8113,15 +8116,18 @@ export class LuxPlayerElement extends HTMLElement {
     const over = this.#chromeVisible() && !seek.disabled && bar.width > 0
       && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
+    const wasOver = seekbar.hasAttribute("data-hover");
     seekbar.toggleAttribute("data-hover", over);
     const onLine = over && x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
-    const fraction = over ? this.#fractionAt(x, rect(seekbar)) : null;
+    const line = over ? rect(seekbar) : null;
+    const fraction = line === null ? null : this.#fractionAt(x, line);
+    const previewGeometry = onLine && wasOver ? { line, trackTop: bar.top } : undefined;
     const previewChanged = this.#previewPoint !== (onLine ? fraction : null);
     this.#previewPoint = onLine ? fraction : null;
     if (this.#seekPoint === fraction && previewChanged) {
-      this.#paintSeek();
+      this.#paintSeek(previewGeometry);
     }
-    this.#pointAtSeek(fraction);
+    this.#pointAtSeek(fraction, previewGeometry);
   }
 
   #setSeekContact(pointerType) {
