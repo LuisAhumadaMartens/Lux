@@ -1642,10 +1642,16 @@ input.volume {
 .root[data-control-spacing]:not([data-ad]) .region:is([data-glass], [data-backdrop]):is([data-region="bottom"], [data-region="edge"]) {
   padding-top: var(--control-glass-top);
 }
+.root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"]:has(~ .region[data-region="edge"]) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
   position: absolute;
   inset: auto 0 0;
   padding: 0 var(--control-edge-inset);
+  pointer-events: none;
 }
 :host(:fullscreen) .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"],
 .frame[data-fullscreen] .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] {
