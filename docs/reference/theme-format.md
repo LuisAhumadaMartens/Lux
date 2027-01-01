@@ -39,6 +39,7 @@ at the location where they appear.
 | `#/properties/fit` | How the picture sits in the player box. The theme layer's value of ui.video.fit. | `enum` `["contain", "cover", "stretch"]`<br>`default` `"contain"` |
 | `#/properties/sizing` | Whether the preferred aspect ratio is configured or follows the picture. The theme layer's value of ui.size.mode. | `enum` `["fixed", "dynamic"]`<br>`default` `"fixed"` |
 | `#/properties/aspectRatio` | The preferred ratio in fixed sizing and the placeholder in dynamic sizing. The theme layer's value of ui.size.aspect_ratio. | [`aspectRatio`](#definition-aspectratio)<br>`default` `"16:9"` |
+| `#/properties/captionStyle` | The identifier of a caption style the theme suggests. The theme layer's value of text.caption_style.id: the app's and the viewer's choice replace it, and a style the player does not hold attaches nothing. | `type` `"string"`<br>`pattern` `"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$"`<br>`maxLength` `128` |
 | `#/properties/tokens` |  | Required<br>[`tokenSources`](#definition-tokensources) |
 | `#/properties/options` | Options the theme reads. The app supplies values through ui.theme.options. | `type` `"object"`<br>`maxProperties` `16` |
 | `#/properties/options/propertyNames` |  | [`name`](#definition-name) |
@@ -93,7 +94,7 @@ at the location where they appear.
 | `#/properties/layouts/propertyNames` |  | [`name`](#definition-name) |
 | `#/properties/layouts/additionalProperties` |  | [`layout`](#definition-layout) |
 | `#/properties/clock` | Initial playback clock mode and the modes the viewer can cycle through. | [`clock`](#definition-clock) |
-| `#/properties/settings` | Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys. | Required<br>`type` `"object"`<br>`maxProperties` `128`<br>`required` `["ui.progress.rest", "ui.progress.wake", "ui.progress.knob", "ui.progress.segments", "ui.progress.preview", "ui.video.fill.mode", "ui.video.fill.color"]` |
+| `#/properties/settings` | Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing, aspectRatio and captionStyle set the other four themeable keys. | Required<br>`type` `"object"`<br>`maxProperties` `128`<br>`required` `["ui.progress.rest", "ui.progress.wake", "ui.progress.knob", "ui.progress.segments", "ui.progress.preview", "ui.video.fill.mode", "ui.video.fill.color"]` |
 | `#/properties/settings/propertyNames` |  | [`themeableSetting`](#definition-themeablesetting) |
 | `#/properties/settings/allOf/0` |  | [`typedSettings`](#definition-typedsettings) |
 | `#/properties/settings/additionalProperties` |  | [`settingValue`](#definition-settingvalue) |
@@ -167,7 +168,7 @@ at the location where they appear.
 
 | Location | Description | Constraints |
 | --- | --- | --- |
-| `#` |  | `enum` `["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"]` |
+| `#` |  | `enum` `["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio", "text.caption_style.id"]` |
 
 ### Definition `themeableSetting`
 
@@ -500,6 +501,7 @@ at the location where they appear.
 | `#/properties/ui.time.separator` |  | `enum` `["slash", "bar", "dot"]` |
 | `#/properties/ui.size.mode` |  | `$ref` `"#/properties/sizing"` |
 | `#/properties/ui.size.aspect_ratio` |  | [`aspectRatio`](#definition-aspectratio) |
+| `#/properties/text.caption_style.id` |  | `$ref` `"#/properties/captionStyle"` |
 | `#/properties/ui.size.dynamic.follow_ads` |  | `type` `"boolean"` |
 | `#/properties/ui.size.dynamic.max_aspect_ratio` |  |  |
 | `#/properties/ui.size.dynamic.max_aspect_ratio/anyOf/0` |  | `const` `""` |
@@ -1235,6 +1237,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 | `/settings/members/fit` | `"ui.video.fit"` |
 | `/settings/members/sizing` | `"ui.size.mode"` |
 | `/settings/members/aspectRatio` | `"ui.size.aspect_ratio"` |
+| `/settings/members/captionStyle` | `"text.caption_style.id"` |
 | `/settings/neverThemeable` | `"ui.theme.signature"`, `"ui.theme.publishers"`, `"ui.theme.trust.max_age_days"`, `"ui.theme.trust.update_url"` |
 
 ## Validation and diagnostics

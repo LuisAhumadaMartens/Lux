@@ -54,16 +54,16 @@ private struct ThemeDestination {
     var examples: [(theme: String, layout: String, expected: String)] {
         if layout == .tv {
             return [
-                ("cat.lux.theme.classic", "", "two_row_tv"),
-                ("cat.lux.theme.inline", "", "inline"),
-                ("cat.lux.theme.edge", "", "edge"),
+                ("cat.lux.theme.daylight", "", "two_row_tv"),
+                ("cat.lux.theme.comet", "", "inline"),
+                ("cat.lux.theme.laser", "", "edge"),
             ]
         }
         return [
-            ("cat.lux.theme.classic", "", "two_row"),
-            ("cat.lux.theme.inline", "", "inline"),
-            ("cat.lux.theme.edge", "edge", "edge"),
-            ("cat.lux.theme.edge", "", "hybrid"),
+            ("cat.lux.theme.daylight", "", "two_row"),
+            ("cat.lux.theme.comet", "", "inline"),
+            ("cat.lux.theme.laser", "edge", "edge"),
+            ("cat.lux.theme.laser", "", "hybrid"),
         ]
     }
 }

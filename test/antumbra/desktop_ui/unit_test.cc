@@ -29,6 +29,7 @@
 #include "driver_harness.h"
 #include "fake_system_fonts.h"
 #include "harness.h"
+#include "lux/design_tokens/design_tokens.h"
 #include "lux/desktop_ui/accessibility_tree.h"
 #include "lux/desktop_ui/ad_bar.h"
 #include "lux/desktop_ui/ad_motion.h"
@@ -2059,6 +2060,26 @@ TEST(MotionTest, OnlyThePlatformSettingReportsTheSystemPreference) {
   EXPECT_FALSE(harness.Driver().State().system_reduced_motion);
 }
 
+void UseBaseTokenMetrics(Style& style,
+                         const umbra::theme::Selection& selection) {
+  design_tokens::Context context;
+  if (selection.contexts.density == "tablet") {
+    context.density = design_tokens::Density::kTablet;
+  }
+  const design_tokens::Tokens tokens = design_tokens::Resolve(context);
+  const auto px = [](design_tokens::Pixels value) {
+    return static_cast<float>(value);
+  };
+  style.tight = px(tokens.lux_token_spacing_stight);
+  style.small = px(tokens.lux_token_spacing_ssmall);
+  style.medium = px(tokens.lux_token_spacing_smedium);
+  style.large = px(tokens.lux_token_spacing_slarge);
+  style.extra_large = px(tokens.lux_token_spacing_sextra_ularge);
+  style.font_body = px(tokens.lux_token_typography_sfont_usize_sbody);
+  style.font_title = px(tokens.lux_token_typography_sfont_usize_stitle);
+  style.font_caption = px(tokens.lux_token_typography_sfont_usize_scaption);
+}
+
 class LayoutTest : public ::testing::Test {
  protected:
   Layout Compute(void (*scenario)(umbra::ui::Harness&), Size viewport,
@@ -2077,6 +2098,9 @@ class LayoutTest : public ::testing::Test {
     scenario(*harness_);
     snapshot_ = harness_->Snapshot();
     style_ = testing::ThemeStyle(selection);
+    if (restyle_ != nullptr) {
+      restyle_(style_, selection);
+    }
     if (replay_disc_.has_value()) {
       style_.surfaces["replay-disc"] = *replay_disc_;
     }
@@ -2102,9 +2126,10 @@ class LayoutTest : public ::testing::Test {
   std::unique_ptr<umbra::ui::Harness> harness_;
   std::shared_ptr<const umbra::ui::ViewModel> snapshot_;
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout_ =
-      testing::DefaultTheme().layout;
+      testing::ExampleLayout("slate", "two_row");
   umbra::ui::TimeMode time_mode_ = umbra::ui::TimeMode::kElapsedTotal;
   std::function<void(umbra::ui::UiConfig&)> configure_;
+  std::function<void(Style&, const umbra::theme::Selection&)> restyle_;
   bool volume_open_ = false;
   bool volume_touch_ = false;
   bool ad_speaker_ = false;
@@ -3313,6 +3338,7 @@ TEST_F(LayoutTest, Under240KeepsCentredPlayFullscreenAndPassiveProgress) {
 }
 
 TEST_F(LayoutTest, ASingleRowLayoutMovesProgressUpBeforeDroppingTheClocks) {
+  restyle_ = UseBaseTokenMetrics;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   time_mode_ = umbra::ui::TimeMode::kSplitRemaining;
   umbra::theme::Selection selection;
@@ -4214,24 +4240,19 @@ TEST_F(ComposeTest, PaintsNothingForASurfaceOfKindNone) {
             painted - layout_.surfaces.size());
 }
 
-TEST(SurfaceStyleTest, ReadsTheGlassDockOfAnOfficialTheme) {
-  const std::optional<DesktopTheme> theme = testing::CommittedTheme("edge");
+TEST(SurfaceStyleTest, ReadsTheGlassBarOfAnOfficialTheme) {
+  const std::optional<DesktopTheme> theme = testing::CommittedTheme("haze");
   ASSERT_TRUE(theme.has_value());
   const absl::StatusOr<Style> style = StyleOf(*theme->feed);
   ASSERT_TRUE(style.ok()) << style.status();
-  const auto dock = style->surfaces.find("dock");
-  ASSERT_NE(dock, style->surfaces.end());
-  EXPECT_EQ(dock->second.kind, umbra::theme::SurfaceKind::kGlass);
-  EXPECT_EQ(dock->second.blur_radius, 24.0F);
-  ASSERT_EQ(dock->second.filter.operation_count, 2U);
-  EXPECT_EQ(dock->second.filter.operations.at(0).kind,
+  const auto bar = style->surfaces.find("bar");
+  ASSERT_NE(bar, style->surfaces.end());
+  EXPECT_EQ(bar->second.kind, umbra::theme::SurfaceKind::kGlass);
+  EXPECT_EQ(bar->second.blur_radius, 20.0F);
+  ASSERT_EQ(bar->second.filter.operation_count, 1U);
+  EXPECT_EQ(bar->second.filter.operations.at(0).kind,
             penumbra::VideoFilterKind::kSaturate);
-  EXPECT_EQ(dock->second.filter.operations.at(1).kind,
-            penumbra::VideoFilterKind::kNoise);
-  EXPECT_GT(dock->second.fallback.alpha, 0.0F);
-  const auto bare = style->surfaces.find("bare");
-  ASSERT_NE(bare, style->surfaces.end());
-  EXPECT_EQ(bare->second.kind, umbra::theme::SurfaceKind::kNone);
+  EXPECT_GT(bar->second.fallback.alpha, 0.0F);
 }
 
 umbra::player::TextCue CaptionCue(std::string text) {
@@ -7262,7 +7283,7 @@ void MenuInQuality(umbra::ui::Harness& harness) {
   harness.Send(umbra::ui::MenuPick{.index = 1});
 }
 
-TEST_F(LayoutTest, TheDefaultThemeLayoutMatchesTheBuiltInArrangement) {
+TEST_F(LayoutTest, TheTwoRowLayoutMatchesTheBuiltInArrangement) {
   const Layout themed = Compute(testing::Playing, Size{480, 270});
   ASSERT_NE(theme_layout_, nullptr);
   EXPECT_EQ(theme_layout_->name, "two_row");
@@ -7565,6 +7586,7 @@ TEST_F(LayoutTest, TheAdBarKeepsItsPartsApartAndOffTheAd) {
 }
 
 TEST_F(LayoutTest, TheVolumeSliderOpensInsideTheAdBar) {
+  restyle_ = UseBaseTokenMetrics;
   theme_layout_ = testing::ExampleLayout("thread", "inline");
   configure_ = [](umbra::ui::UiConfig& config) {
     config.control_spacing = umbra::ui::ControlSpacing{.gap_px = 16,
@@ -7830,9 +7852,9 @@ TEST_F(LayoutTest, AThemeWithoutSpacingKeepsTheAdBand) {
 TEST(DesktopThemeTest, TheDefaultThemeServesTheDesktopClass) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(ThemeRequest{});
   ASSERT_TRUE(theme.ok()) << theme.status();
-  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  EXPECT_EQ(theme->id, "cat.lux.theme.dawn");
   ASSERT_NE(theme->layout, nullptr);
-  EXPECT_EQ(theme->layout->name, "two_row");
+  EXPECT_EQ(theme->layout->name, "two_rows");
   EXPECT_TRUE(theme->diagnostics.empty());
   EXPECT_FALSE(theme->fell_back);
 }
@@ -7841,9 +7863,9 @@ TEST(DesktopThemeTest, AnUnknownThemeOrLayoutFallsBackAndSaysWhy) {
   const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
       ThemeRequest{.id = "absent", .options = {}, .layout = "two_row_tv"});
   ASSERT_TRUE(theme.ok()) << theme.status();
-  EXPECT_EQ(theme->id, "cat.lux.theme.classic");
+  EXPECT_EQ(theme->id, "cat.lux.theme.dawn");
   ASSERT_NE(theme->layout, nullptr);
-  EXPECT_EQ(theme->layout->name, "two_row");
+  EXPECT_EQ(theme->layout->name, "two_rows");
   EXPECT_EQ(theme->diagnostics.size(), 2U);
   EXPECT_TRUE(theme->fell_back);
 }
@@ -8718,6 +8740,7 @@ TEST_F(LayoutTest, NoMenuPanelIsPlacedWhileTheMenuIsClosed) {
 }
 
 TEST_F(LayoutTest, TheMenuPanelSitsAboveTheBandAlignedToTheSettingsButton) {
+  restyle_ = UseBaseTokenMetrics;
   const Layout layout = Compute(MenuOpen, Size{620, 270});
   ASSERT_TRUE(layout.menu.has_value());
   const MenuLayout& menu = *layout.menu;

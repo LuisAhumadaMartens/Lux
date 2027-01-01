@@ -28,6 +28,10 @@ import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_D
 import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
+import {
+  adMarkAt, captionClearance, hidesCaptionsWhileDragging, placeSeekPreview, SEEK_PREVIEW_STYLE, seekPreviewBottom,
+  seekPreviewLeft, writeSeekPreview,
+} from "./seek_preview.mjs";
 import { groupedRows, playingText } from "./menu_groups.mjs";
 import { SKIP_FEEDBACK_STYLE, SkipFeedback } from "./skip_feedback.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
@@ -723,9 +727,6 @@ video[data-lux-mse-rotation="270"] {
   z-index: var(--lux-layer-captions);
   pointer-events: none;
 }
-.root[data-narrow-finger-scrub] .captions {
-  visibility: hidden;
-}
 .overlay {
   position: absolute;
   inset: 0;
@@ -1035,6 +1036,7 @@ ${GLASS_STYLE}
 ${CENTRE_PLAY_STYLE}
 ${AD_DOTS_STYLE}
 ${CHAPTER_GAPS_STYLE}
+${SEEK_PREVIEW_STYLE}
 .decoration {
   position: absolute;
   top: 0;
@@ -1356,21 +1358,6 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 }
 .seekbar[data-finger-scrub] .track {
   height: calc(var(--lux-spacing-small) + 0.75 * var(--lux-spacing-tight));
-}
-.scrub-time {
-  position: absolute;
-  bottom: calc(50% + var(--lux-spacing-small) + 0.75 * var(--lux-spacing-tight));
-  transform: translateX(-50%);
-  padding: var(--lux-spacing-tight) var(--lux-spacing-small);
-  border-radius: var(--lux-radius-small);
-  color: var(--lux-color-neutral-0);
-  background: var(--lux-color-surface-scrim);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.region[data-region="edge"] .scrub-time {
-  bottom: calc(var(--lux-spacing-tight) + var(--lux-spacing-small) + 1.5 * var(--lux-spacing-tight));
 }
 .buffered, .played, .marker {
   position: absolute;
@@ -1749,9 +1736,6 @@ input.volume {
 }
 .root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .track {
   margin-top: calc(var(--seek-shift) * 2);
-}
-.root[data-control-spacing][data-progress-states]:not([data-ad]) .controls .scrub-time {
-  margin-bottom: calc(var(--seek-shift) * -1);
 }
 .root[data-control-spacing]:not([data-ad]) .region[data-region="bottom"] ~ .region[data-region="edge"] .seekbar {
   --seek-shift: calc(var(--lux-target-minimum) * 0);
@@ -2503,6 +2487,7 @@ export class LuxPlayerElement extends HTMLElement {
   #fullscreenModeListener = () => this.#reportFullscreenAvailability();
   #seekLine = new LineMotion();
   #seekPoint = null;
+  #previewPoint = null;
   #seekLanding = null;
   #lineFrame = null;
   #dragWatch = null;
@@ -3665,10 +3650,10 @@ export class LuxPlayerElement extends HTMLElement {
     const sy = parts.captions.clientHeight / frame.height;
     const rectangles = [];
     const view = this.ownerDocument.defaultView;
-    const addBox = (box, margin = 0) => {
+    const addBox = (box) => {
       if (box.width > 0 && box.height > 0) {
-        rectangles.push({ x: (box.left - margin - frame.left) * sx, y: (box.top - margin - frame.top) * sy,
-          width: (box.width + margin * 2) * sx, height: (box.height + margin * 2) * sy });
+        rectangles.push({ x: (box.left - frame.left) * sx, y: (box.top - frame.top) * sy,
+          width: box.width * sx, height: box.height * sy });
       }
     };
     const visible = (node) => {
@@ -3688,6 +3673,10 @@ export class LuxPlayerElement extends HTMLElement {
       publish(node);
     }
     if (this.#skipFeedback?.node) publish(this.#skipFeedback.node);
+    if (!parts.scrubTime.hidden) {
+      const clearance = captionClearance(parts.scrubTime.getBoundingClientRect());
+      if (clearance !== null) addBox(clearance);
+    }
     const placement = this.#captionPlacement();
     if (placement !== null) {
       rectangles.push({ x: 0, y: parts.captions.clientHeight - placement.bottom,
@@ -3726,7 +3715,6 @@ export class LuxPlayerElement extends HTMLElement {
     const volume = this.#controlNodes.get("volume");
     if (volume?.input.hasAttribute("data-volume-open")) publish(volume.node);
     for (const node of this.#root.querySelectorAll(".seek-feedback > svg, .decoration-layer > svg")) publish(node);
-    if (visible(parts.scrubTime)) addBox(parts.scrubTime.getBoundingClientRect(), 5);
     const publishOverlay = (node) => {
       const css = view.getComputedStyle(node);
       if (css.display === "none" || css.opacity === "0") return;
@@ -4002,7 +3990,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     root.append(this.#timeProbe, this.#inheritedFontProbe);
     this.#parts = {
-      dialog, surface, picture, video, canvas, poster, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
+      dialog, surface, picture, video, canvas, poster, shade, captions, overlaySlot, replayOverlay, upNext, upNextImage, upNextLabel, upNextTitle, upNextDuration, upNextActions, liveEnded,
       spinner: spinnerIcon,
       error, errorBody: errorSummary, errorDetails, errorTitle, errorMessage, errorRetry, errorCode, errorCodeText, errorExit,
       adBadge, adBand, adContainer, adProgress, adRail, adRemaining, adFill, adStatus, statsShade, stats, statsRows, statsClose, statsCopy,
@@ -4546,6 +4534,7 @@ export class LuxPlayerElement extends HTMLElement {
       } : null;
     }
     this.#root.setAttribute("data-controls", visible ? "visible" : "hidden");
+    if (!visible) this.#showSeekPreview(false);
     this.#root.setAttribute("data-phase", modes.phase);
     this.#renderEnding();
     this.#renderLayout();
@@ -4854,6 +4843,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#syncMenuFade();
       this.#captionsResized ||= entries.some(({ target }) => target === this.#parts.captions);
+      if (this.#adBar !== null) {
+        this.#fitThemeLayout();
+        this.#syncAdInset();
+      }
       this.#scheduleFit();
     });
     this.#fitFrame = globalThis.requestAnimationFrame(() => {
@@ -6335,6 +6328,7 @@ export class LuxPlayerElement extends HTMLElement {
     const ui = this.#ui;
     if (range === null || ui === null) {
       this.#resetSeekLine();
+      this.#showSeekPreview(false);
       return;
     }
     const { bar } = range;
@@ -6366,19 +6360,7 @@ export class LuxPlayerElement extends HTMLElement {
     parts.seek.value = String(Math.round(fraction * 10_000) / 10_000);
     const seconds = (seekPosition - range.start) / 1e6;
     parts.seekbar.toggleAttribute("data-finger-scrub", fingerFraction != null);
-    this.#root.toggleAttribute("data-narrow-finger-scrub",
-      fingerFraction != null && parts.captions.clientWidth < SMALL_PLAYER_PX);
-    parts.scrubTime.hidden = fingerFraction == null;
-    if (fingerFraction != null) {
-      const visualFraction = parts.controls.dir === "rtl" ? 1 - fraction : fraction;
-      parts.scrubTime.style.left = `clamp(2em, ${visualFraction * 100}%, 100% - 2em)`;
-      parts.scrubTime.textContent = bar.live
-        ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
-        : formatClock(Math.round(seconds));
-      labelChapter(parts.scrubTime, parts.seekbar.hasAttribute("data-chapter-gaps")
-        ? chapterTitleAt(bar.chapters ?? [], seekPosition) : "", this.ownerDocument);
-      this.#captionLayer?.updateAvoidance();
-    }
+    this.#paintSeekPreview(range, fingerFraction);
     let text;
     let secondary = "";
     if (bar.live) {
@@ -6407,6 +6389,64 @@ export class LuxPlayerElement extends HTMLElement {
       text = formatClock(seconds);
     }
     this.#renderTime(text, secondary);
+  }
+
+  #seekPreviewFraction(range, fingerFraction) {
+    if (fingerFraction != null) return { fraction: fingerFraction, finger: true };
+    if (this.#pointer !== null && this.#pointer.fraction !== null) return { fraction: this.#pointer.fraction, finger: false };
+    const tv = this.#layout === "tv";
+    const showing = this.#chromeVisible();
+    if (showing && this.#pointer === null && this.#seekPoint !== null && this.#previewPoint !== null) {
+      return { fraction: this.#previewPoint, finger: false };
+    }
+    const scrub = range.bar.scrub;
+    if (showing && tv && scrub !== null && range.length > 0) {
+      return { fraction: clamp((scrub.position_us - range.start) / range.length, 0, 1), finger: false };
+    }
+    return null;
+  }
+
+  #showSeekPreview(shown, finger = false) {
+    const node = this.#parts.scrubTime;
+    this.#root.toggleAttribute("data-preview-hides-captions",
+      shown && hidesCaptionsWhileDragging({ finger, width: this.#root.clientWidth }));
+    if (node.hidden === shown) {
+      node.hidden = !shown;
+      this.#captionLayer?.relayout();
+    }
+  }
+
+  #paintSeekPreview(range, fingerFraction) {
+    const parts = this.#parts;
+    const node = parts.scrubTime;
+    const found = this.#seekPreviewFraction(range, fingerFraction);
+    const shown = found !== null && !this.#root.hasAttribute("data-ad");
+    this.#showSeekPreview(shown, shown && found.finger);
+    if (!shown) return;
+    const { bar } = range;
+    const position = range.start + found.fraction * range.length;
+    const tv = this.#layout === "tv";
+    const document = this.ownerDocument;
+    const time = bar.live
+      ? this.#text("time.behind_live", { clock: formatClock(Math.round((range.end - position) / 1e6)) })
+      : formatClock(Math.round((position - range.start) / 1e6));
+    const line = parts.seekbar.getBoundingClientRect();
+    const ad = !bar.live && adMarkAt(bar.ad_markers ?? [], {
+      position, playhead: bar.playhead.position_us, start: range.start, end: range.end, width: line.width,
+    });
+    writeSeekPreview(node, { time, ad: ad ? this.#text("seek.ad_mark") : "" }, document);
+    labelChapter(node, parts.seekbar.hasAttribute("data-chapter-gaps")
+      ? chapterTitleAt(bar.chapters ?? [], position) : "", document);
+    placeSeekPreview(node, {
+      left: seekPreviewLeft(found.fraction, { width: line.width, rtl: parts.controls.dir === "rtl", tv, finger: found.finger }),
+      bottom: seekPreviewBottom({
+        seekbarBottom: line.bottom, lineTop: parts.track.getBoundingClientRect().top, tv, finger: found.finger,
+        edge: parts.seekbar.closest('[data-region="edge"]') !== null,
+      }),
+      tv,
+      reducedMotion: this.#reducesMotion(),
+    });
+    this.#captionLayer?.updateAvoidance();
   }
 
   #drawSeekLine(fraction, position, range, held) {
@@ -7713,6 +7753,7 @@ export class LuxPlayerElement extends HTMLElement {
   #clearProgressPointer() {
     this.#markProgressNear(false);
     this.#parts.seekbar.removeAttribute("data-hover");
+    this.#previewPoint = null;
     this.#pointAtSeek(null);
   }
 
@@ -7746,7 +7787,14 @@ export class LuxPlayerElement extends HTMLElement {
       && withinWakeArea
       && !event.target.closest?.(".menu, .stats, .volume");
     seekbar.toggleAttribute("data-hover", over);
-    this.#pointAtSeek(over ? this.#fractionAt(event.clientX) : null);
+    const onLine = over && x > bar.left - 4 && x < bar.right + 4 && y > bar.top - 14 && y < bar.bottom + 14;
+    const fraction = over ? this.#fractionAt(event.clientX) : null;
+    const previewChanged = this.#previewPoint !== (onLine ? fraction : null);
+    this.#previewPoint = onLine ? fraction : null;
+    if (this.#seekPoint === fraction && previewChanged) {
+      this.#paintSeek();
+    }
+    this.#pointAtSeek(fraction);
   }
 
   #setSeekContact(pointerType) {
@@ -7832,9 +7880,7 @@ export class LuxPlayerElement extends HTMLElement {
 
   #endFingerFeedback() {
     this.#parts.seekbar.removeAttribute("data-finger-scrub");
-    this.#root.removeAttribute("data-narrow-finger-scrub");
-    this.#parts.scrubTime.hidden = true;
-    this.#captionLayer?.updateAvoidance();
+    this.#paintSeek();
   }
 
   #onSeekPointerCancel(event) {
@@ -8544,6 +8590,7 @@ export class LuxPlayerElement extends HTMLElement {
     for (const chrome of [parts.controls, parts.topRegions, parts.centreRegions, parts.minimalChrome]) {
       chrome.hidden = !this.controls;
     }
+    parts.shade.hidden = !this.controls;
     this.#renderReplay();
     this.#renderCentrePlay();
     parts.controls.setAttribute("aria-label", this.#labels.player);

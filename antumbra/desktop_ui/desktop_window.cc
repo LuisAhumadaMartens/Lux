@@ -184,6 +184,10 @@ struct WindowLifetime {
   std::unique_ptr<penumbra::desktop::SdlWindow> window;
 };
 
+}
+
+namespace {
+
 CaptionStyleReport PublicCaptionStyleReport(
     const umbra::text::CaptionStyleReport& report) {
   CaptionStyleReport result{

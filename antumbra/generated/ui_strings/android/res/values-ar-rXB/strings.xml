@@ -90,6 +90,7 @@
   <string name="notice_subtitles" formatted="false">[Subtitles can’t be shown.]</string>
   <string name="notice_up_next" formatted="false">[Up next]</string>
   <string name="notice_up_next_in" formatted="false">[Up next in {seconds}]</string>
+  <string name="seek_ad_mark" formatted="false">[Ad]</string>
   <string name="statistics_audio" formatted="false">[Audio]</string>
   <string name="statistics_bitrate" formatted="false">[Bit rate]</string>
   <string name="statistics_buffer" formatted="false">[Buffer]</string>

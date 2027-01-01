@@ -579,7 +579,40 @@ test("keeps the script morph to a fraction of a millisecond a frame", async () =
   });
 });
 
-async function withEdgePlayer(options, body) {
+const standard = { kind: "curve", curve: [0.25, 0.1, 0.25, 1] };
+const emphasized = { kind: "curve", curve: [0.2, 0, 0, 1] };
+const still = { kind: "linear" };
+const motionKey = (offset, value, easing = still) => ({ offset, value, easing });
+const motionTrack = (target, property, keyframes, stagger = 0) =>
+  ({ target, property, keyframes, origin: [0.5, 0.5], stagger_ms: stagger, stop: 0 });
+const motionDefinition = (duration, ...tracks) =>
+  ({ delay_ms: 0, duration_ms: duration, alternate: false, loop: false, tracks });
+const ripple = (start, ...curves) => ({
+  view_box: [0, 0, 24, 24],
+  nodes: [{ element: "svg", parent: null, attributes: { viewBox: "0 0 24 24" }, commands: [] },
+    { element: "path", parent: 0, attributes: {}, commands: [["M", ...start], ...curves.map((points) => ["C", ...points]), ["Z"]] }],
+});
+const motion = {
+  animations: {
+    "controls.show": motionDefinition(220,
+      motionTrack("region.bottom", "opacity", [motionKey(0, 0), motionKey(1, 1)]),
+      motionTrack("items", "scale", [motionKey(0, [0.8, 0.8], emphasized), motionKey(1, [1, 1])], 24)),
+    volume: motionDefinition(180,
+      motionTrack("icon", "scale", [motionKey(0, [1, 1], standard), motionKey(0.5, [1.15, 1.15], standard), motionKey(1, [1, 1])])),
+    seek: motionDefinition(480,
+      motionTrack("icon", "translate", [motionKey(0, [0, 0], emphasized), motionKey(0.4, [0.2, 0], standard), motionKey(1, [0, 0])]),
+      motionTrack("decoration.seek_ripple", "clip", [motionKey(0, "seek_ripple", standard), motionKey(1, "seek_ripple_wide")]),
+      motionTrack("decoration.seek_ripple", "opacity", [motionKey(0, 0.6), motionKey(1, 0)])),
+  },
+  decorations: {
+    seek_ripple: ripple([12, 8], [14.209, 8, 16, 9.791, 16, 12], [16, 14.209, 14.209, 16, 12, 16],
+      [9.791, 16, 8, 14.209, 8, 12], [8, 9.791, 9.791, 8, 12, 8]),
+    seek_ripple_wide: ripple([12, 1], [18.075, 1, 23, 5.925, 23, 12], [23, 18.075, 18.075, 23, 12, 23],
+      [5.925, 23, 1, 18.075, 1, 12], [1, 5.925, 5.925, 1, 12, 1]),
+  },
+};
+
+async function withMotionPlayer(options, body, theme = "laser") {
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1000, height: 700 }, ...options });
   try {
     const tab = await context.newPage();
@@ -592,9 +625,10 @@ async function withEdgePlayer(options, body) {
       });
     });
     await tab.goto(`${origin}/player`);
-    await tab.evaluate(async () => {
+    await tab.evaluate(async ({ added, id }) => {
       const { defineLuxPlayer } = await import("/web/lux_player_element.mjs");
       const { LuxPlayer } = await import("/web/lux.mjs");
+      const { LuxUiViewSection } = await import("/web/lux_ui.mjs");
       const { default: create } = await import("/engine/lux_web_bindings.mjs");
       const module = await create();
       const element = document.querySelector("lux-player");
@@ -602,11 +636,39 @@ async function withEdgePlayer(options, body) {
       const errors = [];
       element.addEventListener("uierror", (event) => errors.push(String(event.detail.error)));
       const player = LuxPlayer.create(module, { video: element.videoElement });
-      player.setSetting("ui.theme.id", "cat.lux.theme.edge");
+      player.setSetting("ui.theme.id", id);
+      const starts = [];
+      const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const factory = element.uiFactory;
+      element.uiFactory = (target, uiOptions) => {
+        const ui = factory(target, uiOptions);
+        const read = ui.section.bind(ui);
+        ui.section = (name) => {
+          const section = read(name);
+          if (reduced) {
+            const show = section.animations?.["controls.show"];
+            return name === "theme_animations" && show !== undefined
+              ? { ...section, animations: { ...section.animations, "controls.show": { ...show, duration_ms: 120 } } } : section;
+          }
+          if (name === "theme_animations") {
+            return { ...section, animations: { ...section.animations, ...added.animations } };
+          }
+          if (name === "theme_icons") {
+            return { ...section, decorations: { ...section.decorations, ...added.decorations } };
+          }
+          return name === "animation" && starts.length > 0 ? { ...section, starts: [...starts] } : section;
+        };
+        return ui;
+      };
       element.player = player;
-      globalThis.fixture = { element, player, errors };
-    });
-    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector('.region[data-region="edge"]') !== null);
+      const announce = (slot, mirrored = false) => {
+        starts.push({ sequence: 1_000_000 + starts.length, slot, direction: "forwards", mirrored, at_end: false,
+          reduced: false, at_us: 0, control: null, from: "", to: "" });
+        element.ui.dispatchEvent(new CustomEvent("frame", { detail: { changed: 1 << LuxUiViewSection.ANIMATION } }));
+      };
+      globalThis.fixture = { element, player, errors, announce };
+    }, { added: motion, id: `cat.lux.theme.${theme}` });
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".region") !== null);
     await body(tab);
     assert.deepEqual(await tab.evaluate(() => globalThis.fixture.errors), []);
     assert.deepEqual(await tab.evaluate(() => globalThis.violations), []);
@@ -696,8 +758,8 @@ test("keeps the glass surface on the animated backdrop after a redraw", async ()
   });
 });
 
-test("plays the Edge theme's controls animation without moving any hit target", { skip: skipEngine }, async () => {
-  await withEdgePlayer({}, async (tab) => {
+test("plays a staggered controls animation without moving any hit target", { skip: skipEngine }, async () => {
+  await withMotionPlayer({}, async (tab) => {
     const { rest, start, end } = await showControlsAgain(tab);
     assert.ok(start.count > 0);
     assert.equal(start.opacity, 0);
@@ -710,7 +772,7 @@ test("plays the Edge theme's controls animation without moving any hit target", 
 });
 
 test("plays only the reduced variant under reduced motion", { skip: skipEngine }, async () => {
-  await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {
+  await withMotionPlayer({ reducedMotion: "reduce" }, async (tab) => {
     const { rest, start } = await showControlsAgain(tab);
     assert.equal(start.opacity, 0);
     assert.deepEqual(start.icon, rest.icon);
@@ -718,13 +780,13 @@ test("plays only the reduced variant under reduced motion", { skip: skipEngine }
 });
 
 for (const end of ["the animation ends", "the theme changes"]) {
-  test(`removes the Edge theme's seek feedback when ${end}`, { skip: skipEngine }, async () => {
+  test(`removes the seek feedback when ${end}`, { skip: skipEngine }, async () => {
     await checkSeekFeedback(end === "the theme changes");
   });
 }
 
 async function checkSeekFeedback(switchTheme) {
-  await withEdgePlayer({}, async (tab) => {
+  await withMotionPlayer({}, async (tab) => {
     const shown = await tab.evaluate(async (switchTheme) => {
       const { element, player } = globalThis.fixture;
       const shadow = element.shadowRoot;
@@ -742,6 +804,8 @@ async function checkSeekFeedback(switchTheme) {
       await nextFrame();
       element.ui.dispatch("SEEK_STEPS", { argument: -1 });
       await nextFrame();
+      globalThis.fixture.announce("seek", true);
+      await nextFrame();
       const feedback = shadow.querySelector(".seek-feedback");
       const during = {
         side: feedback?.dataset.side, pictures: feedback?.querySelectorAll("svg").length,
@@ -756,7 +820,7 @@ async function checkSeekFeedback(switchTheme) {
         }
       }
       if (switchTheme) {
-        player.setSetting("ui.theme.id", "cat.lux.theme.classic");
+        player.setSetting("ui.theme.id", "cat.lux.theme.daylight");
       }
       await nextFrame();
       return { during, after: shadow.querySelectorAll(".seek-feedback").length };
@@ -766,7 +830,7 @@ async function checkSeekFeedback(switchTheme) {
 }
 
 test("centres the error icon even when its animation is skipped", { skip: skipEngine }, async () => {
-  await withEdgePlayer({ reducedMotion: "reduce" }, async (tab) => {
+  await withMotionPlayer({ reducedMotion: "reduce" }, async (tab) => {
     const shown = await tab.evaluate(async () => {
       const { element } = globalThis.fixture;
       const shadow = element.shadowRoot;
@@ -791,15 +855,17 @@ test("centres the error icon even when its animation is skipped", { skip: skipEn
     assert.ok(shown.iconOffset !== null && Math.abs(shown.iconOffset) < 1,
       `error icon is offset by ${shown.iconOffset}px`);
     assert.equal(shown.after, shown.hidden ? 0 : 1);
-  });
+  }, "daylight");
 });
 
 test("animates the volume icon when the player is muted", { skip: skipEngine }, async () => {
-  await withEdgePlayer({}, async (tab) => {
+  await withMotionPlayer({}, async (tab) => {
     const animated = await tab.evaluate(async () => {
       const { element } = globalThis.fixture;
       const shadow = element.shadowRoot;
       element.ui.dispatch("TOGGLE_MUTE");
+      await new Promise((resolveFrame) => requestAnimationFrame(() => requestAnimationFrame(resolveFrame)));
+      globalThis.fixture.announce("volume");
       for (let frame = 0; frame < 30; frame += 1) {
         await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
         const icon = shadow.querySelector('button[data-control="mute"] .icon svg');

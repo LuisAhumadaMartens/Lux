@@ -48,7 +48,7 @@ const volumeGoldens = themes
   .filter(({ path }) => Object.values(volumePositions).flat().includes(path))
   .flatMap(({ path }) => volumeSizes.map(([width, height]) => `volume_${path}_${width}x${height}.png`));
 const progressFrames = ["rest", "near", "awake"].map((progressState) => ({
-  theme: themes.find(({ path }) => path === "classic"),
+  theme: themes.find(({ path }) => path === "daylight"),
   frame: { ...frames.find(({ name }) => name === "desktop"), width: 960, height: 540 },
   scheme: "dark",
   name: `progress_${progressState}`,
@@ -279,6 +279,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         rest_opacity: 0,
         near_opacity: .2,
         show_buffered: false,
+        ad_marks: "block",
         bottom_shade: { height: .42, rest_strength: .85, near_strength: 1, smallest_height: .6 },
       };
       if (layout === "tv") {
@@ -667,7 +668,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       const band = player.locator('.region[data-region="bottom"]');
       const bandColour = () => band.evaluate((node) => getComputedStyle(node).backgroundColor);
       assert.equal(await shade.isVisible(), false);
-      assert.notEqual(await bandColour(), "rgba(0, 0, 0, 0)");
+      assert.equal(await player.locator(".controls").evaluate((node) => getComputedStyle(node, "::before").backgroundColor),
+        "rgb(8, 11, 22)");
       await tab.evaluate(() => globalThis.fixture.changeAd(false));
       assert.equal(await shade.isVisible(), true);
       assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
@@ -677,11 +679,16 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       await player.evaluate((element) => element.removeAttribute("data-lux-contrast"));
       assert.equal(await shade.isVisible(), true);
       assert.equal(await bandColour(), "rgba(0, 0, 0, 0)");
+      await player.evaluate((element) => { element.controls = false; });
+      assert.equal(await shade.isVisible(), false);
+      await player.evaluate((element) => { element.controls = true; });
+      assert.equal(await shade.isVisible(), true);
       await player.evaluate((element, { width, height }) => {
         element.style.width = `${width}px`;
         element.style.height = `${height}px`;
       }, { width: frame.width, height: frame.height });
-      await player.locator(".track").hover();
+      const restoredTrack = await player.locator(".track").boundingBox();
+      await tab.mouse.move(restoredTrack.x + restoredTrack.width / 2, restoredTrack.y + restoredTrack.height / 2);
       assert.equal(await seekbar.getAttribute("data-hover"), "");
       const rootHas = (name) => tab.evaluate((attribute) =>
         globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
@@ -842,7 +849,7 @@ for (const [layout, width, height] of [
 }
 
 test("a change to one theme colour only fails that scheme's frames", { skip: skip || (update && "recording") }, async () => {
-  const changedTheme = themes.find(({ path }) => path === "inline").id;
+  const changedTheme = themes.find(({ path }) => path === "comet").id;
   for (const entry of matrix) {
     const actual = await renderFrame(entry, changedTheme);
     const outcome = await compare(await readFile(resolve(goldenDirectory, `${entry.name}.png`)), actual);

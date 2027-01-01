@@ -23,7 +23,7 @@ theme cannot name an installed font, so it cannot find out which fonts a device 
 ## Declare a font
 
 This example bundles one Hebrew face. Put the face and its licence text in `fonts/`, then add these members to the
-`theme.json` of a copy of the official [classic theme](../../themes/classic/theme.json):
+`theme.json` of a copy of the official [Daylight theme](../../themes/daylight/theme.json):
 
 ```json title="test/themes/guide/fonts/theme.patch.json"
 {
@@ -47,6 +47,7 @@ This example bundles one Hebrew face. Put the face and its licence text in `font
   "tokens": {
     "base": [
       "tokens/primitives.tokens.json",
+      "tokens/theme.tokens.json",
       "tokens/semantic.tokens.json",
       "tokens/components.tokens.json",
       "tokens/type.tokens.json"
@@ -81,7 +82,7 @@ lux-theme check --strict my-theme
 lux-theme pack --strict -o my-theme.luxtheme my-theme
 ```
 
-The classic theme reports some contrast warnings. A warning does not reject a theme.
+The Daylight theme reports some contrast warnings. A warning does not reject a theme.
 
 ## Rules for a face
 

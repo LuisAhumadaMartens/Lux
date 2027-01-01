@@ -335,11 +335,11 @@ TEST(ScenarioRunnerTest, SelectsAudioAndQualityByPositionInTheLists) {
 }
 
 TEST(ScenarioRunnerTest, AThemeStepWritesTheThemeSetting) {
-  Harness harness(R"({"do":"theme","id":"cat.lux.theme.edge"})");
+  Harness harness(R"({"do":"theme","id":"cat.lux.theme.laser"})");
   harness.runner.Advance(harness.player);
   EXPECT_FALSE(harness.runner.Failed());
   EXPECT_EQ(harness.player.calls,
-            (std::vector<std::string>{"ui.theme.id cat.lux.theme.edge"}));
+            (std::vector<std::string>{"ui.theme.id cat.lux.theme.laser"}));
 }
 
 TEST(ScenarioRunnerTest, ARefusedThemeFailsTheScenarioAtThatStep) {
