@@ -506,8 +506,9 @@ TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
 }
 
 TEST(ManifestTest, CardStylesRequireContractThree) {
-  const EditStep cards{"set", "/cardStyles",
-                       R"({"error":"sheet","notice":"drawer"})"};
+  const EditStep cards{.operation = "set",
+                       .pointer = "/cardStyles",
+                       .value = R"({"error":"sheet","notice":"drawer"})"};
   ExpectRule(
       ValidateEdited("slate", {{"set", "/requires/contract", "2"}, cards}),
       "theme.contract.requires", "/cardStyles");
@@ -516,7 +517,8 @@ TEST(ManifestTest, CardStylesRequireContractThree) {
 }
 
 TEST(ManifestTest, CardStylesCheckEveryRoleAndValue) {
-  const EditStep version{"set", "/requires/contract", "3"};
+  const EditStep version{
+      .operation = "set", .pointer = "/requires/contract", .value = "3"};
   ExpectRule(ValidateEdited("slate", {version, {"set", "/cardStyles", "[]"}}),
              "theme.card.style", "/cardStyles");
   ExpectRule(
