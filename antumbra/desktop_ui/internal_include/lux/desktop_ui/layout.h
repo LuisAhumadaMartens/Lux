@@ -178,7 +178,8 @@ enum class MenuRowShape : std::uint8_t {
   kChip,
   kSegment,
   kPill,
-  kOpener
+  kOpener,
+  kBar
 };
 
 struct MenuRowLayout {
@@ -200,6 +201,11 @@ struct MenuRowLayout {
   bool category = false;
   bool selected = false;
   bool highlighted = false;
+  std::optional<Rect> well = std::nullopt;
+  std::optional<TextBlock> caption = std::nullopt;
+  std::optional<Rect> bar = std::nullopt;
+  bool playing = false;
+  std::string name;
 };
 
 struct MenuCloseLayout {

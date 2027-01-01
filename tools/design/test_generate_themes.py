@@ -39,6 +39,7 @@ ALTERNATIVES = {
     "shade.rest_opacity": 0.5,
     "settings": "list",
     "skip": "number",
+    "quality": "bars",
     "volume": "upwards",
     "volume_side": "beside_play",
     "details": True,

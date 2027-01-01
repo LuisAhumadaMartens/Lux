@@ -380,6 +380,7 @@
     "ui.controls.volume_direction": "sideways",
     "ui.controls.volume_side": "layout",
     "ui.controls.skip_feedback": "arrow",
+    "ui.controls.quality_menu": "bars",
     "ui.progress.preview": "thumbnail",
     "ui.progress.ad_marks": "dot",
     "ui.controls.captions_button": true,

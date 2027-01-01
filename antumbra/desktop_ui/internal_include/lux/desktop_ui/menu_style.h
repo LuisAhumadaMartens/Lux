@@ -54,6 +54,45 @@ inline constexpr float kPanelShadowOffset = 14;
 inline constexpr float kPanelShadowSigma = 20;
 inline constexpr float kPanelShadowOpacity = 0.5F;
 
+inline constexpr float kPanelLine = 1.35F;
+inline constexpr float kGroupBarsHeight = 62;
+inline constexpr float kGroupTouchBarsHeight = 78;
+inline constexpr float kGroupBarGap = 4;
+inline constexpr float kGroupBarText = 11;
+inline constexpr float kGroupBarStep = 7;
+inline constexpr float kGroupBarBase = 6;
+inline constexpr float kGroupBarCorner = 6;
+inline constexpr float kGroupBarReach = 5;
+inline constexpr float kGroupBarFocusCorner = 9;
+inline constexpr float kGroupBarOpacity = 0.2F;
+inline constexpr float kGroupBarPlayingOpacity = 0.55F;
+inline constexpr float kGroupBarRemoteOpacity = 0.6F;
+inline constexpr float kNowTop = 6;
+inline constexpr float kNowEnd = 2;
+inline constexpr float kNowGap = 8;
+inline constexpr float kNowText = 11.5F;
+inline constexpr float kNowOpacity = 0.7F;
+inline constexpr float kPillPaddingX = 11;
+inline constexpr float kPillPaddingY = 5;
+inline constexpr float kPillTouchPaddingX = 14;
+inline constexpr float kPillTouchHeight = 44;
+inline constexpr float kPillText = 12.5F;
+inline constexpr float kPillOpacity = 0.14F;
+inline constexpr float kSegmentPicture = 6;
+inline constexpr float kSegmentTop = 2;
+inline constexpr float kSegmentEnd = 8;
+inline constexpr float kSegmentLabel = 11.5F;
+inline constexpr float kSegmentLabelGap = 5;
+inline constexpr float kSegmentLabelOpacity = 0.68F;
+inline constexpr float kSegmentCorner = 10;
+inline constexpr float kSegmentInset = 2;
+inline constexpr float kSegmentText = 12.5F;
+inline constexpr float kSegmentPaddingY = 4;
+inline constexpr float kSegmentTouchPaddingY = 13;
+inline constexpr float kSegmentChoiceCorner = 8;
+inline constexpr float kSegmentOpacity = 0.1F;
+inline constexpr float kSegmentRemoteOpacity = 0.3F;
+
 inline constexpr CubicBezier kMenuEnterEase{
     .x1 = 0.2, .y1 = 0.9, .x2 = 0.25, .y2 = 1};
 

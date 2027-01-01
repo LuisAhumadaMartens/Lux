@@ -284,6 +284,15 @@ bool ReadPanelItem(const PanelItem& item, int depth, std::set<std::string>& ids,
   return true;
 }
 
+void KeepThemeMenu(const umbra::ui::UiConfig& current,
+                   umbra::ui::UiConfig& updated) {
+  updated.themed_menu = current.themed_menu;
+  updated.list_menu = current.list_menu;
+  updated.flat_menu = current.flat_menu;
+  updated.panel_menu = current.panel_menu;
+  updated.detailed_menu = current.detailed_menu;
+}
+
 }
 
 class DesktopWindow::Impl final
@@ -327,9 +336,7 @@ class DesktopWindow::Impl final
         [this](umbra::ui::UiConfig updated) {
           ApplyClockAndLayout(updated);
           updated.viewport_controls = driver_->Config().viewport_controls;
-          updated.themed_menu = driver_->Config().themed_menu;
-          updated.list_menu = driver_->Config().list_menu;
-          updated.flat_menu = driver_->Config().flat_menu;
+          KeepThemeMenu(driver_->Config(), updated);
           updated.statistics_in_menu = driver_->Config().statistics_in_menu;
           updated.animated_slots = driver_->Config().animated_slots;
           updated.reduced_animation_slots =
@@ -974,9 +981,7 @@ class DesktopWindow::Impl final
         player_, umbra::ui::Layout::kDesktop, driver_->Config().rtl);
     ApplyClockAndLayout(config);
     config.viewport_controls = driver_->Config().viewport_controls;
-    config.themed_menu = driver_->Config().themed_menu;
-    config.list_menu = driver_->Config().list_menu;
-    config.flat_menu = driver_->Config().flat_menu;
+    KeepThemeMenu(driver_->Config(), config);
     config.statistics_in_menu = driver_->Config().statistics_in_menu;
     driver_->SetConfig(std::move(config));
   }

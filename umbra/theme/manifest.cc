@@ -213,7 +213,7 @@ struct NamedSetting {
   std::string_view problem;
 };
 
-constexpr std::array<NamedSetting, 7> kNamedSettings{{
+constexpr std::array<NamedSetting, 8> kNamedSettings{{
     {.key = "ui.controls.centre_play",
      .names = {"none", "bare", "disc", "glass"},
      .problem = "the centre play button is none, bare, disc or glass"},
@@ -235,6 +235,9 @@ constexpr std::array<NamedSetting, 7> kNamedSettings{{
     {.key = "ui.controls.skip_feedback",
      .names = {"icon", "number", "arrow"},
      .problem = "the skip feedback is icon, number or arrow"},
+    {.key = "ui.controls.quality_menu",
+     .names = {"list", "bars"},
+     .problem = "the quality menu is a list or bars"},
 }};
 
 constexpr std::array<std::string_view, 6> kFractionSettings{

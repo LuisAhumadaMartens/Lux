@@ -23,6 +23,7 @@ import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { captionPlacement, controlSpacing, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, MENU_TV_SCALE, menuRowText, menuStyle, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
+import { groupedRows, playingText } from "./menu_groups.mjs";
 import { SKIP_FEEDBACK_STYLE, SkipFeedback } from "./skip_feedback.mjs";
 import { ThemeLayout } from "./theme_layout.mjs";
 import {
@@ -6137,7 +6138,7 @@ export class LuxPlayerElement extends HTMLElement {
       ? listColumns(this.#sections.menu, level) : null;
     const texts = {
       label: (node) => this.#nodeLabel(node), automatic: (value) => this.#text("menu.quality.auto_now", { value }),
-      usualSpeed: () => this.#text("menu.speed.normal"),
+      usualSpeed: () => this.#text("menu.speed.normal"), detailed: this.#showsDetail(),
     };
     const entries = (columns === null ? level.node : this.#sections.menu.root).children.map((child) => {
       if (child.id === STATISTICS_MENU_ITEM) {
@@ -6145,6 +6146,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return {
         kind: child.kind, selected: child.selected,
+        ...(style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
         ...(style === "panel" ? menuRowText(child, level.node, texts)
           : { label: style === "list" ? listChoiceLabel(child, texts.label) : this.#nodeLabel(child) }),
       };
@@ -6197,7 +6199,7 @@ export class LuxPlayerElement extends HTMLElement {
         container.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
       this.#renderMenuClose(style);
-      list.replaceChildren(...entries.map((entry, index) => {
+      const made = entries.map((entry, index) => {
         const role = entry.kind === "submenu" || entry.kind === "command" ? "menuitem"
           : entry.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio";
         const properties = { role, tabindex: "-1" };
@@ -6218,7 +6220,9 @@ export class LuxPlayerElement extends HTMLElement {
         const item = element("li", properties);
         this.#fillMenuItem(item, entry, style, entries[index - 1]);
         return item;
-      }));
+      });
+      list.replaceChildren(...(style === "panel" && entries.some((entry) => entry.group !== undefined)
+        ? this.#groupMenuRows(made, entries, level.node) : made));
       if (columns === null) {
         options.remove();
       } else {
@@ -6233,7 +6237,7 @@ export class LuxPlayerElement extends HTMLElement {
         list.after(options);
       }
     }
-    const items = [...list.children];
+    const items = this.#menuItems();
     const rows = columns === null ? items : [...items, ...options.children];
     const kept = this.#menuHighlight === level.highlighted
       ? items.find((item) => activeControl != null && item.getAttribute("data-menu-control") === activeControl)
@@ -6269,6 +6273,19 @@ export class LuxPlayerElement extends HTMLElement {
     this.#captionLayer?.setAside(captionsBeside(style, {
       tv: this.#layout === "tv", rtl: this.#sections.modes?.rtl === true,
     }));
+  }
+
+  #menuItems() {
+    return [...this.#parts.menuList.querySelectorAll('[role^="menuitem"]')];
+  }
+
+  #groupMenuRows(items, entries, page) {
+    const nodes = entries.map((entry, index) => index < page.children.length
+      ? { ...page.children[index], label: entry.label } : undefined);
+    return groupedRows(items, nodes, {
+      title: (key) => this.#text(key),
+      nowLine: (node) => this.#text("menu.quality.playing_now", { value: playingText(node?.video) }),
+    });
   }
 
   #menuCommands() {
@@ -6511,7 +6528,7 @@ export class LuxPlayerElement extends HTMLElement {
         scale: this.#layout === "tv" && !isSheetStyle(menu.getAttribute("data-menu-style")) ? MENU_TV_SCALE : 1,
       });
     } else if (shown.chosen >= 0 && shown.chosen !== this.#menuShown?.chosen) {
-      this.#menuMotion.choose(menuList.children[shown.chosen].querySelector(".icon"));
+      this.#menuMotion.choose(this.#menuItems()[shown.chosen]?.querySelector(".icon"));
     }
   }
 
@@ -6644,7 +6661,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (isSheetStyle(style)) {
       return this.#moveSheetCommandFocus(target, direction, style);
     }
-    const items = [...this.#parts.menuList.children];
+    const items = this.#menuItems();
     const index = items.indexOf(target);
     if (direction > 1 && this.#showsColumns()) {
       return false;

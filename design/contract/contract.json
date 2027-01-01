@@ -967,6 +967,7 @@
       "ui.controls.glass": "optional",
       "ui.controls.idle": "optional",
       "ui.controls.shadows": "optional",
+      "ui.controls.quality_menu": "optional",
       "ui.controls.skip_feedback": "optional",
       "ui.controls.spacing.bottom_px": "optional",
       "ui.controls.spacing.captions_px": "optional",

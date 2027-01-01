@@ -220,6 +220,10 @@ and size of `ui.controls.centre_play`, so a theme with a `glass` play button get
 lines grow with `ui.progress.rest_height_px`. The official themes with a `list` or `drawer` settings menu use
 `number`, and those with a `panel` or `sheet` one use `arrow`.
 
+A theme with a `panel` settings menu picks how the quality levels look with `ui.controls.quality_menu`. `list` is the
+default: one row for each level, with its bit rate in a `detailed` theme. `bars` draws one bar for each level, from the
+lowest to the highest, with Auto and what plays now under them. Only a `detailed` theme offers a codec choice.
+
 This adds a desktop layout with everything in one row. Phones and televisions keep the classic layouts.
 
 ```json title="test/fixtures/theme_design/layout.json"

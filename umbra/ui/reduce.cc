@@ -1174,6 +1174,36 @@ menu::Open ColumnHolding(const menu::Open& open, const MenuNode& root,
   return column;
 }
 
+bool SameSegment(const std::vector<MenuNode>& items, std::uint32_t first,
+                 std::uint32_t second) {
+  return !items[first].group.empty() &&
+         items[first].group == items[second].group;
+}
+
+std::uint32_t NextLine(const std::vector<MenuNode>& items, std::uint32_t from,
+                       bool down) {
+  const auto count = static_cast<std::uint32_t>(items.size());
+  const std::uint32_t step = down ? 1 : count - 1;
+  std::uint32_t found = from;
+  do {
+    found = (found + step) % count;
+  } while (found != from && SameSegment(items, from, found));
+  if (items[found].group.empty()) {
+    return found;
+  }
+  std::uint32_t first = found;
+  while (first > 0 && SameSegment(items, found, first - 1)) {
+    --first;
+  }
+  for (std::uint32_t index = first;
+       index < count && SameSegment(items, found, index); ++index) {
+    if (items[index].selected) {
+      return index;
+    }
+  }
+  return first;
+}
+
 bool OnFirstFlatPage(const View& view, const menu::Open& open) {
   return ShowsFlat(*view.config, open) && view.next->menu_root != nullptr &&
          OnFlatFirstPage(open, *view.next->menu_root);
@@ -1186,11 +1216,17 @@ MenuRegion NavigateMenu(const menu::Open& open, const View& view,
     return FlatMoved(open, *view.next->menu_root, *view.config, direction);
   }
   menu::Open moved = open;
-  const auto count = static_cast<std::uint32_t>(items.size());
-  if (direction == Direction::kDown) {
-    moved.highlighted = (open.highlighted + 1) % count;
-  } else if (direction == Direction::kUp) {
-    moved.highlighted = (open.highlighted + count - 1) % count;
+  const std::uint32_t at = open.highlighted;
+  const bool forward = Forward(view.config->rtl, direction);
+  if (direction == Direction::kDown || direction == Direction::kUp) {
+    moved.highlighted = NextLine(items, at, direction == Direction::kDown);
+  } else if (forward && at + 1 < items.size() &&
+             SameSegment(items, at, at + 1)) {
+    moved.highlighted = at + 1;
+  } else if (!forward && at > 0 && SameSegment(items, at, at - 1)) {
+    moved.highlighted = at - 1;
+  } else if (forward && !items[at].group.empty()) {
+    return open;
   } else if (ShowsColumns(*view.config, open) && open.path.empty()) {
     return Forward(view.config->rtl, direction) ? EnterCategory(open, items)
                                                 : MenuRegion{open};

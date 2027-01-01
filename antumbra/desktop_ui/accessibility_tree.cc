@@ -228,7 +228,7 @@ void AddMenu(const umbra::ui::MenuSection& menu, const Layout& layout,
     AccessibleNode node;
     node.bounds = row.hit;
     node.menu_target = row.target;
-    node.name = row.label.text;
+    node.name = row.name.empty() ? row.label.text : row.name;
     node.focusable = true;
     node.focused = row.highlighted;
     node.actions = ActionBits(AccessibleAction::kPress);

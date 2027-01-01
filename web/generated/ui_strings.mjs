@@ -591,6 +591,14 @@ export const uiStrings = {
     "es": "Calidad, ahora {value}",
     "ru": "Качество, сейчас {value}"
   },
+  "menu.quality.playing_now": {
+    "ar-XB": "[Now: {value}]",
+    "ca": "Ara: {value}",
+    "en": "Now: {value}",
+    "en-XA": "[Ñów: {value} ~~~]",
+    "es": "Ahora: {value}",
+    "ru": "Сейчас: {value}"
+  },
   "menu.speed": {
     "ar-XB": "[Speed]",
     "ca": "Velocitat",

@@ -339,6 +339,8 @@ void DesktopUi::ReportAnimatedSlots() {
   config.reduced_animation_slots = reduced_animation_slots_;
   config.themed_menu = !style_.settings_menu.empty();
   config.list_menu = style_.settings_menu == "list";
+  config.panel_menu = style_.settings_menu == "panel";
+  config.detailed_menu = style_.detailed;
   config.flat_menu = FlatMenuOf(style_.settings_menu);
   config.statistics_in_menu = style_.statistics.in_settings;
   if (config.layout == umbra::ui::Layout::kTv &&

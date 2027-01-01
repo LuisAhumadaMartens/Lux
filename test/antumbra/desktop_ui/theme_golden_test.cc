@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <set>
@@ -20,6 +21,7 @@
 
 #include "absl/base/no_destructor.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "driver_harness.h"
 #include "golden_expect.h"
 #include "golden_image.h"
@@ -348,6 +350,14 @@ class ThemeMatrixTest : public UiGpuTest {
 
 TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
   const SharedState state = ReadSharedState();
+  const std::array<penumbra::desktop::PixelSize, 3> sizes = {
+      penumbra::desktop::PixelSize{.width = 960, .height = 540},
+      penumbra::desktop::PixelSize{.width = 600, .height = 338},
+      penumbra::desktop::PixelSize{.width = 400, .height = 225}};
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
   int checked = 0;
   for (const OfficialTheme& theme : OfficialThemes()) {
     SCOPED_TRACE(theme.path);
@@ -363,19 +373,26 @@ TEST_P(ThemeMatrixTest, TheVolumeSliderOpensTheWayTheThemePicks) {
     const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
         ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
     ASSERT_TRUE(opened.ok()) << opened.status();
-    std::optional<bool> vertical;
-    Rect seek_track;
-    const std::optional<RgbaImage> image = RenderFrame(
-        opened->feed, kDesktop, theme.schemes.front(), state,
-        penumbra::desktop::PixelSize{.width = 960, .height = 540}, &seek_track,
-        [](testing::DriverHarness& harness) {
-          harness.Send(
-              umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});
-        },
-        nullptr, &vertical);
-    ASSERT_TRUE(image.has_value());
-    ASSERT_TRUE(vertical.has_value());
-    EXPECT_EQ(*vertical, Text(*direction) == "upwards");
+    for (const penumbra::desktop::PixelSize& size : sizes) {
+      SCOPED_TRACE(std::to_string(size.width) + "x" +
+                   std::to_string(size.height));
+      std::optional<bool> vertical;
+      const std::optional<RgbaImage> image = RenderFrame(
+          opened->feed, kDesktop, theme.schemes.front(), state, size, nullptr,
+          [](testing::DriverHarness& harness) {
+            harness.Send(
+                umbra::ui::FocusControl{.id = umbra::ui::ControlId::kVolume});
+          },
+          nullptr, &vertical);
+      ASSERT_TRUE(image.has_value());
+      ASSERT_TRUE(vertical.has_value());
+      EXPECT_EQ(*vertical,
+                size.width >= 480 && Text(*direction) == "upwards");
+      const std::string golden =
+          "volume_" + theme.path + "_" + std::to_string(size.width) + "x" +
+          std::to_string(size.height);
+      testing::ExpectGolden(golden, *image, suffix, ToleranceFor(*image));
+    }
   }
   EXPECT_GE(checked, 17);
 }
@@ -652,6 +669,136 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   expect("menu_panel_page", kDesktop, open_quality);
   expect("menu_panel_small", kMobile, open_quality);
   expect("menu_panel_tv", kTv, open_quality);
+}
+
+umbra::ui::TrackCatalogue DetailedTracks() {
+  umbra::ui::TrackCatalogue tracks;
+  std::int32_t number = 0;
+  for (const auto& [height, bitrate] :
+       {std::pair{360, 500'000}, std::pair{540, 900'000},
+        std::pair{720, 1'500'000}, std::pair{1080, 2'600'000},
+        std::pair{1440, 3'900'000}, std::pair{2160, 6'600'000}}) {
+    for (const umbra::ui::QualityCodec codec :
+         {umbra::ui::QualityCodec::kAv1, umbra::ui::QualityCodec::kHevc}) {
+      for (const umbra::ui::QualityRange range :
+           {umbra::ui::QualityRange::kSdr, umbra::ui::QualityRange::kPq}) {
+        tracks.quality.push_back(
+            {.id = absl::StrCat("v", number++),
+             .label = "",
+             .height = height,
+             .bitrate_bps = bitrate,
+             .width = height * 16 / 9,
+             .frame_rate = 30,
+             .codec = codec,
+             .range = range,
+             .playable = true,
+             .current = height == 1440 &&
+                        codec == umbra::ui::QualityCodec::kAv1 &&
+                        range == umbra::ui::QualityRange::kPq});
+      }
+    }
+  }
+  return tracks;
+}
+
+TEST_P(ThemeMatrixTest, ADetailedPanelDrawsBitRatesCodecsAndBars) {
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  struct Case {
+    std::string name;
+    std::string theme;
+    std::int32_t width;
+    std::int32_t height;
+    umbra::ui::Layout layout;
+    std::uint32_t page;
+    bool bars;
+  };
+  const std::vector<Case> cases{
+      {"bars_960x540", "lumen", 960, 540, umbra::ui::Layout::kDesktop, 0, true},
+      {"bars_600x338", "lumen", 600, 338, umbra::ui::Layout::kDesktop, 0, true},
+      {"bars_400x225", "lumen", 400, 225, umbra::ui::Layout::kDesktop, 0, true},
+      {"bars_390x693", "spectrum", 390, 693, umbra::ui::Layout::kMobile, 0,
+       true},
+      {"bars_tv", "lumen", 1920, 1080, umbra::ui::Layout::kTv, 0, true},
+      {"rows_960x540", "daylight", 960, 540, umbra::ui::Layout::kDesktop, 0,
+       false},
+      {"picture_960x540", "daylight", 960, 540, umbra::ui::Layout::kDesktop, 1,
+       false}};
+  for (const Case& wanted : cases) {
+    const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+        .id = "cat.lux.theme." + wanted.theme, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.width = wanted.width;
+    options.height = wanted.height;
+    options.config =
+        ThemeSettingsPlayer().Config(opened->feed->Settings(), wanted.layout);
+    options.config.theme_layout = opened->feed->SelectLayout(
+        wanted.layout == umbra::ui::Layout::kTv ? "tv" : "desktop", {},
+        diagnostics);
+    options.ui.theme = opened->feed;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Paused(rig->harness);
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            DetailedTracks(), "", {}, false, true, true,
+            {.detailed = true, .panel = true, .quality_bars = wanted.bars})});
+    rig->harness.Send(
+        umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+    rig->harness.Send(umbra::ui::MenuPick{.index = wanted.page});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(400);
+    const RgbaImage image = rig->Render();
+    testing::ExpectGolden("menu_quality_" + wanted.name, image, suffix,
+                          ToleranceFor(image));
+  }
+}
+
+TEST_P(ThemeMatrixTest, ADividedSegmentKeepsItsLineAboveItsCaption) {
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.daylight", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  RigOptions options;
+  options.width = 960;
+  options.height = 540;
+  options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                umbra::ui::Layout::kDesktop);
+  options.config.theme_layout =
+      opened->feed->SelectLayout("desktop", {}, diagnostics);
+  options.ui.theme = opened->feed;
+  const std::unique_ptr<Rig> rig = MakeRig(options);
+  if (rig == nullptr) {
+    return;
+  }
+  testing::Paused(rig->harness);
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.Send(umbra::ui::SetMenu{
+      .root = umbra::ui::BuildPlayerMenu(
+          DetailedTracks(), "", {}, false, true, true,
+          {.detailed = true, .panel = true, .quality_bars = false})});
+  rig->harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+  rig->harness.Send(umbra::ui::MenuPick{.index = 1});
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  rig->harness.AdvanceMillis(400);
+  static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+  ASSERT_TRUE(rig->ui->GetLayout().menu.has_value());
+  const std::vector<MenuRowLayout>& rows = rig->ui->GetLayout().menu->rows;
+  const auto divided = std::ranges::find_if(
+      rows, [](const MenuRowLayout& row) { return row.divider.has_value(); });
+  ASSERT_NE(divided, rows.end());
+  ASSERT_NE(divided, rows.begin());
+  ASSERT_TRUE(divided->caption.has_value());
+  EXPECT_FLOAT_EQ(divided->divider->y, std::prev(divided)->hit.Bottom() + 6);
+  EXPECT_GT(divided->caption->origin.y - divided->caption->font_size,
+            divided->divider->y);
 }
 
 TEST_P(ThemeMatrixTest, TheSettingsPanelMoves) {

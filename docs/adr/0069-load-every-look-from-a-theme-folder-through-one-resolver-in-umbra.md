@@ -269,6 +269,10 @@ Everything a theme chooses, as opposed to defines, is a setting. ADR-0017's prec
 - `ui.controls.volume_side` (`layout` or `beside_play`) picks the side of the bar that holds the volume. `layout`, the
   default, keeps mute where the layout lists it; `beside_play` puts it after play. It is a new value in the theme
   format, added on 2026-12-31 with the volume of the official themes.
+- `ui.controls.quality_menu` (`list` or `bars`) picks how a `panel` settings menu draws the quality levels. `list`,
+  the default, is one row each. `bars` is a bar for each level, from the lowest to the highest, with Auto and what plays
+  now under them, followed by the Picture and Codec choices as segmented controls. A theme sets it in the `settings`
+  that it owns, and contract version 2 does not require it.
 - `ui.controls.skip_feedback` (`icon`, `number` or `arrow`) picks what answers a skip by the viewer. `icon`, the
   default, keeps the seek animation of the theme. `number` writes the seconds with their sign on the side the skip went
   towards, and `arrow` draws them inside a round arrow. The material and the size follow the large play button, and the

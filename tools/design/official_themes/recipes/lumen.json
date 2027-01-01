@@ -22,5 +22,6 @@
     "buttons_px": 24,
     "captions_px": 72
   },
+  "quality": "bars",
   "details": true
 }

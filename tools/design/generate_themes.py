@@ -207,6 +207,10 @@ def statistics_of(recipe):
     return {"surface": surface, "inSettings": recipe["details"]}
 
 
+def quality_settings(quality):
+    return {} if quality == "list" else {"ui.controls.quality_menu": quality}
+
+
 def manifest_of(template, recipe, layout):
     name = recipe["layout"]
     document = {
@@ -238,6 +242,7 @@ def manifest_of(template, recipe, layout):
         "ui.controls.volume_direction": recipe["volume"],
         "ui.controls.volume_side": recipe["volume_side"],
         "ui.controls.skip_feedback": recipe["skip"],
+        **quality_settings(recipe["quality"]),
         **template["settings"],
         **surface.get("settings", {}),
     }

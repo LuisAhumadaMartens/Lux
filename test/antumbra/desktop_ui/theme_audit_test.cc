@@ -25,6 +25,7 @@
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/player_widths.h"
+#include "lux/desktop_ui/menu_style.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -468,6 +469,8 @@ class ThemeAuditTest : public ::testing::Test {
           return 42.875F;
         }
         return upright && row.label.font_size < 12.5F ? 23.525F : 24.875F;
+      case MenuRowShape::kBar:
+        return touch ? kGroupTouchBarsHeight : kGroupBarsHeight;
       case MenuRowShape::kSegment:
       case MenuRowShape::kOpener:
         break;

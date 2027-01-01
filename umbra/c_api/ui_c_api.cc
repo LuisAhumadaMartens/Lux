@@ -823,6 +823,8 @@ umbra::ui::UiConfig ThemedConfig(const UiContext& context,
                                    ? nullptr
                                    : std::get_if<std::string>(&menu->value);
     config.list_menu = style != nullptr && *style == "list";
+    config.panel_menu = style != nullptr && *style == "panel";
+    config.detailed_menu = animations->Find("detailed") != nullptr;
     config.flat_menu = FlatMenuOf(style);
     config.statistics_in_menu =
         context.draws_theme_layout &&

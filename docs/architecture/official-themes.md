@@ -83,6 +83,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `shade.rest_opacity` | 1 | Strength of the bottom shade until the pointer is near | Drawn, except behind glass |
 | `settings` | `panel` | Style of the settings menu | `panel` and `list` drawn; the other styles use the built-in menu ([#2875](https://github.com/LuisAhumadaMartens/Lux/issues/2875)) |
 | `skip` | `arrow` | Look of the skip feedback | Drawn |
+| `quality` | `list` | How a `panel` settings menu draws the quality levels | Drawn |
 | `volume` | `sideways` | Direction in which the volume slider opens | Drawn |
 | `volume_side` | `layout` | Side of the bar that holds the volume | Drawn |
 | `details` | `false` | Whether technical facts show in the controls | The settings menu lists the statistics; nothing else is drawn yet ([#2744](https://github.com/LuisAhumadaMartens/Lux/issues/2744)) |

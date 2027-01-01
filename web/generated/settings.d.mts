@@ -193,6 +193,7 @@ export interface LuxSettingValues {
   "ui.controls.hidden": readonly string[];
   "ui.controls.idle": "hidden" | "progress";
   "ui.controls.order": readonly string[];
+  "ui.controls.quality_menu": "list" | "bars";
   "ui.controls.rtl_layout": "mirror" | "menus-only";
   "ui.controls.seek_step_ms": number;
   "ui.controls.shadows": boolean;

@@ -62,9 +62,9 @@ const sheetTouch = {
   "drawer seg": 42.875, "drawer row": 42, "drawer header": 42, "drawer close": 26,
 };
 const panelTargets = {
-  desktop: { row: 29, header: 32, list: 29.6, ...sheetPointer },
-  phone: { row: 42, header: 42, list: 34.9, ...sheetTouch },
-  tv: { row: 43.5, header: 48, list: 31.6, ...sheetPointer },
+  desktop: { row: 29, header: 32, list: 29.6, bar: 62, pill: 26.875, segment: 24.875, ...sheetPointer },
+  phone: { row: 42, header: 42, list: 34.9, bar: 78, pill: 44, segment: 42.875, ...sheetTouch },
+  tv: { row: 43.5, header: 48, list: 31.6, bar: 93, pill: 40.3125, segment: 37.3125, ...sheetPointer },
 };
 const buttonAreas = {
   desktop: { icon: 24, above: 10, across: 8, below: [10], scale: 1 },
@@ -267,7 +267,9 @@ function inspectTargets(tab, selector) {
         label: label(node),
         part: slider ? "volume" : button ? (node.dataset.control === "live" ? "badge" : "button") : !styled ? null
           : sheet ? `${panel.dataset.menuStyle} ${kind()}`
-            : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header" : "row",
+            : node.closest('[data-menu-style="list"]') ? "list" : node.matches(".menu-back") ? "header"
+              : node.closest(".menu-bars") ? "bar" : node.matches(".menu-pill") ? "pill"
+                : node.closest(".menu-segment") ? "segment" : "row",
         below: button ? lowest : 0,
         stacked: button && (row.hasAttribute("data-wrapped")
           || row.previousElementSibling?.querySelector(":scope > .progress:only-child") != null),

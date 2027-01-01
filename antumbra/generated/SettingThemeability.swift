@@ -10,6 +10,7 @@ enum SettingThemeability {
         case "ui.controls.centre_play": .optional
         case "ui.controls.glass": .optional
         case "ui.controls.idle": .optional
+        case "ui.controls.quality_menu": .optional
         case "ui.controls.shadows": .optional
         case "ui.controls.skip_feedback": .optional
         case "ui.controls.spacing.bottom_px": .optional
