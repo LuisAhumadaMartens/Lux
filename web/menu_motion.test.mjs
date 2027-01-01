@@ -106,22 +106,23 @@ test("a page comes from the side that it lies on, and right-to-left turns it rou
   for (const [forwards, mirrored, shift] of [[true, false, 32], [false, false, -32], [true, true, -32], [false, true, 32]]) {
     const { moves } = motion();
     const menu = node({ height: 247 });
+    const scroller = node();
     const past = node();
     const row = node();
-    moves.turn({ menu, content: [row], past, height: 157, forwards, mirrored, scale: 1 });
+    moves.turn({ menu, scroller, content: [row], past, height: 157, forwards, mirrored, scale: 1 });
     assert.deepEqual(starts(row), [[{ translate: `${shift}px 0` }, 200, 0], [{ opacity: 0 }, 130, 45]]);
     assert.deepEqual(past.animations[0].keyframes.at(-1), { opacity: 0, translate: `${-shift * 14 / 32}px 0` });
     assert.deepEqual(menu.animations[0].keyframes, [{ height: "157px" }, { height: "247px" }]);
-    assert.deepEqual([menu.children, menu.attributes.has("data-turning")], [[past], true]);
+    assert.deepEqual([scroller.children, menu.attributes.has("data-turning")], [[past], true]);
     moves.stop();
-    assert.deepEqual([menu.children, menu.attributes.has("data-turning")], [[], false]);
+    assert.deepEqual([scroller.children, menu.attributes.has("data-turning")], [[], false]);
   }
 });
 
 test("a page of the same height only slides", () => {
   const { moves } = motion();
   const menu = node({ height: 157 });
-  moves.turn({ menu, content: [], past: node(), height: 157.5, forwards: true, mirrored: false, scale: 1.5 });
+  moves.turn({ menu, scroller: node(), content: [], past: node(), height: 157.5, forwards: true, mirrored: false, scale: 1.5 });
   assert.deepEqual(menu.animations.map(({ timing }) => timing.duration), [240]);
 });
 

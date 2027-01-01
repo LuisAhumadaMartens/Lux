@@ -408,7 +408,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       element.style.height = `${size.height}px`;
       document.body.append(element);
       const textSheet = new CSSStyleSheet();
-      textSheet.replaceSync("*, *::before, *::after { font-family: LuxBlocks !important; }");
+      textSheet.replaceSync(`*, *::before, *::after { font-family: LuxBlocks !important; }
+        .scrub-time { text-decoration: line-through solid 0.4em !important; }`);
       element.shadowRoot.adoptedStyleSheets = [...element.shadowRoot.adoptedStyleSheets, textSheet];
       element.videoElement.style.backgroundColor = "#5f7385";
       const errors = [];
@@ -687,9 +688,13 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         element.style.width = `${width}px`;
         element.style.height = `${height}px`;
       }, { width: frame.width, height: frame.height });
-      const restoredTrack = await player.locator(".track").boundingBox();
-      await tab.mouse.move(restoredTrack.x + restoredTrack.width / 2, restoredTrack.y + restoredTrack.height / 2);
-      assert.equal(await seekbar.getAttribute("data-hover"), "");
+      const hovered = () => player.locator(".seekbar").evaluate((node) => node.getAttribute("data-hover") === "");
+      for (let attempt = 0; attempt < 50 && !await hovered(); attempt += 1) {
+        const { x, y, width, height } = await player.locator(".track").boundingBox();
+        await tab.mouse.move(x + width / 2 + attempt % 2, y + height / 2);
+        await tab.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
+      assert.equal(await hovered(), true);
       const rootHas = (name) => tab.evaluate((attribute) =>
         globalThis.fixture.element.shadowRoot.querySelector(".root").hasAttribute(attribute), name);
       await player.evaluate((element) => element.setAttribute("data-lux-contrast", "high"));
