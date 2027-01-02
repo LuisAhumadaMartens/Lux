@@ -1,4 +1,5 @@
 ---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import Shell from "./Shell.astro";
 import Places from "./Places.astro";
 import ThemeList from "./ThemeList.astro";
@@ -72,7 +73,7 @@ const words = entries => Object.entries(entries).map(([value, text]) => [value, 
           <a href={repository+"/blob/"+repositoryBranch+"/themes/"+theme.path+"/theme.json"}>{t("Open the file of this theme")} ↗</a>
         </div>)}
       </div>
-      <button type="button" id="lab-reset" class="quiet reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5A8 8 0 1 1 4 13M4.5 4.5v5h5"/></svg>{t("Reset")}</button>
+      <button type="button" id="lab-reset" class="quiet reset"><Fragment set:html={WEBSITE_ICONS.reset}/>{t("Reset")}</button>
     </div>
   </main>
   <script type="module" src={sitePath+"demo/inspect.mjs"} is:inline></script>

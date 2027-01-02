@@ -160,7 +160,7 @@ article pre:focus-visible{outline-offset:-3px}
 .theme-field dt{color:var(--muted)}.theme-field dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .select{display:inline-grid;min-width:0;cursor:pointer}
 .theme-field .select{max-width:62%}
-.select select{appearance:none;field-sizing:content;max-width:100%;padding:7px 30px 7px 12px;border:0;border-radius:9px;color:inherit;font-weight:550;text-overflow:ellipsis;cursor:pointer;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238794ac' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9.5 6 6 6-6'/%3E%3C/svg%3E") right 9px center/15px no-repeat color-mix(in oklch,var(--fg) 7%,transparent)}
+.select select{appearance:none;field-sizing:content;max-width:100%;padding:7px 30px 7px 12px;border:0;border-radius:9px;color:inherit;font-weight:550;text-overflow:ellipsis;cursor:pointer;background:url("./generated/icons/select_chevron.svg") right 9px center/15px no-repeat color-mix(in oklch,var(--fg) 7%,transparent)}
 .select:hover select{background-color:var(--tint)}
 .menus .select select{pointer-events:none}
 .theme-field select option{background:var(--bg);color:var(--fg);text-align:left}
@@ -195,7 +195,7 @@ article pre:focus-visible{outline-offset:-3px}
 .hint{color:var(--muted);font-size:13px;margin:8px 0 0}
 #source-form input[aria-invalid=true]{border-color:var(--warn)}
 .note{display:flex;gap:7px;margin:8px 0 0;color:var(--warn);font-size:13.5px;overflow-wrap:anywhere}
-.note:before{content:"";flex:none;width:17px;height:17px;margin-top:2px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.5v.1'/%3E%3C/svg%3E") center/contain no-repeat}
+.note:before{content:"";flex:none;width:17px;height:17px;margin-top:2px;background:currentColor;mask:url("./generated/icons/notice.svg") center/contain no-repeat}
 #source-kind:not(:empty){display:inline-block;margin-right:8px;background:var(--tint);color:var(--link);border-radius:4px;padding:1px 6px}
 #preset-list,#own-list{display:flex;align-items:flex-start;gap:clamp(18px,2vw,26px);list-style:none;margin:8px -10px 0;padding:8px 10px 14px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scroll-padding-inline:10px}
 #preset-list>li[data-kind]{display:none}

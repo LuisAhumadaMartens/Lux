@@ -1,4 +1,5 @@
 ---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import { homeData } from "./structured-data.mjs";
 import { preRelease, repository, sitePath } from "../site.mjs";
 import Shell from "./Shell.astro";
@@ -33,7 +34,7 @@ const description = t("Lux is a free, open-source video player for HLS, DASH, MP
           <lux-player id="player" controls lang={language.tag} poster={still}></lux-player>
           <div id="poster">
             <img src={still} width="1280" height="720" alt=""/>
-            <button id="centre" aria-label={t("Play preview")} disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+            <button id="centre" aria-label={t("Play preview")} disabled><Fragment set:html={WEBSITE_ICONS.play}/></button>
           </div>
         </div>
         <p id="message" role="alert" data-live hidden></p>

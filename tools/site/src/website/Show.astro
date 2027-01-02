@@ -1,4 +1,5 @@
 ---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import { sitePath } from "../site.mjs";
 import { languages, translator } from "./languages.mjs";
 import Places from "./Places.astro";
@@ -25,7 +26,7 @@ const steps = [
         <div class="screen"><lux-player id="show-player" controls lang={tag}></lux-player></div>
         <div class="cover">
           <img src={still} width="1280" height="720" alt="" loading="lazy"/>
-          <button aria-label={t("Play the film")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+          <button aria-label={t("Play the film")}><Fragment set:html={WEBSITE_ICONS.play}/></button>
         </div>
       </div>
       <p class="problem" role="alert" data-live hidden></p>
@@ -44,7 +45,7 @@ const steps = [
         </li>)}
       </ol>
       <p class="show-state"><button type="button" id="show-pause" data-live>
-        <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="rim" cx="22" cy="22" r="20"/><circle class="left" cx="22" cy="22" r="20" pathLength="100"/><path class="pause" d="M17.500 15v14M26.500 15v14"/><path class="play" d="M17 14 31 22 17 30Z"/></svg>
+        <Fragment set:html={WEBSITE_ICONS.tour_progress}/>
         <span>{t("Pause the tour")}</span><b aria-hidden="true"></b>
       </button></p>
     </div>
