@@ -78,10 +78,10 @@ constexpr float kDrawerSegments = 200;
 constexpr float kDrawerLineGap = 12;
 constexpr float kSheetWidth = 424;
 constexpr float kTouchSheetWidth = 470;
+constexpr float kTouchLandscapeWidth = 800;
 constexpr float kSheetEnd = 20;
 constexpr float kSheetBottom = 84;
 constexpr float kSheetTallBottom = 98;
-constexpr float kTelevisionBar = 1.5F;
 constexpr float kSheetTop = 12;
 constexpr float kCompactInset = 10;
 constexpr float kPortraitInset = 8;
@@ -91,6 +91,7 @@ constexpr float kClose = 26;
 constexpr float kCloseIcon = 22;
 constexpr float kCloseEnd = 14;
 constexpr float kCloseReach = 10;
+constexpr float kSheetBorder = 1;
 constexpr float kFade = 36;
 constexpr float kFadeStrip = 2;
 constexpr float kRing = 2;
@@ -217,6 +218,11 @@ class SheetMenu {
   }
 
   [[nodiscard]] bool Full() const { return small_; }
+
+  [[nodiscard]] bool TouchLandscapeSheet() const {
+    return !drawer_ && touch_ && !portrait_ &&
+           input_->viewport.width < kTouchLandscapeWidth;
+  }
 
   [[nodiscard]] bool Headed() const { return drawer_ || compact_; }
 
@@ -924,7 +930,8 @@ class SheetMenu {
   [[nodiscard]] Rect Frame(float content) const {
     const auto [width, height] = input_->viewport;
     if (Full()) {
-      return {0, 0, width, height};
+      const float clearance = TouchLandscapeSheet() ? 2 * kCompactInset : 0;
+      return {0, 0, width, std::max(0.0F, height - clearance)};
     }
     if (portrait_) {
       const float inset = kPortraitInset;
@@ -935,13 +942,13 @@ class SheetMenu {
     if (drawer_) {
       return {x, 0, width_, height};
     }
-    const float bar = television_ ? kTelevisionBar : 1.0F;
-    const float end = kSheetEnd * bar;
-    const float rest = compact_ ? kCompactInset : BottomOffset() * bar;
-    const float room = height - rest - (compact_ ? kCompactInset : kSheetTop);
+    const bool compact_sheet = compact_ || TouchLandscapeSheet();
+    const float rest = compact_sheet ? kCompactInset : BottomOffset();
+    const float room =
+        height - rest - (compact_sheet ? kCompactInset : kSheetTop);
     const float tall = std::min(content, std::max(0.0F, room));
-    return {mirrored_ ? end : width - end - width_, height - rest - tall,
-            width_, tall};
+    return {mirrored_ ? kSheetEnd : width - kSheetEnd - width_,
+            height - rest - tall, width_, tall};
   }
 
   [[nodiscard]] float ScrollFor(float content, float view) const {
@@ -1006,6 +1013,7 @@ class SheetMenu {
     }
     menu_.panel = panel;
     menu_.full_player = Full();
+    menu_.covers_chrome = TouchLandscapeSheet();
     menu_.more_below = content - scroll > panel.height + kFitTolerance;
     const bool covers = Full() || portrait_;
     float aside = drawer_ ? kDrawerWidth : kSheetWidth;
@@ -1018,16 +1026,22 @@ class SheetMenu {
         .corner = Full() || (drawer_ && !portrait_) ? 0 : kCorner,
         .captions_aside = aside,
         .television = television_};
-    if (Headed()) {
-      const float side = kClose;
-      const float icon = kCloseIcon;
-      const Rect box{
-          mirrored_ ? panel.x + kCloseEnd : panel.Right() - kCloseEnd - side,
-          panel.y + kCloseEnd - scroll, side, side};
-      menu_.close = MenuCloseLayout{.hit = box.Inflated(kCloseReach),
-                                    .glyph = {},
-                                    .icon = box.Inflated((icon - side) / 2)};
+    menu_.close = PlaceClose(panel, scroll);
+  }
+
+  [[nodiscard]] std::optional<MenuCloseLayout> PlaceClose(Rect panel,
+                                                          float scroll) const {
+    if (!Headed()) {
+      return std::nullopt;
     }
+    const float inset = kCloseEnd + (drawer_ ? 0.0F : kSheetBorder);
+    const float top = Full() ? kSmallMenuCloseTop : inset;
+    const float end = Full() ? kSmallMenuCloseEnd : inset;
+    const Rect box{mirrored_ ? panel.x + end : panel.Right() - end - kClose,
+                   panel.y + top - scroll, kClose, kClose};
+    return MenuCloseLayout{.hit = box.Inflated(kCloseReach),
+                           .glyph = {},
+                           .icon = box.Inflated((kCloseIcon - kClose) / 2)};
   }
 
   const LayoutInput* input_;
@@ -1230,7 +1244,7 @@ void PaintBackground(DrawList& list, const MenuLayout& menu, const Rect& panel,
   } else {
     list.FillRoundedRect(panel, look.corner, Scaled(kSheetSolid, alpha));
   }
-  list.StrokeRoundedRect(panel, look.corner, look.scale,
+  list.StrokeRoundedRect(panel, look.corner, kSheetBorder * look.scale,
                          Scaled(kInk, alpha * kEdge));
 }
 

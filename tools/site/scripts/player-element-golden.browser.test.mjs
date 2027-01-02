@@ -217,6 +217,81 @@ test("a list, sheet and drawer share their settings surface and choice rows with
   }
 });
 
+test("sheet and drawer settings use the designed compact geometry", async () => {
+  for (const style of ["sheet", "drawer"]) {
+    for (const [width, height, layout] of [
+      [400, 225, "desktop"], [400, 225, "mobile"], [600, 338, "desktop"],
+      [620, 394, "mobile"], [799, 394, "mobile"], [800, 394, "mobile"],
+      [700, 394, "desktop"], [390, 693, "mobile"],
+    ]) {
+      const view = chapterSettings(chapterPanel(style));
+      view.modes.layout = layout;
+      await render(view, async (player) => {
+        const measurement = await player.locator(".menu").evaluate((menu) => {
+          const { bottom, right, top, width } = menu.getBoundingClientRect();
+          const root = menu.getRootNode().querySelector(".root");
+          const close = menu.querySelector(".menu-close");
+          const closeBox = close.getBoundingClientRect();
+          return {
+            bottom: root.getBoundingClientRect().bottom - bottom,
+            width,
+            close: getComputedStyle(close).display === "none" ? null
+              : [closeBox.top - top, right - closeBox.right, closeBox.width, closeBox.height],
+            padding: getComputedStyle(menu).padding,
+            room: getComputedStyle(menu).maxHeight,
+            chrome: getComputedStyle(root.querySelector(".controls")).visibility,
+          };
+        });
+        const name = `${style}, ${width}x${height}, ${layout}`;
+        const drawer = style === "drawer";
+        if (width === 400) {
+          assert.deepEqual(measurement.close, [8, 10, 26, 26], name);
+          assert.equal(measurement.padding, drawer ? "14px 12px 16px" : "10px 14px", name);
+          assert.equal(measurement.bottom, !drawer && layout === "mobile" ? 20 : 0, name);
+        } else if (width === 600) {
+          const inset = drawer ? 14 : 15;
+          assert.deepEqual(measurement.close, [inset, inset, 26, 26], name);
+        } else if (width === 390) {
+          assert.equal(measurement.bottom, 8, name);
+        } else if (drawer) {
+          assert.equal(measurement.bottom, 0, name);
+          assert.equal(measurement.width, 304, name);
+          assert.equal(measurement.chrome, "visible", name);
+        } else if (layout === "mobile" && width < 800) {
+          assert.equal(measurement.bottom, 10, name);
+          assert.equal(measurement.width, 470, name);
+          assert.equal(measurement.room, "calc(100% - 20px)", name);
+          assert.equal(measurement.chrome, "hidden", name);
+        } else {
+          assert.equal(measurement.bottom, 84, name);
+          assert.equal(measurement.chrome, "visible", name);
+        }
+      }, { width, height, layout });
+    }
+  }
+});
+
+test("a television settings sheet uses the designed insets in either direction", async () => {
+  for (const [rows, bottom] of [[1, 84], [2, 98]]) {
+    for (const rtl of [false, true]) {
+      const view = chapterSettings(chapterPanel("sheet"));
+      view.modes = { ...view.modes, layout: "tv", rtl };
+      view.layout = { active: false, regions: [{ region: "bottom", rows: Array.from({ length: rows }, () => []) }] };
+      await render(view, async (player) => {
+        const menu = player.locator(".menu");
+        await menu.waitFor({ state: "visible" });
+        const insets = await menu.evaluate((node, rtl) => {
+          const root = node.getRootNode().querySelector(".root");
+          const bounds = root.getBoundingClientRect();
+          const box = node.getBoundingClientRect();
+          return [rtl ? box.left - bounds.left : bounds.right - box.right, bounds.bottom - box.bottom, box.width];
+        }, rtl);
+        assert.deepEqual(insets, [20, bottom, 424], `${rows} rows, rtl=${rtl}`);
+      }, { width: 1920, height: 1080, layout: "tv" });
+    }
+  }
+});
+
 test("plug-in rows keep their roles and labels when their identifiers match settings", async () => {
   for (const style of ["panel", "list", "sheet", "drawer"]) {
     const view = chapterPanel(style);

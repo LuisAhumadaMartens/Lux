@@ -2105,7 +2105,8 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
   font-size: var(--lux-width-small-menu-close-icon-size);
   z-index: 1;
 }
-.root:is([data-width-compact], [data-upright]):not([data-ad]):has(.menu:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
+.root:is([data-width-compact], [data-upright]):not([data-ad]):has(.menu:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome),
+.root:not([data-ad]):has(.menu[data-sheet-touch-landscape]:not([hidden], [inert])) :is(.controls, .region-host, .captions, .minimal-chrome) {
   visibility: hidden;
 }
 .root[data-width-compact]:not([data-ad]) .bar,
@@ -7167,8 +7168,14 @@ export class LuxPlayerElement extends HTMLElement {
 
   #menuCovers() {
     const { controls, captions, topRegions, centreRegions } = this.#parts;
-    return this.#hidesControls() || this.#parts.menu.getAttribute("data-menu-style") === "list"
+    return this.#settingsCoverControls()
       ? [controls, topRegions, centreRegions, captions] : [];
+  }
+
+  #settingsCoverControls() {
+    const menu = this.#parts.menu;
+    return this.#hidesControls() || menu.getAttribute("data-menu-style") === "list"
+      || menu.hasAttribute("data-sheet-touch-landscape");
   }
 
   #showsColumns() {
@@ -7269,7 +7276,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#parts.menuList.classList.toggle("menu-options", style === "list" && this.#sections.menu.plugin === true);
     if (isSheetStyle(style)) {
       applySheetMenu(menu, style, {
-        tv: this.#layout === "tv", touch: this.#layout === "mobile",
+        touch: this.#layout === "mobile",
+        width: root.clientWidth,
         portrait: this.#visibleHeight() > root.clientWidth,
         small: root.hasAttribute("data-width-small"), compact: root.hasAttribute("data-width-compact"),
         narrow: root.hasAttribute("data-width-narrow"), mirrored: this.#sections.modes?.rtl === true,
@@ -8800,7 +8808,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (this.#sections.menu?.open && this.#parts.menu.contains(target)) {
       if (key === "Tab") {
         const menu = this.#parts.menu;
-        if (this.#hidesControls() || menu.getAttribute("data-menu-style") === "list") {
+        if (this.#settingsCoverControls()) {
           const close = this.#parts.menuClose;
           const back = menu.querySelector(".menu-back");
           const current = menu.querySelector('[role^="menuitem"][tabindex="0"]');

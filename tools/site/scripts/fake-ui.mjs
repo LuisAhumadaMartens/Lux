@@ -146,6 +146,9 @@ export class FakeLuxUi extends EventTarget {
     this.sections = structuredClone(sections);
     this.versions = SECTION_NAMES.map(() => 1);
     this.pendingChanged = 63 | (this.sections.size === undefined ? 0 : SIZE_CHANGED);
+    if (this.sections.layout !== undefined) {
+      this.pendingChanged |= LAYOUT_CHANGED;
+    }
     if (this.sections.theme_animations !== undefined) {
       this.pendingChanged |= THEME_ANIMATIONS_CHANGED;
     }

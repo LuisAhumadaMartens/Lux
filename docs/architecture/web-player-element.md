@@ -126,8 +126,14 @@ built-in menu too.
 `menu_sheet.mjs` draws the `sheet` and `drawer` styles. Both show every section at once: each section is an ARIA group
 with its name, and each choice a `menuitemradio`, so a screen reader reads the section with the choice. The sheet is a
 glass card above the bar at the end side. The drawer covers the whole height of that side and has a header with a close
-button. Below 620 pixels both get the header, below 480 they fill the player, and in an upright player they lie along
-the bottom in one column. A television keeps these sizes, fills the focused choice with white and moves the sheet 1.5 times as far from the edges, clear of its larger bar. The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
+button. Both get the header below 620 pixels and lie along the bottom in one column in an upright player.
+In landscape below 480 pixels, the drawer fills the player, as does the sheet with mouse input. The touchscreen
+sheet starts at the top and leaves 20 pixels at the bottom. From 480 to under 800 pixels wide, the landscape touchscreen sheet leaves
+10 pixels at the bottom and at least 10 pixels at the top. The bar hides while the sheet is open at these touch sizes.
+The full-width Close button is 8 pixels from the top and 10 pixels from the trailing edge.
+On a television, the sheet rests 20 pixels from the trailing edge and 84 pixels from the bottom.
+The bottom inset is 98 pixels for a two-row bar with a seekable timeline. The focused choice has a white fill.
+The UI machine moves the highlight (`umbra/ui/flat_menu.h`), and a pick sends `MENU_PICK`
 with the section above the low 16 bits of its argument. Audio or subtitles with more than two choices open a page.
 Panels of plug-ins use the same card with one page at a time. With more contrast or less transparency the sheet is
 nearly opaque.

@@ -252,6 +252,7 @@ struct MenuLayout {
   std::vector<MenuPlate> plates;
   std::vector<MenuText> texts;
   bool full_player = false;
+  bool covers_chrome = false;
   bool more_below = false;
   std::optional<TextBlock> title;
   std::optional<MenuCloseLayout> close;
