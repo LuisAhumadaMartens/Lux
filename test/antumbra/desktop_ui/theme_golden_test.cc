@@ -685,6 +685,19 @@ TEST(CompactPlayerLayoutTest, PauseAndFocusAcrossPlayerWidths) {
                                         maximum_width));
           }
         }
+        model.modes.phase = umbra::ui::PlaybackPhase::kBuffering;
+        model.modes.spinner = true;
+        const auto buffering = ComputeLayout(input);
+        EXPECT_EQ(buffering.Find(ControlId::kPlayPause) == nullptr, centre);
+        EXPECT_EQ(buffering.centre_play && buffering.centre_play->pressable,
+                  centre);
+        if (!centre) {
+          const auto* pause = buffering.Find(ControlId::kPlayPause);
+          ASSERT_NE(pause, nullptr);
+          EXPECT_EQ(buffering.HitTest(pause->icon.Centre()),
+                    ControlId::kPlayPause);
+        }
+
         if (touch) {
           harness.Send(umbra::ui::TogglePlay{});
           harness.Send(umbra::ui::PlaybackPaused{});

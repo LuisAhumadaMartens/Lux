@@ -2803,7 +2803,9 @@ for (const theme of OFFICIAL) {
           if (!television) {
             await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
             await checkPause("touch", width >= 340);
-            await activatePause(() => pause.tap(), `touch Pause at ${width} px`);
+            await compactMoment(tab, "loading", false);
+            await checkPause("touch", width >= 340);
+            await activatePause(() => pause.tap(), `touch Pause while loading at ${width} px`);
             await compactMoment(tab, "paused", false);
             const play = tab.getByRole("button", { name: "Play", exact: true });
             assert.equal(await play.count(), 1, `touch Play at ${width} px`);
@@ -2813,7 +2815,10 @@ for (const theme of OFFICIAL) {
             await compactMoment(tab, "playing", false);
             await tab.mouse.click(frame.x + 20, frame.y + 24);
             await checkPause("mouse", false);
-            await activatePause(() => pause.click(), `mouse Pause at ${width} px`);
+            await compactMoment(tab, "loading", false);
+            await checkPause("mouse", false);
+            await activatePause(() => pause.click(), `mouse Pause while loading at ${width} px`);
+            await compactMoment(tab, "playing", false);
           }
           await bar.focus();
           if (television) {
@@ -2846,7 +2851,9 @@ for (const theme of OFFICIAL) {
             return missing;
           });
           assert.deepEqual(missingFocus, [], `focus at ${width} px by ${television ? "TV" : "keyboard"}`);
-          await activatePause(() => bar.press("Enter"), `Pause by key at ${width} px`);
+          await compactMoment(tab, "loading", false);
+          await checkPause(television ? "TV" : "keyboard", false);
+          await activatePause(() => bar.press("Enter"), `Pause by key while loading at ${width} px`);
           if (!television && width < 340) {
             await compactMoment(tab, "notice", false);
             const lines = await root.locator(".notice-text").evaluate((node) => {
