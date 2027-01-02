@@ -15,6 +15,7 @@ import cat.lux.designtokens.Density
 import cat.lux.designtokens.Overrides
 import cat.lux.designtokens.ThemeTokenId
 import cat.lux.designtokens.Tokens
+import androidx.compose.ui.unit.Density as ComposeDensity
 import cat.lux.designtokens.Color as TokenColor
 import cat.lux.designtokens.Context as TokenContext
 
@@ -61,14 +62,16 @@ internal fun LuxUiThemeColor.toCompose(): Color =
 
 internal class LuxStyle(
     tokens: Tokens,
+    private val density: ComposeDensity,
     private val theme: LuxUiThemeTokens? = null,
 ) {
-    val target = number(ThemeTokenId.TargetMinimum, tokens.lux_token_target_sminimum).dp
-    val tight = number(ThemeTokenId.SpacingTight, tokens.lux_token_spacing_stight).dp
-    val small = number(ThemeTokenId.SpacingSmall, tokens.lux_token_spacing_ssmall).dp
-    val medium = number(ThemeTokenId.SpacingMedium, tokens.lux_token_spacing_smedium).dp
-    val buttonRadius = number(ThemeTokenId.PlayerButtonRadius, tokens.lux_token_player_sbutton_sradius).dp
-    val panelRadius = number(ThemeTokenId.RadiusMedium, tokens.lux_token_radius_smedium).dp
+    val target =
+        layoutSize(ThemeTokenId.TargetMinimum, tokens.lux_token_target_sminimum, MENU_MAXIMUM_TARGETS)
+    val tight = layoutSize(ThemeTokenId.SpacingTight, tokens.lux_token_spacing_stight, multiplier = 2)
+    val small = layoutSize(ThemeTokenId.SpacingSmall, tokens.lux_token_spacing_ssmall, multiplier = 2)
+    val medium = layoutSize(ThemeTokenId.SpacingMedium, tokens.lux_token_spacing_smedium, multiplier = 2)
+    val buttonRadius = layoutSize(ThemeTokenId.PlayerButtonRadius, tokens.lux_token_player_sbutton_sradius)
+    val panelRadius = layoutSize(ThemeTokenId.RadiusMedium, tokens.lux_token_radius_smedium)
 
     val scrim = color(ThemeTokenId.ColorSurfaceScrim, tokens.lux_token_color_ssurface_sscrim)
     val panel = color(ThemeTokenId.ColorSurfaceOverlay, tokens.lux_token_color_ssurface_soverlay)
@@ -89,18 +92,18 @@ internal class LuxStyle(
     val body =
         TextStyle(
             color = color(ThemeTokenId.ColorTextPrimary, tokens.lux_token_color_stext_sprimary),
-            fontSize = number(ThemeTokenId.TypographyFont_sizeBody, tokens.lux_token_typography_sfont_usize_sbody).sp,
+            fontSize = fontSize(ThemeTokenId.TypographyFont_sizeBody, tokens.lux_token_typography_sfont_usize_sbody),
         )
     val caption =
         TextStyle(
             color = color(ThemeTokenId.ColorTextSecondary, tokens.lux_token_color_stext_ssecondary),
             fontSize =
-                number(ThemeTokenId.TypographyFont_sizeCaption, tokens.lux_token_typography_sfont_usize_scaption).sp,
+                fontSize(ThemeTokenId.TypographyFont_sizeCaption, tokens.lux_token_typography_sfont_usize_scaption),
         )
     val title =
         TextStyle(
             color = color(ThemeTokenId.ColorTextPrimary, tokens.lux_token_color_stext_sprimary),
-            fontSize = number(ThemeTokenId.TypographyFont_sizeTitle, tokens.lux_token_typography_sfont_usize_stitle).sp,
+            fontSize = fontSize(ThemeTokenId.TypographyFont_sizeTitle, tokens.lux_token_typography_sfont_usize_stitle),
             fontWeight =
                 FontWeight(
                     number(ThemeTokenId.TypographyFont_weightBold, tokens.lux_token_typography_sfont_uweight_sbold)
@@ -120,12 +123,34 @@ internal class LuxStyle(
         fallback: TokenColor,
     ): Color = theme?.colors?.get(id.id)?.toCompose() ?: fallback.toCompose()
 
+    private fun layoutSize(
+        id: ThemeTokenId,
+        fallback: Double,
+        multiplier: Int = 1,
+    ) = dimension(id, fallback) { with(density) { (it.dp * multiplier).toPx() } }.dp
+
+    private fun fontSize(
+        id: ThemeTokenId,
+        fallback: Double,
+    ) = dimension(id, fallback) { with(density) { it.sp.toPx() } }.sp
+
+    private fun dimension(
+        id: ThemeTokenId,
+        fallback: Double,
+        pixels: (Float) -> Float,
+    ): Float {
+        val value = theme?.numbers?.get(id.id)?.toFloat() ?: return fallback.toFloat()
+        return value.takeIf { it.isFinite() && it >= 0f && pixels(it) <= MAX_PACKED_DIMENSION_PX }
+            ?: fallback.toFloat()
+    }
+
     private fun number(
         id: ThemeTokenId,
         fallback: Double,
     ): Double = theme?.numbers?.get(id.id) ?: fallback
 
     private companion object {
+        private const val MAX_PACKED_DIMENSION_PX = 8190f
         private const val SPINNER_TURN_IN_LONG_DURATIONS = 3
     }
 }

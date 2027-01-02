@@ -97,7 +97,10 @@ The built-in Compose caption painter is tracked in #192.
 Every colour, size, radius, font size and duration comes from the tokens of the resolved theme, which `LuxUi`
 publishes as `themeTokens` from the [theme sections](ui-projection.md#theme-sections). The renderer looks them up by the
 generated `ThemeTokenId` identifiers. A theme that changes reaches the controls without a reload. A `LuxChromeState`
-without theme tokens draws the generated [design tokens](../reference/design-tokens.md).
+without theme tokens draws the generated [design tokens](../reference/design-tokens.md). Theme dimensions that
+exceed Compose's packed layout constraints at the current density use the corresponding generated value. The check
+includes the widest menu width derived from the control target and both sides of padding. Font sizes account for the
+system font scale.
 
 The scheme, contrast and dynamic range follow the application's `LuxUi.reportContexts`, and the palette follows
 `LuxUi.reportGamut`. Compose reports the system's motion preference.
