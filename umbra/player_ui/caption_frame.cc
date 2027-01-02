@@ -809,6 +809,11 @@ std::string WriteDocument(const Collected& collected,
     out.Int(bitmap.width);
     out.Key("height");
     out.Int(bitmap.height);
+    if (bitmap.root_aspect_ratio > 0 &&
+        std::isfinite(bitmap.root_aspect_ratio)) {
+      out.Key("root_aspect_ratio");
+      out.Double(bitmap.root_aspect_ratio);
+    }
     out.Key("region");
     if (bitmap.has_region) {
       out.Begin('{');

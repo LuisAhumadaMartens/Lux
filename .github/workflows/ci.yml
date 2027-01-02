@@ -1960,7 +1960,7 @@ jobs:
           LUX_ASSET_OFFLINE: "1"
           LUX_RUN_REMOTE_DASH_PLAYBACK: "1"
         run: |
-          vod='^conformance\.dash_playback\.(lux-dash-audio-segment-base|dashif-testvector-(segmenttemplate-number|segmenttimeline|multi-period))$'
+          vod='^conformance\.dash_playback\.(lux-dash-(audio-segment-base|multi-period)|dashif-testvector-(segmenttemplate-number|segmenttimeline|multi-period))$'
           status=0
           xvfb-run -a ctest --preset debug -R "$vod" --parallel 4 --no-tests=error \
             --output-junit "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" || status=$?
@@ -1968,6 +1968,7 @@ jobs:
             --output-junit "$RUNNER_TEMP/reports/junit/dash-playback.xml" || status=$?
           python3 tools/ci/check_required_ctest_results.py "$RUNNER_TEMP/reports/junit/dash-vod-playback.xml" \
             conformance.dash_playback.lux-dash-audio-segment-base \
+            conformance.dash_playback.lux-dash-multi-period \
             conformance.dash_playback.dashif-testvector-segmenttemplate-number \
             conformance.dash_playback.dashif-testvector-segmenttimeline \
             conformance.dash_playback.dashif-testvector-multi-period

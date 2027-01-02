@@ -338,11 +338,11 @@ The cue records its region as `region_x_percent`, `region_y_percent`, `region_wi
 `0 0` when neither supplies one. The extent comes from the region and defaults to the whole container, and the
 parser clips both to the container. The cue also carries `root_aspect_ratio`, the ratio that the root's
 `ttp:displayAspectRatio` gives, or else its `ittp:aspectRatio`, both as two positive integers, and `0` when neither is
-valid. The desktop renderer fits a root container of that ratio inside the video picture, centred, or uses the whole
-picture when the ratio is `0`, and stretches the bitmap to fill its rectangle of that container, as imscJS 1.1.5 does
-([captions and the controls](desktop-ui.md#captions-and-the-controls)). The web caption layer still draws the bitmap into
-the rectangle of the whole video picture, keeping the image's aspect ratio and centring it, until #2772. It gets the
-rectangle from the caption frame and the pixels from `lux_player_read_caption_bitmap` ([caption projection](ui-projection.md)).
+valid. The desktop and web renderers fit a centred root container of that ratio inside the video picture or use
+the whole picture when the ratio is unspecified. They stretch each bitmap to fill its region of the container,
+as imscJS 1.1.5 does ([captions and the controls](desktop-ui.md#captions-and-the-controls)). The web caption
+layer reads the region and root aspect ratio from the caption frame and the pixels from
+`lux_player_read_caption_bitmap` ([caption projection](ui-projection.md)).
 The SwiftUI and Compose renderers do not draw bitmap cues yet (#2773, #2774).
 Each document keeps its decoded bitmaps within `max_bitmap_bytes` (64 MiB by default) and counts them against
 `max_cues`.
