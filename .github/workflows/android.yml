@@ -781,6 +781,37 @@ jobs:
           grep -q 'Average bitrate:' reports/sample-statistics.xml
           adb shell input keyevent KEYCODE_BACK
           check_focus statistics_button statistics-return
+          for button in settings_button add_subtitles_button open_file_button presets_button; do
+            adb shell input keyevent KEYCODE_DPAD_LEFT
+            check_focus "$button" "return-$button"
+          done
+
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          adb shell input keyevent KEYCODE_DPAD_DOWN
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          dump_sample preset-fullscreen
+          adb shell input keyevent KEYCODE_BACK
+          check_focus presets_button preset-playback-return
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import xml.etree.ElementTree as ET
+          from urllib.parse import urljoin
+
+          catalogue = json.loads(pathlib.Path("tools/site/demo/presets.json").read_text(encoding="utf-8"))
+          urls = {urljoin("https://lux.cat/demo/", entry["url"]) for entry in catalogue}
+          fullscreen = ET.parse("reports/sample-preset-fullscreen.xml")
+          sample_nodes = [node for node in fullscreen.iter("node") if node.get("package") == "cat.lux.sample.tv"]
+          if not sample_nodes or any(node.get("resource-id", "").endswith(":id/presets_button")
+                                     for node in sample_nodes):
+              raise SystemExit("Selecting a preset did not show the fullscreen sample.")
+
+          toolbar = ET.parse("reports/sample-preset-playback-return.xml")
+          if not any(node.get("package") == "cat.lux.sample.tv"
+                     and node.get("class") == "android.widget.EditText"
+                     and node.get("text") in urls for node in toolbar.iter("node")):
+              raise SystemExit("The stream URL field did not retain the selected preset.")
+          PY
 
       - name: Run the deliberately failing canary
         if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"
