@@ -93,7 +93,7 @@ Settled decisions. Open questions live in
 | [0085](0085-carry-pcm-across-the-port-boundary-in-one-layout.md) | Carry PCM across the port boundary in one layout, and skip a track the device cannot decode | Accepted on merge |
 | [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md) | Commit one ad model per load from explicit offers and report the choice | Accepted |
 | [0087](0087-move-captions-around-visible-ui.md) | Move captions around visible UI | Accepted on merge |
-| [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones without element fullscreen | Accepted on merge |
+| [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones | Accepted on merge |
 | [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md) | Host the bundled video decoder inside the Apple sample-buffer player | Accepted on merge |
 | [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md) | Publish the shape of the picture for renderers that do not draw it | Accepted on merge |
 | [0091](0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md) | Pass audio output settings in the player config under platform-neutral keys | Accepted on merge |
