@@ -2,7 +2,133 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-84 settings in the `ui` namespace. See the [settings reference index](README.md).
+91 settings in the `ui` namespace. See the [settings reference index](README.md).
+
+<a id="ui.compact.ad_actions"></a>
+
+## `ui.compact.ad_actions`
+
+Keep player-owned ad actions in one row and show Skip as text.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.messages"></a>
+
+## `ui.compact.messages`
+
+Use compact notices, reconnecting text and a fixed error details heading.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.reconnect_in_bar"></a>
+
+## `ui.compact.reconnect_in_bar`
+
+Show reconnecting text in the space between the controls.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.replay"></a>
+
+## `ui.compact.replay`
+
+Use centred Replay and hide the seek line and control glass at the end of playback.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.settings_menu"></a>
+
+## `ui.compact.settings_menu`
+
+Use narrower settings categories and align the sheet or drawer heading with Close.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.statistics"></a>
+
+## `ui.compact.statistics`
+
+Use larger text in the small statistics panel and give later rows the full width in narrow players.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.compact.touch_seek_captions"></a>
+
+## `ui.compact.touch_seek_captions`
+
+Hide subtitles during a touch seek in a narrow player.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
 
 <a id="ui.controls.auto_hide_ms"></a>
 

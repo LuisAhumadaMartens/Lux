@@ -400,6 +400,13 @@ struct UiConfig {
   bool touch_picture_play_pause = false;
   bool main_action_at_start = false;
   bool focus_ring = false;
+  bool compact_replay = false;
+  bool compact_statistics = false;
+  bool compact_settings_menu = false;
+  bool compact_messages = false;
+  bool compact_reconnect_in_bar = false;
+  bool compact_ad_actions = false;
+  bool compact_touch_seek_captions = false;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
   bool volume_beside_play = false;
   SkipFeedback skip_feedback = SkipFeedback::kIcon;

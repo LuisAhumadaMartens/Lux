@@ -184,6 +184,13 @@ export interface LuxSettingValues {
   "text.window_opacity_percent": number;
   "tracks.audio.prefer_descriptions": boolean;
   "tracks.audio.preferred_languages": readonly string[];
+  "ui.compact.ad_actions": boolean;
+  "ui.compact.messages": boolean;
+  "ui.compact.reconnect_in_bar": boolean;
+  "ui.compact.replay": boolean;
+  "ui.compact.settings_menu": boolean;
+  "ui.compact.statistics": boolean;
+  "ui.compact.touch_seek_captions": boolean;
   "ui.controls.auto_hide_ms": number;
   "ui.controls.auto_hide_touch_ms": number;
   "ui.controls.auto_hide_tv_ms": number;

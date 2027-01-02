@@ -4,6 +4,13 @@ enum SettingThemeability {
     static func forKey(_ key: String) -> Self {
         switch key {
         case "text.caption_style.id": .optional
+        case "ui.compact.ad_actions": .optional
+        case "ui.compact.messages": .optional
+        case "ui.compact.reconnect_in_bar": .optional
+        case "ui.compact.replay": .optional
+        case "ui.compact.settings_menu": .optional
+        case "ui.compact.statistics": .optional
+        case "ui.compact.touch_seek_captions": .optional
         case "ui.controls.auto_hide_ms": .optional
         case "ui.controls.auto_hide_touch_ms": .optional
         case "ui.controls.auto_hide_tv_ms": .optional

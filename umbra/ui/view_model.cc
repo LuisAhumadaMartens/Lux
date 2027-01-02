@@ -224,6 +224,13 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.touch_picture_play_pause = config.touch_picture_play_pause;
   section.main_action_at_start = config.main_action_at_start;
   section.focus_ring = config.focus_ring;
+  section.compact_replay = config.compact_replay;
+  section.compact_statistics = config.compact_statistics;
+  section.compact_settings_menu = config.compact_settings_menu;
+  section.compact_messages = config.compact_messages;
+  section.compact_reconnect_in_bar = config.compact_reconnect_in_bar;
+  section.compact_ad_actions = config.compact_ad_actions;
+  section.compact_touch_seek_captions = config.compact_touch_seek_captions;
   section.video_fit = config.video_fit;
   section.video_fill_mode = config.video_fill_mode;
   section.video_fill_color = config.video_fill_color;

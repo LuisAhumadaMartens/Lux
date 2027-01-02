@@ -716,6 +716,104 @@ since = "0.1.0"
 description = "How keyboard focus is drawn on a computer."
 
 [[settings]]
+key = "ui.compact.replay"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Use centred Replay and hide the seek line and control glass at the end of playback."
+
+[[settings]]
+key = "ui.compact.statistics"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Use larger text in the small statistics panel and give later rows the full width in narrow players."
+
+[[settings]]
+key = "ui.compact.settings_menu"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Use narrower settings categories and align the sheet or drawer heading with Close."
+
+[[settings]]
+key = "ui.compact.messages"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Use compact notices, reconnecting text and a fixed error details heading."
+
+[[settings]]
+key = "ui.compact.reconnect_in_bar"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Show reconnecting text in the space between the controls."
+
+[[settings]]
+key = "ui.compact.ad_actions"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Keep player-owned ad actions in one row and show Skip as text."
+
+[[settings]]
+key = "ui.compact.touch_seek_captions"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Hide subtitles during a touch seek in a narrow player."
+
+[[settings]]
 key = "ui.progress.ad_marks"
 type = "enum"
 default = "block"
