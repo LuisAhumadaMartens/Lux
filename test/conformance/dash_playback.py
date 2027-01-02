@@ -212,7 +212,7 @@ def play(options, source, relay=None):
             ]}), encoding="utf-8")
             timeout = (LIVE_PLAYER_TIMEOUT_SECONDS if options.live_periods
                        else REFRESH_PLAYER_TIMEOUT_SECONDS)
-        elif options.remote:
+        elif options.duration is not None:
             timeout += math.ceil(options.duration)
         command = player_command(options.player, log, scenario, (), source)
         if options.clock_offset_ms is not None:
