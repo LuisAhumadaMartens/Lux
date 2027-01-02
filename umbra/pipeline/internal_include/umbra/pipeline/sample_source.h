@@ -210,6 +210,10 @@ class SampleSource {
   }
   virtual void Seek(penumbra::SeekTicket ticket,
                     penumbra::MediaTime decode_position) = 0;
+  [[nodiscard]] virtual bool RetryStartupVideo(penumbra::MediaTime position) {
+    static_cast<void>(position);
+    return false;
+  }
   [[nodiscard]] virtual bool SelectAudioTrack(std::string_view id) {
     static_cast<void>(id);
     return false;

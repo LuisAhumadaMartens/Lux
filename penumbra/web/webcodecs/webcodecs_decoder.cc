@@ -21,6 +21,7 @@
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/codec_rejection.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
@@ -674,11 +675,16 @@ class WebCodecsDecoder final : public Decoder {
       return;
     }
     switch (fault) {
-      case CodecFault::kNotSupported:
-        Fail(absl::UnimplementedError(absl::StrCat(
-                 "the browser does not decode this stream: ", message)),
-             PortErrorCategory::kCapability, RecoveryHint::kFatal);
+      case CodecFault::kNotSupported: {
+        auto status = absl::UnimplementedError(
+            absl::StrCat("the browser does not decode this stream: ", message));
+        if (type_ == StreamType::kVideo && !has_output_) {
+          status = StartupVideoRejection(std::move(status));
+        }
+        Fail(std::move(status), PortErrorCategory::kCapability,
+             RecoveryHint::kFatal);
         return;
+      }
       case CodecFault::kDecode:
         if (has_output_) {
           Resynchronise(message);
@@ -802,8 +808,12 @@ absl::StatusOr<std::unique_ptr<Decoder>> CreateWebCodecsDecoder(
     return configuration.status();
   }
   if (output->SupportsCodec(*configuration) == CodecSupport::kUnsupported) {
-    return absl::UnimplementedError(
+    auto status = absl::UnimplementedError(
         absl::StrCat("the browser has no decoder for ", configuration->codec));
+    if (type == StreamType::kVideo) {
+      return StartupVideoRejection(std::move(status));
+    }
+    return status;
   }
   auto decoder = std::make_unique<WebCodecsDecoder>(
       std::move(output), std::move(callbacks), config,

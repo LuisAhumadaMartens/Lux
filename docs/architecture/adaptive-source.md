@@ -17,6 +17,13 @@ capability rank among their renditions. A supported punch-out or smooth
 texture path ranks ahead of uncertain support, and an unsupported choice
 ranks last. Ties preserve the matching set across periods and use manifest
 order at startup.
+If the browser refuses the selected Dynamic Adaptive Streaming over HTTP
+(DASH) video configuration before the
+first decoded frame, the pipeline tries the highest-ranked remaining set
+and chooses its output again. Refused sets stay unavailable in that period
+for the current load. The pipeline preserves the playback request and
+position while replacing the output. If no eligible set remains, the
+codec error reaches the player.
 For audio the source applies the player's configured preferred-language list
 using RFC 4647 basic filtering and truncation. When the initial HLS video
 specifies an audio group, only renditions in that group are candidates. For

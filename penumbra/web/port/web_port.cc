@@ -19,6 +19,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/callback_dispatcher.h"
+#include "penumbra/interface/codec_rejection.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/decoder_types.h"
@@ -720,9 +721,13 @@ class WebPort final : public Port, public PortableAudioConverterProvider {
       }
       if (canvas ? !WebCodecsPlays(stream, config.decoder.prefer_hardware)
                  : !MediaSourcePlays(stream.info)) {
-        return absl::UnimplementedError(
+        auto status = absl::UnimplementedError(
             absl::StrCat("the committed web output cannot play track ",
                          stream.info.track_id));
+        if (type == StreamType::kVideo) {
+          return StartupVideoRejection(std::move(status));
+        }
+        return status;
       }
     }
     return absl::OkStatus();

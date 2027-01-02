@@ -123,6 +123,7 @@ class AdaptiveSource final : public SampleSource {
       penumbra::MediaTime latest_key_frame) const override;
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override;
+  [[nodiscard]] bool RetryStartupVideo(penumbra::MediaTime position) override;
   void SetMediaLoading(bool enabled) override;
   void Close() override;
 
