@@ -275,7 +275,9 @@ new value, or reset it. **Statistics** reads a snapshot from the player. The hos
 and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests
 enforce the sample's SDK import boundary. The packaging workflow uploads both APKs and launches the mobile release APK.
 On the Google TV emulator it launches the TV debug APK using the television launcher entry. Remote keys move focus
-through the toolbar, open the preset chooser and statistics dialog, and return focus to the invoking button after Back.
+through the toolbar in both directions, open the preset chooser and statistics dialog, and return focus to the invoking
+button after Back. Selecting a preset with the remote enters fullscreen. Back restores focus to **Presets** and leaves
+the selected URL in the stream field.
 
 The Google TV launcher assets use a 160 × 90 dp banner and an 80 × 80 dp icon, matching the
 [TV app quality checklist](https://developer.android.com/docs/quality-guidelines/tv-app-quality) pixel sizes at xhdpi.

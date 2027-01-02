@@ -1455,10 +1455,12 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("android-sample-tv-debug.apk", tv["run"])
         self.assertIn("android.intent.category.LEANBACK_LAUNCHER", tv["run"])
         self.assertIn("cat.lux.sample.tv/cat.lux.sample.MainActivity", tv["run"])
-        for key in ("KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_CENTER", "KEYCODE_BACK"):
+        for key in ("KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_DOWN",
+                    "KEYCODE_DPAD_CENTER", "KEYCODE_BACK"):
             self.assertIn(f"adb shell input keyevent {key}", tv["run"])
         for checkpoint in ("presets_button launch", "play_stream_button play",
-                           "presets_button presets-return", "statistics_button statistics-return"):
+                           "presets_button presets-return", "statistics_button statistics-return",
+                           "presets_button preset-playback-return"):
             self.assertIn(f"check_focus {checkpoint}", tv["run"])
         focus_check = next(shlex.split(line) for line in tv["run"].splitlines()
                            if line.lstrip().startswith("grep ") and 'reports/sample-$2.xml' in line)
