@@ -2594,7 +2594,7 @@ class Packer {
           SplitsTime(view_model_->progress.time_mode) && !row.end.empty() &&
           row.end.front().control != nullptr &&
           row.end.front().control->id == ControlId::kLive) {
-        row.start.push_back(std::move(row.end.front()));
+        row.start.push_back(row.end.front());
         row.end.erase(row.end.begin());
       }
       if (Shrink(row, budget)) {

@@ -10,7 +10,6 @@
 #include <variant>
 #include <vector>
 
-#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
