@@ -12,11 +12,12 @@ metadata needed for retries and live playback. The parser-backed implementations
 live in `umbra::manifest`, which the target-graph check keeps outside the
 pipeline's link dependencies.
 
-The source ranks video renditions and switching sets by output capability.
-A supported punch-out or smooth texture path ranks ahead of uncertain
-support, and an unsupported choice ranks last. Ties preserve the current
-matching set or rendition across DASH periods and use manifest order at
-startup. For audio the source applies the player's configured preferred-language list
+For DASH, the source ranks video switching sets by the highest output
+capability rank among their renditions. A supported punch-out or smooth
+texture path ranks ahead of uncertain support, and an unsupported choice
+ranks last. Ties preserve the matching set across periods and use manifest
+order at startup.
+For audio the source applies the player's configured preferred-language list
 using RFC 4647 basic filtering and truncation. When the initial HLS video
 specifies an audio group, only renditions in that group are candidates. For
 that group, or a single HLS audio group, it then prefers the default over an

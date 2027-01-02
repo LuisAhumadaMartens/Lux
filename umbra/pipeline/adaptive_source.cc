@@ -5869,7 +5869,11 @@ class AdaptiveSource::Impl final : public fetch::SegmentSink,
       selected_set = FirstPlayableSet(period, type);
     }
     if (type == penumbra::StreamType::kVideo) {
-      selected_set = PreferredVideoSet(period, selected_set);
+      const auto* preferred_set = PreferredVideoSet(period, selected_set);
+      if (preferred_set != nullptr && preferred_set != selected_set) {
+        return PreferredVideoTrack(*preferred_set,
+                                   preferred_set->tracks.front());
+      }
     }
     if (selected_set == nullptr) {
       return nullptr;

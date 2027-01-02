@@ -5552,6 +5552,8 @@ std::string DashPeriodVideo(bool hevc_confirmed) {
   av1_video.id = manifest::SwitchingSetId("av1");
   av1_video.type = penumbra::StreamType::kVideo;
   av1_video.tracks.push_back(
+      MakeCodecVideoTrack("hevc-alternative", "hvc1.1.6.L120.90"));
+  av1_video.tracks.push_back(
       MakeCodecVideoTrack("av1-second", "av01.0.08M.08"));
   second.switching_sets.push_back(manifest::Freeze(std::move(av1_video)));
   second.switching_sets.push_back(manifest::Freeze(std::move(matching_video)));
@@ -5559,6 +5561,7 @@ std::string DashPeriodVideo(bool hevc_confirmed) {
   config.presentation =
       std::make_shared<const manifest::Presentation>(std::move(presentation));
   config.initial_position = penumbra::MediaTime::FromSeconds(4);
+  config.settings = StartupSnapshot(1'000'000, false);
   auto capabilities = std::make_shared<FixedCapabilityProvider>();
   capabilities->answers.emplace(
       penumbra::CodecId::kHevc,
