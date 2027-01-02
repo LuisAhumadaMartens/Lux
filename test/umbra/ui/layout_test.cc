@@ -447,6 +447,7 @@ TEST(ThemeLayoutView, TheAdBandIsFixedAndFollowsTheLayoutRows) {
 TEST(ThemeLayoutView, AThemeWithSpacingPlacesTheAdControlsBesidePlay) {
   UiConfig config = ConfigFor(Cases()[0]);
   config.control_spacing = ControlSpacing{};
+  config.detailed_menu = true;
   Harness harness(config);
   Populate(harness);
   harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi,
@@ -458,6 +459,7 @@ TEST(ThemeLayoutView, AThemeWithSpacingPlacesTheAdControlsBesidePlay) {
   harness.Send(AdSkipAvailable{});
   const auto snapshot = harness.Snapshot();
   EXPECT_TRUE(snapshot->layout.ad_band.empty());
+  EXPECT_EQ(FindControl(snapshot->controls.controls, ControlId::kHdr), nullptr);
   const LayoutItemView* trailing = FindItem(snapshot->layout, "trailing");
   ASSERT_NE(trailing, nullptr);
   ASSERT_GE(trailing->controls.size(), 2U);

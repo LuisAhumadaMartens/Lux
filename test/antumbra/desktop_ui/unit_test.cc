@@ -10289,23 +10289,22 @@ TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
   EXPECT_TRUE(small.MenuCoversChrome());
 }
 
-void TouchMenuInQuality(umbra::ui::Harness& harness) {
+void TouchMenuOpen(umbra::ui::Harness& harness) {
+  MenuOpen(harness);
   harness.Send(umbra::ui::UseInput{.kind = umbra::ui::InputKind::kTouch});
-  MenuInQuality(harness);
+}
+
+void TouchMenuInQuality(umbra::ui::Harness& harness) {
+  TouchMenuOpen(harness);
+  harness.Send(umbra::ui::MenuPick{.index = 1});
 }
 
 TEST_F(LayoutTest, ACompactTouchPanelLeavesTwentyPixelsOfPicture) {
   settings_menu_ = "panel";
   volume_touch_ = true;
   for (const float width : {339.0F, 400.0F, 479.0F}) {
-    for (const auto open : {MenuOpen, MenuInQuality}) {
-      const Layout layout = Compute(
-          [open](umbra::ui::Harness& harness) {
-            harness.Send(
-                umbra::ui::UseInput{.kind = umbra::ui::InputKind::kTouch});
-            open(harness);
-          },
-          Size{width, 225});
+    for (const auto open : {TouchMenuOpen, TouchMenuInQuality}) {
+      const Layout layout = Compute(open, Size{width, 225});
       ASSERT_TRUE(layout.menu.has_value());
       ASSERT_TRUE(layout.menu->look.has_value());
       EXPECT_TRUE(layout.MenuCoversChrome());

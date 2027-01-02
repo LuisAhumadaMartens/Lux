@@ -206,8 +206,7 @@ const MenuNode* FindMenuNode(const MenuNode* root, std::string_view id) {
 }
 
 void FillHdr(const UiState& state, const UiConfig& config, ControlView& view) {
-  if (InAdBreak(state) ||
-      !AllowsViewportControl(config.viewport_controls, view.id) ||
+  if (!AllowsViewportControl(config.viewport_controls, view.id) ||
       (config.viewport_controls == ViewportControls::kUpright &&
        (state.media.live || (config.theme_layout != nullptr &&
                              config.theme_layout->name == "inline")))) {
@@ -425,6 +424,9 @@ void OrderByLayout(const theme::ThemeLayout& layout,
 }
 
 bool Offered(const UiState& state, ControlId id) {
+  if (id == ControlId::kHdr) {
+    return !InAdBreak(state);
+  }
   if (id == ControlId::kReplayCentre) {
     return ReplayAvailable(state);
   }

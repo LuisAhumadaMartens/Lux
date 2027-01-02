@@ -118,7 +118,7 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_EFFECT_", (
                 "REQUEST_PRESENTATION BACK_TO_APP CUSTOM_ACTION MENU_CHOICE "
                 "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH AD_PAUSE AD_RESUME "
-                "PLAY_NEXT")),
+                "PLAY_NEXT PLUGIN_CHOICE")),
             ("LUX_UI_INTENT_", (
                 "TOGGLE_PLAY PLAY PAUSE SEEK_STEPS SEEK_TO_FRACTION "
                 "SCRUB_BEGIN SCRUB_MOVE SCRUB_END SCRUB_CANCEL SET_VOLUME "
