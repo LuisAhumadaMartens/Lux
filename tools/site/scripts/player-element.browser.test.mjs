@@ -328,7 +328,8 @@ test("the skip circle stays around its number while it turns", async () => {
         const middles = await player.locator(".skip-feedback").evaluate(async (feedback) => {
           const face = feedback.querySelector(".skip-face");
           const ring = face.querySelector("svg");
-          const turn = ring.getAnimations().find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
+          const turn = face.querySelector(".skip-ring").getAnimations()
+            .find((animation) => animation.effect.getKeyframes().some(({ rotate }) => rotate !== undefined));
           face.style.animation = "none";
           face.style.transition = "none";
           face.getBoundingClientRect();
