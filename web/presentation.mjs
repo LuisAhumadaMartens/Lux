@@ -21,7 +21,6 @@ export function isPhone(win = globalThis.window) {
   if (win?.matchMedia?.("(pointer: coarse)")?.matches !== true) {
     return false;
   }
-
   const { width, height } = win.screen ?? {};
   return Number.isFinite(width) && Number.isFinite(height) && Math.min(width, height) < PHONE_SHORT_SIDE_CSS_PX;
 }
@@ -38,6 +37,7 @@ export function orientationLockFor(preference, videoWidth, videoHeight) {
 
 export function resolveFullscreenMode({
   preference = "auto", element, pseudo, nativeVideo, videoPresentable = true, phone = false, adActive = false,
+  preferNativeVideo = phone,
 }) {
   const wanted = PREFERENCES[preference] ?? "auto";
   const canPresentVideo = nativeVideo && videoPresentable && !adActive;
@@ -50,7 +50,7 @@ export function resolveFullscreenMode({
   if (wanted === FullscreenMode.ELEMENT && element) {
     return FullscreenMode.ELEMENT;
   }
-  if (phone && canPresentVideo) {
+  if (phone && canPresentVideo && (preferNativeVideo || !element)) {
     return FullscreenMode.NATIVE_VIDEO;
   }
   if (element) {
@@ -380,6 +380,7 @@ export class PresentationController {
       element: allowElement && element,
       pseudo: typeof this.#dialog.showModal === "function",
       phone,
+      preferNativeVideo: typeof video.webkitSetPresentationMode === "function",
       nativeVideo: typeof video.webkitEnterFullscreen === "function",
       videoPresentable: this.#videoVisible() && (video.webkitSupportsFullscreen !== false || (phone && automatic))
         && inlineVideoGeometry(video).rotation === 0,

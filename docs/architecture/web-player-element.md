@@ -788,7 +788,8 @@ The `rotate-hint` can still appear for wide or square video in upright pseudo-fu
 unused and orientation locking is requested. It clears after 3.5 seconds, when the device turns, or when an
 error appears. Native video fullscreen uses system controls.
 
-On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
+Only Apple's video presentation mode counts as native phone fullscreen. Other phones keep element fullscreen with the
+Lux controls. On Chrome for Android, the orientation lock follows entry into element fullscreen and is dropped on exit.
 The Apple SDK's full screen controller declares its supported orientations and requests a geometry update
 from the same setting (ADR-0069). tvOS does not rotate.
 

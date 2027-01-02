@@ -10,6 +10,19 @@ test("auto picks element fullscreen where the browser has it on a non-phone", ()
   assert.equal(resolveFullscreenMode({ ...capable, phone: true }), FullscreenMode.NATIVE_VIDEO);
 });
 
+test("auto keeps element fullscreen on phones whose video only has the older entry method", async () => {
+  assert.equal(resolveFullscreenMode({ ...capable, phone: true, preferNativeVideo: false }), FullscreenMode.ELEMENT);
+  assert.equal(resolveFullscreenMode({ ...capable, element: false, phone: true, preferNativeVideo: false }),
+    FullscreenMode.NATIVE_VIDEO);
+  const t = setup();
+  let entries = 0;
+  t.video.webkitEnterFullscreen = () => { entries += 1; };
+  t.controller.attach();
+  assert.equal(t.controller.fullscreenMode, "element");
+  await t.controller.enterFullscreen();
+  assert.equal(entries, 0);
+});
+
 test("auto prefers native video on phones and preserves the tablet fallback", () => {
   assert.equal(resolveFullscreenMode({ element: false, pseudo: true, nativeVideo: true, phone: true }), FullscreenMode.NATIVE_VIDEO);
   assert.equal(resolveFullscreenMode({ element: false, pseudo: true, nativeVideo: false, phone: true }), FullscreenMode.PSEUDO);
@@ -413,6 +426,7 @@ test("native entry runs synchronously from the request while an MSE video is sti
   automatic.video.webkitSupportsFullscreen = false;
   automatic.video.srcObject = { managedMediaSource: true };
   let automaticEntries = 0;
+  automatic.video.webkitSetPresentationMode = () => {};
   automatic.video.webkitEnterFullscreen = () => {
     automaticEntries += 1;
     automatic.video.dispatchEvent(new Event("webkitbeginfullscreen"));
