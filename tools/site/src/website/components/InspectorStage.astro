@@ -1,0 +1,19 @@
+---
+import { sitePath } from "../../site.mjs";
+import { inspector } from "../content.mjs";
+import Places from "../Places.astro";
+import Words from "../Words.astro";
+const { t, lang, tag } = Astro.props;
+const moments = Object.entries(inspector.moments).map(([value, text]) => [value, t(text)]);
+---
+<section class="view" aria-label={t("inspectThemes")}>
+  <img class="perch" src={sitePath+"walk.svg"} alt=""/>
+  <div class="frame">
+    <div class="stage" data-size="large">
+      <Places lang={lang}/>
+      <div class="screen" data-live><lux-player id="player" controls lang={tag}></lux-player></div>
+    </div>
+  </div>
+  <Words name="moment" label={t("moment")} options={moments} bare/>
+  <p id="message" role="alert" hidden data-live></p>
+</section>

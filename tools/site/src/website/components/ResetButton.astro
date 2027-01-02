@@ -1,0 +1,5 @@
+---
+import Icon from "./Icon.astro";
+const { id, label } = Astro.props;
+---
+<button type="button" id={id} class="quiet reset"><Icon name="reset"/>{label}</button>

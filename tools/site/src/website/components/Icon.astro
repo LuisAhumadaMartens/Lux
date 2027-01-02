@@ -1,0 +1,5 @@
+---
+import { WEBSITE_ICONS } from "../../../public/generated/icons/icons.mjs";
+const { name } = Astro.props;
+---
+<Fragment set:html={WEBSITE_ICONS[name]}/>

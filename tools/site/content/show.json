@@ -1,0 +1,38 @@
+[
+  {
+    "id": "subtitles",
+    "title": "subtitlesMakeRoom",
+    "description": "subtitlesStepDescription",
+    "field": "track"
+  },
+  {
+    "id": "remote",
+    "title": "noMouseNeeded",
+    "description": "remoteStepDescription"
+  },
+  {
+    "id": "quality",
+    "title": "qualityWithoutStops",
+    "description": "qualityStepDescription",
+    "field": "height",
+    "options": [
+      [
+        "auto",
+        "Automatic"
+      ],
+      [
+        "1080",
+        "1080p"
+      ],
+      [
+        "360",
+        "360p"
+      ]
+    ]
+  },
+  {
+    "id": "ads",
+    "title": "adsInTheSameLook",
+    "description": "adStepDescription"
+  }
+]

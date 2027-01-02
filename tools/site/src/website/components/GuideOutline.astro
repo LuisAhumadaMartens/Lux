@@ -1,0 +1,13 @@
+---
+import Landscape from "../Landscape.astro";
+const { t, slug, root, lang, headings, action, sample } = Astro.props;
+---
+<aside class="outline" aria-label={t("onThisPage")}>
+  <h2>{t("onThisPage")}</h2>
+  {headings.map(h => <a href={"#"+h.slug}>{h.text}</a>)}
+  <a class="sample" href={sample}>
+    <div><Landscape lang={lang}/><span aria-hidden="true">▶</span></div>
+    {t(action)} ↗
+  </a>
+  {slug === "live-streaming" && <a class="also" href={root+"demo/?preset=golden-gate-dash"}>{t("tryDash")} ↗</a>}
+</aside>
