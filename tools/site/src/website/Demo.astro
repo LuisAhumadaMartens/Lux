@@ -17,10 +17,10 @@ const films = websiteFilms();
 const still = film => assets+filmPicture(film.id);
 const design = root+"guides/designing-a-theme/";
 ---
-<Shell title={t("HLS and DASH player demo")} description={t("Play HLS, DASH, MP4 or WebM in your browser, change the theme and try subtitles, ads and every setting of the Lux video player.")} page="demo" lang={lang} path="demo/">
+<Shell title={t("hlsAndDashPlayerDemo")} description={t("demoDescription")} page="demo" lang={lang} path="demo/">
   <main id="main" class="wrap bench" data-default-theme={defaultTheme}>
-    <h1 class="unseen">{t("Demo")}</h1>
-    <section class="view" aria-label={t("Demo")}>
+    <h1 class="unseen">{t("demo")}</h1>
+    <section class="view" aria-label={t("demo")}>
       <img class="perch" src={assets+"perch.svg"} alt=""/>
       <div class="frame">
         <div class="screen">
@@ -29,22 +29,22 @@ const design = root+"guides/designing-a-theme/";
         </div>
       </div>
       <div class="readout">
-        <span id="engine-status" data-live role="status" data-state="loading">{t("Loading the playback engine…")}</span>
+        <span id="engine-status" data-live role="status" data-state="loading">{t("loadingThePlaybackEngine")}</span>
       </div>
       <p id="message" role="alert" hidden></p>
     </section>
 
     <aside class="shelf" aria-labelledby="shelf-title">
-      <ThemeList themes={themes} title={t("Themes")}/>
+      <ThemeList themes={themes} title={t("themes")}/>
       <div class="shelf-actions">
-        <a id="inspect-open" href={root+"inspect/"}>{t("Inspect themes")}</a>
-        {marketplaceOpen && <a href={root+"marketplace/"}>{t("Marketplace")}</a>}
-        <a href={design}>{t("Design your own")}</a>
+        <a id="inspect-open" href={root+"inspect/"}>{t("inspectThemes")}</a>
+        {marketplaceOpen && <a href={root+"marketplace/"}>{t("marketplace")}</a>}
+        <a href={design}>{t("designYourOwn")}</a>
       </div>
     </aside>
 
     <section class="videos" aria-labelledby="videos-title">
-      <h2 id="videos-title">{t("Videos")}</h2>
+      <h2 id="videos-title">{t("videos")}</h2>
       <ul id="preset-list">
         {films.map(film => <li class="film" data-film={film.id}>
           <button type="button" class="film-play" aria-label={t("Play")+" "+film.title}>
@@ -58,12 +58,12 @@ const design = root+"guides/designing-a-theme/";
         </li>)}
         <li class="film own">
           <button type="button" id="own-open" aria-labelledby="own-title" aria-expanded="false" aria-controls="source-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-          <div class="film-line"><div class="film-name"><strong id="own-title">{t("Use your own")}</strong></div></div>
-          <p>{t("The address of an HLS, DASH, MP4 or WebM video.")}</p>
+          <div class="film-line"><div class="film-name"><strong id="own-title">{t("useYourOwn")}</strong></div></div>
+          <p>{t("ownVideoIntroduction")}</p>
         </li>
       </ul>
       <form id="source-form" novalidate hidden>
-        <div class="form-title"><label for="source-input">{t("Your own video")}</label><button type="button" id="own-close" class="bin" aria-label={t("Close")} title={t("Close")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <div class="form-title"><label for="source-input">{t("yourOwnVideo")}</label><button type="button" id="own-close" class="bin" aria-label={t("close")} title={t("close")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
         <div class="row">
           <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" aria-describedby="source-input-note" placeholder="https://example.com/stream.m3u8"/>
           <button type="submit" class="strong">{t("Play")}</button>
@@ -71,53 +71,53 @@ const design = root+"guides/designing-a-theme/";
         <p id="source-input-note" class="note" role="alert" data-live hidden></p>
         <button type="button" id="captions" aria-expanded="false" aria-controls="subtitle-row">{t("+ Subtitles")}</button>
         <div id="subtitle-row" hidden>
-          <label for="subtitle-input">{t("Subtitle URL")}</label>
+          <label for="subtitle-input">{t("subtitleUrl")}</label>
           <input id="subtitle-input" name="sub" type="url" autocomplete="off" spellcheck="false" aria-describedby="subtitle-input-note" placeholder="https://example.com/subtitles.vtt"/>
           <p id="subtitle-input-note" class="note" role="alert" data-live hidden></p>
         </div>
-        <p class="hint"><span id="source-kind" data-live hidden></span>{t("Its server has to let other websites play it. The address is kept in this browser until you remove it.")}</p>
+        <p class="hint"><span id="source-kind" data-live hidden></span>{t("sourceAddressHelp")}</p>
       </form>
       <div id="own-videos" hidden>
-        <h3>{t("Your videos")}</h3>
+        <h3>{t("yourVideos")}</h3>
         <ul id="own-list" data-live></ul>
       </div>
     </section>
 
     <div id="theme-picker" class="desk">
       <section aria-labelledby="player-title">
-        <h2 id="player-title">{t("Player")}</h2>
-        <p>{t("Your page decides these. They stay when the theme changes.")}</p>
+        <h2 id="player-title">{t("player")}</h2>
+        <p>{t("demoPlayerIntroduction")}</p>
         <div id="theme-settings" class="fields" data-live></div>
       </section>
       <section aria-labelledby="theme-title">
-        <h2 id="theme-title">{t("Theme")}<span id="theme-name" data-live></span></h2>
-        <p>{t("The theme decides these. They come from its own file.")}</p>
+        <h2 id="theme-title">{t("theme")}<span id="theme-name" data-live></span></h2>
+        <p>{t("themeIntroduction")}</p>
         <div id="theme-options" class="fields" data-live hidden></div>
         {themes.map(theme => <div class="facts" data-theme={theme.id} hidden>
           <dl class="fields">{themeFacts(theme,t).map(([name,value]) => <div class="theme-field"><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
-          <a href={repository+"/blob/"+repositoryBranch+"/themes/"+theme.path+"/theme.json"}>{t("Open the file of this theme")} ↗</a>
+          <a href={repository+"/blob/"+repositoryBranch+"/themes/"+theme.path+"/theme.json"}>{t("openTheFileOfThisTheme")} ↗</a>
         </div>)}
       </section>
       <section id="sample-ad" aria-labelledby="ad-title">
         <h2 id="ad-title">{t("Ad")}</h2>
-        <p>{t("Plays over the film, then the film continues.")}</p>
+        <p>{t("sampleAdIntroduction")}</p>
         <div class="fields">
-          <div class="theme-field"><label for="ad-muted">{t("Starts muted")}</label><input type="checkbox" id="ad-muted" checked/></div>
-          <div class="theme-field"><label for="ad-count">{t("Ads in the break")}</label><span class="select"><select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span></div>
-          <div class="theme-field"><label for="ad-skip">{t("Can be skipped after 5 seconds")}</label><input type="checkbox" id="ad-skip"/></div>
-          <div class="theme-field"><label for="ad-link">{t("Has a link")}</label><input type="checkbox" id="ad-link"/></div>
+          <div class="theme-field"><label for="ad-muted">{t("startsMuted")}</label><input type="checkbox" id="ad-muted" checked/></div>
+          <div class="theme-field"><label for="ad-count">{t("adsInTheBreak")}</label><span class="select"><select id="ad-count"><option value="1">1</option><option value="2">2</option></select></span></div>
+          <div class="theme-field"><label for="ad-skip">{t("canBeSkippedAfter5Seconds")}</label><input type="checkbox" id="ad-skip"/></div>
+          <div class="theme-field"><label for="ad-link">{t("hasALink")}</label><input type="checkbox" id="ad-link"/></div>
         </div>
-        <button type="button" id="ad-play" class="strong" disabled>{t("Play a sample ad")}</button>
+        <button type="button" id="ad-play" class="strong" disabled>{t("playASampleAd")}</button>
       </section>
       <button type="button" id="theme-reset" class="quiet reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5A8 8 0 1 1 4 13M4.5 4.5v5h5"/></svg>{t("Reset")}</button>
     </div>
 
     <details class="advanced">
-      <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{t("All engine settings")} <small>{t("For developers")}</small></summary>
-      <label for="filter">{t("Find a setting")}</label>
+      <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{t("allEngineSettings")} <small>{t("forDevelopers")}</small></summary>
+      <label for="filter">{t("findASetting")}</label>
       <div class="finder">
-        <input type="search" placeholder={t("Try buffering or audio")} id="filter"/>
-        <button type="button" class="clear" aria-label={t("Clear search")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+        <input type="search" placeholder={t("tryBufferingOrAudio")} id="filter"/>
+        <button type="button" class="clear" aria-label={t("clearSearch")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
       </div>
       <div id="settings" data-live data-titles={JSON.stringify(settingGroups(lang))}></div>
     </details>

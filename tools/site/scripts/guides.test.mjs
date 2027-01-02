@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { docsRoot } from "../src/docs.mjs";
 import { groups } from "../src/website/guides.mjs";
-import { summaries } from "../src/website/summaries.mjs";
+import { languages, localeContent } from "../src/website/languages.mjs";
 
 const listed = groups.flatMap(([, pages]) => pages);
 const written = readdirSync(join(docsRoot, "guides"))
@@ -18,8 +18,7 @@ test("the website publishes every guide once", () => {
 
 test("every guide but the translated web guide has a summary in both languages", () => {
   for (const [slug] of listed) {
-    if (slug !== "web") {
-      assert.equal(summaries[slug]?.length, 2, `summaries of ${slug}`);
-    }
+    if (slug === "web") continue;
+    for (const { id } of languages.slice(1)) assert.ok(localeContent(id).guideSummaries[slug], id + "/" + slug);
   }
 });

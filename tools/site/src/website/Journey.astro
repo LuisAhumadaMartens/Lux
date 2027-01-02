@@ -1,13 +1,14 @@
 ---
+import { showcase } from "./content.mjs";
 import { sitePath } from "../site.mjs";
 import { guidePath } from "./guides.mjs";
-import { languages, localeRoot, translator } from "./languages.mjs";
+import { languages, localeContent, localeRoot, translator } from "./languages.mjs";
 import { websiteThemes } from "./themes.mjs";
 const { lang } = Astro.props;
 const t = translator(lang);
 const tag = languages.find(item => item.id === lang).tag;
 const still = sitePath+"films/moment-shore.webp";
-const devices = [["laptop","settings"],["tv","settings"],["tablet","scrub"],["phone","settings"],["wide","statistics"]];
+const { journeyDevices: devices } = showcase;
 const themes = websiteThemes();
 const size = themes.length / devices.length;
 const stops = themes.map((theme, i) => {
@@ -19,8 +20,8 @@ const stops = themes.map((theme, i) => {
 ---
 <section id="themes" class="journey" aria-labelledby="themes-title">
   <div class="journey-head wrap">
-    <h2 id="themes-title">{t("Every theme is its own experience.")}</h2>
-    <p>{t("Each one has its own controls, movement and character. Scroll to meet our curated collection.")} <a href={localeRoot(lang)+guidePath("designing-a-theme")}>{t("Design your own theme")}</a></p>
+    <h2 id="themes-title">{t("everyThemeIsItsOwnExperience")}</h2>
+    <p>{t("journeyIntroduction")} <a href={localeRoot(lang)+guidePath("designing-a-theme")}>{t("designYourOwnTheme")}</a></p>
   </div>
   <div class="track">
     <div class="pin">
@@ -34,7 +35,7 @@ const stops = themes.map((theme, i) => {
                 <lux-player id="journey-player" controls lang={tag}></lux-player>
                 <div class="cover">
                   <img src={still} width="1280" height="720" alt="" loading="lazy"/>
-                  <button aria-label={t("Play the film")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+                  <button aria-label={t("playTheFilm")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
                 </div>
               </div>
               <i class="island"></i>
@@ -44,9 +45,9 @@ const stops = themes.map((theme, i) => {
       </div>
       <p class="problem" role="alert" data-live hidden></p>
       <div class="titles">
-        {stops.map(({ name, description }, i) => <p class:list={{ now: i === 0 }}><strong>{name}</strong><span>{t(description)}</span></p>)}
+        {stops.map(({ id, name }, i) => <p class:list={{ now: i === 0 }}><strong>{name}</strong><span>{localeContent(lang).themeDescriptions[id]}</span></p>)}
       </div>
-      <div class="rail" role="group" aria-label={t("Themes")}>
+      <div class="rail" role="group" aria-label={t("themes")}>
         <div>{stops.map(({ name }, i) => <button type="button" aria-pressed={i === 0 ? "true" : "false"}>{name}</button>)}</div>
       </div>
     </div>

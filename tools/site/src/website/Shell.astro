@@ -9,8 +9,9 @@ import { jsonLd } from "./structured-data.mjs";
 import { markSvg } from "./marks.mjs";
 import { moduleGraph } from "./modules.mjs";
 import { languages, localeRoot, runtime, translator } from "./languages.mjs";
-import { guideFallbacks, guidePath } from "./guides.mjs";
+import { guideFallbacks } from "./guides.mjs";
 import { alternates, pageMetadata } from "./metadata.mjs";
+import { navigation } from "./content.mjs";
 import { policyLinks } from "./policies.mjs";
 
 const { title, description, page = "docs", lang, path, original = false, data } = Astro.props;
@@ -28,11 +29,7 @@ const player = demo || home || page === "inspect";
 const scripted = demo || home || page === "docs";
 const section = ["inspect", "marketplace"].includes(page) ? "demo" : page;
 const mark = markSvg("white").replace(/<metadata>.*?<\/metadata>/s, "").replace(/<svg [^>]*>/, '<svg viewBox="211 225 546 546" width="36" height="36" aria-hidden="true">').replace('fill="#FFFFFF"', 'class="play"');
-const links = [
-  { text: "Home", href: root, page: "home" },
-  { text: "Docs", href: root + guidePath("start"), page: "docs" },
-  { text: "Demo", href: root + "demo/", page: "demo" }
-];
+const links = navigation.header;
 const entries = {
   demo: ["demo/boot.mjs", "demo/engine.mjs", "demo/demo.mjs", "lux/fetch-transport"],
   inspect: ["demo/inspect.mjs", "demo/engine.mjs", "lux/player-element", "lux/fetch-transport"]
@@ -90,19 +87,19 @@ const policy = [
   {player && <link rel="preconnect" crossorigin href="https://media.lux.cat"/>}
 </head>
 <body class={page} data-ui={JSON.stringify(runtime(lang))}>
-  <a class="skip" href="#main">{t("Skip to content")}</a>
+  <a class="skip" href="#main">{t("skipToContent")}</a>
   <div class="sky" aria-hidden="true"></div>
   <header class="wrap">
     <a class="brand" href={root}>
       <Fragment set:html={mark}/>
       <span class="wordmark">L<span>u</span>x</span>
     </a>
-    <nav aria-label={t("Main")}>
-      {links.map(link => <a href={link.href} aria-current={link.page === section ? "page" : undefined}>
+    <nav aria-label={t("main")}>
+      {links.map(link => <a href={root+link.path} aria-current={link.page === section ? "page" : undefined}>
         {t(link.text)}
       </a>)}
       <GitHub/>
-      <button id="language" aria-label={t("Language")} title={t("Language")} popovertarget="languages">
+      <button id="language" aria-label={t("language")} title={t("language")} popovertarget="languages">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
       </button>
       <div id="languages" popover="auto">
@@ -124,7 +121,7 @@ const policy = [
     <img src={assets+"sphinx.svg"} width="114" alt=""/>
     <span class="wordmark">L<span>u</span>x</span>
     {policyLinks.map(([slug, label]) => <a href={root+slug+"/"} aria-current={path === slug+"/" ? "page" : undefined}>{t(label)}</a>)}
-    <a href={sitePath+"roadmap/"}>{t("Roadmap")}</a>
+    <a href={sitePath+"roadmap/"}>{t("roadmap")}</a>
     <GitHub/>
   </footer>
   {demo && <div id="select-menu" popover="auto" role="listbox" data-live></div>}

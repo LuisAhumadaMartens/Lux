@@ -5,12 +5,13 @@ import { repositoryRoot } from "../docs.mjs";
 import { localeRoot } from "./languages.mjs";
 import { markdown } from "./markdown.mjs";
 
-export const policyLinks = [["licence", "Licence"], ["privacy", "Privacy"], ["trademarks", "Name and mark"]];
+import { navigation } from "./content.mjs";
+
+export const policyLinks = navigation.policies;
 export const policyPath = slug => slug + "/";
 
 export function policyFile(slug, lang) {
-  const file = lang === "en" ? join("policies", slug + ".md") : join("i18n", slug + "." + lang + ".md");
-  return join(repositoryRoot, "tools/site/src/website", file);
+  return join(repositoryRoot, "tools/site/content/policies", lang, slug + ".md");
 }
 
 export async function policies(lang) {
