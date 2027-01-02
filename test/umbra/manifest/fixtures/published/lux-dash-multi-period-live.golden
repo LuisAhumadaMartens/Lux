@@ -1,0 +1,29 @@
+presentation type=dynamic duration_us=unknown
+period id=dash/p/previous start_us=1750000000000000 duration_us=60000000
+set id=dash/10 type=audio language=es roles=main
+track id=dash/10/tone codecs=mp4a.40.2 bandwidth=64000 sample_rate=48000 channels=2
+addressing=number-template time_base=1/1 listed=30
+init=https://media.example/multi-period-live/tone/header.mp4
+segment=875000000 start_us=1750000000000000 duration_us=2000000 url=https://media.example/multi-period-live/tone/chunk-875000000.m4s
+segment=875000029 start_us=1750000058000000 duration_us=2000000 url=https://media.example/multi-period-live/tone/chunk-875000029.m4s
+set id=dash/20 type=video language= roles=main
+track id=dash/20/pattern codecs=avc1.64001e bandwidth=240000 width=480 height=270 frame_rate=25/1
+addressing=number-template time_base=1/1 listed=30
+init=https://media.example/multi-period-live/pattern/header.mp4
+segment=875000000 start_us=1750000000000000 duration_us=2000000 url=https://media.example/multi-period-live/pattern/chunk-875000000.m4s
+segment=875000029 start_us=1750000058000000 duration_us=2000000 url=https://media.example/multi-period-live/pattern/chunk-875000029.m4s
+period id=dash/p/current start_us=1750000060000000 duration_us=unknown
+set id=dash/10 type=audio language=es roles=main
+track id=dash/10/tone codecs=mp4a.40.2 bandwidth=64000 sample_rate=48000 channels=2
+addressing=number-template time_base=1/1 listed=0
+init=https://media.example/multi-period-live/tone/header.mp4
+open first=875000030 duration_ticks=2
+segment=875000030 start_us=1750000060000000 duration_us=2000000 url=https://media.example/multi-period-live/tone/chunk-875000030.m4s
+segment=875000031 start_us=1750000062000000 duration_us=2000000 url=https://media.example/multi-period-live/tone/chunk-875000031.m4s
+set id=dash/20 type=video language= roles=main
+track id=dash/20/pattern codecs=avc1.64001e bandwidth=240000 width=480 height=270 frame_rate=25/1
+addressing=number-template time_base=1/1 listed=0
+init=https://media.example/multi-period-live/pattern/header.mp4
+open first=875000030 duration_ticks=2
+segment=875000030 start_us=1750000060000000 duration_us=2000000 url=https://media.example/multi-period-live/pattern/chunk-875000030.m4s
+segment=875000031 start_us=1750000062000000 duration_us=2000000 url=https://media.example/multi-period-live/pattern/chunk-875000031.m4s
