@@ -26,11 +26,20 @@ final class SmokeTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    private func startServer() async throws -> String {
+    private func startServer(_ filename: String = "master.m3u8") async throws -> String {
         let resources = try XCTUnwrap(Bundle(for: SmokeTests.self).resourceURL)
         let server = try LoopbackServer(root: resources.appendingPathComponent("Fixtures"))
         addTeardownBlock { server.stop() }
-        return try await server.start() + "/master.m3u8"
+        return try await server.start() + "/" + filename
+    }
+
+    func testBundledQuickTimePlaysWithoutAnExternalHost() async throws {
+        let stream = try await startServer("progressive-h264-mp3.mov")
+        let app = launch(["-lux-url", stream, "-lux-autoplay"])
+        waitForPlayback(app, "QuickTime playback") {
+            $0.state == "playing" && $0.video && !$0.audio.isEmpty &&
+                $0.error.isEmpty && $0.position >= 6
+        }
     }
 
     private func launch(_ arguments: [String], catalogueFixture: String? = nil) -> XCUIApplication {
