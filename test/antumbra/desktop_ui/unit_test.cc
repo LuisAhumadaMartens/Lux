@@ -3577,6 +3577,23 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       EXPECT_EQ(
           live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
           ControlId::kLive);
+      ASSERT_TRUE(live.time_box.has_value());
+      ASSERT_TRUE(live.time_touch.has_value());
+      ASSERT_TRUE(live.live_clock_separator.has_value());
+      const Rect clock = *live.time_box;
+      const Rect hit = *live.time_touch;
+      const float text_height = live.time_font_size * kTimeLineHeight;
+      for (const Point point :
+           {Point{clock.Centre().x, clock.Centre().y - text_height / 2 - 19},
+            Point{clock.Centre().x, clock.Centre().y + text_height / 2 + 3},
+            Point{clock.x + 1, clock.Centre().y},
+            Point{clock.Right() + 7, clock.Centre().y}}) {
+        EXPECT_EQ(live.TouchClockAt(point), TimeSide::kPrimary);
+        EXPECT_FALSE(live.HitTest(point));
+      }
+      EXPECT_LT(badge->hit.Right(), clock.x);
+      EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
+      EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
     }
   }
 }
