@@ -73,6 +73,8 @@ const policy = [
   <script src={assets+"site.js"} is:inline></script>
   {(player || page === "marketplace") && <link rel="stylesheet" href={assets+"demo/design-tokens.css"} is:inline/>}
   <link rel="stylesheet" href={assets+"site.css"} is:inline/>
+  {(home || page === "inspect") && <link rel="stylesheet" href={assets+"places.css"} is:inline/>}
+  {home && <link rel="stylesheet" href={assets+"journey.css"} is:inline/>}
   <link rel="stylesheet" href={assets+(branding ? "brand.css" : home ? "home.css" : "workspace.css")} is:inline/>
   {scripted && <script src={assets+(home ? "preview.js" : "workspace.js")} is:inline defer></script>}
   {["home","inspect","marketplace","demo"].includes(page) && <script src={assets+"choices.js"} is:inline defer></script>}

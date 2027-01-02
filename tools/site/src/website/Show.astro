@@ -1,0 +1,52 @@
+---
+import { sitePath } from "../site.mjs";
+import { languages, translator } from "./languages.mjs";
+import Places from "./Places.astro";
+const { lang } = Astro.props;
+const t = translator(lang);
+const tag = languages.find(item => item.id === lang).tag;
+const still = sitePath+"films/moment-shore.webp";
+const steps = [
+  ["subtitles", "Subtitles make room", "They move up for the controls, then settle back down.", "track", languages.map(item => [item.id, item.label])],
+  ["remote", "No mouse needed", "A remote or a keyboard reaches every control. Try this one."],
+  ["quality", "Quality without stops", "Go from 360p to 1080p while the film keeps playing.", "height", [["auto",t("Automatic")],["1080","1080p"],["360","360p"]]],
+  ["ads", "Ads in the same look", "The film pauses, the ad plays, and the film goes on."],
+];
+---
+<section id="show" class="wrap" data-state="idle" aria-labelledby="show-title">
+  <div class="show-head">
+    <h2 id="show-title">{t("Made to adapt.")}</h2>
+    <p>{t("Customise your theme, switch screens and play an ad. See how Lux fits every scenario, all in one player.")}</p>
+  </div>
+  <div class="show-body">
+    <div class="frame">
+      <div class="stage" data-size="large">
+        <Places lang={lang} only="tv"/>
+        <div class="screen"><lux-player id="show-player" controls lang={tag}></lux-player></div>
+        <div class="cover">
+          <img src={still} width="1280" height="720" alt="" loading="lazy"/>
+          <button aria-label={t("Play the film")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
+        </div>
+      </div>
+      <p class="problem" role="alert" data-live hidden></p>
+    </div>
+    <div class="show-side">
+      <ol>
+        {steps.map(([id, title, text, name, options], i) => <li data-step={id} class:list={{ active: i === 0 }}>
+          <button type="button" aria-expanded={i === 0 ? "true" : "false"}>{t(title)}</button>
+          <div class="panel"><div><div>
+            <p>{t(text)}</p>
+            {options && <div class="words" role="group" aria-label={t(title)}>
+              {options.map(([value, label], j) => <label lang={name === "track" ? languages[j].tag : undefined}><input type="radio" name={"show-"+name} value={value} checked={name === "track" ? value === lang : j === 0}/>{label}</label>)}
+            </div>}
+            {id === "quality" && <p class="reading">{t("On screen")} <span id="show-size" data-live>–</span></p>}
+          </div></div></div>
+        </li>)}
+      </ol>
+      <p class="show-state"><button type="button" id="show-pause" data-live>
+        <svg viewBox="0 0 44 44" aria-hidden="true"><circle class="rim" cx="22" cy="22" r="20"/><circle class="left" cx="22" cy="22" r="20" pathLength="100"/><path class="pause" d="M17.500 15v14M26.500 15v14"/><path class="play" d="M17 14 31 22 17 30Z"/></svg>
+        <span>{t("Pause the tour")}</span><b aria-hidden="true"></b>
+      </button></p>
+    </div>
+  </div>
+</section>
