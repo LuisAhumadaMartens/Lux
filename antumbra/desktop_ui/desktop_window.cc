@@ -379,7 +379,7 @@ class DesktopWindow::Impl final
             if (ui_->Contexts().density != density) ShareTheme();
             DrainHostEffects();
           }
-          return consumed;
+          return consumed || alive.Expired();
         },
         [this](Point point, Uint64 time_ns, TouchButton button) {
           HandleMacTouchButton(point, time_ns, button);

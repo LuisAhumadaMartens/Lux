@@ -131,7 +131,7 @@ class Slide final : public FullscreenSlideMac {
     }
     TickAt(event.timestamp);
     if ((event.modifierFlags & NSEventModifierFlagControl) != 0) {
-      return false;
+      return true;
     }
     const bool finger = Elsewhere(point, event.timestamp);
     if (event.phase == NSEventPhaseBegan) draining_ = false;

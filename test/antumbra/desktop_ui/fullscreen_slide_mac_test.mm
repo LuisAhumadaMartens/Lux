@@ -20,6 +20,7 @@
 @property(nonatomic) NSEventPhase eventPhase;
 @property(nonatomic) NSEventPhase eventMomentum;
 @property(nonatomic) BOOL inverted;
+@property(nonatomic) NSEventModifierFlags modifiers;
 @end
 
 @implementation LuxSlideEvent
@@ -54,7 +55,7 @@
   return self.eventMomentum;
 }
 - (NSEventModifierFlags)modifierFlags {
-  return 0;
+  return self.modifiers;
 }
 @end
 
@@ -93,6 +94,7 @@ class FullscreenSlideMacTest : public testing::Test {
     event.eventMomentum = momentum;
     event.eventPhase = phase;
     event.inverted = inverted_;
+    event.modifiers = modifiers_;
     return HandleFullscreenSlideMacForTesting(*slide_, event);
   }
 
@@ -108,6 +110,7 @@ class FullscreenSlideMacTest : public testing::Test {
   bool allowed_ = true;
   bool fullscreen_ = false;
   bool inverted_ = false;
+  NSEventModifierFlags modifiers_ = 0;
   bool take_wheel_ = false;
   std::vector<TouchWheel> wheels_;
   std::vector<std::pair<Point, TouchButton>> buttons_;
@@ -128,6 +131,16 @@ TEST_F(FullscreenSlideMacTest, NativeWheelPreservesContactMotionAndLiftBeforeSdl
   EXPECT_TRUE(wheels_[0].finger);
   EXPECT_TRUE(wheels_[1].lift);
   EXPECT_TRUE(wheels_[2].momentum);
+  EXPECT_FALSE(slide_->TakeCompletion());
+}
+
+TEST_F(FullscreenSlideMacTest, ControlWheelDoesNotBecomeADragOrASlide) {
+  take_wheel_ = true;
+  MoveCursor(1, NSMakePoint(10, 10));
+  modifiers_ = NSEventModifierFlagControl;
+  EXPECT_TRUE(Scroll(1.02, 80));
+  EXPECT_TRUE(Scroll(1.03, 80, 0, NSEventPhaseBegan));
+  EXPECT_TRUE(wheels_.empty());
   EXPECT_FALSE(slide_->TakeCompletion());
 }
 

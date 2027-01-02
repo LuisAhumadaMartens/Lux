@@ -52,7 +52,8 @@ class InputTranslator {
   void SelectTouch() { using_touch_ = true; }
   bool SelectMouseForMotion(const SDL_Event& event);
   void SelectKeyboard() { interaction_.keyboard = true; }
-  void EndScroll(std::vector<umbra::ui::Input>& out);
+  void EndScroll(std::vector<umbra::ui::Input>& out,
+                 std::optional<std::int64_t> now_us = std::nullopt);
   void CancelInteraction(std::vector<umbra::ui::Input>& out);
 
   [[nodiscard]] const Interaction& GetInteraction() const {

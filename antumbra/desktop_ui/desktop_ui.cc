@@ -1070,12 +1070,13 @@ bool DesktopUi::ApplyInputDensity() {
 }
 
 void DesktopUi::ExpireScroll() {
+  const auto now_us = driver_.NowMicros();
   if ((!translator_.Scrolling() && !translator_.TouchWheelActive()) ||
-      driver_.NowMicros() - scroll_time_us_ < kScrollIdleMicros) {
+      now_us - scroll_time_us_ < kScrollIdleMicros) {
     return;
   }
   std::vector<umbra::ui::Input> inputs;
-  translator_.EndScroll(inputs);
+  translator_.EndScroll(inputs, now_us);
   for (umbra::ui::Input& input : inputs) {
     driver_.Dispatch(std::move(input));
   }

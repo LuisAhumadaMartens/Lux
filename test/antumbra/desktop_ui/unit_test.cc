@@ -1338,6 +1338,34 @@ Layout LayoutWithVolumeButton() {
   return layout;
 }
 
+TEST(InputTranslatorTest, MacVolumeWheelClosesFromTheEndOfTheGesture) {
+  using umbra::ui::ControlId;
+  Layout layout = LayoutWithVolumeButton();
+  ControlLayout volume;
+  volume.id = ControlId::kVolume;
+  volume.hit = Rect{245, 300, 96, 40};
+  volume.track = Rect{245, 318, 96, 4};
+  layout.closed_volume = volume;
+  InputTranslator translator;
+  translator.RevealVolume(0);
+  const TouchWheel wheel{.position = {220, 320},
+                         .motion = {24, 0},
+                         .time_ns = 1'000'000'000,
+                         .finger = true,
+                         .lift = false,
+                         .momentum = false};
+  const auto target = translator.TouchWheelTarget(wheel, layout, true);
+  ASSERT_EQ(target, ControlId::kVolume);
+  std::vector<umbra::ui::Input> inputs;
+  ASSERT_TRUE(translator.TranslateTouchWheel(wheel, layout, target, 1'000'000,
+                                             .5, inputs));
+  ASSERT_TRUE(Contains<umbra::ui::SetVolume>(inputs));
+  EXPECT_FALSE(translator.ExpireVolume(1'200'000));
+  translator.EndScroll(inputs, 1'420'000);
+  EXPECT_FALSE(translator.ExpireVolume(3'619'999));
+  EXPECT_TRUE(translator.ExpireVolume(3'620'000));
+}
+
 TEST(InputTranslatorTest, WindowLeaveSignalsPlayerExitFromPictureAndControls) {
   Layout layout = LayoutWithVolumeButton();
   ControlLayout seek;

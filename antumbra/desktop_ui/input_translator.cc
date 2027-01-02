@@ -301,6 +301,8 @@ bool InputTranslator::ExpireVolume(std::int64_t now_us) {
   }
   if (!volume_close_us_.has_value() || now_us < *volume_close_us_ ||
       drag_ == Drag::kVolume ||
+      (touch_wheel_.has_value() &&
+       touch_wheel_->control == ControlId::kVolume) ||
       (press_device_ == SDL_TOUCH_MOUSEID &&
        interaction_.pressed == ControlId::kMute)) {
     return false;
@@ -937,6 +939,8 @@ bool InputTranslator::TranslateTouchWheel(const TouchWheel& wheel,
       out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubBegin{
           .fraction = SliderFraction(*line, wheel.position)}});
     } else {
+      volume_open_us_.reset();
+      volume_close_us_.reset();
       volume_hovered_ = true;
     }
   }
@@ -972,7 +976,9 @@ bool InputTranslator::TranslateTouchWheel(const TouchWheel& wheel,
   return true;
 }
 
-void InputTranslator::EndScroll(std::vector<Input>& out) {
+void InputTranslator::EndScroll(std::vector<Input>& out,
+                                std::optional<std::int64_t> now_us) {
+  if (now_us.has_value()) now_us_ = *now_us;
   if (Scrolling()) {
     out.emplace_back(umbra::ui::Intent{umbra::ui::ScrubEnd{}});
   }
