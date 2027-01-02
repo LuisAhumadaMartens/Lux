@@ -6688,8 +6688,12 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const { bar } = range;
     let position;
-    const fingerFraction = this.#pointer?.finger ? this.#pointer.fraction
-      : this.#wheel?.finger && this.#wheel.state === "drag" ? this.#wheel.fraction : null;
+    const finger = this.#pointer?.finger ? this.#pointer
+      : this.#wheel?.finger && this.#wheel.state === "drag" ? this.#wheel : null;
+    const fingerFraction = finger?.fraction != null ? this.#fractionAt(finger.x, this.#fingerSeekRect()) : null;
+    if (fingerFraction !== null) {
+      this.#requestLineFrame();
+    }
     const landing = this.#seekLanding;
     if (landing !== null && (landing.bar !== this.#sections.seek_bar || globalThis.performance.now() > landing.until)) {
       this.#seekLanding = null;
@@ -8378,7 +8382,10 @@ export class LuxPlayerElement extends HTMLElement {
       }
       this.#send("SCRUB_BEGIN", { value: this.#fractionAt(pointer.x) });
     }
-    pointer.fraction = this.#fractionAt(clientX);
+    if (pointer.finger) {
+      pointer.x = clientX;
+    }
+    pointer.fraction = this.#fractionAt(clientX, pointer.finger ? this.#fingerSeekRect() : undefined);
     this.#send("SCRUB_MOVE", { value: pointer.fraction });
     if (pointer.finger) {
       this.#paintSeek();
@@ -8390,6 +8397,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (pointer === null || pointer.id !== event.pointerId) {
       return;
     }
+    this.#syncFingerSeek(pointer);
     this.#pointer = null;
     this.#setSeekContact(null);
     const { clientX } = this.#playerPoint(event);
@@ -8416,6 +8424,10 @@ export class LuxPlayerElement extends HTMLElement {
   #endFingerFeedback() {
     this.#parts.seekbar.removeAttribute("data-finger-scrub");
     this.#showSeekPreview(false);
+    if (this.#lineFrame !== null && !this.#seekLine.active) {
+      globalThis.cancelAnimationFrame(this.#lineFrame);
+      this.#lineFrame = null;
+    }
   }
 
   #onSeekPointerCancel(event) {
@@ -8429,6 +8441,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (pointer === null) {
       return;
     }
+    this.#syncFingerSeek(pointer);
     this.#pointer = null;
     this.#setSeekContact(null);
     if (pointer.fraction === null) {
@@ -8445,6 +8458,17 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#endFingerFeedback();
     this.#paintSeek();
+  }
+
+  #syncFingerSeek(pointer) {
+    if (!pointer.finger || pointer.fraction === null) {
+      return;
+    }
+    const fraction = this.#fractionAt(pointer.x, this.#fingerSeekRect());
+    if (fraction !== pointer.fraction) {
+      pointer.fraction = fraction;
+      this.#send("SCRUB_MOVE", { value: fraction });
+    }
   }
 
   #cancelSeek() {
@@ -8627,6 +8651,7 @@ export class LuxPlayerElement extends HTMLElement {
         if (!resume) wheel.x = clientX;
         wheel.fraction = this.#fractionAt(wheel.x, rect);
         this.#send("SCRUB_BEGIN", { value: wheel.fraction });
+        rect = this.#fingerSeekRect();
       }
     }
     wheel.rect = rect;
@@ -8800,6 +8825,11 @@ export class LuxPlayerElement extends HTMLElement {
     const lift = wheel.byMomentum ? null : wheelLift(wheel);
     if (lift !== null) {
       wheel.x = lift;
+    }
+    if (wheel.finger) {
+      wheel.rect = this.#fingerSeekRect();
+    }
+    if (lift !== null || wheel.finger) {
       this.#publishWheelPosition(wheel);
     }
     resetWheelGlide(wheel);

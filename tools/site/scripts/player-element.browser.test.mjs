@@ -3156,6 +3156,13 @@ test("Mac seek contact uses the touch-sized track and keeps the drawn head under
     const offset = contact - during.x - during.width * .72;
     await scrollSeekBar(page, [{ pixels: -17, offsetX: offset }], .72);
     await check(contact + 17);
+    await fixture(page, async ({ element }) => {
+      const line = element.shadowRoot.querySelector(".seek-line");
+      line.style.insetInline = "9% 11%";
+      await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
+      await new Promise((resolveFrame) => requestAnimationFrame(resolveFrame));
+    });
+    await check(contact + 17);
   });
 });
 
