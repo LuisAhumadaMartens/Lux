@@ -410,6 +410,7 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   the window. In an upright window it spans the width, and the controls and the captions are hidden while it is open.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
   those of the theme.
+- The panel shows its lower fade when more than 6 pixels of content remain below the visible area.
 - The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window
   Mute follows them, because the bar has no volume button there.
 - An official theme has the bar of `ViewportControls::kUpright` in a window that is higher than wide, from 240 pixels.

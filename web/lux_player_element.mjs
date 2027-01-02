@@ -237,6 +237,7 @@ const PICK_SECTION = 0x10000;
 const ARROW_DIRECTIONS = new Map([["ArrowUp", 0], ["ArrowDown", 1], ["ArrowLeft", 2], ["ArrowRight", 3]]);
 
 function setPlayerWidthMetrics(root) {
+  root.style.setProperty("--lux-menu-fade-opaque", "rgb(0, 0, 0)");
   for (const [metric, value] of Object.entries(playerWidthMetrics)) {
     const name = metric.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
     const css = metric === "menuFadeMinimum" ? `rgba(0, 0, 0, ${value})`
@@ -2084,12 +2085,15 @@ button[data-control="captions"][aria-pressed="false"]:not(:focus-visible) > .ico
 .root[data-width-small]:not([data-ad]) .menu-scroll {
   scrollbar-width: thin;
 }
-.root:not([data-ad]) .menu-scroll[data-more],
-.menu[data-menu-style="panel"] > .menu-scroll[data-more] {
+.root:not([data-ad]) .menu:not([data-menu-style="panel"]) > .menu-scroll[data-more] {
   mask-image: linear-gradient(currentcolor calc(100% - var(--lux-width-menu-fade-height)),
     var(--lux-width-menu-fade-minimum));
   mask-size: 100% calc(100% + 2 * var(--menu-scroll-inset));
   mask-position: center;
+}
+.menu[data-menu-style="panel"]:has(> .menu-scroll[data-more]) {
+  mask-image: linear-gradient(var(--lux-menu-fade-opaque) calc(100% - var(--lux-width-menu-fade-height)),
+    var(--lux-width-menu-fade-minimum));
 }
 .menu-close {
   display: none;
@@ -7344,11 +7348,13 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #syncMenuFade() {
-    const { menuScroll, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const columns = this.#showsColumns();
     for (const node of [menuScroll, menuList, menuOptions]) {
+      const threshold = node === menuScroll && menu.getAttribute("data-menu-style") === "panel"
+        ? playerWidthMetrics.panelFadeOverflow : 1;
       node.toggleAttribute("data-more", (node === menuScroll) !== columns
-        && node.scrollHeight > node.scrollTop + node.clientHeight + 1);
+        && node.scrollHeight - node.scrollTop - node.clientHeight > threshold);
     }
   }
 

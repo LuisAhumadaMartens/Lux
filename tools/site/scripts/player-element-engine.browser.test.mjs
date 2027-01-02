@@ -1424,21 +1424,20 @@ for (const [style, theme] of [
       await last.waitFor();
       assert.deepEqual(await roundedClips(), []);
       const scroller = menu.locator(style === "list" ? ".menu-options" : ".menu-scroll");
-      const scroll = await scroller.evaluate((node) => ({
-        distance: node.scrollHeight - node.clientHeight, mask: getComputedStyle(node).maskImage,
-      }));
-      assert.ok(scroll.distance > 0);
-      assert.notEqual(scroll.mask, "none");
+      const maskTarget = style === "panel" ? menu : scroller;
+      const distance = await scroller.evaluate((node) => node.scrollHeight - node.clientHeight);
+      assert.ok(distance > 0);
+      assert.notEqual(await maskTarget.evaluate((node) => getComputedStyle(node).maskImage), "none");
       const viewport = await scroller.boundingBox();
       assert.ok((await last.boundingBox()).y >= viewport.y + viewport.height);
       await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2);
-      await page.mouse.wheel(0, scroll.distance + 20);
-      await page.waitForFunction(([node, row]) => {
+      await page.mouse.wheel(0, distance + 20);
+      await page.waitForFunction(([node, row, masked]) => {
         const viewport = node.getBoundingClientRect();
         const box = row.getBoundingClientRect();
         return node.scrollTop > 0 && box.top >= viewport.top && box.bottom <= viewport.bottom
-          && getComputedStyle(node).maskImage === "none";
-      }, [await scroller.elementHandle(), await last.elementHandle()]);
+          && getComputedStyle(masked).maskImage === "none";
+      }, [await scroller.elementHandle(), await last.elementHandle(), await maskTarget.elementHandle()]);
       assert.deepEqual(failures, []);
     } finally {
       await close();

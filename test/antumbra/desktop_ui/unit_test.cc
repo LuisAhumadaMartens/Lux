@@ -9964,6 +9964,52 @@ TEST_F(LayoutTest, AShortSettingsPanelEndsWithItsLastRow) {
   }
 }
 
+TEST_F(LayoutTest, SettingsPanelFadesOnlyWithMoreThanSixPixelsBelow) {
+  settings_menu_ = "panel";
+  const Layout tall = Compute(MenuInQuality, Size{400, 225});
+  ASSERT_TRUE(tall.menu.has_value());
+  ASSERT_FALSE(tall.menu->more_below);
+  ASSERT_FALSE(tall.menu->rows.empty());
+  const float content_height = tall.menu->rows.back().hit.Bottom() + 6;
+  for (const float remaining : {7.0F, 6.0F, 0.0F}) {
+    SCOPED_TRACE(remaining);
+    const Layout layout =
+        Compute(MenuInQuality, Size{400, content_height - remaining});
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.menu->more_below, remaining > 6);
+    ASSERT_EQ(layout.menu->rows.size(), tall.menu->rows.size());
+    EXPECT_EQ(layout.menu->rows.back().label.text,
+              tall.menu->rows.back().label.text);
+  }
+}
+
+TEST_F(LayoutTest, GroupedSettingsPanelUsesTheSameFadeThreshold) {
+  settings_menu_ = "panel";
+  const auto open = [](umbra::ui::Harness& harness) {
+    testing::Playing(harness);
+    harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            VideoTracks(), "", {}, false, true, true,
+            {.detailed = true, .panel = true, .quality_bars = true})});
+    harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+    harness.Send(umbra::ui::MenuPick{.index = 0});
+  };
+  const Layout tall = Compute(open, Size{640, 360});
+  ASSERT_TRUE(tall.menu.has_value());
+  ASSERT_TRUE(
+      std::ranges::any_of(tall.menu->rows, [](const MenuRowLayout& row) {
+        return row.shape == MenuRowShape::kBar;
+      }));
+  constexpr float top_inset = 12;
+  const float fitting_height = 360 - tall.menu->panel.y + top_inset;
+  for (const float remaining : {7.0F, 6.0F, 0.0F}) {
+    SCOPED_TRACE(remaining);
+    const Layout layout = Compute(open, Size{640, fitting_height - remaining});
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.menu->more_below, remaining > 6);
+  }
+}
+
 TEST_F(LayoutTest, TheSettingsPanelHasTallerRowsForTouchAndTelevision) {
   settings_menu_ = "panel";
   volume_touch_ = true;
