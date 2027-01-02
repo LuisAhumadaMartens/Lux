@@ -299,6 +299,18 @@ dialog[open] {
   background: var(--lux-color-surface-base);
   overflow: hidden;
 }
+dialog[open] > slot[name="fullscreen"]::slotted(.root:not([data-turned])) {
+  position: absolute !important;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
+  width: auto !important;
+  height: auto !important;
+}
+dialog[open] > slot[name="fullscreen"]::slotted(.root[data-turned]) {
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) !important;
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2) !important;
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) !important;
+}
 dialog::backdrop {
   background: var(--lux-color-surface-base);
 }
