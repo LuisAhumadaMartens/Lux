@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { contextOptions, profiles } from "./profiles.mjs";
 
-export const defaultPreset = "big-buck-bunny-webm";
+export const defaultPreset = "golden-gate-hls";
 
 function recordDiagnostic(entries, message) {
   if (entries.length < 8) {

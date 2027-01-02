@@ -1,0 +1,41 @@
+---
+import { inspector } from "../content.mjs";
+import { websiteFilms } from "../films.mjs";
+import { languages } from "../languages.mjs";
+import Words from "../Words.astro";
+import ResetButton from "./ResetButton.astro";
+import ThemeFacts from "./ThemeFacts.astro";
+import ToggleField from "./ToggleField.astro";
+const { tag, t, themes, first } = Astro.props;
+const words = entries => Object.entries(entries).map(([value, text]) => [value, t(text)]);
+---
+<div class="desk">
+  <section aria-labelledby="screen-title">
+    <h2 id="screen-title">{t("screen")}</h2>
+    <p>{t("whereThePlayerIsShown")}</p>
+    <Words name="size" label={t("playerSize")} options={words(inspector.sizes)}/>
+    <Words name="size" label={t("onADevice")} options={words(inspector.devices)} chosen={null}/>
+    <Words name="film" label={t("video")} options={websiteFilms().map(film => [film.id, film.title])}/>
+  </section>
+  <section aria-labelledby="player-title">
+    <h2 id="player-title">{t("player")}</h2>
+    <p>{t("inspectorPlayerIntroduction")}</p>
+    <Words name="text" label={t("playerText")} options={languages.map(item => [item.tag, item.label])} chosen={tag}/>
+    <Words name="step" label={t("skipBy")} options={inspector.skipSteps.map(step => [String(step), step+" s"])}/>
+    <div class="pair"><button type="button" class="quiet" data-skip="-1">{t("skipBack")}</button><button type="button" class="quiet" data-skip="1">{t("skipForward")}</button></div>
+    <div class="fields">
+      <ToggleField id="statistics" name="statistics" label={t("Allow statistics")} checked/>
+      <ToggleField id="swipe" name="swipe" label={t("Slide to fullscreen")}/>
+    </div>
+  </section>
+  <section aria-labelledby="theme-title">
+    <h2 id="theme-title">{t("theme")}<span id="theme-name" data-live></span></h2>
+    <p>{t("themeIntroduction")}</p>
+    <div id="theme-options" data-live></div>
+    <Words name="skip" label={t("skippingShows")} options={words(inspector.skipFeedback)}/>
+  </section>
+  <div class="about">
+    {themes.map(theme => <ThemeFacts theme={theme} t={t} inspect hidden={theme.path !== first}/>)}
+  </div>
+  <ResetButton id="lab-reset" label={t("Reset")}/>
+</div>

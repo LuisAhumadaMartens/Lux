@@ -1,0 +1,146 @@
+[
+  {
+    "id": "web",
+    "label": "web",
+    "status": "playsToday",
+    "guide": "web",
+    "href": {
+      "type": "tree",
+      "path": "test/consumer/examples/web"
+    },
+    "description": "webExampleDescription",
+    "excerpts": [
+      {
+        "file": "test/consumer/examples/web/embed.html",
+        "lines": [
+          [
+            "<lux-player id=\"player\" controls></lux-player>"
+          ]
+        ]
+      },
+      {
+        "file": "test/consumer/examples/web/embed.mjs",
+        "lines": [
+          [
+            "const player = LuxPlayer.create(loaded.module, { video: element.videoElement });",
+            3
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "apple",
+    "label": "apple",
+    "status": "inDevelopment",
+    "guide": "apple",
+    "href": {
+      "type": "tree",
+      "path": "antumbra/apps/apple-sample"
+    },
+    "description": "appleExampleDescription",
+    "excerpts": [
+      {
+        "file": "tools/apple/swiftpm-consumer/Tests/LuxConsumerTests/PlaybackExample.swift",
+        "lines": [
+          [
+            "try player.setSource(source)"
+          ],
+          [
+            "try player.load()",
+            2
+          ]
+        ]
+      },
+      {
+        "file": "antumbra/apps/apple-sample/Sources/PlayerScreen.swift",
+        "lines": [
+          [
+            "LuxPlayerView(",
+            3
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "android",
+    "label": "android",
+    "status": "inDevelopment",
+    "guide": null,
+    "href": {
+      "type": "tree",
+      "path": "antumbra/apps/android-sample"
+    },
+    "description": "androidExampleDescription",
+    "excerpts": [
+      {
+        "file": "antumbra/apps/android-sample/src/main/kotlin/cat/lux/sample/MainActivity.kt",
+        "lines": [
+          [
+            "player = LuxPlayer()",
+            2
+          ],
+          [
+            "playerView = LuxPlayerComposeView(this).apply {",
+            4
+          ],
+          [
+            "player.source = address.toString()",
+            2
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "desktop",
+    "label": "desktop",
+    "status": "playsToday",
+    "guide": "cpp-cmake",
+    "href": {
+      "type": "blob",
+      "path": "test/consumer/examples/play_file.cc"
+    },
+    "description": "desktopExampleDescription",
+    "excerpts": [
+      {
+        "file": "test/consumer/examples/play_file.cc",
+        "lines": [
+          [
+            "auto player = umbra::player::Player::Create(std::move(options));"
+          ],
+          [
+            "player->set_src(argv[1]);",
+            2
+          ],
+          [
+            "player->Play([](const umbra::player::PlayResult&) {});"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cli",
+    "label": "cli",
+    "status": "playsToday",
+    "guide": "lux-cli",
+    "href": {
+      "type": "tree",
+      "path": "antumbra/apps/lux-cli"
+    },
+    "description": "cliExampleDescription",
+    "excerpts": [
+      {
+        "file": "docs/apps/lux-cli.md",
+        "lines": [
+          [
+            "lux-cli movie.mkv",
+            2
+          ]
+        ]
+      }
+    ]
+  }
+]

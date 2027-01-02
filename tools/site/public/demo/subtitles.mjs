@@ -1,6 +1,6 @@
 import { captionMode, followLanguage, homeSubtitles } from "./home-source.mjs";
 
-function withTracks(player, use) {
+export function withTracks(player, use) {
   const tracks = [...player.getTextTracks()];
   try {
     use(tracks);
@@ -28,13 +28,19 @@ function removeFilmSubtitles(player) {
 export function addFilmSubtitles(player, film, tag) {
   removeFilmSubtitles(player);
   if (film !== "golden-gate") return;
-  const language = tag.split("-")[0];
-  added.set(player, homeSubtitles.map(subtitle => {
+  const tracks = [];
+  addSubtitles(player, tag, track => tracks.push(track));
+  added.set(player, tracks);
+}
+
+export function addSubtitles(player, tag, receive = track => track.dispose()) {
+  const language = tag?.split("-")[0];
+  for (const subtitle of homeSubtitles) {
     const url = new URL("../films/" + subtitle.file, import.meta.url).href;
     const track = player.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language);
-    track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
-    return track;
-  }));
+    if (language !== undefined) track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
+    receive(track);
+  }
 }
 
 export function speak(element, tag) {

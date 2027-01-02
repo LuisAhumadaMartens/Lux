@@ -1,0 +1,52 @@
+---
+import Icon from "./components/Icon.astro";
+import { sitePath } from "../site.mjs";
+import { languages, translator } from "./languages.mjs";
+import { showSteps } from "./content.mjs";
+import Places from "./Places.astro";
+const { lang } = Astro.props;
+const t = translator(lang);
+const tag = languages.find(item => item.id === lang).tag;
+const still = sitePath+"films/moment-shore.webp";
+const tracks = languages.map(item => [item.id, item.label]);
+---
+<section id="show" class="wrap" data-state="idle" aria-labelledby="show-title">
+  <div class="show-head">
+    <h2 id="show-title">{t("madeToAdapt")}</h2>
+    <p>{t("showIntroduction")}</p>
+  </div>
+  <div class="show-body">
+    <div class="frame">
+      <div class="stage" data-size="large">
+        <Places lang={lang} only="tv"/>
+        <div class="screen"><lux-player id="show-player" controls lang={tag}></lux-player></div>
+        <div class="cover">
+          <img src={still} width="1280" height="720" alt="" loading="lazy"/>
+          <button aria-label={t("playTheFilm")}><Icon name="play"/></button>
+        </div>
+      </div>
+      <p class="problem" role="alert" data-live hidden></p>
+    </div>
+    <div class="show-side">
+      <ol>
+        {showSteps.map(({ id, title, description, field: name, options: choices }, i) => {
+          const options = name === "track" ? tracks : choices?.map(([value, label]) => [value, value === "auto" ? t(label) : label]);
+          return <li data-step={id} class:list={{ active: i === 0 }}>
+          <button type="button" aria-expanded={i === 0 ? "true" : "false"}>{t(title)}</button>
+          <div class="panel"><div><div>
+            <p>{t(description)}</p>
+            {options && <div class="words" role="group" aria-label={t(title)}>
+              {options.map(([value, label], j) => <label lang={name === "track" ? languages[j].tag : undefined}><input type="radio" name={"show-"+name} value={value} checked={name === "track" ? value === lang : j === 0}/>{label}</label>)}
+            </div>}
+            {id === "quality" && <p class="reading">{t("onScreen")} <span id="show-size" data-live>–</span></p>}
+          </div></div></div>
+        </li>;
+        })}
+      </ol>
+      <p class="show-state"><button type="button" id="show-pause" data-live>
+        <Icon name="tour_progress"/>
+        <span>{t("Pause the tour")}</span><b aria-hidden="true"></b>
+      </button></p>
+    </div>
+  </div>
+</section>

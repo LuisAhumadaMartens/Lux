@@ -314,7 +314,8 @@ a glass bar or three rows.
 - The ring turns once a second, and once every 3 seconds with reduced motion. Only the ring turns; its shadow stays
   still.
 - "Reconnecting…" stands 10 px below the ring, or below its disc in a theme with one, and the ring does not move for
-  it. In glass players under 480 px the attempt number is on the same line. With statistics open, the ring still moves to the free side.
+  it. At widths of at least 340 px and less than 620 px, landscape players with a glass control bar place the attempt
+  number on the same line with a 7 px gap. With statistics open, the ring still moves to the free side.
 - The wait before the ring appears, `ui.spinner.delay_ms`, is unchanged.
 
 `loading_ring.cc` places the ring (`PlaceLoadingRing`), `reconnect_layout.cc` puts the status below it, and

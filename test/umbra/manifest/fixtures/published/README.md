@@ -1,38 +1,24 @@
 # Published manifest fixtures
 
-Each file here is named after an entry in the [conformance manifest](../../../../conformance/manifest.yaml). A
-parser test reads the fixture and compares the presentation model with the `.golden` file of the same name. The
-files are manifest data only; no media is stored and no test here uses the network.
+The fixtures here contain manifest data. A parser test reads each fixture and compares the presentation model
+with the `.golden` file of the same name. The tests run offline.
 
-## DASH manifest snapshots
+## Authored DASH manifests
 
-`dash_published_mpd_test.cc` parses each `.mpd` file. Apart from the
-[SegmentBase stand-in](#segmentbase-stand-in), they are unmodified responses from the DASH-IF livesim2 service,
-retrieved on 27 December 2026.
-
-| Entry | Request URL | SHA-256 |
-|-------|-------------|---------|
-| `dashif-livesim2-testpic-2s-vod` | <https://livesim.dashif.org/vod/testpic_2s/Manifest.mpd> | `d7347dbe4904e80129f436d8b04da1caad202abd4892b13b1f3a57d5dfbdb612` |
-| `dashif-livesim2-segtimeline-1-testpic-2s-live` | <https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/Manifest.mpd?nowMS=1700000050000> | `6ce1f852e41d773a7a02a6ddfef4111276e12f3d17dac057beefbcbaf8d25219` |
-| `dashif-livesim2-testpic-2s-multi-period-live` | <https://livesim.dashif.org/livesim2/periods_60/testpic_2s/Manifest.mpd?nowMS=1700000050000> | `2c856e2b3b8d2748be60abd9dfb72d99701efe8ea3ee22208a112777a8520628` |
-
-The `nowMS` query parameter fixes the service clock, so the live manifests can be requested again.
-
-### Licence
-
-The manifests describe the `testpic_2s` asset of
-[livesim-content](https://github.com/Dash-Industry-Forum/livesim-content/blob/e747a3de00c94f5089fb53f031ea65e689c47a24/README.md)
-by the DASH Industry Forum, under the
-[Apache License 2.0](https://github.com/Dash-Industry-Forum/livesim-content/blob/e747a3de00c94f5089fb53f031ea65e689c47a24/LICENSE).
+`dash_published_mpd_test.cc` parses the four MPDs. The
+[conformance fixture replacement table](../../../../conformance/README.md#fixture-replacements)
+lists the three generated fixtures and the parser coverage they carry over from the former DASH-IF snapshots.
+The fixtures use invented representation names and media addresses and are licensed under
+[Apache License 2.0](../../../../../LICENSE).
 
 The `dashif-testvector-*` entries of the conformance manifest have no snapshot. Their terms are
 [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/), which does not give the redistribution
-permission that [ADR-0021](../../../../../docs/adr/0021-testing-strategy.md) asks of a stored copy. The livesim2
-snapshots cover the Number, `SegmentTimeline` and multi-period addressing that three of those entries register.
+permission that [ADR-0021](../../../../../docs/adr/0021-testing-strategy.md) asks of a stored copy. The generated
+fixtures cover numbered segments, `SegmentTimeline` and multi-period addressing.
 
 ### `SegmentBase` stand-in
 
-The livesim2 snapshots use `SegmentTemplate`, so `dashif-testvector-segmentbase-stand-in.mpd` takes the place of a
+The generated MPDs use `SegmentTemplate`, so `dashif-testvector-segmentbase-stand-in.mpd` takes the place of a
 snapshot of `dashif-testvector-segmentbase`. It was written for Lux and is under the
 [Apache License 2.0](../../../../../LICENSE), like the rest of the repository. It is not a copy or an adaptation of
 the published manifest: its names, bit rates, sample rates, duration and byte ranges are invented, and it describes

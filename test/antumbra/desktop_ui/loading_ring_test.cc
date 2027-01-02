@@ -460,6 +460,63 @@ TEST_F(LoadingRingTest, ReconnectingStandsBelowTheRingWhichDoesNotMove) {
   }
 }
 
+TEST_F(LoadingRingTest, CompactGlassReconnectAttemptSharesTheStatusBaseline) {
+  Open("cat.lux.theme.lantern");
+  for (const Locale locale :
+       {Locale::kEnglish, Locale::kSpanish, Locale::kCatalan, Locale::kRussian,
+        Locale::kPseudoMirrored}) {
+    for (const float width : {339.0F, 340.0F, 479.0F, 480.0F, 619.0F, 620.0F}) {
+      SCOPED_TRACE(absl::StrCat(width, " ", static_cast<int>(locale)));
+      const Size window{width, std::round(width * 9 / 16)};
+      Enter(testing::Reconnecting<umbra::ui::Harness>, window, locale);
+      const Layout layout = Place(window);
+      ASSERT_TRUE(layout.reconnecting.has_value());
+      const ReconnectLayout& status = *layout.reconnecting;
+      ASSERT_EQ(status.text.size(), 1U);
+      if (width == 339) {
+        EXPECT_TRUE(status.detail.empty());
+        continue;
+      }
+      ASSERT_EQ(status.detail.size(), 1U);
+      const TextBlock& title = status.text.front();
+      const TextBlock& detail = status.detail.front();
+      EXPECT_FLOAT_EQ(detail.font_size, 12);
+      if (width == 620) {
+        EXPECT_GT(detail.origin.y, title.origin.y);
+        continue;
+      }
+      EXPECT_FLOAT_EQ(detail.origin.y, title.origin.y);
+      const float title_right =
+          title.origin.x + (title.shaped.advance * title.font_size);
+      const float detail_right =
+          detail.origin.x + (detail.shaped.advance * detail.font_size);
+      const bool mirrored = locale == Locale::kPseudoMirrored;
+      const float gap = mirrored ? title.origin.x - detail_right
+                                 : detail.origin.x - title_right;
+      EXPECT_NEAR(gap, 7, kTolerance);
+      const float left = std::min(title.origin.x, detail.origin.x);
+      const float right = std::max(title_right, detail_right);
+      EXPECT_NEAR((left + right) / 2, width / 2, kTolerance);
+    }
+  }
+}
+
+TEST_F(LoadingRingTest, ReconnectAttemptStaysBelowStatusInOtherLayouts) {
+  for (const auto& [id, window] :
+       {std::pair{"cat.lux.theme.lantern", Size{390, 693}},
+        std::pair{"cat.lux.theme.beam", Size{600, 338}}}) {
+    SCOPED_TRACE(id);
+    Open(id);
+    Enter(testing::Reconnecting<umbra::ui::Harness>, window);
+    const Layout layout = Place(window);
+    ASSERT_TRUE(layout.reconnecting.has_value());
+    const ReconnectLayout& status = *layout.reconnecting;
+    ASSERT_EQ(status.text.size(), 1U);
+    ASSERT_EQ(status.detail.size(), 1U);
+    EXPECT_GT(status.detail.front().origin.y, status.text.front().origin.y);
+  }
+}
+
 TEST_F(LoadingRingTest, CaptionsReconnectingAndTheRingNeverTouch) {
   const auto ring_bottom = [](const SpinnerLayout& ring) {
     return ring.centre.y + (std::max(ring.ring_height, ring.disc) / 2);
@@ -468,8 +525,7 @@ TEST_F(LoadingRingTest, CaptionsReconnectingAndTheRingNeverTouch) {
     Open(id);
     std::vector<Size> windows;
     for (const float width : kLandscapeWidths) {
-      windows.emplace_back(width,
-                           static_cast<float>(std::round(width * 9 / 16)));
+      windows.emplace_back(width, std::round(width * 9 / 16));
     }
     windows.insert(windows.end(), kUprightWindows.begin(),
                    kUprightWindows.end());

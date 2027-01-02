@@ -809,7 +809,7 @@ test("with the built engine the page plays through the real bindings", { skip: !
 
 const guideExamples = join(repositoryRoot, "test/fixtures/theme_animation");
 const guideCases = {
-  "captions-toggle": { trigger: "TOGGLE_CAPTIONS", selector: '[data-part="underline"]', property: "stroke" },
+  "captions-toggle": { trigger: "TOGGLE_CAPTIONS", selector: '[data-control="captions"] [data-part="underline"]', property: "stroke" },
   "controls-show": { trigger: "SHOW_CONTROLS", selector: '[data-region="bottom"]', property: "opacity" },
   loading: { trigger: "load", selector: '[data-part="arc"]', property: "strokeDasharray" },
   "play-pause": { trigger: "TOGGLE_PLAY", selector: '[data-control="play_pause"] svg path', property: "d" },
@@ -837,6 +837,9 @@ async function guideTheme(example) {
   const fragment = JSON.parse(await readFile(join(guideExamples, `${example}.json`), "utf8"));
   const id = "cat.lux.test.guide";
   Object.assign(files["theme.json"], { ...fragment, id });
+  if (example === "captions-toggle") {
+    files["theme.json"].icons.captions_on = files["theme.json"].icons.captions;
+  }
   const timing = Object.values(fragment.animations)[0];
   return { id, bundle: JSON.stringify({ bundle: 1, files }), timing };
 }
@@ -906,9 +909,6 @@ async function checkGuideAnimation(page, { trigger, selector, property, duration
       await frame();
     }
     if (trigger === "TOGGLE_CAPTIONS") {
-      element.registerControl({
-        name: "guide_captions", labelKey: "menu.captions", iconToken: "icon.captions", slot: "leading",
-      });
       element.player.addTextTrack(1, "English", "en");
       await frame();
       await frame();
@@ -990,18 +990,26 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
     }, null, { timeout: 20000 });
     const appearance = await page.evaluate(() => {
       const root = document.getElementById("player").shadowRoot;
-      const style = getComputedStyle(root.querySelector("[data-caption-cue]"));
+      const cue = root.querySelector("[data-caption-cue]");
+      const style = getComputedStyle(cue);
       return {
         color: style.color,
         box: style.backgroundImage,
+        background: style.backgroundColor,
         padding: Number.parseFloat(style.paddingTop),
         radius: Number.parseFloat(style.borderTopLeftRadius),
+        shadow: cue.style.textShadow,
       };
     });
-    assert.equal(appearance.color, "rgb(248, 250, 252)");
-    assert.match(appearance.box, /linear-gradient\(rgba\(0, 0, 0, 0\.72/);
-    assert.ok(appearance.padding > 0);
-    assert.ok(appearance.radius > 0);
+    assert.deepEqual(appearance, {
+      color: "rgb(255, 255, 255)",
+      box: "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))",
+      background: "rgba(0, 0, 0, 0)",
+      padding: 0,
+      radius: 0,
+      shadow: "rgba(0, 0, 0, 0.85) 0em 0em 0.111em, " +
+        "rgba(0, 0, 0, 0.75) 0em 0.056em 0.222em, rgba(0, 0, 0, 0.5) 0em 0.111em 0.667em",
+    });
     const labels = await page.evaluate(() => document.getElementById("player").player.getTextTracks().map((track) => track.label));
     assert.deepEqual(labels, ["captions.vtt"]);
     const url = new URL(page.url());

@@ -1,0 +1,14 @@
+presentation type=static duration_us=3600000000
+period id=dash/p/pattern-hour start_us=0 duration_us=3600000000
+set id=dash/%230 type=audio language=es roles=main
+track id=dash/%230/tone codecs=mp4a.40.2 bandwidth=64000 sample_rate=48000 channels=2
+addressing=number-template time_base=1/1 listed=1800
+init=https://media.example/number-vod/tone/header.mp4
+segment=1 start_us=0 duration_us=2000000 url=https://media.example/number-vod/tone/chunk-1.m4s
+segment=1800 start_us=3598000000 duration_us=2000000 url=https://media.example/number-vod/tone/chunk-1800.m4s
+set id=dash/%231 type=video language= roles=main
+track id=dash/%231/pattern codecs=avc1.64001e bandwidth=240000 width=480 height=270 frame_rate=25/1
+addressing=number-template time_base=1/1 listed=1800
+init=https://media.example/number-vod/pattern/header.mp4
+segment=1 start_us=0 duration_us=2000000 url=https://media.example/number-vod/pattern/chunk-1.m4s
+segment=1800 start_us=3598000000 duration_us=2000000 url=https://media.example/number-vod/pattern/chunk-1800.m4s

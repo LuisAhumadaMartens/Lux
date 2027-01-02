@@ -95,6 +95,12 @@ The [Web ad matrix workflow](../process.md#continuous-integration) runs
 | OMID | A verification script run by IMA reads the access mode `limited` by default, and `full` when the setting asks for it |
 | Canary | An invisible overlay is reported, and a painted one takes the click, so the matrix cannot miss a masked ad |
 
+The desktop Safari job in the [Web MSE conformance workflow](../process.md#continuous-integration)
+also checks IMA Skip and the canary using Safari WebDriver and a locally served MP4 creative.
+It sends the click from the page viewport so the canary can intercept it. After the canary is
+removed, a second click ends the break and content playback resumes. The job saves a screenshot
+with the conformance traces if the check fails.
+
 The desktop suite also starts a pre-roll with the keyboard and tries to tab from Skip to the IMA click-through.
 If focus reaches the click-through, Enter must open the landing page, request the click-tracking beacon and emit
 `adclick` while the content stays paused. The test then uses the keyboard to skip. If the SDK supplies only a
