@@ -233,6 +233,7 @@ class ClassifyChangesTest(unittest.TestCase):
         for path in ("CMakePresets.json", "cmake/emsdk-version.txt",
                      "test/wasm/CMakeLists.txt", "web/wasm-loader.mjs", "tools/wasm/size-report.mjs",
                      "settings/schema/engine.toml", "tools/site/scripts/wasm-loader.test.mjs",
+                     "tools/site/scripts/web-sdk-package.browser.test.mjs",
                      "tools/web/types/positive.ts", "umbra/base/example.cc",
                      "test/umbra/base/example_test.cc",
                      "penumbra/interface/example.h", "vcpkg.json"):
