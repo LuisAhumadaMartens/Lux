@@ -829,7 +829,8 @@ session subscribes to it to call `adsManager.resize` with the matching view mode
 ### Short and narrow players
 
 The settings menu is never taller than the player. A list that continues below scrolls and fades at its lower end.
-For the panel style, the fade appears when more than 6 CSS pixels of content remain below the visible area.
+When more than 6 CSS pixels of content remain below the visible area, the panel style fades the whole panel
+over its bottom 36 CSS pixels, reaching 20% opacity at the edge.
 The live badge keeps the width of its label. In an unthemed live player below 340 CSS px, a label too long to fit
 beside the other controls gives way to the badge dot; the button keeps its accessible name.
 

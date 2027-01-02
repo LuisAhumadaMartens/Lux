@@ -1940,12 +1940,17 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
       const scroller = menu.querySelector(".menu-scroll");
       const host = element.getBoundingClientRect();
       const panel = menu.getBoundingClientRect();
-      const fades = scroller.hasAttribute("data-more") && getComputedStyle(scroller).maskImage !== "none";
-      return { above: panel.top - host.top, scrolls: scroller.scrollHeight > scroller.clientHeight, fades };
+      return {
+        above: panel.top - host.top,
+        scrolls: scroller.scrollHeight > scroller.clientHeight,
+        panelMask: getComputedStyle(menu).maskImage,
+        scrollMask: getComputedStyle(scroller).maskImage,
+      };
     });
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
-    assert.equal(measured.fades, true);
+    assert.equal(measured.panelMask, "linear-gradient(rgb(0, 0, 0) calc(100% - 36px), rgba(0, 0, 0, 0.2))");
+    assert.equal(measured.scrollMask, "none");
 
     const scroller = tab.locator("lux-player .menu-scroll");
     for (const remaining of [7, 6, 0, 7]) {
@@ -1955,8 +1960,8 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
       }, remaining);
       assert.equal(actual, remaining);
       await tab.waitForFunction(({ remaining }) => {
-        const node = globalThis.fixture.element.shadowRoot.querySelector(".menu-scroll");
-        return (getComputedStyle(node).maskImage !== "none") === (remaining > 6);
+        const menu = globalThis.fixture.element.shadowRoot.querySelector("[part~=menu]");
+        return (getComputedStyle(menu).maskImage !== "none") === (remaining > 6);
       }, { remaining });
     }
   });
