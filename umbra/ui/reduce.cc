@@ -1773,7 +1773,7 @@ std::optional<ControlId> TabTarget(const std::vector<ControlView>& controls,
 std::optional<ControlId> EdgeTarget(const View& view, ControlId from,
                                     Direction direction) {
   for (const FocusEdges& edges :
-       BuildFocusEdges(*view.controls, *view.config)) {
+       BuildFocusEdges(*view.controls, *view.next, *view.config)) {
     if (edges.id != from) {
       continue;
     }

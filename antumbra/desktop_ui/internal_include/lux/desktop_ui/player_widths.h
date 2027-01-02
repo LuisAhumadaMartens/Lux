@@ -27,6 +27,7 @@ inline constexpr int kCompactMenuCloseTop = 14;
 inline constexpr int kCompactMenuCloseEnd = 14;
 inline constexpr int kMenuFadeHeight = 36;
 inline constexpr float kMenuFadeMinimum = 0.2F;
+inline constexpr int kPanelFadeOverflow = 6;
 inline constexpr int kCompactSeekFeedbackSize = 62;
 inline constexpr int kSmallSeekFeedbackSize = 56;
 inline constexpr int kNarrowSeekFeedbackSize = 40;

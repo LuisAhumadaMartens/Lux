@@ -18,8 +18,9 @@ std::vector<float> Kernel(float sigma, int reach) {
   std::vector<float> weights(static_cast<std::size_t>((2 * reach) + 1));
   float total = 0;
   for (int offset = -reach; offset <= reach; ++offset) {
-    const auto distance = static_cast<float>(offset);
-    const float weight = std::exp(-(distance * distance) / (2 * sigma * sigma));
+    const double distance = static_cast<double>(offset) / sigma;
+    const auto weight =
+        static_cast<float>(std::exp(-0.5 * distance * distance));
     weights[static_cast<std::size_t>(offset + reach)] = weight;
     total += weight;
   }

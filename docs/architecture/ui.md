@@ -467,6 +467,9 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
 - A slot holds the controls it lists that exist and are not hidden. The `rest` slot also receives every custom control
   and every placeable built-in that no slot of the layout lists, in the order of `ui.controls.order`. A control that
   two slots list is placed where the layout reaches it first.
+- In a spaced inline row with a split clock and a rewindable live window, the primary clock stays before the seek
+  bar. The layout places LIVE in a `live_clock` slot after the seek bar, before the trailing controls. The badge
+  stays in its authored slot when the live window is too short to rewind.
 - The controls section follows the layout order: row by row and item by item, then the ad band. Tab and Shift+Tab
   therefore walk the layout.
 - Left and right move along a row, and swap in a right-to-left control bar. Up and down move to the nearest focusable

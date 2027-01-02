@@ -41,12 +41,12 @@ as a trait with a default.
 
 ## Captions
 
-The base manifest suggests the caption style `cat.lux.captions.soft` with its `captionStyle` member, so every official
-theme draws white captions with no box and three soft shadows
-([caption styles](../reference/caption-styles.md#the-styles-of-the-build)). The captions are 18 pixels from
-`player.captions.font_size`, 15 in the first compact step and in upright players, 13 under 480 pixels and 12 in the
-step below, and they sit `spacing.captions_px` above the lower edge while the controls show and 24 pixels (12 under 480)
-while they are hidden. A caption preference the device requires, and a style the app or the viewer selects, still win.
+The base manifest's `captionStyle` suggests the [soft caption style](../reference/caption-styles.md#the-styles-of-the-build)
+for every official theme. The style draws white captions with no box and three soft shadows.
+`player.captions.font_size` sets the initial size at 18 pixels. The compact sizes are 15 pixels in the first step and in
+upright players, 13 pixels under 480 pixels, and 12 pixels in the smallest step. While the controls show,
+`spacing.captions_px` sets the distance from the lower edge. When the controls hide, the distance is 24 pixels or
+12 pixels under 480 pixels of player width. Device requirements and explicit choices from the app or viewer still apply.
 
 ## Add a recipe
 

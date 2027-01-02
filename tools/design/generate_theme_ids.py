@@ -39,6 +39,7 @@ PLAYER_WIDTH_METRICS = {
     "compactMenuCloseEnd": 14,
     "menuFadeHeight": 36,
     "menuFadeMinimum": 0.2,
+    "panelFadeOverflow": 6,
     "compactSeekFeedbackSize": 62,
     "smallSeekFeedbackSize": 56,
     "narrowSeekFeedbackSize": 40,

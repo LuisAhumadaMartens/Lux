@@ -443,7 +443,6 @@ class SettingsPanel {
 
     menu_.page = Shared(*level_->node);
     menu_.full_player = full_player_;
-    menu_.more_below = last < items.size();
     menu_.look = LookOf(frame);
     const float used = (static_cast<float>(last - first) * row) + header +
                        summary_height + (2 * kPanelPadding * scale_) +
@@ -451,6 +450,13 @@ class SettingsPanel {
     const bool scrolls = last - first < items.size();
     const float wanted = scrolls ? std::max(used, frame.available) : used;
     menu_.panel = PanelRect(frame, wanted);
+    const bool rows_below = last < items.size();
+    const float remaining = (static_cast<float>(items.size() - first) * row) +
+                            header + summary_height +
+                            (2 * kPanelPadding * scale_) +
+                            DividerSpace(items, first, items.size());
+    menu_.more_below =
+        rows_below && remaining - menu_.panel.height > kPanelFadeOverflow;
     PlaceHeading(header);
     top_ = PlacePluginSummary(*metrics_, menu_, *level_->node, summary_lines,
                               menu_.panel.x + padding, top_, summary_width, row,
@@ -459,12 +465,12 @@ class SettingsPanel {
       menu_.look->list_top = top_;
     }
     const bool cut_top =
-        scrolls && !menu_.more_below &&
+        scrolls && !rows_below &&
         PlaceCutTop(items, first, row, menu_.panel.height - used);
     for (std::size_t index = first; index < last; ++index) {
       PlaceItem(items, index, cut_top || index > first, row);
     }
-    if (menu_.more_below && top_ + kPanelRowPadding < menu_.panel.Bottom()) {
+    if (rows_below && top_ + kPanelRowPadding < menu_.panel.Bottom()) {
       PlaceItem(items, last, true, row);
       Rect& cut = menu_.rows.back().hit;
       cut.height = menu_.panel.Bottom() - cut.y;
@@ -544,7 +550,7 @@ class SettingsPanel {
 
     menu_.page = Shared(*level_->node);
     menu_.full_player = full_player_;
-    menu_.more_below = total - scroll > visible + kFitTolerance;
+    menu_.more_below = total - scroll - visible > kPanelFadeOverflow;
     menu_.look = LookOf(frame);
     menu_.panel = PanelRect(frame, wanted);
     PlaceHeading(header);

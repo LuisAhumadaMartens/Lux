@@ -2,7 +2,7 @@ import { docsSchema, i18nSchema } from '@astrojs/starlight/schema';
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { pathToFileURL } from 'node:url';
-import { docsRoot, excludedDocsDirectories, excludedDocsFiles, pageId, pageTitle, websiteDirectories } from './docs.mjs';
+import { docsRoot, excludedDocsDirectories, excludedDocsFiles, pageId, pageSummary, pageTitle, websiteDirectories } from './docs.mjs';
 import { siteLanguage } from './site.mjs';
 
 const repositoryDocs = glob({
@@ -21,7 +21,7 @@ const docsLoader = {
   load: (context) =>
     repositoryDocs.load({
       ...context,
-      parseData: (entry) => context.parseData({ ...entry, data: { title: pageTitle(entry.filePath), ...entry.data } }),
+      parseData: (entry) => context.parseData({ ...entry, data: { title: pageTitle(entry.filePath), description: pageSummary(entry.filePath), ...entry.data } }),
     }),
 };
 

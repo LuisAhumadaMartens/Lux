@@ -451,6 +451,21 @@ TEST(GlyphAtlasTest, ReportsFullnessAndRecoversAfterReset) {
   EXPECT_TRUE(atlas.Lookup(*face, shaped.glyphs.at(1).glyph, 20.0F).ok());
 }
 
+TEST(GlyphAtlasTest, ABlurBelowTheCacheQuantumKeepsTheSharpGlyph) {
+  const std::unique_ptr<FontFace> face = *FontFace::Create(EmbeddedFontData());
+  const std::uint32_t glyph =
+      Shaper().Shape("H", TextDirection::kLeftToRight).glyphs.front().glyph;
+  const auto sharp = face->Rasterise(glyph, 16.0F);
+  ASSERT_TRUE(sharp.has_value());
+  GlyphAtlas atlas(32);
+  ASSERT_TRUE(atlas.Lookup(*face, glyph, 16.0F, 0, {}, 1e-30F).ok());
+  const auto entry = atlas.Lookup(*face, glyph, 16.0F);
+  ASSERT_TRUE(entry.ok());
+  EXPECT_EQ(entry->width, sharp->width);
+  EXPECT_EQ(entry->height, sharp->height);
+  EXPECT_EQ(atlas.GlyphCount(), 1U);
+}
+
 TEST(GlyphAtlasTest, RejectsInvalidSizesBeforeQuantisingOrRasterising) {
   const auto face = FontFace::Create(EmbeddedFontData());
   ASSERT_TRUE(face.ok());
@@ -2579,17 +2594,43 @@ TEST_F(LayoutTest, KeepsTheLiveBadgeAndRemovesTheClockAndTrackForShortDvr) {
 }
 
 TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
-  const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
-  const auto* live = layout.Find(umbra::ui::ControlId::kLive);
-  ASSERT_NE(live, nullptr);
-  ASSERT_TRUE(layout.live_clock_separator.has_value());
-  ASSERT_TRUE(layout.time_box.has_value());
-  const TextBlock& separator = *layout.live_clock_separator;
-  EXPECT_EQ(separator.text, "/");
-  EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
-  EXPECT_NEAR(layout.time_box->x - separator.origin.x -
-                  (separator.shaped.advance * separator.font_size),
-              8, 0.001);
+  using umbra::ui::TimeSeparator;
+  for (const auto& [setting, mark] :
+       {std::pair{TimeSeparator::kSlash, "/"},
+        std::pair{TimeSeparator::kBar, "|"},
+        std::pair{TimeSeparator::kDot, "\u00b7"}}) {
+    SCOPED_TRACE(mark);
+    configure_ = [setting](umbra::ui::UiConfig& config) {
+      config.time_separator = setting;
+    };
+    const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
+    const auto* live = layout.Find(umbra::ui::ControlId::kLive);
+    ASSERT_NE(live, nullptr);
+    ASSERT_TRUE(layout.live_clock_separator.has_value());
+    ASSERT_TRUE(layout.time_box.has_value());
+    const TextBlock& separator = *layout.live_clock_separator;
+    EXPECT_EQ(separator.text, mark);
+    EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
+    EXPECT_NEAR(layout.time_box->x - separator.origin.x -
+                    (separator.shaped.advance * separator.font_size),
+                8, 0.001);
+  }
+}
+
+TEST_F(LayoutTest, TelevisionPreservesLiveClockSizeAcrossWidths) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.layout = umbra::ui::Layout::kTv;
+    config.control_spacing = umbra::ui::ControlSpacing{};
+  };
+  restyle_ = [](Style& style, const umbra::theme::Selection&) {
+    style.font_body = 21;
+  };
+  const Layout wide = Compute(testing::LiveBehind, Size{1920, 1080});
+  ASSERT_TRUE(wide.time_box.has_value());
+  EXPECT_FLOAT_EQ(wide.time_font_size, 14);
+  EXPECT_FLOAT_EQ(Relayout(Size{650, 365}).time_font_size, 14);
+  EXPECT_FLOAT_EQ(Relayout(Size{600, 338}).time_font_size, 13);
+  EXPECT_FLOAT_EQ(Relayout(Size{400, 225}).time_font_size, 12);
 }
 
 TEST_F(LayoutTest, HdrPillAppearsAtTheWideBoundaryAndHidesBelowIt) {
@@ -10403,6 +10444,52 @@ TEST_F(LayoutTest, AShortSettingsPanelEndsWithItsLastRow) {
     EXPECT_LT(menu.rows[1].hit.height, 29);
     EXPECT_FLOAT_EQ(menu.rows[2].hit.y, menu.rows[1].hit.Bottom());
     EXPECT_FLOAT_EQ(menu.look->list_top, menu.rows[0].hit.Bottom());
+  }
+}
+
+TEST_F(LayoutTest, SettingsPanelFadesOnlyWithMoreThanSixPixelsBelow) {
+  settings_menu_ = "panel";
+  const Layout tall = Compute(MenuInQuality, Size{400, 225});
+  ASSERT_TRUE(tall.menu.has_value());
+  ASSERT_FALSE(tall.menu->more_below);
+  ASSERT_FALSE(tall.menu->rows.empty());
+  const float content_height = tall.menu->rows.back().hit.Bottom() + 6;
+  for (const float remaining : {7.0F, 6.0F, 0.0F}) {
+    SCOPED_TRACE(remaining);
+    const Layout layout =
+        Compute(MenuInQuality, Size{400, content_height - remaining});
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.menu->more_below, remaining > 6);
+    ASSERT_EQ(layout.menu->rows.size(), tall.menu->rows.size());
+    EXPECT_EQ(layout.menu->rows.back().label.text,
+              tall.menu->rows.back().label.text);
+  }
+}
+
+TEST_F(LayoutTest, GroupedSettingsPanelUsesTheSameFadeThreshold) {
+  settings_menu_ = "panel";
+  const auto open = [](umbra::ui::Harness& harness) {
+    testing::Playing(harness);
+    harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            VideoTracks(), "", {}, false, true, true,
+            {.detailed = true, .panel = true, .quality_bars = true})});
+    harness.Send(umbra::ui::Activate{.id = umbra::ui::ControlId::kSettings});
+    harness.Send(umbra::ui::MenuPick{.index = 0});
+  };
+  const Layout tall = Compute(open, Size{640, 360});
+  ASSERT_TRUE(tall.menu.has_value());
+  ASSERT_TRUE(
+      std::ranges::any_of(tall.menu->rows, [](const MenuRowLayout& row) {
+        return row.shape == MenuRowShape::kBar;
+      }));
+  constexpr float top_inset = 12;
+  const float fitting_height = 360 - tall.menu->panel.y + top_inset;
+  for (const float remaining : {7.0F, 6.0F, 0.0F}) {
+    SCOPED_TRACE(remaining);
+    const Layout layout = Compute(open, Size{640, fitting_height - remaining});
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.menu->more_below, remaining > 6);
   }
 }
 

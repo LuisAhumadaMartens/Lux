@@ -418,6 +418,7 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   two insets below the menu. The theme can set both values.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
   those of the theme.
+- The panel shows its lower fade when more than 6 pixels of content remain below the visible area.
 - The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window
   Mute follows them, because the bar has no volume button there.
 - An official theme has the bar of `ViewportControls::kUpright` in a window that is higher than wide, from 240 pixels.
@@ -1032,10 +1033,9 @@ tokens:
 
 - the colour of text that carries none of its own, the colour of the box behind it and the colour of the window;
 - the padding of the box and the radius of its corners, in em of the caption font size;
-- the outline and up to three shadows, in em, drawn under the text with the first shadow on top; a style with neither
-  keeps the device's edge style. A shadow with a blur is a glyph that `GlyphAtlas` rasterises once more with a
-  Gaussian of half the blur radius (`glyph_blur.cc`) and keeps beside the sharp one, so a blur costs one extra glyph per
-  shadow and no extra pass;
+- the outline and up to three shadows, in em, under the text with the first shadow on top. If the style has no outline
+  or shadows, the device's edge style applies. `GlyphAtlas` uses a Gaussian of half the blur radius and caches the
+  blurred glyph beside the sharp one. If the atlas fills, the renderer retries with sharp glyphs so captions stay legible.
 - the font family and size scale of the device, when the viewer set none.
 
 The rule of [ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)

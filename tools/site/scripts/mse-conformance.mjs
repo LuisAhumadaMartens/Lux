@@ -59,6 +59,7 @@ export async function loadFixture(page, settings, source, width, threading, { me
     for (const type of ["playing", "ended"]) {
       element.addEventListener(type, (event) => playbackEvents.push(event.type), { once: true });
     }
+    globalThis.webCodecsStartup?.attach(element, player);
     element.player = player;
     return {
       isolated: crossOriginIsolated,

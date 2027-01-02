@@ -23,6 +23,11 @@ export const CONTROL_FOCUS = Object.freeze({
   "list-corner": "11px", "row-room": "7px", "main-idle": "rgb(255 255 255 / 26%)",
   "volume-spread": "5px", "volume-halo": "rgb(255 255 255 / 34%)",
 });
+export const TV_LIVE_BADGE = Object.freeze({
+  face: "rgb(255 255 255)", edge: "rgb(255 255 255 / 20%)", radius: "6px",
+  shadow: "0 0 0 4px rgb(255 255 255), 0 4px 16px 4px rgb(0 0 0 / 30%)",
+  density: TV_SCALE,
+});
 export const SEEK_AREA = Object.freeze({
   pointer: 14, "touch-above": 26, "touch-below": 14, "split-above": 12, "split-below": 16, edge: 46,
 });
@@ -61,6 +66,12 @@ function buttonReach(reach, { touch, tv }) {
   const base = touch ? Math.max(reach, TOUCH_REACH) : reach;
   const trim = touch ? TOUCH_TRIM : POINTER_TRIM;
   return Object.fromEntries(Object.entries(trim).map(([side, less]) => [side, Math.max(base - less, 0)]));
+}
+
+export function tvLiveClockLimit(width) {
+  if (width < SMALL_WIDTH) return `${SMALL.text_px}px`;
+  if (width < COMPACT_WIDTH) return `${COMPACT.text_px}px`;
+  return "100%";
 }
 
 export function controlSpacing(spacing, { width, height, touch, tv, target, edge, glass = "full" }) {

@@ -65,5 +65,11 @@ TEST(GlyphBlurTest, AHugeBlurIsLimited) {
   EXPECT_EQ(GlyphBlurReach(1000), GlyphBlurReach(kMaxGlyphBlurSigma));
 }
 
+TEST(GlyphBlurTest, ATinyBlurKeepsTheOriginalCoverage) {
+  const GlyphBitmap blurred = BlurGlyph(Dot(), 1e-30F);
+  EXPECT_EQ(At(blurred, blurred.width / 2, blurred.height / 2), 255);
+  EXPECT_EQ(Total(blurred), 255);
+}
+
 }
 }
