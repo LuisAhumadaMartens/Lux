@@ -477,10 +477,7 @@ class DesktopWindow::Impl final
     }
 #ifdef __APPLE__
     if (fullscreen_slide_ != nullptr) {
-      fullscreen_slide_->Tick();
-      if (presenter_ != nullptr) {
-        presenter_->SetPictureOffset(fullscreen_slide_->PictureOffset());
-      }
+      fullscreen_slide_->PollTimeout();
       const auto completion = fullscreen_slide_->TakeCompletion();
       if (completion &&
           CanSlideFullscreen(completion->origin, completion->fullscreen)) {
@@ -519,7 +516,7 @@ class DesktopWindow::Impl final
       return false;
     }
     const std::optional<PreparedFrame> prepared =
-        PrepareFrame(HostEffects::kApply);
+        PrepareFrame(HostEffects::kApply, !link_driven_);
     if (!prepared.has_value()) {
       return false;
     }
@@ -789,7 +786,21 @@ class DesktopWindow::Impl final
   }
 #endif
 
-  std::optional<PreparedFrame> PrepareFrame(HostEffects effects) {
+  void UpdateFullscreenSlide([[maybe_unused]] bool presenting_frame) {
+#ifdef __APPLE__
+    if (fullscreen_slide_ == nullptr) {
+      return;
+    }
+    if (presenting_frame && presenter_ != nullptr) {
+      fullscreen_slide_->AdvanceFrame();
+      presenter_->SetPictureOffset(fullscreen_slide_->PictureOffset());
+    }
+    ui_->SetSlideChromeOpacity(fullscreen_slide_->ChromeOpacity());
+#endif
+  }
+
+  std::optional<PreparedFrame> PrepareFrame(HostEffects effects,
+                                            bool presenting_frame) {
     const HostLifetime alive = lifetime_;
     if (alive.Expired() || ui_ == nullptr) {
       return std::nullopt;
@@ -838,11 +849,7 @@ class DesktopWindow::Impl final
                           platform_preferences_, caption_styles_);
     }
     RefreshAppearance();
-#ifdef __APPLE__
-    if (fullscreen_slide_ != nullptr) {
-      ui_->SetSlideChromeOpacity(fullscreen_slide_->ChromeOpacity());
-    }
-#endif
+    UpdateFullscreenSlide(presenting_frame);
     const std::string density = ui_->Contexts().density;
     frame.animated = ui_->Frame();
     if (gone()) {
@@ -1149,7 +1156,7 @@ class DesktopWindow::Impl final
     }
     const HostLifetime alive = lifetime_;
     const std::optional<PreparedFrame> prepared =
-        PrepareFrame(HostEffects::kKeep);
+        PrepareFrame(HostEffects::kKeep, true);
     if (!prepared.has_value() || alive.Expired() || !prepared->presentable) {
       return;
     }

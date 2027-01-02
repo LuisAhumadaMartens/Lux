@@ -26,7 +26,8 @@ class FullscreenSlideMac {
   [[nodiscard]] virtual float ChromeOpacity() const = 0;
   [[nodiscard]] virtual bool IsAnimating() const = 0;
   virtual std::optional<FullscreenSlideCompletion> TakeCompletion() = 0;
-  virtual void Tick() = 0;
+  virtual void PollTimeout() = 0;
+  virtual void AdvanceFrame() = 0;
 };
 
 [[nodiscard]] std::unique_ptr<FullscreenSlideMac> CreateFullscreenSlideMac(
