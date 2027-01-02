@@ -5200,7 +5200,8 @@ export class LuxPlayerElement extends HTMLElement {
 
   #syncThemeStyle() {
     const theme = this.#sections.theme_animations;
-    this.#root.toggleAttribute("data-themed-reconnect", theme?.themed_reconnecting === true);
+    this.#root.toggleAttribute("data-themed-reconnect", theme?.themed_reconnecting === true
+      || theme?.reconnecting_style !== undefined);
     applyThemeStyle(this.#root, theme, {
       width: this.#root.clientWidth, height: this.#visibleHeight(), fullWidth: playerWidthThresholds.small,
     });

@@ -656,7 +656,9 @@ absl::StatusOr<ThemeCardStyles> DecodeCardStyles(std::string_view body) {
   for (const auto& [name, target] :
        {std::pair{"settings_menu", &styles.settings_menu},
         std::pair{"error_style", &styles.error},
-        std::pair{"notice_style", &styles.notice}}) {
+        std::pair{"notice_style", &styles.notice},
+        std::pair{"reconnecting_style", &styles.reconnecting},
+        std::pair{"end_card_style", &styles.end_card}}) {
     if (const base::JsonValue* field = Member(*root, name)) {
       const std::string* style = AsString(field);
       if (style == nullptr) {

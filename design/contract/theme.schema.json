@@ -128,12 +128,22 @@
       "default": "panel"
     },
     "cardStyles": {
-      "description": "Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel.",
+      "description": "Independent presentations for playback errors, notices, reconnecting labels and the Up next card.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "error": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
-        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] }
+        "notice": { "type": "string", "enum": ["panel", "list", "sheet", "drawer"] },
+        "reconnecting": {
+          "description": "Overrides the legacy reconnecting presentation. If omitted, that presentation is unchanged.",
+          "type": "string",
+          "enum": ["panel", "list", "sheet", "drawer"]
+        },
+        "endCard": {
+          "description": "Presentation style for the Up next card. If omitted, it follows settingsMenu.",
+          "type": "string",
+          "enum": ["panel", "list", "sheet", "drawer"]
+        }
       }
     },
     "reconnecting": {

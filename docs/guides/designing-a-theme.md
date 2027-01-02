@@ -58,9 +58,12 @@ card and the notice at the top left.
 | `drawer` | A drawer at the end side; a bottom sheet on an upright player | Docked to the end edge | A drawer at the end side |
 | `list` | Plain text at the end side, with a text button and no icon | Plain text with a soft halo, no icon | Plain text at the end side, with text buttons and no picture |
 
-Contract 3 themes can set `cardStyles.error` and `cardStyles.notice` independently to `panel`, `list`, `sheet` or
-`drawer`. An omitted style follows `settingsMenu`; contract 1 themes keep the built-in error panel and notice box.
-For example, `"cardStyles": {"error": "sheet", "notice": "list"}` gives errors a glass card and notices plain text.
+Contract 3 themes can set `cardStyles.error`, `cardStyles.notice`, `cardStyles.reconnecting` and `cardStyles.endCard`
+independently to `panel`, `list`, `sheet` or `drawer`. Omitted styles follow `settingsMenu`; contract 1 themes keep
+the built-in error panel and notice box. The reconnecting slot overrides the older `reconnecting` member when set;
+otherwise its plain or settings-menu behaviour is unchanged. For example,
+`"cardStyles": {"error": "sheet", "notice": "list", "endCard": "drawer"}` gives errors a glass card, notices plain
+text and the "Up next" card a drawer.
 
 "Reconnecting…" appears below the spinner while playback waits for the connection. Set
 `"reconnecting": "settingsMenu"` in `theme.json` to give the label the menu's notice treatment. A panel uses a dark

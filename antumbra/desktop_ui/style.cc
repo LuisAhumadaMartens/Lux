@@ -270,6 +270,8 @@ absl::StatusOr<Style> StyleOf(const umbra::theme::ThemeFeed& feed,
   style.settings_menu = cards->settings_menu;
   style.error_style = cards->error;
   style.notice_style = cards->notice;
+  style.reconnecting_style = cards->reconnecting;
+  style.end_card_style = cards->end_card;
   style.statistics = *statistics;
   return style;
 }

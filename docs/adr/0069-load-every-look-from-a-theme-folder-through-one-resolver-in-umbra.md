@@ -987,6 +987,14 @@ No code names a removed identifier. The other refusals are unchanged: a signatur
 theme that cannot be resolved, still fails the call in the C ABI. The drawing code that works without a theme remains
 only as the fallback for a theme that cannot be loaded.
 
+### Amendment, 2027-01-02: independent reconnecting and end-card styles
+
+Contract version 3's `cardStyles` also accepts `reconnecting` and `endCard`, each with the `panel`, `list`, `sheet`
+and `drawer` styles. An omitted `endCard` follows `settingsMenu`. An explicit `reconnecting` style overrides the
+older root `reconnecting` member; when omitted, that member retains its plain or settings-menu behaviour. The
+resolved `theme_animations` section carries explicit choices as `reconnecting_style` and `end_card_style` for both
+runtime and compiled themes.
+
 ## Consequences
 
 **Positive**

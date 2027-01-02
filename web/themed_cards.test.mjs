@@ -37,12 +37,34 @@ test("error and notice styles fall back to the menu when their slots are absent"
   const viewport = { width: 960, height: 540, fullWidth: 480 };
   applyThemeStyle(root, { settings_menu: "sheet", error_style: "list", notice_style: "drawer" }, viewport);
   assert.deepEqual(Object.fromEntries(root.attributes), {
-    "data-theme-style": "sheet", "data-error-style": "list", "data-notice-style": "drawer", "data-theme-full": "",
+    "data-theme-style": "sheet", "data-error-style": "list", "data-notice-style": "drawer",
+    "data-end-card-style": "sheet", "data-theme-full": "",
   });
   applyThemeStyle(root, { settings_menu: "panel", error_style: "toast" }, viewport);
   assert.deepEqual(Object.fromEntries(root.attributes), {
-    "data-theme-style": "panel", "data-error-style": "panel", "data-notice-style": "panel", "data-theme-full": "",
+    "data-theme-style": "panel", "data-error-style": "panel", "data-notice-style": "panel",
+    "data-end-card-style": "panel", "data-theme-full": "",
   });
+});
+
+test("reconnecting and end-card styles can differ from the settings menu", () => {
+  const root = fakeRoot();
+  const viewport = { width: 960, height: 540, fullWidth: 480 };
+  applyThemeStyle(root, {
+    settings_menu: "sheet",
+    themed_reconnecting: true,
+    notice_style: "drawer",
+  }, viewport);
+  assert.equal(root.getAttribute("data-reconnecting-style"), "drawer");
+  applyThemeStyle(root, {
+    settings_menu: "sheet",
+    themed_reconnecting: true,
+    notice_style: "drawer",
+    reconnecting_style: "list",
+    end_card_style: "drawer",
+  }, viewport);
+  assert.equal(root.getAttribute("data-reconnecting-style"), "list");
+  assert.equal(root.getAttribute("data-end-card-style"), "drawer");
 });
 
 test("a player without a theme style carries no card marks", () => {

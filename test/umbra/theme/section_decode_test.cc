@@ -197,20 +197,27 @@ TEST(SectionDecodeTest, RefusesAnAnimationOutsideItsLimits) {
 
 TEST(SectionDecodeTest, CardStylesAreOptionalStrings) {
   const auto styles = DecodeCardStyles(
-      R"({"settings_menu":"panel","error_style":"list","notice_style":"sheet"})");
+      R"({"settings_menu":"panel","error_style":"list","notice_style":"sheet",)"
+      R"("reconnecting_style":"drawer","end_card_style":"sheet"})");
   ASSERT_TRUE(styles.ok());
   EXPECT_EQ(styles->settings_menu, "panel");
   EXPECT_EQ(styles->error, "list");
   EXPECT_EQ(styles->notice, "sheet");
+  EXPECT_EQ(styles->reconnecting, "drawer");
+  EXPECT_EQ(styles->end_card, "sheet");
 
   const auto defaults = DecodeCardStyles(R"({"animations":{}})");
   ASSERT_TRUE(defaults.ok());
   EXPECT_TRUE(defaults->settings_menu.empty());
   EXPECT_TRUE(defaults->error.empty());
   EXPECT_TRUE(defaults->notice.empty());
+  EXPECT_TRUE(defaults->reconnecting.empty());
+  EXPECT_TRUE(defaults->end_card.empty());
   EXPECT_FALSE(DecodeCardStyles(R"({"settings_menu":4})").ok());
   EXPECT_FALSE(DecodeCardStyles(R"({"error_style":4})").ok());
   EXPECT_FALSE(DecodeCardStyles(R"({"notice_style":4})").ok());
+  EXPECT_FALSE(DecodeCardStyles(R"({"reconnecting_style":4})").ok());
+  EXPECT_FALSE(DecodeCardStyles(R"({"end_card_style":4})").ok());
   EXPECT_FALSE(DecodeCardStyles("[]").ok());
 }
 

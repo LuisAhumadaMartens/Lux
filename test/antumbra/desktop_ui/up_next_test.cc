@@ -432,6 +432,17 @@ TEST_F(UpNextTest, AListIsTextAgainstTheEndEdge) {
   EXPECT_FLOAT_EQ(play->label->font_size, 16);
 }
 
+TEST_F(UpNextTest, EndCardStyleOverridesTheSettingsMenu) {
+  style_.settings_menu = "panel";
+  style_.end_card_style = "list";
+  Finish();
+  const Layout& layout = Compute(Size{960, 540});
+  ASSERT_TRUE(layout.up_next.has_value());
+  EXPECT_EQ(layout.up_next->style, CardStyle::kList);
+  EXPECT_TRUE(layout.up_next->text_buttons);
+  EXPECT_TRUE(layout.up_next->art.Empty());
+}
+
 TEST_F(UpNextTest, AFullHeightCardLeavesTheBarItsClicks) {
   for (const std::string style : {"drawer", "list"}) {
     style_.settings_menu = style;

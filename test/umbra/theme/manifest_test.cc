@@ -506,9 +506,11 @@ TEST(ManifestTest, NewIconOverridesNeedContractTwo) {
 }
 
 TEST(ManifestTest, CardStylesRequireContractThree) {
-  const EditStep cards{.operation = "set",
-                       .pointer = "/cardStyles",
-                       .value = R"({"error":"sheet","notice":"drawer"})"};
+  const EditStep cards{
+      .operation = "set",
+      .pointer = "/cardStyles",
+      .value =
+          R"({"error":"sheet","notice":"drawer","reconnecting":"panel","endCard":"list"})"};
   ExpectRule(
       ValidateEdited("slate", {{"set", "/requires/contract", "2"}, cards}),
       "theme.contract.requires", "/cardStyles");
@@ -525,7 +527,8 @@ TEST(ManifestTest, CardStylesCheckEveryRoleAndValue) {
       ValidateEdited("slate",
                      {version, {"set", "/cardStyles", R"({"other":"panel"})"}}),
       "theme.card.style", "/cardStyles/other");
-  for (const std::string_view card : {"error", "notice"}) {
+  for (const std::string_view card :
+       {"error", "notice", "reconnecting", "endCard"}) {
     for (const std::string_view invalid : {R"("glass")", "2"}) {
       const std::string json = absl::StrCat("{\"", card, "\":", invalid, "}");
       ExpectRule(

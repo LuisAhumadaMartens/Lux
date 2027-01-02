@@ -134,7 +134,8 @@ class Loader {
     const std::string* reconnecting =
         AsString(Member(manifest, "reconnecting"));
     data_->themed_reconnecting =
-        reconnecting != nullptr && *reconnecting == "settingsMenu";
+        (reconnecting != nullptr && *reconnecting == "settingsMenu") ||
+        !data_->card_styles.reconnecting.empty();
     ReadOptions(manifest);
     ReadSettings(manifest);
     ReadRouteControls(manifest);
@@ -184,6 +185,13 @@ class Loader {
     }
     if (const std::string* notice = AsString(Member(*cards, "notice"))) {
       data_->card_styles.notice = *notice;
+    }
+    if (const std::string* reconnecting =
+            AsString(Member(*cards, "reconnecting"))) {
+      data_->card_styles.reconnecting = *reconnecting;
+    }
+    if (const std::string* end_card = AsString(Member(*cards, "endCard"))) {
+      data_->card_styles.end_card = *end_card;
     }
   }
 

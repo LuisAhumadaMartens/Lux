@@ -824,9 +824,10 @@ decoration, and a `path` or `clip` keyframe can.
 
 `settings_menu` carries the theme's menu style for both motion contexts: `panel` for a theme on contract 2 or later that names
 no style. The member is absent for a theme on contract 1, which keeps the player's built-in menu.
-`error_style` and `notice_style` carry explicit choices from `cardStyles` in a contract 3 theme. Each accepts
-the same values as `settings_menu`. A renderer uses the menu style when a field is absent and the built-in
-panel when the menu style is also absent.
+`error_style`, `notice_style`, `reconnecting_style` and `end_card_style` carry explicit choices from `cardStyles`
+in a contract 3 theme. Each accepts the same values as `settings_menu`. A renderer uses the menu style when a field
+is absent and the built-in panel when the menu style is also absent. `reconnecting_style` overrides the legacy
+`themed_reconnecting` choice when present; without it, that flag preserves the earlier plain or menu-style treatment.
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
 motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and

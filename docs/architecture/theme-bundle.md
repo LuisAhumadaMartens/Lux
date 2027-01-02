@@ -497,10 +497,12 @@ are the error name and reason from the catalogue, then whatever was recorded of 
 host, the attempts and the codec. A path, query, fragment, token or user name never reaches them. The settings-menu
 style shapes errors and playback notices by default.
 
-Contract 3 themes can choose the error and notice presentations independently in `cardStyles`. Each slot
-accepts `panel`, `list`, `sheet` or `drawer`. An omitted slot follows the settings menu style. Contract 1
-themes keep the built-in error panel and notice box. Both the runtime and compiled theme feeds carry explicit
-styles in [`theme_animations`](ui-projection.md#theme_animations).
+Contract 3 themes can choose the error, notice, reconnecting and end-card presentations independently in
+`cardStyles`. Each slot accepts `panel`, `list`, `sheet` or `drawer`. Omitted error, notice and end-card slots
+follow the settings menu style. The reconnecting slot overrides the older `reconnecting` member when present;
+otherwise its plain or settings-menu behaviour is unchanged. Contract 1 themes keep the built-in error panel and
+notice box. Both the runtime and compiled theme feeds carry explicit styles in
+[`theme_animations`](ui-projection.md#theme_animations).
 
 ### Notices
 

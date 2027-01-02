@@ -260,7 +260,7 @@ class AcceptanceTest(unittest.TestCase):
         styles = ("set", "/cardStyles", {"error": "sheet", "notice": "list"})
         self.assertEqual(problems("thread", version_three, styles), [])
         self.assertTrue(problems("thread", ("set", "/requires/contract", 2), styles))
-        for card in ("error", "notice"):
+        for card in ("error", "notice", "reconnecting", "endCard"):
             for value in ("glass", 2):
                 with self.subTest(card=card, value=value):
                     self.assertTrue(problems(

@@ -60,6 +60,8 @@ struct ThemeCardStyles {
   std::string settings_menu;
   std::string error;
   std::string notice;
+  std::string reconnecting;
+  std::string end_card;
 };
 
 struct ResolvedTheme {

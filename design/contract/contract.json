@@ -658,7 +658,7 @@
     "styles": ["panel", "list", "sheet", "drawer"],
     "default": "panel"
   },
-  "cardStyles": ["error", "notice"],
+  "cardStyles": ["error", "notice", "reconnecting", "endCard"],
   "reconnecting": {
     "styles": ["plain", "settingsMenu"],
     "default": "plain"

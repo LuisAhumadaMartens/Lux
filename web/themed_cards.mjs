@@ -42,6 +42,9 @@ export function applyThemeStyle(root, theme, { width, height, fullWidth }) {
   setStyleAttribute(root, "data-theme-style", menu);
   setStyleAttribute(root, "data-error-style", themeStyle(theme?.error_style) ?? menu);
   setStyleAttribute(root, "data-notice-style", themeStyle(theme?.notice_style) ?? menu);
+  setStyleAttribute(root, "data-end-card-style", themeStyle(theme?.end_card_style) ?? menu);
+  setStyleAttribute(root, "data-reconnecting-style", themeStyle(theme?.reconnecting_style)
+    ?? (theme?.themed_reconnecting === true ? themeStyle(theme?.notice_style) ?? menu : null));
   const portrait = menu !== null && height > width;
   root.toggleAttribute("data-theme-portrait", portrait);
   root.toggleAttribute("data-theme-full", menu !== null && (portrait || width >= fullWidth));
@@ -204,12 +207,12 @@ const NOT_UPRIGHT = ":where(:not([data-theme-portrait]), [data-width-minimal])";
 export const STACKED_UP_NEXT = `.root[data-width-small]${NOT_UPRIGHT}`;
 export const NARROW_UP_NEXT = `.root[data-width-narrow]${NOT_UPRIGHT}`;
 const UNSTACKED = `:not([data-width-minimal]):where(:not([data-width-small]), [data-theme-portrait])`;
-const THEMED = `.root[data-theme-style]`;
-const SHEET = `.root[data-theme-style="sheet"]`;
-const DRAWER = `.root[data-theme-style="drawer"]`;
-const SIDE_DRAWER = `.root[data-theme-style="drawer"]:not([data-theme-portrait], [data-width-small])`;
-const SIDE_LIST = `.root[data-theme-style="list"]:not([data-theme-portrait], [data-width-small])`;
-const TELEVISION = `.root[data-layout="tv"][data-theme-style] .up-next-actions > button`;
+const THEMED = `.root[data-end-card-style]`;
+const SHEET = `.root[data-end-card-style="sheet"]`;
+const DRAWER = `.root[data-end-card-style="drawer"]`;
+const SIDE_DRAWER = `.root[data-end-card-style="drawer"]:not([data-theme-portrait], [data-width-small])`;
+const SIDE_LIST = `.root[data-end-card-style="list"]:not([data-theme-portrait], [data-width-small])`;
+const TELEVISION = `.root[data-layout="tv"][data-end-card-style] .up-next-actions > button`;
 
 export const THEMED_UP_NEXT_STYLE = `
 ${THEMED} .up-next, ${THEMED} .up-next-actions > button { line-height: var(--lux-up-next-leading); }
@@ -230,13 +233,13 @@ ${THEMED}[data-theme-portrait]:not([data-width-minimal]) .up-next {
   width: auto;
 }
 ${DRAWER}[data-theme-portrait]:not([data-width-minimal]) .up-next,
-.root[data-theme-style="list"][data-theme-portrait]:not([data-width-minimal]) .up-next {
+.root[data-end-card-style="list"][data-theme-portrait]:not([data-width-minimal]) .up-next {
   padding: var(--lux-up-next-upright-padding);
   border-radius: var(--lux-up-next-upright-radius);
   gap: var(--lux-up-next-drawer-gap);
   box-shadow: none;
 }
-.root[data-theme-style="list"][data-theme-portrait]:not([data-width-minimal]) .up-next {
+.root[data-end-card-style="list"][data-theme-portrait]:not([data-width-minimal]) .up-next {
   grid-template-columns: minmax(0, 1fr);
   gap: var(--lux-up-next-list-gap);
   justify-items: start;
@@ -282,31 +285,31 @@ ${SIDE_LIST} .up-next {
 ${SIDE_LIST}[data-width-compact] .up-next { padding-inline: var(--lux-up-next-list-compact-padding-inline); }
 ${SIDE_LIST} .up-next:dir(rtl) { background: linear-gradient(to right, var(--lux-up-next-list-scrim-colour) calc(var(--lux-up-next-list-scrim-stop) * 100%), var(--lux-up-next-list-scrim-end-colour)); }
 ${SIDE_LIST} .up-next-text { justify-items: end; max-width: 100%; }
-.root[data-theme-style="list"] .up-next-art { display: none; }
-.root[data-theme-style="list"] .up-next-title { max-width: 100%; letter-spacing: var(--lux-up-next-list-title-tracking); }
-.root[data-theme-style="list"]${UNSTACKED} .up-next-title { font-size: var(--lux-up-next-list-title-size); }
-.root[data-theme-style="list"]${UNSTACKED} .up-next-text { gap: var(--lux-up-next-list-text-gap); }
-.root[data-theme-style="list"] .up-next-actions { gap: var(--lux-up-next-list-actions-gap); max-width: 100%; }
-.root[data-theme-style="list"] .up-next-actions > button,
-.root[data-theme-style="list"] .up-next-actions > button[data-control="up_next_play"] {
+.root[data-end-card-style="list"] .up-next-art { display: none; }
+.root[data-end-card-style="list"] .up-next-title { max-width: 100%; letter-spacing: var(--lux-up-next-list-title-tracking); }
+.root[data-end-card-style="list"]${UNSTACKED} .up-next-title { font-size: var(--lux-up-next-list-title-size); }
+.root[data-end-card-style="list"]${UNSTACKED} .up-next-text { gap: var(--lux-up-next-list-text-gap); }
+.root[data-end-card-style="list"] .up-next-actions { gap: var(--lux-up-next-list-actions-gap); max-width: 100%; }
+.root[data-end-card-style="list"] .up-next-actions > button,
+.root[data-end-card-style="list"] .up-next-actions > button[data-control="up_next_play"] {
   flex: none;
   padding: var(--lux-up-next-list-button-padding-block) 0;
   color: var(--lux-up-next-foreground-colour);
   background: none;
   font-size: var(--lux-up-next-list-button-size);
 }
-.root[data-theme-style="list"] .up-next-actions > button[data-control="up_next_play"] { font-weight: 600; }
-.root[data-theme-style="list"] .up-next-actions > button[data-control="up_next_cancel"] { opacity: var(--lux-up-next-list-other-opacity); }
-.root[data-theme-style="list"][data-touch-input] .up-next-actions > button { min-width: var(--lux-up-next-touch-target); }
+.root[data-end-card-style="list"] .up-next-actions > button[data-control="up_next_play"] { font-weight: 600; }
+.root[data-end-card-style="list"] .up-next-actions > button[data-control="up_next_cancel"] { opacity: var(--lux-up-next-list-other-opacity); }
+.root[data-end-card-style="list"][data-touch-input] .up-next-actions > button { min-width: var(--lux-up-next-touch-target); }
 ${TELEVISION}[data-control="up_next_play"] {
   color: var(--lux-up-next-foreground-colour);
   background: var(--lux-up-next-television-primary-colour);
 }
-.root[data-layout="tv"][data-theme-style="list"] .up-next-actions { gap: var(--lux-up-next-list-television-actions-gap); }
-.root[data-layout="tv"][data-theme-style="list"] .up-next-actions > button[data-control] {
+.root[data-layout="tv"][data-end-card-style="list"] .up-next-actions { gap: var(--lux-up-next-list-television-actions-gap); }
+.root[data-layout="tv"][data-end-card-style="list"] .up-next-actions > button[data-control] {
   padding: var(--lux-up-next-television-padding-block) var(--lux-up-next-television-padding-inline);
 }
-.root[data-layout="tv"][data-theme-style="list"] .up-next-actions > button[data-control="up_next_play"]:not(:focus) { background: none; }
+.root[data-layout="tv"][data-end-card-style="list"] .up-next-actions > button[data-control="up_next_play"]:not(:focus) { background: none; }
 ${TELEVISION}[data-control]:focus {
   outline: none;
   color: var(--lux-up-next-on-primary-colour);

@@ -391,6 +391,12 @@ base::JsonValue AnimationsBody(const ResolvedTheme& theme) {
   if (!theme.card_styles.notice.empty()) {
     body.Add("notice_style", Text(theme.card_styles.notice));
   }
+  if (!theme.card_styles.reconnecting.empty()) {
+    body.Add("reconnecting_style", Text(theme.card_styles.reconnecting));
+  }
+  if (!theme.card_styles.end_card.empty()) {
+    body.Add("end_card_style", Text(theme.card_styles.end_card));
+  }
   if (!theme.statistics.surface.empty()) {
     body.Add("statistics_surface", Text(theme.statistics.surface));
   }

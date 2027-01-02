@@ -61,9 +61,11 @@ at the location where they appear.
 | `#/properties/fonts/propertyNames/not` |  | `enum` `["inherit", "system"]` |
 | `#/properties/fonts/additionalProperties` |  | [`font`](#definition-font) |
 | `#/properties/settingsMenu` | Presentation style for settings and other player menu pages. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]`<br>`default` `"panel"` |
-| `#/properties/cardStyles` | Overrides for playback card styles. An omitted card follows the settings menu style or the built-in panel. | `type` `"object"`<br>`additionalProperties` `false` |
+| `#/properties/cardStyles` | Independent presentations for playback errors, notices, reconnecting labels and the Up next card. | `type` `"object"`<br>`additionalProperties` `false` |
 | `#/properties/cardStyles/properties/error` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
 | `#/properties/cardStyles/properties/notice` |  | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
+| `#/properties/cardStyles/properties/reconnecting` | Overrides the legacy reconnecting presentation. If omitted, that presentation is unchanged. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
+| `#/properties/cardStyles/properties/endCard` | Presentation style for the Up next card. If omitted, it follows settingsMenu. | `type` `"string"`<br>`enum` `["panel", "list", "sheet", "drawer"]` |
 | `#/properties/reconnecting` | Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment. | `type` `"string"`<br>`enum` `["plain", "settingsMenu"]`<br>`default` `"plain"` |
 | `#/properties/detailed` | Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect. | `type` `"boolean"`<br>`default` `false` |
 | `#/properties/statistics` | How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button. | `type` `"object"`<br>`additionalProperties` `false` |
@@ -1098,7 +1100,7 @@ Each group lists the identifiers, values and limits declared in `contract.json`.
 
 | Entry | Value |
 | --- | --- |
-| `/cardStyles` | `"error"`, `"notice"` |
+| `/cardStyles` | `"error"`, `"notice"`, `"reconnecting"`, `"endCard"` |
 
 ### Contract entry `reconnecting`
 

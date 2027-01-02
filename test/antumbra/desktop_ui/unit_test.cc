@@ -4515,6 +4515,11 @@ TEST_F(ComposeTest, CustomReconnectThemesPaintGlassAndSolidSurfaces) {
       EXPECT_TRUE(std::ranges::any_of(glass, [&](const GlassCommand& card) {
         return card.rect == status.surface && card.tint == kNoticeSheetSurface;
       }));
+      style_.reconnecting_style = "list";
+      const Layout independent = Relayout(layout_.viewport);
+      ASSERT_TRUE(independent.reconnecting.has_value());
+      EXPECT_EQ(independent.reconnecting->style, CardStyle::kList);
+      style_.reconnecting_style.clear();
     } else {
       EXPECT_EQ(status.style, CardStyle::kDrawer);
       EXPECT_EQ(Fills(drawing, kNoticeDrawerSurface), 1U);

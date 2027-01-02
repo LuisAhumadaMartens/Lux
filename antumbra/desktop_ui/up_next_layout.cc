@@ -60,13 +60,14 @@ struct CardMetrics {
 CardMetrics MetricsFor(const LayoutInput& input) {
   const float width = input.viewport.width;
   const bool upright = ThemedUpright(input);
-  CardMetrics metrics{.style = CardStyleOf(input.style->settings_menu),
+  const std::string_view card_style = input.style->EndCardStyle();
+  CardMetrics metrics{.style = CardStyleOf(card_style),
                       .small = !upright && width < kSmallPlayerWidth,
                       .narrow = !upright && width < kNarrowPlayerWidth,
                       .minimal = width < kMinimalPlayerWidth,
                       .upright = upright};
   metrics.list = metrics.style == CardStyle::kList;
-  if (input.style->settings_menu.empty()) {
+  if (card_style.empty()) {
     metrics.leading = kPlainLeading;
   }
   if (metrics.minimal) {

@@ -262,11 +262,15 @@ TEST_F(CompiledThemeTest, PreservesIndependentCardStyles) {
   ASSERT_TRUE(omitted.ok());
   EXPECT_TRUE(omitted->error.empty());
   EXPECT_TRUE(omitted->notice.empty());
+  EXPECT_TRUE(omitted->reconnecting.empty());
+  EXPECT_TRUE(omitted->end_card.empty());
 
   Edit(manifest_, "set", "/requires/contract", Parse("3"));
   Edit(manifest_, "set", "/settingsMenu", Parse(R"("list")"));
-  Edit(manifest_, "set", "/cardStyles",
-       Parse(R"({"error":"sheet","notice":"drawer"})"));
+  Edit(
+      manifest_, "set", "/cardStyles",
+      Parse(
+          R"({"error":"sheet","notice":"drawer","reconnecting":"panel","endCard":"sheet"})"));
   const std::unique_ptr<ThemeFeed> feed = Open(Compiled(), {});
   ASSERT_NE(feed, nullptr);
   const std::string& body = feed->Bodies().at(animation);
@@ -275,6 +279,11 @@ TEST_F(CompiledThemeTest, PreservesIndependentCardStyles) {
   EXPECT_EQ(styles->settings_menu, "list");
   EXPECT_EQ(styles->error, "sheet");
   EXPECT_EQ(styles->notice, "drawer");
+  EXPECT_EQ(styles->reconnecting, "panel");
+  EXPECT_EQ(styles->end_card, "sheet");
+  const auto themed_reconnect = DecodeThemedReconnect(body);
+  ASSERT_TRUE(themed_reconnect.ok());
+  EXPECT_TRUE(*themed_reconnect);
 
   const auto resolver = Resolver();
   ASSERT_NE(resolver, nullptr);
