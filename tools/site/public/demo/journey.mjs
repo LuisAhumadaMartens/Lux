@@ -1,6 +1,6 @@
 import { engineReady } from "./home.mjs";
 import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
-import { guardFocus, televisionUi } from "./places.mjs";
+import { guardFocus, televisionUi, unitOf } from "./places.mjs";
 
 const journey = document.getElementById("themes");
 const pin = journey.querySelector(".pin");
@@ -63,7 +63,7 @@ function shape(name, grown) {
   const whole = (box, real, rest) => ({ ...box, film: [0, 0, box.width, box.height], real, neck: 0, foot: [20, 0], page: 0, ...rest });
   switch (name) {
     case "laptop": return whole(fit(1.6, 0.8, 0.94), narrow ? 560 : 1024, { bezel: 9, round: 7, foot: [114, 13] });
-    case "tv": return whole(fit(16 / 9, 0.94, 0.95), narrow ? 960 : 1280, { bezel: 5, round: 3, neck: 15, foot: [34, 5] });
+    case "tv": return whole(fit(16 / 9, 0.94, 0.95), (narrow ? 960 : 1280) / unitOf("tv"), { bezel: 5, round: 3, neck: 15, foot: [34, 5] });
     case "tablet": return whole(fit(1.43, 0.84, 0.97), narrow ? 620 : 1024, { bezel: 13, round: 14 });
     case "phone": {
       const box = fit(390 / 800, 0.8, 0.99);
@@ -87,7 +87,7 @@ function blend(a, b, part) {
 
 const pixel = value => Math.round(value * devicePixelRatio) / devicePixelRatio;
 
-function draw(now, shown) {
+function draw(now, unit) {
   const bezel = pixel(now.bezel);
   const width = pixel(now.width);
   const height = pixel(now.height);
@@ -100,9 +100,10 @@ function draw(now, shown) {
   body.style.setProperty("--bezel", bezel + "px");
   body.style.setProperty("--round", now.round + "px");
   pin.style.setProperty("--rise", -Math.max(0, (room.height - height) / 2 - 34) * 0.8 + "px");
-  const scale = width / now.real;
+  const real = now.real * unit;
+  const scale = width / real;
   const tall = pixel(now.film[3]);
-  film.style.width = now.real + "px";
+  film.style.width = real + "px";
   film.style.height = tall / scale + "px";
   film.style.transform = `translate(0,${pixel(now.film[1])}px) scale(${scale})`;
   page.style.opacity = now.page;
@@ -112,8 +113,6 @@ function draw(now, shown) {
   foot.style.width = now.foot[0] + "%";
   foot.style.height = now.foot[1] + "px";
   foot.style.transform = `translateY(${now.neck}px)`;
-  element.toggleAttribute("data-morph", shown < 1);
-  element.style.setProperty("--ui", shown);
 }
 
 function measure() {
@@ -199,7 +198,7 @@ function arrive(next) {
 
 function place(at, now) {
   if (calm.matches) {
-    draw(shape("laptop", 1), 1);
+    draw(shape("laptop", 1), unitOf("laptop"));
     return;
   }
   const end = road.at(-1).top + road.at(-1).height;
@@ -223,7 +222,7 @@ function place(at, now) {
   }
   const mine = shape(span.name, grown(span, y));
   const forward = other && all.indexOf(other) > here;
-  draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, other ? within((0.44 - blended) / 0.24, 0, 1) : 1);
+  draw(other ? blend(mine, shape(other.name, forward ? 0 : 1), blended) : mine, unitOf(span.name));
   setDevice(span.name);
   setTheme(now);
   act(part);
@@ -259,6 +258,7 @@ async function load() {
   [engine, { LuxUi }] = await Promise.all([engineReady(), import("lux/ui-binding")]);
   const made = engine.createPlayer(element.videoElement);
   made.setSetting("ui.theme.id", stops[index].dataset.theme);
+  made.setSetting("ui.theme.options", ["controls=always"]);
   made.setSetting("ui.spatial_navigation", shownDevice === "tv" ? "on" : "auto");
   made.setSetting("abr.max_height", 1080);
   made.setSetting("buffer.forward_goal_ms", 12000);
@@ -337,9 +337,6 @@ new IntersectionObserver(([entry]) => {
   if (navigator.connection?.saveData && !player) return;
   play();
 }, { threshold: 0.35 }).observe(pin);
-setInterval(() => {
-  if (visible && player && !player.paused && !taken) element.showControls();
-}, 800);
 window.addEventListener("luxlanguage", () => {
   measure();
   if (!player) return;

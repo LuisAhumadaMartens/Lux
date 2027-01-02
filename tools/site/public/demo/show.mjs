@@ -225,6 +225,7 @@ function open(index) {
   show.style.setProperty("--time", step.time + "ms");
   if (step.place) mark("place", step.place);
   const place = step.place ?? "large";
+  player.setSetting("ui.theme.options", items[index].dataset.step === "subtitles" ? [] : ["controls=always"]);
   if (stage.dataset.size !== place) places.show(place);
   if (items[index].dataset.step !== "look" && chosen("theme") !== "dawn") choose("theme", "dawn");
   window.dispatchEvent(new Event("luxchoices"));
@@ -294,6 +295,7 @@ async function load() {
   [engine, { LuxUi }] = await Promise.all([engineReady(), import("lux/ui-binding")]);
   player = engine.createPlayer(element.videoElement);
   player.setSetting("ui.theme.id", "cat.lux.theme.dawn");
+  player.setSetting("ui.theme.options", ["controls=always"]);
   player.setSetting("abr.cap_to_viewport", false);
   player.setSetting("abr.switch_buffer_ms", 1000);
   player.setSetting("abr.default_bandwidth_bps", 6000000);

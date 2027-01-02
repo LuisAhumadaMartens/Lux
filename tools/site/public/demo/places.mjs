@@ -16,6 +16,8 @@ const within = (value, low, high) => Math.min(Math.max(value, low), high);
 
 const arrowKeys = { up: "ArrowUp", right: "ArrowRight", down: "ArrowDown", left: "ArrowLeft", back: "Escape", ok: "Enter" };
 
+export const unitOf = place => place === "tv" ? 1.5 : 1;
+
 const personMs = 1000;
 
 export function guardFocus(element, allowed = () => false) {
@@ -111,12 +113,16 @@ export function createPlaces({ stage, element, player, ui, rebuild, steady = fal
   function move(size) {
     if (!steady || stage.dataset.size === size) return;
     clearTimeout(still);
+    const ratio = unitOf(size) / unitOf(stage.dataset.size);
+    const { width, height, transform } = getComputedStyle(screen);
+    const { a, e, f } = new DOMMatrix(transform);
+    stage.classList.remove("moving");
+    screen.style.width = parseFloat(width) * ratio + "px";
+    screen.style.height = parseFloat(height) * ratio + "px";
+    screen.style.transform = `translate(${e}px,${f}px) scale(${a / ratio})`;
+    void screen.offsetWidth;
     stage.classList.add("moving");
-    element.toggleAttribute("data-morph", true);
-    still = setTimeout(() => {
-      stage.classList.remove("moving");
-      element.removeAttribute("data-morph");
-    }, 920);
+    still = setTimeout(() => stage.classList.remove("moving"), 920);
   }
 
   function show(size) {

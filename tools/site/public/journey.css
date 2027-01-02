@@ -21,7 +21,6 @@
 .neck,.foot{position:absolute;left:50%;top:100%;translate:-50% 0}
 .neck{width:9%;height:0;background:linear-gradient(90deg,#333c4c,#5b677b 50%,#333c4c)}
 .foot{width:114%;height:13px;border-radius:2px 2px 15px 15px;background:linear-gradient(90deg,#737f93,#dbe2eb 6%,#8593a5 50%,#dbe2eb 94%,#687282)}
-.film lux-player[data-morph]::part(controls),.film lux-player[data-morph]::part(captions),.film lux-player[data-morph]::part(bottom-shade){filter:opacity(var(--ui))}
 .island{position:absolute;left:50%;top:1.6%;width:31%;height:3.6%;translate:-50% 0;border-radius:99px;background:#000;opacity:0}
 .page{--ink:color-mix(in oklch,var(--fg) 13%,transparent);position:absolute;left:0;top:0;width:390px;height:800px;padding:292px 20px 0;transform-origin:0 0;background:color-mix(in oklch,var(--fg) 4%,var(--bg));opacity:0}
 .page b,.page i,.page u,.page em{display:block;background:var(--ink)}
