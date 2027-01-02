@@ -51,6 +51,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -102,7 +103,12 @@ public fun LuxPlayerChrome(
     tokens: Tokens? = null,
 ) {
     val modes = state.modes.value
-    val style = remember(tokens, modes.layout) { LuxStyle(tokens ?: luxTokens(modes.layout)) }
+    val themeTokens = if (tokens == null) state.themeTokens.value else null
+    val density = LocalDensity.current
+    val style =
+        remember(tokens, themeTokens, modes.layout, density) {
+            LuxStyle(tokens ?: luxTokens(modes.layout), density, themeTokens)
+        }
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
     val strings = remember(resources, configuration) { LuxStrings(resources) }
