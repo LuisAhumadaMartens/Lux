@@ -20,6 +20,7 @@
 #include "fake_port.h"
 #include "fake_sample_source.h"
 #include "gtest/gtest.h"
+#include "penumbra/interface/codec_rejection.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/encryption_info.h"
 #include "penumbra/interface/evidence.h"
@@ -1965,6 +1966,49 @@ TEST_F(MachineTest, SeekWhilePausedFiresSeekingTimeUpdateSeekedCanPlay) {
   EXPECT_FALSE(machine_->IsSeeking());
   EXPECT_EQ(machine_->GetState(), S::kPaused);
   EXPECT_FALSE(PulledEvent("seeked").state.seeking);
+}
+
+TEST_F(MachineTest, CodecRetryReplaysTheLatestSeekOnTheReplacementPort) {
+  Create();
+  Load(6000);
+  source_->keyframe_interval_ms = 1000;
+  source_->retry_startup_video = [](MediaTime position) {
+    EXPECT_EQ(position, MediaTime::Zero());
+    return true;
+  };
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  Pull();
+  Do([this] {
+    ASSERT_TRUE(Fake()
+                    ->ReportError(
+                        {.status = penumbra::StartupVideoRejection(
+                             absl::UnimplementedError("video codec rejected")),
+                         .category = penumbra::PortErrorCategory::kCapability,
+                         .recovery = penumbra::RecoveryHint::kFatal})
+                    .ok());
+  });
+  ASSERT_EQ(port_.ActivePlayers(), 0U);
+
+  Seek(1200);
+  FastSeek(2600);
+  EXPECT_EQ(CurrentMs(), 2600);
+  EXPECT_EQ(Pull(), (Names{"seeking"}));
+  EXPECT_TRUE(source_->seeks.empty());
+
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  const std::vector<MediaTime> target{MediaTime::FromSeconds(2)};
+  EXPECT_EQ(Fake()->Seeks(), target);
+  EXPECT_EQ(source_->seeks, target);
+  EXPECT_TRUE(machine_->IsSeeking());
+  EXPECT_EQ(CurrentMs(), 2000);
+  Preroll();
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "seeking"), 0U);
+  EXPECT_EQ(Count(names, "seeked"), 1U);
+  EXPECT_FALSE(machine_->IsSeeking());
+  EXPECT_EQ(CurrentMs(), 2000);
 }
 
 TEST_F(MachineTest,
@@ -6544,6 +6588,33 @@ TEST_F(MachineTest, ALiveJoinSeeksThePortAndNotTheSource) {
   const Names names = Pull();
   EXPECT_EQ(Count(names, "seeking"), 0U);
   EXPECT_EQ(Count(names, "seeked"), 0U);
+}
+
+TEST_F(MachineTest, SynchronousCodecRejectionRetriesInTheLiveJoinPeriod) {
+  LoadLive();
+  source_->description.live = Window(40, 60);
+  const auto join = MediaTime::FromSeconds(54);
+  source_->description.start_position = join;
+  source_->first_sample_ms = 54000;
+  source_->retry_startup_video = [join](MediaTime position) {
+    EXPECT_EQ(position, join);
+    return position >= MediaTime::FromSeconds(40);
+  };
+  port_.FailNextCreate(penumbra::StartupVideoRejection(
+      absl::UnimplementedError("video codec rejected")));
+  Open();
+  ASSERT_EQ(Count(Pull(), "error"), 0U);
+  EXPECT_EQ(port_.PlayersCreated(), 0U);
+
+  Open();
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_EQ(Fake()->Seeks(), std::vector<MediaTime>{join});
+  EXPECT_TRUE(source_->seeks.empty());
+  EXPECT_EQ(CurrentMs(), 54000);
+  const Names names = Pull();
+  EXPECT_EQ(Count(names, "seeking"), 0U);
+  EXPECT_EQ(Count(names, "seeked"), 0U);
+  EXPECT_EQ(Count(names, "error"), 0U);
 }
 
 TEST_F(MachineTest, ALiveJoinFeedsThePortFromTheSourceItDidNotSeek) {

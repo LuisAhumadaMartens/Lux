@@ -402,7 +402,9 @@ class PlaybackStateMachine {
   [[nodiscard]] bool PlaybackAllowed() const;
 
   absl::Status CreatePort();
-  [[nodiscard]] bool RetryStartupVideo(const absl::Status& status);
+  [[nodiscard]] bool RetryStartupVideo(
+      const absl::Status& status,
+      std::optional<penumbra::MediaTime> source_start = std::nullopt);
   [[nodiscard]] absl::Status SeekPortToJoin(penumbra::MediaTime position);
   absl::Status IssueSeek(penumbra::MediaTime position,
                          SeekMode mode = SeekMode::kAccurate,
@@ -586,6 +588,7 @@ class PlaybackStateMachine {
   uint64_t seek_resolution_ = 0;
   bool paused_ = true;
   bool seeking_ = false;
+  SeekMode seek_mode_ = SeekMode::kAccurate;
   bool resolving_seek_ = false;
   bool playback_ended_ = false;
   bool opened_ = false;

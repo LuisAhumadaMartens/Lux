@@ -1602,6 +1602,7 @@ void PlaybackStateMachine::RunSeek(penumbra::MediaTime target, SeekMode mode,
   live_join_unstarted_ = false;
   const bool was_seeking = seeking_;
   seeking_ = true;
+  seek_mode_ = mode;
   playback_ended_ = false;
   position_ = target;
   if (Control() == nullptr) {
@@ -3018,7 +3019,9 @@ void PlaybackStateMachine::RebuildPort() {
   Reevaluate();
 }
 
-bool PlaybackStateMachine::RetryStartupVideo(const absl::Status& status) {
+bool PlaybackStateMachine::RetryStartupVideo(
+    const absl::Status& status,
+    std::optional<penumbra::MediaTime> source_start) {
   if (source_ == nullptr || output_released_ || video_decoded_ ||
       !status.GetPayload(penumbra::kStartupVideoRejectionPayload).has_value()) {
     return false;
@@ -3029,8 +3032,11 @@ bool PlaybackStateMachine::RetryStartupVideo(const absl::Status& status) {
       return false;
     }
   }
-  const auto position = default_start_position_.value_or(position_);
-  if (!source_->RetryStartupVideo(position)) {
+  const auto retry_position =
+      source_start.has_value() && source_start->is_finite()
+          ? *source_start
+          : startup_retry_position_.value_or(position_);
+  if (!source_->RetryStartupVideo(retry_position)) {
     return false;
   }
   ResetTimers();
@@ -3041,7 +3047,8 @@ bool PlaybackStateMachine::RetryStartupVideo(const absl::Status& status) {
   ClearPendingPictures();
   pending_periods_.clear();
   source_ticket_ = 0;
-  startup_retry_position_ = position;
+  startup_retry_position_ = retry_position;
+  resolving_seek_ = false;
   opened_ = false;
   fetch_complete_ = false;
   rebuffering_ = false;
@@ -3242,20 +3249,22 @@ absl::Status PlaybackStateMachine::SeekToSourceStart(
     std::optional<penumbra::MediaTime> start_position) {
   const auto retry_position =
       std::exchange(startup_retry_position_, std::nullopt);
-  if (default_start_position_.has_value()) {
+  if (default_start_position_.has_value() || seeking_) {
     return absl::OkStatus();
-  }
-  if (retry_position.has_value()) {
-    position_ = *retry_position;
-    return position_ > penumbra::MediaTime::Zero() ? SeekPortToJoin(position_)
-                                                   : absl::OkStatus();
   }
   if (live_.has_value() && start_position.has_value() &&
       start_position->is_finite()) {
     const penumbra::TimeRange range = LiveSeekableRange(*live_, live_policy_);
     position_ = std::clamp(*start_position, range.start, range.end);
-    live_join_unstarted_ = true;
+    live_join_unstarted_ =
+        live_join_unstarted_ || ready_ == ReadyState::kHaveNothing;
     return SeekPortToJoin(position_);
+  }
+  if (retry_position.has_value()) {
+    position_ = *retry_position;
+    if (position_ > penumbra::MediaTime::Zero()) {
+      return SeekPortToJoin(position_);
+    }
   }
   return absl::OkStatus();
 }
@@ -3297,7 +3306,7 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
   ReportLiveBounds(live_);
   absl::Status status = CreatePort();
   if (!status.ok()) {
-    if (!RetryStartupVideo(status)) {
+    if (!RetryStartupVideo(status, description.start_position)) {
       FailFatal(
           WithCodecs(DetailForCreateFailure(status), description_.streams));
     }
@@ -3308,7 +3317,8 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     return;
   }
   live_catchup_.following =
-      live_.has_value() && !default_start_position_.has_value();
+      live_.has_value() && !default_start_position_.has_value() && !seeking_ &&
+      (ready_ == ReadyState::kHaveNothing || live_catchup_.following);
   live_catchup_.origin_seen_at =
       config_.clock != nullptr ? config_.clock->NowTicks() : base::TimeTicks();
   status = SeekToSourceStart(description.start_position);
@@ -3352,6 +3362,10 @@ void PlaybackStateMachine::OnSourceOpened(SourceDescription description) {
     default_start_position_seconds_.reset();
     default_start_mode_ = SeekMode::kAccurate;
     RunSeek(start, mode);
+    return;
+  }
+  if (seeking_) {
+    RunSeek(position_, seek_mode_);
     return;
   }
   Reevaluate();
