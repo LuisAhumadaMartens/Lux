@@ -3012,9 +3012,6 @@ class Painter {
   }
 
   void PaintTvFocusDisc(const Rect& icon, float alpha) {
-    constexpr float kKeyboardWideShadowSigma = 8.0F;
-    constexpr float kKeyboardSmallShadowSigma = 7.0F;
-    constexpr float kKeyboardShadowOpacity = 0.3F;
     const bool tv = view_model_->modes.layout == umbra::ui::Layout::kTv;
     const bool small = layout_->viewport.width < kSmallPlayerWidth;
     const float room =

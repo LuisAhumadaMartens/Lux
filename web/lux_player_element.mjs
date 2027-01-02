@@ -2388,6 +2388,7 @@ ${AD_BAR_STYLE}
   outline: none;
 }
 .root[data-focus-style="fill"][data-keyboard-focus]:not([data-layout="tv"]) .volume-frame:has(input:focus) > .volume-track {
+  outline: none;
   box-shadow: 0 0 0 var(--control-focus-volume-spread) var(--control-focus-volume-halo);
 }
 @media (forced-colors: active) {
