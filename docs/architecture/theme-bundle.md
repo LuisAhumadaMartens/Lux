@@ -472,7 +472,8 @@ that the embedded set is exactly the contract's replaceable set and that no rout
 `ResolveIcons` returns one `ResolvedIcon` for every replaceable icon in the contract. An icon the theme declares in the
 `icons` member resolves to the theme's own file and is marked `from_theme`. Every other icon resolves to embedded
 artwork. `ValidateTheme` reports a `theme.icon.omitted` warning for icons in the theme's declared contract version.
-An icon added by a later contract uses the embedded fallback without a warning. The desktop atlas also fills missing
+An icon added by a later contract uses the embedded fallback without a warning.
+Contract 3 lets themes replace the Replay icon used by the centre and bar controls. The desktop atlas also fills missing
 version 2 icons in older compiled themes. Route icons belong to the platform, and `theme.icon.route` rejects a theme
 that supplies one.
 

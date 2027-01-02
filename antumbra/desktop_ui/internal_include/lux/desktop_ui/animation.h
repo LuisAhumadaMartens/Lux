@@ -38,6 +38,8 @@ class ChromeFade {
 
 class ChromeTransition {
  public:
+  ChromeTransition();
+  explicit ChromeTransition(CubicBezier easing);
   [[nodiscard]] float Advance(float target, std::int64_t now_us,
                               std::int64_t duration_us);
   [[nodiscard]] float Current(float initial, std::int64_t now_us) const;
@@ -48,6 +50,7 @@ class ChromeTransition {
   std::int64_t duration_us_ = 0;
   float from_ = 0;
   float target_ = 0;
+  CubicBezier easing_;
   bool initialised_ = false;
   bool active_ = false;
 };

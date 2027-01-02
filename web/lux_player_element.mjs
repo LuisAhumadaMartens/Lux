@@ -4497,6 +4497,8 @@ export class LuxPlayerElement extends HTMLElement {
           }
         },
         keepAwake: () => this.#send("POINTER_ACTIVITY"),
+        rectReader: () => this.#rectReader(),
+        controlsTop: (rect, origin) => this.#statisticsControlsTop(rect, origin),
         landed: (event) => this.#cursorIsElsewhere(event),
         icon: (node, token) => this.#setIcon(node, token),
         restoreFocus: (target) => this.#focusAfterStatistics(target),
@@ -4949,6 +4951,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#renderCentrePlay();
     this.#syncStatisticsBar();
     this.#syncVolumePopup();
+    this.#statisticsEntry?.place();
   }
 
   #visibleHeight() {
@@ -7228,12 +7231,16 @@ export class LuxPlayerElement extends HTMLElement {
       this.#fillMenuRow(item, entry, divided);
       return;
     }
-    if (style !== "list" || !item.hasAttribute("data-index")) {
+    if (style !== "list") {
       item.textContent = entry.label;
       return;
     }
-    item.replaceChildren(element("span", { class: "menu-dot", "aria-hidden": "true" }),
-      element("span", { class: "menu-label", text: entry.label }));
+    const label = element("span", { class: "menu-label", text: entry.label });
+    if (!item.hasAttribute("data-index")) {
+      item.replaceChildren(label);
+      return;
+    }
+    item.replaceChildren(element("span", { class: "menu-dot", "aria-hidden": "true" }), label);
   }
 
   #moveColumns(opening, turn, shown, categories, options) {
@@ -7363,6 +7370,8 @@ export class LuxPlayerElement extends HTMLElement {
     const root = this.#root;
     const style = menuStyle(this.#sections.theme_animations?.settings_menu);
     const menu = this.#parts.menu;
+    if (style === "list") menu.dir = this.#sections.modes?.rtl === true ? "rtl" : "ltr";
+    else menu.removeAttribute("dir");
     this.#parts.menuList.classList.toggle("menu-options", style === "list" && this.#sections.menu.plugin === true);
     if (isSheetStyle(style)) {
       applySheetMenu(menu, style, {
@@ -7383,6 +7392,7 @@ export class LuxPlayerElement extends HTMLElement {
       applyListMenu(menu, {
         tv: this.#layout === "tv", touch: this.#layout === "mobile", portrait,
         small: root.hasAttribute("data-width-small"), mirrored: this.#sections.modes?.rtl === true,
+        narrow: this.#sections.menu?.plugin !== true && root.hasAttribute("data-width-narrow"),
       });
       return style;
     }
@@ -9280,8 +9290,23 @@ export class LuxPlayerElement extends HTMLElement {
       .map(([label, value]) => ({ id: `extra:${label}`, label, value: String(value) }));
   }
 
+  #statisticsControlsTop(rect, origin) {
+    if (!this.controls || !this.#chromeVisible()) return null;
+    const { controls, minimalChrome } = this.#parts;
+    let top = Infinity;
+    for (const bar of [controls, minimalChrome]) {
+      for (const node of bar.querySelectorAll(".track, button[data-control], .time:not(:empty)")) {
+        if (node.closest(".minimal-play") !== null || getComputedStyle(node).visibility !== "visible") continue;
+        const box = rect(node);
+        if (box.width > 0 && box.height > 0) top = Math.min(top, box.top - origin);
+      }
+    }
+    return Number.isFinite(top) ? top : null;
+  }
+
   #renderStats() {
     this.#statisticsEntry.sync();
+    this.#statisticsEntry.place();
     this.#statisticsEntry.element.toggleAttribute("data-glass",
       statisticsSurface(this.#sections.theme_animations?.statistics_surface) === "glass");
     this.#collectStatistics();

@@ -368,6 +368,9 @@ The copy icon.
 \var lux::design_tokens::IconId::kStats
 The stats icon.
 
+\var lux::design_tokens::IconId::kReplay
+The replay icon.
+
 \var lux::design_tokens::kIconIds
 Every IconId, in declaration order.
 

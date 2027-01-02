@@ -107,6 +107,8 @@ bool IsActivity(const Input& input) {
            std::holds_alternative<ReportAdVolume>(*intent) ||
            std::holds_alternative<UseInput>(*intent) ||
            std::holds_alternative<DismissNotice>(*intent) ||
+           std::holds_alternative<ShowStatisticsCode>(*intent) ||
+           std::holds_alternative<EnterStatisticsCode>(*intent) ||
            std::holds_alternative<PassBack>(*intent));
 }
 
@@ -1618,8 +1620,7 @@ std::optional<ChromeRegion> ReduceAutoHideTimer(const ChromeRegion& region,
 }
 
 bool HoldsChrome(const StatisticsState& statistics) {
-  return statistics.code.has_value() ||
-         (statistics.hold.has_value() && !statistics.hold->completed);
+  return statistics.hold.has_value() && !statistics.hold->completed;
 }
 
 bool PinsChanged(const chrome::Pinned& pins, const chrome::Pinned& before,

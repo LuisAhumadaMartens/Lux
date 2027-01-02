@@ -6,7 +6,15 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
-  "allOf": [{ "anyOf": [{ "required": ["clock"] }, { "$ref": "#/$defs/legacyClockSettings" }] }],
+  "allOf": [
+    { "anyOf": [{ "required": ["clock"] }, { "$ref": "#/$defs/legacyClockSettings" }] },
+    {
+      "anyOf": [
+        { "properties": { "requires": { "properties": { "contract": { "minimum": 3 } } } } },
+        { "properties": { "icons": { "properties": { "replay": false } } } }
+      ]
+    }
+  ],
   "properties": {
     "$schema": { "type": "string" },
     "format": {
@@ -300,7 +308,8 @@
         "chevron",
         "close",
         "copy",
-        "stats"
+        "stats",
+        "replay"
       ]
     },
     "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio", "text.caption_style.id"] },

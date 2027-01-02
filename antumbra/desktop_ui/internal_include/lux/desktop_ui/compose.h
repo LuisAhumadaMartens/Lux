@@ -20,6 +20,7 @@
 #include "lux/desktop_ui/line_pointing.h"
 #include "lux/desktop_ui/menu_motion.h"
 #include "lux/desktop_ui/skip_feedback.h"
+#include "lux/desktop_ui/statistics.h"
 #include "lux/desktop_ui/strings.h"
 #include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
@@ -57,6 +58,7 @@ struct ThemedChromeMotion {
   LineMotion volume_line;
   ChromeTransition ring;
   ChromeTransition centre_icon;
+  ChromeTransition statistics_code{kStatisticsCodeGlide};
   std::optional<SpinnerLayout> last_ring;
   ChromeFade captions_pop;
   std::optional<bool> captions_on;

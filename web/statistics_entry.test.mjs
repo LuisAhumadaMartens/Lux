@@ -2,8 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  STATISTICS_CODE, STATISTICS_TIMES, StatisticsCodeEntry, StatisticsHold, StatisticsWheel, swipeDirection,
+  STATISTICS_CODE, STATISTICS_TIMES, StatisticsCodeEntry, StatisticsHold, StatisticsWheel, statisticsCodeLift, swipeDirection,
 } from "./statistics_entry.mjs";
+
+test("the code only moves when it has less than ten pixels above the controls", () => {
+  assert.equal(statisticsCodeLift(135, 32, null), 0);
+  assert.equal(statisticsCodeLift(135, 32, 93.5), 0);
+  assert.equal(statisticsCodeLift(135, 32, 92.5), 21.25);
+  assert.equal(statisticsCodeLift(135, 50, 93.5), 20.75);
+  assert.equal(statisticsCodeLift(540, 58, 450), 0);
+  assert.equal(statisticsCodeLift(587, 290, 438), 74.5);
+});
 
 function fakeTimers() {
   let now = 0;

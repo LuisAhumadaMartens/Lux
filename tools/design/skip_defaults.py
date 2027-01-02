@@ -21,7 +21,7 @@ TYPE = {
     "long_number": 0.82,
     "long_above": 99,
 }
-RING = {"disc_ring": 0.76, "ring_lift": round(1.3 / 24, 6), "ring_box": 24, "halo_bleed": 4}
+RING = {"disc_ring": 0.76, "ring_lift": 0.0542, "ring_box": 24, "halo_bleed": 4}
 HALO = {"layers": 18, "widening": 8, "step": 0.45, "opacity": 0.003, "opacity_step": 0.0011}
 STROKES = (
     {"bar_up_to": 4, "ring": 1.55, "weight": 600},
@@ -30,7 +30,7 @@ STROKES = (
     {"bar_up_to": None, "ring": 2.05, "weight": 800},
 )
 MOTION = {"list_arrival": 18, "drawer_arrival": 46, "sheet_scale": 0.9, "nudge": 9, "turn_degrees": 48}
-TIMES_MS = {"arrive": 160, "fade": 200, "turn": 420, "nudge": 340, "leave": 220}
+TIMES_MS = {"arrive": 160, "fade": 200, "turn": 420, "nudge": 340}
 EASINGS = {"arrive": (0.2, 0.9, 0.25, 1), "beat": (0.3, 0, 0.2, 1), "fade": (0.25, 0.1, 0.25, 1)}
 BEAT_PEAK = 0.4
 SHADOW = {"offset": 3, "blur": 10, "alpha": 0.4}
@@ -115,7 +115,7 @@ def render_header():
     ]
     lines += [
         f"inline constexpr std::int64_t kSkip{pascal(name)}Us = {value * 1000:,};".replace(",", "'")
-        for name, value in TIMES_MS.items() if name != "leave"
+        for name, value in TIMES_MS.items()
     ]
     lines.append("")
     for name, (x1, y1, x2, y2) in EASINGS.items():

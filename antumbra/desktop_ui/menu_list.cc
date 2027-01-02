@@ -54,6 +54,9 @@ constexpr float kDotGap = 9;
 constexpr float kRadius = 11;
 constexpr float kRing = 2;
 constexpr float kCategoryReach = 34;
+constexpr float kNarrowInset = 4;
+constexpr float kNarrowColumnGap = 4;
+constexpr float kNarrowCategories = 90;
 constexpr float kClose = 26;
 constexpr float kCloseIcon = 22;
 constexpr float kCloseReach = 10;
@@ -194,7 +197,7 @@ class ListMenu {
     menu_.panel = {0, 0, input_->viewport.width, input_->viewport.height};
     menu_.look = MenuPanelLook{
         .kind = MenuLookKind::kList, .scale = 1, .television = television_};
-    const float choices_x =
+    float choices_x =
         input_->viewport.width - sizes_.pad_end - sizes_.width - sizes_.lead;
     const float categories_end =
         choices_x + (2 * sizes_.lead) - sizes_.column_gap;
@@ -203,7 +206,15 @@ class ListMenu {
       PlaceChoices(*level, choices_x, menu.highlighted, true);
     } else {
       const std::uint32_t shown = ShownCategory(menu);
-      PlaceCategories(categories_end, shown);
+      if (input_->viewport.width < kNarrowPlayerWidth &&
+          input_->viewport.height <= input_->viewport.width) {
+        const float end =
+            PlaceCategories(kNarrowCategories, shown, kNarrowInset);
+        choices_x = end + kNarrowColumnGap - (2 * sizes_.lead);
+        sizes_.width = input_->viewport.width - choices_x - kNarrowInset;
+      } else {
+        PlaceCategories(categories_end, shown);
+      }
       if (shown < menu.root->children.size()) {
         const MenuNode& category = menu.root->children[shown];
         const bool inside = !menu.path.empty();
@@ -230,8 +241,9 @@ class ListMenu {
     return block;
   }
 
-  void Fit(TextBlock& block, float budget) const {
-    if (WidthOf(block) > budget + kFitTolerance) {
+  void Fit(TextBlock& block, float budget,
+           float tolerance = kFitTolerance) const {
+    if (WidthOf(block) > budget + tolerance) {
       block.shaped =
           ElideToWidth(*input_->shaper, input_->catalogue->Direction(),
                        block.text, block.font_size, budget);
@@ -285,16 +297,23 @@ class ListMenu {
     return std::max(sizes_.pad_y, (input_->viewport.height - height) / 2);
   }
 
-  void PlaceCategories(float right, std::uint32_t shown) {
+  float PlaceCategories(float right, std::uint32_t shown,
+                        std::optional<float> left = std::nullopt) {
     const MenuNode& root = *view_model_->menu.root;
     const bool focused = view_model_->menu.path.empty();
     const std::size_t anchor = focused ? view_model_->menu.highlighted : shown;
     const auto [first, last] = Window(root.children.size(), Capacity(), anchor);
     std::vector<TextBlock> labels;
+    float widest = 0;
     for (std::size_t index = first; index < last; ++index) {
       TextBlock label = Text(LabelOf(root.children[index], root));
-      Fit(label, std::max(0.0F, right - (2 * sizes_.row_x)));
+      Fit(label, std::max(0.0F, right - (2 * sizes_.row_x)),
+          left.has_value() ? 0 : kFitTolerance);
+      widest = std::max(widest, WidthOf(label));
       labels.push_back(std::move(label));
+    }
+    if (left.has_value()) {
+      right = *left + widest + (2 * sizes_.row_x);
     }
     float top = ColumnTop(last - first);
     for (std::size_t index = first; index < last; ++index) {
@@ -315,6 +334,7 @@ class ListMenu {
       top += RowHeight(sizes_) + sizes_.row_gap;
       menu_.rows.push_back(std::move(row));
     }
+    return right;
   }
 
   void PlaceChoices(const MenuNode& level, float x, std::size_t anchor,

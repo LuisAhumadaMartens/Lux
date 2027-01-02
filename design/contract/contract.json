@@ -568,7 +568,8 @@
       "chevron",
       "close",
       "copy",
-      "stats"
+      "stats",
+      "replay"
     ],
     "route": [
       "airplay",
@@ -585,7 +586,8 @@
       "chevron": 2,
       "close": 2,
       "copy": 2,
-      "stats": 2
+      "stats": 2,
+      "replay": 3
     }
   },
   "controls": {

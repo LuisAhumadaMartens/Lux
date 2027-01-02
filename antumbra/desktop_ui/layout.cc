@@ -3316,6 +3316,33 @@ void MoveNotice(NoticeLayout& notice, float amount) {
   }
 }
 
+std::optional<float> StatisticsControlsTop(const Layout& layout) {
+  float top = layout.viewport.height;
+  const auto include = [&](const Rect& box) {
+    if (!box.Empty()) {
+      top = std::min(top, box.y);
+    }
+  };
+  for (const ControlLayout& control : layout.controls) {
+    if (control.region == "top" || control.region == "centre" ||
+        control.id == ControlId::kReplayCentre ||
+        control.id == ControlId::kVolume) {
+      continue;
+    }
+    include(control.id == ControlId::kSeekBar
+                ? control.track
+                : control.drawn.value_or(control.hit));
+  }
+  for (const auto* box :
+       {&layout.time_box, &layout.secondary_time_box, &layout.minimal_track}) {
+    if (box->has_value()) {
+      include(**box);
+    }
+  }
+  return top < layout.viewport.height ? std::optional<float>(top)
+                                      : std::nullopt;
+}
+
 void PlaceStatistics(Layout& layout, const LayoutInput& input) {
   if (layout.error.has_value()) {
     return;
@@ -3325,6 +3352,10 @@ void PlaceStatistics(Layout& layout, const LayoutInput& input) {
   const StatisticsInput placement{
       .viewport = input.viewport,
       .band = layout.band,
+      .controls_top = statistics.has_value() && statistics->code.has_value() &&
+                              input.view_model->modes.chrome_visible
+                          ? StatisticsControlsTop(layout)
+                          : std::nullopt,
       .view_model = input.view_model,
       .shaper = input.shaper,
       .catalogue = input.catalogue,

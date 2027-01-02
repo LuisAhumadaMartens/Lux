@@ -214,6 +214,15 @@ class GenerateThemesTest(unittest.TestCase):
                 self.assertEqual({path for path in files if "/" in path}, set(named))
                 self.assertFalse([path for path, text in files.items() if "official_themes" in text])
 
+    def test_official_list_themes_do_not_offer_codec(self):
+        lists = set()
+        for name, files in generate_themes.render(REPOSITORY).items():
+            manifest = json.loads(files["theme.json"])
+            if manifest.get("settingsMenu") == "list":
+                lists.add(name)
+                self.assertFalse(manifest.get("detailed", False), name)
+        self.assertEqual(lists, {"aurora", "comet", "eclipse", "glimmer", "laser", "meridian"})
+
     def test_the_folders_hold_no_empty_or_stray_directory(self):
         for name, files in generate_themes.render(REPOSITORY).items():
             folder = REPOSITORY / "themes" / name
