@@ -606,14 +606,14 @@ class SettingsPanel {
     const auto touch_inset = TouchMenuInset(*metrics_->input);
     if (full_player_) {
       const float available = height - 2.0F * touch_inset.value_or(0.0F);
-      const auto touch_corner = static_cast<float>(
-          width < kNarrowPlayerWidth ? kNarrowTouchPanelCorner
-                                     : kSmallTouchPanelCorner);
+      const auto corner = static_cast<float>(width < kNarrowPlayerWidth
+                                                 ? kNarrowTouchPanelCorner
+                                                 : kSmallTouchPanelCorner);
       return {.x = 0,
               .width = width,
               .bottom = available,
               .available = available,
-              .corner = touch_inset.has_value() ? touch_corner : 0.0F};
+              .corner = corner};
     }
     if (portrait_) {
       const float inset = kPanelPortraitInset * scale_;

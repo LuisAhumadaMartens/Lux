@@ -311,11 +311,9 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
                           .sigma = kPanelShadowSigma * look.scale,
                           .alpha = kPanelShadowOpacity * alpha});
   }
-  list.FillRoundedRect(panel, look.corner, Scaled(style.overlay, alpha));
-  if (look.opacity > 0) {
-    list.FillRoundedRect(panel, look.corner,
-                         Scaled(style.overlay, alpha * look.opacity));
-  }
+  Rgba fill = style.overlay;
+  fill.alpha += (1 - fill.alpha) * fill.alpha * look.opacity;
+  list.FillRoundedRect(panel, look.corner, Scaled(fill, alpha));
   list.PushClip(panel);
   const float lift = panel.y - menu.panel.y;
   if (motion.past != nullptr && motion.past->look.has_value()) {

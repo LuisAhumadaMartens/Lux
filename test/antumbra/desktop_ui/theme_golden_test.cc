@@ -784,9 +784,10 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   };
   const auto expect =
       [&](const std::string& name, const FrameClass& frame,
-          const std::function<void(testing::DriverHarness&)>& prepare) {
+          const std::function<void(testing::DriverHarness&)>& prepare,
+          std::optional<penumbra::desktop::PixelSize> viewport = std::nullopt) {
         const std::optional<RgbaImage> image = RenderFrame(
-            opened->feed, frame, "dark", state, std::nullopt, nullptr, prepare);
+            opened->feed, frame, "dark", state, viewport, nullptr, prepare);
         if (image.has_value()) {
           testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
         }
@@ -794,6 +795,8 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   expect("menu_panel_root", kDesktop, open);
   expect("menu_panel_page", kDesktop, open_quality);
   expect("menu_panel_small", kMobile, open_quality);
+  expect("menu_panel_compact_mouse", kDesktop, open_quality,
+         penumbra::desktop::PixelSize{.width = 400, .height = 225});
   expect("menu_panel_tv", kTv, open_quality);
 }
 

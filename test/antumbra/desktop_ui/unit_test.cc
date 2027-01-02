@@ -10322,6 +10322,35 @@ TEST_F(LayoutTest, ACompactTouchPanelLeavesTwentyPixelsOfPicture) {
   EXPECT_FLOAT_EQ(inset.menu->panel.Bottom(), 260);
 }
 
+TEST_F(LayoutTest, TheCompactMousePanelRoundsAndFadesItsFillAsOneSurface) {
+  settings_menu_ = "panel";
+  style_.overlay = Rgba{14.0F / 255, 17.0F / 255, 30.0F / 255, 0.95F};
+  for (const auto& [width, corner] :
+       {std::pair{339.0F, 10.0F}, std::pair{400.0F, 12.0F},
+        std::pair{479.0F, 12.0F}, std::pair{480.0F, 16.0F}}) {
+    const Layout layout = Compute(MenuInQuality, Size{width, 225});
+    ASSERT_TRUE(layout.menu);
+    ASSERT_TRUE(layout.menu->look);
+    EXPECT_FLOAT_EQ(layout.menu->look->corner, corner);
+    DrawList list;
+    PaintMenu(list, *layout.menu, style_, Interaction{}, 0.5F);
+    std::size_t fills = 0;
+    for (const DrawCommand& command : list.Commands()) {
+      const auto* box = std::get_if<RoundedRectCommand>(&command);
+      if (box == nullptr || box->rect != layout.menu->panel) {
+        continue;
+      }
+      ++fills;
+      EXPECT_FLOAT_EQ(box->radius, corner);
+      EXPECT_FLOAT_EQ(box->fill.red, style_.overlay.red);
+      EXPECT_FLOAT_EQ(box->fill.green, style_.overlay.green);
+      EXPECT_FLOAT_EQ(box->fill.blue, style_.overlay.blue);
+      EXPECT_NEAR(box->fill.alpha, width < 480 ? 0.485F : 0.475F, 0.00003F);
+    }
+    EXPECT_EQ(fills, 1U);
+  }
+}
+
 TEST_F(LayoutTest, ATouchSettingsPanelCoversChromeAtTabletWidths) {
   settings_menu_ = "panel";
   for (const float width : {620.0F, 799.0F}) {

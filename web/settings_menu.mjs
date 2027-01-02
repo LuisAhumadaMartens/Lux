@@ -176,11 +176,13 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-small] .menu[data-menu-style="panel"]:not([data-portrait]) {
   background-image: linear-gradient(var(--menu-small-fill), var(--menu-small-fill));
 }
-.root[data-width-small][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait]) {
+.root[data-width-small]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]),
+.root[data-width-small][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu[data-menu-style="sheet"]:not([data-portrait]) {
   --menu-corner-radius: var(--lux-width-small-touch-panel-corner);
   border-radius: var(--menu-corner-radius);
 }
-.root[data-width-small][data-width-narrow][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait]) {
+.root[data-width-small][data-width-narrow]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]),
+.root[data-width-small][data-width-narrow][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu[data-menu-style="sheet"]:not([data-portrait]) {
   --menu-corner-radius: var(--lux-width-narrow-touch-panel-corner);
 }
 .root[data-width-compact] .menu[data-menu-style="panel"] .menu-close .icon {
