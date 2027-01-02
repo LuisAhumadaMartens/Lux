@@ -1071,6 +1071,60 @@ test("the settings menu lists audio and quality, and a choice changes the track 
   }
 });
 
+test("app panels inherit Dawn and deliver choices without invoking settings", { skip: skipDesktop }, async () => {
+  const { context, page, failures } = await openEngine({}, "/hls/master.m3u8", undefined, {
+    contextOptions: { reducedMotion: "reduce" },
+  });
+  try {
+    await ready(page);
+    assert.equal(await fixture(page, ({ element }) => {
+      const description = {
+        id: "chapters", kind: "page", label: "Chapters",
+        children: [{
+          id: "extras", kind: "page", label: "Extras",
+          children: [
+            { id: "repeat", kind: "toggle", label: "Repeat" },
+            { id: "control:statistics", kind: "choice", label: "Credits" },
+          ],
+        }],
+      };
+      globalThis.fixture.panel = description;
+      globalThis.fixture.choices = [];
+      element.addEventListener("uieffect", ({ detail }) => {
+        if (detail.panelChoice !== undefined) {
+          globalThis.fixture.choices.push(detail.panelChoice);
+          if (detail.panelChoice.itemId === "repeat") {
+            description.children[0].children[0].selected = true;
+            element.showPanel(description);
+          }
+        }
+      });
+      return element.showPanel(description);
+    }), true);
+    const menu = page.locator('lux-player .menu[data-plugin][data-menu-style="panel"]');
+    await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
+    const repeat = menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true });
+    await repeat.click();
+    await menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true, checked: true }).waitFor();
+    await menu.getByRole("menuitemradio", { name: "Credits", exact: true }).click();
+    await menu.waitFor({ state: "hidden" });
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
+      { panelId: "chapters", itemId: "repeat" },
+      { panelId: "chapters", itemId: "control:statistics" },
+    ]);
+    assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);
+    await menu.waitFor();
+    assert.equal(await fixture(page, ({ element, panel }) => {
+      element.reportAdEvent({ type: "adbreakstart" });
+      return element.showPanel(panel);
+    }), false);
+    await menu.waitFor({ state: "hidden" });
+    assert.deepEqual(failures, []);
+  } finally {
+    await context.close();
+  }
+});
+
 test("the Up next card counts down, takes focus, cancels and plays the next video", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8", undefined, { width: 720 });
   let passed = false;

@@ -1035,6 +1035,30 @@ box or a flush corner. The frosted box is solid when the browser cannot blur, an
 contrast or forced colours. A player too narrow for graphs uses one plain dark fill in every theme. The desktop renderer
 draws the same four looks. The native and television renderers do not have the panel yet.
 
+### App panels
+
+Call `element.showPanel(page)` after the UI is available. The root has kind `page`, with an `id`, a localised
+`label` and a non-empty `children` array. Each child is another page, a `choice` or a `toggle`. For example,
+an app can display the available chapters in the same menu style as settings.
+
+```js
+element.showPanel({
+  id: "chapters", kind: "page", label: "Chapters",
+  children: [
+    { id: "opening", kind: "choice", label: "Opening", selected: true },
+    { id: "credits", kind: "choice", label: "Credits" },
+  ],
+});
+```
+
+Listen for `uieffect` and read `event.detail.panelChoice` to receive the `panelId` and `itemId`. A choice
+closes the panel. A toggle keeps it open, so the handler can update the description and call `showPanel`
+again with the same panel identifier. Back returns to the parent page or closes the panel from the root.
+
+An ad break or picture-in-picture dismisses the panel. `showPanel` returns false during either, or if the UI has
+yet to start. Identifiers must be unique within the panel. Invalid descriptions raise an error. The `LuxUi`
+binding exposes the same operation and sends the choice through its `effect` event.
+
 ### Opening statistics
 
 The control bar has no statistics button. A theme may list Statistics in its settings menu. Holding the settings button for five seconds, by mouse, finger, Enter or

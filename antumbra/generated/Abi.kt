@@ -329,6 +329,7 @@ public enum class LuxUiEffect(public val value: UInt) {
   AdPause(7u),
   AdResume(8u),
   PlayNext(9u),
+  PluginChoice(10u),
 }
 
 public enum class LuxUiIntent(public val value: UInt) {

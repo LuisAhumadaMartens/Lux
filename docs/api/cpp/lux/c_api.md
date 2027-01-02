@@ -1566,6 +1566,10 @@ Asks the ad provider to resume the current creative.
 \def LUX_UI_EFFECT_PLAY_NEXT
 Asks the host to play the next video, after the countdown ends or the viewer chooses to play it now.
 
+\def LUX_UI_EFFECT_PLUGIN_CHOICE
+Reports activation of an app panel choice or toggle. The UTF-8 effect text is a JSON object with string
+members `panelId` and `itemId`.
+
 \def LUX_UI_INTENT_TOGGLE_PLAY
 Asks to play when paused, or to pause when playing. It uses no operand.
 
@@ -2501,6 +2505,20 @@ beside its own frame clock, and keeps the difference to extrapolate the playhead
 Returns `LUX_STATUS_INVALID_ARGUMENT` when `now_us` is null. Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or
 released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's owner thread, and `LUX_STATUS_UNSUPPORTED` in a build
 without the UI module.
+
+\fn lux_status lux_ui_show_panel(lux_ui_handle ui, const char* json, size_t json_size, uint8_t* shown)
+Shows an app panel using the active settings style. Pass a UTF-8 JSON object with `id`, `label`, `kind`
+and, for a page, a non-empty `children` array. The root has kind `page`. Children can be pages, `choice` items
+or `toggle` items. Choices and toggles can carry a Boolean `selected` and emit `LUX_UI_EFFECT_PLUGIN_CHOICE`
+when activated. The app supplies the labels in the viewer's language. Plug-in picks apply to the current page
+of the latest frame pinned by `lux_ui_take_frame`.
+
+Identifiers are non-empty and unique within the panel. The limits are 64 KiB, eight levels, and 128 items including the root. Invalid descriptions return `LUX_STATUS_INVALID_ARGUMENT` and preserve the current menu.
+Supply a non-null `shown` pointer. On success it receives one if Lux shows the panel, or zero during an ad break or
+picture-in-picture. Updating a panel with the same root identifier retains the current page if it still exists.
+
+Returns `LUX_STATUS_INVALID_HANDLE` for an unknown or released UI handle, `LUX_STATUS_WRONG_THREAD` off the player's
+owner thread and `LUX_STATUS_UNSUPPORTED` in a build without the UI module.
 
 \fn lux_status lux_ui_register_control(lux_ui_handle ui, const char* name, size_t name_size, const char* label_key, size_t label_key_size, const char* icon_token, size_t icon_token_size, uint32_t slot, uint32_t* control_id)
 Adds an application control to the controls section and writes its control identifier.
