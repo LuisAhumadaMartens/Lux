@@ -750,6 +750,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root")
+      .getAnimations().every(({ playState }) => playState === "finished" || playState === "idle"));
     assert.equal(await dialog.evaluate((node) => node.matches(":modal")), true);
     assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width, height });
     const safeBox = {
@@ -767,6 +769,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
 
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root")
+      .getAnimations().every(({ playState }) => playState === "finished" || playState === "idle"));
     assert.equal(await dialog.evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => window.scrollY), 280);
     assert.deepEqual(await root.boundingBox(), inlineBox);
@@ -4696,7 +4700,9 @@ for (const mode of audioWasmModes) {
 }
 
 test(`${browserName} fades the buttons out together with the controls`, { skip: skipDesktop }, async () => {
-  const { page, failures, close } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8");
+  const { page, failures, close } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8", undefined, {
+    contextOptions: { reducedMotion: "no-preference" },
+  });
   try {
     await ready(page);
     const box = await page.locator("lux-player").boundingBox();
