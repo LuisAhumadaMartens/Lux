@@ -1,0 +1,13 @@
+---
+import { marketplaceOpen } from "../../site.mjs";
+import ThemeList from "../ThemeList.astro";
+const { themes, t, root, by } = Astro.props;
+---
+<aside class="shelf" aria-labelledby="shelf-title">
+  <ThemeList themes={themes} title={t("themes")} by={by}/>
+  <div class="shelf-actions">
+    <slot/>
+    {marketplaceOpen && <a href={root+"marketplace/"}>{t("marketplace")}</a>}
+    <a href={root+"guides/designing-a-theme/"}>{t("designYourOwn")}</a>
+  </div>
+</aside>

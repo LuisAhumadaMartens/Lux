@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { translator } from "../src/website/languages.mjs";
 import { themeFacts } from "../src/website/theme-facts.mjs";
 import { picturesOf, screens } from "../src/website/theme-pictures.mjs";
 import { websiteThemes } from "../src/website/themes.mjs";
@@ -19,10 +20,11 @@ test("the homepage row names a theme that was removed", () => {
 
 test("the demo leaves out a theme setting that it has no words for", () => {
   const [theme] = websiteThemes();
-  const all = themeFacts(theme, (key) => key);
+  const t = translator("en");
+  const all = themeFacts(theme, t);
   assert.equal(all.length, 9);
   const unusual = { ...theme, layout: "spiral", clock: undefined, settings: { ...theme.settings, "ui.progress.knob": "sometimes" } };
-  const names = themeFacts(unusual, (key) => key).map(([name]) => name);
+  const names = themeFacts(unusual, t).map(([name]) => name);
   assert.equal(names.includes("Layout") || names.includes("Handle on the bar"), false);
   assert.equal(names.includes("Settings menu"), true);
 });

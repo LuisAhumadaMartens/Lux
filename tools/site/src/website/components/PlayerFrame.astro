@@ -1,0 +1,10 @@
+---
+const { tag, screenId, theme, poster } = Astro.props;
+---
+<div class="frame">
+  <div class="screen" id={screenId} data-theme={theme}>
+    <lux-player id="player" controls lang={tag} poster={poster}></lux-player>
+    <slot/>
+  </div>
+  <slot name="after"/>
+</div>

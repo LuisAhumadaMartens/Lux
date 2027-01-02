@@ -1,6 +1,7 @@
 import { engineReady } from "./home.mjs";
-import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
+import { followLanguage, homeFilm, matchScreen } from "./home-source.mjs";
 import { createMenu, guardFocus, televisionUi, unitOf } from "./places.mjs";
+import { addSubtitles, withTracks } from "./subtitles.mjs";
 import { sceneLoader, takeTurns } from "./turns.mjs";
 
 const journey = document.getElementById("themes");
@@ -320,13 +321,7 @@ const ready = sceneLoader(async retry => {
     element.attachPlayer(made);
     element.src = homeFilm;
     made.currentTime = startAt;
-    const language = document.documentElement.lang.split("-")[0];
-    for (const subtitle of homeSubtitles) {
-      const url = new URL("../films/" + subtitle.file, import.meta.url).href;
-      const track = made.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language);
-      track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
-      track.dispose();
-    }
+    addSubtitles(made, document.documentElement.lang);
   } catch (error) {
     player = ui = null;
     element.detachPlayer();
@@ -418,7 +413,5 @@ window.addEventListener("luxlanguage", () => {
   renew();
   if (!player) return;
   element.labels = {};
-  const tracks = [...player.getTextTracks()];
-  followLanguage(tracks, document.documentElement.lang);
-  for (const track of tracks) track.dispose();
+  withTracks(player, tracks => followLanguage(tracks, document.documentElement.lang));
 });

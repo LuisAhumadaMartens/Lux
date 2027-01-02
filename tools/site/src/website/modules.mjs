@@ -12,6 +12,8 @@ function sourceOf(path) {
     .find(file => existsSync(file));
 }
 
+const preload = path => !path.startsWith("demo/inspector/") && path !== "demo/theme-option-labels.mjs";
+
 export function moduleGraph(entries, imports) {
   const found = new Set();
   const visit = path => {
@@ -24,5 +26,5 @@ export function moduleGraph(entries, imports) {
     }
   };
   for (const entry of entries) visit(imports[entry]?.slice(sitePath.length) ?? entry);
-  return [...found].map(path => sitePath + path);
+  return [...found].filter(preload).map(path => sitePath + path);
 }

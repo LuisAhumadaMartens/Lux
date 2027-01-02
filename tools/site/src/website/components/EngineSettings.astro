@@ -1,0 +1,14 @@
+---
+import { settingGroups } from "../setting-groups.mjs";
+import Icon from "./Icon.astro";
+const { t, lang } = Astro.props;
+---
+<details class="advanced">
+  <summary><Icon name="chevron_right"/>{t("allEngineSettings")} <small>{t("forDevelopers")}</small></summary>
+  <label for="filter">{t("findASetting")}</label>
+  <div class="finder">
+    <input type="search" placeholder={t("tryBufferingOrAudio")} id="filter"/>
+    <button type="button" class="clear" aria-label={t("clearSearch")}><Icon name="clear"/></button>
+  </div>
+  <div id="settings" data-live data-titles={JSON.stringify(settingGroups(lang))}></div>
+</details>

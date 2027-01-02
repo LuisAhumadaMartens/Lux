@@ -1,0 +1,13 @@
+---
+import { preRelease, repository } from "../../site.mjs";
+import { localeContent, localeRoot, translator } from "../languages.mjs";
+const { lang } = Astro.props;
+const t = translator(lang);
+const root = localeRoot(lang);
+const headline = t("homeHeadlinePlain");
+---
+<section class="intro wrap">
+  <h1>{localeContent(lang).headlineEmphasisFirst ? <><em>{t("homeHeadlineEmphasis")}</em> {headline}</> : <>{headline} <em>{t("homeHeadlineEmphasis")}</em></>}</h1>
+  <div class="actions"><a class="primary" href={root+"demo/"}>{t("openLuxDemo")}</a><a href={repository}>{t("viewOnGithub")}</a></div>
+  <p class="command"><code>npm install @lux.cat/player</code> <span>{t(preRelease ? "preReleaseComingSoon" : "soon")}</span></p>
+</section>

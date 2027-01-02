@@ -5,12 +5,14 @@ import { defineConfig, passthroughImageService } from 'astro/config';
 import rehypeMermaid from 'rehype-mermaid';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { assembleStyles } from './scripts/assemble-styles.mjs';
 import { applyPolicy, documentationPolicy } from './scripts/content-security-policy.mjs';
 import { generateWebIcons } from './scripts/generate-brand-icons.mjs';
 import { sidebar } from './src/docs.mjs';
 import { generateSocialImages } from './scripts/generate-social-images.mjs';
 import { latinRanges, subsetFont } from './scripts/subset-font.mjs';
 import { encodeWoff2 } from './scripts/woff2.mjs';
+import { translator } from './src/website/languages.mjs';
 import { socialImageTags } from './src/website/metadata.mjs';
 import { remarkRepositoryLinks } from './src/remark-repository-links.mjs';
 import { guideFallbacks } from './src/website/guides.mjs';
@@ -39,7 +41,7 @@ export default defineConfig({
     sitemap({ filter: (page) => !hiddenPages.some((path) => new URL(page).pathname.endsWith(path)) && !guideFallbacks.has(new URL(page).pathname) }),
     starlight({
       title: 'Lux',
-      description: 'A portable media player engine with an HTMLMediaElement-shaped API on every platform.',
+      description: translator('en')('documentationDescription'),
       favicon: '/favicon.svg',
       logo: {
         light: '../../brand/lux-mark-light-fill.svg',
@@ -64,6 +66,7 @@ export default defineConfig({
               name: 'lux-brand-icons',
               hooks: {
                 'astro:build:done': async ({ dir }) => {
+                  await assembleStyles(dir);
                   await generateWebIcons(fileURLToPath(dir));
                   await generateSocialImages(fileURLToPath(dir));
                   await generateWebFont(dir);

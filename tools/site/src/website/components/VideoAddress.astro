@@ -1,0 +1,19 @@
+---
+import Icon from "./Icon.astro";
+const { t } = Astro.props;
+---
+<form id="source-form" novalidate hidden>
+  <div class="form-title"><label for="source-input">{t("yourOwnVideo")}</label><button type="button" id="own-close" class="bin" aria-label={t("close")} title={t("close")}><Icon name="close"/></button></div>
+  <div class="row">
+    <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" aria-describedby="source-input-note" placeholder="https://example.com/stream.m3u8"/>
+    <button type="submit" class="strong">{t("Play")}</button>
+  </div>
+  <p id="source-input-note" class="note" role="alert" data-live hidden></p>
+  <button type="button" id="captions" aria-expanded="false" aria-controls="subtitle-row">{t("+ Subtitles")}</button>
+  <div id="subtitle-row" hidden>
+    <label for="subtitle-input">{t("subtitleUrl")}</label>
+    <input id="subtitle-input" name="sub" type="url" autocomplete="off" spellcheck="false" aria-describedby="subtitle-input-note" placeholder="https://example.com/subtitles.vtt"/>
+    <p id="subtitle-input-note" class="note" role="alert" data-live hidden></p>
+  </div>
+  <p class="hint"><span id="source-kind" data-live hidden></span>{t("sourceAddressHelp")}</p>
+</form>

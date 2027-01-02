@@ -1,15 +1,11 @@
 import { preRelease, sitePath, siteUrl } from "../site.mjs";
 import { descriptionLimit, summarise } from "../summarise.mjs";
+import { socialCards } from "./content.mjs";
 import { languages, translator } from "./languages.mjs";
 
 export { descriptionLimit, summarise };
 export const socialImageSize = { width: 1200, height: 630 };
-export const socialCards = {
-  home: { headline: "Open-source video player", line: "HLS and DASH, with themes, subtitles and ads." },
-  demo: { headline: "Try the video player", line: "Play HLS and DASH in your browser." },
-  themes: { headline: "Video player themes", line: "See each one on the real player." },
-  docs: { headline: "Video player docs", line: "Guides for the web, Swift and C++." }
-};
+export { socialCards };
 export const socialImageFile = (lang, kind = "home") => "social/" + kind + "-" + lang + ".jpg";
 
 export function socialCard(path) {
@@ -31,7 +27,7 @@ export function socialImageTags(lang, kind = "home") {
 
 export function homeTitle(lang) {
   const t = translator(lang);
-  return ["Lux", t("Open-source video player"), ...(preRelease ? [t("Pre-release")] : [])].join(" · ");
+  return ["Lux", t("openSourceVideoPlayer"), ...(preRelease ? [t("preRelease")] : [])].join(" · ");
 }
 
 export function alternates(path, untranslated = new Set()) {
