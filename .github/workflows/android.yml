@@ -741,13 +741,35 @@ jobs:
             -c android.intent.category.LEANBACK_LAUNCHER -p cat.lux.sample.tv | tail -1 | tr -d '\r')"
           test "$activity" = "cat.lux.sample.tv/cat.lux.sample.MainActivity"
           adb shell am start -W -n "$activity"
-          adb shell uiautomator dump /data/local/tmp/lux-sample.xml
-          adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-ui.xml
-          grep -q 'resource-id="[^"]*:id/presets_button"[^>]* package="cat[.]lux[.]sample[.]tv"[^>]* focused="true"' reports/sample-ui.xml
+
+          dump_sample() {
+            adb shell uiautomator dump /data/local/tmp/lux-sample.xml
+            adb shell cat /data/local/tmp/lux-sample.xml > "reports/sample-$1.xml"
+          }
+          check_focus() {
+            dump_sample "$2"
+            grep -q "resource-id=\"[^\"]*:id/$1\"[^>]* package=\"cat[.]lux[.]sample[.]tv\"[^>]* focused=\"true\"" "reports/sample-$2.xml"
+          }
+
+          check_focus presets_button launch
+          adb shell input keyevent KEYCODE_DPAD_LEFT
+          check_focus play_stream_button play
+          adb shell input keyevent KEYCODE_DPAD_RIGHT
+          check_focus presets_button presets-focus
           adb shell input keyevent KEYCODE_DPAD_CENTER
-          adb shell uiautomator dump /data/local/tmp/lux-sample.xml
-          adb shell cat /data/local/tmp/lux-sample.xml > reports/sample-presets.xml
-          grep -q 'Apple bip-bop' reports/sample-presets.xml
+          dump_sample presets
+          grep -q 'class="android.widget.ListView"[^>]* package="cat[.]lux[.]sample[.]tv"' reports/sample-presets.xml
+          adb shell input keyevent KEYCODE_BACK
+          check_focus presets_button presets-return
+          for button in open_file_button add_subtitles_button settings_button statistics_button; do
+            adb shell input keyevent KEYCODE_DPAD_RIGHT
+            check_focus "$button" "$button"
+          done
+          adb shell input keyevent KEYCODE_DPAD_CENTER
+          dump_sample statistics
+          grep -q 'Average bitrate:' reports/sample-statistics.xml
+          adb shell input keyevent KEYCODE_BACK
+          check_focus statistics_button statistics-return
 
       - name: Run the deliberately failing canary
         if: "!cancelled() && inputs.failure_drill && steps.page-size.outcome == 'success'"
