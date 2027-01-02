@@ -273,11 +273,12 @@ picker, as many Google TV devices are, reports that it has none. Sideloaded trac
 **Settings** lists the keys from the generated Kotlin settings catalogue. Select a key to see its current value, enter a
 new value, or reset it. **Statistics** reads a snapshot from the player. The host uses the [Compose renderer](android-compose.md)
 and public Kotlin SDK calls to load streams, attach the video surface, and handle fullscreen. The Android tooling tests
-enforce the sample's SDK import boundary. The packaging workflow uploads both APKs, launches the mobile release APK,
-and opens the preset chooser on a Google TV emulator with the TV debug APK.
+enforce the sample's SDK import boundary. The packaging workflow uploads both APKs and launches the mobile release APK.
+On the Google TV emulator it launches the TV debug APK using the television launcher entry. Remote keys move focus
+through the toolbar, open the preset chooser and statistics dialog, and return focus to the invoking button after Back.
 
-The Google TV launcher banner in `src/tv/res/drawable/tv_banner.xml` layers a background and an accent bar around the Lux
-wordmark. The sample build draws the wordmark from the website's source in `tools/site/branding/wordmark.json`, so
-the sample holds no copy of its outline.
+The Google TV launcher assets use a 160 × 90 dp banner and an 80 × 80 dp icon, matching the
+[TV app quality checklist](https://developer.android.com/docs/quality-guidelines/tv-app-quality) pixel sizes at xhdpi.
+Both use the Lux wordmark generated from `tools/site/branding/wordmark.json`.
 
 [Issue #196](https://github.com/LuisAhumadaMartens/Lux/issues/196) tracks the native IMA provider.
