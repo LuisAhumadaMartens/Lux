@@ -1,4 +1,5 @@
 ---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -73,13 +74,15 @@ const policy = [
   <script src={assets+"site.js"} is:inline></script>
   {(player || page === "marketplace") && <link rel="stylesheet" href={assets+"demo/design-tokens.css"} is:inline/>}
   <link rel="stylesheet" href={assets+"site.css"} is:inline/>
+  {(home || page === "inspect") && <link rel="stylesheet" href={assets+"places.css"} is:inline/>}
+  {home && <link rel="stylesheet" href={assets+"journey.css"} is:inline/>}
   <link rel="stylesheet" href={assets+(branding ? "brand.css" : home ? "home.css" : "workspace.css")} is:inline/>
   {scripted && <script src={assets+(home ? "preview.js" : "workspace.js")} is:inline defer></script>}
   {["home","inspect","marketplace","demo"].includes(page) && <script src={assets+"choices.js"} is:inline defer></script>}
   <script src={assets+"focus.js"} is:inline defer></script>
   <script src={assets+"hints.js"} is:inline defer></script>
   {demo && <script src={assets+"menus.js"} is:inline defer></script>}
-  {demo && <script src={assets+"steppers.js"} is:inline defer></script>}
+  {demo && <script src={assets+"steppers.js"} type="module" is:inline></script>}
   {!branding && !missing && <script src={assets+"language.js"} is:inline defer></script>}
   {player && <script is:inline type="importmap" set:html={imports}></script>}
   {entries && engine.length > 0 && drawings.map(name => <link rel="preload" as="fetch" type="application/json" crossorigin href={assets+"themes/drawn/"+name+"."+lang+".json"}/>)}
@@ -101,19 +104,13 @@ const policy = [
       </a>)}
       <GitHub/>
       <button id="language" aria-label={t("Language")} title={t("Language")} popovertarget="languages">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <Fragment set:html={WEBSITE_ICONS.language}/>
       </button>
       <div id="languages" popover="auto">
         {languages.map(item => <a href={assets+item.dir+(missing ? "" : path)} lang={item.tag} hreflang={item.tag} aria-current={item.id===lang && !missing ? "true" : undefined}>{item.label}</a>)}
       </div>
       <button id="scheme" aria-label={t("Switch to light mode")} title={t("Switch to light mode")}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <g class="sun">
-            <circle cx="12" cy="12" r="4"/>
-            <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
-          </g>
-          <path class="moon" d="M21 13A9.05 9.05 0 1 1 11 3a7.5 7.5 0 0 0 10 10Z"/>
-        </svg>
+        <Fragment set:html={WEBSITE_ICONS.colour_scheme}/>
       </button>
     </nav>
   </header>
