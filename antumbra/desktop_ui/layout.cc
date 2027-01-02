@@ -1110,7 +1110,7 @@ class Packer {
         view_model_(input.view_model),
         metrics_(input.shaper->Metrics()),
         rtl_(input.view_model->modes.control_bar_rtl) {
-    layout_.touch_input = input.volume_touch;
+    layout_.inset_touch_menu = TouchMenuInset(input).has_value();
     const auto& spacing = view_model_->layout.spacing;
     if (view_model_->layout.active && spacing.has_value() &&
         !view_model_->modes.ad_active) {
@@ -3096,17 +3096,31 @@ std::optional<ControlId> Layout::HitUpNext(Point point) const {
   return std::nullopt;
 }
 
+std::optional<float> TouchMenuInset(const LayoutInput& input) {
+  const auto& modes = input.view_model->modes;
+  const auto [width, height] = input.viewport;
+  if ((!input.volume_touch && !modes.touch_input) || modes.ad_active ||
+      height > width ||
+      width >= static_cast<float>(modes.touch_menu_cover_below_px)) {
+    return std::nullopt;
+  }
+  return std::min(height / 2.0F, static_cast<float>(modes.touch_menu_inset_px));
+}
+
 bool Layout::MenuCoversChrome() const {
   if (!menu.has_value()) {
     return false;
   }
-  const bool touch_panel = touch_input && viewport.height <= viewport.width &&
-                           viewport.width >= kCompactPlayerWidth &&
-                           viewport.width < kTouchPanelMenuMaxPlayerWidth &&
-                           menu->look.has_value() &&
-                           menu->look->kind == MenuLookKind::kPanel;
-  return viewport_controls != ViewportControls::kWide || touch_panel ||
-         (menu->look.has_value() && menu->look->kind == MenuLookKind::kList);
+  if (viewport_controls != ViewportControls::kWide) {
+    return true;
+  }
+  if (!menu->look.has_value()) {
+    return false;
+  }
+  const auto kind = menu->look->kind;
+  return kind == MenuLookKind::kList ||
+         (inset_touch_menu &&
+          (kind == MenuLookKind::kPanel || kind == MenuLookKind::kSheet));
 }
 
 std::optional<TimeSide> Layout::HitClock(Point point) const {

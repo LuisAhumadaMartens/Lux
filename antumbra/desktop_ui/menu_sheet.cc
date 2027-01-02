@@ -964,8 +964,9 @@ class SheetMenu {
 
   [[nodiscard]] Rect Frame(float content) const {
     const auto [width, height] = input_->viewport;
+    const auto touch_inset = drawer_ ? std::nullopt : TouchMenuInset(*input_);
     if (Full()) {
-      return {0, 0, width, height};
+      return {0, 0, width, height - 2.0F * touch_inset.value_or(0.0F)};
     }
     if (portrait_) {
       const float inset = kPortraitInset;
@@ -978,8 +979,11 @@ class SheetMenu {
     }
     const float bar = television_ ? kTelevisionBar : 1.0F;
     const float end = kSheetEnd * bar;
-    const float rest = compact_ ? kCompactInset : BottomOffset() * bar;
-    const float room = height - rest - (compact_ ? kCompactInset : kSheetTop);
+    const float rest =
+        touch_inset.value_or(compact_ ? kCompactInset : BottomOffset() * bar);
+    const float top =
+        touch_inset.value_or(compact_ ? kCompactInset : kSheetTop);
+    const float room = height - rest - top;
     const float tall = std::min(content, std::max(0.0F, room));
     return {mirrored_ ? end : width - end - width_, height - rest - tall,
             width_, tall};
@@ -1053,10 +1057,17 @@ class SheetMenu {
     if (covers) {
       aside = 0;
     }
+    const bool inset_full =
+        Full() && !drawer_ && TouchMenuInset(*input_).has_value();
+    const auto touch_corner = static_cast<float>(
+        input_->viewport.width < kNarrowPlayerWidth ? kNarrowTouchPanelCorner
+                                                    : kSmallTouchPanelCorner);
     menu_.look = MenuPanelLook{
         .kind = drawer_ ? MenuLookKind::kDrawer : MenuLookKind::kSheet,
         .scale = 1,
-        .corner = Full() || (drawer_ && !portrait_) ? 0 : kCorner,
+        .corner = inset_full                          ? touch_corner
+                  : Full() || (drawer_ && !portrait_) ? 0
+                                                      : kCorner,
         .captions_aside = aside,
         .television = television_};
     if (Headed()) {
@@ -1120,16 +1131,15 @@ float Radius(const MenuRowLayout& row, float scale) {
 }
 
 void PaintFill(DrawList& list, const MenuRowLayout& row, const Painting& paint,
-               bool hovered, bool focused) {
+               bool hovered, bool filled_focus) {
   const float radius = Radius(row, paint.look->scale);
-  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
-  if (focused && paint.look->television) {
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
+  if (filled_focus) {
     list.FillRoundedRect(row.hit, radius, Scaled(kInk, alpha));
     return;
   }
   if (row.action) {
-    list.FillRoundedRect(row.hit, radius,
-                         Scaled(paint.style->accent, alpha * 0.16F));
     list.StrokeRoundedRect(row.hit, radius, 1,
                            Scaled(paint.style->accent, alpha));
     return;
@@ -1169,7 +1179,8 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
   const bool television =
       paint.look->television ||
       (paint.interaction->fill_focus && paint.interaction->keyboard);
-  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
   const float scale = paint.look->scale;
   const bool grows =
       television && focused &&
@@ -1184,7 +1195,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const Painting& paint,
                            .f = centre.y * (1 - kTelevisionGrow)},
                     1);
   }
-  PaintFill(list, row, paint, hovered, focused);
+  PaintFill(list, row, paint, hovered, focused && television);
   const bool filled = (row.shape == MenuRowShape::kChip ||
                        (row.shape == MenuRowShape::kSegment && !television)) &&
                       row.selected;

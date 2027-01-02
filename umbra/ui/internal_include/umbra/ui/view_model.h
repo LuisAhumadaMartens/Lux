@@ -277,6 +277,8 @@ struct ModesSection {
   bool touch_picture_play_pause = false;
   bool main_action_at_start = false;
   bool focus_ring = false;
+  std::int64_t touch_menu_cover_below_px = 800;
+  std::int64_t touch_menu_inset_px = 10;
   VideoFit video_fit = VideoFit::kContain;
   VideoFillMode video_fill_mode = VideoFillMode::kSolid;
   std::string video_fill_color;

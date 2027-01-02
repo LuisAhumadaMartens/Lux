@@ -5303,9 +5303,16 @@ export class LuxPlayerElement extends HTMLElement {
 
   #syncThemeStyle() {
     const theme = this.#sections.theme_animations;
+    const width = this.#root.clientWidth;
+    this.#root.toggleAttribute("data-touch-menu-width",
+      width > 0 && width < this.#setting("ui.controls.touch_menu_cover_below_px"));
+    const touchMenuDimensions = { inset: this.#setting("ui.controls.touch_menu_inset_px") };
+    for (const [name, value] of Object.entries(touchMenuDimensions)) {
+      this.#root.style.setProperty(`--touch-menu-${name}`, `${value}px`);
+    }
     this.#root.toggleAttribute("data-themed-reconnect", theme?.themed_reconnecting === true);
     applyThemeStyle(this.#root, theme, {
-      width: this.#root.clientWidth, height: this.#visibleHeight(), fullWidth: playerWidthThresholds.small,
+      width, height: this.#visibleHeight(), fullWidth: playerWidthThresholds.small,
     });
   }
 
@@ -8953,12 +8960,8 @@ export class LuxPlayerElement extends HTMLElement {
   #hidesControls() {
     const root = this.#root;
     const menu = this.#parts.menu;
-    const width = root.clientWidth;
-    const touchPanel = root.hasAttribute("data-touch-input")
-      && !menu.hasAttribute("data-portrait")
-      && menu.getAttribute("data-menu-style") === "panel"
-      && width >= playerWidthThresholds.compact
-      && width < playerWidthThresholds.touchPanelMenuMax;
+    const touchPanel = root.matches("[data-touch-input][data-touch-menu-width]:not([data-ad])")
+      && menu.matches(':is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait])');
     return root.hasAttribute("data-width-compact") || root.hasAttribute("data-upright") || touchPanel;
   }
 

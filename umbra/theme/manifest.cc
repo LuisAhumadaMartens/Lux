@@ -182,7 +182,7 @@ struct IntegerSetting {
   std::string_view problem;
 };
 
-constexpr std::array<IntegerSetting, 6> kIntegerSettings{{
+constexpr std::array<IntegerSetting, 8> kIntegerSettings{{
     {.key = "ui.progress.rest_height_px",
      .largest = 64,
      .problem = "a progress height is an integer from 0 to 64"},
@@ -198,6 +198,12 @@ constexpr std::array<IntegerSetting, 6> kIntegerSettings{{
     {.key = "ui.spinner.delay_ms",
      .largest = std::numeric_limits<std::int64_t>::max(),
      .problem = "the spinner delay is an integer of at least 0"},
+    {.key = "ui.controls.touch_menu_cover_below_px",
+     .largest = 4096,
+     .problem = "a touch menu dimension is an integer from 0 to 4096"},
+    {.key = "ui.controls.touch_menu_inset_px",
+     .largest = 256,
+     .problem = "a touch menu dimension is an integer from 0 to 256"},
     {.key = "ui.spinner.size_px",
      .largest = 256,
      .problem = "the spinner size is an integer from 0 to 256"},

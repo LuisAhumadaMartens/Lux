@@ -10335,6 +10335,28 @@ TEST_F(LayoutTest, ATouchSettingsPanelCoversChromeAtTabletWidths) {
   EXPECT_FALSE(beyond_tablet.MenuCoversChrome());
 }
 
+TEST_F(LayoutTest, AThemeCanChooseTouchMenuCoverageAndInset) {
+  configure_ = [](umbra::ui::UiConfig& config) {
+    config.touch_menu_cover_below_px = 750;
+    config.touch_menu_inset_px = 16;
+  };
+  volume_touch_ = true;
+  for (const char* style : {"panel", "sheet"}) {
+    settings_menu_ = style;
+    const Layout wide = Compute(MenuInQuality, Size{749, 420});
+    ASSERT_TRUE(wide.menu);
+    EXPECT_TRUE(wide.MenuCoversChrome());
+    EXPECT_FLOAT_EQ(wide.menu->panel.Bottom(), 404);
+    EXPECT_GE(wide.menu->panel.y, 16);
+    const Layout outside = Compute(MenuInQuality, Size{750, 420});
+    ASSERT_TRUE(outside.menu);
+    EXPECT_FALSE(outside.MenuCoversChrome());
+    const Layout compact = Compute(MenuInQuality, Size{400, 225});
+    ASSERT_TRUE(compact.menu);
+    EXPECT_EQ(compact.menu->panel, (Rect{0, 0, 400, 193}));
+  }
+}
+
 TEST_F(LayoutTest, TheSettingsPanelKeepsTheHighlightedRowInAShortPlayer) {
   settings_menu_ = "panel";
   for (const float height : {135.0F, 160.0F, 225.0F}) {

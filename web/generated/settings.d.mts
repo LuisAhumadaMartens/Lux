@@ -205,6 +205,8 @@ export interface LuxSettingValues {
   "ui.controls.spacing.gap_px": number;
   "ui.controls.spacing.row_gap_px": number;
   "ui.controls.spacing.side_px": number;
+  "ui.controls.touch_menu_cover_below_px": number;
+  "ui.controls.touch_menu_inset_px": number;
   "ui.controls.volume_direction": "sideways" | "upwards";
   "ui.controls.volume_side": "layout" | "beside_play";
   "ui.controls.volume_step": number;

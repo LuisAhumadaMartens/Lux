@@ -205,6 +205,8 @@ export const settingKinds = Object.freeze({
   "ui.controls.spacing.gap_px": "integer",
   "ui.controls.spacing.row_gap_px": "integer",
   "ui.controls.spacing.side_px": "integer",
+  "ui.controls.touch_menu_cover_below_px": "integer",
+  "ui.controls.touch_menu_inset_px": "integer",
   "ui.controls.volume_direction": "enum",
   "ui.controls.volume_side": "enum",
   "ui.controls.volume_step": "double",

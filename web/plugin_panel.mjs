@@ -19,10 +19,11 @@ export const PLUGIN_PANEL_STYLE = `
 .root .menu[data-plugin] [data-action] {
   justify-content: center;
   border: 1px solid currentColor;
-  border-radius: 999px;
+  color: var(--lux-player-seekbar-played);
+  border-radius: var(--lux-radius-pill);
 }
 .root .menu[data-plugin] [aria-disabled="true"] {
-  opacity: .45;
+  opacity: var(--lux-opacity-disabled);
   cursor: not-allowed;
 }
 .root .menu[data-plugin] .menu-answer {

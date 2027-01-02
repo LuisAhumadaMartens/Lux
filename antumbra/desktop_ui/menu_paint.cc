@@ -91,7 +91,8 @@ GroupInk PaintChoiceFill(DrawList& list, const MenuRowLayout& row,
                          const PanelPaint& paint, float corner, float rest,
                          bool current) {
   const Style& style = *paint.style;
-  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
   const bool remote =
       paint.look->television ||
       (paint.interaction->fill_focus && paint.interaction->keyboard);
@@ -100,7 +101,6 @@ GroupInk PaintChoiceFill(DrawList& list, const MenuRowLayout& row,
     return {.text = kPanelFocusInk, .marked = true};
   }
   if (row.action) {
-    list.FillRoundedRect(row.hit, corner, Scaled(style.accent, alpha * 0.16F));
     list.StrokeRoundedRect(row.hit, corner, 1, Scaled(style.accent, alpha));
     return {.text = style.accent, .marked = true};
   }
@@ -127,7 +127,8 @@ void PaintBar(DrawList& list, const MenuRowLayout& row, const PanelPaint& paint,
               bool hovered, bool current) {
   const MenuPanelLook& look = *paint.look;
   const Style& style = *paint.style;
-  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
   const bool focused =
       current && (look.television || paint.interaction->fill_focus);
   const float corner = kGroupBarCorner * look.scale;
@@ -158,7 +159,8 @@ void PaintChoice(DrawList& list, const MenuRowLayout& row,
                  const PanelPaint& paint, bool hovered, bool current) {
   const MenuPanelLook& look = *paint.look;
   const Style& style = *paint.style;
-  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
   const bool pill = row.shape == MenuRowShape::kPill;
   if (row.divider.has_value()) {
     list.FillRoundedRect(*row.divider, 0,
@@ -201,12 +203,12 @@ void PaintPanelRow(DrawList& list, const MenuRowLayout& row,
   }
   const MenuPanelLook& look = *paint.look;
   const Style& style = *paint.style;
-  const float alpha = paint.alpha * (row.disabled ? 0.45F : 1.0F);
+  const float alpha =
+      paint.alpha * (row.disabled ? paint.style->disabled_opacity : 1.0F);
   const float corner = kPanelRowCorner * look.scale;
   Rgba ink = style.text_primary;
   float value_alpha = kPanelValueOpacity;
   if (row.action) {
-    list.FillRoundedRect(row.hit, corner, Scaled(style.accent, alpha * 0.16F));
     list.StrokeRoundedRect(row.hit, corner, 1, Scaled(style.accent, alpha));
   }
   if (current && (look.television || paint.interaction->fill_focus)) {
@@ -364,15 +366,14 @@ void PaintBuiltInRow(DrawList& list, const MenuRowLayout& row,
   if (row.check.has_value()) {
     list.DrawIcon(*row.check, IconId::kDot, Scaled(style.accent, alpha));
   }
-  const float row_alpha = alpha * (row.disabled ? 0.45F : 1.0F);
+  const float row_alpha =
+      alpha * (row.disabled ? style.disabled_opacity : 1.0F);
   const Rgba text =
       row.action || row.selected
           ? Scaled(style.accent, row_alpha)
           : Scaled(hovered ? style.hover.foreground : style.text_primary,
                    row_alpha);
   if (row.action) {
-    list.FillRoundedRect(inner, style.button_radius,
-                         Scaled(style.accent, row_alpha * 0.16F));
     list.StrokeRoundedRect(inner, style.button_radius, style.tight / 2,
                            Scaled(style.accent, row_alpha));
   }

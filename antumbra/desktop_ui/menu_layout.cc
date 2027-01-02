@@ -603,10 +603,9 @@ class SettingsPanel {
 
   [[nodiscard]] Frame PlaceFrame() const {
     const auto [width, height] = metrics_->input->viewport;
+    const auto touch_inset = TouchMenuInset(*metrics_->input);
     if (full_player_) {
-      const bool touch = metrics_->input->volume_touch;
-      const float gap = touch ? 2.0F * kCompactMenuInset : 0.0F;
-      const float available = std::max(0.0F, height - gap);
+      const float available = height - 2.0F * touch_inset.value_or(0.0F);
       const auto touch_corner = static_cast<float>(
           width < kNarrowPlayerWidth ? kNarrowTouchPanelCorner
                                      : kSmallTouchPanelCorner);
@@ -614,7 +613,7 @@ class SettingsPanel {
               .width = width,
               .bottom = available,
               .available = available,
-              .corner = touch ? touch_corner : 0.0F};
+              .corner = touch_inset.has_value() ? touch_corner : 0.0F};
     }
     if (portrait_) {
       const float inset = kPanelPortraitInset * scale_;
@@ -625,13 +624,11 @@ class SettingsPanel {
               .corner = kPanelPortraitCorner * scale_};
     }
     const float end = kPanelEnd * scale_;
-    const bool inset_panel =
-        compact_ || (metrics_->input->volume_touch &&
-                     width < kTouchPanelMenuMaxPlayerWidth);
-    const float rest = inset_panel ? static_cast<float>(kCompactMenuInset)
-                                   : RestingHeight() * scale_;
-    const float top = inset_panel ? static_cast<float>(kCompactMenuInset)
-                                  : kPanelTop * scale_;
+    const float rest =
+        touch_inset.value_or(compact_ ? static_cast<float>(kCompactMenuInset)
+                                      : RestingHeight() * scale_);
+    const float top = touch_inset.value_or(
+        compact_ ? static_cast<float>(kCompactMenuInset) : kPanelTop * scale_);
     const float panel = std::min(kPanelWidth * scale_, width - (2 * end));
     return {.x = metrics_->mirrored ? end : width - end - panel,
             .width = panel,

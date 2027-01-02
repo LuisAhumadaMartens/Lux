@@ -299,7 +299,11 @@ def manifest_of(template, recipe, layout):
         document["filters"] = surface["filters"]
     document["surfaces"] = surface["surfaces"]
     document["settingsMenu"] = recipe["settings"]
-    document["cardStyles"] = {"error": recipe["settings"], "notice": recipe["settings"]}
+    document["cardStyles"] = {
+        "error": recipe["settings"],
+        "notice": recipe["settings"],
+        **recipe.get("card_styles", {}),
+    }
     document["animations"] = {
         **controls_animations(recipe, layout),
         **document["animations"],
@@ -318,6 +322,8 @@ def manifest_of(template, recipe, layout):
         "ui.time.separator": SEPARATORS[recipe["time"]["separator"]],
         "ui.touch.picture_tap": "controls",
         "ui.touch.play_button": "centre",
+        "ui.controls.touch_menu_cover_below_px": recipe["touch_menu"]["cover_below_px"],
+        "ui.controls.touch_menu_inset_px": recipe["touch_menu"]["inset_px"],
         "ui.controls.main_action": "end",
         "ui.focus.style": "fill",
         "ui.controls.centre_play": recipe["play_button"],

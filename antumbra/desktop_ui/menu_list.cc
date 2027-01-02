@@ -515,6 +515,7 @@ struct RowPaint {
   MenuPanelLook look;
   Rgba focus_ring;
   Rgba accent;
+  float disabled_opacity = 1;
   float alpha = 1;
   bool focus = false;
   bool fill_focus = false;
@@ -522,11 +523,11 @@ struct RowPaint {
 };
 
 void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
-  const auto& [look, focus_ring, accent, alpha, focus, fill_focus, dot_travel] =
-      paint;
+  const auto& [look, focus_ring, accent, disabled_opacity, alpha, focus,
+               fill_focus, dot_travel] = paint;
   const bool fill = look.television || fill_focus;
   const float corner = kRadius * look.scale;
-  const float row_alpha = alpha * (row.disabled ? 0.45F : 1.0F);
+  const float row_alpha = alpha * (row.disabled ? disabled_opacity : 1.0F);
   Rgba ink = kInk;
   float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
   if (row.selected) {
@@ -542,8 +543,7 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   } else if (focus) {
     list.StrokeRoundedRect(row.hit, corner, kRing, Scaled(focus_ring, alpha));
   }
-  if (row.action) {
-    list.FillRoundedRect(row.hit, corner, Scaled(accent, row_alpha * 0.16F));
+  if (row.action && !(fill && focus)) {
     list.StrokeRoundedRect(row.hit, corner, 1, Scaled(accent, row_alpha));
     ink = accent;
     opacity = 1;
@@ -567,6 +567,7 @@ struct ColumnPaint {
   MenuPanelLook look;
   Rgba focus_ring;
   Rgba accent;
+  float disabled_opacity = 1;
   const Interaction* interaction = nullptr;
   float alpha = 1;
 };
@@ -594,6 +595,7 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
                RowPaint{.look = paint.look,
                         .focus_ring = paint.focus_ring,
                         .accent = paint.accent,
+                        .disabled_opacity = paint.disabled_opacity,
                         .alpha = paint.alpha,
                         .focus = Focused(paint, index),
                         .fill_focus = paint.interaction->fill_focus});
@@ -645,6 +647,7 @@ void PaintChoices(DrawList& list, const ColumnPaint& paint,
         RowPaint{.look = paint.look,
                  .focus_ring = paint.focus_ring,
                  .accent = paint.accent,
+                 .disabled_opacity = paint.disabled_opacity,
                  .alpha = paint.alpha * BelowFade(menu, paint.look.scale, row),
                  .focus = Focused(paint, index),
                  .fill_focus = paint.interaction->fill_focus,
@@ -719,6 +722,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                           .look = menu.look.value_or(MenuPanelLook{}),
                           .focus_ring = style.focus_ring,
                           .accent = style.accent,
+                          .disabled_opacity = style.disabled_opacity,
                           .interaction = &interaction,
                           .alpha = alpha};
   list.PushMotion(Affine::Translation(motion.categories_shift, 0),
@@ -736,6 +740,7 @@ void PaintListMenu(DrawList& list, const MenuLayout& menu, const Style& style,
                              .look = *motion.past->look,
                              .focus_ring = style.focus_ring,
                              .accent = style.accent,
+                             .disabled_opacity = style.disabled_opacity,
                              .interaction = &calm,
                              .alpha = alpha},
                  MenuPageMotion{});

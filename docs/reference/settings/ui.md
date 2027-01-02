@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-84 settings in the `ui` namespace. See the [settings reference index](README.md).
+86 settings in the `ui` namespace. See the [settings reference index](README.md).
 
 <a id="ui.controls.auto_hide_ms"></a>
 
@@ -427,6 +427,46 @@ Distance in logical pixels from the sides of the player to the controls.
 |-------|-------|
 | Type | `integer` |
 | Default | `0` |
+| Range | `0` to `256` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.controls.touch_menu_cover_below_px"></a>
+
+## `ui.controls.touch_menu_cover_below_px`
+
+Exclusive landscape width at which a touch panel or sheet stops covering the playback controls. Zero disables this touch treatment.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `800` |
+| Range | `0` to `4096` |
+| Unit | `px` |
+| Platforms | Linux, macOS, Windows, Web |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+| Themeable | `optional` |
+| Owned by the theme | yes |
+
+<a id="ui.controls.touch_menu_inset_px"></a>
+
+## `ui.controls.touch_menu_inset_px`
+
+Vertical inset for a landscape touch panel or sheet while it covers the controls. A full-width menu adds the two insets below the menu to leave the picture visible.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `10` |
 | Range | `0` to `256` |
 | Unit | `px` |
 | Platforms | Linux, macOS, Windows, Web |

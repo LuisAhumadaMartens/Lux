@@ -513,6 +513,10 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
                                 settings::UiControlsMainAction::kStart;
   config.focus_ring =
       snapshot.Get(settings::kUiFocusStyle) == settings::UiFocusStyle::kRing;
+  config.touch_menu_cover_below_px =
+      snapshot.Get(settings::kUiControlsTouchMenuCoverBelowPx);
+  config.touch_menu_inset_px =
+      snapshot.Get(settings::kUiControlsTouchMenuInsetPx);
   config.volume_direction =
       snapshot.Get(settings::kUiControlsVolumeDirection) ==
               settings::UiControlsVolumeDirection::kUpwards

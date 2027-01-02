@@ -224,6 +224,8 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.touch_picture_play_pause = config.touch_picture_play_pause;
   section.main_action_at_start = config.main_action_at_start;
   section.focus_ring = config.focus_ring;
+  section.touch_menu_cover_below_px = config.touch_menu_cover_below_px;
+  section.touch_menu_inset_px = config.touch_menu_inset_px;
   section.video_fit = config.video_fit;
   section.video_fill_mode = config.video_fill_mode;
   section.video_fill_color = config.video_fill_color;

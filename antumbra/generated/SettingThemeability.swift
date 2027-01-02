@@ -21,6 +21,8 @@ enum SettingThemeability {
         case "ui.controls.spacing.gap_px": .optional
         case "ui.controls.spacing.row_gap_px": .optional
         case "ui.controls.spacing.side_px": .optional
+        case "ui.controls.touch_menu_cover_below_px": .optional
+        case "ui.controls.touch_menu_inset_px": .optional
         case "ui.controls.volume_direction": .optional
         case "ui.controls.volume_side": .optional
         case "ui.focus.style": .optional

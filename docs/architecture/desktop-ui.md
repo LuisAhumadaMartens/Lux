@@ -413,8 +413,9 @@ A theme whose `settingsMenu` is `panel` gets the panel of the design from the `S
   the window with mouse input. In a landscape window below 480 pixels, a tap opens a full-width panel from the top
   and leaves 20 pixels of picture below. The panel has 12-pixel corners, or 10 below 340 pixels. In an upright window,
   the panel spans the width and hides the controls and captions while open.
-  A tap also opens the panel over the controls and captions if the landscape window is at least 620 pixels wide and
-  narrower than 800 pixels. The panel leaves a 10-pixel bottom gap and a top gap of at least 10 pixels.
+  A tap opens a landscape panel or sheet over the controls and captions below the theme's width cutoff. The official
+  themes use a cutoff of 800 pixels and an inset of 10 pixels above and below. Full-width touch menus combine the
+  two insets below the menu. The theme can set both values.
 - A submenu row shows its value and a chevron icon, a page has a back icon, and a check marks the choice. The icons are
   those of the theme.
 - The driver lists Quality, Audio, Subtitles and Speed in that order (`UiConfig::themed_menu`). In an upright window

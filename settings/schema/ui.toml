@@ -680,6 +680,36 @@ since = "0.1.0"
 description = "Where Play and Pause appear after touch input."
 
 [[settings]]
+key = "ui.controls.touch_menu_cover_below_px"
+type = "integer"
+default = 800
+range = { min = 0, max = 4096 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Exclusive landscape width at which a touch panel or sheet stops covering the playback controls. Zero disables this touch treatment."
+
+[[settings]]
+key = "ui.controls.touch_menu_inset_px"
+type = "integer"
+default = 10
+range = { min = 0, max = 256 }
+unit = "px"
+platforms = ["linux", "macos", "windows", "web"]
+audience = "integrator"
+stability = "experimental"
+themeable = "optional"
+theme_owned = true
+apply = "live"
+since = "0.1.0"
+description = "Vertical inset for a landscape touch panel or sheet while it covers the controls. A full-width menu adds the two insets below the menu to leave the picture visible."
+
+[[settings]]
 key = "ui.controls.main_action"
 type = "enum"
 default = "end"

@@ -1,4 +1,3 @@
-import { playerWidthThresholds } from "./generated/player_widths.mjs";
 import { GROUP_COLOURS, GROUP_SIZES, GROUP_TOUCH_SIZES, MENU_GROUPS_STYLE, megabitsText } from "./menu_groups.mjs";
 
 export const MENU_TV_SCALE = 1.5;
@@ -64,15 +63,13 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
   max-height: var(--menu-portrait-height);
   border-radius: var(--menu-corner-radius);
 }
-@container (${playerWidthThresholds.compact}px <= width < ${playerWidthThresholds.touchPanelMenuMax}px) {
-  .root[data-touch-input]:not([data-ad]):has(.menu[data-menu-style="panel"]:not([hidden], [inert], [data-portrait])) :is(.controls, .region-host, .captions, .minimal-chrome) {
-    visibility: hidden;
-  }
-  .root[data-touch-input]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) {
-    bottom: var(--lux-width-compact-menu-inset);
-    max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
-    z-index: calc(var(--lux-layer-controls) + 1);
-  }
+.root[data-touch-input][data-touch-menu-width]:not([data-ad]):has(.menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([hidden], [inert], [data-portrait])) :is(.controls, .region-host, .captions, .minimal-chrome) {
+  visibility: hidden;
+}
+.root[data-touch-input][data-touch-menu-width]:not([data-ad]) .menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait]) {
+  bottom: var(--touch-menu-inset);
+  max-height: calc(100% - var(--touch-menu-inset) * 2);
+  z-index: calc(var(--lux-layer-controls) + 1);
 }
 .menu[data-menu-style="panel"] :is([role^="menuitem"], .menu-back) {
   gap: var(--menu-gap);
@@ -179,13 +176,11 @@ export const SETTINGS_MENU_STYLE = `.menu[data-menu-style="panel"] {
 .root[data-width-small] .menu[data-menu-style="panel"]:not([data-portrait]) {
   background-image: linear-gradient(var(--menu-small-fill), var(--menu-small-fill));
 }
-.root[data-width-small][data-touch-input]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) {
+.root[data-width-small][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait]) {
   --menu-corner-radius: var(--lux-width-small-touch-panel-corner);
-  bottom: var(--lux-width-compact-menu-inset);
-  max-height: calc(100% - var(--lux-width-compact-menu-inset) * 2);
   border-radius: var(--menu-corner-radius);
 }
-.root[data-width-narrow][data-touch-input]:not([data-ad]) .menu[data-menu-style="panel"]:not([data-portrait]) {
+.root[data-width-small][data-width-narrow][data-touch-input][data-touch-menu-width]:not([data-ad]) .menu:is([data-menu-style="panel"], [data-menu-style="sheet"]):not([data-portrait]) {
   --menu-corner-radius: var(--lux-width-narrow-touch-panel-corner);
 }
 .root[data-width-compact] .menu[data-menu-style="panel"] .menu-close .icon {

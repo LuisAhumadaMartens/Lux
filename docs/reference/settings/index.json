@@ -1306,6 +1306,18 @@
       "type": "integer",
       "url": "reference/settings/ui/#ui.controls.spacing.side_px"
     },
+    "ui.controls.touch_menu_cover_below_px": {
+      "default": 800,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.touch_menu_cover_below_px"
+    },
+    "ui.controls.touch_menu_inset_px": {
+      "default": 10,
+      "themeable": "optional",
+      "type": "integer",
+      "url": "reference/settings/ui/#ui.controls.touch_menu_inset_px"
+    },
     "ui.controls.volume_direction": {
       "default": "sideways",
       "themeable": "optional",

@@ -2224,6 +2224,50 @@ test("a landscape panel covers chrome below 800 px on touch", { skip }, async ()
   }
 });
 
+test("a theme can choose the landscape touch sheet cutoff and inset", { skip }, async (t) => {
+  const size = { width: 750, height: 420 };
+  const bundle = JSON.parse(await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8"));
+  const manifest = bundle.files["theme.json"];
+  manifest.id = "cat.lux.test.touch.sheet";
+  manifest.settingsMenu = "sheet";
+  manifest.settings["ui.controls.touch_menu_cover_below_px"] = 750;
+  manifest.settings["ui.controls.touch_menu_inset_px"] = 16;
+  await withPlayer({ context: { viewport: size, hasTouch: true, isMobile: true, reducedMotion: "reduce" }, size }, async (tab) => {
+    const report = await tab.evaluate(({ text, id }) => {
+      const { player } = globalThis.fixture;
+      const registered = player.registerTheme(new TextEncoder().encode(text));
+      player.setSetting("ui.theme.id", id);
+      return registered;
+    }, { text: JSON.stringify(bundle), id: manifest.id });
+    if (report.diagnostics?.some(({ rule }) => rule === "theme.registry.unavailable")) {
+      t.skip("this build has no runtime theme loader");
+      return;
+    }
+    assert.equal(report.registered, true, JSON.stringify(report));
+    await tab.locator("lux-player [data-control=settings]").tap();
+    const menu = tab.locator('lux-player .menu[data-menu-style="sheet"]:not([hidden])');
+    await menu.waitFor();
+    const root = tab.locator("lux-player .root");
+    const coverage = () => root.evaluate((node) => getComputedStyle(node.querySelector(".controls")).visibility);
+    assert.equal(await coverage(), "visible");
+    for (const [width, gap] of [[749, 16], [400, 32]]) {
+      await tab.locator("lux-player").evaluate((element, pixels) => {
+        element.style.width = `${pixels}px`;
+        element.style.height = `${Math.round(pixels * 9 / 16)}px`;
+      }, width);
+      await tab.waitForFunction((width) => {
+        const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+        return root.clientWidth === width && root.hasAttribute("data-touch-menu-width")
+          && !root.hasAttribute("data-theme-portrait");
+      }, width);
+      const player = await root.boundingBox();
+      const frame = await menu.boundingBox();
+      assert.equal(player.y + player.height - frame.y - frame.height, gap);
+      assert.equal(await coverage(), "hidden");
+    }
+  });
+});
+
 for (const [name, surface, listed] of [["daylight", "box", true], ["dawn", "bare", false]]) {
   test(`opens the ${surface} statistics panel of the ${name} theme`, { skip }, async () => {
     const bundle = await readFile(resolve(repositoryRoot, `themes/${name}.lux`), "utf8");

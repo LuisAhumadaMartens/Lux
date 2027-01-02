@@ -555,6 +555,8 @@
     "ui.time.separator": "slash",
     "ui.touch.picture_tap": "controls",
     "ui.touch.play_button": "centre",
+    "ui.controls.touch_menu_cover_below_px": 800,
+    "ui.controls.touch_menu_inset_px": 10,
     "ui.controls.main_action": "end",
     "ui.focus.style": "fill",
     "ui.controls.centre_play": "bare",

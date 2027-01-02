@@ -504,6 +504,11 @@ styles in [`theme_animations`](ui-projection.md#theme_animations).
 
 ### Touch, focus and paired actions
 
+`ui.controls.touch_menu_cover_below_px` sets the exclusive landscape
+width below which a touch panel or sheet covers the controls.
+`ui.controls.touch_menu_inset_px` sets its vertical inset. A full-width
+menu leaves twice that inset below it, so the picture remains visible.
+
 `ui.touch.picture_tap` chooses `controls` or `play_pause`. A double tap
 on either side retains the playback state from before the tap. A mouse
 click on the picture toggles playback.

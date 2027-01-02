@@ -68,7 +68,8 @@ card, a sheet uses glass, a drawer uses a solid card and a list uses plain text 
 uses the standard shadowed label. The web player uses the theme's regular font weight for the `settingsMenu` treatment.
 Set `"detailed": true` to add the attempt number and show the code on warning notices. Both members require contract 2.
 
-Players under 480 pixels wide centre every error and "Up next" card and use the compact notice box. Upright players
+Players under 480 pixels wide centre every error and "Up next" card. A list notice keeps its plain text with smaller
+type and insets. The other notice styles use the compact box. Upright players
 keep the full layouts, and the "Up next" card lies along their bottom. The icons of the card are the theme's own `error` and `close` icons.
 
 An application can also offer More details on the card, with `ui.error.details`. The error card style decides how

@@ -977,6 +977,8 @@
       "ui.controls.captions_button": "optional",
       "ui.touch.picture_tap": "optional",
       "ui.touch.play_button": "optional",
+      "ui.controls.touch_menu_cover_below_px": "optional",
+      "ui.controls.touch_menu_inset_px": "optional",
       "ui.controls.main_action": "optional",
       "ui.focus.style": "optional",
       "ui.controls.centre_play": "optional",

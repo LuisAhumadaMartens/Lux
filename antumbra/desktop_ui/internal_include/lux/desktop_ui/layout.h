@@ -393,7 +393,7 @@ struct Layout {
   Size viewport;
   umbra::ui::ViewportControls viewport_controls =
       umbra::ui::ViewportControls::kWide;
-  bool touch_input = false;
+  bool inset_touch_menu = false;
   Rect band;
   Rect provider_reserved;
   std::vector<SurfaceArea> surfaces;
@@ -474,6 +474,7 @@ struct LayoutInput {
   const NextVideoCard* next_video = nullptr;
 };
 
+[[nodiscard]] std::optional<float> TouchMenuInset(const LayoutInput& input);
 [[nodiscard]] Layout ComputeLayout(const LayoutInput& input);
 [[nodiscard]] umbra::ui::ViewportControls ViewportControlsFor(Size viewport,
                                                               bool spaced);

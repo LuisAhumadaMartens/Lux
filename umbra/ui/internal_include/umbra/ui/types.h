@@ -412,6 +412,8 @@ struct UiConfig {
   bool touch_picture_play_pause = false;
   bool main_action_at_start = false;
   bool focus_ring = false;
+  std::int64_t touch_menu_cover_below_px = 800;
+  std::int64_t touch_menu_inset_px = 10;
   VolumeDirection volume_direction = VolumeDirection::kSideways;
   bool volume_beside_play = false;
   SkipFeedback skip_feedback = SkipFeedback::kIcon;
