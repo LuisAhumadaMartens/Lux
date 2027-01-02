@@ -279,7 +279,7 @@ TEST_F(CaptionFrameTest, UserPreferencesOverrideOnlyTheirOwnField) {
 
 constexpr std::string_view kBundledStyle =
     R"("style":{"id":null,"text":"#f8fafcff","edge_style":null,)"
-    R"("outline":null,"shadow":null,)"
+    R"("outline":null,"shadow":null,"shadows":[],)"
     R"("background":{"colour":"#000000b8","padding":0.667,"radius":0.333},)"
     R"("window":"#00000000","font_family":"default","font_size_scale":1})";
 
@@ -312,6 +312,7 @@ TEST_F(CaptionFrameTest, ARegisteredStyleIsAttachedThroughItsSetting) {
       R"("style":{"id":"com.example.captions.yellow","text":"#ffff00ff",)"
       R"("edge_style":null,"outline":{"colour":"#000000ff","width":0.06},)"
       R"("shadow":{"colour":"#00000080","x":0.08,"y":-0.08},)"
+      R"("shadows":[{"colour":"#00000080","x":0.08,"y":-0.08,"blur":0}],)"
       R"("background":{"colour":"#00000000","padding":0.25,"radius":0.333},)"
       R"("window":"#00000000","font_family":"default","font_size_scale":1})"))
       << Json();
@@ -356,6 +357,23 @@ TEST_F(CaptionFrameTest,
   SuggestStyle("com.example.captions.missing");
   Take();
   EXPECT_TRUE(Contains(Json(), kBundledStyle)) << Json();
+}
+
+TEST_F(CaptionFrameTest,
+       TheSoftStyleOfTheOfficialThemesListsItsBlurredShadows) {
+  AddVtt("00:00.000 --> 00:05.000\nHello", 1.0);
+  SuggestStyle("cat.lux.captions.soft");
+  Take();
+  const std::string json = Json();
+  EXPECT_TRUE(Contains(
+      json, R"("style":{"id":"cat.lux.captions.soft","text":"#ffffffff",)"
+            R"("edge_style":null,"outline":null,)"
+            R"("shadow":{"colour":"#000000d9","x":0,"y":0},)"
+            R"("shadows":[{"colour":"#000000d9","x":0,"y":0,"blur":0.111},)"
+            R"({"colour":"#000000bf","x":0,"y":0.056,"blur":0.222},)"
+            R"({"colour":"#00000080","x":0,"y":0.111,"blur":0.667}],)"
+            R"("background":{"colour":"#00000000","padding":0,"radius":0},)"))
+      << json;
 }
 
 TEST_F(CaptionFrameTest, AStyleRegisteredAfterItsSettingIsAttachedAtOnce) {
@@ -420,7 +438,7 @@ TEST_F(CaptionFrameTest, DeviceDefaultsFillTheStyleAndRequiredValuesStayApart) {
   EXPECT_TRUE(Contains(
       json,
       R"("style":{"id":null,"text":"#aabbccff","edge_style":"drop_shadow",)"
-      R"("outline":null,"shadow":null,)"
+      R"("outline":null,"shadow":null,"shadows":[],)"
       R"("background":{"colour":"#000000b8","padding":0.667,"radius":0.333},)"
       R"("window":"#04050680","font_family":"casual","font_size_scale":1.25})"))
       << json;

@@ -39,12 +39,12 @@ let paths;
 async function websitePaths() {
   const found = [];
   for (const { id, dir } of languages) {
-    const relative = ["", "brand/", "demo/"];
+    const relative = ["", "brand/", "demo/", "inspect/", "marketplace/"];
     for (const policy of await policies(id)) relative.push(policyPath(policy.slug));
     for (const page of await guides(id)) relative.push(guidePath(page.slug));
     found.push(...relative.map((path) => `/${dir}${path}`));
   }
-  found.push("/playground/");
+  found.push("/playground/", "/404.html");
   return found;
 }
 

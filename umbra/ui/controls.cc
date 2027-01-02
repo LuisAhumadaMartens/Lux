@@ -10,7 +10,6 @@
 #include <variant>
 #include <vector>
 
-#include "umbra/theme/layout.h"
 #include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -400,12 +399,8 @@ bool Contains(const std::vector<std::string>& names, std::string_view name) {
   return std::ranges::find(names, name) != names.end();
 }
 
-void OrderByLayout(const theme::ThemeLayout& layout,
-                   const std::vector<std::string>& control_order,
-                   bool ads_beside_play, bool volume_beside_play,
+void OrderByLayout(const LayoutSection& section,
                    std::vector<ControlView>& views) {
-  const LayoutSection section = PlaceLayout(
-      layout, views, control_order, ads_beside_play, volume_beside_play);
   std::vector<ControlId> order;
   for (const LayoutRegionView& region : section.regions) {
     for (const LayoutRowView& row : region.rows) {
@@ -510,9 +505,7 @@ std::vector<ControlView> DeriveControls(const UiState& state,
                ControlOrderIndex(config.control_order, rhs.name);
       });
   if (config.theme_layout != nullptr) {
-    OrderByLayout(*config.theme_layout, config.control_order,
-                  config.control_spacing.has_value(), config.volume_beside_play,
-                  views);
+    OrderByLayout(PlaceLayout(views, state, config), views);
   }
   const bool chrome_visible = ChromeVisible(state);
   const ControlView* replay = FindControl(views, ControlId::kReplayCentre);

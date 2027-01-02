@@ -19,10 +19,13 @@ inline constexpr std::size_t kCaptionStyleMaxRegistered = 64;
 inline constexpr std::size_t kCaptionStyleMaxDiagnostics = 32;
 inline constexpr double kCaptionStyleMaxOutlineWidth = 0.25;
 inline constexpr double kCaptionStyleMaxShadowOffset = 0.5;
+inline constexpr double kCaptionStyleMaxShadowBlur = 1.0;
+inline constexpr std::size_t kCaptionStyleMaxShadows = 3;
 inline constexpr double kCaptionStyleMaxPadding = 1.0;
 inline constexpr double kCaptionStyleMaxRadius = 1.0;
 inline constexpr std::string_view kBundledCaptionStyleId =
     "cat.lux.captions.default";
+inline constexpr std::string_view kSoftCaptionStyleId = "cat.lux.captions.soft";
 
 struct CaptionRgba {
   std::uint8_t red = 0;
@@ -45,13 +48,14 @@ struct CaptionShadow {
   CaptionRgba colour;
   double x = 0.0;
   double y = 0.0;
+  double blur = 0.0;
 
   friend bool operator==(const CaptionShadow&, const CaptionShadow&) = default;
 };
 
 struct CaptionStyleEdge {
   std::optional<CaptionOutline> outline;
-  std::optional<CaptionShadow> shadow;
+  std::vector<CaptionShadow> shadows;
 
   friend bool operator==(const CaptionStyleEdge&,
                          const CaptionStyleEdge&) = default;
@@ -94,6 +98,10 @@ struct CaptionStyleParse {
 
 [[nodiscard]] std::string_view BundledCaptionStyleJson();
 
+[[nodiscard]] std::string_view SoftCaptionStyleJson();
+
+[[nodiscard]] bool IsVisibleShadow(const CaptionShadow& shadow);
+
 struct CaptionStyleReport {
   bool registered = false;
   std::string id;
@@ -121,7 +129,10 @@ class CaptionStyleStore {
   [[nodiscard]] std::vector<const CaptionStyle*> List() const;
 
  private:
+  [[nodiscard]] const CaptionStyle* FindBuilt(std::string_view id) const;
+
   std::unique_ptr<const CaptionStyle> bundled_;
+  std::vector<std::unique_ptr<const CaptionStyle>> built_;
   std::vector<std::unique_ptr<const CaptionStyle>> registered_;
 };
 
@@ -130,7 +141,7 @@ struct CaptionAppearance {
   CaptionRgba text;
   std::optional<penumbra::CaptionEdgeStyle> edge_style;
   std::optional<CaptionOutline> outline;
-  std::optional<CaptionShadow> shadow;
+  std::vector<CaptionShadow> shadows;
   CaptionRgba background;
   double background_padding = 0.0;
   double background_radius = 0.0;

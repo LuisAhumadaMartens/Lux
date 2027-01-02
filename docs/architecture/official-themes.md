@@ -39,6 +39,15 @@ does not belong to the theme, and CI runs it.
 If only one theme needs a change, change its recipe. If a second theme needs the same change, it belongs in the base,
 as a trait with a default.
 
+## Captions
+
+The base manifest's `captionStyle` suggests the [soft caption style](../reference/caption-styles.md#the-styles-of-the-build)
+for every official theme. The style draws white captions with no box and three soft shadows.
+`player.captions.font_size` sets the initial size at 18 pixels. The compact sizes are 15 pixels in the first step and in
+upright players, 13 pixels under 480 pixels, and 12 pixels in the smallest step. While the controls show,
+`spacing.captions_px` sets the distance from the lower edge. When the controls hide, the distance is 24 pixels or
+12 pixels under 480 pixels of player width. Device requirements and explicit choices from the app or viewer still apply.
+
 ## Add a recipe
 
 1. Create `recipes/<name>.json`, with the file name in lower case. `name`, `version` and `description` are required.
@@ -78,7 +87,7 @@ it once the format can carry it. The last column names the issue that adds the m
 | `spacing.gap_px` | 16 | Between the parts of a row | Drawn |
 | `spacing.buttons_px` | 20 | Between the buttons on the right | Drawn |
 | `spacing.rows_px` | 12 | Between two rows of controls | Drawn |
-| `spacing.captions_px` | 80 | From the captions to the lower edge while the controls show | Drawn |
+| `spacing.captions_px` | 78 | From the captions to the lower edge while the controls show | Drawn |
 | `glass` | `never` | Whether the controls sit on glass | Drawn |
 | `accent` | `#ffffff` | Colour of the played part | Drawn |
 | `ad_accent` | `#ffffff` | Colour of the played part of an ad | Not drawn ([#2941](https://github.com/LuisAhumadaMartens/Lux/issues/2941)) |

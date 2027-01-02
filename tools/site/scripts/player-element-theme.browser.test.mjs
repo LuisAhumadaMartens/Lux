@@ -221,7 +221,7 @@ async function withPlayer(options, body) {
         const sections = defaultSections({
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
-          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: 93_000_000 } : {}),
+          ...(shared.live ? { live: true, atLiveEdge: shared.atLiveEdge ?? false, liveOffset: shared.liveOffset ?? 93_000_000 } : {}),
         });
         if (shared.themeLayout !== undefined) {
           sections.layout = structuredClone(shared.themeLayout);
@@ -997,6 +997,100 @@ function inFrame(frame, theme, duration = 600) {
     playback: { layout: frame.name, duration, position: duration / 2 },
   };
 }
+
+test("list themes use their time separator beside the live badge", { skip }, async (t) => {
+  for (const [name, mark, rtl = false] of [
+    ["comet", "|"], ["glimmer", "|"], ["eclipse", "/"],
+    ["laser", "\u00b7"], ["meridian", null], ["aurora", "/"],
+    ["comet", "|", true],
+  ]) {
+    await t.test(rtl ? `${name} with mirrored controls` : name, async () => {
+      const options = inFrame(frames[0], `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        if (rtl) {
+          await tab.evaluate(() => globalThis.fixture.ui.update({ modes: { control_bar_rtl: true } }));
+          await tab.locator("lux-player .controls[dir=rtl]").waitFor();
+        }
+        const liveClock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await liveClock.waitFor();
+        const { content, gapToBadge, gapToClock } = await liveClock.evaluate((node, mirrored) => {
+          const style = getComputedStyle(node, mirrored ? "::after" : "::before");
+          const badge = node.getRootNode().querySelector('[data-control="live"] .label').getBoundingClientRect();
+          const clock = node.getBoundingClientRect();
+          return {
+            content: style.content,
+            gapToBadge: mirrored ? badge.left - clock.right + parseFloat(style.marginRight)
+              : clock.left - badge.right + parseFloat(style.marginLeft),
+            gapToClock: parseFloat(mirrored ? style.marginLeft : style.marginRight),
+          };
+        }, rtl);
+        if (mark === null) {
+          assert.equal(content, "none");
+        } else {
+          assert.equal(content, `"${mark}" / ""`);
+          assert.ok(Math.abs(gapToBadge - 8) < 0.1, `badge gap: ${gapToBadge}px`);
+          assert.equal(gapToClock, 8);
+        }
+      });
+    });
+  }
+});
+
+test("television keeps list live clocks at their theme size and draws the live badge focus", { skip }, async (t) => {
+  for (const [name, size] of [
+    ["comet", 15.5], ["glimmer", 15.5], ["eclipse", 13.5],
+    ["laser", 14], ["meridian", 14], ["aurora", 13.5],
+  ]) {
+    await t.test(name, async () => {
+      const frame = frames.at(-1);
+      const options = inFrame({
+        ...frame, size: { width: 1920, height: 1080 },
+        context: { viewport: { width: 1920, height: 1080 } },
+      }, `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, atLiveEdge: true });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        const badge = tab.locator('lux-player button[data-control="live"]');
+        const label = badge.locator(".label");
+        await badge.waitFor();
+        const clock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await clock.waitFor();
+        assert.equal(await clock.evaluate((node) => getComputedStyle(node).fontSize), `${size}px`);
+        await tab.waitForFunction(() => {
+          const edge = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"] .label');
+          return getComputedStyle(edge).backgroundColor === "rgba(255, 255, 255, 0.2)";
+        });
+        await tab.keyboard.press("Tab");
+        await badge.focus();
+        await tab.waitForFunction(() => {
+          const button = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"]');
+          return getComputedStyle(button.querySelector(".label")).transform === "matrix(1.12, 0, 0, 1.12, 0, 0)";
+        });
+        const focus = await label.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const pixel = document.createElement("canvas").getContext("2d");
+          pixel.fillStyle = getComputedStyle(node, "::before").backgroundColor;
+          pixel.fillRect(0, 0, 1, 1);
+          return { face: [style.backgroundColor, style.color, style.borderRadius], dot: [...pixel.getImageData(0, 0, 1, 1).data] };
+        });
+        assert.deepEqual(focus.face, ["rgb(255, 255, 255)", "rgb(12, 16, 32)", "6px"]);
+        assert.deepEqual(focus.dot, [240, 49, 74, 255]);
+        await tab.evaluate(() => {
+          const { ui } = globalThis.fixture;
+          const items = ui.section("controls").items.map((item) =>
+            item.name === "live" ? { ...item, label_key: "control.go_live" } : item);
+          ui.update({ controls: { items } });
+        });
+        await tab.waitForFunction(() => {
+          const label = globalThis.fixture.element.shadowRoot.querySelector('button[data-control="live"] .label');
+          return getComputedStyle(label, "::before").backgroundColor === "rgb(12, 16, 32)";
+        });
+      });
+    });
+  }
+});
 
 function geometry(tab) {
   return tab.evaluate(async () => {
@@ -2106,6 +2200,19 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
     assert.equal(measured.fades, true);
+
+    const scroller = tab.locator("lux-player .menu-scroll");
+    for (const remaining of [7, 6, 0, 7]) {
+      const actual = await scroller.evaluate((node, remaining) => {
+        node.scrollTop = node.scrollHeight - node.clientHeight - remaining;
+        return node.scrollHeight - node.clientHeight - node.scrollTop;
+      }, remaining);
+      assert.equal(actual, remaining);
+      await tab.waitForFunction(({ remaining }) => {
+        const node = globalThis.fixture.element.shadowRoot.querySelector(".menu-scroll");
+        return (getComputedStyle(node).maskImage !== "none") === (remaining > 6);
+      }, { remaining });
+    }
   });
 });
 

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "umbra/ui/state.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -35,7 +36,8 @@ class Placer {
     }
   }
 
-  LayoutSection Run(bool ads_beside_play, bool volume_beside_play) {
+  LayoutSection Run(bool ads_beside_play, bool volume_beside_play,
+                    bool split_live) {
     LayoutSection section;
     section.active = true;
     section.name = layout_->name;
@@ -57,6 +59,9 @@ class Placer {
     }
     if (volume_beside_play) {
       MoveVolumeBesidePlay(section);
+    }
+    if (split_live) {
+      MoveLiveAfterProgress(section);
     }
     if (ads_beside_play) {
       MoveAdsBesidePlay(section);
@@ -101,6 +106,40 @@ class Placer {
         std::next(std::ranges::find(play->controls, ControlId::kPlayPause));
     play->controls.insert(after, moved.begin(), moved.end());
   }
+  static void MoveLiveAfterProgress(LayoutSection& section) {
+    using theme::LayoutItemKind;
+    for (LayoutRegionView& region : section.regions) {
+      for (LayoutRowView& row : region.rows) {
+        const auto primary =
+            std::ranges::find_if(row.items, [](const auto& item) {
+              return item.kind == LayoutItemKind::kTimePrimary;
+            });
+        if (row.items.end() - primary < 4 ||
+            std::next(primary)->kind != LayoutItemKind::kProgress ||
+            std::next(primary)->controls.empty() ||
+            std::next(primary, 2)->kind != LayoutItemKind::kTimeSecondary ||
+            std::next(primary, 3)->kind != LayoutItemKind::kSlot) {
+          continue;
+        }
+        const auto leading =
+            std::find_if(row.items.begin(), primary, [](const auto& item) {
+              return std::ranges::find(item.controls, ControlId::kLive) !=
+                     item.controls.end();
+            });
+        if (leading == primary) {
+          continue;
+        }
+        std::erase(leading->controls, ControlId::kLive);
+        row.items.insert(std::next(primary, 3),
+                         LayoutItemView{.kind = LayoutItemKind::kSlot,
+                                        .slot = "live_clock",
+                                        .grow = false,
+                                        .controls = {ControlId::kLive}});
+        return;
+      }
+    }
+  }
+
   static void MoveAdsBesidePlay(LayoutSection& section) {
     for (LayoutRegionView& region : section.regions) {
       for (LayoutRowView& row : region.rows) {
@@ -318,12 +357,17 @@ FocusEdges HorizontalEdges(const Row& row, std::size_t index, bool has_seek) {
 
 }
 
-LayoutSection PlaceLayout(const theme::ThemeLayout& layout,
-                          const std::vector<ControlView>& controls,
-                          const std::vector<std::string>& control_order,
-                          bool ads_beside_play, bool volume_beside_play) {
-  return Placer(layout, controls, control_order)
-      .Run(ads_beside_play, volume_beside_play);
+LayoutSection PlaceLayout(const std::vector<ControlView>& controls,
+                          const UiState& state, const UiConfig& config) {
+  const TimeMode time_mode = EffectiveTimeMode(state, config);
+  const bool styled = config.control_spacing.has_value();
+  const bool split_live = styled && state.media.live &&
+                          HasLiveDvr(state.media) && !InAdBreak(state) &&
+                          !LiveEnded(state) &&
+                          (time_mode == TimeMode::kSplitTotal ||
+                           time_mode == TimeMode::kSplitRemaining);
+  return Placer(*config.theme_layout, controls, config.control_order)
+      .Run(styled, config.volume_beside_play, split_live);
 }
 
 std::vector<FocusEdges> BuildLayoutFocusEdges(
@@ -353,14 +397,12 @@ std::vector<FocusEdges> BuildLayoutFocusEdges(
 }
 
 std::vector<FocusEdges> BuildFocusEdges(
-    const std::vector<ControlView>& controls, const UiConfig& config) {
+    const std::vector<ControlView>& controls, const UiState& state,
+    const UiConfig& config) {
   if (config.theme_layout == nullptr) {
     return BuildFocusEdges(controls, config.ControlBarRtl());
   }
-  return BuildLayoutFocusEdges(
-      PlaceLayout(*config.theme_layout, controls, config.control_order,
-                  config.control_spacing.has_value(),
-                  config.volume_beside_play),
-      controls, config.ControlBarRtl());
+  return BuildLayoutFocusEdges(PlaceLayout(controls, state, config), controls,
+                               config.ControlBarRtl());
 }
 }

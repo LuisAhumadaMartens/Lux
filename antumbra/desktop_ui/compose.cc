@@ -1012,6 +1012,7 @@ struct EdgeLayer {
   Point direction;
   Rgba colour;
   bool in_em = false;
+  float blur_em = 0;
 };
 
 std::vector<EdgeLayer> EdgeLayersOf(
@@ -1053,11 +1054,12 @@ std::vector<EdgeLayer> CaptionEdgeLayers(const CaptionPaintContext& context) {
   }
   constexpr float kDiagonal = kCaptionEdgeDiagonal;
   std::vector<EdgeLayer> layers;
-  if (look.shadow.has_value()) {
-    layers.push_back(
-        EdgeLayer{.direction = Point{look.shadow->x_em, look.shadow->y_em},
-                  .colour = look.shadow->colour,
-                  .in_em = true});
+  for (const CaptionLookShadow& shadow :
+       std::ranges::reverse_view(look.shadows)) {
+    layers.push_back(EdgeLayer{.direction = Point{shadow.x_em, shadow.y_em},
+                               .colour = shadow.colour,
+                               .in_em = true,
+                               .blur_em = shadow.blur_em});
   }
   if (look.outline.has_value()) {
     const float width = look.outline->width_em;
@@ -1310,6 +1312,18 @@ float MarkAcross(const CaptionRun& run, const CaptionLine& line,
   return line_start + span.trail + half;
 }
 
+void DrawCaptionGlyph(DrawList* list, const ShapedGlyph& glyph, Point at,
+                      const CaptionRun& run, const Rgba& colour,
+                      const EdgeLayer* layer) {
+  if (layer != nullptr && layer->blur_em > 0) {
+    list->DrawBlurredGlyph(glyph.glyph, at, run.size, colour, glyph.face_id,
+                           layer->blur_em * run.size / 2, run.emphasis);
+    return;
+  }
+  list->DrawGlyph(glyph.glyph, at, run.size, colour, glyph.face_id,
+                  run.emphasis);
+}
+
 void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
                                 const CaptionPaintContext& context,
                                 const EdgeLayer* layer) {
@@ -1346,17 +1360,17 @@ void PaintVerticalCaptionGlyphs(DrawList* list, const CaptionItem& item,
       const float baseline = centre - (sideways_shift * run.size);
       for (const ShapedGlyph& glyph : run.shaped.glyphs) {
         if (sideways) {
-          list->DrawGlyph(
-              glyph.glyph,
+          DrawCaptionGlyph(
+              list, glyph,
               Point{baseline + (glyph.y_offset * run.size) + shift.x,
                     pen + (glyph.x_offset * run.size) + shift.y},
-              run.size, faded, glyph.face_id, run.emphasis);
+              run, faded, layer);
           pen += glyph.x_advance * run.size;
         } else {
-          list->DrawGlyph(glyph.glyph,
-                          Point{centre + (glyph.x_offset * run.size) + shift.x,
-                                pen - (glyph.y_offset * run.size) + shift.y},
-                          run.size, faded, glyph.face_id, run.emphasis);
+          DrawCaptionGlyph(list, glyph,
+                           Point{centre + (glyph.x_offset * run.size) + shift.x,
+                                 pen - (glyph.y_offset * run.size) + shift.y},
+                           run, faded, layer);
           pen += glyph.y_advance * run.size;
         }
       }
@@ -1403,10 +1417,11 @@ void PaintCaptionGlyphs(DrawList* list, const CaptionItem& item,
             0.0F, faded);
       }
       for (const ShapedGlyph& glyph : run.shaped.glyphs) {
-        list->DrawGlyph(glyph.glyph,
-                        Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
-                              baseline - (glyph.y_offset * run.size) + shift.y},
-                        run.size, faded, glyph.face_id, run.emphasis);
+        DrawCaptionGlyph(
+            list, glyph,
+            Point{glyph_x + (glyph.x_offset * run.size) + shift.x,
+                  baseline - (glyph.y_offset * run.size) + shift.y},
+            run, faded, layer);
         glyph_x += glyph.x_advance * run.size;
       }
     }
@@ -3145,30 +3160,69 @@ class Painter {
     }
   }
 
+  void PaintTvLiveHalo(const Rect& badge, float alpha) {
+    const float scale = kTvLiveBadgeFocusScale;
+    const Rect halo = badge.Inflated(kTvLiveBadgeFocusSpread * scale);
+    const float radius = (kLiveBadgeRadius + kTvLiveBadgeFocusSpread) * scale;
+    if (ShowsShadows()) {
+      list_.DrawSoftShadow(
+          SoftShadowCommand{.rect = halo,
+                            .radius = radius,
+                            .offset = kTvLiveBadgeShadowOffset * scale,
+                            .sigma = kTvLiveBadgeShadowSigma * scale,
+                            .alpha = kTvLiveBadgeShadowOpacity * alpha});
+    }
+    list_.FillRoundedRect(halo, radius, Scaled(kLiveBadgeWhite, alpha));
+  }
+
   void PaintLiveBadge(const ControlLayout& control, const ControlView& view) {
     const bool at_edge = view_model_->seek_bar.at_live_edge;
     const bool hover = Hovered(control.id);
     const float alpha =
         input_.chrome_alpha * (view.enabled ? 1.0F : style_.disabled_opacity);
-    Occupy(control.badge, alpha);
-    list_.FillAndStrokeRoundedRect(
-        control.badge, kLiveBadgeRadius,
-        at_edge ? Scaled(kLiveBadgeWhite, alpha) : Rgba{}, kLiveBadgeBorder,
-        Scaled(kLiveBadgeWhite,
-               (at_edge || hover ? 1.0F : kLiveBadgeOutlineOpacity) * alpha));
-    list_.FillRoundedRect(
-        control.icon, control.icon.width / 2,
-        Scaled(at_edge ? kLiveBadgeRed : kLiveBadgeWhite,
-               (at_edge ? 1.0F : kLiveBadgeDotOpacity) * alpha));
-    if (control.label.has_value()) {
-      PaintText(
-          control.label->shaped, control.label->origin,
-          control.label->font_size,
-          Scaled(at_edge ? kLiveBadgeInk : kLiveBadgeWhite,
-                 (at_edge || hover ? 1.0F : kLiveBadgeTextOpacity) * alpha),
-          GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    const bool tv = view_model_->layout.spacing.has_value() &&
+                    view_model_->modes.layout == umbra::ui::Layout::kTv;
+    const bool focused = Focused(control.id);
+    const bool tv_focus = tv && focused;
+    const Point centre = control.badge.Centre();
+    const float scale = tv_focus ? kTvLiveBadgeFocusScale : 1.0F;
+    const auto scale_point = [centre, scale](Point point) {
+      return Point{centre.x + ((point.x - centre.x) * scale),
+                   centre.y + ((point.y - centre.y) * scale)};
+    };
+    const auto scale_box = [&scale_point, scale](const Rect& rect) {
+      const Point start = scale_point(Point{rect.x, rect.y});
+      return Rect{start.x, start.y, rect.width * scale, rect.height * scale};
+    };
+    const Rect badge = scale_box(control.badge);
+    const Rect dot = scale_box(control.icon);
+    Occupy(badge, alpha);
+    if (tv_focus) {
+      PaintTvLiveHalo(badge, alpha);
     }
-    if (Focused(control.id)) {
+    const bool strong = at_edge || hover || tv_focus;
+    const float fill = tv && !tv_focus ? kTvLiveBadgeEdgeOpacity : 1.0F;
+    list_.FillAndStrokeRoundedRect(
+        badge, kLiveBadgeRadius * scale,
+        at_edge || tv_focus ? Scaled(kLiveBadgeWhite, fill * alpha) : Rgba{},
+        kLiveBadgeBorder * scale,
+        Scaled(kLiveBadgeWhite,
+               (strong ? 1.0F : kLiveBadgeOutlineOpacity) * alpha));
+    const Rgba& inactive_dot = tv_focus ? kLiveBadgeInk : kLiveBadgeWhite;
+    const Rgba& dot_colour = at_edge ? kLiveBadgeRed : inactive_dot;
+    list_.FillRoundedRect(
+        dot, dot.width / 2,
+        Scaled(dot_colour,
+               (at_edge || tv_focus ? 1.0F : kLiveBadgeDotOpacity) * alpha));
+    if (control.label.has_value()) {
+      const Rgba& ink =
+          tv_focus || (at_edge && !tv) ? kLiveBadgeInk : kLiveBadgeWhite;
+      PaintText(control.label->shaped, scale_point(control.label->origin),
+                control.label->font_size * scale,
+                Scaled(ink, (strong ? 1.0F : kLiveBadgeTextOpacity) * alpha),
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    if (focused && !tv_focus) {
       PaintRing(control.badge, kLiveBadgeRadius);
     }
   }

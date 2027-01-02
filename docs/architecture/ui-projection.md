@@ -949,7 +949,8 @@ when that member is not `null`, else from the cue when the author styled it, els
 | `text` | The text colour as `#rrggbbaa` |
 | `edge_style` | `none`, `raised`, `depressed`, `uniform` or `drop_shadow` when the edge is the device's default, else `null` |
 | `outline` | `{colour, width}` with `width` in em of the caption font size, or `null`. Always `null` beside an `edge_style` |
-| `shadow` | `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style` |
+| `shadow` | The first of `shadows` as `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style`. Kept for renderers that draw one hard shadow |
+| `shadows` | Up to three `{colour, x, y, blur}`, top first, with lengths in em, or an empty list. Always empty beside an `edge_style` |
 | `background` | `{colour, padding, radius}`: the box behind the text of a cue, with `padding` and `radius` in em |
 | `window` | The window colour as `#rrggbbaa`; transparent unless the device has a default |
 | `font_family` | One of the family names of `preferences`; `default` unless the device has a default |
