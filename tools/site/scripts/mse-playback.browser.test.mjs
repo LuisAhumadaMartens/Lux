@@ -60,10 +60,8 @@ test("reports Umbra's network timeout when an origin never sends headers", {
   assert.equal(result.requestCount, 1);
 });
 
-test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
-  skip, timeout: 60000,
-}, async () => {
-  const { server, origin } = await createFixtureServer({
+function createCodecSelectionFixture() {
+  return createFixtureServer({
     async addFiles(files) {
       const directory = await mkdtemp(join(tmpdir(), "lux-codec-selection-"));
       try {
@@ -157,6 +155,12 @@ ${segment}
       }
     },
   });
+}
+
+test("plays DASH and HLS with the certain AV1 variant ahead of unknown HEVC", {
+  skip, timeout: 60000,
+}, async () => {
+  const { server, origin } = await createCodecSelectionFixture();
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
@@ -248,6 +252,94 @@ ${segment}
         diagnostic,
       );
     }
+  } finally {
+    await browser?.close();
+    server.closeAllConnections();
+    await new Promise((resolveClose, reject) =>
+      server.close((error) => error ? reject(error) : resolveClose()));
+  }
+});
+
+test("retries DASH with AV1 after WebCodecs refuses the first HEVC configuration", {
+  skip, timeout: 30000,
+}, async () => {
+  const { server, origin } = await createCodecSelectionFixture();
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      const isTypeSupported = MediaSource.isTypeSupported.bind(MediaSource);
+      const isConfigSupported = VideoDecoder.isConfigSupported.bind(VideoDecoder);
+      let av1AvailableOnMse = false;
+      let releaseHevcProbe;
+      const hevcProbeGate = new Promise((resolve) => {
+        releaseHevcProbe = resolve;
+      });
+      MediaSource.isTypeSupported = (type) => !type.includes("hvc1")
+        && (!type.includes("av01") || av1AvailableOnMse)
+        && isTypeSupported(type);
+      VideoDecoder.isConfigSupported = (config) => {
+        if (!config.codec.startsWith("hvc1")) {
+          return isConfigSupported(config);
+        }
+        if (config.description === undefined) {
+          return Promise.resolve({ supported: true, config });
+        }
+        globalThis.rejectHevc = () => {
+          av1AvailableOnMse = true;
+          releaseHevcProbe();
+        };
+        return hevcProbeGate.then(() => ({ supported: false, config }));
+      };
+    });
+    await page.goto(origin);
+    await page.evaluate(async () => {
+      const { LuxPlayer } = await import("/lux.mjs");
+      const { default: createModule } = await import("/lux_web_bindings.mjs");
+      const host = document.createElement("div");
+      const video = document.createElement("video");
+      const canvas = document.createElement("canvas");
+      video.muted = true;
+      video.playsInline = true;
+      host.attachShadow({ mode: "open" }).append(video, canvas);
+      Object.assign(host, { videoElement: video, canvasElement: canvas });
+      document.body.append(host);
+      const player = LuxPlayer.create(await createModule(), { video });
+      const errors = [];
+      globalThis.fixture = { player, video, errors };
+      player.addEventListener("error", () => errors.push(player.error?.message));
+      player.src = new URL("/codec-selection/dash.mpd", location.href).href;
+      player.load();
+      player.play().catch((error) => errors.push(error.message));
+    });
+    await page.waitForFunction(() => typeof globalThis.rejectHevc === "function" ||
+      globalThis.fixture.errors.length > 0);
+    const firstOutput = await page.evaluate(() => {
+      const { player, errors } = globalThis.fixture;
+      globalThis.rejectHevc?.();
+      return { output: player.committedOutput, errors };
+    });
+    assert.deepEqual(firstOutput, { output: "webcodecs", errors: [] });
+    await page.waitForFunction(() => globalThis.fixture.video.currentTime > 0.25 ||
+      globalThis.fixture.errors.length > 0);
+    const result = await page.evaluate(() => {
+      const { player, video, errors } = globalThis.fixture;
+      const result = {
+        output: player.committedOutput,
+        currentTime: video.currentTime,
+        selected: player.videoTracks.find((track) => track.selected)?.codec,
+        hevcPlayable: player.videoTracks.find((track) => track.codec.startsWith("hvc1"))?.playable,
+        errors: [...errors],
+      };
+      player.dispose();
+      return result;
+    });
+    assert.deepEqual(result.errors, [], JSON.stringify(result));
+    assert.equal(result.output, "mse");
+    assert.match(result.selected ?? "", /^av01/);
+    assert.equal(result.hevcPlayable, false);
+    assert.ok(result.currentTime > 0.25);
   } finally {
     await browser?.close();
     server.closeAllConnections();

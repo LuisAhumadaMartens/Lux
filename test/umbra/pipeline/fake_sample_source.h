@@ -55,6 +55,7 @@ struct SourceControl {
   std::vector<Restart> restarts;
   std::optional<base::ErrorDetail> restart_error;
   std::optional<base::ErrorDetail> rejection;
+  std::function<bool(penumbra::MediaTime)> retry_startup_video;
   bool restartable = false;
   bool mark_access_points = false;
   std::optional<penumbra::EncryptionInfo> encryption;
@@ -96,6 +97,10 @@ class FakeSampleSource final : public SampleSource {
       : control_(std::move(control)) {}
   [[nodiscard]] std::optional<base::ErrorDetail> Rejection() const override {
     return control_->rejection;
+  }
+  [[nodiscard]] bool RetryStartupVideo(penumbra::MediaTime position) override {
+    return control_->retry_startup_video &&
+           control_->retry_startup_video(position);
   }
   void Open(std::shared_ptr<SampleSink> sink) override;
   void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
