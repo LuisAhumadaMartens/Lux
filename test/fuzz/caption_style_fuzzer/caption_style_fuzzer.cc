@@ -30,10 +30,14 @@ void CheckStyle(const umbra::text::CaptionStyle& style) {
                               umbra::text::kCaptionStyleMaxOutlineWidth);
     }
     for (const auto& shadow : edge.shadows) {
-      const double reach = umbra::text::kCaptionStyleMaxShadowOffset;
+      const double reach =
+          shadow.in_pixels ? 32.0 : umbra::text::kCaptionStyleMaxShadowOffset;
+      const double blur =
+          shadow.in_pixels ? 64.0 : umbra::text::kCaptionStyleMaxShadowBlur;
       sound = sound && Within(shadow.x, -reach, reach) &&
               Within(shadow.y, -reach, reach) &&
-              Within(shadow.blur, 0.0, umbra::text::kCaptionStyleMaxShadowBlur);
+              Within(shadow.blur, 0.0, blur) &&
+              Within(shadow.opacity, 0.0, 1.0);
     }
   }
   if (style.background.has_value()) {
@@ -52,11 +56,16 @@ void CheckAttached(const umbra::text::CaptionStyle& style,
                    std::string_view json) {
   umbra::text::CaptionStyleStore styles;
   const umbra::text::CaptionStyleReport report = styles.Register(json);
-  const bool bundled = style.id == umbra::text::kBundledCaptionStyleId;
+  const bool bundled = style.id == umbra::text::kBundledCaptionStyleId ||
+                       style.id == umbra::text::kSoftCaptionStyleId;
   if (report.registered == bundled || report.id != style.id) {
     std::abort();
   }
   if (bundled) {
+    if (report.diagnostics.empty() ||
+        report.diagnostics.back().rule != "caption_style.registry.bundled") {
+      std::abort();
+    }
     return;
   }
   umbra::settings::Store settings(umbra::settings::GetRegistry(),
