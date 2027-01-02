@@ -8306,6 +8306,42 @@ test("a lost connection dims the picture and says it is reconnecting under the s
   }
 });
 
+test("only compact landscape glass bars place the reconnect attempt 7 px after the status", async () => {
+  for (const [width, height, glass, expected] of [
+    [339, 191, "inset", "none"], [340, 191, "inset", "inline"],
+    [400, 225, "awake", "inline"], [600, 338, "inset", "inline"],
+    [619, 348, "inset", "inline"], [620, 349, "inset", "block"],
+    [390, 693, "inset", "block"], [400, 225, undefined, "block"],
+  ]) {
+    await reconnectingPlayer(true, [width, height], async (page) => {
+      const spacing = { side_px: 18, bottom_px: 14, gap_px: 14, button_gap_px: 16, row_gap_px: 18 };
+      const detail = page.locator("lux-player .reconnecting-attempt");
+      for (const centrePlay of [undefined, "glass"]) {
+        const layout = { active: true, name: "inline", regions: [], spacing, glass, centre_play: centrePlay };
+        await update(page, { layout, modes: rejoining });
+        const found = await detail.evaluate((node) => {
+          const style = getComputedStyle(node);
+          const text = node.previousElementSibling.getBoundingClientRect();
+          const attempt = node.getBoundingClientRect();
+          return {
+            display: style.display,
+            gap: attempt.left - text.right,
+            sameLine: attempt.top < text.bottom && text.top < attempt.bottom,
+            themedRing: node.closest(".root").hasAttribute("data-loading-ring"),
+          };
+        });
+        const label = `${width}x${height} ${glass ?? "plain"}, ${centrePlay ?? "fallback"} ring`;
+        assert.equal(found.themedRing, centrePlay !== undefined, label);
+        assert.equal(found.display, expected, label);
+        assert.equal(found.sameLine, expected === "inline", label);
+        if (expected === "inline") assert.equal(found.gap, 7, label);
+      }
+      await update(page, { theme_animations: themeAnimations("panel") });
+      assert.equal(await detail.isVisible(), false);
+    });
+  }
+});
+
 test("only a detailed theme shows the attempt and the code of a notice", async () => {
   for (const detailed of [false, true]) {
     await reconnectingPlayer(detailed, [960, 540], async (page) => {
