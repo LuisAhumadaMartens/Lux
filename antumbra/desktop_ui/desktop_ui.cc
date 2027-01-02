@@ -303,10 +303,10 @@ absl::Status DesktopUi::SetTheme(std::shared_ptr<umbra::theme::ThemeFeed> theme,
     return animations.status();
   }
   const MenuMotionTracks menu_tracks{
-      .open = animations->contains("menu.open"),
-      .page = animations->contains("menu.page"),
-      .choice = animations->contains("menu.choice"),
-      .close = animations->contains("menu.close")};
+      .open = animations->contains(kMenuOpenAnimation),
+      .page = animations->contains(kMenuPageAnimation),
+      .choice = animations->contains(kMenuChoiceAnimation),
+      .close = animations->contains(kMenuCloseAnimation)};
   const std::string& icons = body(umbra::theme::ThemeSection::kIcons);
   const std::uint16_t current = SlotBits(*animations);
   const std::uint16_t other = SlotBits(other_motion);
@@ -579,6 +579,22 @@ bool DesktopUi::TrackWindowFocus(const SDL_Event& event) {
   return true;
 }
 
+void DesktopUi::PreparePointerEvent(const SDL_Event& event, std::int64_t now_us,
+                                    bool volume_was_open) {
+  if (translator_.ExpireVolume(now_us)) {
+    ApplyInputDensity();
+    if (snapshot_ != nullptr) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+  if (translator_.SelectMouseForMotion(event)) {
+    const bool density_changed = ApplyInputDensity();
+    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
+      UpdateLayout(layout_.viewport);
+    }
+  }
+}
+
 bool DesktopUi::HandleEvent(const SDL_Event& event,
                             std::span<const std::string> seek_devices,
                             bool seek_scroll_allowed,
@@ -605,18 +621,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   }
   const bool volume_was_open = translator_.VolumeOpen();
   const auto now_us = driver_.NowMicros();
-  if (translator_.ExpireVolume(now_us)) {
-    ApplyInputDensity();
-    if (snapshot_ != nullptr) {
-      UpdateLayout(layout_.viewport);
-    }
-  }
-  if (translator_.SelectMouseForMotion(event)) {
-    const bool density_changed = ApplyInputDensity();
-    if (snapshot_ != nullptr && (density_changed || volume_was_open)) {
-      UpdateLayout(layout_.viewport);
-    }
-  }
+  PreparePointerEvent(event, now_us, volume_was_open);
   ExpireScroll();
   const bool was_using_touch = translator_.UsingTouch();
   const auto* focused =
@@ -627,6 +632,7 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   if (event.type == SDL_EVENT_KEY_DOWN && volume_focused &&
       layout_.volume_available &&
       layout_.Find(umbra::ui::ControlId::kVolume) == nullptr) {
+    translator_.SelectKeyboard();
     UpdateLayout(layout_.viewport);
   }
   double seek_fraction = 0;

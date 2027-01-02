@@ -1282,6 +1282,9 @@ TEST(InputTranslatorTest, EitherClockLabelCanCycleOnRelease) {
   layout.controls = {seek};
   button.button.which = SDL_TOUCH_MOUSEID;
   EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(73.0F, 73.0F)));
+  layout.secondary_time_touch = Rect{535.0F, 305.0F, 65.0F, 40.0F};
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
+  EXPECT_TRUE(Contains<umbra::ui::CycleTimeMode>(click(598.0F, 598.0F)));
   layout.clock_cycle = false;
   EXPECT_FALSE(Contains<umbra::ui::CycleTimeMode>(click(35.0F, 35.0F)));
 }
@@ -3522,8 +3525,8 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
         const Rect clock = *touch.time_box;
         const Rect hit = *touch.time_touch;
         const float height = touch.time_font_size * kTimeLineHeight;
-        EXPECT_NEAR(clock.Centre().y - height / 2 - hit.y, 20, 0.001);
-        EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + height / 2), 4, 0.001);
+        EXPECT_NEAR(clock.Centre().y - (height / 2) - hit.y, 20, 0.001);
+        EXPECT_NEAR(hit.Bottom() - (clock.Centre().y + (height / 2)), 4, 0.001);
         EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
         EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
         EXPECT_FALSE(touch.HitTest({clock.Centre().x, hit.Bottom() - 1}));
