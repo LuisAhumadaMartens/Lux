@@ -3077,6 +3077,21 @@ class Painter {
     }
   }
 
+  void PaintTvLiveHalo(const Rect& badge, float alpha) {
+    const float scale = kTvLiveBadgeFocusScale;
+    const Rect halo = badge.Inflated(kTvLiveBadgeFocusSpread * scale);
+    const float radius = (kLiveBadgeRadius + kTvLiveBadgeFocusSpread) * scale;
+    if (ShowsShadows()) {
+      list_.DrawSoftShadow(
+          SoftShadowCommand{.rect = halo,
+                            .radius = radius,
+                            .offset = kTvLiveBadgeShadowOffset * scale,
+                            .sigma = kTvLiveBadgeShadowSigma * scale,
+                            .alpha = kTvLiveBadgeShadowOpacity * alpha});
+    }
+    list_.FillRoundedRect(halo, radius, Scaled(kLiveBadgeWhite, alpha));
+  }
+
   void PaintLiveBadge(const ControlLayout& control, const ControlView& view) {
     const bool at_edge = view_model_->seek_bar.at_live_edge;
     const bool hover = Hovered(control.id);
@@ -3089,8 +3104,8 @@ class Painter {
     const Point centre = control.badge.Centre();
     const float scale = tv_focus ? kTvLiveBadgeFocusScale : 1.0F;
     const auto scale_point = [centre, scale](Point point) {
-      return Point{centre.x + (point.x - centre.x) * scale,
-                   centre.y + (point.y - centre.y) * scale};
+      return Point{centre.x + ((point.x - centre.x) * scale),
+                   centre.y + ((point.y - centre.y) * scale)};
     };
     const auto scale_box = [&scale_point, scale](const Rect& rect) {
       const Point start = scale_point(Point{rect.x, rect.y});
@@ -3100,17 +3115,7 @@ class Painter {
     const Rect dot = scale_box(control.icon);
     Occupy(badge, alpha);
     if (tv_focus) {
-      const Rect halo = badge.Inflated(kTvLiveBadgeFocusSpread * scale);
-      const float radius = (kLiveBadgeRadius + kTvLiveBadgeFocusSpread) * scale;
-      if (ShowsShadows()) {
-        list_.DrawSoftShadow(
-            SoftShadowCommand{.rect = halo,
-                              .radius = radius,
-                              .offset = kTvLiveBadgeShadowOffset * scale,
-                              .sigma = kTvLiveBadgeShadowSigma * scale,
-                              .alpha = kTvLiveBadgeShadowOpacity * alpha});
-      }
-      list_.FillRoundedRect(halo, radius, Scaled(kLiveBadgeWhite, alpha));
+      PaintTvLiveHalo(badge, alpha);
     }
     const bool strong = at_edge || hover || tv_focus;
     const float fill = tv && !tv_focus ? kTvLiveBadgeEdgeOpacity : 1.0F;
