@@ -2599,3 +2599,544 @@ test("touch, mouse, keyboard and the remote each have one accessible Pause at ev
     });
   }
 });
+
+const compactWindows = [[240, 135], [300, 169], [339, 191], [340, 192], [300, 450]];
+const compactLanguages = ["en", "ca", "ar-XB"];
+
+function compactMoment(tab, moment, rtl, code = 1010) {
+  return tab.evaluate(async ({ moment, rtl, code }) => {
+    const { controlsSection, defaultSections } = await import("/scripts/fake-ui.mjs");
+    const { element, ui } = globalThis.fixture;
+    const base = defaultSections({ rtl, layout: ui.section("modes").layout, duration: 600_000_000, position: 228_000_000 });
+    const seek_bar = { ...base.seek_bar, ad: undefined };
+    const modes = { ...base.modes, phase: moment === "paused" ? "paused" : "playing",
+      reconnecting: undefined, notice: undefined };
+    const menu = base.menu;
+    const upNext = moment === "up next" ? { countdown_seconds: 8, label_key: "notice.up_next" } : undefined;
+    element.nextVideo = upNext ? { title: "La pròxima pel·lícula", duration: 600 } : null;
+    element.statsVisible = false;
+    const controls = controlsSection({
+      playing: !["paused", "replay", "up next"].includes(moment),
+      phase: ["replay", "up next"].includes(moment) ? "ended" : "playing", upNext,
+    });
+    if (["replay", "up next"].includes(moment)) {
+      Object.assign(modes, { phase: "ended", up_next: upNext });
+    } else if (moment === "settings") {
+      const choice = (id, label, selected) => ({
+        id, label_key: "menu.literal", label_args: { text: label }, kind: "choice", selected, children: [],
+      });
+      Object.assign(menu, { open: true, root: { children: [
+        { id: "quality", label_key: "menu.quality", kind: "submenu",
+          children: [{ ...choice("quality:auto", "Auto", true), video: { height: 1440 } },
+            choice("v0", "1440p", false)] },
+        { id: "audio", label_key: "menu.audio", kind: "submenu",
+          children: [choice("a0", "Català", true)] },
+      ] } });
+    } else if (moment === "loading" || moment === "reconnecting") {
+      Object.assign(modes, { phase: "buffering", spinner: true,
+        reconnecting: moment === "reconnecting" ? { attempt: 2, attempts: 3 } : undefined });
+    } else if (moment === "notice") {
+      modes.notice = { code: 0, sequence: 1, kind: "connection_lost" };
+    } else if (moment === "error" || moment === "error details") {
+      modes.phase = "error";
+      modes.error = { code, retryable: true, details: { open: moment === "error details",
+        rows: Array.from({ length: 12 }, (_, i) => ({
+          label_key: i % 2 ? "error.detail.reason" : "error.detail.name",
+          value: "Server is temporarily unable to serve the request", limit: 0,
+        })),
+      } };
+    } else if (moment === "muted ad" || moment === "ad") {
+      Object.assign(modes.ad, { active: true, skip: "available", phase: "playing" });
+      seek_bar.ad = { position_us: 6_000_000, duration_us: 15_000_000, anchor_us: 0, rate: 0 };
+      for (const item of controls.items) {
+        if (["seek_bar", "settings", "ad_learn_more", "skip_ad", "mute"].includes(item.name)) {
+          const visible = !["seek_bar", "settings"].includes(item.name)
+            && (item.name !== "mute" || moment === "muted ad");
+          Object.assign(item, { visible, enabled: visible, focusable: visible });
+          if (item.name === "mute") {
+            Object.assign(item, { label_key: "control.unmute", icon_token: "icon.volume_off" });
+          }
+        }
+      }
+    }
+    ui.update({ modes, controls, menu, seek_bar });
+    element.statsVisible = moment === "statistics";
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, { moment, rtl, code });
+}
+
+async function compactMeasurements(tab, selectors) {
+  return tab.evaluate((selectors) => {
+    const { element } = globalThis.fixture;
+    const root = element.shadowRoot.querySelector(".root");
+    const frame = root.getBoundingClientRect();
+    const measured = {};
+    for (const selector of selectors) {
+      const node = root.querySelector(selector);
+      if (!node) continue;
+      const box = node.getBoundingClientRect();
+      const style = getComputedStyle(node);
+      measured[selector] = {
+        visible: box.width > 0 && box.height > 0 && style.visibility === "visible" && Number(style.opacity) > 0,
+        top: box.top - frame.top, bottom: frame.bottom - box.bottom,
+        left: box.left - frame.left, right: frame.right - box.right,
+        x: box.x + box.width / 2, y: box.y + box.height / 2,
+        width: box.width, height: box.height, font: style.fontSize, opacity: Number(style.opacity),
+      };
+    }
+    return { nodes: measured, width: frame.width, height: frame.height };
+  }, selectors);
+}
+
+function compactControlsFit(boxes, context) {
+  for (const [index, box] of boxes.entries()) {
+    insideCompactPlayer(box, context);
+    for (const other of boxes.slice(0, index)) {
+      const overlap = Math.abs(box.x - other.x) < (box.width + other.width) / 2 - 0.5
+        && Math.abs(box.y - other.y) < (box.height + other.height) / 2 - 0.5;
+      assert.equal(overlap, false, `${context} ${JSON.stringify({ box, other })}`);
+    }
+  }
+}
+
+function insideCompactPlayer(box, context) {
+  assert.ok(box?.visible, context);
+  for (const edge of ["top", "bottom", "left", "right"]) {
+    assert.ok(box[edge] >= -0.5, `${context} ${edge} ${JSON.stringify(box)}`);
+  }
+}
+
+const COMPACT_SEEK = ".seekbar";
+const COMPACT_CENTRE = '[data-control="replay_centre"]';
+const COMPACT_PLAY = '.controls [data-control="play_pause"]';
+
+for (const theme of OFFICIAL) {
+  test(`pause and focus at the narrow boundary in ${theme.split(".").at(-1)}`, { skip }, async () => {
+    for (const television of [false, true]) {
+      await withPlayer({
+        context: { hasTouch: !television, reducedMotion: "reduce" },
+        settings: { "ui.theme.id": theme, "ui.spatial_navigation": television ? "on" : "off" },
+        playback: { layout: television ? "tv" : "desktop", duration: 600, position: 228 },
+      }, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        const root = tab.locator("lux-player .root");
+        const pause = tab.getByRole("button", { name: "Pause", exact: true });
+        const bar = root.locator(COMPACT_PLAY);
+        const centre = root.locator(".centre-play");
+        const activatePause = async (activate, where) => {
+          await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
+          await activate();
+          const activated = await tab.evaluate(() => globalThis.fixture.ui.calls.some(
+            ([kind, name, options]) => kind === "dispatch" &&
+              (name === "TOGGLE_PLAY" || (name === "ACTIVATE" && options.argument === 1))));
+          assert.ok(activated, where);
+        };
+        for (const [width, height] of compactWindows.slice(0, 4)) {
+          await tab.locator("lux-player").evaluate((node, [width, height]) => {
+            node.style.width = `${width}px`;
+            node.style.height = `${height}px`;
+          }, [width, height]);
+          await compactMoment(tab, "playing", false);
+          assert.equal(await root.evaluate((node) => node.clientWidth), width);
+          assert.equal(await root.getAttribute("data-compact-player") !== null, width < 340);
+          const frame = await root.boundingBox();
+          const checkPause = async (input, touchCentre) => {
+            const where = `${width} px by ${input}`;
+            assert.equal(await pause.count(), 1, where);
+            assert.equal(await bar.isVisible(), !touchCentre, where);
+            assert.equal(await centre.isVisible(), touchCentre, where);
+            const failure = await pause.evaluate((button, byPointer) => {
+              const shadow = button.getRootNode();
+              const frame = shadow.querySelector(".root").getBoundingClientRect();
+              const box = button.getBoundingClientRect();
+              if (box.left < frame.left - 0.5 || box.top < frame.top - 0.5 ||
+                  box.right > frame.right + 0.5 || box.bottom > frame.bottom + 0.5) return "outside the player";
+              if (byPointer) {
+                const hit = shadow.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+                if (!button.contains(hit)) return `covered by ${hit?.outerHTML.slice(0, 160)}`;
+              }
+              const icons = [...shadow.querySelectorAll(":is(.controls, .region-host) button[data-control] .icon")];
+              if (button.matches(".centre-play")) icons.push(button);
+              const visible = [];
+              for (const icon of icons) {
+                const face = icon.getBoundingClientRect();
+                if (!face.width || !face.height || getComputedStyle(icon).visibility !== "visible") continue;
+                const name = icon.closest("button").dataset.control ?? "centre";
+                if (face.left < frame.left - 0.5 || face.top < frame.top - 0.5 ||
+                    face.right > frame.right + 0.5 || face.bottom > frame.bottom + 0.5) return `${name} outside the player`;
+                for (const [otherName, other] of visible) {
+                  if (face.left < other.right - 0.5 && face.right > other.left + 0.5 &&
+                      face.top < other.bottom - 0.5 && face.bottom > other.top + 0.5) return `${name} overlaps ${otherName}`;
+                }
+                visible.push([name, face]);
+              }
+              return null;
+            }, input === "touch" || input === "mouse");
+            assert.equal(failure, null, where);
+          };
+          if (!television) {
+            await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
+            await checkPause("touch", width === 340);
+            await activatePause(() => pause.tap(), `touch Pause at ${width} px`);
+            await compactMoment(tab, "paused", false);
+            const play = tab.getByRole("button", { name: "Play", exact: true });
+            assert.equal(await play.count(), 1, `touch Play at ${width} px`);
+            assert.equal(await bar.isVisible(), width !== 340);
+            assert.equal(await centre.isVisible(), width === 340);
+            await activatePause(() => play.tap(), `touch Play at ${width} px`);
+            await compactMoment(tab, "playing", false);
+            await tab.mouse.click(frame.x + 20, frame.y + 24);
+            await checkPause("mouse", false);
+            await activatePause(() => pause.click(), `mouse Pause at ${width} px`);
+          }
+          await bar.focus();
+          if (television) {
+            await tab.keyboard.press("ArrowRight");
+            assert.ok(await tab.evaluate(() => globalThis.fixture.ui.calls.some(
+              ([kind, name]) => (kind === "key" && name === "ArrowRight") || name === "NAVIGATE")));
+          } else {
+            await tab.keyboard.press("Tab");
+            await tab.keyboard.press("Shift+Tab");
+          }
+          await checkPause(television ? "TV" : "keyboard", false);
+          assert.equal(await root.getAttribute("data-keyboard-focus"), "");
+          const missingFocus = await root.evaluate((node) => {
+            const shadow = node.getRootNode();
+            const original = shadow.activeElement;
+            const buttons = [...node.querySelectorAll(":is(.controls, .region-host) button[data-control]")];
+            const missing = [];
+            for (const button of buttons) {
+              if (button.disabled || button.closest("[hidden], [inert], .parked") ||
+                  !button.getClientRects().length || getComputedStyle(button).visibility !== "visible") continue;
+              button.focus({ preventScroll: true });
+              const face = getComputedStyle(button.querySelector(".icon") ?? button);
+              const body = getComputedStyle(button);
+              if (shadow.activeElement !== button || ![face, body].some((style) =>
+                style.backgroundColor === "rgb(255, 255, 255)" || style.outlineStyle === "solid")) {
+                missing.push(button.dataset.control);
+              }
+            }
+            original?.focus({ preventScroll: true });
+            return missing;
+          });
+          assert.deepEqual(missingFocus, [], `focus at ${width} px by ${television ? "TV" : "keyboard"}`);
+          await activatePause(() => bar.press("Enter"), `Pause by key at ${width} px`);
+          if (!television && width < 340) {
+            await compactMoment(tab, "notice", false);
+            const lines = await root.locator(".notice-text").evaluate((node) => {
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              return new Set([...range.getClientRects()].map(({ top }) => top)).size;
+            });
+            assert.ok(lines > 0 && lines <= 2, `English notice at ${width} px has ${lines} lines`);
+            if (theme.endsWith(".beam")) {
+              const player = tab.locator("lux-player");
+              await player.evaluate((node) => { node.lang = "ca"; });
+              await compactMoment(tab, "error", false, 4001);
+              const offsets = await root.locator(".error-title").evaluate((node) => {
+                const range = document.createRange();
+                range.selectNodeContents(node);
+                const frame = node.getRootNode().querySelector(".root").getBoundingClientRect();
+                return [...range.getClientRects()].map((line) =>
+                  line.left + line.width / 2 - (frame.left + frame.width / 2));
+              });
+              if (width === 240) assert.equal(offsets.length, 2);
+              assert.ok(offsets.every((offset) => Math.abs(offset) <= 0.5), `Beam title at ${width} px`);
+              await player.evaluate((node) => { node.lang = "en"; });
+            }
+          }
+        }
+      });
+    }
+  });
+}
+
+for (const theme of OFFICIAL) {
+  test(`compact playback moments in ${theme.split(".").at(-1)}`, { skip }, async () => {
+    await withPlayer({
+      size: { width: 240, height: 135 }, context: { hasTouch: true, reducedMotion: "reduce" },
+      settings: { "ui.theme.id": theme, "ui.scroll_on_line": "both" },
+      playback: { layout: "desktop", duration: 600, position: 228 },
+    }, async (tab) => {
+      const root = tab.locator("lux-player .root");
+      const session = await tab.context().newCDPSession(tab);
+      const endTouch = () => session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      for (const [width, height] of compactWindows) {
+        const compact = width < 340 && height <= width;
+        for (const lang of compactLanguages) {
+          const rtl = lang === "ar-XB";
+          await tab.evaluate(({ width, height, lang }) => {
+            const { element } = globalThis.fixture;
+            element.lang = lang;
+            element.style.width = `${width}px`;
+            element.style.height = `${height}px`;
+          }, { width, height, lang });
+          await tab.waitForFunction(({ width, height }) => {
+            const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+            return root.clientWidth === width && root.clientHeight === height &&
+              root.hasAttribute("data-compact-player") === (width < 340 && height <= width);
+          }, { width, height });
+          for (const touch of [false, true]) {
+            const at = `${width}x${height}, ${lang}, ${touch ? "touch" : "mouse"}`;
+            await compactMoment(tab, "playing", rtl);
+            const frame = await root.boundingBox();
+            if (touch) {
+              await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
+            } else {
+              await tab.mouse.move(frame.x + 20, frame.y + 24);
+              await tab.mouse.click(frame.x + 20, frame.y + 24);
+            }
+            assert.equal(await root.getAttribute("data-touch-input") !== null, touch, at);
+            const [settings, fullscreen] = ['[data-control="settings"]', '.controls [data-control="fullscreen"]'];
+            await compactMoment(tab, "replay", rtl);
+            let { nodes, height: actualHeight } = await compactMeasurements(tab,
+              [COMPACT_CENTRE, COMPACT_PLAY, COMPACT_SEEK, settings, fullscreen]);
+            if (compact) {
+              assert.equal(nodes[COMPACT_SEEK].opacity, 0, at);
+              assert.equal(nodes[COMPACT_PLAY].visible, false, at);
+              insideCompactPlayer(nodes[COMPACT_CENTRE], at);
+              assert.ok(Math.abs(nodes[COMPACT_CENTRE].top + nodes[COMPACT_CENTRE].height / 2 - actualHeight / 2) <= 0.5, at);
+              compactControlsFit([nodes[COMPACT_CENTRE], nodes[settings], nodes[fullscreen]], at);
+              if (await root.getAttribute("data-control-glass") !== null) {
+                const panel = await root.locator('.controls .region[data-region="bottom"]').evaluate((node) => {
+                  const style = getComputedStyle(node);
+                  const layers = [...node.querySelectorAll(":scope > :is(.glass, .region-backdrop)")];
+                  return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.backdropFilter,
+                    layers.every((layer) => getComputedStyle(layer).display === "none")];
+                });
+                assert.deepEqual(panel, ["rgba(0, 0, 0, 0)", "none", "none", "none", true], at);
+              }
+              const seek = nodes[COMPACT_SEEK];
+              await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
+              if (touch) {
+                await session.send("Input.dispatchTouchEvent", {
+                  type: "touchStart", touchPoints: [{ x: seek.x, y: seek.y }],
+                });
+                await session.send("Input.dispatchTouchEvent", {
+                  type: "touchMove", touchPoints: [{ x: seek.x + 12, y: seek.y }],
+                });
+                await endTouch();
+              } else {
+                await tab.mouse.move(seek.x, seek.y);
+                await tab.mouse.wheel(0, 60);
+                await tab.mouse.down();
+                await tab.mouse.move(seek.x + 12, seek.y);
+                await tab.mouse.up();
+              }
+              const calls = await tab.evaluate(() => globalThis.fixture.ui.calls);
+              assert.equal(calls.some((row) => /^(SEEK|SCRUB)/.test(row[1])), false, at);
+            } else {
+              assert.notEqual(await root.getAttribute("data-ending-line-hidden"), "", at);
+            }
+            await compactMoment(tab, "up next", rtl);
+            ({ nodes } = await compactMeasurements(tab, [".up-next", COMPACT_PLAY, COMPACT_SEEK]));
+            if (compact) {
+              assert.equal(nodes[".up-next"].bottom, 44, at);
+              assert.equal(nodes[COMPACT_SEEK].opacity, 0, at);
+              insideCompactPlayer(nodes[COMPACT_PLAY], at);
+            }
+            await compactMoment(tab, "statistics", rtl);
+            const stats = await root.locator(".stats").evaluate((panel) => {
+              const rows = [...panel.querySelectorAll(".stats-row")];
+              const style = getComputedStyle(panel);
+              const before = panel.scrollTop;
+              panel.scrollTop += 30;
+              return {
+                font: style.fontSize, direction: style.direction, padding: [style.paddingTop, style.paddingLeft],
+                column: getComputedStyle(rows[0]).gridTemplateColumns.split(" ")[0],
+                spaces: rows.map((row) => getComputedStyle(row).paddingInlineEnd),
+                scrolled: panel.scrollTop > before,
+                overflow: panel.scrollWidth > panel.clientWidth,
+              };
+            });
+            if (height <= width) {
+              assert.equal(stats.font, "12px", at);
+              assert.equal(stats.scrolled, true, at);
+              assert.equal(stats.overflow, false, at);
+            }
+            if (compact) {
+              assert.deepEqual([stats.direction, stats.padding, stats.column], [rtl ? "rtl" : "ltr", ["10px", "12px"], "86px"], at);
+              assert.deepEqual(stats.spaces, stats.spaces.map((_, index) => index < 3 ? "28px" : "0px"), at);
+            }
+            await compactMoment(tab, "settings", rtl);
+            const menu = root.locator(".menu");
+            if (compact && await menu.getAttribute("data-menu-style") === "list") {
+              const fit = await menu.locator(".menu-options").evaluate((node) => {
+                const category = node.previousElementSibling.getBoundingClientRect();
+                const option = node.querySelector(".menu-label");
+                return [category.width, option.scrollWidth - option.clientWidth];
+              });
+              assert.ok(fit[0] <= 90 && fit[1] <= 1, `${at} ${fit}`);
+            }
+            if (compact && ["sheet", "drawer"].includes(await menu.getAttribute("data-menu-style"))) {
+              ({ nodes } = await compactMeasurements(tab, [".menu-title", ".menu-close"]));
+              assert.ok(Math.abs(nodes[".menu-title"].y - nodes[".menu-close"].y) <= 0.5, at);
+              const quality = menu.locator(":is(.menu-quality, .menu-quality-line) .menu-lab");
+              assert.equal(await quality.evaluate((node) => getComputedStyle(node).fontSize), "11px", at);
+            }
+
+            for (const [moment, selector] of [["loading", ".spinner"], ["reconnecting", ".reconnecting"], ["notice", ".notice"]]) {
+              await compactMoment(tab, moment, rtl);
+              ({ nodes } = await compactMeasurements(tab, [selector, ".spinner"]));
+              if (compact) {
+                insideCompactPlayer(nodes[selector], `${at} ${moment}`);
+                assert.equal(await root.locator(".captions").evaluate((node) => getComputedStyle(node).visibility), "hidden", at);
+                if (moment === "notice") {
+                  assert.equal(await root.locator(".notice-close").isVisible(), false, at);
+                  assert.equal(await root.locator(".notice > .icon").isVisible(), false, at);
+                }
+                if (moment === "reconnecting") {
+                  if (await root.getAttribute("data-compact-reconnect-in-bar") !== null) {
+                    assert.equal(nodes[selector].bottom, 22, at);
+                  } else {
+                    const disc = await root.getAttribute("data-ring-disc") !== null;
+                    const middle = nodes[".spinner"].top + nodes[".spinner"].height / 2;
+                    assert.ok(Math.abs(nodes[selector].top - middle - (disc ? 24 : 20)) <= 0.5, at);
+                  }
+                }
+              } else {
+                const unchanged = await root.evaluate((node, selector) => {
+                  const bounds = () => node.querySelector(selector).getBoundingClientRect().toJSON();
+                  const before = bounds();
+                  node.removeAttribute("data-compact-messages");
+                  const after = bounds();
+                  node.setAttribute("data-compact-messages", "");
+                  return JSON.stringify(before) === JSON.stringify(after);
+                }, selector);
+                assert.equal(unchanged, true, `${at} ${moment}`);
+              }
+            }
+            await compactMoment(tab, "error details", rtl);
+            const details = await root.locator(".error").evaluate((panel) => {
+              const back = panel.querySelector(".error-back");
+              const y = back.getBoundingClientRect().y;
+              panel.scrollTop = panel.scrollHeight;
+              const fade = getComputedStyle(panel.querySelector(".error-body"), "::after");
+              return { y, after: back.getBoundingClientRect().y, scrolled: panel.scrollTop > 0,
+                fade: fade.backgroundImage, overlap: fade.marginBlockStart };
+            });
+            if (compact) {
+              assert.equal(details.scrolled, true, at);
+              assert.equal(details.y, details.after, at);
+              assert.match(details.fade, /linear-gradient/, at);
+              assert.equal(details.overlap, "-22px", at);
+              await compactMoment(tab, "error", rtl);
+              assert.equal(await root.locator(".error").evaluate((panel) => panel.scrollTop), 0, at);
+              if (theme.endsWith(".beam")) {
+                ({ nodes } = await compactMeasurements(tab, [".error-title"]));
+                insideCompactPlayer(nodes[".error-title"], at);
+                assert.equal(await root.locator(".error-title").evaluate((node) => getComputedStyle(node).textAlign), "center", at);
+              }
+            }
+
+            const adControls = [COMPACT_PLAY, '.controls [data-control="ad_learn_more"]', '.controls [data-control="skip_ad"]', fullscreen];
+            let muted;
+            for (const moment of ["muted ad", "ad"]) {
+              await compactMoment(tab, moment, rtl);
+              ({ nodes } = await compactMeasurements(tab, [...adControls, ".ad-container"]));
+              if (compact) {
+                compactControlsFit(adControls.map((selector) => nodes[selector]), `${at} ${moment}`);
+                const creative = nodes[".ad-container"];
+                assert.ok(creative.height > 0 && adControls.every((selector) =>
+                  nodes[selector].top >= creative.top + creative.height - 0.5), `${at} ${moment} covers the ad`);
+                const spacing = await root.evaluate((node) => ({
+                  glass: node.hasAttribute("data-control-glass"),
+                  side: node.style.getPropertyValue("--ad-bar-side"),
+                  gap: node.style.getPropertyValue("--ad-bar-button-gap"),
+                }));
+                if (spacing.glass) assert.equal(spacing.side, "8px", at);
+                if (touch || spacing.glass) assert.equal(spacing.gap, touch ? "8px" : "7px", at);
+                assert.ok(adControls.every((selector) => Math.abs(nodes[selector].y - nodes[COMPACT_PLAY].y) <= 0.5), at);
+                assert.equal(await root.locator('[data-control="skip_ad"] .icon').isVisible(), false, at);
+                if (muted !== undefined) assert.equal(nodes[adControls[2]].x, muted, at);
+                muted = nodes[adControls[2]].x;
+              }
+            }
+            await compactMoment(tab, "playing", rtl);
+            if (touch) {
+              const track = await root.locator(".seekbar .track").boundingBox();
+              await session.send("Input.dispatchTouchEvent", {
+                type: "touchStart", touchPoints: [{ x: track.x + track.width / 2, y: track.y + track.height / 2 }],
+              });
+              if (compact && /\.(laser|beam)$/.test(theme)) {
+                assert.equal(await root.locator(".captions").evaluate((node) => getComputedStyle(node).visibility), "hidden", at);
+              }
+              await endTouch();
+              assert.equal(await root.getAttribute("data-ending-line-hidden"), null, at);
+            }
+          }
+        }
+      }
+    });
+  });
+}
+
+test("compact Replay keeps the television button and follows the motion preference", { skip }, async () => {
+  for (const television of [false, true]) {
+    await withPlayer({
+      size: { width: 300, height: 169 }, context: { reducedMotion: "no-preference" },
+      settings: { "ui.theme.id": "cat.lux.theme.opal", "ui.spatial_navigation": television ? "on" : "off" },
+      playback: { layout: television ? "tv" : "desktop", duration: 600, position: 228 },
+    }, async (tab) => {
+      const root = tab.locator("lux-player .root");
+      const seek = root.locator(COMPACT_SEEK);
+      await compactMoment(tab, "replay", false);
+      assert.equal(await seek.evaluate((node) => getComputedStyle(node).transitionDuration), "0.2s");
+      assert.equal(await seek.evaluate((node) => getComputedStyle(node).transitionTimingFunction), "ease");
+      await tab.waitForFunction(() => {
+        const seek = globalThis.fixture.element.shadowRoot.querySelector(".seekbar");
+        return getComputedStyle(seek).opacity === "0";
+      });
+      const { nodes } = await compactMeasurements(tab, [COMPACT_PLAY]);
+      assert.equal(nodes[COMPACT_PLAY].visible, television);
+      assert.equal(await seek.evaluate((node) => node.inert), true);
+      assert.equal(await root.locator('.region[data-region="bottom"]').evaluate((node) => getComputedStyle(node).backgroundColor),
+        "rgba(0, 0, 0, 0)");
+      await compactMoment(tab, "playing", false);
+      await tab.waitForFunction(() => {
+        const seek = globalThis.fixture.element.shadowRoot.querySelector(".seekbar");
+        return getComputedStyle(seek).opacity === "1";
+      });
+      assert.equal(await seek.evaluate((node) => node.inert), false);
+      await tab.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await seek.evaluate((node) => getComputedStyle(node).transitionDuration), "0s");
+    });
+  }
+});
+
+test("compact statistics scroll with a wheel and a finger", { skip }, async () => {
+  await withPlayer({
+    size: { width: 240, height: 135 }, context: { hasTouch: true, reducedMotion: "reduce" },
+    settings: { "ui.theme.id": LASER },
+    playback: { layout: "desktop", duration: 600, position: 228 },
+  }, async (tab) => {
+    const player = tab.locator("lux-player");
+    const stats = player.locator(".stats");
+    await compactMoment(tab, "statistics", false);
+    let box = await stats.boundingBox();
+    await tab.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await tab.mouse.wheel(0, 60);
+    await tab.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".stats").scrollTop > 0);
+
+    await compactMoment(tab, "playing", false);
+    const frame = await player.boundingBox();
+    await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
+    await compactMoment(tab, "statistics", false);
+    await stats.evaluate((panel) => { panel.scrollTop = 0; });
+    box = await stats.boundingBox();
+    const session = await tab.context().newCDPSession(tab);
+    await session.send("Input.synthesizeScrollGesture", {
+      x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height * 0.85),
+      yDistance: -Math.round(box.height * 0.65), gestureSourceType: "touch", preventFling: true,
+    });
+    const result = await stats.evaluate((panel) => {
+      const box = panel.getBoundingClientRect();
+      return {
+        scroll: panel.scrollTop, height: panel.clientHeight, content: panel.scrollHeight,
+        touch: getComputedStyle(panel).touchAction, overflow: getComputedStyle(panel).overflowY,
+        hit: panel.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height * 0.85)?.className,
+      };
+    });
+    assert.ok(result.scroll > 0, JSON.stringify(result));
+  });
+});

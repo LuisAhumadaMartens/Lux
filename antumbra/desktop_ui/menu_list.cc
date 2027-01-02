@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
@@ -175,6 +176,15 @@ class ListMenu {
         sizes_(SizesFor(input.viewport, television_,
                         input.volume_touch || view_model_->modes.layout ==
                                                   umbra::ui::Layout::kMobile)) {
+    narrow_ = view_model_->modes.compact_settings_menu &&
+              IsNarrowLandscape(input.viewport) && !view_model_->menu.plugin;
+    if (narrow_) {
+      sizes_.pad_end = 4;
+      sizes_.column_gap = 4;
+      sizes_.width =
+          input.viewport.width - 2 * sizes_.pad_end - 90 - sizes_.column_gap;
+      sizes_.lead = 0;
+    }
   }
 
   std::optional<MenuLayout> Place() {
@@ -307,7 +317,8 @@ class ListMenu {
     float widest = 0;
     for (std::size_t index = first; index < last; ++index) {
       TextBlock label = Text(LabelOf(root.children[index], root));
-      Fit(label, std::max(0.0F, right - (2 * sizes_.row_x)),
+      Fit(label, std::max(0.0F, right - (narrow_ ? sizes_.pad_end : 0) -
+                                    (2 * sizes_.row_x)),
           left.has_value() ? 0 : kFitTolerance);
       widest = std::max(widest, WidthOf(label));
       labels.push_back(std::move(label));
@@ -327,9 +338,10 @@ class ListMenu {
       row.highlighted = focused && index == view_model_->menu.highlighted;
       row.label = std::move(labels[index - first]);
       const float width = WidthOf(row.label) + (2 * sizes_.row_x);
-      row.hit = Placed(right - width, top, width, RowHeight(sizes_));
-      row.press = Placed(right - width - kCategoryReach, top,
-                         width + kCategoryReach, RowHeight(sizes_));
+      const float start = narrow_ ? sizes_.pad_end : right - width;
+      row.hit = Placed(start, top, width, RowHeight(sizes_));
+      row.press = Placed(start - kCategoryReach, top, width + kCategoryReach,
+                         RowHeight(sizes_));
       SetText(row, sizes_.row_x);
       top += RowHeight(sizes_) + sizes_.row_gap;
       menu_.rows.push_back(std::move(row));
@@ -462,6 +474,7 @@ class ListMenu {
   bool television_;
   bool mirrored_;
   ListSizes sizes_;
+  bool narrow_ = false;
   MenuLayout menu_;
 };
 

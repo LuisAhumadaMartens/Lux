@@ -517,6 +517,15 @@ ui::UiConfig UiConfigFromSettings(const player::Player& player,
       snapshot.Get(settings::kUiControlsTouchMenuCoverBelowPx);
   config.touch_menu_inset_px =
       snapshot.Get(settings::kUiControlsTouchMenuInsetPx);
+  config.compact_replay = snapshot.Get(settings::kUiCompactReplay);
+  config.compact_statistics = snapshot.Get(settings::kUiCompactStatistics);
+  config.compact_settings_menu = snapshot.Get(settings::kUiCompactSettingsMenu);
+  config.compact_messages = snapshot.Get(settings::kUiCompactMessages);
+  config.compact_reconnect_in_bar =
+      snapshot.Get(settings::kUiCompactReconnectInBar);
+  config.compact_ad_actions = snapshot.Get(settings::kUiCompactAdActions);
+  config.compact_touch_seek_captions =
+      snapshot.Get(settings::kUiCompactTouchSeekCaptions);
   config.volume_direction =
       snapshot.Get(settings::kUiControlsVolumeDirection) ==
               settings::UiControlsVolumeDirection::kUpwards

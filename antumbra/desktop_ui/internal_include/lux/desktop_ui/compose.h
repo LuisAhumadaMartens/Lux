@@ -46,6 +46,7 @@ struct Interaction {
 struct ThemedChromeMotion {
   ChromeTransition track_height;
   ChromeTransition rail_opacity;
+  ChromeTransition ending_track;
   ChromeTransition knob_scale;
   ChromeTransition shade_strength;
   ChromeTransition centre_play;
@@ -65,11 +66,12 @@ struct ThemedChromeMotion {
 
   [[nodiscard]] bool Active() const {
     return track_height.Active() || rail_opacity.Active() ||
-           knob_scale.Active() || shade_strength.Active() ||
-           centre_play.Active() || glass_presence.Active() ||
-           glass_fullness.Active() || ad_dots.Active() || seek_line.Active() ||
-           seek_preview.Active() || volume_line.Active() || ring.Active() ||
-           centre_icon.Active() || !captions_pop.Settled();
+           ending_track.Active() || knob_scale.Active() ||
+           shade_strength.Active() || centre_play.Active() ||
+           glass_presence.Active() || glass_fullness.Active() ||
+           ad_dots.Active() || seek_line.Active() || seek_preview.Active() ||
+           volume_line.Active() || ring.Active() || centre_icon.Active() ||
+           !captions_pop.Settled();
   }
 };
 
@@ -91,6 +93,7 @@ struct FrameInput {
   float chrome_alpha = 0;
   float slide_chrome_opacity = 1;
   bool touch_input = false;
+  bool touch_seek_down = false;
   bool volume_touch = false;
   bool volume_held = false;
   bool glass_surfaces = false;

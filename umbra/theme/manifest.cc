@@ -292,6 +292,9 @@ std::optional<std::string> NameProblem(const NamedSetting& setting,
 
 std::optional<std::string> ControlAppearanceSettingProblem(
     std::string_view key, const base::JsonValue* value) {
+  if (key.starts_with("ui.compact.") && !AsBool(value).has_value()) {
+    return "a compact player setting is a boolean";
+  }
   if (key.starts_with(kSpacingSetting.key)) {
     return IntegerProblem(kSpacingSetting, value);
   }

@@ -7400,7 +7400,9 @@ for (const language of ["es", "ca"]) {
 test("provider ad controls keep receiving input when the ad band compacts", async () => {
   await withPlayer({}, { settings: defaults, state: playing }, async (page) => {
     await startAdBreak(page);
-    for (const [width, tier, status] of [[479, "small", "waiting"], [239, "minimal", "available"]]) {
+    for (const [width, tier, status] of [[479, "small", "waiting"],
+      [340, "small", "waiting"], [339, "narrow", "available"], [300, "narrow", "available"],
+      [240, "narrow", "available"], [239, "minimal", "available"]]) {
       await setPlayerWidth(page, width, tier);
       await showAdControls(page, status, "ad");
       await placeAdControls(page);

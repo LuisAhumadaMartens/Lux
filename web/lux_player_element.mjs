@@ -27,6 +27,7 @@ import {
 } from "./chapter_gaps.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
+import { applyCompactPlayerValues, COMPACT_PLAYER_STYLE, COMPACT_SETTINGS } from "./compact_player.mjs";
 import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize, TV_LIVE_BADGE, tvLiveClockLimit } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
@@ -2362,6 +2363,7 @@ ${SHEET_MENU_STYLE}
 ${PLUGIN_PANEL_STYLE}
 ${MENU_MOTION_STYLE}
 ${AD_BAR_STYLE}
+${COMPACT_PLAYER_STYLE}
 .root[data-touch-centre-only] :is(.controls, .region-host) button[data-control="play_pause"],
 .root[data-touch-centre-only] .controls .slot:has(> [data-control="play_pause"]):not(:has(> :not([hidden], [data-control="play_pause"]))) {
   display: none;
@@ -4574,6 +4576,7 @@ export class LuxPlayerElement extends HTMLElement {
       setting: (key) => this.#setting(key),
       highContrast: () => this.#contexts().contrast === "high",
     });
+    applyCompactPlayerValues(root);
     applyStatisticsPanelValues(root);
     this.#statisticsPanel = new StatisticsPanel({
       document: this.ownerDocument, panel: stats, list: statsRows, rect: this.#playerRect, point: this.#playerPoint,
@@ -4803,6 +4806,9 @@ export class LuxPlayerElement extends HTMLElement {
     this.#reportFullscreenAvailability();
     const parts = this.#parts;
     const modes = this.#sections.modes;
+    for (const key of COMPACT_SETTINGS) {
+      this.#root.toggleAttribute(`data-compact-${key.replaceAll("_", "-")}`, this.#setting(`ui.compact.${key}`) === true);
+    }
     this.#root.dataset.focusStyle = this.#setting("ui.focus.style");
     this.#root.toggleAttribute("data-tv-waiting", modes?.chrome_waiting_for_tv_input === true);
     if (modes === undefined || this.#fault !== null) {
@@ -4899,6 +4905,7 @@ export class LuxPlayerElement extends HTMLElement {
         tv: root.dataset.layout === "tv",
         upright: root.hasAttribute("data-upright"),
         edge: layout.regions.some(({ region }) => region === "edge"),
+        compactMessages: root.hasAttribute("data-compact-player") && root.hasAttribute("data-compact-messages"),
         tallBar: tallRingBar({
           glass: layout.glass,
           rows: layout.regions.find(({ region }) => region === "bottom")?.rows.length ?? 0,
@@ -5108,6 +5115,11 @@ export class LuxPlayerElement extends HTMLElement {
       root.toggleAttribute(attribute, applies);
     }
     changed = this.#syncUpright() || changed;
+    const compact = width >= playerWidthThresholds.minimal && width < playerWidthThresholds.narrow
+      && this.#visibleHeight() <= width;
+    changed = root.hasAttribute("data-compact-player") !== compact || changed;
+    root.toggleAttribute("data-compact-player", compact);
+    this.#syncEndingLine();
     this.#syncThemeStyle();
     if (!changed) {
       if (this.#menuWasOpen) {
@@ -5260,7 +5272,12 @@ export class LuxPlayerElement extends HTMLElement {
     const focus = opened && (focused !== null || this.contains(this.getRootNode().activeElement) ||
       (this.#layout === "tv" && this.#pageHasNoFocus()));
     const restoreFocus = failure === null && error.contains(focused);
+    const details = failure?.details ?? null;
     error.hidden = failure === null;
+    if (this.#root.hasAttribute("data-compact-player") && this.#root.hasAttribute("data-compact-messages")
+      && (opened || errorDetails.open !== (details?.open === true))) {
+      error.scrollTop = 0;
+    }
     if (failure === null) {
       this.#errorCopyFeedback?.cancel();
       this.#errorCopyFeedback = undefined;
@@ -5282,7 +5299,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       errorCode.hidden = this.#layout === "tv";
       errorCodeText.hidden = !errorCode.hidden;
-      const rows = errorDetails.render(error, failure.details ?? null, (key, args) => this.#text(key, args),
+      const rows = errorDetails.render(error, details, (key, args) => this.#text(key, args),
         !opened && !this.#reducesMotion());
       this.#errorCopyText = [code, ...rows].join("\n");
       errorCode.setAttribute("aria-label", this.#text(rows.length > 0 ? "error.copy_details" : "error.copy_code", { code }));
@@ -5372,13 +5389,14 @@ export class LuxPlayerElement extends HTMLElement {
     const key = card.keyFor(notice);
     const animate = !this.#reducesMotion();
     const focused = this.shadowRoot.activeElement === card.closeButton;
+    const compact = this.#root.hasAttribute("data-compact-player") && this.#root.hasAttribute("data-compact-messages");
     if (key === undefined) {
       card.hide(animate && modes !== null && !modes.ad.active && modes.error === null);
     } else {
       const duration = (this.#sections.seek_bar?.duration_us ?? 0) / 1e6;
       card.show(this.#text(key, key === "notice.incomplete" ? { time: formatClock(duration) } : {}), {
         code: this.#showsDetail() && notice.code !== 0 ? luxCode(notice.code) : undefined,
-        dismissLabel: this.#text("notice.dismiss"), dismissible: this.#root.dataset.layout !== "tv", animate,
+        dismissLabel: this.#text("notice.dismiss"), dismissible: !compact && this.#root.dataset.layout !== "tv", animate,
         fromSide: this.#root.dataset.noticeStyle === "drawer",
       });
     }
@@ -5396,6 +5414,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reconnecting.hide();
       return;
     }
+    this.#reconnecting.node.toggleAttribute("data-rtl", modes.rtl === true);
     this.#reconnecting.show(this.#text("notice.reconnecting"), this.#showsDetail()
       ? this.#text("notice.attempt", { attempt: state.attempt, attempts: state.attempts })
       : undefined);
@@ -5535,6 +5554,7 @@ export class LuxPlayerElement extends HTMLElement {
         this.#adBar = null;
         this.#adSound.cancel();
         root.removeAttribute("data-ad-bar");
+        root.removeAttribute("data-ad-compact-row");
         root.removeAttribute("data-ad-sound");
         root.removeAttribute("data-ad-fit");
         root.style.removeProperty("--ad-bar-spare");
@@ -5546,9 +5566,14 @@ export class LuxPlayerElement extends HTMLElement {
     const edge = this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null;
     const rows = layout.regions.find(({ region }) => region === "bottom")?.rows.length ?? 0;
     const restHeight = this.#contexts().contrast === "high" ? 0 : this.#sections.progress?.rest_height_px;
-    const shape = { ...player, edge, rows };
+    const compactActions = root.hasAttribute("data-compact-player") && root.hasAttribute("data-compact-ad-actions")
+      && this.#sections.modes.ad.owner === "ui";
+    const shape = {
+      ...player, edge: edge && !compactActions, rows: compactActions ? 1 : rows, compactActions,
+      touch: player.touch || (compactActions && !player.tv && root.hasAttribute("data-touch-input")),
+    };
     const ad = this.#sections.modes.ad;
-    const context = [player.width, player.height, root.dataset.layout, layout.glass, edge, rows, ad.owner, ad.pod_index, ad.pod_size,
+    const context = [player.width, player.height, root.dataset.layout, layout.glass, edge, rows, compactActions, shape.touch, ad.owner, ad.pod_index, ad.pod_size,
       this.#text("ad.pod_position", { index: 1, count: 1 })].join();
     const previous = this.#adBar?.context === context ? this.#adBar : null;
     if (previous === null) {
@@ -5563,7 +5588,8 @@ export class LuxPlayerElement extends HTMLElement {
     });
     applyAdBar(root, sizes, player);
     const content = adBarContent(shape);
-    root.setAttribute("data-ad-bar", content.thin ? "thin" : edge ? "edge" : rows > 1 ? "rows" : "line");
+    root.setAttribute("data-ad-bar", content.thin ? "thin" : shape.edge ? "edge" : shape.rows > 1 ? "rows" : "line");
+    root.toggleAttribute("data-ad-compact-row", compactActions);
     root.toggleAttribute("data-ad-sound", !content.volume);
     const held = previous !== null && this.#adSound.active;
     this.#adBar = {
@@ -6621,7 +6647,8 @@ export class LuxPlayerElement extends HTMLElement {
       }
       adRemaining.style.fontSize = AD_CLOCK_SIZE;
     } else {
-      const track = this.#adBar.thin ? adStatus : this.#themeLayout.progress ?? adStatus;
+      const track = this.#adBar.thin || this.#adBar.shape.compactActions
+        ? adStatus : this.#themeLayout.progress ?? adStatus;
       if (adProgress.previousElementSibling !== track) {
         track.after(adProgress);
       }
@@ -7935,7 +7962,9 @@ export class LuxPlayerElement extends HTMLElement {
     const preference = this.#setting("ui.touch.play_button");
     const centre = touch && canCentre && preference !== "bar";
     const only = centre && preference === "centre" && modes.phase !== "ended";
-    const replayOnly = touch && modes?.phase === "ended" && !this.#parts.replayOverlay.hidden
+    const keepBarReplay = this.#layout === "tv" && root.hasAttribute("data-compact-player")
+      && root.hasAttribute("data-compact-replay");
+    const replayOnly = touch && !keepBarReplay && modes?.phase === "ended" && !this.#parts.replayOverlay.hidden
       && this.#parts.upNext.hidden && this.#parts.stats.hidden && !modes.ad.active;
     root.toggleAttribute("data-touch-centre-only", only || replayOnly);
     const disc = kind === "disc" || kind === "glass";
@@ -8431,7 +8460,7 @@ export class LuxPlayerElement extends HTMLElement {
         || this.#pointer !== null || (this.#wheel?.finger && this.#wheel.state === "drag")) {
       return;
     }
-    if (this.#layout === "tv" || root.hasAttribute("data-ad")
+    if (this.#layout === "tv" || root.hasAttribute("data-ad") || root.hasAttribute("data-ending-line-hidden")
         || (event.pointerType !== "mouse" && event.pointerType !== "pen")) {
       this.#clearProgressPointer();
       return;
@@ -8477,7 +8506,8 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSeekPointerDown(event) {
-    if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled) {
+    if (this.#pointer !== null || event.button !== 0 || this.#parts.seek.disabled
+      || this.#root.hasAttribute("data-ending-line-hidden")) {
       return;
     }
     if (event.pointerType === "touch" && (!event.isPrimary || this.#touchPointers.size > 1)) {
@@ -8648,7 +8678,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #onSeekWheel(event) {
-    if (event.ctrlKey || this.#ui === null || this.#pointer !== null
+    if (event.ctrlKey || this.#root.hasAttribute("data-ending-line-hidden") || this.#ui === null || this.#pointer !== null
       || this.#root.hasAttribute("data-width-minimal")) {
       return;
     }
@@ -8808,7 +8838,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { surface, controls, centreRegions, seek, seekbar, track } = this.#parts;
     const target = event.composedPath()[0];
     const root = this.#root;
-    if (seek.disabled || !this.#menuGone() || root.hasAttribute("data-ad") || root.hasAttribute("data-width-minimal")
+    if (seek.disabled || root.hasAttribute("data-ending-line-hidden") || !this.#menuGone() || root.hasAttribute("data-ad") || root.hasAttribute("data-width-minimal")
         || root.hasAttribute("data-pip-suspended") || seekbar.contains(target) || seekbar.closest(".parked") !== null
         || ![surface, controls, centreRegions].some((host) => host.contains(target))
         || target.closest("button, input, select, a, [role=button], [role=slider], .volume") !== null
@@ -9327,6 +9357,7 @@ export class LuxPlayerElement extends HTMLElement {
     const wasHidden = parts.upNext.hidden;
     parts.upNext.hidden = card === undefined || video === null;
     this.#root.toggleAttribute("data-up-next", !parts.upNext.hidden);
+    this.#syncEndingLine();
     const ended = this.controls ? modes?.live_ended : undefined;
     parts.liveEnded.hidden = ended === undefined;
     parts.liveEnded.textContent = ended === undefined ? "" : this.#text(ended);
@@ -9359,6 +9390,19 @@ export class LuxPlayerElement extends HTMLElement {
     if (parts.upNextImage.getAttribute("src") !== poster) {
       parts.upNextImage.setAttribute("src", poster);
     }
+  }
+
+  #syncEndingLine() {
+    const root = this.#root;
+    const modes = this.#sections.modes;
+    const hide = root.hasAttribute("data-compact-player") && root.hasAttribute("data-compact-replay")
+      && modes?.phase === "ended" && !modes.ad.active && modes.live_ended === undefined;
+    if (hide && !root.hasAttribute("data-ending-line-hidden")) {
+      this.#cancelSeek();
+      this.#cancelWheel();
+    }
+    root.toggleAttribute("data-ending-line-hidden", hide);
+    this.#parts.seekbar.inert = hide;
   }
 
   #reportUpNext() {
@@ -9510,6 +9554,8 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncStatisticsBar();
     stats.toggleAttribute("data-slim", menuOpen);
     stats.toggleAttribute("data-portrait", portrait);
+    stats.dir = root.hasAttribute("data-compact-player") && root.hasAttribute("data-compact-statistics")
+      && this.#sections.modes?.rtl ? "rtl" : "ltr";
     stats.setAttribute("aria-label", this.#labels.stats);
     statsClose.setAttribute("aria-label", this.#text("statistics.close"));
     if (!statsCopy.hasAttribute("data-copied")) {

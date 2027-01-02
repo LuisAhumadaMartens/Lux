@@ -34,6 +34,7 @@
 #include "lux/desktop_ui/caption_look.h"
 #include "lux/desktop_ui/caption_motion.h"
 #include "lux/desktop_ui/chapter_gaps.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/font_face.h"
@@ -2232,6 +2233,10 @@ class Painter {
         !ended && !menu_covers_chrome && !minimal &&
         !StatisticsCoverCaptions() && !layout_->statistics_code.has_value() &&
         !SeekPreviewHidesCaptions() &&
+        !(view_model_->modes.compact_messages &&
+          IsNarrowLandscape(input_.viewport) &&
+          (layout_->spinner || layout_->reconnecting || layout_->notice ||
+           input_.leaving_notice != nullptr)) &&
         input_.caption_preferences.enabled.value_or(true) &&
         ((input_.captions != nullptr && !input_.captions->empty()) ||
          (input_.caption_bitmaps != nullptr &&
@@ -4506,6 +4511,10 @@ class Painter {
       PaintAdBar(*layout_->ad_bar);
     }
     for (const SurfaceArea& surface : layout_->surfaces) {
+      if (layout_->compact_ending && surface.region == "bottom" &&
+          view_model_->layout.glass != umbra::ui::ControlGlass::kFull) {
+        continue;
+      }
       if (ended && !style_.surfaces.contains(surface.surface)) {
         continue;
       }
@@ -4515,6 +4524,17 @@ class Painter {
 
   void PaintChrome(bool ended) {
     PaintSurfaces(ended);
+    const float track_alpha =
+        Animate(&ThemedChromeMotion::ending_track,
+                layout_->compact_ending ? 0.0F : 1.0F, kCompactSeekFadeUs);
+    if (layout_->fading_seek && track_alpha > 0) {
+      if (const auto* view = umbra::ui::FindControl(
+              view_model_->controls.controls, ControlId::kSeekBar)) {
+        list_.PushMotion(Affine{}, track_alpha);
+        PaintSeek(*layout_->fading_seek, *view);
+        list_.PopMotion();
+      }
+    }
     PushHoldFade();
     if (layout_->minimal_track) {
       PaintRestingTrack();
@@ -4540,7 +4560,9 @@ class Painter {
       }
       AsItem(control.region, item, control.hit, [&] {
         if (control.id == ControlId::kSeekBar) {
-          PaintSeek(control, *view);
+          Pose fade;
+          fade.opacity = track_alpha;
+          Moved(fade, control.track, [&] { PaintSeek(control, *view); });
         } else if (control.id == ControlId::kLive) {
           PaintLiveBadge(control, *view);
         } else if (control.pill.has_value()) {
@@ -4575,6 +4597,11 @@ class Painter {
   }
 
   [[nodiscard]] bool SeekPreviewHidesCaptions() const {
+    if (view_model_->modes.compact_touch_seek_captions &&
+        IsNarrowLandscape(input_.viewport) && view_model_->modes.touch_input &&
+        (view_model_->seek_bar.scrub.has_value() || input_.touch_seek_down)) {
+      return true;
+    }
     return PreviewHidesCaptions(input_.touch_input &&
                                     view_model_->modes.chrome_visible &&
                                     view_model_->seek_bar.scrub.has_value(),
@@ -5237,6 +5264,10 @@ class Painter {
                         layout_->viewport.height};
     Occupy(viewport);
     const float fade = input_.error_alpha;
+    if (error.details && error.details->scroll_area) {
+      PaintCompactErrorPage(error, viewport, fade);
+      return;
+    }
     PaintErrorScrim(error, viewport, fade);
     const float left = 1 - input_.error_arrival;
     Affine arrival =
@@ -5273,6 +5304,48 @@ class Painter {
         PaintErrorButton(error, button);
       }
     }
+  }
+
+  void PaintCompactErrorPage(const ErrorLayout& error, const Rect& viewport,
+                             float fade) {
+    const auto& details = *error.details;
+    list_.FillRoundedRect(viewport, 0, Scaled(kCompactDetailsSurface, fade));
+    list_.PushMotion(Affine{}, fade);
+    if (details.heading) {
+      const TextBlock& heading = *details.heading;
+      PaintText(heading.shaped, heading.origin, heading.font_size, kErrorText,
+                GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    }
+    list_.PushClip(*details.scroll_area);
+    Pose rows;
+    rows.translate = input_.error_details_pose.rows;
+    rows.opacity = input_.error_details_pose.rows_alpha;
+    Moved(rows, {}, [&] { PaintErrorRows(error.style, details); });
+    for (const ErrorButton& button : error.buttons) {
+      if (button.action == ErrorAction::kCopy && !button.hit.Empty()) {
+        PaintErrorButton(error, button);
+      }
+    }
+    if (details.scroll < details.scroll_limit) {
+      const Rect& area = *details.scroll_area;
+      constexpr float step = 1;
+      for (float offset = 0; offset < kCompactDetailsFade; offset += step) {
+        list_.FillRoundedRect(
+            {area.x, area.Bottom() - kCompactDetailsFade + offset, area.width,
+             step},
+            0,
+            Scaled(kCompactDetailsSurface,
+                   (offset + step / 2) / kCompactDetailsFade));
+      }
+    }
+    list_.PopClip();
+    for (const ErrorButton& button : error.buttons) {
+      if (button.action == ErrorAction::kBack ||
+          button.action == ErrorAction::kLeaveFullscreen) {
+        PaintErrorButton(error, button);
+      }
+    }
+    list_.PopMotion();
   }
 
   void PaintErrorScrim(const ErrorLayout& error, const Rect& viewport,

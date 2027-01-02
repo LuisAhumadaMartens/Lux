@@ -226,6 +226,13 @@ ModesSection ModesOf(const UiState& state, const UiConfig& config) {
   section.focus_ring = config.focus_ring;
   section.touch_menu_cover_below_px = config.touch_menu_cover_below_px;
   section.touch_menu_inset_px = config.touch_menu_inset_px;
+  section.compact_replay = config.compact_replay;
+  section.compact_statistics = config.compact_statistics;
+  section.compact_settings_menu = config.compact_settings_menu;
+  section.compact_messages = config.compact_messages;
+  section.compact_reconnect_in_bar = config.compact_reconnect_in_bar;
+  section.compact_ad_actions = config.compact_ad_actions;
+  section.compact_touch_seek_captions = config.compact_touch_seek_captions;
   section.video_fit = config.video_fit;
   section.video_fill_mode = config.video_fill_mode;
   section.video_fill_color = config.video_fill_color;

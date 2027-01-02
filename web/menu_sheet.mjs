@@ -634,12 +634,14 @@ export function sheetContent(root, commands, { style, element, icon, label, text
     }
     return blocks;
   }
-  const chips = (section, heading) => block("menu-chosen", [lab(heading), group(section, "menu-chips")]);
+  const chips = (section, heading, style = "menu-chosen") =>
+    block(style, [lab(heading), group(section, "menu-chips")]);
   if (quality >= 0) {
     const section = root.children[quality];
     const video = section.children[0]?.video;
-    blocks.push(chips(quality, video?.height > 0
-      ? text("menu.quality.now", { value: `${video.height}p ${rangeOf(video)}` }) : label(section)));
+    const heading = video?.height > 0
+      ? text("menu.quality.now", { value: `${video.height}p ${rangeOf(video)}` }) : label(section);
+    blocks.push(chips(quality, heading, "menu-chosen menu-quality-line"));
   }
   for (const pair of PAIRS) {
     const present = pair.map(at).filter((section) => section >= 0);

@@ -1184,6 +1184,48 @@
       "type": "string_list",
       "url": "reference/settings/tracks/#tracks.audio.preferred_languages"
     },
+    "ui.compact.ad_actions": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.ad_actions"
+    },
+    "ui.compact.messages": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.messages"
+    },
+    "ui.compact.reconnect_in_bar": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.reconnect_in_bar"
+    },
+    "ui.compact.replay": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.replay"
+    },
+    "ui.compact.settings_menu": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.settings_menu"
+    },
+    "ui.compact.statistics": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.statistics"
+    },
+    "ui.compact.touch_seek_captions": {
+      "default": false,
+      "themeable": "optional",
+      "type": "boolean",
+      "url": "reference/settings/ui/#ui.compact.touch_seek_captions"
+    },
     "ui.controls.auto_hide_ms": {
       "default": 3000,
       "themeable": "optional",

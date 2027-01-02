@@ -727,7 +727,7 @@ const adSoundCases = [
   { size: [330, 587], screen: "desktop", links: true, gap: 10 },
   { size: [400, 225], screen: "mobile", links: true, gap: 14, target: [46, 48] },
   { size: [400, 225], screen: "mobile", links: false, gap: 14, target: [38, 48] },
-  { size: [300, 169], screen: "desktop", links: true, gap: 10 },
+  { size: [300, 169], screen: "desktop", links: true, gap: 10, glassGap: 7 },
   { size: [200, 113], screen: "mobile", links: true, gap: 8, target: [39, 48] },
   { size: [200, 113], screen: "mobile", links: false, gap: 8, target: [32, 48] },
   { size: [200, 113], screen: "desktop", links: true, gap: 8 },
@@ -806,7 +806,8 @@ for (const name of ["dawn", "comet", "lantern", "laser"]) {
         assertAdBar(await inspectAdBar(tab), where);
         const next = muted.learnMore ?? muted.skip;
         const nextLeft = next === null ? muted.fullscreen[0] - 1 : next[0];
-        assert.ok(Math.abs(nextLeft - (muted.speaker[0] + 23) - item.gap) <= 0.6, `${where}: gap ${JSON.stringify(muted)}`);
+        const gap = name === "lantern" ? item.glassGap ?? item.gap : item.gap;
+        assert.ok(Math.abs(nextLeft - (muted.speaker[0] + 23) - gap) <= 0.6, `${where}: gap ${JSON.stringify(muted)}`);
         assert.deepEqual(muted.speaker.slice(2), [22, 22], `${where}: icon`);
         assert.equal(muted.learnMore !== null, item.links && item.size[0] >= 240, `${where}: Learn more`);
         if (item.target !== undefined) {
@@ -903,6 +904,20 @@ test("the speaker of a muted ad turns on, fades and gives its place to the line"
   });
   await withPlayer(pick("comet", "mobile"), "dark", async (tab) => {
     await startSmallAd(tab, { size: [300, 169], links: true });
+    const line = tab.locator("lux-player .ad-progress");
+    assert.equal(await line.isVisible(), true, "the narrow row has room for the line while muted");
+    const compact = await traceSound(tab);
+    assert.deepEqual(compact.after, [], "the visible line does not grow from nothing");
+    assert.equal(await line.isVisible(), true, "the line stays visible as sound comes on");
+    await reportAdEvent(tab, { type: "adbreakend" });
+
+    await tab.evaluate(() => {
+      const { player } = globalThis.fixture;
+      const getSetting = player.getSetting.bind(player);
+      player.getSetting = (key) => key === "ui.compact.ad_actions" ? false : getSetting(key);
+    });
+    await startSmallAd(tab, { size: [300, 169], links: true });
+    assert.equal(await tab.locator("lux-player .root[data-compact-ad-actions]").count(), 0);
     const { after } = await traceSound(tab);
     assert.deepEqual(after.map(([name, , duration]) => [name, duration]), [["ad-progress", 340]], "the line grows from nothing");
   });

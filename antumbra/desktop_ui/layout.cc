@@ -15,6 +15,7 @@
 
 #include "absl/strings/str_cat.h"
 #include "lux/desktop_ui/ad_bar.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/error_details_layout.h"
 #include "lux/desktop_ui/error_style.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
@@ -794,7 +795,8 @@ std::optional<NoticeLayout> PlaceNotice(const LayoutInput& input) {
       ThemedNoticeBox(width, portrait, themed, notice.style, notice.full);
   notice.radius = box.radius;
   const bool iconless =
-      width < kNoticeTinyWidth || notice.style == CardStyle::kList;
+      width < kNoticeTinyWidth || notice.style == CardStyle::kList ||
+      (modes.compact_messages && IsNarrowLandscape(input.viewport));
   const float icon = iconless ? 0.0F : kNoticeIconSize;
   const bool room_for_details = width >= kNoticeShortWidth ||
                                 (portrait && notice.style == CardStyle::kList);
@@ -1206,6 +1208,11 @@ class Packer {
       layout_.menu = PlaceMenu(*input_, layout_);
       return std::move(layout_);
     }
+    const auto& modes = view_model_->modes;
+    layout_.compact_ending = modes.compact_replay &&
+                             IsNarrowLandscape(input_->viewport) &&
+                             modes.phase == umbra::ui::PlaybackPhase::kEnded &&
+                             !modes.ad_active && !modes.live_ended;
     const bool upright =
         layout_.viewport_controls == ViewportControls::kUpright;
     layout_.elapsed_time_only =
@@ -1248,6 +1255,16 @@ class Packer {
       PlanVolume(*region, region == &edge, region == &top);
     }
     PlaceRegions(top, centre, bottom, edge);
+    if (layout_.compact_ending) {
+      const auto seek = std::ranges::find(layout_.controls, ControlId::kSeekBar,
+                                          &ControlLayout::id);
+      if (seek != layout_.controls.end()) {
+        layout_.fading_seek = *seek;
+        layout_.controls.erase(seek);
+      }
+      layout_.seek_hidden = true;
+      layout_.resting_seek_visible = false;
+    }
     PlaceReplay();
     PlaceContentElements(layout_, *input_, *style_);
     layout_.menu = PlaceMenu(*input_, layout_);
@@ -1512,7 +1529,12 @@ class Packer {
     if (!row.has_value()) {
       return false;
     }
-    const bool edge = HoldsRows("bottom") && HoldsRows("edge");
+    const bool compact_actions =
+        view_model_->modes.compact_ad_actions &&
+        view_model_->modes.ad_owner == umbra::ui::AdInputOwner::kUi &&
+        IsNarrowLandscape(input_->viewport);
+    const bool edge =
+        !compact_actions && HoldsRows("bottom") && HoldsRows("edge");
     const BarConditions conditions = Conditions(edge);
     const BarSpacing usual = BarSpacingFor(*spacing, Conditions(false));
     const auto& progress = view_model_->progress.style;
@@ -1529,13 +1551,14 @@ class Packer {
                    .viewport = input_->viewport,
                    .target = style_->target,
                    .track = track,
-                   .rows = row->rows,
+                   .rows = compact_actions ? 1 : row->rows,
                    .touch = conditions.touch,
                    .tv = conditions.tv,
                    .edge = edge,
                    .glass = conditions.glass != umbra::ui::ControlGlass::kFull,
                    .pills = std::ranges::any_of(row->start, is_pill) ||
-                            std::ranges::any_of(row->end, is_pill)});
+                            std::ranges::any_of(row->end, is_pill),
+                   .compact_actions = compact_actions});
     PlaceAdSurfaces(sizes);
     PlaceAdRow(*row, sizes, track, edge);
     return true;
@@ -1806,9 +1829,13 @@ class Packer {
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
     if (id == ControlId::kReplayCentre ||
         (id == ControlId::kPlayPause &&
-         (TouchReplayOnly() || (TouchCentreAvailable() &&
-                                view_model_->modes.touch_play_button ==
-                                    umbra::ui::TouchPlayButton::kCentre))) ||
+         (TouchReplayOnly() ||
+          (layout_.compact_ending &&
+           view_model_->modes.layout != umbra::ui::Layout::kTv &&
+           !UpNextCardWanted(*input_) && Visible(ControlId::kReplayCentre)) ||
+          (TouchCentreAvailable() &&
+           view_model_->modes.touch_play_button ==
+               umbra::ui::TouchPlayButton::kCentre))) ||
         !umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
         (id == ControlId::kHdr && HidesHdr()) ||
         (id == ControlId::kVolume &&
@@ -1839,9 +1866,13 @@ class Packer {
         upright ? umbra::theme::kDefaultReplaySize : ReplaySizeFor(width);
     const bool narrow =
         !upright && width < umbra::theme::kNarrowReplaySizes.back().below_width;
-    const float target = std::max(size.target, style_->target);
+    const float target = layout_.compact_ending
+                             ? size.target
+                             : std::max(size.target, style_->target);
     const float centre_y =
-        height * (TouchReplayOnly() && width < kNarrowPlayerWidth ? 0.5F
+        height * (layout_.compact_ending ||
+                          (TouchReplayOnly() && width < kNarrowPlayerWidth)
+                      ? 0.5F
                   : upright ? kUpNextUprightReplayCentre
                             : size.centre_fraction);
     float icon = size.icon;
@@ -1855,15 +1886,36 @@ class Packer {
     const Rect hit{(width - target) / 2, centre_y - (target / 2), target,
                    target};
     const bool overlaps_control = std::ranges::any_of(
-        layout_.controls, [&hit](const ControlLayout& control) {
-          return !hit.Intersected(control.hit).Empty();
+        layout_.controls, [this, &hit](const ControlLayout& control) {
+          const Rect obstacle =
+              layout_.compact_ending ? control.icon : control.hit;
+          return !hit.Intersected(obstacle).Empty();
         });
     const bool overlaps_band =
+        !layout_.compact_ending &&
         layout_.viewport_controls != ViewportControls::kMinimal &&
         !hit.Intersected(layout_.band).Empty();
     if (width < target || hit.y < 0 || hit.Bottom() > height ||
         overlaps_control || overlaps_band) {
       return;
+    }
+    if (layout_.compact_ending) {
+      for (ControlLayout& other : layout_.controls) {
+        if (other.hit.Intersected(hit).Empty()) {
+          continue;
+        }
+        if (other.icon.x >= hit.Right()) {
+          const float right = other.hit.Right();
+          other.hit.x = hit.Right();
+          other.hit.width = right - other.hit.x;
+        } else if (other.icon.Right() <= hit.x) {
+          other.hit.width = hit.x - other.hit.x;
+        } else if (other.icon.y >= hit.Bottom()) {
+          const float bottom = other.hit.Bottom();
+          other.hit.y = hit.Bottom();
+          other.hit.height = bottom - other.hit.y;
+        }
+      }
     }
     ControlLayout control = PlaceControl(*replay, hit, *style_, rtl_);
     control.icon = Rect{(width - icon) / 2, centre_y - (icon / 2), icon, icon};

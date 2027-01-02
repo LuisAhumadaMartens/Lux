@@ -524,6 +524,29 @@ and the bar supplies the accessible button when both are visible.
 computer. Tab and arrow navigation in menus reveal focus. Pointer presses
 hide it. Television navigation uses filled focus.
 
+The optional `ui.compact.*` settings let themes choose the compact
+treatments. The official themes enable `replay`, `statistics`,
+`settings_menu`, `messages` and `ad_actions`. At widths from 240 through
+339 pixels these settings apply to landscape players. `statistics`
+also selects 12-pixel text for the landscape statistics panel below
+480 pixels. The player applies the same geometry on web and desktop.
+
+- `replay` centres Replay, fades out the seek line and removes the
+  control glass at the end. Up next and TV retain the bar Replay.
+- `settings_menu` reduces the width of the category column or aligns the
+  sheet or drawer title with Close.
+- `messages` uses text-only notices, holds back subtitles during
+  playback messages and keeps Back visible when error details scroll.
+- `reconnect_in_bar` places reconnecting text between the bar buttons
+  when `messages` is enabled. Daylight and Opal select this placement.
+- `ad_actions` keeps the player-owned ad controls in one row and uses
+  text for Skip.
+- `touch_seek_captions` hides subtitles while a finger is on the seek
+  line. Laser and Beam enable it.
+
+Omitting these settings retains the original treatments, including for
+themes written for earlier contracts.
+
 `ui.controls.main_action` chooses the reading `end` or `start` of an
 action pair. The default is `end`. Place the main and quiet buttons in the
 same row, mirror the row with the locale, and give initial focus to the

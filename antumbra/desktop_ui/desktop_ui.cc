@@ -718,6 +718,14 @@ void DesktopUi::RevealVolume(bool volume_key, std::int64_t now_us) {
 
 void DesktopUi::HandleErrorInput(const SDL_Event& event,
                                  const ErrorLayout& error) {
+  const auto scroll = [&](float delta) {
+    if (!error.details || !error.details->scroll_area) {
+      return;
+    }
+    error_details_scroll_ = std::clamp(error.details->scroll + delta, 0.0F,
+                                       error.details->scroll_limit);
+    UpdateLayout(layout_.viewport);
+  };
   const auto hit =
       [&buttons = error.buttons](Point point) -> std::optional<ErrorAction> {
     const auto found =
@@ -727,7 +735,16 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
     return found == buttons.end() ? std::nullopt : std::optional(found->action);
   };
   switch (event.type) {
+    case SDL_EVENT_MOUSE_WHEEL:
+      scroll(-event.wheel.y * 10);
+      return;
     case SDL_EVENT_MOUSE_MOTION:
+      if (error_touch_scroll_ && event.motion.which == SDL_TOUCH_MOUSEID &&
+          event.motion.yrel != 0) {
+        error_press_.reset();
+        scroll(-event.motion.yrel);
+        return;
+      }
       error_hover_ = hit({event.motion.x, event.motion.y});
       return;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -735,11 +752,16 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
         error_focus_hidden_ = true;
         error_press_ = hit({event.button.x, event.button.y});
         error_press_device_ = event.button.which;
+        error_touch_scroll_ = error_press_device_ == SDL_TOUCH_MOUSEID &&
+                              error.details && error.details->scroll_area &&
+                              error.details->scroll_area->Contains(
+                                  {event.button.x, event.button.y});
       }
       return;
     case SDL_EVENT_MOUSE_BUTTON_UP:
       if (event.button.button == SDL_BUTTON_LEFT &&
           event.button.which == error_press_device_) {
+        error_touch_scroll_ = false;
         const auto pressed = std::exchange(error_press_, std::nullopt);
         if (pressed && pressed == hit({event.button.x, event.button.y})) {
           RunErrorAction(*pressed);
@@ -749,6 +771,7 @@ void DesktopUi::HandleErrorInput(const SDL_Event& event,
     case SDL_EVENT_WINDOW_FOCUS_LOST:
     case SDL_EVENT_FINGER_CANCELED:
       error_press_.reset();
+      error_touch_scroll_ = false;
       [[fallthrough]];
     case SDL_EVENT_WINDOW_MOUSE_LEAVE:
       error_hover_.reset();
@@ -948,7 +971,9 @@ bool DesktopUi::HandleStatisticsInput(const SDL_Event& event,
             std::abs(delta) >= 6) {
           statistics_press_ = StatisticsPress::kPanel;
           statistics_touch_y_ = point.y;
-          statistics_scroll_ = std::max(0.0F, panel.scroll - delta);
+          statistics_scroll_ = std::clamp(
+              panel.scroll - delta, 0.0F,
+              std::max(0.0F, panel.content_height - panel.panel.height));
           statistics_reading_.reset();
           return true;
         }
@@ -1035,6 +1060,7 @@ void DesktopUi::RunErrorAction(ErrorAction action) {
       return;
     case ErrorAction::kDetails:
     case ErrorAction::kBack:
+      error_details_scroll_ = 0;
       driver_.Dispatch(
           umbra::ui::Input{umbra::ui::Intent{umbra::ui::ToggleErrorDetails{}}});
       return;
@@ -1302,6 +1328,7 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.shaper = shaper_.get();
   layout_input.catalogue = &catalogue_;
   layout_input.error_code_copied = frame_time_us_ < error_copied_until_;
+  layout_input.error_details_scroll = error_details_scroll_;
   layout_input.volume_touch = translator_.UsingTouch();
   layout_input.statistics_readings =
       statistics_readings_ ? &*statistics_readings_ : nullptr;
@@ -1315,10 +1342,22 @@ void DesktopUi::UpdateLayout(Size viewport) {
   layout_input.ad_speaker = ad_motion_.HoldsSpeaker();
   layout_input.ad_steps = ad_motion_.HeldSteps();
   Layout next = ComputeLayout(layout_input);
+  if (next.compact_ending && !layout_.compact_ending &&
+      (translator_.Dragging() || translator_.Scrolling())) {
+    std::vector<umbra::ui::Input> cancelled;
+    translator_.CancelInteraction(cancelled);
+    for (umbra::ui::Input& intent : cancelled) {
+      driver_.Dispatch(std::move(intent));
+    }
+  }
   error_details_motion_.Follow(layout_.error, next.error, viewport,
                                frame_time_us_,
                                options_.contexts.reduced_motion);
   layout_ = std::move(next);
+  if (!layout_.error || !layout_.error->details ||
+      !layout_.error->details->scroll_area) {
+    error_details_scroll_ = 0;
+  }
   ad_motion_.Settle(layout_, frame_time_us_, options_.contexts.reduced_motion);
   menu_motion_.Follow(*snapshot_, layout_, frame_time_us_,
                       options_.contexts.reduced_motion);
@@ -1380,6 +1419,7 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   input.now_us = frame_time_us_;
   input.interaction = translator_.GetInteraction();
   input.touch_input = translator_.TouchKeepsTrackAwake();
+  input.touch_seek_down = translator_.TouchSeekDown();
   input.volume_touch = translator_.UsingTouch();
   input.volume_held = translator_.VolumeDragging();
   input.animator = &animator_;

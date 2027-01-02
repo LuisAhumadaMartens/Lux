@@ -28,7 +28,11 @@
 #include "driver_harness.h"
 #include "golden_expect.h"
 #include "golden_image.h"
+#include "harness.h"
+#include "lux/desktop_ui/compact_player.h"
+#include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/desktop_theme.h"
+#include "lux/desktop_ui/embedded_font.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "offscreen_presenter.h"
@@ -198,6 +202,515 @@ class ThemeSettingsPlayer final : public umbra::player::test::PlayerFixture {
  private:
   void TestBody() override {}
 };
+
+umbra::ui::TrackCatalogue PanelTracks();
+
+TEST(CompactPlayerLayoutTest, PlaybackMomentsInEveryOfficialTheme) {
+  using umbra::ui::ControlId;
+  auto text = TextShaper::Create(EmbeddedFontData());
+  ASSERT_TRUE(text.ok()) << text.status();
+  const auto official = OfficialThemes();
+  ASSERT_EQ(official.size(), 17U);
+  for (const OfficialTheme& theme : official) {
+    SCOPED_TRACE(theme.id);
+    auto opened = OpenDesktopTheme(
+        ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    auto style = StyleOf(*opened->feed);
+    ASSERT_TRUE(style.ok()) << style.status();
+    auto config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                               umbra::ui::Layout::kDesktop);
+    config.theme_layout = opened->layout;
+    config.themed_menu = true;
+    config.statistics = true;
+    config.error_details = true;
+    ASSERT_TRUE(config.compact_replay && config.compact_statistics &&
+                config.compact_settings_menu && config.compact_messages &&
+                config.compact_ad_actions);
+    const bool edge =
+        theme.id.ends_with(".laser") || theme.id.ends_with(".beam");
+    EXPECT_EQ(config.compact_touch_seek_captions, edge);
+    EXPECT_EQ(config.compact_reconnect_in_bar,
+              theme.id.ends_with(".daylight") || theme.id.ends_with(".opal"));
+    for (const Size viewport : {Size{240, 135}, Size{300, 169}, Size{339, 191},
+                                Size{340, 191}, Size{300, 450}}) {
+      SCOPED_TRACE(absl::StrCat(viewport.width, "x", viewport.height));
+      const bool compact = IsNarrowLandscape(viewport);
+      const Rect frame{0, 0, viewport.width, viewport.height};
+      for (const Locale locale :
+           {Locale::kEnglish, Locale::kCatalan, Locale::kPseudoMirrored}) {
+        const StringCatalogue catalogue(locale);
+        config.rtl = locale == Locale::kPseudoMirrored;
+        for (const bool touch : {false, true}) {
+          SCOPED_TRACE(
+              absl::StrCat(static_cast<int>(locale), " touch=", touch));
+          umbra::ui::Harness harness(config);
+          testing::Start(harness);
+          harness.Send(
+              umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(
+                                     PanelTracks(), "", {}, false, true)});
+          harness.Send(umbra::ui::PresentationAvailabilityChanged{
+              .mode = umbra::ui::PresentationMode::kFullscreen,
+              .available = true});
+          harness.Send(umbra::ui::UseInput{
+              .kind = touch ? umbra::ui::InputKind::kTouch
+                            : umbra::ui::InputKind::kPointer});
+          auto model = *harness.Snapshot();
+          LayoutInput input{.viewport = viewport,
+                            .view_model = &model,
+                            .style = &*style,
+                            .shaper = text->get(),
+                            .catalogue = &catalogue,
+                            .volume_touch = touch};
+          const auto within = [&](const Rect& rect) {
+            EXPECT_GE(rect.x, frame.x);
+            EXPECT_GE(rect.y, frame.y);
+            EXPECT_LE(rect.Right(), frame.Right() + 0.01F);
+            EXPECT_LE(rect.Bottom(), frame.Bottom() + 0.01F);
+          };
+          const auto active = ComputeLayout(input);
+          const auto* active_seek = active.Find(ControlId::kSeekBar);
+          ASSERT_NE(active_seek, nullptr);
+
+          umbra::player::TextCue cue;
+          cue.start_time = 0;
+          cue.end_time = 1;
+          umbra::player::StyledTextRun run;
+          run.text = "Subtitles";
+          cue.runs.push_back(std::move(run));
+          const std::vector cues{cue};
+          const auto paints_caption = [&](const Layout& layout,
+                                          bool seek = false) {
+            FrameInput paint;
+            paint.view_model = &model;
+            paint.layout = &layout;
+            paint.style = &*style;
+            paint.shaper = text->get();
+            paint.catalogue = &catalogue;
+            paint.chrome_alpha = 1;
+            paint.viewport = viewport;
+            paint.captions = &cues;
+            paint.media_time_us = 500'000;
+            paint.touch_seek_down = seek;
+            const auto shown = Compose(paint).Commands().size();
+            paint.captions = nullptr;
+            return shown > Compose(paint).Commands().size();
+          };
+          if (touch && compact && edge) {
+            EXPECT_TRUE(paints_caption(active));
+            EXPECT_FALSE(paints_caption(active, true));
+          }
+
+          const auto next_card = testing::NextCard();
+          harness.Send(umbra::ui::ReportUpNext{.available = true});
+          harness.Send(umbra::ui::PlaybackEnded{});
+          model = *harness.Snapshot();
+          const auto ended = ComputeLayout(input);
+          EXPECT_EQ(ended.compact_ending, compact);
+          if (compact) {
+            EXPECT_EQ(ended.Find(ControlId::kSeekBar), nullptr);
+            EXPECT_FALSE(ended.HitTest(active_seek->track.Centre()) ==
+                         ControlId::kSeekBar);
+            EXPECT_EQ(ended.Find(ControlId::kPlayPause), nullptr);
+            const auto* replay = ended.Find(ControlId::kReplayCentre);
+            std::string controls;
+            for (const auto& item : ended.controls) {
+              absl::StrAppend(&controls, static_cast<int>(item.id), " hit ",
+                              item.hit.x, ",", item.hit.y, ",", item.hit.width,
+                              ",", item.hit.height, " icon ", item.icon.x, ",",
+                              item.icon.y, ",", item.icon.width, ",",
+                              item.icon.height, " ");
+            }
+            ASSERT_NE(replay, nullptr) << controls;
+            EXPECT_FLOAT_EQ(replay->icon.Centre().x, viewport.width / 2);
+            EXPECT_FLOAT_EQ(replay->icon.Centre().y, viewport.height / 2);
+            auto tv_model = model;
+            tv_model.modes.layout = umbra::ui::Layout::kTv;
+            auto television = input;
+            television.view_model = &tv_model;
+            EXPECT_NE(ComputeLayout(television).Find(ControlId::kPlayPause),
+                      nullptr);
+            for (const auto id :
+                 {ControlId::kSettings, ControlId::kFullscreen}) {
+              const auto* control = ended.Find(id);
+              ASSERT_NE(control, nullptr) << static_cast<int>(id);
+              within(control->hit);
+              EXPECT_TRUE(control->hit.Intersected(replay->hit).Empty());
+            }
+          }
+          input.next_video = &next_card;
+          const auto up_next = ComputeLayout(input);
+          ASSERT_TRUE(up_next.up_next);
+          if (compact) {
+            EXPECT_FLOAT_EQ(viewport.height - up_next.up_next->card.Bottom(),
+                            44);
+            EXPECT_EQ(up_next.Find(ControlId::kSeekBar), nullptr);
+            ASSERT_NE(up_next.Find(ControlId::kPlayPause), nullptr);
+          }
+          input.next_video = nullptr;
+
+          model.modes.phase = umbra::ui::PlaybackPhase::kPlaying;
+          model.modes.statistics =
+              umbra::ui::StatisticsView{.code = std::nullopt, .panel = true};
+          StatisticsReadings readings;
+          readings.width = 2560;
+          readings.height = 1440;
+          readings.fps = 60;
+          readings.codec = "AV1";
+          readings.version = "Development build";
+          readings.session =
+              "A longer session identifier for the statistics panel";
+          input.statistics_readings = &readings;
+          input.statistics_scroll = 80;
+          const auto statistics = ComputeLayout(input);
+          ASSERT_TRUE(statistics.statistics_panel);
+          const auto& panel = *statistics.statistics_panel;
+          within(panel.close.box);
+          ASSERT_TRUE(panel.copy);
+          within(panel.copy->box);
+          ASSERT_FALSE(panel.rows.empty());
+          if (viewport.height <= viewport.width) {
+            EXPECT_EQ(panel.rows.front().font_size, 12);
+            EXPECT_GT(panel.scroll, 0);
+          }
+          if (compact) {
+            const auto& term = panel.rows.front();
+            const auto value = std::ranges::find_if(
+                panel.rows, [&](const StatisticsText& row) {
+                  return row.alpha == 1 && row.origin.y == term.origin.y;
+                });
+            ASSERT_NE(value, panel.rows.end());
+            const auto leading = [&](const StatisticsText& row) {
+              return config.rtl ? panel.panel.Right() - row.origin.x -
+                                      row.shaped.advance * row.font_size
+                                : row.origin.x - panel.panel.x;
+            };
+            EXPECT_NEAR(leading(term), 12, 0.01F);
+            EXPECT_NEAR(leading(*value) - leading(term), 94, 0.01F);
+          }
+          model.modes.statistics.reset();
+
+          umbra::ui::Harness menu(config);
+          testing::Start(menu);
+          menu.Send(
+              umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(
+                                     PanelTracks(), "", {}, false, true)});
+          menu.Send(umbra::ui::Activate{.id = ControlId::kSettings});
+          model = *menu.Snapshot();
+          const auto settings = ComputeLayout(input);
+          ASSERT_TRUE(settings.menu);
+          if (compact && settings.menu->look &&
+              settings.menu->look->kind == MenuLookKind::kList) {
+            for (const auto& row : settings.menu->rows) {
+              if (row.category) EXPECT_LE(row.hit.width, 90.01F);
+            }
+          }
+          if (compact &&
+              (style->settings_menu == "sheet" ||
+               style->settings_menu == "drawer") &&
+              settings.menu->title && settings.menu->close &&
+              settings.menu->close->icon) {
+            within(*settings.menu->close->icon);
+            const auto& title = *settings.menu->title;
+            const auto metrics = (*text)->Metrics();
+            const auto centre =
+                title.origin.y -
+                (metrics.ascent - metrics.descent) * title.font_size / 2;
+            EXPECT_NEAR(centre, settings.menu->close->icon->Centre().y, 0.5F);
+          }
+
+          umbra::ui::Harness messages(config);
+          testing::Reconnecting(messages);
+          model = *messages.Snapshot();
+          const auto reconnect = ComputeLayout(input);
+          ASSERT_TRUE(reconnect.spinner);
+          ASSERT_TRUE(reconnect.reconnecting);
+          within(reconnect.reconnecting->bounds);
+          if (compact && !config.compact_reconnect_in_bar) {
+            EXPECT_FLOAT_EQ(
+                reconnect.reconnecting->bounds.y - reconnect.spinner->centre.y,
+                reconnect.spinner->disc > 0 ? 24 : 20);
+          }
+          if (compact) EXPECT_FALSE(paints_caption(reconnect));
+          model.modes.reconnecting.reset();
+          const auto loading = ComputeLayout(input);
+          EXPECT_TRUE(loading.spinner);
+          if (compact) EXPECT_FALSE(paints_caption(loading));
+
+          umbra::ui::Harness notice(config);
+          testing::Noticed(notice);
+          model = *notice.Snapshot();
+          const auto warning = ComputeLayout(input);
+          ASSERT_TRUE(warning.notice);
+          within(warning.notice->card);
+          if (compact) {
+            EXPECT_TRUE(warning.notice->close.Empty());
+            EXPECT_TRUE(warning.notice->icon.Empty());
+            EXPECT_FALSE(paints_caption(warning));
+            if (locale == Locale::kEnglish) {
+              EXPECT_LE(warning.notice->lines.size(), 2U);
+            }
+          }
+
+          umbra::ui::Harness failure(config);
+          testing::Start(failure);
+          umbra::ui::ErrorFacts facts;
+          facts.server_reply = 503;
+          failure.Send(umbra::ui::PlaybackFailed{
+              .code = umbra::base::ErrorCode::kNetworkServerError,
+              .facts = std::move(facts)});
+          model = *failure.Snapshot();
+          ASSERT_TRUE(model.modes.error);
+          ASSERT_TRUE(model.modes.error->details);
+          if (compact && theme.id.ends_with(".beam")) {
+            model.modes.error->code = umbra::base::ErrorCode::kCodecUnsupported;
+            const auto card = ComputeLayout(input);
+            ASSERT_TRUE(card.error);
+            ASSERT_FALSE(card.error->title.empty());
+            if (viewport.width == 240 && locale == Locale::kCatalan) {
+              EXPECT_EQ(card.error->title.size(), 2U);
+            }
+            for (const auto& line : card.error->title) {
+              const float centre =
+                  line.origin.x + (line.shaped.advance * line.font_size / 2);
+              EXPECT_NEAR(centre, viewport.width / 2, 0.5F);
+            }
+            model.modes.error->code =
+                umbra::base::ErrorCode::kNetworkServerError;
+          }
+          auto& details = *model.modes.error->details;
+          details.open = true;
+          details.rows.resize(
+              12,
+              {.label_key = "error.detail.reason",
+               .value =
+                   "The server is temporarily unable to serve the request"});
+          const auto initial = ComputeLayout(input);
+          ASSERT_TRUE(initial.error && initial.error->details);
+          EXPECT_EQ(initial.error->details->scroll_area.has_value(), compact);
+          if (compact) {
+            input.error_details_scroll = 65;
+            const auto scrolled = ComputeLayout(input);
+            ASSERT_TRUE(scrolled.error && scrolled.error->details);
+            EXPECT_GT(scrolled.error->details->scroll, 0);
+            ASSERT_TRUE(initial.error->details->heading);
+            ASSERT_TRUE(scrolled.error->details->heading);
+            EXPECT_EQ(initial.error->details->heading->origin,
+                      scrolled.error->details->heading->origin);
+            const auto back = std::ranges::find_if(
+                scrolled.error->buttons, [](const ErrorButton& button) {
+                  return button.action == ErrorAction::kBack;
+                });
+            ASSERT_NE(back, scrolled.error->buttons.end());
+            within(back->hit);
+            EXPECT_FLOAT_EQ(scrolled.error->details->scroll_area->y, 34);
+            EXPECT_LE(back->hit.Bottom(), 34);
+            input.error_details_scroll = 0;
+          }
+
+          umbra::ui::Harness ad(config);
+          testing::AdLearnMoreFocused(ad);
+          ad.Send(umbra::ui::PresentationAvailabilityChanged{
+              .mode = umbra::ui::PresentationMode::kFullscreen,
+              .available = true});
+          ad.Send(umbra::ui::AdSkipAvailable{});
+          model = *ad.Snapshot();
+          const auto ads = ComputeLayout(input);
+          ASSERT_TRUE(ads.ad_bar);
+          const auto* skip = ads.Find(ControlId::kSkipAd);
+          ASSERT_NE(skip, nullptr);
+          if (compact) {
+            EXPECT_TRUE(skip->icon.Empty());
+            ad.Send(umbra::ui::ReportAdVolume{.fits = false});
+            ad.Send(umbra::ui::VolumeChanged{.volume = 0, .muted = true});
+            model = *ad.Snapshot();
+            const auto muted = ComputeLayout(input);
+            const auto* muted_skip = muted.Find(ControlId::kSkipAd);
+            ASSERT_NE(muted_skip, nullptr);
+            EXPECT_TRUE(muted_skip->icon.Empty());
+            EXPECT_FLOAT_EQ(skip->hit.Centre().x, muted_skip->hit.Centre().x);
+            EXPECT_NE(muted.Find(ControlId::kMute), nullptr);
+            for (const auto* layout : {&ads, &muted}) {
+              ASSERT_FALSE(layout->provider_reserved.Empty());
+              for (const auto& control : layout->controls) {
+                EXPECT_TRUE(
+                    control.hit.Intersected(layout->provider_reserved).Empty());
+              }
+            }
+            for (const auto id :
+                 {ControlId::kPlayPause, ControlId::kAdLearnMore,
+                  ControlId::kFullscreen}) {
+              const auto* control = ads.Find(id);
+              ASSERT_NE(control, nullptr) << static_cast<int>(id);
+              within(control->hit);
+              EXPECT_NEAR(control->hit.Centre().y, skip->hit.Centre().y, 0.5F);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(CompactPlayerLayoutTest, PauseAndFocusAtTheNarrowBoundary) {
+  using umbra::ui::ControlId;
+  using umbra::ui::InputKind;
+  auto text = TextShaper::Create(EmbeddedFontData());
+  ASSERT_TRUE(text.ok()) << text.status();
+  const StringCatalogue catalogue(Locale::kEnglish);
+  for (const OfficialTheme& theme : OfficialThemes()) {
+    SCOPED_TRACE(theme.id);
+    const auto opened = OpenDesktopTheme(
+        ThemeRequest{.id = theme.id, .options = {}, .layout = {}});
+    ASSERT_TRUE(opened.ok()) << opened.status();
+    const auto style = StyleOf(*opened->feed);
+    ASSERT_TRUE(style.ok()) << style.status();
+    const auto desktop = ThemeSettingsPlayer().Config(
+        opened->feed->Settings(), umbra::ui::Layout::kDesktop);
+    for (const Size viewport :
+         {Size{240, 135}, Size{300, 169}, Size{339, 191}, Size{340, 192}}) {
+      SCOPED_TRACE(viewport.width);
+      for (const std::string_view mode : {"mouse", "touch", "keyboard", "TV"}) {
+        SCOPED_TRACE(mode);
+        const bool touch = mode == "touch";
+        const bool remote = mode == "TV";
+        const bool keyboard = mode == "keyboard";
+        auto config = desktop;
+        config.layout =
+            remote ? umbra::ui::Layout::kTv : umbra::ui::Layout::kDesktop;
+        std::vector<umbra::theme::Diagnostic> diagnostics;
+        config.theme_layout = opened->feed->SelectLayout(
+            remote ? "tv" : "desktop", {}, diagnostics);
+        umbra::ui::Harness harness(config);
+        testing::Start(harness);
+        harness.Send(umbra::ui::PresentationAvailabilityChanged{
+            .mode = umbra::ui::PresentationMode::kFullscreen,
+            .available = true});
+        harness.Send(umbra::ui::UseInput{.kind = remote ? InputKind::kRemote
+                                                 : touch
+                                                     ? InputKind::kTouch
+                                                     : InputKind::kPointer});
+        if (remote) {
+          harness.Send(umbra::ui::FocusChrome{});
+        } else if (keyboard) {
+          harness.Send(
+              umbra::ui::KeyboardInput{.intent = umbra::ui::FocusTraverse{}});
+          harness.Send(umbra::ui::FocusControl{.id = ControlId::kPlayPause});
+        }
+        auto model = *harness.Snapshot();
+        ASSERT_EQ(model.modes.phase, umbra::ui::PlaybackPhase::kPlaying);
+        LayoutInput input{.viewport = viewport,
+                          .view_model = &model,
+                          .style = &*style,
+                          .shaper = text->get(),
+                          .catalogue = &catalogue,
+                          .volume_touch = touch};
+        const auto playing = ComputeLayout(input);
+        const auto* bar = playing.Find(ControlId::kPlayPause);
+        const bool centre =
+            playing.centre_play && playing.centre_play->pressable;
+        const bool centre_expected =
+            touch && viewport.width == 340 &&
+            model.layout.centre_play != umbra::ui::CentrePlay::kNone;
+        ASSERT_EQ(centre, centre_expected);
+        ASSERT_EQ(bar == nullptr, centre);
+        const Rect target = centre ? playing.centre_play->box : bar->hit;
+        const Rect face = centre ? playing.centre_play->box : bar->icon;
+        EXPECT_GE(target.x, -0.01F);
+        EXPECT_GE(target.y, -0.01F);
+        EXPECT_LE(target.Right(), viewport.width + 0.01F);
+        EXPECT_LE(target.Bottom(), viewport.height + 0.01F);
+        if (!centre) {
+          EXPECT_EQ(playing.HitTest(face.Centre()), ControlId::kPlayPause);
+        }
+        std::vector<std::pair<ControlId, Rect>> faces;
+        if (centre) faces.emplace_back(ControlId::kPlayPause, face);
+        for (const auto& control : playing.controls) {
+          const Rect& bounds = control.icon;
+          if (bounds.Empty() || control.id == ControlId::kSeekBar ||
+              control.id == ControlId::kVolume)
+            continue;
+          SCOPED_TRACE(static_cast<int>(control.id));
+          EXPECT_GE(bounds.x, -0.01F);
+          EXPECT_GE(bounds.y, -0.01F);
+          EXPECT_LE(bounds.Right(), viewport.width + 0.01F);
+          EXPECT_LE(bounds.Bottom(), viewport.height + 0.01F);
+          for (const auto& [id, other] : faces) {
+            EXPECT_TRUE(bounds.Intersected(other).Empty())
+                << static_cast<int>(id);
+          }
+          faces.emplace_back(control.id, bounds);
+        }
+        if (remote || keyboard) {
+          ASSERT_EQ(model.focus.target, ControlId::kPlayPause);
+          FrameInput frame;
+          frame.view_model = &model;
+          frame.layout = &playing;
+          frame.style = &*style;
+          frame.shaper = text->get();
+          frame.catalogue = &catalogue;
+          frame.interaction.keyboard = true;
+          frame.chrome_alpha = 1;
+          frame.viewport = viewport;
+          const auto has_focus_face = [](const DrawList& paint, Point centre,
+                                         float maximum_width) {
+            return std::ranges::any_of(paint.Commands(), [&](const auto& item) {
+              const auto* shape = std::get_if<RoundedRectCommand>(&item);
+              return shape != nullptr && shape->rect.Contains(centre) &&
+                     shape->rect.width <= maximum_width &&
+                     ((shape->fill.red > 0.9F && shape->fill.green > 0.9F &&
+                       shape->fill.blue > 0.9F && shape->fill.alpha > 0.9F) ||
+                      (shape->border_width > 0 && shape->border.alpha > 0));
+            });
+          };
+          model.focus.target.reset();
+          const auto unfocused = Compose(frame);
+          for (const auto& control : playing.controls) {
+            if (control.icon.Empty() || control.id == ControlId::kSeekBar ||
+                control.id == ControlId::kVolume)
+              continue;
+            SCOPED_TRACE(static_cast<int>(control.id));
+            model.focus.target = control.id;
+            const float maximum_width = control.hit.width + 32;
+            EXPECT_TRUE(has_focus_face(Compose(frame), control.icon.Centre(),
+                                       maximum_width));
+            EXPECT_FALSE(has_focus_face(unfocused, control.icon.Centre(),
+                                        maximum_width));
+          }
+        }
+        if (touch) {
+          harness.Send(umbra::ui::TogglePlay{});
+          harness.Send(umbra::ui::PlaybackPaused{});
+          model = *harness.Snapshot();
+          ASSERT_EQ(model.modes.phase, umbra::ui::PlaybackPhase::kPaused);
+          const auto paused = ComputeLayout(input);
+          EXPECT_EQ(paused.Find(ControlId::kPlayPause) == nullptr, centre);
+          EXPECT_EQ(paused.centre_play && paused.centre_play->pressable,
+                    centre);
+        }
+        harness.Send(umbra::ui::PlaybackEnded{});
+        model = *harness.Snapshot();
+        const auto ended = ComputeLayout(input);
+        if (viewport.width < 340) {
+          EXPECT_TRUE(ended.compact_ending);
+          EXPECT_EQ(ended.Find(ControlId::kSeekBar), nullptr);
+          EXPECT_EQ(ended.Find(ControlId::kPlayPause) != nullptr, remote);
+        } else {
+          EXPECT_FALSE(ended.compact_ending);
+          model.modes.compact_replay = false;
+          const auto legacy = ComputeLayout(input);
+          for (const auto id : {ControlId::kPlayPause, ControlId::kSeekBar,
+                                ControlId::kReplayCentre}) {
+            const auto* control = ended.Find(id);
+            const auto* baseline = legacy.Find(id);
+            ASSERT_EQ(control != nullptr, baseline != nullptr);
+            if (control != nullptr) EXPECT_EQ(control->hit, baseline->hit);
+          }
+        }
+      }
+    }
+  }
+}
 
 void Present(testing::DriverHarness& harness, const SharedState& state) {
   harness.Prepare(true);

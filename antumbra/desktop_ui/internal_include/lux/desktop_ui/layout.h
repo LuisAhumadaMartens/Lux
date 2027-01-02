@@ -74,6 +74,9 @@ enum class CardStyle { kPanel, kSheet, kDrawer, kList };
 struct ErrorDetailsLayout {
   bool open = false;
   bool rows_enter_from_right = false;
+  float scroll = 0;
+  float scroll_limit = 0;
+  std::optional<Rect> scroll_area;
   Rect box;
   std::optional<Rect> rule = std::nullopt;
   std::optional<TextBlock> heading = std::nullopt;
@@ -411,6 +414,8 @@ struct Layout {
   bool elapsed_time_only = false;
   bool statistics_holding = false;
   bool seek_hidden = false;
+  bool compact_ending = false;
+  std::optional<ControlLayout> fading_seek;
   std::optional<Rect> minimal_track;
   bool resting_seek_visible = false;
   bool clock_cycle = false;
@@ -459,6 +464,7 @@ struct LayoutInput {
   const TextShaper* shaper = nullptr;
   const StringCatalogue* catalogue = nullptr;
   bool error_code_copied = false;
+  float error_details_scroll = 0;
   bool volume_open = false;
   bool volume_touch = false;
   std::optional<float> volume_openness = std::nullopt;

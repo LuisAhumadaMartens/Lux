@@ -32,7 +32,7 @@ const sdkFiles = [
   "plugin_panel.mjs",
   "lux_ui_schema.mjs", "media_output.mjs", "media_source_driver.mjs", "notice_card.mjs", "output_commit.mjs", "presentation.mjs", "fullscreen_geometry.mjs",
   "settings_panel.d.mts", "settings_panel.mjs", "source_buffer_queue.mjs", "statistics_entry.mjs", "statistics_panel.mjs", "swipe_gesture.mjs", "theme_animator.mjs", "theme_fonts.mjs",
-  "ad_bar.mjs", "ad_dots.mjs", "ad_sound.mjs", "centre_play.mjs", "chapter_gaps.mjs", "control_spacing.mjs", "error_details.mjs", "hdr_badge.mjs", "line_pointing.mjs", "loading_ring.mjs", "menu_groups.mjs", "menu_list.mjs", "menu_motion.mjs", "menu_sheet.mjs", "seek_preview.mjs", "settings_menu.mjs", "skip_feedback.mjs", "theme_icons.mjs", "theme_layout.mjs", "theme_motion.mjs", "theme_stage.mjs", "themed_cards.mjs", "volume_slider.mjs",
+  "ad_bar.mjs", "ad_dots.mjs", "ad_sound.mjs", "centre_play.mjs", "chapter_gaps.mjs", "compact_player.mjs", "control_spacing.mjs", "error_details.mjs", "hdr_badge.mjs", "line_pointing.mjs", "loading_ring.mjs", "menu_groups.mjs", "menu_list.mjs", "menu_motion.mjs", "menu_sheet.mjs", "seek_preview.mjs", "settings_menu.mjs", "skip_feedback.mjs", "theme_icons.mjs", "theme_layout.mjs", "theme_motion.mjs", "theme_stage.mjs", "themed_cards.mjs", "volume_slider.mjs",
   "theme_values.mjs", "timecode.mjs", "ui_format.d.mts",
   "ui_format.mjs", "webcodecs_decoder.mjs", "wheel_glide.mjs", "wheel_notch.mjs", "wheel_origin.mjs",
 ];
