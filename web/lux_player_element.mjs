@@ -5134,7 +5134,12 @@ export class LuxPlayerElement extends HTMLElement {
     const focus = opened && (focused !== null || this.contains(this.getRootNode().activeElement) ||
       (this.#layout === "tv" && this.#pageHasNoFocus()));
     const restoreFocus = failure === null && error.contains(focused);
+    const details = failure?.details ?? null;
     error.hidden = failure === null;
+    if (this.#root.hasAttribute("data-compact-player") && this.#root.hasAttribute("data-compact-messages")
+      && (opened || errorDetails.open !== (details?.open === true))) {
+      error.scrollTop = 0;
+    }
     if (failure === null) {
       this.#errorCopyFeedback?.cancel();
       this.#errorCopyFeedback = undefined;
@@ -5156,7 +5161,7 @@ export class LuxPlayerElement extends HTMLElement {
       }
       errorCode.hidden = this.#layout === "tv";
       errorCodeText.hidden = !errorCode.hidden;
-      const rows = errorDetails.render(error, failure.details ?? null, (key, args) => this.#text(key, args),
+      const rows = errorDetails.render(error, details, (key, args) => this.#text(key, args),
         !opened && !this.#reducesMotion());
       this.#errorCopyText = [code, ...rows].join("\n");
       errorCode.setAttribute("aria-label", this.#text(rows.length > 0 ? "error.copy_details" : "error.copy_code", { code }));
@@ -5265,7 +5270,7 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reconnecting.hide();
       return;
     }
-    this.#reconnecting.node.dir = modes.rtl ? "rtl" : "ltr";
+    this.#reconnecting.node.toggleAttribute("data-rtl", modes.rtl === true);
     this.#reconnecting.show(this.#text("notice.reconnecting"), this.#showsDetail()
       ? this.#text("notice.attempt", { attempt: state.attempt, attempts: state.attempts })
       : undefined);
@@ -5404,6 +5409,7 @@ export class LuxPlayerElement extends HTMLElement {
         this.#adBar = null;
         this.#adSound.cancel();
         root.removeAttribute("data-ad-bar");
+        root.removeAttribute("data-ad-compact-row");
         root.removeAttribute("data-ad-sound");
         root.removeAttribute("data-ad-fit");
         root.style.removeProperty("--ad-bar-spare");
@@ -5438,6 +5444,7 @@ export class LuxPlayerElement extends HTMLElement {
     applyAdBar(root, sizes, player);
     const content = adBarContent(shape);
     root.setAttribute("data-ad-bar", content.thin ? "thin" : shape.edge ? "edge" : shape.rows > 1 ? "rows" : "line");
+    root.toggleAttribute("data-ad-compact-row", compactActions);
     root.toggleAttribute("data-ad-sound", !content.volume);
     const held = previous !== null && this.#adSound.active;
     this.#adBar = {
@@ -7733,7 +7740,9 @@ export class LuxPlayerElement extends HTMLElement {
     const preference = this.#setting("ui.touch.play_button");
     const centre = touch && canCentre && preference !== "bar";
     const only = centre && preference === "centre" && modes.phase !== "ended";
-    const replayOnly = touch && this.#layout !== "tv" && modes?.phase === "ended" && !this.#parts.replayOverlay.hidden
+    const keepBarReplay = this.#layout === "tv" && root.hasAttribute("data-compact-player")
+      && root.hasAttribute("data-compact-replay");
+    const replayOnly = touch && !keepBarReplay && modes?.phase === "ended" && !this.#parts.replayOverlay.hidden
       && this.#parts.upNext.hidden && this.#parts.stats.hidden && !modes.ad.active;
     root.toggleAttribute("data-touch-centre-only", only || replayOnly);
     const disc = kind === "disc" || kind === "glass";

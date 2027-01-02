@@ -433,6 +433,16 @@ TEST(CompactPlayerLayoutTest, PlaybackMomentsInEveryOfficialTheme) {
           model = *failure.Snapshot();
           ASSERT_TRUE(model.modes.error);
           ASSERT_TRUE(model.modes.error->details);
+          if (compact && theme.id.ends_with(".beam")) {
+            const auto card = ComputeLayout(input);
+            ASSERT_TRUE(card.error);
+            ASSERT_FALSE(card.error->title.empty());
+            for (const auto& line : card.error->title) {
+              const float centre =
+                  line.origin.x + (line.shaped.advance * line.font_size / 2);
+              EXPECT_NEAR(centre, viewport.width / 2, 0.5F);
+            }
+          }
           auto& details = *model.modes.error->details;
           details.open = true;
           details.rows.resize(
@@ -477,6 +487,13 @@ TEST(CompactPlayerLayoutTest, PlaybackMomentsInEveryOfficialTheme) {
             EXPECT_TRUE(muted_skip->icon.Empty());
             EXPECT_FLOAT_EQ(skip->hit.Centre().x, muted_skip->hit.Centre().x);
             EXPECT_NE(muted.Find(ControlId::kMute), nullptr);
+            for (const auto* layout : {&ads, &muted}) {
+              ASSERT_FALSE(layout->provider_reserved.Empty());
+              for (const auto& control : layout->controls) {
+                EXPECT_TRUE(
+                    control.hit.Intersected(layout->provider_reserved).Empty());
+              }
+            }
             for (const auto id :
                  {ControlId::kPlayPause, ControlId::kAdLearnMore,
                   ControlId::kFullscreen}) {

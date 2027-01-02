@@ -532,8 +532,9 @@ void ArrangePage(ErrorLayout& error, const ErrorDetailsInput& input,
   if (compact) {
     error.details->scroll_area =
         Rect{0, head, width, std::max(0.0F, height - head)};
-    error.details->scroll_limit =
-        std::max(0.0F, total - height + kCompactDetailsFade);
+    const float fade_space =
+        kErrorDetailsPageGap + kCompactDetailsFade - kCompactDetailsFadeOverlap;
+    error.details->scroll_limit = std::max(0.0F, total + fade_space - height);
     error.details->scroll = std::clamp(input.layout->error_details_scroll, 0.0F,
                                        error.details->scroll_limit);
     top -= error.details->scroll;

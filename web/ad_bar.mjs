@@ -229,6 +229,9 @@ export const AD_BAR_STYLE = `.ad-status {
 .root[data-ad-bar] .controls .row:not(:has(> .ad-progress, [data-control="play_pause"])) {
   display: none;
 }
+.root[data-ad-compact-row] .controls .region[data-region="edge"]:not(:has([data-control="play_pause"])) {
+  display: none;
+}
 .root[data-ad-bar] .controls .slot {
   display: flex;
   flex: none;

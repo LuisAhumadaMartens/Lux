@@ -2170,9 +2170,9 @@ function compactMoment(tab, moment, rtl) {
         reconnecting: moment === "reconnecting" ? { attempt: 2, attempts: 3 } : undefined });
     } else if (moment === "notice") {
       modes.notice = { code: 0, sequence: 1, kind: "connection_lost" };
-    } else if (moment === "error details") {
+    } else if (moment === "error" || moment === "error details") {
       modes.phase = "error";
-      modes.error = { code: 1010, retryable: true, details: { open: true,
+      modes.error = { code: 1010, retryable: true, details: { open: moment === "error details",
         rows: Array.from({ length: 12 }, (_, i) => ({
           label_key: i % 2 ? "error.detail.reason" : "error.detail.name",
           value: "Server is temporarily unable to serve the request", limit: 0,
@@ -2289,6 +2289,15 @@ for (const theme of OFFICIAL) {
               insideCompactPlayer(nodes[COMPACT_CENTRE], at);
               assert.ok(Math.abs(nodes[COMPACT_CENTRE].top + nodes[COMPACT_CENTRE].height / 2 - actualHeight / 2) <= 0.5, at);
               compactControlsFit([nodes[COMPACT_CENTRE], nodes[settings], nodes[fullscreen]], at);
+              if (await root.getAttribute("data-control-glass") !== null) {
+                const panel = await root.locator('.controls .region[data-region="bottom"]').evaluate((node) => {
+                  const style = getComputedStyle(node);
+                  const layers = [...node.querySelectorAll(":scope > :is(.glass, .region-backdrop)")];
+                  return [style.backgroundColor, style.backgroundImage, style.boxShadow, style.backdropFilter,
+                    layers.every((layer) => getComputedStyle(layer).display === "none")];
+                });
+                assert.deepEqual(panel, ["rgba(0, 0, 0, 0)", "none", "none", "none", true], at);
+              }
               const seek = nodes[COMPACT_SEEK];
               await tab.evaluate(() => { globalThis.fixture.ui.calls.length = 0; });
               if (touch) {
@@ -2394,22 +2403,34 @@ for (const theme of OFFICIAL) {
               const back = panel.querySelector(".error-back");
               const y = back.getBoundingClientRect().y;
               panel.scrollTop = panel.scrollHeight;
+              const fade = getComputedStyle(panel.querySelector(".error-body"), "::after");
               return { y, after: back.getBoundingClientRect().y, scrolled: panel.scrollTop > 0,
-                fade: getComputedStyle(panel.querySelector(".error-body"), "::after").backgroundImage };
+                fade: fade.backgroundImage, overlap: fade.marginBlockStart };
             });
             if (compact) {
               assert.equal(details.scrolled, true, at);
               assert.equal(details.y, details.after, at);
               assert.match(details.fade, /linear-gradient/, at);
+              assert.equal(details.overlap, "-22px", at);
+              await compactMoment(tab, "error", rtl);
+              assert.equal(await root.locator(".error").evaluate((panel) => panel.scrollTop), 0, at);
+              if (theme.endsWith(".beam")) {
+                ({ nodes } = await compactMeasurements(tab, [".error-title"]));
+                insideCompactPlayer(nodes[".error-title"], at);
+                assert.equal(await root.locator(".error-title").evaluate((node) => getComputedStyle(node).textAlign), "center", at);
+              }
             }
 
             const adControls = [COMPACT_PLAY, '.controls [data-control="ad_learn_more"]', '.controls [data-control="skip_ad"]', fullscreen];
             let muted;
             for (const moment of ["muted ad", "ad"]) {
               await compactMoment(tab, moment, rtl);
-              ({ nodes } = await compactMeasurements(tab, adControls));
+              ({ nodes } = await compactMeasurements(tab, [...adControls, ".ad-container"]));
               if (compact) {
                 compactControlsFit(adControls.map((selector) => nodes[selector]), `${at} ${moment}`);
+                const creative = nodes[".ad-container"];
+                assert.ok(creative.height > 0 && adControls.every((selector) =>
+                  nodes[selector].top >= creative.top + creative.height - 0.5), `${at} ${moment} covers the ad`);
                 const spacing = await root.evaluate((node) => ({
                   glass: node.hasAttribute("data-control-glass"),
                   side: node.style.getPropertyValue("--ad-bar-side"),

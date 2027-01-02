@@ -22,6 +22,7 @@ const DIMENSIONS = Object.freeze({
   "details-inset": 14,
   "details-heading": 34,
   "details-fade": 26,
+  "details-fade-overlap": 22,
 });
 
 export const COMPACT_SETTINGS = Object.freeze([
@@ -62,10 +63,12 @@ ${REPLAY}[data-ending-line-hidden]:not([data-up-next]) .replay-overlay > [data-c
 }
 ${REPLAY}[data-ending-line-hidden]:not([data-up-next], [data-layout="tv"]) :is(.controls, .region-host) [data-control="play_pause"] { display: none; }
 ${REPLAY}[data-ending-line-hidden][data-control-glass] .region[data-region="bottom"] {
-  background-color: transparent !important;
-  border-color: transparent;
-  box-shadow: none;
-  backdrop-filter: none;
+  background: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: none;
 }
 ${REPLAY}[data-ending-line-hidden][data-control-glass] .region[data-region="bottom"] > :is(.glass, .region-backdrop) { display: none; }
 ${REPLAY}[data-ending-line-hidden][data-up-next] .up-next {
@@ -140,6 +143,7 @@ ${MESSAGES}[data-reconnecting] .reconnecting.reconnecting {
   top: calc(var(--ring-top, var(--lux-reconnect-short-spinner-centre)) * 100% + var(--compact-reconnect-gap));
   line-height: 1.25;
 }
+${MESSAGES} .reconnecting[data-rtl] { direction: rtl; }
 ${MESSAGES}[data-ring-disc] .reconnecting.reconnecting {
   top: calc(var(--ring-top) * 100% + var(--compact-reconnect-gap) + var(--compact-reconnect-disc));
 }
@@ -181,6 +185,8 @@ ${DETAILS} .error-details-header {
   inset-block-start: 0;
   z-index: 1;
   height: var(--compact-details-heading);
+  margin-inline: calc(-1 * var(--compact-details-inset));
+  padding-inline: var(--compact-details-inset);
   background: var(--compact-details-surface);
 }
 ${DETAILS} .error-body::after {
@@ -188,7 +194,7 @@ ${DETAILS} .error-body::after {
   position: sticky;
   inset-block-end: 0;
   height: var(--compact-details-fade);
-  margin-block-start: calc(var(--compact-details-fade) * -1);
+  margin-block-start: calc(-1 * var(--compact-details-fade-overlap));
   background: linear-gradient(transparent, var(--compact-details-surface));
   pointer-events: none;
 }
