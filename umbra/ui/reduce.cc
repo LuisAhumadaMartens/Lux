@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -131,6 +132,11 @@ std::optional<Input> ActivateControl(const ControlView& control) {
       return Input{Intent{OpenMenu{}}};
     case ControlId::kCaptions:
       return Input{Intent{ToggleCaptions{}}};
+    case ControlId::kHdr:
+      return Input{
+          Intent{SetPictureRange{.preference = control.pressed.value_or(false)
+                                                   ? RangePreference::kSdr
+                                                   : RangePreference::kAuto}}};
     case ControlId::kPictureInPicture:
       return Input{Intent{TogglePip{}}};
     case ControlId::kSkipAd:
@@ -704,6 +710,20 @@ void ReduceMediaIntent(Media& media, const View& view, const Input& input,
     ToggleSound(media, fx);
   } else if (As<ToggleCaptions>(input) != nullptr) {
     fx.Emit(PlayerToggleCaptions{});
+  } else if (const auto* picture_range = As<SetPictureRange>(input)) {
+    std::string_view item_id;
+    switch (picture_range->preference) {
+      case RangePreference::kAuto:
+        item_id = "picture:auto";
+        break;
+      case RangePreference::kHdr:
+        item_id = "picture:hdr";
+        break;
+      case RangePreference::kSdr:
+        item_id = "picture:sdr";
+        break;
+    }
+    fx.Emit(MenuChoice{.item_id = std::string(item_id)});
   } else if (As<SeekToLive>(input) != nullptr) {
     fx.Emit(PlayerSeekToLive{});
   }

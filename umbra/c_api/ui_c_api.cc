@@ -56,7 +56,7 @@
 namespace {
 
 static_assert(std::variant_size_v<umbra::ui::Intent> ==
-              LUX_UI_INTENT_POINTER_ENTERED_PLAYER + 1);
+              LUX_UI_INTENT_SET_PICTURE_RANGE + 1);
 static_assert(umbra::ui::kSections.size() == LUX_UI_VIEW_MODEL_SECTION_COUNT);
 
 struct TailSection {
@@ -534,6 +534,17 @@ std::optional<umbra::ui::Intent> ToIntent(const lux_ui_intent& intent) {
       return ui::SeekToLive{};
     case LUX_UI_INTENT_AD_CLICK_THROUGH:
       return ui::OpenAdClickThrough{};
+    case LUX_UI_INTENT_SET_PICTURE_RANGE:
+      switch (intent.argument) {
+        case LUX_UI_PICTURE_RANGE_AUTO:
+          return ui::SetPictureRange{.preference = ui::RangePreference::kAuto};
+        case LUX_UI_PICTURE_RANGE_HDR:
+          return ui::SetPictureRange{.preference = ui::RangePreference::kHdr};
+        case LUX_UI_PICTURE_RANGE_SDR:
+          return ui::SetPictureRange{.preference = ui::RangePreference::kSdr};
+        default:
+          return std::nullopt;
+      }
     default:
       return std::nullopt;
   }

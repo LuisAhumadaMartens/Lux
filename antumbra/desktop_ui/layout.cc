@@ -98,7 +98,7 @@ TextBlock LiveBadgeLabel(const LayoutInput& input) {
 }
 
 bool ShowsLabel(ControlId id, float width) {
-  return id == ControlId::kLive ||
+  return id == ControlId::kHdr || id == ControlId::kLive ||
          (id == ControlId::kAdLearnMore && width >= kCompactPlayerWidth);
 }
 
@@ -126,8 +126,28 @@ void PlaceLiveBadge(ControlLayout& control, const LayoutInput& input,
   control.label = std::move(label);
 }
 
+TextBlock HdrBadgeLabel(const LayoutInput& input, const ControlView& control) {
+  TextBlock label =
+      MakeBlock(*input.shaper, *input.catalogue,
+                input.catalogue->Resolve(control.label_key, {}), kHdrBadgeFont);
+  for (ShapedGlyph& glyph : label.shaped.glyphs) {
+    glyph.x_advance += kHdrBadgeTracking;
+  }
+  label.shaped.advance +=
+      kHdrBadgeTracking * static_cast<float>(label.shaped.glyphs.size());
+  return label;
+}
+
+float HdrBadgeWidth(const TextBlock& label) {
+  return (label.shaped.advance * label.font_size) +
+         (2.0F * (kHdrBadgePaddingX + kLiveBadgeBorder));
+}
+
 float ControlWidth(const ControlView& control, const LayoutInput& input,
                    const Style& style) {
+  if (control.id == ControlId::kHdr) {
+    return HdrBadgeWidth(HdrBadgeLabel(input, control));
+  }
   if (control.id == ControlId::kLive) {
     return std::max(style.target, LiveBadgeWidth(LiveBadgeLabel(input)));
   }
@@ -148,6 +168,20 @@ ControlLayout PlaceAny(const ControlView& control, const Rect& hit,
                        const FontMetrics& metrics) {
   const bool rtl = input.view_model->modes.control_bar_rtl;
   ControlLayout placed = PlaceControl(control, hit, style, rtl);
+  if (control.id == ControlId::kHdr) {
+    TextBlock label = HdrBadgeLabel(input, control);
+    const float width = HdrBadgeWidth(label);
+    const float height =
+        kHdrBadgeFont + (2.0F * (kHdrBadgePaddingY + kLiveBadgeBorder));
+    const Point centre = hit.Centre();
+    placed.badge =
+        Rect{centre.x - (width / 2), centre.y - (height / 2), width, height};
+    label.origin =
+        Point{hit.Centre().x - (label.shaped.advance * label.font_size / 2),
+              BaselineIn(metrics, label.font_size, hit.y, hit.height)};
+    placed.label = std::move(label);
+    return placed;
+  }
   if (control.id == ControlId::kLive) {
     PlaceLiveBadge(placed, input, metrics);
     return placed;
@@ -1746,9 +1780,18 @@ class Packer {
     return control != nullptr && control->visible ? control : nullptr;
   }
 
+  [[nodiscard]] bool HidesHdr() const {
+    if (ThemedUpright(*input_)) {
+      return view_model_->layout.name == "inline" ||
+             Visible(ControlId::kLive) != nullptr;
+    }
+    return input_->viewport.width < kCompactPlayerWidth;
+  }
+
   [[nodiscard]] const ControlView* Placed(ControlId id) const {
     if (id == ControlId::kReplayCentre ||
         !umbra::ui::AllowsViewportControl(layout_.viewport_controls, id) ||
+        (id == ControlId::kHdr && HidesHdr()) ||
         (id == ControlId::kVolume &&
          (view_model_->modes.layout == umbra::ui::Layout::kTv ||
           Visible(ControlId::kMute) != nullptr))) {
@@ -2724,6 +2767,20 @@ class Packer {
     return place;
   }
 
+  void SetStyledButtonTarget(ControlLayout& control, const Rect& place) const {
+    const bool edge_touch = edge_touch_ && region_ == "bottom";
+    if (control.id == ControlId::kHdr) {
+      control.hit = WithReach(control.badge,
+                              edge_touch ? kEdgeTouchBadge : kHdrBadgeReach);
+    } else if (edge_touch && control.kind != ControlKind::kSlider) {
+      control.hit = control.id == ControlId::kLive
+                        ? WithReach(control.badge, kEdgeTouchBadge)
+                        : WithReach(control.icon, kEdgeTouchButton);
+    } else {
+      control.hit = ButtonTarget(place);
+    }
+  }
+
   void PlaceClock(const Element& element, const Rect& place, bool styled) {
     const bool primary = element.side == TimeSide::kPrimary;
     const Rect clock = primary ? PlaceLiveClock(element, place) : place;
@@ -2750,15 +2807,7 @@ class Packer {
             PlaceAny(*element.control, place, *input_, *style_, metrics_));
         layout_.controls.back().region = region_;
         if (styled && IsButton(element)) {
-          ControlLayout& control = layout_.controls.back();
-          if (edge_touch_ && region_ == "bottom" &&
-              element.control->kind != ControlKind::kSlider) {
-            control.hit = control.id == ControlId::kLive
-                              ? WithReach(control.badge, kEdgeTouchBadge)
-                              : WithReach(control.icon, kEdgeTouchButton);
-          } else {
-            control.hit = ButtonTarget(place);
-          }
+          SetStyledButtonTarget(layout_.controls.back(), place);
         }
         break;
       case ElementKind::kSeek:

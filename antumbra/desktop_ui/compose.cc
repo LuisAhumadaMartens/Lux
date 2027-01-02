@@ -3047,7 +3047,75 @@ class Painter {
     });
   }
 
+  void PaintHdrButton(const ControlLayout& control, const ControlView& view) {
+    if (!control.label.has_value()) {
+      return;
+    }
+    const float alpha =
+        input_.chrome_alpha * (view.enabled ? 1.0F : style_.disabled_opacity);
+    const bool active = view.pressed.value_or(false);
+    const bool hover = Hovered(control.id);
+    const bool focus = Focused(control.id);
+    const bool key_mode = view_model_->modes.layout == umbra::ui::Layout::kTv ||
+                          view_model_->focus.target.has_value();
+    const Point centre = control.badge.Centre();
+    const float visual_scale = focus ? kHdrBadgeFocusScale : 1.0F;
+    const float width = control.badge.width * visual_scale;
+    const float height = control.badge.height * visual_scale;
+    const float radius = kLiveBadgeRadius * visual_scale;
+    const Rect badge{centre.x - (width / 2.0F), centre.y - (height / 2.0F),
+                     width, height};
+    Rgba fill;
+    const Rgba border =
+        Scaled(kLiveBadgeWhite,
+               hover || active || focus ? 1.0F : kLiveBadgeOutlineOpacity);
+    Rgba text = Scaled(kLiveBadgeWhite,
+                       hover || active || focus ? 1.0F : kLiveBadgeTextOpacity);
+    if (active) {
+      fill = key_mode && !focus
+                 ? Scaled(kLiveBadgeWhite, kHdrBadgeRemoteOpacity)
+                 : kLiveBadgeWhite;
+      if (key_mode && !focus) {
+        text = kLiveBadgeWhite;
+      } else {
+        text = kLiveBadgeInk;
+      }
+    }
+    if (focus) {
+      fill = kLiveBadgeWhite;
+      text = kLiveBadgeInk;
+      list_.DrawSoftShadow(
+          SoftShadowCommand{.rect = badge,
+                            .radius = radius,
+                            .offset = kHdrBadgeShadowOffset * visual_scale,
+                            .sigma = kHdrBadgeShadowSigma * visual_scale,
+                            .alpha = kHdrBadgeShadowOpacity * alpha});
+    }
+    Occupy(badge, std::max(fill.alpha, border.alpha) * alpha);
+    list_.FillAndStrokeRoundedRect(badge, radius, Scaled(fill, alpha),
+                                   kLiveBadgeBorder * visual_scale,
+                                   Scaled(border, alpha));
+    Point origin = control.label->origin;
+    origin.x = centre.x + ((origin.x - centre.x) * visual_scale);
+    origin.y = centre.y + ((origin.y - centre.y) * visual_scale);
+    PaintText(control.label->shaped, origin,
+              control.label->font_size * visual_scale, Scaled(text, alpha),
+              GlyphStyle{.bold = true, .italic = false, .sideways = false});
+    if (focus) {
+      const float ring_gap = kHdrBadgeFocusRing / 2.0F;
+      const Rect ring = badge.Inflated(ring_gap * visual_scale);
+      Occupy(ring.Inflated(ring_gap * visual_scale), alpha);
+      list_.StrokeRoundedRect(ring, radius + (ring_gap * visual_scale),
+                              kHdrBadgeFocusRing * visual_scale,
+                              Scaled(kLiveBadgeWhite, alpha));
+    }
+  }
+
   void PaintButton(const ControlLayout& control, const ControlView& view) {
+    if (control.id == ControlId::kHdr) {
+      PaintHdrButton(control, view);
+      return;
+    }
     const float alpha = input_.chrome_alpha;
     const bool disabled = !view.enabled;
     const ButtonColours& colours = ColoursFor(control.id, disabled);

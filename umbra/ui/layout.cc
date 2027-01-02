@@ -195,6 +195,10 @@ class Placer {
 
   std::vector<ControlId> SlotControls(const std::string& name) {
     std::vector<ControlId> result;
+    if (name == "trailing" && name == layout_->rest &&
+        !listed_.contains("hdr")) {
+      Take(Find("hdr"), result);
+    }
     if (const theme::LayoutSlot* slot = layout_->FindSlot(name)) {
       for (const std::string& control : slot->controls) {
         Take(Find(control), result);

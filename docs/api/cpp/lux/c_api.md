@@ -1784,6 +1784,19 @@ reports leaving the whole player, not just its controls. It uses no operand.
 \def LUX_UI_INTENT_POINTER_ENTERED_PLAYER
 Reports that the mouse re-entered the player. It restores the normal pointer auto-hide delay. It uses no operand.
 
+\def LUX_UI_INTENT_SET_PICTURE_RANGE
+Sets the picture range preference. `argument` is one of `LUX_UI_PICTURE_RANGE_AUTO`, `LUX_UI_PICTURE_RANGE_HDR` or
+`LUX_UI_PICTURE_RANGE_SDR`.
+
+\def LUX_UI_PICTURE_RANGE_AUTO
+Leaves range selection to the player.
+
+\def LUX_UI_PICTURE_RANGE_HDR
+Selects HDR output when available.
+
+\def LUX_UI_PICTURE_RANGE_SDR
+Selects standard dynamic range output.
+
 \fn uint32_t lux_c_api_version(void)
 Returns the ABI version implemented by the library.
 

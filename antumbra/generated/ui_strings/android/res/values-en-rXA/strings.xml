@@ -16,6 +16,7 @@
   <string name="control_cancel" formatted="false">[Çáñçél ~~~]</string>
   <string name="control_fullscreen" formatted="false">[Fúll sçrééñ ~~~]</string>
   <string name="control_go_live" formatted="false">[Gó tó lívé ~~~]</string>
+  <string name="control_hdr" formatted="false">[HDR ~~~]</string>
   <string name="control_live" formatted="false">[LÍVÉ ~~~]</string>
   <string name="control_mute" formatted="false">[Múté ~~~]</string>
   <string name="control_pause" formatted="false">[Páúsé ~~~]</string>

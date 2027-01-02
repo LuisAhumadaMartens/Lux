@@ -184,6 +184,18 @@ inline constexpr float kTvLiveBadgeShadowOpacity = 0.3F;
 inline constexpr Rgba kLiveBadgeWhite{1, 1, 1, 1};
 inline constexpr Rgba kLiveBadgeInk{12.0F / 255, 16.0F / 255, 32.0F / 255, 1};
 inline constexpr Rgba kLiveBadgeRed{240.0F / 255, 49.0F / 255, 74.0F / 255, 1};
+inline constexpr float kHdrBadgeFont = 10.0F;
+inline constexpr float kHdrBadgeTracking = 0.04F;
+inline constexpr float kHdrBadgePaddingX = 5.0F;
+inline constexpr float kHdrBadgePaddingY = 3.0F;
+inline constexpr ButtonReach kHdrBadgeReach{
+    .above = 12.0F, .across = 8.0F, .below = 12.0F};
+inline constexpr float kHdrBadgeRemoteOpacity = 0.2F;
+inline constexpr float kHdrBadgeFocusScale = 1.12F;
+inline constexpr float kHdrBadgeFocusRing = 4.0F;
+inline constexpr float kHdrBadgeShadowOffset = 4.0F;
+inline constexpr float kHdrBadgeShadowSigma = 16.0F;
+inline constexpr float kHdrBadgeShadowOpacity = 0.3F;
 inline constexpr float kLiveClockCells = 4.6F;
 inline constexpr float kLiveClockLongCells = 5.4F;
 inline constexpr float kLiveClockHourCells = 7.4F;

@@ -17,6 +17,7 @@ public enum UiStringCatalogue {
     "control.cancel": ["en": "Cancel", "es": "Cancelar", "ca": "Cancel·la", "ru": "Отмена", "en-XA": "[Çáñçél ~~~]", "ar-XB": "[Cancel]"],
     "control.fullscreen": ["en": "Full screen", "es": "Pantalla completa", "ca": "Pantalla completa", "ru": "На весь экран", "en-XA": "[Fúll sçrééñ ~~~]", "ar-XB": "[Full screen]"],
     "control.go_live": ["en": "Go to live", "es": "Ir al vivo", "ca": "Ves al directe", "ru": "Перейти в эфир", "en-XA": "[Gó tó lívé ~~~]", "ar-XB": "[Go to live]"],
+    "control.hdr": ["en": "HDR", "es": "HDR", "ca": "HDR", "ru": "HDR", "en-XA": "[HDR ~~~]", "ar-XB": "[HDR]"],
     "control.live": ["en": "LIVE", "es": "EN VIVO", "ca": "EN DIRECTE", "ru": "В ЭФИРЕ", "en-XA": "[LÍVÉ ~~~]", "ar-XB": "[LIVE]"],
     "control.mute": ["en": "Mute", "es": "Silenciar", "ca": "Silencia", "ru": "Выключить звук", "en-XA": "[Múté ~~~]", "ar-XB": "[Mute]"],
     "control.pause": ["en": "Pause", "es": "Pausar", "ca": "Posa en pausa", "ru": "Пауза", "en-XA": "[Páúsé ~~~]", "ar-XB": "[Pause]"],

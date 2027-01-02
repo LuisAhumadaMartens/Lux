@@ -223,11 +223,17 @@ async function withPlayer(options, body) {
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
           ...(shared.live ? { live: true, atLiveEdge: shared.atLiveEdge ?? false, liveOffset: shared.liveOffset ?? 93_000_000 } : {}),
         });
+        if (shared.themeLayout !== undefined) {
+          sections.layout = structuredClone(shared.themeLayout);
+        }
         if (shared.liveButton) {
           Object.assign(sections.controls.items.find((item) => item.name === "live"),
             { visible: true, enabled: true, focusable: true });
         }
-        const fixedNames = ["controls", "menu", "seek_bar", "focus", "announcements", "modes"];
+        const fixedNames = [
+          "controls", "menu", "seek_bar", "focus", "announcements", "modes",
+          ...(shared.themeLayout === undefined ? [] : ["layout"]),
+        ];
         class SharedStateUi extends FakeLuxUi {
           constructor(media, uiOptions) {
             super(media, uiOptions, sections);
@@ -1157,6 +1163,160 @@ for (const theme of [DAYLIGHT, COMET, LASER]) {
     });
   }
 }
+
+test("labels the HDR pill and hides it below 620px", { skip }, async () => {
+  await withPlayer({
+    settings: { "ui.theme.id": DAYLIGHT },
+    size: { width: 620, height: 360 },
+    playback: {
+      layout: "desktop",
+      duration: 600,
+      position: 300,
+      themeLayout: {
+        active: true,
+        ad_band: [],
+        regions: [{ region: "bottom", rows: [[{ item: "slot", slot: "trailing", controls: [] }]] }],
+      },
+    },
+  }, async (tab) => {
+    await tab.evaluate(() => {
+      const ui = globalThis.fixture.ui;
+      const controls = ui.section("controls").items;
+      const layout = {
+        active: true,
+        name: "two_rows",
+        ad_band: [],
+        spacing: { gap_px: 10, button_gap_px: 20, row_gap_px: 10, side_px: 18, bottom_px: 20, captions_px: 60 },
+        regions: [{
+          region: "bottom",
+          rows: [[{ item: "slot", slot: "trailing", controls: ["hdr"] }]],
+        }],
+      };
+      ui.update({
+        controls: {
+          items: [...controls, {
+            control_id: 15,
+            name: "hdr",
+            kind: "toggle_button",
+            role: "button",
+            slot: "trailing",
+            label_key: "control.hdr",
+            icon_token: "",
+            visible: true,
+            enabled: true,
+            focusable: true,
+            pressed: true,
+            expanded: null,
+          }],
+        },
+        layout,
+      });
+    });
+    const measure = (width, height = 360) => tab.evaluate(async ({ width, height }) => {
+      const element = globalThis.fixture.element;
+      element.shadowRoot.querySelector(".root").setAttribute("data-controls", "visible");
+      element.style.width = `${width}px`;
+      element.style.height = `${height}px`;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const button = element.shadowRoot.querySelector('[data-control="hdr"]');
+      const label = button.querySelector(".label");
+      const style = getComputedStyle(label);
+      return {
+        ariaLabel: button.getAttribute("aria-label"),
+        pressed: button.getAttribute("aria-pressed"),
+        text: label.textContent,
+        visible: button.checkVisibility(),
+        appearance: {
+          background: style.backgroundColor,
+          border: style.borderColor,
+          borderRadius: style.borderRadius,
+          borderWidth: style.borderWidth,
+          stroke: style.getPropertyValue("--hdr-badge-stroke").trim(),
+          color: style.color,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          letterSpacing: style.letterSpacing,
+          lineHeight: style.lineHeight,
+          padding: style.padding,
+          transitionDuration: style.transitionDuration,
+        },
+      };
+    }, { width, height });
+    const wide = await measure(620);
+    assert.deepEqual(wide, {
+      ariaLabel: "HDR", pressed: "true", text: "HDR", visible: true,
+      appearance: {
+        background: "rgb(255, 255, 255)",
+        border: "rgb(255, 255, 255)",
+        borderRadius: "6px",
+        borderWidth: "1px",
+        stroke: "1.5px",
+        color: "rgb(12, 16, 32)",
+        fontSize: "10px",
+        fontWeight: "700",
+        letterSpacing: "0.4px",
+        lineHeight: "10px",
+        padding: "3px 5px",
+        transitionDuration: "0.15s",
+      },
+    });
+    const target = await tab.evaluate(() => {
+      const button = globalThis.fixture.element.shadowRoot.querySelector('[data-control="hdr"]');
+      const { width, height } = button.getBoundingClientRect();
+      const label = button.querySelector(".label").getBoundingClientRect();
+      return { width, height, reachInline: width - label.width, reachBlock: height - label.height };
+    });
+    assert.ok(target.width >= 24 && target.height >= 24, `HDR hit target is ${target.width}x${target.height}`);
+    assert.equal(target.reachInline, 16);
+    assert.equal(target.reachBlock, 24);
+    await tab.getByRole("button", { name: "HDR", exact: true }).click();
+    const activation = await tab.evaluate(() => globalThis.fixture.ui.calls
+      .find(([method, kind, options]) => method === "dispatch" && kind === "ACTIVATE" && options.argument === 15));
+    assert.ok(activation, "the HDR pill sends its shared activation intent");
+    await tab.mouse.move(0, 0);
+    assert.deepEqual(await measure(619), {
+      ariaLabel: "HDR", pressed: "true", text: "HDR", visible: false,
+      appearance: wide.appearance,
+    });
+    assert.equal((await measure(390, 693)).visible, true);
+    await tab.evaluate(() => {
+      const ui = globalThis.fixture.ui;
+      ui.update({ layout: { ...ui.section("layout"), name: "inline" } });
+    });
+    assert.equal((await measure(390, 693)).visible, false);
+    const remoteAppearance = await tab.evaluate(() => {
+      const element = globalThis.fixture.element;
+      const root = element.shadowRoot.querySelector(".root");
+      root.setAttribute("data-layout", "tv");
+      const style = getComputedStyle(root.querySelector('[data-control="hdr"] .label'));
+      return { background: style.backgroundColor, color: style.color };
+    });
+    assert.deepEqual(remoteAppearance, {
+      background: "rgba(255, 255, 255, 0.2)",
+      color: "rgb(255, 255, 255)",
+    });
+    await tab.evaluate(async () => {
+      const ui = globalThis.fixture.ui;
+      const controls = ui.section("controls").items;
+      ui.update({
+        controls: {
+          items: controls.map((control) => control.name === "hdr"
+            ? { ...control, pressed: false } : control),
+        },
+      });
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    const inactive = await measure(620);
+    assert.equal(inactive.pressed, "false");
+    assert.deepEqual(inactive.appearance, {
+      ...wide.appearance,
+      background: "rgba(0, 0, 0, 0)",
+      border: "rgba(255, 255, 255, 0.62)",
+      color: "rgba(255, 255, 255, 0.78)",
+      transitionDuration: "0.14s, 0.12s, 0.14s, 0.1s, 0.12s",
+    });
+  });
+});
 
 test("folds the centre controls of a short player into the bottom row and restores them", { skip }, async () => {
   const [, mobile] = frames;

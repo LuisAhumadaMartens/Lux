@@ -127,6 +127,14 @@ export const uiStrings = {
     "es": "Ir al vivo",
     "ru": "Перейти в эфир"
   },
+  "control.hdr": {
+    "ar-XB": "[HDR]",
+    "ca": "HDR",
+    "en": "HDR",
+    "en-XA": "[HDR ~~~]",
+    "es": "HDR",
+    "ru": "HDR"
+  },
   "control.live": {
     "ar-XB": "[LIVE]",
     "ca": "EN DIRECTE",

@@ -160,6 +160,7 @@ export declare const LuxUiIntent: Readonly<{
   TOGGLE_ERROR_DETAILS: 59;
   POINTER_LEFT_PLAYER: 60;
   POINTER_ENTERED_PLAYER: 61;
+  SET_PICTURE_RANGE: 62;
 }>;
 
 export type LuxUiIntentName = keyof typeof LuxUiIntent;

@@ -258,6 +258,17 @@
       }
     },
     {
+      "key": "control.hdr",
+      "description": "Accessible label for the HDR range toggle in the control bar.",
+      "arguments": {},
+      "locales": {
+        "en": "HDR",
+        "ru": "HDR",
+        "es": "HDR",
+        "ca": "HDR"
+      }
+    },
+    {
       "key": "control.play",
       "description": "Accessible label for the play control.",
       "arguments": {},
