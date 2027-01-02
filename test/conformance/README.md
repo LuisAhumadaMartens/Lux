@@ -30,11 +30,18 @@ generated media can be bundled for simulator playback.
 | Published stream | Coverage | Offline test |
 | --- | --- | --- |
 | `dashif-testvector-multi-period` | 594 seconds of H.264 and AAC in numbered fragmented MP4 segments, with continuous audio and video across the period boundary at 250 seconds | `conformance.dash_playback.lux-dash-multi-period` |
+| `tears-of-steel-720p-h264-mp3-mov` | Progressive QuickTime over HTTP with H.264 Main Level 3.1 at 1280×534 and 24 fps and stereo MP3 at 44.1 kHz | Apple sample `SmokeTests.testBundledQuickTimePlaysWithoutAnExternalHost` |
 
 The generated multi-period stream uses AAC-LC. The published stream declares HE-AAC v2 and remains in
 the scheduled desktop suite and the Apple sample. To regenerate the offline fixture, run
 `python3 tools/conformance/assets.py --offline fetch --ids lux-dash-multi-period` from the repository root
 with FFmpeg and an FFprobe build that supports DASH.
+
+The bundled QuickTime clip uses a ten-second test pattern and stereo tones.
+Regenerate it with `bash test/fixtures/apple_sample/generate_progressive.sh test/fixtures/apple_sample`
+from the repository root. The Apple sample packages the clip in the simulator test bundle and serves it over
+loopback HTTP. The published QuickTime test and its download verification stay in place pending simulator
+coverage of the generated clip across Apple platforms.
 
 ## Entry kinds
 

@@ -93,6 +93,7 @@ final class LoopbackServer: Sendable {
         switch (name as NSString).pathExtension {
         case "m3u8": "application/vnd.apple.mpegurl"
         case "vtt": "text/vtt"
+        case "mov": "video/quicktime"
         default: "video/mp4"
         }
     }

@@ -143,7 +143,11 @@ class PrepareTest(unittest.TestCase):
             self.assertTrue((output / "TVIcons.xcassets" /
                              f"{tv_icons.BRAND_ASSETS}.brandassets/Contents.json").is_file())
             self.assertTrue((output / "Fixtures/master.m3u8").is_file())
+            clip = pathlib.Path("test/fixtures/apple_sample/progressive-h264-mp3.mov")
+            self.assertEqual((output / "Fixtures" / clip.name).read_bytes(),
+                             (ROOT / clip).read_bytes())
             self.assertFalse((output / "Fixtures/generate.sh").exists())
+            self.assertFalse((output / "Fixtures/generate_progressive.sh").exists())
 
 
 SVG = "{http://www.w3.org/2000/svg}"
