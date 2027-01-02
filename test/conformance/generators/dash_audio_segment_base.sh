@@ -46,7 +46,7 @@ path = pathlib.Path(sys.argv[1])
 document = ET.parse(path)
 root = document.getroot()
 root.set("profiles", "urn:mpeg:dash:profile:isoff-on-demand:2011")
-root.set("mediaPresentationDuration", "PT10M53.8S")
+root.set("mediaPresentationDuration", "PT10M53S")
 for representation in root.iter(tag("Representation")):
     media = path.with_name(representation.findtext(tag("BaseURL")))
     start, end = index_range(media.read_bytes())
