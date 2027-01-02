@@ -10289,12 +10289,23 @@ TEST_F(LayoutTest, TheSettingsPanelFollowsTheSizeOfThePlayer) {
   EXPECT_TRUE(small.MenuCoversChrome());
 }
 
+void TouchMenuInQuality(umbra::ui::Harness& harness) {
+  harness.Send(umbra::ui::UseInput{.kind = umbra::ui::InputKind::kTouch});
+  MenuInQuality(harness);
+}
+
 TEST_F(LayoutTest, ACompactTouchPanelLeavesTwentyPixelsOfPicture) {
   settings_menu_ = "panel";
   volume_touch_ = true;
   for (const float width : {339.0F, 400.0F, 479.0F}) {
     for (const auto open : {MenuOpen, MenuInQuality}) {
-      const Layout layout = Compute(open, Size{width, 225});
+      const Layout layout = Compute(
+          [open](umbra::ui::Harness& harness) {
+            harness.Send(
+                umbra::ui::UseInput{.kind = umbra::ui::InputKind::kTouch});
+            open(harness);
+          },
+          Size{width, 225});
       ASSERT_TRUE(layout.menu.has_value());
       ASSERT_TRUE(layout.menu->look.has_value());
       EXPECT_TRUE(layout.MenuCoversChrome());
@@ -10304,7 +10315,7 @@ TEST_F(LayoutTest, ACompactTouchPanelLeavesTwentyPixelsOfPicture) {
       EXPECT_LE(layout.menu->rows.back().hit.Bottom(), 205);
     }
   }
-  const Layout inset = Compute(MenuInQuality, Size{480, 270});
+  const Layout inset = Compute(TouchMenuInQuality, Size{480, 270});
   ASSERT_TRUE(inset.menu.has_value());
   EXPECT_FALSE(inset.menu->full_player);
   EXPECT_FLOAT_EQ(inset.menu->panel.x, 178);
@@ -10317,7 +10328,7 @@ TEST_F(LayoutTest, ATouchSettingsPanelCoversChromeAtTabletWidths) {
   for (const float width : {620.0F, 799.0F}) {
     const Size viewport{width, width * 9.0F / 16.0F};
     volume_touch_ = true;
-    const Layout touch = Compute(MenuInQuality, viewport);
+    const Layout touch = Compute(TouchMenuInQuality, viewport);
     ASSERT_TRUE(touch.menu.has_value());
     EXPECT_EQ(touch.viewport_controls, umbra::ui::ViewportControls::kWide);
     EXPECT_TRUE(touch.MenuCoversChrome());
@@ -10330,7 +10341,7 @@ TEST_F(LayoutTest, ATouchSettingsPanelCoversChromeAtTabletWidths) {
     EXPECT_FLOAT_EQ(mouse.menu->panel.Bottom(), viewport.height - 72.0F);
   }
   volume_touch_ = true;
-  const Layout beyond_tablet = Compute(MenuInQuality, Size{800, 450});
+  const Layout beyond_tablet = Compute(TouchMenuInQuality, Size{800, 450});
   ASSERT_TRUE(beyond_tablet.menu.has_value());
   EXPECT_FALSE(beyond_tablet.MenuCoversChrome());
 }
@@ -10343,15 +10354,15 @@ TEST_F(LayoutTest, AThemeCanChooseTouchMenuCoverageAndInset) {
   volume_touch_ = true;
   for (const char* style : {"panel", "sheet"}) {
     settings_menu_ = style;
-    const Layout wide = Compute(MenuInQuality, Size{749, 420});
+    const Layout wide = Compute(TouchMenuInQuality, Size{749, 420});
     ASSERT_TRUE(wide.menu);
     EXPECT_TRUE(wide.MenuCoversChrome());
     EXPECT_FLOAT_EQ(wide.menu->panel.Bottom(), 404);
     EXPECT_GE(wide.menu->panel.y, 16);
-    const Layout outside = Compute(MenuInQuality, Size{750, 420});
+    const Layout outside = Compute(TouchMenuInQuality, Size{750, 420});
     ASSERT_TRUE(outside.menu);
     EXPECT_FALSE(outside.MenuCoversChrome());
-    const Layout compact = Compute(MenuInQuality, Size{400, 225});
+    const Layout compact = Compute(TouchMenuInQuality, Size{400, 225});
     ASSERT_TRUE(compact.menu);
     EXPECT_EQ(compact.menu->panel, (Rect{0, 0, 400, 193}));
   }

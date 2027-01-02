@@ -3099,8 +3099,7 @@ std::optional<ControlId> Layout::HitUpNext(Point point) const {
 std::optional<float> TouchMenuInset(const LayoutInput& input) {
   const auto& modes = input.view_model->modes;
   const auto [width, height] = input.viewport;
-  if ((!input.volume_touch && !modes.touch_input) || modes.ad_active ||
-      height > width ||
+  if (!modes.touch_input || modes.ad_active || height > width ||
       width >= static_cast<float>(modes.touch_menu_cover_below_px)) {
     return std::nullopt;
   }

@@ -850,7 +850,7 @@ TEST_P(ThemeMatrixTest, TouchSettingsPanel) {
     rig->harness.AdvanceMillis(400);
     const RgbaImage image = rig->Render();
     const Layout& layout = rig->ui->GetLayout();
-    ASSERT_TRUE(layout.touch_input);
+    ASSERT_TRUE(rig->harness.Driver().TakeSnapshot()->modes.touch_input);
     ASSERT_TRUE(layout.menu.has_value());
     EXPECT_EQ(layout.MenuCoversChrome(), width < 800);
     testing::ExpectGolden(absl::StrCat("menu_panel_touch_", width, "x", height),
