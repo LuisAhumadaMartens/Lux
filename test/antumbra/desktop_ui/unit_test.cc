@@ -1138,6 +1138,7 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
                 .fraction,
             0.25);
   EXPECT_TRUE(translator.Dragging());
+  EXPECT_TRUE(translator.TouchKeepsTrackAwake());
 
   SDL_Event motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;
