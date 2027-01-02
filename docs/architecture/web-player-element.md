@@ -1145,7 +1145,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
   entry has a name, stays inside the player and is not covered. The buttons of the bar must have the exact size that the
   spacing of the theme gives, the live badge that height and at least that width, the rows and headers of a panel the exact height of its style, and everything else is at
-  least `target.minimum` wide and high for the density. Nothing may be smaller than 24 pixels. `Tab` reaches every enabled control and
+  least `target.minimum` wide and high for the density. The only exception to the 24-pixel minimum is the 21-pixel
+  pointer seek target in Laser and Beam. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled

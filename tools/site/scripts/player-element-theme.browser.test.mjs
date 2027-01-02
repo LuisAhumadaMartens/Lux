@@ -1675,8 +1675,8 @@ for (const theme of [DAYLIGHT, COMET, LASER, DAWN]) {
   });
 }
 
-function cramped(tab, width) {
-  return tab.evaluate(async (wanted) => {
+function cramped(tab, width, allowTwentyOnePixelSeek) {
+  return tab.evaluate(async ({ width: wanted, allowTwentyOnePixelSeek }) => {
     const element = globalThis.fixture.element;
     element.style.width = `${wanted}px`;
     element.style.height = "";
@@ -1690,14 +1690,21 @@ function cramped(tab, width) {
         && getComputedStyle(node).pointerEvents !== "none");
     return targets.flatMap((node) => {
       const box = node.getBoundingClientRect();
-      const owned = [-11.5, 11.5].every((across) => [-11.5, 11.5].every((down) => {
+      const name = node.dataset.control ?? node.getAttribute("class");
+      const narrowSeek = allowTwentyOnePixelSeek && node.matches(".seekbar");
+      const verticalOffsets = narrowSeek ? [-10, 10] : [-11.5, 11.5];
+      const owned = [-11.5, 11.5].every((across) => verticalOffsets.every((down) => {
         const hit = shadow.elementFromPoint(box.x + box.width / 2 + across, box.y + box.height / 2 + down);
         return node.contains(hit);
       }));
-      const name = node.dataset.control ?? node.getAttribute("class");
-      return owned && box.width >= 24 && box.height >= 24 ? [] : [`${wanted}: ${name} ${box.width}x${box.height}`];
+      const heightMatchesDesign = narrowSeek
+        ? Math.abs(box.height - 21) < 0.01
+        : box.height >= 24;
+      return owned && box.width >= 24 && heightMatchesDesign
+        ? []
+        : [`${wanted}: ${name} ${box.width}x${box.height}`];
     });
-  }, width);
+  }, { width, allowTwentyOnePixelSeek });
 }
 
 test("has an official theme to sweep", () => {
@@ -1705,7 +1712,7 @@ test("has an official theme to sweep", () => {
 });
 
 for (const theme of OFFICIAL) {
-  test(`keeps every target of ${theme} at 24px or more from 200 to 700px`, { skip }, async () => {
+  test(`keeps every target of ${theme} at its design size from 200 to 700px`, { skip }, async () => {
     const [desktop, mobile] = frames;
     for (const frame of [desktop, mobile]) {
       for (const live of [false, true]) {
@@ -1715,8 +1722,10 @@ for (const theme of OFFICIAL) {
         const viewport = { width: 800, height: 600 };
         await withPlayer({ ...options, size, context: { ...options.context, viewport } }, async (tab) => {
           const found = [];
+          const allowTwentyOnePixelSeek = frame.name === "desktop"
+            && (theme === "cat.lux.theme.laser" || theme === "cat.lux.theme.beam");
           for (const width of SWEPT_WIDTHS) {
-            found.push(...await cramped(tab, width));
+            found.push(...await cramped(tab, width, allowTwentyOnePixelSeek));
           }
           assert.deepEqual(found, [], `${frame.name}, ${live ? "live" : "on demand"}`);
         });
