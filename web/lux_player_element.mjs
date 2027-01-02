@@ -6523,7 +6523,9 @@ export class LuxPlayerElement extends HTMLElement {
       this.#root.removeAttribute("data-live-time");
     }
     const splitClock = !this.#themeLayout.combinedTime && this.#sections.progress?.time_mode?.startsWith("split");
-    const mark = range?.bar.live && !splitClock ? this.#timeSeparator(false) : null;
+    const mark = this.#themeLayout.active && range?.bar.live && !splitClock
+      ? this.#timeSeparator(false)
+      : null;
     if (range?.bar.live && splitClock) {
       this.#root.style.setProperty("--split-live-clock-width", range.length >= 3600e6 ? "7.4ch" : range.length >= 600e6 ? "5.4ch" : "4.6ch");
     }
