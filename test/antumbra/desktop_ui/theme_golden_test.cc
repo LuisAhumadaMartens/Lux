@@ -34,6 +34,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "player_fixture.h"
 #include "scenarios.h"
+#include "theme_caption_appearance.h"
 #include "ui_rig.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/json.h"
@@ -267,6 +268,8 @@ class ThemeMatrixTest : public UiGpuTest {
     }
     Present(rig->harness, state);
     if (caption) {
+      rig->ui->SetCaptionAppearance(
+          testing::ThemeCaptionAppearance(feed->Settings()));
       rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
     }
     if (prepare) {
