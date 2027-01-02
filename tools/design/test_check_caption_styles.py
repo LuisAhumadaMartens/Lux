@@ -17,7 +17,7 @@ class CaptionStylesTest(unittest.TestCase):
         (self.root / "captions").mkdir()
         self.files = {
             name: check_caption_styles.load_json(ROOT / "captions" / name)
-            for name in ("caption-style.schema.json", "cases.json", "default.json")
+            for name in ("caption-style.schema.json", "cases.json", "default.json", "soft.json")
         }
 
     def run_with(self, **changed):
