@@ -5,6 +5,7 @@ import { defineConfig, passthroughImageService } from 'astro/config';
 import rehypeMermaid from 'rehype-mermaid';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { assembleStyles } from './scripts/assemble-styles.mjs';
 import { applyPolicy, documentationPolicy } from './scripts/content-security-policy.mjs';
 import { generateWebIcons } from './scripts/generate-brand-icons.mjs';
 import { sidebar } from './src/docs.mjs';
@@ -65,6 +66,7 @@ export default defineConfig({
               name: 'lux-brand-icons',
               hooks: {
                 'astro:build:done': async ({ dir }) => {
+                  await assembleStyles(dir);
                   await generateWebIcons(fileURLToPath(dir));
                   await generateSocialImages(fileURLToPath(dir));
                   await generateWebFont(dir);

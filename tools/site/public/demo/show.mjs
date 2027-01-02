@@ -1,6 +1,7 @@
 import { engineReady } from "./home.mjs";
-import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
+import { captionMode, followLanguage, homeFilm, matchScreen } from "./home-source.mjs";
 import { createMenu, createPlaces, guardFocus } from "./places.mjs";
+import { addSubtitles, withTracks } from "./subtitles.mjs";
 import { sceneLoader, takeTurns } from "./turns.mjs";
 
 const show = document.getElementById("show");
@@ -63,18 +64,9 @@ function mark(name, value) {
   window.dispatchEvent(new Event("luxchoices"));
 }
 
-function withTracks(use) {
-  const tracks = [...player.getTextTracks()];
-  try {
-    use(tracks);
-  } finally {
-    for (const track of tracks) track.dispose();
-  }
-}
-
 const change = {
   theme: value => player.setSetting("ui.theme.id", "cat.lux.theme." + value),
-  track: value => withTracks(tracks => {
+  track: value => withTracks(player, tracks => {
     for (const track of tracks) track.mode = track.language === value ? captionMode.showing : captionMode.disabled;
   }),
   height(value) {
@@ -324,10 +316,7 @@ const ready = sceneLoader(async retry => {
     element.attachPlayer(made);
     element.src = homeFilm;
     made.currentTime = startAt;
-    for (const subtitle of homeSubtitles) {
-      const url = new URL("../films/" + subtitle.file, import.meta.url).href;
-      made.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language).dispose();
-    }
+    addSubtitles(made);
     choose("track", trackChoice ?? document.documentElement.lang.split("-")[0]);
     open(current);
   } catch (error) {
@@ -449,7 +438,7 @@ window.addEventListener("luxlanguage", () => {
   label();
   if (player) {
     element.labels = {};
-    withTracks(tracks => {
+    withTracks(player, tracks => {
       followLanguage(tracks, document.documentElement.lang);
       if (tracks.some(track => track.language === language && track.mode === captionMode.showing)) {
         if (trackChoice) trackChoice = language;

@@ -1,4 +1,5 @@
-import { captionMode, followLanguage, homeFilm, homeSubtitles, matchScreen } from "./home-source.mjs";
+import { followLanguage, homeFilm, matchScreen } from "./home-source.mjs";
+import { addSubtitles, withTracks } from "./subtitles.mjs";
 import { sceneLoader, takeTurns } from "./turns.mjs";
 
 const get = id => document.getElementById(id);
@@ -13,24 +14,6 @@ const idleBufferMs = 5000;
 let attaching;
 let failed = false;
 
-function tracks() {
-  return player.player ? [...player.player.getTextTracks()] : [];
-}
-
-function release(list) {
-  for (const track of list) track.dispose();
-}
-
-function addSubtitles(engine) {
-  const language = document.documentElement.lang.split("-")[0];
-  for (const subtitle of homeSubtitles) {
-    const url = new URL("../films/" + subtitle.file, import.meta.url).href;
-    const track = engine.player.addTextTrackFromUrl(url, 0, subtitle.label, subtitle.language);
-    track.mode = subtitle.language === language ? captionMode.showing : captionMode.disabled;
-    track.dispose();
-  }
-}
-
 async function loadPlayer() {
   const [{ defineLuxPlayer }, { loadEngine }] = await Promise.all([import("lux/player-element"), import("./engine.mjs")]);
   defineLuxPlayer();
@@ -43,7 +26,7 @@ async function loadPlayer() {
     engine.player.setSetting(bufferGoal, idleBufferMs);
     player.attachPlayer(engine.player);
     player.src = homeFilm;
-    addSubtitles(engine);
+    addSubtitles(engine.player, document.documentElement.lang);
     player.addEventListener("play", () => engine.player.setSetting(bufferGoal, fullBufferMs), { once: true });
     return engine;
   } catch (error) {
@@ -105,10 +88,10 @@ centre.addEventListener("click", async () => {
 player.addEventListener("playing", () => message.hidden = true);
 centre.disabled = false;
 window.addEventListener("luxlanguage", () => {
-  if (player.player) player.labels = {};
-  const list = tracks();
-  followLanguage(list, document.documentElement.lang);
-  release(list);
+  if (player.player) {
+    player.labels = {};
+    withTracks(player.player, tracks => followLanguage(tracks, document.documentElement.lang));
+  }
 });
 
 function prepare() {
