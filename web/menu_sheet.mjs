@@ -187,6 +187,9 @@ ${ROOT}[data-menu-style="sheet"][data-small] {
   --menu-pad-bottom: var(--menu-pad-block);
   background: var(--sheet-small-glass);
 }
+${ROOT}[data-small][data-sheet-touch-landscape] {
+  max-height: var(--sheet-compact-height);
+}
 ${ROOT}[data-portrait] {
   --menu-corner-radius: var(--sheet-radius);
   inset: var(--sheet-portrait-inset);
@@ -543,7 +546,7 @@ export function applySheetMenu(menu, style, context) {
   menu.setAttribute("data-menu-sheet", "");
   const small = context.small && !context.portrait;
   menu.toggleAttribute("data-sheet-touch-landscape", style === "sheet" && context.touch
-    && !context.portrait && !small && context.width < SHEET_TOUCH_LANDSCAPE_WIDTH);
+    && !context.portrait && context.width < SHEET_TOUCH_LANDSCAPE_WIDTH);
   const flags = {
     portrait: context.portrait, touch: context.touch, small, compact: context.compact && !context.portrait,
     narrow: context.narrow, mirrored: context.mirrored,

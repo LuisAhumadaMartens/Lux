@@ -221,7 +221,7 @@ class SheetMenu {
   [[nodiscard]] bool Full() const { return small_; }
 
   [[nodiscard]] bool TouchLandscapeSheet() const {
-    return !drawer_ && touch_ && !portrait_ && !Full() &&
+    return !drawer_ && touch_ && !portrait_ &&
            input_->viewport.width < kTouchLandscapeWidth;
   }
 
@@ -931,7 +931,8 @@ class SheetMenu {
   [[nodiscard]] Rect Frame(float content) const {
     const auto [width, height] = input_->viewport;
     if (Full()) {
-      return {0, 0, width, height};
+      const float clearance = TouchLandscapeSheet() ? 2 * kCompactInset : 0;
+      return {0, 0, width, std::max(0.0F, height - clearance)};
     }
     if (portrait_) {
       const float inset = kPortraitInset;

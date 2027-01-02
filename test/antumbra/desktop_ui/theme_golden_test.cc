@@ -622,6 +622,7 @@ TEST_P(ThemeMatrixTest, TheSettingsSheetAndDrawerShowEverySection) {
     expect("400x225", 400, 225, kDesktop, opened_menu);
     expect("390x693", 390, 693, kDesktop, opened_menu);
     if (kind == "sheet") {
+      expect("400x225_touch", 400, 225, kMobile, opened_menu);
       expect("700x394_touch", 700, 394, kMobile, opened_menu);
     }
     expect("tv", 1920, 1080, kTv, [](testing::DriverHarness& harness) {

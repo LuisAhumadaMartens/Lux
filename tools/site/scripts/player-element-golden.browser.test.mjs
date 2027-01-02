@@ -220,7 +220,7 @@ test("a list, sheet and drawer share their settings surface and choice rows with
 test("sheet and drawer settings use the designed compact geometry", async () => {
   for (const style of ["sheet", "drawer"]) {
     for (const [width, height, layout] of [
-      [400, 225, "desktop"], [600, 338, "desktop"],
+      [400, 225, "desktop"], [400, 225, "mobile"], [600, 338, "desktop"],
       [620, 394, "mobile"], [799, 394, "mobile"], [800, 394, "mobile"],
       [700, 394, "desktop"], [390, 693, "mobile"],
     ]) {
@@ -247,6 +247,7 @@ test("sheet and drawer settings use the designed compact geometry", async () => 
         if (width === 400) {
           assert.deepEqual(measurement.close, [8, 10, 26, 26], name);
           assert.equal(measurement.padding, drawer ? "14px 12px 16px" : "10px 14px", name);
+          assert.equal(measurement.bottom, !drawer && layout === "mobile" ? 20 : 0, name);
         } else if (width === 600) {
           const inset = drawer ? 14 : 15;
           assert.deepEqual(measurement.close, [inset, inset, 26, 26], name);

@@ -747,6 +747,10 @@ TEST_F(ThemeAuditTest, SheetsAndDrawersMatchCompactSettingsGeometry) {
     ASSERT_TRUE(compact.menu && compact.menu->close &&
                 compact.menu->close->icon);
     const bool drawer = audited.layout == "edge";
+    const Layout small_touch = Place({400, 225}, true, true);
+    ASSERT_TRUE(small_touch.menu);
+    EXPECT_EQ(small_touch.menu->panel.y, 0);
+    EXPECT_EQ(small_touch.menu->panel.height, drawer ? 225 : 205);
     const float icon_inset = drawer ? 16 : 17;
     EXPECT_EQ(compact.menu->panel.Right() - compact.menu->close->icon->Right(),
               icon_inset);
