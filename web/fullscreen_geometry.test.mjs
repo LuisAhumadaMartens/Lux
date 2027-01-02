@@ -67,8 +67,8 @@ test("the turn back into a scaled host translates in layout pixels", () => {
   const scale = fullscreenHostScale(inline, 320, 180, false);
   assert.deepEqual(scale, { x: .5, y: .5 });
   assert.deepEqual(fullscreenTurnFrames(fullscreen, inline, true, false, scale), [
-    { translate: "calc(0px + 200px) calc(0px + 590px)", rotate: "90deg", scale: "5" },
-    { translate: "0px 0px", rotate: "0deg", scale: "1" },
+    { width: "1600px", height: "800px", translate: "calc(0px + -440px) calc(0px + 280px)", rotate: "90deg" },
+    { width: "320px", height: "180px", translate: "0px 0px", rotate: "0deg" },
   ]);
 });
 
@@ -76,11 +76,11 @@ test("the turn animation keeps the two centres aligned and grows along the long 
   const inline = { left: 20, top: 60, width: 320, height: 180 };
   const fullscreen = { left: 0, top: 0, width: 400, height: 800 };
   assert.deepEqual(fullscreenTurnFrames(inline, fullscreen, false, true), [
-    { translate: "calc(-50% + -20px) calc(-50% + -250px)", rotate: "0deg", scale: "0.4" },
-    { translate: "-50% -50%", rotate: "90deg", scale: "1" },
+    { width: "320px", height: "180px", translate: "calc(-50% + -20px) calc(-50% + -250px)", rotate: "0deg" },
+    { width: "800px", height: "400px", translate: "-50% -50%", rotate: "90deg" },
   ]);
   assert.deepEqual(fullscreenTurnFrames(fullscreen, inline, true, false), [
-    { translate: "calc(0px + 20px) calc(0px + 250px)", rotate: "90deg", scale: "2.5" },
-    { translate: "0px 0px", rotate: "0deg", scale: "1" },
+    { width: "800px", height: "400px", translate: "calc(0px + -220px) calc(0px + 140px)", rotate: "90deg" },
+    { width: "320px", height: "180px", translate: "0px 0px", rotate: "0deg" },
   ]);
 });

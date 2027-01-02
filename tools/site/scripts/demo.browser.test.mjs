@@ -841,6 +841,9 @@ async function guideTheme(example) {
   const fragment = JSON.parse(await readFile(join(guideExamples, `${example}.json`), "utf8"));
   const id = "cat.lux.test.guide";
   Object.assign(files["theme.json"], { ...fragment, id });
+  if (example === "captions-toggle") {
+    files["theme.json"].icons.captions_on = files["theme.json"].icons.captions;
+  }
   const timing = Object.values(fragment.animations)[0];
   return { id, bundle: JSON.stringify({ bundle: 1, files }), timing };
 }
@@ -991,11 +994,12 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
     }, null, { timeout: 20000 });
     const appearance = await page.evaluate(() => {
       const root = document.getElementById("player").shadowRoot;
-      const style = getComputedStyle(root.querySelector("[data-caption-cue]"));
+      const cue = root.querySelector("[data-caption-cue]");
+      const style = getComputedStyle(cue);
       return {
         color: style.color,
         box: style.backgroundImage,
-        window: style.backgroundColor,
+        background: style.backgroundColor,
         shadow: style.textShadow,
         padding: Number.parseFloat(style.paddingTop),
         radius: Number.parseFloat(style.borderTopLeftRadius),
@@ -1004,7 +1008,7 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
     assert.deepEqual(appearance, {
       color: "rgb(255, 255, 255)",
       box: "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))",
-      window: "rgba(0, 0, 0, 0)",
+      background: "rgba(0, 0, 0, 0)",
       shadow: "rgba(0, 0, 0, 0.85) 0px 0px 2px, rgba(0, 0, 0, 0.75) 0px 1px 4px, rgba(0, 0, 0, 0.5) 0px 2px 12px",
       padding: 0,
       radius: 0,

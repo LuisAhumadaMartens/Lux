@@ -3720,6 +3720,23 @@ TEST_F(LayoutTest, EdgeTouchTargetsFollowTheirGlyphsAndWinOverTheSeekLine) {
       EXPECT_EQ(
           live.HitTest({badge->badge.Centre().x, badge->hit.Bottom() - 1}),
           ControlId::kLive);
+      ASSERT_TRUE(live.time_box.has_value());
+      ASSERT_TRUE(live.time_touch.has_value());
+      ASSERT_TRUE(live.live_clock_separator.has_value());
+      const Rect clock = *live.time_box;
+      const Rect hit = *live.time_touch;
+      const float text_height = live.time_font_size * kTimeLineHeight;
+      for (const Point point :
+           {Point{clock.Centre().x, clock.Centre().y - text_height / 2 - 19},
+            Point{clock.Centre().x, clock.Centre().y + text_height / 2 + 3},
+            Point{clock.x + 1, clock.Centre().y},
+            Point{clock.Right() + 7, clock.Centre().y}}) {
+        EXPECT_EQ(live.TouchClockAt(point), TimeSide::kPrimary);
+        EXPECT_FALSE(live.HitTest(point));
+      }
+      EXPECT_LT(badge->hit.Right(), clock.x);
+      EXPECT_NEAR(clock.x - hit.x, 8, 0.001);
+      EXPECT_NEAR(hit.Right() - clock.Right(), 8, 0.001);
     }
   }
 }
@@ -7904,12 +7921,31 @@ TEST_F(ComposeTest, PositionsAdvanceAtDisplayRatesWithoutNewSnapshots) {
   Compute(testing::Playing, Size{480, 270});
   const std::int64_t base = snapshot_->seek_bar.playhead.anchor_us;
   std::int64_t previous = ExtrapolatedPosition(snapshot_->seek_bar, base);
+  double previous_fraction = PlayheadFraction(snapshot_->seek_bar, previous);
   const std::int64_t frame_us = 1'000'000 / 144;
   for (int frame = 1; frame <= 144; ++frame) {
     const std::int64_t position =
         ExtrapolatedPosition(snapshot_->seek_bar, base + (frame * frame_us));
     EXPECT_GT(position, previous);
+    const double fraction = PlayheadFraction(snapshot_->seek_bar, position);
+    EXPECT_GT(fraction, previous_fraction);
     previous = position;
+    previous_fraction = fraction;
+  }
+}
+
+TEST_F(ComposeTest, APausedPlayheadStaysPutAcrossDisplayFrames) {
+  Compute(testing::Paused, Size{480, 270});
+  const std::int64_t base = snapshot_->seek_bar.playhead.anchor_us;
+  const std::int64_t position = ExtrapolatedPosition(snapshot_->seek_bar, base);
+  const double fraction = PlayheadFraction(snapshot_->seek_bar, position);
+  const std::int64_t frame_us = 1'000'000 / 144;
+  for (int frame = 1; frame <= 144; ++frame) {
+    const std::int64_t time = base + (frame * frame_us);
+    const std::int64_t current =
+        ExtrapolatedPosition(snapshot_->seek_bar, time);
+    EXPECT_EQ(current, position);
+    EXPECT_DOUBLE_EQ(PlayheadFraction(snapshot_->seek_bar, current), fraction);
   }
 }
 

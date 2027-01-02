@@ -726,9 +726,12 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     const insets = { top: 47, right: 13, bottom: 34, left: 21 };
     await page.evaluate((insets) => {
       const { element } = globalThis.fixture;
-      const [sheet] = element.shadowRoot.querySelector(".frame").shadowRoot.adoptedStyleSheets;
-      sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
-        .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
+      for (const shadow of [element.shadowRoot, element.shadowRoot.querySelector(".frame").shadowRoot]) {
+        for (const sheet of shadow.adoptedStyleSheets) {
+          sheet.replaceSync([...sheet.cssRules].map((rule) => rule.cssText).join("\n")
+            .replace(/env\(safe-area-inset-(top|right|bottom|left)\)/g, (_, side) => `${insets[side]}px`));
+        }
+      }
       document.body.style.cssText = "margin: 0; padding: 400px 0 1000px";
       document.documentElement.style.cssText =
         "overflow-x: clip !important; overflow-y: scroll; overscroll-behavior-y: contain !important";
@@ -4944,6 +4947,88 @@ test(`${browserName} shows the destination frame after a paused backward seek to
       assert.ok(Math.abs(time - target) < 0.001, JSON.stringify(shown));
       assert.equal(paused, true);
     }
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
+test(`${browserName} shows the destination frame after dragging back to unbuffered DASH media`, {
+  skip: skipDesktop,
+}, async (context) => {
+  const { page, failures, close } = await openEngine({}, "/seek-stamped/manifest.mpd");
+  try {
+    if (!(await mediaSourceSupports(page, { mseType: 'video/mp4; codecs="avc1.64000c"' }))) {
+      context.skip("MediaSource does not support H.264");
+      return;
+    }
+    await page.waitForFunction(() => globalThis.fixture.player.duration === 12);
+    await fixture(page, ({ player }) => player.pause());
+    await page.waitForFunction(() => globalThis.fixture.player.paused);
+    for (const target of [3.62, 2.1, 5.98, 9.5]) {
+      await fixture(page, ({ player }, time) => { player.currentTime = time; }, target);
+      await page.waitForFunction((time) => {
+        const { element, player } = globalThis.fixture;
+        const video = element.videoElement;
+        if (player.seeking || video.seeking || Math.abs(player.currentTime - time) >= 0.02) return false;
+        const segmentEnd = (Math.floor(time / 2) + 1) * 2;
+        const ranges = video.buffered;
+        for (let index = 0; index < ranges.length; index += 1) {
+          const end = ranges.end(index);
+          if (ranges.start(index) <= time && time < end && end >= segmentEnd - 0.04) return true;
+        }
+        return false;
+      }, target);
+    }
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
+      const ranges = element.videoElement.buffered;
+      for (let index = 0; index < ranges.length; index += 1) {
+        if (ranges.start(index) <= 7.3 && ranges.end(index) >= 7.3) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
+    assert.ok(track);
+    const y = track.y + track.height / 2;
+    await page.mouse.move(track.x + (track.width * 9.5) / 12, y);
+    await page.mouse.down();
+    await page.mouse.move(track.x + (track.width * 7.3) / 12, y, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => {
+      const { player } = globalThis.fixture;
+      return !player.seeking && Math.abs(player.currentTime - 7.3) < 0.05;
+    });
+
+    const shown = await fixture(page, async ({ element, player }) => {
+      const { createCanvasStampReader } = await import("/web/evidence.mjs");
+      const read = createCanvasStampReader();
+      const video = element.videoElement;
+      const deadline = performance.now() + 10000;
+      let held = null;
+      let stamp = null;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        const picture = read(video);
+        const current = picture === null ? null : picture & 0xffffff;
+        if (video.seeking || Math.abs(player.currentTime - 7.3) >= 0.05 || current !== 182) {
+          held = null;
+        } else {
+          held ??= performance.now();
+        }
+        if (held !== null && performance.now() - held >= 1000) {
+          stamp = current;
+          break;
+        }
+      }
+      return { stamp, time: player.currentTime, paused: player.paused };
+    });
+    assert.equal(shown.stamp, 182);
+    assert.ok(Math.abs(shown.time - 7.3) < 0.05);
+    assert.equal(shown.paused, true);
     assert.deepEqual(failures, []);
   } finally {
     await close();

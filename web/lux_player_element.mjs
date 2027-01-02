@@ -305,18 +305,6 @@ dialog[open] {
   background: var(--lux-color-surface-base);
   overflow: hidden;
 }
-dialog[open] > slot[name="fullscreen"]::slotted(.root:not([data-turned])) {
-  position: absolute !important;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
-  width: auto !important;
-  height: auto !important;
-}
-dialog[open] > slot[name="fullscreen"]::slotted(.root[data-turned]) {
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) !important;
-  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2) !important;
-  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-  height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) !important;
-}
 dialog::backdrop {
   background: var(--lux-color-surface-base);
 }
@@ -374,15 +362,18 @@ const STYLE = `
   rotate: 90deg;
 }
 .frame[data-fullscreen="pseudo"] .root[data-turned] {
-  height: 100vw;
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
-.root[data-turned] :is(.controls, .captions) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .captions) {
   margin-bottom: env(safe-area-inset-left);
 }
-.root[data-turned] :is(.controls, .stats) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .stats) {
   margin-left: env(safe-area-inset-top);
 }
-.root[data-turned] :is(.controls, .menu) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .menu) {
   margin-right: env(safe-area-inset-bottom);
 }
 .rotate-hint {
@@ -1794,7 +1785,7 @@ input.volume {
   margin-inline: 0;
   gap: var(--lux-spacing-tight);
 }
-.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(.time, .live-clock-separator) {
   flex: none;
   min-width: 0;
   min-height: 0;
@@ -1802,6 +1793,15 @@ input.volume {
   font-size: var(--control-text, inherit);
   line-height: 1.35;
   white-space: nowrap;
+}
+.live-clock-separator {
+  margin-inline: calc(-1 * var(--control-gap));
+  pointer-events: none;
+}
+.live-clock-separator::before {
+  content: attr(data-mark) / "";
+  color: var(--lux-player-live-clock-separator);
+  margin: 0 var(--lux-player-live-clock-separator_margin, var(--control-live-clock-separator-margin));
 }
 .root[data-live-time][data-control-spacing] .controls .row:has(> [data-slot="live_clock"]) > .time:not([part~="time-secondary"]) {
   min-width: var(--split-live-clock-width);
@@ -1860,14 +1860,8 @@ input.volume {
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty) {
   position: relative;
   z-index: 1;
-  pointer-events: none;
 }
-.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time-value {
-  display: inline-block;
-  position: relative;
-  pointer-events: auto;
-}
-.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time-value::after {
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty)::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--control-time-above)) calc(-1 * var(--control-time-across)) calc(-1 * var(--control-time-below));
@@ -2666,6 +2660,7 @@ export class LuxPlayerElement extends ElementBase {
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
+  #presentation = "inline";
   #layoutObserver = null;
   #fitFrame = null;
   #captionsResized = false;
@@ -2902,6 +2897,10 @@ export class LuxPlayerElement extends ElementBase {
 
   get fullscreenMode() {
     return this.#presentationController.fullscreenMode;
+  }
+
+  get presentation() {
+    return this.#presentationController.presentation;
   }
 
   requestFullscreen(options) {
@@ -6521,6 +6520,23 @@ export class LuxPlayerElement extends ElementBase {
       this.#secondaryTimeText = secondary;
       this.#writeTimecode(secondaryNode, secondary);
     }
+    for (const clock of [time, timeSecondary]) {
+      let separator = clock.previousElementSibling;
+      if (!separator?.classList.contains("live-clock-separator")) separator = null;
+      const preceding = separator?.previousElementSibling ?? clock.previousElementSibling;
+      const mark = clock.getAttribute("data-live-time-separator");
+      const separate = this.#root.hasAttribute("data-touch-edge") && mark !== null && clock.textContent
+        && Boolean(preceding?.querySelector('button[data-control="live"]:not([hidden])'));
+      if (separate) {
+        if (separator === null) {
+          separator = element("span", { class: "live-clock-separator", "aria-hidden": "true" });
+          clock.before(separator);
+        }
+        separator.dataset.mark = mark;
+      } else {
+        separator?.remove();
+      }
+    }
   }
 
   #timeSeparator(padded = this.#sections.layout?.spacing === undefined) {
@@ -6529,24 +6545,18 @@ export class LuxPlayerElement extends ElementBase {
   }
 
   #writeTimecode(target, text) {
-    if (text === "") {
-      target.replaceChildren();
-      return;
-    }
-    const value = element("span", { class: "time-value" });
     const mark = this.#themeLayout.active ? this.#timeSeparator() : " / ";
     const split = mark.length === 1 ? text.indexOf(mark) : -1;
     if (split < 0) {
-      this.#writeClock(value, text);
-    } else {
-      const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
-        const node = element("span");
-        this.#writeClock(node, clock);
-        return node;
-      });
-      value.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
+      this.#writeClock(target, text);
+      return;
     }
-    target.replaceChildren(value);
+    const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
+      const node = element("span");
+      this.#writeClock(node, clock);
+      return node;
+    });
+    target.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
   }
 
   #writeClock(target, text) {
@@ -7259,9 +7269,7 @@ export class LuxPlayerElement extends ElementBase {
     const crossed = columns !== null && this.#menuShown?.path.length !== menu.path.length;
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt || crossed;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     const current = this.#root.getRootNode().activeElement;
     this.#syncMenuScroll();
     const scroller = columns === null ? menuScroll : current?.parentElement;
@@ -7383,9 +7391,7 @@ export class LuxPlayerElement extends ElementBase {
     });
     const moved = opening || this.#menuHighlight !== spot || rebuilt;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
       const panel = this.#playerRect(menuScroll);
@@ -7689,13 +7695,19 @@ export class LuxPlayerElement extends ElementBase {
       return;
     }
     if (this.#visibleControl(opener)) {
-      opener.focus({ preventScroll: true });
+      this.#focusFromUi(opener);
       return;
     }
     const target = this.#sections.focus?.target;
     const entry = target === null || target === undefined ? undefined : this.#controlNodes.get(target);
     const focusable = entry?.input ?? entry?.node;
-    (this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget()).focus({ preventScroll: true });
+    this.#focusFromUi(this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget());
+  }
+
+  #focusFromUi(target) {
+    if (target && this.dispatchEvent(new Event("beforeuifocus", { cancelable: true }))) {
+      target.focus({ preventScroll: true });
+    }
   }
 
   #applyFocus() {
@@ -7716,7 +7728,7 @@ export class LuxPlayerElement extends ElementBase {
       return;
     }
     if (active !== focusable) {
-      focusable.focus({ preventScroll: true });
+      this.#focusFromUi(focusable);
     }
   }
 
@@ -7852,6 +7864,10 @@ export class LuxPlayerElement extends ElementBase {
       this.#reportUiError(error);
     }
     this.#renderChrome();
+    if (this.#presentation !== presentation) {
+      this.#presentation = presentation;
+      this.dispatchEvent(new Event("presentationchange"));
+    }
   }
 
   #reportInput(kind) {

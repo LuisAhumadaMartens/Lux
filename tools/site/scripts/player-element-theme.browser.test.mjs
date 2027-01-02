@@ -1100,6 +1100,35 @@ test("television keeps list live clocks at their theme size and draws the live b
   }
 });
 
+test("edge live clocks keep their touch targets clear of the badge in both directions", { skip }, async () => {
+  for (const name of ["laser", "beam"]) {
+    const options = inFrame({
+      ...frames[1], size: { width: 960, height: 540 },
+      context: { ...frames[1].context, viewport: { width: 960, height: 540 } },
+    }, `cat.lux.theme.${name}`);
+    Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+    await withPlayer(options, async (tab) => {
+      for (const mirrored of [false, true]) {
+        await tab.evaluate((rtl) => globalThis.fixture.ui.update({ modes: { control_bar_rtl: rtl } }), mirrored);
+        const clock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await clock.waitFor();
+        const hits = await clock.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const box = node.getBoundingClientRect();
+          const x = box.x + box.width / 2;
+          const y = box.y + box.height / 2;
+          return [
+            [x, box.top - 19], [x, box.bottom + 3],
+            [box.left + 1, y], [box.right + 7, y],
+          ].map(([left, top]) => node.contains(shadow.elementFromPoint(left, top)));
+        });
+        assert.deepEqual(hits, [true, true, true, true], `${name} mirrored=${mirrored}`);
+        assert.equal(await tab.locator("lux-player .live-clock-separator").count(), 1);
+      }
+    });
+  }
+});
+
 function geometry(tab) {
   return tab.evaluate(async () => {
     const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));

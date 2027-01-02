@@ -1,3 +1,5 @@
+import pathlib
+import tempfile
 import time
 import unittest
 from unittest import mock
@@ -17,10 +19,18 @@ class SwiftCoverageTest(unittest.TestCase):
         for event in EVENT_TYPES:
             self.assertIn(f"`{event}`", output)
 
+    def test_report_lists_supporting_player_declarations(self):
+        output = report()
+        for declaration in (
+            "AudioTrack", "TimedMetadataKind", "VideoOutputResult", "VideoTrack"
+        ):
+            self.assertIn(f"`{declaration}`", output)
+
     def test_report_records_settings_and_registration_status(self):
         output = report()
         self.assertIn("lux_settings_get", output)
-        self.assertIn("Penumbra registration is excluded", output)
+        self.assertIn("`libpenumbra_apple_port.a`", output)
+        self.assertIn("no separate port registration entry point", output)
 
     def test_declarations_include_pointer_and_reference_return_types(self):
         header = mock.Mock()
@@ -53,6 +63,42 @@ class SwiftCoverageTest(unittest.TestCase):
         with mock.patch.object(swift_coverage, "declarations",
                                return_value=declarations - {"Pause"}):
             with self.assertRaisesRegex(RuntimeError, "Stale Player.*Pause"):
+                report()
+
+    def test_report_rejects_new_unclassified_supporting_header_declaration(self):
+        original_headers = swift_coverage.installed_headers
+        with tempfile.TemporaryDirectory() as directory:
+            replacement = pathlib.Path(directory) / "tracks.h"
+            source = (swift_coverage.PLAYER_HEADER.parent / "tracks.h").read_text(
+                encoding="utf-8"
+            )
+            replacement.write_text(
+                source
+                + "\nnamespace umbra::player {\n"
+                + "struct SwiftCoverageUnclassifiedTrack {};\n}\n",
+                encoding="utf-8",
+            )
+
+            def headers(root):
+                for name, header in original_headers(root):
+                    yield name, replacement if name == "umbra/player/tracks.h" else header
+
+            with mock.patch.object(swift_coverage, "installed_headers", side_effect=headers):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "Unclassified installed Player declarations: .*SwiftCoverageUnclassifiedTrack",
+                ):
+                    report()
+
+    def test_report_rejects_stale_public_type_classifications(self):
+        with mock.patch.dict(
+            swift_coverage.EXTRA_PUBLIC_TYPES,
+            {"SwiftCoverageRemovedType": "Excluded because it is no longer public."},
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError,
+                "Stale public type classifications: SwiftCoverageRemovedType",
+            ):
                 report()
 
 

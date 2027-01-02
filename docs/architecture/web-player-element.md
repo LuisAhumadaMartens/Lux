@@ -41,6 +41,7 @@ running. The element never creates or disposes a player.
 | `statsExtras` | Extra lines for the copied statistics, such as the WASM variant. The overlay does not show them. |
 | `labels` | Overrides the shared menu labels for captions, captions off and speed, as well as the statistics panel, the picture-in-picture control and the rotate hint. |
 | `fullscreenMode`, `requestFullscreen()`, `exitFullscreen()` | The fullscreen mode in use or about to be used, and the calls that enter and leave it. See Fullscreen and picture-in-picture below. |
+| `presentation` | Read-only. Where the player is shown now, with the same values as `presentationresize`. `presentationchange` announces a new value. |
 | `videoElement`, `canvasElement` | The media surfaces for an output path to attach to. |
 | `adContainer` | The element an ad SDK draws in, above the controls. It takes pointer events only while it has the `data-active` attribute, and while an ad break is active it ends above the ad band and the control bar. See [IMA client-side ads on the web](../guides/ima-ads-web.md). |
 | `uiFactory` | The function that creates the UI from the player and `{ layout, rtl, drawsThemeLayout }`. It defaults to `LuxUi.create`. Tests replace it with a fake that serves recorded sections. |
@@ -50,6 +51,10 @@ The player events listed in `FORWARDED_EVENTS` are re-dispatched from the elemen
 `detail`. Two further events come from the renderer: `uierror` carries `{ error }` when the UI cannot be created or a
 call into it fails, and the element keeps working without controls; `uieffect` carries each host effect that the
 machine queued, after the element has handled the ones it owns. `presentationresize` follows each fullscreen transition.
+
+`presentationchange` follows each change of `presentation`. `beforeuifocus` comes before the interface moves the
+keyboard focus by itself, for example when a menu opens or closes. A page with several players can cancel it to keep
+the focus where the visitor left it. Focus that the visitor moves never raises it.
 
 ## The layout
 
@@ -1185,7 +1190,8 @@ outputs. The element chooses the locale from `lang`, then the browser language, 
   and the ad countdown and skippable states. Every axe violation fails the audit. Every control and settings
   entry has a name, stays inside the player and is not covered. The buttons of the bar must have the exact size that the
   spacing of the theme gives, the live badge that height and at least that width, the rows and headers of a panel the exact height of its style, and everything else is at
-  least `target.minimum` wide and high for the density. Nothing may be smaller than 24 pixels. `Tab` reaches every enabled control and
+  least `target.minimum` wide and high for the density. The only exception to the 24-pixel minimum is the 21-pixel
+  pointer seek target in Laser and Beam. `Tab` reaches every enabled control and
   shows a focus outline, and on TV the arrow keys reach every control in the standard playback state. The audit
   also checks the hit target and accessible name of the live badge and the enabled Skip ad button.
 - `web/theme_fonts.test.mjs` (CTest `web_theme_fonts_test`) covers the registration, release and rejection of bundled

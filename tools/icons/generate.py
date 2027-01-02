@@ -11,6 +11,7 @@ SOURCE = pathlib.Path('design/icons/icons.json')
 DESKTOP = pathlib.Path('antumbra/desktop_ui/generated')
 HEADERS = pathlib.Path('antumbra/desktop_ui/internal_include/lux/desktop_ui/generated')
 WEB = pathlib.Path('web/generated/icons')
+WEBSITE = pathlib.Path('tools/site/public/generated/icons')
 ANDROID = pathlib.Path('antumbra/generated/android/res')
 APPLE = pathlib.Path('antumbra/generated/apple/LuxIcons.xcassets')
 GRID = 24
@@ -111,6 +112,26 @@ def stroke_outputs(strokes):
     values = {stroke['name']: {'arc': stroke['arc'], 'tip': stroke['tip']} for stroke in strokes}
     module = f'export const STROKES = {json.dumps(values, indent=2)};\n'
     return {HEADERS / 'stroked_drawings.h': header.encode(), WEB / 'strokes.mjs': module.encode()}
+
+
+def website_outputs(root):
+    website = json.loads((root / SOURCE).read_text()).get('website', {})
+    if not website:
+        return {}
+    inline = website['inline']
+    images = website['images']
+    for drawings, tag in ((inline, 'svg'), (images, '{http://www.w3.org/2000/svg}svg')):
+        for name, svg in drawings.items():
+            try:
+                element = ET.fromstring(svg)
+            except ET.ParseError as error:
+                raise ValueError(f'invalid website SVG: {name}') from error
+            if not NAME.fullmatch(name) or element.tag != tag or 'viewBox' not in element.attrib or not len(element):
+                raise ValueError(f'invalid website icon: {name}')
+    module = f'export const WEBSITE_ICONS = {json.dumps(inline, indent=2)};\n'
+    files = {WEBSITE / 'icons.mjs': module.encode()}
+    files.update({WEBSITE / f'{name}.svg': (svg + '\n').encode() for name, svg in images.items()})
+    return files
 
 
 def orientation(a, b, c):
@@ -266,11 +287,12 @@ def main(argv=None):
             [icon for icon in catalogue if 'svg' in icon],
         )
         files.update(stroke_outputs(load_strokes(ROOT)))
+        files.update(website_outputs(ROOT))
     except (ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1
     stale = []
-    for directory in (DESKTOP, HEADERS, WEB, ANDROID, APPLE):
+    for directory in (DESKTOP, HEADERS, WEB, WEBSITE, ANDROID, APPLE):
         base = ROOT / directory
         if base.exists():
             stale.extend(path for path in base.rglob('*') if path.is_file() and path.relative_to(ROOT) not in files)
