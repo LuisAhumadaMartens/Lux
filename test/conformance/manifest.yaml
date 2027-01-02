@@ -301,6 +301,32 @@ entries:
           codec: mp4a.40.2
           sample_rate: 48000
           channels: 1
+  - id: lux-dash-audio-segment-base
+    title: Lux-generated AAC stereo DASH SegmentBase
+    kind: generated
+    generator: test/conformance/generators/dash_audio_segment_base.sh
+    file: lux-audio-segment-base.mpd
+    provenance: Lux-authored sine audio generated locally with FFmpeg and packaged as fragmented MP4 with a global SIDX.
+    licence:
+      spdx: Apache-2.0
+      url: https://www.apache.org/licenses/LICENSE-2.0
+      evidence: https://github.com/LuisAhumadaMartens/Lux/blob/main/LICENSE
+    redistributable: true
+    protocol: dash
+    container: dash
+    codecs: [mp4a.40.2]
+    tags: [dash, fmp4, aac, segment-base, generated]
+    platforms: [linux, macos]
+    expected:
+      outcome: plays
+      duration:
+        value: 656
+        timescale: 1
+      tracks:
+        - type: audio
+          codec: mp4a.40.2
+          sample_rate: 48000
+          channels: 2
   - id: dash-generated-segment-timeline
     title: DASH SegmentTimeline generated with FFmpeg
     kind: generated

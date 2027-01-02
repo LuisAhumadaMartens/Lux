@@ -1455,15 +1455,20 @@ class AndroidWorkflowTest(unittest.TestCase):
         self.assertIn("android-sample-tv-debug.apk", tv["run"])
         self.assertIn("android.intent.category.LEANBACK_LAUNCHER", tv["run"])
         self.assertIn("cat.lux.sample.tv/cat.lux.sample.MainActivity", tv["run"])
-        self.assertIn("adb shell input keyevent KEYCODE_DPAD_CENTER", tv["run"])
+        for key in ("KEYCODE_DPAD_LEFT", "KEYCODE_DPAD_RIGHT", "KEYCODE_DPAD_CENTER", "KEYCODE_BACK"):
+            self.assertIn(f"adb shell input keyevent {key}", tv["run"])
+        for checkpoint in ("presets_button launch", "play_stream_button play",
+                           "presets_button presets-return", "statistics_button statistics-return"):
+            self.assertIn(f"check_focus {checkpoint}", tv["run"])
         focus_check = next(shlex.split(line) for line in tv["run"].splitlines()
-                           if line.startswith("grep ") and "reports/sample-ui.xml" in line)
+                           if line.lstrip().startswith("grep ") and 'reports/sample-$2.xml' in line)
+        focus_pattern = focus_check[2].replace("$1", "presets_button")
         node = ('<node resource-id="cat.lux.sample.tv:id/presets_button" '
                 'class="android.widget.Button" package="cat.lux.sample.tv" '
                 'focusable="true" focused="true" />')
-        self.assertRegex(node, focus_check[2])
+        self.assertRegex(node, focus_pattern)
         self.assertNotRegex(node.replace(' focused="true"', ' focused="false"') +
-                            '<node focused="true" />', focus_check[2])
+                            '<node focused="true" />', focus_pattern)
 
     def test_release_aar_is_held_to_its_size_budget(self):
         steps = {step.get("name"): step for step in self.workflow["jobs"]["android-aar"]["steps"]}
