@@ -308,10 +308,10 @@ TEST_F(FullscreenSlideMacTest, ScrollEventsBetweenFramesDoNotAdvanceThePicture) 
     MoveCursor(1.0, NSMakePoint(10, 10));
     ASSERT_TRUE(Scroll(1.020, 40, 0, NSEventPhaseNone, NSEventPhaseBegan));
     for (int i = 0; i < intermediate_events; ++i) {
-      ASSERT_TRUE(Scroll(1.021 + i * 0.001, 10, 0, NSEventPhaseNone, NSEventPhaseChanged));
+      ASSERT_TRUE(Scroll(1.021 + (i * 0.001), 10, 0, NSEventPhaseNone, NSEventPhaseChanged));
     }
     ASSERT_TRUE(
-        Scroll(1.024, 32 - 10 * intermediate_events, 0, NSEventPhaseNone, NSEventPhaseChanged));
+        Scroll(1.024, 32 - (10 * intermediate_events), 0, NSEventPhaseNone, NSEventPhaseChanged));
     EXPECT_FLOAT_EQ(slide_->PictureOffset(), 0);
     EXPECT_FLOAT_EQ(slide_->ChromeOpacity(), 1);
 
