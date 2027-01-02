@@ -10,7 +10,7 @@ val generatedKotlin = layout.buildDirectory.dir("generated/lux/kotlin")
 
 val syncGeneratedKotlin = tasks.register<Sync>("syncGeneratedKotlin") {
     from(repositoryRoot.resolve("antumbra/generated")) {
-        include("DesignTokens.kt")
+        include("DesignTokens.kt", "ThemeIds.kt")
     }
     into(generatedKotlin)
 }

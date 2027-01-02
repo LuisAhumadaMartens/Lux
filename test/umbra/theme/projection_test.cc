@@ -253,6 +253,19 @@ TEST_F(ProjectionTest, ANumberTooLargeToRoundIsPublishedUnchanged) {
       1e300);
 }
 
+TEST_F(ProjectionTest, OmitsDimensionsThatOverflowDuringUnitConversion) {
+  Selection selection;
+  selection.token_overrides["target.minimum"] =
+      R"({"value":1e308,"unit":"rem"})";
+  selection.token_overrides["radius.medium"] = R"({"value":0,"unit":"rem"})";
+  const Json document = Tokens(selection);
+  const Json* tokens = document.Find("tokens");
+  ASSERT_NE(tokens, nullptr);
+  EXPECT_EQ(tokens->Find("target.minimum"), nullptr);
+  ASSERT_NE(tokens->Find("radius.medium"), nullptr);
+  EXPECT_EQ(NumberOf(tokens->Find("radius.medium")->Find("value")), 0);
+}
+
 TEST_F(ProjectionTest, ShadowLayersCarryTheirMappedColoursAndPixelDimensions) {
   Selection selection;
   selection.palette = Palette::kDisplayP3;

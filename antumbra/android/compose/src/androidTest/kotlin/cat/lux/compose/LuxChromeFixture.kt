@@ -23,6 +23,7 @@ import cat.lux.core.LuxUiPlayhead
 import cat.lux.core.LuxUiRange
 import cat.lux.core.LuxUiRole
 import cat.lux.core.LuxUiSeekBar
+import cat.lux.core.LuxUiThemeTokens
 import cat.lux.core.LuxUiSkip
 import cat.lux.core.LuxUiSpan
 import cat.lux.core.LuxUiText
@@ -160,6 +161,7 @@ internal class LuxChromeFixture(initialModes: LuxUiModes = modes()) {
     val modes: MutableState<LuxUiModes> = mutableStateOf(initialModes)
     val announcements = mutableStateOf(LuxUiAnnouncements(1, emptyList()))
     val focus: MutableState<LuxUiFocus> = mutableStateOf(LuxUiFocus(1, "play_pause", "play_pause", emptyList()))
+    val themeTokens: MutableState<LuxUiThemeTokens?> = mutableStateOf(null)
     val sent = mutableListOf<Sent>()
     val keys = mutableListOf<String>()
 
@@ -174,5 +176,5 @@ internal class LuxChromeFixture(initialModes: LuxUiModes = modes()) {
             nowUs = { 0 },
             send = { intent, argument, value -> sent.add(Sent(intent, argument, value)) },
             dispatchKey = { name -> keys.add(name) },
-        )
+        ).also { it.themeTokens = themeTokens }
 }
