@@ -69,14 +69,15 @@ before(async () => {
   }
   server = createServer(async (request, response) => {
     const path = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
-    if (path === "/" || path === "/strict" || path === "/fontless") {
+    if (path === "/" || path === "/strict" || path === "/fontless" || path === "/page-styles") {
       const headers = { "content-type": "text/html" };
       if (path === "/strict") {
         headers["content-security-policy"] = contentSecurityPolicy;
       } else if (path === "/fontless") {
         headers["content-security-policy"] = fontlessPolicy;
       }
-      response.writeHead(200, headers).end(page("<link rel=\"icon\" href=\"/web/generated/icons/play.svg\">"));
+      const pageStyles = path === "/page-styles" ? '<link rel="stylesheet" href="/design-tokens.css">' : "";
+      response.writeHead(200, headers).end(page(`<link rel="icon" href="/web/generated/icons/play.svg">${pageStyles}`));
       return;
     }
     if (path === "/design-tokens.css") {
@@ -738,7 +739,7 @@ test("remeasures the compact bar when Inter arrives after the first layout", { s
 
 test("registered sheet and drawer themes restyle reconnecting during playback", { skip }, async (t) => {
   const dawn = await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8");
-  const options = inFrame(frames[0], DAWN);
+  const options = { ...inFrame(frames[0], DAWN), path: "/page-styles" };
   await withPlayer(options, async (tab) => {
     await tab.evaluate(() => globalThis.fixture.ui.update({ modes: {
       phase: "buffering", spinner: true, reconnecting: { attempt: 2, attempts: 3 },
