@@ -118,6 +118,8 @@ internal class LuxStrings(private val resources: Resources) {
                 "menu.literal" to R.string.menu_literal,
                 "menu.codec" to R.string.menu_codec,
                 "menu.picture" to R.string.menu_picture,
+                "menu.plugin.correct" to R.string.menu_plugin_correct,
+                "menu.plugin.wrong" to R.string.menu_plugin_wrong,
                 "menu.quality" to R.string.menu_quality,
                 "menu.quality.auto" to R.string.menu_quality_auto,
                 "menu.quality.auto_now" to R.string.menu_quality_auto_now,

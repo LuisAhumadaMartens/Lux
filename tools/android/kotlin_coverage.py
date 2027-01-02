@@ -209,6 +209,7 @@ C_API_EXCLUSIONS = {
     "lux_player_read_caption_bitmap": "Excluded until the Compose renderer draws bitmap cues.",
     "lux_player_set_playback_report_enabled": "Excluded until the Compose renderer draws the statistics panel.",
     "lux_player_get_playback_report": "Excluded until the Compose renderer draws the statistics panel.",
+    "lux_ui_show_panel": "Excluded until the Compose renderer draws application panels.",
 }
 
 

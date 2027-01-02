@@ -237,8 +237,8 @@ Proposed exclusions await maintainer review.
 | Installed header | Declarations | Status | Reason |
 |---|---:|---|---|
 | `lux/design_tokens/design_tokens.h` | 220 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
-| `lux/design_tokens/theme_ids.h` | 139 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
-| `lux/desktop_ui/desktop_window.h` | 92 | Proposed exclusion | This is the native desktop window and its options. Android hosts its own player view. |
+| `lux/design_tokens/theme_ids.h` | 140 | Proposed exclusion | The Kotlin UI reads generated tokens and resolved theme data through the C ABI. These are the C++ token definitions and helpers. |
+| `lux/desktop_ui/desktop_window.h` | 101 | Proposed exclusion | This is the native desktop window and its options. Android hosts its own player view. |
 | `penumbra/interface/crypto_provider.h` | 30 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/decoded_frame.h` | 48 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
 | `penumbra/interface/decoder_types.h` | 30 | Proposed exclusion | These are native port interfaces, implementation utilities and transport types. Kotlin uses the player through the C ABI and supplies a Surface for video. |
@@ -261,7 +261,7 @@ Proposed exclusions await maintainer review.
 | `umbra/base/error_catalogue.h` | 24 | Proposed exclusion | Native error category and severity types, catalogue storage and lookup serve the C++ engine. |
 | `umbra/base/error_detail.h` | 9 | Proposed exclusion | LuxPlayerError exposes the error code and message. The engine keeps the native context map and causal chain. |
 | `umbra/base/url_redactor.h` | 16 | Proposed exclusion | Redaction runs in the engine before Kotlin receives diagnostic data. |
-| `umbra/c_api/abi.h` | 287 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
+| `umbra/c_api/abi.h` | 288 | Proposed exclusion | ABI layout and transport constants as direct Kotlin API. JNI interprets them and exposes Kotlin statuses, events and UI inputs. |
 | `umbra/c_api/abi.h` | 4 | Proposed exclusion | The picture range uses Kotlin enum values at the binding boundary. |
 | `umbra/c_api/c_api.h` | 369 | Proposed exclusion | Direct access to raw handles, buffers, callbacks and constants. JNI translates them at the binding boundary. Functions are checked separately. |
 | `umbra/c_api/error_codes.h` | 40 | Bound | Kotlin generates the matching error constants from the same catalogue. |
@@ -292,3 +292,4 @@ The JNI sources call 126 C ABI functions. These are not called.
 | `lux_player_poll_event` | Superseded by lux_player_poll_entry_with_detail, which the bindings call. |
 | `lux_player_read_caption_bitmap` | Excluded until the Compose renderer draws bitmap cues. |
 | `lux_player_set_playback_report_enabled` | Excluded until the Compose renderer draws the statistics panel. |
+| `lux_ui_show_panel` | Excluded until the Compose renderer draws application panels. |
