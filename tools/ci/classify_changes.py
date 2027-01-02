@@ -207,7 +207,8 @@ def main():
                             "tools/site/scripts/mse-browser-fixture.mjs",
                             "tools/site/scripts/mse-playback.browser.test.mjs",
                             "tools/site/scripts/mse-seek-fault.browser.test.mjs",
-                            "tools/site/scripts/mse-seek-switch.browser.test.mjs"}
+                            "tools/site/scripts/mse-seek-switch.browser.test.mjs",
+                            "tools/site/scripts/web-sdk-package.browser.test.mjs"}
                    or path == "tools/av_sync/av_sync.py"
                    or path.startswith(("test/web/theme_golden/", "themes/",
                                        "test/fixtures/web/hls_two_heights/",

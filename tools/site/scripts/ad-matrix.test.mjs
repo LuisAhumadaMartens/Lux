@@ -109,6 +109,18 @@ test("a playlist places each break at its offset", () => {
   assert.equal(response.match(/skipoffset/g).length, 1);
 });
 
+test("a playlist can send tracking for each break to the local fixture server", () => {
+  const origin = "http://127.0.0.1:8080";
+  const response = vmap([
+    { offset: 3, ad: { ...ad, id: "midroll" } },
+    { offset: "end", ad: { ...ad, id: "postroll" } },
+  ], origin);
+  for (const id of ["midroll", "postroll"]) {
+    assert.ok(response.includes(`${origin}/beacon/${id}/complete`));
+  }
+  assert.ok(!response.includes(AD_HOST));
+});
+
 test("touch profiles leave out the keyboard scenarios", () => {
   for (const [name, { touch }] of Object.entries(profiles)) {
     assert.equal(applicable("keyboard", name), !touch, name);

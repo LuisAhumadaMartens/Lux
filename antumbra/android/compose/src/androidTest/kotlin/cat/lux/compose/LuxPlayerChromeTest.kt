@@ -29,8 +29,10 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import cat.lux.LuxUiGamut
 import cat.lux.LuxUiIntent
 import cat.lux.LuxUiLayout
 import cat.lux.core.LuxUiControls
@@ -39,9 +41,12 @@ import cat.lux.core.LuxUiError
 import cat.lux.core.LuxUiMenu
 import cat.lux.core.LuxUiMenuNode
 import cat.lux.core.LuxUiMenuNodeKind
+import cat.lux.core.LuxUiThemeColor
+import cat.lux.core.LuxUiThemeTokens
 import cat.lux.designtokens.ColorSpace
 import cat.lux.designtokens.Overrides
 import cat.lux.designtokens.Rgb
+import cat.lux.designtokens.ThemeTokenId
 import cat.lux.designtokens.Tokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -311,6 +316,108 @@ class LuxPlayerChromeTest {
         assertEquals(1f, sample.red, 0.02f)
         assertEquals(0f, sample.green, 0.02f)
         assertEquals(1f, sample.blue, 0.02f)
+    }
+
+    @Test
+    fun aThemeThatArrivesResizesTheControls() {
+        val fixture = LuxChromeFixture()
+        show(fixture)
+
+        compose.runOnIdle {
+            fixture.themeTokens.value =
+                LuxUiThemeTokens(1, emptyMap(), mapOf(ThemeTokenId.TargetMinimum.id to 64.0))
+        }
+
+        compose.onNodeWithTag("play_pause").assertWidthIsEqualTo(64.dp).assertHeightIsEqualTo(64.dp)
+    }
+
+    @Test
+    fun oversizedThemeDimensionsUseFallbacksInTheControlsAndMenu() {
+        val root =
+            node(
+                "root",
+                "control.settings",
+                LuxUiMenuNodeKind.Submenu,
+                children = listOf(node("speed", "menu.speed", LuxUiMenuNodeKind.Submenu)),
+            )
+        val fixture = LuxChromeFixture()
+        fixture.themeTokens.value =
+            LuxUiThemeTokens(
+                1,
+                emptyMap(),
+                mapOf(
+                    ThemeTokenId.TargetMinimum.id to 100_000.0,
+                    ThemeTokenId.SpacingSmall.id to 1e50,
+                    ThemeTokenId.TypographyFont_sizeBody.id to 1e50,
+                ),
+            )
+        show(fixture)
+
+        val target = luxTokens(LuxUiLayout.Mobile).lux_token_target_sminimum.dp
+        compose.onNodeWithTag("play_pause").assertWidthIsEqualTo(target).assertHeightIsEqualTo(target)
+
+        compose.runOnIdle { fixture.menu.value = LuxUiMenu(1, true, emptyList(), 0, root) }
+        compose.onNodeWithText("Speed").assertExists()
+    }
+
+    @Test
+    fun themeSizeValidationUsesPixelDensityAndKeepsZeroSpacingAndRadius() {
+        val tokens = luxTokens(LuxUiLayout.Mobile)
+        val theme =
+            LuxUiThemeTokens(
+                1,
+                emptyMap(),
+                mapOf(
+                    ThemeTokenId.TargetMinimum.id to 600.0,
+                    ThemeTokenId.SpacingTight.id to 0.0,
+                    ThemeTokenId.PlayerButtonRadius.id to 0.0,
+                    ThemeTokenId.TypographyFont_sizeBody.id to 1e50,
+                ),
+            )
+
+        val style = LuxStyle(tokens, Density(2f), theme)
+        assertEquals(tokens.lux_token_target_sminimum.dp, style.target)
+        assertEquals(600.dp, LuxStyle(tokens, Density(1f), theme).target)
+        assertEquals(0.dp, style.tight)
+        assertEquals(0.dp, style.buttonRadius)
+        assertEquals(LuxStyle(tokens, Density(2f)).body.fontSize, style.body.fontSize)
+    }
+
+    @Test
+    fun theApplicationsTokensTakePriorityOverTheTheme() {
+        val fixture = LuxChromeFixture()
+        fixture.themeTokens.value = LuxUiThemeTokens(1, emptyMap(), mapOf(ThemeTokenId.TargetMinimum.id to 64.0))
+        val overrides = Overrides().apply { lux_token_target_sminimum = 72.0 }
+        show(fixture, tokens = luxTokens(LuxUiLayout.Mobile, overrides))
+
+        compose.onNodeWithTag("play_pause").assertWidthIsEqualTo(72.dp).assertHeightIsEqualTo(72.dp)
+    }
+
+    @Test
+    fun titleFontWeightStaysInTheComposeRange() {
+        val overrides = Overrides().apply { lux_token_typography_sfont_uweight_sbold = 1200.0 }
+        val tokens = luxTokens(LuxUiLayout.Mobile, overrides)
+        val theme = LuxUiThemeTokens(1, emptyMap(), mapOf(ThemeTokenId.TypographyFont_weightBold.id to 0.0))
+
+        assertEquals(1000, LuxStyle(tokens, compose.density).title.fontWeight?.weight)
+        assertEquals(1, LuxStyle(tokens, compose.density, theme).title.fontWeight?.weight)
+    }
+
+    @Test
+    fun aThemeColourRepaintsTheControls() {
+        assumeFalse("Automated test devices do not render frames", Build.PRODUCT.contains("atd"))
+        val green = LuxUiThemeColor(LuxUiGamut.Srgb, 0.0, 1.0, 0.0, 1.0)
+        val fixture = LuxChromeFixture()
+        fixture.themeTokens.value =
+            LuxUiThemeTokens(1, mapOf(ThemeTokenId.PlayerButtonBackground.id to green), emptyMap())
+        show(fixture)
+
+        val pixels = compose.onNodeWithTag("play_pause").captureToImage().toPixelMap()
+        val sample = pixels[pixels.width / 2, 2]
+
+        assertEquals(0f, sample.red, 0.02f)
+        assertEquals(1f, sample.green, 0.02f)
+        assertEquals(0f, sample.blue, 0.02f)
     }
 
     @Test
