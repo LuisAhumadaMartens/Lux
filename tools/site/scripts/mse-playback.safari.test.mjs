@@ -16,7 +16,7 @@ import {
   assertStampedPlayback, assertStampedRefusal, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
   stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
-import { probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
+import { observeWebCodecsStartup, probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -125,6 +125,33 @@ const failureSchema = evidence.record({
   outputPath: evidence.oneOf(["mse", "webcodecs"]),
   currentTime: evidence.number,
   videoHeight: evidence.number,
+});
+const webCodecsStartupSchema = evidence.record({
+  decoded: evidence.number,
+  presented: evidence.number,
+  lastTimestamp: evidence.number,
+  demands: evidence.number,
+  animationFrames: evidence.number,
+  visibility: evidence.oneOf(["visible", "hidden"]),
+  playerTime: evidence.number,
+  paused: evidence.boolean,
+  ended: evidence.boolean,
+  audio: evidence.list(evidence.record({
+    state: evidence.oneOf(["suspended", "running", "interrupted", "closed"]),
+    currentTime: evidence.number,
+  })),
+  history: evidence.list(evidence.record({
+    event: evidence.oneOf([
+      "click", "visibility", "audio created", "audio state", "audio resume", "audio resumed", "audio rejected",
+      "first demand", "first decoded", "first presented", "loadedmetadata", "play", "waiting", "playing",
+      "pause", "ended", "error",
+    ]),
+    value: evidence.oneOf([
+      "play button", "seek bar", "other", "visible", "hidden", "suspended", "running", "interrupted", "closed",
+    ]),
+    at: evidence.number,
+    audioTime: evidence.number,
+  })),
 });
 let server;
 let origin;
@@ -356,6 +383,7 @@ async function keepFailureEvidence(page, source) {
   const state = await page.evaluate(() => {
     const fixture = globalThis.fixture;
     const video = fixture?.element?.videoElement;
+    const startup = globalThis.webCodecsStartup?.inspect();
     return {
       playerError: fixture?.player?.error?.message ?? null,
       videoError: video?.error?.message ?? null,
@@ -364,12 +392,24 @@ async function keepFailureEvidence(page, source) {
       videoHeight: video?.videoHeight ?? null,
       events: fixture?.playbackEvents ?? null,
       outputPath: fixture?.player?.committedOutput ?? null,
+      ...(startup && {
+        webCodecsStartup: {
+          ...startup,
+          playerTime: fixture?.player?.currentTime,
+          paused: fixture?.player?.paused,
+          ended: fixture?.player?.ended,
+        },
+      }),
     };
   }).catch((error) => String(error));
   const observed = typeof state === "object" && state !== null ? state : {};
   console.log(`${browser} failure details for ${trustedText(basename(source), 128)}`);
   console.log(trustedText(JSON.stringify({ errors, state }) ?? "", pageSourceLimit));
   console.log(trustedText(pageSource, pageSourceLimit));
+  const webCodecsStartup = observed.webCodecsStartup;
+  const schema = webCodecsStartup
+    ? evidence.record({ ...failureSchema.fields, webCodecsStartup: webCodecsStartupSchema })
+    : failureSchema;
   await writeJsonEvidence(traceOutput, stem, {
     source,
     errorCount: Array.isArray(errors) ? errors.length : null,
@@ -381,7 +421,8 @@ async function keepFailureEvidence(page, source) {
     outputPath: observed.outputPath,
     currentTime: observed.currentTime,
     videoHeight: observed.videoHeight,
-  }, failureSchema);
+    webCodecsStartup,
+  }, schema);
 }
 
 for (const [angle, expected] of rotationCorners) {
@@ -461,17 +502,8 @@ if (releaseBrowser) {
             context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
             return;
           }
-          await loadFixture(page, {
-            "engine.output_path": "webcodecs", "ui.size.mode": "fixed",
-          }, clip.source, 640, "single");
-          await page.evaluate(() => {
-            const fixture = globalThis.fixture;
-            fixture.presented = [];
-            fixture.element.canvasElement.setAttribute("data-lux-frames", "");
-            fixture.element.canvasElement.addEventListener("luxframedrawn", ({ detail }) => {
-              fixture.presented.push(detail.frame.timestamp);
-            });
-          });
+          await page.evaluate(observeWebCodecsStartup);
+          await loadFixture(page, { "engine.output_path": "webcodecs" }, clip.source, 640, "single");
           await page.waitForFunction(() => {
             const { element, player } = globalThis.fixture;
             const play = element.shadowRoot.querySelector("[data-control=play_pause]");
@@ -479,11 +511,16 @@ if (releaseBrowser) {
             const rect = play?.getBoundingClientRect();
             return player.duration > 0 && rect?.width > 0 && rect.height > 0 && !play.disabled;
           });
-          await page.clickCentre(playButton);
+          await page.clickElement(playButton);
+          assert.ok(await page.evaluate(() => globalThis.webCodecsStartup.inspect().history.some(
+            ({ event, value }) => event === "click" && value === "play button",
+          )), "Play must receive the trusted click");
           const ended = await page.waitForFunction(() => {
-            const { player, errors, presented } = globalThis.fixture;
+            const { player, errors } = globalThis.fixture;
             if (player.error || errors.length) throw new Error(player.error?.message ?? errors.join(", "));
-            return player.ended && { frameCount: presented.length, lastTimestamp: presented.at(-1) };
+            if (!player.ended) return false;
+            const { presented, lastTimestamp } = globalThis.webCodecsStartup.inspect();
+            return { frameCount: presented, lastTimestamp };
           }, undefined, { timeout: 15000 });
           assert.ok(ended.frameCount > 1 && ended.lastTimestamp >= 1800000, JSON.stringify(ended));
           await assertOutputLog(page, context, "webcodecs", "preferred");

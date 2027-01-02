@@ -1,67 +1,29 @@
 "use strict";
 
-const get = id => document.getElementById(id);
 const targets = [...document.querySelectorAll(".options button[aria-pressed]")];
 const examples = [...document.querySelectorAll(".example")];
-const copy = get("copy");
 targets.forEach((target,index) => {
   target.onclick = () => {
     targets.forEach((t,i) => t.setAttribute("aria-pressed",String(i === index)));
     examples.forEach((el,i) => el.hidden = i !== index);
-    copy.textContent = window.luxText("Copy");
   };
 });
-copy.onclick = async () => {
-  const code = examples.find(el => !el.hidden).querySelector("code");
-  try {
-    await navigator.clipboard.writeText(code.textContent);
-    copy.textContent = window.luxText("Copied");
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents(code);
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
-    copy.textContent = window.luxText("Selected");
-  }
-};
-const clock = seconds => Math.floor(seconds/60) + ":" + String(Math.floor(seconds%60)).padStart(2,"0");
-
-const adToggle = get("ad-toggle");
-const spot = document.querySelector(".spot");
-const progress = document.querySelector(".timeline progress");
-const total = document.querySelector(".timeline span:last-child");
-let adInterval;
-function resumeFilm() {
-  clearInterval(adInterval);
-  spot.hidden = true;
-  adToggle.textContent = window.luxText("Simulate a 5s break");
-  get("marker").textContent = window.luxText("Resumed · 1:12");
-  progress.max = 198;
-  progress.value = 72;
-  total.textContent = "3:18";
-}
-adToggle.onclick = () => {
-  if (!spot.hidden) {
-    resumeFilm();
-    return;
-  }
-  spot.hidden = false;
-  adToggle.textContent = window.luxText("Return to film");
-  progress.max = 5;
-  progress.value = 0;
-  total.textContent = "0:05";
-  get("marker").textContent = window.luxText("Ad")+" · 0:00";
-  const start = performance.now();
-  adInterval = setInterval(() => {
-    const seconds = (performance.now()-start)/1000;
-    if (seconds >= 5) {
-      resumeFilm();
-      return;
+for (const copy of document.querySelectorAll(".copy-code")) {
+  let restore;
+  copy.onclick = async () => {
+    const code = copy.closest(".example").querySelector("code");
+    let done = "Copied";
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+    } catch {
+      getSelection().selectAllChildren(code);
+      done = "Selected";
     }
-    progress.value = seconds;
-    get("marker").textContent = window.luxText("Ad")+" · "+clock(seconds);
-  },100);
-};
+    copy.textContent = window.luxText(done);
+    clearTimeout(restore);
+    restore = setTimeout(() => copy.textContent = window.luxText("Copy"),1800);
+  };
+}
 
 const showroom = document.querySelector(".showroom");
 if (showroom) {
@@ -98,4 +60,16 @@ if (showroom) {
     followScreens();
   }, {rootMargin:"100px"});
   visibility.observe(showroom);
+}
+
+const parade = document.querySelector(".parade");
+if (parade) {
+  const pause = document.getElementById("parade-pause");
+  pause.onclick = () => {
+    const still = pause.getAttribute("aria-pressed") !== "true";
+    pause.setAttribute("aria-pressed",String(still));
+    parade.classList.toggle("still",still);
+  };
+  new IntersectionObserver(([entry]) => parade.classList.toggle("seen",entry.isIntersecting),{rootMargin:"80px"}).observe(parade);
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) parade.tabIndex = 0;
 }

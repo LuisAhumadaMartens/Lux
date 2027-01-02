@@ -2473,17 +2473,27 @@ TEST_F(LayoutTest, KeepsTheLiveBadgeAndRemovesTheClockAndTrackForShortDvr) {
 }
 
 TEST_F(LayoutTest, AClockBesideTheLiveBadgeKeepsTheSeparatorSpacing) {
-  const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
-  const auto* live = layout.Find(umbra::ui::ControlId::kLive);
-  ASSERT_NE(live, nullptr);
-  ASSERT_TRUE(layout.live_clock_separator.has_value());
-  ASSERT_TRUE(layout.time_box.has_value());
-  const TextBlock& separator = *layout.live_clock_separator;
-  EXPECT_EQ(separator.text, "/");
-  EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
-  EXPECT_NEAR(layout.time_box->x - separator.origin.x -
-                  (separator.shaped.advance * separator.font_size),
-              8, 0.001);
+  using umbra::ui::TimeSeparator;
+  for (const auto& [setting, mark] :
+       {std::pair{TimeSeparator::kSlash, "/"},
+        std::pair{TimeSeparator::kBar, "|"},
+        std::pair{TimeSeparator::kDot, "\u00b7"}}) {
+    SCOPED_TRACE(mark);
+    configure_ = [setting](umbra::ui::UiConfig& config) {
+      config.time_separator = setting;
+    };
+    const Layout layout = Compute(testing::LiveBehind, Size{480, 300});
+    const auto* live = layout.Find(umbra::ui::ControlId::kLive);
+    ASSERT_NE(live, nullptr);
+    ASSERT_TRUE(layout.live_clock_separator.has_value());
+    ASSERT_TRUE(layout.time_box.has_value());
+    const TextBlock& separator = *layout.live_clock_separator;
+    EXPECT_EQ(separator.text, mark);
+    EXPECT_NEAR(separator.origin.x - live->hit.Right(), 8, 0.001);
+    EXPECT_NEAR(layout.time_box->x - separator.origin.x -
+                    (separator.shaped.advance * separator.font_size),
+                8, 0.001);
+  }
 }
 
 TEST_F(LayoutTest, AdControlsDoNotIntersectTheProviderReservedRegion) {

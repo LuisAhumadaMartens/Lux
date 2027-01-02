@@ -408,6 +408,32 @@ TEST_P(ThemeMatrixTest, FramesForMobile) { ExpectFrames(kMobile); }
 
 TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
 
+TEST_P(ThemeMatrixTest, AListThemeUsesItsSeparatorBesideLive) {
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.comet", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  constexpr std::array<penumbra::desktop::PixelSize, 4> windows = {
+      {{.width = 960, .height = 540},
+       {.width = 600, .height = 338},
+       {.width = 400, .height = 225},
+       {.width = 390, .height = 693}}};
+  for (const penumbra::desktop::PixelSize window : windows) {
+    const std::optional<RgbaImage> image = RenderFrame(
+        opened->feed, kDesktop, "dark", state, window, nullptr,
+        testing::LiveBehind<testing::DriverHarness>, nullptr, nullptr, false);
+    if (!image.has_value()) {
+      return;
+    }
+    const std::string name = "live_comet_" + std::to_string(window.width);
+    testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+  }
+}
+
 umbra::ui::TrackCatalogue PanelTracks() {
   umbra::ui::TrackCatalogue tracks;
   tracks.audio = {
