@@ -65,6 +65,8 @@ class InputTranslator {
         drag_ == Drag::kSeek && press_device_ == SDL_TOUCH_MOUSEID;
     return (using_touch_ || finger_seek) && !touch_seek_ended_;
   }
+  [[nodiscard]] std::optional<double> TouchSeekFraction(
+      const Layout& layout) const;
   [[nodiscard]] bool Dragging() const { return drag_ != Drag::kNone; }
   [[nodiscard]] bool VolumeDragging() const { return drag_ == Drag::kVolume; }
   [[nodiscard]] bool VolumeOpen() const {
@@ -299,6 +301,7 @@ class InputTranslator {
   bool dismissing_volume_ = false;
   bool touch_seek_ended_ = false;
   Drag drag_ = Drag::kNone;
+  float held_seek_x_ = 0;
   bool pointer_in_band_ = false;
   bool track_reported_ = false;
   bool press_started_on_video_ = false;

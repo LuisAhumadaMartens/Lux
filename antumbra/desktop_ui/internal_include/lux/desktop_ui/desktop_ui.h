@@ -150,6 +150,7 @@ class DesktopUi {
   [[nodiscard]] bool StatisticsMoving() const;
   void AdvanceVolume(LayoutInput& layout_input);
   void UpdateLayout(Size viewport);
+  bool AlignTouchSeek();
   bool ComposeFrame(const PresentationGeometry& geometry);
   void ReportAnimatedSlots();
   [[nodiscard]] float ChromeAlpha();

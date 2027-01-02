@@ -1139,6 +1139,9 @@ TEST(InputTranslatorTest, TouchScrubTracksTheFingerThroughRelease) {
             0.25);
   EXPECT_TRUE(translator.Dragging());
   EXPECT_TRUE(translator.TouchKeepsTrackAwake());
+  layout.controls.front().track = Rect{110.0F, 318.0F, 80.0F, 4.0F};
+  EXPECT_EQ(translator.TouchSeekFraction(layout), 0.5);
+  layout.controls.front().track = seek.track;
 
   SDL_Event motion{};
   motion.type = SDL_EVENT_MOUSE_MOTION;

@@ -453,6 +453,7 @@ void InputTranslator::MoveDrag(Point point, const Layout& layout,
     StartVolumePull(point, layout, out);
   }
   if (drag_ == Drag::kSeek) {
+    held_seek_x_ = point.x;
     if (const ControlLayout* seek = layout.Find(ControlId::kSeekBar)) {
       out.emplace_back(umbra::ui::Intent{
           umbra::ui::ScrubMove{.fraction = SliderFraction(*seek, point.x)}});
@@ -643,6 +644,7 @@ void InputTranslator::PressControl(const ControlLayout& control, Point point,
       using_touch_ = true;
     }
     drag_ = Drag::kSeek;
+    held_seek_x_ = point.x;
     out.emplace_back(umbra::ui::Intent{
         umbra::ui::ScrubBegin{.fraction = SliderFraction(control, point.x)}});
   } else if (control.slider) {
@@ -856,6 +858,21 @@ void InputTranslator::CancelPress(std::vector<Input>& out) {
     key_hold_ = false;
     out.emplace_back(umbra::ui::Intent{umbra::ui::CancelStatisticsHold{}});
   }
+}
+
+std::optional<double> InputTranslator::TouchSeekFraction(
+    const Layout& layout) const {
+  const ControlLayout* line = layout.Find(ControlId::kSeekBar);
+  if (line == nullptr || line->track.Empty()) {
+    return std::nullopt;
+  }
+  if (touch_wheel_ && touch_wheel_->control == ControlId::kSeekBar) {
+    return SliderFraction(*line, static_cast<float>(touch_wheel_->position));
+  }
+  if (drag_ == Drag::kSeek && press_device_ == SDL_TOUCH_MOUSEID) {
+    return SliderFraction(*line, held_seek_x_);
+  }
+  return std::nullopt;
 }
 
 std::optional<ControlId> InputTranslator::TouchWheelTarget(

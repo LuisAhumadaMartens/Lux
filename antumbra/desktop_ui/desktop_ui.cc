@@ -624,6 +624,9 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
   const auto now_us = driver_.NowMicros();
   PreparePointerEvent(event, now_us, volume_was_open);
   ExpireScroll();
+  if (event.type == SDL_EVENT_FINGER_UP) {
+    AlignTouchSeek();
+  }
   const bool was_using_touch = translator_.UsingTouch();
   const auto* focused =
       std::get_if<umbra::ui::focus::On>(&driver_.State().focus);
@@ -673,6 +676,9 @@ bool DesktopUi::HandleEvent(const SDL_Event& event,
 
 bool DesktopUi::HandleTouchWheel(const TouchWheel& wheel) {
   const auto now_us = driver_.NowMicros();
+  if (wheel.lift || wheel.momentum) {
+    AlignTouchSeek();
+  }
   ExpireScroll();
   const bool chrome_visible =
       snapshot_ != nullptr && snapshot_->modes.chrome_visible;
@@ -1369,6 +1375,21 @@ void DesktopUi::UpdateLayout(Size viewport) {
   }
 }
 
+bool DesktopUi::AlignTouchSeek() {
+  const auto* scrub =
+      std::get_if<umbra::ui::scrub::Scrubbing>(&driver_.State().scrub);
+  if (scrub == nullptr) {
+    return false;
+  }
+  const auto fraction = translator_.TouchSeekFraction(layout_);
+  if (!fraction || *fraction == scrub->fraction) {
+    return false;
+  }
+  driver_.Dispatch(
+      umbra::ui::Intent{umbra::ui::ScrubMove{.fraction = *fraction}});
+  return true;
+}
+
 bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   const auto& [pixels, video, density] = geometry;
   if (pixels.width <= 0 || pixels.height <= 0 || !std::isfinite(density) ||
@@ -1379,6 +1400,11 @@ bool DesktopUi::ComposeFrame(const PresentationGeometry& geometry) {
   const Size logical{static_cast<float>(pixels.width) / density,
                      static_cast<float>(pixels.height) / density};
   UpdateLayout(logical);
+  if (AlignTouchSeek()) {
+    if (auto updated = driver_.TakeSnapshot(); updated != nullptr) {
+      snapshot_ = std::move(updated);
+    }
+  }
   FrameInput input;
   input.view_model = snapshot_.get();
   input.layout = &layout_;
