@@ -298,18 +298,6 @@ dialog[open] {
   background: var(--lux-color-surface-base);
   overflow: hidden;
 }
-dialog[open] > slot[name="fullscreen"]::slotted(.root:not([data-turned])) {
-  position: absolute !important;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
-  width: auto !important;
-  height: auto !important;
-}
-dialog[open] > slot[name="fullscreen"]::slotted(.root[data-turned]) {
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) !important;
-  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2) !important;
-  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-  height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) !important;
-}
 dialog::backdrop {
   background: var(--lux-color-surface-base);
 }
@@ -366,15 +354,18 @@ const STYLE = `
   rotate: 90deg;
 }
 .frame[data-fullscreen="pseudo"] .root[data-turned] {
-  height: 100vw;
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
-.root[data-turned] :is(.controls, .captions) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .captions) {
   margin-bottom: env(safe-area-inset-left);
 }
-.root[data-turned] :is(.controls, .stats) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .stats) {
   margin-left: env(safe-area-inset-top);
 }
-.root[data-turned] :is(.controls, .menu) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .menu) {
   margin-right: env(safe-area-inset-bottom);
 }
 .rotate-hint {
