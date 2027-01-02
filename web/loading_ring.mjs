@@ -134,11 +134,13 @@ export const LOADING_RING_STYLE = `.root[data-loading-ring] .spinner {
 .root[data-touch-input]:not([data-controls="hidden"], [data-sliding], :has(.seekbar[data-scrub])) .centre-play[data-loading][data-loading] {
   pointer-events: auto;
 }
-.root[data-motion="reduced"] .centre-play.centre-play[data-loading][data-loading] {
+.root[data-motion="reduced"] .centre-play.centre-play[data-loading][data-loading],
+.root[data-motion="reduced"] .centre-play > .icon {
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .root:not([data-motion]) .centre-play.centre-play[data-loading][data-loading] {
+  .root:not([data-motion]) .centre-play.centre-play[data-loading][data-loading],
+  .root:not([data-motion]) .centre-play > .icon {
     transition: none;
   }
 }

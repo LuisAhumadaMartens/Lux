@@ -2209,8 +2209,9 @@ test("keeps mini list categories padded and gives the remaining width to options
             reach: rtl ? style.right : style.left,
           };
         });
-        const option = menu.querySelector(".menu-options [data-index]").getBoundingClientRect();
-        return { categories, width: option.width };
+        const option = menu.querySelector(".menu-options [data-index]");
+        const label = option.querySelector(".menu-label");
+        return { categories, width: option.getBoundingClientRect().width, clipping: label.scrollWidth - label.clientWidth };
       }, rtl);
       assert.equal(result.categories.length, 2);
       assert.notEqual(result.categories[0].width, result.categories[1].width);
@@ -2221,6 +2222,7 @@ test("keeps mini list categories padded and gives the remaining width to options
         assert.equal(row.reach, "-34px");
       }
       assert.ok(result.width > 140);
+      assert.equal(result.clipping, 0);
     }
   });
 });
@@ -2388,8 +2390,12 @@ test("a theme can choose the landscape touch sheet cutoff and inset", { skip }, 
       }, width);
       await tab.waitForFunction((width) => {
         const root = globalThis.fixture.element.shadowRoot.querySelector(".root");
+        const menu = root.querySelector(".menu");
+        const small = width < 480;
         return root.clientWidth === width && root.hasAttribute("data-touch-menu-width")
-          && !root.hasAttribute("data-theme-portrait");
+          && !root.hasAttribute("data-theme-portrait")
+          && root.hasAttribute("data-width-small") === small
+          && menu.hasAttribute("data-small") === small;
       }, width);
       const player = await root.boundingBox();
       const frame = await menu.boundingBox();
@@ -2766,11 +2772,20 @@ for (const theme of OFFICIAL) {
           assert.equal(await root.evaluate((node) => node.clientWidth), width);
           assert.equal(await root.getAttribute("data-compact-player") !== null, width < 340);
           const frame = await root.boundingBox();
-          const checkPause = async (input, touchCentre) => {
+          const checkPause = async (input, touchCentre, loading = false) => {
             const where = `${width} px by ${input}`;
             assert.equal(await pause.count(), 1, where);
             assert.equal(await bar.isVisible(), !touchCentre, where);
-            assert.equal(await centre.isVisible(), touchCentre, where);
+            const centreVisible = await centre.isVisible();
+            if (!loading || touchCentre) assert.equal(centreVisible, touchCentre, where);
+            if (loading && centreVisible) {
+              const face = await centre.evaluate((node) => ({
+                icon: getComputedStyle(node.querySelector(".icon")).opacity,
+                accessible: node.getAttribute("aria-hidden") === "false",
+                pointable: getComputedStyle(node).pointerEvents !== "none",
+              }));
+              assert.deepEqual(face, { icon: "0", accessible: touchCentre, pointable: touchCentre }, where);
+            }
             const failure = await pause.evaluate((button, byPointer) => {
               const shadow = button.getRootNode();
               const frame = shadow.querySelector(".root").getBoundingClientRect();
@@ -2804,7 +2819,7 @@ for (const theme of OFFICIAL) {
             await tab.touchscreen.tap(frame.x + 24, frame.y + 24);
             await checkPause("touch", width >= 340);
             await compactMoment(tab, "loading", false);
-            await checkPause("touch", width >= 340);
+            await checkPause("touch", width >= 340, true);
             await activatePause(() => pause.tap(), `touch Pause while loading at ${width} px`);
             await compactMoment(tab, "paused", false);
             const play = tab.getByRole("button", { name: "Play", exact: true });
@@ -2816,7 +2831,7 @@ for (const theme of OFFICIAL) {
             await tab.mouse.click(frame.x + 20, frame.y + 24);
             await checkPause("mouse", false);
             await compactMoment(tab, "loading", false);
-            await checkPause("mouse", false);
+            await checkPause("mouse", false, true);
             await activatePause(() => pause.click(), `mouse Pause while loading at ${width} px`);
             await compactMoment(tab, "playing", false);
           }
@@ -2852,7 +2867,7 @@ for (const theme of OFFICIAL) {
           });
           assert.deepEqual(missingFocus, [], `focus at ${width} px by ${television ? "TV" : "keyboard"}`);
           await compactMoment(tab, "loading", false);
-          await checkPause(television ? "TV" : "keyboard", false);
+          await checkPause(television ? "TV" : "keyboard", false, true);
           await activatePause(() => bar.press("Enter"), `Pause by key while loading at ${width} px`);
           if (!television && width < 340) {
             await compactMoment(tab, "notice", false);
@@ -2995,9 +3010,12 @@ for (const theme of OFFICIAL) {
             const menu = root.locator(".menu");
             if (compact && await menu.getAttribute("data-menu-style") === "list") {
               const fit = await menu.locator(".menu-options").evaluate((node) => {
-                const category = node.previousElementSibling.getBoundingClientRect();
+                const category = node.previousElementSibling;
+                const style = getComputedStyle(category);
+                const width = category.getBoundingClientRect().width
+                  - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
                 const option = node.querySelector(".menu-label");
-                return [category.width, option.scrollWidth - option.clientWidth];
+                return [width, option.scrollWidth - option.clientWidth];
               });
               assert.ok(fit[0] <= 90 && fit[1] <= 1, `${at} ${fit}`);
             }

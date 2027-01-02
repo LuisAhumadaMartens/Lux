@@ -7,10 +7,6 @@ const DIMENSIONS = Object.freeze({
   "statistics-side": 12,
   "statistics-term": 86,
   "statistics-actions": 28,
-  "menu-categories": 90,
-  "menu-inline": 4,
-  "menu-block": 12,
-  "menu-gap": 4,
   "sheet-top": 5,
   "quality-font": 11,
   "reconnect-gap": 20,
@@ -103,24 +99,8 @@ ${MINI}[data-compact-statistics] .stats[dir="rtl"] .stats-action {
   margin-inline-start: auto;
   margin-inline-end: 0;
 }
-${LIST} > .menu-scroll {
-  justify-content: flex-start;
-  gap: var(--compact-menu-gap);
-  padding: var(--compact-menu-block) var(--compact-menu-inline);
-}
 ${LIST} .menu-scroll > ul:not(.menu-options) {
-  flex: none;
-  max-width: var(--compact-menu-categories);
   justify-items: start;
-  margin: 0;
-  padding: 0;
-}
-${LIST} .menu-options {
-  flex: 1;
-  min-width: 0;
-  width: auto;
-  margin: 0;
-  padding-inline-end: 0;
 }
 ${SHEET} .menu-scroll { padding-block-start: var(--compact-sheet-top); }
 ${SHEET} .menu-title {
