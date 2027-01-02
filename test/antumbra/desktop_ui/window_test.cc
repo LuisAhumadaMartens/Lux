@@ -512,21 +512,21 @@ TEST_F(DesktopWindowLifetimeTest,
       });
   auto sink = CreateSink();
   ASSERT_NE(sink, nullptr);
-  PanelItem page{.id = "quiz",
-                 .label = "Quiz",
-                 .kind = PanelItemKind::kPage,
-                 .children = {{.id = "wrong",
-                               .label = "Previous answer",
-                               .kind = PanelItemKind::kChoice,
-                               .children = {},
-                               .answer = PanelAnswerState::kWrong,
-                               .disabled = true},
-                              {.id = "submit",
-                               .label = "Submit",
-                               .kind = PanelItemKind::kAction,
-                               .children = {}}},
-                 .body = "Choose an answer",
-                 .percentage = 87};
+  const PanelItem page{.id = "quiz",
+                       .label = "Quiz",
+                       .kind = PanelItemKind::kPage,
+                       .children = {{.id = "wrong",
+                                     .label = "Previous answer",
+                                     .kind = PanelItemKind::kChoice,
+                                     .children = {},
+                                     .answer = PanelAnswerState::kWrong,
+                                     .disabled = true},
+                                    {.id = "submit",
+                                     .label = "Submit",
+                                     .kind = PanelItemKind::kAction,
+                                     .children = {}}},
+                       .body = "Choose an answer",
+                       .percentage = 87};
   ASSERT_TRUE(window_->ShowPanel(page));
   auto& driver = internal::DesktopWindowAccess::Driver(*window_);
   static_cast<void>(window_->RenderFrame());

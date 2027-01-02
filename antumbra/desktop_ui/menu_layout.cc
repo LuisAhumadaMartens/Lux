@@ -134,7 +134,7 @@ std::vector<std::string> SummaryLines(const Metrics& metrics,
 float PluginSummaryHeight(std::size_t lines, bool result, float line_height,
                           float gap) {
   const auto count = lines + static_cast<std::size_t>(result);
-  return static_cast<float>(count) * line_height + (count != 0 ? gap : 0) +
+  return (static_cast<float>(count) * line_height) + (count != 0 ? gap : 0) +
          (lines != 0 && result ? gap : 0);
 }
 

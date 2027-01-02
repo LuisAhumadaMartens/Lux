@@ -31,7 +31,7 @@ struct PanelItem {
   PanelItemKind kind = PanelItemKind::kChoice;
   bool selected = false;
   std::vector<PanelItem> children;
-  std::string body{};
+  std::string body{std::string_view{}};
   std::optional<std::uint8_t> percentage = std::nullopt;
   PanelAnswerState answer = PanelAnswerState::kNone;
   bool disabled = false;

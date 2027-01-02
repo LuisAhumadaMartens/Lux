@@ -604,77 +604,92 @@ bool IsPanelText(const std::string* text) {
          text->find('\0') == std::string::npos;
 }
 
-bool ReadPanelItem(const umbra::base::JsonValue& item, size_t depth,
-                   std::set<std::string>& ids, umbra::ui::MenuNode& node) {
+bool ReadPanelKind(std::string_view kind, umbra::ui::MenuNode& node) {
   using umbra::ui::MenuItemKind;
-  const auto* id = PanelField<std::string>(item, "id");
-  const auto* label = PanelField<std::string>(item, "label");
-  const auto* kind = PanelField<std::string>(item, "kind");
-  if (!IsPanelText(id) || !IsPanelText(label) || kind == nullptr ||
-      depth > kMaxPanelDepth || ids.size() >= kMaxPanelItems ||
-      !ids.insert(*id).second) {
-    return false;
-  }
-  if (*kind == "page") {
+  if (kind == "page") {
     node.kind = MenuItemKind::kSubmenu;
-  } else if (*kind == "choice") {
-    node.kind = MenuItemKind::kChoice;
-  } else if (*kind == "toggle") {
+  } else if (kind == "toggle") {
     node.kind = MenuItemKind::kToggle;
-  } else if (*kind == "action") {
+  } else if (kind == "choice" || kind == "action") {
     node.kind = MenuItemKind::kChoice;
-    node.action = true;
+    node.action = kind == "action";
   } else {
     return false;
   }
-  const auto* children =
-      PanelField<umbra::base::JsonValue::Array>(item, "children");
-  const bool has_children = children != nullptr && !children->empty();
-  const auto* selected = PanelField<bool>(item, "selected");
+  return true;
+}
+
+bool ReadPanelAnswer(const umbra::base::JsonValue& item,
+                     umbra::ui::MenuNode& node) {
+  const auto* answer = PanelField<std::string>(item, "answer");
+  if (answer == nullptr) {
+    return item.Find("answer") == nullptr;
+  }
+  if (node.kind != umbra::ui::MenuItemKind::kChoice || node.action) {
+    return false;
+  }
+  if (*answer == "correct") {
+    node.answer = umbra::ui::MenuAnswerState::kCorrect;
+  } else if (*answer == "wrong") {
+    node.answer = umbra::ui::MenuAnswerState::kWrong;
+  } else {
+    return false;
+  }
+  return true;
+}
+
+bool ReadPanelDetails(const umbra::base::JsonValue& item,
+                      umbra::ui::MenuNode& node) {
+  const bool page = node.kind == umbra::ui::MenuItemKind::kSubmenu;
   const auto* body = PanelField<std::string>(item, "body");
   const auto* percentage_number =
       PanelField<umbra::base::JsonNumber>(item, "percentage");
-  const std::optional<std::int64_t> percentage =
-      percentage_number == nullptr ? std::nullopt
-                                   : percentage_number->AsInt64();
+  const auto percentage = percentage_number == nullptr
+                              ? std::nullopt
+                              : percentage_number->AsInt64();
   const auto* disabled = PanelField<bool>(item, "disabled");
-  const auto* answer = PanelField<std::string>(item, "answer");
-  if (has_children != (node.kind == MenuItemKind::kSubmenu) ||
-      (children == nullptr && item.Find("children") != nullptr) ||
-      (selected == nullptr && item.Find("selected") != nullptr) ||
-      (body == nullptr && item.Find("body") != nullptr) ||
+  if ((body == nullptr && item.Find("body") != nullptr) ||
       (item.Find("percentage") != nullptr && !percentage.has_value()) ||
       (disabled == nullptr && item.Find("disabled") != nullptr) ||
-      (answer == nullptr && item.Find("answer") != nullptr) ||
-      (body != nullptr && (body->find('\0') != std::string::npos ||
-                           node.kind != MenuItemKind::kSubmenu)) ||
-      (percentage.has_value() && (*percentage < 0 || *percentage > 100 ||
-                                  node.kind != MenuItemKind::kSubmenu)) ||
-      (node.action && selected != nullptr) ||
-      (answer != nullptr &&
-       (node.kind != MenuItemKind::kChoice || node.action))) {
+      (body != nullptr && (body->find('\0') != std::string::npos || !page)) ||
+      (percentage.has_value() &&
+       (*percentage < 0 || *percentage > 100 || !page)) ||
+      !ReadPanelAnswer(item, node)) {
     return false;
   }
-  if (answer != nullptr) {
-    if (*answer == "correct") {
-      node.answer = umbra::ui::MenuAnswerState::kCorrect;
-    } else if (*answer == "wrong") {
-      node.answer = umbra::ui::MenuAnswerState::kWrong;
-    } else {
-      return false;
-    }
-  }
-  node.id = *id;
-  node.label_key = "menu.literal";
-  node.label_args.push_back({.name = "text", .value = *label});
-  node.selected =
-      node.kind != MenuItemKind::kSubmenu && selected != nullptr && *selected;
   node.body = body == nullptr ? "" : *body;
   if (percentage.has_value()) {
     node.percentage = static_cast<std::uint8_t>(*percentage);
   }
   node.disabled = disabled != nullptr && *disabled;
-  if (has_children) {
+  return true;
+}
+
+bool ReadPanelItem(const umbra::base::JsonValue& item, size_t depth,
+                   std::set<std::string>& ids, umbra::ui::MenuNode& node) {
+  const auto* id = PanelField<std::string>(item, "id");
+  const auto* label = PanelField<std::string>(item, "label");
+  const auto* kind = PanelField<std::string>(item, "kind");
+  if (!IsPanelText(id) || !IsPanelText(label) || kind == nullptr ||
+      depth > kMaxPanelDepth || ids.size() >= kMaxPanelItems ||
+      !ids.insert(*id).second || !ReadPanelKind(*kind, node)) {
+    return false;
+  }
+  const bool page = node.kind == umbra::ui::MenuItemKind::kSubmenu;
+  const auto* children =
+      PanelField<umbra::base::JsonValue::Array>(item, "children");
+  const auto* selected = PanelField<bool>(item, "selected");
+  if ((children != nullptr && !children->empty()) != page ||
+      (children == nullptr && item.Find("children") != nullptr) ||
+      (selected == nullptr && item.Find("selected") != nullptr) ||
+      (node.action && selected != nullptr) || !ReadPanelDetails(item, node)) {
+    return false;
+  }
+  node.id = *id;
+  node.label_key = "menu.literal";
+  node.label_args.push_back({.name = "text", .value = *label});
+  node.selected = !page && selected != nullptr && *selected;
+  if (page) {
     for (const auto& child : *children) {
       if (!ReadPanelItem(child, depth + 1, ids, node.children.emplace_back())) {
         return false;

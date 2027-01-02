@@ -342,6 +342,43 @@ void PaintPanel(DrawList& list, const MenuLayout& menu,
   list.PopClip();
 }
 
+void PaintBuiltInRow(DrawList& list, const MenuRowLayout& row,
+                     const Style& style, float alpha, bool hovered,
+                     bool highlighted) {
+  const Rect inner = row.hit.Inflated(-style.tight);
+  if (hovered) {
+    list.FillRoundedRect(inner, style.button_radius,
+                         Scaled(style.hover.background, alpha));
+  } else if (highlighted) {
+    list.FillRoundedRect(inner, style.button_radius,
+                         Scaled(style.focus.background, alpha));
+    list.StrokeRoundedRect(inner, style.button_radius, style.tight / 2,
+                           Scaled(style.focus_ring, alpha));
+  }
+  if (row.check.has_value()) {
+    list.DrawIcon(*row.check, IconId::kDot, Scaled(style.accent, alpha));
+  }
+  const float row_alpha = alpha * (row.disabled ? 0.45F : 1.0F);
+  const Rgba text =
+      row.action || row.selected
+          ? Scaled(style.accent, row_alpha)
+          : Scaled(hovered ? style.hover.foreground : style.text_primary,
+                   row_alpha);
+  if (row.action) {
+    list.FillRoundedRect(inner, style.button_radius,
+                         Scaled(style.accent, row_alpha * 0.16F));
+    list.StrokeRoundedRect(inner, style.button_radius, style.tight / 2,
+                           Scaled(style.accent, row_alpha));
+  }
+  PaintBlock(list, row.label, text);
+  if (row.value.has_value()) {
+    PaintBlock(list, *row.value, Scaled(style.text_secondary, row_alpha));
+  }
+  if (row.marker.has_value()) {
+    PaintBlock(list, *row.marker, Scaled(style.text_secondary, alpha));
+  }
+}
+
 void PaintBuiltInMenu(DrawList& list, const MenuLayout& menu,
                       const Style& style, const Interaction& interaction,
                       float alpha) {
@@ -366,38 +403,7 @@ void PaintBuiltInMenu(DrawList& list, const MenuLayout& menu,
     const MenuRowLayout& row = menu.rows[index];
     const bool hovered = hovering && *interaction.menu_row == index;
     const bool highlighted = !hovering && row.highlighted;
-    const Rect inner = row.hit.Inflated(-style.tight);
-    if (hovered) {
-      list.FillRoundedRect(inner, style.button_radius,
-                           Scaled(style.hover.background, alpha));
-    } else if (highlighted) {
-      list.FillRoundedRect(inner, style.button_radius,
-                           Scaled(style.focus.background, alpha));
-      list.StrokeRoundedRect(inner, style.button_radius, style.tight / 2,
-                             Scaled(style.focus_ring, alpha));
-    }
-    if (row.check.has_value()) {
-      list.DrawIcon(*row.check, IconId::kDot, Scaled(style.accent, alpha));
-    }
-    const float row_alpha = alpha * (row.disabled ? 0.45F : 1.0F);
-    const Rgba text =
-        row.action || row.selected
-            ? Scaled(style.accent, row_alpha)
-            : Scaled(hovered ? style.hover.foreground : style.text_primary,
-                     row_alpha);
-    if (row.action) {
-      list.FillRoundedRect(inner, style.button_radius,
-                           Scaled(style.accent, row_alpha * 0.16F));
-      list.StrokeRoundedRect(inner, style.button_radius, style.tight / 2,
-                             Scaled(style.accent, row_alpha));
-    }
-    PaintBlock(list, row.label, text);
-    if (row.value.has_value()) {
-      PaintBlock(list, *row.value, Scaled(style.text_secondary, row_alpha));
-    }
-    if (row.marker.has_value()) {
-      PaintBlock(list, *row.marker, Scaled(style.text_secondary, alpha));
-    }
+    PaintBuiltInRow(list, row, style, alpha, hovered, highlighted);
   }
   if (menu.more_below) {
     PaintFade(list, menu.panel, style.elevated, alpha);
