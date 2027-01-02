@@ -6,7 +6,7 @@ import { elementRect, fullscreenHostScale, fullscreenTurnFrames, playerSpace } f
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { resolveSourceUrl } from "./media_output.mjs";
-import { isPhone, PresentationController } from "./presentation.mjs";
+import { FullscreenMode, isPhone, PresentationController } from "./presentation.mjs";
 import { STATISTICS_STYLE, StatisticsEntry } from "./statistics_entry.mjs";
 import {
   STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, placeStatisticsShade, readStatistics,
@@ -301,6 +301,18 @@ dialog[open] {
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   background: var(--lux-color-surface-base);
   overflow: hidden;
+}
+dialog[open] > slot[name="fullscreen"]::slotted(.root:not([data-turned])) {
+  position: absolute !important;
+  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
+  width: auto !important;
+  height: auto !important;
+}
+dialog[open] > slot[name="fullscreen"]::slotted(.root[data-turned]) {
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) !important;
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2) !important;
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) !important;
 }
 dialog::backdrop {
   background: var(--lux-color-surface-base);
@@ -2505,6 +2517,7 @@ export class LuxPlayerElement extends HTMLElement {
   #captionsFactory = defaultCaptionsFactory;
   #captionLayer = null;
   #captionMirror = null;
+  #nativeCaptionMirroring = false;
   #mirrorWanted = false;
   #uiRtl = false;
   #layout = "desktop";
@@ -3781,6 +3794,21 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncCaptionMirror();
   }
 
+  #setNativeCaptionMirroring(enabled) {
+    if (enabled === this.#nativeCaptionMirroring) {
+      return;
+    }
+    try {
+      this.#setCaptionMirroring(enabled);
+      this.#nativeCaptionMirroring = enabled;
+    } catch (error) {
+      this.#mirrorWanted = false;
+      this.#nativeCaptionMirroring = false;
+      this.#captionMirror?.stop();
+      this.#reportUiError(error);
+    }
+  }
+
   #syncCaptionMirror() {
     const layer = this.#captionLayer;
     if (!this.#mirrorWanted || layer === null) {
@@ -3935,6 +3963,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#ui = null;
     this.#syncSlideScroll();
     this.#mirrorWanted = false;
+    this.#nativeCaptionMirroring = false;
     this.#unwatchEnvironment();
     this.#themeAnimator?.reset();
     this.#themeStage?.showError(false);
@@ -4462,6 +4491,8 @@ export class LuxPlayerElement extends HTMLElement {
       videoVisible: () => !video.hidden,
       requestElement: (options) => this.#requestNativeFullscreen(options),
       report: (presentation) => this.#reportPresentation(presentation),
+      reportError: (error) => this.#reportUiError(error),
+      prepareNativeVideo: () => this.#setNativeCaptionMirroring(true),
       emit: (type, detail) => this.dispatchEvent(new CustomEvent(type, { detail })),
       intent: (kind) => this.#send(kind),
       phone: () => isPhone(),
@@ -7635,6 +7666,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #reportPresentation(presentation) {
+    const nativeFullscreen = presentation === "fullscreen"
+      && this.#presentationController.fullscreenMode === FullscreenMode.NATIVE_VIDEO;
+    this.#setNativeCaptionMirroring(nativeFullscreen);
     this.#syncErrorExit();
     try {
       this.#ui?.notifyPresentation(PRESENTATION_NAMES[presentation]);
