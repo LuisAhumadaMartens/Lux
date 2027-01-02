@@ -621,6 +621,9 @@ bool ReadPanelItem(const umbra::base::JsonValue& item, size_t depth,
     node.kind = MenuItemKind::kChoice;
   } else if (*kind == "toggle") {
     node.kind = MenuItemKind::kToggle;
+  } else if (*kind == "action") {
+    node.kind = MenuItemKind::kChoice;
+    node.action = true;
   } else {
     return false;
   }
@@ -628,16 +631,49 @@ bool ReadPanelItem(const umbra::base::JsonValue& item, size_t depth,
       PanelField<umbra::base::JsonValue::Array>(item, "children");
   const bool has_children = children != nullptr && !children->empty();
   const auto* selected = PanelField<bool>(item, "selected");
+  const auto* body = PanelField<std::string>(item, "body");
+  const auto* percentage_number =
+      PanelField<umbra::base::JsonNumber>(item, "percentage");
+  const std::optional<std::int64_t> percentage =
+      percentage_number == nullptr ? std::nullopt
+                                   : percentage_number->AsInt64();
+  const auto* disabled = PanelField<bool>(item, "disabled");
+  const auto* answer = PanelField<std::string>(item, "answer");
   if (has_children != (node.kind == MenuItemKind::kSubmenu) ||
       (children == nullptr && item.Find("children") != nullptr) ||
-      (selected == nullptr && item.Find("selected") != nullptr)) {
+      (selected == nullptr && item.Find("selected") != nullptr) ||
+      (body == nullptr && item.Find("body") != nullptr) ||
+      (item.Find("percentage") != nullptr && !percentage.has_value()) ||
+      (disabled == nullptr && item.Find("disabled") != nullptr) ||
+      (answer == nullptr && item.Find("answer") != nullptr) ||
+      (body != nullptr && (body->find('\0') != std::string::npos ||
+                           node.kind != MenuItemKind::kSubmenu)) ||
+      (percentage.has_value() && (*percentage < 0 || *percentage > 100 ||
+                                  node.kind != MenuItemKind::kSubmenu)) ||
+      (node.action && selected != nullptr) ||
+      (answer != nullptr &&
+       (node.kind != MenuItemKind::kChoice || node.action))) {
     return false;
+  }
+  if (answer != nullptr) {
+    if (*answer == "correct") {
+      node.answer = umbra::ui::MenuAnswerState::kCorrect;
+    } else if (*answer == "wrong") {
+      node.answer = umbra::ui::MenuAnswerState::kWrong;
+    } else {
+      return false;
+    }
   }
   node.id = *id;
   node.label_key = "menu.literal";
   node.label_args.push_back({.name = "text", .value = *label});
   node.selected =
       node.kind != MenuItemKind::kSubmenu && selected != nullptr && *selected;
+  node.body = body == nullptr ? "" : *body;
+  if (percentage.has_value()) {
+    node.percentage = static_cast<std::uint8_t>(*percentage);
+  }
+  node.disabled = disabled != nullptr && *disabled;
   if (has_children) {
     for (const auto& child : *children) {
       if (!ReadPanelItem(child, depth + 1, ids, node.children.emplace_back())) {
@@ -1668,7 +1704,7 @@ lux_status lux_ui_show_panel(lux_ui_handle ui, const char* json,
   auto root = std::make_shared<umbra::ui::MenuNode>();
   std::set<std::string> ids;
   if (!description.ok() || !ReadPanelItem(*description, 1, ids, *root) ||
-      root->kind != umbra::ui::MenuItemKind::kSubmenu) {
+      root->kind != umbra::ui::MenuItemKind::kSubmenu || root->disabled) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   auto& driver = *resolved.ui->driver;

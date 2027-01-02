@@ -503,6 +503,57 @@ TEST_F(DesktopWindowLifetimeTest,
 }
 
 TEST_F(DesktopWindowLifetimeTest,
+       PluginPanelRendersBodyResultsAndDisabledActionStates) {
+  std::vector<std::string> choices;
+  window_->SetPanelChoiceHandler(
+      [&choices](std::string_view panel, std::string_view item) {
+        choices.emplace_back(panel);
+        choices.emplace_back(item);
+      });
+  auto sink = CreateSink();
+  ASSERT_NE(sink, nullptr);
+  PanelItem page{.id = "quiz",
+                 .label = "Quiz",
+                 .kind = PanelItemKind::kPage,
+                 .children = {{.id = "wrong",
+                               .label = "Previous answer",
+                               .kind = PanelItemKind::kChoice,
+                               .children = {},
+                               .answer = PanelAnswerState::kWrong,
+                               .disabled = true},
+                              {.id = "submit",
+                               .label = "Submit",
+                               .kind = PanelItemKind::kAction,
+                               .children = {}}},
+                 .body = "Choose an answer",
+                 .percentage = 87};
+  ASSERT_TRUE(window_->ShowPanel(page));
+  auto& driver = internal::DesktopWindowAccess::Driver(*window_);
+  static_cast<void>(window_->RenderFrame());
+  const auto* ui = internal::DesktopWindowAccess::Ui(*window_);
+  ASSERT_NE(ui, nullptr);
+  const auto& menu = ui->GetLayout().menu;
+  ASSERT_TRUE(menu.has_value());
+  ASSERT_EQ(menu->texts.size(), 2U);
+  EXPECT_EQ(menu->texts[0].text.text, "Choose an answer");
+  EXPECT_EQ(menu->texts[1].text.text, "87%");
+  ASSERT_EQ(menu->rows.size(), 3U);
+  EXPECT_TRUE(menu->rows[1].disabled);
+  ASSERT_TRUE(menu->rows[1].value.has_value());
+  EXPECT_EQ(menu->rows[1].value->text, "Incorrect");
+  EXPECT_TRUE(menu->rows[2].action);
+
+  driver.Dispatch(umbra::ui::Intent{umbra::ui::MenuPick{.index = 0}});
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_TRUE(choices.empty());
+  EXPECT_TRUE(driver.TakeSnapshot()->menu.open);
+  driver.Dispatch(umbra::ui::Intent{umbra::ui::MenuPick{.index = 1}});
+  static_cast<void>(window_->RenderFrame());
+  EXPECT_EQ(choices, (std::vector<std::string>{"quiz", "submit"}));
+  EXPECT_FALSE(driver.TakeSnapshot()->menu.open);
+}
+
+TEST_F(DesktopWindowLifetimeTest,
        StatisticsReadThePlayerAndFollowOnlyTheirOwnSetting) {
   auto sink = CreateSink();
   if (sink == nullptr) {

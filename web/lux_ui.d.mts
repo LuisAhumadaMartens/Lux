@@ -191,15 +191,37 @@ export interface LuxUiPanelPage {
   readonly kind: "page";
   readonly id: string;
   readonly label: string;
+  readonly body?: string;
+  readonly percentage?: number;
+  readonly disabled?: boolean;
   readonly children: readonly (LuxUiPanelPage | LuxUiPanelOption)[];
 }
 
-export interface LuxUiPanelOption {
-  readonly kind: "choice" | "toggle";
+export interface LuxUiPanelChoice {
+  readonly kind: "choice";
   readonly id: string;
   readonly label: string;
   readonly selected?: boolean;
+  readonly answer?: "correct" | "wrong";
+  readonly disabled?: boolean;
 }
+
+export interface LuxUiPanelToggle {
+  readonly kind: "toggle";
+  readonly id: string;
+  readonly label: string;
+  readonly selected?: boolean;
+  readonly disabled?: boolean;
+}
+
+export interface LuxUiPanelAction {
+  readonly kind: "action";
+  readonly id: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+}
+
+export type LuxUiPanelOption = LuxUiPanelChoice | LuxUiPanelToggle | LuxUiPanelAction;
 
 export interface LuxUiCustomControl {
   readonly name: string;

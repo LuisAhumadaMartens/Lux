@@ -1076,10 +1076,14 @@ test("app panels inherit Dawn and deliver choices without invoking settings", { 
     assert.equal(await fixture(page, ({ element }) => {
       const description = {
         id: "chapters", kind: "page", label: "Chapters",
+        body: "Select a chapter", percentage: 100,
         children: [{
           id: "extras", kind: "page", label: "Extras",
+          body: "Choose how to continue", percentage: 87,
           children: [
             { id: "repeat", kind: "toggle", label: "Repeat" },
+            { id: "previous", kind: "choice", label: "Previous answer", answer: "wrong", disabled: true },
+            { id: "submit", kind: "action", label: "Submit" },
             { id: "control:statistics", kind: "choice", label: "Credits" },
           ],
         }],
@@ -1098,14 +1102,32 @@ test("app panels inherit Dawn and deliver choices without invoking settings", { 
       return element.showPanel(description);
     }), true);
     const menu = page.locator('lux-player .menu[data-plugin][data-menu-style="panel"]');
+    await menu.locator(".menu-panel-summary").getByText("Select a chapter").waitFor();
+    await menu.locator(".menu-panel-summary").getByText("100%").waitFor();
     await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
+    await menu.locator(".menu-panel-summary").getByText("Choose how to continue").waitFor();
+    await menu.locator(".menu-panel-summary").getByText("87%").waitFor();
     const repeat = menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true });
     await repeat.click();
     await menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true, checked: true }).waitFor();
+    const disabled = menu.getByRole("menuitemradio", { name: "Previous answer, Incorrect" });
+    await disabled.waitFor();
+    assert.equal(await disabled.getAttribute("aria-disabled"), "true");
+    await disabled.click();
+    assert.equal((await fixture(page, () => globalThis.fixture.choices)).length, 1);
+    await menu.getByRole("menuitem", { name: "Submit", exact: true }).click();
+    await menu.waitFor({ state: "hidden" });
+    assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
+      { panelId: "chapters", itemId: "repeat" },
+      { panelId: "chapters", itemId: "submit" },
+    ]);
+    assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);
+    await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
     await menu.getByRole("menuitemradio", { name: "Credits", exact: true }).click();
     await menu.waitFor({ state: "hidden" });
     assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
       { panelId: "chapters", itemId: "repeat" },
+      { panelId: "chapters", itemId: "submit" },
       { panelId: "chapters", itemId: "control:statistics" },
     ]);
     assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);

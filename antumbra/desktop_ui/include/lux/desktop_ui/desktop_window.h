@@ -22,7 +22,8 @@ namespace internal {
 class DesktopWindowAccess;
 }
 
-enum class PanelItemKind : std::uint8_t { kPage, kChoice, kToggle };
+enum class PanelItemKind : std::uint8_t { kPage, kChoice, kToggle, kAction };
+enum class PanelAnswerState : std::uint8_t { kNone, kCorrect, kWrong };
 
 struct PanelItem {
   std::string id;
@@ -30,6 +31,10 @@ struct PanelItem {
   PanelItemKind kind = PanelItemKind::kChoice;
   bool selected = false;
   std::vector<PanelItem> children;
+  std::string body{};
+  std::optional<std::uint8_t> percentage = std::nullopt;
+  PanelAnswerState answer = PanelAnswerState::kNone;
+  bool disabled = false;
 };
 
 struct DesktopWindowOptions {

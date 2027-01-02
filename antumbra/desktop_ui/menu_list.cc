@@ -329,6 +329,10 @@ class ListMenu {
       row.item = static_cast<std::int32_t>(index);
       row.target = Shared(node);
       row.selected = node.selected;
+      row.action = node.action;
+      row.disabled = node.disabled;
+      row.action = node.action;
+      row.disabled = node.disabled;
       row.highlighted = focused && index == view_model_->menu.highlighted;
       row.hit = Placed(x, top, sizes_.width, RowHeight(sizes_));
       const float label = sizes_.row_x + kDot + kDotGap;
@@ -336,8 +340,31 @@ class ListMenu {
                                     : row.hit.x + sizes_.row_x;
       row.check = Rect{dot_x, row.hit.Centre().y - (kDot / 2), kDot, kDot};
       row.label = Text(LabelOf(node, level));
-      Fit(row.label, std::max(0.0F, sizes_.width - label - sizes_.row_x));
+      if (node.answer != umbra::ui::MenuAnswerState::kNone) {
+        row.value = Text(input_->catalogue->Resolve(
+            node.answer == umbra::ui::MenuAnswerState::kCorrect
+                ? "menu.plugin.correct"
+                : "menu.plugin.wrong",
+            {}));
+        Fit(*row.value, sizes_.width / 2);
+      }
+      const float value_width = row.value.has_value() ? WidthOf(*row.value) : 0;
+      Fit(row.label, std::max(0.0F, sizes_.width - label - sizes_.row_x -
+                                        value_width - sizes_.row_gap));
       SetText(row, label);
+      if (row.value.has_value()) {
+        const FontMetrics font = input_->shaper->Metrics();
+        const float line = (font.ascent + font.descent) * row.value->font_size;
+        row.value->origin = {mirrored_
+                                 ? row.hit.x + sizes_.row_x
+                                 : row.hit.Right() - sizes_.row_x - value_width,
+                             row.hit.y + ((row.hit.height - line) / 2) +
+                                 (font.ascent * row.value->font_size)};
+      }
+      if (row.action) {
+        row.check.reset();
+        row.label.origin.x = row.hit.Centre().x - (WidthOf(row.label) / 2);
+      }
       top += RowHeight(sizes_) + sizes_.row_gap;
       menu_.rows.push_back(std::move(row));
     }
@@ -356,10 +383,64 @@ class ListMenu {
     const float width = WidthOf(row.label) + (2 * sizes_.row_x);
     row.hit = Placed(right - width, ColumnTop(1), width, RowHeight(sizes_));
     SetText(row, sizes_.row_x);
+    const float summary_top = row.hit.Bottom() + sizes_.row_gap;
     if (nested) {
       menu_.rows.push_back(std::move(row));
     } else {
       menu_.title = std::move(row.label);
+    }
+    AddPluginSummary(level, right, summary_top);
+  }
+
+  void AddPluginSummary(const MenuNode& node, float right, float top) {
+    const float left = sizes_.row_x;
+    const float width = std::max(0.0F, right - (2 * sizes_.row_x));
+    const FontMetrics font = input_->shaper->Metrics();
+    const float line_height = (font.ascent + font.descent) * sizes_.font;
+    const auto add = [&](std::string value, float y, bool emphasis) {
+      TextBlock block = Text(std::move(value));
+      Fit(block, width);
+      block.origin = {mirrored_ ? right - sizes_.row_x - WidthOf(block) : left,
+                      y + (font.ascent * sizes_.font)};
+      menu_.texts.push_back(
+          {.text = std::move(block), .alpha = 1, .emphasis = emphasis});
+    };
+    if (!node.body.empty()) {
+      std::string line;
+      const auto place = [&] {
+        if (line.empty()) {
+          return;
+        }
+        add(std::move(line), top, false);
+        line.clear();
+        top += line_height;
+      };
+      std::size_t offset = 0;
+      while (offset < node.body.size()) {
+        const std::size_t start =
+            node.body.find_first_not_of(" \t\r\n", offset);
+        if (start == std::string::npos) {
+          break;
+        }
+        const std::size_t end = node.body.find_first_of(" \t\r\n", start);
+        const std::string_view word = std::string_view(node.body).substr(
+            start,
+            end == std::string::npos ? node.body.size() - start : end - start);
+        std::string candidate =
+            line.empty() ? std::string(word) : line + " " + std::string(word);
+        if (!line.empty() && WidthOf(Text(candidate)) > width) {
+          place();
+          line = word;
+        } else {
+          line = std::move(candidate);
+        }
+        offset = end == std::string::npos ? node.body.size() : end + 1;
+      }
+      place();
+      top += sizes_.row_gap;
+    }
+    if (node.percentage.has_value()) {
+      add(std::to_string(*node.percentage) + "%", top, true);
     }
   }
 
@@ -438,6 +519,7 @@ struct RowPaint {
 void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   const auto& [look, focus_ring, accent, alpha, focus, dot_travel] = paint;
   const float corner = kRadius * look.scale;
+  const float row_alpha = alpha * (row.disabled ? 0.45F : 1.0F);
   Rgba ink = kInk;
   float opacity = row.category ? kCategoryOpacity : kChoiceOpacity;
   if (row.selected) {
@@ -452,15 +534,24 @@ void PaintRow(DrawList& list, const MenuRowLayout& row, const RowPaint& paint) {
   } else if (focus) {
     list.StrokeRoundedRect(row.hit, corner, kRing, Scaled(focus_ring, alpha));
   }
+  if (row.action) {
+    list.FillRoundedRect(row.hit, corner, Scaled(accent, row_alpha * 0.16F));
+    list.StrokeRoundedRect(row.hit, corner, 1, Scaled(accent, row_alpha));
+    ink = accent;
+    opacity = 1;
+  }
   if (row.check.has_value() && row.selected) {
     Rect dot = *row.check;
     dot.y += dot_travel;
     list.FillRoundedRect(
         dot, dot.width / 2,
-        Scaled(look.television && focus ? ink : accent, alpha));
+        Scaled(look.television && focus ? ink : accent, row_alpha));
   }
-  PaintBlock(list, row.label, Scaled(ink, alpha * opacity),
+  PaintBlock(list, row.label, Scaled(ink, row_alpha * opacity),
              row.selected || (look.television && focus));
+  if (row.value.has_value()) {
+    PaintBlock(list, *row.value, Scaled(kInk, row_alpha * kChoiceOpacity));
+  }
 }
 
 struct ColumnPaint {
@@ -501,6 +592,11 @@ void PaintCategories(DrawList& list, const ColumnPaint& paint) {
   }
   if (menu.title) {
     PaintBlock(list, *menu.title, Scaled(kInk, paint.alpha));
+  }
+  for (const MenuText& text : menu.texts) {
+    PaintBlock(
+        list, text.text,
+        Scaled(text.emphasis ? paint.accent : kInk, paint.alpha * text.alpha));
   }
 }
 

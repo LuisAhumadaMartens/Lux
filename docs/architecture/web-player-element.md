@@ -1032,8 +1032,11 @@ draws the same four looks. The native and television renderers do not have the p
 ### App panels
 
 Call `element.showPanel(page)` after the UI is available. The root has kind `page`, with an `id`, a localised
-`label` and a non-empty `children` array. Each child is another page, a `choice` or a `toggle`. For example,
-an app can display the available chapters in the same menu style as settings.
+`label` and a non-empty `children` array. A page may also have plain-text `body`, a `percentage` from zero to one
+hundred and a `disabled` state. Each child is another page, a `choice`, a `toggle` or an `action`. Choices may
+show `answer: "correct"` or `answer: "wrong"` feedback; actions perform a one-shot operation and close the panel.
+Disabled items remain visible but cannot be activated. For example, an app can display the available chapters in the
+same menu style as settings.
 
 ```js
 element.showPanel({
@@ -1045,9 +1048,9 @@ element.showPanel({
 });
 ```
 
-Listen for `uieffect` and read `event.detail.panelChoice` to receive the `panelId` and `itemId`. A choice
-closes the panel. A toggle keeps it open, so the handler can update the description and call `showPanel`
-again with the same panel identifier. Back returns to the parent page or closes the panel from the root.
+Listen for `uieffect` and read `event.detail.panelChoice` to receive the `panelId` and `itemId`. A choice or action
+closes the panel. A toggle keeps it open, so the handler can update the description and call `showPanel` again with
+the same panel identifier. Back returns to the parent page or closes the panel from the root.
 
 An ad break or picture-in-picture dismisses the panel. `showPanel` returns false during either, or if the UI has
 yet to start. Identifiers must be unique within the panel. Invalid descriptions raise an error. The `LuxUi`

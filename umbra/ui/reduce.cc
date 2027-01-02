@@ -1174,6 +1174,9 @@ MenuRegion EnterCategory(const menu::Open& open,
 
 MenuRegion ActivateMenuItem(const menu::Open& open, const MenuNode& item,
                             const UiConfig& config, Fx& fx) {
+  if (item.disabled) {
+    return open;
+  }
   if (item.kind == MenuItemKind::kSubmenu) {
     if (ShowsColumns(config, open) && open.path.empty()) {
       menu::Open shown = open;

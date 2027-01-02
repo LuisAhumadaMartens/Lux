@@ -72,8 +72,23 @@ Reports a selection and closes the panel.
 \var lux::desktop_ui::PanelItemKind::kToggle
 Reports activation and keeps the current page open.
 
+\var lux::desktop_ui::PanelItemKind::kAction
+Reports a one-shot action and closes the panel.
+
+\enum lux::desktop_ui::PanelAnswerState
+Answer feedback displayed for a choice.
+
+\var lux::desktop_ui::PanelAnswerState::kNone
+No answer feedback.
+
+\var lux::desktop_ui::PanelAnswerState::kCorrect
+The choice is marked correct.
+
+\var lux::desktop_ui::PanelAnswerState::kWrong
+The choice is marked incorrect.
+
 \struct lux::desktop_ui::PanelItem
-A localised page, choice or toggle in a plug-in panel.
+A localised page, choice, toggle or action in a plug-in panel.
 
 \var lux::desktop_ui::PanelItem::id
 Non-empty UTF-8 identifier unique within the tree. The root identifies the panel in choice callbacks.
@@ -88,7 +103,19 @@ Role of the item. Defaults to a choice.
 Whether a choice or toggle is marked.
 
 \var lux::desktop_ui::PanelItem::children
-Ordered items in a page. A page requires at least one child. Choices and toggles have none.
+Ordered items in a page. A page requires at least one child. Choices, toggles and actions have none.
+
+\var lux::desktop_ui::PanelItem::body
+Optional plain text shown below a page title. It must be valid UTF-8.
+
+\var lux::desktop_ui::PanelItem::percentage
+Optional result percentage from zero to one hundred, shown on a page.
+
+\var lux::desktop_ui::PanelItem::answer
+Whether a choice is marked correct or incorrect.
+
+\var lux::desktop_ui::PanelItem::disabled
+Whether the item is visible but cannot be activated.
 
 \fn bool lux::desktop_ui::DesktopWindow::ShowPanel(const PanelItem& page)
 Copies the page and opens it in the active theme. An update with the same panel ID keeps the current page and

@@ -48,8 +48,9 @@ Track updates only change the settings catalogue. Opening a plug-in page has no 
 expanded state of the settings button. The host receives choices even when their identifiers match player
 commands. Settings and plug-ins share the work of adapting the parts to new themes and input devices.
 
-The first desktop entry point accepts pages, choices and toggles. The remaining roles, theme slots and public
-web binding can use the same panel ownership and dispatch rules.
+The desktop and web entry points accept the reserved content, action, disabled, answer and result roles under the
+same panel ownership and dispatch rules. Until the named theme slots are available, renderers use the documented
+default menu surface, accent and disabled treatment.
 
 ## References
 
