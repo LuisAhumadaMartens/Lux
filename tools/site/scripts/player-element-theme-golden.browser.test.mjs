@@ -503,7 +503,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         for (const node of shadow.querySelectorAll('.region[data-region="bottom"] :is(button, .time:not(:empty))')) {
           const badge = node.matches('[data-control="live"]');
           const time = node.matches(".time");
-          const glyph = (time ? node : node.querySelector(badge ? ".label" : ".icon")).getBoundingClientRect();
+          const glyph = node.querySelector(time ? ".time-value" : badge ? ".label" : ".icon").getBoundingClientRect();
           if (glyph.width === 0 || glyph.height === 0) continue;
           const button = !badge && !time;
           const kind = time ? "time" : badge ? "badge" : node.dataset.control;

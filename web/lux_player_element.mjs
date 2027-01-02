@@ -28,7 +28,7 @@ import {
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
 import { applyCompactPlayerValues, COMPACT_PLAYER_STYLE, COMPACT_SETTINGS } from "./compact_player.mjs";
-import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize, TV_LIVE_BADGE, tvLiveClockLimit } from "./control_spacing.mjs";
+import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, LIVE_CLOCK_SEPARATOR_MARGIN, liveKind, SEEK_AREA, spinnerSize, TV_LIVE_BADGE, tvLiveClockLimit } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
@@ -1398,7 +1398,7 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-live-time] :dir(rtl):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty)::after {
   content: attr(data-live-time-separator) / "";
   color: var(--lux-player-live-clock-separator);
-  margin: 0 var(--lux-player-live-clock-separator_margin);
+  margin: 0 var(--lux-player-live-clock-separator_margin, var(--control-live-clock-separator-margin));
 }
 .time[role="button"] {
   cursor: pointer;
@@ -1860,8 +1860,14 @@ input.volume {
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty) {
   position: relative;
   z-index: 1;
+  pointer-events: none;
 }
-.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time:not(:empty)::after {
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time-value {
+  display: inline-block;
+  position: relative;
+  pointer-events: auto;
+}
+.root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .time-value::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--control-time-above)) calc(-1 * var(--control-time-across)) calc(-1 * var(--control-time-below));
@@ -4258,6 +4264,7 @@ export class LuxPlayerElement extends ElementBase {
     for (const [name, value] of Object.entries(CONTROL_FOCUS)) {
       root.style.setProperty(`--control-focus-${name}`, value);
     }
+    root.style.setProperty("--control-live-clock-separator-margin", `${LIVE_CLOCK_SEPARATOR_MARGIN}px`);
     this.#frame = frame;
     setPlayerWidthMetrics(root);
     this.#adoptStyles();
@@ -6525,18 +6532,24 @@ export class LuxPlayerElement extends ElementBase {
   }
 
   #writeTimecode(target, text) {
+    if (text === "") {
+      target.replaceChildren();
+      return;
+    }
+    const value = element("span", { class: "time-value" });
     const mark = this.#themeLayout.active ? this.#timeSeparator() : " / ";
     const split = mark.length === 1 ? text.indexOf(mark) : -1;
     if (split < 0) {
-      this.#writeClock(target, text);
-      return;
+      this.#writeClock(value, text);
+    } else {
+      const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
+        const node = element("span");
+        this.#writeClock(node, clock);
+        return node;
+      });
+      value.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
     }
-    const clocks = [text.slice(0, split), text.slice(split + 1)].map((clock) => {
-      const node = element("span");
-      this.#writeClock(node, clock);
-      return node;
-    });
-    target.replaceChildren(clocks[0], element("span", { class: "separator" }, [mark]), clocks[1]);
+    target.replaceChildren(value);
   }
 
   #writeClock(target, text) {

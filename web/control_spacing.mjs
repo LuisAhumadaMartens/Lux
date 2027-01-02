@@ -14,6 +14,7 @@ export const EDGE_TOUCH_REACH = Object.freeze({
 const EDGE_TOUCH_BUTTON = Object.freeze({ above: 20, across: 11, below: 3 });
 const GLASS_TOP = 12;
 const SEPARATOR_MARGIN = 6;
+export const LIVE_CLOCK_SEPARATOR_MARGIN = 8;
 const EDGE_INSET = 17;
 const PORTRAIT_EDGE_INSET = 23;
 export const CONTROL_FOCUS = Object.freeze({
