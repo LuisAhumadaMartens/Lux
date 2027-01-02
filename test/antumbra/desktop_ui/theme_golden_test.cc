@@ -1,5 +1,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_touch.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -674,6 +676,67 @@ TEST_P(ThemeMatrixTest, TheSettingsPanelShowsValuesAndPages) {
   expect("menu_panel_page", kDesktop, open_quality);
   expect("menu_panel_small", kMobile, open_quality);
   expect("menu_panel_tv", kTv, open_quality);
+}
+
+TEST_P(ThemeMatrixTest, TouchSettingsPanel) {
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.dawn", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  RigOptions options;
+  options.config = ThemeSettingsPlayer().Config(opened->feed->Settings(),
+                                                umbra::ui::Layout::kDesktop);
+  options.config.theme_layout =
+      opened->feed->SelectLayout("desktop", {}, diagnostics);
+  options.ui.theme = opened->feed;
+  for (const auto& [width, height] :
+       {std::pair{960, 540}, std::pair{700, 394}, std::pair{600, 338},
+        std::pair{400, 225}, std::pair{390, 693}}) {
+    options.width = width;
+    options.height = height;
+    const std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    Present(rig->harness, state);
+    rig->harness.Send(
+        umbra::ui::SetMenu{.root = umbra::ui::BuildPlayerMenu(
+                               PanelTracks(), "", {}, false, true)});
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    const ControlLayout* gear =
+        rig->ui->GetLayout().Find(umbra::ui::ControlId::kSettings);
+    ASSERT_NE(gear, nullptr);
+    const Point point = gear->icon.Centre();
+    SDL_Event tap{};
+    tap.button.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    tap.button.button = SDL_BUTTON_LEFT;
+    tap.button.which = SDL_TOUCH_MOUSEID;
+    tap.button.clicks = 1;
+    tap.button.x = point.x;
+    tap.button.y = point.y;
+    rig->ui->HandleEvent(tap);
+    tap.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    rig->ui->HandleEvent(tap);
+    SDL_Event lift{};
+    lift.tfinger.type = SDL_EVENT_FINGER_UP;
+    lift.tfinger.x = point.x / static_cast<float>(width);
+    lift.tfinger.y = point.y / static_cast<float>(height);
+    rig->ui->HandleEvent(lift);
+    static_cast<void>(rig->ui->Frame(rig->harness.NowMicros()));
+    rig->harness.AdvanceMillis(400);
+    const RgbaImage image = rig->Render();
+    const Layout& layout = rig->ui->GetLayout();
+    ASSERT_TRUE(layout.touch_input);
+    ASSERT_TRUE(layout.menu.has_value());
+    EXPECT_EQ(layout.MenuCoversChrome(), width < 800);
+    testing::ExpectGolden(absl::StrCat("menu_panel_touch_", width, "x", height),
+                          image, suffix, ToleranceFor(image));
+  }
 }
 
 umbra::ui::TrackCatalogue DetailedTracks() {

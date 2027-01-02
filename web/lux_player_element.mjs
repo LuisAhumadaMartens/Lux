@@ -8666,7 +8666,15 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #hidesControls() {
-    return this.#root.hasAttribute("data-width-compact") || this.#root.hasAttribute("data-upright");
+    const root = this.#root;
+    const menu = this.#parts.menu;
+    const width = root.clientWidth;
+    const touchPanel = root.hasAttribute("data-touch-input")
+      && !menu.hasAttribute("data-portrait")
+      && menu.getAttribute("data-menu-style") === "panel"
+      && width >= playerWidthThresholds.compact
+      && width < playerWidthThresholds.touchPanelMenuMax;
+    return root.hasAttribute("data-width-compact") || root.hasAttribute("data-upright") || touchPanel;
   }
 
   #skipHiddenFocus(target, key) {
