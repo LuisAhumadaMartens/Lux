@@ -9,6 +9,7 @@ const { lang } = Astro.props;
 const t = translator(lang);
 import { guidePath } from "./guides.mjs";
 import { examples } from "./examples.mjs";
+import { highlight } from "./highlight.mjs";
 import { defaultTheme } from "./themes.mjs";
 const root = localeRoot(lang);
 const assets = sitePath;
@@ -25,7 +26,7 @@ const description = t("Lux is a free, open-source video player for HLS, DASH, MP
       <div class="actions"><a class="primary" href={root+"demo/"}>{t("Open Lux demo")}</a><a href={repository}>{t("View on GitHub")}</a></div>
       <p class="command"><code>npm install @lux.cat/player</code> <span>{t(preRelease ? "Pre-release, coming soon" : "Soon")}</span></p>
     </section>
-    <section class="stage wrap" aria-label={t("Player")}>
+    <section class="opening wrap" aria-label={t("Player")}>
       <img class="perch" src={assets+"perch.svg"} alt=""/>
       <div class="frame">
         <div class="screen" id="screen" data-theme={defaultTheme}>
@@ -35,7 +36,7 @@ const description = t("Lux is a free, open-source video player for HLS, DASH, MP
             <button id="centre" aria-label={t("Play preview")} disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg></button>
           </div>
         </div>
-        <p id="message" role="alert" hidden></p>
+        <p id="message" role="alert" data-live hidden></p>
       </div>
     </section>
     <Features lang={lang}>
@@ -45,14 +46,15 @@ const description = t("Lux is a free, open-source video player for HLS, DASH, MP
           <h2>{t("An example for every app")}</h2>
           <p>{t("Real code from the sample apps in the repository. Lux is not on npm yet, so you build it from source.")}</p>
           <a href={repository+"/blob/main/CONTRIBUTING.md"}>{t("Build Lux")} ↗</a>
+          <p class="platforms">{t("Web, Mac and Linux play today. Phone, tablet and television apps are in development.")} <a href={assets+"compatibility/"}>{t("Platform support")} ↗</a></p>
         </div>
         <div class="guide">
           <div class="options" role="group" aria-label={t("Choose a platform")}>
             {samples.map(({label},i) => <button aria-pressed={i===0 ? "true" : "false"}>{t(label)}</button>)}
           </div>
-          {samples.map(({code,description,status,guide,href},i) => <div class="example" hidden={i!==0}>
+          {samples.map(({label,code,description,status,guide,href},i) => <div class="example" hidden={i!==0}>
             <div class="about"><span>{t(status)}</span><button class="copy-code">{t("Copy")}</button></div>
-            <pre tabindex="0"><code>{code}</code></pre>
+            <pre tabindex="0"><code>{code.split("\n").map(line => <span>{highlight(line, label).map(({ text, kind }) => kind ? <b class={"ink-"+kind}>{text}</b> : text)}{"\n"}</span>)}</code></pre>
             <p>{t(description)}</p>
             <p class="links"><a href={href}>{t("Open the full example")} ↗</a>{guide && <a href={root+guidePath(guide)}>{t("Read the guide")} ↗</a>}</p>
           </div>)}
@@ -61,5 +63,6 @@ const description = t("Lux is a free, open-source video player for HLS, DASH, MP
     </Features>
   </main>
   <script type="module" src={assets+"demo/home.mjs"} is:inline></script>
-  <script type="module" src={assets+"demo/live.mjs"} is:inline></script>
+  <script type="module" src={assets+"demo/show.mjs"} is:inline></script>
+  <script type="module" src={assets+"demo/journey.mjs"} is:inline></script>
 </Shell>

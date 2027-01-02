@@ -298,18 +298,6 @@ dialog[open] {
   background: var(--lux-color-surface-base);
   overflow: hidden;
 }
-dialog[open] > slot[name="fullscreen"]::slotted(.root:not([data-turned])) {
-  position: absolute !important;
-  inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
-  width: auto !important;
-  height: auto !important;
-}
-dialog[open] > slot[name="fullscreen"]::slotted(.root[data-turned]) {
-  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2) !important;
-  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2) !important;
-  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
-  height: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) !important;
-}
 dialog::backdrop {
   background: var(--lux-color-surface-base);
 }
@@ -366,15 +354,18 @@ const STYLE = `
   rotate: 90deg;
 }
 .frame[data-fullscreen="pseudo"] .root[data-turned] {
-  height: 100vw;
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
-.root[data-turned] :is(.controls, .captions) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .captions) {
   margin-bottom: env(safe-area-inset-left);
 }
-.root[data-turned] :is(.controls, .stats) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .stats) {
   margin-left: env(safe-area-inset-top);
 }
-.root[data-turned] :is(.controls, .menu) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .menu) {
   margin-right: env(safe-area-inset-bottom);
 }
 .rotate-hint {
@@ -2535,6 +2526,7 @@ export class LuxPlayerElement extends HTMLElement {
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
+  #presentation = "inline";
   #layoutObserver = null;
   #fitFrame = null;
   #captionsResized = false;
@@ -2771,6 +2763,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   get fullscreenMode() {
     return this.#presentationController.fullscreenMode;
+  }
+
+  get presentation() {
+    return this.#presentationController.presentation;
   }
 
   requestFullscreen(options) {
@@ -7031,9 +7027,7 @@ export class LuxPlayerElement extends HTMLElement {
     const crossed = columns !== null && this.#menuShown?.path.length !== menu.path.length;
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt || crossed;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     const current = this.#root.getRootNode().activeElement;
     this.#syncMenuScroll();
     const scroller = columns === null ? menuScroll : current?.parentElement;
@@ -7152,9 +7146,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const moved = opening || this.#menuHighlight !== spot || rebuilt;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
       const panel = this.#playerRect(menuScroll);
@@ -7421,13 +7413,19 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (this.#visibleControl(opener)) {
-      opener.focus({ preventScroll: true });
+      this.#focusFromUi(opener);
       return;
     }
     const target = this.#sections.focus?.target;
     const entry = target === null || target === undefined ? undefined : this.#controlNodes.get(target);
     const focusable = entry?.input ?? entry?.node;
-    (this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget()).focus({ preventScroll: true });
+    this.#focusFromUi(this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget());
+  }
+
+  #focusFromUi(target) {
+    if (target && this.dispatchEvent(new Event("beforeuifocus", { cancelable: true }))) {
+      target.focus({ preventScroll: true });
+    }
   }
 
   #applyFocus() {
@@ -7448,7 +7446,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (active !== focusable) {
-      focusable.focus({ preventScroll: true });
+      this.#focusFromUi(focusable);
     }
   }
 
@@ -7584,6 +7582,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportUiError(error);
     }
     this.#renderChrome();
+    if (this.#presentation !== presentation) {
+      this.#presentation = presentation;
+      this.dispatchEvent(new Event("presentationchange"));
+    }
   }
 
   #reportInput(kind) {
