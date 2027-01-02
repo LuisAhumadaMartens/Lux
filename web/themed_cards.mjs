@@ -173,18 +173,18 @@ ${NOTICE.fullList}:not([data-theme-portrait], :has(.stats:not([hidden]))) .notic
 }
 @container (width < 480px) {
   ${NOTICE.smallList} .notice {
-    padding: var(--lux-notice-compact-padding-block) var(--lux-notice-compact-padding-inline);
-    font-size: var(--lux-notice-compact-font-size);
+    inset-block-start: var(--lux-notice-list-compact-inset-block);
+    left: var(--lux-notice-list-compact-inset-inline);
+    right: var(--lux-notice-list-compact-inset-inline);
+    padding: 0;
+    font-size: var(--lux-notice-list-compact-font-size);
   }
 }
 @container (width < 340px) {
   ${NOTICE.smallList} .notice { font-size: var(--lux-notice-short-font-size); }
 }
 @container (width < 240px) {
-  ${NOTICE.smallList} .notice {
-    padding: var(--lux-notice-tiny-padding-block) var(--lux-notice-tiny-padding-inline);
-    font-size: var(--lux-notice-tiny-font-size);
-  }
+  ${NOTICE.smallList} .notice { font-size: var(--lux-notice-tiny-font-size); }
 }
 ${NOTICE.upright} .notice {
   inset-block-start: var(--lux-notice-portrait-inset);
