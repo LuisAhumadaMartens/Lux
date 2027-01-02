@@ -46,7 +46,7 @@ private const val LIVE_PERIODS = 20
 private const val BEHIND_LIVE_SECONDS = 5.0
 private const val LIVE_EDGE_FRACTION = 0.7
 
-private val SPEEDS = listOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0)
+private val SPEEDS = listOf(0.5, 1.0, 1.25, 1.5, 2.0)
 private val LIVE_SEGMENTS = listOf("dash-init-1.mp4", "dash-1-1.m4s", "dash-1-2.m4s")
 
 private val ROW =
@@ -162,7 +162,7 @@ class LuxPlayerTelevisionTest {
         compose.runOnUiThread { player.addTextTrack(LuxTextTrackKind.Subtitles, "English", "en") }
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         compose.waitUntil(TIMEOUT_MILLIS) {
-            ui.menu.value.root?.children?.map { it.labelKey } == listOf("menu.captions", "menu.speed")
+            ui.menu.value.root?.children?.map { it.labelKey } == listOf("menu.subtitles", "menu.speed")
         }
         val (captions, speed) = requireNotNull(ui.menu.value.root).children
         assertEquals(2, captions.children.size)
@@ -423,11 +423,18 @@ class LuxPlayerTelevisionTest {
         compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.path == listOf(section) }
         highlight(entry)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.path == listOf(section) }
+        press(KeyEvent.KEYCODE_BACK)
+        compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.path.isEmpty() }
+        press(KeyEvent.KEYCODE_BACK)
         compose.waitUntil(TIMEOUT_MILLIS) { !ui.menu.value.open }
     }
 
     private fun highlight(index: Int) {
-        repeat(index) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        val offset = index - ui.menu.value.highlighted
+        repeat(kotlin.math.abs(offset)) {
+            press(if (offset < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
+        }
         compose.waitUntil(TIMEOUT_MILLIS) { ui.menu.value.highlighted == index }
     }
 

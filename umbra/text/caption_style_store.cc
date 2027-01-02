@@ -24,6 +24,21 @@ CaptionStyleStore::CaptionStyleStore() {
   CaptionStyle bundled = std::move(parsed.style).value_or(CaptionStyle{});
   bundled.id = std::string(kBundledCaptionStyleId);
   bundled_ = std::make_unique<const CaptionStyle>(std::move(bundled));
+  CaptionStyleParse soft = ParseCaptionStyle(SoftCaptionStyleJson());
+  if (soft.style.has_value()) {
+    soft.style->id = std::string(kSoftCaptionStyleId);
+    built_.push_back(
+        std::make_unique<const CaptionStyle>(std::move(*soft.style)));
+  }
+}
+
+const CaptionStyle* CaptionStyleStore::FindBuilt(std::string_view id) const {
+  if (id == bundled_->id) {
+    return bundled_.get();
+  }
+  const auto found = std::ranges::find(
+      built_, id, [](const auto& style) -> const auto& { return style->id; });
+  return found == built_.end() ? nullptr : found->get();
 }
 
 CaptionStyleStore::~CaptionStyleStore() = default;
@@ -37,7 +52,7 @@ CaptionStyleReport CaptionStyleStore::Register(std::string_view json) {
     return report;
   }
   report.id = parsed.style->id;
-  if (report.id == bundled_->id) {
+  if (FindBuilt(report.id) != nullptr) {
     report.diagnostics.push_back(
         Refusal("caption_style.registry.bundled",
                 "The identifier belongs to a caption style of the build."));
@@ -65,8 +80,8 @@ CaptionStyleSelection CaptionStyleStore::Select(std::string_view id) const {
   if (id.empty()) {
     return {.style = nullptr, .unknown = false};
   }
-  if (id == bundled_->id) {
-    return {.style = bundled_.get(), .unknown = false};
+  if (const CaptionStyle* built = FindBuilt(id); built != nullptr) {
+    return {.style = built, .unknown = false};
   }
   const auto found = std::ranges::find(
       registered_, id,
@@ -79,8 +94,11 @@ CaptionStyleSelection CaptionStyleStore::Select(std::string_view id) const {
 
 std::vector<const CaptionStyle*> CaptionStyleStore::List() const {
   std::vector<const CaptionStyle*> styles;
-  styles.reserve(registered_.size() + 1);
+  styles.reserve(registered_.size() + built_.size() + 1);
   styles.push_back(bundled_.get());
+  for (const auto& style : built_) {
+    styles.push_back(style.get());
+  }
   for (const auto& style : registered_) {
     styles.push_back(style.get());
   }

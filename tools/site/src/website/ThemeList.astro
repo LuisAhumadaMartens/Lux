@@ -1,0 +1,10 @@
+---
+const { themes, title, by = "id" } = Astro.props;
+---
+<h2 id="shelf-title">{title}</h2>
+<div id="theme-list" role="group" aria-labelledby="shelf-title">
+  {themes.map(theme => <div class="look">
+    <div class="preview" data-preview={theme.id} data-live></div>
+    <button type="button" data-theme={theme[by]} aria-pressed="false"><span>{theme.name}</span></button>
+  </div>)}
+</div>

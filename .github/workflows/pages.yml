@@ -248,6 +248,14 @@ jobs:
             args+=(--subtree "conformance=$RUNNER_TEMP/conformance-artefact")
           fi
           node scripts/assemble.mjs "${args[@]}" >> "$GITHUB_OUTPUT"
+      - name: Draw every theme with the playback engine
+        if: env.INCLUDE_ENGINE == 'true'
+        timeout-minutes: 6
+        env:
+          ARTEFACT: ${{ steps.assemble.outputs.artefact }}
+        run: |
+          node scripts/theme-drawings.mjs "$ARTEFACT"
+          node scripts/theme-pictures.mjs "$ARTEFACT" missing
       - name: Audit the website's accessibility and security policies
         env:
           LUX_SITE_DIR: ${{ steps.assemble.outputs.artefact }}

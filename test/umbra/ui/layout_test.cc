@@ -614,6 +614,54 @@ TEST(ThemeLayoutView, AnInlineSeekBarDoesNotBlockTheControlsAfterIt) {
             ControlId::kSeekBar);
 }
 
+TEST(ThemeLayoutView, InlineSplitLiveFollowsTheSeekBarOnlyWithDvr) {
+  using theme::LayoutItemKind;
+  auto layout = std::make_shared<theme::ThemeLayout>(
+      *Select("thread", "desktop", "inline"));
+  layout->slots = {
+      {.name = "leading", .controls = {"play_pause", "live"}},
+      {.name = "trailing", .controls = {"fullscreen"}},
+  };
+  layout->regions.front().rows.front().items = {
+      {.kind = LayoutItemKind::kSlot, .slot = "leading", .grow = false},
+      {.kind = LayoutItemKind::kTimePrimary, .slot = {}, .grow = false},
+      {.kind = LayoutItemKind::kProgress, .slot = {}, .grow = true},
+      {.kind = LayoutItemKind::kTimeSecondary, .slot = {}, .grow = false},
+      {.kind = LayoutItemKind::kSlot, .slot = "trailing", .grow = false},
+  };
+  UiConfig config;
+  config.theme_layout = layout;
+  config.control_spacing = ControlSpacing{};
+  config.time_mode = TimeMode::kSplitRemaining;
+  config.time_toggle = {TimeMode::kSplitRemaining, TimeMode::kElapsedTotal};
+  Harness harness(config);
+  harness.Prepare(true);
+  harness.Send(DurationChanged{.duration_us = 0, .live = true});
+  harness.Send(SeekableChanged{.start_us = 0, .end_us = 29'999'999});
+  auto snapshot = harness.Snapshot();
+  ASSERT_NE(FindItem(snapshot->layout, "leading"), nullptr);
+  EXPECT_EQ(FindItem(snapshot->layout, "leading")->controls.back(),
+            ControlId::kLive);
+
+  harness.Send(SeekableChanged{.start_us = 0, .end_us = 30'000'000});
+  snapshot = harness.Snapshot();
+  ASSERT_NE(FindItem(snapshot->layout, "live_clock"), nullptr);
+  EXPECT_EQ(FindItem(snapshot->layout, "live_clock")->controls,
+            std::vector{ControlId::kLive});
+  const auto order = FocusableInOrder(*snapshot);
+  EXPECT_LT(std::ranges::find(order, ControlId::kSeekBar),
+            std::ranges::find(order, ControlId::kLive));
+  EXPECT_EQ(Edge(*snapshot, ControlId::kLive, Direction::kLeft),
+            ControlId::kPlayPause);
+  EXPECT_EQ(Press(harness, ControlId::kPlayPause, Direction::kRight),
+            ControlId::kLive);
+
+  harness.Send(CycleTimeMode{});
+  snapshot = harness.Snapshot();
+  EXPECT_EQ(FindItem(snapshot->layout, "leading")->controls.back(),
+            ControlId::kLive);
+}
+
 TEST(ThemeLayoutView, AVolumeAloneInTheFirstRowJoinsTheRowBelow) {
   Harness harness(ConfigFor(Cases()[1]));
   harness.Prepare(true);

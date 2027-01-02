@@ -40,6 +40,28 @@
         "name": "Box",
         "background": { "colour": "#1a1a1a" }
       }
+    },
+    {
+      "name": "three soft shadows",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.soft",
+        "name": "Soft",
+        "shadow": [
+          { "colour": "#000000d9", "x": 0, "y": 0, "blur": 0.111 },
+          { "colour": "#000000bf", "x": 0, "y": 0.056, "blur": 0.222 },
+          { "colour": "#00000080", "x": 0, "y": 0.111, "blur": 1 }
+        ]
+      }
+    },
+    {
+      "name": "one shadow with a blur",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.glow",
+        "name": "Glow",
+        "shadow": { "colour": "#000000", "x": 0, "y": 0, "blur": 0.2 }
+      }
     }
   ],
   "invalid": [
@@ -110,12 +132,12 @@
     {
       "name": "unknown member in a group",
       "rule": "caption_style.member",
-      "member": "/shadow/blur",
+      "member": "/shadow/spread",
       "style": {
         "format": 1,
         "id": "com.example.captions.bad",
         "name": "Bad",
-        "shadow": { "colour": "#000000", "x": 0.1, "y": 0.1, "blur": 0.1 }
+        "shadow": { "colour": "#000000", "x": 0.1, "y": 0.1, "spread": 0.1 }
       }
     },
     {
@@ -201,6 +223,72 @@
         "id": "com.example.captions.bad",
         "name": "Bad",
         "shadow": { "colour": "#000000", "x": -0.6, "y": 0 }
+      }
+    },
+    {
+      "name": "four shadows",
+      "rule": "caption_style.value",
+      "member": "/shadow",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": [{ "colour": "#000000", "x": 0, "y": 0.1 }, { "colour": "#000000", "x": 0, "y": 0.1 }, { "colour": "#000000", "x": 0, "y": 0.1 }, { "colour": "#000000", "x": 0, "y": 0.1 }]
+      }
+    },
+    {
+      "name": "empty shadow list",
+      "rule": "caption_style.value",
+      "member": "/shadow",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": []
+      }
+    },
+    {
+      "name": "blur beyond one em",
+      "rule": "caption_style.value",
+      "member": "/shadow/1/blur",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": [{ "colour": "#000000", "x": 0, "y": 0.1 }, { "colour": "#000000", "x": 0, "y": 0, "blur": 1.5 }]
+      }
+    },
+    {
+      "name": "negative blur",
+      "rule": "caption_style.value",
+      "member": "/shadow/blur",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": { "colour": "#000000", "x": 0, "y": 0, "blur": -0.1 }
+      }
+    },
+    {
+      "name": "listed shadow that is not an object",
+      "rule": "caption_style.value",
+      "member": "/shadow/0",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": ["#000000"]
+      }
+    },
+    {
+      "name": "unknown member in a listed shadow",
+      "rule": "caption_style.member",
+      "member": "/shadow/0/spread",
+      "style": {
+        "format": 1,
+        "id": "com.example.captions.bad",
+        "name": "Bad",
+        "shadow": [{ "colour": "#000000", "x": 0, "y": 0.1, "spread": 0.1 }]
       }
     }
   ]

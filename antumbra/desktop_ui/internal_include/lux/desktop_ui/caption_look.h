@@ -2,6 +2,7 @@
 #define LUX_DESKTOP_UI_CAPTION_LOOK_H_
 
 #include <optional>
+#include <vector>
 
 #include "lux/desktop_ui/geometry.h"
 #include "penumbra/interface/port_types.h"
@@ -18,6 +19,7 @@ struct CaptionLookShadow {
   Rgba colour;
   float x_em = 0;
   float y_em = 0;
+  float blur_em = 0;
 };
 
 struct CaptionLook {
@@ -27,7 +29,7 @@ struct CaptionLook {
   float padding_em = 0;
   float radius_em = 0;
   std::optional<CaptionLookOutline> outline;
-  std::optional<CaptionLookShadow> shadow;
+  std::vector<CaptionLookShadow> shadows;
   std::optional<penumbra::CaptionEdgeStyle> edge_style;
   bool styled_edge = false;
   std::optional<penumbra::CaptionFontFamily> style_font_family;

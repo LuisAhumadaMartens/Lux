@@ -9,19 +9,22 @@ import { applyPolicy, documentationPolicy } from './scripts/content-security-pol
 import { generateWebIcons } from './scripts/generate-brand-icons.mjs';
 import { sidebar } from './src/docs.mjs';
 import { generateSocialImages } from './scripts/generate-social-images.mjs';
+import { latinRanges, subsetFont } from './scripts/subset-font.mjs';
 import { encodeWoff2 } from './scripts/woff2.mjs';
 import { socialImageTags } from './src/website/metadata.mjs';
 import { remarkRepositoryLinks } from './src/remark-repository-links.mjs';
+import { guideFallbacks } from './src/website/guides.mjs';
 import { hiddenPages, repository, repositoryBranch, siteLanguage, sitePath, siteUrl } from './src/site.mjs';
 
 async function generateWebFont(output) {
   const font = await readFile(new URL('./public/fonts/open-sans/OpenSans.ttf', import.meta.url));
   const directory = new URL('./fonts/open-sans/', output);
   await mkdir(directory, { recursive: true });
-  await writeFile(new URL('./OpenSans.woff2', directory), encodeWoff2(font));
+  await writeFile(new URL('./OpenSans.woff2', directory), encodeWoff2(subsetFont(font, latinRanges)));
 }
 
 export default defineConfig({
+  prefetch: { prefetchAll: false },
   site: siteUrl.href,
   base: sitePath,
   trailingSlash: 'always',
@@ -33,7 +36,7 @@ export default defineConfig({
     }),
   },
   integrations: [
-    sitemap({ filter: (page) => !hiddenPages.some((path) => new URL(page).pathname.endsWith(path)) }),
+    sitemap({ filter: (page) => !hiddenPages.some((path) => new URL(page).pathname.endsWith(path)) && !guideFallbacks.has(new URL(page).pathname) }),
     starlight({
       title: 'Lux',
       description: 'A portable media player engine with an HTMLMediaElement-shaped API on every platform.',
@@ -50,9 +53,11 @@ export default defineConfig({
             if (command !== 'build') return;
             updateConfig({
               head: [
+                { tag: 'script', attrs: { src: sitePath + 'menus.js', defer: true } },
+                { tag: 'style', content: '@media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}' },
                 { tag: 'link', attrs: { rel: 'apple-touch-icon', href: sitePath + 'apple-touch-icon.png' } },
                 { tag: 'link', attrs: { rel: 'manifest', href: sitePath + 'manifest.webmanifest' } },
-                ...socialImageTags('en').map((attrs) => ({ tag: 'meta', attrs })),
+                ...socialImageTags('en', 'docs').map((attrs) => ({ tag: 'meta', attrs })),
               ],
             });
             addIntegration({

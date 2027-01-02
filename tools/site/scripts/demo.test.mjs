@@ -582,9 +582,11 @@ test("the emulation profiles describe a desktop, an iPhone and an Android phone"
 
 test("the published page has every element the demo looks up", () => {
   const script = readFileSync(join(demoRoot, "demo.mjs"), "utf8");
-  const page = readFileSync(join(demoRoot, "../src/website/Demo.astro"), "utf8");
+  const page = ["Demo", "ThemeList"].map((name) => readFileSync(join(demoRoot, `../src/website/${name}.astro`), "utf8")).join("");
   const ids = [...new Set([...script.matchAll(/\bpart\("([^"]+)"\)/g)].map(([, id]) => id))];
   assert.ok(ids.includes("ad-play"));
-  assert.deepEqual(ids.filter((id) => !page.includes(` id="${id}"`)), []);
-  assert.deepEqual(ids.filter((id) => !indexHtml.includes(` id="${id}"`)), []);
+  const onlyInPlainDemo = ["copy-link", "permalink", "theme-select", "theme-previous", "theme-next", "theme-announcement"];
+  const missing = (html) => ids.filter((id) => !html.includes(` id="${id}"`)).toSorted();
+  assert.deepEqual(missing(page), onlyInPlainDemo.toSorted());
+  assert.deepEqual(missing(indexHtml), ["theme-list"]);
 });

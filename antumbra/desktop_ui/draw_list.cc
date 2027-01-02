@@ -186,7 +186,21 @@ void DrawList::DrawGlyph(std::uint32_t glyph, Point origin, float font_size,
                                       .font_size = font_size,
                                       .color = color,
                                       .face_id = face_id,
-                                      .style = style});
+                                      .style = style,
+                                      .blur = 0});
+}
+
+void DrawList::DrawBlurredGlyph(std::uint32_t glyph, Point origin,
+                                float font_size, const Rgba& color,
+                                std::size_t face_id, float sigma,
+                                GlyphStyle style) {
+  commands_.emplace_back(GlyphCommand{.glyph = glyph,
+                                      .origin = origin,
+                                      .font_size = font_size,
+                                      .color = color,
+                                      .face_id = face_id,
+                                      .style = style,
+                                      .blur = sigma});
 }
 
 void DrawList::DrawGlyphShadow(std::uint32_t glyph, Point origin,

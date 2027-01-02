@@ -16,7 +16,7 @@ import {
   assertStampedPlayback, assertStampedRefusal, observeStampedPlayback, probeStampedPlayback, readStampedPlayback,
   stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
-import { probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
+import { observeWebCodecsStartup, probeWebCodecs, stampedWebCodecsClips } from "./stamped-webcodecs.mjs";
 import { ReplaceableSession, WebDriverPage, WebDriverSession, launchWebDriver, pageErrorScript } from "./webdriver.mjs";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
@@ -125,6 +125,33 @@ const failureSchema = evidence.record({
   outputPath: evidence.oneOf(["mse", "webcodecs"]),
   currentTime: evidence.number,
   videoHeight: evidence.number,
+});
+const webCodecsStartupSchema = evidence.record({
+  decoded: evidence.number,
+  presented: evidence.number,
+  lastTimestamp: evidence.number,
+  demands: evidence.number,
+  animationFrames: evidence.number,
+  visibility: evidence.oneOf(["visible", "hidden"]),
+  playerTime: evidence.number,
+  paused: evidence.boolean,
+  ended: evidence.boolean,
+  audio: evidence.list(evidence.record({
+    state: evidence.oneOf(["suspended", "running", "interrupted", "closed"]),
+    currentTime: evidence.number,
+  })),
+  history: evidence.list(evidence.record({
+    event: evidence.oneOf([
+      "click", "visibility", "audio created", "audio state", "audio resume", "audio resumed", "audio rejected",
+      "first demand", "first decoded", "first presented", "loadedmetadata", "play", "waiting", "playing",
+      "pause", "ended", "error",
+    ]),
+    value: evidence.oneOf([
+      "play button", "seek bar", "other", "visible", "hidden", "suspended", "running", "interrupted", "closed",
+    ]),
+    at: evidence.number,
+    audioTime: evidence.number,
+  })),
 });
 let server;
 let origin;
@@ -356,6 +383,7 @@ async function keepFailureEvidence(page, source) {
   const state = await page.evaluate(() => {
     const fixture = globalThis.fixture;
     const video = fixture?.element?.videoElement;
+    const startup = globalThis.webCodecsStartup?.inspect();
     return {
       playerError: fixture?.player?.error?.message ?? null,
       videoError: video?.error?.message ?? null,
@@ -364,12 +392,24 @@ async function keepFailureEvidence(page, source) {
       videoHeight: video?.videoHeight ?? null,
       events: fixture?.playbackEvents ?? null,
       outputPath: fixture?.player?.committedOutput ?? null,
+      ...(startup && {
+        webCodecsStartup: {
+          ...startup,
+          playerTime: fixture?.player?.currentTime,
+          paused: fixture?.player?.paused,
+          ended: fixture?.player?.ended,
+        },
+      }),
     };
   }).catch((error) => String(error));
   const observed = typeof state === "object" && state !== null ? state : {};
   console.log(`${browser} failure details for ${trustedText(basename(source), 128)}`);
   console.log(trustedText(JSON.stringify({ errors, state }) ?? "", pageSourceLimit));
   console.log(trustedText(pageSource, pageSourceLimit));
+  const webCodecsStartup = observed.webCodecsStartup;
+  const schema = webCodecsStartup
+    ? evidence.record({ ...failureSchema.fields, webCodecsStartup: webCodecsStartupSchema })
+    : failureSchema;
   await writeJsonEvidence(traceOutput, stem, {
     source,
     errorCount: Array.isArray(errors) ? errors.length : null,
@@ -381,7 +421,8 @@ async function keepFailureEvidence(page, source) {
     outputPath: observed.outputPath,
     currentTime: observed.currentTime,
     videoHeight: observed.videoHeight,
-  }, failureSchema);
+    webCodecsStartup,
+  }, schema);
 }
 
 for (const [angle, expected] of rotationCorners) {
@@ -389,7 +430,7 @@ for (const [angle, expected] of rotationCorners) {
     await browserSession.run(async (session) => {
       const page = new WebDriverPage(session);
       await page.goto(`${origin}/`);
-      await loadFixture(page, {}, `/rotation/clockwise-${angle}-avc.mp4`, 640, "single");
+      await loadFixture(page, { "ui.size.mode": "fixed" }, `/rotation/clockwise-${angle}-avc.mp4`, 640, "single");
       await page.waitForFunction(() => {
         const button = globalThis.fixture.element.shadowRoot.querySelector("[data-control=play_pause]");
         return button && !button.hidden && !button.disabled;
@@ -461,27 +502,25 @@ if (releaseBrowser) {
             context.skip(`${browser} ${browserVersion} cannot decode ${unsupportedCodecs.join(", ")} through WebCodecs`);
             return;
           }
+          await page.evaluate(observeWebCodecsStartup);
           await loadFixture(page, { "engine.output_path": "webcodecs" }, clip.source, 640, "single");
-          await page.evaluate(() => {
-            const fixture = globalThis.fixture;
-            fixture.presented = [];
-            fixture.element.canvasElement.setAttribute("data-lux-frames", "");
-            fixture.element.canvasElement.addEventListener("luxframedrawn", ({ detail }) => {
-              fixture.presented.push(detail.frame.timestamp);
-            });
-          });
           await page.waitForFunction(() => {
             const { element, player } = globalThis.fixture;
             const play = element.shadowRoot.querySelector("[data-control=play_pause]");
             if (player.error) throw new Error(player.error.message);
             const rect = play?.getBoundingClientRect();
-            return rect?.width > 0 && rect.height > 0 && !play.disabled;
+            return player.duration > 0 && rect?.width > 0 && rect.height > 0 && !play.disabled;
           });
-          await page.clickCentre(playButton);
+          await page.clickElement(playButton);
+          assert.ok(await page.evaluate(() => globalThis.webCodecsStartup.inspect().history.some(
+            ({ event, value }) => event === "click" && value === "play button",
+          )), "Play must receive the trusted click");
           const ended = await page.waitForFunction(() => {
-            const { player, errors, presented } = globalThis.fixture;
+            const { player, errors } = globalThis.fixture;
             if (player.error || errors.length) throw new Error(player.error?.message ?? errors.join(", "));
-            return player.ended && { frameCount: presented.length, lastTimestamp: presented.at(-1) };
+            if (!player.ended) return false;
+            const { presented, lastTimestamp } = globalThis.webCodecsStartup.inspect();
+            return { frameCount: presented, lastTimestamp };
           }, undefined, { timeout: 15000 });
           assert.ok(ended.frameCount > 1 && ended.lastTimestamp >= 1800000, JSON.stringify(ended));
           await assertOutputLog(page, context, "webcodecs", "preferred");
@@ -634,6 +673,19 @@ function fullscreenState(caption) {
     currentTime: video.currentTime,
     paused: video.paused,
     ended: video.ended,
+    muted: video.muted,
+    playbackRate: video.playbackRate,
+    audioTracks: Array.from(video.audioTracks ?? [], (track) => ({
+      id: track.id,
+      label: track.label,
+      language: track.language,
+      enabled: track.enabled,
+    })),
+    nativeCaptionTracks: Array.from(video.textTracks ?? [], (track) => ({
+      label: track.label,
+      mode: track.mode,
+      cues: Array.from(track.cues ?? [], (entry) => entry.text),
+    })),
     rect: { x, y, width, height },
     viewport: { width: innerWidth, height: innerHeight },
     scrollY,
@@ -679,6 +731,26 @@ async function activate(page, control) {
   await (simulator ? page.pressEnter(control) : page.clickCentre(control));
 }
 
+async function captureSimulatorScreenshot(name) {
+  const directory = process.env.LUX_SAFARI_FULLSCREEN_SCREENSHOT_DIR;
+  if (!simulator || directory === undefined) {
+    return;
+  }
+  const path = resolve(directory, `${simulator.toLowerCase()}-${name}.png`);
+  const device = simulatorUdid ?? "booted";
+  await new Promise((resolveCapture, rejectCapture) => {
+    const capture = spawn("xcrun", ["simctl", "io", device, "screenshot", path], { stdio: "ignore" });
+    capture.once("error", rejectCapture);
+    capture.once("exit", (code, signal) => {
+      if (code === 0) {
+        resolveCapture();
+      } else {
+        rejectCapture(new Error(`simctl screenshot failed (${code ?? signal})`));
+      }
+    });
+  });
+}
+
 async function prepareFullscreen(page, preference) {
   await loadFixture(page, { "ui.fullscreen.mode": preference }, hlsFmp4Source, 640, "single");
   await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 3,
@@ -706,6 +778,7 @@ async function prepareFullscreen(page, preference) {
       }
     };
     video.addEventListener("timeupdate", pauseOnPlayback);
+    video.muted = false;
     const clicks = globalThis.fixture.fullscreenClicks = [];
     const errors = globalThis.fixture.fullscreenErrors = [];
     element.shadowRoot.addEventListener("click", (event) => {
@@ -717,6 +790,7 @@ async function prepareFullscreen(page, preference) {
     for (const type of ["fullscreenerror", "webkitfullscreenerror"]) {
       document.addEventListener(type, (event) => errors.push(event.type), { capture: true });
     }
+    video.addEventListener("webkitfullscreenerror", (event) => errors.push(event.type), { capture: true });
     const requestFullscreen = element.requestFullscreen.bind(element);
     element.requestFullscreen = (...args) => requestFullscreen(...args).catch((error) => {
       errors.push(String(error));
@@ -741,10 +815,12 @@ async function prepareFullscreen(page, preference) {
     const video = globalThis.fixture.element.videoElement;
     return video.currentTime >= 0.1 && video.paused && !video.ended;
   }, undefined, { timeout: 15000 });
+  await page.evaluate(() => { globalThis.fixture.element.videoElement.playbackRate = 1.5; });
 }
 
 for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"]) {
-  test(`${browser} enters and exits ${preference} fullscreen`, { skip }, async (context) => {
+  test(`${browser} uses ${preference} fullscreen`, { skip }, async (context) => {
+    let closeBrowserSession = false;
     await runBrowserFixture(async (session) => {
       const page = new WebDriverPage(session);
       await page.goto(`${origin}/`);
@@ -754,11 +830,15 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
           const video = globalThis.fixture.element.videoElement;
           const supportsElement = (document.fullscreenEnabled && typeof Element.prototype.requestFullscreen === "function")
             || (document.webkitFullscreenEnabled && typeof Element.prototype.webkitRequestFullscreen === "function");
-          if (!isPhone || supportsElement) {
+          const supportsNative = !video.hidden && typeof video.webkitEnterFullscreen === "function"
+            && video.webkitSupportsFullscreen !== false;
+          if (isPhone && supportsNative) {
+            return "native-video";
+          }
+          if (supportsElement) {
             return "element";
           }
-          return !video.hidden && typeof video.webkitEnterFullscreen === "function" && video.webkitSupportsFullscreen !== false
-            ? "native-video" : "pseudo";
+          return "pseudo";
         }, simulator === "iPhone");
         if (expected === "element") {
           await page.waitForFunction((caption) => {
@@ -775,6 +855,9 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
         if (preference === "pseudo") {
           assert.equal(inline.scrollY, 32, "The inline page must be scrolled before fullscreen");
         }
+        if (preference === "auto") {
+          await captureSimulatorScreenshot("before");
+        }
         await activate(page, fullscreenButton);
         await page.waitForFunction(() => {
           const { element, fullscreenErrors } = globalThis.fixture;
@@ -786,20 +869,33 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
         assert.equal(entered.mode, expected, "Safari entered an unexpected fullscreen surface");
         assert.equal(entered.presentation, "fullscreen");
         assert.deepEqual(entered.fullscreenClicks, [true], "Fullscreen entry needs a trusted activation");
+        if (preference === "auto") {
+          await captureSimulatorScreenshot("after");
+        }
         if (expected === "element") {
           assert.equal(entered.controlVisible, true);
           assert.equal(entered.playVisible, true);
           assert.equal(entered.captionVisible, true);
+        } else if (expected === "native-video") {
+          assert.equal(entered.paused, inline.paused);
+          assert.equal(entered.muted, inline.muted);
+          assert.equal(entered.playbackRate, inline.playbackRate);
+          assert.deepEqual(entered.audioTracks, inline.audioTracks);
+          assert.ok(entered.nativeCaptionTracks.some(({ label, mode, cues }) =>
+            label === "Captions" && mode === "showing" && cues.includes(fullscreenCaption)),
+          "Native video must have the active caption cue");
         } else if (expected === "pseudo") {
           assert.deepEqual(entered.rect, { x: 0, y: 0, ...entered.viewport });
           assert.equal(entered.controlVisible, true);
           assert.equal(entered.scrollStyle[1].value, "hidden");
         }
+        assert.deepEqual(await page.pageErrors(), []);
         if (expected === "native-video") {
-          await page.evaluate(() => globalThis.fixture.element.exitFullscreen());
-        } else {
-          await activate(page, fullscreenButton);
+          context.diagnostic(`${browser} ${browserVersion}: native video fullscreen entered with captions`);
+          closeBrowserSession = true;
+          return;
         }
+        await activate(page, fullscreenButton);
         await page.waitForFunction(() => {
           const { element, fullscreenErrors } = globalThis.fixture;
           return fullscreenErrors.length > 0
@@ -810,7 +906,7 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
         assert.equal(exited.mode, "inline");
         assert.equal(exited.presentation, "inline");
         assert.equal(exited.controlVisible, true);
-        assert.deepEqual(exited.fullscreenClicks, expected === "native-video" ? [true] : [true, true]);
+        assert.deepEqual(exited.fullscreenClicks, [true, true]);
         if (expected === "pseudo") {
           assert.deepEqual(exited.rect, inline.rect);
           assert.deepEqual(exited.scrollStyle, inline.scrollStyle);
@@ -823,5 +919,86 @@ for (const preference of simulator === "iPhone" ? ["auto", "pseudo"] : ["auto"])
         throw error;
       }
     });
+    if (closeBrowserSession) {
+      await browserSession.close();
+    }
   });
 }
+
+test("iPhone auto fullscreen works before the first ManagedMediaSource play", {
+  skip: skip || (simulator !== "iPhone" && "iPhone Safari simulator"),
+}, async (context) => {
+  let closeBrowserSession = false;
+  await runBrowserFixture(async (session) => {
+    const page = new WebDriverPage(session);
+    await page.goto(`${origin}/`);
+    try {
+      await loadFixture(page, { "engine.mse.managed_media_source": "always" }, hlsFmp4Source, 640, "single");
+      const initial = await page.evaluate(() => {
+        const { element } = globalThis.fixture;
+        const video = element.videoElement;
+        video.muted = true;
+        globalThis.fixture.fullscreenClicks = [];
+        globalThis.fixture.fullscreenErrors = [];
+        globalThis.fixture.nativeEntryCalls = [];
+        const enterNativeFullscreen = video.webkitEnterFullscreen.bind(video);
+        video.webkitEnterFullscreen = function () {
+          globalThis.fixture.nativeEntryCalls.push({
+            trusted: globalThis.fixture.fullscreenClicks.at(-1) === true,
+            readyState: this.readyState,
+          });
+          return enterNativeFullscreen();
+        };
+        element.shadowRoot.addEventListener("click", (event) => {
+          if (event.target.closest?.("[data-control=fullscreen]")) {
+            globalThis.fixture.fullscreenClicks.push(event.isTrusted);
+          }
+        }, { capture: true });
+        video.addEventListener("webkitfullscreenerror", () => globalThis.fixture.fullscreenErrors.push("webkitfullscreenerror"));
+        return {
+          readyState: video.readyState,
+          paused: video.paused,
+          currentTime: video.currentTime,
+          muted: video.muted,
+          webkitSupportsFullscreen: video.webkitSupportsFullscreen,
+          videoSource: video.currentSrc,
+          mediaSourceObject: video.srcObject?.constructor?.name ?? null,
+          managedMediaSourceAvailable: typeof ManagedMediaSource === "function",
+          fullscreenMode: element.fullscreenMode,
+        };
+      });
+      if (!initial.managedMediaSourceAvailable) {
+        context.skip("ManagedMediaSource is unavailable in this Safari");
+      }
+      assert.equal(initial.paused, true);
+      assert.equal(initial.muted, true);
+      assert.equal(initial.fullscreenMode, "native-video");
+      context.diagnostic(`${browser} ${browserVersion}: before-play state ${JSON.stringify(initial)}`);
+
+      await activate(page, fullscreenButton);
+      await page.waitForFunction(() => {
+        const { element, fullscreenErrors } = globalThis.fixture;
+        return fullscreenErrors.length > 0
+          || element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen";
+      }, undefined, { timeout: 10000 });
+      const entered = await page.evaluate(fullscreenState, fullscreenCaption);
+      const nativeEntryCalls = await page.evaluate(() => globalThis.fixture.nativeEntryCalls.slice());
+      assert.deepEqual(entered.fullscreenErrors, []);
+      assert.equal(entered.mode, "native-video");
+      assert.equal(entered.presentation, "fullscreen");
+      assert.equal(entered.muted, true);
+      assert.deepEqual(entered.fullscreenClicks, [true]);
+      assert.equal(nativeEntryCalls.length, 1);
+      assert.equal(nativeEntryCalls[0].trusted, true);
+      assert.deepEqual(await page.pageErrors(), []);
+      closeBrowserSession = true;
+      context.diagnostic(`${browser} ${browserVersion}: native video fullscreen entered before playback`);
+    } catch (error) {
+      await keepFullscreenFailure(page, "before-play", error);
+      throw error;
+    }
+  });
+  if (closeBrowserSession) {
+    await browserSession.close();
+  }
+});

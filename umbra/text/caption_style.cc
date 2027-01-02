@@ -161,7 +161,12 @@ std::string Pointer(std::string_view member) {
 
 std::string Join(std::string_view group, std::string_view member) {
   std::string pointer;
-  AppendToken(pointer, group);
+  std::size_t start = 0;
+  while (start <= group.size()) {
+    const std::size_t slash = std::min(group.find('/', start), group.size());
+    AppendToken(pointer, group.substr(start, slash - start));
+    start = slash + 1;
+  }
   AppendToken(pointer, member);
   return pointer;
 }
@@ -319,17 +324,15 @@ std::optional<CaptionOutline> ReadOutline(const base::JsonValue& root,
   return CaptionOutline{.colour = *colour, .width = *width};
 }
 
-std::optional<CaptionShadow> ReadShadow(const base::JsonValue& root,
-                                        Findings& findings) {
-  constexpr std::array<std::string_view, 3> kKnown = {"colour", "x", "y"};
-  const base::JsonValue::Object* shadow = Group(root, "shadow", findings);
-  if (shadow == nullptr) {
-    return std::nullopt;
-  }
-  CheckGroupMembers(*shadow, "shadow", kKnown, findings);
-  const std::optional<CaptionRgba> colour = Colour(*shadow, "shadow", findings);
+std::optional<CaptionShadow> ReadOneShadow(
+    const base::JsonValue::Object& shadow, std::string_view group,
+    Findings& findings) {
+  constexpr std::array<std::string_view, 4> kKnown = {"colour", "x", "y",
+                                                      "blur"};
+  CheckGroupMembers(shadow, group, kKnown, findings);
+  const std::optional<CaptionRgba> colour = Colour(shadow, group, findings);
   const auto offset = [&](std::string_view name) {
-    return Number(*shadow, "shadow",
+    return Number(shadow, group,
                   {.name = name,
                    .minimum = -kCaptionStyleMaxShadowOffset,
                    .maximum = kCaptionStyleMaxShadowOffset,
@@ -338,10 +341,62 @@ std::optional<CaptionShadow> ReadShadow(const base::JsonValue& root,
   };
   const std::optional<double> x = offset("x");
   const std::optional<double> y = offset("y");
-  if (!colour.has_value() || !x.has_value() || !y.has_value()) {
+  const bool has_blur = FindIn(shadow, "blur") != nullptr;
+  const std::optional<double> blur =
+      Number(shadow, group,
+             {.name = "blur",
+              .minimum = 0.0,
+              .maximum = kCaptionStyleMaxShadowBlur,
+              .required = false},
+             findings);
+  if (!colour.has_value() || !x.has_value() || !y.has_value() ||
+      (has_blur && !blur.has_value())) {
     return std::nullopt;
   }
-  return CaptionShadow{.colour = *colour, .x = *x, .y = *y};
+  return CaptionShadow{
+      .colour = *colour, .x = *x, .y = *y, .blur = blur.value_or(0.0)};
+}
+
+std::vector<CaptionShadow> ReadShadows(const base::JsonValue& root,
+                                       Findings& findings) {
+  const base::JsonValue* value = root.Find("shadow");
+  if (value == nullptr) {
+    return {};
+  }
+  if (const auto* object = std::get_if<base::JsonValue::Object>(&value->value);
+      object != nullptr) {
+    std::optional<CaptionShadow> shadow =
+        ReadOneShadow(*object, "shadow", findings);
+    if (!shadow.has_value()) {
+      return {};
+    }
+    return {*shadow};
+  }
+  const auto* list = std::get_if<base::JsonValue::Array>(&value->value);
+  if (list == nullptr || list->empty() ||
+      list->size() > kCaptionStyleMaxShadows) {
+    findings.Error("caption_style.value", "/shadow",
+                   "The member must be a shadow, or a list of one to three "
+                   "shadows.");
+    return {};
+  }
+  std::vector<CaptionShadow> shadows;
+  for (std::size_t index = 0; index < list->size(); ++index) {
+    const std::string group = "shadow/" + std::to_string(index);
+    const auto* object =
+        std::get_if<base::JsonValue::Object>(&(*list)[index].value);
+    if (object == nullptr) {
+      findings.Error("caption_style.value",
+                     Join("shadow", std::to_string(index)),
+                     "The member must be an object.");
+      continue;
+    }
+    if (std::optional<CaptionShadow> shadow =
+            ReadOneShadow(*object, group, findings)) {
+      shadows.push_back(*shadow);
+    }
+  }
+  return shadows;
 }
 
 std::optional<CaptionStyleBackground> ReadBackground(
@@ -418,6 +473,10 @@ void CheckContrast(const CaptionStyle& style, Findings& findings) {
 
 }
 
+bool IsVisibleShadow(const CaptionShadow& shadow) {
+  return shadow.x != 0.0 || shadow.y != 0.0 || shadow.blur > 0.0;
+}
+
 CaptionStyleParse ParseCaptionStyle(std::string_view json) {
   Findings findings;
   if (json.size() > kCaptionStyleMaxBytes) {
@@ -454,9 +513,10 @@ CaptionStyleParse ParseCaptionStyle(std::string_view json) {
   style.name = ReadName(root, findings);
   style.text = ReadText(root, findings);
   const std::optional<CaptionOutline> outline = ReadOutline(root, findings);
-  const std::optional<CaptionShadow> shadow = ReadShadow(root, findings);
-  if (outline.has_value() || shadow.has_value()) {
-    style.edge = CaptionStyleEdge{.outline = outline, .shadow = shadow};
+  std::vector<CaptionShadow> shadows = ReadShadows(root, findings);
+  if (outline.has_value() || !shadows.empty()) {
+    style.edge =
+        CaptionStyleEdge{.outline = outline, .shadows = std::move(shadows)};
   }
   style.background = ReadBackground(root, findings);
   if (findings.Failed()) {
