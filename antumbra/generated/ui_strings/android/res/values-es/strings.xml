@@ -16,6 +16,7 @@
   <string name="control_cancel" formatted="false">Cancelar</string>
   <string name="control_fullscreen" formatted="false">Pantalla completa</string>
   <string name="control_go_live" formatted="false">Ir al vivo</string>
+  <string name="control_hdr" formatted="false">HDR</string>
   <string name="control_live" formatted="false">EN VIVO</string>
   <string name="control_mute" formatted="false">Silenciar</string>
   <string name="control_pause" formatted="false">Pausar</string>

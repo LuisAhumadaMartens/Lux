@@ -974,6 +974,7 @@ public final class cat/lux/LuxUiIntent : java/lang/Enum {
 	public static final field SeekSteps Lcat/lux/LuxUiIntent;
 	public static final field SeekToFraction Lcat/lux/LuxUiIntent;
 	public static final field SeekToLive Lcat/lux/LuxUiIntent;
+	public static final field SetPictureRange Lcat/lux/LuxUiIntent;
 	public static final field SetVolume Lcat/lux/LuxUiIntent;
 	public static final field ShowControls Lcat/lux/LuxUiIntent;
 	public static final field SkipAd Lcat/lux/LuxUiIntent;
@@ -1016,6 +1017,16 @@ public final class cat/lux/LuxUiMotion : java/lang/Enum {
 	public final fun getValue-pVg5ArA ()I
 	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiMotion;
 	public static fun values ()[Lcat/lux/LuxUiMotion;
+}
+
+public final class cat/lux/LuxUiPictureRange : java/lang/Enum {
+	public static final field Auto Lcat/lux/LuxUiPictureRange;
+	public static final field Hdr Lcat/lux/LuxUiPictureRange;
+	public static final field Sdr Lcat/lux/LuxUiPictureRange;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getValue-pVg5ArA ()I
+	public static fun valueOf (Ljava/lang/String;)Lcat/lux/LuxUiPictureRange;
+	public static fun values ()[Lcat/lux/LuxUiPictureRange;
 }
 
 public final class cat/lux/LuxUiPresentation : java/lang/Enum {

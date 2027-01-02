@@ -393,6 +393,13 @@ export enum LuxUiIntent {
   ToggleErrorDetails = 59,
   PointerLeftPlayer = 60,
   PointerEnteredPlayer = 61,
+  SetPictureRange = 62,
+}
+
+export enum LuxUiPictureRange {
+  Auto = 0,
+  Hdr = 1,
+  Sdr = 2,
 }
 
 export interface LuxLoadStartEvent {

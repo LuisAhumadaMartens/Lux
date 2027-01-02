@@ -323,6 +323,11 @@ typedef int32_t lux_status;
 #define LUX_UI_INTENT_TOGGLE_ERROR_DETAILS 59
 #define LUX_UI_INTENT_POINTER_LEFT_PLAYER 60
 #define LUX_UI_INTENT_POINTER_ENTERED_PLAYER 61
+#define LUX_UI_INTENT_SET_PICTURE_RANGE 62
+
+#define LUX_UI_PICTURE_RANGE_AUTO 0
+#define LUX_UI_PICTURE_RANGE_HDR 1
+#define LUX_UI_PICTURE_RANGE_SDR 2
 
 typedef struct lux_event {
   uint32_t struct_size;

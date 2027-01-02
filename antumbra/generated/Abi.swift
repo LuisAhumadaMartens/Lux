@@ -393,6 +393,13 @@ public enum LuxUiIntent: UInt32 {
   case toggleErrorDetails = 59
   case pointerLeftPlayer = 60
   case pointerEnteredPlayer = 61
+  case setPictureRange = 62
+}
+
+public enum LuxUiPictureRange: UInt32 {
+  case auto = 0
+  case hdr = 1
+  case sdr = 2
 }
 
 public enum LuxEvent {

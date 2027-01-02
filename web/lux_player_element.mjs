@@ -1,5 +1,6 @@
 import { AmbientFill, ambientEffectRegistration, inlineVideoGeometry } from "./ambient_fill.mjs";
 import { GLASS_QUERIES, GLASS_STYLE, GlassSurfaces, glassRecipe } from "./glass_surface.mjs";
+import { HDR_BADGE_STYLE, HDR_BADGE_VALUES } from "./hdr_badge.mjs";
 import { CaptionLayer } from "./caption_layer.mjs";
 import { CaptionMirror } from "./caption_mirror.mjs";
 import { elementRect, fullscreenHostScale, fullscreenTurnFrames, playerSpace } from "./fullscreen_geometry.mjs";
@@ -1304,11 +1305,11 @@ button {
   color: var(--lux-player-button-foreground-hover);
   background: var(--lux-player-button-background-hover);
 }
-button:active, button[aria-pressed="true"]:not([data-control="captions"]), button[aria-expanded="true"]:not([data-control="mute"]) {
+button:active, button[aria-pressed="true"]:not([data-control="captions"], [data-control="hdr"]), button[aria-expanded="true"]:not([data-control="mute"]) {
   color: var(--lux-player-button-foreground-pressed);
   background: var(--lux-player-button-background-pressed);
 }
-button:disabled {
+${HDR_BADGE_STYLE}button:disabled {
   color: var(--lux-player-button-foreground-disabled);
   background: var(--lux-player-button-background-disabled);
   opacity: var(--lux-opacity-disabled);
@@ -2062,7 +2063,11 @@ ${VOLUME_STYLE}.root[data-tight] .region {
 .menu [aria-haspopup="menu"]::after {
   content: "\\203A";
 }
-.root:is([data-width-compact], [data-upright]):not([data-ad]) :is([data-control="pip"], [data-control="hdr"]) {
+.root:is([data-width-compact], [data-upright]):not([data-ad]) [data-control="pip"],
+.root[data-width-compact]:not([data-upright]) [data-control="hdr"] {
+  display: none;
+}
+.root[data-upright]:is([data-inline-bar], :has([data-control="live"]:not([hidden]))) [data-control="hdr"] {
   display: none;
 }
 .root:is([data-width-small], [data-upright]):not([data-ad]) :is([data-control="captions"], [data-control="subtitles"]) {
@@ -4922,6 +4927,7 @@ export class LuxPlayerElement extends HTMLElement {
     const { spacing, shadows, glass } = this.#sections.layout ?? {};
     const spaced = this.#themeLayout.active && spacing !== undefined;
     root.toggleAttribute("data-control-spacing", spaced);
+    root.toggleAttribute("data-inline-bar", this.#sections.layout?.name === "inline");
     const layout = root.dataset.layout;
     const edge = this.#themeLayout.region("bottom") !== null && this.#themeLayout.region("edge") !== null;
     const touchEdge = spaced && edge && layout === "mobile";
@@ -6179,6 +6185,11 @@ export class LuxPlayerElement extends HTMLElement {
       type: "button",
       "data-control": item.name,
     }, [face, label]);
+    if (item.name === "hdr") {
+      for (const [property, value] of Object.entries(HDR_BADGE_VALUES)) {
+        button.style.setProperty(property, value);
+      }
+    }
     if (face !== icon) {
       face.addEventListener("slotchange", () => {
         label.hidden = face.assignedNodes().length > 0;
@@ -6250,7 +6261,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (entry.kind === "button") {
       node.disabled = !available;
       const known = this.#setIcon(entry.icon, item.icon_token);
-      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live"
+      const showsText = item.kind === "custom" || item.name === "skip_ad" || item.name === "live" || item.name === "hdr"
         || (item.name === "ad_learn_more" && (this.#adBar === null
           ? !this.#root.hasAttribute("data-width-compact") : this.#adBar.learnMoreText));
       const skip = item.name === "skip_ad" ? this.#adSkipText(label) : null;

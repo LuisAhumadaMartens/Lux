@@ -78,6 +78,7 @@ enum class ControlId : std::uint16_t {
   kUpNextPlay = 12,
   kUpNextCancel = 13,
   kCaptions = 14,
+  kHdr = 15,
   kFirstCustom = 64,
 };
 
@@ -340,6 +341,10 @@ enum class ViewportControls {
   if (mode != ViewportControls::kWide && mode != ViewportControls::kCompact &&
       id == ControlId::kCaptions) {
     return false;
+  }
+  if (id == ControlId::kHdr) {
+    return mode == ViewportControls::kWide ||
+           mode == ViewportControls::kUpright;
   }
   return mode == ViewportControls::kWide || id != ControlId::kPictureInPicture;
 }

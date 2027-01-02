@@ -55,6 +55,7 @@
 #include "umbra/ui/player_menu.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/ui_player.h"
+#include "umbra/ui/view_model.h"
 
 namespace lux::desktop_ui {
 namespace {
@@ -505,6 +506,121 @@ TEST_P(ThemeMatrixTest, TheCaptionsButtonShowsWhetherSubtitlesShow) {
     }
     testing::ExpectGolden("captions_button_" + std::string(picture.name), image,
                           suffix, ToleranceFor(image));
+  }
+}
+
+TEST_P(ThemeMatrixTest, HdrPillAtEachViewport) {
+  struct Frame {
+    std::int32_t width;
+    std::int32_t height;
+  };
+  const absl::StatusOr<DesktopTheme> theme = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.beam", .options = {}, .layout = {}});
+  ASSERT_TRUE(theme.ok()) << theme.status();
+  for (const Frame frame :
+       {Frame{.width = 960, .height = 540}, Frame{.width = 600, .height = 338},
+        Frame{.width = 400, .height = 225},
+        Frame{.width = 390, .height = 693}}) {
+    SCOPED_TRACE(std::to_string(frame.width) + "x" +
+                 std::to_string(frame.height));
+    std::vector<umbra::theme::Diagnostic> diagnostics;
+    RigOptions options;
+    options.config = ThemeSettingsPlayer().Config(theme->feed->Settings(),
+                                                  umbra::ui::Layout::kDesktop);
+    options.config.theme_layout =
+        theme->feed->SelectLayout("desktop", {}, diagnostics);
+    ASSERT_NE(options.config.theme_layout, nullptr);
+    options.ui.theme = theme->feed;
+    options.width = frame.width;
+    options.height = frame.height;
+    std::unique_ptr<Rig> rig = MakeRig(options);
+    if (rig == nullptr) {
+      return;
+    }
+    testing::Playing(rig->harness);
+    rig->harness.Send(umbra::ui::CaptionsChanged{
+        .showing = true, .animate = false, .available = true});
+    rig->harness.Send(umbra::ui::PresentationAvailabilityChanged{
+        .mode = umbra::ui::PresentationMode::kPictureInPicture,
+        .available = true});
+    umbra::ui::TrackCatalogue tracks;
+    tracks.quality = {{.id = "sdr",
+                       .label = "",
+                       .height = 1080,
+                       .bitrate_bps = 5'000'000,
+                       .width = 1920,
+                       .frame_rate = 30,
+                       .codec = umbra::ui::QualityCodec::kUnknown,
+                       .range = umbra::ui::QualityRange::kSdr,
+                       .playable = true,
+                       .current = false},
+                      {.id = "hdr",
+                       .label = "",
+                       .height = 1080,
+                       .bitrate_bps = 6'000'000,
+                       .width = 1920,
+                       .frame_rate = 30,
+                       .codec = umbra::ui::QualityCodec::kUnknown,
+                       .range = umbra::ui::QualityRange::kPq,
+                       .playable = true,
+                       .current = true}};
+    rig->harness.Player().tracks = tracks;
+    rig->harness.Send(umbra::ui::SetMenu{
+        .root = umbra::ui::BuildPlayerMenu(
+            tracks, "", {}, false, false, true,
+            {.detailed = true, .panel = false, .quality_bars = true})});
+    rig->harness.Send(umbra::ui::ShowControls{});
+    const auto snapshot = rig->harness.Driver().TakeSnapshot();
+    const auto hdr = std::ranges::find_if(
+        snapshot->controls.controls, [](const umbra::ui::ControlView& control) {
+          return control.id == umbra::ui::ControlId::kHdr;
+        });
+    ASSERT_NE(hdr, snapshot->controls.controls.end());
+    ASSERT_TRUE(hdr->visible);
+    ASSERT_TRUE(hdr->pressed.value_or(false));
+    const RgbaImage frame_image = rig->Render();
+    const Layout& layout = rig->ui->GetLayout();
+    const ControlLayout* pill = layout.Find(umbra::ui::ControlId::kHdr);
+    if (frame.width == 960 || frame.height > frame.width) {
+      ASSERT_NE(pill, nullptr);
+      const ControlLayout* settings =
+          layout.Find(umbra::ui::ControlId::kSettings);
+      ASSERT_NE(settings, nullptr);
+      EXPECT_LT(pill->hit.Centre().x, settings->hit.Centre().x);
+      EXPECT_FLOAT_EQ(pill->hit.width - pill->badge.width, 16.0F);
+      EXPECT_FLOAT_EQ(pill->hit.height - pill->badge.height, 24.0F);
+    } else {
+      EXPECT_EQ(pill, nullptr);
+    }
+    testing::ExpectGolden("hdr_pill_" + std::to_string(frame.width) + "x" +
+                              std::to_string(frame.height),
+                          frame_image);
+    if (frame.width == 960) {
+      tracks.quality[0].current = true;
+      tracks.quality[1].current = false;
+      rig->harness.Send(umbra::ui::SetMenu{
+          .root = umbra::ui::BuildPlayerMenu(
+              tracks, "", {}, false, false, true,
+              {.detailed = true, .panel = false, .quality_bars = true})});
+      const auto sdr_snapshot = rig->harness.Driver().TakeSnapshot();
+      const auto sdr_hdr = std::ranges::find_if(
+          sdr_snapshot->controls.controls,
+          [](const umbra::ui::ControlView& control) {
+            return control.id == umbra::ui::ControlId::kHdr;
+          });
+      ASSERT_NE(sdr_hdr, sdr_snapshot->controls.controls.end());
+      EXPECT_FALSE(sdr_hdr->pressed.value_or(false));
+      testing::ExpectGolden("hdr_pill_sdr_960x540", rig->Render());
+      tracks.quality[0].current = false;
+      tracks.quality[1].current = true;
+      rig->harness.Send(umbra::ui::SetMenu{
+          .root = umbra::ui::BuildPlayerMenu(
+              tracks, "", {}, false, false, true,
+              {.detailed = true, .panel = false, .quality_bars = true})});
+      rig->harness.Send(
+          umbra::ui::FocusControl{.id = umbra::ui::ControlId::kHdr});
+      testing::ExpectGolden("hdr_pill_focus_960x540", rig->Render());
+    }
   }
 }
 

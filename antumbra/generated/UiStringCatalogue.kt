@@ -19,6 +19,7 @@ internal object UiStringCatalogue {
     "control.cancel" to mapOf("en" to "Cancel", "es" to "Cancelar", "ca" to "Cancel·la", "ru" to "Отмена", "en-XA" to "[Çáñçél ~~~]", "ar-XB" to "[Cancel]"),
     "control.fullscreen" to mapOf("en" to "Full screen", "es" to "Pantalla completa", "ca" to "Pantalla completa", "ru" to "На весь экран", "en-XA" to "[Fúll sçrééñ ~~~]", "ar-XB" to "[Full screen]"),
     "control.go_live" to mapOf("en" to "Go to live", "es" to "Ir al vivo", "ca" to "Ves al directe", "ru" to "Перейти в эфир", "en-XA" to "[Gó tó lívé ~~~]", "ar-XB" to "[Go to live]"),
+    "control.hdr" to mapOf("en" to "HDR", "es" to "HDR", "ca" to "HDR", "ru" to "HDR", "en-XA" to "[HDR ~~~]", "ar-XB" to "[HDR]"),
     "control.live" to mapOf("en" to "LIVE", "es" to "EN VIVO", "ca" to "EN DIRECTE", "ru" to "В ЭФИРЕ", "en-XA" to "[LÍVÉ ~~~]", "ar-XB" to "[LIVE]"),
     "control.mute" to mapOf("en" to "Mute", "es" to "Silenciar", "ca" to "Silencia", "ru" to "Выключить звук", "en-XA" to "[Múté ~~~]", "ar-XB" to "[Mute]"),
     "control.pause" to mapOf("en" to "Pause", "es" to "Pausar", "ca" to "Posa en pausa", "ru" to "Пауза", "en-XA" to "[Páúsé ~~~]", "ar-XB" to "[Pause]"),

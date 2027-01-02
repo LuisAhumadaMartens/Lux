@@ -581,7 +581,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   const double infinity = std::numeric_limits<double>::infinity();
   const std::vector<lux_ui_intent> invalid = {
-      Intent(LUX_UI_INTENT_POINTER_ENTERED_PLAYER + 1U),
+      Intent(LUX_UI_INTENT_SET_PICTURE_RANGE + 1U),
       Intent(LUX_UI_INTENT_STATISTICS_HOLD_BEGIN, 4),
       Intent(LUX_UI_INTENT_STATISTICS_HOLD_MOVE, 0, nan),
       Intent(LUX_UI_INTENT_STATISTICS_ENTER_CODE, -1),
@@ -602,7 +602,9 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
       Intent(LUX_UI_INTENT_SCRUB_MOVE, 0, -infinity),
       Intent(LUX_UI_INTENT_SET_VOLUME, 0, nan),
       Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, nan),
-      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity)};
+      Intent(LUX_UI_INTENT_POINTER_TRACK_DISTANCE, 0, infinity),
+      Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, LUX_UI_PICTURE_RANGE_AUTO - 1),
+      Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, LUX_UI_PICTURE_RANGE_SDR + 1)};
   for (const lux_ui_intent& intent : invalid) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_INVALID_ARGUMENT)
         << intent.kind << " " << intent.argument;
@@ -628,8 +630,7 @@ TEST_F(CApiUiTest, InvalidIntentsReduceNothing) {
 TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
   const lux_ui_handle ui = CreateUi();
   SetSource();
-  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_POINTER_ENTERED_PLAYER;
-       ++kind) {
+  for (uint32_t kind = 0; kind <= LUX_UI_INTENT_SET_PICTURE_RANGE; ++kind) {
     int32_t argument = 0;
     if (kind == LUX_UI_INTENT_ACTIVATE || kind == LUX_UI_INTENT_FOCUS_CONTROL ||
         kind == LUX_UI_INTENT_ACTIVATE_CUSTOM) {
@@ -639,6 +640,30 @@ TEST_F(CApiUiTest, EveryIntentKindIsAccepted) {
     EXPECT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK) << kind;
   }
   Take(ui);
+}
+
+TEST_F(CApiUiTest, SetPictureRangeAcceptsEveryPreference) {
+  const lux_ui_handle ui = CreateUi();
+  SetSource();
+  constexpr std::string_view key = "video.preferred_range";
+  struct Case {
+    int32_t argument;
+    std::string_view setting;
+  };
+  for (const Case test :
+       {Case{.argument = LUX_UI_PICTURE_RANGE_HDR, .setting = "hdr"},
+        Case{.argument = LUX_UI_PICTURE_RANGE_SDR, .setting = "sdr"},
+        Case{.argument = LUX_UI_PICTURE_RANGE_AUTO, .setting = "auto"}}) {
+    const lux_ui_intent intent =
+        Intent(LUX_UI_INTENT_SET_PICTURE_RANGE, test.argument);
+    ASSERT_EQ(lux_ui_dispatch(ui, &intent), LUX_STATUS_OK);
+    std::array<char, 16> value{};
+    std::size_t size = value.size();
+    ASSERT_EQ(lux_settings_get(player_handle_, key.data(), key.size(),
+                               value.data(), &size),
+              LUX_STATUS_OK);
+    EXPECT_EQ((std::string_view{value.data(), size}), test.setting);
+  }
 }
 
 TEST_F(CApiUiTest, IntentsReachThePlayerBeforeDispatchReturns) {
