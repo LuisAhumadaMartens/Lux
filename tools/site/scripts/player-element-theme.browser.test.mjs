@@ -221,7 +221,7 @@ async function withPlayer(options, body) {
         const sections = defaultSections({
           layout: shared.layout, duration: microseconds(shared.duration), position: microseconds(shared.position),
           fraction: shared.position / shared.duration, elapsed: shared.position, total: shared.duration,
-          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: 93_000_000 } : {}),
+          ...(shared.live ? { live: true, atLiveEdge: false, liveOffset: shared.liveOffset ?? 93_000_000 } : {}),
         });
         if (shared.liveButton) {
           Object.assign(sections.controls.items.find((item) => item.name === "live"),
@@ -991,6 +991,46 @@ function inFrame(frame, theme, duration = 600) {
     playback: { layout: frame.name, duration, position: duration / 2 },
   };
 }
+
+test("list themes use their time separator beside the live badge", { skip }, async (t) => {
+  for (const [name, mark, rtl = false] of [
+    ["comet", "|"], ["glimmer", "|"], ["eclipse", "/"],
+    ["laser", "\u00b7"], ["meridian", null], ["aurora", "/"],
+    ["comet", "|", true],
+  ]) {
+    await t.test(rtl ? `${name} with mirrored controls` : name, async () => {
+      const options = inFrame(frames[0], `cat.lux.theme.${name}`);
+      Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+      await withPlayer(options, async (tab) => {
+        await tab.addStyleTag({ url: `${origin}/design-tokens.css` });
+        if (rtl) {
+          await tab.evaluate(() => globalThis.fixture.ui.update({ modes: { control_bar_rtl: true } }));
+          await tab.locator("lux-player .controls[dir=rtl]").waitFor();
+        }
+        const liveClock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await liveClock.waitFor();
+        const { content, gapToBadge, gapToClock } = await liveClock.evaluate((node, mirrored) => {
+          const style = getComputedStyle(node, mirrored ? "::after" : "::before");
+          const badge = node.getRootNode().querySelector('[data-control="live"] .label').getBoundingClientRect();
+          const clock = node.getBoundingClientRect();
+          return {
+            content: style.content,
+            gapToBadge: mirrored ? badge.left - clock.right + parseFloat(style.marginRight)
+              : clock.left - badge.right + parseFloat(style.marginLeft),
+            gapToClock: parseFloat(mirrored ? style.marginLeft : style.marginRight),
+          };
+        }, rtl);
+        if (mark === null) {
+          assert.equal(content, "none");
+        } else {
+          assert.equal(content, `"${mark}" / ""`);
+          assert.ok(Math.abs(gapToBadge - 8) < 0.1, `badge gap: ${gapToBadge}px`);
+          assert.equal(gapToClock, 8);
+        }
+      });
+    });
+  }
+});
 
 function geometry(tab) {
   return tab.evaluate(async () => {

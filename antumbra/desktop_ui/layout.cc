@@ -2050,8 +2050,9 @@ class Packer {
   }
 
   [[nodiscard]] float TimeFont() const {
-    const float base =
-        view_model_->seek_bar.live ? kLiveClockFont : style_->font_body;
+    const float base = view_model_->seek_bar.live && !spacing_.has_value()
+                           ? kLiveClockFont
+                           : style_->font_body;
     return std::min(base, Bar().text.value_or(base));
   }
 
@@ -2061,6 +2062,10 @@ class Packer {
 
   [[nodiscard]] float GapBetween(const Element& first, const Element& second,
                                  bool styled) const {
+    if (second.separator_width > 0 && first.control != nullptr &&
+        first.control->id == ControlId::kLive) {
+      return kLiveClockSeparatorMargin;
+    }
     if (!styled) {
       return style_->tight;
     }
@@ -2183,23 +2188,21 @@ class Packer {
   }
 
   void ReserveLiveClockSeparator(const std::vector<Element>& preceding,
-                                 std::vector<Element>& next,
-                                 bool styled) const {
-    if (!view_model_->seek_bar.live || !layout_.combined_time ||
+                                 std::vector<Element>& next) const {
+    if (!view_model_->seek_bar.live ||
+        (!layout_.combined_time &&
+         SplitsTime(view_model_->progress.time_mode)) ||
         preceding.empty() || preceding.back().control == nullptr ||
         preceding.back().control->id != ControlId::kLive || next.empty() ||
         next.front().kind != ElementKind::kTime) {
       return;
     }
     Element& clock = next.front();
-    const float advance = input_->shaper->ShapeClock("/").advance * TimeFont();
-    clock.separator_width =
-        ClockSeparatorInset(styled) + advance + kLiveClockSeparatorMargin;
+    const std::string_view mark =
+        SeparatorMark(view_model_->progress.time_separator);
+    const float advance = input_->shaper->ShapeClock(mark).advance * TimeFont();
+    clock.separator_width = advance + kLiveClockSeparatorMargin;
     clock.width += clock.separator_width;
-  }
-
-  [[nodiscard]] float ClockSeparatorInset(bool styled) const {
-    return std::max(0.0F, kLiveClockSeparatorMargin - RowGap(styled));
   }
 
   [[nodiscard]] RowPlan PlanRow(const umbra::ui::LayoutRowView& row,
@@ -2221,7 +2224,7 @@ class Packer {
           (grows ? item.grow : item.kind == LayoutItemKind::kProgress);
       std::vector<Element>& side = plan.split ? plan.end : plan.start;
       if (!flexes) {
-        ReserveLiveClockSeparator(side, elements, styled);
+        ReserveLiveClockSeparator(side, elements);
         side.insert(side.end(), elements.begin(), elements.end());
         continue;
       }
@@ -2583,7 +2586,7 @@ class Packer {
     region.rows = std::move(lines);
   }
 
-  Rect PlaceLiveClock(const Element& element, const Rect& hit, bool styled) {
+  Rect PlaceLiveClock(const Element& element, const Rect& hit) {
     if (element.separator_width == 0 || layout_.controls.empty() ||
         layout_.controls.back().id != ControlId::kLive) {
       return hit;
@@ -2594,12 +2597,11 @@ class Packer {
       return hit;
     }
     TextBlock separator;
-    separator.text = "/";
+    separator.text = SeparatorMark(view_model_->progress.time_separator);
     separator.shaped = input_->shaper->ShapeClock(separator.text);
     separator.font_size = TimeFont();
     separator.origin = Point{
-        hit.FromStart(ClockSeparatorInset(styled),
-                      separator.shaped.advance * separator.font_size, rtl_),
+        hit.FromStart(0, separator.shaped.advance * separator.font_size, rtl_),
         BaselineIn(metrics_, separator.font_size, hit.y, hit.height)};
     layout_.live_clock_separator = std::move(separator);
     const float width = hit.width - element.separator_width;
@@ -2686,7 +2688,7 @@ class Packer {
 
   void PlaceClock(const Element& element, const Rect& place, bool styled) {
     const bool primary = element.side == TimeSide::kPrimary;
-    const Rect clock = primary ? PlaceLiveClock(element, place, styled) : place;
+    const Rect clock = primary ? PlaceLiveClock(element, place) : place;
     (primary ? layout_.time_box : layout_.secondary_time_box) = clock;
     if (styled && edge_touch_ && region_ == "bottom") {
       const float height = TimeFont() * kTimeLineHeight;
