@@ -69,13 +69,14 @@ function themeOptionsFor(theme, entries) {
   });
 }
 
-function mountThemePicker(root, model, themes, translate) {
+function mountThemePicker(root, model, themes, translate, { defaultTheme, optionText, choices }) {
   const document = root.ownerDocument;
   const part = (id) => document.getElementById(id);
   const select = part("theme-select");
   const optionsRoot = part("theme-options");
   const settingsRoot = part("theme-settings");
-  const defaultId = themes[0]?.id;
+  const list = part("theme-list");
+  const defaultId = defaultTheme ?? themes[0]?.id;
   const currentId = () => model.get(themeIdKey) || defaultId;
   const currentTheme = () => themes.find(({ id }) => id === currentId());
   const previous = part("theme-previous");
@@ -83,6 +84,13 @@ function mountThemePicker(root, model, themes, translate) {
   const settings = new Map();
   let renderedTheme;
   let optionInputs = [];
+  const worded = [];
+
+  function say(node, text) {
+    worded.push([node, text]);
+    node.textContent = translate(text);
+    return node;
+  }
 
   function tidyOptions(theme) {
     const entries = model.get(themeOptionsKey);
@@ -113,7 +121,7 @@ function mountThemePicker(root, model, themes, translate) {
     input.addEventListener("change", () => model.set(key, read(input)));
     settings.set(key, () => write(input, model.get(key)));
     settingsRoot.append(make(document, "div", { class: "theme-field" }, [
-      make(document, "label", { for: input.id, text: translate(text) }), input,
+      say(make(document, "label", { for: input.id }), text), input,
     ]));
   }
 
@@ -138,22 +146,37 @@ function mountThemePicker(root, model, themes, translate) {
   if (orientation) {
     const labels = { content: "Follow video", landscape: "Always sideways", none: "Follow device" };
     const input = make(document, "select", {}, orientation.values.map(({ value }) =>
-      make(document, "option", { value, text: translate(labels[value] ?? value) })));
+      say(make(document, "option", { value }), labels[value] ?? value)));
     addSetting(orientationKey, "Phone fullscreen orientation", input,
       (field) => field.value, (field, value) => { field.value = value; });
   }
+  for (const { key, text, labels } of choices) {
+    const descriptor = model.descriptor(key);
+    if (descriptor?.kind === "enum") {
+      addSetting(key, text, make(document, "select", {}, descriptor.values.map(({ value }) =>
+        say(make(document, "option", { value }), labels?.[value] ?? value))),
+      (field) => field.value, (field, value) => { field.value = value; });
+    } else {
+      addToggle(key, text);
+    }
+  }
 
   function show() {
-    select.value = currentId() ?? "";
+    if (select) {
+      select.value = currentId() ?? "";
+    }
+    for (const button of list?.querySelectorAll("button[data-theme]") ?? []) {
+      button.setAttribute("aria-pressed", String(button.getAttribute("data-theme") === currentId()));
+    }
     const theme = currentTheme();
     if (renderedTheme !== theme) {
       renderedTheme = theme;
       optionInputs = (theme?.options ?? []).map((option) => {
         const input = make(document, "select", { id: "theme-option-" + option.key }, option.values.map((value) =>
-          make(document, "option", { value, text: value })));
+          make(document, "option", { value, text: optionText(value) })));
         const name = option.key.replaceAll("_", " ");
         const label = make(document, "label", {
-          for: input.id, text: name[0].toUpperCase() + name.slice(1), title: option.description,
+          for: input.id, text: optionText(name[0].toUpperCase() + name.slice(1)), title: option.description,
         });
         input.addEventListener("change", () => {
           const kept = model.get(themeOptionsKey).filter((entry) => !entry.startsWith(option.key + "="));
@@ -177,12 +200,20 @@ function mountThemePicker(root, model, themes, translate) {
     }
   }
 
-  select.append(...themes.map(({ id, name }) => make(document, "option", { value: id, text: name })));
-  select.disabled = themes.length === 0;
-  previous.disabled = next.disabled = themes.length < 2;
-  select.addEventListener("change", () => chooseTheme(select.value));
-  previous.addEventListener("click", () => cycle(-1));
-  next.addEventListener("click", () => cycle(1));
+  if (select) {
+    select.append(...themes.map(({ id, name }) => make(document, "option", { value: id, text: name })));
+    select.disabled = themes.length === 0;
+    previous.disabled = next.disabled = themes.length < 2;
+    select.addEventListener("change", () => chooseTheme(select.value));
+    previous.addEventListener("click", () => cycle(-1));
+    next.addEventListener("click", () => cycle(1));
+  }
+  list?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-theme]");
+    if (button) {
+      chooseTheme(button.getAttribute("data-theme"));
+    }
+  });
   part("theme-reset").addEventListener("click", async () => {
     for (const key of [themeOptionsKey, themeIdKey, ...settings.keys()]) {
       if (!model.isDefault(key) || model.error(key)) {
@@ -212,6 +243,14 @@ function mountThemePicker(root, model, themes, translate) {
   tidyOptions(currentTheme());
   model.subscribe(show);
   show();
+  function relabel() {
+    for (const [node, text] of worded) {
+      node.textContent = translate(text);
+    }
+    renderedTheme = undefined;
+    show();
+  }
+  return { chooseTheme, relabel };
 }
 
 export async function startDemo({
@@ -223,6 +262,11 @@ export async function startDemo({
   themes,
   loadEngine,
   translate = (text) => text,
+  defaultTheme = null,
+  defaultPreset = null,
+  optionText = (text) => text,
+  choices = [],
+  onSource = () => {},
   adClips,
   openLink = (href) => globalThis.open(href, "_blank", "noopener"),
 }) {
@@ -241,7 +285,7 @@ export async function startDemo({
 
   const requested = readSelection(location.search);
   const model = new SettingsModel({ storage, hash: location.hash });
-  mountThemePicker(part("theme-picker"), model, themes, translate);
+  const { chooseTheme, relabel } = mountThemePicker(part("theme-picker"), model, themes, translate, { defaultTheme, optionText, choices });
   renderSettingsPanel(model, settingsRoot);
 
   const selection = { preset: null, src: null, sub: null };
@@ -279,11 +323,13 @@ export async function startDemo({
   function updatePermalink() {
     const base = permalinkFor(location.href, selection, adChoices());
     const href = model.permalink(base);
-    permalink.value = href;
+    if (permalink) {
+      permalink.value = href;
+    }
     try {
       history.replaceState(null, "", href);
     } catch {
-      permalink.setAttribute("data-history", "unavailable");
+      permalink?.setAttribute("data-history", "unavailable");
     }
     return href;
   }
@@ -314,7 +360,7 @@ export async function startDemo({
       addedSubtitle = engine.player.addTextTrackFromUrl(href, subtitlesKind, subtitleLabel(href), "");
       addedSubtitle.mode = showingMode;
     } catch (error) {
-      setMessage(message, `The subtitles could not be added: ${error?.message ?? error}`, "warning");
+      setMessage(message, `${translate("The subtitles could not be added:")} ${error?.message ?? error}`, "warning");
     }
   }
 
@@ -345,6 +391,7 @@ export async function startDemo({
     if (subtitle !== null) {
       attachSubtitle(subtitle);
     }
+    onSource(engine.player, presetId);
     return true;
   }
 
@@ -352,7 +399,7 @@ export async function startDemo({
     if (engine !== null) {
       player.play().catch((error) => {
         if (error?.name !== "AbortError") {
-          setMessage(message, `Playback did not start: ${error?.message ?? error}`, "warning");
+          setMessage(message, `${translate("Playback did not start:")} ${error?.message ?? error}`, "warning");
         }
       });
     }
@@ -393,28 +440,56 @@ export async function startDemo({
     event.preventDefault();
   });
 
+  const problems = new Map();
+
+  function noteFor(field) {
+    return part(`${field.id}-note`) ?? message;
+  }
+
+  function showProblem(field, text) {
+    problems.set(field, text);
+    field.setAttribute("aria-invalid", "true");
+    setMessage(noteFor(field), translate(text), "error");
+  }
+
+  function clearProblem(field) {
+    field.removeAttribute("aria-invalid");
+    if (problems.delete(field)) {
+      setMessage(noteFor(field), "", "info");
+    }
+  }
+
+  for (const field of [input, subtitleInput]) {
+    field.addEventListener("input", () => clearProblem(field));
+  }
+
+  function relabelAll() {
+    relabel();
+    for (const [field, text] of problems) {
+      setMessage(noteFor(field), translate(text), "error");
+    }
+  }
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const parsed = parseSourceUrl(input.value);
     if (!parsed.ok) {
-      setMessage(message, sourceProblemMessages[parsed.reason], "error");
-      input.setAttribute("aria-invalid", "true");
+      showProblem(input, sourceProblemMessages[parsed.reason]);
       return;
     }
     const subtitle = parseSubtitleUrl(subtitleInput.value);
     if (!subtitle.ok) {
-      setMessage(message, subtitleProblemMessages[subtitle.reason], "error");
-      subtitleInput.setAttribute("aria-invalid", "true");
+      showProblem(subtitleInput, subtitleProblemMessages[subtitle.reason]);
       return;
     }
-    input.removeAttribute("aria-invalid");
-    subtitleInput.removeAttribute("aria-invalid");
+    clearProblem(input);
+    clearProblem(subtitleInput);
     if (chooseSource(parsed.url, null, true, subtitle.url)) {
       play();
     }
   });
 
-  copyButton.addEventListener("click", async () => {
+  copyButton?.addEventListener("click", async () => {
     const href = updatePermalink();
     try {
       await globalThis.navigator.clipboard.writeText(href);
@@ -452,7 +527,7 @@ export async function startDemo({
   player.addEventListener("error", (event) => {
     const code = event.detail?.error?.code ?? player.player?.error?.code;
     if (code === networkErrorCode) {
-      setMessage(message, networkFailureMessage, "error");
+      setMessage(message, translate(networkFailureMessage), "error");
     }
   });
 
@@ -508,7 +583,7 @@ export async function startDemo({
   if (requested.preset !== null) {
     const preset = findPreset(presets, requested.preset);
     if (preset === null) {
-      setMessage(message, `There is no preset called ${requested.preset}.`, "error");
+      setMessage(message, `${translate("There is no preset called")} ${requested.preset}.`, "error");
     } else {
       chooseSource(new URL(preset.url, location.href).href, preset.id, false);
     }
@@ -519,15 +594,18 @@ export async function startDemo({
       chooseSource(parsed.url, null, false, subtitle.ok ? subtitle.url : null);
       if (!subtitle.ok) {
         subtitleInput.value = requested.sub;
-        setMessage(message, subtitleProblemMessages[subtitle.reason], "error");
+        showProblem(subtitleInput, subtitleProblemMessages[subtitle.reason]);
       }
     } else {
       input.value = requested.src;
-      setMessage(message, sourceProblemMessages[parsed.reason], "error");
+      showProblem(input, sourceProblemMessages[parsed.reason]);
     }
+  } else if (defaultPreset !== null) {
+    const preset = findPreset(presets, defaultPreset);
+    chooseSource(new URL(preset.url, location.href).href, preset.id, false);
   } else {
     updatePermalink();
   }
   document.documentElement.setAttribute("data-demo", "ready");
-  return { model, selection, engine };
+  return { model, selection, engine, chooseTheme, relabel: relabelAll, updatePermalink };
 }

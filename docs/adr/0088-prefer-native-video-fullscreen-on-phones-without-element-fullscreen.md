@@ -1,4 +1,4 @@
-# 0088 — Prefer native video fullscreen on phones without element fullscreen
+# 0088 — Prefer native video fullscreen on phones
 
 - **Status:** Accepted on merge
 - **Date:** 2026-12-26
@@ -24,10 +24,13 @@ fullscreen. A page cannot draw the Lux controls over that surface.
 This decision supersedes the web fullscreen selection in ADR-0040. Its PiP handoff and native app decisions
 still apply. The existing setting `ui.fullscreen.mode` defaults to `auto`.
 
-1. Use element fullscreen when the document enables it and the corresponding element method exists.
-2. On a phone with a visible video surface, request native video fullscreen when the video supports it.
-3. Use the modal dialog on a phone with a canvas, during a client-side break that needs page controls, or
-   when native entry fails. Honour an explicit mode preference when the surface can serve it.
+1. Honour an explicit mode preference when the surface can serve it.
+2. With `auto`, on a phone with visible, unturned video, call `webkitEnterFullscreen()` in the requesting
+   gesture when the method exists, even when element fullscreen is available or `webkitSupportsFullscreen` is
+   still false before media is ready. A refusal falls back to the modal dialog.
+3. Otherwise use element fullscreen when the document enables it and the corresponding element method exists.
+4. Use the modal dialog on a phone with a canvas, during a client-side break that needs page controls, or when
+   native entry fails.
 
 Element fullscreen already includes the ad container. If a client-side break starts in native video, request
 native exit and open the dialog once the video confirms exit. When the break ends, try native entry once if

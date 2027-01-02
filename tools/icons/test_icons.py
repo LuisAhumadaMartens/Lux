@@ -104,6 +104,15 @@ class IconGoldenTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'invalid stroked drawing'):
                 generate.load_strokes(root)
 
+    def test_website_icons_are_generated_from_the_catalogue(self):
+        website = json.loads((ROOT / generate.SOURCE).read_text())['website']
+        module = (ROOT / generate.WEBSITE / 'icons.mjs').read_text()
+        prefix = 'export const WEBSITE_ICONS = '
+        self.assertTrue(module.startswith(prefix))
+        self.assertEqual(json.loads(module[len(prefix):].removesuffix(';\n')), website['inline'])
+        for name, svg in website['images'].items():
+            self.assertEqual((ROOT / generate.WEBSITE / f'{name}.svg').read_text(), svg + '\n')
+
     def test_android_resource_arrays_resolve_every_token(self):
         root = ROOT / generate.ANDROID
         values = ET.parse(root / 'values' / 'lux_icon_tokens.xml')
@@ -330,6 +339,22 @@ class LiteralLintTest(unittest.TestCase):
             art.mkdir(parents=True)
             (art / 'mark.svg').write_text('<svg><path d="M1 2h3"/></svg>\n', encoding='utf-8')
             self.assertEqual(check_literals.check(root), [])
+
+    def test_website_illustration_exceptions_are_exact(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            drawing = '<svg><path d="M1 2h3"/></svg>'
+            for art, control in (
+                ('tools/site/public/scene.svg', 'tools/site/public/scene.svg-button.svg'),
+                ('tools/site/src/website/Landscape.astro', 'tools/site/src/website/Control.astro'),
+            ):
+                with self.subTest(art=art):
+                    path = root / art
+                    path.parent.mkdir(parents=True)
+                    path.write_text(drawing, encoding='utf-8')
+                    (root / control).write_text(f'<button>{drawing}</button>', encoding='utf-8')
+                    self.assertEqual(set(check_literals.check(root)), {f'{control}:1: literal icon path'})
+                    (root / control).unlink()
 
     def test_detects_swift_path_rectangle_initializers(self):
         for value in (

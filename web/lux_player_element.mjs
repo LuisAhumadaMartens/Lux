@@ -6,7 +6,7 @@ import { elementRect, fullscreenHostScale, fullscreenTurnFrames, playerSpace } f
 import { LuxCaptions } from "./lux_captions.mjs";
 import { LuxUi, LuxUiEffect, LuxUiSizeSection, LuxUiThemeSection, LuxUiViewSection, luxUiSectionNames } from "./lux_ui.mjs";
 import { resolveSourceUrl } from "./media_output.mjs";
-import { isPhone, PresentationController } from "./presentation.mjs";
+import { FullscreenMode, isPhone, PresentationController } from "./presentation.mjs";
 import { STATISTICS_STYLE, StatisticsEntry } from "./statistics_entry.mjs";
 import {
   STATISTICS_PANEL_STYLE, StatisticsPanel, applyStatisticsPanelValues, placeStatisticsShade, readStatistics,
@@ -26,7 +26,7 @@ import {
 } from "./chapter_gaps.mjs";
 import { AdSound } from "./ad_sound.mjs";
 import { CENTRE_GLASS, CENTRE_PLAY_STYLE, CentrePlay, centrePlaySizes, MINIMAL_DISC } from "./centre_play.mjs";
-import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize } from "./control_spacing.mjs";
+import { captionPlacement, CONTROL_FOCUS, controlSpacing, EDGE_TOUCH_REACH, liveKind, SEEK_AREA, spinnerSize, TV_LIVE_BADGE, tvLiveClockLimit } from "./control_spacing.mjs";
 import { applyMenuStyle, captionsBeside, menuRowText, menuStyle, menuTransitionScale, SETTINGS_MENU_STYLE } from "./settings_menu.mjs";
 import { LineMotion, SEEK_JUMP_US, watchDragEnds } from "./line_pointing.mjs";
 import {
@@ -354,15 +354,18 @@ const STYLE = `
   rotate: 90deg;
 }
 .frame[data-fullscreen="pseudo"] .root[data-turned] {
-  height: 100vw;
+  left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+  top: calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 2);
+  width: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right));
 }
-.root[data-turned] :is(.controls, .captions) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .captions) {
   margin-bottom: env(safe-area-inset-left);
 }
-.root[data-turned] :is(.controls, .stats) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .stats) {
   margin-left: env(safe-area-inset-top);
 }
-.root[data-turned] :is(.controls, .menu) {
+.frame:not([data-fullscreen="pseudo"]) .root[data-turned] :is(.controls, .menu) {
   margin-right: env(safe-area-inset-bottom);
 }
 .rotate-hint {
@@ -1357,8 +1360,15 @@ button[data-control="live"][data-live-edge="true"] .label::before {
 .root[data-live-time="elapsed"] .time:not(:empty) {
   color: var(--lux-player-live-clock-elapsed);
 }
-.root[data-live-time][data-live-time-combined] .time:not(:empty)::before {
-  content: "/" / "";
+.root[data-live-time][data-control-spacing] :dir(ltr):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty) {
+  margin-left: calc(-1 * var(--control-gap));
+}
+.root[data-live-time][data-control-spacing] :dir(rtl):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty) {
+  margin-right: calc(-1 * var(--control-gap));
+}
+.root[data-live-time] :dir(ltr):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty)::before,
+.root[data-live-time] :dir(rtl):has(> button[data-control="live"]:not([hidden])) + .time[data-live-time-separator]:not(:empty)::after {
+  content: attr(data-live-time-separator) / "";
   color: var(--lux-player-live-clock-separator);
   margin: 0 var(--lux-player-live-clock-separator_margin);
 }
@@ -1756,7 +1766,7 @@ input.volume {
   margin-inline: 0;
   gap: var(--lux-spacing-tight);
 }
-.root[data-control-spacing]:not([data-ad]) .controls .row .time {
+.root[data-control-spacing]:not([data-ad]) .controls .row :is(.time, .live-clock-separator) {
   flex: none;
   min-width: 0;
   min-height: 0;
@@ -1764,6 +1774,51 @@ input.volume {
   font-size: var(--control-text, inherit);
   line-height: 1.35;
   white-space: nowrap;
+}
+.live-clock-separator {
+  margin-inline: calc(-1 * var(--control-gap));
+  pointer-events: none;
+}
+.live-clock-separator::before {
+  content: attr(data-mark) / "";
+  color: var(--lux-player-live-clock-separator);
+  margin: 0 var(--lux-player-live-clock-separator_margin, var(--control-time-across));
+}
+.root[data-live-time][data-control-spacing] .controls .row:has(> [data-slot="live_clock"]) > .time:not([part~="time-secondary"]) {
+  min-width: var(--split-live-clock-width);
+}
+.root[data-layout="tv"][data-control-spacing][data-live-time] .controls .row .time {
+  font-size: min(calc(var(--lux-typography-font_size-body) / var(--tv-live-badge-density)), var(--live-clock-limit, 100%));
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible {
+  outline: none;
+}
+@media (forced-colors: active) {
+  .root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible {
+    outline: var(--control-focus-ring) solid var(--lux-player-focus-ring);
+  }
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"] .label {
+  transition: transform .14s, background .12s, box-shadow .14s, color .1s, opacity .12s;
+}
+.root[data-layout="tv"][data-control-spacing][data-motion="reduced"] button[data-control="live"] .label {
+  transition: none;
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"][data-live-edge="true"]:not(:focus-visible) .label {
+  background: var(--tv-live-badge-edge);
+  border-color: var(--tv-live-badge-face);
+  color: var(--tv-live-badge-face);
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible .label {
+  background: var(--tv-live-badge-face);
+  border-color: var(--tv-live-badge-face);
+  border-radius: var(--tv-live-badge-radius);
+  color: var(--control-focus-ink);
+  box-shadow: var(--tv-live-badge-shadow);
+  transform: scale(1.12);
+}
+.root[data-layout="tv"][data-control-spacing] button[data-control="live"]:focus-visible:not([data-live-edge="true"]) .label::before {
+  background: var(--control-focus-ink);
 }
 .root[data-touch-edge]:not([data-ad]) .region[data-region="bottom"] .row button {
   position: relative;
@@ -2393,6 +2448,7 @@ export class LuxPlayerElement extends HTMLElement {
   #captionsFactory = defaultCaptionsFactory;
   #captionLayer = null;
   #captionMirror = null;
+  #nativeCaptionMirroring = false;
   #mirrorWanted = false;
   #uiRtl = false;
   #layout = "desktop";
@@ -2479,6 +2535,7 @@ export class LuxPlayerElement extends HTMLElement {
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
+  #presentation = "inline";
   #layoutObserver = null;
   #fitFrame = null;
   #captionsResized = false;
@@ -2504,7 +2561,7 @@ export class LuxPlayerElement extends HTMLElement {
   #timeObserver = null;
   #timeFrame = null;
   #themeLayout = null;
-  #themeSheet = null;
+  #emptyThemeSheet = null;
   #themeSheetCache = new Map();
   #themeFonts = new ThemeFonts();
   #inheritedFontProbe = null;
@@ -2715,6 +2772,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   get fullscreenMode() {
     return this.#presentationController.fullscreenMode;
+  }
+
+  get presentation() {
+    return this.#presentationController.presentation;
   }
 
   requestFullscreen(options) {
@@ -3114,11 +3175,11 @@ export class LuxPlayerElement extends HTMLElement {
 
   #adoptStyles() {
     this.#themeSheetCache.clear();
-    this.#themeSheet = adoptedSheet(this.ownerDocument, ":host {}");
+    this.#emptyThemeSheet = adoptedSheet(this.ownerDocument, ":host {}");
     this.#sizeSheet = adoptedSheet(this.ownerDocument, this.#sizeRule);
     this.#frame.shadowRoot.adoptedStyleSheets = [adoptedSheet(this.ownerDocument, DIALOG_STYLE)];
     this.shadowRoot.adoptedStyleSheets = [
-      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#themeSheet, this.#sizeSheet,
+      adoptedSheet(this.ownerDocument, withVolumeDefaults(STYLE)), this.#emptyThemeSheet, this.#sizeSheet,
     ];
   }
 
@@ -3152,13 +3213,22 @@ export class LuxPlayerElement extends HTMLElement {
     return sheet;
   }
 
+  #filledThemeSheet(properties) {
+    const sheet = new this.ownerDocument.defaultView.CSSStyleSheet();
+    sheet.insertRule(":host {}");
+    const style = sheet.cssRules[0].style;
+    for (const [name, value] of properties) {
+      style.setProperty(name, value);
+    }
+    return sheet;
+  }
+
   #applyThemeTokens() {
     const families = this.#themeFonts.families;
     const themed = !this.hasAttribute("page-tokens");
     const readInheritedFont = families.size > 0 && this.isConnected;
     if (!themed || readInheritedFont) {
-      this.#themeSheet.cssRules[0].style.cssText = "";
-      this.#useThemeSheet(this.#themeSheet);
+      this.#useThemeSheet(this.#emptyThemeSheet);
     }
     this.#root.toggleAttribute("data-lux-fonts", themed && drawsThemeFont(this.#sections.theme_tokens?.tokens, families));
     this.#syncInheritedFontWatch();
@@ -3170,20 +3240,8 @@ export class LuxPlayerElement extends HTMLElement {
     const fontOptions = { families, inherited: this.#inheritedFont };
     const properties = tokenProperties(this.#sections.theme_tokens?.tokens, fontOptions);
     const declarations = themeDeclarations(properties);
-    if (declarations !== null && families.size === 0) {
-      this.#useThemeSheet(this.#cachedThemeSheet(declarations));
-      return;
-    }
-    this.#useThemeSheet(this.#themeSheet);
-    if (declarations !== null) {
-      this.#themeSheet.replaceSync(`:host {${declarations}}`);
-      return;
-    }
-    const style = this.#themeSheet.cssRules[0].style;
-    style.cssText = "";
-    for (const [name, value] of properties) {
-      style.setProperty(name, value);
-    }
+    this.#useThemeSheet(declarations === null
+      ? this.#filledThemeSheet(properties) : this.#cachedThemeSheet(declarations));
   }
 
   #syncInheritedFontWatch() {
@@ -3668,6 +3726,21 @@ export class LuxPlayerElement extends HTMLElement {
     this.#syncCaptionMirror();
   }
 
+  #setNativeCaptionMirroring(enabled) {
+    if (enabled === this.#nativeCaptionMirroring) {
+      return;
+    }
+    try {
+      this.#setCaptionMirroring(enabled);
+      this.#nativeCaptionMirroring = enabled;
+    } catch (error) {
+      this.#mirrorWanted = false;
+      this.#nativeCaptionMirroring = false;
+      this.#captionMirror?.stop();
+      this.#reportUiError(error);
+    }
+  }
+
   #syncCaptionMirror() {
     const layer = this.#captionLayer;
     if (!this.#mirrorWanted || layer === null) {
@@ -3822,6 +3895,7 @@ export class LuxPlayerElement extends HTMLElement {
     this.#ui = null;
     this.#syncSlideScroll();
     this.#mirrorWanted = false;
+    this.#nativeCaptionMirroring = false;
     this.#unwatchEnvironment();
     this.#themeAnimator?.reset();
     this.#themeStage?.showError(false);
@@ -4342,6 +4416,8 @@ export class LuxPlayerElement extends HTMLElement {
       videoVisible: () => !video.hidden,
       requestElement: (options) => this.#requestNativeFullscreen(options),
       report: (presentation) => this.#reportPresentation(presentation),
+      reportError: (error) => this.#reportUiError(error),
+      prepareNativeVideo: () => this.#setNativeCaptionMirroring(true),
       emit: (type, detail) => this.dispatchEvent(new CustomEvent(type, { detail })),
       intent: (kind) => this.#send(kind),
       phone: () => isPhone(),
@@ -4804,6 +4880,12 @@ export class LuxPlayerElement extends HTMLElement {
       ["button-below", sizes.buttonBelow], ["row-reach", sizes.rowReach], ["seek-reach", sizes.seekReach],
       ["edge-inset", sizes.edgeInset], ["separator-margin", sizes.separatorMargin]]) {
       root.style.setProperty(`--control-${name}`, `${value}px`);
+    }
+    if (layout === "tv") {
+      for (const [name, value] of Object.entries(TV_LIVE_BADGE)) {
+        root.style.setProperty(`--tv-live-badge-${name}`, value);
+      }
+      root.style.setProperty("--live-clock-limit", tvLiveClockLimit(width));
     }
     for (const [name, value] of Object.entries(CONTROL_FOCUS)) {
       root.style.setProperty(`--control-focus-${name}`, value);
@@ -6236,11 +6318,28 @@ export class LuxPlayerElement extends HTMLElement {
       this.#secondaryTimeText = secondary;
       this.#writeTimecode(secondaryNode, secondary);
     }
+    for (const clock of [time, timeSecondary]) {
+      let separator = clock.previousElementSibling;
+      if (!separator?.classList.contains("live-clock-separator")) separator = null;
+      const preceding = separator?.previousElementSibling ?? clock.previousElementSibling;
+      const mark = clock.getAttribute("data-live-time-separator");
+      const separate = this.#root.hasAttribute("data-touch-edge") && mark !== null && clock.textContent
+        && Boolean(preceding?.querySelector('button[data-control="live"]:not([hidden])'));
+      if (separate) {
+        if (separator === null) {
+          separator = element("span", { class: "live-clock-separator", "aria-hidden": "true" });
+          clock.before(separator);
+        }
+        separator.dataset.mark = mark;
+      } else {
+        separator?.remove();
+      }
+    }
   }
 
-  #timeSeparator() {
+  #timeSeparator(padded = this.#sections.layout?.spacing === undefined) {
     const mark = TIME_SEPARATORS[this.#sections.progress?.time_separator] ?? TIME_SEPARATORS.slash;
-    return this.#sections.layout?.spacing === undefined ? ` ${mark} ` : mark;
+    return padded ? ` ${mark} ` : mark;
   }
 
   #writeTimecode(target, text) {
@@ -6442,7 +6541,17 @@ export class LuxPlayerElement extends HTMLElement {
     } else {
       this.#root.removeAttribute("data-live-time");
     }
-    this.#root.toggleAttribute("data-live-time-combined", range?.bar.live === true && this.#themeLayout.combinedTime);
+    const splitClock = !this.#themeLayout.combinedTime && this.#sections.progress?.time_mode?.startsWith("split");
+    const mark = this.#themeLayout.active && range?.bar.live && !splitClock
+      ? this.#timeSeparator(false)
+      : null;
+    if (range?.bar.live && splitClock) {
+      this.#root.style.setProperty("--split-live-clock-width", range.length >= 3600e6 ? "7.4ch" : range.length >= 600e6 ? "5.4ch" : "4.6ch");
+    }
+    for (const clock of [parts.time, parts.timeSecondary]) {
+      if (mark === null) clock.removeAttribute("data-live-time-separator");
+      else clock.setAttribute("data-live-time-separator", mark);
+    }
     if (range === null) {
       parts.buffered.replaceChildren();
       parts.markers.replaceChildren();
@@ -6944,9 +7053,7 @@ export class LuxPlayerElement extends HTMLElement {
     const crossed = columns !== null && this.#menuShown?.path.length !== menu.path.length;
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt || crossed;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     const current = this.#root.getRootNode().activeElement;
     this.#syncMenuScroll();
     const scroller = columns === null ? menuScroll : current?.parentElement;
@@ -7065,9 +7172,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const moved = opening || this.#menuHighlight !== spot || rebuilt;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
       const panel = this.#playerRect(menuScroll);
@@ -7313,11 +7418,13 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #syncMenuFade() {
-    const { menuScroll, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const columns = this.#showsColumns();
     for (const node of [menuScroll, menuList, menuOptions]) {
+      const threshold = node === menuScroll && menu.getAttribute("data-menu-style") === "panel"
+        ? playerWidthMetrics.panelFadeOverflow : 1;
       node.toggleAttribute("data-more", (node === menuScroll) !== columns
-        && node.scrollHeight > node.scrollTop + node.clientHeight + 1);
+        && node.scrollHeight - node.scrollTop - node.clientHeight > threshold);
     }
   }
 
@@ -7332,13 +7439,19 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (this.#visibleControl(opener)) {
-      opener.focus({ preventScroll: true });
+      this.#focusFromUi(opener);
       return;
     }
     const target = this.#sections.focus?.target;
     const entry = target === null || target === undefined ? undefined : this.#controlNodes.get(target);
     const focusable = entry?.input ?? entry?.node;
-    (this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget()).focus({ preventScroll: true });
+    this.#focusFromUi(this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget());
+  }
+
+  #focusFromUi(target) {
+    if (target && this.dispatchEvent(new Event("beforeuifocus", { cancelable: true }))) {
+      target.focus({ preventScroll: true });
+    }
   }
 
   #applyFocus() {
@@ -7359,7 +7472,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (active !== focusable) {
-      focusable.focus({ preventScroll: true });
+      this.#focusFromUi(focusable);
     }
   }
 
@@ -7485,6 +7598,9 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #reportPresentation(presentation) {
+    const nativeFullscreen = presentation === "fullscreen"
+      && this.#presentationController.fullscreenMode === FullscreenMode.NATIVE_VIDEO;
+    this.#setNativeCaptionMirroring(nativeFullscreen);
     this.#syncErrorExit();
     try {
       this.#ui?.notifyPresentation(PRESENTATION_NAMES[presentation]);
@@ -7492,6 +7608,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportUiError(error);
     }
     this.#renderChrome();
+    if (this.#presentation !== presentation) {
+      this.#presentation = presentation;
+      this.dispatchEvent(new Event("presentationchange"));
+    }
   }
 
   #reportInput(kind) {
