@@ -166,7 +166,7 @@ const statusInvalidHandle = 2;
 const statusUnsupported = 3;
 const statusBufferTooSmall = 4;
 
-const configSize = 16;
+const configSize = 20;
 const intentSize = 24;
 const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
@@ -312,6 +312,7 @@ export class LuxUi extends EventTarget {
       module.HEAPU32[(config >>> 2) + 1] = layout;
       module.HEAPU32[(config >>> 2) + 2] = options.rtl === true ? 1 : 0;
       module.HEAPU32[(config >>> 2) + 3] = options.drawsThemeLayout === true ? 1 : 0;
+      module.HEAPU32[(config >>> 2) + 4] = options.adControlsInBottomRow === true ? 1 : 0;
       module.HEAPU32[handlePointer >>> 2] = 0;
       module.HEAPU32[(handlePointer >>> 2) + 1] = 0;
       check(module._lux_ui_create(player.handle, config, handlePointer), "UI creation");

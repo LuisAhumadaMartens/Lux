@@ -392,6 +392,7 @@ typedef struct lux_ui_config {
   uint32_t layout;
   uint32_t right_to_left;
   uint32_t draws_theme_layout;
+  uint32_t ad_controls_in_bottom_row;
 } lux_ui_config;
 
 typedef struct lux_ui_contexts {

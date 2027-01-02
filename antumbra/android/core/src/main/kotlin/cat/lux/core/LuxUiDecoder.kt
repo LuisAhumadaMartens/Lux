@@ -133,6 +133,32 @@ internal object LuxUiDecoder {
         )
     }
 
+    fun themeLayout(json: Any?): LuxUiThemeLayout {
+        val section = json.members()
+        return LuxUiThemeLayout(
+            version = section.long("version"),
+            active = section.flag("active"),
+            name = section.text("name"),
+            regions = section.list("regions").map { layoutRegion(it.members()) },
+            adBand = section.list("ad_band").map { it as String },
+        )
+    }
+
+    private fun layoutRegion(region: Map<String, Any?>): LuxUiLayoutRegion =
+        LuxUiLayoutRegion(
+            name = region.text("region"),
+            surface = region["surface"] as String?,
+            rows = region.list("rows").map { row -> (row as List<*>).map { layoutItem(it.members()) } },
+        )
+
+    private fun layoutItem(item: Map<String, Any?>): LuxUiLayoutItem =
+        LuxUiLayoutItem(
+            kind = item.named("item", LuxUiLayoutItemKind.entries) { it.wireName },
+            grow = item.flag("grow"),
+            slot = item["slot"] as String?,
+            controls = (item["controls"] as List<*>?)?.map { it as String } ?: emptyList(),
+        )
+
     private fun control(control: Map<String, Any?>): LuxUiControl =
         LuxUiControl(
             controlId = control.int("control_id"),

@@ -456,7 +456,7 @@
         "lux_timed_metadata::": "duration id kind payload_size scheme_size start_time struct_size value_size",
         "lux_trace_record::": "category name name_size phase struct_size value",
         "lux_ui_ad_event::": "duration_seconds flags pod_position pod_size position_seconds reserved skip_offset_seconds struct_size type",
-        "lux_ui_config::": "draws_theme_layout layout right_to_left struct_size",
+        "lux_ui_config::": "ad_controls_in_bottom_row draws_theme_layout layout right_to_left struct_size",
         "lux_ui_contexts::": "contrast density dynamic_range motion scheme struct_size",
         "lux_ui_effect::": "enabled kind presentation sequence struct_size",
         "lux_ui_frame::": "changed_sections now_us section_versions struct_size",

@@ -249,6 +249,7 @@ class LuxPlayerViewTest {
                 state = fixture.state,
                 modifier = Modifier.size(256.dp, 128.dp).testTag("player-box"),
                 tokens = null,
+                title = null,
                 onSurface = {},
                 captions = null,
             )

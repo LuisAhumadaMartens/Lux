@@ -20,11 +20,13 @@ setContent {
 
 | Entry point | Draws |
 |-------------|-------|
-| `LuxPlayerView(ui, modifier, tokens, onSurface)` | The video surface, when `onSurface` is set, with the controls over it |
-| `LuxPlayerChrome(state, modifier, tokens)` | The controls alone, from a `LuxChromeState` |
+| `LuxPlayerView(ui, modifier, tokens, title, onSurface)` | The video surface, when `onSurface` is set, with the controls over it |
+| `LuxPlayerChrome(state, modifier, tokens, title)` | The controls alone, from a `LuxChromeState` |
 | `LuxVideoSurface(onSurface, modifier)` | A `SurfaceView`, reporting its `Surface` and then `null` when it goes away |
 
-The layout class of the `LuxUi` selects the token density and the input behaviour. The application calls `close()` on
+The layout class of the `LuxUi` selects the token density, the input behaviour and the
+[layout of the theme](#theme-layouts). `title` is the text of the `title` item of a layout, and a layout draws no
+title without it. `LuxPlayerComposeView` has the same `title` property. The application calls `close()` on
 the `LuxUi` and the player, and handles host effects, such as a fullscreen request, through `ui.listener` or
 `ui.effects`.
 
@@ -61,6 +63,43 @@ While the controls are active, host reports preserve that system motion preferen
 When the controls leave the composition, the engine uses the host's motion preference again.
 During loading and buffering, TalkBack receives the same indeterminate progress indicator and live region
 messages whether the spinner turns or stays still.
+
+## Theme layouts
+
+A theme arranges the controls in a layout for each layout class
+([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), "Layout"), and
+`LuxUi.themeLayout` publishes the one in use with every control placed. While it is active the renderer draws it
+instead of its own two-row bar:
+
+- The `top` region lies across the top of the player and the `centre` region in the middle. The `bottom` region lies
+  across the bottom, with the `edge` region below it, flush with the edge of the player. The ad band stays above them.
+- A region draws its rows from top to bottom, and a row draws its items from start to end: the controls of a slot in
+  the order given, the progress bar, the time readout, the title and spacers. An item that grows takes the spare
+  width of its row. A row, or a region, with nothing to draw takes no room.
+- In the TV layout a progress bar that shares a row is drawn on its own line above the rest of the row. The focus
+  graph of the state machine has the seek bar on its own row there, so the up and down keys match what is drawn.
+- A row that does not fit the width is never squeezed. First a progress bar that shares the row moves to its own
+  line above, then the time readout does, and the controls that still do not fit wrap onto further lines. The
+  `inline` layout therefore keeps one row on a wide screen and takes two on a narrow phone.
+- A phone layout still leaves the volume slider out.
+
+The directional pad needs nothing more: the state machine derives the focus graph from the same rows, and the
+renderer draws the ring around its focus target. A live change of `ui.theme.id` publishes the layout of the new
+theme and the renderer redraws.
+
+The renderer does not draw the other values of a theme yet. A region that names a surface is drawn over the scrim of
+the design tokens, whatever the surface is. The time readout is the elapsed and total time, drawn at the primary
+time item, or at the secondary one when the layout has no primary.
+
+An application that draws its own controls from `LuxUiControl.slot` creates the `LuxUi` with `drawsThemeLayout` set
+to `false`, and `LuxPlayerChrome` then draws the built-in bar for a `LuxChromeState` whose layout is inactive.
+
+`LuxLayoutChromeTest` draws layouts from fixtures and checks where each region and item lies.
+`LuxPlayerThemeLayoutTest` attaches the native state machine in the TV layout with an AAC fixture loaded. For each
+official theme it walks every control with the directional pad in the order of the focus graph and back, and checks
+that the controls are drawn in that order. On a television it also reads pixels of the drawn frame: the video shows
+through the middle, the bottom region is drawn over the scrim, and the focused control has the focus ring.
+`LuxLayoutLinesTest` covers the line breaking on the JVM.
 
 ## Picture shape
 
@@ -161,5 +200,6 @@ changes once a second. `compose/compose-stability.conf` tells the Compose compil
 
 ## Not covered yet
 
-Caption drawing, the statistics overlay, theme sections and layouts, cue markers and the obstruction registry for ad
-providers.
+Caption drawing, the statistics overlay, the theme sections other than the layout (colours and other tokens,
+icons, surfaces, decorations, progress styles, time modes and animations), cue markers and the obstruction registry
+for ad providers.

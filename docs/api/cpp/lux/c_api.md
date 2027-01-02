@@ -918,6 +918,13 @@ focus graph as the theme's layout says, and a theme's settings menu style moves 
 it. With 0, also the value for a configuration that ends before this field, the layout section stays inactive, the
 controls keep their slot arrangement and the menu opens one page at a time. Only 0 and 1 are valid.
 
+\var lux_ui_config::ad_controls_in_bottom_row
+Where the renderer draws the ad controls, `skip_ad` and `ad_learn_more`, when it draws a theme layout. With 0, also
+the value for a configuration that ends before this field, they form a row of their own above the `bottom` region,
+and the focus graph and the control order place them there. Set to 1 when the renderer draws them inside the last row
+of the `bottom` region, `ad_learn_more` at its start and `skip_ad` at its end. Without a theme layout the field has no
+effect. Only 0 and 1 are valid.
+
 \struct lux_ui_contexts
 What a renderer shows, so the theme resolves the matching token overlays. Every member except `struct_size` is zero for
 a dark, standard contrast, desktop, full motion, standard dynamic range renderer.

@@ -1,3 +1,4 @@
+import Lux
 import LuxConsumer
 @testable import LuxPlayerUI
 import SwiftUI
@@ -17,14 +18,50 @@ private func televisionModel(theme: String) throws -> (player: LuxPlayer, model:
 
 @MainActor
 private func drawnLines(_ model: LuxUIModel) -> [[String]] {
-    ["top", "centre", "bottom", "edge"]
-        .compactMap { model.viewModel.layout.region($0) }
-        .flatMap(\.rows)
-        .flatMap(\.progressLines)
-        .map { items in
-            items.flatMap(\.controls).filter { model.viewModel.control(named: $0)?.isFocusTarget == true }
-        }
+    let lines = { (regions: [String]) in
+        regions
+            .compactMap { model.viewModel.layout.region($0) }
+            .flatMap(\.rows)
+            .flatMap(\.progressLines)
+            .map { $0.flatMap(\.controls) }
+    }
+    return (lines(["top", "centre"]) + [model.viewModel.layout.adBand] + lines(["bottom", "edge"]))
+        .map { names in names.filter { model.viewModel.control(named: $0)?.isFocusTarget == true } }
         .filter { !$0.isEmpty }
+}
+
+@MainActor
+private func assertDirectionalWalk(_ lines: [[String]], in model: LuxUIModel, _ message: String) throws {
+    for (index, line) in lines.enumerated() {
+        let buttons = line.filter { $0 != "seek_bar" }
+        if let first = buttons.first {
+            try focus(first, in: model)
+            for name in buttons.dropFirst() {
+                model.send(.navigate(.right))
+                XCTAssertEqual(model.viewModel.focus.target, name, message)
+            }
+        }
+        let start = try XCTUnwrap(line.first)
+        if index > 0 {
+            try focus(start, in: model)
+            model.send(.navigate(.up))
+            XCTAssertTrue(lines[index - 1].contains(model.viewModel.focus.target ?? ""), "\(message) up \(start)")
+        }
+        if index + 1 < lines.count {
+            try focus(start, in: model)
+            model.send(.navigate(.down))
+            XCTAssertTrue(lines[index + 1].contains(model.viewModel.focus.target ?? ""), "\(message) down \(start)")
+        }
+    }
+}
+
+@MainActor
+private func report(_ type: Int32, flags: Int32 = 0, to ui: LuxUI) {
+    var event = lux_ui_ad_event()
+    event.struct_size = UInt32(MemoryLayout<lux_ui_ad_event>.size)
+    event.type = UInt32(type)
+    event.flags = UInt32(flags)
+    XCTAssertEqual(lux_ui_report_ad_event(ui.handle, &event), LUX_STATUS_OK)
 }
 
 @MainActor
@@ -90,27 +127,32 @@ final class LuxThemeFocusTests: XCTestCase {
             let lines = drawnLines(model)
             XCTAssertEqual(
                 Set(lines.joined()), Set(model.viewModel.controls.items.filter(\.isFocusTarget).map(\.name)), theme)
-            for (index, line) in lines.enumerated() {
-                let buttons = line.filter { $0 != "seek_bar" }
-                if let first = buttons.first {
-                    try focus(first, in: model)
-                    for name in buttons.dropFirst() {
-                        model.send(.navigate(.right))
-                        XCTAssertEqual(model.viewModel.focus.target, name, theme)
-                    }
-                }
-                let start = try XCTUnwrap(line.first)
-                if index > 0 {
-                    try focus(start, in: model)
-                    model.send(.navigate(.up))
-                    XCTAssertTrue(lines[index - 1].contains(model.viewModel.focus.target ?? ""), "\(theme) up \(start)")
-                }
-                if index + 1 < lines.count {
-                    try focus(start, in: model)
-                    model.send(.navigate(.down))
-                    XCTAssertTrue(lines[index + 1].contains(model.viewModel.focus.target ?? ""), "\(theme) down \(start)")
-                }
-            }
+            try assertDirectionalWalk(lines, in: model, theme)
+        }
+    }
+
+    @MainActor
+    func testADirectionalPadWalksASkippableAdBreakOfEveryThemeInDrawnOrder() throws {
+        for theme in officialThemes {
+            let player = try LuxPlayer()
+            defer { try? player.close() }
+            try player.setSetting(theme, for: "ui.theme.id")
+            try player.setSetting("60000", for: "ui.controls.auto_hide_ms")
+            let ui = try LuxUI(player: player, layout: .tv, rightToLeft: false)
+            let model = LuxUIModel(ui: ui, messages: LuxUIMessages(locale: Locale(identifier: "en")))
+            let skippable = LUX_UI_AD_FLAG_SKIPPABLE
+            report(LUX_UI_AD_EVENT_BREAK_START, to: ui)
+            report(LUX_UI_AD_EVENT_AD_START, flags: skippable | LUX_UI_AD_FLAG_CLICK_THROUGH, to: ui)
+            report(LUX_UI_AD_EVENT_SKIPPABLE_STATE_CHANGE, flags: skippable, to: ui)
+            model.send(.showControls)
+            model.send(.focusChrome)
+
+            let lines = drawnLines(model)
+            XCTAssertEqual(lines.first, ["ad_learn_more", "skip_ad"], theme)
+            XCTAssertEqual(lines.count, 2, theme)
+            XCTAssertEqual(
+                Set(lines.joined()), Set(model.viewModel.controls.items.filter(\.isFocusTarget).map(\.name)), theme)
+            try assertDirectionalWalk(lines, in: model, theme)
         }
     }
 

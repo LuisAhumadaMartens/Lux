@@ -19,7 +19,7 @@ _Static_assert(offsetof(lux_ui_intent, value) == 16, "intent layout");
 _Static_assert(sizeof(lux_ui_frame) == 16 + 8 * LUX_UI_SECTION_COUNT,
                "frame layout");
 _Static_assert(sizeof(lux_ui_effect) == 24, "effect layout");
-_Static_assert(sizeof(lux_ui_config) == 16, "config layout");
+_Static_assert(sizeof(lux_ui_config) == 20, "config layout");
 _Static_assert(offsetof(lux_theme_registration, bundle) == 8,
                "theme registration layout");
 _Static_assert(sizeof(lux_theme_registration) ==
@@ -64,6 +64,7 @@ int RunCUiConsumer(lux_handle player) {
       .layout = LUX_UI_LAYOUT_MOBILE,
       .right_to_left = 0,
       .draws_theme_layout = 0,
+      .ad_controls_in_bottom_row = 0,
   };
   lux_ui_handle ui = 0;
   if (lux_ui_create(player, &config, &ui) != LUX_STATUS_OK || ui == 0) {

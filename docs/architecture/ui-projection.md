@@ -622,6 +622,9 @@ controls from this section. Such a renderer sets `draws_theme_layout`. A rendere
 leaves it at 0: the colours, tokens, icons, animations and surfaces of the theme still reach it, and the controls,
 their focus graph and this section are those of a UI without a layout.
 
+`ad_band` names the ad controls without placing them. Their place in the `controls` section and in the focus graph
+follows `lux_ui_config::ad_controls_in_bottom_row`, so it matches where the renderer draws them.
+
 The layout class is the `layout` of `lux_ui_create`. The `ui.layout.<class>` setting names the layout, and an empty value
 selects the theme's default for the class. A theme that has no layout for the class, or a setting that names a layout
 that does not serve it, is refused when the theme attaches to a UI that draws layouts. A later change to such a value

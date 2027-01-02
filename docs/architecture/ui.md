@@ -467,15 +467,21 @@ theme is active, and every rule above applies unchanged. When it is set, `umbra:
 - A slot holds the controls it lists that exist and are not hidden. The `rest` slot also receives every custom control
   and every placeable built-in that no slot of the layout lists, in the order of `ui.controls.order`. A control that
   two slots list is placed where the layout reaches it first.
+- The controls section follows the layout order: row by row and item by item, with the ad controls where the renderer
+  draws them. Tab and Shift+Tab therefore walk the layout.
+- A renderer draws the ad controls in one of two places. SwiftUI and Compose draw them as a row of their own above the
+  `bottom` region, or above the `edge` region when the layout has no `bottom` rows. The desktop and web renderers draw
+  them inside the last row of the `bottom` region, or of the `edge` region when `bottom` has none. For these the
+  focus graph puts `ad_learn_more` at the start of that row, where the web draws it, and `skip_ad` at its end. The
+  desktop renderer draws `ad_learn_more` after the leading controls of the row. A renderer over the C ABI declares that
+  it draws the ad controls inside the row with `lux_ui_config::ad_controls_in_bottom_row`.
 - In a spaced inline row with a split clock and a rewindable live window, the primary clock stays before the seek
   bar. The layout places LIVE in a `live_clock` slot after the seek bar, before the trailing controls. The badge
   stays in its authored slot when the live window is too short to rewind.
-- The controls section follows the layout order: row by row and item by item, then the ad band. Tab and Shift+Tab
-  therefore walk the layout.
 - Left and right move along a row, and swap in a right-to-left control bar. Up and down move to the nearest focusable
   item at the same position in the row above or below, so a renderer never reports geometry for focus. Rows without a
-  focusable item are skipped, and the ad band is the last row. A volume slider consumes up and down, so it has no
-  vertical edges and no vertical edge lands on it while another item of the row can take it.
+  focusable item are skipped. A volume slider consumes up and down, so it has no vertical edges and no vertical edge
+  lands on it while another item of the row can take it.
 - The seek bar consumes left and right, so it forms a focus row of its own, directly above the other controls of its
   layout row. In an inline layout, left and right therefore pass from the controls before the progress item to the
   controls after it, and up reaches the seek bar. Tab keeps the left-to-right order of the layout.

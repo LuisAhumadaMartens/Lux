@@ -286,8 +286,15 @@ void JoinLoneVolume(std::vector<Row>& rows) {
   rows.erase(found);
 }
 
+void ShareRow(const Row& band, Row& row) {
+  for (const ControlId id : band) {
+    row.insert(id == ControlId::kSkipAd ? row.end() : row.begin(), id);
+  }
+}
+
 std::vector<Row> FocusRows(const LayoutSection& layout,
-                           const std::vector<ControlView>& controls) {
+                           const std::vector<ControlView>& controls,
+                           AdControlsPlacement ad_controls) {
   const auto focusable = [&controls](ControlId id) {
     const ControlView* control = FindControl(controls, id);
     return control != nullptr && control->focusable;
@@ -301,18 +308,11 @@ std::vector<Row> FocusRows(const LayoutSection& layout,
       std::array{ControlId::kUpNextPlay, ControlId::kUpNextCancel},
       std::back_inserter(card), focusable);
   AppendRow(std::move(card), rows);
-  for (const LayoutRegionView& region : layout.regions) {
-    for (const LayoutRowView& row : region.rows) {
-      Row ids;
-      for (const LayoutItemView& item : row.items) {
-        std::ranges::copy_if(item.controls, std::back_inserter(ids), focusable);
-      }
-      AppendRow(std::move(ids), rows);
-    }
+  for (const Row& row : LayoutRows(layout, ad_controls)) {
+    Row ids;
+    std::ranges::copy_if(row, std::back_inserter(ids), focusable);
+    AppendRow(std::move(ids), rows);
   }
-  Row band;
-  std::ranges::copy_if(layout.ad_band, std::back_inserter(band), focusable);
-  AppendRow(std::move(band), rows);
   JoinLoneVolume(rows);
   return rows;
 }
@@ -362,14 +362,55 @@ LayoutSection PlaceLayout(const std::vector<ControlView>& controls,
                           !LiveEnded(state) &&
                           (time_mode == TimeMode::kSplitTotal ||
                            time_mode == TimeMode::kSplitRemaining);
+  const bool ads_beside_play =
+      styled && config.ad_controls == AdControlsPlacement::kBottomRow;
   return Placer(*config.theme_layout, controls, config.control_order)
-      .Run(styled, config.volume_beside_play, split_live);
+      .Run(ads_beside_play, config.volume_beside_play, split_live);
+}
+
+std::vector<std::vector<ControlId>> LayoutRows(
+    const LayoutSection& layout, AdControlsPlacement ad_controls) {
+  std::vector<Row> rows;
+  std::optional<std::size_t> docked;
+  std::optional<std::size_t> bottom_last;
+  std::optional<std::size_t> edge_last;
+  for (const LayoutRegionView& region : layout.regions) {
+    const bool bottom = region.name == "bottom";
+    const bool edge = region.name == "edge";
+    for (const LayoutRowView& row : region.rows) {
+      if ((bottom || edge) && !docked) {
+        docked = rows.size();
+      }
+      if (bottom) {
+        bottom_last = rows.size();
+      } else if (edge) {
+        edge_last = rows.size();
+      }
+      Row ids;
+      for (const LayoutItemView& item : row.items) {
+        ids.insert(ids.end(), item.controls.begin(), item.controls.end());
+      }
+      rows.push_back(std::move(ids));
+    }
+  }
+  const std::optional<std::size_t> shared =
+      bottom_last ? bottom_last : edge_last;
+  if (ad_controls == AdControlsPlacement::kBottomRow && shared) {
+    ShareRow(layout.ad_band, rows[*shared]);
+  } else {
+    const std::size_t above = ad_controls == AdControlsPlacement::kOwnRow
+                                  ? docked.value_or(rows.size())
+                                  : rows.size();
+    rows.insert(std::next(rows.begin(), static_cast<std::ptrdiff_t>(above)),
+                layout.ad_band);
+  }
+  return rows;
 }
 
 std::vector<FocusEdges> BuildLayoutFocusEdges(
     const LayoutSection& layout, const std::vector<ControlView>& controls,
-    bool control_bar_rtl) {
-  const std::vector<Row> rows = FocusRows(layout, controls);
+    AdControlsPlacement ad_controls, bool control_bar_rtl) {
+  const std::vector<Row> rows = FocusRows(layout, controls, ad_controls);
   const bool has_seek = std::ranges::any_of(rows, IsSeekRow);
   std::vector<FocusEdges> edges;
   for (std::size_t r = 0; r < rows.size(); ++r) {
@@ -399,6 +440,6 @@ std::vector<FocusEdges> BuildFocusEdges(
     return BuildFocusEdges(controls, config.ControlBarRtl());
   }
   return BuildLayoutFocusEdges(PlaceLayout(controls, state, config), controls,
-                               config.ControlBarRtl());
+                               config.ad_controls, config.ControlBarRtl());
 }
 }

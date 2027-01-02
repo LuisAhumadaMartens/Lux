@@ -141,6 +141,7 @@ struct UiContext {
   umbra::theme::Contexts applied;
   std::shared_ptr<const umbra::theme::ThemeLayout> theme_layout;
   bool draws_theme_layout = false;
+  bool ad_controls_in_bottom_row = false;
   umbra::player::Subscription config_watch;
   std::shared_ptr<PlayerThemes> themes;
   ThemeRequest theme_request;
@@ -839,6 +840,9 @@ umbra::ui::FlatMenu FlatMenuOf(const std::string* style) {
 umbra::ui::UiConfig ThemedConfig(const UiContext& context,
                                  umbra::ui::UiConfig config) {
   config.theme_layout = context.theme_layout;
+  config.ad_controls = context.ad_controls_in_bottom_row
+                           ? umbra::ui::AdControlsPlacement::kBottomRow
+                           : umbra::ui::AdControlsPlacement::kOwnRow;
   if (context.theme.feed == nullptr) {
     return config;
   }
@@ -1088,6 +1092,13 @@ void FollowThemeSettings(UiContext* context) {
       ThemeReport("selection", std::nullopt, applied, selected, diagnostics);
 }
 
+bool PlayerHasUi(lux_handle player) {
+  const std::scoped_lock lock(GetRegistry().mutex);
+  return std::ranges::any_of(GetRegistry().slots, [player](const UiSlot& slot) {
+    return slot.ui != nullptr && slot.ui->player == player;
+  });
+}
+
 }
 
 lux_status AttachUiTheme(lux_ui_handle ui,
@@ -1135,20 +1146,21 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
                                  sizeof(config->draws_theme_layout)) {
     draws_theme_layout = config->draws_theme_layout;
   }
-  if (draws_theme_layout > 1) {
+  uint32_t ad_controls_in_bottom_row = 0;
+  if (config->struct_size >=
+      offsetof(lux_ui_config, ad_controls_in_bottom_row) +
+          sizeof(config->ad_controls_in_bottom_row)) {
+    ad_controls_in_bottom_row = config->ad_controls_in_bottom_row;
+  }
+  if (draws_theme_layout > 1 || ad_controls_in_bottom_row > 1) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   const std::optional<umbra::ui::Layout> layout = ToLayout(config->layout);
   if (!layout) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  {
-    const std::scoped_lock lock(GetRegistry().mutex);
-    for (const UiSlot& slot : GetRegistry().slots) {
-      if (slot.ui != nullptr && slot.ui->player == player) {
-        return LUX_STATUS_INVALID_ARGUMENT;
-      }
-    }
+  if (umbra::c_api::internal::PlayerHasUi(player)) {
+    return LUX_STATUS_INVALID_ARGUMENT;
   }
   const std::shared_ptr<PlayerThemes> themes = ThemesOf(player, *bridge.player);
   ThemeRequest request = RequestOf(*bridge.player);
@@ -1179,6 +1191,7 @@ lux_status lux_ui_create(lux_handle player, const lux_ui_config* config,
   context->layout = *layout;
   context->right_to_left = config->right_to_left != 0;
   context->draws_theme_layout = draws_theme_layout != 0;
+  context->ad_controls_in_bottom_row = ad_controls_in_bottom_row != 0;
   context->source = bridge.player;
   context->notify = bridge.notify;
   context->adapter =

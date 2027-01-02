@@ -26,6 +26,9 @@ ui.dispose();
 - `create` takes the layout (`"desktop"`, `"mobile"` or `"tv"`, or a `LuxUiLayout` value) and the direction. The
   machine reads the `ui.*` and `ads.ui.*` settings at this moment. A player has at most one UI, and a second
   `create` throws with status 1.
+- `drawsThemeLayout` says that the renderer places its controls from the layout section.
+  `adControlsInBottomRow` says that such a renderer draws the ad controls inside the last row of the `bottom` region,
+  as `<lux-player>` does, rather than in a row of their own above it. Both default to `false`.
 - `dispose` detaches the UI and keeps the player. Calling it twice is harmless.
 - `LuxPlayer.dispose` releases the player's UI first, as the C ABI does. The UI then reports every call as a
   disposed handle (status 2), and its own `dispose` does not throw.

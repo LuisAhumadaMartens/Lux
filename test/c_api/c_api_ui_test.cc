@@ -2,6 +2,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -2671,6 +2672,69 @@ TEST_F(CApiUiThemeTest, AThemeWithARejectedSettingLeavesNoThemeLayer) {
   Take(ui);
   EXPECT_EQ(Setting("ui.time.mode"), "elapsed_total");
   EXPECT_EQ(Setting("ui.progress.rest"), "buffered");
+}
+
+TEST_F(CApiUiThemeTest, TheAdControlsAreOrderedWhereTheRendererDrawsThem) {
+  const auto walked = [this](uint32_t ad_controls_in_bottom_row) {
+    lux_ui_config config{};
+    config.struct_size = sizeof(config);
+    config.layout = LUX_UI_LAYOUT_TV;
+    config.draws_theme_layout = 1;
+    config.ad_controls_in_bottom_row = ad_controls_in_bottom_row;
+    lux_ui_handle ui = 0;
+    EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui), LUX_STATUS_OK);
+    umbra::ui::UiDriver* driver = umbra::c_api::testing::FindUiDriver(ui);
+    EXPECT_NE(driver, nullptr);
+    driver->Dispatch(umbra::ui::EngineEvent{
+        umbra::ui::AdBreakStarted{.owner = umbra::ui::AdInputOwner::kUi,
+                                  .skippable = true,
+                                  .click_through = true}});
+    driver->Dispatch(umbra::ui::EngineEvent{umbra::ui::AdSkipAvailable{}});
+    Take(ui);
+    const Json controls = Parsed(Read(ui, LUX_UI_SECTION_CONTROLS));
+    std::vector<std::string> names;
+    for (const Json& control : ArrayOf(controls.Find("items"))) {
+      if (std::get<bool>(control.Find("visible")->value)) {
+        names.emplace_back(StringOf(control.Find("name")));
+      }
+    }
+    EXPECT_EQ(lux_ui_destroy(ui), LUX_STATUS_OK);
+    return names;
+  };
+  const std::vector<std::string> own_row = walked(0);
+  ASSERT_GE(own_row.size(), 4U);
+  EXPECT_EQ(own_row[0], "ad_learn_more");
+  EXPECT_EQ(own_row[1], "skip_ad");
+  const std::vector<std::string> shared = walked(1);
+  ASSERT_EQ(shared.size(), own_row.size());
+  EXPECT_EQ(shared.front(), "play_pause");
+  EXPECT_EQ(shared.back(), "fullscreen");
+  const auto learn_more = std::ranges::find(shared, "ad_learn_more");
+  const auto skip = std::ranges::find(shared, "skip_ad");
+  ASSERT_NE(learn_more, shared.end());
+  ASSERT_NE(skip, shared.end());
+  EXPECT_EQ(std::next(learn_more), skip);
+}
+
+TEST_F(CApiUiThemeTest, AnUnknownAdControlPlacementRefusesTheUi) {
+  lux_ui_config config{};
+  config.struct_size = sizeof(config);
+  config.draws_theme_layout = 1;
+  config.ad_controls_in_bottom_row = 2;
+  lux_ui_handle ui = 9;
+  EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui),
+            LUX_STATUS_INVALID_ARGUMENT);
+  EXPECT_EQ(ui, 0U);
+}
+
+TEST_F(CApiUiThemeTest, AConfigurationThatEndsBeforeTheAdPlacementIgnoresIt) {
+  lux_ui_config config{};
+  config.struct_size = offsetof(lux_ui_config, ad_controls_in_bottom_row);
+  config.draws_theme_layout = 1;
+  config.ad_controls_in_bottom_row = 7;
+  lux_ui_handle ui = 0;
+  EXPECT_EQ(lux_ui_create(player_handle_, &config, &ui), LUX_STATUS_OK);
+  EXPECT_NE(ui, 0U);
 }
 
 TEST_F(CApiUiThemeTest, ARendererThatDrawsNoLayoutKeepsTheSlotArrangement) {

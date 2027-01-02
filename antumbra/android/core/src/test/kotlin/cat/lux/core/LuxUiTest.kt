@@ -37,13 +37,14 @@ private class FakeUiBindings : LuxUiBindings {
     var videoFillMode = "solid"
     var videoFillColor = ""
     var pictureAspectRatio = ""
+    var layout = INACTIVE_LAYOUT
     var time = 5_000_000L
     var destroyed = 0
     var failingSection = -1
     var onDispatch: () -> Unit = {}
 
-    override fun create(player: Long, layout: Int, rightToLeft: Boolean): Long {
-        calls.add("create $player $layout $rightToLeft")
+    override fun create(player: Long, layout: Int, rightToLeft: Boolean, drawsThemeLayout: Boolean): Long {
+        calls.add("create $player $layout $rightToLeft $drawsThemeLayout")
         return 7
     }
 
@@ -140,6 +141,7 @@ private class FakeUiBindings : LuxUiBindings {
                     """"window_us":[0,9000000],"buffered_us":[],"ad_markers":[],"scrub":null}"""
             3 -> """{"version":1,"target":null,"restore":"play_pause","edges":[]}"""
             4 -> """{"version":1,"queue":[]}"""
+            LAYOUT_SECTION -> layout
             else ->
                 """{"version":1,"phase":"$phase","spinner":false,"error":null,"chrome_visible":true,""" +
                     """"ad":{"active":false,"owner":"ui","skip":"not_skippable","phase":"loading",""" +
@@ -152,6 +154,21 @@ private class FakeUiBindings : LuxUiBindings {
         }
 }
 
+private const val LAYOUT_SECTION = 11
+
+private const val INACTIVE_LAYOUT = """{"version":0,"active":false,"name":"","regions":[],"ad_band":[]}"""
+
+private const val TELEVISION_LAYOUT =
+    """{"version":3,"active":true,"name":"two_row_tv","regions":[""" +
+        """{"region":"top","surface":null,"rows":[[{"item":"title","grow":false}]]},""" +
+        """{"region":"bottom","surface":"band","rows":[""" +
+        """[{"item":"progress","grow":true,"controls":["seek_bar"]}],""" +
+        """[{"item":"slot","slot":"leading","grow":false,"controls":["play_pause","live"]},""" +
+        """{"item":"time_primary","grow":false},{"item":"spacer","grow":true},""" +
+        """{"item":"slot","slot":"trailing","grow":false,"controls":["settings","mute"]},""" +
+        """{"item":"time_secondary","grow":false}]]}],""" +
+        """"ad_band":["ad_learn_more","skip_ad"]}"""
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class LuxUiTest {
     private val fixture = Fixture()
@@ -159,7 +176,8 @@ class LuxUiTest {
     private val bindings = FakeUiBindings()
     private var nanos = 1_000_000_000L
 
-    private fun ui(): LuxUi = LuxUi(player, bindings, LuxUiLayout.Mobile, true) { nanos }
+    private fun ui(drawsThemeLayout: Boolean = true): LuxUi =
+        LuxUi(player, bindings, LuxUiLayout.Mobile, true, drawsThemeLayout) { nanos }
 
     @Test
     fun pausingThroughTheUiCountsAsAPauseRequest() {
@@ -207,11 +225,74 @@ class LuxUiTest {
     fun creationReadsEverySectionOnce() {
         val ui = ui()
 
-        assertEquals("create 1 1 true", bindings.calls.first())
-        assertEquals((0..5).toList(), bindings.reads)
+        assertEquals("create 1 1 true true", bindings.calls.first())
+        assertEquals((0..5).toList() + LAYOUT_SECTION, bindings.reads)
         assertEquals("play_pause", ui.focus.value.restore)
         assertTrue(ui.modes.value.rightToLeft)
         assertTrue(ui.modes.value.controlBarRightToLeft)
+        assertEquals(LuxUiThemeLayout(0, false, "", emptyList(), emptyList()), ui.themeLayout.value)
+    }
+
+    @Test
+    fun aRendererThatPlacesBySlotDeclinesTheThemeLayout() {
+        ui(drawsThemeLayout = false)
+
+        assertEquals("create 1 1 true false", bindings.calls.first())
+    }
+
+    @Test
+    fun theThemeLayoutIsDecodedInTheOrderTheEnginePlacedIt() {
+        bindings.layout = TELEVISION_LAYOUT
+
+        val layout = ui().themeLayout.value
+
+        assertEquals(3L, layout.version)
+        assertTrue(layout.active)
+        assertEquals("two_row_tv", layout.name)
+        assertEquals(listOf("ad_learn_more", "skip_ad"), layout.adBand)
+        assertEquals(listOf("top", "bottom"), layout.regions.map { it.name })
+        assertEquals(listOf(null, "band"), layout.regions.map { it.surface })
+        assertEquals(
+            listOf(listOf(LuxUiLayoutItem(LuxUiLayoutItemKind.Title, false, null, emptyList()))),
+            layout.regions.first().rows,
+        )
+        assertEquals(
+            listOf(
+                listOf(LuxUiLayoutItem(LuxUiLayoutItemKind.Progress, true, null, listOf("seek_bar"))),
+                listOf(
+                    LuxUiLayoutItem(LuxUiLayoutItemKind.Slot, false, "leading", listOf("play_pause", "live")),
+                    LuxUiLayoutItem(LuxUiLayoutItemKind.TimePrimary, false, null, emptyList()),
+                    LuxUiLayoutItem(LuxUiLayoutItemKind.Spacer, true, null, emptyList()),
+                    LuxUiLayoutItem(LuxUiLayoutItemKind.Slot, false, "trailing", listOf("settings", "mute")),
+                    LuxUiLayoutItem(LuxUiLayoutItemKind.TimeSecondary, false, null, emptyList()),
+                ),
+            ),
+            layout.regions.last().rows,
+        )
+    }
+
+    @Test
+    fun aChangedThemeLayoutIsPublishedAlone() {
+        val ui = ui()
+        bindings.reads.clear()
+        bindings.layout = TELEVISION_LAYOUT
+        bindings.changed = 1 shl LuxUiSection.Layout.value.toInt()
+
+        ui.send(LuxUiIntent.ShowControls)
+
+        assertEquals(listOf(LAYOUT_SECTION), bindings.reads)
+        assertEquals("two_row_tv", ui.themeLayout.value.name)
+    }
+
+    @Test
+    fun anUnknownLayoutItemIsRefused() {
+        bindings.layout =
+            """{"version":1,"active":true,"name":"x","regions":[{"region":"top","surface":null,""" +
+                """"rows":[[{"item":"logo","grow":false}]]}],"ad_band":[]}"""
+
+        assertThrows(IllegalArgumentException::class.java) { ui() }
+
+        assertEquals(1, bindings.destroyed)
     }
 
     @Test

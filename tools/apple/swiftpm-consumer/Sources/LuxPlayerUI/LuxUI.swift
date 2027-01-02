@@ -267,7 +267,7 @@ public struct LuxUIFrame: Sendable, Equatable {
 @MainActor
 public final class LuxUI {
     private let player: LuxPlayer
-    private var handle: lux_ui_handle = 0
+    private(set) var handle: lux_ui_handle = 0
     private var observer: UUID?
     private var continuations: [UUID: AsyncStream<LuxUIFrame>.Continuation] = [:]
     private var frameObservers: [UUID: @MainActor (LuxUIFrame) -> Void] = [:]

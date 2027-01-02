@@ -144,13 +144,15 @@ was already posted is still delivered after `close`.
 
 ## UI projection
 
-`LuxUi(player, layout, rightToLeft)` attaches the [headless UI state machine](ui.md) to a player through the C ABI
+`LuxUi(player, layout, rightToLeft, drawsThemeLayout)` attaches the [headless UI state machine](ui.md) to a player
+through the C ABI
 of the [UI projection](ui-projection.md). It is the Android counterpart of the web `LuxUi` class: a renderer, such as
 [the Compose one](android-compose.md), draws what it publishes and sends intents back. It decides no behaviour.
 
 | Member | Content |
 |--------|---------|
 | `controls`, `menu`, `seekBar`, `focus`, `announcements`, `modes` | One `StateFlow` for each section of the view model |
+| `themeLayout` | The [`layout` section](ui-projection.md#layout): the regions, rows and items of the layout that the theme selected for the layout class, with the controls placed |
 | `send(intent, argument, value)`, `dispatchKey(name)` | Input, with the generated `LuxUiIntent` kinds and the shared keyboard map |
 | `effects`, `listener` | Host effects, such as a fullscreen request or a custom control activation, in order |
 | `getSetting(key)` | A setting of the player, for a renderer that reads how the application configured it |
@@ -172,7 +174,14 @@ A `SharedFlow` does not replay, so set `listener` or collect `effects` before th
 [ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md). `podPosition` starts at zero, and a
 time that is negative or `NaN` is unknown. The skip, pause and resume requests come back as effects.
 
-The theme sections of the view model are not decoded yet.
+`drawsThemeLayout` is the `draws_theme_layout` member of `lux_ui_config`. It is `true` by default, because the
+[Compose renderer](android-compose.md#theme-layouts) places its controls from `themeLayout`, and the order of
+`controls` and the focus graph then follow the layout of the theme. A renderer that places controls by their `slot`
+passes `false`: `themeLayout` stays inactive, and the controls and their focus graph are those of a UI without a
+layout. Either way the binding takes every section of a frame, so a section that a later release decodes needs no
+change to the native code.
+
+Of the theme sections of the view model, only `layout` is decoded so far.
 
 [`LuxUiGoldenTest`](../../antumbra/android/core/src/test/kotlin/cat/lux/core/LuxUiGoldenTest.kt) decodes every
 [shared state-machine vector](../../test/umbra/ui/golden) and writes it back, so a member that the decoder drops or
@@ -186,7 +195,8 @@ against the native library on an emulator.
 A UI draws the theme that `ui.theme.id` and `ui.theme.options` select, and follows them while it lives.
 `LuxPlayer.registerTheme` adds a `.lux` bundle to the themes of a player and `LuxPlayer.themeReport` says why a
 registration or a selection was refused ([UI projection](ui-projection.md#switching-and-registering-themes)). The
-Compose renderer does not draw theme values yet.
+Compose renderer draws the [layout of the theme](android-compose.md#theme-layouts) and follows a live switch. It does
+not draw the other theme values yet.
 
 ## API compatibility
 
