@@ -1,16 +1,16 @@
 ---
-import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
+import Icon from "./components/Icon.astro";
 import { translator } from "./languages.mjs";
 const { lang, only } = Astro.props;
 const t = translator(lang);
-const arrows = [["up", "Up"], ["right", "Right"], ["down", "Down"], ["left", "Left"]];
+const arrows = [["up", "up"], ["right", "right"], ["down", "down"], ["left", "left"]];
 const keys = [
-  ["back", "Back", WEBSITE_ICONS.remote_back],
-  ["louder", "Volume up", WEBSITE_ICONS.remote_louder],
-  ["settings", "Settings", WEBSITE_ICONS.remote_settings],
-  ["play", "Play or pause", WEBSITE_ICONS.remote_play],
-  ["quieter", "Volume down", WEBSITE_ICONS.remote_quieter],
-  ["mute", "Mute", WEBSITE_ICONS.remote_mute],
+  ["back", "back", "remote_back"],
+  ["louder", "volumeUp", "remote_louder"],
+  ["settings", "settings", "remote_settings"],
+  ["play", "playOrPause", "remote_play"],
+  ["quieter", "volumeDown", "remote_quieter"],
+  ["mute", "mute", "remote_mute"],
 ];
 const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "short" : i % 3 === 1 ? "most" : "");
 ---
@@ -60,14 +60,14 @@ const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "sh
   <div class="place" data-place="tv">
     <div class="set">
       <div class="case" aria-hidden="true"><div class="slot"></div></div>
-      <div class="remote" role="group" aria-label={t("Remote control")}>
+      <div class="remote" role="group" aria-label={t("remoteControl")}>
         <span class="light" aria-hidden="true"></span>
         <div class="pad">
-          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><Fragment set:html={WEBSITE_ICONS.remote_arrow}/></button>)}
+          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><Icon name="remote_arrow"/></button>)}
           <button type="button" class="enter" data-remote="ok">OK</button>
         </div>
         <div class="keys">
-          {keys.map(([key, label, icon]) => <button type="button" data-remote={key} aria-label={t(label)}><Fragment set:html={icon}/></button>)}
+          {keys.map(([key, label, icon]) => <button type="button" data-remote={key} aria-label={t(label)}><Icon name={icon}/></button>)}
         </div>
       </div>
       <div class="focus" data-focus></div>

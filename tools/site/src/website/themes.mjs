@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { repositoryRoot } from "../docs.mjs";
 
-const retired = new Set(["cat.lux.theme.classic", "cat.lux.theme.inline", "cat.lux.theme.edge"]);
+import { showcase } from "./content.mjs";
 
-export const defaultTheme = "cat.lux.theme.dawn";
+const retired = new Set(showcase.retired);
+export const { defaultTheme } = showcase;
 
 export function websiteThemes(root = repositoryRoot) {
   const read = (...parts) => JSON.parse(readFileSync(join(root, "themes", ...parts), "utf8"));

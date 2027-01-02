@@ -1,0 +1,18 @@
+{
+  "home": {
+    "headline": "openSourceVideoPlayer",
+    "line": "homeCardLine"
+  },
+  "demo": {
+    "headline": "demoCardHeadline",
+    "line": "demoCardLine"
+  },
+  "themes": {
+    "headline": "videoPlayerThemes",
+    "line": "themesCardLine"
+  },
+  "docs": {
+    "headline": "docsCardHeadline",
+    "line": "docsCardLine"
+  }
+}

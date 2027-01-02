@@ -1,0 +1,36 @@
+{
+  "moments": {
+    "controls": "Controls",
+    "settings": "settings",
+    "statistics": "statistics",
+    "ended": "end",
+    "ad": "Ad",
+    "loading": "loading",
+    "error": "error"
+  },
+  "sizes": {
+    "large": "large",
+    "medium": "medium",
+    "small": "small",
+    "mini": "mini",
+    "tiny": "tiny"
+  },
+  "devices": {
+    "phone": "phone",
+    "sideways": "phoneSideways",
+    "tablet": "tablet",
+    "tv": "tv"
+  },
+  "skipSteps": [
+    5,
+    10,
+    15,
+    30
+  ],
+  "skipFeedback": {
+    "theme": "Theme’s own",
+    "arrow": "arrow",
+    "number": "number",
+    "icon": "icon"
+  }
+}

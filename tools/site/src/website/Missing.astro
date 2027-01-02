@@ -1,11 +1,13 @@
 ---
+import { translator } from "./languages.mjs";
 import Shell from "./Shell.astro";
 import { sitePath } from "../site.mjs";
+const t = translator("en");
 ---
-<Shell title="Page not found" description="This page does not exist." page="missing" lang="en" path="404/">
+<Shell title={t("pageNotFound")} description={t("thisPageDoesNotExist")} page="missing" lang="en" path="404/">
   <main id="main" class="wrap lost">
     <img src={sitePath+"walk.svg"} alt="" width="150"/>
-    <h1>This page walked away</h1>
-    <p>The address is wrong, or the page has moved.</p>
+    <h1>{t("thisPageWalkedAway")}</h1>
+    <p>{t("missingPageIntroduction")}</p>
   </main>
 </Shell>

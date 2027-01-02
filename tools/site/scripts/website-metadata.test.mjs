@@ -52,7 +52,7 @@ test('the home title says what Lux is and that it is a pre-release', () => {
   for (const { id } of languages) {
     const { title } = pageMetadata({ lang: id, path: '', title: 'Home', description: 'Text.' });
     const t = translator(id);
-    assert.equal(title, ['Lux', t('Open-source video player'), ...(preRelease ? [t('Pre-release')] : [])].join(' · '));
+    assert.equal(title, ['Lux', t('openSourceVideoPlayer'), ...(preRelease ? [t('preRelease')] : [])].join(' · '));
   }
 });
 
@@ -108,11 +108,10 @@ test('every policy is published in every language with the same sections', async
 });
 
 test('the footer labels and page descriptions are translated', () => {
-  const home =
-    'Lux is a free, open-source video player for HLS, DASH, MP4 and WebM, with themes, subtitles, ads and live streams. It runs on the web, Mac and Linux.';
+  const home = 'homeDescription';
   for (const lang of ['es', 'ca']) {
     for (const key of [...policyLinks.map(([, label]) => label), home, ...Object.values(socialCards).flatMap(({ headline, line }) => [headline, line])]) {
-      assert.notEqual(translator(lang)(key), key, lang + ': ' + key);
+      assert.notEqual(translator(lang)(key), translator('en')(key), lang + ': ' + key);
     }
   }
 });

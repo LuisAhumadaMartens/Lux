@@ -1,4 +1,4 @@
-import { LuxUi, LuxUiSection, LuxUiViewSection } from "lux/ui-binding";
+import { inspectorMoments, startAt } from "./inspector/moments.mjs";
 import { defineLuxPlayer } from "lux/player-element";
 import { loadEngine } from "./engine.mjs";
 import { matchScreen } from "./home-source.mjs";
@@ -6,6 +6,8 @@ import { bringIntoList, fadeEdges } from "./list.mjs";
 import { createPlaces } from "./places.mjs";
 import { addFilmSubtitles, speak } from "./subtitles.mjs";
 import { drawThemes } from "./theme-drawings.mjs";
+import { readAddress, writeAddress } from "./inspector/address.mjs";
+import { showOptions } from "./inspector/options.mjs";
 
 const element = document.getElementById("player");
 const stage = document.querySelector(".stage");
@@ -17,8 +19,6 @@ const names = new Map([...list.querySelectorAll("button")].map(button => [button
 const firstTheme = document.getElementById("main").dataset.firstTheme;
 let theme = firstTheme;
 const text = window.luxText;
-const startAt = 13;
-const optionLabels = { theme: "Theme’s own", always: "Always visible", ambient: "Light from the film", Fill: "Around the film" };
 const themeSetting = "ui.theme.id";
 const firstSize = stage.clientWidth < 620 ? "mini" : "large";
 const usual = input => input.name === "size" ? input.value === firstSize : input.defaultChecked;
@@ -29,114 +29,45 @@ const arrange = () => window.dispatchEvent(new Event("luxchoices"));
 
 let engine;
 let player;
-let ui;
-let held = null;
 let films;
 let themes;
-let ad;
-let turn = 0;
 
 const places = createPlaces({
   stage,
   element,
   player: () => player,
-  ui: () => ui,
+  ui: () => moments.ui,
   rebuild() {
-    element.uiFactory = createUi;
-    if (chosen("moment") !== "ad") enter(chosen("moment"));
+    element.uiFactory = moments.createUi;
+    if (chosen("moment") !== "ad") moments.enter(chosen("moment"));
   },
 });
 
-function readAddress() {
-  const wanted = new URLSearchParams(location.hash.slice(1));
-  theme = names.has(wanted.get("theme")) ? wanted.get("theme") : firstTheme;
-  for (const input of inputs()) {
-    if (input.type === "checkbox") input.checked = wanted.has(input.name) ? wanted.get(input.name) === "on" : input.defaultChecked;
-    else if (wanted.has(input.name) ? wanted.get(input.name) === input.value : input.name !== "text" && usual(input)) input.checked = true;
-  }
+const moments = inspectorMoments({
+  element,
+  dress: ui => places.dress(ui),
+  getPlayer: () => player,
+  getEngine: () => engine,
+  chosen,
+  choose,
+});
+
+const address = { names, firstTheme, inputs, usual };
+
+function restoreAddress() {
+  theme = readAddress(address);
   arrange();
 }
 
-function writeAddress() {
-  const values = inputs().filter(input => input.checked !== usual(input) && (input.type === "checkbox" || input.checked) && input.name !== "text")
-    .map(input => [input.name, input.type === "checkbox" ? input.checked ? "on" : "off" : input.value]);
-  if (theme !== firstTheme) values.unshift(["theme", theme]);
-  history.replaceState(null, "", location.pathname + location.search + (values.length > 0 ? "#" + new URLSearchParams(values) : ""));
-}
-
-function createUi(owner, options) {
-  ui = places.dress(LuxUi.create(owner, options));
-  const read = ui.section.bind(ui);
-  ui.section = name => {
-    const own = read(name);
-    if (name === "modes" && held) return { ...own, ...held };
-    if (name === "animation" && held?.spinner) return { ...own, loops: [{ slot: "loading" }] };
-    return own;
-  };
-  return ui;
-}
-
-function hold(state) {
-  held = state;
-  if (!ui) return;
-  ui.section("controls");
-  const changed = 1 << LuxUiSection.MODES | 1 << LuxUiSection.CONTROLS | 1 << LuxUiViewSection.ANIMATION;
-  ui.dispatchEvent(new CustomEvent("frame", { detail: { changed } }));
-}
-
-function known() {
-  if (player.duration > 0) return Promise.resolve();
-  return new Promise(resolve => player.addEventListener("loadedmetadata", resolve, { once: true }));
-}
-
-const heldStates = {
-  loading: { phase: "playing", spinner: true },
-  error: { phase: "error", spinner: false, chrome_visible: false, error: { code: 1003, retryable: true } },
-};
-
-async function enter(moment) {
-  const mine = ++turn;
-  ad?.cancel();
-  hold(heldStates[moment] ?? null);
-  element.statsVisible = moment === "statistics";
-  await known();
-  if (mine !== turn) return;
-  if (moment === "ended") {
-    player.currentTime = player.duration - 0.2;
-    player.play().catch(() => {});
-  } else if (player.ended || player.currentTime < 1) {
-    player.currentTime = startAt;
-    await player.play().catch(() => {});
-    player.pause();
-  }
-  if (moment === "ad") {
-    await startAd(mine);
-  }
-  if (mine !== turn) return;
-  if (ui.section("menu").open !== (moment === "settings")) ui.dispatch("OPEN_MENU");
-  element.showControls();
-}
-
-async function startAd(mine) {
-  const { createSampleAd } = await import("./sample-ad.mjs");
-  if (mine !== turn) return;
-  ad ??= createSampleAd({
-    element,
-    createPlayer: engine.createPlayer,
-    openLink: href => window.open(href, "_blank", "noopener"),
-    onEnd: reason => {
-      if (reason === "cancelled" || chosen("moment") !== "ad") return;
-      choose("moment", "controls");
-    }
-  });
-  ad.start(player, { muted: true, count: 2, skip: true, link: true });
+function rememberAddress() {
+  writeAddress({ theme, ...address });
 }
 
 function choose(name, value) {
   document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true;
   arrange();
   apply[name]();
-  writeAddress();
+  rememberAddress();
 }
 
 function setOrFollowTheme(key, value) {
@@ -148,33 +79,8 @@ function currentTheme() {
   return themes.find(({ id }) => id.endsWith("." + theme));
 }
 
-function showOptions() {
-  const theme = currentTheme();
-  const values = new Map(player.getSetting("ui.theme.options").map(entry => entry.split("=")));
-  optionRoot.replaceChildren(...theme.options.map(option => {
-    const choice = document.createElement("div");
-    const label = document.createElement("span");
-    const words = document.createElement("div");
-    const name = option.key[0].toUpperCase() + option.key.slice(1).replaceAll("_", " ");
-    label.textContent = text(optionLabels[name] ?? name);
-    choice.className = "choice";
-    choice.setAttribute("role", "group");
-    choice.setAttribute("aria-label", label.textContent);
-    words.className = "words";
-    for (const value of option.values) {
-      const word = document.createElement("label");
-      const input = document.createElement("input");
-      Object.assign(input, { type: "radio", name: "option-" + option.key, value, checked: (values.get(option.key) ?? option.default) === value });
-      input.addEventListener("change", () => {
-        const entries = theme.options.map(({ key }) => [key, chosen("option-" + key)]);
-        player.setSetting("ui.theme.options", entries.filter(([key, picked]) => picked !== theme.options.find(item => item.key === key).default).map(entry => entry.join("=")));
-      });
-      word.append(input, text(optionLabels[value] ?? value));
-      words.append(word);
-    }
-    choice.append(label, words);
-    return choice;
-  }));
+function updateOptions() {
+  showOptions({ root: optionRoot, theme: currentTheme(), player, text, chosen });
   arrange();
 }
 
@@ -205,16 +111,16 @@ const apply = {
     player.setSetting("ui.theme.options", []);
     player.setSetting(themeSetting, currentTheme().id);
     markTheme();
-    showOptions();
-    if (chosen("moment") !== "ad") enter(chosen("moment"));
+    updateOptions();
+    if (chosen("moment") !== "ad") moments.enter(chosen("moment"));
   },
   moment() {
     drawWall();
-    enter(chosen("moment"));
+    moments.enter(chosen("moment"));
   },
   film() {
     loadFilm();
-    enter(chosen("moment"));
+    moments.enter(chosen("moment"));
   },
   text: () => speak(element, chosen("text")),
   size: resize,
@@ -230,7 +136,7 @@ function applyAll() {
 
 async function start() {
   const json = name => fetch(new URL(name, import.meta.url)).then(response => response.json());
-  readAddress();
+  restoreAddress();
   markTheme();
   resize();
   places.watch();
@@ -241,7 +147,7 @@ async function start() {
   defineLuxPlayer();
   [engine, films, themes] = await Promise.all([loadEngine({ video: element.videoElement }), json("./films.json"), json("./themes.json")]);
   ({ player } = engine);
-  element.uiFactory = createUi;
+  element.uiFactory = moments.createUi;
   player.setSetting(themeSetting, currentTheme().id);
   matchScreen(player, matchMedia("(dynamic-range: high)"));
   player.preload = 2;
@@ -250,15 +156,15 @@ async function start() {
   places.prepare();
   element.attachPlayer(player);
   loadFilm();
-  showOptions();
-  await enter(chosen("moment"));
+  updateOptions();
+  await moments.enter(chosen("moment"));
   document.documentElement.dataset.inspect = "ready";
 }
 
 document.querySelector(".lab").addEventListener("click", event => {
   if (event.target.name === "size") {
     resize();
-    writeAddress();
+    rememberAddress();
   }
   if (!player) return;
   const picture = event.target.closest("#theme-list button");
@@ -267,12 +173,12 @@ document.querySelector(".lab").addEventListener("click", event => {
     if (picture.dataset.theme === theme) return;
     theme = picture.dataset.theme;
     apply.theme();
-    writeAddress();
+    rememberAddress();
     return;
   }
   if (event.target.closest("#lab-reset")) {
     history.replaceState(null, "", location.pathname + location.search);
-    readAddress();
+    restoreAddress();
     applyAll();
     return;
   }
@@ -285,12 +191,12 @@ document.querySelector(".lab").addEventListener("click", event => {
   const skip = event.target.closest("[data-skip]");
   if (skip) {
     if (chosen("moment") !== "controls") choose("moment", "controls");
-    ui.dispatch("SEEK_STEPS", { argument: Number(skip.dataset.skip) });
+    moments.ui.dispatch("SEEK_STEPS", { argument: Number(skip.dataset.skip) });
     return;
   }
   if (event.target.matches("input") && event.target.name !== "size" && apply[event.target.name]) {
     apply[event.target.name]();
-    writeAddress();
+    rememberAddress();
   }
 });
 element.addEventListener("click", event => {
@@ -312,10 +218,10 @@ window.addEventListener("luxlanguage", () => {
   markTheme();
   if (!player) return;
   speak(element, document.documentElement.lang);
-  showOptions();
+  updateOptions();
 });
 window.addEventListener("hashchange", () => {
-  readAddress();
+  restoreAddress();
   if (player) applyAll();
 });
 

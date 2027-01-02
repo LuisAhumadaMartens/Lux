@@ -1,0 +1,33 @@
+{
+  "header": [
+    {
+      "text": "home",
+      "path": "",
+      "page": "home"
+    },
+    {
+      "text": "docs",
+      "path": "guides/start/",
+      "page": "docs"
+    },
+    {
+      "text": "demo",
+      "path": "demo/",
+      "page": "demo"
+    }
+  ],
+  "policies": [
+    [
+      "licence",
+      "licence"
+    ],
+    [
+      "privacy",
+      "privacy"
+    ],
+    [
+      "trademarks",
+      "nameAndMark"
+    ]
+  ]
+}
