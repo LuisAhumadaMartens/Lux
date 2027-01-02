@@ -24,6 +24,7 @@ class Slide final : public FullscreenSlideMac {
  public:
   Slide(NSWindow* window, Eligible eligible, bool monitor)
       : window_(window), eligible_(std::move(eligible)) {
+    chrome_fade_.Snap(true);
     if (window_ != nil && monitor) {
       Slide* const self = this;
       monitor_ = [NSEvent
@@ -87,14 +88,19 @@ class Slide final : public FullscreenSlideMac {
     return std::exchange(completed_, std::nullopt);
   }
 
-  void Tick() override { TickAt(NSProcessInfo.processInfo.systemUptime); }
+  void PollTimeout() override { ExpireAt(NSProcessInfo.processInfo.systemUptime); }
 
-  void TickAt(double time) {
+  void AdvanceFrame() override { AdvanceFrameAt(NSProcessInfo.processInfo.systemUptime); }
+
+  void AdvanceFrameAt(double time) {
+    UpdateMotion(time);
+    UpdateChrome(time);
+  }
+
+  void ExpireAt(double time) {
     if (tracking_ && time >= last_time_ + 0.420) {
       Finish();
     }
-    UpdateMotion(time);
-    UpdateChrome(time);
   }
 
   bool Handle(NSEvent* event) {
@@ -122,11 +128,8 @@ class Slide final : public FullscreenSlideMac {
     if (event.type != NSEventTypeScrollWheel) {
       return false;
     }
-    TickAt(event.timestamp);
-    const bool consumed = HandleScroll(event, point);
-    UpdateMotion(event.timestamp);
-    UpdateChrome(event.timestamp);
-    return consumed;
+    ExpireAt(event.timestamp);
+    return HandleScroll(event, point);
   }
 
  private:
@@ -239,6 +242,9 @@ class Slide final : public FullscreenSlideMac {
         tracking_ = false;
         rejected_ = true;
         return false;
+      }
+      if (offset_ == 0) {
+        motion_time_ = event.timestamp;
       }
       sliding_ = true;
     }
@@ -410,7 +416,9 @@ bool HandleFullscreenSlideMacForTesting(FullscreenSlideMac& slide, NSEvent* even
 }
 
 void TickFullscreenSlideMacForTesting(FullscreenSlideMac& slide, double time) {
-  dynamic_cast<Slide&>(slide).TickAt(time);
+  auto& gesture = dynamic_cast<Slide&>(slide);
+  gesture.ExpireAt(time);
+  gesture.AdvanceFrameAt(time);
 }
 
 }
