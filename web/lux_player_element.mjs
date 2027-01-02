@@ -4773,7 +4773,6 @@ export class LuxPlayerElement extends HTMLElement {
     }
     this.#ringPlacement = placement;
     this.#loadingRing.place(root, placement);
-    root.toggleAttribute("data-ring-glass", placement !== null && layout.glass !== undefined && layout.glass !== "full");
     this.#renderLoadingRing(this.#sections.modes);
     return placement !== null;
   }

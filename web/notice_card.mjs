@@ -270,6 +270,12 @@ export const RECONNECT_STYLE = `
     display: none;
   }
 }
+@container (340px <= width < 620px) {
+  ${LANDSCAPE}[data-control-glass] .reconnecting-attempt:not([hidden]) {
+    display: inline;
+    margin-inline-start: var(--lux-reconnect-inline-gap);
+  }
+}
 @container (width < 480px) {
   ${LANDSCAPE} .reconnecting {
     top: calc(50% + var(--lux-reconnect-compact-offset));
