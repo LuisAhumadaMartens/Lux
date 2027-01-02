@@ -31,8 +31,8 @@ CaptionAppearance Attached() {
   appearance.text = {.red = 255, .green = 244, .blue = 192, .alpha = 255};
   appearance.outline =
       umbra::text::CaptionOutline{.colour = kBlack, .width = 0.08};
-  appearance.shadow =
-      umbra::text::CaptionShadow{.colour = kBlack, .x = 0.06, .y = 0.08};
+  appearance.shadows = {umbra::text::CaptionShadow{
+      .colour = kBlack, .x = 0.06, .y = 0.08, .blur = 0.0}};
   appearance.background = kClear;
   appearance.background_padding = 0.5;
   appearance.background_radius = 0.25;
@@ -53,7 +53,7 @@ TEST(CaptionLookTest, WithoutAnAppearanceTheBundledStyleIsDrawn) {
   EXPECT_FLOAT_EQ(look.radius_em,
                   static_cast<float>(bundled.background->radius.value()));
   EXPECT_FALSE(look.outline.has_value());
-  EXPECT_FALSE(look.shadow.has_value());
+  EXPECT_TRUE(look.shadows.empty());
   EXPECT_FALSE(look.styled_edge);
   EXPECT_FALSE(look.edge_style.has_value());
 }
@@ -66,9 +66,10 @@ TEST(CaptionLookTest, TheAttachedStyleGivesEveryDefault) {
   EXPECT_FLOAT_EQ(look.radius_em, 0.25F);
   ASSERT_TRUE(look.outline.has_value());
   EXPECT_FLOAT_EQ(look.outline->width_em, 0.08F);
-  ASSERT_TRUE(look.shadow.has_value());
-  EXPECT_FLOAT_EQ(look.shadow->x_em, 0.06F);
-  EXPECT_FLOAT_EQ(look.shadow->y_em, 0.08F);
+  ASSERT_EQ(look.shadows.size(), 1U);
+  EXPECT_FLOAT_EQ(look.shadows.front().x_em, 0.06F);
+  EXPECT_FLOAT_EQ(look.shadows.front().y_em, 0.08F);
+  EXPECT_FLOAT_EQ(look.shadows.front().blur_em, 0.0F);
   EXPECT_TRUE(look.styled_edge);
 }
 
@@ -80,14 +81,14 @@ TEST(CaptionLookTest, AnEdgePreferenceReplacesOutlineShadowAndEdgeStyle) {
   const CaptionLook look = CaptionLookFor(appearance, preferences);
   EXPECT_EQ(look.edge_style, penumbra::CaptionEdgeStyle::kDepressed);
   EXPECT_FALSE(look.outline.has_value());
-  EXPECT_FALSE(look.shadow.has_value());
+  EXPECT_TRUE(look.shadows.empty());
   EXPECT_FALSE(look.styled_edge);
 }
 
 TEST(CaptionLookTest, TheDeviceEdgeStyleIsKeptWithoutAPreference) {
   CaptionAppearance appearance = Attached();
   appearance.outline.reset();
-  appearance.shadow.reset();
+  appearance.shadows.clear();
   appearance.edge_style = penumbra::CaptionEdgeStyle::kDropShadow;
   const CaptionLook look = CaptionLookFor(appearance, {});
   EXPECT_EQ(look.edge_style, penumbra::CaptionEdgeStyle::kDropShadow);

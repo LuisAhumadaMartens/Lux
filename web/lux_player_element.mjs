@@ -7403,11 +7403,13 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #syncMenuFade() {
-    const { menuScroll, menuList, menuOptions } = this.#parts;
+    const { menu, menuScroll, menuList, menuOptions } = this.#parts;
     const columns = this.#showsColumns();
     for (const node of [menuScroll, menuList, menuOptions]) {
+      const threshold = node === menuScroll && menu.getAttribute("data-menu-style") === "panel"
+        ? playerWidthMetrics.panelFadeOverflow : 1;
       node.toggleAttribute("data-more", (node === menuScroll) !== columns
-        && node.scrollHeight > node.scrollTop + node.clientHeight + 1);
+        && node.scrollHeight - node.scrollTop - node.clientHeight > threshold);
     }
   }
 

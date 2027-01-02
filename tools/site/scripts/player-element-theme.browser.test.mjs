@@ -2040,6 +2040,19 @@ test("keeps the settings menu of a short wide player inside it", { skip }, async
     assert.ok(measured.above >= 0, `the menu starts ${-measured.above}px above the player`);
     assert.equal(measured.scrolls, true);
     assert.equal(measured.fades, true);
+
+    const scroller = tab.locator("lux-player .menu-scroll");
+    for (const remaining of [7, 6, 0, 7]) {
+      const actual = await scroller.evaluate((node, remaining) => {
+        node.scrollTop = node.scrollHeight - node.clientHeight - remaining;
+        return node.scrollHeight - node.clientHeight - node.scrollTop;
+      }, remaining);
+      assert.equal(actual, remaining);
+      await tab.waitForFunction(({ remaining }) => {
+        const node = globalThis.fixture.element.shadowRoot.querySelector(".menu-scroll");
+        return (getComputedStyle(node).maskImage !== "none") === (remaining > 6);
+      }, { remaining });
+    }
   });
 });
 
