@@ -1,4 +1,5 @@
 import { z } from "astro/zod";
+import themeIndex from "../../../../themes/index.json" with { type: "json" };
 import examples from "../../content/examples.json" with { type: "json" };
 import guides from "../../content/guides.json" with { type: "json" };
 import inspection from "../../content/inspector.json" with { type: "json" };
@@ -7,6 +8,7 @@ import links from "../../content/navigation.json" with { type: "json" };
 import scenes from "../../content/show.json" with { type: "json" };
 import themes from "../../content/showcase.json" with { type: "json" };
 import cards from "../../content/social-cards.json" with { type: "json" };
+import { controlsKeys, textKeys } from "./translation-keys.mjs";
 
 export const text = z.string().refine(value => value.trim().length > 0, "Expected non-empty text");
 
@@ -16,77 +18,132 @@ export function checkContent(file, schema, data) {
   return result.data;
 }
 
-const name = z.string().min(1).regex(/^[a-z0-9-]+$/);
-const label = z.string().min(1);
-const labels = z.record(label, label);
-const labelled = z.tuple([name, label]);
+const translationKeys = new Set([...textKeys, ...controlsKeys]);
+const unknownTranslation = key => "Unknown translation key " + JSON.stringify(key);
+const translationKey = text.pipe(z.string().refine(key => translationKeys.has(key), {
+  error: issue => unknownTranslation(issue.input)
+}));
+const name = z.string().regex(/^[a-z0-9-]+$/);
 const positive = z.number().positive();
-const sitePath = z.string().regex(/^(?:[^/]+\/)*$/);
-const guidePage = z.tuple([name, label]);
-const presetLink = z.tuple([label, name]);
+const sitePath = z.string().regex(/^(?:[^/\s]+\/)*$/);
+const labelled = z.tuple([name, translationKey]);
+const presetLink = z.tuple([translationKey, name]);
+const nonEmpty = schema => z.array(schema).min(1, "Expected at least one entry");
 
-export const languages = checkContent("content/locales.json", z.array(z.strictObject({
+function inspectorLabels(keys) {
+  return z.partialRecord(z.enum(keys), translationKey).superRefine((labels, context) => {
+    for (const key of keys) {
+      if (!Object.hasOwn(labels, key)) {
+        context.addIssue({ code: "custom", path: [key], message: "Missing inspector choice" });
+      }
+    }
+  });
+}
+
+const localesSchema = nonEmpty(z.strictObject({
   id: name,
-  tag: label,
-  territory: label,
-  label,
+  tag: text,
+  territory: text,
+  label: text,
   dir: sitePath
-})).min(1).refine(items => items[0].dir === "" &&
+})).refine(items => items[0]?.dir === "" &&
   items.slice(1).every(({ id, dir }) => dir === id + "/") &&
-  new Set(items.map(({ id }) => id)).size === items.length, "Expected the default language first and a unique directory for every other language"), localeList);
+  new Set(items.map(({ id }) => id)).size === items.length, "Expected the default language first and a unique directory for every other language");
 
-export const navigation = checkContent("content/navigation.json", z.strictObject({
-  header: z.array(z.strictObject({ text: label, path: sitePath, page: name })),
-  policies: z.array(labelled)
-}), links);
+const navigationSchema = z.strictObject({
+  header: nonEmpty(z.strictObject({ text: translationKey, path: sitePath, page: name })),
+  policies: nonEmpty(labelled)
+});
 
-export const guideCatalogue = checkContent("content/guides.json", z.strictObject({
-  groups: z.array(z.tuple([label, z.array(guidePage)])),
+const guidesSchema = z.strictObject({
+  groups: nonEmpty(z.tuple([translationKey, nonEmpty(labelled)])),
   actions: z.record(name, presetLink)
-}), guides);
+});
 
-export const inspector = checkContent("content/inspector.json", z.strictObject({
-  moments: labels,
-  sizes: labels,
-  devices: labels,
-  skipSteps: z.array(positive),
-  skipFeedback: labels
-}), inspection);
+const inspectorSchema = z.strictObject({
+  moments: inspectorLabels(["controls", "settings", "statistics", "ended", "ad", "loading", "error"]),
+  sizes: inspectorLabels(["large", "medium", "small", "mini", "tiny"]),
+  devices: inspectorLabels(["phone", "sideways", "tablet", "tv"]),
+  skipSteps: nonEmpty(positive),
+  skipFeedback: inspectorLabels(["theme", "arrow", "number", "icon"])
+});
 
-export const showSteps = checkContent("content/show.json", z.array(z.strictObject({
+const showOption = z.tuple([name, text]).superRefine(([value, label], context) => {
+  if (value === "auto" && !translationKeys.has(label)) {
+    context.addIssue({ code: "custom", path: [1], message: unknownTranslation(label) });
+  }
+});
+
+const showSchema = nonEmpty(z.strictObject({
   id: name,
-  title: label,
-  description: label,
+  title: translationKey,
+  description: translationKey,
   field: z.enum(["track", "height"]).optional(),
-  options: z.array(z.tuple([label, label])).optional()
-})), scenes);
+  options: nonEmpty(showOption).optional()
+}).refine(step => step.field !== "height" || step.options !== undefined, {
+  path: ["options"], message: "Height requires at least one option"
+}));
 
+const themeIds = new Set(themeIndex.themes.map(({ id }) => id));
 const screen = z.strictObject({ width: positive, height: positive, density: name, touch: z.boolean().optional() });
 const picture = z.strictObject({ screen: name, film: name, time: z.number().nonnegative(), settings: z.boolean().optional() });
 
-export const showcase = checkContent("content/showcase.json", z.strictObject({
-  defaultTheme: label,
-  retired: z.array(label),
-  screens: z.record(name, screen),
+const showcaseSchema = z.strictObject({
+  defaultTheme: text,
+  retired: z.array(text),
+  screens: z.record(name, screen).refine(screens => Object.keys(screens).length > 0, "Expected at least one screen"),
   chosen: z.array(picture.extend({ theme: name })),
-  spare: z.array(picture).min(1),
-  journeyDevices: z.array(z.tuple([name, name])).min(1)
-}), themes);
+  spare: nonEmpty(picture),
+  journeyDevices: nonEmpty(z.tuple([name, name]))
+}).superRefine(({ defaultTheme, retired, screens, chosen, spare }, context) => {
+  if (retired.includes(defaultTheme)) {
+    context.addIssue({ code: "custom", path: ["defaultTheme"], message: "Default theme is retired: " + defaultTheme });
+  } else if (!themeIds.has(defaultTheme)) {
+    context.addIssue({ code: "custom", path: ["defaultTheme"], message: "Unknown theme in themes/index.json: " + defaultTheme });
+  }
+  for (const [list, pictures] of [["chosen", chosen], ["spare", spare]]) {
+    for (const [index, { screen }] of pictures.entries()) {
+      if (!Object.hasOwn(screens, screen)) {
+        context.addIssue({ code: "custom", path: [list, index, "screen"], message: "Unknown screen: " + screen });
+      }
+    }
+  }
+});
 
-export const platformExamples = checkContent("content/examples.json", z.array(z.strictObject({
+const examplesSchema = nonEmpty(z.strictObject({
   id: name,
-  label,
-  status: label,
+  label: translationKey,
+  status: translationKey,
   guide: name.nullable(),
-  href: z.strictObject({ type: z.enum(["tree", "blob"]), path: label }),
-  description: label,
-  excerpts: z.array(z.strictObject({
-    file: label,
-    lines: z.array(z.union([z.tuple([label]), z.tuple([label, z.number().int().positive()])]))
+  href: z.strictObject({ type: z.enum(["tree", "blob"]), path: text }),
+  description: translationKey,
+  excerpts: nonEmpty(z.strictObject({
+    file: text,
+    lines: nonEmpty(z.union([z.tuple([text]), z.tuple([text, z.number().int().positive()])]))
   }))
-})), examples);
+}));
 
-const card = z.strictObject({ headline: label, line: label });
-export const socialCards = checkContent("content/social-cards.json", z.strictObject({
-  home: card, demo: card, themes: card, docs: card
-}), cards);
+const card = z.strictObject({ headline: translationKey, line: translationKey });
+const socialCardsSchema = z.strictObject({ home: card, demo: card, themes: card, docs: card });
+
+const schemas = {
+  "locales.json": localesSchema,
+  "navigation.json": navigationSchema,
+  "guides.json": guidesSchema,
+  "inspector.json": inspectorSchema,
+  "show.json": showSchema,
+  "showcase.json": showcaseSchema,
+  "examples.json": examplesSchema,
+  "social-cards.json": socialCardsSchema
+};
+
+export const checkSiteContent = (file, data) => checkContent("content/" + file, schemas[file], data);
+
+export const languages = checkSiteContent("locales.json", localeList);
+export const navigation = checkSiteContent("navigation.json", links);
+export const guideCatalogue = checkSiteContent("guides.json", guides);
+export const inspector = checkSiteContent("inspector.json", inspection);
+export const showSteps = checkSiteContent("show.json", scenes);
+export const showcase = checkSiteContent("showcase.json", themes);
+export const platformExamples = checkSiteContent("examples.json", examples);
+export const socialCards = checkSiteContent("social-cards.json", cards);
