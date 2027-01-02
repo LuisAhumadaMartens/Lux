@@ -32,9 +32,11 @@ The web demo is a static page that runs the Lux engine in the browser. It is pub
   appear when the selected theme declares them. The stream keeps playing as you make changes. Options from
   other themes stay in the permalink and take effect again when applicable. If two themes declare the same
   option and the new theme excludes the selected value, the new theme uses its own default.
-- **Preview settings.** Set the skip step in seconds, choose whether playback statistics can be opened, allow a
-  swipe on the video to enter or leave fullscreen, or choose the orientation for fullscreen on a phone. The
-  permalink carries these settings along with the theme selections. **Reset preview settings** restores the default theme and resets the options and preview settings.
+- **Preview settings.** Set the skip step in seconds, choose whether playback statistics or error
+  details can be opened, allow a swipe on the video to enter or leave fullscreen, or choose the
+  orientation for fullscreen on a phone. The permalink carries these settings along with the theme
+  selections. **Reset preview settings** restores the default theme and resets the options and preview
+  settings.
   A build without the engine can still record these choices.
 - **Sample ad.** **Play a sample ad** starts a short ad break in the player and returns to the video afterwards,
   at the position it left. The choices beside the button decide whether the break starts muted (on by default),
