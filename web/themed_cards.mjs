@@ -8,7 +8,7 @@ const UPRIGHT = `.root[data-theme-portrait][data-theme-style]`;
 const UPRIGHT_DRAWER = `.root[data-theme-portrait][data-theme-style="drawer"]`;
 const UPRIGHT_LIST = `.root[data-theme-portrait][data-theme-style="list"]`;
 const WIDE_DRAWER = `.root[data-theme-full][data-theme-style="drawer"]:not([data-theme-portrait])`;
-const SMALL_LIST = `.root[data-theme-style="list"]:not([data-theme-full])`;
+const LANDSCAPE_LIST = `${LIST}:not([data-theme-portrait])`;
 const PLAIN_RETRY = `${LIST}:not([data-layout="tv"]) button.error-retry`;
 const MOVING = `:not([data-motion="reduced"]) .error:not([hidden])`;
 const listScrim = (side) => `linear-gradient(to ${side}, var(--lux-error-list-scrim-near) 30%, var(--lux-error-list-scrim-middle) 62%, var(--lux-error-list-scrim-far))`;
@@ -146,19 +146,19 @@ ${FULL_LIST}:not([data-theme-portrait], :has(.stats:not([hidden]))) .notice {
   inset-block-start: var(--lux-notice-list-inset-block);
 }
 @container (width < 480px) {
-  ${SMALL_LIST} .notice {
-    padding: var(--lux-notice-compact-padding-block) var(--lux-notice-compact-padding-inline);
-    font-size: var(--lux-notice-compact-font-size);
+  ${LANDSCAPE_LIST} .notice {
+    inset-block-start: var(--lux-notice-list-compact-inset-block);
+    left: var(--lux-notice-list-compact-inset-inline);
+    right: var(--lux-notice-list-compact-inset-inline);
+    padding: 0;
+    font-size: var(--lux-notice-list-compact-font-size);
   }
 }
 @container (width < 340px) {
-  ${SMALL_LIST} .notice { font-size: var(--lux-notice-short-font-size); }
+  ${LANDSCAPE_LIST} .notice { font-size: var(--lux-notice-short-font-size); }
 }
 @container (width < 240px) {
-  ${SMALL_LIST} .notice {
-    padding: var(--lux-notice-tiny-padding-block) var(--lux-notice-tiny-padding-inline);
-    font-size: var(--lux-notice-tiny-font-size);
-  }
+  ${LANDSCAPE_LIST} .notice { font-size: var(--lux-notice-tiny-font-size); }
 }
 ${UPRIGHT} .notice {
   inset-block-start: var(--lux-notice-portrait-inset);
