@@ -42,6 +42,10 @@ class InputTranslator {
     return interaction_;
   }
   [[nodiscard]] bool UsingTouch() const { return using_touch_; }
+  [[nodiscard]] bool TouchSeekDown() const {
+    return drag_ == Drag::kSeek && press_device_ == SDL_TOUCH_MOUSEID;
+  }
+
   [[nodiscard]] bool TouchKeepsTrackAwake() const {
     return using_touch_ && !touch_seek_ended_;
   }

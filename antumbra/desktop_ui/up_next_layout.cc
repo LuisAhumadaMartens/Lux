@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -451,6 +452,12 @@ class Card {
     float pad_inline = kUpNextSmallPaddingInline;
     if (metrics_.narrow) {
       gap = kUpNextNarrowGap;
+    }
+    if (layout_->compact_ending) {
+      bottom = kCompactNextBottom;
+      pad_block = 0;
+      pad_inline = kCompactNextInset;
+      card.title.font_size = kCompactNextTitle;
     }
     if (metrics_.minimal) {
       bottom = kUpNextMinimalBottom;

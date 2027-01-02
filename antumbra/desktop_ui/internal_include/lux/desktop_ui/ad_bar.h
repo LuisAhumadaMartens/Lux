@@ -36,6 +36,7 @@ struct AdBarConditions {
   bool edge = false;
   bool glass = false;
   bool pills = false;
+  bool compact_actions = false;
 };
 
 struct AdPillSize {

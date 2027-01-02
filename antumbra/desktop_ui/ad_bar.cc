@@ -20,6 +20,9 @@ constexpr float kPanelLine = 1;
 constexpr float kSmallGap = 9;
 constexpr float kUprightGap = 8;
 constexpr float kSmallButtonGap = 10;
+constexpr float kCompactGlassAdSide = 8;
+constexpr float kCompactGlassAdGap = 7;
+constexpr float kCompactTouchAdGap = 8;
 constexpr float kCompactTouchButtonGap = 14;
 constexpr float kPillIcon = 16;
 constexpr float kPillGap = 6;
@@ -64,6 +67,7 @@ constexpr PillShape kWidePill{.padding_x = 11, .padding_y = 5};
 constexpr PillShape kSmallPill{.padding_x = 10, .padding_y = 5};
 constexpr PillShape kTouchPill{.padding_x = 14, .padding_y = 11};
 constexpr PillShape kCompactTouchPill{.padding_x = 11, .padding_y = 9};
+constexpr PillShape kNarrowTouchPill{.padding_x = 9, .padding_y = 8};
 constexpr PillShape kIconPill{.padding_x = 8, .padding_y = 6};
 
 struct WindowKind {
@@ -120,9 +124,11 @@ void ThinSizes(AdBarSizes& sizes, bool touch, float scale) {
   sizes.shows_track = true;
 }
 
-void SizePills(AdBarSizes& sizes, const WindowKind& kind, bool touch) {
+void SizePills(AdBarSizes& sizes, const WindowKind& kind, bool touch,
+               bool compact_actions) {
   const float scale = kind.scale;
-  const PillShape shape = ShapeOf(kind, touch);
+  const PillShape shape =
+      compact_actions && touch ? kNarrowTouchPill : ShapeOf(kind, touch);
   const PillShape icon_shape = touch ? kCompactTouchPill : kIconPill;
   const float least = touch ? scale * kTouchTarget : 0.0F;
   sizes.pill.height = std::max(least, (sizes.pill_text * kTimeLineHeight) +
@@ -172,7 +178,8 @@ void PlaceReach(AdBarSizes& sizes, const AdBarConditions& conditions,
     return;
   }
   const Reach sound = ReachOf(sizes, sizes.box, scale * kSoundTouchHeight);
-  const float across = scale * kSoundTouchAcross;
+  const float across =
+      conditions.compact_actions ? sizes.across : scale * kSoundTouchAcross;
   sizes.sound.over = sound.over;
   sizes.sound.under = sound.under;
   sizes.sound.before = across;
@@ -204,11 +211,21 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   if (touch && kind.compact) {
     sizes.button_gap = scale * kCompactTouchButtonGap;
   }
+  if (conditions.compact_actions && glass) {
+    sizes.gap = scale * kCompactGlassAdGap;
+    sizes.button_gap = sizes.gap;
+  }
+  if (conditions.compact_actions && touch) {
+    sizes.button_gap = scale * kCompactTouchAdGap;
+  }
   sizes.row_gap = usual.row_gap;
   sizes.edge_inset = usual.edge_inset;
   sizes.side = usual.side - usual.glass_side;
   sizes.below = usual.bottom - usual.glass_bottom;
   if (glass) {
+    if (conditions.compact_actions) {
+      sizes.side = scale * kCompactGlassAdSide;
+    }
     sizes.panel_side = scale * kPanelSide;
     sizes.panel_bottom = scale * kPanelBottom;
     sizes.panel_radius = usual.glass_radius;
@@ -223,9 +240,9 @@ AdBarSizes AdBarSizesFor(const BarSpacing& usual,
   sizes.pill_text = scale * (kind.small ? kSmallPillText : kPillText);
   sizes.pill_icon = scale * kPillIcon;
   sizes.pill_gap = scale * kPillGap;
-  SizePills(sizes, kind, touch);
+  SizePills(sizes, kind, touch, conditions.compact_actions);
   sizes.learn_more_text = !kind.compact && !kind.upright;
-  sizes.skip_icon = !kind.upright;
+  sizes.skip_icon = !kind.upright && !conditions.compact_actions;
   sizes.short_badge = kind.compact;
   sizes.shows_badge = kind.upright || !kind.narrow;
   sizes.shows_track = sizes.stacked || conditions.edge || !kind.upright;

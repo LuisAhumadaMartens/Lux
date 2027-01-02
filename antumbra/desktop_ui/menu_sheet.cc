@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "lux/desktop_ui/animation.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/compose.h"
 #include "lux/desktop_ui/draw_list.h"
 #include "lux/desktop_ui/font_face.h"
@@ -39,6 +40,8 @@ constexpr float kNarrowWidth = 340;
 constexpr float kFont = 13.5F;
 constexpr float kSmallFont = 12.5F;
 constexpr float kLabelFont = 11.5F;
+constexpr float kNarrowQualityFont = 11;
+constexpr float kNarrowQualityTracking = -0.01F;
 constexpr float kPortraitSpeedFont = 11.5F;
 constexpr float kTagFont = 10;
 constexpr float kLineHeight = 1.35F;
@@ -175,7 +178,9 @@ class SheetMenu {
                view_model_->modes.layout == umbra::ui::Layout::kMobile),
         portrait_(input.viewport.height > input.viewport.width),
         small_(!portrait_ && input.viewport.width < kSmallPlayerWidth),
-        compact_(!portrait_ && input.viewport.width < kCompactPlayerWidth) {}
+        compact_(!portrait_ && input.viewport.width < kCompactPlayerWidth),
+        narrow_(view_model_->modes.compact_settings_menu &&
+                IsNarrowLandscape(input.viewport)) {}
 
   std::optional<MenuLayout> Place() {
     const umbra::ui::MenuSection& menu = view_model_->menu;
@@ -234,7 +239,7 @@ class SheetMenu {
     }
     if (drawer_) {
       pad_x_ = 12.0F;
-      pad_top_ = 14.0F;
+      pad_top_ = narrow_ ? 5.0F : 14.0F;
       pad_bottom_ = 16.0F;
       return;
     }
@@ -243,7 +248,7 @@ class SheetMenu {
     if (Full()) {
       top = 10.0F;
     }
-    pad_top_ = top;
+    pad_top_ = narrow_ ? 5.0F : top;
     pad_bottom_ = pad_top_;
   }
 
@@ -318,10 +323,16 @@ class SheetMenu {
     menu_.plates.push_back({.box = box, .radius = radius, .alpha = alpha});
   }
 
-  void Label(std::string text, float x, float width) {
-    TextBlock block = Text(std::move(text), kLabelFont);
+  void Label(std::string text, float x, float width, float font = kLabelFont) {
+    TextBlock block = Text(std::move(text), font);
     Fit(block, width);
-    const float height = kLabelFont * kLineHeight;
+    if (font == kNarrowQualityFont) {
+      for (ShapedGlyph& glyph : block.shaped.glyphs) {
+        glyph.x_advance += kNarrowQualityTracking;
+        block.shaped.advance += kNarrowQualityTracking;
+      }
+    }
+    const float height = font * kLineHeight;
     Set(block, x, y_, height);
     menu_.texts.push_back({.text = std::move(block), .alpha = kLabelOpacity});
     y_ += height + kLabelGap;
@@ -528,7 +539,7 @@ class SheetMenu {
   }
 
   void Header(std::string text, float inset) {
-    const float height = touch_ ? kTouchHeader : kHeader;
+    const float height = narrow_ ? kClose : touch_ ? kTouchHeader : kHeader;
     TextBlock title = Text(std::move(text), kFont);
     Fit(title, Content() - (2 * inset) - kClose);
     Set(title, pad_x_ + inset, y_, height);
@@ -718,7 +729,9 @@ class SheetMenu {
     const auto chips = [&](std::int32_t at) {
       const MenuNode& section = root.children[static_cast<std::size_t>(at)];
       const ChipMetrics chip = ChipsFor(false);
-      Label(SectionTitle(section), pad_x_, Content());
+      Label(SectionTitle(section), pad_x_, Content(),
+            narrow_ && section.id == kQualitySection ? kNarrowQualityFont
+                                                     : kLabelFont);
       Flow(Chips(section, at, chip), pad_x_, Content(), (chip.gap));
       y_ += BlockGap();
     };
@@ -788,7 +801,8 @@ class SheetMenu {
   void Quality(const MenuNode& section, std::int32_t at) {
     y_ += 6.0F;
     Label(Resolved(section), pad_x_ + kRowPadding,
-          Content() - (2 * kRowPadding));
+          Content() - (2 * kRowPadding),
+          narrow_ ? kNarrowQualityFont : kLabelFont);
     for (std::size_t index = 0; index < section.children.size(); ++index) {
       const MenuNode& node = section.children[index];
       const int height = node.video.has_value() ? node.video->height : 0;
@@ -1023,7 +1037,7 @@ class SheetMenu {
       const float icon = kCloseIcon;
       const Rect box{
           mirrored_ ? panel.x + kCloseEnd : panel.Right() - kCloseEnd - side,
-          panel.y + kCloseEnd - scroll, side, side};
+          panel.y + (narrow_ ? pad_top_ : kCloseEnd) - scroll, side, side};
       menu_.close = MenuCloseLayout{.hit = box.Inflated(kCloseReach),
                                     .glyph = {},
                                     .icon = box.Inflated((icon - side) / 2)};
@@ -1039,6 +1053,7 @@ class SheetMenu {
   bool portrait_;
   bool small_;
   bool compact_;
+  bool narrow_;
   float width_ = 0;
   float pad_x_ = 0;
   float pad_top_ = 0;

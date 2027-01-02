@@ -233,6 +233,8 @@ class DesktopUi {
   bool error_focus_hidden_ = false;
   std::optional<ErrorAction> error_hover_;
   std::optional<ErrorAction> error_press_;
+  bool error_touch_scroll_ = false;
+  float error_details_scroll_ = 0;
 
   enum class StatisticsPress { kPanel, kClose, kCopy };
 

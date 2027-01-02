@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/generated/icon_ids.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/player_widths.h"
@@ -91,6 +92,8 @@ class Writer {
 struct PanelShape {
   StatisticsMetrics metrics;
   bool small = false;
+  bool narrow_rows = false;
+  bool rtl = false;
   bool slim = false;
   bool portrait = false;
   bool compact = false;
@@ -150,6 +153,16 @@ std::optional<PanelShape> ShapeOf(const StatisticsInput& input) {
   shape.slim = menu;
   if (shape.small) {
     shape.metrics = kStatisticsSmall;
+    if (input.view_model->modes.compact_statistics) {
+      shape.metrics.font = 12;
+      shape.narrow_rows = IsNarrowLandscape(input.viewport);
+      if (shape.narrow_rows) {
+        shape.rtl = input.view_model->modes.rtl;
+        shape.metrics.term = 86;
+        shape.metrics.term_gap = 8;
+        Pad(shape.metrics, {.top = 10, .end = 12, .bottom = 10, .start = 12});
+      }
+    }
   } else if (shape.portrait) {
     shape.metrics = kStatisticsPortrait;
   } else if (shape.compact) {
@@ -174,7 +187,13 @@ float ListHeight(const Writer& writer, const PanelShape& shape,
   const StatisticsMetrics& metrics = shape.metrics;
   const float line = metrics.font * metrics.line_height;
   float y = origin.y;
+  const float total_width = metrics.term + metrics.term_gap + value_width;
+  const auto start = [&](const StatisticsText& text, float offset) {
+    return origin.x +
+           (shape.rtl ? total_width - offset - Writer::Width(text) : offset);
+  };
   bool first_group = true;
+  std::size_t row_number = 0;
   for (const auto& group : groups) {
     if (group.empty()) {
       continue;
@@ -186,12 +205,15 @@ float ListHeight(const Writer& writer, const PanelShape& shape,
       y += first_row ? 0 : metrics.row_gap;
       first_row = false;
       const auto terms = writer.Wrap(row.label, metrics.font, metrics.term);
-      const auto values = writer.Wrap(row.value, metrics.font, value_width);
+      const float action_room = shape.narrow_rows && row_number < 3 ? 28 : 0;
+      ++row_number;
+      const auto values = writer.Wrap(
+          row.value, metrics.font, std::max(1.0F, value_width - action_room));
       for (std::size_t index = 0; index < terms.size(); ++index) {
         StatisticsText text =
             writer.Make(terms[index], metrics.font, kStatisticsTermAlpha);
         text.origin = {
-            origin.x,
+            start(text, 0),
             writer.Baseline(metrics.font,
                             y + (static_cast<float>(index) * line), line)};
         out->push_back(std::move(text));
@@ -199,7 +221,7 @@ float ListHeight(const Writer& writer, const PanelShape& shape,
       for (std::size_t index = 0; index < values.size(); ++index) {
         StatisticsText text = writer.Make(values[index], metrics.font);
         text.origin = {
-            origin.x + metrics.term + metrics.term_gap,
+            start(text, metrics.term + metrics.term_gap),
             writer.Baseline(metrics.font,
                             y + (static_cast<float>(index) * line), line)};
         out->push_back(std::move(text));
@@ -522,9 +544,9 @@ class GraphsBuilder {
   float right_ = 0;
 };
 
-StatisticsButton ButtonAt(const Rect& panel, float end, float top) {
-  const Rect box{panel.Right() - end - kStatisticsAction, panel.y + top,
-                 kStatisticsAction, kStatisticsAction};
+StatisticsButton ButtonAt(const Rect& panel, float end, float top, bool rtl) {
+  const Rect box{rtl ? panel.x + end : panel.Right() - end - kStatisticsAction,
+                 panel.y + top, kStatisticsAction, kStatisticsAction};
   const float inset = (kStatisticsAction - kStatisticsActionIcon) / 2;
   return {.box = box,
           .icon = {box.x + inset, box.y + inset, kStatisticsActionIcon,
@@ -612,9 +634,9 @@ void PlaceButtons(const PanelShape& shape, StatisticsPanelLayout& panel) {
     top = 0;
     second -= kStatisticsActionInset;
   }
-  panel.close = ButtonAt(panel.panel, end, top);
+  panel.close = ButtonAt(panel.panel, end, top, shape.rtl);
   if (!shape.tv && !shape.slim) {
-    panel.copy = ButtonAt(panel.panel, end, second);
+    panel.copy = ButtonAt(panel.panel, end, second, shape.rtl);
   }
 }
 
@@ -651,7 +673,7 @@ void Shift(StatisticsPanelLayout& panel, float amount) {
 
 float ValueWidth(const PanelShape& shape, float room, bool columns) {
   if (shape.small) {
-    return room - kStatisticsActionSpace;
+    return shape.narrow_rows ? room : room - kStatisticsActionSpace;
   }
   if (shape.portrait) {
     return room;

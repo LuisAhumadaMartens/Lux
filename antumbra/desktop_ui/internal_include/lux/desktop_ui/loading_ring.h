@@ -70,6 +70,7 @@ struct RingConditions {
   bool upright = false;
   bool edge = false;
   bool tall_bar = false;
+  bool compact_messages = false;
 };
 
 struct RingPlacement {

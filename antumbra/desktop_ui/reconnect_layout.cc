@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "absl/strings/str_cat.h"
+#include "lux/desktop_ui/compact_player.h"
 #include "lux/desktop_ui/layout.h"
 #include "lux/desktop_ui/notice_style.h"
 #include "lux/desktop_ui/strings.h"
@@ -126,8 +127,22 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
     box.left = width * kReconnectStatisticsTextCentre;
   }
 
+  const bool compact =
+      modes.compact_messages && IsNarrowLandscape(input.viewport);
+  const bool in_bar = compact && modes.compact_reconnect_in_bar;
+  if (compact) {
+    box.top = spinner.centre.y + 20 + (spinner.disc > 0 ? 4 : 0);
+    box.detail = false;
+  }
+  if (in_bar) {
+    box.left = modes.rtl ? 78.0F : 56.0F;
+    box.right = width - (modes.rtl ? 56.0F : 78.0F);
+    box.font = 12;
+    box.top = height - 22 - (box.font * 1.25F);
+  }
+
   ReconnectLayout status;
-  if (input.style->themed_reconnecting) {
+  if (!compact && input.style->themed_reconnecting) {
     status.style = CardStyleOf(*input.style);
     box.left += kNoticePaddingInline;
     box.right -= kNoticePaddingInline;
@@ -135,7 +150,21 @@ void PlaceReconnect(Layout& layout, const LayoutInput& input) {
   }
   status.message = input.catalogue->Resolve("notice.reconnecting", {});
   float top = box.top;
-  if (same_line && box.detail) {
+  if (in_bar) {
+    const float room = box.right - box.left;
+    TextBlock block;
+    block.text = status.message;
+    block.font_size = box.font;
+    block.shaped = ElideToWidth(*input.shaper, input.catalogue->Direction(),
+                                block.text, block.font_size, room);
+    const float x =
+        modes.rtl ? box.right - block.shaped.advance * box.font : box.left;
+    const float line = box.font * 1.25F;
+    block.origin = {x,
+                    BaselineIn(input.shaper->Metrics(), box.font, top, line)};
+    status.text.push_back(std::move(block));
+    top += line;
+  } else if (same_line && box.detail) {
     status.message = absl::StrCat(
         status.message, " ",
         AttemptText(input, reconnecting.attempt, reconnecting.attempt_limit));
