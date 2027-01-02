@@ -4,10 +4,12 @@ add_executable(umbra_ads_unittests
   vast_macros_test.cc vmap_parser_test.cc vast_tracking_test.cc
   interstitial_schedule_test.cc interstitial_asset_list_test.cc
   interstitial_session_test.cc dash_sgai_session_test.cc
-  ad_timeline_test.cc ad_clock_test.cc timed_metadata_router_test.cc
+  ad_timeline_test.cc ad_clock_test.cc ad_model_selection_test.cc
+  timed_metadata_router_test.cc
   click_through_test.cc)
 target_link_libraries(umbra_ads_unittests PRIVATE
-  umbra::ads umbra::manifest umbra::settings GTest::gtest_main)
+  umbra::ads umbra::ad_timeline umbra::manifest umbra::settings
+  GTest::gtest_main)
 target_link_libraries(umbra_ads_unittests PRIVATE umbra::base_test_support)
 target_include_directories(umbra_ads_unittests PRIVATE
   "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include"
@@ -22,6 +24,16 @@ gtest_discover_tests(umbra_ads_unittests
   TEST_PREFIX "umbra_ads_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+if(NOT CMAKE_CROSSCOMPILING)
+  add_executable(umbra_ads_vast_model_dump vast_model_dump.cc)
+  target_link_libraries(umbra_ads_vast_model_dump PRIVATE umbra::ads umbra::base)
+  target_include_directories(umbra_ads_vast_model_dump PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/umbra/ads/internal_include"
+    "${PROJECT_SOURCE_DIR}/umbra/base/internal_include")
+  lux_target_options(umbra_ads_vast_model_dump)
+endif()
 
 if(LUX_PORT STREQUAL "desktop")
   find_package(CURL CONFIG REQUIRED)

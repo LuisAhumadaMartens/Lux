@@ -44,3 +44,36 @@ test("loads only the selected artifact", async () => {
   assert.deepEqual(seen, ["single"]);
   assert.equal(result.variant.useWorker, false);
 });
+
+test("does not resolve until the browser has answered for its codec claims", async (context) => {
+  let answer;
+  const answered = new Promise((resolve) => {
+    answer = resolve;
+  });
+  context.after(() => {
+    delete globalThis.MediaSource;
+    delete globalThis.navigator.mediaCapabilities;
+  });
+  globalThis.MediaSource = class {
+    static isTypeSupported() {
+      return true;
+    }
+  };
+  Object.defineProperty(globalThis.navigator, "mediaCapabilities", {
+    configurable: true,
+    value: { decodingInfo: () => answered },
+  });
+  let resolved = false;
+  const loading = loadWasm({
+    artifacts: { "lux-single.js": "single" },
+    settings: { threading: "single" },
+    instantiate: async (artifact) => ({ artifact }),
+  }).then((loaded) => {
+    resolved = true;
+    return loaded;
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(resolved, false);
+  answer({ supported: false });
+  assert.equal((await loading).artifact, "single");
+});

@@ -1,6 +1,5 @@
 #include "penumbra/interface/video_filter.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <map>

@@ -1,0 +1,20 @@
+diff --git a/src/gpu/vulkan/SDL_gpu_vulkan.c b/src/gpu/vulkan/SDL_gpu_vulkan.c
+index 2782f41..9db6f5e 100644
+--- a/src/gpu/vulkan/SDL_gpu_vulkan.c
++++ b/src/gpu/vulkan/SDL_gpu_vulkan.c
+@@ -3092,6 +3092,7 @@ static void VULKAN_INTERNAL_RemoveFramebuffersContainingView(
+         return;  // uhoh.
+     }
+ 
++    SDL_LockMutex(renderer->disposeLock);
+     SDL_LockMutex(renderer->framebufferFetchLock);
+ 
+     SDL_IterateHashTable(renderer->framebufferHashTable, CheckOneFramebufferForRemoval, &data);
+@@ -3101,6 +3102,7 @@ static void VULKAN_INTERNAL_RemoveFramebuffersContainingView(
+     }
+ 
+     SDL_UnlockMutex(renderer->framebufferFetchLock);
++    SDL_UnlockMutex(renderer->disposeLock);
+ 
+     SDL_free(data.keysToRemove);
+ }

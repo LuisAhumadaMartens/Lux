@@ -26,6 +26,7 @@
 #include "penumbra/desktop/video/plane_layout.h"
 #include "penumbra/desktop/video/presentation_timing.h"
 #include "penumbra/desktop/video/presenter.h"
+#include "penumbra/desktop/video/shader_blobs.h"
 #include "penumbra/desktop/video/tone_mapping.h"
 #include "penumbra/desktop/video/video_geometry.h"
 #include "penumbra/desktop/video/window_presenter.h"
@@ -109,6 +110,7 @@ struct GpuPresenterOptions {
   bool offscreen_extended_linear = false;
   float offscreen_sdr_white_level = 1.0F;
   float offscreen_hdr_headroom = 0.0F;
+  OverlayGamut offscreen_display_gamut = OverlayGamut::kSrgb;
   AmbientFillOptions ambient = {};
 };
 
@@ -133,7 +135,11 @@ class GpuPresenter final : public WindowPresenter {
   void SetDisplayRateMatch(DisplayRateMatch mode) override;
   void RequestRefresh(RefreshDemand demand) override;
   void SetOverlaySource(std::shared_ptr<OverlaySource> source) override;
+  void SetAmbientEffects(const AmbientEffects& effects) override;
   void SetWindowLifetime(std::shared_ptr<void> lifetime) override;
+  void SetPictureOffset(float logical_points) override {
+    picture_offset_.store(logical_points, std::memory_order_relaxed);
+  }
   [[nodiscard]] RefreshRate CurrentRefreshRate() const override;
   [[nodiscard]] PresenterStats Stats() const override;
   [[nodiscard]] PresenterCapabilities Capabilities() const override;
@@ -202,6 +208,8 @@ class GpuPresenter final : public WindowPresenter {
     PixelFormat format = PixelFormat::kUnknown;
     PixelSize size;
     ColorSpace color;
+    Rational sample_aspect_ratio = Rational::Of(1, 1);
+    VideoRotation rotation = VideoRotation::kNone;
     HdrStaticMetadata hdr_static_metadata;
     SurfaceTextures textures{};
     std::shared_ptr<const void> keep_alive;
@@ -229,11 +237,21 @@ class GpuPresenter final : public WindowPresenter {
     PixelRect box;
   };
 
+  struct EffectPipeline {
+    ShaderPtr shader;
+    PipelinePtr pipeline;
+  };
+
   GpuPresenter(std::shared_ptr<GpuContext> context,
                const GpuPresenterOptions& options);
 
   absl::Status Initialize();
   absl::Status CreateShaders();
+  absl::StatusOr<ShaderPtr> MakeShader(const ShaderBinaries& binaries,
+                                       SDL_GPUShaderStage stage,
+                                       Uint32 samplers, Uint32 uniform_buffers);
+  absl::StatusOr<PipelinePtr> MakePipeline(SDL_GPUTextureFormat format,
+                                           SDL_GPUShader* fragment);
   absl::Status CreateSamplers();
   absl::StatusOr<SDL_GPUGraphicsPipeline*> PipelineFor(
       SDL_GPUTextureFormat format, FullscreenPass pass);
@@ -249,11 +267,6 @@ class GpuPresenter final : public WindowPresenter {
   absl::Status BindOpaqueFrame(const DecodedVideoFrame& frame);
   absl::Status BindNewFrame(const DecodedVideoFrame& frame);
   absl::StatusOr<TargetSurface> AcquireTarget(SDL_GPUCommandBuffer* commands);
-  absl::StatusOr<PixelRect> RecordVideoPass(SDL_GPUCommandBuffer* commands,
-                                            const TargetSurface& target,
-                                            const PresentRequest& request,
-                                            const OverlayFrame& overlay,
-                                            const AmbientDraw& ambient);
   AmbientDraw PrepareAmbient(SDL_GPUCommandBuffer* commands,
                              const TargetSurface& target,
                              const PresentRequest& request, bool has_overlay);
@@ -263,11 +276,53 @@ class GpuPresenter final : public WindowPresenter {
   void DrawAmbient(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
                    const TargetSurface& target, const AmbientDraw& ambient);
   void ReleaseAmbient();
-  absl::StatusOr<SDL_GPUTexture*> ScratchTexture(size_t index, PixelSize size);
+  struct ScratchSet {
+    std::array<TexturePtr, kAmbientMaxFilterPasses> textures;
+    std::array<PixelSize, kAmbientMaxFilterPasses> sizes{};
+  };
+  struct GlassSlot {
+    TexturePtr backdrop;
+    PixelSize backdrop_size;
+    ScratchSet scratch;
+  };
+  struct GlassDraw {
+    float backdrop_opacity = 0;
+  };
+  struct SampleSetup {
+    ConversionParams params;
+    std::optional<ToneMapParams> tone_map;
+    SDL_GPUGraphicsPipeline* pipeline = nullptr;
+  };
+
+  absl::StatusOr<SDL_GPUTexture*> ScratchTexture(ScratchSet& set, size_t index,
+                                                 PixelSize size);
+  absl::StatusOr<SampleSetup> PrepareSample(const BoundFrame& frame,
+                                            const PresentRequest& request);
+  std::vector<GlassDraw> PrepareGlass(SDL_GPUCommandBuffer* commands,
+                                      const TargetSurface& target,
+                                      const PresentRequest& request,
+                                      const OverlayFrame& overlay,
+                                      const AmbientDraw& ambient);
+  absl::Status RecordGlassSample(
+      SDL_GPUCommandBuffer* commands, const TargetSurface& target,
+      const PresentRequest& request, const AmbientDraw& ambient,
+      const PixelRect& box, const VideoFilterStack& filter, GlassSlot& slot);
+  absl::StatusOr<PixelRect> RecordVideoPass(SDL_GPUCommandBuffer* commands,
+                                            const TargetSurface& target,
+                                            const PresentRequest& request,
+                                            const OverlayFrame& overlay,
+                                            const AmbientDraw& ambient,
+                                            std::span<const GlassDraw> glass);
+  void DrawGlass(SDL_GPUCommandBuffer* commands, SDL_GPURenderPass* pass,
+                 const TargetSurface& target, const OverlayFrame& overlay,
+                 std::span<const GlassDraw> glass);
+  [[nodiscard]] SDL_GPUGraphicsPipeline* EffectPipelineFor(
+      const std::shared_ptr<const AmbientEffect>& effect);
   absl::Status RecordAmbientFilter(SDL_GPUCommandBuffer* commands,
                                    SDL_GPUTexture* source,
                                    SDL_GPUTexture* destination,
-                                   std::span<const AmbientFilterPass> passes);
+                                   std::span<const AmbientFilterPass> passes,
+                                   ScratchSet& scratch);
   absl::Status WaitForSubmitted(SDL_GPUCommandBuffer* commands);
   absl::StatusOr<std::vector<uint8_t>> DownloadTexture(SDL_GPUTexture* texture,
                                                        PixelSize size,
@@ -304,13 +359,16 @@ class GpuPresenter final : public WindowPresenter {
   ShaderPtr tone_map_shader_;
   ShaderPtr hdr10_encode_shader_;
   ShaderPtr ambient_filter_shader_;
+  AmbientEffects ambient_effects_;
+  std::atomic<float> picture_offset_{0.0F};
+  std::map<std::shared_ptr<const AmbientEffect>, EffectPipeline>
+      effect_pipelines_;
   SamplerPtr luma_sampler_;
   SamplerPtr chroma_sampler_;
   std::map<std::pair<SDL_GPUTextureFormat, FullscreenPass>, PipelinePtr>
       pipelines_;
   PlaneTextures planes_;
   std::optional<BoundFrame> current_;
-  Rational sample_aspect_ratio_ = Rational::Of(1, 1);
   std::optional<PixelRect> bounds_;
   VideoFit fit_ = VideoFit::kContain;
   TexturePtr offscreen_target_;
@@ -321,6 +379,7 @@ class GpuPresenter final : public WindowPresenter {
   HdrOutput active_output_ = HdrOutput::kSdr;
   float sdr_white_level_ = 1.0F;
   float hdr_headroom_ = 0.0F;
+  OverlayGamut display_gamut_ = OverlayGamut::kSrgb;
   PixelSize target_pixels_;
   PublishedPixelSize published_target_;
   float pixel_density_ = 1.0F;
@@ -335,9 +394,10 @@ class GpuPresenter final : public WindowPresenter {
   AmbientFill ambient_;
   std::array<TexturePtr, kAmbientSlotCount> ambient_slots_;
   PixelSize ambient_size_;
-  std::array<TexturePtr, kAmbientMaxFilterPasses> ambient_scratch_;
-  std::array<PixelSize, kAmbientMaxFilterPasses> ambient_scratch_sizes_{};
+  ScratchSet ambient_scratch_;
   std::unique_ptr<GpuOverlayRenderer> backdrop_renderer_;
+  std::unique_ptr<GpuOverlayRenderer> glass_sample_renderer_;
+  std::array<GlassSlot, kMaxOverlayGlass> glass_slots_;
   uint64_t refresh_sequence_ = 0;
 };
 

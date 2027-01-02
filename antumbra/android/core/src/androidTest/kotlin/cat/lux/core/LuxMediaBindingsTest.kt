@@ -1,13 +1,18 @@
 package cat.lux.core
 
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cat.lux.LuxAssCuePlacement
 import cat.lux.LuxStatus
 import cat.lux.LuxStyledCueFlag
 import cat.lux.LuxStyledRunFlag
+import cat.lux.LuxTextEmphasisPosition
+import cat.lux.LuxTextEmphasisStyle
+import cat.lux.LuxTextEmphasisSymbol
 import cat.lux.LuxTextTrackKind
 import cat.lux.LuxTextTrackMode
+import cat.lux.testing.LuxMediaServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -25,12 +30,14 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class LuxMediaBindingsTest {
+    private fun <T> onMain(block: () -> T): T {
+        var outcome: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { outcome = runCatching(block) }
+        return outcome!!.getOrThrow()
+    }
+
     private fun withPlayer(block: (LuxPlayer) -> Unit) {
-        var outcome: Result<Unit>? = null
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            outcome = runCatching { LuxPlayer().use(block) }
-        }
-        outcome!!.getOrThrow()
+        onMain { LuxPlayer().use(block) }
     }
 
     private fun expectStatus(status: LuxStatus, block: () -> Unit) {
@@ -45,7 +52,7 @@ class LuxMediaBindingsTest {
 
     @Test
     fun aPlayerWithoutASourceHasNoTracksOrBreaks() {
-        withPlayer { player ->
+        withPlayer { player: LuxPlayer ->
             assertTrue(player.audioTracks.isEmpty())
             assertTrue(player.videoTracks.isEmpty())
             assertTrue(player.textTracks.isEmpty())
@@ -62,14 +69,21 @@ class LuxMediaBindingsTest {
 
     @Test
     fun textTracksAndStyledCuesRoundTrip() {
-        withPlayer { player ->
+        withPlayer { player: LuxPlayer ->
             val index = player.addTextTrack(LuxTextTrackKind.Captions, "Français", "fr")
-            val track = player.textTracks[index]
+            val track: LuxTextTrack = player.textTracks[index]
+            assertTrue(track.id.isNotEmpty())
             assertEquals(LuxTextTrackKind.Captions, track.kind)
             assertEquals("Français", track.label)
             assertEquals("fr", track.language)
             player.setTextTrackMode(index, LuxTextTrackMode.Showing)
-            assertEquals(LuxTextTrackMode.Showing, player.textTracks[index].mode)
+            val showing: LuxTextTrack = player.textTracks[index]
+            assertEquals(LuxTextTrackMode.Showing, showing.mode)
+            assertEquals(track.id, showing.id)
+            assertEquals(player.textTracks, player.tracks.value.text)
+            val extra = player.addTextTrack(LuxTextTrackKind.Subtitles)
+            player.removeTextTrack(extra)
+            assertEquals(listOf(track.id), player.textTracks.map { it.id })
 
             val cue =
                 LuxTextCue(
@@ -85,7 +99,14 @@ class LuxMediaBindingsTest {
                                 flags = setOf(LuxStyledRunFlag.Bold, LuxStyledRunFlag.HasForegroundColor),
                                 foregroundArgb = 0x80FF0000.toInt(),
                             ),
-                            LuxTextRun(text = " world"),
+                            LuxTextRun(
+                                text = " world",
+                                flags = setOf(LuxStyledRunFlag.HasEmphasisColor),
+                                emphasisStyle = LuxTextEmphasisStyle.Filled,
+                                emphasisSymbol = LuxTextEmphasisSymbol.Dot,
+                                emphasisPosition = LuxTextEmphasisPosition.Before,
+                                emphasisArgb = 0x80123456.toInt(),
+                            ),
                         ),
                     flags = setOf(LuxStyledCueFlag.SnapToLines),
                     line = 2.0,
@@ -93,6 +114,7 @@ class LuxMediaBindingsTest {
                     size = 60.0,
                     alignment = "start",
                     assPlacement = LuxAssCuePlacement.NotAss,
+                    shearPercent = 16.78842,
                 )
             val id = player.addCue(index, cue)
             assertNotNull(id)
@@ -114,17 +136,27 @@ class LuxMediaBindingsTest {
     }
 
     @Test
-    fun aTextTrackFromAUrlNeedsAPortTransport() {
-        withPlayer { player ->
-            expectStatus(LuxStatus.Unsupported) {
-                player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, "https://example.test/a.vtt")
+    fun aTextTrackFromAUrlIsFetchedThroughThePort() {
+        val subtitles = "WEBVTT\n\n00:00.000 --> 00:05.000\nHello\n".toByteArray()
+        LuxMediaServer(mapOf("/subtitles.vtt" to subtitles)).use { server ->
+            val player: LuxPlayer = onMain { LuxPlayer() }
+            try {
+                val url = server.url("/subtitles.vtt")
+                val index = onMain { player.addTextTrackFromUrl(LuxTextTrackKind.Subtitles, url) }
+                val deadline = SystemClock.elapsedRealtime() + TIMEOUT_MILLIS
+                while (onMain { player.cues(index).isEmpty() } && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(POLL_MILLIS)
+                }
+                assertEquals("Hello", onMain { player.cues(index).single().runs.single().text })
+            } finally {
+                onMain { player.close() }
             }
         }
     }
 
     @Test
     fun adBreaksOfEveryKindCrossTheBoundary() {
-        withPlayer { player ->
+        withPlayer { player: LuxPlayer ->
             assertTrue(player.setClientSideAdBreaks(listOf(LuxClientSideAdBreak("mid", 10.0))))
             assertTrue(player.reportClientSideAdBreak("mid", 10.0))
             assertEquals("mid", player.currentAdBreak?.id)
@@ -150,7 +182,7 @@ class LuxMediaBindingsTest {
 
     @Test
     fun theFirstCaptionFrameIsReportedOnce() {
-        withPlayer { player ->
+        withPlayer { player: LuxPlayer ->
             val frame = player.takeCaptionFrame()
             assertNotNull(frame)
             assertEquals(0, frame!!.cueCount)
@@ -182,11 +214,11 @@ class LuxMediaBindingsTest {
 
     @Test
     fun anAdTimeMappingConvertsBetweenStreamAndContentTime() {
-        withPlayer { player ->
+        withPlayer { player: LuxPlayer ->
             val references = LuxNative.diagnostics()[1]
             val mapping = ShiftedMapping(100.0)
 
-            player.setAdTimeMapping(mapping)
+            assertTrue(player.setAdTimeMapping(mapping))
 
             assertEquals(references + 1, LuxNative.diagnostics()[1])
             assertEquals(100.0, player.contentTime, 0.0)
@@ -195,11 +227,11 @@ class LuxMediaBindingsTest {
             assertEquals(1.0, player.currentTime, 0.0)
             assertEquals(101.0, player.contentTime, 0.0)
 
-            player.setAdTimeMapping(ShiftedMapping(5.0))
+            assertTrue(player.setAdTimeMapping(ShiftedMapping(5.0)))
             assertEquals(references + 1, LuxNative.diagnostics()[1])
             assertEquals(6.0, player.contentTime, 0.0)
 
-            player.setAdTimeMapping(null)
+            assertTrue(player.setAdTimeMapping(null))
             assertEquals(references, LuxNative.diagnostics()[1])
             assertEquals(player.currentTime, player.contentTime, 0.0)
         }
@@ -209,7 +241,7 @@ class LuxMediaBindingsTest {
     fun aThrowingAdTimeMappingDoesNotUnwindIntoThePlayer() {
         withPlayer { player ->
             val mapping = ShiftedMapping(100.0)
-            player.setAdTimeMapping(mapping)
+            assertTrue(player.setAdTimeMapping(mapping))
             mapping.failing = true
 
             assertTrue(player.contentTime.isNaN())
@@ -257,5 +289,7 @@ class LuxMediaBindingsTest {
     private companion object {
         private const val PUMP_WAIT_MILLIS = 200L
         private const val MAPPED_PLAYERS = 50
+        private const val TIMEOUT_MILLIS = 10_000L
+        private const val POLL_MILLIS = 50L
     }
 }

@@ -123,6 +123,14 @@ A member the path cannot honour fails visibly. The call returns its failure valu
 - **By value.** A playback rate outside the declared range, and a setting that steers Umbra's own pipeline (`abr.*`,
   `buffer.*`, `network.*` and the others the emulation page lists) when it is explicitly set.
 
+A setting gap is reported when a source loads. A setting that applies live and is set during a session is reported at
+once; one that applies on the next load waits for that load, which may take the pipeline path. Each setting is reported
+once per load.
+
+The platform player never fires `keystatuschange` or `drmsessionupdate`. A listener does not show that an app expects
+them, because the C ABI listens to every event. The warnings therefore follow the configuration that would produce the
+events on the pipeline path: a ClearKey licence server with no local keys. Both arrive after `loadstart`.
+
 `umbra::pipeline::CheckUrlPlayerGap`, `CheckUrlPlayerRate` and `CheckUrlPlayerSetting` answer from the generated table
 and the declared capabilities, so a gap is never decided by the platform's name.
 
@@ -133,6 +141,11 @@ and the declared capabilities, so a gap is never decided by the platform's name.
 - The video is presented in a platform layer. There is no texture output and no current frame.
 - Statistics are those of the snapshot. Bandwidth estimates and rendition history are absent.
 - DRM on this path is not designed here. FairPlay arrives with M9 ([ADR-0005](../adr/0005-drm-scope.md)).
+- Umbra does not read the manifest, so it does not see ad markers in the stream.
+  [ADR-0086](../adr/0086-commit-one-ad-model-per-load-from-explicit-offers.md) decides what follows from that: the
+  markers are not an ad signal on this path, and the platform is to present a stream's interstitials only for a
+  load that offers the server-guided model. A port that declares the feature receives the request in `UrlPlayerConfig` and exposes the schedule and break clock in its media description. The Apple provider withholds native breaks while ordered scheduling is under development
+  ([#2302](https://github.com/LuisAhumadaMartens/Lux/issues/2302)).
 
 ## Build order
 
@@ -143,7 +156,8 @@ clock, end of stream and error recovery take the same code as on the pipeline pa
 signal, so the machine reports `HAVE_ENOUGH_DATA` there and never `HAVE_FUTURE_DATA`. A recoverable port error creates
 a new URL player that starts at the playhead. The machine raises the gaps of `SelectVideoTrack`, `SelectAudioTrack`,
 `SelectTextTrack`, `preservesPitch` and `playbackRate`; a rate outside the declared range that arrives through the
-default rate is clamped to the range with the same warning.
+default rate is clamped to the range with the same warning. `Player` raises the setting and DRM event gaps through
+`PlaybackStateMachine::ReportUrlGap`.
 
 `umbra::player::Player` makes the choice when a source loads. It reads the port's `UrlPlayerCapabilities` and the
 `playback.path` setting and classifies the source from the `source.type_hint` setting, falling back to the URL
@@ -171,6 +185,25 @@ over `AVPlayer` and `AVPlayerItem`. It declares HLS and these features: audio an
 (infinite seek tolerance) and the wall-clock anchor (`currentDate`). It does not declare external playback or
 interstitials, so `allowsExternalPlayback` stays off until [#365](https://github.com/LuisAhumadaMartens/Lux/issues/365),
 and it allows two players, one more than a hand-off needs. The rate range is 0.5 to 2.
+
+`AVPlayer` schedules the HLS Interstitials of an item by itself unless told not to. The provider turns off
+`automaticallyHandlesInterstitialEvents` on each item before the player receives it, so the primary content plays
+through and no interstitial asset is requested. A direct request for native interstitials returns `kUnimplemented`.
+An intrinsic schedule can change as a live playlist updates. AVFoundation's event monitor observes those changes,
+while an event controller can install an explicit schedule. Lux requires a break to be listed before playback
+enters it. The Apple port keeps the feature off until it can meet that ordering for new markers as well as pre-rolls.
+See Apple's [event monitor](https://developer.apple.com/documentation/avfoundation/avplayerinterstitialeventmonitor)
+and [event controller](https://developer.apple.com/documentation/avfoundation/avplayerinterstitialeventcontroller).
+
+For native presentation, AVFoundation suspends and resumes the primary player. AVKit or an AirPlay receiver applies
+the stream's navigation restrictions in its interface. A seek made through Lux passes through Umbra's
+`ads.seek.play_skipped_breaks` policy and the reported skip and jump restrictions on the content timeline.
+A seek requested before metadata is checked against the first reported schedule. After a seek redirects to a break,
+Umbra waits for the port to report the break active and then inactive before continuing to the requested position.
+The schedule can also remove a pending break. Seeking away during an active break leaves it eligible for a later
+seek across its marker.
+The active break has a separate elapsed clock. See Apple's
+[HLS Interstitials specification](https://developer.apple.com/streaming/GettingStartedWithHLSInterstitials.pdf).
 
 The player reads `AVPlayer` by polling every 50 ms on a private serial queue instead of observing it. Every state change
 is then decided in one place, on one queue, whichever thread AVFoundation would notify, and the contract's ordering
@@ -211,7 +244,14 @@ view or layer tree belongs to the port that owns the surface.
 
 The `penumbra_apple_url_player_test` target serves the `hls_controls` fixture over loopback HTTP.
 `UrlPlayerConformance` exercises the AVPlayer provider. An integration test injects the provider into Lux's C++
-player and checks the HTML event order from load through playback completion.
+player and checks the HTML event order from load through playback completion. The interstitial tests publish a stream
+with a pre-roll and a mid-roll from the same server. They check that a plain `AVPlayer` schedules both breaks and
+requests the interstitial asset, and that the provider plays the primary content to the end without requesting it
+or reporting a break. A third case disables automatic handling, reads the two date ranges with
+`AVPlayerItemMetadataCollector`, then installs the discovered mid-roll on an `AVPlayerInterstitialEventController`.
+The interstitial player enters the reported identifier, requests its media and advances its own clock.
+This fixture covers a direct asset URI. The production provider still needs to own schedule updates and asset lists
+before it can declare the feature.
 
 Run the suite in a macOS debug build configured with `LUX_PORT=apple`, or use the iOS Simulator preset. From the
 repository root, set `SIMULATOR_UDID` to the identifier of a booted iPhone or iPad from `xcrun simctl list devices booted`.

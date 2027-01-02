@@ -248,6 +248,18 @@ jobs:
             args+=(--subtree "conformance=$RUNNER_TEMP/conformance-artefact")
           fi
           node scripts/assemble.mjs "${args[@]}" >> "$GITHUB_OUTPUT"
+      - name: Draw every theme with the playback engine
+        if: env.INCLUDE_ENGINE == 'true'
+        timeout-minutes: 6
+        env:
+          ARTEFACT: ${{ steps.assemble.outputs.artefact }}
+        run: |
+          node scripts/theme-drawings.mjs "$ARTEFACT"
+          node scripts/theme-pictures.mjs "$ARTEFACT" missing
+      - name: Audit the website's accessibility and security policies
+        env:
+          LUX_SITE_DIR: ${{ steps.assemble.outputs.artefact }}
+        run: node --test scripts/website-a11y.browser.test.mjs scripts/website-policy.browser.test.mjs
       - name: Install lychee
         env:
           LYCHEE_VERSION: 0.24.2
@@ -264,7 +276,7 @@ jobs:
           ARTEFACT: ${{ steps.assemble.outputs.artefact }}
         run: '"$RUNNER_TEMP/lychee" --config lychee.toml --offline --root-dir "$ROOT" "$ARTEFACT"'
       - name: Upload the Pages artefact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
         with:
           path: ${{ steps.assemble.outputs.artefact }}
 

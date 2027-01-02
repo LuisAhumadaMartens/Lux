@@ -38,6 +38,9 @@ constexpr std::array<uint16_t, 16> kMpeg1Layer3Rates = {
     0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0};
 constexpr std::array<uint16_t, 16> kMpeg2Layer3Rates = {
     0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0};
+constexpr size_t kAdtsHeaderBytes = 7;
+constexpr size_t kDolbyHeaderBytes = 8;
+constexpr size_t kMpegHeaderBytes = 4;
 constexpr size_t kMaxId3Size = static_cast<size_t>(16) * 1024 * 1024;
 constexpr size_t kFirstEstimateFrames = 32;
 constexpr uint64_t kEstimateTolerance = 200;
@@ -182,11 +185,24 @@ absl::Status PackedAudioDemuxer::Append(uint64_t offset,
 
 void PackedAudioDemuxer::EndOfInput() { ended_ = true; }
 
+size_t PackedAudioDemuxer::HeaderBytes() const {
+  switch (kind_) {
+    case PackedAudioKind::kAdts:
+      return kAdtsHeaderBytes;
+    case PackedAudioKind::kMp3:
+      return kMpegHeaderBytes;
+    case PackedAudioKind::kAc3:
+    case PackedAudioKind::kEac3:
+      return kDolbyHeaderBytes;
+  }
+  return kDolbyHeaderBytes;
+}
+
 absl::StatusOr<PackedAudioDemuxer::FrameHeader> PackedAudioDemuxer::ParseHeader(
     const std::vector<uint8_t>& bytes) const {
   FrameHeader header;
   if (kind_ == PackedAudioKind::kAdts) {
-    if (bytes.size() < 7) {
+    if (bytes.size() < kAdtsHeaderBytes) {
       return absl::OutOfRangeError("incomplete ADTS header");
     }
     if (bytes[0] != 0xffU || (bytes[1] & 0xf6U) != 0xf0U) {
@@ -216,7 +232,7 @@ absl::StatusOr<PackedAudioDemuxer::FrameHeader> PackedAudioDemuxer::ParseHeader(
   if (kind_ == PackedAudioKind::kAc3 || kind_ == PackedAudioKind::kEac3) {
     return ParseDolbyHeader(bytes);
   }
-  if (bytes.size() < 4) {
+  if (bytes.size() < kMpegHeaderBytes) {
     return absl::OutOfRangeError("incomplete MPEG audio header");
   }
   const uint32_t word = (static_cast<uint32_t>(bytes[0]) << 24) |
@@ -259,7 +275,7 @@ absl::StatusOr<PackedAudioDemuxer::FrameHeader> PackedAudioDemuxer::ParseHeader(
 
 absl::StatusOr<PackedAudioDemuxer::FrameHeader>
 PackedAudioDemuxer::ParseDolbyHeader(const std::vector<uint8_t>& bytes) const {
-  if (bytes.size() < 8) {
+  if (bytes.size() < kDolbyHeaderBytes) {
     return absl::OutOfRangeError("incomplete Dolby audio header");
   }
   const ts::EsKind frame_kind =
@@ -288,36 +304,33 @@ PackedAudioDemuxer::GroupEac3AccessUnit(FrameHeader& header) {
     queue_.Discard(std::min<uint64_t>(header.size, queue_.size()));
     return std::optional<StepResult>(StepResult::Yield());
   }
-  const absl::StatusOr<size_t> unit = Eac3AccessUnitSize(header);
-  if (!unit.ok()) {
-    return std::optional<StepResult>(
-        StepResult::NeedMoreData(queue_.EndOffset(), 1));
+  const AccessUnit unit = MeasureEac3AccessUnit(header);
+  if (!unit.complete) {
+    return std::optional<StepResult>(StepResult::NeedMoreData(
+        queue_.EndOffset(), unit.size - queue_.size()));
   }
-  header.size = *unit;
+  header.size = unit.size;
   return std::optional<StepResult>();
 }
 
-absl::StatusOr<size_t> PackedAudioDemuxer::Eac3AccessUnitSize(
+PackedAudioDemuxer::AccessUnit PackedAudioDemuxer::MeasureEac3AccessUnit(
     const FrameHeader& first) const {
   size_t total = first.size;
   while (true) {
-    const std::vector<uint8_t> window = queue_.Peek(total + 8);
-    if (window.size() < total + 8) {
-      if (!ended_) {
-        return absl::OutOfRangeError("incomplete E-AC-3 access unit");
-      }
-      return total;
+    const size_t with_next_header = total + kDolbyHeaderBytes;
+    if (queue_.size() < with_next_header) {
+      return ended_ ? AccessUnit{.size = total, .complete = true}
+                    : AccessUnit{.size = with_next_header, .complete = false};
     }
+    const std::vector<uint8_t> window = queue_.Peek(with_next_header);
     const std::optional<ts::AudioFrame> next = ts::ParseAudioFrame(
         ts::EsKind::kEac3, std::span<const uint8_t>(window).subspan(total));
     if (!next.has_value() || !next->dependent) {
-      return total;
+      return {.size = total, .complete = true};
     }
-    if (window.size() < total + next->size) {
-      if (!ended_) {
-        return absl::OutOfRangeError("incomplete E-AC-3 dependent frame");
-      }
-      return total;
+    if (queue_.size() < total + next->size) {
+      return ended_ ? AccessUnit{.size = total, .complete = true}
+                    : AccessUnit{.size = total + next->size, .complete = false};
     }
     total += next->size;
   }
@@ -726,12 +739,13 @@ absl::StatusOr<StepResult> PackedAudioDemuxer::Step() {
 }
 
 absl::StatusOr<StepResult> PackedAudioDemuxer::StepAudioFrame() {
-  const std::vector<uint8_t> header_bytes =
-      queue_.Peek(kind_ == PackedAudioKind::kAdts ? 7 : 8);
+  const size_t header_length = HeaderBytes();
+  const std::vector<uint8_t> header_bytes = queue_.Peek(header_length);
   const auto header = ParseHeader(header_bytes);
   if (!header.ok()) {
     if (header.status().code() == absl::StatusCode::kOutOfRange && !ended_) {
-      return StepResult::NeedMoreData(queue_.EndOffset(), 1);
+      return StepResult::NeedMoreData(queue_.EndOffset(),
+                                      header_length - queue_.size());
     }
     if (header.status().code() == absl::StatusCode::kInvalidArgument) {
       queue_.Discard(1);

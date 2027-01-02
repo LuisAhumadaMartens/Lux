@@ -1,4 +1,4 @@
-import type { LuxAdBreak, LuxAdRestriction, LuxAdTimeMapping, LuxClientSideAdBreak, LuxInterstitialAdBreak, LuxPlayer, LuxPlayerEventMap, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
+import type { LuxAdBreak, LuxAdRestriction, LuxAdTimeMapping, LuxClientSideAdBreak, LuxPlayer, LuxPlayerEventMap, LuxServerGuidedAdBreak, LuxStitchedAdBreak, LuxTimeRange, LuxTimedMetadata } from "./lux.d.ts";
 import type { CaptionLayer } from "./caption_layer.d.mts";
 import type { LuxCaptionSource } from "./lux_captions.d.mts";
 import type { LuxUi, LuxUiControlChanges, LuxUiCreateOptions, LuxUiAdReport, LuxUiCustomControl, LuxUiEffectDetail } from "./lux_ui.d.mts";
@@ -27,11 +27,11 @@ export interface LuxPlayerLike extends EventTarget {
   readonly currentAdBreak?: LuxAdBreak | null;
   readonly currentAdBreakTime?: number;
   setStitchedAdBreaks?(breaks: readonly LuxStitchedAdBreak[]): boolean;
-  setServerGuidedAdBreaks?(breaks: readonly LuxInterstitialAdBreak[]): boolean;
+  setServerGuidedAdBreaks?(breaks: readonly LuxServerGuidedAdBreak[]): boolean;
   setClientSideAdBreaks?(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak?(id: string, time: number): boolean;
   endClientSideAdBreak?(): void;
-  setAdTimeMapping?(mapping: LuxAdTimeMapping | null): void;
+  setAdTimeMapping?(mapping: LuxAdTimeMapping | null): boolean;
   setTimedMetadataListener?(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak?(): boolean;
   skipAdBreak?(): boolean;
@@ -40,6 +40,9 @@ export interface LuxPlayerLike extends EventTarget {
   play(): Promise<void>;
   pause(): void;
   getSetting?(key: string): unknown;
+  readonly committedOutput?: "mse" | "webcodecs" | null;
+  readonly committedOutputReason?: string | null;
+  readonly decodingProbes?: ReadonlyArray<{ readonly type: "audio" | "video"; readonly contentType: string; readonly supported: boolean; readonly smooth: boolean; readonly powerEfficient: boolean }>;
   getStatistics?(): { readonly droppedFrames: number | bigint | null; readonly averagePlaybackBitrateKbps: number | null; readonly renditionSwitchCount: number | bigint | null; readonly displayWidth?: number | null; readonly displayHeight?: number | null; readonly renditionCapHeight?: number | null; readonly renditionCapReason?: "display" | "decode" | "setting" | null } | null;
   getTextTracks?(): ReadonlyArray<{ readonly id: string; readonly kind: number | string; readonly label: string; readonly language: string; mode: number | string }>;
 }
@@ -52,6 +55,15 @@ export interface LuxPlayerLabels {
   stateLabel: string;
   position: string;
   droppedFrames: string;
+  outputPath: string;
+  videoDecoding: string;
+  audioDecoding: string;
+  decodingSupported: string;
+  decodingNotSupported: string;
+  decodingSmooth: string;
+  decodingNotSmooth: string;
+  decodingPowerEfficient: string;
+  decodingNotPowerEfficient: string;
   bitrate: string;
   switches: string;
   display: string;
@@ -73,6 +85,21 @@ export interface LuxPresentationResizeDetail {
   readonly height: number;
 }
 
+export interface LuxVideoEffectParameter {
+  name: string;
+  value?: number;
+}
+
+export interface LuxVideoEffect {
+  name: string;
+  fragment: string;
+  parameters?: readonly LuxVideoEffectParameter[];
+  blur?: boolean;
+  passes?: number;
+}
+
+export type LuxVideoEffectStatus = "registered" | "invalid_name" | "invalid_parameters" | "unsupported_passes" | "missing_shader";
+
 export declare const FORWARDED_EVENTS: readonly (keyof LuxPlayerEventMap)[];
 export declare const PLAYBACK_RATES: readonly number[];
 export declare const DEFAULT_LABELS: Readonly<LuxPlayerLabels>;
@@ -86,7 +113,15 @@ export type LuxPlayerCaptionsFactory = (player: LuxPlayer) => LuxCaptionSource |
 
 export type LuxPlayerUiLike = Pick<LuxUi, "dispatch" | "dispatchKey" | "notifyPresentation" | "takeFrame" | "section" | "now" | "dispose" | "addEventListener" | "removeEventListener">;
 
+export interface LuxNextVideo {
+  readonly title: string;
+  readonly src?: string;
+  readonly poster?: string;
+  readonly duration?: number;
+}
+
 export declare class LuxPlayerElement extends HTMLElement {
+  nextVideo: LuxNextVideo | null;
   static readonly observedAttributes: readonly string[];
   player: LuxPlayerLike | null;
   uiFactory: LuxPlayerUiFactory;
@@ -97,6 +132,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   readonly canvasElement: HTMLCanvasElement;
   readonly adContainer: HTMLElement;
   readonly fullscreenMode: LuxFullscreenMode | null;
+  readonly presentation: LuxPresentationResizeDetail["presentation"];
   src: string;
   poster: string;
   controls: boolean;
@@ -122,11 +158,11 @@ export declare class LuxPlayerElement extends HTMLElement {
   seekToLive(): boolean;
   seekToContentTime(seconds: number): boolean;
   setStitchedAdBreaks(breaks: readonly LuxStitchedAdBreak[]): boolean;
-  setServerGuidedAdBreaks(breaks: readonly LuxInterstitialAdBreak[]): boolean;
+  setServerGuidedAdBreaks(breaks: readonly LuxServerGuidedAdBreak[]): boolean;
   setClientSideAdBreaks(breaks: readonly LuxClientSideAdBreak[]): boolean;
   reportClientSideAdBreak(id: string, time: number): boolean;
   endClientSideAdBreak(): void;
-  setAdTimeMapping(mapping: LuxAdTimeMapping | null): void;
+  setAdTimeMapping(mapping: LuxAdTimeMapping | null): boolean;
   setTimedMetadataListener(listener: ((metadata: LuxTimedMetadata) => void) | null): void;
   canSkipAdBreak(): boolean;
   skipAdBreak(): boolean;
@@ -141,8 +177,11 @@ export declare class LuxPlayerElement extends HTMLElement {
   exitFullscreen(): Promise<void>;
   registerControl(control: LuxUiCustomControl): number | null;
   updateControl(name: string, changes?: LuxUiControlChanges): void;
+  registerVideoEffect(effect: LuxVideoEffect): LuxVideoEffectStatus;
+  addEventListener(type: "playnext", listener: (event: CustomEvent<LuxNextVideo>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uieffect", listener: (event: CustomEvent<LuxUiEffectDetail>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "presentationresize", listener: (event: CustomEvent<LuxPresentationResizeDetail>) => void, options?: boolean | AddEventListenerOptions): void;
+  addEventListener(type: "presentationchange" | "beforeuifocus", listener: (event: Event) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: "uierror", listener: (event: CustomEvent<{ readonly error: unknown }>) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener<K extends keyof LuxPlayerEventMap>(type: K, listener: (event: CustomEvent) => void, options?: boolean | AddEventListenerOptions): void;
   addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;

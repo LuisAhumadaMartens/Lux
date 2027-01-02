@@ -119,7 +119,10 @@ These rules bind the reference player, which implements them (see [media clock](
   `clock_running` says, and forwards a decoder's grant only while the stream is in `grantable`.
 - Decoded output that does not fit the frame queue or the audio ring waits in a staging list on the
   control sequence and moves when the sink has made room. Nothing ahead of the clock is dropped.
-- Frames before the seek position are discarded on arrival and do not count towards a level.
+- Frames before the seek position are discarded on arrival and do not count towards a level. The last of them is
+  held back while the next frame starts after the position: when the gap between the two is shorter than the held
+  frame's duration, as it is in a WebM file whose millisecond timestamps leave 1 ms between frames, the held frame
+  is kept with its duration stretched to the next frame, so it holds the position.
 - The frame queue releases a frame the moment it leaves: when the sink takes it, when a newer due frame passes it
   over, when the clock expires it and when a generation change clears the queue. The scratch list that selection
   uses holds no frame once `TakeDueFrame` returns. The queue guards its slots with a short mutex, because the
@@ -151,7 +154,10 @@ These rules bind the reference player, which implements them (see [media clock](
 A port that hands media to a platform pipeline maps that pipeline's signals to the same events. For Media Source
 Extensions: `canplay` after a seek or a start is `kReady`, `playing` is `kPresenting`, `waiting` while playing is
 `kStarved` and `ended` is the track-less `kEndOfStream`. Such a port grants whenever its buffer has room, so the
-sample store drains into the platform buffer and the platform's quota is the high watermark.
+sample store drains into the platform buffer and the platform's quota is the high watermark. The element can wait on a
+stream that is not the clock master, which the contract allows such a port
+([ADR-0092](../adr/0092-let-a-port-that-waits-for-every-stream-starve-on-any-of-them.md)). A Media Source that never
+took any media is not told to end: the port reports the end of each stream itself.
 
 ## Sample store and ready state
 
@@ -292,7 +298,8 @@ claims `kPresentationFixture`. Each case states the events a port must produce:
 2. No `kPresenting` arrives before `kReady` in a generation, also when the rate was set first.
 3. With a positive rate and no further data for the master, `kStarved` arrives and the media time stops.
 4. After `kStarved` and more data, `kReady` arrives before any `kPresenting`.
-5. A video stream that receives no data while audio continues does not produce `kStarved`.
+5. A video stream that receives no data while audio continues does not produce `kStarved`, unless the port waits for
+   every stream.
 6. The track-less `kEndOfStream` arrives only after the media time reached the end of the last output.
 7. After `Seek`, no event of the old generation arrives and `kReady` follows the first presentable output.
 8. Decoded output that was not late is never counted as dropped while the port is prerolling or ready.

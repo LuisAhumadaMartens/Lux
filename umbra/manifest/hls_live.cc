@@ -251,7 +251,7 @@ bool IsInvalidManifestStatus(const absl::Status& status) {
 
 struct PlaylistJobSnapshot {
   std::vector<HlsMediaPlaylistTarget> targets;
-  PresentationType type = PresentationType::kDynamic;
+  std::optional<PresentationType> type;
   std::optional<LiveInfo> live;
   bool refreshed_since_conflict = true;
 };
@@ -382,6 +382,11 @@ std::optional<LiveInfo> LatestLiveInfo(
     if (job.live.has_value()) {
       live = job.live;
     }
+  }
+  if (live) {
+    live->growing_window = std::ranges::all_of(jobs, [](const auto& job) {
+      return job.live && job.live->growing_window;
+    });
   }
   return live;
 }
@@ -518,7 +523,9 @@ absl::StatusOr<RefreshedPresentation> BuildRefreshedPresentation(
           penumbra::TimeDelta::FromMicroseconds(end.InMicroseconds());
       CloseLastPeriod(next, end);
     }
-  } else {
+  } else if (std::ranges::any_of(jobs, [](const PlaylistJobSnapshot& job) {
+               return job.type == PresentationType::kDynamic;
+             })) {
     next.type = PresentationType::kDynamic;
     std::optional<LiveInfo> live = LatestLiveInfo(jobs);
     if (live.has_value()) {
@@ -539,10 +546,32 @@ absl::StatusOr<RefreshedPresentation> BuildRefreshedPresentation(
                                .window_pending = window_pending};
 }
 
-}
+class HlsMediaPlaylistRefresherHandle final : public HlsMediaPlaylistRefresher {
+ public:
+  explicit HlsMediaPlaylistRefresherHandle(
+      HlsMediaPlaylistRefresherConfig config);
+  ~HlsMediaPlaylistRefresherHandle() override;
+  HlsMediaPlaylistRefresherHandle(const HlsMediaPlaylistRefresherHandle&) =
+      delete;
+  HlsMediaPlaylistRefresherHandle& operator=(
+      const HlsMediaPlaylistRefresherHandle&) = delete;
+  void Start() override;
+  void UpdateSelection(std::shared_ptr<const Presentation> presentation,
+                       std::vector<HlsMediaPlaylistTarget> targets) override;
+  void DeferRetry(const std::string& playlist_uri,
+                  absl::Duration delay) override;
+  [[nodiscard]] std::optional<std::string> TakeRenditionReportRequest(
+      const std::string& playlist_uri) override;
+  void Stop() override;
 
-class HlsMediaPlaylistRefresher::Impl final
-    : public std::enable_shared_from_this<HlsMediaPlaylistRefresher::Impl> {
+ private:
+  class Impl;
+  std::shared_ptr<Impl> impl_;
+};
+
+class HlsMediaPlaylistRefresherHandle::Impl final
+    : public std::enable_shared_from_this<
+          HlsMediaPlaylistRefresherHandle::Impl> {
  public:
   class Receiver final : public penumbra::HttpTransportCallbacks {
    public:
@@ -793,8 +822,7 @@ class HlsMediaPlaylistRefresher::Impl final
     HlsDeliveryState delivery;
     base::TimeTicks due;
     std::optional<LiveInfo> live;
-    PresentationType type = PresentationType::kDynamic;
-    bool has_response = false;
+    std::optional<PresentationType> type;
     bool ended = false;
     std::uint64_t response_serial = 0;
   };
@@ -855,7 +883,7 @@ class HlsMediaPlaylistRefresher::Impl final
     SetJobs(config_.targets);
     if (started_) {
       for (Job& job : jobs_) {
-        if (!job.has_response) {
+        if (!job.type.has_value()) {
           job.due = clock_->NowTicks();
         }
       }
@@ -940,7 +968,6 @@ class HlsMediaPlaylistRefresher::Impl final
           job.due = old->due;
           job.live = old->live;
           job.type = old->type;
-          job.has_response = old->has_response;
           job.ended = old->ended;
           job.response_serial = old->response_serial;
         }
@@ -952,9 +979,8 @@ class HlsMediaPlaylistRefresher::Impl final
             return job.uri == target.uri && SharesTrack(job.targets, {target});
           });
       if (old_target == jobs_.end()) {
-        found->has_response = false;
         found->ended = false;
-        found->type = PresentationType::kDynamic;
+        found->type.reset();
         found->live.reset();
       }
       if (std::ranges::find(found->targets, target) == found->targets.end()) {
@@ -1293,7 +1319,6 @@ class HlsMediaPlaylistRefresher::Impl final
       Schedule();
       return;
     }
-    jobs_[index].has_response = true;
     jobs_[index].response_serial = ++response_serial_;
     if (!parsed.window_pending) {
       conflict_open_ = false;
@@ -1373,34 +1398,20 @@ class HlsMediaPlaylistRefresher::Impl final
   bool dispatching_failure_ = false;
 };
 
-absl::StatusOr<std::unique_ptr<HlsMediaPlaylistRefresher>>
-HlsMediaPlaylistRefresher::Create(HlsMediaPlaylistRefresherConfig config) {
-  if (config.presentation == nullptr ||
-      config.presentation->protocol != Protocol::kHls ||
-      config.transport == nullptr || config.runner == nullptr ||
-      config.on_update == nullptr || config.max_playlist_bytes == 0 ||
-      config.connect_timeout <= absl::ZeroDuration()) {
-    return absl::InvalidArgumentError(
-        "invalid HLS media playlist refresher configuration");
-  }
-  auto impl = std::make_shared<Impl>(std::move(config));
-  return std::unique_ptr<HlsMediaPlaylistRefresher>(
-      new HlsMediaPlaylistRefresher(std::move(impl)));
-}
+HlsMediaPlaylistRefresherHandle::HlsMediaPlaylistRefresherHandle(
+    HlsMediaPlaylistRefresherConfig config)
+    : impl_(std::make_shared<Impl>(std::move(config))) {}
 
-HlsMediaPlaylistRefresher::HlsMediaPlaylistRefresher(std::shared_ptr<Impl> impl)
-    : impl_(std::move(impl)) {}
+HlsMediaPlaylistRefresherHandle::~HlsMediaPlaylistRefresherHandle() { Stop(); }
 
-HlsMediaPlaylistRefresher::~HlsMediaPlaylistRefresher() { Stop(); }
-
-void HlsMediaPlaylistRefresher::Start() {
+void HlsMediaPlaylistRefresherHandle::Start() {
   if (impl_ != nullptr) {
     const std::shared_ptr<Impl> impl = impl_;
     impl->Post([impl] { impl->Start(); });
   }
 }
 
-void HlsMediaPlaylistRefresher::UpdateSelection(
+void HlsMediaPlaylistRefresherHandle::UpdateSelection(
     std::shared_ptr<const Presentation> presentation,
     std::vector<HlsMediaPlaylistTarget> targets) {
   if (impl_ != nullptr) {
@@ -1412,8 +1423,8 @@ void HlsMediaPlaylistRefresher::UpdateSelection(
   }
 }
 
-void HlsMediaPlaylistRefresher::DeferRetry(const std::string& playlist_uri,
-                                           absl::Duration delay) {
+void HlsMediaPlaylistRefresherHandle::DeferRetry(
+    const std::string& playlist_uri, absl::Duration delay) {
   if (impl_ != nullptr) {
     const std::shared_ptr<Impl> impl = impl_;
     impl->Post(
@@ -1421,7 +1432,7 @@ void HlsMediaPlaylistRefresher::DeferRetry(const std::string& playlist_uri,
   }
 }
 
-void HlsMediaPlaylistRefresher::Stop() {
+void HlsMediaPlaylistRefresherHandle::Stop() {
   if (impl_ != nullptr) {
     const std::shared_ptr<Impl> impl = std::move(impl_);
     impl->Post([impl] { impl->Stop(); });
@@ -1429,10 +1440,25 @@ void HlsMediaPlaylistRefresher::Stop() {
 }
 
 std::optional<std::string>
-HlsMediaPlaylistRefresher::TakeRenditionReportRequest(
+HlsMediaPlaylistRefresherHandle::TakeRenditionReportRequest(
     const std::string& playlist_uri) {
   return impl_ != nullptr ? impl_->TakeRenditionReportRequest(playlist_uri)
                           : std::nullopt;
+}
+
+}
+
+absl::StatusOr<std::unique_ptr<HlsMediaPlaylistRefresher>>
+HlsMediaPlaylistRefresher::Create(HlsMediaPlaylistRefresherConfig config) {
+  if (config.presentation == nullptr ||
+      config.presentation->protocol != Protocol::kHls ||
+      config.transport == nullptr || config.runner == nullptr ||
+      config.on_update == nullptr || config.max_playlist_bytes == 0 ||
+      config.connect_timeout <= absl::ZeroDuration()) {
+    return absl::InvalidArgumentError(
+        "invalid HLS media playlist refresher configuration");
+  }
+  return std::make_unique<HlsMediaPlaylistRefresherHandle>(std::move(config));
 }
 
 }

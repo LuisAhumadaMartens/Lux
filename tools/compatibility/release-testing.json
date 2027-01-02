@@ -3,7 +3,7 @@
   "platforms": [
     {
       "name": "Web, desktop",
-      "floor": "Chromium browsers and Firefox, current and previous (plus Firefox ESR); Safari 17.1",
+      "floor": "Chromium browsers and Firefox, current and previous (plus Firefox ESR); Safari 17.1 (floor unverified because hosted macOS has newer Safari)",
       "tier": 1,
       "evidence": [
         {
@@ -14,7 +14,7 @@
     },
     {
       "name": "Web, iPhone and iPad",
-      "floor": "Safari 17.1 (Safari 16.4 to 17.0 unsupported)",
+      "floor": "Safari 17.1 (floor unverified because hosted iOS simulators have newer Safari. Versions 16.4 to 17.0 are unsupported)",
       "tier": 1,
       "evidence": [
         {
@@ -376,16 +376,6 @@
       "capability": "rtmp://, rtsp://, srt://, udp://",
       "platform": "Android / Google TV",
       "target": "● M8",
-      "evidence": {
-        "url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md",
-        "label": "Architecture overview"
-      }
-    },
-    {
-      "area": "Sources and protocols",
-      "capability": "rtmp://, rtsp://, srt://, udp://",
-      "platform": "iOS / iPadOS / tvOS",
-      "target": "◐ M8 ³",
       "evidence": {
         "url": "https://github.com/LuisAhumadaMartens/Lux/blob/main/docs/architecture/overview.md",
         "label": "Architecture overview"
@@ -843,7 +833,7 @@
     },
     {
       "area": "Ads",
-      "capability": "DAI / SSAI",
+      "capability": "SSAI (stitched, including IMA DAI)",
       "platform": "Web",
       "target": "● M10",
       "evidence": {
@@ -853,7 +843,7 @@
     },
     {
       "area": "Ads",
-      "capability": "DAI / SSAI",
+      "capability": "SSAI (stitched, including IMA DAI)",
       "platform": "Android / Google TV",
       "target": "● M10",
       "evidence": {
@@ -863,7 +853,7 @@
     },
     {
       "area": "Ads",
-      "capability": "DAI / SSAI",
+      "capability": "SSAI (stitched, including IMA DAI)",
       "platform": "iOS / tvOS",
       "target": "● M10",
       "evidence": {

@@ -85,6 +85,23 @@ export enum LuxVideoTrackKind {
   Metadata = 8,
 }
 
+export enum LuxVideoCodecFamily {
+  Unknown = 0,
+  H264 = 1,
+  Hevc = 2,
+  Av1 = 3,
+  Vp9 = 4,
+  Vp8 = 5,
+  Theora = 6,
+}
+
+export enum LuxVideoDynamicRange {
+  Sdr = 0,
+  Pq = 1,
+  Hlg = 2,
+  DolbyVision = 3,
+}
+
 export enum LuxStyledCueFlag {
   SnapToLines = 1,
   LineAuto = 2,
@@ -103,6 +120,7 @@ export enum LuxStyledRunFlag {
   Underline = 8,
   HasForegroundColor = 16,
   HasBackgroundColor = 32,
+  HasEmphasisColor = 64,
 }
 
 export enum LuxBitmapCueFlag {
@@ -114,6 +132,25 @@ export enum LuxAssCuePlacement {
   NotAss = 0,
   Aligned = 1,
   Positioned = 2,
+}
+
+export enum LuxTextEmphasisStyle {
+  None = 0,
+  Auto = 1,
+  Filled = 2,
+  Open = 3,
+}
+
+export enum LuxTextEmphasisSymbol {
+  Circle = 0,
+  Dot = 1,
+  Sesame = 2,
+}
+
+export enum LuxTextEmphasisPosition {
+  Outside = 0,
+  Before = 1,
+  After = 2,
 }
 
 export enum LuxPreload {
@@ -151,6 +188,7 @@ export enum LuxStatistic {
   RenditionCapReason = 14,
   PlaybackPath = 15,
   PlaybackPathReason = 16,
+  AudioUnderruns = 17,
 }
 
 export enum LuxRenditionCapReason {
@@ -194,6 +232,8 @@ export enum LuxUiSection {
   Layout = 11,
   Progress = 12,
   Size = 13,
+  ThemeFonts = 14,
+  Animation = 15,
 }
 
 export enum LuxUiGamut {
@@ -268,6 +308,12 @@ export enum LuxUiAdFlag {
   Skippable = 1,
   ProviderRendersUi = 2,
   ProviderOwnsSkip = 4,
+  ClickThrough = 8,
+}
+
+export enum LuxThemeRegistrationFlag {
+  AllowDowngrade = 1,
+  AllowPublisherChange = 2,
 }
 
 export enum LuxUiEffect {
@@ -280,6 +326,7 @@ export enum LuxUiEffect {
   AdClickThrough = 6,
   AdPause = 7,
   AdResume = 8,
+  PlayNext = 9,
 }
 
 export enum LuxUiIntent {
@@ -329,6 +376,22 @@ export enum LuxUiIntent {
   AdClickThrough = 43,
   PointerTrackDistance = 44,
   CycleTimeMode = 45,
+  UseInput = 46,
+  DismissNotice = 47,
+  PlayNext = 48,
+  CancelUpNext = 49,
+  ReportUpNext = 50,
+  StatisticsHoldBegin = 51,
+  StatisticsHoldMove = 52,
+  StatisticsHoldEnd = 53,
+  StatisticsHoldCancel = 54,
+  StatisticsShowCode = 55,
+  StatisticsEnterCode = 56,
+  StatisticsClose = 57,
+  ReportAdVolume = 58,
+  ToggleErrorDetails = 59,
+  PointerLeftPlayer = 60,
+  PointerEnteredPlayer = 61,
 }
 
 export interface LuxLoadStartEvent {

@@ -1,4 +1,6 @@
+#include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 #include <gtest/gtest.h>
@@ -9,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -22,6 +25,9 @@
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "penumbra/desktop/video/video_sink.h"
+#include "penumbra/desktop/video/window_presenter.h"
+#include "penumbra/interface/components.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
@@ -104,6 +110,8 @@ class WindowedMetal {
   }
 
   MetalPresenter& Presenter() { return *presenter_; }
+
+  [[nodiscard]] SDL_Window* Window() const { return window_->get(); }
 
   [[nodiscard]] bool Throttled() const {
     constexpr SDL_WindowFlags kHidden =
@@ -286,6 +294,9 @@ class MetalWindowHarness final : public PresenterHarness {
 };
 
 std::unique_ptr<PresenterHarness> MakeWindowHarness() {
+  if (!penumbra::desktop::testing::PrepareTestWindows()) {
+    return nullptr;
+  }
   std::unique_ptr<WindowedMetal> windowed = WindowedMetal::Create();
   if (windowed == nullptr) {
     return nullptr;
@@ -310,6 +321,9 @@ INSTANTIATE_TEST_SUITE_P(MetalWindow, PresenterConformanceTest,
 class MetalWindowTest : public ::testing::Test {
  protected:
   void SetUp() override {
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
+    }
     windowed_ = WindowedMetal::Create();
     if (windowed_ == nullptr) {
       GTEST_SKIP() << "No Metal window";
@@ -505,6 +519,16 @@ TEST_F(MetalWindowTest, PresentedTimesAdvanceInMultiplesOfTheRefreshInterval) {
             PresentFeedbackQueue::kDefaultCapacity);
 }
 
+TEST_F(MetalWindowTest, OffersTheOverlayTheGamutOfTheWindowsDisplay) {
+  const OverlayGamut display = ReadWindowDisplayGamut(windowed_->Window());
+  EXPECT_NE(display, OverlayGamut::kRec2020);
+  const OverlayGamut offered =
+      windowed_->Presenter().Capabilities().overlay_gamut;
+  EXPECT_TRUE(offered == display || offered == OverlayGamut::kSrgb);
+  RecordProperty("display_gamut", std::string(OverlayGamutName(display)));
+  RecordProperty("overlay_gamut", std::string(OverlayGamutName(offered)));
+}
+
 TEST_F(MetalWindowTest, ADisplayWithoutAMatchingRateSaysWhy) {
   windowed_->Presenter().SetContentFrameRate(Rational::Of(24, 1));
   const PresenterCapabilities capabilities =
@@ -569,6 +593,149 @@ TEST_F(MetalWindowTest, ARateMatchRequestIsReportedOnceTheLinkRunsAtIt) {
         static_cast<double>(plan.requested_rate->denominator());
     EXPECT_NEAR(measured, 1e9 / hertz, 1e9 / hertz * 0.05);
   }
+}
+
+::testing::AssertionResult RateAgreesWithCallbacks(
+    double hertz, const std::vector<RefreshDeadline>& deadlines) {
+  if (deadlines.size() < 2) {
+    return ::testing::AssertionFailure() << "Fewer than two display callbacks";
+  }
+  std::vector<int64_t> intervals;
+  for (size_t index = 1; index < deadlines.size(); ++index) {
+    intervals.push_back(deadlines[index].target_present_ticks_ns -
+                        deadlines[index - 1].target_present_ticks_ns);
+  }
+  std::vector<int64_t> sorted = intervals;
+  const auto middle =
+      sorted.begin() + static_cast<std::ptrdiff_t>(sorted.size() / 2);
+  std::ranges::nth_element(sorted, middle);
+  const double observed = 1e9 / static_cast<double>(*middle);
+  if (std::abs(hertz - observed) <= observed * 0.05) {
+    return ::testing::AssertionSuccess();
+  }
+  ::testing::AssertionResult failure = ::testing::AssertionFailure();
+  failure << "The sink reports " << hertz
+          << " Hz, but the median callback interval gives " << observed
+          << " Hz. Intervals between callback targets in nanoseconds:";
+  for (const int64_t interval : intervals) {
+    failure << ' ' << interval;
+  }
+  return failure;
+}
+
+std::vector<RefreshDeadline> SixtyHertzCallbacksWithSkips() {
+  constexpr int64_t kPeriodNs = 16'666'667;
+  std::vector<RefreshDeadline> deadlines;
+  int64_t target_ns = 0;
+  for (int index = 0; index < 84; ++index) {
+    deadlines.push_back(
+        {.deadline_ticks_ns = target_ns, .target_present_ticks_ns = target_ns});
+    target_ns += index % 12 == 0 ? 2 * kPeriodNs : kPeriodNs;
+  }
+  return deadlines;
+}
+
+TEST(DisplayLinkRateCheckTest, SkippedCallbacksDoNotLowerTheComparedRate) {
+  EXPECT_TRUE(RateAgreesWithCallbacks(60.0, SixtyHertzCallbacksWithSkips()));
+}
+
+TEST(DisplayLinkRateCheckTest, AWrongRateFailsAndListsTheIntervals) {
+  const std::vector<RefreshDeadline> deadlines = SixtyHertzCallbacksWithSkips();
+  for (const double hertz : {30.0, 55.0, 120.0}) {
+    const ::testing::AssertionResult result =
+        RateAgreesWithCallbacks(hertz, deadlines);
+    EXPECT_FALSE(result) << hertz;
+    EXPECT_NE(std::string(result.failure_message()).find(" 33333334 16666667"),
+              std::string::npos)
+        << result.failure_message();
+  }
+}
+
+class BackgroundMetalWindowTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    if (!penumbra::desktop::testing::PrepareTestWindows()) {
+      GTEST_SKIP() << penumbra::desktop::testing::kNativeWindowsSkipMessage;
+    }
+    SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
+    absl::StatusOr<std::unique_ptr<SdlVideoSession>> session =
+        SdlVideoSession::Create(SessionMode::kWindowed);
+    if (!session.ok()) {
+      GTEST_SKIP() << "No windowed video session: " << session.status();
+    }
+    session_ = *std::move(session);
+    window_ = SDL_CreateWindow("Display timing test", 160, 90,
+                               SDL_WINDOW_NOT_FOCUSABLE);
+    if (window_ == nullptr) {
+      GTEST_SKIP() << "No window: " << SDL_GetError();
+    }
+    MetalPresenterOptions options;
+    options.window = window_;
+    absl::StatusOr<std::unique_ptr<MetalPresenter>> presenter =
+        MetalPresenter::Create(options);
+    if (!presenter.ok()) {
+      GTEST_SKIP() << "No Metal window presenter: " << presenter.status();
+    }
+    presenter_ = std::shared_ptr<MetalPresenter>(*std::move(presenter));
+    observer_ = std::make_shared<DriveObserver>();
+    presenter_->SetObserver(observer_);
+  }
+
+  void TearDown() override {
+    if (presenter_ != nullptr) {
+      presenter_->SetObserver(nullptr);
+      presenter_->RequestRefresh(RefreshDemand::kSingle);
+    }
+    presenter_.reset();
+    if (window_ != nullptr) {
+      SDL_DestroyWindow(window_);
+    }
+    session_.reset();
+    SDL_ResetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN);
+  }
+
+  [[nodiscard]] bool Throttled() const {
+    constexpr SDL_WindowFlags kHidden =
+        SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED;
+    return (SDL_GetWindowFlags(window_) & kHidden) != 0;
+  }
+
+  std::unique_ptr<SdlVideoSession> session_;
+  SDL_Window* window_ = nullptr;
+  std::shared_ptr<MetalPresenter> presenter_;
+  std::shared_ptr<DriveObserver> observer_;
+};
+
+TEST_F(BackgroundMetalWindowTest, TheSinkReportsTheMeasuredDisplayLinkRate) {
+  constexpr uint64_t kMeasureNs = 1'500'000'000;
+  const DesktopVideoSink sink(presenter_);
+  EXPECT_EQ(sink.GetDisplayTiming(), DisplayTiming{});
+  presenter_->RequestRefresh(RefreshDemand::kContinuous);
+  const uint64_t deadline = SDL_GetTicksNS() + kMeasureNs;
+  while (SDL_GetTicksNS() < deadline) {
+    PumpEvents();
+  }
+  presenter_->RequestRefresh(RefreshDemand::kSingle);
+  if (observer_->deadlines.size() < 2) {
+    GTEST_SKIP() << "The display link does not fire here";
+  }
+  const DisplayTiming timing = sink.GetDisplayTiming();
+  EXPECT_EQ(timing, presenter_->MeasuredDisplayTiming());
+  ASSERT_TRUE(timing.refresh_rate.is_positive());
+  const double hertz = static_cast<double>(timing.refresh_rate.numerator()) /
+                       static_cast<double>(timing.refresh_rate.denominator());
+  RecordProperty("measured_refresh_rate", timing.refresh_rate.ToString());
+  RecordProperty("measured_refresh_stable", timing.stable ? "true" : "false");
+  if (Throttled() && !timing.stable) {
+    GTEST_SKIP() << "The window is hidden, so the system throttles its link";
+  }
+  EXPECT_GE(hertz, 1.0);
+  EXPECT_LE(hertz, 1000.0);
+  if (!timing.stable) {
+    GTEST_SKIP() << "The display link is not steady here, so its rate "
+                 << timing.refresh_rate.ToString() << " is not compared";
+  }
+  EXPECT_TRUE(RateAgreesWithCallbacks(hertz, observer_->deadlines));
 }
 
 }

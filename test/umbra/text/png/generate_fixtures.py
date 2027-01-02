@@ -119,3 +119,7 @@ def reference_rgba(name, w, h):
 
 
 reference_rgba('w3c_altText1', 160, 120)
+reference_rgba('w3c_aspectRatio3', 160, 120)
+reference_rgba('w3c_aspectRatio4', 160, 90)
+reference_rgba('w3c_aspectRatio6', 160, 120)
+reference_rgba('w3c_image001', 640, 120)

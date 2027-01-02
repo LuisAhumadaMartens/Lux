@@ -11,11 +11,16 @@ on:
       - CMakePresets.json
       - penumbra/web/**
       - test/antumbra/desktop_ui/captions/sidecar.vtt
+      - test/api_conformance/traces/**
+      - test/conformance_driver/**
       - test/fixtures/decode/av1_main.mp4
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - test/wasm/CMakeLists.txt
+      - test/wasm/api-conformance*.mjs
       - tools/apple/simulator_ci.py
+      - tools/compatibility/browser_releases.py
       - tools/compatibility/parity.py
       - tools/site/.nvmrc
       - tools/site/demo/**
@@ -26,6 +31,8 @@ on:
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/site/scripts/stamped-playback.mjs
+      - tools/site/scripts/stamped-webcodecs.mjs
       - tools/site/scripts/webdriver.mjs
       - tools/site/scripts/webdriver.test.mjs
       - tools/web/prepare-source-map.mjs
@@ -45,11 +52,16 @@ on:
       - CMakePresets.json
       - penumbra/web/**
       - test/antumbra/desktop_ui/captions/sidecar.vtt
+      - test/api_conformance/traces/**
+      - test/conformance_driver/**
       - test/fixtures/decode/av1_main.mp4
       - test/fixtures/web/**
       - test/umbra/demux/fixtures/progressive_faststart.mp4
       - test/umbra/demux/fixtures/webm_vp8_vorbis.webm
+      - test/wasm/CMakeLists.txt
+      - test/wasm/api-conformance*.mjs
       - tools/apple/simulator_ci.py
+      - tools/compatibility/browser_releases.py
       - tools/compatibility/parity.py
       - tools/site/.nvmrc
       - tools/site/demo/**
@@ -60,6 +72,8 @@ on:
       - tools/site/scripts/mse-conformance.mjs
       - tools/site/scripts/mse-playback.safari.test.mjs
       - tools/site/scripts/player-element-engine.browser.test.mjs
+      - tools/site/scripts/stamped-playback.mjs
+      - tools/site/scripts/stamped-webcodecs.mjs
       - tools/site/scripts/webdriver.mjs
       - tools/site/scripts/webdriver.test.mjs
       - tools/web/prepare-source-map.mjs
@@ -90,6 +104,7 @@ env:
   LUX_MSE_TRACE_DIR: ${{ github.workspace }}/mse-traces
   LUX_MSE_PARITY_RESULT_DIR: ${{ github.workspace }}/mse-parity-results
   LUX_MSE_WASM_PARITY: "1"
+  LUX_TEST_WEB_API_CONFORMANCE: "1"
 
 concurrency:
   group: web-conformance-${{ github.event.pull_request.number && (github.event.action != 'labeled' || github.event.label.name == 'full-ci') && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || format('run-{0}', github.run_id) }}
@@ -98,7 +113,9 @@ concurrency:
 jobs:
   browsers:
     name: Desktop browser playback
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
+      (github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: macos-26
     timeout-minutes: 90
     outputs:
@@ -154,18 +171,19 @@ jobs:
           source "$EMSDK/emsdk_env.sh"
           ../vcpkg/bootstrap-vcpkg.sh -disableMetrics
           cmake --preset wasm-release
-          cmake --build --preset wasm-release --target lux_web_bindings
+          cmake --build --preset wasm-release --target lux_web_bindings lux_web_conformance_bindings
           cmake --preset wasm-threaded
           cmake --build --preset wasm-threaded --target lux_web_bindings
       - name: Upload the engine for Android
         id: engine
-        if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: mse-engine
           path: |
             src/build/wasm-release/web/lux_web_bindings.mjs
             src/build/wasm-release/web/lux_web_bindings.wasm
+            src/build/wasm-release/test/wasm/lux_web_conformance_bindings.mjs
+            src/build/wasm-release/test/wasm/lux_web_conformance_bindings.wasm
             src/build/wasm-threaded/web/lux_web_bindings.mjs
             src/build/wasm-threaded/web/lux_web_bindings.wasm
           if-no-files-found: error
@@ -336,6 +354,91 @@ jobs:
         run: |
           python3 tools/compatibility/parity.py --results "$LUX_MSE_PARITY_RESULT_DIR" \
             --title "Desktop Wasm build parity" >> "$GITHUB_STEP_SUMMARY"
+
+  release-browsers:
+    name: Desktop playback (${{ matrix.browser }})
+    needs: browsers
+    if: >-
+      !cancelled() && needs.browsers.outputs.engine-uploaded == 'true' &&
+      !inputs.failure_drill && !inputs.threaded_failure_drill
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome-previous, firefox-previous, firefox-esr]
+    env:
+      LUX_RELEASE_BROWSER: ${{ matrix.browser }}
+      LUX_MSE_RESULT_DIR: ${{ github.workspace }}/mse-results
+    steps:
+      - name: Check out Lux
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download the WebAssembly engine
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: mse-engine
+          path: build
+      - name: Set up the site Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: tools/site/.nvmrc
+          package-manager-cache: false
+      - name: Prepare Firefox media playback
+        if: matrix.browser != 'chrome-previous'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libavcodec60 pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1 --load="module-null-sink sink_name=lux"
+          pactl set-default-sink lux
+          pactl info
+      - name: Resolve and unpack the browser
+        run: |
+          version="$(python3 tools/compatibility/browser_releases.py "$LUX_RELEASE_BROWSER")"
+          install_dir="$RUNNER_TEMP/release-browser"
+          mkdir -p "$install_dir"
+          if [[ "$LUX_RELEASE_BROWSER" == chrome-previous ]]; then
+            base="https://storage.googleapis.com/chrome-for-testing-public/$version/linux64"
+            for package in chrome chromedriver; do
+              curl -fsSL --retry 3 "$base/$package-linux64.zip" -o "$install_dir/$package.zip"
+              unzip -q "$install_dir/$package.zip" -d "$install_dir"
+            done
+            sudo mv -T /opt/google/chrome /opt/lux-preinstalled-chrome
+            sudo cp -R --no-preserve=ownership "$install_dir/chrome-linux64" /opt/google/chrome
+            binary=/opt/google/chrome/chrome
+            driver="$install_dir/chromedriver-linux64/chromedriver"
+          else
+            base="https://archive.mozilla.org/pub/firefox/releases/$version/linux-x86_64/en-US"
+            curl -fsSL --retry 3 "$base/firefox-$version.tar.xz" -o "$install_dir/firefox.tar.xz"
+            tar -xJf "$install_dir/firefox.tar.xz" -C "$install_dir"
+            binary="$install_dir/firefox/firefox"
+            driver="$GECKOWEBDRIVER/geckodriver"
+          fi
+          test -x "$binary"
+          test -x "$driver"
+          printf 'LUX_RELEASE_VERSION=%s\nLUX_RELEASE_BINARY=%s\nLUX_RELEASE_DRIVER=%s\n' \
+            "$version" "$binary" "$driver" >> "$GITHUB_ENV"
+      - name: Play the conformance streams
+        env:
+          MOZ_LOG: ${{ matrix.browser != 'chrome-previous' && 'PlatformDecoderModule:4,AudioStream:4,cubeb:4' || '' }}
+        run: node --test tools/site/scripts/mse-playback.safari.test.mjs
+      - name: Upload playback results
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-${{ matrix.browser }}-results
+          path: ${{ env.LUX_MSE_RESULT_DIR }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload playback failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mse-${{ matrix.browser }}-traces
+          path: ${{ env.LUX_MSE_TRACE_DIR }}
+          if-no-files-found: ignore
+          retention-days: 7
 
   android:
     name: Chrome on Android

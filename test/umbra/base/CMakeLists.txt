@@ -4,6 +4,7 @@ add_executable(umbra_base_unittests
   der_reader_test.cc
   executor_harness.cc
   json_test.cc
+  number_format_test.cc
   sequence_checker_test.cc
   status_test.cc
   task_runner_test.cc
@@ -24,6 +25,10 @@ gtest_discover_tests(umbra_base_unittests
   TEST_PREFIX "umbra_base_unittests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
+
+if(EMSCRIPTEN)
+  return()
+endif()
 
 add_executable(task_runner_benchmark task_runner_benchmark.cc)
 target_link_libraries(task_runner_benchmark PRIVATE

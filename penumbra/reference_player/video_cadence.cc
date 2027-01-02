@@ -4,16 +4,23 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
 
 namespace penumbra {
 namespace {
 
 constexpr double kMaximumAverageDrift = 0.05;
+constexpr uint32_t kMaximumCadenceFrames = 5;
+constexpr double kMinimumRefreshHertz = 1.0;
+constexpr double kMaximumRefreshHertz = 1000.0;
+constexpr double kRatioHoldTolerance = 1e-4;
+constexpr double kRatioTieTolerance = 1e-12;
 
 double Value(Rational value) {
   if (!value.is_positive()) {
@@ -133,5 +140,97 @@ bool VideoCadenceEstimator::Stable() const { return stable_; }
 uint64_t VideoCadenceEstimator::CadenceBreaks() const {
   return cadence_breaks_;
 }
+
+std::optional<DisplayResampleFit> FitDisplayResample(
+    double content_rate, double refresh_rate, double max_change_percent) {
+  if (!std::isfinite(content_rate) || !std::isfinite(refresh_rate) ||
+      !std::isfinite(max_change_percent) || content_rate <= 0.0 ||
+      refresh_rate <= 0.0 || max_change_percent < 0.0) {
+    return std::nullopt;
+  }
+  const double limit = max_change_percent / 100.0;
+  std::optional<DisplayResampleFit> best;
+  double best_change = std::numeric_limits<double>::infinity();
+  for (uint32_t frames = 1; frames <= kMaximumCadenceFrames; ++frames) {
+    const double exact = refresh_rate * frames / content_rate;
+    const auto refreshes = static_cast<int64_t>(std::llround(exact));
+    if (refreshes <= 0 ||
+        std::cmp_greater(refreshes, std::numeric_limits<uint32_t>::max())) {
+      continue;
+    }
+    const double ratio = exact / static_cast<double>(refreshes);
+    const double change = std::abs(ratio - 1.0);
+    if (change > limit + kRatioTieTolerance ||
+        change >= best_change - kRatioTieTolerance) {
+      continue;
+    }
+    best = DisplayResampleFit{.ratio = ratio,
+                              .frames = frames,
+                              .refreshes = static_cast<uint32_t>(refreshes)};
+    best_change = change;
+  }
+  return best;
+}
+
+DisplayResampleController::DisplayResampleController(SyncMode mode,
+                                                     double max_change_percent)
+    : mode_(mode), max_change_percent_(max_change_percent) {
+  status_.requested = mode;
+}
+
+const SyncStatus& DisplayResampleController::Evaluate(Rational frame_rate,
+                                                      double playback_rate,
+                                                      Rational refresh_rate,
+                                                      bool timing_stable) {
+  if (mode_ != SyncMode::kDisplayResample) {
+    status_ = SyncStatus{};
+    return status_;
+  }
+  if (!refresh_rate.is_positive()) {
+    return FallBack(SyncFallbackReason::kNoDisplayTiming);
+  }
+  const double refresh_hertz = Value(refresh_rate);
+  if (!timing_stable || refresh_hertz < kMinimumRefreshHertz ||
+      refresh_hertz > kMaximumRefreshHertz) {
+    return FallBack(SyncFallbackReason::kInvalidDisplayTiming);
+  }
+  if (!frame_rate.is_positive()) {
+    return FallBack(SyncFallbackReason::kVariableFrameRate);
+  }
+  if (!std::isfinite(playback_rate) || playback_rate <= 0.0) {
+    return status_;
+  }
+  const std::optional<DisplayResampleFit> fit = FitDisplayResample(
+      Value(frame_rate) * playback_rate, refresh_hertz, max_change_percent_);
+  if (!fit.has_value()) {
+    return FallBack(SyncFallbackReason::kNoCadenceWithinLimit);
+  }
+  if (status_.active == SyncMode::kDisplayResample &&
+      status_.cadence_frames == fit->frames &&
+      status_.cadence_refreshes == fit->refreshes &&
+      std::abs(status_.resample_ratio - fit->ratio) <= kRatioHoldTolerance) {
+    return status_;
+  }
+  status_ = SyncStatus{.requested = SyncMode::kDisplayResample,
+                       .active = SyncMode::kDisplayResample,
+                       .reason = SyncFallbackReason::kNone,
+                       .resample_ratio = fit->ratio,
+                       .cadence_frames = fit->frames,
+                       .cadence_refreshes = fit->refreshes};
+  return status_;
+}
+
+const SyncStatus& DisplayResampleController::FallBack(
+    SyncFallbackReason reason) {
+  status_ = SyncStatus{.requested = SyncMode::kDisplayResample,
+                       .active = SyncMode::kAudio,
+                       .reason = reason,
+                       .resample_ratio = 1.0,
+                       .cadence_frames = 0,
+                       .cadence_refreshes = 0};
+  return status_;
+}
+
+const SyncStatus& DisplayResampleController::Status() const { return status_; }
 
 }

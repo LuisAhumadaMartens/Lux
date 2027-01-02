@@ -1,0 +1,24 @@
+{
+  "clips": [
+    {
+      "id": "alpine-lake",
+      "title": "Alpine lake at dusk",
+      "credit": "Drawn in code by the Lux project",
+      "licence": "Copyright the Lux project, all rights reserved"
+    },
+    {
+      "id": "golden-gate",
+      "title": "Golden Gate",
+      "credit": "Filmed by the Lux maintainer",
+      "music": "Music: Back In The 80s by HoliznaCC0, CC0 1.0",
+      "licence": "Copyright the Lux project, all rights reserved"
+    },
+    {
+      "id": "chile",
+      "title": "Chile",
+      "credit": "Filmed by the Lux maintainer",
+      "music": "Music: Retro Soundtrack by HoliznaCC0, CC0 1.0",
+      "licence": "Copyright the Lux project, all rights reserved"
+    }
+  ]
+}

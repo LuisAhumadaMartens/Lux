@@ -33,8 +33,10 @@ Link entries also set `traverse`. Umbra targets and `penumbra::interface` are tr
 them is still caught. Abseil and `Threads::Threads` are not: they encapsulate their own platform dependencies.
 The `lux-cli` scope is `direct_only`: it checks direct links against `lux::player`, `lux::desktop_ui` and the CLI's own `lux_cli_scenario` library.
 The public targets' own links are not checked by this scope.
+The test-only `lux-cli-capture` is outside it: it records what the port presents for the conformance harnesses, so it
+links the desktop port and internal Umbra targets.
 System-link exceptions do not apply to it.
-The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
+The `denied` scopes work the other way round: the walk from every `lux::*`, `lux-cli`, `lux-cli-capture`, `umbra::*` and `penumbra::*` target fails when it reaches `lux_theme_tool`, so the Lottie converter of ADR-0069 never reaches a player.
 The `lux android jni` scope is also `direct_only`: the Android native library may link `umbra::c_api` and nothing else
 ([Android packaging](android-packaging.md)).
 The `links.system_links` rule recognises raw operating-system link items, including explicitly named Apple
@@ -69,7 +71,10 @@ evaluated: an include inside `#if` is still checked, which errs on the side of r
 configuration (via `cmake_language(DEFER)`) and writes `<build>/layering/link-graph-<CONFIG>.tsv` with
 `file(GENERATE)`. Each target's `LINK_LIBRARIES` and `INTERFACE_LINK_LIBRARIES` are evaluated with
 `$<TARGET_GENEX_EVAL>`, so `$<LINK_ONLY>`, configuration conditions and private links of static libraries are
-resolved exactly as CMake resolves them. Aliases are mapped back to their targets, and targets are named by their
+resolved in the context of the declaring target. CMake also reports OTS's private compression libraries as
+dependencies of its static consumers. The scope check compares the declared edges with the expanded graph so it
+can attribute those specific libraries to OTS. A direct link to zlib still needs its own permission. The forbidden
+dependency and port checks use the full expanded graph. Aliases are mapped back to their targets, and targets are named by their
 `EXPORT_NAME` (for example `umbra::base`). The graph also records each non-imported target's direct link property
 (`LINK_LIBRARIES`, or `INTERFACE_LINK_LIBRARIES` for interface targets), evaluated with `TARGET_GENEX_EVAL` in
 that target's context. This lets a `direct_only` scope distinguish a target's own dependencies from the

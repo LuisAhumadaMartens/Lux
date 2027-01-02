@@ -312,6 +312,7 @@ class CppEmitter(Emitter):
             ("stability",
              f"Stability::{STABILITY_ENUMERATORS[setting.stability]}"),
             ("themeable", f"Themeable::{THEMEABLE_ENUMERATORS[setting.themeable]}"),
+            ("theme_owned", "true" if setting.theme_owned else "false"),
             ("platforms", None),
             ("deprecated", "true" if setting.deprecated else "false"),
             ("explicitly_set", "true" if setting.explicitly_set else "false"),

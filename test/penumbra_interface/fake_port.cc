@@ -227,6 +227,12 @@ absl::Status FakePlayer::WriteSamples(SeekTicket ticket, uint32_t track_id,
   return absl::OkStatus();
 }
 
+void FakePlayer::DiscardSamplesBefore(MediaTime cutoff) {
+  std::erase_if(samples_, [cutoff](const EncodedSample& sample) {
+    return ToMediaTime(sample.pts, Rounding::kNearest) < cutoff;
+  });
+}
+
 absl::Status FakePlayer::WriteFragment(SeekTicket ticket,
                                        uint32_t requested_track,
                                        const MediaFragment& fragment) {
@@ -673,6 +679,16 @@ absl::Status FakePlayer::EmitState(PlayerState state,
   return callbacks_->OnEvent(
       {.ticket = ticket_,
        .detail = StateChanged{.state = state, .track_id = track_id}});
+}
+
+absl::Status FakePlayer::EmitStreaming(bool streaming) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  CallbackScope const scope;
+  return callbacks_->OnEvent(
+      {.ticket = ticket_, .detail = StreamingChanged{.streaming = streaming}});
 }
 
 void FakePlayer::RecordEvidence(const EvidenceRecord& record) const {
@@ -1303,7 +1319,8 @@ FakePort::FakePort(std::shared_ptr<ControlTaskRunner> runner, FakeFaults faults,
       {.ready_before_description = faults.url_ready_before_description,
        .presents_after_end = faults.url_presents_after_end,
        .stale_ticket_after_seek = faults.url_stale_ticket_after_seek,
-       .selects_without_feature = faults.url_selects_without_feature});
+       .selects_without_feature = faults.url_selects_without_feature,
+       .lists_break_only_at_start = faults.url_lists_break_only_at_start});
 }
 
 absl::StatusOr<PortLimits> FakePort::GetLimits() const {

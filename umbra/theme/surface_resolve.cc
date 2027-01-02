@@ -11,6 +11,7 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/resolver.h"
+#include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
 namespace {

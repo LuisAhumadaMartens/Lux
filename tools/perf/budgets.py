@@ -57,8 +57,9 @@ SOURCE_KINDS = {
     "seek-latency": 2,
     "rebuffer": 2,
     "gpu-time": 2,
+    "gpu-use": 2,
 }
-GPU_TIME_COUNTER = "added_gpu_ns"
+GPU_COUNTERS = {"gpu-time": ("added_gpu_ns", "ns"), "gpu-use": ("gpu_busy_permille", "permille")}
 START_MODES = ("cold", "warm")
 CLI_EXECUTABLE = "antumbra/apps/lux-cli/lux-cli"
 WARM_RUNS = 5
@@ -155,9 +156,10 @@ def check_measured(entry, label, root, problems):
     if kind in ("artifact-size", "install-size") and (
             gate, entry.get("metric"), entry.get("unit")) != ("ci", "package-size", "bytes"):
         problems.append(f"{label}: {kind} needs a ci package-size budget in bytes")
-    if kind == "gpu-time" and (gate, entry.get("metric"), entry.get("unit")) != (
-            "device", "gpu", "ns"):
-        problems.append(f"{label}: gpu-time budgets are device gpu budgets in ns")
+    if kind in GPU_COUNTERS and (gate, entry.get("metric"), entry.get("unit")) != (
+            "device", "gpu", GPU_COUNTERS[kind][1]):
+        problems.append(f"{label}: {kind} budgets are device gpu budgets "
+                        f"in {GPU_COUNTERS[kind][1]}")
     if kind == "callgrind" and (gate, entry.get("metric"), entry.get("unit")) != (
             "ci", "parser-instructions", "count"):
         problems.append(f"{label}: callgrind budgets are ci parser-instructions budgets in count")
@@ -370,18 +372,19 @@ def collect_benchmarks(document, build_dir, repetitions=DEFAULT_REPETITIONS,
 
 def collect_gpu_time(document, build_dir):
     values = {}
-    for executable, wanted in sorted(benchmark_requests(document, "gpu-time").items()):
-        runs = {}
-        for run in run_benchmark(build_dir, executable, wanted).get("benchmarks", []):
-            if run.get("error_occurred"):
-                raise BudgetError(
-                    f"{executable}: {run.get('name')}: {run.get('error_message')}")
-            runs[run.get("name")] = run
-        for name, entry in wanted.items():
-            added = runs.get(name, {}).get(GPU_TIME_COUNTER)
-            if added is None:
-                raise BudgetError(f"{executable} did not report {GPU_TIME_COUNTER} for {name!r}")
-            values[entry["id"]] = max(1, round(added))
+    for kind, (counter, _) in GPU_COUNTERS.items():
+        for executable, wanted in sorted(benchmark_requests(document, kind).items()):
+            runs = {}
+            for run in run_benchmark(build_dir, executable, wanted).get("benchmarks", []):
+                if run.get("error_occurred"):
+                    raise BudgetError(
+                        f"{executable}: {run.get('name')}: {run.get('error_message')}")
+                runs[run.get("name")] = run
+            for name, entry in wanted.items():
+                measured = runs.get(name, {}).get(counter)
+                if measured is None:
+                    raise BudgetError(f"{executable} did not report {counter} for {name!r}")
+                values[entry["id"]] = max(1, round(measured))
     return values
 
 
@@ -698,6 +701,29 @@ def command_check(arguments):
     return 0
 
 
+def command_check_benchmark(arguments):
+    document = load_budgets(arguments.budgets)
+    problems = validate(document)
+    if problems:
+        raise BudgetError("; ".join(problems))
+    gates = ("ci", "device")
+    matches = [entry for entry in gated(document, gates)
+               if entry["id"] == arguments.budget_id
+               and split_source(entry["source"])[0] == "benchmark"]
+    if not matches:
+        raise BudgetError(f"{arguments.budget_id}: no measured benchmark budget with a limit")
+    selected = {"budgets": matches}
+    values = collect_benchmarks(selected, arguments.build_dir)
+    write_values(arguments.output, values)
+    failures = compare(selected, values, gates)
+    if failures:
+        print(f"over budget: {failures[0]}", file=sys.stderr)
+        return 1
+    value = values[arguments.budget_id]
+    print(f"{arguments.budget_id}: {value} ns (limit {matches[0]['limit']})")
+    return 0
+
+
 def command_check_artifact_size(arguments):
     document = load_budgets(arguments.budgets)
     problems = validate(document)
@@ -765,6 +791,11 @@ def build_parser():
     check.add_argument("--allow-missing", action="store_true")
     check.add_argument("--source", choices=sorted(SOURCE_KINDS))
     check.set_defaults(handler=command_check)
+    benchmark = commands.add_parser("check-benchmark")
+    benchmark.add_argument("budget_id")
+    benchmark.add_argument("--build-dir", required=True)
+    benchmark.add_argument("--output", required=True)
+    benchmark.set_defaults(handler=command_check_benchmark)
     artifact = commands.add_parser("check-artifact-size")
     artifact.add_argument("budget_id")
     artifact.add_argument("path")

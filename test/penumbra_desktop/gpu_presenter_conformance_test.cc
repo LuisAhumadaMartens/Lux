@@ -1,3 +1,5 @@
+#include <SDL3/SDL_events.h>
+
 #include <memory>
 #include <utility>
 
@@ -8,6 +10,7 @@
 #include "penumbra/desktop/video/gpu_presenter.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
+#include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/media_time.h"
 #include "presenter_conformance.h"
@@ -59,6 +62,36 @@ std::unique_ptr<PresenterHarness> MakeGpuHarness() {
   }
   return std::make_unique<GpuHarness>(*std::move(session),
                                       *std::move(presenter));
+}
+
+using testing::GpuTest;
+
+TEST_F(GpuTest, FirstOffscreenVideoFrameReusesTheConversionPipeline) {
+  auto presenter = CreatePresenter();
+  if (presenter == nullptr) {
+    return;
+  }
+  const auto context = presenter->Context();
+  const auto initial_pipelines = context->counters.pipelines.load();
+  const auto frame = MakeUniformI420Frame(MediaTime::Zero());
+  PresentRequest request;
+  request.frame = &frame;
+  ASSERT_TRUE(presenter->Present(request).ok());
+  EXPECT_GT(initial_pipelines, 0);
+  EXPECT_EQ(context->counters.pipelines.load(), initial_pipelines);
+}
+
+TEST(DisplayStateEventTest, AChangeOfDisplayOrItsModeIsReadAgain) {
+  for (const SDL_EventType type :
+       {SDL_EVENT_WINDOW_DISPLAY_CHANGED, SDL_EVENT_WINDOW_HDR_STATE_CHANGED,
+        SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED}) {
+    SDL_Event event{};
+    event.type = type;
+    EXPECT_TRUE(IsDisplayStateEvent(event)) << type;
+  }
+  SDL_Event unrelated{};
+  unrelated.type = SDL_EVENT_MOUSE_MOTION;
+  EXPECT_FALSE(IsDisplayStateEvent(unrelated));
 }
 
 INSTANTIATE_TEST_SUITE_P(SdlGpu, PresenterConformanceTest,

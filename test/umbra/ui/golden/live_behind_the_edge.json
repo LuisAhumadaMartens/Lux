@@ -153,6 +153,20 @@
           "icon_token": "icon.settings"
         },
         {
+          "control_id": 10,
+          "name": "pip",
+          "kind": "toggle_button",
+          "role": "button",
+          "slot": "trailing",
+          "visible": false,
+          "enabled": false,
+          "focusable": false,
+          "pressed": false,
+          "expanded": null,
+          "label_key": "control.pip",
+          "icon_token": "icon.pip"
+        },
+        {
           "control_id": 6,
           "name": "fullscreen",
           "kind": "toggle_button",
@@ -200,6 +214,7 @@
       "duration_known": true,
       "live": true,
       "at_live_edge": false,
+      "live_offset_us": -30000000,
       "window_us": [
         100000000,
         160000000
@@ -287,6 +302,8 @@
       "phase": "playing",
       "spinner": false,
       "error": null,
+      "warning": null,
+      "notice": null,
       "chrome_visible": true,
       "ad": {
         "active": false,
@@ -312,7 +329,8 @@
       "control_bar_rtl": false,
       "video_fit": "contain",
       "video_fill_mode": "solid",
-      "video_fill_color": ""
+      "video_fill_color": "",
+      "picture_aspect_ratio": null
     }
   }
 }

@@ -17,7 +17,7 @@ SUITE_PREFIXES = (
     ("umbra_api_conformance_tests.", "api"),
     ("api_conformance", "api"),
 )
-WEB_PLATFORMS = {"darwin": "Web, desktop", "android": "Web, Android", "ios-simulator": "Web, iPhone and iPad"}
+WEB_PLATFORMS = {"darwin": "Web, desktop", "linux": "Web, desktop", "android": "Web, Android", "ios-simulator": "Web, iPhone and iPad"}
 PLAYBACK_RUNNERS = ("desktop_playback", "dash_playback")
 PROGRESSIVE_FEATURES = {
     "mp4": "Progressive MP4 / fMP4",
@@ -27,6 +27,44 @@ PROGRESSIVE_FEATURES = {
     "matroska": "Progressive WebM / MKV",
 }
 PROTOCOL_FEATURES = {"hls": "HLS (TS, fMP4/CMAF)", "dash": "DASH"}
+ANDROID_PLATFORM = "Android / Google TV"
+ANDROID_EMULATORS = {
+    "phone-api28": (28, "Phone emulator, API 28"),
+    "phone-api36": (36, "Phone emulator, API 36"),
+    "phone-16kb-api36": (36, "16 KiB phone emulator, API 36"),
+    "android-tv-api36": (36, "Android TV emulator, API 36"),
+    "google-tv-api36": (36, "Google TV emulator, API 36"),
+    "atd-api36": (36, "Automated Test Device emulator, API 36"),
+}
+ANDROID_STREAM_CASES = {
+    "cat.lux.core.LuxPlayerPlaybackTest.seekWhilePlayingReachesTheTargetAndThenTheEnd":
+        ("Progressive MP4 / fMP4", "H.264 MP4 seek and end of stream"),
+    "cat.lux.core.LuxPlayerPlaybackTest.playsAMuxedHlsMediaPlaylistIntoASurfaceToTheEnd":
+        ("HLS (TS, fMP4/CMAF)", "HLS fMP4 playback"),
+}
+APPLE_VIDEO_PLAYBACK = ("penumbra_apple_player_test.Codecs/SampleBufferPlayerSystemTest."
+                        "PlaysTheClipToTheEndThroughTheRenderers/")
+APPLE_VIDEO_DECODE = ("penumbra_apple_core_media_test.Clips/VideoToolboxDecodeTest."
+                      "DecodesEverySampleOfTheClip/")
+APPLE_MP3_DECODE = ("penumbra_apple_core_media_test.Versions/CoreMediaMp3Test."
+                    "SamplesDecodeThroughTheFormatDescription/")
+APPLE_CODEC_CASES = {
+    "H.264 / AVC": ("H.264 High", {
+        APPLE_VIDEO_PLAYBACK + '"h264_high_bframes.mp4"', APPLE_VIDEO_DECODE + '"h264_high_bframes.mp4"',
+    }),
+    "H.265 / HEVC": ("HEVC Main and Main 10", {
+        APPLE_VIDEO_PLAYBACK + '"hevc_main_bframes.mp4"', APPLE_VIDEO_PLAYBACK + '"hevc_main10_bframes.mp4"',
+        APPLE_VIDEO_DECODE + '"hevc_main_bframes.mp4"',
+    }),
+    "AAC": ("AAC-LC", {"penumbra_apple_core_media_test.CoreMediaAudioTest.AacSamplesDecodeThroughTheFormatDescription"}),
+    "AC-3 / E-AC-3": ("AC-3 and E-AC-3 stereo", {
+        "penumbra_apple_core_media_test.CoreMediaAudioTest.Ac3SamplesDecodeThroughTheFormatDescription",
+        "penumbra_apple_core_media_test.CoreMediaAudioTest.Eac3SamplesDecodeThroughTheFormatDescription",
+    }),
+    "FLAC, MP3": ("MP3 (MPEG-1, 2, and 2.5)", {
+        APPLE_MP3_DECODE + "Mpeg1InQuickTime", APPLE_MP3_DECODE + "Mpeg2InMp4", APPLE_MP3_DECODE + "Mpeg25InQuickTime",
+    }),
+}
 RUN_URL = generate.WEB_RUNS
 COMMIT = re.compile(r"[0-9a-f]{40}")
 TIMESTAMP = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
@@ -40,6 +78,8 @@ class ResultError(ValueError):
 
 
 def suite_for(name):
+    if any(name in cases for _, cases in APPLE_CODEC_CASES.values()):
+        return "port"
     for prefix, suite in SUITE_PREFIXES:
         if name.startswith(prefix):
             return suite
@@ -99,7 +139,12 @@ def case_feature(name, features):
     return features.get(parts[2])
 
 
-def from_junit(path, *, commit, created, run, platform, environment, versions, features=None):
+def from_junit(path, *, commit, created, run, platform, environment, versions, features=None, job_id=None):
+    evidence = run["url"]
+    if job_id is not None:
+        if not POSITIVE.fullmatch(job_id):
+            raise ResultError("job id must be a positive integer")
+        evidence = f"{RUN_URL}/{run['id']}/job/{job_id}"
     root = ElementTree.parse(path).getroot()
     by_suite = {}
     for case in root.iter("testcase"):
@@ -107,7 +152,7 @@ def from_junit(path, *, commit, created, run, platform, environment, versions, f
         suite = suite_for(name)
         if suite is None:
             continue
-        entry = {"id": name, "status": junit_status(case), "evidence": run["url"]}
+        entry = {"id": name, "status": junit_status(case), "evidence": evidence}
         feature = case_feature(name, features or {})
         if feature is not None:
             entry["feature"] = feature
@@ -124,23 +169,63 @@ def from_junit(path, *, commit, created, run, platform, environment, versions, f
     return results
 
 
+def from_android_report(report, *, commit, created, run, job_id, emulator):
+    if emulator not in ANDROID_EMULATORS or not POSITIVE.fullmatch(job_id):
+        raise ResultError("expected a known Android emulator and a positive job id")
+    if (not isinstance(report, dict) or type(report.get("schema")) is not int or report["schema"] != 1
+            or report.get("outcome") != "passed" or not isinstance(report.get("cases"), list)):
+        raise ResultError("expected a successful Android core instrumentation report with schema 1")
+    cases = []
+    seen = set()
+    for case in report["cases"]:
+        if (not isinstance(case, dict) or not isinstance(case.get("name"), str) or not case["name"]
+                or case.get("outcome") not in ("passed", "skipped") or case["name"] in seen):
+            raise ResultError("invalid or duplicate Android instrumentation case")
+        name = case["name"]
+        seen.add(name)
+        if name in ANDROID_STREAM_CASES:
+            cases.append({"id": name, "status": case["outcome"], "feature": ANDROID_STREAM_CASES[name][0],
+                          "evidence": f"{RUN_URL}/{run['id']}/job/{job_id}"})
+    if not cases:
+        raise ResultError("no recognised Android stream cases in the instrumentation report")
+    api, _ = ANDROID_EMULATORS[emulator]
+    return {"schema": SCHEMA, "suite": "stream", "commit": commit, "created": created, "run": run,
+            "versions": {}, "platform": ANDROID_PLATFORM,
+            "environment": {"device": emulator, "os": f"API {api}", "output_mode": "emulator"},
+            "cases": sorted(cases, key=lambda case: case["id"])}
+
+
 def from_web_report(report, created):
     key = (report.get("browser"), report.get("platform"))
     if key not in generate.WEB_BROWSERS:
         raise ResultError(f"unknown browser and platform {key}")
     run = run_record(str(report.get("runId")), str(report.get("runAttempt")))
-    environment = {"os": str(report["platform"]), "browser": str(report["browser"]),
-                   "output_mode": "mse"}
+    environment = {"os": str(report["platform"]), "browser": str(report["browser"]), "output_mode": "mse"}
+    release_browser = key in generate.RELEASE_BROWSERS
+    details = generate.RELEASE_WEB_FIXTURES if release_browser else generate.WEB_FIXTURE_DETAILS
     if report.get("version"):
         environment["browser_version"] = str(report["version"])
     cases = []
     for fixture in report.get("fixtures", []):
         source = fixture.get("source")
         status = generate.WEB_STATUSES.get(fixture.get("status"))
-        if source not in generate.WEB_FIXTURES or status is None:
+        if source not in details or status is None:
             raise ResultError(f"unknown fixture or status for {source!r}")
-        cases.append({"id": f"web.mse{source.replace('/', '.')}", "status": status, "evidence": run["url"],
-                      "feature": generate.WEB_FIXTURES[source][1]})
+        mode = "mse"
+        reason = None
+        if source not in generate.WEB_FIXTURES:
+            environment.pop("output_mode", None)
+            if release_browser:
+                mode = "webcodecs"
+                reason = generate.release_stamped_web_outcome(fixture, run["url"])
+            else:
+                mode = "auto"
+                reason = generate.stamped_web_outcome(fixture, run["url"])
+        case = {"id": f"web.{mode}{source.replace('/', '.')}",
+                "status": status, "evidence": run["url"], "feature": details[source][1]}
+        if reason is not None:
+            case["reason"] = reason
+        cases.append(case)
     cases.sort(key=lambda entry: entry["id"])
     return {"schema": SCHEMA, "suite": "stream", "commit": report.get("commit"), "created": created,
             "run": run, "versions": {}, "platform": WEB_PLATFORMS[report["platform"]],
@@ -208,6 +293,19 @@ def result_identity(result):
             json.dumps(result["environment"], sort_keys=True))
 
 
+def recase_run_url(result):
+    run = result.get("run") if isinstance(result, dict) else None
+    if not isinstance(run, dict) or set(run) != {"id", "attempt", "url"} or not isinstance(run["url"], str):
+        return result
+    try:
+        expected = run_record(str(run["id"]), str(run["attempt"]))
+    except ResultError:
+        return result
+    if run["url"].lower() == expected["url"].lower():
+        result["run"] = expected
+    return result
+
+
 def load_results(root, platforms):
     results = []
     seen = set()
@@ -216,7 +314,7 @@ def load_results(root, platforms):
         batch = document if isinstance(document, list) else [document]
         for result in batch:
             try:
-                validate(result, platforms)
+                validate(recase_run_url(result), platforms)
             except ResultError as error:
                 raise ResultError(f"{path}: {error}") from error
             identity = result_identity(result)

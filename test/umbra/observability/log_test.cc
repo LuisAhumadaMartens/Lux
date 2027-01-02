@@ -247,5 +247,108 @@ TEST(CategoryTest, TheSharedVocabularyRoundTrips) {
   EXPECT_EQ(LevelName(Level::kWarning), "warning");
 }
 
+class LogOutputTest : public LogTest {
+ protected:
+  void SetUp() override {
+    LogTest::SetUp();
+    SetSink(nullptr);
+  }
+
+  std::shared_ptr<CapturingSink> first_ = std::make_shared<CapturingSink>();
+  std::shared_ptr<CapturingSink> second_ = std::make_shared<CapturingSink>();
+};
+
+TEST_F(LogOutputTest, ReceivesRedactedRecordsOnlyWhileAttached) {
+  LUX_LOG(kNet, kWarning) << "before";
+  {
+    const ScopedLogOutput output(first_);
+    LUX_LOG(kNet, kWarning)
+        << "failed https://user:secret@example.com/a.mp4?token=hidden";
+  }
+  LUX_LOG(kNet, kWarning) << "after";
+  const auto records = first_->Records();
+  ASSERT_EQ(records.size(), 1U);
+  EXPECT_EQ(records[0].message.find("hidden"), std::string::npos);
+  EXPECT_EQ(records[0].message.find("secret"), std::string::npos);
+}
+
+TEST_F(LogOutputTest, TheNewestOutputReceivesEachRecordOnce) {
+  const ScopedLogOutput first(first_);
+  {
+    const ScopedLogOutput second(second_);
+    LUX_LOG(kNet, kWarning) << "both attached";
+  }
+  LUX_LOG(kNet, kWarning) << "first only";
+  ASSERT_EQ(second_->Records().size(), 1U);
+  EXPECT_EQ(second_->Records()[0].message, "both attached");
+  ASSERT_EQ(first_->Records().size(), 1U);
+  EXPECT_EQ(first_->Records()[0].message, "first only");
+}
+
+TEST_F(LogOutputTest, OutputsMayBeDetachedInAnyOrder) {
+  auto first = std::make_unique<ScopedLogOutput>(first_);
+  const ScopedLogOutput second(second_);
+  first.reset();
+  LUX_LOG(kNet, kWarning) << "still delivered";
+  EXPECT_TRUE(first_->Records().empty());
+  EXPECT_EQ(second_->Records().size(), 1U);
+}
+
+TEST_F(LogOutputTest, EachOutputAdmitsItsOwnLevelAndCategories) {
+  const ScopedLogOutput first(
+      first_, {.level = Level::kVerbose, .categories = kAllCategories});
+  const ScopedLogOutput second(
+      second_,
+      {.level = Level::kError, .categories = CategoryBit(Category::kNet)});
+  LUX_LOG(kNet, kError) << "newest admits";
+  LUX_LOG(kText, kError) << "other category";
+  LUX_LOG(kNet, kWarning) << "below the newest";
+  ASSERT_EQ(second_->Records().size(), 1U);
+  EXPECT_EQ(second_->Records()[0].message, "newest admits");
+  ASSERT_EQ(first_->Records().size(), 2U);
+  EXPECT_EQ(first_->Records()[0].message, "other category");
+  EXPECT_EQ(first_->Records()[1].message, "below the newest");
+}
+
+TEST_F(LogOutputTest, TheGateFollowsTheAttachedFiltersAndIsRestored) {
+  SetLogLevel(Level::kWarning);
+  {
+    ScopedLogOutput output(
+        first_, {.level = Level::kError, .categories = kAllCategories});
+    EXPECT_EQ(GetLogLevel(), Level::kError);
+    output.SetFilter(
+        {.level = Level::kDebug, .categories = CategoryBit(Category::kNet)});
+    EXPECT_EQ(GetLogLevel(), Level::kDebug);
+    EXPECT_EQ(GetLogCategoryMask(), CategoryBit(Category::kNet));
+  }
+  EXPECT_EQ(GetLogLevel(), Level::kWarning);
+  EXPECT_EQ(GetLogCategoryMask(), kAllCategories);
+  SetLogLevel(Level::kInfo);
+}
+
+TEST_F(LogOutputTest, ARecordLoggedByTheOutputItselfIsDropped) {
+  class LoggingSink final : public Sink {
+   public:
+    void Write(const LogRecord& record) override {
+      static_cast<void>(record);
+      ++writes;
+      LUX_LOG(kNet, kError) << "from the output";
+    }
+    int writes = 0;
+  };
+  auto logging = std::make_shared<LoggingSink>();
+  const ScopedLogOutput output(logging);
+  LUX_LOG(kNet, kError) << "outer";
+  EXPECT_EQ(logging->writes, 1);
+}
+
+TEST_F(LogOutputTest, AnInstalledSinkTakesPrecedence) {
+  const ScopedLogOutput output(first_);
+  SetSink(sink_);
+  LUX_LOG(kNet, kWarning) << "to the sink";
+  EXPECT_TRUE(first_->Records().empty());
+  EXPECT_EQ(sink_->Records().size(), 1U);
+}
+
 }
 }

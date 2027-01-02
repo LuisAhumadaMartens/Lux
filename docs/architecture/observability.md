@@ -67,8 +67,23 @@ values of credential, header and DRM or license fields never appear. See
 [Status, detail and diagnostic privacy](errors.md). `RedactText` also hides the value of a `Name: value` header
 line or `name=value` pair whose name is a credential or a configured token name.
 
-Penumbra installs the output. `PortSink` formats a record as one line, `[net] message key=value`, and passes
-it to a `penumbra::LogSink` with the matching severity; a rejection is counted, never retried. The desktop port
+Each `Player` that has a port attaches a `ScopedLogOutput` for it, so records reach the port through
+`Port::Log`, already redacted, until the player is destroyed. The output carries that player's
+`observability.log.level` and `observability.log.categories`, and follows them when they change. A record is
+written once, to the newest output whose level and categories admit it: engine records do not say which player
+raised them, so with several players one player's warning may reach another player's port. While outputs are
+attached the macros admit whatever any output admits; `SetLogLevel` and `SetLogCategoryMask` apply when none is
+attached or a sink is installed with `SetSink`, which takes precedence over every output. A record logged by an
+output while it is writing one is dropped.
+
+The segment fetcher records each HLS segment key request and its arrival as `net` debug records, `segment key
+requested` and `segment key received`, and as the `key_requested` and `key_received` trace events. The records
+carry the redacted key URL and the number of bytes received, never the key.
+
+`PortSink` formats a record as one line, `[net] message key=value`, and passes
+it to a `penumbra::LogSink` with the matching severity; a rejection is counted, never retried. A port must not
+be called from inside one of its own callbacks, so a record logged there is posted to the control sequence.
+It is discarded and counted as rejected if the player is destroyed first. The desktop port
 provides `penumbra::desktop::StderrLogSink`, which writes `I [net] message` lines to `std::cerr`. The `os_log`,
 logcat and `console` sinks belong to the Apple, Android and web ports; they implement the same
 `penumbra::LogSink` and need no change to this library. Lux uses neither spdlog nor Abseil logging.
@@ -84,13 +99,18 @@ logcat and `console` sinks belong to the Apple, Android and web ports; they impl
 | `LUX_TRACE_FLOW_STEP(category, name, id)` | Continues the flow with the same identifier inside another slice, possibly on another thread. |
 | `LUX_TRACE_FLOW_END(category, name, id)` | Ends the flow inside the enclosing slice. |
 
-`name` must be a string literal, which the macros enforce. Tracing is off until a category is enabled, so a
-disabled call site costs one relaxed atomic load and a branch.
+The macros require a string literal for the event name. A direct `RecordTrace` call must supply a name with
+static storage duration. When tracing is off for a category, each call site costs one relaxed atomic load
+and a branch.
 
 Events go to a bounded in-process ring buffer of 8192 slots. The newest events replace the oldest, writers take
 no lock, and `DumpTrace()` returns a consistent snapshot in order at any time. `FormatTrace` renders a snapshot as
 text lines `timestamp_ns thread phase category name [value]`, and `ClearTrace` empties the ring. Apple
 `os_signpost` and web User Timing belong to the ports (#264).
+
+With the `player` trace category enabled, each playback state change records an instant event named
+`playback.state previous>next`. For example, clearing the source while paused records
+`playback.state paused>idle`. Repeated calls that leave the state unchanged produce no transition event.
 
 `FormatTraceJson` renders a snapshot in the Chrome trace event format: `B` and `E` slices, `i` instants, `C`
 counters and `s`, `t` and `f` flow events. The Perfetto UI opens that format, so a snapshot can be inspected
@@ -128,6 +148,8 @@ it.
 | `buffer` | `buffer_ahead_ms` | Counter | Playback state machine, when the buffered time ahead of the playhead changes |
 | `decode` | `frames_decoded` | Counter | Playback state machine, from the port snapshot |
 | `render` | `frames_dropped` | Counter | Playback state machine, from the port snapshot |
+| `audio` | `audio_underruns` | Counter | Playback state machine, from the port snapshot |
+| `text` | `glyph_rasterise` | Instant | Desktop UI glyph atlas, when a caption or interface glyph is missing from the atlas and is rasterised |
 
 Counters are recorded when their value changes, so a quiet counter does not fill the ring. Decode, decrypt,
 present and ad slices, decoder queue depth and the end of the sample flow live inside Penumbra, which may not
@@ -184,6 +206,12 @@ a startup or buffering stall. Rendition switches count only updates that change 
 renderer-reported frame drops, and live latency is the latest live-edge-to-playhead distance. These Lux-
 specific metrics do not claim CTA-2066 status.
 
+Audio underruns are an unstable debug statistic. A port whose audio sink can count them answers
+`AudioSink::GetUnderrunCount`, and the statistic accumulates the increases that the state machine reads with each
+snapshot; a seek neither resets nor repeats them. The Android `AudioTrack` sink counts them from
+`AudioTrack.getUnderrunCount`, across the tracks it opens after a route change or an error. The other ports report
+nothing, so the statistic is absent there.
+
 The playback state machine produces `PlaybackStart`, `PlaybackStall`, `PlaybackFailed` and `PlaybackSessionEnded`
 from its state transitions, read against the tick clock of its configuration (a machine without a clock reports
 none of them). A session opens at the first play request after a load, whether from `play()` or from autoplay,
@@ -197,6 +225,42 @@ without a report, because seeking is not a buffering stall. `PlaybackFailed` is 
 with `during_startup` set while the session has not yet started, and a failure with no play request opens a
 session of its own so that it counts. `PlaybackSessionEnded` carries the time spent in Playing, which is the
 watched time of the stalled-time percentage.
+
+## Local playback history
+
+`PlayerAccess::EnablePlaybackHistory` starts or stops collection for an
+individual player on its control sequence. Collection starts off. Renderers can
+turn it on independently of `qoe.enabled`, trace categories and metrics sinks.
+Turning collection off or loading a source clears the window. The timer runs
+only while collection is active.
+
+The player samples once per second and keeps a rolling 60-second window. It reads
+contiguous buffer ahead from the sample store or the URL player's buffered
+ranges, including ranges that touch without a gap. The sample pipeline reports
+bandwidth once its adaptive bitrate estimator has measured a transfer. The
+estimator can retain its estimate across source changes.
+
+Sample coverage follows presentation timestamps on each track. Adjacent
+samples join across up to one microsecond of timestamp rounding. An ended
+track limits coverage at gaps before its final sample. The other tracks can
+continue once playback reaches that track's end.
+
+A read returns points in time order with their ages against the same monotonic
+clock. The player leaves unavailable values empty. This lets a renderer
+show unavailable values and gaps on a common time axis. Client-side linear ad
+playback on a separate pipeline leaves a gap in the content history. A fatal
+playback error stops new samples while the existing points age out.
+
+Each point also holds the bit rate of the chosen video rendition, the frames
+dropped since the point before, the delay behind a live broadcast and whether
+playback stalled in that second. While it collects, the player keeps a second
+statistics model that `qoe.enabled` does not reach, so the session totals are
+there when quality reporting is off. `PlayerAccess::ReadPlaybackReport` returns
+the points with those totals, a random session identifier for each load and the
+stream facts of the chosen video and audio. `lux_player_get_playback_report`
+serves the same report as JSON, after
+`lux_player_set_playback_report_enabled` has started it. Nothing leaves the
+device.
 
 ## Playback evidence
 

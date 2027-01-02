@@ -1,6 +1,9 @@
 import { settingKinds } from "./generated/settings.mjs";
-import { alternateSourceFor, applyMediaOutputSetting, offerMediaOutput } from "./media_output.mjs";
-import { committedOutputFor, observeOutputCommit, reportOutputCommit } from "./output_commit.mjs";
+import { alternateSourceFor, applyMediaOutputSetting, offerMediaOutput, resolveSourceUrl } from "./media_output.mjs";
+import { capabilityProbesFor, clearCapabilityProbes, observeCapabilityProbes } from "./capability_probes.mjs";
+import {
+  committedOutputFor, committedOutputReasonFor, observeOutputCommit, reportOutputCommit,
+} from "./output_commit.mjs";
 
 const eventNames = [
   "loadstart", "progress", "suspend", "abort", "error", "emptied", "stalled",
@@ -17,13 +20,19 @@ const drmSessionEvents = new Set(["keystatuschange", "drmsessionupdate"]);
 const capReasonNames = ["display", "decode", "setting"];
 const canPlayTypeResults = ["", "maybe", "probably"];
 const pumpIntervalMs = 8;
+const changingStringCapacity = 16384;
+const changingStringSlack = 1024;
+const changingStringAttempts = 3;
 const faultCatalogueCode = 8003;
 const faultMediaErrorCode = 3;
 
 const audioTrackSize = 24;
-const videoTrackSize = 40;
-const styledRunSize = 56;
-const styledCueSize = 112;
+const themeRegistrationSize = 24;
+const videoTrackSize = 64;
+const videoCodecFamilies = Object.freeze(["unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"]);
+const videoDynamicRanges = Object.freeze(["sdr", "pq", "hlg", "dolby-vision"]);
+const styledRunSize = 72;
+const styledCueSize = 120;
 const bitmapCueSize = 72;
 const stitchedAdBreakSize = 48;
 const interstitialAdBreakSize = 64;
@@ -301,12 +310,17 @@ function encodeStyledCue(cue) {
     return {
       flags: flagBits([
         run.hasTimestamp ?? false, run.bold ?? false, run.italic ?? false,
-        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false
+        run.underline ?? false, run.hasForegroundColor ?? false, run.hasBackgroundColor ?? false,
+        run.hasEmphasisColor ?? false
       ]),
       foregroundArgb: run.foregroundArgb ?? 0xffffffff,
       backgroundArgb: run.backgroundArgb ?? 0,
       timestamp: run.timestamp ?? 0,
       fontSize: run.fontSize ?? 0,
+      emphasis: [
+        run.emphasisStyle ?? 0, run.emphasisSymbol ?? 0, run.emphasisPosition ?? 0,
+        run.emphasisArgb ?? 0
+      ],
       sizes: [...texts.map((text) => text.length), classes.length]
     };
   });
@@ -322,6 +336,7 @@ function encodeStyledCue(cue) {
       cue.fadeInSeconds ?? 0, cue.fadeOutSeconds ?? 0, cue.assScriptHeight ?? 0
     ],
     assPlacement: cue.assPlacement ?? 0,
+    shearPercent: cue.shearPercent ?? 0,
     sizes,
     records,
     chunks,
@@ -339,6 +354,7 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
   view.setUint32(cuePointer + 84, styledRunSize, true);
   view.setUint32(cuePointer + 88, encoded.records.length, true);
   encoded.sizes.forEach((size, index) => view.setUint32(cuePointer + 92 + (index * 4), size, true));
+  view.setFloat64(cuePointer + 112, encoded.shearPercent, true);
   encoded.records.forEach((record, index) => {
     const run = runsPointer + (index * styledRunSize);
     view.setUint32(run, record.flags, true);
@@ -348,6 +364,7 @@ function writeStyledCue(module, encoded, cuePointer, runsPointer, dataPointer) {
     record.sizes.forEach((size, field) => view.setUint32(run + 24 + (field * 4), size, true));
     view.setUint32(run + 48, record.backgroundArgb, true);
     view.setUint32(run + 52, 0, true);
+    record.emphasis.forEach((value, field) => view.setUint32(run + 56 + (field * 4), value, true));
   });
   let offset = dataPointer;
   for (const chunk of encoded.chunks) {
@@ -387,7 +404,12 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
       hasForegroundColor: (runFlags & 16) !== 0,
       backgroundArgb: view.getUint32(run + 48, true),
       hasBackgroundColor: (runFlags & 32) !== 0,
-      color: fields[4]
+      color: fields[4],
+      emphasisStyle: view.getUint32(run + 56, true),
+      emphasisSymbol: view.getUint32(run + 60, true),
+      emphasisPosition: view.getUint32(run + 64, true),
+      emphasisArgb: view.getUint32(run + 68, true),
+      hasEmphasisColor: (runFlags & 64) !== 0
     }));
   }
   return Object.freeze({
@@ -413,7 +435,8 @@ function readStyledCue(module, cuePointer, runsPointer, dataPointer) {
     rubyAnnotation: texts[4],
     assPlacement: view.getUint32(cuePointer + 80, true),
     assScriptHeight: view.getFloat64(cuePointer + 72, true),
-    constrainSizeToAnchor: (flags & 32) !== 0
+    constrainSizeToAnchor: (flags & 32) !== 0,
+    shearPercent: view.getFloat64(cuePointer + 112, true)
   });
 }
 
@@ -440,7 +463,12 @@ function readVideoTrack(module, record, strings) {
     selected: view.getUint32(8, true) !== 0,
     height: view.getInt32(12, true),
     bitrateBps: Number(view.getBigInt64(16, true)),
-    codec: reader.readText(view.getUint32(36, true))
+    codec: reader.readText(view.getUint32(36, true)),
+    width: view.getInt32(40, true),
+    codecFamily: videoCodecFamilies[view.getUint32(44, true)] ?? "unknown",
+    frameRate: view.getFloat64(48, true),
+    dynamicRange: videoDynamicRanges[view.getUint32(56, true)] ?? "sdr",
+    playable: view.getUint32(60, true) !== 0
   });
 }
 
@@ -646,6 +674,32 @@ function readString(module, handle, functionName, value) {
   }
 }
 
+function readChangingString(module, handle, functionName) {
+  const sizePointer = allocate(module, 4);
+  let output = 0;
+  try {
+    let capacity = changingStringCapacity;
+    for (let attempt = 1; ; attempt += 1) {
+      output = allocate(module, capacity);
+      module.HEAPU32[sizePointer >>> 2] = capacity;
+      const status = module[functionName](handle, output, sizePointer);
+      const size = module.HEAPU32[sizePointer >>> 2];
+      if (status !== 4 || attempt === changingStringAttempts) {
+        check(module, status, functionName);
+        return module.UTF8ToString(output, size);
+      }
+      module._free(output);
+      output = 0;
+      capacity = size + changingStringSlack;
+    }
+  } finally {
+    if (output !== 0) {
+      module._free(output);
+    }
+    module._free(sizePointer);
+  }
+}
+
 function readHandleString(module, handle, functionName) {
   const sizePointer = allocate(module, 4);
   let output = 0;
@@ -666,6 +720,10 @@ function readHandleString(module, handle, functionName) {
     }
     module._free(sizePointer);
   }
+}
+
+function pageBaseUrl() {
+  return globalThis.document?.baseURI ?? globalThis.location?.href;
 }
 
 export class LuxPlayer extends EventTarget {
@@ -744,6 +802,7 @@ export class LuxPlayer extends EventTarget {
     this.mediaOutput = null;
     this.outputElement = null;
     this.stopObservingOutput = null;
+    this.stopObservingProbes = null;
     this.pumpTimer = null;
     this.ui = null;
     this.captions = null;
@@ -808,6 +867,21 @@ export class LuxPlayer extends EventTarget {
     return committedOutputFor(this.outputElement);
   }
 
+  get committedOutputReason() {
+    return committedOutputReasonFor(this.outputElement);
+  }
+
+  get decodingProbes() {
+    const path = this.committedOutput;
+    if (path === null || this.disposed || this.fault !== null) {
+      return [];
+    }
+    return capabilityProbesFor(this.outputElement, path, {
+      video: this.getVideoTracks().find((track) => track.selected),
+      audio: this.getAudioTracks().find((track) => track.enabled),
+    });
+  }
+
   dispatchPlayerEvent(data) {
     if (data.type === "emptied") {
       reportOutputCommit(this.outputElement, null);
@@ -822,6 +896,9 @@ export class LuxPlayer extends EventTarget {
         this.dispatchEvent(new CustomEvent("outputcommitted", { detail: { type: "outputcommitted", path } }));
       }
     });
+    this.stopObservingProbes = observeCapabilityProbes(element, () => {
+      this.dispatchEvent(new CustomEvent("decodingprobeschange", { detail: { type: "decodingprobeschange" } }));
+    });
   }
 
   dispose() {
@@ -830,6 +907,10 @@ export class LuxPlayer extends EventTarget {
     }
     this.stopObservingOutput?.();
     this.stopObservingOutput = null;
+    this.stopObservingProbes?.();
+    this.stopObservingProbes = null;
+    reportOutputCommit(this.outputElement, null);
+    clearCapabilityProbes(this.outputElement);
     if (this.fault === null) {
       check(this.module, this.module._lux_player_destroy(this.handle), "player destruction");
     } else {
@@ -859,6 +940,7 @@ export class LuxPlayer extends EventTarget {
 
   load() {
     this.ensurePump();
+    clearCapabilityProbes(this.outputElement);
     this.call("_lux_player_load", "load");
     this.deferredEvent = null;
   }
@@ -952,13 +1034,16 @@ export class LuxPlayer extends EventTarget {
     }
   }
   setSource(source) {
-    const bytes = writeString(this.module, source);
+    const base = pageBaseUrl();
+    const url = resolveSourceUrl(source, base);
+    const bytes = writeString(this.module, url);
     try {
+      clearCapabilityProbes(this.outputElement);
       this.call("_lux_player_set_source", "set source", bytes.pointer, bytes.size);
       this.deferredEvent = null;
       this.ensurePump();
       if (this.mediaOutput !== null) {
-        this.mediaOutput.alternateSourceUrl = alternateSourceFor(source, globalThis.location?.href);
+        this.mediaOutput.alternateSourceUrl = alternateSourceFor(url, base);
       }
     } finally {
       this.module._free(bytes.pointer);
@@ -1143,7 +1228,8 @@ export class LuxPlayer extends EventTarget {
           writeMappedBreak(module, userData, seconds, record, id, Math.min(capacity, mappedBreakIdCapacity)), "iidiii")
       ];
     }
-    withScratch(this.module, (take) => {
+    return withScratch(this.module, (take) => {
+      const acceptedPointer = take(1);
       let pointer = 0;
       if (mapping !== null) {
         pointer = take(adTimeMappingSize);
@@ -1158,7 +1244,12 @@ export class LuxPlayer extends EventTarget {
       const previous = this.adTimeMapping;
       this.adTimeMapping = mapping;
       try {
-        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer), "set ad time mapping");
+        check(this.module, this.module._lux_player_set_ad_time_mapping(this.handle, pointer, acceptedPointer), "set ad time mapping");
+        const accepted = this.module.HEAPU8[acceptedPointer] !== 0;
+        if (!accepted) {
+          this.adTimeMapping = previous;
+        }
+        return accepted;
       } catch (error) {
         this.adTimeMapping = previous;
         throw error;
@@ -1332,6 +1423,7 @@ export class LuxPlayer extends EventTarget {
       this.module._free(keyBytes.pointer);
     }
     this.applyEffectiveSetting(key);
+    this.#notifyFullscreenSettingChange(key);
   }
   writeSetting(name, key, value) {
     const text = encodeSetting(key, value);
@@ -1346,11 +1438,76 @@ export class LuxPlayer extends EventTarget {
         this.module._free(valueBytes.pointer);
       }
     }
+    this.#notifyFullscreenSettingChange(key);
+  }
+  #notifyFullscreenSettingChange(key) {
+    if (key === "ui.fullscreen.mode") {
+      this.ui?.dispatchEvent(new Event("fullscreenmodechange"));
+    } else if (key === "ui.fullscreen.swipe_gesture" || key === "ui.fullscreen.lock_orientation") {
+      this.ui?.dispatchEvent(new CustomEvent("fullscreensettingchange", { detail: key }));
+    }
   }
   applyEffectiveSetting(key) {
     if (this.mediaOutput !== null) {
       applyMediaOutputSetting(this.mediaOutput, key, this.getSetting(key));
     }
+  }
+
+  registerTheme(bundle, options = {}) {
+    this.ensureLive();
+    const module = this.module;
+    if (typeof module._lux_theme_register !== "function") {
+      throw new LuxBindingError(3, "theme registration");
+    }
+    let bytes = null;
+    if (bundle instanceof ArrayBuffer) {
+      bytes = new Uint8Array(bundle);
+    } else if (ArrayBuffer.isView(bundle)) {
+      bytes = new Uint8Array(bundle.buffer, bundle.byteOffset, bundle.byteLength);
+    } else {
+      throw new TypeError("A theme bundle is an ArrayBuffer or a view of one");
+    }
+    const flags = (options.allowDowngrade ? 1 : 0) | (options.allowPublisherChange ? 2 : 0);
+    const status = withScratch(module, (scratch) => {
+      const data = scratch(bytes.length);
+      module.HEAPU8.set(bytes, data);
+      let digest = 0;
+      let digestSize = 0;
+      if (options.digest !== undefined) {
+        digestSize = module.lengthBytesUTF8(options.digest);
+        digest = scratch(digestSize + 1);
+        module.stringToUTF8(options.digest, digest, digestSize + 1);
+      }
+      const registration = scratch(themeRegistrationSize);
+      const registered = scratch(1);
+      module.HEAPU32.set([themeRegistrationSize, flags, data, bytes.length, digest, digestSize], registration >>> 2);
+      module.HEAPU8[registered] = 0;
+      return module._lux_theme_register(this.handle, registration, registered);
+    });
+    if (status !== 0 && status !== 3) {
+      check(module, status, "theme registration");
+    }
+    const report = this.getThemeReport();
+    if (report === null) {
+      throw new LuxBindingError(3, "theme registration");
+    }
+    return report;
+  }
+  getThemeReport() {
+    this.ensureLive();
+    if (typeof this.module._lux_theme_read_report !== "function") {
+      return null;
+    }
+    let text = "";
+    try {
+      text = readString(this.module, this.handle, "_lux_theme_read_report");
+    } catch (error) {
+      if (error instanceof LuxBindingError && error.status === 3) {
+        return null;
+      }
+      throw error;
+    }
+    return text === "" ? null : JSON.parse(text);
   }
 
   getError() {
@@ -1385,6 +1542,15 @@ export class LuxPlayer extends EventTarget {
       this.module._free(info);
       this.module._free(sizePointer);
     }
+  }
+
+  setPlaybackReportEnabled(enabled) {
+    this.call("_lux_player_set_playback_report_enabled", "playback report", Number(enabled));
+  }
+
+  getPlaybackReport() {
+    this.ensureLive();
+    return JSON.parse(readChangingString(this.module, this.handle, "_lux_player_get_playback_report"));
   }
 
   getStatistics() {
@@ -1492,7 +1658,7 @@ export class LuxPlayer extends EventTarget {
     const allocations = [];
     let trackPointer = 0;
     try {
-      const urlBytes = writeString(this.module, url);
+      const urlBytes = writeString(this.module, resolveSourceUrl(url, pageBaseUrl()));
       allocations.push(urlBytes.pointer);
       const labelBytes = writeString(this.module, label);
       allocations.push(labelBytes.pointer);
@@ -1510,6 +1676,15 @@ export class LuxPlayer extends EventTarget {
       }
       this.module._free(trackPointer);
     }
+  }
+
+  removeTextTrack(track) {
+    this.ensureLive();
+    if (!(track instanceof LuxTextTrack) || track.player !== this) {
+      throw new TypeError("The track must be a text track of this player");
+    }
+    track.ensureLive();
+    check(this.module, this.module._lux_player_remove_text_track(this.handle, track.handle), "remove text track");
   }
 
   call(name, operation, ...args) {

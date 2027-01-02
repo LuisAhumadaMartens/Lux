@@ -18,6 +18,7 @@
 #include "absl/strings/ascii.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/web/webcodecs/frame_output.h"
 
@@ -159,13 +160,22 @@ std::optional<std::string> PcmString(const StreamInfo& info) {
   if (audio == nullptr) {
     return std::nullopt;
   }
+  if (info.codec == CodecId::kPcm &&
+      (!info.codec_config.empty() || audio->sample_rate <= 0 ||
+       audio->channel_count <= 0 ||
+       std::cmp_greater(audio->channel_count,
+                        DecodedAudioBuffer::kMaxPlanes))) {
+    return std::nullopt;
+  }
   constexpr std::array<std::string_view, 5> kNames = {
       "pcm-u8", "pcm-s16", "pcm-s24", "pcm-s32", "pcm-f32"};
-  if (std::ranges::find(kNames, info.codec_string) != kNames.end()) {
-    return info.codec_string;
-  }
-  if (info.codec_string != "pcm") {
-    return std::nullopt;
+  if (info.codec != CodecId::kPcm) {
+    if (std::ranges::find(kNames, info.codec_string) != kNames.end()) {
+      return info.codec_string;
+    }
+    if (info.codec_string != "pcm") {
+      return std::nullopt;
+    }
   }
   switch (audio->sample_format) {
     case SampleFormat::kU8:
@@ -278,6 +288,22 @@ absl::StatusOr<std::vector<uint8_t>> DescriptionFor(
   }
 }
 
+bool TakesNoDescription(const StreamInfo& info) {
+  switch (info.codec) {
+    case CodecId::kH264:
+    case CodecId::kHevc:
+      return info.nal_unit_framing == NalUnitFraming::kAnnexB;
+    case CodecId::kAac:
+      return info.aac_framing == AacFraming::kAdts;
+    case CodecId::kOpus:
+    case CodecId::kFlac:
+    case CodecId::kVorbis:
+      return false;
+    default:
+      return true;
+  }
+}
+
 }
 
 std::optional<std::string> WebCodecsCodecString(const StreamInfo& info) {
@@ -324,14 +350,49 @@ std::optional<std::string> WebCodecsCodecString(const StreamInfo& info) {
       return "vorbis";
     case CodecId::kFlac:
       return "flac";
+    case CodecId::kPcm:
     case CodecId::kUnknown:
       return PcmString(info);
     case CodecId::kAc3:
     case CodecId::kEac3:
     case CodecId::kTheora:
+    case CodecId::kAlac:
       return std::nullopt;
   }
   return std::nullopt;
+}
+
+CodecConfiguration DescribeCodecShape(const StreamInfo& info,
+                                      std::string codec) {
+  CodecConfiguration shape;
+  shape.type = info.type();
+  shape.codec = std::move(codec);
+  if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
+    shape.coded_width =
+        video->coded_width > 0 ? video->coded_width : video->display_width;
+    shape.coded_height =
+        video->coded_height > 0 ? video->coded_height : video->display_height;
+    shape.display_width =
+        video->display_width > 0 ? video->display_width : video->coded_width;
+    shape.display_height =
+        video->display_height > 0 ? video->display_height : video->coded_height;
+  } else if (const auto* audio = std::get_if<AudioInfo>(&info.format)) {
+    shape.sample_rate = audio->sample_rate;
+    shape.channel_count = audio->channel_count;
+  }
+  return shape;
+}
+
+CodecConfiguration DescribeCodecQuery(const StreamInfo& info,
+                                      std::string codec) {
+  CodecConfiguration query = DescribeCodecShape(info, std::move(codec));
+  if (auto description = DescriptionFor(info, info.codec_config.span());
+      description.ok()) {
+    query.description = *std::move(description);
+  }
+  query.description_known =
+      !query.description.empty() || TakesNoDescription(info);
+  return query;
 }
 
 absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
@@ -348,29 +409,17 @@ absl::StatusOr<CodecConfiguration> MakeCodecConfiguration(
   if (!description.ok()) {
     return description.status();
   }
-  CodecConfiguration configuration;
-  configuration.type = info.type();
-  configuration.codec = *std::move(codec);
+  CodecConfiguration configuration =
+      DescribeCodecShape(info, *std::move(codec));
   configuration.description = *std::move(description);
-  if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-    configuration.coded_width =
-        video->coded_width > 0 ? video->coded_width : video->display_width;
-    configuration.coded_height =
-        video->coded_height > 0 ? video->coded_height : video->display_height;
-    configuration.display_width =
-        video->display_width > 0 ? video->display_width : video->coded_width;
-    configuration.display_height =
-        video->display_height > 0 ? video->display_height : video->coded_height;
+  if (configuration.type == StreamType::kVideo) {
     configuration.hardware_acceleration = acceleration;
     return configuration;
   }
-  const auto& audio = std::get<AudioInfo>(info.format);
-  if (audio.sample_rate <= 0 || audio.channel_count <= 0) {
+  if (configuration.sample_rate <= 0 || configuration.channel_count <= 0) {
     return absl::InvalidArgumentError(
         "an audio stream needs a sample rate and a channel count");
   }
-  configuration.sample_rate = audio.sample_rate;
-  configuration.channel_count = audio.channel_count;
   return configuration;
 }
 

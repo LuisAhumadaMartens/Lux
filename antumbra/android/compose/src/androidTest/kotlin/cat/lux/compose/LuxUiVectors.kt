@@ -37,20 +37,24 @@ internal data class LuxUiVector(
 
 internal object LuxUiVectors {
     private const val MINIMUM_VECTORS = 30
+    private const val DIRECTORY = "ui-vectors"
 
     fun load(): List<LuxUiVector> {
         val assets = InstrumentationRegistry.getInstrumentation().context.assets
-        val names = assets.list("").orEmpty().filter { it.endsWith(".json") }.sorted()
+        val names = assets.list(DIRECTORY).orEmpty().filter { it.endsWith(".json") }.sorted()
         check(names.size >= MINIMUM_VECTORS) { "only ${names.size} shared UI vectors are packaged" }
-        return names.map { name -> decode(name, assets.open(name).bufferedReader().use { it.readText() }) }
+        return names.map { name -> decode(name, assets.open("$DIRECTORY/$name").bufferedReader().use { it.readText() }) }
     }
 
     private fun decode(name: String, text: String): LuxUiVector {
-        val document = CoreObject("LuxUiJson").call("parse", String::class.java, text) as Map<*, *>
+        val parser = Class.forName("cat.lux.core.LuxUiJson").getField("Companion").get(null)
+        val document = parser.javaClass.getMethod("parse", String::class.java).invoke(parser, text) as Map<*, *>
         val model = document["view_model"] as Map<*, *>
-        val decoder = CoreObject("LuxUiDecoder")
+        val decoderType = Class.forName("cat.lux.core.LuxUiDecoder")
+        val decoder = decoderType.getField("INSTANCE").get(null)
 
-        fun section(method: String, member: String): Any? = decoder.call(method, Any::class.java, model[member])
+        fun section(method: String, member: String): Any? =
+            decoderType.getMethod(method, Any::class.java).invoke(decoder, model[member])
 
         return LuxUiVector(
             name = name.removeSuffix(".json"),
@@ -61,13 +65,5 @@ internal object LuxUiVectors {
             announcements = section("announcements", "announcements") as LuxUiAnnouncements,
             modes = section("modes", "modes") as LuxUiModes,
         )
-    }
-
-    private class CoreObject(className: String) {
-        private val type = Class.forName("cat.lux.core.$className")
-        private val instance = type.getField("INSTANCE").get(null)
-
-        fun call(method: String, parameter: Class<*>, argument: Any?): Any? =
-            type.getMethod(method, parameter).invoke(instance, argument)
     }
 }

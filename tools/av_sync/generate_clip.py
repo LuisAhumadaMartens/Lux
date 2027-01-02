@@ -47,14 +47,20 @@ def command(args):
         patch = "x=iw*0.45:y=ih*0.45:w=iw*0.1:h=ih*0.1"
         backing = f"drawbox={patch}:color=black:t=fill,"
         flash_frames = min(2, event_frames - 1)
-    beep = f"if(lt({audio_phase}\\,{beep_length:.12g})\\,0.5*sin(2*PI*1000*t)\\,0)"
+    audio_marker = f"lt({audio_phase}\\,{beep_length:.12g})"
+    video_marker = f"lt(mod(n,{event_frames}),{flash_frames})"
+    if args.marker_lead_in:
+        audio_marker = f"gte(t\\,{args.marker_lead_in})*{audio_marker}"
+        video_marker = f"gte(t,{args.marker_lead_in})*{video_marker}"
+    beep = f"if({audio_marker}\\,0.5*sin(2*PI*1000*t)\\,0)"
     video = (
         f"testsrc=size={width}x{height}:rate={rate}:duration={args.duration},"
         f"format=yuv420p,{backing}drawbox={patch}:color=white:t=fill:"
-        f"enable='lt(mod(n,{event_frames}),{flash_frames})'"
+        f"enable='{video_marker}'"
     )
+    right = "0.1*sin(2*PI*1000*t)" if args.continuity_tone else beep
     audio = (
-        f"aevalsrc=exprs='{beep}|{beep}':sample_rate={args.sample_rate}:"
+        f"aevalsrc=exprs='{beep}|{right}':sample_rate={args.sample_rate}:"
         f"duration={args.duration}:channel_layout=stereo"
     )
     result = [
@@ -95,6 +101,10 @@ def main(argv=None):
     parser.add_argument("--duration", type=int, default=600)
     parser.add_argument("--beep-ms", type=int, default=10)
     parser.add_argument("--marker-hz", type=int)
+    parser.add_argument("--continuity-tone", action="store_true",
+                        help="Replace the right-channel beep with a continuous 1 kHz tone")
+    parser.add_argument("--marker-lead-in", type=int, default=0,
+                        help="Suppress markers for this many seconds at the start")
     parser.add_argument("--width", type=int, choices=(320, 640), default=640)
     parser.add_argument("--hls-segment-type", choices=("mpegts", "fmp4"), default="mpegts")
     parser.add_argument("--ffmpeg", default="ffmpeg")
@@ -102,6 +112,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.duration < 1:
         parser.error("duration must be positive")
+    if not 0 <= args.marker_lead_in < args.duration:
+        parser.error("marker lead-in must be non-negative and shorter than the clip")
     if not 1 <= args.beep_ms <= 500:
         parser.error("beep length must be between 1 and 500 ms")
     if args.marker_hz is not None:

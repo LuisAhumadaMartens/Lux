@@ -7,9 +7,9 @@
     "frames": 300,
     "key_frame_interval": 30,
     "streams": {
-      "0": {"first_pts_us": 21029, "rendition": 0},
-      "1": {"first_pts_us": 21029, "rendition": 1},
-      "2": {"first_pts_us": 21029, "rendition": 2}
+      "0": {"first_pts_us": 0, "rendition": 0},
+      "1": {"first_pts_us": 0, "rendition": 1},
+      "2": {"first_pts_us": 0, "rendition": 2}
     }
   },
   "audio": {}

@@ -12,6 +12,7 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::android {
 
@@ -21,6 +22,8 @@ struct AudioCodecSetup {
   int32_t sample_rate = 0;
   int32_t channel_count = 0;
   bool adts = false;
+  SampleFormat sample_format = SampleFormat::kUnknown;
+  uint32_t channel_mask = 0;
   std::vector<std::vector<uint8_t>> codec_specific_data;
 };
 

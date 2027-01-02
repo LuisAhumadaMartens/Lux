@@ -1,49 +1,103 @@
-export const SWIPE_MIN_DISTANCE_PX = 64;
-export const SWIPE_EDGE_GUARD_PX = 24;
-export const SWIPE_MAX_DURATION_MS = 1000;
-export const SWIPE_DOMINANCE = 2;
+const SLOP_PX = 14;
+const ARM_PX = 72;
+const RELEASE_PX = 52;
+const EDGE_GUARD_PX = 24;
+const DOMINANCE = 2;
+const MAGNET_PX = 14;
 
 export class SwipeGesture {
-  #active = null;
+  #contact = null;
 
-  get active() {
-    return this.#active !== null;
+  get tracking() {
+    return this.#contact !== null;
   }
 
-  begin(event, viewportHeight) {
-    if (event.pointerType !== "touch" || event.isPrimary === false) {
-      this.cancel();
+  get sliding() {
+    return this.#contact?.sliding === true;
+  }
+
+  begin(event, fullscreen, bounds, point = event) {
+    if (this.#contact !== null || event.pointerType !== "touch" || event.isPrimary === false) {
       return false;
     }
-    if (this.#active !== null) {
-      this.cancel();
+    if (fullscreen && (point.clientY < bounds.top + EDGE_GUARD_PX
+        || point.clientY > bounds.bottom - EDGE_GUARD_PX)) {
       return false;
     }
-    if (event.clientY < SWIPE_EDGE_GUARD_PX || event.clientY > viewportHeight - SWIPE_EDGE_GUARD_PX) {
-      return false;
-    }
-    this.#active = { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp };
+    this.#contact = {
+      id: event.pointerId, x: point.clientX, y: point.clientY, direction: fullscreen ? 1 : -1,
+      sliding: false, armed: false,
+    };
     return true;
   }
 
-  cancel() {
-    this.#active = null;
+  #delta(point) {
+    const contact = this.#contact;
+    return {
+      x: Math.abs(point.clientX - contact.x),
+      distance: (point.clientY - contact.y) * contact.direction,
+    };
   }
 
-  end(event) {
-    const gesture = this.#active;
-    if (gesture === null || gesture.id !== event.pointerId) {
-      return null;
+  blocksScroll(point) {
+    if (this.#contact === null) return false;
+    const { x, distance } = this.#delta(point);
+    return this.sliding || distance > DOMINANCE * x;
+  }
+
+  move(event, point = event) {
+    const contact = this.#contact;
+    if (contact === null || contact.id !== event.pointerId) return null;
+    const { x, distance } = this.#delta(point);
+    if (!contact.sliding) {
+      if (Math.hypot(x, distance) < SLOP_PX) return null;
+      if (distance < DOMINANCE * x) {
+        this.cancel();
+        return null;
+      }
+      contact.sliding = true;
     }
-    this.#active = null;
-    const dx = event.clientX - gesture.x;
-    const dy = event.clientY - gesture.y;
-    if (event.timeStamp - gesture.time > SWIPE_MAX_DURATION_MS) {
-      return null;
+    const wasArmed = contact.armed;
+    contact.armed = wasArmed ? distance > RELEASE_PX : distance >= ARM_PX;
+    return { distance, direction: contact.direction, armed: contact.armed, snapped: contact.armed && !wasArmed };
+  }
+
+  end(event, point = event) {
+    const contact = this.#contact;
+    if (contact === null || contact.id !== event.pointerId) return null;
+    const { distance } = this.#delta(point);
+    this.cancel();
+    if (!contact.sliding) return null;
+    return contact.armed ? distance > RELEASE_PX : distance >= ARM_PX;
+  }
+
+  cancel() {
+    this.#contact = null;
+  }
+}
+
+export class SlideMotion {
+  #offset = 0;
+  #velocity = 0;
+  #magnet = 0;
+
+  step(elapsed, height, slide) {
+    const dt = Math.min(0.034, Math.max(0.001, elapsed / 1000));
+    if (slide !== null) {
+      const resistance = Math.min(150, Math.max(60, height * 0.22));
+      const distance = Math.max(0, slide.distance - SLOP_PX);
+      this.#magnet += (Number(slide.armed) - this.#magnet) * (1 - Math.exp(-dt * 18));
+      this.#offset = resistance * (1 - Math.exp(-distance * 0.55 / resistance)) + MAGNET_PX * this.#magnet;
+      this.#velocity = 0;
+    } else {
+      const frequency = 20;
+      this.#velocity += (-frequency * frequency * this.#offset - 2 * frequency * this.#velocity) * dt;
+      this.#offset += this.#velocity * dt;
+      this.#magnet = 0;
+      if (this.#offset < 0.3) {
+        this.#offset = this.#velocity = 0;
+      }
     }
-    if (Math.abs(dy) < SWIPE_MIN_DISTANCE_PX || Math.abs(dy) < SWIPE_DOMINANCE * Math.abs(dx)) {
-      return null;
-    }
-    return dy < 0 ? "up" : "down";
+    return this.#offset;
   }
 }

@@ -1,4 +1,5 @@
 import argparse
+import dataclasses
 import functools
 import http.server
 import json
@@ -24,11 +25,18 @@ import evidence
 EXPECTATION = ROOT / "test" / "conformance" / "apple_hls_playback.expect.json"
 APPLE_MASTERS = ("apple-bipbop-advanced-ts-hls", "apple-bipbop-advanced-fmp4-hls")
 SWITCH_MASTER = "apple-bipbop-basic-16x9-hls"
+FULL_MASTERS = (*APPLE_MASTERS, "apple-bipbop-advanced-hls", SWITCH_MASTER)
 SWITCH_SCENARIO = ROOT / "test" / "conformance" / "scenarios" / "bipbop-audio-switch.json"
 PLAY_UNTIL_US = 7_000_000
 FIRST_SEGMENT_END_US = 6_000_000
 PAST_FIRST_SEGMENT_US = 6_500_000
 VARIANT_TIMEOUT_S = 60
+FULL_TIMEOUT_S = 45 * 60
+ADVANCED_DURATION_US = 600_000_000
+BASIC_DURATION_US = 1_800_000_000
+ALTERNATE_AT_US = 4_000_000
+AUTOMATIC_AT_US = 15_000_000
+SWITCH_WINDOW_US = 500_000
 ATTRIBUTE = re.compile(r'(?:^|,)([A-Z0-9-]+)=("[^"]*"|[^,]*)')
 
 
@@ -244,17 +252,120 @@ def play_audio_switch(executable, url):
     return 0
 
 
+def full_scenario(asset_id):
+    if asset_id != SWITCH_MASTER:
+        return {"schema": 1, "steps": [{"after": {"event": "loadedmetadata"}, "do": "play"}]}
+    return {"schema": 1, "steps": [
+        {"after": {"event": "loadedmetadata"}, "do": "select_quality", "index": 0},
+        {"do": "play"},
+        {"after": {"position_us": ALTERNATE_AT_US}, "do": "select_audio", "index": 1},
+        {"after": {"position_us": AUTOMATIC_AT_US}, "do": "select_quality", "index": "auto"},
+    ]}
+
+
+def timed_output(log, kind):
+    return [record for record in log.of_kind(kind) if record.get("pts_us") is not None]
+
+
+def check_full_playback(log, asset_id, expectation, checks):
+    summary = check_playback(log, dataclasses.replace(expectation, ends=True), checks)
+    ended = [record for record in log.of_kind("media_event") if record.get("event") == "ended"]
+    if len(ended) != 1 or ended[0].get("current_time_us") is None or log.of_kind("seek"):
+        raise assets.AssetError("expected a single timed ended event and no seeks")
+    end_us = ended[0].get("current_time_us")
+    duration_us = BASIC_DURATION_US if asset_id == SWITCH_MASTER else ADVANCED_DURATION_US
+    if abs(end_us - duration_us) > 1_000_000:
+        raise assets.AssetError(f"ended at {end_us} µs outside the expected {duration_us} µs duration")
+    video = timed_output(log, "video_presented")
+    audio = timed_output(log, "audio_rendered")
+    audio_tail_us = 11_000_000 if asset_id == SWITCH_MASTER else 2_000_000
+    for name, output, tail in (("video", video, 1_000_000), ("audio", audio, audio_tail_us)):
+        if min(record.get("pts_us") for record in output) > 1_000_000:
+            raise assets.AssetError(f"{name} output did not reach the sink near startup")
+        last_us = max(record.get("pts_us") + record.get("duration_us", 0) for record in output)
+        if last_us < end_us - tail:
+            raise assets.AssetError(f"{name} output stopped at {last_us} µs before ended at {end_us} µs")
+
+    renditions = log.of_kind("rendition")
+    automatic_at = AUTOMATIC_AT_US if asset_id == SWITCH_MASTER else 0
+    switches = []
+    previous = None
+    for frame in video:
+        index = presented_rendition(frame, renditions)
+        if index is None:
+            continue
+        pts = frame.get("pts_us")
+        if previous is not None and index != previous and pts >= automatic_at:
+            switches.append({"at_us": pts, "from": previous, "to": index})
+        previous = index
+    if not switches:
+        raise assets.AssetError("no automatic video rendition change reached the sink")
+
+    if asset_id == SWITCH_MASTER:
+        check_alternate_audio(audio, renditions, switches)
+    return {"ended_us": end_us, "audio_blocks_rendered": len(audio), "video_frames_presented": len(video),
+            "video_switches": switches, "playback": summary}
+
+
+def check_alternate_audio(audio, renditions, switches):
+    initial_audio = presented_renditions(audio, renditions, 0, ALTERNATE_AT_US)
+    selected_audio = presented_renditions(audio, renditions, AUTOMATIC_AT_US - SWITCH_WINDOW_US,
+                                          AUTOMATIC_AT_US) - initial_audio
+    for switch in switches:
+        pts = switch["at_us"]
+        before = presented_renditions(audio, renditions, pts - SWITCH_WINDOW_US, pts)
+        after = presented_renditions(audio, renditions, pts, pts + SWITCH_WINDOW_US)
+        alternate = before & after & selected_audio
+        if alternate:
+            switch["alternate_audio"] = sorted(alternate)
+    if not any("alternate_audio" in switch for switch in switches):
+        raise assets.AssetError("no alternate audio reached the sink on both sides of a video switch")
+
+
+def play_full_master(executable, url, asset_id, output):
+    output.mkdir(parents=True, exist_ok=True)
+    scenario = output / "scenario.json"
+    scenario.write_text(json.dumps(full_scenario(asset_id)), encoding="utf-8")
+    log = output / "play.jsonl"
+    result = {"asset": asset_id, "status": "failed"}
+    try:
+        log.write_text("", encoding="utf-8")
+        command = [str(executable), "--headless", "--scenario", str(scenario), "--evidence", str(log),
+                   "--set", "abr.cap_to_viewport=false"]
+        if asset_id != SWITCH_MASTER:
+            command += ["--set", "abr.default_bandwidth_bps=100000"]
+        with (output / "player.txt").open("wb") as console:
+            process = subprocess.run([*command, url], stdout=console, stderr=subprocess.STDOUT,
+                                     timeout=FULL_TIMEOUT_S, check=False)
+        if process.returncode:
+            raise assets.AssetError(f"lux-cli exited with {process.returncode}; see player.txt")
+        expectation = evidence.read_expectation(EXPECTATION.read_text(encoding="utf-8"))
+        result.update(check_full_playback(evidence.read_log(log.read_text(encoding="utf-8")),
+                                          asset_id, expectation, check.load_checks()))
+        result["status"] = "passed"
+    except (assets.AssetError, evidence.EvidenceError, OSError, subprocess.TimeoutExpired, ValueError) as error:
+        result["error"] = str(error)
+    (output / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(result), flush=True)
+    return 0 if result["status"] == "passed" else 1
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("executable", type=pathlib.Path)
-    parser.add_argument("asset_id", choices=(*APPLE_MASTERS, SWITCH_MASTER))
+    parser.add_argument("asset_id", choices=FULL_MASTERS)
+    parser.add_argument("--full-output", type=pathlib.Path)
     args = parser.parse_args()
+    if args.full_output is None and args.asset_id not in (*APPLE_MASTERS, SWITCH_MASTER):
+        parser.error(f"{args.asset_id} requires --full-output")
     if assets.offline_from(os.environ):
         print("Offline mode skips Apple HLS playback")
         return assets.UNAVAILABLE
     try:
         entry, = manifest.select(manifest.load()["entries"], ids=(args.asset_id,), kinds=("remote",))
         master_url, = entry["urls"]
+        if args.full_output is not None:
+            return play_full_master(args.executable.resolve(), master_url, args.asset_id, args.full_output)
         master = assets.Network(timeout=10).prefix(master_url)
         if args.asset_id == SWITCH_MASTER:
             return play_audio_switch(args.executable.resolve(), master_url)

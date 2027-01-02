@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad_countdown" formatted="false">[{seconds, plural, one {Skip in # second} other {Skip in # seconds}}]</string>
+  <string name="ad_countdown_compact" formatted="false">[Skip in {seconds}]</string>
   <string name="ad_pod_position" formatted="false">[Ad {index} of {count}]</string>
+  <string name="ad_pod_position_compact" formatted="false">[Ad {index}/{count}]</string>
+  <string name="ad_skip" formatted="false">[Skip]</string>
   <string name="announce_ad_started" formatted="false">[Advertisement]</string>
   <string name="announce_behind_live_edge" formatted="false">[Behind live]</string>
   <string name="announce_error" formatted="false">[Playback error {code}]</string>
@@ -10,26 +13,119 @@
   <string name="announce_play" formatted="false">[Playing]</string>
   <string name="announce_seeked" formatted="false">[Playback position changed to {position_s, plural, one {# second} other {# seconds}}]</string>
   <string name="control_ad_learn_more" formatted="false">[Learn more]</string>
+  <string name="control_cancel" formatted="false">[Cancel]</string>
   <string name="control_fullscreen" formatted="false">[Full screen]</string>
   <string name="control_go_live" formatted="false">[Go to live]</string>
   <string name="control_live" formatted="false">[LIVE]</string>
   <string name="control_mute" formatted="false">[Mute]</string>
   <string name="control_pause" formatted="false">[Pause]</string>
+  <string name="control_pip" formatted="false">[Picture in picture]</string>
   <string name="control_play" formatted="false">[Play]</string>
+  <string name="control_play_now" formatted="false">[Play now]</string>
+  <string name="control_replay" formatted="false">[Replay]</string>
   <string name="control_seek" formatted="false">[Seek]</string>
   <string name="control_settings" formatted="false">[Settings]</string>
   <string name="control_skip_ad" formatted="false">[Skip ad]</string>
+  <string name="control_subtitles" formatted="false">[Subtitles]</string>
+  <string name="control_unmute" formatted="false">[Unmute]</string>
   <string name="control_volume" formatted="false">[Volume]</string>
+  <string name="error_back" formatted="false">[Back]</string>
+  <string name="error_code_1001_advice" formatted="false">[Check your connection, then try again.]</string>
+  <string name="error_code_1001_title" formatted="false">[Can’t connect]</string>
+  <string name="error_code_1002_advice" formatted="false">[Your account or region may not include it.]</string>
+  <string name="error_code_1002_title" formatted="false">[You can’t watch this video]</string>
+  <string name="error_code_1006_advice" formatted="false">[It may have been moved or removed.]</string>
+  <string name="error_code_1006_title" formatted="false">[This video isn’t available]</string>
+  <string name="error_code_1010_advice" formatted="false">[Try again in a moment.]</string>
+  <string name="error_code_1010_title" formatted="false">[The service is busy]</string>
+  <string name="error_code_3001_advice" formatted="false">[The file can’t be read.]</string>
+  <string name="error_code_3001_title" formatted="false">[This video is damaged]</string>
+  <string name="error_code_4001_advice" formatted="false">[Try another browser or device.]</string>
+  <string name="error_code_4001_title" formatted="false">[This device can’t play this video]</string>
+  <string name="error_code_5001_advice" formatted="false">[It can’t be unlocked on this device or account.]</string>
+  <string name="error_code_5001_title" formatted="false">[This video is protected]</string>
+  <string name="error_copied" formatted="false">[Copied]</string>
+  <string name="error_copy_code" formatted="false">[{code}, copy]</string>
+  <string name="error_copy_details" formatted="false">[{code}, copy with the details]</string>
+  <string name="error_detail_attempts" formatted="false">[Attempts]</string>
+  <string name="error_detail_attempts_of" formatted="false">[{count} of {limit}]</string>
+  <string name="error_detail_codec" formatted="false">[Codec]</string>
+  <string name="error_detail_name" formatted="false">[Error]</string>
+  <string name="error_detail_reason" formatted="false">[Reason]</string>
+  <string name="error_detail_server" formatted="false">[Server]</string>
+  <string name="error_detail_server_reply" formatted="false">[Server reply]</string>
+  <string name="error_details" formatted="false">[More details]</string>
+  <string name="error_details_title" formatted="false">[Details]</string>
+  <string name="error_generic_advice" formatted="false">[Close the video and open it again.]</string>
+  <string name="error_generic_title" formatted="false">[Something went wrong]</string>
+  <string name="error_hide_details" formatted="false">[Hide details]</string>
+  <string name="error_leave_fullscreen" formatted="false">[Leave full screen]</string>
   <string name="error_message" formatted="false">[{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}]</string>
+  <string name="error_retry" formatted="false">[Try again]</string>
   <string name="error_title" formatted="false">[Playback error]</string>
   <string name="menu_audio" formatted="false">[Audio]</string>
   <string name="menu_captions" formatted="false">[Captions]</string>
   <string name="menu_captions_off" formatted="false">[Off]</string>
+  <string name="menu_close" formatted="false">[Close]</string>
+  <string name="menu_codec" formatted="false">[Codec]</string>
   <string name="menu_literal" formatted="false">[{text}]</string>
+  <string name="menu_picture" formatted="false">[Picture]</string>
   <string name="menu_quality" formatted="false">[Quality]</string>
   <string name="menu_quality_auto" formatted="false">[Auto]</string>
+  <string name="menu_quality_auto_now" formatted="false">[Auto, {value}]</string>
+  <string name="menu_quality_now" formatted="false">[Quality, now {value}]</string>
+  <string name="menu_quality_playing_now" formatted="false">[Now: {value}]</string>
   <string name="menu_speed" formatted="false">[Speed]</string>
   <string name="menu_speed_normal" formatted="false">[Normal]</string>
+  <string name="menu_subtitles" formatted="false">[Subtitles]</string>
+  <string name="notice_attempt" formatted="false">[Attempt {attempt} of {attempts}]</string>
+  <string name="notice_behind_live" formatted="false">[That part is no longer available. Playing the oldest one.]</string>
+  <string name="notice_connection_lost" formatted="false">[Connection lost. Playing what is already loaded.]</string>
+  <string name="notice_connection_restored" formatted="false">[Connected again.]</string>
+  <string name="notice_dismiss" formatted="false">[Dismiss]</string>
+  <string name="notice_hdr_lost" formatted="false">[HDR isn’t available on this screen now. Playing in SDR.]</string>
+  <string name="notice_incomplete" formatted="false">[This video is incomplete. It ends at {time}.]</string>
+  <string name="notice_live_ended" formatted="false">[This live stream has ended]</string>
+  <string name="notice_reconnecting" formatted="false">[Reconnecting…]</string>
+  <string name="notice_subtitles" formatted="false">[Subtitles can’t be shown.]</string>
+  <string name="notice_up_next" formatted="false">[Up next]</string>
+  <string name="notice_up_next_in" formatted="false">[Up next in {seconds}]</string>
+  <string name="seek_ad_mark" formatted="false">[Ad]</string>
+  <string name="statistics_audio" formatted="false">[Audio]</string>
+  <string name="statistics_bitrate" formatted="false">[Bit rate]</string>
+  <string name="statistics_buffer" formatted="false">[Buffer]</string>
+  <string name="statistics_close" formatted="false">[Close statistics]</string>
+  <string name="statistics_code" formatted="false">[Statistics code]</string>
+  <string name="statistics_codec" formatted="false">[Codec]</string>
+  <string name="statistics_copied" formatted="false">[Copied]</string>
+  <string name="statistics_copy" formatted="false">[Copy all]</string>
+  <string name="statistics_decoder" formatted="false">[Decoder]</string>
+  <string name="statistics_dropped" formatted="false">[Dropped]</string>
+  <string name="statistics_dropped_frames" formatted="false">[Dropped frames]</string>
+  <string name="statistics_hardware" formatted="false">[Hardware]</string>
+  <string name="statistics_last_code" formatted="false">[Last code]</string>
+  <string name="statistics_live_delay" formatted="false">[Live delay]</string>
+  <string name="statistics_network" formatted="false">[Network]</string>
+  <string name="statistics_now" formatted="false">[now]</string>
+  <string name="statistics_progress" formatted="false">[{entered} of {total}]</string>
+  <string name="statistics_quality" formatted="false">[Quality]</string>
+  <string name="statistics_quality_auto" formatted="false">[Auto, highest available]</string>
+  <string name="statistics_quality_auto_device" formatted="false">[Auto, limited by the device]</string>
+  <string name="statistics_quality_auto_setting" formatted="false">[Auto, limited by a setting]</string>
+  <string name="statistics_quality_auto_size" formatted="false">[Auto, limited by player size]</string>
+  <string name="statistics_quality_changes" formatted="false">[Quality changes]</string>
+  <string name="statistics_quality_chosen" formatted="false">[Chosen by the viewer]</string>
+  <string name="statistics_short" formatted="false">[Stats]</string>
+  <string name="statistics_software" formatted="false">[Software]</string>
+  <string name="statistics_stall" formatted="false">[Stall]</string>
+  <string name="statistics_stalls" formatted="false">[Stalls]</string>
+  <string name="statistics_swipe" formatted="false">[Swipe]</string>
+  <string name="statistics_time_to_start" formatted="false">[Time to start]</string>
+  <string name="statistics_title" formatted="false">[Statistics]</string>
+  <string name="statistics_value_ahead" formatted="false">[{value} s ahead]</string>
+  <string name="statistics_value_average" formatted="false">[{value} Mbit/s average]</string>
+  <string name="statistics_value_dropped" formatted="false">[{dropped} of {frames} frames]</string>
+  <string name="statistics_video" formatted="false">[Video]</string>
   <string name="time_behind_live" formatted="false">[-{clock}]</string>
   <string name="value_live" formatted="false">[Live, {behind_s, plural, one {# second} other {# seconds}} behind]</string>
   <string name="value_muted" formatted="false">[Muted]</string>

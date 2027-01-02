@@ -3,14 +3,17 @@
 
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreMedia/CoreMedia.h>
+#include <CoreVideo/CoreVideo.h>
 
 #include <cstdint>
 #include <memory>
 #include <type_traits>
 
 #include "absl/status/statusor.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 
 namespace penumbra::apple {
@@ -45,6 +48,25 @@ absl::StatusOr<VideoFormatDescription> CreateVideoFormatDescription(
 absl::StatusOr<SampleBuffer> CreateVideoSampleBuffer(
     const EncodedSample& sample, const StreamInfo& info,
     CMVideoFormatDescriptionRef format);
+
+class DecodedVideoSampleFactory {
+ public:
+  DecodedVideoSampleFactory() = default;
+  DecodedVideoSampleFactory(const DecodedVideoSampleFactory&) = delete;
+  DecodedVideoSampleFactory& operator=(const DecodedVideoSampleFactory&) =
+      delete;
+  ~DecodedVideoSampleFactory() = default;
+
+  absl::StatusOr<SampleBuffer> Create(const DecodedVideoFrame& frame,
+                                      Rational pixel_aspect_ratio);
+
+ private:
+  CoreFoundationOwned<CVPixelBufferPoolRef> pool_;
+  OSType pool_format_ = 0;
+  int32_t pool_width_ = 0;
+  int32_t pool_height_ = 0;
+  VideoFormatDescription format_;
+};
 
 absl::StatusOr<AudioFormatDescription> CreateAudioFormatDescription(
     const StreamInfo& info);

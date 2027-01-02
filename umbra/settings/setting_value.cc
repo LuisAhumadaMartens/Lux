@@ -1,8 +1,6 @@
 #include "umbra/settings/setting_value.h"
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -19,6 +17,7 @@
 #include "absl/strings/str_join.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/base/number_format.h"
 #include "umbra/base/status.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/settings/setting_types.h"
@@ -193,14 +192,6 @@ std::vector<std::string> Elements(std::string_view list) {
   return elements;
 }
 
-std::string FormatDouble(double value, int precision) {
-  std::array<char, 32> buffer{};
-  const auto encoded =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), value,
-                    std::chars_format::general, precision);
-  return {buffer.data(), encoded.ptr};
-}
-
 std::string Quote(std::string_view value) {
   return absl::StrCat("\"", value, "\"");
 }
@@ -293,10 +284,10 @@ std::string DescribeAllowed(const SettingInfo& info) {
       return absl::StrCat("a byte count from ", info.min_integer, " to ",
                           info.max_integer);
     case ValueType::kDouble:
-      return absl::StrCat("a finite number from ",
-                          FormatDouble(info.min_double, kShortPrecision),
-                          " to ",
-                          FormatDouble(info.max_double, kShortPrecision));
+      return absl::StrCat(
+          "a finite number from ",
+          base::FormatSignificant(info.min_double, kShortPrecision), " to ",
+          base::FormatSignificant(info.max_double, kShortPrecision));
     case ValueType::kEnum:
       return absl::StrCat("one of: ", choices);
     case ValueType::kString:
@@ -333,7 +324,7 @@ std::string FormatValue(const Value& value) {
     return absl::StrCat(*number);
   }
   if (const auto* real = std::get_if<double>(&value)) {
-    return FormatDouble(*real, kRoundTripPrecision);
+    return base::FormatSignificant(*real, kRoundTripPrecision);
   }
   if (const auto* text = std::get_if<std::string>(&value)) {
     return *text;

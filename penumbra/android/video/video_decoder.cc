@@ -91,11 +91,13 @@ class AndroidVideoDecoder::Core final
     if (!surface.ok()) {
       return surface.status();
     }
-    const CodecSetup setup{.decoder_name = decoder_name,
-                           .mime = std::string(format_.mime),
-                           .width = size.width,
-                           .height = size.height,
-                           .codec_specific_data = format_.codec_specific_data};
+    const CodecSetup setup{
+        .decoder_name = decoder_name,
+        .mime = std::string(format_.mime),
+        .width = size.width,
+        .height = size.height,
+        .rotation_degrees = VideoRotationDegrees(video->rotation),
+        .codec_specific_data = format_.codec_specific_data};
     auto codec =
         output_->Platform().CreateCodec(setup, **surface, weak_from_this());
     if (!codec.ok()) {
@@ -300,7 +302,7 @@ class AndroidVideoDecoder::Core final
     const auto* after = std::get_if<VideoInfo>(&to.format);
     if (before == nullptr || after == nullptr || from.codec != to.codec ||
         from.nal_unit_framing != to.nal_unit_framing || !limits_.adaptive ||
-        before->color != after->color) {
+        before->color != after->color || before->rotation != after->rotation) {
       return absl::UnimplementedError("the change needs a new codec");
     }
     const CodedSize size = SizeOf(*after);

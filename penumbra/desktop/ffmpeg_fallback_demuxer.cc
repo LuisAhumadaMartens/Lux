@@ -1,12 +1,14 @@
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cerrno>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <map>
 #include <memory>
@@ -31,6 +33,10 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
+#include "umbra/codec/alac.h"
+#include "umbra/codec/codec_string.h"
+#include "umbra/codec/pcm.h"
+#include "umbra/observability/log.h"
 
 extern "C" {
 #include "libavcodec/codec_id.h"
@@ -56,6 +62,9 @@ constexpr int kIoBufferSize = 32768;
 constexpr size_t kMaxQueuedPackets = 1024;
 constexpr size_t kSkipSamplesMinimumSize = 8;
 constexpr uint8_t kUnspecifiedColor = 2;
+constexpr size_t kDisplayMatrixTerms = 9;
+
+namespace codec = umbra::codec;
 
 struct FormatDeleter {
   void operator()(AVFormatContext* context) const {
@@ -99,9 +108,57 @@ CodecId CodecOf(AVCodecID id) {
       return CodecId::kFlac;
     case AV_CODEC_ID_MP3:
       return CodecId::kMp3;
+    case AV_CODEC_ID_VP8:
+      return CodecId::kVp8;
+    case AV_CODEC_ID_VORBIS:
+      return CodecId::kVorbis;
+    case AV_CODEC_ID_THEORA:
+      return CodecId::kTheora;
+    case AV_CODEC_ID_ALAC:
+      return CodecId::kAlac;
     default:
       return CodecId::kUnknown;
   }
+}
+
+std::optional<codec::PcmLayout> PcmLayoutOf(AVCodecID id) {
+  struct PcmFormat {
+    AVCodecID id;
+    codec::PcmLayout layout;
+  };
+  constexpr auto integer = [](uint8_t bits, bool big_endian,
+                              bool is_signed = true) {
+    return codec::PcmLayout{.bits_per_sample = bits,
+                            .big_endian = big_endian,
+                            .floating_point = false,
+                            .is_signed = is_signed};
+  };
+  constexpr auto floating = [](uint8_t bits, bool big_endian) {
+    return codec::PcmLayout{.bits_per_sample = bits,
+                            .big_endian = big_endian,
+                            .floating_point = true,
+                            .is_signed = true};
+  };
+  static constexpr auto kFormats = std::to_array<PcmFormat>({
+      {.id = AV_CODEC_ID_PCM_U8, .layout = integer(8, false, false)},
+      {.id = AV_CODEC_ID_PCM_S8, .layout = integer(8, false)},
+      {.id = AV_CODEC_ID_PCM_S16LE, .layout = integer(16, false)},
+      {.id = AV_CODEC_ID_PCM_S16BE, .layout = integer(16, true)},
+      {.id = AV_CODEC_ID_PCM_S24LE, .layout = integer(24, false)},
+      {.id = AV_CODEC_ID_PCM_S24BE, .layout = integer(24, true)},
+      {.id = AV_CODEC_ID_PCM_S32LE, .layout = integer(32, false)},
+      {.id = AV_CODEC_ID_PCM_S32BE, .layout = integer(32, true)},
+      {.id = AV_CODEC_ID_PCM_F32LE, .layout = floating(32, false)},
+      {.id = AV_CODEC_ID_PCM_F32BE, .layout = floating(32, true)},
+      {.id = AV_CODEC_ID_PCM_F64LE, .layout = floating(64, false)},
+      {.id = AV_CODEC_ID_PCM_F64BE, .layout = floating(64, true)},
+  });
+  for (const PcmFormat& format : kFormats) {
+    if (format.id == id) {
+      return format.layout;
+    }
+  }
+  return std::nullopt;
 }
 
 Rational RationalOf(AVRational value) {
@@ -157,9 +214,16 @@ absl::Status StatusOfAvError(int error, std::string_view what) {
   return absl::InternalError(message);
 }
 
-bool IsPlayableKind(const AVStream& stream) {
+bool IsStillPicture(const AVStream& stream, std::string_view container) {
+  const AVCodecID codec = stream.codecpar->codec_id;
+  return (codec == AV_CODEC_ID_MJPEG || codec == AV_CODEC_ID_PNG) &&
+         (stream.nb_frames == 1 || container.starts_with("matroska"));
+}
+
+bool IsPlayableKind(const AVStream& stream, std::string_view container) {
   const AVMediaType type = stream.codecpar->codec_type;
-  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0) {
+  if ((stream.disposition & AV_DISPOSITION_ATTACHED_PIC) != 0 ||
+      IsStillPicture(stream, container)) {
     return false;
   }
   return type == AVMEDIA_TYPE_VIDEO || type == AVMEDIA_TYPE_AUDIO;
@@ -170,6 +234,19 @@ bool IsEncrypted(const AVStream& stream) {
   return av_packet_side_data_get(parameters.coded_side_data,
                                  parameters.nb_coded_side_data,
                                  AV_PKT_DATA_ENCRYPTION_INIT_INFO) != nullptr;
+}
+
+VideoRotation RotationOf(const AVCodecParameters& parameters) {
+  const AVPacketSideData* side = av_packet_side_data_get(
+      parameters.coded_side_data, parameters.nb_coded_side_data,
+      AV_PKT_DATA_DISPLAYMATRIX);
+  std::array<int32_t, kDisplayMatrixTerms> matrix{};
+  if (side == nullptr || side->data == nullptr || side->size < sizeof(matrix)) {
+    return VideoRotation::kNone;
+  }
+  std::memcpy(matrix.data(), side->data, sizeof(matrix));
+  return VideoRotationFromDisplayMatrix(matrix[0], matrix[1], matrix[3],
+                                        matrix[4]);
 }
 
 StreamInfo InfoOf(const AVStream& stream) {
@@ -207,6 +284,7 @@ StreamInfo InfoOf(const AVStream& stream) {
                    .matrix = ColorValue(parameters.color_space),
                    .full_range = parameters.color_range == AVCOL_RANGE_JPEG,
                    .chroma_siting = ChromaSiting::kUnspecified};
+    video.rotation = RotationOf(parameters);
     info.format = video;
   } else {
     AudioInfo audio;
@@ -259,8 +337,96 @@ void ApplySkipSamples(const AVPacket& packet, const StreamInfo& info,
 
 struct TrackState {
   StreamInfo info;
+  std::optional<codec::PcmLayout> pcm_layout;
   std::deque<EncodedSample> queue;
+  bool dropped = false;
 };
+
+absl::Status ConfigureAlac(const SharedBytes& data, StreamInfo& info) {
+  constexpr size_t kFullBoxHeaderBytes = 4;
+  const auto record = codec::FindAlacSpecificConfig(data.span());
+  if (!record.ok()) {
+    return record.status();
+  }
+  const auto config = codec::ParseAlacSpecificConfig(*record);
+  if (!config.ok()) {
+    return config.status();
+  }
+  const size_t offset =
+      static_cast<size_t>(record->data() - data.span().data());
+  if (offset >= kFullBoxHeaderBytes) {
+    info.codec_config = data.Slice(offset - kFullBoxHeaderBytes,
+                                   kFullBoxHeaderBytes + record->size())
+                            .value_or(SharedBytes{});
+  } else {
+    std::vector<uint8_t> payload(kFullBoxHeaderBytes);
+    payload.insert(payload.end(), record->begin(), record->end());
+    info.codec_config = SharedBytes::Adopt(std::move(payload));
+  }
+  info.codec_string = codec::FormatCodecString(codec::ToCodec(*config));
+  info.format = codec::ToAudioInfo(*config);
+  return absl::OkStatus();
+}
+
+absl::Status ConfigureLosslessTrack(const AVCodecParameters& parameters,
+                                    TrackState& track) {
+  if (track.info.codec == CodecId::kAlac) {
+    return ConfigureAlac(track.info.codec_config, track.info);
+  }
+  track.pcm_layout = PcmLayoutOf(parameters.codec_id);
+  if (!track.pcm_layout.has_value()) {
+    return absl::OkStatus();
+  }
+  if (parameters.bits_per_coded_sample > 0 &&
+      std::cmp_not_equal(parameters.bits_per_coded_sample,
+                         track.pcm_layout->bits_per_sample)) {
+    return absl::InvalidArgumentError("unsupported PCM bit depth");
+  }
+  const int channels = parameters.ch_layout.nb_channels;
+  if (channels < 1 || channels > codec::kMaxPcmChannels ||
+      parameters.sample_rate <= 0) {
+    return absl::InvalidArgumentError("PCM channel count or sample rate");
+  }
+  track.info.codec = CodecId::kPcm;
+  track.info.codec_config = {};
+  track.info.codec_string =
+      codec::FormatCodecString(codec::ToCodec(*track.pcm_layout));
+  auto audio =
+      codec::ToAudioInfo(*track.pcm_layout, parameters.sample_rate, channels);
+  if (parameters.ch_layout.order == AV_CHANNEL_ORDER_NATIVE) {
+    audio.channel_mask =
+        av_channel_layout_subset(&parameters.ch_layout, UINT64_MAX);
+  }
+  track.info.format = audio;
+  return absl::OkStatus();
+}
+
+void WarnSkippedTrack(const AVStream& stream, std::string_view reason) {
+  const AVCodecParameters& parameters = *stream.codecpar;
+  LUX_LOG(kDemux, kWarning)
+          .Field("track", stream.index)
+          .Field("type", parameters.codec_type == AVMEDIA_TYPE_AUDIO ? "audio"
+                                                                     : "video")
+          .Field("format", avcodec_get_name(parameters.codec_id))
+          .Field("reason", reason)
+      << "skipping a track that cannot be played";
+}
+
+SharedBytes CanonicalPacket(const SharedBytes& data,
+                            const codec::PcmLayout& layout, int channels) {
+  const size_t frame_bytes =
+      codec::PcmBytesPerSample(layout) * static_cast<size_t>(channels);
+  const size_t whole = data.size() - (data.size() % frame_bytes);
+  if (whole == 0) {
+    return {};
+  }
+  if (!codec::IsCanonicalPcm(layout)) {
+    return SharedBytes::Adopt(
+        codec::ToCanonicalPcm(layout, data.span().first(whole)));
+  }
+  return whole == data.size() ? data
+                              : data.Slice(0, whole).value_or(SharedBytes{});
+}
 
 struct Work {
   bool seek = false;
@@ -309,6 +475,7 @@ class Session final : public FallbackDemuxer {
       return absl::FailedPreconditionError("the track has an open grant");
     }
     grants_[track_id] = max_samples;
+    requested_.insert(track_id);
     wake_.notify_all();
     return absl::OkStatus();
   }
@@ -496,7 +663,7 @@ class Session final : public FallbackDemuxer {
     info.container = format_->iformat != nullptr ? format_->iformat->name : "";
     const std::span<AVStream*> streams(format_->streams, format_->nb_streams);
     for (AVStream* stream : streams) {
-      if (!IsPlayableKind(*stream)) {
+      if (!IsPlayableKind(*stream, info.container)) {
         stream->discard = AVDISCARD_ALL;
         continue;
       }
@@ -506,6 +673,16 @@ class Session final : public FallbackDemuxer {
       }
       TrackState track;
       track.info = InfoOf(*stream);
+      const absl::Status configured =
+          ConfigureLosslessTrack(*stream->codecpar, track);
+      if (!configured.ok()) {
+        WarnSkippedTrack(*stream, configured.message());
+        stream->discard = AVDISCARD_ALL;
+        continue;
+      }
+      if (track.info.codec == CodecId::kUnknown) {
+        WarnSkippedTrack(*stream, "unsupported codec");
+      }
       info.streams.push_back(track.info);
       tracks_.emplace(track.info.track_id, std::move(track));
     }
@@ -587,7 +764,7 @@ class Session final : public FallbackDemuxer {
 
   absl::Status Serve(const Work& work) {
     TrackState& track = tracks_.at(work.track_id);
-    while (track.queue.empty() && !end_of_file_) {
+    while (track.queue.empty() && !track.dropped && !end_of_file_) {
       if (interrupt_.load() || seek_flag_.load()) {
         return absl::OkStatus();
       }
@@ -647,21 +824,42 @@ class Session final : public FallbackDemuxer {
       av_packet_unref(packet_.get());
       return absl::OkStatus();
     }
+    if (found->second.dropped) {
+      av_packet_unref(packet_.get());
+      return absl::OkStatus();
+    }
     auto sample = MapPacket(*packet_, found->second);
     av_packet_unref(packet_.get());
     if (!sample.ok()) {
       return sample.status();
     }
-    found->second.queue.push_back(*std::move(sample));
+    std::optional<EncodedSample>& mapped = *sample;
+    if (!mapped.has_value() ||
+        (found->second.pcm_layout.has_value() && mapped->data.empty())) {
+      return absl::OkStatus();
+    }
+    found->second.queue.push_back(*std::move(mapped));
     if (found->second.queue.size() > kMaxQueuedPackets) {
-      return absl::ResourceExhaustedError(
-          "the container interleaves its streams too far apart");
+      return DropIfNeverRequested(found->first, found->second);
     }
     return absl::OkStatus();
   }
 
-  static absl::StatusOr<EncodedSample> MapPacket(const AVPacket& packet,
-                                                 TrackState& track) {
+  absl::Status DropIfNeverRequested(uint32_t track_id, TrackState& track) {
+    {
+      const std::scoped_lock lock(mutex_);
+      if (requested_.contains(track_id)) {
+        return absl::ResourceExhaustedError(
+            "the container interleaves its streams too far apart");
+      }
+    }
+    track.dropped = true;
+    track.queue.clear();
+    return absl::OkStatus();
+  }
+
+  absl::StatusOr<std::optional<EncodedSample>> MapPacket(const AVPacket& packet,
+                                                         TrackState& track) {
     if (av_packet_get_side_data(&packet, AV_PKT_DATA_ENCRYPTION_INFO,
                                 nullptr) != nullptr) {
       return absl::UnimplementedError("an encrypted packet");
@@ -670,12 +868,39 @@ class Session final : public FallbackDemuxer {
     const uint8_t* extradata = av_packet_get_side_data(
         &packet, AV_PKT_DATA_NEW_EXTRADATA, &extradata_size);
     EncodedSample sample;
-    if (extradata != nullptr && extradata_size > 0) {
-      track.info.codec_config = SharedBytes::Copy({extradata, extradata_size});
+    if (extradata != nullptr && extradata_size > 0 &&
+        !track.pcm_layout.has_value()) {
+      auto config = SharedBytes::Copy({extradata, extradata_size});
+      if (track.info.codec == CodecId::kAlac) {
+        absl::Status configured = ConfigureAlac(config, track.info);
+        if (!configured.ok()) {
+          {
+            const std::scoped_lock lock(mutex_);
+            if (requested_.contains(track.info.track_id)) {
+              return configured;
+            }
+            track.dropped = true;
+            track.queue.clear();
+          }
+          const std::span<AVStream*> streams(format_->streams,
+                                             format_->nb_streams);
+          AVStream& stream = *streams[track.info.track_id];
+          WarnSkippedTrack(stream, configured.message());
+          stream.discard = AVDISCARD_ALL;
+          return std::nullopt;
+        }
+      } else {
+        track.info.codec_config = std::move(config);
+      }
       sample.config_change = std::make_shared<const StreamInfo>(track.info);
     }
     sample.track_id = track.info.track_id;
     sample.data = WrapPacket(packet);
+    if (track.pcm_layout.has_value()) {
+      const auto& audio = std::get<AudioInfo>(track.info.format);
+      sample.data =
+          CanonicalPacket(sample.data, *track.pcm_layout, audio.channel_count);
+    }
     sample.dts = TimestampOf(packet.dts, track.info.time_base);
     sample.pts =
         TimestampOf(packet.pts == AV_NOPTS_VALUE ? packet.dts : packet.pts,
@@ -683,7 +908,8 @@ class Session final : public FallbackDemuxer {
     if (packet.duration > 0) {
       sample.duration = TimestampOf(packet.duration, track.info.time_base);
     }
-    sample.key_frame = (packet.flags & AV_PKT_FLAG_KEY) != 0;
+    sample.key_frame =
+        track.pcm_layout.has_value() || (packet.flags & AV_PKT_FLAG_KEY) != 0;
     ApplySkipSamples(packet, track.info, sample);
     return sample;
   }
@@ -698,6 +924,7 @@ class Session final : public FallbackDemuxer {
   std::map<uint32_t, size_t> grants_;
   std::set<uint32_t> ended_;
   std::set<uint32_t> track_ids_;
+  std::set<uint32_t> requested_;
   std::optional<MediaTime> pending_seek_;
   bool opened_ = false;
   bool seekable_ = false;

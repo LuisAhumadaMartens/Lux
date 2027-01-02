@@ -65,6 +65,28 @@
       "rule": "zlib-acknowledgement-requires-version-specific-review"
     }
   },
+  "reviewed_platform_sdks": [
+    {
+      "artefact": "com.google.ads.interactivemedia.v3:interactivemedia",
+      "decision": "Approved by the maintainer on 2026-12-25 (decision 184) for a separate opt-in package only; the core packages never link it.",
+      "licence": "Android Software Development Kit License",
+      "licence_url": "https://developer.android.com/studio/terms.html",
+      "module": "antumbra/android/ima",
+      "obligations": "Lux distributes no IMA code: the published module declares a Maven dependency that the application resolves from Google's repository under Google's terms.",
+      "version": "3.40.0"
+    }
+  ],
+  "reviewed_test_dependencies": [
+    {
+      "artefact": "com.android.tools:desugar_jdk_libs",
+      "decision": "Approved by the maintainer on 2026-12-29 (decision 331) for IMA emulator tests only. The GPL and AGPL deny rule still applies to Lux packages.",
+      "licence": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "licence_url": "https://github.com/google/desugar_jdk_libs/blob/73170c345e6a762fc6a1f0301bb15218850023ef/LICENSE",
+      "module": "antumbra/android/ima",
+      "obligations": "The dependency may enter only the IMA instrumented test APK. No release AAR or POM may contain or declare it.",
+      "version": "2.1.5"
+    }
+  ],
   "reviewed_exceptions": [
     {
       "baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",

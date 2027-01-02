@@ -77,7 +77,8 @@ class LinkDriver final : public PresenterObserver {
   void OnRefreshDue(const RefreshDeadline& /*deadline*/) override {
     if (submit) {
       const uint64_t start = SDL_GetTicksNS();
-      status = PresentDesktopWindowFrame(*port_, window_, MediaTime::Zero());
+      status =
+          PresentDesktopWindowFrame(*port_, window_, MediaTime::Zero(), false);
       present_ns = SDL_GetTicksNS() - start;
     }
     ran = true;
@@ -115,6 +116,12 @@ class QueuedFrames final : public VideoFrameSource {
 
 class VideoToolboxWindowTest : public ::testing::Test {
  protected:
+  void SetUp() override {
+    if (!testing::PrepareTestWindows()) {
+      GTEST_SKIP() << testing::kNativeWindowsSkipMessage;
+    }
+  }
+
   void TearDown() override {
     if (observer_.Attached() != nullptr && driver_ != nullptr) {
       observer_.Attached()->SetObserver(nullptr);

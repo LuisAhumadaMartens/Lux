@@ -14,6 +14,7 @@ internal interface LuxMediaBindings {
     fun setTextTrackMode(handle: Long, index: Int, mode: Int)
     fun addTextTrack(handle: Long, kind: Int, label: ByteArray, language: ByteArray): Int
     fun addTextTrackFromUrl(handle: Long, kind: Int, url: ByteArray, label: ByteArray, language: ByteArray): Int
+    fun removeTextTrack(handle: Long, index: Int)
     fun activeCueCount(handle: Long, index: Int): Int
     fun activeCue(handle: Long, index: Int, cue: Int, longs: LongArray, doubles: DoubleArray): ByteArray
     fun cueCount(handle: Long, index: Int): Int
@@ -58,13 +59,19 @@ internal interface LuxMediaBindings {
     ): Boolean
 
     fun setClientSideAdBreaks(handle: Long, ids: ByteArray, idSizes: IntArray, values: DoubleArray): Boolean
-    fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?)
+    fun setAdTimeMapping(handle: Long, adapter: LuxAdTimeMappingAdapter?): Boolean
     fun reportClientSideAdBreak(handle: Long, id: ByteArray, time: Double): Boolean
     fun endClientSideAdBreak(handle: Long)
     fun adBreakCount(handle: Long): Int
     fun adBreak(handle: Long, index: Int, doubles: DoubleArray, flags: IntArray): ByteArray
     fun currentAdBreak(handle: Long, doubles: DoubleArray, flags: IntArray): ByteArray?
     fun getCurrentAdBreakTime(handle: Long): Double
+    fun prepareLinearAd(handle: Long, url: ByteArray): Boolean
+    fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean
+    fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean
+    fun setLinearAdPaused(handle: Long, paused: Boolean)
+    fun setLinearAdBreakTime(handle: Long, seconds: Double)
+    fun endLinearAd(handle: Long)
     fun canSkipAdBreak(handle: Long): Boolean
     fun skipAdBreak(handle: Long): Boolean
     fun setAdRestrictionsEnabled(handle: Long, enabled: Boolean)
@@ -112,6 +119,8 @@ internal object NativeMediaBindings : LuxMediaBindings {
         label: ByteArray,
         language: ByteArray,
     ): Int = LuxNative.addTextTrackFromUrl(handle, kind, url, label, language)
+
+    override fun removeTextTrack(handle: Long, index: Int) = LuxNative.removeTextTrack(handle, index)
 
     override fun activeCueCount(handle: Long, index: Int): Int = LuxNative.activeCueCount(handle, index)
 
@@ -194,6 +203,21 @@ internal object NativeMediaBindings : LuxMediaBindings {
         LuxNative.currentAdBreak(handle, doubles, flags)
 
     override fun getCurrentAdBreakTime(handle: Long): Double = LuxNative.getCurrentAdBreakTime(handle)
+
+    override fun prepareLinearAd(handle: Long, url: ByteArray): Boolean = LuxNative.prepareLinearAd(handle, url)
+
+    override fun startLinearAd(handle: Long, url: ByteArray, breakId: ByteArray): Boolean =
+        LuxNative.startLinearAd(handle, url, breakId)
+
+    override fun linearAd(handle: Long, prepared: Boolean, doubles: DoubleArray, ints: IntArray): Boolean =
+        LuxNative.linearAd(handle, prepared, doubles, ints)
+
+    override fun setLinearAdPaused(handle: Long, paused: Boolean) = LuxNative.setLinearAdPaused(handle, paused)
+
+    override fun setLinearAdBreakTime(handle: Long, seconds: Double) =
+        LuxNative.setLinearAdBreakTime(handle, seconds)
+
+    override fun endLinearAd(handle: Long) = LuxNative.endLinearAd(handle)
 
     override fun canSkipAdBreak(handle: Long): Boolean = LuxNative.canSkipAdBreak(handle)
 

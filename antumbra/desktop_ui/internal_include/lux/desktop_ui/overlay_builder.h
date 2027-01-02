@@ -40,8 +40,12 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
   void SetInterfaceFaces(
       std::shared_ptr<const FontFace> primary,
       std::shared_ptr<const FontFace> system,
-      std::shared_ptr<const SystemFallback> fallback = nullptr);
-  void SetBeforeBuild(std::function<void()> before_build) {
+      std::shared_ptr<const SystemFallback> fallback = nullptr,
+      std::vector<std::shared_ptr<const FontFace>> intermediate_faces = {});
+  using BeforeBuild =
+      std::function<void(const penumbra::desktop::OverlayTargetInfo&)>;
+
+  void SetBeforeBuild(BeforeBuild before_build) {
     before_build_ = std::move(before_build);
   }
 
@@ -82,38 +86,72 @@ class UiOverlayBuilder final : public penumbra::desktop::OverlaySource {
     bool used = false;
   };
 
+  struct Motion {
+    Affine transform;
+    float opacity = 1.0F;
+  };
+
   UiOverlayBuilder(std::shared_ptr<const FontFace> font, int glyph_atlas_size,
                    IconSet icons);
 
   bool Build(const penumbra::desktop::OverlayTargetInfo& target,
              bool allow_failure);
   void AppendBox(const RoundedRectCommand& box, float density);
+  void AppendShade(const ShadeCommand& shade, float density);
+  void AppendFade(const FadeCommand& fade, float density);
+  void AppendHalo(const HaloCommand& halo, float density);
+  void AppendCutBar(const CutBarCommand& bar, float density);
+  void AppendSoftShadow(const SoftShadowCommand& shadow, float density);
   void AppendIcon(const IconCommand& icon, float density);
+  void AppendRounded(const Quad& quad, float radius,
+                     const penumbra::desktop::OverlayVertex& prototype);
+  void AppendIconShadow(const IconShadow& shadow, const Quad& icon,
+                        float density);
+  void PushMotion(const PushMotionCommand& command, float density);
+  [[nodiscard]] Rect Moved(const Rect& rect, float density) const;
   bool AppendGlyph(const GlyphCommand& glyph, float density,
                    bool allow_failure);
   void AppendQuad(const Quad& quad,
-                  const penumbra::desktop::OverlayVertex& prototype);
+                  const penumbra::desktop::OverlayVertex& prototype,
+                  std::optional<float> bottom_alpha = std::nullopt);
   void CloseBatch(const penumbra::desktop::PixelRect& scissor);
   void SelectImage(std::uint64_t key,
                    const penumbra::desktop::PixelRect& scissor);
   std::uint64_t ImageKeyFor(
       const std::shared_ptr<const umbra::player::BitmapCue>& image);
-  void AppendImage(const ImageCommand& image, float density);
+  void AppendImage(const ImageCommand& image, float density,
+                   const penumbra::desktop::PixelRect& scissor);
+  [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassBackdrop(
+      const Rect& rect, float radius, float density,
+      const penumbra::desktop::PixelRect& box);
+  [[nodiscard]] penumbra::desktop::OverlayVertexRange AppendGlassSolid(
+      const Rect& rect, float radius, const Rgba& colour, float density);
+  void AppendGlass(const GlassCommand& glass,
+                   const penumbra::desktop::OverlayTargetInfo& target,
+                   const penumbra::desktop::PixelRect& scissor);
+  void ApplyUnbatched(const DrawCommand& command,
+                      const penumbra::desktop::OverlayTargetInfo& target,
+                      const penumbra::desktop::PixelRect& scissor);
   void CollectImageUpdates();
   absl::Status EnsureIcons(float density);
   void CollectAtlasUpdates();
 
   std::shared_ptr<const FontFace> font_;
   std::shared_ptr<const FontFace> system_font_;
+  std::vector<std::shared_ptr<const FontFace>> intermediate_faces_;
   std::shared_ptr<const SystemFallback> system_fallback_;
   std::shared_ptr<const CaptionFonts> caption_fonts_;
   GlyphAtlas atlas_;
   IconSet icon_set_;
   std::optional<IconCoverageAtlas> icons_;
   DrawList draw_list_;
-  std::function<void()> before_build_;
+  std::vector<Motion> motions_;
+  std::size_t spare_used_ = 0;
+  bool short_of_cells_ = false;
+  BeforeBuild before_build_;
   std::vector<penumbra::desktop::OverlayVertex> vertices_;
   std::vector<penumbra::desktop::OverlayBatch> batches_;
+  std::vector<penumbra::desktop::OverlayGlass> glass_;
   std::vector<penumbra::desktop::OverlayAtlasUpdate> updates_;
   std::vector<std::uint8_t> glyph_region_;
   std::vector<std::uint8_t> icon_region_;

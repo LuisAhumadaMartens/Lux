@@ -1,12 +1,10 @@
 # Animating a theme
 
 **Status:** `lux-theme check` validates animations, the resolver in `umbra::theme` resolves them and
-`lux-theme import-lottie` converts them from Lottie files. No player draws them yet, so a theme with animations looks
-the same as one without. Playback is tracked for the [web](https://github.com/LuisAhumadaMartens/lux/issues/1765),
-[desktop](https://github.com/LuisAhumadaMartens/lux/issues/1766),
-[Apple](https://github.com/LuisAhumadaMartens/lux/issues/1767) and
-[Android](https://github.com/LuisAhumadaMartens/lux/issues/1768) players. What this guide says a player does is what
-those renderers have to do.
+`lux-theme import-lottie` converts them from Lottie files. The [web element](../architecture/web-player-element.md#theme-animations)
+and the [desktop player](../architecture/desktop-ui.md#theme-animations) play them and document which slots they
+animate. Playback is tracked for [Apple](https://github.com/LuisAhumadaMartens/Lux/issues/1767) and
+[Android](https://github.com/LuisAhumadaMartens/Lux/issues/1768).
 
 A Lux theme animates through data in `theme.json`. You describe keyframes over vector properties, and the player
 plays them. There is no script, no expression and no ready-made effect: Lux gives you slots and primitives, and
@@ -17,6 +15,10 @@ the animation is yours to design. The official themes are made from the same pri
 A slot is a moment the player can animate. The player decides when a slot plays, and your theme decides what
 plays. Each entry of the `animations` member names a slot. Give a slot one animation, or leave it out and nothing
 animates there.
+
+The player's reduced-motion preference selects the motion context. Supply reduced alternatives in the theme
+for transitions that need them. See [settings ownership](../architecture/settings-ownership.md) for the boundary
+between that preference and theme presentation.
 
 | Slot | Kind | Direction | Plays when | What you can target |
 |------|------|-----------|------------|---------------------|
@@ -30,6 +32,10 @@ animates there.
 | `fullscreenToggle` | transition | reversible | The player enters or leaves full screen | `icon`, `icon.<part>` |
 | `seek` | transition | mirrored | A step seek by key, button or double tap | `icon` (the `seek_back` or `seek_forward` feedback icon), `icon.<part>`, `decoration.<name>` |
 | `scrub` | transition | reversible | Scrubbing starts or ends | `knob`, `track`, `preview` |
+| `menu.open` | transition | forwards | A menu opens | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.page` | transition | forwards | A menu changes page | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
+| `menu.choice` | transition | forwards | The selected choice changes | `menu.selection` |
+| `menu.close` | transition | forwards | A menu closes | `menu`, `menu.header`, `menu.categories`, `menu.page`, `menu.rows` |
 | `error` | transition | forwards | An error message appears | `icon` (the `error` icon), `icon.<part>`, `region.<name>` |
 
 A **transition** plays once, and a **loop** repeats for as long as its state lasts. The direction says how a
@@ -50,6 +56,12 @@ A **part** is a shape in an icon's SVG file that has an `id`. `icon.arc` targets
 their own connection states. Their glyphs expose no parts to tracks, and `airplay` and `cast` cannot supply path or
 clip geometry.
 
+Menu tracks target the menu container, header, category list, active page, choice rows or selection
+indicator. The role names apply across menu pages. They support opacity, translation, scale and
+rotation. Use contract version 2 for these slots. On web and desktop, declaring a slot enables the
+menu style's transition for that event. These renderers use the style's own timing and motion.
+Reduced motion makes all four events immediate.
+
 ### End at rest
 
 A transition must leave behind the same picture as no animation at all, so that a player can skip it. In the state it
@@ -63,7 +75,8 @@ Something that is not on screen in that state, such as the hidden controls, can 
 |-------|-------------------|
 | `playPause`, `fullscreenToggle`, `captionsToggle` | First and last, because they also play backwards |
 | `scrub` | First and last, except the first of a `preview` track |
-| `controls.show`, `volume`, `error` | Last |
+| `controls.show`, `volume`, `error`, `menu.open`, `menu.page`, `menu.choice` | Last |
+| `menu.close` | First |
 | `controls.hide`, `seek` | None, because the target is gone afterwards |
 
 The check does not cover everything. Make these come to rest yourself: colour tracks, `stop_offset` and `clip` tracks,
@@ -137,7 +150,7 @@ samples of its response over the segment, so every player draws the same curve.
 
 These are small on purpose. They show how the primitives fit together, not what your theme should look like. Each JSON
 file holds an `animations` member to merge into `theme.json`, and each SVG file replaces the icon of the same name in
-the theme's `icons` folder. They work on top of a copy of the [classic theme](../../themes/classic/theme.json), and the
+the theme's `icons` folder. They work on top of a copy of the [Daylight theme](../../themes/daylight/theme.json), and the
 tests run `lux-theme check` on each of them in that way.
 
 ### Showing the controls
@@ -342,7 +355,23 @@ grey.
 
 An easing between two colours that bends so sharply that samples cannot follow it is rejected.
 
+## Television motion
+
+With contract 3, a playback slot can carry a `tv` variant beside its `reduced` variant.
+It has its own tracks and timing in the same form as the base animation. On television, Lux plays
+the `tv` variant during normal motion when supplied and uses the base animation otherwise.
+Reduced motion takes precedence. The four settings menu slots take their motion from the menu style.
+
+To slide the bottom bar and its separate edge line together, give both regions the same
+`translate` track and set `bottom_height` on each. The vertical fraction then uses the bottom
+region's height. An optional `desktop_scale` adjusts the reference for native layout, and
+`extra_px` adds a fixed length to the scaled reference. Official themes use a vertical fraction
+of 1 and 45 extra pixels for television. The bottom translate track also moves the caption clearance
+between its resting and raised positions.
+
 ## Reduced motion
+
+The four menu slots play no animation under reduced motion. Leave out `reduced` on all menu slots.
 
 When a person asks their device for less motion, a slot plays its `reduced` variant if you wrote one, and
 nothing otherwise: a transition jumps to its end, and a loop shows the still icon. You cannot switch this off.
@@ -355,7 +384,7 @@ A `reduced` variant has its own `tracks` and `duration_ms`, and a reduced loop c
 
 | Limit | Value |
 |-------|-------|
-| Animations in a slot | 1 |
+| Animations in a playback slot | 1 base animation, with optional television and reduced variants |
 | Tracks in an animation | 1 to 16 |
 | Keyframes in a track | 2 to 16 |
 | Stagger across all targets of a track | 400 ms |

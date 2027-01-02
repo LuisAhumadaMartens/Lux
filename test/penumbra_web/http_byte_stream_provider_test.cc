@@ -211,19 +211,19 @@ TEST_F(HttpByteStreamProviderTest,
 }
 
 TEST_F(HttpByteStreamProviderTest,
-       ATextResponseDoesNotTrustItsContentLengthBecauseItMayBeCompressed) {
+       ADecodedResponseWithVisibleEncodingStreamsToCompletion) {
   ASSERT_TRUE(Open().ok());
-  ASSERT_TRUE(
-      Wire()
-          .OnResponse(Head(
-              200, {{.name = "Content-Length", .value = "910"},
-                    {.name = "Content-Type", .value = "application/dash+xml"}}))
-          .ok());
+  auto head = Head(200, {{.name = "Content-Length", .value = "3"},
+                         {.name = "Content-Encoding", .value = "gzip"},
+                         {.name = "Content-Type", .value = "text/vtt"}});
+  head.body_may_be_decoded = true;
+  ASSERT_TRUE(Wire().OnResponse(std::move(head)).ok());
   EXPECT_FALSE(recorder_->info.size.has_value());
   EXPECT_FALSE(recorder_->info.seekable);
-  ASSERT_TRUE(Wire().OnChunk(Chunk(std::vector<uint8_t>(3060, 'x'))).ok());
+  ASSERT_TRUE(Wire().OnChunk(Chunk({1, 2, 3})).ok());
+  ASSERT_TRUE(Wire().OnChunk(Chunk({4, 5})).ok());
   ASSERT_TRUE(Wire().OnComplete({}).ok());
-  EXPECT_EQ(recorder_->data.size(), 3060U);
+  EXPECT_THAT(recorder_->data, ElementsAre(1, 2, 3, 4, 5));
   EXPECT_EQ(recorder_->ends, 1);
 }
 
@@ -233,32 +233,35 @@ class UntrustedLengthTest : public HttpByteStreamProviderTest,
 
 TEST_P(UntrustedLengthTest, TheContentLengthIsNotReportedAsTheSize) {
   ASSERT_TRUE(Open().ok());
-  ASSERT_TRUE(Wire()
-                  .OnResponse(Head(
-                      200, {{.name = "Content-Length", .value = "9"},
-                            {.name = "Content-Type", .value = GetParam()}}))
-                  .ok());
+  auto head = Head(200, {{.name = "Content-Length", .value = "3"},
+                         {.name = "Content-Type", .value = GetParam()}});
+  head.body_may_be_decoded = true;
+  ASSERT_TRUE(Wire().OnResponse(std::move(head)).ok());
   EXPECT_FALSE(recorder_->info.size.has_value());
-  EXPECT_FALSE(recorder_->info.seekable);
+  ASSERT_TRUE(Wire().OnChunk(Chunk({1, 2, 3, 4, 5})).ok());
+  ASSERT_TRUE(Wire().OnComplete({}).ok());
+  EXPECT_THAT(recorder_->data, ElementsAre(1, 2, 3, 4, 5));
+  EXPECT_EQ(recorder_->ends, 1);
 }
 
 INSTANTIATE_TEST_SUITE_P(Types, UntrustedLengthTest,
                          ::testing::Values("application/vnd.apple.mpegurl",
                                            "text/vtt; charset=utf-8",
-                                           "application/octet-stream"));
+                                           "application/octet-stream", ""));
 
 class TrustedLengthTest : public HttpByteStreamProviderTest,
                           public ::testing::WithParamInterface<const char*> {};
 
 TEST_P(TrustedLengthTest, TheContentLengthIsTheSize) {
-  ASSERT_TRUE(Open().ok());
-  ASSERT_TRUE(Wire()
-                  .OnResponse(Head(
-                      200, {{.name = "Content-Length", .value = "9"},
-                            {.name = "Content-Type", .value = GetParam()}}))
-                  .ok());
-  EXPECT_THAT(recorder_->info.size, Eq(std::optional<uint64_t>(9)));
-  EXPECT_TRUE(recorder_->info.seekable);
+  for (const bool body_may_be_decoded : {false, true}) {
+    ASSERT_TRUE(Open().ok());
+    auto head = Head(200, {{.name = "Content-Length", .value = "9"},
+                           {.name = "Content-Type", .value = GetParam()}});
+    head.body_may_be_decoded = body_may_be_decoded;
+    ASSERT_TRUE(Wire().OnResponse(std::move(head)).ok());
+    EXPECT_THAT(recorder_->info.size, Eq(std::optional<uint64_t>(9)));
+    EXPECT_TRUE(recorder_->info.seekable);
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(Types, TrustedLengthTest,
@@ -305,10 +308,11 @@ TEST_F(HttpByteStreamProviderTest, OpenEndedRangeHasNoLength) {
 
 TEST_F(HttpByteStreamProviderTest, PartialContentReportsTheTotalSize) {
   ASSERT_TRUE(Open(100, 50).ok());
-  ASSERT_TRUE(Wire()
-                  .OnResponse(Head(206, {{.name = "Content-Range",
-                                          .value = "bytes 100-149/1000"}}))
-                  .ok());
+  auto head =
+      Head(206, {{.name = "Content-Range", .value = "bytes 100-149/1000"},
+                 {.name = "Content-Length", .value = "50"}});
+  head.body_may_be_decoded = true;
+  ASSERT_TRUE(Wire().OnResponse(std::move(head)).ok());
   EXPECT_TRUE(recorder_->info.seekable);
   EXPECT_THAT(recorder_->info.size, Eq(std::optional<uint64_t>(1000)));
   const absl::Status status =
@@ -449,6 +453,8 @@ TEST_F(HttpByteStreamProviderTest, MapsHttpErrorsToStatusCodes) {
   ASSERT_EQ(recorder_->errors.size(), 2U);
   EXPECT_EQ(recorder_->errors[0].code(), absl::StatusCode::kNotFound);
   EXPECT_EQ(recorder_->errors[1].code(), absl::StatusCode::kUnavailable);
+  EXPECT_EQ(HttpStatusOf(recorder_->errors[0]), 404);
+  EXPECT_EQ(HttpStatusOf(recorder_->errors[1]), 503);
 }
 
 TEST_F(HttpByteStreamProviderTest, RejectsEncodedResponses) {

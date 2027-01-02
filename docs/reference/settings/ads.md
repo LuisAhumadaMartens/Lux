@@ -2,7 +2,7 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-34 settings in the `ads` namespace. See the [settings reference index](README.md).
+36 settings in the `ads` namespace. See the [settings reference index](README.md).
 
 <a id="ads.beacon.timeout_ms"></a>
 
@@ -166,6 +166,24 @@ Enables IMA SDK debug mode. The default is `false`; on the next load, apply it b
 | Stability | Experimental |
 | Since | 0.1.0 |
 
+<a id="ads.ima.load_video_timeout_ms"></a>
+
+## `ads.ima.load_video_timeout_ms`
+
+How long the IMA SDK for Android waits for the media of an ad to open before it gives the ad up. The default is 8000, the SDK's own.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `8000` |
+| Range | `1000` to `60000` |
+| Unit | `ms` |
+| Platforms | Android, Google TV |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="ads.ima.locale"></a>
 
 ## `ads.ima.locale`
@@ -186,14 +204,14 @@ IMA UI language. An empty value uses the browser or app language. On the next lo
 
 ## `ads.ima.max_redirects`
 
-Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. The SDK shares this value across one page, so the load that starts last decides it.
+Highest number of VAST wrapper redirects the IMA SDK follows before the ad request fails. The default is 4, the IMA default, and the supported range is 1 to 10. On the web, the SDK shares this value across one page, so the load that starts last decides it.
 
 | Field | Value |
 |-------|-------|
 | Type | `integer` |
 | Default | `4` |
 | Range | `1` to `10` |
-| Platforms | Web |
+| Platforms | Android, Google TV, Web |
 | Mutability | Next load |
 | Audience | Integrator |
 | Stability | Experimental |
@@ -549,6 +567,27 @@ Shows the current ad position in its pod.
 | Audience | Integrator |
 | Stability | Experimental |
 | Since | 0.1.0 |
+
+<a id="ads.unsupported_model"></a>
+
+## `ads.unsupported_model`
+
+Controls how a load handles an unsupported ad model under ADR-0086. The first ad breaks or mapping of a load commit it to one model. When that model cannot be presented, play_content plays the content without ads and fail ends the load with AdModelUnavailable. Ad offers are not applied yet.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"play_content"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `play_content` | Play the content without ads, with the ad model `none`. |
+| `fail` | End the load with the fatal error `AdModelUnavailable`. |
 
 <a id="ads.vast.max_response_bytes"></a>
 

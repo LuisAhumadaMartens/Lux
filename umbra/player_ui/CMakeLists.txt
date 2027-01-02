@@ -17,6 +17,7 @@ target_link_libraries(umbra_player_ui
   PRIVATE
     umbra::settings
     umbra::caption_preferences
+    umbra::caption_style
     umbra::theme_runtime
     penumbra::interface
     absl::time)

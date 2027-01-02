@@ -19,6 +19,19 @@ since = "0.1.0"
 description = "Playback path preference on ports with a URL-player capability."
 
 [[settings]]
+key = "playback.enqueue_ahead_ms"
+type = "integer"
+default = 500
+range = { min = 100, max = 5000 }
+unit = "ms"
+platforms = ["macos", "ios", "ipados", "tvos"]
+audience = "integrator"
+stability = "experimental"
+apply = "next_load"
+since = "0.1.0"
+description = "Media time queued ahead of the render clock on ports that hand compressed samples to a platform renderer."
+
+[[settings]]
 key = "playback.lifecycle.pause_on_stop"
 type = "boolean"
 default = true
@@ -28,7 +41,19 @@ audience = "integrator"
 stability = "experimental"
 apply = "live"
 since = "0.1.0"
-description = "Pauses playback when the lifecycle that the Kotlin SDK observes stops."
+description = "Pauses playback when the lifecycle that the Kotlin SDK observes stops, unless `playback.background.enabled` is true."
+
+[[settings]]
+key = "playback.background.enabled"
+type = "boolean"
+default = false
+unit = ""
+platforms = ["android", "google_tv"]
+audience = "integrator"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Keeps playback running after the application leaves the foreground, for applications that host a playback service."
 
 [[settings]]
 key = "playback.video.surface_type"
@@ -78,6 +103,22 @@ stability = "experimental"
 apply = "live"
 since = "0.1.0"
 description = "Default seek mode for user interface seek controls. The default is `accurate`. HTML `currentTime` remains accurate and `fastSeek()` remains fast."
+
+[[settings]]
+key = "playback.seek.drag_mode"
+type = "enum"
+default = "accurate"
+values = [
+  { value = "accurate", description = "Show the exact frame at the pointer and hold playback until the drag ends." },
+  { value = "fast", description = "Show a nearby keyframe while dragging and seek to the exact frame on release." },
+]
+unit = ""
+platforms = ["linux", "macos", "windows", "android", "google_tv", "ios", "ipados", "tvos", "web"]
+audience = "end_user"
+stability = "experimental"
+apply = "live"
+since = "0.1.0"
+description = "Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag."
 
 [[settings]]
 key = "playback.seek.fast_mode_snap"

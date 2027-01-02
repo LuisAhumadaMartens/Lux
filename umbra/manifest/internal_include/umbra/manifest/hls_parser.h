@@ -53,6 +53,9 @@ ParseHlsMediaPlaylistWithPresentation(std::string_view input,
 [[nodiscard]] absl::StatusOr<HlsMediaPlaylist> ParseHlsMediaPlaylist(
     std::string_view input, const HlsParserOptions& options = {});
 
+[[nodiscard]] absl::StatusOr<std::shared_ptr<const SegmentIndex>>
+ParseHlsMediaPlaylistIndex(std::string_view input, std::string_view url);
+
 [[nodiscard]] absl::Status SetHlsPresentationTypeFromMediaPlaylists(
     Presentation& master, std::span<const PresentationType> media_types);
 

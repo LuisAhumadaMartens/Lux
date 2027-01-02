@@ -45,8 +45,11 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
   `SelectQuality`, `SelectAutomaticQuality`, `SelectText`, `HideText`, `SetRate` and `SeekToLive`. A precise seek is `currentTime`;
   the other is `fastSeek`.
 - **State:** `Sample()` returns a `PlayerSample`: whether a source is set, whether playback can start, paused,
-  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at its live edge, the seekable window, the buffered
-  ranges, volume, muted, rate, resample ratio, the catalogue code of the current error and, when the player reports it, the picture's display size,
+  ended, seeking, the position, the duration and whether it is known or live, whether a live presentation is at
+  its live edge, the seekable window, whether it grows, whether DVR is enabled for this load, the buffered ranges, volume, muted, rate, resample
+  ratio, the catalogue code of the current error, the latest warning of the
+  current load (its catalogue code with the severity and retry flag the event reported, and the sequence number the
+  player gave it) and, when the player reports it, the picture's display size,
   sample aspect ratio, rotation and period number. `Tracks()` returns the
   audio and quality options, the subtitle and caption options (identifier, label, language, kind and whether it
   is showing) and the current playback rate.
@@ -57,7 +60,32 @@ depends on both `umbra::ui` and `umbra::player`. Both are built when `LUX_BUILD_
 rejected as not allowed or not supported raises `kPlayRejected`; an aborted one raises nothing, because the pause
 that aborted it raises `kPause`. `Player` does not expose a resample ratio, so the adapter reports 1. The adapter fills
 the sample's picture from the player's internal accessor, and forwards the `resize` event as `kResize` so that the
-driver samples it when the size changes.
+driver samples it when the size changes. It forwards the `warning` event as `kWarning` and holds no warning of its
+own: the sample reads the standing warning from the player.
+
+### Standing warning
+
+The warning notice belongs to the player and not to a UI, so a UI that is created late, or destroyed and created
+again during a load, shows the same notice with the same sequence number as one that was attached all along. The
+public API is unchanged.
+
+- **Owner.** `Player` keeps a `StandingWarningTracker`. As the player delivers each media event to its listeners,
+  the tracker sees it first: `loadstart` opens a load and clears the notice, `emptied` and `error` close the load
+  and clear it, and a `warning` delivered while a load is open becomes the standing warning. A warning delivered
+  while no load is open is dropped and takes no sequence number.
+- **Sequence.** The tracker numbers the warnings it takes from 1 for the lifetime of the player. The count does not
+  start again at a new load, so a number never names two warnings of one player.
+- **Seam.** `internal::PlayerAccess::Warning` returns the standing warning with the event's whole error detail, and
+  `PlayerUiAdapter::Sample` copies the code, severity, retry flag and sequence into the sample. Every adapter over
+  one player therefore reads the same warning.
+- **Timing.** The tracker follows the events as they are delivered, not the player's attributes, so the sample
+  agrees with what a listener of the `warning`, `loadstart`, `emptied` and `error` events has seen. A warning that
+  is still queued when a new load drops the queue never stands. Between a call to `load()` and the delivery of its
+  `loadstart`, the sample still carries the warning of the load before; a UI attached in that gap takes it and
+  drops it when `loadstart` arrives, as a UI attached earlier does.
+- **Machine.** The UI machine keeps no counter. `PlaybackWarned` carries the player's sequence number and the
+  machine stores it as given, so the same warning taken twice, once from the attach sample and once from its
+  signal, changes nothing.
 
 ### Picture geometry
 
@@ -71,8 +99,9 @@ public API.
   `videoWidth` and `videoHeight` stay possible later, built on the same state, and are recorded in
   `pending-decisions.md`.
 - **Size.** The display size is `VideoInfo::display_width` by `display_height`, which already include the sample
-  aspect ratio. A URL player reports the size its engine gives. Each is the value of the picture the viewer sees, and
-  the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
+  aspect ratio, and are exchanged when `VideoInfo::rotation` is 90 or 270 degrees
+  ([video rotation](port-contract.md#video-rotation)). A URL player reports the size its engine gives. Each is
+  the size of the picture the viewer sees, and the machine fires `resize` when it changes, as HTML defines for `videoWidth` and `videoHeight`.
 - **Timing.** A stream's size comes from the configuration announced on a sample. The machine notes each change with
   the sample's presentation time and applies it when the playback position reaches that time, so a rendition that is
   buffered but not yet on screen changes nothing. A seek drops the changes not yet applied, and the size stays as it was until the next
@@ -82,8 +111,8 @@ public API.
   is the segment's discontinuity sequence. It is zero for URL playback and for a stream whose source reports no
   provenance. A period change alone raises no `resize`; the driver reads it with the next sample, so a period whose
   size does not change never moves the latch.
-- **Rotation.** The accessor carries none. A URL player's size is already rotated, and no demuxer reads a rotation
-  matrix yet, so the adapter reports zero.
+- **Rotation.** The accessor reports upright dimensions for both streams and URL playback.
+  The adapter therefore leaves `PictureGeometry::rotation_degrees` at zero.
 
 ## Signals to engine events
 
@@ -91,8 +120,8 @@ The driver turns a signal into engine events for the machine.
 
 | Signal | Engine events, in order |
 | --- | --- |
-| `kLoadStart` | `LoadStarted`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
-| `kEmptied` | `SourceCleared`, then the menu. The manual quality choice and the last shown caption track are cleared. |
+| `kLoadStart` | `LoadStarted{paused, loading}`, then every media event below from a fresh sample, then the menu. The manual quality choice and the last shown caption track are cleared. |
+| `kEmptied` | `SourceCleared{paused}`, then the menu. The manual quality choice and the last shown caption track are cleared. |
 | `kCanPlay` | Changed media events, then `CanPlay` |
 | `kPlaying` | `PlaybackStarted` |
 | `kPause` | `PlaybackPaused` |
@@ -100,14 +129,23 @@ The driver turns a signal into engine events for the machine.
 | `kSeeking` | `Seeking` |
 | `kSeeked` | `Seeked{position}` |
 | `kTimeUpdate` | Changed ranges, then `TimeUpdate{position, anchor}` with the machine's clock as the anchor |
-| `kDurationChange`, `kVolumeChange`, `kResize` | Changed media events |
+| `kDurationChange` | Changed media events, then `SetMenu` if the playback speed entry changes |
+| `kVolumeChange`, `kResize` | Changed media events |
 | `kLiveEdgeChange` | Changed media events, which include `LiveEdgeChanged{at_live_edge}` for a live presentation |
 | `kRateChange` | Changed media events, then `SetMenu` when the speed selection moved |
 | `kProgress` | Changed ranges |
 | `kEnded` | `PlaybackEnded` |
 | `kError` | `PlaybackFailed{code}` |
+| `kWarning` | `PlaybackWarned`, when the sample carries a warning |
 | `kTracksChanged` | `SetMenu`, when the menu differs |
 | `kPlayRejected` | `PlayRejected` |
+
+`LoadStarted` and `SourceCleared` carry the player's `paused` attribute. `LoadStarted` also carries whether the sample
+is loading. The media load algorithm pauses a playing element without firing `pause`, so this is the only signal that
+moves the play button back to Play on a source change. The driver keeps a `play()` request made before these signals
+arrive because the sample already reads as not paused. If the player has a source but no load is in progress, the
+playback region stays idle and the play control stays available. `Waiting` moves it to loading once playback waits for
+data.
 
 The **media events** are `DurationChanged` (only once the duration is known), `LiveEdgeChanged` (only for a live
 presentation), `VolumeChanged`, `RateChanged` and `PictureChanged` (only once the sample carries a picture, and marked
@@ -120,20 +158,21 @@ sent; an ad's picture is sent again when a new break has cleared its latch). The
 
 A driver can be created over a player in any state. It reads one sample and dispatches, in order: `LoadStarted`
 when a source is set; the media events and ranges; the menu; then `PlaybackFailed` when there is an error, or
-otherwise `CanPlay` when playback can start, `PlaybackStarted` when it can start and is not paused, `Seeking` or
-`Seeked{position}`, and `PlaybackEnded` when ended. A player that is not paused but cannot play yet shows as
-loading until its `playing` event arrives.
+otherwise `PlaybackWarned` when the sample carries a warning, `CanPlay` when playback can start, `PlaybackStarted`
+when it can start and is not paused, `Seeking` or
+`Seeked{position}`, and `PlaybackEnded` when ended. An unpaused player stays in the loading state until it receives its
+`canplay` or `playing` event. A source at rest stays idle until playback waits for data.
 
 ## Effects
 
 | Effect | Route |
 | --- | --- |
-| `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
+| `PlayerPlay`, `PlayerPause`, `PlayerSeek`, `PlayerScrubHold`, `PlayerSetVolume`, `PlayerSetMuted` | Called on the `UiPlayer` |
 | `PlayerSeekToLive` | Called as `UiPlayer::SeekToLive()`, which the adapter forwards to `Player::SeekToLive()`; the result is ignored because the next `liveedgechange` carries the outcome |
 | `PlayerToggleCaptions` | The driver hides the showing caption track, or shows the one shown last, or the first; then the menu is rebuilt |
 | `StartTimer{kind, generation, delay}` | Posted as a delayed task that dispatches `TimerFired{kind, generation}` |
 | `MenuChoice` with `audio:<id>`, `quality:track:<id>`, `quality:auto`, `captions:track:<id>`, `captions:off` or `speed:<rate>` | Called on the `UiPlayer`, then the menu is rebuilt |
-| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested` | Appended to the host-effect queue |
+| Any other `MenuChoice`, `RequestPresentation`, `BackToApp`, `CustomAction`, `SkipAdRequested`, `SetCaptionMirroring`, `AdClickThroughRequested`, `AdPauseRequested`, `AdResumeRequested`, `PlayNextRequested` | Appended to the host-effect queue |
 
 The menu lists, in order, `audio` and `quality` when there is more than one choice, `captions` when the player has a
 subtitle or caption track (`captions:off`, then one `captions:track:<id>` per track; the chosen track is selected,
@@ -145,11 +184,46 @@ them. Descriptions, chapters and metadata tracks are not listed and are never to
 A quality choice the player accepts becomes the manual choice, which the menu shows as selected. Choosing
 automatic, a new load or an emptied source clears it. A choice the player refuses changes nothing.
 
-A `PlayerSeek` is precise or fast as the machine decided. A step, a click on the seek bar and the end of a scrub
-that did not move follow `UiConfig::default_seek_mode`, which `UiConfigFromSettings` reads from
-`playback.seek.default_mode`; the end of a drag is always precise. `UiDriver::SetDefaultSeekMode` changes the mode of
-a running machine. The desktop window and the C ABI follow the setting through the watch described under
-[Live configuration](#live-configuration).
+A `PlayerSeek` is precise or fast as the machine decided. A step and a click on the seek bar follow
+`UiConfig::default_seek_mode`, which `UiConfigFromSettings` reads from `playback.seek.default_mode`.
+`UiDriver::SetDefaultSeekMode` changes the mode of a running machine. The desktop window and the C ABI follow the
+setting through the watch described under [Live configuration](#live-configuration).
+
+### Dragging the seek bar
+
+`UiConfig::drag_seek_mode`, read from `playback.seek.drag_mode` on `ScrubBegin`, decides the seeks of a drag. The
+first change in fraction confirms the drag and seeks to that position. A release without movement sends a single seek
+using the default seek mode. A drag has at most one seek outstanding, and the newest position wins. When that seek
+lands, the machine waits `kDragFrameHoldUs` (34 ms) so the picture reaches the screen, then sends the newest position
+if it has changed.
+
+| Mode | Seeks during the drag | Release | Playback during the drag |
+|------|-----------------------|---------|--------------------------|
+| `accurate` (default) | Precise | Precise | Held |
+| `fast` | Fast | Precise | Runs |
+
+The hold is the `PlayerScrubHold` effect, which `UiPlayer::HoldForScrub` applies. The player stops its media clock
+without pausing: `paused` does not change, no `pause` or `play` event fires, and the end of the media is not reported
+until the hold ends. The effect follows the release seek, so the clock never runs between them. A release, a cancel,
+an ad break, picture-in-picture, a new load, a cleared source and a playback failure all end the drag and the hold, and
+so does destroying the adapter.
+
+`PlayerSignal::kSeeked` does not say which seek finished, and events are delivered after the player has moved on. The
+driver drops the signal while the player reports `seeking`, so an earlier seek neither sends the next drag position
+nor clears the seeking state of the release seek. That keeps the bar, the time and the picture from moving back.
+
+### Pointer leaving the player
+
+The host reports a mouse leaving or re-entering the whole player, including at the window edge, with
+`PointerLeftPlayer` and `PointerEnteredPlayer`. These are distinct from `PointerEntered` and `PointerLeft`, which
+pin and unpin the controls while the pointer is over them. Leaving the player also clears the controls' pointer pin.
+
+While content is playing, a player leave starts a 500 ms auto-hide delay. Reentry restores the configured pointer
+inactivity delay. An open menu or seek scrub keeps the controls shown; if the pointer is still outside when it
+closes or the scrub ends, the 500 ms starts then. Hosts defer a volume-drag leave until release outside, because
+volume dragging has no shared scrub state. Paused, loading, error and ended playback do not start the delay, and ads
+retain their normal auto-hide behaviour. A zero pointer delay keeps controls always on; touch and remote input keep
+their own delays. Shortening an existing deadline arms a new timer generation so the old timer cannot hide early.
 
 ## Live configuration
 
@@ -168,7 +242,7 @@ configuration equal to the current one changes nothing. Otherwise the machine:
 an internal hook beside the player's own change handler (`internal::PlayerAccess::AddSettingsListener`), because
 `Settings` keeps a single handler. The hook runs on the player's control sequence, after the player has applied the
 setting, so the driver sees the same sequence as its timers. For every key that `IsUiConfigSetting` accepts, which
-means `ui.*`, `ads.ui.*` and `playback.seek.default_mode`, the watch calls `UiConfigFromSettings` with the layout and
+means `ui.*`, `ads.ui.*`, `playback.seek.default_mode` and `playback.seek.drag_mode`, the watch calls `UiConfigFromSettings` with the layout and
 direction given at creation and hands the result to its callback. The returned subscription cancels the watch; a
 callback queued before the cancellation does not run.
 
@@ -232,14 +306,17 @@ All functions return a `lux_status`. In a build without the UI module every one 
 
 | Function | Purpose |
 | --- | --- |
-| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings and from `playback.seek.default_mode` at this moment, and follow later changes to those settings. |
+| `lux_ui_create(player, config, &ui)` | Attach. `config` gives the layout (`LUX_UI_LAYOUT_*`), the direction and whether the renderer draws [theme layouts](#layout). The other machine settings are read from the player's `ui.*` and `ads.ui.*` settings, `playback.seek.default_mode` and `playback.seek.drag_mode` at this moment, and follow later changes to those settings. |
 | `lux_ui_destroy(ui)` | Detach. The player keeps playing. |
 | `lux_ui_dispatch(ui, &intent)` | Reduce one intent. |
 | `lux_ui_dispatch_key(ui, key, size, &handled)` | Map a key name to an intent and reduce it. `handled` is 1 when the map knows the key. |
 | `lux_ui_notify_presentation(ui, mode)` | Report the mode the platform is in. |
+| `lux_ui_report_presentation_available(ui, mode, available)` | Report whether the host can enter fullscreen or picture-in-picture. The `fullscreen` control is hidden while fullscreen is unavailable, and the `pip` control is shown only while picture-in-picture is available. |
 | `lux_ui_report_gamut(ui, gamut)` | Report the widest colour gamut that the display and the renderer show. It selects the palette of the theme sections. |
 | `lux_ui_report_contexts(ui, &contexts)` | Report the scheme, contrast, density, motion and dynamic range the renderer shows. It selects the token overlays of the theme sections. |
 | `lux_ui_report_ad_event(ui, &event)` | Report one event of an ad provider that the host runs ([ADR-0077](../adr/0077-report-provider-ad-events-to-the-ui-over-the-c-abi.md)). |
+| `lux_theme_register(player, &registration, &registered)` | Register a theme bundle with the player ([ADR-0080](../adr/0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md)). It needs a build with the runtime loader. |
+| `lux_theme_read_report(player, json, &size)` | Read the report of the player's latest theme registration or selection. |
 | `lux_ui_take_frame(ui, &frame)` | Take and pin the latest snapshot. |
 | `lux_ui_read_section(ui, section, json, &size)` | Read one section of the pinned snapshot. |
 | `lux_ui_poll_effect(ui, &effect, text, &size, &available)` | Take the oldest host effect. |
@@ -270,6 +347,7 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SCRUB_END`, `SCRUB_CANCEL` | — | — |
 | `SET_VOLUME` | — | Volume, 0 to 1 |
 | `SHOW_CONTROLS`, `HIDE_CONTROLS`, `TOGGLE_CONTROLS`, `POINTER_ACTIVITY`, `POINTER_ENTERED`, `POINTER_LEFT` | — | — |
+| `POINTER_LEFT_PLAYER`, `POINTER_ENTERED_PLAYER` | — | — |
 | `NAVIGATE`, `MOVE_FOCUS`, `MENU_NAVIGATE` | `LUX_UI_DIRECTION_*` | — |
 | `BACK`, `ACTIVATE_FOCUSED`, `FOCUS_CHROME`, `PASS_BACK` | — | — |
 | `ACTIVATE`, `FOCUS_CONTROL`, `ACTIVATE_CUSTOM` | A `control_id` from the controls section, 1 to 65535 | — |
@@ -279,6 +357,11 @@ value that is not finite or an unknown kind returns `LUX_STATUS_INVALID_ARGUMENT
 | `SKIP_AD` | — | — |
 | `POINTER_TRACK_DISTANCE` | — | Distance from the pointer to the progress track in logical pixels; zero or less means over the track |
 | `CYCLE_TIME_MODE` | — | — |
+| `DISMISS_NOTICE` | — | — |
+| `USE_INPUT` | The last input: 0 mouse, pen or trackpad, 1 touch, 2 remote control | — |
+| `PLAY_NEXT`, `CANCEL_UP_NEXT` | — | — |
+| `REPORT_UP_NEXT` | — | Above zero when the host has a next video |
+| `REPORT_AD_VOLUME` | — | Zero when the ad bar has no room for the volume control, above zero when it has |
 | `ENTER_PIP`, `EXIT_PIP`, `TOGGLE_PIP`, `CANCEL_PIP`, `APP_BACKGROUNDED`, `APP_FOREGROUNDED`, `TOGGLE_CAPTIONS`, `SEEK_TO_LIVE`, `AD_CLICK_THROUGH` | — | — |
 
 The kinds are numbered in the order of the `Intent` variant, and a static assertion ties the last one to the
@@ -289,6 +372,39 @@ Key names are those of the [shared keyboard map](ui.md#input): `Space`, `k`, `j`
 `ArrowRight`, `ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`, `Shift+Tab`, `MediaPlayPause`, `MediaPlay` and
 `MediaPause`. A web renderer passes `KeyboardEvent.key`, with `" "` written as `Space` and Shift with Tab written
 as `Shift+Tab`. A renderer calls `preventDefault()` when `handled` is 1.
+
+### Up next and finished live streams
+
+A host that has a next video sends `REPORT_UP_NEXT`. While it does, a video that has ended outside an ad break
+adds `up_next_play` and `up_next_cancel` to the controls section, and the modes section carries
+`up_next.countdown_seconds` with the `label_key` of its heading. The countdown runs for eight seconds and holds
+while a menu is open or the viewer is scrubbing. When it ends, or on `PLAY_NEXT`, the machine emits
+`PlayNextRequested` once. `CANCEL_UP_NEXT` and Back stop the countdown, leave `up_next_play` and return focus to
+the bar. Focus that was in the player moves to `up_next_play` when the card appears.
+
+The machine remembers that a load was live. When such a stream ends, the modes section carries `live_ended` and
+no next video is offered. Replay is offered only if the stream could rewind.
+
+When it could not, there is nothing left to control. The seek bar, the clock and every built-in control leave the
+projection. The full screen button stays only while the player fills the screen, and picture-in-picture only while the
+video is in that window, so the viewer can always leave. Custom controls belong to the host and stay as it set them.
+
+Web and desktop write "This live stream has ended" in bold in the middle of the player: below the Replay button
+when there is one, and near the centre when there is none. The positions follow the player's width and are read
+from `ui/up_next.json`. Screen readers get the same text as a status. Below 240 px the line under the Replay button
+wraps to stay clear of the full screen button.
+
+A seek by the viewer after the end resumes playback, unless the target is the end itself.
+
+### Replay controls
+
+For an ended on-demand video, the `play_pause` button changes its label and icon to Replay. The
+`replay_centre` button joins the controls section while the video is ended and there is no ad break.
+It has its own focus entry and is placed over the video outside the theme's bar slots. Both buttons
+dispatch the regular play action through the shared UI. Activating the centre button returns focus to
+the bar when playback resumes. Desktop reports whether the centre target fits
+after laying out the transport. When space runs out, the shared focus graph
+keeps the bar action and moves focus there if the centre had focus.
 
 ### Custom controls
 
@@ -303,7 +419,8 @@ the controls section reports every custom control as hidden, whatever its own vi
 with the visibility it was last given when the break ends.
 
 Both calls return `LUX_STATUS_INVALID_ARGUMENT` and change nothing for an empty name, a name already registered, the
-name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `fullscreen`, `skip_ad` or `ad_learn_more`), an
+name of a built-in control (`seek_bar`, `play_pause`, `mute`, `volume`, `live`, `settings`, `pip`,
+`fullscreen`, `skip_ad`, `ad_learn_more` or `replay_centre`), an
 unknown slot, a registration after 64 controls, an update of a name that was never registered, or a field outside
 its range. The machine itself ignores such changes silently, so the projection checks them and reports them. A
 refused registration leaves `control_id` as it was.
@@ -322,20 +439,21 @@ added later:
 
 ### Frames and sections
 
-`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[14]}`: the six view model sections, then the
+`lux_ui_frame` is `{struct_size, changed_sections, now_us, section_versions[16]}`: the six view model sections, then the
 five theme sections of [Theme sections](#theme-sections), then the `layout` (11) and `progress` (12) sections of the view
-model, then the size section (13) of [Size section](#size-section).
+model, then the size section (13) of [Size section](#size-section), the theme fonts section (14) and the `animation`
+section (15) of the view model.
 
 - `section_versions[s]` is the version of section `s` (`LUX_UI_SECTION_*`) in the pinned snapshot.
 - Bit `s` of `changed_sections` is set when that version differs from the previous take. The first take sets the
-  six view model bits, the `layout`, `progress` and size bits, and the five theme bits.
+  six view model bits, the `layout`, `progress`, size and `animation` bits, and the five theme bits.
 - A caller sets `struct_size` to the size of the structure it was built with, and the call writes only what fits: the
   header and at least the six view model versions, and the later versions when the caller has room for them. A
   renderer built before those sections therefore keeps working. It sees no later bit and no later version, and never
   asks for a later section.
 - `now_us` is the machine's clock at the take.
 - Taking a frame marks its announcements as delivered. The machine removes them at the next input, so each
-  announcement appears in exactly one changed announcements section.
+  announcement appears in exactly one changed announcements section. Animation starts are delivered the same way.
 - `lux_ui_read_section` returns `LUX_STATUS_INVALID_ARGUMENT` before the first take. It follows the size protocol
   of the rest of the ABI: the caller passes the capacity in `*size`, with a null buffer only when the capacity is 0.
   When the capacity is too small the call writes the needed size and returns `LUX_STATUS_BUFFER_TOO_SMALL`. The
@@ -385,6 +503,11 @@ microseconds. A member whose value does not apply is `null`, not absent, except 
 `test/umbra/ui/golden/` hold each section under `view_model`, indented; the ABI returns the same members without
 whitespace.
 
+A section grows only by adding members, as ADR-0051 decided. A reader ignores a member it does not know. A member
+added after the first release is absent from a section that an older engine wrote, and the section's text below says
+what a reader takes in its place. The golden files are the fixtures of a renderer, so a new member comes with a
+golden file that records it.
+
 ### `controls`
 
 `items` is the ordered list of controls. Each has:
@@ -392,7 +515,7 @@ whitespace.
 | Member | Value |
 | --- | --- |
 | `control_id` | Number to pass in `ACTIVATE`, `FOCUS_CONTROL` and `ACTIVATE_CUSTOM`. Built-in controls use 1 to 7; custom controls start at 64. |
-| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `settings`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
+| `name` | Stable name, such as `play_pause`, `seek_bar`, `mute`, `volume`, `captions`, `settings`, `pip`, `fullscreen`, `skip_ad`, `ad_learn_more`, or the name a custom control was registered with. The focus section refers to controls by name. |
 | `kind` | `button`, `toggle_button`, `slider`, `menu_button` or `custom` |
 | `role` | `button`, `slider`, `menu`, `menuitem`, `menuitemradio` or `menuitemcheckbox` |
 | `slot` | `progress`, `leading` or `trailing` |
@@ -407,7 +530,9 @@ whitespace.
 ### `menu`
 
 `open`, `path` (the indices of the open submenus), `highlighted` (an index in the open level) and `root`. `root` is
-`null` or a node: `{id, label_key, kind, selected, label_args, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`null` or a node: `{id, label_key, kind, selected, label_args, group, children}`. `kind` is `submenu`, `choice` or `toggle`.
+`group` is present only on a choice that is drawn with its neighbours as one control: `menu.quality` for the quality
+bars, and `menu.picture` or `menu.codec` for a segmented control inside a page. It is also the key of their label.
 `label_args` is present only when the label has arguments; a track label arrives as `label_key` `menu.literal` with
 the argument `text`.
 
@@ -415,6 +540,10 @@ the argument `text`.
 
 `playhead` (`{position_us, rate, anchor_us}`), `duration_us`, `duration_known`, `live`, `at_live_edge`, `window_us` (`[start, end]`),
 `buffered_us` (a list of `[start, end]`) and `scrub` (`null` or `{fraction, position_us}`).
+
+For live media with DVR enabled and at least 30 seconds to rewind, `live_offset_us`
+gives the signed offset from the window end when behind. At the edge it gives the
+elapsed duration of a growing event. Other live states omit the field.
 
 ### `focus`
 
@@ -428,13 +557,32 @@ the argument `text`.
 ### `modes`
 
 `phase` (`idle`, `loading`, `playing`, `paused`, `buffering`, `ended` or `error`), `spinner`, `error` (`null` or
-`{code, retryable}` with the catalogue code), `chrome_visible`, `ad` (`{active, owner, skip, phase,
+`{code, retryable}` with the catalogue code), `warning` (`null` or `{code, severity, retryable, sequence}`),
+`notice` (`null` or `{code, sequence}`),
+`chrome_visible`, `ad` (`{active, owner, skip, phase,
 provider_owns_skip, show_countdown, show_pod_position, countdown_seconds, pod_index, pod_size}`), `presentation`
 (`inline`, `fullscreen` or `picture_in_picture`), `pip` (`{suspended, held, restore, captions_mirrored}`), `layout`
 (`desktop`, `mobile` or `tv`), `rtl` (locale and menu direction), `control_bar_rtl` (control and timeline
 direction) and `video_fit` (`contain`, `cover` or `stretch`, the value of `ui.video.fit`). Both direction fields are
 booleans. A true value means right to left. A renderer that draws the picture itself applies `video_fit`; the layout
 of captions and controls does not depend on it, because they sit in the player box and not in the cropped picture.
+`warning` is the warning notice, the latest `warning` event of the current load. `code` is the catalogue code.
+`severity` (`recoverable`, `degraded` or `fatal`) and `retryable` are the values the event reported, not the
+catalogue entry of the code, because the two can differ: a file that ends early raises `MediaCorrupt`, which is fatal
+in the catalogue, as a degraded warning. Playback continues whatever the severity says. `sequence` starts at 1 and
+grows by one for every warning the player takes, so a renderer can tell a repeated warning from the one it already
+presented or dismissed. The player owns the number, so it survives the UI: a UI created after the warning, or
+created again during the same load, reports the notice with its original sequence, severity and retry flag. The
+notice stands only while a source is loaded and playback has not failed. A new load, a
+cleared source or a fatal error sets it back to `null`, and a warning that arrives without a source or after the
+failure is dropped. The section carries no message: a renderer writes one from the code, as it does for `error`.
+`notice` names the warning to show now, or is `null`; [ADR-0103](../adr/0103-time-playback-notices-in-the-shared-ui.md)
+gives the rules. How it looks is left to the renderer and its theme. `warning` is absent from sections
+written before the member existed, and a renderer then takes `null`. `golden/warning.json` records a standing notice.
+`skip` is present only while the feedback of a theme with `ui.controls.skip_feedback` shows. It holds the `side`
+(`back` or `forward`), the `seconds` that the skips in that direction have moved so far and a `sequence` that rises with
+each one, so a renderer can tell a second skip from a repeated section. The layout section names the look in
+`skip_feedback`.
 `video_fit` is absent from sections written before the key existed, and a renderer then takes `contain`.
 `video_fill_mode` (`solid` or `ambient`) and `video_fill_color` are the values of `ui.video.fill.mode` and
 `ui.video.fill.color`, and they are absent from older sections too. The colour is the setting as written, a token
@@ -443,6 +591,16 @@ picture in the DOM resolves a token reference through its own style variables, a
 resolves the same value for the native presenters. A renderer without an ambient pass shows the solid colour for both
 modes.
 
+`picture_aspect_ratio` is `null` or `{"width": w, "height": h}`, two positive integers in lowest terms. It gives
+the display aspect ratio from the geometry the player reports
+([ADR-0090](../adr/0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md)). It follows the
+picture through a rendition switch, an ad and a new period, and neither the sizing mode nor the dynamic bounds nor
+the presentation affect it, so it can differ from the preferred ratio of the [size section](#size-section). A ratio
+within 1% of the published one leaves it unchanged. A new load and a cleared source set it to `null`. A renderer
+that hands a surface to a decoder, as the Android one does, places that surface by `video_fit` and this ratio. A
+renderer that draws the picture, or whose platform places it, ignores the member. It is absent from sections written
+before the member existed, and a renderer then takes `null`. `golden/portrait_picture.json` records a known ratio.
+
 ### `layout`
 
 Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws_theme_layout` is 1, with an empty
@@ -450,6 +608,14 @@ Section 11. `active` (false unless a theme is attached and `lux_ui_config::draws
 `regions` (`{region, surface, rows}` in the order `top`, `centre`, `bottom`, `edge`; `surface` is `null` when the region
 has none) and `ad_band` (control names). Each row is a list of items `{item, grow}`. A `slot` item adds `slot` and
 `controls`, and a `progress` item adds `controls`. [UI](ui.md#theme-layouts) says how controls are placed.
+
+When a theme sets a positive `ui.controls.spacing.gap_px`, the section also carries `spacing` with `gap_px`,
+`button_gap_px`, `row_gap_px`, `side_px` and `bottom_px` in logical pixels, and `captions_px` when the theme sets the
+height of the captions. `shadows` is `true` when the theme puts
+shadows behind its controls. `glass` is `inset` or `awake` when the glass of the bottom controls is a panel, and
+`centre_play` is `bare`, `disc` or `glass` when the theme has a play button in the middle. `spinner_size_px` is the size
+of the spinner when the theme sets one. `volume_direction` is `upwards` when the volume slider must not open sideways.
+Each is absent otherwise.
 
 A theme layout reorders the `controls` section and the focus graph, so it applies only to a renderer that places its
 controls from this section. Such a renderer sets `draws_theme_layout`. A renderer that places controls by their `slot`
@@ -470,6 +636,25 @@ Section 12. It is published with or without a theme: `visible`, `awake`, `rest` 
 `chapters`), `preview` (`none`, `time` or `thumbnail`), `idle` (`hidden` or `progress`), `time_mode` and `time_toggle`.
 [UI](ui.md#progress-track-time-display-and-idle-state) defines each one.
 
+When a theme sets a positive progress track height, the section also carries `rest_height_px`,
+`awake_height_px`, `rest_opacity`, `near_opacity` and `show_buffered`. A positive shade height adds
+`bottom_shade` with `height`, `smallest_height`, `rest_strength` and `near_strength`. Heights and strengths
+inside `bottom_shade` are fractions. Older themes omit these fields. `ad_marks` is present as `dot` when the theme
+marks ad breaks with dots. `time_separator` is present as `bar` or `dot` when
+the theme does not use a slash.
+
+### `animation`
+
+Section 15. It holds what to animate now, and [`theme_animations`](#theme_animations) holds how. `give_way` asks the
+renderer to stop animating while the device is under pressure. `starts` lists `{sequence, slot, direction, mirrored,
+at_end, reduced, at_us, control, from, to}` and `loops` lists `{slot, static_icon, reduced}`.
+[UI](ui.md#animation-slots) says when each one is published.
+
+A renderer plays a start once, so it ignores a `sequence` that it has seen. With `at_end` it jumps to the end state, and
+with `static_icon` it shows the icon without its loop. With `reduced` it plays the animation of the slot from
+`theme_animations`, which holds the reduced forms once the renderer has reported reduced motion. A UI whose theme fills
+no slot publishes no start and no loop.
+
 ### Text safety
 
 Track labels and identifiers come from manifests and containers. The serialiser escapes quotation marks, backslashes
@@ -481,15 +666,16 @@ well-formed sequence. A number that is not finite is written as `null`.
 [ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md) step 4 publishes the
 resolved theme beside the view model. The sections follow the six view model sections, in the order of
 `LUX_UI_SECTION_*`: `THEME_PALETTE` (6), `THEME_TOKENS` (7), `THEME_ICONS` (8), `THEME_ANIMATIONS` (9) and
-`THEME_SURFACES` (10). Fonts join them as a later number once the engine checks bundled faces, and that is an addition
-like these.
+`THEME_SURFACES` (10). `THEME_FONTS` (14) joined later, so it follows the `layout`, `progress` and `size` sections.
 
-`lux_ui_create` opens the theme before it returns: the embedded theme that `ui.theme.id` names, or the build's first
-theme when the setting is empty, with the entries of `ui.theme.options` ([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md),
-"One resolver"). The build [compiled](compiled-and-runtime-themes.md) the theme, so the call parses no theme. It fails with `LUX_STATUS_INVALID_ARGUMENT` when the build does not embed that theme, so a UI always
-has a theme and every theme section has a version of at least one. The C ABI has no call that loads another theme yet,
-because registering a bundle is a later change; `LUX_THEMES` fixes the embedded set at build time
-([embedding themes](theme-bundle.md#embedding-themes-in-the-build)).
+`lux_ui_create` opens the theme before it returns: the theme that `ui.theme.id` names, or the build's first theme when
+the setting is empty, with the entries of `ui.theme.options`
+([ADR-0069](../adr/0069-load-every-look-from-a-theme-folder-through-one-resolver-in-umbra.md), "One resolver"). The
+build [compiled](compiled-and-runtime-themes.md) its embedded themes, so the call parses none of them. A build with
+`LUX_THEME_RUNTIME_LOADER` also accepts a theme registered with the player. The call fails with
+`LUX_STATUS_INVALID_ARGUMENT` when no theme of the player has that identifier, so a UI always has a theme and every
+theme section has a version of at least one. `LUX_THEMES` fixes the embedded set at build time ([embedding
+themes](theme-bundle.md#embedding-themes-in-the-build)).
 
 The call also installs the theme's [settings](theme-bundle.md#theme-layer-settings) in the player's theme layer, before
 it reads the UI settings, so the first frame already draws them. `lux_ui_destroy` removes the layer. A theme with a
@@ -517,7 +703,9 @@ The renderer reports what it shows with `lux_ui_report_contexts`: a `lux_ui_cont
 `contrast`, `density` (`desktop`, `phone`, `tablet` or `tv`), `motion` and `dynamic_range`. Zero in every member means a
 dark, standard contrast, desktop, full motion, SDR renderer. The engine takes the matching
 variant of a compiled theme, or resolves a runtime theme again with the overlays, and publishes the sections that
-changed. A report made before a theme exists applies when the theme attaches.
+changed. A report made before a theme exists applies when the theme attaches. The reported motion also decides how later
+slot starts and running loops of the [`animation`](#animation) section play, so a renderer reports again when the
+preference of the platform changes.
 
 - A renderer that has reported nothing gets the contexts of the attached theme, with the density of its layout class:
   `desktop`, `phone` for mobile, or `tv`.
@@ -539,6 +727,58 @@ icon or a decoration carries no colour of its own. A gamut reported before a
 theme exists applies when the theme attaches. The engine checks contrast in all three palettes when it registers a
 theme, so a theme that resolves in sRGB resolves in the others. If a palette cannot be resolved, the call returns
 `LUX_STATUS_UNSUPPORTED` and the previous palette stays.
+
+### Switching and registering themes
+
+[ADR-0080](../adr/0080-register-run-time-themes-with-the-player-and-follow-the-theme-settings-live.md) decides this
+part. A UI follows `ui.theme.id`, `ui.theme.options` and `ui.theme.signature`. When one of them changes, the UI opens
+the selected theme with the reported gamut and contexts and attaches it before the call that wrote the setting returns.
+The renderer's next frame carries the theme sections that changed together with the `layout` section, and the notify
+hook fires. A theme whose content equals the previous one publishes nothing. The pipeline is not touched, so playback
+continues.
+
+A selection that fails keeps the previous theme: an identifier that no theme has, a malformed option entry, a
+contrast error for the options and contexts in use, or no layout for a UI that draws layouts.
+
+`lux_theme_register` adds a `.lux` bundle to the themes of the player, with the rules of [the theme
+registry](compiled-and-runtime-themes.md#the-theme-registry). It exists in every build. One without
+`LUX_THEME_RUNTIME_LOADER` registers nothing: the call writes a report with the rule `theme.registry.unavailable` and
+returns `LUX_STATUS_UNSUPPORTED`. The themes belong to the player, so a bundle can be registered before the UI is
+created. A UI whose settings select the `id` of the bundle selects it at once, and the report says whether that
+succeeded. On the web, `LuxPlayer.registerTheme` passes the bytes of a bundle and returns the parsed report, and
+`LuxPlayer.getThemeReport` reads the latest one.
+
+The Swift and Kotlin SDKs wrap the same two functions. `registerTheme` takes the bytes of a bundle, an optional digest
+and the two choices, and returns a `LuxThemeReport`; `LuxPlayer.themeReport` reads the latest one. A refused bundle is
+a report, not an error, so the caller reads `registered` in the report it gets back. `registerTheme` throws, as for
+any unsupported call, when the library has no theme registration at all. The released Apple and Android libraries have
+no runtime loader, so they switch between their compiled themes through `ui.theme.id` and report that they register
+nothing.
+
+In every SDK a digest that is given but empty is an invalid argument, as an empty bundle is, and the call throws
+without writing a report. The digest is the only check on the bytes of a bundle until signatures are verified, so a
+digest that the app failed to load must not read as no digest.
+
+`lux_theme_read_report` returns canonical JSON for the latest registration or selection of the player, including the
+selection that `lux_ui_create` makes:
+
+| Member | Meaning |
+| --- | --- |
+| `operation` | `registration` or `selection` |
+| `registered` | Registration only: whether the player holds the bundle |
+| `version` | Registration only: the version of the bundle, empty when it was not read |
+| `applied` | Whether this operation attached the theme named by `id` to the UI |
+| `id` | The identifier of the bundle or of the selected theme |
+| `diagnostics` | An array of objects with `severity` (`error` or `warning`), `rule`, `file`, `member` and `message` |
+
+`applied` says what the operation did, not what the UI draws. A refused registration and a failed selection report
+false and leave the drawn theme alone, also when they name the theme that is drawn. A bundle that is refused for its
+version or its publisher still gives its `id` and `version`, so the report says which theme was refused. A bundle that
+is refused before its manifest is read, for example on a digest mismatch or a contrast error, gives neither.
+
+With `ui.theme.signature` set to `required`, a registration is refused and a selection sees only the themes of the
+build. Setting it while the UI draws a registered theme returns the UI to the build's theme of that `id`, or to the
+build's default theme, without the entries of `ui.theme.options` when they do not apply to it.
 
 ### `theme_palette`
 
@@ -582,9 +822,13 @@ decoration, and a `path` or `clip` keyframe can.
 
 ### `theme_animations`
 
+`settings_menu` carries the theme's menu style for both motion contexts: `panel` for a theme on contract 2 that names
+no style. The member is absent for a theme on contract 1, which keeps the player's built-in menu.
 `palette` repeats the palette of the snapshot, and `animations` maps the name of each animation slot that the theme fills
 to `{loop, alternate, duration_ms, delay_ms, tracks}`. The animations are those of the active motion context: with reduced
-motion, a slot that the theme gives no reduced form is absent. A track is
+motion, a slot that the theme gives no reduced form is absent. `slots` lists every slot that the theme fills and
+`reduced_slots` those with a reduced form; both are the same in either motion context. The engine schedules the
+[`animation`](#animation) section from them. A track is
 `{target, property, origin, stop, stagger_ms, keyframes}`, where `origin` is `[x, y]` as fractions of the target and
 `stop` is the index of a gradient stop. A keyframe is `{offset, value, easing}`, with `offset` from 0 to 1. The `value`
 depends on the property.
@@ -613,6 +857,20 @@ fills with `fallback`.
 the parameters of that operation as numbers, and `color` as a colour for `tint`. A stack that names a registered effect
 also has `effect`, which is `{name, parameters}`, and its `operations` are then the built-in fallback for a renderer that
 does not know the effect. The `ui.video.fill.filter` setting and the `filter` of a glass surface refer to these names.
+
+### `theme_fonts`
+
+`fonts` maps each key of the manifest's `fonts` section to `{family, faces}`, and is empty for a theme that ships no
+font. A face is `{data, style, weight}`: `data` is the whole font file in padded base64, `style` is `normal` or
+`italic`, and `weight` is the lowest and highest weight as two numbers. A `fontFamily` token refers to a font by its
+key. A key with no entry here falls to the next entry of the token's list, which is how a skipped font behaves.
+
+The bytes are the sanitiser's rewritten font, never the file that the theme shipped. `lux-theme compile` and
+`lux-theme pack` apply the [font rules](../guides/theme-fonts.md) and keep what they rewrite, in the format of the file,
+so an embedded theme can publish WOFF2. The runtime loader applies the rules again to a bundle and publishes what the
+sanitiser returns, which is TrueType or OpenType even for a WOFF2 file. A renderer reads the format from the bytes. A
+build without the sanitiser publishes no font from a runtime bundle and reports `font_sanitiser_unavailable`. The
+section does not change with the palette or the contexts, so its version stays the same while a theme is attached.
 
 ## Size section
 
@@ -664,11 +922,12 @@ the sections.
 | `showing` | As in the frame |
 | `safe_area` | `{inset_percent}`: the inset of the safe rectangle on every side, `(100 − text.layout.safe_area_percent) / 2`. Cue boxes are placed in this rectangle |
 | `avoid_controls` | The `text.layout.avoid_controls` setting |
-| `preferences` | The resolved style, below |
+| `preferences` | The values that replace the author's, below |
+| `style` | The base look of a caption that carries no styling, below |
 | `cues` | The showing text cues of every showing track, in track order and then cue order |
 | `region_backgrounds` | The background of every region that has showing cues and an authored background, one per track and region, each `{track, region, x, y, width, height, colour}`: the region rectangle in percent of the safe rectangle, clipped to it, and `colour` as `#rrggbbaa` with the region's opacity applied. A renderer paints each one beneath every cue, so cues of one region never stack their backgrounds. It follows the first cue of its region when the renderer moves that cue, and the viewer's window colour or opacity preference replaces it |
 | `region_flows` | The WebVTT regions that have showing cues, one per track and region, each `{track, region, x, y, width, height, scroll}`: the region rectangle in percent of the safe rectangle, clipped to it, and `scroll` true for `scroll:up`. A renderer lays the cues that name the region out inside the rectangle instead of using their own placement: each cue is as wide as the region, cues stack from the bottom edge in the order of `cues`, and the overflow is clipped. When `scroll` is true the older cues move up over 0.433 seconds as a newer one starts, as the WebVTT rendering rules ask. A cue whose region is not listed keeps its own placement |
-| `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, start_us, end_us, width, height}` with `id` a string; pixels do not cross the ABI |
+| `bitmap_cues` | The bitmap cues of those tracks that are active at the current time, each `{id, track, start_us, end_us, width, height, region}` with `id` a string, `track` the track's position in the list and `width` and `height` the image's pixels. `region` is `{x, y, width, height}` in percent of the video picture, or `null` when the cue has none. A renderer reads the pixels with `lux_player_read_caption_bitmap`, which answers for the last taken document |
 
 `preferences` is the result of `ResolveCaptionPreferences`: the field-by-field merge of the user's `text.*` settings
 and the platform. Every member is `null` when nothing overrides the author's value, so a renderer overrides exactly
@@ -676,6 +935,28 @@ the fields that are not `null`: `enabled`, `font_family` (`default`, `monospace_
 `monospace_sans`, `proportional_sans`, `casual`, `cursive` or `small_caps`), `font_size_scale`, `text_color`
 and `background_color` and `window_color` (`#rrggbb`), `text_opacity`, `background_opacity` and `window_opacity`
 (0 to 1), `edge_style` (`none`, `raised`, `depressed`, `uniform` or `drop_shadow`) and `position_offset_percent`.
+
+`style` is the result of `ResolveCaptionAppearance`
+([ADR-0093](../adr/0093-attach-caption-styles-apart-from-themes-and-resolve-them-beneath-author-styling.md)): for
+each field the [caption style](../reference/caption-styles.md) selected by `text.caption_style.id`, else the device's
+caption default, else the bundled style. Every member is present, so a renderer draws a field from `preferences`
+when that member is not `null`, else from the cue when the author styled it, else from `style`.
+
+| Member | Value |
+| --- | --- |
+| `id` | The identifier of the attached caption style, or `null` when none is attached |
+| `text` | The text colour as `#rrggbbaa` |
+| `edge_style` | `none`, `raised`, `depressed`, `uniform` or `drop_shadow` when the edge is the device's default, else `null` |
+| `outline` | `{colour, width}` with `width` in em of the caption font size, or `null`. Always `null` beside an `edge_style` |
+| `shadow` | The first of `shadows` as `{colour, x, y}` with the offsets in em, right and down, or `null`. Always `null` beside an `edge_style`. Kept for renderers that draw one hard shadow |
+| `shadows` | Up to three `{colour, x, y, blur}`, top first, with lengths in em, or an empty list. Always empty beside an `edge_style` |
+| `background` | `{colour, padding, radius}`: the box behind the text of a cue, with `padding` and `radius` in em |
+| `window` | The window colour as `#rrggbbaa`; transparent unless the device has a default |
+| `font_family` | One of the family names of `preferences`; `default` unless the device has a default |
+| `font_size_scale` | The device's default scale, or 1 |
+
+The desktop renderer, the web layer and the Apple renderer still take these values from the theme's tokens; each
+moves to `style` in its own change.
 
 Each cue has:
 
@@ -692,8 +973,12 @@ Each cue has:
 | `fade_in_us`, `fade_out_us` | Fade durations, 0 when none |
 | `line_height` | 0 for the renderer's normal line height. Otherwise the line pitch in the units of `font_size_basis_height`, which is then not 0, so a renderer scales it as it scales run sizes. TTML cues take it from `tts:lineHeight` |
 | `font_size_basis_height` | 0 when every run `font_size` is in CSS pixels. Otherwise the height of the video rectangle, in the units of `font_size`, so a renderer scales each run size by the height of the video rectangle divided by this value. TTML cues use 100 (percentages of the frame height) |
-| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none |
+| `runs` | The styled runs: `{text, voice, language, classes, bold, italic, underline, font_family, font_size, colour, background}`, where `font_size` is in CSS pixels, or in the cue's `font_size_basis_height` units when that is not 0, or 0 for the default, `colour` is `#rrggbbaa` or `null`, and `background` is the author's `#rrggbbaa` run background or `null` when the author set none. A run with an emphasis mark also has `emphasis`: `{style, symbol, position, colour}`, where `style` is `auto`, `filled` or `open`, `symbol` is `circle`, `dot` or `sesame`, `position` is `outside`, `before` or `after`, and `colour` is `#rrggbbaa`, or `null` for the text colour |
 | `ruby` | The ruby annotation or `null` |
+| `shear` | Present only when not 0: the slant of the block from `tts:shear`, a percentage from -100 to 100 |
+
+For WebVTT, the frame serialises the engine's `TextCue::id`. A sidecar track assigns these IDs in cue read order.
+The [caption guide](../guides/text-and-captions.md#webvtt-in-mp4) lists the ID rules for other WebVTT sources.
 
 An axis placement is `{from, anchor, unit, offset, extent}`. The box edge or point named by `anchor` (`start`,
 `centre` or `end`) sits `offset` from the `from` edge (`start` or `end`) of the safe rectangle, in `unit`
@@ -734,7 +1019,7 @@ Animation, layout and the platform's accessibility objects stay with the rendere
 | `IntentFuzz` (`test/umbra/ui/fuzz_test.cc`) | Random inputs, including random configuration changes, with the invariants checked after every step |
 | `PlayerMenuTest` | The audio, quality, captions and speed menus and their item identifiers |
 | `JsonWriterTest`, `SectionJsonTest` | Compact and indented output, escaping, UTF-8 repair and the section members |
-| `GoldenTest` | The 37 scenarios, through the production serialiser |
+| `GoldenTest` | The 43 scenarios, through the production serialiser |
 | `umbra_player_ui_unittests` | The adapter against a real `Player` on the fake port, the settings mapping, `WatchUiConfig`, and a driver end to end |
 | `CApiUiTest` in `lux_c_api_consumer` (`c_api_ui_test.cc`, `c_api_ui_consumer.c`) | Handle lifetime, the owner thread, argument checks, frames, pinned sections, every intent kind, keys, effects with and without text, live `ui.*` and seek-mode settings, custom controls, the second pump and a pure C11 consumer |
 | `lux_c_api_ui_unsupported_test` | The functions of a build without the UI module |
@@ -745,8 +1030,8 @@ Animation, layout and the platform's accessibility objects stay with the rendere
   [Web binding for the UI projection](web-ui-binding.md), and `<lux-player>` renders its sections
   ([the element](web-player-element.md)). The caption layer that paints the [caption frames](#caption-frames) is
   described in [Web caption layer](web-caption-layer.md).
-- The web binding names `SIZE` (`LuxUiSizeSection`) but does not read the size section yet. The web player element
-  applies it in #1890.
+- The web binding reads `SIZE` through `section("size")`, and the web player element
+  [applies it](web-player-element.md#preferred-aspect-ratio). The desktop window does not read it yet (#1891).
 - A provider written in C++ feeds the driver through `umbra::ads_ui::AdUiBridge`. A provider that the host runs, such as
   web IMA, reports its events with `lux_ui_report_ad_event`. Both use `umbra::ads_ui::AdUiTranslator`.
 - `UiDriver` reports no resample ratio from `Player`, so the playhead rate is the playback rate.

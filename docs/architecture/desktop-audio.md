@@ -118,6 +118,19 @@ audio; the `disk` driver writes raw `float32` frames to the file named by
 `SDL_HINT_AUDIO_DISK_OUTPUT_FILE`, at the device's pace scaled by `SDL_HINT_AUDIO_DISK_TIMESCALE`. #93 uses the disk
 driver to capture a run for its sync measurement. Neither driver needs a device, so the tests run on CI.
 
+In the live-pitch conformance test, the origin lists three segments at first and releases the last one on the player's
+fourth playlist reload, with about a second and a half of media still buffered. A timer would race the reload on a busy
+machine, and the silence of the resulting underrun would leave the capture out of step with the rendered audio spans.
+
+The language-switch and live-pitch conformance tests record PCM from the paced headless sink. They retain
+1,024-frame stereo buffers at 48 kHz, duplicating mono into both channels for the pitch test. The sink calculates
+each deadline from the total frames rendered. SDL's disk
+driver truncates that period to 21 ms and waits relative to each callback, which can skew a clock-rate measurement.
+
+Recording is not part of `lux-cli`, which links only the public player and desktop UI targets. Builds with tests on
+Linux and macOS also produce `lux-cli-capture` from the same sources. It adds `--capture-pcm`,
+`--capture-video-digests` and `--wall-clock-offset-ms`, which need internal port and player interfaces.
+
 ## Linux backend
 
 The manifest adds the `sdl3` port's `alsa` feature on Linux. The stock port turns PipeWire, PulseAudio, JACK and
@@ -141,6 +154,14 @@ A native CoreAudio or PipeWire sink is only a measured contingency (#93) and is 
 | `penumbra_desktop_audio_test`, `PacedAudioSinkTest` | On a fake clock: five minutes of late wake-ups without accumulated drift, a period that is not a whole number of frames, a short stall made up, a long stall that restarts the schedule, the reported latency and argument errors. |
 | `DeviceModelTest` | The position estimate against a fake device that pulls one period per callback and plays it one period later: within one device buffer period (480 frames) at every step of 200 callbacks, monotonic, held across an underrun, never past the delivered frames. No clock, no SDL. |
 | `DesktopAudioSinkTest` | Argument errors, latency reported and logged at open, a capture through SDL's `disk` driver with a counter signal (no gap or repeat), position against the frames the device consumed, pause and resume through the capture, flush (no pre-seek sample after the first post-seek sample), volume and mute, the `dummy` driver, removal of the active device (reopen, and the `kCapability` error when no replacement opens) and format changes. The removal and format events are injected with `SDL_PushEvent`. |
+
+The disk position test brackets each query with the source frame count and retries if the count changes.
+The query reads the device format under the same SDL device lock that covers the callback and disk write.
+A stable count therefore identifies a completed write even if a callback was in flight when the query began.
+After closing the device, the test checks that the flushed counter PCM contains each observed boundary.
+It excludes startup silence by using the zero-valued counter frame immediately before the first nonzero frame
+as the start of media. It compares each position with its capture boundary within one negotiated device buffer
+in either direction. A fixed clock removes elapsed-time extrapolation from the accelerated disk run.
 
 The sink tests use SDL's drivers at a speed of five times real time and poll with a deadline, so a slow runner
 makes them slower, not flaky. The real-time check proves that Lux's callback code does not allocate; it cannot see

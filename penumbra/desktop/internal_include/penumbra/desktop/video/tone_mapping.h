@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 
@@ -48,6 +49,8 @@ HdrTransfer ClassifyTransfer(uint8_t transfer_code);
 HdrOutput ChooseHdrOutput(HdrTransfer transfer, DisplayHdrSupport display,
                           HdrOutputMode mode);
 
+OverlayGamut OverlayGamutFor(OverlayGamut display, HdrOutput output);
+
 double PqToNits(double signal);
 double NitsToPq(double nits);
 
@@ -79,6 +82,7 @@ LinearRgb EncodeExtendedLinear(const LinearRgb& signal, HdrTransfer transfer,
                                ExtendedLinearDisplay display);
 
 double SrgbToLinear(double encoded);
+double ExtendedSrgbToLinear(double encoded);
 LinearRgb UiColorToHdr10(const LinearRgb& srgb);
 LinearRgb UiColorToExtendedLinear(const LinearRgb& srgb,
                                   double sdr_white_level);

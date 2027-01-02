@@ -1,2 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <provider
+            android:name="cat.lux.port.LuxContextProvider"
+            android:authorities="${applicationId}.cat.lux.context"
+            android:exported="false" />
+    </application>
+</manifest>

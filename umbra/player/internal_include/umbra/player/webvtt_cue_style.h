@@ -20,7 +20,8 @@ class WebVttCueStyleSheet {
 
   [[nodiscard]] bool empty() const { return rules_.empty(); }
   [[nodiscard]] std::size_t RuleCount() const { return rules_.size(); }
-  void Apply(std::vector<StyledTextRun>& runs) const;
+  void Apply(std::vector<StyledTextRun>& runs,
+             std::span<const std::uint8_t> class_spans) const;
 
   enum class Tag : std::uint8_t {
     kAny,
@@ -37,6 +38,7 @@ class WebVttCueStyleSheet {
     std::optional<bool> italic;
     std::optional<bool> underline;
     std::optional<std::uint32_t> foreground_argb;
+    std::optional<std::uint32_t> background_argb;
   };
 
   struct Rule {

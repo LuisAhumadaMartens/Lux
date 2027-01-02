@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://lux.cat/sitemap-index.xml

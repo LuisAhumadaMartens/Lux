@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "absl/status/statusor.h"
 #include "fake_port.h"
 #include "fake_sample_source.h"
 #include "fixture_source.h"
@@ -22,6 +23,7 @@
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
+#include "umbra/player/player_access.h"
 #include "umbra/player/source_router.h"
 #include "umbra/settings/platform.h"
 #include "umbra/settings/settings_keys.h"
@@ -55,6 +57,8 @@ class PlayerFixture : public ::testing::Test {
   std::shared_ptr<penumbra::ControlTaskRunner> control_;
   penumbra::test::FakePort port_;
   PlayerOptions options_;
+  internal::PlayerBandwidthEstimate bandwidth_estimate_{.bits_per_second = 0,
+                                                        .measured = false};
   settings::Store settings_{settings::GetRegistry(),
                             settings::Platform::kLinux};
   std::unique_ptr<Player> player_;
@@ -71,8 +75,8 @@ class PlayerFixture : public ::testing::Test {
   std::vector<PlayResult> results_;
   size_t notifications_ = 0;
   bool allow_playback_ = true;
-  std::string text_track_payload_ =
-      "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA subtitle\n";
+  absl::StatusOr<std::string> text_track_payload_ =
+      std::string("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nA subtitle\n");
 };
 
 }

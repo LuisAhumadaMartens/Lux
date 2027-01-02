@@ -19,9 +19,11 @@
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/contexts.h"
+#include "umbra/theme/embedded_themes.h"
 #include "umbra/theme/feed.h"
 #include "umbra/theme/layout.h"
 #include "umbra/theme/options.h"
+#include "umbra/theme/section_decode.h"
 #include "umbra/theme/theme_files.h"
 #include "umbra/theme/video_filter.h"
 
@@ -32,10 +34,12 @@ namespace {
 class Reader {
  public:
   explicit Reader(std::span<const std::uint8_t> bytes)
-      : rest_(reinterpret_cast<const char*>(bytes.data()), bytes.size()) {}
+      : rest_(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+        size_(bytes.size()) {}
 
   [[nodiscard]] bool Ok() const { return ok_; }
   [[nodiscard]] bool Done() const { return rest_.empty(); }
+  [[nodiscard]] size_t Position() const { return size_ - rest_.size(); }
 
   std::string_view Bytes(size_t count) {
     if (count > rest_.size()) {
@@ -70,6 +74,7 @@ class Reader {
 
  private:
   std::string_view rest_;
+  size_t size_;
   bool ok_ = true;
 };
 
@@ -95,6 +100,33 @@ bool ReadLists(Reader& reader, std::vector<std::vector<std::uint32_t>>& lists,
     totals.push_back(bytes);
   }
   return true;
+}
+
+bool ReadFragments(Reader& reader, const SharedThemeData& shared,
+                   std::vector<std::string_view>& fragments) {
+  const std::string_view text(
+      reinterpret_cast<const char*>(shared.fragments.data()),
+      shared.fragments.size());
+  const std::uint32_t count = reader.Count(4);
+  fragments.reserve(count);
+  for (std::uint32_t index = 0; index < count; ++index) {
+    const std::uint32_t entry = reader.Number();
+    if ((entry & kSharedFragment) == 0) {
+      fragments.push_back(reader.Bytes(entry));
+      continue;
+    }
+    const size_t place = entry & ~kSharedFragment;
+    if (place >= shared.fragment_ends.size()) {
+      return false;
+    }
+    const size_t begin = place == 0 ? 0 : shared.fragment_ends[place - 1];
+    const size_t end = shared.fragment_ends[place];
+    if (begin > end || end > text.size()) {
+      return false;
+    }
+    fragments.push_back(text.substr(begin, end - begin));
+  }
+  return reader.Ok();
 }
 
 bool ReadBodies(Reader& reader, CompiledTheme& theme) {
@@ -137,22 +169,30 @@ bool ReadSettings(Reader& reader, size_t combinations,
   return true;
 }
 
+size_t ChosenValue(const std::string& name, const DeclaredOption& option,
+                   const std::map<std::string, std::string>& chosen) {
+  const auto value = chosen.find(name);
+  const std::string& wanted =
+      value == chosen.end() ? option.default_value : value->second;
+  return static_cast<size_t>(std::ranges::find(option.values, wanted) -
+                             option.values.begin());
+}
+
 size_t CombinationIndex(const CompiledTheme& theme,
                         const std::map<std::string, std::string>& chosen) {
   size_t index = 0;
+  size_t position = 0;
   for (const auto& [name, option] : theme.options) {
-    const auto value = chosen.find(name);
-    const std::string& wanted =
-        value == chosen.end() ? option.default_value : value->second;
-    const auto found = std::ranges::find(option.values, wanted);
-    index = (index * option.values.size()) +
-            static_cast<size_t>(found - option.values.begin());
+    if (theme.members[position++].empty()) {
+      index =
+          (index * option.values.size()) + ChosenValue(name, option, chosen);
+    }
   }
   return index;
 }
 
-bool ReadOption(Reader& reader, OptionDeclarations& options,
-                size_t& combinations) {
+bool ReadOption(Reader& reader, CompiledTheme& theme, size_t& declared,
+                size_t& drawn) {
   const std::string name(reader.Text());
   DeclaredOption option;
   const std::uint32_t count = reader.Count(4);
@@ -160,15 +200,25 @@ bool ReadOption(Reader& reader, OptionDeclarations& options,
     option.values.emplace_back(reader.Text());
   }
   const std::uint32_t initial = reader.Number();
-  if (!reader.Ok() || initial >= option.values.size() ||
-      option.values.size() > kMaxOptionCombinations / combinations ||
-      (!options.empty() && options.rbegin()->first >= name)) {
+  const std::uint32_t settings_only = reader.Number();
+  if (!reader.Ok() || initial >= option.values.size() || settings_only > 1 ||
+      option.values.size() > kMaxOptionCombinations / declared ||
+      (!theme.options.empty() && theme.options.rbegin()->first >= name)) {
     return false;
   }
-  combinations *= option.values.size();
+  declared *= option.values.size();
+  std::vector<std::string_view>& members = theme.members.emplace_back();
+  if (settings_only == 1) {
+    members.resize(option.values.size());
+    for (std::string_view& value : members) {
+      value = reader.Text();
+    }
+  } else {
+    drawn *= option.values.size();
+  }
   option.default_value = option.values[initial];
-  options.emplace(name, std::move(option));
-  return true;
+  theme.options.emplace(name, std::move(option));
+  return reader.Ok();
 }
 
 constexpr size_t kSmallestLayout = 20;
@@ -282,61 +332,34 @@ ThemeColours ReadColours(std::string_view tokens_body) {
   return colours;
 }
 
-ResolvedFilterOperation ReadFilterOperation(
-    const base::JsonValue::Object& members) {
-  ResolvedFilterOperation operation;
-  for (const base::JsonMember& member : members) {
-    if (const std::string* text = AsString(&member.value)) {
-      if (member.key == "op") {
-        operation.op = *text;
-      }
-      continue;
-    }
-    if (const std::optional<double> number = AsNumber(&member.value)) {
-      operation.parameters.emplace(member.key, *number);
-      continue;
-    }
-    const std::optional<double> red = AsNumber(member.value.Find("red"));
-    const std::optional<double> green = AsNumber(member.value.Find("green"));
-    const std::optional<double> blue = AsNumber(member.value.Find("blue"));
-    const std::optional<double> alpha = AsNumber(member.value.Find("alpha"));
-    if (red && green && blue && alpha) {
-      operation.colours.emplace(
-          member.key,
-          Rgba{.red = *red, .green = *green, .blue = *blue, .alpha = *alpha});
-    }
-  }
-  return operation;
-}
-
 ThemeAmbientFilters ReadAmbientFilters(std::string_view surfaces_body) {
   ThemeAmbientFilters result;
-  const absl::StatusOr<base::JsonValue> parsed = base::ParseJson(
-      surfaces_body, {.max_nesting = base::JsonLimits{}.max_nesting,
-                      .max_entries = kMaxTokenEntries});
-  const base::JsonValue::Object* filters =
-      parsed.ok() ? AsObject(parsed->Find("filters")) : nullptr;
-  if (filters == nullptr) {
+  const absl::StatusOr<SurfaceSet> decoded =
+      DecodeSurfacesSection(surfaces_body);
+  if (!decoded.ok()) {
     return result;
   }
-  for (const base::JsonMember& filter : *filters) {
-    const base::JsonValue::Array* operations =
-        AsArray(filter.value.Find("operations"));
-    if (operations == nullptr) {
-      continue;
-    }
-    ResolvedFilterStack stack;
-    for (const base::JsonValue& entry : *operations) {
-      if (const base::JsonValue::Object* members = AsObject(&entry)) {
-        stack.operations.push_back(ReadFilterOperation(*members));
-      }
-    }
+  for (const auto& [name, stack] : decoded->filters) {
     const PortFilterStack port = ToVideoFilterStack(stack);
     if (!port.blur_radius_px.has_value()) {
-      result.emplace(filter.key, port.filter);
+      result.emplace(name, port.filter);
     }
   }
   return result;
+}
+
+std::string ChosenSettings(const CompiledTheme& theme,
+                           const std::map<std::string, std::string>& chosen) {
+  std::string settings(theme.settings[CombinationIndex(theme, chosen)]);
+  size_t position = 0;
+  for (const auto& [name, option] : theme.options) {
+    const std::vector<std::string_view>& members = theme.members[position++];
+    if (!members.empty()) {
+      settings.append(members[ChosenValue(name, option, chosen)]);
+    }
+  }
+  settings.push_back('}');
+  return settings;
 }
 
 class CompiledFeed final : public ThemeFeed {
@@ -344,7 +367,10 @@ class CompiledFeed final : public ThemeFeed {
   CompiledFeed(CompiledTheme theme, std::map<std::string, std::string> chosen)
       : theme_(std::move(theme)),
         chosen_(std::move(chosen)),
-        layouts_(std::move(theme_.layouts)) {}
+        layouts_(std::move(theme_.layouts)),
+        settings_(ChosenSettings(theme_, chosen_)) {
+    bodies_.at(static_cast<size_t>(ThemeSection::kFonts)) = theme_.fonts;
+  }
 
   bool Select(Palette palette, const Contexts& contexts,
               std::vector<Diagnostic>& diagnostics) override {
@@ -364,19 +390,21 @@ class CompiledFeed final : public ThemeFeed {
         ProjectPaletteSection(theme_.id, palette, shown, Chosen());
     const auto& variant = theme_.variants.at(*index);
     for (size_t stored = 0; stored < kCompiledSectionCount; ++stored) {
+      if (selected_ &&
+          theme_.variants.at(*selected_).at(stored) == variant.at(stored)) {
+        continue;
+      }
       std::string& body = bodies_.at(stored + 1);
       body = Assemble(variant.at(stored));
     }
     const std::optional<size_t> srgb =
         CompiledVariantIndex(theme_, chosen_, Palette::kSrgb, contexts);
-    colours_ = srgb.has_value()
-                   ? ReadColours(Assemble(theme_.variants.at(*srgb).at(
-                         static_cast<size_t>(ThemeSection::kTokens) - 1)))
-                   : ThemeColours{};
-    filters_ = srgb.has_value()
-                   ? ReadAmbientFilters(Assemble(theme_.variants.at(*srgb).at(
-                         static_cast<size_t>(ThemeSection::kSurfaces) - 1)))
-                   : ThemeAmbientFilters{};
+    UpdateSrgbSection(ThemeSection::kTokens, *index, srgb, ReadColours,
+                      colours_);
+    UpdateSrgbSection(ThemeSection::kSurfaces, *index, srgb, ReadAmbientFilters,
+                      filters_);
+    selected_ = index;
+    selected_srgb_ = srgb;
     return true;
   }
 
@@ -395,9 +423,7 @@ class CompiledFeed final : public ThemeFeed {
 
   [[nodiscard]] const SectionBodies& Bodies() const override { return bodies_; }
 
-  [[nodiscard]] std::string_view Settings() const override {
-    return theme_.settings.at(CombinationIndex(theme_, chosen_));
-  }
+  [[nodiscard]] std::string_view Settings() const override { return settings_; }
 
   [[nodiscard]] const ThemeColours& SrgbColours() const override {
     return colours_;
@@ -408,6 +434,27 @@ class CompiledFeed final : public ThemeFeed {
   }
 
  private:
+  template <typename Read, typename Result>
+  void UpdateSrgbSection(ThemeSection section, size_t selected_variant,
+                         std::optional<size_t> srgb, Read read,
+                         Result& result) {
+    if (!srgb) {
+      result = {};
+      return;
+    }
+    const auto offset = static_cast<size_t>(section);
+    const auto id = theme_.variants.at(*srgb).at(offset - 1);
+    if (selected_srgb_ &&
+        theme_.variants.at(*selected_srgb_).at(offset - 1) == id) {
+      return;
+    }
+    if (theme_.variants.at(selected_variant).at(offset - 1) == id) {
+      result = read(bodies_.at(offset));
+    } else {
+      result = read(Assemble(id));
+    }
+  }
+
   [[nodiscard]] std::string Assemble(std::uint32_t body) const {
     std::string text;
     for (const std::uint32_t chunk : theme_.bodies.at(body)) {
@@ -431,8 +478,11 @@ class CompiledFeed final : public ThemeFeed {
   CompiledTheme theme_;
   std::map<std::string, std::string> chosen_;
   LayoutSelector layouts_;
+  std::string settings_;
   Contexts defaults_;
   SectionBodies bodies_;
+  std::optional<size_t> selected_;
+  std::optional<size_t> selected_srgb_;
   ThemeColours colours_;
   ThemeAmbientFilters filters_;
 };
@@ -440,20 +490,23 @@ class CompiledFeed final : public ThemeFeed {
 }
 
 std::optional<CompiledTheme> ReadCompiledTheme(
-    std::span<const std::uint8_t> bytes) {
+    std::span<const std::uint8_t> bytes, const SharedThemeData& shared) {
   Reader reader(bytes);
   if (reader.Bytes(kCompiledMagic.size()) != kCompiledMagic ||
       reader.Number() != kCompiledFormat ||
       reader.Number() != static_cast<std::uint32_t>(kProjectionSchema) ||
-      reader.Number() != kThemeSectionCount) {
+      reader.Number() != kResolvedSectionCount) {
     return std::nullopt;
   }
+  const size_t fragments_at = reader.Number();
+  const size_t structure_at = reader.Number();
   CompiledTheme theme;
   theme.id = reader.Text();
+  size_t declared = 1;
   size_t combinations = 1;
   const std::uint32_t options = reader.Count(4);
   for (std::uint32_t index = 0; index < options; ++index) {
-    if (!ReadOption(reader, theme.options, combinations)) {
+    if (!ReadOption(reader, theme, declared, combinations)) {
       return std::nullopt;
     }
   }
@@ -462,10 +515,24 @@ std::optional<CompiledTheme> ReadCompiledTheme(
       !ReadLayoutSet(reader, theme.layouts)) {
     return std::nullopt;
   }
-  const std::uint32_t fragments = reader.Count(4);
-  theme.fragments.reserve(fragments);
-  for (std::uint32_t index = 0; index < fragments; ++index) {
-    theme.fragments.push_back(reader.Text());
+  const std::string_view fonts = reader.Text();
+  if (fonts.size() > kMaxCompiledBodyBytes) {
+    return std::nullopt;
+  }
+  if (!fonts.empty()) {
+    theme.fonts = fonts;
+  }
+  if (reader.Position() != fragments_at ||
+      !ReadFragments(reader, shared, theme.fragments)) {
+    return std::nullopt;
+  }
+  if (!shared.structure.empty()) {
+    if (!reader.Done()) {
+      return std::nullopt;
+    }
+    reader = Reader(shared.structure);
+  } else if (reader.Position() != structure_at) {
+    return std::nullopt;
   }
   if (!ReadBodies(reader, theme)) {
     return std::nullopt;

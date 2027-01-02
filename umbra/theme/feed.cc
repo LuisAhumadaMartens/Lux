@@ -60,6 +60,8 @@ std::string_view ThemeSectionName(ThemeSection section) {
       return "theme_animations";
     case ThemeSection::kSurfaces:
       return "theme_surfaces";
+    case ThemeSection::kFonts:
+      return "theme_fonts";
   }
   return {};
 }

@@ -8,10 +8,11 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "typecheck": "tsc --project tsconfig.json",
+    "typecheck": "node node_modules/typescript/bin/tsc --project tsconfig.json",
     "test": "node --test check.test.mjs"
   },
   "devDependencies": {
+    "@typescript/typescript6": "6.0.2",
     "typescript": "7.1.2"
   }
 }

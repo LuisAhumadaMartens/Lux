@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "fake_ui_player.h"
@@ -331,6 +332,124 @@ TEST(SizingTest, TheSectionSerialisesAsCanonicalJson) {
             "\"height\":9}}");
 }
 
+std::optional<AspectRatio> Shown(Harness& harness) {
+  return harness.Snapshot()->modes.picture_aspect_ratio;
+}
+
+TEST(PictureRatioTest, IsEmptyBeforeTheFirstPicture) {
+  Harness harness;
+  EXPECT_FALSE(Shown(harness).has_value());
+  harness.Send(PictureChanged{.geometry = Picture(0, 0), .new_period = true});
+  EXPECT_FALSE(Shown(harness).has_value());
+}
+
+TEST(PictureRatioTest, FixedModePublishesItBesideTheConfiguredRatio) {
+  Harness harness;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1440, 1080), .new_period = true});
+  EXPECT_EQ(Ratio(harness), (AspectRatio{.width = 16, .height = 9}));
+  EXPECT_FALSE(harness.Snapshot()->size.latched);
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 4, .height = 3}));
+}
+
+TEST(PictureRatioTest, FollowsARenditionSwitchThatKeepsTheLatch) {
+  Harness harness(DynamicConfig());
+  harness.Send(
+      PictureChanged{.geometry = Picture(1280, 720), .new_period = true});
+  const std::uint64_t size_version = harness.Snapshot()->size.version;
+  const std::uint64_t modes_version = harness.Snapshot()->modes.version;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1440, 1080), .new_period = false});
+  EXPECT_EQ(Ratio(harness), (AspectRatio{.width = 16, .height = 9}));
+  EXPECT_EQ(harness.Snapshot()->size.version, size_version);
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 4, .height = 3}));
+  EXPECT_GT(harness.Snapshot()->modes.version, modes_version);
+}
+
+TEST(PictureRatioTest, KeepsARatioThatDiffersByUnderOnePercent) {
+  Harness harness;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1600, 900), .new_period = true});
+  const std::uint64_t version = harness.Snapshot()->modes.version;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1604, 900), .new_period = false});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 16, .height = 9}));
+  EXPECT_EQ(harness.Snapshot()->modes.version, version);
+  harness.Send(
+      PictureChanged{.geometry = Picture(1640, 900), .new_period = false});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 82, .height = 45}));
+}
+
+TEST(PictureRatioTest, AppliesTheSampleAspectRatioAndTheRotation) {
+  Harness harness;
+  PictureGeometry anamorphic = Picture(720, 576);
+  anamorphic.sar_width = 16;
+  anamorphic.sar_height = 15;
+  harness.Send(PictureChanged{.geometry = anamorphic, .new_period = true});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 4, .height = 3}));
+  PictureGeometry turned = Picture(1920, 1080, 2);
+  turned.rotation_degrees = 90;
+  harness.Send(PictureChanged{.geometry = turned, .new_period = true});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 9, .height = 16}));
+}
+
+TEST(PictureRatioTest, FollowsAnAdWhileThePreferredRatioStays) {
+  Harness harness(DynamicConfig());
+  harness.Send(
+      PictureChanged{.geometry = Picture(1920, 1080), .new_period = true});
+  harness.Send(AdBreakStarted{.owner = AdInputOwner::kUi});
+  harness.Send(
+      PictureChanged{.geometry = Picture(1080, 1920, 7), .new_period = true});
+  EXPECT_EQ(Ratio(harness), (AspectRatio{.width = 16, .height = 9}));
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 9, .height = 16}));
+  harness.Send(AdBreakEnded{});
+  harness.Send(
+      PictureChanged{.geometry = Picture(1920, 1080), .new_period = false});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 16, .height = 9}));
+}
+
+TEST(PictureRatioTest, IsNotLimitedByTheDynamicBounds) {
+  UiConfig config = DynamicConfig();
+  config.size.max_aspect_ratio = AspectRatio{.width = 21, .height = 9};
+  Harness harness(config);
+  harness.Send(
+      PictureChanged{.geometry = Picture(3840, 1080), .new_period = true});
+  EXPECT_EQ(Ratio(harness), (AspectRatio{.width = 21, .height = 9}));
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 32, .height = 9}));
+}
+
+TEST(PictureRatioTest, AnUnusablePictureKeepsTheLastOne) {
+  Harness harness;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1280, 720), .new_period = true});
+  harness.Send(PictureChanged{.geometry = Picture(0, 720), .new_period = true});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 16, .height = 9}));
+}
+
+TEST(PictureRatioTest, StaysInFullScreenAndPictureInPicture) {
+  Harness harness;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1080, 1920), .new_period = true});
+  harness.Send(PresentationChanged{.mode = PresentationMode::kFullscreen});
+  EXPECT_FALSE(harness.Snapshot()->size.active);
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 9, .height = 16}));
+  harness.Send(
+      PresentationChanged{.mode = PresentationMode::kPictureInPicture});
+  EXPECT_EQ(Shown(harness), (AspectRatio{.width = 9, .height = 16}));
+}
+
+TEST(PictureRatioTest, ANewLoadAndAClearedSourceEmptyIt) {
+  Harness harness;
+  harness.Send(
+      PictureChanged{.geometry = Picture(1280, 720), .new_period = true});
+  harness.Send(LoadStarted{});
+  EXPECT_FALSE(Shown(harness).has_value());
+  harness.Send(
+      PictureChanged{.geometry = Picture(1280, 720), .new_period = true});
+  harness.Send(SourceCleared{});
+  EXPECT_FALSE(Shown(harness).has_value());
+}
+
 class SizingDriverTest : public testing::Test {
  protected:
   void Create() {
@@ -410,6 +529,53 @@ TEST_F(SizingDriverTest, ASecondAdWithTheSamePictureLatchesAgain) {
             (AspectRatio{.width = 4, .height = 3}));
 }
 
+TEST_F(SizingDriverTest, ARefreshLatchesAnAdPictureThatNoSignalReported) {
+  player_.sample.has_source = true;
+  Create();
+  UiConfig following = DynamicConfig();
+  following.size.follow_ads = true;
+  driver_->SetConfig(following);
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(960, 720);
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 16, .height = 9}));
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 4, .height = 3}));
+}
+
+TEST_F(SizingDriverTest, TheNextAdKeepsTheRatioUntilItsPictureArrives) {
+  player_.sample.has_source = true;
+  Create();
+  UiConfig following = DynamicConfig();
+  following.size.follow_ads = true;
+  driver_->SetConfig(following);
+  player_.sample.picture = Picture(1920, 1080);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(960, 720);
+  driver_->RefreshPicture();
+  driver_->Dispatch(
+      EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi, .pod_index = 2}});
+  player_.sample.picture.reset();
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 4, .height = 3}));
+  player_.sample.picture = Picture(1080, 1080);
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 1, .height = 1}));
+  player_.sample.picture = Picture(960, 720);
+  driver_->RefreshPicture();
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 1, .height = 1}));
+  driver_->Dispatch(EngineEvent{AdBreakEnded{}});
+  EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 16, .height = 9}));
+}
+
 TEST_F(SizingDriverTest, AnAdBreakLatchesThePictureAlreadyOnScreen) {
   player_.sample.has_source = true;
   Create();
@@ -438,6 +604,37 @@ TEST_F(SizingDriverTest, AnAdPeriodDoesNotRelatchTheContent) {
   player_.sample.picture = Picture(960, 720, 1);
   player_.Emit(PlayerSignal::kTimeUpdate);
   EXPECT_EQ(driver_->TakeSnapshot()->size.ratio,
+            (AspectRatio{.width = 16, .height = 9}));
+}
+
+TEST_F(SizingDriverTest, TheShownRatioFollowsTheSampledPicture) {
+  player_.sample.has_source = true;
+  Create();
+  EXPECT_FALSE(driver_->TakeSnapshot()->modes.picture_aspect_ratio.has_value());
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kResize);
+  player_.sample.picture = Picture(960, 720, 1);
+  player_.Emit(PlayerSignal::kResize);
+  const auto snapshot = driver_->TakeSnapshot();
+  EXPECT_EQ(snapshot->size.ratio, (AspectRatio{.width = 16, .height = 9}));
+  EXPECT_EQ(snapshot->modes.picture_aspect_ratio,
+            (AspectRatio{.width = 4, .height = 3}));
+}
+
+TEST_F(SizingDriverTest, TheShownRatioReturnsToTheContentAfterABreak) {
+  player_.sample.has_source = true;
+  Create();
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kResize);
+  driver_->Dispatch(EngineEvent{AdBreakStarted{.owner = AdInputOwner::kUi}});
+  player_.sample.picture = Picture(1080, 1920, 0);
+  player_.Emit(PlayerSignal::kResize);
+  EXPECT_EQ(driver_->TakeSnapshot()->modes.picture_aspect_ratio,
+            (AspectRatio{.width = 9, .height = 16}));
+  driver_->Dispatch(EngineEvent{AdBreakEnded{}});
+  player_.sample.picture = Picture(1920, 1080, 1);
+  player_.Emit(PlayerSignal::kTimeUpdate);
+  EXPECT_EQ(driver_->TakeSnapshot()->modes.picture_aspect_ratio,
             (AspectRatio{.width = 16, .height = 9}));
 }
 

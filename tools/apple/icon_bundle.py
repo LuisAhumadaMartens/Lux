@@ -39,6 +39,7 @@ def verify_icon_bundle(source, bundle):
     expected = {
         f"icon.{token}": f"icon_{icon['name']}"
         for icon in icons
+        if "path" in icon
         for token in [icon["name"], *icon.get("aliases", [])]
     }
     tokens = json.loads((bundle / "icon_tokens.json").read_bytes())

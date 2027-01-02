@@ -56,6 +56,18 @@ class GpuTypeTest(unittest.TestCase):
             self.assertEqual(len(problems), 1)
             self.assertIn("internal_include/a.h", problems[0])
 
+    def test_rejects_the_header_and_a_type_in_objective_cpp_sources(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / check_literals.STYLE_DIRECTORY
+            source.mkdir(parents=True)
+            (source / "header_mac.mm").write_text("#import <SDL3/SDL_gpu.h>\n")
+            (source / "type_mac.mm").write_text("SDL_GPUDevice* device = nullptr;\n")
+            problems = check_literals.gpu_problems(root)
+            self.assertEqual([p.split(":")[0].rsplit("/", 1)[1] for p in problems],
+                             ["header_mac.mm", "type_mac.mm"])
+
 
 class GeneratedTokenValueTest(unittest.TestCase):
     def test_rejects_the_header_the_resolver_and_a_field(self):

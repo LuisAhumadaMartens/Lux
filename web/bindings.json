@@ -7,11 +7,13 @@
     "play", "pause", "ratechange", "resize", "volumechange", "warning", "liveedgechange",
     "audiotrackadd", "audiotrackremove", "audiotrackschange", "videotrackadd", "videotrackremove",
     "videotrackschange", "texttrackadd", "texttrackremove", "texttrackschange", "keystatuschange",
-    "drmsessionupdate", "outputcommitted"
+    "drmsessionupdate", "outputcommitted", "decodingprobeschange"
   ],
   "methods": [
     ["static create", "(module: LuxModule, options?: LuxPlayerCreateOptions): LuxPlayer"],
     ["get committedOutput", "(): LuxOutputPath | null"],
+    ["get committedOutputReason", "(): LuxOutputPathReason | null"],
+    ["get decodingProbes", "(): readonly LuxDecodingProbe[]"],
     ["get src", "(): string"],
     ["set src", "(source: string)"],
     ["get currentTime", "(): number"],
@@ -91,16 +93,18 @@
     ["getNetworkState", "(): number"],
     ["getError", "(): LuxMediaError | null"],
     ["getStatistics", "(): LuxStatistics"],
+    ["setPlaybackReportEnabled", "(enabled: boolean): void"],
+    ["getPlaybackReport", "(): LuxPlaybackReport"],
     ["getAudioTracks", "(): readonly LuxAudioTrack[]"],
     ["getVideoTracks", "(): readonly LuxVideoTrack[]"],
     ["getAdBreaks", "(): readonly LuxAdBreak[]"],
     ["getCurrentAdBreak", "(): LuxAdBreak | null"],
     ["setStitchedAdBreaks", "(breaks: readonly LuxStitchedAdBreak[]): boolean"],
-    ["setServerGuidedAdBreaks", "(breaks: readonly LuxInterstitialAdBreak[]): boolean"],
+    ["setServerGuidedAdBreaks", "(breaks: readonly LuxServerGuidedAdBreak[]): boolean"],
     ["setClientSideAdBreaks", "(breaks: readonly LuxClientSideAdBreak[]): boolean"],
     ["reportClientSideAdBreak", "(id: string, time: number): boolean"],
     ["endClientSideAdBreak", "(): void"],
-    ["setAdTimeMapping", "(mapping: LuxAdTimeMapping | null): void"],
+    ["setAdTimeMapping", "(mapping: LuxAdTimeMapping | null): boolean"],
     ["setTimedMetadataListener", "(listener: ((metadata: LuxTimedMetadata) => void) | null): void"],
     ["canSkipAdBreak", "(): boolean"],
     ["skipAdBreak", "(): boolean"],
@@ -111,9 +115,12 @@
     ["getTextTracks", "(): LuxTextTrack[]"],
     ["addTextTrack", "(kind: LuxTextTrackKind, label: string, language: string): LuxTextTrack"],
     ["addTextTrackFromUrl", "(url: string, kind: LuxTextTrackKind, label: string, language: string): LuxTextTrack"],
+    ["removeTextTrack", "(track: LuxTextTrack): void"],
     ["getSetting", "<K extends LuxSettingKey>(key: K): LuxSettingValues[K]"],
     ["setSetting", "<K extends LuxSettingKey>(key: K, value: LuxSettingValues[K]): void"],
     ["setAppSetting", "<K extends LuxSettingKey>(key: K, value: LuxSettingValues[K]): void"],
-    ["resetUserSetting", "(key: LuxSettingKey): void"]
+    ["resetUserSetting", "(key: LuxSettingKey): void"],
+    ["registerTheme", "(bundle: ArrayBuffer | ArrayBufferView, options?: LuxThemeRegistrationOptions): LuxThemeReport"],
+    ["getThemeReport", "(): LuxThemeReport | null"]
   ]
 }

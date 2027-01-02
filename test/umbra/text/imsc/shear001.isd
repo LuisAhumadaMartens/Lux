@@ -1,0 +1,163 @@
+at 0.000000
+paragraph "caption" h ltr
+align center
+region-background ff000000 10.000000 75.000000 80.000000 20.000000
+origin 10.000000 85.000000
+block center
+inline-size 80.000000
+text --- "Positive shear"
+paragraph "horizontal" h ltr
+align center
+shear 16.788420
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "16.78842%"
+break
+text --- "三日坊主"
+paragraph "vertical" v ltr
+align center
+shear 16.788420
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "16.78842%"
+break
+text --- "三日坊主"
+at 1.000000
+paragraph "caption" h ltr
+align center
+region-background ff000000 10.000000 75.000000 80.000000 20.000000
+origin 10.000000 85.000000
+block center
+inline-size 80.000000
+text --- "Positive shear"
+paragraph "horizontal" h ltr
+align center
+shear 50.000000
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "50%"
+break
+text --- "三日坊主"
+paragraph "vertical" v ltr
+align center
+shear 50.000000
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "50%"
+break
+text --- "三日坊主"
+at 2.000000
+paragraph "caption" h ltr
+align center
+region-background ff000000 10.000000 75.000000 80.000000 20.000000
+origin 10.000000 85.000000
+block center
+inline-size 80.000000
+text --- "Positive shear"
+paragraph "horizontal" h ltr
+align center
+shear 64.333000
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "64.333%"
+break
+text --- "三日坊主"
+paragraph "vertical" v ltr
+align center
+shear 64.333000
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "64.333%"
+break
+text --- "三日坊主"
+at 3.000000
+paragraph "caption" h ltr
+align center
+region-background ff000000 10.000000 75.000000 80.000000 20.000000
+origin 10.000000 85.000000
+block center
+inline-size 80.000000
+text --- "Negative shear"
+paragraph "horizontal" h ltr
+align center
+shear -16.788420
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "-16.78842%"
+break
+text --- "三日坊主"
+paragraph "vertical" v ltr
+align center
+shear -16.788420
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "-16.78842%"
+break
+text --- "三日坊主"
+at 4.000000
+paragraph "caption" h ltr
+align center
+region-background ff000000 10.000000 75.000000 80.000000 20.000000
+origin 10.000000 85.000000
+block center
+inline-size 80.000000
+text --- "Negative shear"
+paragraph "horizontal" h ltr
+align center
+shear -50.000000
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "-50%"
+break
+text --- "三日坊主"
+paragraph "vertical" v ltr
+align center
+shear -50.000000
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "-50%"
+break
+text --- "三日坊主"
+at 5.000000
+paragraph "caption" h ltr
+align center
+region-background ff000000 10.000000 75.000000 80.000000 20.000000
+origin 10.000000 85.000000
+block center
+inline-size 80.000000
+text --- "Negative shear"
+paragraph "horizontal" h ltr
+align center
+shear -64.333000
+region-background ff000000 5.000000 5.000000 40.000000 60.000000
+origin 5.000000 35.000000
+block center
+inline-size 40.000000
+text --- "-64.333%"
+break
+text --- "三日坊主"
+paragraph "vertical" v ltr
+align center
+shear -64.333000
+region-background ff000000 55.000000 5.000000 40.000000 60.000000
+origin 55.000000 5.000000
+inline-size 60.000000
+text --- "-64.333%"
+break
+text --- "三日坊主"
+at 6.000000

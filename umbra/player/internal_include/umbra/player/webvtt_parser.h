@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -40,6 +41,7 @@ struct WebVttResult {
   std::vector<WebVttStyle> styles;
   std::vector<std::string> header_metadata;
   std::vector<WebVttWarning> warnings;
+  std::map<uint64_t, uint64_t> split_keys;
 };
 
 struct WebVttOptions {
@@ -48,6 +50,7 @@ struct WebVttOptions {
   size_t max_cues = 100000;
   size_t max_nesting_depth = 64;
   bool enable_style_blocks = true;
+  bool parse_cue_text = true;
 };
 
 class WebVttParser {
@@ -60,10 +63,12 @@ class WebVttParser {
   [[nodiscard]] WebVttResult Finish();
   [[nodiscard]] static WebVttResult Parse(std::string_view bytes,
                                           WebVttOptions options = {});
-  [[nodiscard]] static WebVttResult ParseWvttSample(std::string_view bytes,
-                                                    double start_time,
-                                                    double end_time,
-                                                    WebVttOptions options = {});
+  [[nodiscard]] static WebVttResult ParseWvttSample(
+      std::string_view bytes, double start_time, double end_time,
+      WebVttOptions options = {}, std::string_view sample_entry = {});
+  [[nodiscard]] static WebVttResult ParseMatroskaBlock(
+      std::string_view header, std::string_view block, double start_time,
+      double end_time, WebVttOptions options = {});
 
  private:
   class Impl;

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import generate
+import results
 
 
 class CompatibilityMatrixTest(unittest.TestCase):
@@ -61,6 +62,48 @@ class CompatibilityMatrixTest(unittest.TestCase):
             generate.validate(changed)
 
 
+class AndroidEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        raw = {"schema": 1, "outcome": "passed", "cases": [
+            {"name": name, "outcome": "passed"} for name in results.ANDROID_STREAM_CASES
+        ]}
+        self.report = [results.from_android_report(
+            raw, commit="a" * 40, created="2026-12-30T05:11:10Z", run=results.run_record("123", "1"),
+            job_id="456", emulator="phone-api28")]
+
+    def load_evidence(self):
+        (self.directory / "report.json").write_text(json.dumps(self.report), encoding="utf-8")
+        return generate.load_android_evidence(self.directory)
+
+    def test_emulator_evidence_is_attached_only_to_matching_android_cells(self):
+        links = self.load_evidence()
+        self.assertEqual(set(links), {"Progressive MP4 / fMP4", "HLS (TS, fMP4/CMAF)"})
+        document = generate.render_document(generate.load(), android_evidence=links)
+        for feature, (link,) in links.items():
+            row = next(line for line in document.splitlines() if line.startswith(f"| {feature} |"))
+            self.assertIn(link, row.split("|")[4])
+            self.assertEqual(document.count(link), 1)
+        self.assertIn("reference-device checks for hardware decoding, tunnelling", document)
+
+    def test_skipped_case_provides_no_evidence_for_its_feature(self):
+        case = self.report[0]["cases"][0]
+        case["status"] = "skipped"
+        self.assertNotIn(case["feature"], self.load_evidence())
+
+    def test_incorrect_api_level_job_or_feature_is_rejected(self):
+        cases = self.report[0]["cases"]
+        environment = self.report[0]["environment"]
+        for target, key, value, message in (
+            (environment, "os", "API 36", "expected an Android emulator stream report"),
+            (cases[0], "evidence", f"{generate.WEB_RUNS}/100/job/200", "expected one emulator test job"),
+            (cases[0], "feature", "DASH", "invalid Android playback case"),
+        ):
+            with self.subTest(key=key), patch.dict(target, {key: value}):
+                with self.assertRaisesRegex(generate.MatrixError, message):
+                    self.load_evidence()
+
+
 class WebEvidenceTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -90,6 +133,10 @@ class WebEvidenceTest(unittest.TestCase):
         self.write(android, "android-chrome.json")
         with patch.object(generate, "WEB_RESULTS", self.directory), patch.object(
             generate, "AD_RESULTS", self.directory / "ads"
+        ), patch.object(
+            generate, "APPLE_RESULTS", self.directory / "apple"
+        ), patch.object(
+            generate, "ANDROID_RESULTS", self.directory / "android"
         ):
             outputs = generate.render()
         original = generate.render_document(generate.load())
@@ -120,6 +167,46 @@ class WebEvidenceTest(unittest.TestCase):
         self.assertIn("Safari on macOS 26.1", links["Progressive MP4 / fMP4"][0])
         self.assertNotIn("Playwright", links["Progressive MP4 / fMP4"][0])
 
+    def test_release_browser_links_only_passed_stamped_fixtures(self):
+        report = self.report()
+        report.update(browser="firefox-esr", platform="linux", version="153.9.0")
+        report["fixtures"].extend(
+            {"source": source, "format": format_name, "status": "passed" if source.endswith(".webm") else "unsupported"}
+            for source, (format_name, _) in generate.RELEASE_WEB_FIXTURES.items() if source not in generate.WEB_FIXTURES
+        )
+        self.write(report, "firefox-esr.json")
+        links = generate.load_web_evidence(self.directory)
+        stamped = [link for link in links["Progressive WebM / MKV"] if "WebCodecs" in link]
+        self.assertEqual(len(stamped), 2)
+        for link in stamped:
+            self.assertIn("via WebCodecs, Firefox ESR on Linux 153.9.0", link)
+        converted = results.from_web_report(report, "2026-12-28T00:00:00Z")
+        self.assertEqual(converted["platform"], "Web, desktop")
+        self.assertNotIn("output_mode", converted["environment"])
+        self.assertEqual(sum(case["id"].startswith("web.webcodecs") for case in converted["cases"]), 5)
+
+        av1_mp4 = next(fixture for fixture in report["fixtures"] if fixture["source"] == "/stamped.mp4")
+        av1_mp4["unsupportedCodecs"] = ["av01.0.00M.08"]
+        self.write(report, "firefox-esr.json")
+        links = generate.load_web_evidence(self.directory)
+        self.assertTrue(any("unsupported (av01.0.00M.08)" in link for link in links["Progressive MP4 / fMP4"]))
+        converted = results.from_web_report(report, "2026-12-28T00:00:00Z")
+        skipped = next(case for case in converted["cases"] if case["id"] == "web.webcodecs.stamped.mp4")
+        self.assertEqual((skipped["status"], skipped["reason"]), ("skipped", "unsupported (av01.0.00M.08)"))
+
+        for invalid in ([], ["opus"], ["av01.0.00M.08", "av01.0.00M.08"]):
+            with self.subTest(invalid=invalid):
+                av1_mp4["unsupportedCodecs"] = invalid
+                self.write(report, "firefox-esr.json")
+                with self.assertRaisesRegex(generate.MatrixError, "invalid unsupported codecs"):
+                    generate.load_web_evidence(self.directory)
+        av1_mp4.pop("unsupportedCodecs")
+
+        report["fixtures"].pop()
+        self.write(report, "firefox-esr.json")
+        with self.assertRaisesRegex(generate.MatrixError, "missing fixtures"):
+            generate.load_web_evidence(self.directory)
+
     def test_rejects_safari_on_another_platform(self):
         report = self.report()
         report.update(browser="safari", platform="ios")
@@ -149,6 +236,43 @@ class WebEvidenceTest(unittest.TestCase):
         self.write(report)
         self.assertEqual(generate.load_web_evidence(self.directory), {})
 
+    def test_links_stamped_results_with_observed_paths_and_unsupported_codecs(self):
+        report = self.report()
+        report.update(browser="safari-iphone-simulator", platform="ios-simulator", version="26.4")
+        outcomes = [
+            ("passed", "webcodecs", []),
+            ("unsupported", None, ["av01.0.00M.08"]),
+            ("failed", "webcodecs", []),
+            ("passed", "mse", []),
+        ]
+        for (source, (label, _)), (status, output, codecs) in zip(
+                generate.STAMPED_WEB_FIXTURES.items(), outcomes, strict=True):
+            report["fixtures"].append({"source": source, "format": label, "status": status,
+                                       "outputPath": output, "unsupportedCodecs": codecs})
+        self.write(report)
+        links = generate.load_web_evidence(self.directory)["Progressive WebM / MKV"]
+        self.assertEqual(len(links), 5)
+        for outcome in ("WebCodecs", "unsupported (av01.0.00M.08)", "WebCodecs failed", "MSE"):
+            with self.subTest(outcome=outcome):
+                self.assertTrue(any(f"Safari on the iPhone simulator 26.4, {outcome}]" in link for link in links))
+
+    def test_rejects_stamped_results_without_matching_capability_details(self):
+        source, (label, _) = next(iter(generate.STAMPED_WEB_FIXTURES.items()))
+        for status, output, codecs in (
+                ("passed", None, []),
+                ("passed", "unknown", []),
+                ("unsupported", None, []),
+                ("unsupported", None, ["av01.0.00M.08"]),
+                ("unsupported", "mse", ["opus"]),
+                ("passed", "mse", ["opus"])):
+            with self.subTest(status=status, output=output, codecs=codecs):
+                report = self.report()
+                report["fixtures"].append({"source": source, "format": label, "status": status,
+                                           "outputPath": output, "unsupportedCodecs": codecs})
+                self.write(report)
+                with self.assertRaisesRegex(generate.MatrixError, "invalid output path or unsupported codecs"):
+                    generate.load_web_evidence(self.directory)
+
     def test_rejects_multiple_reports_for_one_configuration(self):
         self.write(self.report())
         self.write(self.report(), "old-webkit.json")
@@ -174,6 +298,86 @@ class WebEvidenceTest(unittest.TestCase):
                 self.write(self.report() | changes)
                 with self.assertRaisesRegex(generate.MatrixError, message):
                     generate.load_web_evidence(self.directory)
+
+
+class AppleEvidenceTest(unittest.TestCase):
+    def test_links_only_passed_streams_in_the_apple_source_column(self):
+        run = results.run_record("12345", "2")
+        report = {
+            "schema": 1, "suite": "stream", "commit": "abcde" * 8,
+            "created": "2026-12-27T07:00:00Z", "run": run, "versions": {},
+            "platform": generate.APPLE_PLATFORM,
+            "environment": {"device": "iPad mini (A17 Pro)", "os": "26.5"},
+            "cases": [
+                {"id": "conformance.apple_playback.mp4", "status": "passed",
+                 "feature": "Progressive MP4 / fMP4", "evidence": run["url"]},
+                {"id": "conformance.apple_playback.hls", "status": "failed",
+                 "feature": "HLS (TS, fMP4/CMAF)", "evidence": run["url"]},
+                {"id": "conformance.apple_playback.dash", "status": "unavailable",
+                 "feature": "DASH", "evidence": run["url"]},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "ipad.json").write_text(json.dumps(report), encoding="utf-8")
+            report["environment"]["device"] = "Apple TV 4K (3rd generation)"
+            (directory / "apple-tv.json").write_text(json.dumps(report), encoding="utf-8")
+            apple_evidence = generate.load_apple_evidence(directory)
+        self.assertEqual(apple_evidence, {
+            "Progressive MP4 / fMP4": [
+                f"[Apple TV 4K (3rd generation) simulator 26.5, 1 passed]({run['url']})",
+                f"[iPad mini (A17 Pro) simulator 26.5, 1 passed]({run['url']})",
+            ],
+        })
+        data = generate.load()
+        original = generate.render_document(data).splitlines()
+        rendered = generate.render_document(data, apple_evidence=apple_evidence).splitlines()
+        changes = [(before, after) for before, after in zip(original, rendered, strict=True) if before != after]
+        self.assertEqual(len(changes), 1)
+        before, after = changes[0]
+        self.assertEqual(before.split("|")[:-2], after.split("|")[:-2])
+        for link in apple_evidence["Progressive MP4 / fMP4"]:
+            self.assertIn(link, after.split("|")[-2])
+
+    def test_apple_codec_links_require_passing_fixture_tests_from_one_simulator(self):
+        run = results.run_record("12345", "2")
+        url = f"{generate.WEB_RUNS}/12345/job/6789"
+        report = {
+            "schema": 1, "suite": "port", "commit": "a" * 40, "created": "2026-12-27T07:00:00Z",
+            "platform": generate.APPLE_PLATFORM, "versions": {}, "run": run,
+            "environment": {"os": "26.5", "device": "Apple TV 4K", "output_mode": "simulator"},
+            "cases": [],
+        }
+        for _, cases in results.APPLE_CODEC_CASES.values():
+            for name in sorted(cases):
+                self.assertEqual(results.suite_for(name), "port")
+                status = "skipped" if "main10" in name else "passed"
+                report["cases"].append({"id": name, "status": status, "evidence": url})
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = directory / "port.json"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        links = generate.load_apple_evidence(directory)
+        self.assertEqual(set(links), {"H.264 / AVC", "AAC", "AC-3 / E-AC-3", "FLAC, MP3"})
+        document = generate.render_document(generate.load(), apple_evidence=links)
+        matching = [line.split("|") for line in document.splitlines() if url in line]
+        self.assertEqual({row[1].strip() for row in matching}, set(links))
+        for row in matching:
+            self.assertNotIn(url, "|".join(row[:-2]))
+            self.assertIn("Apple TV 4K simulator 26.5", row[-2])
+        self.assertIn("MP3 (MPEG-1, 2, and 2.5)", links["FLAC, MP3"][0])
+        self.assertIn("AC-3 and E-AC-3 stereo", links["AC-3 / E-AC-3"][0])
+        surround_case = next(case for case in report["cases"] if ".Eac3Samples" in case["id"])
+        surround_case["status"] = "failed"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        self.assertNotIn("AC-3 / E-AC-3", generate.load_apple_evidence(directory))
+        report["cases"][0]["evidence"] = f"{generate.WEB_RUNS}/12345/job/6790"
+        path.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(generate.MatrixError, "one port test job"):
+            generate.load_apple_evidence(directory)
+        report["environment"].pop("output_mode")
+        path.write_text(json.dumps(report), encoding="utf-8")
+        with self.assertRaisesRegex(generate.MatrixError, "simulator port report"):
+            generate.load_apple_evidence(directory)
 
 
 class AdEvidenceTest(unittest.TestCase):

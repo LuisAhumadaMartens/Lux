@@ -15,10 +15,12 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
 #include "absl/strings/escaping.h"
+#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "corpus_support.h"
 #include "font_test_support.h"
@@ -99,7 +101,11 @@ class ThemeToolTest : public testing::Test {
     manifest_ = Parse(
         ReadText(absl::StrCat(LUX_THEME_FIXTURES, "/harbour.theme.json")));
     Edit(manifest_, "remove", "/$schema", base::JsonValue{});
-    for (std::string name : theme::EmbeddedContract().replaceable_icons) {
+    const theme::Contract& contract = theme::EmbeddedContract();
+    for (std::string name : contract.replaceable_icons) {
+      if (contract.icon_introduction.contains(name)) {
+        continue;
+      }
       const std::string member = "/icons/" + name;
       std::ranges::replace(name, '_', '-');
       Edit(manifest_, "set", member,
@@ -238,6 +244,51 @@ TEST_F(ThemeToolTest,
   EXPECT_EQ(stored.substr(0, 4), "wOF2");
   EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
   EXPECT_EQ(Run({"check", output}).status, kExitOk);
+}
+
+TEST_F(ThemeToolTest, CompileKeepsTheRewrittenFontsInTheCompiledTheme) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] =
+      Woff2(FontSpec{.glyphs = 3,
+                     .hinting_tables = true,
+                     .glyph_instructions = true,
+                     .composite_instructions = true});
+  const std::string output = (root_ / "font.luxc").string();
+  const Outcome compiled =
+      Run({"compile", Folder("fontcompile", files).string(), "-o", output});
+  ASSERT_EQ(compiled.status, kExitOk) << compiled.err;
+  const std::string data = ReadBytes(output);
+  const std::optional<theme::CompiledTheme> read = theme::ReadCompiledTheme(
+      {reinterpret_cast<const std::uint8_t*>(data.data()), data.size()});
+  ASSERT_TRUE(read.has_value());
+  EXPECT_TRUE(absl::StrContains(read->fonts, R"("family":"Example Sans")"))
+      << read->fonts;
+  EXPECT_TRUE(absl::StrContains(read->fonts, R"("weight":[400,700])"));
+
+  const std::string bundle = (root_ / "font.lux").string();
+  ASSERT_EQ(
+      Run({"pack", (root_ / "fontcompile").string(), "-o", bundle}).status,
+      kExitOk);
+  std::vector<theme::Diagnostic> diagnostics;
+  const auto packed = theme::UnpackBundle(ReadBytes(bundle), diagnostics);
+  ASSERT_TRUE(packed.has_value());
+  const std::string& stored = packed->at("fonts/example-sans-variable.woff2");
+  EXPECT_NE(stored, files.at("fonts/example-sans-variable.woff2"));
+  EXPECT_TRUE(absl::StrContains(
+      read->fonts,
+      absl::StrCat(R"("data":")", absl::Base64Escape(stored), "\"")));
+}
+
+TEST_F(ThemeToolTest, CompileRefusesAFontTheSanitiserRefuses) {
+  theme::ThemeFiles files = Files(PassingColours());
+  files["fonts/example-sans-variable.woff2"] = "not a font";
+  const std::string output = (root_ / "bad.luxc").string();
+  const Outcome outcome =
+      Run({"compile", Folder("badcompile", files).string(), "-o", output});
+  EXPECT_EQ(outcome.status, kExitRejected);
+  EXPECT_NE(outcome.err.find("theme.font.format"), std::string::npos)
+      << outcome.err;
+  EXPECT_FALSE(std::filesystem::exists(output));
 }
 
 std::string SubsetFace(const SubsetFontSpec& spec) {
@@ -415,6 +466,53 @@ TEST_F(ThemeToolTest, MissingIconsWarnAndStrictRejectsThem) {
   EXPECT_EQ(strict.status, kExitRejected);
   EXPECT_NE(strict.err.find("error [theme.icon.omitted]"), std::string::npos)
       << strict.err;
+}
+
+TEST_F(ThemeToolTest, StrictNamesEachInvalidContractTwoMember) {
+  Edit(manifest_, "set", "/requires/contract", Parse("2"));
+  const theme::Contract& contract = theme::EmbeddedContract();
+  for (const auto& [icon, version] : contract.icon_introduction) {
+    if (version == 2) {
+      Edit(manifest_, "set", "/icons/" + icon, Parse(R"("icons/play.svg")"));
+    }
+  }
+  Edit(manifest_, "set", "/statistics", Parse("{}"));
+  const base::JsonValue valid = manifest_;
+  EXPECT_EQ(Run({"check", "--strict", Valid("valid").string()}).status,
+            kExitOk);
+
+  std::map<std::string, std::pair<std::string, std::string>> cases = {
+      {"/settingsMenu", {R"("grid")", "theme.menu.style"}},
+      {"/statistics/surface", {R"("glassless")", "theme.statistics"}},
+      {"/statistics/inSettings", {"0", "theme.statistics"}},
+      {"/detailed", {"0", "theme.detailed"}},
+      {"/reconnecting", {R"("drawer")", "theme.reconnecting"}},
+      {"/settings/ui.controls.skip_feedback",
+       {R"("seconds")", "theme.settings.value"}},
+  };
+  for (std::string_view slot : {"open", "page", "choice", "close"}) {
+    cases.emplace(absl::StrCat("/animations/menu.", slot),
+                  std::pair{"true", "theme.animation.type"});
+  }
+  for (const auto& [icon, version] : contract.icon_introduction) {
+    if (version == 2) {
+      cases.emplace("/icons/" + icon,
+                    std::pair{"false", "theme.file.reference"});
+    }
+  }
+  for (const auto& [member, expected] : cases) {
+    SCOPED_TRACE(member);
+    const auto& [value, rule] = expected;
+    manifest_ = valid;
+    Edit(manifest_, "set", member, Parse(value));
+    const Outcome outcome =
+        Run({"check", "--strict", Valid("invalid").string()});
+    EXPECT_EQ(outcome.status, kExitRejected) << outcome.err;
+    EXPECT_NE(outcome.err.find(
+                  absl::StrCat("error [", rule, "] theme.json ", member, ":")),
+              std::string::npos)
+        << outcome.err;
+  }
 }
 
 TEST_F(ThemeToolTest, StrictAcceptsAContrastWarning) {

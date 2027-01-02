@@ -1,7 +1,6 @@
 #include "svg_attributes.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <initializer_list>
 #include <optional>
 #include <string_view>

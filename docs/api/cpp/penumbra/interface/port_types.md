@@ -161,6 +161,38 @@ Green channel.
 \var penumbra::CaptionColor::blue
 Blue channel.
 
+\struct penumbra::CaptionDefaults
+Caption appearance values the viewer chose on the device that the platform does not require in place of the
+author's styling. Umbra applies them beneath author styling and beneath an attached caption style. Opacity values are
+finite fractions from zero to one.
+
+\var penumbra::CaptionDefaults::font_family
+Default caption font family.
+
+\var penumbra::CaptionDefaults::font_size_scale
+Default caption font scale relative to the platform's normal size.
+
+\var penumbra::CaptionDefaults::text_color
+Default caption foreground colour.
+
+\var penumbra::CaptionDefaults::text_opacity
+Default caption foreground opacity.
+
+\var penumbra::CaptionDefaults::background_color
+Default caption background colour.
+
+\var penumbra::CaptionDefaults::background_opacity
+Default caption background opacity.
+
+\var penumbra::CaptionDefaults::window_color
+Default caption window colour.
+
+\var penumbra::CaptionDefaults::window_opacity
+Default caption window opacity.
+
+\var penumbra::CaptionDefaults::edge_style
+Default caption text edge effect.
+
 \struct penumbra::CaptionPreferences
 Current platform caption preferences. Opacity values are finite fractions from zero to one, and position offset is a
 percentage of the caption safe area.
@@ -197,6 +229,9 @@ Preferred caption text edge effect.
 
 \var penumbra::CaptionPreferences::position_offset_percent
 Preferred vertical position offset in percent.
+
+\var penumbra::CaptionPreferences::defaults
+Values the viewer chose that the platform does not require. A value is never both here and in the fields above.
 
 \struct penumbra::AudioPreferences
 Current platform audio track preferences, consulted when a source loads.
@@ -299,16 +334,82 @@ Encryption scheme of the stream, or empty when it is clear.
 Presentation mode of a video stream; OutputMode::kTexture by default. It equals PlayerConfig::output_mode when that
 is set.
 
+\enum penumbra::SyncMode
+Value of the setting `playback.sync.mode`.
+
+\var penumbra::SyncMode::kAudio
+Media time follows the audio output and the display timing is not used.
+
+\var penumbra::SyncMode::kDisplayResample
+Playback speed is adjusted by a small resample ratio so that the content fits an exact cadence of the measured display
+refresh; audio is resampled by the same ratio.
+
+\enum penumbra::SyncFallbackReason
+Why a player that was asked for display resample is following the audio output instead.
+
+\var penumbra::SyncFallbackReason::kNone
+There is no fallback: display resample is active, or audio master was requested.
+
+\var penumbra::SyncFallbackReason::kNoDisplayTiming
+The video output reports no display timing.
+
+\var penumbra::SyncFallbackReason::kInvalidDisplayTiming
+The video output reports a refresh interval that is unstable or outside 1 to 1000 Hz.
+
+\var penumbra::SyncFallbackReason::kVariableFrameRate
+The content declares no constant frame rate.
+
+\var penumbra::SyncFallbackReason::kNoCadenceWithinLimit
+No cadence of up to five frames fits the refresh within SyncSettings::resample_max_change_percent.
+
 \struct penumbra::SyncSettings
 Resolved audio and video synchronisation settings that a player applies from creation.
 
-The defaults apply no audio offset and drop a frame once it is a whole frame interval late, which matches ADR-0024.
+The defaults apply no audio offset, drop a frame once it is a whole frame interval late and skip video to the next
+keyframe once it is more than 500 ms behind, which matches ADR-0024.
 
 \var int32_t penumbra::SyncSettings::frame_drop_lateness_percent
 Lateness, as a percentage of the frame interval, beyond which a video frame is dropped; 100 by default.
 
 \var int32_t penumbra::SyncSettings::audio_offset_ms
 User audio offset against video in milliseconds; a positive value delays audio. 0 by default.
+
+\var int64_t penumbra::SyncSettings::keyframe_skip_lag_ms
+Video lag behind the clock, in milliseconds, beyond which video decoding skips to the next keyframe while audio
+plays on; 500 by default, the value of `playback.sync.keyframe_skip_lag_ms`. A lag equal to it follows the late-frame
+policy. A port rejects a value below 1 with `kInvalidArgument`.
+
+\var SyncMode penumbra::SyncSettings::mode
+Requested synchronisation mode, the value of `playback.sync.mode`; SyncMode::kAudio by default.
+
+\var double penumbra::SyncSettings::resample_max_change_percent
+Largest speed change, as a percentage, that display resample may apply, the value of
+`playback.sync.resample_max_change_percent`; 1.0 by default. A player refuses a value outside 0 to 100.
+
+\struct penumbra::SyncStatus
+Synchronisation mode that a player is using, reported in its snapshot.
+
+\var SyncMode penumbra::SyncStatus::requested
+Mode that the player was created with.
+
+\var SyncMode penumbra::SyncStatus::active
+Mode in use; SyncMode::kAudio whenever display resample cannot be applied.
+
+\var SyncFallbackReason penumbra::SyncStatus::reason
+Why display resample is not in use; SyncFallbackReason::kNone while it is, or when it was not requested.
+
+\var double penumbra::SyncStatus::resample_ratio
+Ratio applied to the media clock and the audio converter on top of the playback rate; exactly 1 outside display
+resample.
+
+\var uint32_t penumbra::SyncStatus::cadence_frames
+Number of frames in the chosen cadence; zero outside display resample.
+
+\var uint32_t penumbra::SyncStatus::cadence_refreshes
+Number of display refreshes that the chosen cadence spreads its frames over; zero outside display resample.
+
+\fn constexpr bool penumbra::SyncStatus::operator==(const SyncStatus&, const SyncStatus&)
+Compares every field.
 
 \enum penumbra::DisplayRateMatch
 Value of the setting `playback.display.rate_match`.
@@ -421,6 +522,35 @@ Compares the kind, the amount and the colour.
 \var uint8_t penumbra::kMaxVideoFilterOperations
 The largest number of operations in a filter stack.
 
+\var uint8_t penumbra::kMaxVideoFilterEffectParameters
+The largest number of parameters a registered effect declares and a theme sets.
+
+\struct penumbra::VideoFilterEffectParameter
+One number that a theme passes to a registered effect.
+
+\var std::string penumbra::VideoFilterEffectParameter::name
+The name of the parameter in the theme.
+
+\var float penumbra::VideoFilterEffectParameter::value
+The value the theme sets; zero by default.
+
+\fn constexpr bool penumbra::VideoFilterEffectParameter::operator==(const VideoFilterEffectParameter&, const VideoFilterEffectParameter&)
+Compares the name and the value.
+
+\struct penumbra::VideoFilterEffect
+The registered effect that a filter stack names, as ADR-0083 defines it. A presenter that has an effect of this name draws it
+in place of the stack's operations, and every other presenter draws the stack's built-in members, which are the effect's
+fallback.
+
+\var std::string penumbra::VideoFilterEffect::name
+The name of the effect in the theme; empty when the stack names none.
+
+\var std::vector<VideoFilterEffectParameter> penumbra::VideoFilterEffect::parameters
+The parameters the theme sets, in name order; at most kMaxVideoFilterEffectParameters entries.
+
+\fn constexpr bool penumbra::VideoFilterEffect::operator==(const VideoFilterEffect&, const VideoFilterEffect&)
+Compares the name and every parameter.
+
 \struct penumbra::VideoFilterStack
 A resolved filter stack: an optional leading blur and the operations that run after it in one pass, in list order.
 
@@ -433,8 +563,11 @@ How many entries of the operation list are in use; zero by default.
 \var std::array<VideoFilterOperation, kMaxVideoFilterOperations> penumbra::VideoFilterStack::operations
 The operations in list order; entries at and after the count keep their defaults.
 
+\var VideoFilterEffect penumbra::VideoFilterStack::effect
+The registered effect the stack names; no effect by default. The other members are then its built-in fallback.
+
 \fn constexpr bool penumbra::VideoFilterStack::operator==(const VideoFilterStack&, const VideoFilterStack&)
-Compares the blur, the count and every entry.
+Compares the blur, the count, every entry and the effect.
 
 \struct penumbra::VideoFill
 What shows where the picture does not: the resolved value of `ui.video.fill.mode` and `ui.video.fill.color`.
@@ -542,6 +675,32 @@ Whether playback pauses when the previous output device disappears; true by defa
 \fn constexpr bool penumbra::AudioSessionSettings::operator==(const AudioSessionSettings&, const AudioSessionSettings&)
 Compares every field.
 
+\enum penumbra::AudioLatencyHint
+Value of the setting `audio.output.latency_hint`: the latency category a port asks its audio device for.
+
+\var penumbra::AudioLatencyHint::kInteractive
+The lowest output latency the device offers, at the cost of more wake-ups.
+
+\var penumbra::AudioLatencyHint::kBalanced
+A balance of output latency against power use.
+
+\var penumbra::AudioLatencyHint::kPlayback
+Uninterrupted playback and low power use before output latency.
+
+\struct penumbra::AudioOutputSettings
+Resolved audio output settings that a player opens its audio output with. They are fixed for the life of the player;
+a port whose output takes neither value ignores them.
+
+\var AudioLatencyHint penumbra::AudioOutputSettings::latency_hint
+Latency category that the port asks the audio device for; AudioLatencyHint::kPlayback by default.
+
+\var int32_t penumbra::AudioOutputSettings::queue_ms
+Length in milliseconds of the queue of decoded audio that the port keeps ahead of the device, from
+`audio.output.queue_ms`; 200 by default. A port holds the value to the range its output supports.
+
+\fn constexpr bool penumbra::AudioOutputSettings::operator==(const AudioOutputSettings&, const AudioOutputSettings&)
+Compares every field.
+
 \struct penumbra::TimeRange
 A span of presentation time with a start and an end.
 
@@ -600,9 +759,18 @@ Resolved synchronisation settings, which the reference player applies to its med
 Resolved display settings when the player is created, which the reference player gives to its video sink before
 the sink starts. Later changes arrive through `Player::SetDisplaySettings`.
 
+\var std::optional<TimeDelta> penumbra::PlayerConfig::enqueue_ahead
+Media time to queue ahead of the render clock, from `playback.enqueue_ahead_ms`. A port that hands compressed
+samples to a platform renderer asks for samples until it holds this much; unset leaves the port's own default. Such a
+port accepts every value from 100 ms to 5 s, the range of the key, and refuses one it cannot honour with
+`kInvalidArgument`. A port that decodes and schedules frames itself ignores the field.
+
 \var AudioSessionSettings penumbra::PlayerConfig::audio_session
 Resolved audio session settings when the player is created. Later changes to the two live fields arrive through
 `PlaybackControl::SetAudioSessionSettings`.
+
+\var AudioOutputSettings penumbra::PlayerConfig::audio_output
+Resolved audio output settings when the player is created. They do not change on an open player.
 
 \var bool penumbra::PlayerConfig::allow_preroll
 Whether Umbra may request decoded samples before playback becomes active.
@@ -761,7 +929,7 @@ never rises afterwards.
 Compares the three values.
 
 \struct penumbra::PlaybackSnapshot
-Media clock, audio latency, frame counters and output conditions of a player at one moment.
+Media clock, audio latency, frame counters, output conditions and synchronisation mode of a player at one moment.
 
 \var MediaTime penumbra::PlaybackSnapshot::media_time
 Current media time; unknown when not available.
@@ -777,3 +945,9 @@ Display size and decode overload of the video output, kept across Seek and Flush
 
 \var FrameSampling penumbra::PlaybackSnapshot::frame_sampling
 Whether the presented picture can be read back for the current load; FrameSampling::kNone by default and for every protected load.
+
+\var SyncStatus penumbra::PlaybackSnapshot::sync
+Synchronisation mode in use and, after a fallback from display resample, its reason.
+
+\var std::optional<uint64_t> penumbra::PlaybackSnapshot::audio_underruns
+Times the audio outputs of this player ran out of samples since they started, summed over the sinks that count them. It does not reset on Seek or Flush and is absent when no sink counts underruns.

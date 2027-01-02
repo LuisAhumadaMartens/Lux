@@ -93,7 +93,8 @@ class UrlMachineTest : public ::testing::Test {
             .capabilities = capabilities_,
             .video_ceiling = std::nullopt,
             .allow_external_playback = false,
-            .setting_gaps = {}};
+            .present_interstitials = false,
+            .load_gaps = {}};
   }
 
   void LoadUrl(std::string_view url = kUrl) {
@@ -550,6 +551,26 @@ TEST_F(UrlMachineTest, TheBufferedRangeIsThePlatformRangeHoldingThePlayhead) {
   EXPECT_FALSE(machine_->GetBufferedRange().has_value());
 }
 
+TEST_F(UrlMachineTest, BufferHistoryJoinsTouchingRangesUpToTheFirstGap) {
+  ToReady();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->SetReportedBufferedRanges(
+                {{.start = MediaTime::Zero(), .end = MediaTime::FromSeconds(2)},
+                 {.start = MediaTime::FromSeconds(2),
+                  .end = MediaTime::FromSeconds(4)},
+                 {.start = MediaTime::FromSeconds(6),
+                  .end = MediaTime::FromSeconds(8)}})
+            .ok());
+  });
+  Do([this] {
+    EXPECT_EQ(machine_->BufferAhead(), penumbra::TimeDelta::FromSeconds(4));
+    ASSERT_TRUE(machine_->GetBufferedRange().has_value());
+    EXPECT_EQ(machine_->GetBufferedRange()->end, MediaTime::FromSeconds(2));
+  });
+}
+
 TEST_F(UrlMachineTest, TheSeekableRangeIsThePlatformRange) {
   ToReady();
   const auto range = machine_->GetSeekableRange();
@@ -702,6 +723,135 @@ TEST_F(UrlMachineTest, ARecreatableErrorRestartsThePlayerAtThePlayhead) {
   Advance();
   EXPECT_EQ(TimeMs(), 3000);
   EXPECT_EQ(machine_->GetReadyState(), player::ReadyState::kHaveEnoughData);
+}
+
+TEST_F(UrlMachineTest, InterstitialReportsKeepThePrimaryClockDuringTheBreak) {
+  auto media = Vod();
+  media.interstitials = {{.id = "mid",
+                          .start = MediaTime::FromSeconds(1),
+                          .duration = penumbra::TimeDelta::FromSeconds(2),
+                          .resume_offset = penumbra::TimeDelta::FromSeconds(1),
+                          .restrict_skip = true,
+                          .restrict_jump = false}};
+  port_.UrlPlayers().Serve(std::string(kUrl), media);
+  struct Observed {
+    std::vector<penumbra::UrlMediaDescription> reports;
+    bool stopped = false;
+  };
+  auto observed = std::make_shared<Observed>();
+  config_.on_url_interstitials =
+      [observed](const penumbra::UrlMediaDescription* value) {
+        if (value) {
+          observed->reports.push_back(*value);
+        } else {
+          observed->stopped = true;
+        }
+      };
+  Create();
+  Do([this] {
+    auto source = Source();
+    source.present_interstitials = true;
+    machine_->LoadUrl(std::move(source));
+  });
+  Advance();
+  const auto& reports = observed->reports;
+  ASSERT_FALSE(reports.empty());
+  EXPECT_EQ(reports.front().interstitials, media.interstitials);
+  EXPECT_FALSE(reports.front().active_interstitial_id);
+  Play();
+  Advance(1000);
+  ASSERT_EQ(reports.back().active_interstitial_id, "mid");
+  EXPECT_EQ(reports.back().interstitial_time, MediaTime::Zero());
+  EXPECT_EQ(TimeMs(), 1000);
+  Advance(750);
+  EXPECT_EQ(reports.back().active_interstitial_id, "mid");
+  EXPECT_EQ(reports.back().interstitial_time, MediaTime::FromMilliseconds(750));
+  EXPECT_EQ(TimeMs(), 1000);
+  Advance(1250);
+  EXPECT_FALSE(reports.back().active_interstitial_id);
+  EXPECT_TRUE(reports.back().interstitial_time.is_unknown());
+  EXPECT_EQ(TimeMs(), 2000);
+  Destroy();
+  EXPECT_TRUE(observed->stopped);
+}
+
+TEST_F(UrlMachineTest, QueuedInterstitialReportsKeepEveryTransitionInOrder) {
+  auto media = Vod();
+  for (const auto& [id, start] :
+       {std::pair{"first", 1}, std::pair{"second", 2}}) {
+    media.interstitials.push_back(
+        {.id = id,
+         .start = MediaTime::FromSeconds(start),
+         .duration = penumbra::TimeDelta::FromSeconds(1),
+         .resume_offset = penumbra::TimeDelta::Zero(),
+         .restrict_skip = false,
+         .restrict_jump = false});
+  }
+  port_.UrlPlayers().Serve(std::string(kUrl), media);
+  using Report = std::pair<std::optional<std::string>, MediaTime>;
+  auto states = std::make_shared<std::vector<Report>>();
+  config_.on_url_interstitials =
+      [states](const penumbra::UrlMediaDescription* value) {
+        if (value) {
+          states->emplace_back(value->active_interstitial_id,
+                               value->interstitial_time);
+        }
+      };
+  Create();
+  Do([this] {
+    auto source = Source();
+    source.present_interstitials = true;
+    machine_->LoadUrl(std::move(source));
+  });
+  Advance();
+  Play();
+  states->clear();
+  Do([this] {
+    machine_->Pause();
+    machine_->Play({});
+    ASSERT_TRUE(Fake()->Advance(absl::Milliseconds(3500)).ok());
+  });
+  EXPECT_EQ(*states, (std::vector<Report>{
+                         {"first", MediaTime::Zero()},
+                         {std::nullopt, MediaTime::Unknown()},
+                         {"second", MediaTime::Zero()},
+                         {"second", MediaTime::FromMilliseconds(500)}}));
+
+  states->clear();
+  Do([this] {
+    ASSERT_TRUE(Fake()->Advance(absl::Milliseconds(100)).ok());
+    ASSERT_TRUE(machine_->Seek(MediaTime::FromSeconds(7)).ok());
+    ASSERT_TRUE(Fake()->Advance(absl::ZeroDuration()).ok());
+  });
+  EXPECT_EQ(*states,
+            (std::vector<Report>{{std::nullopt, MediaTime::Unknown()}}));
+  EXPECT_EQ(TimeMs(), 7000);
+}
+
+TEST_F(UrlMachineTest,
+       InterstitialPresentationBelongsToTheLoadAcrossRecreation) {
+  Create();
+  Do([this] {
+    auto source = Source();
+    source.present_interstitials = true;
+    machine_->LoadUrl(std::move(source));
+  });
+  ASSERT_NE(Fake(), nullptr);
+  EXPECT_TRUE(Fake()->Config().present_interstitials);
+  Advance();
+  Do([this] {
+    ASSERT_TRUE(
+        Fake()
+            ->ReportError({.status = absl::UnavailableError("lost"),
+                           .category = penumbra::PortErrorCategory::kNetwork,
+                           .recovery = penumbra::RecoveryHint::kRecreate})
+            .ok());
+  });
+  ASSERT_EQ(port_.UrlPlayers().Created(), 2U);
+  EXPECT_TRUE(Fake()->Config().present_interstitials);
+  LoadUrl();
+  ASSERT_EQ(port_.UrlPlayers().Created(), 3U);
+  EXPECT_FALSE(Fake()->Config().present_interstitials);
 }
 
 TEST_F(UrlMachineTest, DeferredOutputRestoresTheLatestSeekPosition) {
@@ -865,7 +1015,8 @@ TEST_F(UrlMachineTest, APortWithoutAUrlPlayerFailsTheLoadVisibly) {
                       .capabilities = {},
                       .video_ceiling = std::nullopt,
                       .allow_external_playback = false,
-                      .setting_gaps = {}});
+                      .present_interstitials = false,
+                      .load_gaps = {}});
   });
   ASSERT_TRUE(machine->GetError().has_value());
   EXPECT_EQ(machine->GetError()->code, MediaErrorCode::kSrcNotSupported);
@@ -884,7 +1035,8 @@ TEST_F(UrlMachineTest, TheCreationConfigCarriesTheSessionSettings) {
              penumbra::VideoCeiling{
                  .width = 1280, .height = 720, .frame_rate = {}, .bitrate = 0},
          .allow_external_playback = true,
-         .setting_gaps = {}});
+         .present_interstitials = false,
+         .load_gaps = {}});
   });
   ASSERT_NE(Fake(), nullptr);
   EXPECT_TRUE(Fake()->Config().allow_external_playback);
@@ -897,10 +1049,9 @@ TEST_F(UrlMachineTest, SettingGapsAreWarningsAfterLoadStart) {
   Create();
   Do([this] {
     PlaybackStateMachine::UrlSource source = Source();
-    source.setting_gaps.push_back(
-        CheckUrlPlayerSetting("buffer.forward_goal_ms")
-            .value_or(base::ErrorDetail{}));
-    source.setting_gaps.push_back(
+    source.load_gaps.push_back(CheckUrlPlayerSetting("buffer.forward_goal_ms")
+                                   .value_or(base::ErrorDetail{}));
+    source.load_gaps.push_back(
         CheckUrlPlayerSetting("abr.enabled").value_or(base::ErrorDetail{}));
     machine_->LoadUrl(std::move(source));
   });
@@ -910,6 +1061,46 @@ TEST_F(UrlMachineTest, SettingGapsAreWarningsAfterLoadStart) {
   EXPECT_EQ(names[1], "warning");
   EXPECT_EQ(names[2], "warning");
   EXPECT_EQ(WarningCode(), base::ErrorCode::kUrlPlayerApiGap);
+}
+
+TEST_F(UrlMachineTest, AGapReportedBeforeLoadStartFollowsIt) {
+  Create();
+  Do([this] {
+    machine_->LoadUrl(Source());
+    machine_->ReportUrlGap(UrlPlayerGapDetail(UrlPlayerGap::kKeyStatusChange));
+  });
+  const Names names = Pull();
+  ASSERT_GE(names.size(), 2U);
+  EXPECT_EQ(names[0], "loadstart");
+  EXPECT_EQ(names[1], "warning");
+  EXPECT_EQ(std::ranges::count(names, "warning"), 1);
+  EXPECT_EQ(WarningContext("member"), "keystatuschange");
+}
+
+TEST_F(UrlMachineTest, AGapIsReportedOncePerLoad) {
+  ToReady();
+  const base::ErrorDetail gap = CheckUrlPlayerSetting("buffer.forward_goal_ms")
+                                    .value_or(base::ErrorDetail{});
+  const base::ErrorDetail other =
+      CheckUrlPlayerSetting("abr.enabled").value_or(base::ErrorDetail{});
+  Do([this, &gap, &other] {
+    machine_->ReportUrlGap(gap);
+    machine_->ReportUrlGap(gap);
+    machine_->ReportUrlGap(other);
+  });
+  EXPECT_EQ(std::ranges::count(Pull(), "warning"), 2);
+  LoadUrl();
+  Do([this, &gap] { machine_->ReportUrlGap(gap); });
+  EXPECT_EQ(std::ranges::count(Pull(), "warning"), 1);
+}
+
+TEST_F(UrlMachineTest, AGapReportedWithoutAUrlSourceIsDropped) {
+  Create();
+  Do([this] {
+    machine_->ReportUrlGap(UrlPlayerGapDetail(UrlPlayerGap::kDrmSessionUpdate));
+  });
+  LoadUrl();
+  EXPECT_EQ(std::ranges::count(Pull(), "warning"), 0);
 }
 
 TEST_F(UrlMachineTest, FailLoadReportsTheErrorAfterLoadStart) {

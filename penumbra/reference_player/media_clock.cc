@@ -99,7 +99,8 @@ struct MediaClock::State {
   [[nodiscard]] absl::int128 SlewRemainingAt(int64_t monotonic_us) const;
   [[nodiscard]] absl::int128 WallCompensationAt(int64_t monotonic_us) const;
   [[nodiscard]] int64_t PositionAt(int64_t monotonic_us) const;
-  void Observe(int64_t media_us, int64_t observed_us, double rate);
+  void Observe(int64_t media_us, int64_t observed_us, double rate,
+               int64_t rate_change_us);
   [[nodiscard]] double LatestRate() const;
   [[nodiscard]] bool UsesQueuedRateAt(absl::int128 read_us) const;
   [[nodiscard]] int64_t AudiblePosition(absl::int128 read_us) const;
@@ -136,14 +137,14 @@ struct MediaClock::State {
 MediaClock::MediaClock() = default;
 
 void MediaClock::State::Observe(int64_t media_us, int64_t observed_us,
-                                double rate) {
+                                double rate, int64_t rate_change_us) {
   if (rate <= 0.0 || audio_rate <= 0.0) {
     prior_rate = 0.0;
   } else if (!SameRate(audio_rate, rate)) {
     prior_media_us = audio_media_us;
     prior_observed_us = audio_observed_us;
     prior_rate = audio_rate;
-    boundary_us = observed_us;
+    boundary_us = std::max(observed_us, rate_change_us);
   }
   audio_rate = rate;
   audio_media_us = media_us;
@@ -182,9 +183,9 @@ std::optional<absl::int128> MediaClock::State::CompensationPredicting(
     return std::nullopt;
   }
   State next = *this;
-  next.Observe(
-      update.media_time.InMicroseconds(), update.observed_at_us,
-      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0);
+  next.Observe(update.media_time.InMicroseconds(), update.observed_at_us,
+               std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0,
+               update.rate_change_at_us);
   const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
   const absl::int128 target =
       absl::int128{update.output_latency.InMicroseconds()} +
@@ -424,7 +425,8 @@ bool MediaClock::UpdateAudio(const AudioClockUpdate& update,
   const State previous = state;
   state.Observe(
       update.media_time.InMicroseconds(), update.observed_at_us,
-      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0);
+      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0,
+      update.rate_change_at_us);
   const int64_t reference_us =
       state.paused ? update.observed_at_us
                    : std::max(monotonic_us, update.observed_at_us);
@@ -534,7 +536,8 @@ std::optional<int64_t> MediaClock::AudioPredictionChange(
   State state = previous;
   state.Observe(
       update.media_time.InMicroseconds(), update.observed_at_us,
-      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0);
+      std::isfinite(media_rate) && media_rate > 0.0 ? media_rate : 0.0,
+      update.rate_change_at_us);
   const int64_t reference_us = std::max(monotonic_us, update.observed_at_us);
   const absl::int128 updated_compensation =
       absl::int128{update.output_latency.InMicroseconds()} +

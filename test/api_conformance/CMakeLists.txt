@@ -41,13 +41,15 @@ add_executable(umbra_api_conformance_tests
   ad_timeline_conformance_test.cc
   drm_trace_test.cc
   event_trace_test.cc
+  live_timeline_conformance_test.cc
   wpt_media_elements_test.cc)
 target_compile_definitions(umbra_api_conformance_tests PRIVATE
   "LUX_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/traces\""
-  "LUX_DRM_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/drm_traces\"")
+  "LUX_DRM_TRACE_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}/drm_traces\""
+  "LUX_LIVE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures\"")
 target_link_libraries(umbra_api_conformance_tests PRIVATE
   lux_test::api_conformance lux_test::api_conformance_drm
-  lux_test::api_conformance_ad_timeline GTest::gtest_main)
+  lux_test::api_conformance_ad_timeline umbra::manifest GTest::gtest_main)
 if(LUX_PORT STREQUAL "desktop")
   target_compile_definitions(umbra_api_conformance_tests PRIVATE
     LUX_API_CONFORMANCE_DEFAULT_PORT=1)
@@ -63,3 +65,20 @@ gtest_discover_tests(umbra_api_conformance_tests
   TEST_PREFIX "umbra_api_conformance_tests."
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300 LABELS "api_conformance;fake_port")
+
+if(LUX_PORT STREQUAL "desktop")
+  add_executable(desktop_api_conformance_tests desktop_media_elements_test.cc)
+  target_include_directories(desktop_api_conformance_tests PRIVATE
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli")
+  target_compile_definitions(desktop_api_conformance_tests PRIVATE
+    "LUX_DECODE_FIXTURE_DIR=\"${PROJECT_SOURCE_DIR}/test/fixtures/decode\"")
+  target_link_libraries(desktop_api_conformance_tests PRIVATE
+    lux_test::api_conformance penumbra::desktop_port umbra::source
+    GTest::gmock_main)
+  lux_target_options(desktop_api_conformance_tests)
+  lux_disable_exceptions(desktop_api_conformance_tests)
+  gtest_discover_tests(desktop_api_conformance_tests
+    TEST_PREFIX "desktop_api_conformance_tests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 90 LABELS "api_conformance;conformance")
+endif()

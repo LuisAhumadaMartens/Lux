@@ -15,7 +15,7 @@ Third-party works are credited on the generated
 |------|--------|-----------|---------------|
 | `download` | A file fetched from one of its `urls`, tried in order. | `sha256` and `size` are required and checked while downloading and on every cache hit. | Blocking tests, once fetched. |
 | `generated` | A committed FFmpeg `lavfi` script in [`generators/`](generators/). | The output is probed with `ffprobe` against `expected` (codecs, profile and level, dimensions, frame rate, frame count, sample rate, channels, duration). DASH generators write an MPD and its sibling segments; the cache retains the complete generated directory. Encoder versions change the bytes, so no digest is pinned. | Blocking tests, offline. |
-| `remote` | A public HLS or DASH presentation streamed from its publisher. | The `urls` must answer with an HLS playlist or a DASH MPD. Live and moving content has no fixed digest or duration. | The **Probe remote conformance vectors** job only. |
+| `remote` | A public HLS or DASH presentation streamed from its publisher. | The `urls` must answer with an HLS playlist or a DASH MPD. Live and moving content has no fixed digest or duration. | **Apple HLS playback** probes HLS. **Probe remote conformance vectors** probes DASH. |
 
 ## Manifest format
 
@@ -192,7 +192,7 @@ committed. CI installs the Ubuntu `ffmpeg` package for this.
 | [`tone.sh`](generators/tone.sh) | `tone-1khz-2khz-aac-m4a` | 10 s of 48 kHz stereo at -20 dBFS, 1 kHz on the left and 2 kHz on the right, in AAC-LC. |
 | [`av_sync.sh`](generators/av_sync.sh) | `av-sync-flash-beep-h264-aac-mp4` | The frame counter with a full white frame on every 30th frame, and a one-frame (1600-sample) 1 kHz beep that starts at the same instant, for 10 s. |
 | [`clearkey.sh`](generators/clearkey.sh) | `clearkey-cenc-h264-aac-mp4` | 4 s of 320x180 H.264 Constrained Baseline at 30 fps and mono AAC-LC, encrypted with the `cenc` scheme and the key in the manifest. FFmpeg can only write `cenc` (AES-128-CTR) with one key, so `cbcs`, multiple keys and key rotation need another packager. |
-| [`hls_fixtures.sh`](generators/hls_fixtures.sh) | `hls-aes128-generated`, `hls-discontinuity-generated`, `hls-timestamp-rebase-generated`, `hls-packed-audio-generated`, `hls-gap-generated`, `hls-byte-range-generated`, `hls-live-simulator-generated` | Short H.264/AAC HLS playlists with AES-128 encryption, discontinuities, a discontinuity between two encodes whose timestamps are an hour apart, packed AAC audio, a gap marker, single-file byte ranges and a bounded sliding-window simulator state. The playlist, key and media segments are generated into the local cache and are never committed. |
+| [`hls_fixtures.sh`](generators/hls_fixtures.sh) | `hls-aes128-generated`, `hls-aes128-frame-comparison-generated`, `hls-discontinuity-generated`, `hls-timestamp-rebase-generated`, `hls-packed-audio-generated`, `hls-gap-generated`, `hls-byte-range-generated`, `hls-live-simulator-generated` | Short H.264/AAC HLS playlists with AES-128 encryption, clear and encrypted pairs of one encode (see [Encrypted HLS frame comparison](#encrypted-hls-frame-comparison)), discontinuities, a discontinuity between two encodes whose timestamps are an hour apart, packed AAC audio, a gap marker, single-file byte ranges and a bounded sliding-window simulator state. The playlist, key and media segments are generated into the local cache and are never committed. |
 | [`stamped.sh`](generators/stamped.sh) | the `stamped-*` entries | Clips whose pictures carry a machine-readable frame stamp. See [Stamped clips](#stamped-clips). |
 
 `testsrc` draws its counter with built-in segments, so no font is involved.
@@ -235,8 +235,8 @@ Each entry has an expectation for [`tools/evidence/check.py`](../../tools/eviden
 stream, the presentation time of frame 0 (`first_pts_us`) and, for a ladder, the `rendition` index. The `require`
 list holds only `C0`; a test that plays the clip adds the rules it needs. The video starts at 0 for MP4, WebM
 and DASH. Video starts at 21 333 µs in both the standalone transport stream and the multiplexed HLS transport
-stream ladder, and at 21 354 µs in the multiplexed fragmented MP4 ladder. The separate-audio ladders start
-video at 0 in transport stream and 21 029 µs in fragmented MP4.
+stream ladder, and at 21 354 µs in the multiplexed fragmented MP4 ladder. The separate-audio HLS ladders start
+video at 0 in both containers.
 
 ### Ten-minute playback at half and double speed
 
@@ -245,7 +245,7 @@ and at double speed it takes about five minutes. Enable the long conformance tes
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON -DLUX_CONFORMANCE_LONG_TESTS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance[.]evidence[.]stamped-h264-aac-10min-mp4[.]'
 ```
 
@@ -283,15 +283,24 @@ One test per addressing scheme runs offline:
 | --- | --- | --- |
 | `conformance.dash_playback.dash-generated-segment-template` | FFmpeg `dash` muxer, one-second segments | `SegmentTemplate` with `$Number$` |
 | `conformance.dash_playback.dash-generated-segment-timeline` | FFmpeg `dash` muxer, 2.1-second segments | `SegmentTemplate` with `$Time$` and `SegmentTimeline` |
-| `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the on-demand profile | `SegmentList` |
+| `conformance.dash_playback.dash-generated-segment-list` | The muxer output rewritten to the full profile | `SegmentList` |
 | `conformance.dash_playback.dash-generated-segment-base` | One fragmented MP4 file per track with a global `sidx` | `SegmentBase` with `indexRange` and `indexRangeExact` |
 
 The generated presentations are served from a loopback server that answers range requests. The published DASH-IF
 vectors `dashif-testvector-segmentbase`, `dashif-testvector-segmenttemplate-number`,
-`dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` are played for a window of a few seconds
-by tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
+`dashif-testvector-segmenttimeline` and `dashif-testvector-multi-period` play from the start to the natural end
+in tests of the same name. They stream from the publisher, carry the `network` label and skip with exit 77 unless
 `LUX_RUN_REMOTE_DASH_PLAYBACK=1` is set. DASH-IF publishes no `SegmentList` vector in the manifest, so the generated
 presentation is the only `SegmentList` check.
+
+The scheduled or manually dispatched Linux job retains one JUnit result per vector. Each VOD test checks
+continuous timed output at the applicable sinks, rejects seeks, playback errors and lost evidence, and requires
+an `ended` event at the expected duration. The two-period case checks that both sinks present before and after
+the period boundary at 250 seconds.
+
+The CI step plays the four vectors together, which takes about 11 minutes. To do the same locally, pass
+`--parallel 4` to `ctest`. A machine too busy to keep up drops late frames or lets a sink run dry, and either one
+fails the test.
 
 The same scheduled desktop conformance step plays
 `conformance.dash_playback.dashif-livesim2-testpic-2s-multi-period-live` for just over six minutes.
@@ -300,6 +309,22 @@ and video timestamps to meet within 1 ms at each of at least five shared boundar
 errors, port starvation, `waiting` or `stalled` events after playback starts, and pauses of more than
 500 ms between consecutive outputs at either sink.
 
+The same step plays the published basic stream `dashif-livesim2-testpic-2s-live` and the `SegmentTimeline` stream
+`dashif-livesim2-segtimeline-1-testpic-2s-live` for one minute each with `lux-cli-capture`, three times: with the host
+clock, and with a player clock 30 seconds ahead and 30 seconds behind (`--wall-clock-offset-ms`). The tests are named
+`conformance.dash_playback.<id>.clock-on-time`, `.clock-fast` and `.clock-slow`. [`dash_relay.py`](dash_relay.py) relays
+the stream over loopback and records the status of every request, so each run requires at least 15 requests for the
+MPD, segments of both media types and no request the publisher refused, which includes a segment asked for before
+it is published (425) or after it has left the time shift buffer (410). Both sinks must keep advancing for the whole
+minute, with no playback error, starvation, `waiting` or `stalled` after playback starts, no jump in the audio and no
+pause of more than 500 ms. `UTCTiming` requests go to the time server named by the MPD, not through the relay.
+`lux_cli_clock_offset` checks offline that the offset moves the live edge the player asks for.
+
+Tests driven by `dash_playback.py` keep the evidence log (`log.jsonl`), the player output (`lux-cli.log`), for a relayed
+run the requests (`requests.jsonl`) and, for a live
+run, the scenario in `<build>/test/conformance/evidence-runs/dash.<name>/` after playback. The next run of the same test
+replaces them. The scheduled Linux GCC job uploads that directory in its reports artefact.
+
 The windowed `conformance.dash_playback.dashif-livesim2-testpic-2s-stpp` test
 downloads the first three segments of the [DASH-IF subtitle vector](https://livesim.dashif.org/vod/testpic_2s/Manifest_stpp.mpd)
 to a temporary directory and serves them over loopback. It keeps the original
@@ -307,6 +332,60 @@ subtitle fragments and bounds the manifest to six seconds. The desktop player
 must complete playback and present video and the authored caption for each
 second at its corresponding media time. The test uses the same network
 opt-in as the other published DASH vectors and requires a desktop display.
+
+## DASH-IF validation
+
+The four generated DASH presentations are checked by the
+[DASH-IF conformance software](https://github.com/Dash-Industry-Forum/DASH-IF-Conformance), release v2.4.1 (commit
+`4f818a06ea10861e33e2f42ec24ce4026e4d938f`). The [`dash_validator`](dash_validator/Dockerfile) image pins that commit,
+the Ubuntu 26.04 base image and the Java 8 runtime by digest. The validator is GPL-3.0 software. It runs only as a test
+tool in the container, and nothing from it is part of Lux. The 3.x releases are not used because their segment checks
+are incomplete.
+
+To reproduce the run on a machine with Docker, from the repository root:
+
+```sh
+docker build --tag lux-dash-validator test/conformance/dash_validator
+mkdir -p build/dash-validator
+docker run --rm --volume "$PWD:/src:ro" --volume "$PWD/build/dash-validator:/out" lux-dash-validator \
+  python3 -I /src/test/conformance/dash_validator/validate.py --output /out
+```
+
+The script generates the fixtures with [`dash_muxer.sh`](generators/dash_muxer.sh) and the FFmpeg of the image
+(8.0.1), serves them over loopback, and exits with a failure on any error. It leaves one JSON report for each fixture
+in `build/dash-validator`. The `DASH-IF validation` workflow runs it when the generator, the script, or the image
+changes.
+
+Every MPD is checked against the DASH schema, XLink resolution, and Schematron rules. Media is checked against the
+profile the MPD declares. The validator's own driver does not fetch `SegmentList` or `SegmentBase` media, so the script
+passes those segments to the validator's `ValidateMP4` checker with the arguments the driver would use. It also fails
+if a generated file was never checked.
+
+| Fixture | Declared profile | Media checks | Result |
+| --- | --- | --- | --- |
+| `dash-generated-segment-template` | `isoff-live:2011` | Initialisation and all four media segments, against the MPD timing | No errors |
+| `dash-generated-segment-timeline` | `isoff-live:2011` | Initialisation and both media segments, against the timeline | No errors |
+| `dash-generated-segment-list` | `full:2011` | Initialisation and all four media segments | No errors |
+| `dash-generated-segment-base` | `isoff-on-demand:2011` | Both files, split at the `Initialization` range, with the `sidx` box inside `@indexRange` | No errors |
+
+For `SegmentBase`, the script also requires `@indexRange` to be exactly the `sidx` box and the `Initialization` range
+to be exactly the `ftyp` and `moov` boxes before it.
+
+All four report these warnings, which come from the boxes FFmpeg writes and do not fail the run:
+
+- `udta` holds a `meta` box;
+- the audio `tkhd` has `alternate_group` 1;
+- the audio `ES_Descriptor` has `ES_ID` 1;
+- the audio sample entry holds a `btrt` box.
+
+The first validation found errors that the generator now avoids:
+
+- AAC priming was hidden by an edit list, so the first audio `sidx` did not describe its segment. The generator now
+  starts the audio timestamps at zero and keeps the priming samples in the timeline.
+- The audio ran past the two-second presentation into a third segment. The generator trims its input to 93 AAC frames,
+  which with the priming frame fill two segments.
+- The `SegmentList` presentation claimed the on-demand profile, which allows one segment per representation. The main
+  profile does not fit either, because FFmpeg leaves `SAP_type` unset in `sidx`. It declares the full profile.
 
 ## Apple HLS examples
 
@@ -345,6 +424,20 @@ The `conformance.apple_hls.<id>` tests carry the `conformance`, `network`, and `
 eight minutes. The tests skip with exit status 77 in offline mode or when the master playlist fetch exhausts its
 network retries. Playback failures include the variant and its audio group in the report.
 
+The weekly and manually dispatched [Apple HLS workflow](../../.github/workflows/apple-hls.yml) also plays the
+original TS, fMP4, AVC/HEVC and 16:9 masters from startup to the natural `ended` event. Each run checks the
+expected ten- or thirty-minute duration and confirms that both sinks receive output near the start and end.
+The video sink must also present a change in automatic video quality. The 16:9 alternate audio ends about ten
+seconds before video, so its audio tail check
+allows an eleven-second difference. This master selects its alternate audio before releasing the startup
+video choice to automatic selection. The checker matches rendered audio to its rendition before and after
+a presented video switch. The three advanced masters each offer separate codec-specific audio groups with
+one track per group. The short variant suite exercises those groups independently.
+
+The workflow retains the scenario, player diagnostics, presentation log and JSON result for each master
+under `full/<asset-id>/` in the evidence artefact, including logs from playback failures. Each master has
+a 45-minute limit.
+
 ## Quality switches on published vectors
 
 The two `quality_switch` cases stream a bounded prefix of each vector in the scheduled Apple HLS and DASH jobs.
@@ -366,6 +459,90 @@ requires a calibrated measurement at the physical outputs for D-02 acceptance.
 
 ```sh
 LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset release -R '[.]quality_switch$' --output-on-failure
+```
+
+The DASH-IF Number ladder also has an `automatic_switch` case. Its loopback relay streams the published
+MPD and segments unchanged, limits video transfers to 2.35 Mbit/s for segments 6 through 13, and uses
+a 16 Mbit/s limit before and after. The player makes its own decisions with ABR enabled. The test matches
+presented video frames to their renditions and requires the highest rung at startup, the lowest rung
+during the slow phase, and a return to the highest rung after recovery. It checks every video timestamp,
+continuous rendered audio, and playback without waits or starvation after startup. Each sink must deliver
+its first output within 200 ms of entering playback and leave at most 200 ms between outputs.
+
+The scheduled DASH job requires this case to pass and retains the presentation log, player diagnostics,
+and per-request transfer log under `evidence-runs/dash.dashif-testvector-segmenttemplate-number.automatic_switch`.
+
+```sh
+LUX_RUN_REMOTE_DASH_PLAYBACK=1 ctest --preset debug -R '[.]automatic_switch$' --output-on-failure
+```
+
+## Encrypted HLS frame comparison
+
+`conformance.desktop_playback.hls-aes128-frame-comparison` plays one clear HLS playlist and three AES-128 encrypted
+copies of it with `lux-cli --headless`, and requires every run to end normally with the same decoded video frames.
+[`hls_frame_comparison.py`](hls_frame_comparison.py) is the driver and
+[`test_hls_frame_comparison.py`](test_hls_frame_comparison.py) tests it with a fake player.
+
+The `hls-aes128-frame-comparison-generated` entry is one 4 s encode of 96 frames in four transport stream
+segments. OpenSSL encrypts the same clear segments for each playlist:
+
+| Playlist | Key declarations |
+|----------|------------------|
+| `-explicit-iv` | One key with an `IV` attribute |
+| `-sequence-iv` | One key without an `IV`, so each IV is the media sequence number of its segment |
+| `-key-rotation` | A key with an `IV` attribute for two segments, then a second key without one |
+
+`lux-cli-capture`, the player that only builds with tests produce, writes the frames with
+`--capture-video-digests <file>`.
+The desktop port passes every frame that a video decoder emits to the capture before the frame reaches the output
+queue, so a frame that playback later drops as late is still recorded and the result does not depend on the load of
+the machine. Each line of the file is the presentation time in microseconds, the picture size and the SHA-256 of
+the visible rows of each plane in order, without row padding. The driver turns off the skip to the next key frame
+and the decoder fallback on late drops, which would otherwise leave frames undecoded on a slow runner. An
+encrypted run passes when its lines equal those of the clear run, all 96 of them, and the player fetched every
+segment and key of the playlist.
+
+CBC decryption with a wrong IV damages only the first 16 bytes of a segment. FFmpeg starts each segment with a
+service description packet that no player needs, so a plain comparison would pass with any IV. The generator
+therefore removes that packet and, in every segment after the first, moves the first video packet ahead of the
+program tables. The first block of the first segment is then the program association table and the first block
+of each later segment starts a key frame. The media sequence numbers run from 254 to 257, so that the derived IVs
+of neighbouring segments differ in two bytes at 256.
+
+Four control playlists declare the wrong IV or key for the same encrypted segments. The test fails unless each of
+them ends with an error or with different frames, which shows on every run that the comparison can fail:
+
+| Control | Fault it stands for |
+|---------|---------------------|
+| `-ignored-explicit-iv` | The `IV` attribute is ignored and the sequence number is used |
+| `-reused-sequence-iv` | The IV of the first segment is used for every segment |
+| `-kept-explicit-iv` | The `IV` of the first key is kept after the key rotates |
+| `-ignored-key-rotation` | The second key declaration is ignored |
+
+One difference stays invisible: a wrong IV that differs from the right one only in the low four bits of its last
+byte, in a segment after the first. That byte is the stream identifier of the first video packet, which the
+demuxer does not read. A derivation that is wrong for every segment still fails at the first one.
+
+```sh
+cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
+cmake --build --preset debug --target lux-cli-capture
+ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-frame-comparison$'
+```
+
+The scheduled playback jobs on Linux and macOS run the test with the evidence tests and require its result.
+
+## Keys in logs and traces
+
+`conformance.desktop_playback.hls-aes128-key-redaction` plays the generated AES-128 playlist over loopback in
+`lux_key_redaction_player`, a desktop player built only for this test. It runs with
+`observability.log.level=verbose` and with every log and trace category, writes the player and engine records to
+standard error and then dumps the engine's trace ring to standard output. The test requires the key to be
+fetched, the `key_requested` and `key_received` trace events and, where debug records are compiled in, the
+`segment key requested` and `segment key received` log records. It fails if either stream holds the fixture key
+as raw bytes, hexadecimal, with or without separators, or base64. It needs no network beyond loopback:
+
+```sh
+ctest --preset debug -R '^conformance\.desktop_playback\.hls-aes128-key-redaction$'
 ```
 
 ## CTest labels
@@ -403,8 +580,10 @@ fails unless the CTest label selection equals `assets.py list --tags`.
   `http.server` fixture, no real network) with PyYAML parity required, and
   generates and verifies every synthetic clip with `LUX_ASSET_OFFLINE=1`,
   then fails unless a second run serves every clip from the cache.
-- **Apple HLS playback** builds the player on Linux and runs the `conformance.apple_hls` tests weekly and on demand.
-- **Probe remote conformance vectors** runs on full CI and probes the remote streams and every download URL, then
+- **Apple HLS playback** runs weekly and on demand outside `ci-ok`. It reports availability for every published
+  HLS entry in the job summary. An independent job builds the player on Linux and runs the
+  `conformance.apple_hls` playback tests.
+- **Probe remote conformance vectors** runs on full CI and probes the remote DASH streams and every download URL, then
   downloads and probes the downloads of up to 16 MiB. A failure reports an outage or link rot and fails `ci-ok`.
 
 ## Evidence tests
@@ -416,7 +595,7 @@ An evidence test plays a stamped clip with `lux-cli --headless --evidence`, chec
 
 ```sh
 cmake --preset debug -DLUX_CONFORMANCE_ASSETS=ON
-cmake --build --preset debug --target lux-cli
+cmake --build --preset debug --target lux-cli-capture
 ctest --preset debug -R '^conformance\.evidence\.' --output-on-failure
 ```
 
@@ -463,6 +642,15 @@ lux_add_evidence_test(NAME play_through CLIP stamped-h264-aac-mp4
   Use `*` to accept any stamped stream in a segment.
   Where the expectation maps a stream to a rendition, video rendition records in that segment must agree.
   `FRAMES_PER_SEGMENT` gives the number of frames in each segment.
+- `THEME_SEQUENCE` is a comma-separated list of theme identifiers for a `WINDOWED` run: the theme the window
+  starts with, then each theme a [`theme` step](../../docs/architecture/playback-evidence.md#scenario) switches to.
+  The run fails unless the window drew exactly those themes, switched while frames were being presented, kept one
+  port ticket and never sought. After the first switch it also fails on a dropped frame, or on an `emptied`,
+  `loadstart`, `seeking`, `pause`, `ratechange` or `error` event. The `theme_switch` case also requires C1 and C11 and
+  decodes in software so that stamps are readable. Its two-frame allowance applies before the first presented frame.
+  It is registered for optimised single-configuration builds. An unoptimised build spends more than a frame
+  interval loading a theme.
+  Run it with `LUX_RUN_WINDOWED_CONFORMANCE=1 ctest --preset release -R theme_switch`.
 - `DISPLAY_SIZE` passes the headless viewport dimensions to `lux-cli --display-size`.
 - `CLOCK_RATE_MILLIONTHS` gives C13 the expected playback rate for a fixed-rate run. The half-speed and
   double-speed scenarios set the rate before play. C13 checks the running clock reports that rate and measures
@@ -484,12 +672,19 @@ The [switch scenario](scenarios/switch-at-every-boundary-ladder.json) cycles thr
 three qualities of the stamped DASH and separate-audio HLS ladders while each segment plays. The
 `switch_every_segment` tests require C0, C1, C2, C5, C11 and C14. Playback must reach the end with all
 300 frames presented and zero drops. Each stamp must match the expected stream for its 60-frame segment.
+The three cases run once each. When a pull request changes the switch scenario, fixture catalogue,
+fixture generator or playback harness, the Linux desktop job saves the player output, evidence logs
+and checker reports in the `adaptive-switch-evidence` artefact.
+On macOS the evidence harness starts the player with `taskpolicy -a -l 0 -t 0`, the same resource
+policy used for the desktop A/V capture. A background worker can otherwise delay the headless video
+poll while the media clock advances. Frames that miss their presentation window appear as late drops.
+Fixture generation, the loopback server and the checker keep their caller's scheduling policy.
 Both HLS containers use the same scenario and share an AAC audio rendition, so the player can restart
 the video track independently. The separate-audio fMP4 ladder uses Constrained Baseline and High at
 320 by 180 for renditions 0 and 1, and High at 640 by 360 for rendition 2. The 0-to-1 transitions
 exercise a profile change at fixed dimensions, and the 1-to-2 transition exercises a resolution
 change within High. The asset check verifies the profiles and dimensions with ffprobe before playback.
-In the separate-audio transport stream, the generator delays the audio input by the encoder's 1024
+In both separate-audio HLS ladders, the generator shifts audio timestamps by the encoder's 1024
 priming samples. The first encoded audio and video packets then both start at zero, whichever playlist
 the player reads first. The original HLS ladders retain multiplexed audio and exercise the player's
 automatic choices in `rendition_records`.

@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -79,9 +80,35 @@ std::string RecoveryLadder::OriginOf(const std::string& url) {
   return url.substr(0, end);
 }
 
-std::string RecoveryLadder::PairKey(const std::string& pathway,
+std::string RecoveryLadder::PairKey(const RedundantSource& source,
                                     const manifest::TrackId& track) {
-  return absl::StrCat(pathway, "\n", track.Value());
+  if (!source.copy_id.empty()) {
+    return absl::StrCat(source.pathway_id, "\n", source.copy_id);
+  }
+  return absl::StrCat(source.pathway_id, "\n", track.Value());
+}
+
+std::string_view RecoveryLadder::PlaylistOf(const RedundantSource& source) {
+  if (source.track == nullptr) {
+    return {};
+  }
+  const auto& location = source.track->segments.Location();
+  return location.has_value() ? std::string_view(location->uri)
+                              : std::string_view();
+}
+
+std::optional<size_t> RecoveryLadder::FindSource(
+    const std::vector<RedundantSource>& sources,
+    const RedundantSource& wanted) {
+  for (size_t i = 0; i < sources.size(); ++i) {
+    if (sources[i].pathway_id == wanted.pathway_id &&
+        sources[i].copy_id == wanted.copy_id &&
+        sources[i].base_url == wanted.base_url &&
+        PlaylistOf(sources[i]) == PlaylistOf(wanted)) {
+      return i;
+    }
+  }
+  return std::nullopt;
 }
 
 StreamSelection RecoveryLadder::SelectionFor(const StreamState& state,
@@ -121,14 +148,37 @@ bool RecoveryLadder::SourceExcluded(const StreamState& state,
                                     const RedundantSource& source) const {
   const base::TimeTicks now = Now();
   return pathways_.IsExcluded(source.pathway_id, now) ||
-         pathways_.IsExcluded(PairKey(source.pathway_id, state.rendition), now);
+         pathways_.IsExcluded(PairKey(source, state.rendition), now);
+}
+
+bool RecoveryLadder::HasUsableSibling(const StreamState& state,
+                                      const RedundantSource& source) const {
+  return !source.copy_id.empty() &&
+         std::ranges::any_of(state.sources, [&](const RedundantSource& other) {
+           return other.pathway_id == source.pathway_id &&
+                  other.copy_id != source.copy_id &&
+                  !SourceExcluded(state, other);
+         });
+}
+
+std::string RecoveryLadder::ExclusionKey(
+    const StreamState& state, const RedundantSource& source,
+    const Classification& classification) const {
+  return classification.pathway_wide && !HasUsableSibling(state, source)
+             ? source.pathway_id
+             : PairKey(source, state.rendition);
 }
 
 std::optional<size_t> RecoveryLadder::BestSource(
     const StreamState& state, const std::optional<size_t>& skip) const {
   for (size_t i = 0; i < state.sources.size(); ++i) {
-    if (skip.has_value() && *skip == i) {
-      continue;
+    if (skip.has_value()) {
+      const RedundantSource& skipped = state.sources.at(*skip);
+      if (*skip == i || (!PlaylistOf(skipped).empty() &&
+                         PlaylistOf(state.sources[i]) == PlaylistOf(skipped) &&
+                         state.sources[i].base_url == skipped.base_url)) {
+        continue;
+      }
     }
     if (!SourceExcluded(state, state.sources[i])) {
       return i;
@@ -216,6 +266,31 @@ void RecoveryLadder::OnTrackUpdated(
     if (!source.cloned && source.track == previous) {
       source.track = track;
     }
+  }
+}
+
+void RecoveryLadder::OnSourcesChanged() {
+  for (const StreamKind kind : {StreamKind::kVideo, StreamKind::kAudio}) {
+    StreamState& state = StateOf(kind);
+    if (!state.active || state.current >= state.sources.size()) {
+      continue;
+    }
+    std::vector<RedundantSource> sources =
+        OrderedSources(kind, state.rendition);
+    if (sources.empty()) {
+      continue;
+    }
+    const RedundantSource& loaded = state.sources[state.current];
+    std::optional<size_t> current = FindSource(sources, loaded);
+    if (!current.has_value()) {
+      const auto found = std::ranges::find(sources, loaded.pathway_id,
+                                           &RedundantSource::pathway_id);
+      current = found == sources.end()
+                    ? 0
+                    : static_cast<size_t>(found - sources.begin());
+    }
+    state.current = *current;
+    state.sources = std::move(sources);
   }
 }
 
@@ -368,7 +443,10 @@ void RecoveryLadder::Handle(StreamKind kind, uint64_t epoch,
       break;
     case RecoveryAction::kFailover:
       if (classification.pathway_hold.has_value() && !pathway.empty()) {
-        pathways_.HoldUntil(pathway, Now() + *classification.pathway_hold);
+        const RedundantSource& source = state.sources[state.current];
+        const std::string key =
+            source.copy_id.empty() ? pathway : PairKey(source, state.rendition);
+        pathways_.HoldUntil(key, Now() + *classification.pathway_hold);
       }
       break;
   }
@@ -395,9 +473,8 @@ void RecoveryLadder::ExcludeSource(StreamKind kind,
   if (state.current >= state.sources.size()) {
     return;
   }
-  const std::string& pathway = state.sources[state.current].pathway_id;
-  const std::string key =
-      classification.pathway_wide ? pathway : PairKey(pathway, state.rendition);
+  const RedundantSource& source = state.sources[state.current];
+  const std::string key = ExclusionKey(state, source, classification);
   const bool steered =
       config_.content_steering_enabled && !steering_order_.empty();
   pathways_.Exclude(key, Now(), config_.pathway_exclusion, steered);
@@ -503,8 +580,9 @@ void RecoveryLadder::Fatal(StreamKind kind, uint64_t generation,
                            const absl::Status& status,
                            const std::optional<FetchFailure>& failure) {
   const StreamState& state = StateOf(kind);
-  absl::Status error = MakeRecoveryExhaustedError(*deps_.redactor, status,
-                                                  failure, state.attempts);
+  absl::Status error =
+      MakeRecoveryExhaustedError(*deps_.redactor, status, failure,
+                                 state.attempts, config_.backoff.max_attempts);
   Emit(RecoveryStep::kFatal, kind, CurrentPathway(kind), state.attempts,
        absl::ZeroDuration(), status);
   deps_.downstream->OnStreamError(kind, generation, std::move(error));
@@ -556,14 +634,14 @@ void RecoveryLadder::OnSteeringManifest(const SteeringManifest& manifest) {
       state.sources.push_back(current);
     }
     const std::optional<size_t> best = BestSource(state, std::nullopt);
-    state.current = 0;
-    for (size_t i = 0; i < state.sources.size(); ++i) {
+    std::optional<size_t> loaded = FindSource(state.sources, current);
+    for (size_t i = 0; !loaded.has_value() && i < state.sources.size(); ++i) {
       if (state.sources[i].pathway_id == current.pathway_id &&
           state.sources[i].base_url == current.base_url) {
-        state.current = i;
-        break;
+        loaded = i;
       }
     }
+    state.current = loaded.value_or(0);
     if (best.has_value() && *best != state.current) {
       const size_t previous = state.current;
       state.current = *best;

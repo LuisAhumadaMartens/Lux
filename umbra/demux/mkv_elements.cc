@@ -110,6 +110,24 @@ absl::StatusOr<MkvColour> ParseColour(EbmlBytes payload) {
   return colour;
 }
 
+absl::StatusOr<MkvProjection> ParseProjection(EbmlBytes payload) {
+  MkvProjection projection;
+  EbmlReader reader(payload);
+  while (!reader.AtEnd()) {
+    LUX_ASSIGN_OR_RETURN(const EbmlElement element, reader.Next());
+    if (element.id == kIdProjectionType) {
+      LUX_ASSIGN_OR_RETURN(projection.type, ReadEbmlUnsigned(element.payload));
+    } else if (element.id == kIdProjectionPoseYaw) {
+      LUX_ASSIGN_OR_RETURN(projection.yaw, ReadEbmlFloat(element.payload));
+    } else if (element.id == kIdProjectionPosePitch) {
+      LUX_ASSIGN_OR_RETURN(projection.pitch, ReadEbmlFloat(element.payload));
+    } else if (element.id == kIdProjectionPoseRoll) {
+      LUX_ASSIGN_OR_RETURN(projection.roll, ReadEbmlFloat(element.payload));
+    }
+  }
+  return projection;
+}
+
 absl::StatusOr<MkvVideo> ParseVideo(EbmlBytes payload) {
   MkvVideo video;
   EbmlReader reader(payload);
@@ -117,6 +135,14 @@ absl::StatusOr<MkvVideo> ParseVideo(EbmlBytes payload) {
     LUX_ASSIGN_OR_RETURN(const EbmlElement element, reader.Next());
     if (element.id == kIdColour) {
       LUX_ASSIGN_OR_RETURN(video.colour, ParseColour(element.payload));
+      continue;
+    }
+    if (element.id == kIdProjection) {
+      absl::StatusOr<MkvProjection> projection =
+          ParseProjection(element.payload);
+      if (projection.ok()) {
+        video.projection = *projection;
+      }
       continue;
     }
     if (element.id != kIdPixelWidth && element.id != kIdPixelHeight &&
@@ -159,6 +185,8 @@ absl::StatusOr<MkvAudio> ParseAudio(EbmlBytes payload) {
       if (audio.channels == 0 || audio.channels > kMaxChannels) {
         return codec::Corrupt("audio channel count is out of range");
       }
+    } else if (element.id == kIdBitDepth) {
+      audio.bit_depth = ReadEbmlUnsigned(element.payload).value_or(0);
     }
   }
   return audio;
@@ -536,12 +564,60 @@ absl::StatusOr<MkvBlockGroup> ParseBlockGroup(EbmlBytes payload) {
       LUX_ASSIGN_OR_RETURN(const int64_t padding,
                            ReadEbmlSigned(element.payload));
       group.discard_padding_ns = padding;
+    } else if (element.id == kIdBlockAdditions) {
+      group.additions = element.payload;
     }
   }
   if (!has_block) {
     return codec::Corrupt("block group has no block");
   }
   return group;
+}
+
+namespace {
+
+std::optional<EbmlBytes> AdditionalOfBlockMore(EbmlBytes payload,
+                                               uint64_t add_id) {
+  uint64_t id = 1;
+  std::optional<EbmlBytes> additional;
+  EbmlReader reader(payload);
+  while (!reader.AtEnd()) {
+    const absl::StatusOr<EbmlElement> element = reader.Next();
+    if (!element.ok()) {
+      return std::nullopt;
+    }
+    if (element->id == kIdBlockAddId) {
+      const absl::StatusOr<uint64_t> value = ReadEbmlUnsigned(element->payload);
+      if (!value.ok()) {
+        return std::nullopt;
+      }
+      id = *value;
+    } else if (element->id == kIdBlockAdditional) {
+      additional = element->payload;
+    }
+  }
+  return id == add_id ? additional : std::nullopt;
+}
+
+}
+
+std::optional<EbmlBytes> FindBlockAdditional(EbmlBytes additions,
+                                             uint64_t add_id) {
+  EbmlReader reader(additions);
+  while (!reader.AtEnd()) {
+    const absl::StatusOr<EbmlElement> element = reader.Next();
+    if (!element.ok()) {
+      break;
+    }
+    if (element->id != kIdBlockMore) {
+      continue;
+    }
+    if (const std::optional<EbmlBytes> additional =
+            AdditionalOfBlockMore(element->payload, add_id)) {
+      return additional;
+    }
+  }
+  return std::nullopt;
 }
 
 }

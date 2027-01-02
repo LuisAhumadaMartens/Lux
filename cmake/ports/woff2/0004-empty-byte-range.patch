@@ -1,0 +1,14 @@
+diff --git a/src/store_bytes.h b/src/store_bytes.h
+--- a/src/store_bytes.h
++++ b/src/store_bytes.h
+@@ -62,7 +62,9 @@
+ 
+ inline void StoreBytes(const uint8_t* data, size_t len,
+                        size_t* offset, uint8_t* dst) {
+-  memcpy(&dst[*offset], data, len);
++  if (len > 0) {
++    memcpy(&dst[*offset], data, len);
++  }
+   *offset += len;
+ }
+ 

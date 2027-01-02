@@ -49,6 +49,10 @@ emulation-prevention bytes (`00 00 03`) before reading bits.
 | `ParseOpusHead`, `ParseDOps`, `SerializeDOps` | Ogg `OpusHead` (little endian) or the `dOps` payload (big endian) | `OpusConfig`: channels, pre-skip, input rate, gain and channel mapping |
 | `ParseDac3`, `ParseDec3` and serializers | `dac3` and `dec3` payloads | stream, bitstream and channel information; independent and dependent substreams; the Dolby Digital Plus JOC flag |
 | `ParseFlacStreamInfo`, `ParseDfLa` | `STREAMINFO` or the `dfLa` full box payload | sample rate, channels, bit depth, block and frame sizes, total samples |
+| `FindFlacStreamInfo` | a bare `STREAMINFO`, a `dfLa` payload or a native `fLaC` header | the 34-byte `STREAMINFO` block inside it |
+| `ParseAlacSpecificConfig`, `ParseAlacBox` | the 24-byte `ALACSpecificConfig` or the `alac` full box payload | frame length, bit depth, channels, maximum frame size, average bit rate and sample rate |
+| `FindAlacSpecificConfig` | a bare `ALACSpecificConfig`, an `alac` box payload or a whole `alac` box | the 24-byte record inside it |
+| `ValidatePcmLayout`, `CanonicalPcmFormat`, `ToCanonicalPcm` | a `PcmLayout` (sample width, byte order, integer or float, signedness) and PCM bytes | the interleaved little-endian format a port receives, and the samples rewritten in it |
 
 Colour fields are recorded as ITU-T H.273 code points in the `ColorSpace` of `VideoInfo`. H.264 and HEVC
 VUI, the AV1 sequence header and VP9 `vpcC` supply the bitstream description. A VUI or colour description that is
@@ -78,6 +82,13 @@ length that overruns the data and a stream without a start code are errors. `Avc
 `HevcConfigFromAnnexB` build `avcC` and `hvcC` configuration from the in-band parameter sets of an MPEG-TS
 stream, dropping duplicates.
 
+### Picture guard
+
+`H264SpsCodedPictureSize` and `HevcSpsCodedPictureSize` read only the coded size of a sequence parameter set, and
+`GuardNalUnits`, `GuardParameterSets` and `CheckAv1PictureLimit` use them to refuse a stream whose pictures are
+larger than a decoder may allocate. They are stricter than the parsers above on purpose and are described with the
+decoders they protect, under [picture guard](ffmpeg-decoders.md#picture-guard). `picture_guard_fuzzer` covers them.
+
 ## Codec strings
 
 `FormatCodecString` and `ParseCodecString` convert between `CodecDescription` and the strings below.
@@ -95,6 +106,8 @@ description to the `CodecId` of the media types.
 | Opus | `opus` (`Opus` is accepted) | [Opus in ISOBMFF](https://opus-codec.org/docs/opus_in_isobmff.html) |
 | AC-3, E-AC-3 | `ac-3`, `ec-3` | ETSI TS 102 366 |
 | FLAC | `fLaC` (`flac` is accepted) | FLAC in ISOBMFF |
+| ALAC | `alac` | Apple Lossless in ISOBMFF |
+| PCM | `pcm-u8`, `pcm-s16`, `pcm-s32`, `pcm-f32`, one per layout a port receives | [WebCodecs codec registry](https://www.w3.org/TR/webcodecs-codec-registry/) |
 | VP8 | `vp8` | WebM container codec identifier |
 | Vorbis | `vorbis` | RFC 5334 |
 | Theora | `theora` | Theora I specification |

@@ -1,43 +1,41 @@
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from unittest.mock import patch
 
-from classify_apple import is_apple_input, touches_apple
+from classify_apple import main, run_apple_jobs
 
 
 class ClassifyAppleTest(unittest.TestCase):
-    def test_apple_specific_paths_select_the_macos_jobs(self):
-        for path in (".github/workflows/apple.yml", "tools/apple/simulator_ci.py",
-                     "tools/ci/classify_apple.py", "tools/ci/require_apple_jobs.py",
-                     "penumbra/apple/Sources/Player.swift",
-                     "antumbra/generated/apple/icon_tokens.json",
-                     "antumbra/generated/Strings.swift", "docs/api/swift/bindings.md",
-                     "docs/architecture/apple-packaging.md",
-                     "perf/budgets.yaml", "tools/perf/budgets.py",
-                     "tools/settings/emitters/swift_settings.py",
-                     "test/api_conformance/ad_timelines/client-side.timeline",
-                     "test/api_conformance/traces/reload.trace",
-                     "test/conformance_driver/driver.cc",
-                     "test/umbra/player_ui/caption_golden/webvtt_default.json"):
-            with self.subTest(path=path):
-                self.assertTrue(is_apple_input(path))
+    def test_pull_requests_use_the_base_branch_or_full_ci_label(self):
+        for base, labels, expected in (
+            ("staging", [], False),
+            ("staging", ["area:build", "full-ci-later"], False),
+            ("staging", ["area:build", "full-ci"], True),
+            ("main", [], True),
+            ("main", ["area:build"], True),
+        ):
+            with self.subTest(base=base, labels=labels):
+                self.assertEqual(run_apple_jobs("pull_request", base, labels), expected)
 
-    def test_shared_engine_paths_do_not_select_the_macos_jobs(self):
-        for path in ("umbra/pipeline/adaptive_source.cc", "cmake/toolchains/x.cmake",
-                     "penumbra/interface/include/player.h", "CMakeLists.txt",
-                     "CMakePresets.json", "vcpkg.json", "docs/process.md",
-                     "antumbra/generated/web/strings.mjs",
-                     "antumbra/generated/nested/Strings.swift",
-                     ".github/workflows/ci.yml", "tools/applesauce/run.py",
-                     "test/api_conformance/ad_timeline_fixture.cc",
-                     "test/api_conformance/event_trace.cc",
-                     "test/conformance_drivers/driver.cc"):
-            with self.subTest(path=path):
-                self.assertFalse(is_apple_input(path))
+    def test_other_workflow_triggers_select_the_apple_jobs(self):
+        for event in ("push", "schedule", "workflow_dispatch"):
+            with self.subTest(event=event):
+                self.assertTrue(run_apple_jobs(event, "", []))
 
-    def test_mixed_changes_and_unknown_diffs(self):
-        self.assertTrue(touches_apple(["umbra/a.cc", "tools/apple/x.py"]))
-        self.assertFalse(touches_apple(["umbra/a.cc", "cmake/b.cmake"]))
-        self.assertTrue(touches_apple(None))
-        self.assertTrue(touches_apple([]))
+    def test_gate_output_matches_the_workflow_environment(self):
+        for event, base, labels, expected in (
+            ("pull_request", "staging", "[]", "run=false\n"),
+            ("pull_request", "staging", '["full-ci"]', "run=true\n"),
+            ("pull_request", "main", "[]", "run=true\n"),
+            ("push", "", "null", "run=true\n"),
+        ):
+            with self.subTest(event=event, base=base, labels=labels):
+                output = StringIO()
+                with patch.dict("os.environ", EVENT=event, BASE_REF=base,
+                                PR_LABELS=labels), redirect_stdout(output):
+                    main()
+                self.assertEqual(output.getvalue(), expected)
 
 
 if __name__ == "__main__":

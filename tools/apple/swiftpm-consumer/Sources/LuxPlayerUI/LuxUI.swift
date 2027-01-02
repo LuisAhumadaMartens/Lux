@@ -31,6 +31,8 @@ public enum LuxUISection: Int, Sendable, CaseIterable {
     case layout
     case progress
     case size
+    case themeFonts
+    case animation
 }
 
 public enum LuxUIPresentation: Sendable, Equatable {
@@ -234,6 +236,7 @@ public struct LuxUIIntent: Sendable, Equatable {
     public static let toggleCaptions = LuxUIIntent(LUX_UI_INTENT_TOGGLE_CAPTIONS)
     public static let seekToLive = LuxUIIntent(LUX_UI_INTENT_SEEK_TO_LIVE)
     public static let adClickThrough = LuxUIIntent(LUX_UI_INTENT_AD_CLICK_THROUGH)
+    public static let cycleTimeMode = LuxUIIntent(LUX_UI_INTENT_CYCLE_TIME_MODE)
 }
 
 public enum LuxUIEffect: Sendable, Equatable {
@@ -246,6 +249,7 @@ public enum LuxUIEffect: Sendable, Equatable {
     case adClickThrough
     case adPause
     case adResume
+    case playNext
 }
 
 public struct LuxUIFrame: Sendable, Equatable {
@@ -294,15 +298,21 @@ public final class LuxUI {
         frameObservers[id] = nil
     }
 
+    func setting(for key: String) throws -> String {
+        try player.setting(for: key)
+    }
+
     public init(
-        player: LuxPlayer, layout: LuxUILayout = .desktop,
-        rightToLeft: Bool = Locale.current.language.characterDirection == .rightToLeft
+        player: LuxPlayer, layout: LuxUILayout = .platformDefault,
+        rightToLeft: Bool = Locale.current.language.characterDirection == .rightToLeft,
+        drawsThemeLayout: Bool = true
     ) throws {
         self.player = player
         var config = lux_ui_config()
         config.struct_size = UInt32(MemoryLayout<lux_ui_config>.size)
         config.layout = layout.rawValue
         config.right_to_left = rightToLeft ? 1 : 0
+        config.draws_theme_layout = drawsThemeLayout ? 1 : 0
         try Self.check(lux_ui_create(player.rawHandle, &config, &handle))
         observer = player.addDrainObserver { [weak self] in
             self?.deliverFrame()
@@ -359,6 +369,11 @@ public final class LuxUI {
         deliverFrame()
     }
 
+    public func reportPresentationAvailable(_ presentation: LuxUIPresentation, _ available: Bool) throws {
+        try Self.check(lux_ui_report_presentation_available(handle, presentation.rawValue, available ? 1 : 0))
+        deliverFrame()
+    }
+
     public func reportGamut(_ gamut: LuxUIGamut) throws {
         try Self.check(lux_ui_report_gamut(handle, gamut.rawValue))
         deliverFrame()
@@ -366,6 +381,13 @@ public final class LuxUI {
 
     public func reportContexts(_ contexts: LuxUIContexts) throws {
         var native = contexts.native
+        try Self.check(lux_ui_report_contexts(handle, &native))
+        deliverFrame()
+    }
+
+    func report(contexts: LuxUIContexts, gamut: LuxUIGamut) throws {
+        var native = contexts.native
+        try Self.check(lux_ui_report_gamut(handle, gamut.rawValue))
         try Self.check(lux_ui_report_contexts(handle, &native))
         deliverFrame()
     }
@@ -427,6 +449,7 @@ public final class LuxUI {
         case LUX_UI_EFFECT_AD_CLICK_THROUGH: return .adClickThrough
         case LUX_UI_EFFECT_AD_PAUSE: return .adPause
         case LUX_UI_EFFECT_AD_RESUME: return .adResume
+        case LUX_UI_EFFECT_PLAY_NEXT: return .playNext
         default: return nil
         }
     }

@@ -61,7 +61,9 @@ absl::Status PacedAudioSink::Start(AudioInfo format,
   }
   sample_rate_ = format.sample_rate;
   period_frames_ =
-      std::max<int64_t>(sample_rate_ / kPeriodsPerSecond, int64_t{1});
+      options_.period_frames > 0
+          ? options_.period_frames
+          : std::max<int64_t>(sample_rate_ / kPeriodsPerSecond, int64_t{1});
   AudioRendererConfig config;
   config.sample_rate = format.sample_rate;
   config.channel_count = format.channel_count;
@@ -87,7 +89,7 @@ absl::Status PacedAudioSink::Start(AudioInfo format,
             PeriodDuration(period_frames_, sample_rate_).InMicroseconds(),
             " us")));
   }
-  worker_ = std::thread([this] { Run(); });
+  worker_ = std::thread([this, format] { Run(format); });
   return absl::OkStatus();
 }
 
@@ -108,11 +110,14 @@ absl::Status PacedAudioSink::Stop() {
   return absl::OkStatus();
 }
 
-void PacedAudioSink::Run() {
+void PacedAudioSink::Run(const AudioInfo& format) {
   int64_t anchor = clock_->NowNanoseconds();
   int64_t frames = 0;
   while (!stopping_.load(std::memory_order_acquire)) {
     renderer_->Render(period_);
+    if (options_.capture) {
+      options_.capture(format, period_);
+    }
     frames += period_frames_;
     const int64_t deadline = anchor + FramesToNanoseconds(frames, sample_rate_);
     const int64_t now = clock_->NowNanoseconds();

@@ -1,0 +1,14 @@
+presentation type=dynamic duration_us=unknown
+period id=dash/p/P0 start_us=0 duration_us=unknown
+set id=dash/2 type=audio language=en roles=main
+track id=dash/2/A48 codecs=mp4a.40.2 bandwidth=48000 sample_rate=48000 channels=2
+addressing=time-template time_base=1/48000 listed=31
+init=https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/A48/init.mp4
+segment=1 start_us=1699999987989333 duration_us=2005333 url=https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/A48/81599999423488.m4s
+segment=31 start_us=1700000047978666 duration_us=2005334 url=https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/A48/81600002302976.m4s
+set id=dash/1 type=video language= roles=main
+track id=dash/1/V300 codecs=avc1.64001e bandwidth=300000 width=640 height=360 frame_rate=30/1
+addressing=time-template time_base=1/90000 listed=31
+init=https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/V300/init.mp4
+segment=1 start_us=1699999988000000 duration_us=2000000 url=https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/V300/152999998920000.m4s
+segment=31 start_us=1700000048000000 duration_us=2000000 url=https://livesim2.dashif.org/livesim2/segtimeline_1/testpic_2s/V300/153000004320000.m4s

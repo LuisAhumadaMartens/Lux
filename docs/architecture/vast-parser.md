@@ -12,6 +12,9 @@ entity references, malformed XML, input over the configured byte limit,
 elements deeper than the configured nesting limit and documents over the
 configured element count. XML external resources are never resolved.
 
+A creative may carry several `UniversalAdId` elements, one for each registry
+that identifies it. The parser keeps all of them, in document order, on the ad.
+
 `ResolveVastWrappers` accepts a fetch callback. The callback receives the
 wrapper URI and its timeout budget; the resolver applies the response-size and
 depth limits, detects repeated wrapper URIs, and merges impression, error,
@@ -35,6 +38,36 @@ global settings.
 `ExpandVastMacros` substitutes bracketed names from an explicit value map.
 Unknown and incomplete tokens remain unchanged, so callers can expand only the
 macros they have values for without damaging a URL.
+
+## IAB sample corpus
+
+Every VAST 4.0, 4.1 and 4.2 response in the
+[IAB VAST samples](https://github.com/InteractiveAdvertisingBureau/VAST_Samples)
+is parsed and compared with a golden model. The samples carry no redistribution
+licence, so Lux does not contain them.
+`test/umbra/ads/fixtures/iab_vast/corpus.json` pins one commit of the sample
+repository, the SHA-256 of each file and the model expected from it. In the
+model, specification vocabulary such as event names, MIME types and durations
+is readable. Every other string, such as a URL or an identifier, is replaced by
+the first 16 hexadecimal digits of its SHA-256.
+
+The `IAB VAST corpus` workflow runs the comparison when the parser or its
+goldens change, and once a week. To run it locally:
+
+```sh
+cmake --build --preset debug --target umbra_ads_vast_model_dump
+python3 tools/conformance/vast_corpus.py fetch --samples /tmp/iab-vast
+python3 tools/conformance/vast_corpus.py check --samples /tmp/iab-vast \
+  --dump build/debug/test/umbra/ads/umbra_ads_vast_model_dump
+```
+
+After an intended model change, or after moving the pinned commit and its
+digests, replace `check` with `record` and review the difference.
+
+The models cover what the parser retains: linear creatives, media and mezzanine
+files, universal ad ids, verification resources, tracking and click URLs, and
+extensions. Companion and non-linear creatives, icons, closed caption files,
+interactive creative files and viewable impressions are outside this parser.
 
 ## Linear media selection
 
@@ -68,7 +101,11 @@ also wraps a single VAST response as one pre-roll.
 
 On an ads-enabled desktop build, a host can pass an inline VAST response to
 `DesktopWindow::PlayVast` on the player control sequence. The host chooses
-when to start the break and supplies any error callback. A loaded source needs
+when to start the break and supplies any error callback. The same call takes a
+VMAP playlist: the window feeds the ad manager the content playhead, seeks and
+the end of the content, publishes the breaks with
+`Player::SetClientSideAdBreaks` and parses each break's inline VAST when the
+break starts. A loaded source needs
 a buffered restart point or a way to seek back to the current position. The
 player also accepts a pre-roll before content metadata arrives. Each pod
 position identifies one creative, including when several entries have the

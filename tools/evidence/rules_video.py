@@ -183,6 +183,22 @@ def _seeked_times(log, seeks):
     return times
 
 
+def _old_frames(frames, seek, counted, allowed):
+    previous = None
+    for frame in frames:
+        if (frame.ticket < seek.ticket and frame.presented is not None
+                and frame.stamp is not None):
+            previous = frame
+    if previous is None:
+        return 0
+    old = 0
+    for frame in counted[:allowed]:
+        if frame.stamp != (previous.stream, previous.index + old + 1):
+            break
+        old += 1
+    return old
+
+
 def _unobserved_before(frames, first):
     counted = first.presented.get("presented_frames")
     if counted is None:
@@ -270,6 +286,21 @@ def _target_painted_before_seeked(video, seek, frames, first):
     return None
 
 
+def _native_target_before_seeked(video, seek, frames):
+    target = seek.get("target_us")
+    if seek.get("mode") != ACCURATE or target is None:
+        return []
+    painted = [frame for frame in _presented_after(frames, seek.ticket, seek.time)
+               if not frame.was_dropped]
+    if not painted:
+        return []
+    first = painted[0]
+    if (first.stamp is None
+            or first.index != _expected_index(video, first.stream, target)):
+        return []
+    return painted
+
+
 def first_frame_after_seek(log, expectation):
     seeks = sorted(log.of_kind("seek"), key=lambda record: record.time)
     if not seeks:
@@ -285,6 +316,7 @@ def first_frame_after_seek(log, expectation):
     seeked = _seeked_times(log, seeks)
     problems = []
     unpresented = []
+    skipped = 0
     for position, seek in enumerate(seeks):
         if seek.get("mode") not in (ACCURATE, FAST):
             problems.append((
@@ -295,8 +327,18 @@ def first_frame_after_seek(log, expectation):
             counted = _presented_after(frames, seek.ticket, None)
         elif seeked[seek.line] is None:
             counted = []
+        elif log.header.get("producer") == "umbra" and seek.get("mode") == FAST:
+            counted = [frame for frame in _presented_after(
+                frames, seek.ticket, seek.time) if not frame.was_dropped]
         else:
             counted = _presented_after(frames, seek.ticket, seeked[seek.line])
+            if counted:
+                old = _old_frames(frames, seek, counted,
+                                  expectation.allow.old_frames_after_seeked)
+                counted = counted[old:]
+                skipped += old
+            elif log.header.get("producer") == "umbra":
+                counted = _native_target_before_seeked(video, seek, frames)
         first = counted[0] if counted else None
         if first is None:
             if position == len(seeks) - 1:
@@ -323,9 +365,12 @@ def first_frame_after_seek(log, expectation):
             tuple(seek.line for seek in unpresented)))
     if problems:
         return video_log.collect(problems)
-    return evidence.passed(
-        f"{len(seeks) - len(unpresented)} of {len(seeks)} seeks presented the "
-        f"frame that they should")
+    message = (f"{len(seeks) - len(unpresented)} of {len(seeks)} seeks "
+               f"presented the frame that they should")
+    if skipped:
+        message += (f"; {skipped} frames of the old position painted after "
+                    f"seeked did not count")
+    return evidence.passed(message)
 
 
 def _ticket_order_problems(log, kind):

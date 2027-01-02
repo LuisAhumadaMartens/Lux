@@ -34,3 +34,8 @@ tone=(-f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' -ac 2 -fflag
   -flags:a +bitexact -map_metadata -1 -c:a libopus -b:a 64k -f webm "$output/audio-opus.webm"
 "${ffmpeg[@]}" -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=4' -ac 2 -fflags +bitexact \
   -flags:a +bitexact -map_metadata -1 -c:a aac -b:a 48k -movflags +faststart -f mp4 "$output/audio-aac.mp4"
+
+"${ffmpeg[@]}" -i "$input" -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=2' \
+  -f lavfi -i 'sine=frequency=880:sample_rate=48000:duration=2' \
+  -map 0:v -map 1:a -map 2:a -c:v copy -c:a:0 pcm_s16le -c:a:1 alac \
+  -fflags +bitexact -flags:a +bitexact -map_metadata -1 -movflags +faststart -f mov "$output/lossless-audio.mov"

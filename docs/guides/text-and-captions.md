@@ -60,7 +60,8 @@ int main() try {
 }
 ```
 
-The web SDK offers the same two calls as `addTextTrack` and `addTextTrackFromUrl`. The cue memory of a player is
+An added track stays when the source changes, so call `Player::RemoveTextTrack()` when it belongs to the previous video.
+The web SDK offers the same calls as `addTextTrack`, `addTextTrackFromUrl` and `removeTextTrack`. The cue memory of a player is
 bounded by `text.cue_memory_budget_kb` (1024 by default), and each parser has its own bound: `text.ttml.max_document_bytes`
 and `text.webvtt.max_cue_text_bytes`.
 
@@ -82,6 +83,27 @@ default) and `text.cea708.prefer_over_608` pick the channel or service and the f
 The headless UI offers a captions menu and a `c` key that toggles the last shown track, and every renderer shares it;
 see [UI projection](../architecture/ui-projection.md).
 
+## WebVTT in MP4
+
+A `wvtt` track in an MP4 file or a DASH stream preserves cue times, text runs, and cue settings. The `STYLE` and
+`REGION` blocks come from the header in the sample entry that describes each sample, so a track that changes its sample
+description takes the new blocks from that sample on.
+
+Samples cannot overlap, so a packager cuts overlapping cues into pieces. Pieces that carry the same source ID (`vsid`)
+and the same identifier, settings, and text join back into one cue when their sample entries carry the same header and
+source label (`vlab`). A source ID is only unique within its source. Without a source ID, each piece stays a separate
+cue.
+
+`TextCue::id` identifies a cue within its track and depends on the source:
+
+| Source | `TextCue::id` |
+|---|---|
+| WebVTT file added as a track | Assigned by the track in the order the cues are read |
+| `wvtt` samples | Assigned by the track in the order the cues arrive, so a seek can change the numbering |
+| WebVTT segments in HLS or DASH | Derived from the cue's identifier, start time, and position in the segment |
+
+The identifier line of a WebVTT cue, carried in MP4 as `iden`, is not exposed. Do not match cues across sources by ID.
+
 ## Apply the viewer's preferences
 
 Caption preferences resolve one field at a time. A value the app set explicitly beats the platform preference, which
@@ -100,6 +122,13 @@ These cover the display features of 47 CFR 79.103(c); [text styling](../architec
 its key and platform field. Colours are `#RRGGBB` strings.
 
 The [accessibility guide](accessibility.md) puts these preferences next to the other things a viewer may need.
+
+## Attach a caption style
+
+A [caption style](../reference/caption-styles.md) sets the look of captions that carry no styling of their own: the
+text colour, the edge and the box. It is a JSON file apart from the player theme, selected with
+`text.caption_style.id`. The viewer's preferences above and the author's styling both come before it, so a style
+never removes either.
 
 ## How captions are drawn
 

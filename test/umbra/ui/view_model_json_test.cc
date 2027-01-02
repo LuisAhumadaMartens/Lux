@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "gtest/gtest.h"
 #include "harness.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
@@ -117,6 +119,32 @@ TEST(SectionJsonTest, MenuLabelsFromTheStreamAreEscaped) {
   EXPECT_NE(json.find("\"text\":\"Caf\\ufffd \\\"A\\\"\""), std::string::npos);
 }
 
+TEST(SectionJsonTest, AQualityRowCarriesItsVideoAttributes) {
+  Harness harness;
+  MenuNode root;
+  root.children.push_back(
+      MenuNode{.id = "quality:track:v",
+               .label_key = "menu.literal",
+               .kind = MenuItemKind::kChoice,
+               .selected = false,
+               .children = {},
+               .label_args = {},
+               .video = MenuVideo{.width = 3840,
+                                  .height = 2160,
+                                  .frame_rate = 60,
+                                  .codec = QualityCodec::kAv1,
+                                  .range = QualityRange::kDolbyVision,
+                                  .bitrate_bps = 16'000'000}});
+  harness.Send(SetMenu{.root = std::make_shared<const MenuNode>(root)});
+  const std::string json = SectionToJson(*harness.Snapshot(), Section::kMenu);
+  EXPECT_NE(
+      json.find(
+          R"("video":{"width":3840,"height":2160,"frame_rate":60,"codec":"av1",)"
+          R"("range":"dolby-vision","bitrate_bps":16000000})"),
+      std::string::npos)
+      << json;
+}
+
 TEST(SectionJsonTest, ModesReportThePresentationByName) {
   Harness harness;
   harness.Prepare(true);
@@ -126,6 +154,91 @@ TEST(SectionJsonTest, ModesReportThePresentationByName) {
   EXPECT_NE(json.find(R"("phase":"playing")"), std::string::npos);
   EXPECT_EQ(PresentationName(PresentationMode::kPictureInPicture),
             "picture_in_picture");
+}
+
+TEST(SectionJsonTest, ModesCarryANullPictureRatioUntilAPictureIsKnown) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_TRUE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                  .ends_with(R"(,"picture_aspect_ratio":null})"));
+  harness.Send(
+      PictureChanged{.geometry = PictureGeometry{.display_width = 1080,
+                                                 .display_height = 1920,
+                                                 .sar_width = 1,
+                                                 .sar_height = 1,
+                                                 .rotation_degrees = 0,
+                                                 .period = 1},
+                     .new_period = true});
+  EXPECT_TRUE(
+      SectionToJson(*harness.Snapshot(), Section::kModes)
+          .ends_with(R"(,"picture_aspect_ratio":{"width":9,"height":16}})"));
+  harness.Send(SourceCleared{});
+  EXPECT_TRUE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                  .ends_with(R"(,"picture_aspect_ratio":null})"));
+}
+
+TEST(SectionJsonTest, ModesNameTheNoticeToShow) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kTextInvalid,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = false,
+                              .sequence = 3});
+  const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(json.find(R"("notice":{"code":6001,"sequence":3},)"),
+            std::string::npos)
+      << json;
+}
+
+TEST(SectionJsonTest, ModesNameALostConnectionAndTheAttemptToRejoin) {
+  Harness harness;
+  harness.Prepare(true);
+  harness.Send(ConnectionChanged{
+      .loss = ConnectionLoss{.attempt = 2, .attempt_limit = 3}});
+  std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(
+      json.find(
+          R"("notice":{"code":0,"sequence":1,"kind":"connection_lost"},)"),
+      std::string::npos)
+      << json;
+  EXPECT_EQ(json.find("reconnecting"), std::string::npos) << json;
+  harness.Send(Waiting{});
+  harness.AdvanceMillis(1000);
+  json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(json.find(R"("reconnecting":{"attempt":2,"attempts":3})"),
+            std::string::npos)
+      << json;
+  harness.Send(ConnectionChanged{.loss = std::nullopt});
+  harness.Send(CanPlay{});
+  harness.Send(PlaybackStarted{});
+  json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  EXPECT_NE(json.find(R"("kind":"connection_restored")"), std::string::npos)
+      << json;
+}
+
+TEST(SectionJsonTest, ModesCarryANullWarningUntilOneStands) {
+  Harness harness;
+  harness.Prepare(true);
+  EXPECT_NE(
+      SectionToJson(*harness.Snapshot(), Section::kModes)
+          .find(
+              R"("error":null,"warning":null,"notice":null,"chrome_visible")"),
+      std::string::npos);
+  harness.Send(PlaybackWarned{.code = base::ErrorCode::kSourceReadFailed,
+                              .severity = base::ErrorSeverity::kDegraded,
+                              .retryable = true,
+                              .sequence = 1});
+  const std::string json = SectionToJson(*harness.Snapshot(), Section::kModes);
+  const std::string expected =
+      R"("error":null,"warning":{"code":1009,"severity":"degraded",)"
+      R"("retryable":true,"sequence":)" +
+      std::to_string(harness.Snapshot()->modes.warning->sequence) +
+      R"(},"notice":null,"chrome_visible")";
+  EXPECT_NE(json.find(expected), std::string::npos) << json;
+  harness.Send(LoadStarted{});
+  EXPECT_NE(SectionToJson(*harness.Snapshot(), Section::kModes)
+                .find(R"("warning":null)"),
+            std::string::npos);
 }
 
 TEST(SectionJsonTest, SeekBarListsAdMarkersInTimelineOrder) {

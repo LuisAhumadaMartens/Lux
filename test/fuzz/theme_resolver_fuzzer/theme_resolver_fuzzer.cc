@@ -17,6 +17,7 @@
 #include "absl/status/statusor.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contexts.h"
 #include "umbra/theme/contract.h"
 #include "umbra/theme/folder.h"
 #include "umbra/theme/resolver.h"
@@ -71,7 +72,7 @@ BaseThemes LoadBaseThemes() {
                      Load(entry.path(), "tokens/components.tokens.json"));
     }
   }
-  Require(themes.contains("classic"));
+  Require(themes.contains("daylight"));
   themes.emplace("corpus",
                  Load(LUX_FUZZ_CORPUS_THEME, "tokens/base.tokens.json"));
   return themes;
@@ -80,7 +81,8 @@ BaseThemes LoadBaseThemes() {
 const BaseTheme& Base(std::string_view name) {
   static const BaseThemes themes = LoadBaseThemes();
   const auto found = themes.find(name);
-  return found != themes.end() ? found->second : themes.find("classic")->second;
+  return found != themes.end() ? found->second
+                               : themes.find("daylight")->second;
 }
 
 Palette ReadPalette(std::string_view name) {

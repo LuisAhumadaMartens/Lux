@@ -2,10 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://lux.cat/schemas/theme/1/theme.schema.json",
   "title": "Lux theme manifest",
-  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contract 1. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
+  "description": "The `theme.json` manifest at the root of a Lux theme folder follows format 1 and contracts up to version 3. ADR-0069 and ADR-0070 define the format. The `contract.json` file lists the vocabulary this schema repeats.",
   "type": "object",
   "additionalProperties": false,
   "required": ["format", "id", "name", "version", "requires", "schemes", "tokens", "layouts", "layoutDefaults", "settings"],
+  "allOf": [{ "anyOf": [{ "required": ["clock"] }, { "$ref": "#/$defs/legacyClockSettings" }] }],
   "properties": {
     "$schema": { "type": "string" },
     "format": {
@@ -45,7 +46,7 @@
           "description": "Version of the theme contract (token names, icon names, control identifiers and themeable settings) the theme was written against.",
           "type": "integer",
           "minimum": 1,
-          "maximum": 1
+          "maximum": 3
         }
       }
     },
@@ -71,6 +72,12 @@
       "description": "The preferred ratio in fixed sizing and the placeholder in dynamic sizing. The theme layer's value of ui.size.aspect_ratio.",
       "$ref": "#/$defs/aspectRatio",
       "default": "16:9"
+    },
+    "captionStyle": {
+      "description": "The identifier of a caption style the theme suggests. The theme layer's value of text.caption_style.id: the app's and the viewer's choice replace it, and a style the player does not hold attaches nothing.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_]*){2,7}$",
+      "maxLength": 128
     },
     "tokens": { "$ref": "#/$defs/tokenSources" },
     "options": {
@@ -114,6 +121,41 @@
       "propertyNames": { "$ref": "#/$defs/name", "not": { "enum": ["inherit", "system"] } },
       "additionalProperties": { "$ref": "#/$defs/font" }
     },
+    "settingsMenu": {
+      "description": "Presentation style for settings and other player menu pages.",
+      "type": "string",
+      "enum": ["panel", "list", "sheet", "drawer"],
+      "default": "panel"
+    },
+    "reconnecting": {
+      "description": "Presentation of the reconnecting label. Use the plain label or give it the settings menu's notice treatment.",
+      "type": "string",
+      "enum": ["plain", "settingsMenu"],
+      "default": "plain"
+    },
+    "detailed": {
+      "description": "Whether the theme shows technical details: the code of a notice and the number of the attempt to reconnect.",
+      "type": "boolean",
+      "default": false
+    },
+    "statistics": {
+      "description": "How the playback statistics look and where else the theme offers them. Every theme shows the same rows and graphs and opens them by holding the settings button.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "surface": {
+          "description": "What the statistics panel sits on: `bare` text over a soft shade, a `box`, a `glass` panel, or a flat panel in the top left `corner`.",
+          "type": "string",
+          "enum": ["bare", "box", "glass", "corner"],
+          "default": "box"
+        },
+        "inSettings": {
+          "description": "Whether the settings menu also lists the statistics.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
     "animations": {
       "description": "One animation for each slot the theme animates. An absent slot plays nothing.",
       "type": "object",
@@ -129,6 +171,10 @@
         "fullscreenToggle": { "$ref": "#/$defs/transition" },
         "seek": { "$ref": "#/$defs/transition" },
         "scrub": { "$ref": "#/$defs/transition" },
+        "menu.open": { "$ref": "#/$defs/menuTransition" },
+        "menu.page": { "$ref": "#/$defs/menuTransition" },
+        "menu.choice": { "$ref": "#/$defs/menuTransition" },
+        "menu.close": { "$ref": "#/$defs/menuTransition" },
         "error": { "$ref": "#/$defs/transition" }
       }
     },
@@ -160,8 +206,12 @@
       "propertyNames": { "$ref": "#/$defs/name" },
       "additionalProperties": { "$ref": "#/$defs/layout" }
     },
+    "clock": {
+      "description": "Initial playback clock mode and the modes the viewer can cycle through.",
+      "$ref": "#/$defs/clock"
+    },
     "settings": {
-      "description": "Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing and aspectRatio set the other three themeable keys.",
+      "description": "Values for the theme layer of the settings registry. Only themeable keys are accepted, and fit, sizing, aspectRatio and captionStyle set the other four themeable keys.",
       "type": "object",
       "maxProperties": 128,
       "required": [
@@ -170,7 +220,6 @@
         "ui.progress.knob",
         "ui.progress.segments",
         "ui.progress.preview",
-        "ui.time.mode",
         "ui.video.fill.mode",
         "ui.video.fill.color"
       ],
@@ -180,7 +229,41 @@
     },
     "preview": { "$ref": "#/$defs/svgPath" }
   },
+  "anyOf": [
+    { "properties": { "requires": { "properties": { "contract": { "minimum": 2 } } } } },
+    {
+      "properties": {
+        "settingsMenu": false,
+        "statistics": false,
+        "detailed": false,
+        "reconnecting": false,
+        "clock": false,
+        "options": { "additionalProperties": { "properties": { "clock": false } } },
+        "animations": { "patternProperties": { "^menu\\.": false } },
+        "icons": { "propertyNames": { "not": { "enum": [
+          "arrow_down", "arrow_left", "arrow_right", "arrow_up", "back", "captions_on",
+          "check", "chevron", "close", "copy", "stats"
+        ] } } }
+      }
+    }
+  ],
   "$defs": {
+    "legacyClockSettings": { "properties": { "settings": { "required": ["ui.time.mode"] } } },
+    "timeMode": { "enum": ["elapsed_total", "elapsed_remaining", "split_total", "split_remaining", "remaining"] },
+    "clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": { "$ref": "#/$defs/timeMode" },
+        "cycle": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/timeMode" }
+        }
+      }
+    },
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
     "aspectRatio": {
       "type": "string",
@@ -206,28 +289,69 @@
         "spinner",
         "volume_low",
         "volume_off",
-        "volume_on"
+        "volume_on",
+        "arrow_down",
+        "arrow_left",
+        "arrow_right",
+        "arrow_up",
+        "back",
+        "captions_on",
+        "check",
+        "chevron",
+        "close",
+        "copy",
+        "stats"
       ]
     },
-    "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio"] },
+    "memberSetting": { "enum": ["ui.video.fit", "ui.size.mode", "ui.size.aspect_ratio", "text.caption_style.id"] },
     "themeableSetting": {
       "enum": [
         "ui.controls.auto_hide_ms",
+        "ui.controls.auto_hide_touch_ms",
+        "ui.controls.auto_hide_tv_ms",
+        "ui.controls.captions_button",
+        "ui.controls.centre_play",
+        "ui.controls.glass",
         "ui.controls.idle",
+        "ui.controls.shadows",
+        "ui.controls.spacing.bottom_px",
+        "ui.controls.spacing.captions_px",
+        "ui.controls.spacing.button_gap_px",
+        "ui.controls.spacing.gap_px",
+        "ui.controls.spacing.row_gap_px",
+        "ui.controls.spacing.side_px",
+        "ui.controls.quality_menu",
+        "ui.controls.skip_feedback",
+        "ui.controls.volume_direction",
+        "ui.scroll_on_line",
+        "ui.controls.volume_side",
         "ui.layout.desktop",
         "ui.layout.mobile",
         "ui.layout.tv",
+        "ui.progress.ad_marks",
+        "ui.progress.awake_height_px",
         "ui.progress.knob",
+        "ui.progress.near_opacity",
         "ui.progress.preview",
         "ui.progress.proximity_px",
         "ui.progress.rest",
+        "ui.progress.rest_height_px",
+        "ui.progress.rest_opacity",
         "ui.progress.segments",
+        "ui.progress.show_buffered",
         "ui.progress.wake",
         "ui.size.dynamic.follow_ads",
         "ui.size.dynamic.max_aspect_ratio",
         "ui.size.dynamic.min_aspect_ratio",
+        "ui.spinner.delay_ms",
+        "ui.spinner.size_px",
+        "ui.surface.bottom_shade.height",
+        "ui.surface.bottom_shade.near_strength",
+        "ui.surface.bottom_shade.rest_strength",
+        "ui.surface.bottom_shade.smallest_height",
         "ui.surface.glass.enabled",
         "ui.time.mode",
+        "ui.time.separator",
         "ui.time.toggle",
         "ui.video.fill.color",
         "ui.video.fill.filter",
@@ -303,6 +427,10 @@
       }
     },
     "fontWeight": { "type": "integer", "minimum": 1, "maximum": 1000 },
+    "menuTransition": {
+      "$ref": "#/$defs/transition",
+      "properties": { "reduced": false, "tv": false }
+    },
     "transition": {
       "description": "An animation that plays once between two states. Its delay and duration total at most 2000 ms, which the validator checks.",
       "type": "object",
@@ -312,7 +440,8 @@
         "duration_ms": { "type": "integer", "minimum": 1, "maximum": 2000 },
         "delay_ms": { "type": "integer", "minimum": 0, "maximum": 1000 },
         "tracks": { "$ref": "#/$defs/trackList" },
-        "reduced": { "$ref": "#/$defs/reducedTransition" }
+        "reduced": { "$ref": "#/$defs/reducedTransition" },
+        "tv": { "$ref": "#/$defs/tvTransition" }
       }
     },
     "loop": {
@@ -324,7 +453,27 @@
         "duration_ms": { "type": "integer", "minimum": 250, "maximum": 10000 },
         "direction": { "enum": ["normal", "alternate"] },
         "tracks": { "$ref": "#/$defs/trackList" },
-        "reduced": { "$ref": "#/$defs/reducedLoop" }
+        "reduced": { "$ref": "#/$defs/reducedLoop" },
+        "tv": { "$ref": "#/$defs/tvLoop" }
+      }
+    },
+    "tvTransition": {
+      "description": "The television transition for normal motion. It uses the same timing and tracks as the base transition.",
+      "$ref": "#/$defs/transition",
+      "properties": { "tv": false, "reduced": false }
+    },
+    "tvLoop": {
+      "description": "The television loop for normal motion. It uses the same timing and tracks as the base loop.",
+      "$ref": "#/$defs/loop",
+      "properties": { "tv": false, "reduced": false }
+    },
+    "bottomTranslationHeight": {
+      "description": "Use the bottom region's height for vertical translation. Optionally scale that height on desktop and add a fixed length after scaling.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "desktop_scale": { "type": "number", "minimum": 0.01, "maximum": 4 },
+        "extra_px": { "type": "number", "minimum": 0, "maximum": 1000 }
       }
     },
     "reducedTransition": {
@@ -416,6 +565,7 @@
       "required": ["target", "property", "keyframes"],
       "properties": {
         "target": { "$ref": "#/$defs/target" },
+        "bottom_height": { "$ref": "#/$defs/bottomTranslationHeight" },
         "property": {
           "enum": ["opacity", "translate", "scale", "rotate", "path", "trim", "dash_offset", "clip", "fill", "stroke", "stop_color", "stop_offset"]
         },
@@ -578,6 +728,12 @@
           "propertyNames": { "$ref": "#/$defs/name" },
           "additionalProperties": { "$ref": "#/$defs/tokenPathList" }
         },
+        "clock": {
+          "description": "Replacement clocks applied while the option has the given value.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": { "$ref": "#/$defs/clock" }
+        },
         "settings": {
           "description": "Theme-layer settings applied while the option has the given value.",
           "type": "object",
@@ -595,8 +751,39 @@
     },
     "typedSettings": {
       "properties": {
+        "ui.controls.captions_button": { "type": "boolean" },
+        "ui.controls.centre_play": { "enum": ["none", "bare", "disc", "glass"] },
+        "ui.controls.glass": { "enum": ["full", "inset", "awake"] },
+        "ui.controls.shadows": { "type": "boolean" },
+        "ui.controls.quality_menu": { "enum": ["list", "bars"] },
+        "ui.controls.skip_feedback": { "enum": ["icon", "number", "arrow"] },
+        "ui.controls.volume_direction": { "enum": ["sideways", "upwards"] },
+        "ui.scroll_on_line": { "enum": ["both", "seek", "volume", "none"] },
+        "ui.controls.volume_side": { "enum": ["layout", "beside_play"] },
+        "ui.controls.spacing.bottom_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.controls.spacing.captions_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.controls.spacing.button_gap_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.controls.spacing.gap_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.controls.spacing.row_gap_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.controls.spacing.side_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.progress.awake_height_px": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "ui.progress.near_opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ui.progress.rest_height_px": { "type": "integer", "minimum": 0, "maximum": 64 },
+        "ui.progress.rest_opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ui.progress.show_buffered": { "type": "boolean" },
+        "ui.surface.bottom_shade.height": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ui.surface.bottom_shade.near_strength": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ui.surface.bottom_shade.rest_strength": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ui.surface.bottom_shade.smallest_height": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ui.controls.auto_hide_touch_ms": { "type": "integer", "minimum": 0 },
+        "ui.controls.auto_hide_tv_ms": { "type": "integer", "minimum": 0 },
+        "ui.progress.ad_marks": { "enum": ["block", "dot"] },
+        "ui.spinner.delay_ms": { "type": "integer", "minimum": 0 },
+        "ui.spinner.size_px": { "type": "integer", "minimum": 0, "maximum": 256 },
+        "ui.time.separator": { "enum": ["slash", "bar", "dot"] },
         "ui.size.mode": { "$ref": "#/properties/sizing" },
         "ui.size.aspect_ratio": { "$ref": "#/$defs/aspectRatio" },
+        "text.caption_style.id": { "$ref": "#/properties/captionStyle" },
         "ui.size.dynamic.follow_ads": { "type": "boolean" },
         "ui.size.dynamic.max_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
         "ui.size.dynamic.min_aspect_ratio": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/aspectRatio" }] },
@@ -846,7 +1033,7 @@
       "uniqueItems": true,
       "items": { "$ref": "#/$defs/controlName" }
     },
-    "controlName": { "enum": ["play_pause", "mute", "volume", "settings", "fullscreen", "live"] },
+    "controlName": { "enum": ["play_pause", "mute", "volume", "captions", "settings", "pip", "fullscreen", "live"] },
     "region": {
       "type": "object",
       "additionalProperties": false,

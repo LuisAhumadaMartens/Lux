@@ -16,13 +16,16 @@ DOCS_PATH = "docs/reference/design-tokens.md"
 REFERENCE_PATH = "docs/api/cpp/lux/design_tokens/design_tokens.md"
 COMMAND = "python3 tools/design/generate_tokens.py"
 TIERS = ("primitive", "semantic", "component")
+CSS_PRECISION = 4
 PUBLIC_TIERS = ("semantic", "component")
 GENERIC_FAMILIES = frozenset({
     "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
     "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji",
     "fangsong",
 })
-CSS_FAMILIES = {"inherit": "", "system": "system-ui"}
+CSS_FAMILIES = {"inherit": ""}
+SYSTEM_FONT_NAMES = ("inter", "-apple-system", "blinkmacsystemfont", "Segoe UI", "sans-serif")
+SYSTEM_FONTS = 'inter, -apple-system, blinkmacsystemfont, "Segoe UI", sans-serif'
 MEDIA = {
     ("scheme", "light"): "(prefers-color-scheme: light)",
     ("contrast", "high"): "(prefers-contrast: more)",
@@ -382,7 +385,9 @@ def css_color(authored, display):
         parts = " ".join(percent_text(part) for part in components)
         return f"rgb({parts}{alpha})", None
     if syntax == "oklch":
-        return oklch_text(components, alpha), syntax
+        lightness, chroma, hue = components
+        rounded_to_lint = (round(lightness, 6), round(chroma, CSS_PRECISION), round(hue, CSS_PRECISION))
+        return oklch_text(rounded_to_lint, alpha), syntax
     parts = " ".join(number_text(part) for part in components)
     return f"color({syntax} {parts}{alpha})", syntax
 
@@ -425,7 +430,8 @@ class CssWriter:
             names = [CSS_FAMILIES.get(name, name) for name in names]
             names = [name for name in names if name]
             return ", ".join(
-                name if name in GENERIC_FAMILIES
+                SYSTEM_FONTS if name == "system"
+                else name if name in GENERIC_FAMILIES
                 else '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
                 for name in names)
         if kind == "cubicBezier":
@@ -459,7 +465,7 @@ class CssWriter:
                 value = self.deprecated(item, f"var({item.css}, {value})")
         return value
 
-    def render(self):
+    def render(self, fixed_properties=None):
         catalogue = self.catalogue
         default = catalogue.default_index
         paths = [
@@ -500,6 +506,8 @@ class CssWriter:
             if not declarations:
                 continue
             body = [f"  {token.css}: {value};" for token, _, value in declarations]
+            if fixed_properties and selectors == (":root", ":host"):
+                body.extend(f"  {name}: {value};" for name, value in fixed_properties.items())
             output.append(nest(list(media), [], selectors, body))
             enhanced = {}
             for token, raw, _ in declarations:

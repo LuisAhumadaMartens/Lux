@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,9 @@
 namespace umbra::manifest {
 
 inline constexpr std::int64_t kMaxSegmentsPerIndex = 10'000'000;
+
+class ExplicitSegmentIndex;
+class TemplateSegmentIndex;
 
 class SegmentIndex {
  public:
@@ -38,6 +42,12 @@ class SegmentIndex {
       std::size_t position) const = 0;
   [[nodiscard]] virtual bool Equals(const SegmentIndex& other) const = 0;
   [[nodiscard]] virtual std::size_t ApproximateBytes() const = 0;
+  [[nodiscard]] virtual const ExplicitSegmentIndex* AsExplicit() const {
+    return nullptr;
+  }
+  [[nodiscard]] virtual const TemplateSegmentIndex* AsTemplate() const {
+    return nullptr;
+  }
   [[nodiscard]] virtual const HlsOpenSegment* OpenSegment() const {
     return nullptr;
   }
@@ -92,6 +102,9 @@ class ExplicitSegmentIndex final : public SegmentIndex {
       ExplicitSegmentIndexParameters parameters);
 
   [[nodiscard]] Kind IndexKind() const override { return Kind::kExplicit; }
+  [[nodiscard]] const ExplicitSegmentIndex* AsExplicit() const override {
+    return this;
+  }
   [[nodiscard]] Segment At(std::size_t position) const override;
   [[nodiscard]] penumbra::MediaTime StartOf(
       std::size_t position) const override;
@@ -150,6 +163,9 @@ class TemplateSegmentIndex final : public SegmentIndex {
       TemplateSegmentIndexParameters parameters);
 
   [[nodiscard]] Kind IndexKind() const override { return Kind::kTemplate; }
+  [[nodiscard]] const TemplateSegmentIndex* AsTemplate() const override {
+    return this;
+  }
   [[nodiscard]] Segment At(std::size_t position) const override;
   [[nodiscard]] penumbra::MediaTime StartOf(
       std::size_t position) const override;
@@ -194,6 +210,11 @@ class TemplateSegmentIndex final : public SegmentIndex {
   std::int64_t discontinuity_sequence_ = 0;
   std::optional<OpenTemplateSeries> open_series_;
 };
+
+inline constexpr std::string_view kBaseUrlReference = "#";
+
+absl::StatusOr<std::string> ResolveSegmentReference(std::string_view base_url,
+                                                    std::string_view reference);
 
 struct IndexLocation {
   enum class Source : std::uint8_t {

@@ -194,6 +194,12 @@ function createModule({ withUi = true } = {}) {
     this.HEAPU8[handled] = this.keys.has(name) ? 1 : 0;
     return 0;
   };
+  module._lux_ui_report_presentation_available = function (ui, presentation, available) {
+    if (!this.uis.has(ui)) return 2;
+    if (presentation < 1 || presentation > 2) return 1;
+    this.log.push({ presentation, available });
+    return 0;
+  };
   module._lux_ui_notify_presentation = function (ui, presentation) {
     if (!this.uis.has(ui)) return 2;
     if (presentation > 2) return 1;
@@ -220,7 +226,8 @@ function createModule({ withUi = true } = {}) {
     this.log.push({
       ad: [...this.HEAPU32.subarray(base, base + 6)],
       position: this.HEAPF64[(event + 24) >>> 3],
-      skipOffset: this.HEAPF64[(event + 32) >>> 3]
+      skipOffset: this.HEAPF64[(event + 32) >>> 3],
+      duration: this.HEAPF64[(event + 40) >>> 3]
     });
     return 0;
   };
@@ -237,6 +244,13 @@ function createModule({ withUi = true } = {}) {
       if (this.previousVersions === null || this.previousVersions[index] !== version) changed |= 1 << index;
     });
     this.previousVersions = luxUiSectionNames.map((name) => this.sections[name].version);
+    const sizeEnd = 16 + ((LuxUiSizeSection.SIZE + 1) * 8);
+    if (this.size !== undefined && this.HEAPU32[frame >>> 2] >= sizeEnd) {
+      this.HEAPU64[((frame + 16) >>> 3) + LuxUiSizeSection.SIZE] = BigInt(this.size.version);
+      if (this.previousSizeVersion !== this.size.version) changed |= 1 << LuxUiSizeSection.SIZE;
+      this.previousSizeVersion = this.size.version;
+      this.pinnedSize = JSON.stringify(this.size);
+    }
     this.HEAPU32[(frame >>> 2) + 1] = changed;
     this.HEAPU64[(frame + 8) >>> 3] = BigInt.asUintN(64, this.now);
     this.taken += 1;
@@ -245,6 +259,10 @@ function createModule({ withUi = true } = {}) {
   };
   module._lux_ui_read_section = function (ui, section, json, sizePointer) {
     if (!this.uis.has(ui)) return 2;
+    if (section === LuxUiSizeSection.SIZE && this.pinnedSize !== undefined) {
+      this.sectionReads = (this.sectionReads ?? 0) + 1;
+      return this.copyText(this.pinnedSize, json, sizePointer);
+    }
     const viewSection = Object.entries(LuxUiViewSection).find(([, id]) => id === section);
     if (viewSection !== undefined) {
       return this.copyText(JSON.stringify({ version: 1, name: viewSection[0] }), json, sizePointer);
@@ -390,6 +408,26 @@ test("a renderer built against the view model sections keeps its frame size and 
   teardown(context);
 });
 
+test("the size section has its own version and parses once for it", () => {
+  const context = setup();
+  const size = { version: 1, active: true, mode: "dynamic", latched: false, aspect_ratio: { width: 16, height: 9 } };
+  context.module.size = size;
+  const bit = 1 << LuxUiSizeSection.SIZE;
+  const first = context.ui.takeFrame();
+  assert.equal(first.changed & bit, bit);
+  assert.equal(first.versions.length, Object.keys(abiConstants("LUX_UI_SECTION_")).length);
+  const parsed = context.ui.section("size");
+  assert.deepEqual(parsed, size);
+  assert.equal(context.ui.section(LuxUiSizeSection.SIZE), parsed);
+  assert.equal(context.module.sectionReads, 1);
+  assert.equal(context.ui.takeFrame().changed & bit, 0);
+  context.module.size = { ...size, version: 2, latched: true, aspect_ratio: { width: 4, height: 3 } };
+  assert.equal(context.ui.takeFrame().changed, bit);
+  assert.deepEqual(context.ui.section("size").aspect_ratio, { width: 4, height: 3 });
+  assert.equal(context.module.sectionReads, 2);
+  teardown(context);
+});
+
 test("the widest gamut is reported by name or number", () => {
   const context = setup();
   const { module, ui } = context;
@@ -402,16 +440,19 @@ test("the widest gamut is reported by name or number", () => {
   teardown(context);
 });
 
-test("the layout and progress sections are read by name or number", () => {
+test("the layout, progress and animation sections are read by name or number", () => {
   const sections = abiConstants("LUX_UI_SECTION_");
-  assert.deepEqual({ ...LuxUiViewSection }, { LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS });
+  assert.deepEqual({ ...LuxUiViewSection }, {
+    LAYOUT: sections.LAYOUT, PROGRESS: sections.PROGRESS, ANIMATION: sections.ANIMATION
+  });
   const context = setup();
   context.ui.takeFrame();
   assert.equal(context.ui.section("layout").name, "LAYOUT");
   assert.equal(context.ui.section(LuxUiViewSection.PROGRESS).name, "PROGRESS");
+  assert.equal(context.ui.section("animation").name, "ANIMATION");
   assert.deepEqual(
     Object.keys(LuxUiThemeSection).map((name) => name.toLowerCase()),
-    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces"]);
+    ["theme_palette", "theme_tokens", "theme_icons", "theme_animations", "theme_surfaces", "theme_fonts"]);
   for (const name of Object.keys(LuxUiThemeSection)) {
     assert.throws(() => context.ui.section(name.toLowerCase()), { status: 1 });
   }
@@ -449,15 +490,15 @@ test("an ad event crosses as one fixed struct", () => {
   const { module, ui } = context;
   ui.reportAdEvent({
     type: "adstart", podPosition: 1, podSize: 3, skipOffset: 5, skippable: true, providerRendersUi: true,
-    providerOwnsSkip: true
+    providerOwnsSkip: true, clickThrough: true, duration: 15
   });
   ui.reportAdEvent({ type: "adprogress", currentTime: 2.5, podPosition: -1, podSize: 1.5 });
   ui.reportAdEvent({ type: "alladscompleted", currentTime: Number.NaN });
   assert.deepEqual(module.log[0], {
-    ad: [40, LuxUiAdEvent.AD_START, 7, 1, 3, 0], position: Number.NaN, skipOffset: 5
+    ad: [48, LuxUiAdEvent.AD_START, 15, 1, 3, 0], position: Number.NaN, skipOffset: 5, duration: 15
   });
   assert.deepEqual(module.log[1], {
-    ad: [40, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN
+    ad: [48, LuxUiAdEvent.PROGRESS, 0, 0, 0, 0], position: 2.5, skipOffset: Number.NaN, duration: Number.NaN
   });
   assert.equal(module.log[2].ad[1], LuxUiAdEvent.BREAK_END);
   assert.throws(() => ui.reportAdEvent({ type: "adquartile" }), TypeError);
@@ -624,6 +665,27 @@ test("a key dispatch also delivers effects", () => {
   teardown(context);
 });
 
+test("the host reports which presentation modes it can enter", () => {
+  const context = setup();
+  const { module, ui } = context;
+  ui.reportPresentationAvailable("PICTURE_IN_PICTURE", true);
+  ui.reportPresentationAvailable(LuxUiPresentation.FULLSCREEN, false);
+  assert.deepEqual(module.log, [{ presentation: 2, available: 1 }, { presentation: 1, available: 0 }]);
+  assert.throws(() => ui.reportPresentationAvailable("windowed", true), TypeError);
+  assert.throws(() => ui.reportPresentationAvailable("FULLSCREEN", 1), TypeError);
+  teardown(context);
+});
+
+test("a presentation availability report names a module built without it", () => {
+  const module = createModule();
+  delete module._lux_ui_report_presentation_available;
+  const player = LuxPlayer.create(module);
+  const ui = LuxUi.create(player, { requestFrame: null });
+  assert.throws(() => ui.reportPresentationAvailable("FULLSCREEN", true),
+    (error) => error instanceof LuxBindingError && error.status === 3);
+  teardown({ player, ui });
+});
+
 test("the platform's presentation changes are reported by name or number", () => {
   const context = setup();
   const { module, ui } = context;
@@ -691,7 +753,7 @@ test("the first frame marks all six sections and carries the machine clock", () 
   const context = setup();
   const frame = context.ui.takeFrame();
   assert.equal(frame.changed, 0b111111);
-  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0]);
+  assert.deepEqual([...frame.versions], [1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 2, 0, 0, 3]);
   assert.equal(frame.now, 1000000);
   assert.ok(Object.isFrozen(frame));
   assert.equal(context.ui.takeFrame().changed, 0);
@@ -941,6 +1003,54 @@ test("the section schemas reject a member the web types do not know", () => {
   assert.equal(validateSection("seek_bar", { ...viewModel.seek_bar, window_us: [0] }).length, 1);
   assert.equal(Object.keys(sectionSchemas).length, luxUiSectionNames.length);
   assert.throws(() => validateSection("toolbar", {}), RangeError);
+});
+
+test("the modes schema takes a null, standing or absent warning and checks its members", () => {
+  const viewModel = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model;
+  assert.equal(viewModel.modes.warning, null);
+  assert.deepEqual(validateSection("modes", viewModel.modes), []);
+  const recorded = JSON.parse(readFileSync(new URL("warning.json", goldenDirectory), "utf8")).view_model.modes;
+  assert.deepEqual(recorded.warning, { code: 3001, severity: "degraded", retryable: false, sequence: 1 });
+  assert.equal(recorded.error, null);
+  assert.equal(recorded.phase, "playing");
+  assert.deepEqual(validateSection("modes", recorded), []);
+  const older = structuredClone(viewModel.modes);
+  delete older.warning;
+  assert.deepEqual(validateSection("modes", older), []);
+  const unknown = structuredClone(recorded);
+  unknown.warning.severity = "notice";
+  assert.equal(validateSection("modes", unknown).length, 1);
+  const extra = structuredClone(recorded);
+  extra.warning.message = "Media data is corrupt";
+  assert.deepEqual(validateSection("modes", extra), ["modes.warning.message: unknown member"]);
+  const partial = structuredClone(recorded);
+  delete partial.warning.sequence;
+  assert.deepEqual(validateSection("modes", partial), ["modes.warning.sequence: missing member"]);
+});
+
+test("the seek bar schema accepts a signed live clock and older recordings", () => {
+  const { seek_bar: bar } = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model;
+  const older = structuredClone(bar);
+  delete older.live_offset_us;
+  assert.deepEqual(validateSection("seek_bar", older), []);
+  assert.deepEqual(validateSection("seek_bar", { ...bar, live_offset_us: -1_000_000 }), []);
+  assert.deepEqual(validateSection("seek_bar", { ...bar, live_offset_us: 30_000_000 }), []);
+  assert.equal(validateSection("seek_bar", { ...bar, live_offset_us: "30" }).length, 1);
+});
+
+test("the modes schema takes a null, known or absent picture ratio and checks its members", () => {
+  const modes = JSON.parse(readFileSync(new URL("playing.json", goldenDirectory), "utf8")).view_model.modes;
+  assert.equal(modes.picture_aspect_ratio, null);
+  assert.deepEqual(validateSection("modes", modes), []);
+  const shown = JSON.parse(readFileSync(new URL("portrait_picture.json", goldenDirectory), "utf8")).view_model.modes;
+  assert.deepEqual(shown.picture_aspect_ratio, { width: 9, height: 16 });
+  assert.deepEqual(validateSection("modes", shown), []);
+  const older = structuredClone(modes);
+  delete older.picture_aspect_ratio;
+  assert.deepEqual(validateSection("modes", older), []);
+  assert.equal(validateSection("modes", { ...modes, picture_aspect_ratio: "9:16" }).length, 1);
+  assert.equal(validateSection("modes", { ...modes, picture_aspect_ratio: { width: 9 } }).length, 1);
+  assert.equal(validateSection("modes", { ...modes, picture_aspect_ratio: { width: 9, height: 16, depth: 1 } }).length, 1);
 });
 
 test("the menu schema accepts nested nodes with label arguments", () => {

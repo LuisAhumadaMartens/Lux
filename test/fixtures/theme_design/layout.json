@@ -8,12 +8,12 @@
       "classes": ["desktop"],
       "slots": {
         "leading": ["play_pause", "mute", "volume", "live"],
-        "trailing": ["settings", "fullscreen"]
+        "trailing": ["settings", "pip", "fullscreen"]
       },
       "rest": "trailing",
       "regions": {
         "bottom": {
-          "surface": "band",
+          "surface": "bar",
           "rows": [
             [
               { "item": "slot", "slot": "leading" },

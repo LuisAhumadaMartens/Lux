@@ -23,9 +23,12 @@
 #include "penumbra/interface/rational.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
+#include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/tracks.h"
@@ -151,6 +154,10 @@ class AssetSink final : public SampleSink {
     std::function<void(penumbra::SeekTicket, std::uint32_t)> end;
     std::function<void(const base::ErrorDetail&)> error;
     std::function<std::optional<AdaptationLimits>(penumbra::SeekTicket)> limits;
+    std::function<std::optional<std::int64_t>()> forward_goal;
+    std::function<std::optional<std::int64_t>()> resume_goal;
+    std::function<std::optional<std::uint64_t>(penumbra::StreamType)>
+        byte_budget;
   };
 
   explicit AssetSink(Hooks hooks) : hooks_(std::move(hooks)) {}
@@ -158,6 +165,16 @@ class AssetSink final : public SampleSink {
   [[nodiscard]] std::optional<AdaptationLimits> AdaptationLimitsFor(
       penumbra::SeekTicket ticket) override {
     return hooks_.limits ? hooks_.limits(ticket) : std::nullopt;
+  }
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
+    return hooks_.forward_goal ? hooks_.forward_goal() : std::nullopt;
+  }
+  [[nodiscard]] std::optional<std::int64_t> EffectiveResumeGoalMs() override {
+    return hooks_.resume_goal ? hooks_.resume_goal() : std::nullopt;
+  }
+  [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) override {
+    return hooks_.byte_budget ? hooks_.byte_budget(type) : std::nullopt;
   }
   void OnOpened(SourceDescription description) override {
     hooks_.opened(description);
@@ -242,6 +259,7 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
   bool RestartTrack(penumbra::SeekTicket ticket, std::uint32_t track_id,
                     const TrackRestart& window);
   std::optional<absl::Time> DateAt(penumbra::MediaTime position) const;
+  void SetMediaLoading(bool enabled);
   void Close();
 
   absl::Status Expect(SpliceBreak spliced);
@@ -313,6 +331,7 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
                  std::uint32_t native_id) const;
   void ReplenishPrimary(const Flow& flow);
   static void NoteConfig(Flow& flow, const Entry& entry);
+  void ForwardAssetSinkQueries(AssetSink::Hooks& hooks);
   void OpenAsset(BreakData& spliced, std::size_t index);
   void OpenAssets();
   void FailAsset(BreakData& spliced, std::size_t index, std::string message);
@@ -322,6 +341,8 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
   void AssetSamples(BreakData* spliced, std::size_t index,
                     penumbra::SeekTicket ticket, std::uint32_t track_id,
                     std::vector<penumbra::EncodedSample> samples);
+  void AssetError(BreakData& spliced, std::size_t index,
+                  const base::ErrorDetail& detail);
   void AssetEnd(BreakData* spliced, std::size_t index,
                 penumbra::SeekTicket ticket, std::uint32_t track_id);
   static void ResetBreakForSeek(BreakData& spliced);
@@ -360,6 +381,7 @@ class InterstitialSplicer::Impl : public std::enable_shared_from_this<Impl> {
   SourceDescription description_;
   bool opened_ = false;
   bool closed_ = false;
+  bool media_loading_ = true;
   bool pumping_ = false;
   bool repump_ = false;
   std::uint64_t generation_ = 1;
@@ -409,6 +431,31 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
     return owner == nullptr || owner->Upper() == nullptr
                ? std::nullopt
                : owner->Upper()->StartupAdaptationLimits();
+  }
+  [[nodiscard]] bool OnOutputSelected(penumbra::MediaTime duration) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner != nullptr && owner->Upper() != nullptr &&
+           owner->Upper()->OnOutputSelected(duration);
+  }
+
+  [[nodiscard]] std::optional<std::int64_t> EffectiveForwardGoalMs() override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner == nullptr || owner->Upper() == nullptr
+               ? std::nullopt
+               : owner->Upper()->EffectiveForwardGoalMs();
+  }
+  [[nodiscard]] std::optional<std::int64_t> EffectiveResumeGoalMs() override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner == nullptr || owner->Upper() == nullptr
+               ? std::nullopt
+               : owner->Upper()->EffectiveResumeGoalMs();
+  }
+  [[nodiscard]] std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    return owner == nullptr || owner->Upper() == nullptr
+               ? std::nullopt
+               : owner->Upper()->EffectiveByteBudget(type);
   }
   void OnOpened(SourceDescription description) override {
     if (const std::shared_ptr<Impl> owner = owner_.lock()) {
@@ -493,6 +540,12 @@ class InterstitialSplicer::Impl::PrimarySink final : public SampleSink {
     const std::shared_ptr<Impl> owner = owner_.lock();
     if (owner != nullptr && owner->Upper() != nullptr) {
       owner->Upper()->OnSourceError(std::move(detail));
+    }
+  }
+  void OnConnectionChanged(std::optional<ConnectionLoss> loss) override {
+    const std::shared_ptr<Impl> owner = owner_.lock();
+    if (owner != nullptr && owner->Upper() != nullptr) {
+      owner->Upper()->OnConnectionChanged(loss);
     }
   }
 
@@ -1191,6 +1244,36 @@ void InterstitialSplicer::Impl::OpenAssets() {
   }
 }
 
+void InterstitialSplicer::Impl::ForwardAssetSinkQueries(
+    AssetSink::Hooks& hooks) {
+  const std::weak_ptr<Impl> weak = weak_from_this();
+  hooks.limits =
+      [weak](penumbra::SeekTicket ticket) -> std::optional<AdaptationLimits> {
+    const std::shared_ptr<Impl> self = weak.lock();
+    return self == nullptr || self->upper_ == nullptr
+               ? std::nullopt
+               : self->upper_->AdaptationLimitsFor(ticket);
+  };
+  hooks.forward_goal = [weak]() -> std::optional<std::int64_t> {
+    const std::shared_ptr<Impl> self = weak.lock();
+    return self == nullptr || self->upper_ == nullptr
+               ? std::nullopt
+               : self->upper_->EffectiveForwardGoalMs();
+  };
+  hooks.resume_goal = [weak]() -> std::optional<std::int64_t> {
+    const std::shared_ptr<Impl> self = weak.lock();
+    return self == nullptr || self->upper_ == nullptr
+               ? std::nullopt
+               : self->upper_->EffectiveResumeGoalMs();
+  };
+  hooks.byte_budget = [weak](penumbra::StreamType type) {
+    const std::shared_ptr<Impl> self = weak.lock();
+    return self == nullptr || self->upper_ == nullptr
+               ? std::nullopt
+               : self->upper_->EffectiveByteBudget(type);
+  };
+}
+
 void InterstitialSplicer::Impl::OpenAsset(BreakData& spliced,
                                           std::size_t index) {
   if (!opened_ || closed_ || index >= spliced.assets.size() ||
@@ -1250,18 +1333,12 @@ void InterstitialSplicer::Impl::OpenAsset(BreakData& spliced,
                  generation](const base::ErrorDetail& detail) {
     if (const std::shared_ptr<Impl> self = weak.lock();
         self != nullptr && generation == self->generation_) {
-      self->FailAsset(*owner, index, Describe(detail));
-      self->Pump();
+      self->AssetError(*owner, index, detail);
     }
   };
-  hooks.limits =
-      [weak](penumbra::SeekTicket ticket) -> std::optional<AdaptationLimits> {
-    const std::shared_ptr<Impl> self = weak.lock();
-    return self == nullptr || self->upper_ == nullptr
-               ? std::nullopt
-               : self->upper_->AdaptationLimitsFor(ticket);
-  };
+  ForwardAssetSinkQueries(hooks);
   asset.sink = std::make_shared<AssetSink>(std::move(hooks));
+  asset.source->SetMediaLoading(media_loading_);
   asset.source->Open(asset.sink);
 }
 
@@ -1390,6 +1467,17 @@ void InterstitialSplicer::Impl::AssetSamples(
   }
   CheckAssetReady(*spliced, index);
   Pump();
+}
+
+void InterstitialSplicer::Impl::AssetError(BreakData& spliced,
+                                           std::size_t index,
+                                           const base::ErrorDetail& detail) {
+  if (detail.severity != base::ErrorSeverity::kDegraded) {
+    FailAsset(spliced, index, Describe(detail));
+    Pump();
+  } else if (upper_ != nullptr) {
+    upper_->OnSourceError(detail);
+  }
 }
 
 void InterstitialSplicer::Impl::AssetEnd(BreakData* spliced, std::size_t index,
@@ -1996,6 +2084,21 @@ std::optional<absl::Time> InterstitialSplicer::Impl::DateAt(
       position.InMicroseconds() - located.shift_us));
 }
 
+void InterstitialSplicer::Impl::SetMediaLoading(bool enabled) {
+  if (closed_) {
+    return;
+  }
+  media_loading_ = enabled;
+  primary_source_->SetMediaLoading(enabled);
+  for (const auto& item : breaks_) {
+    for (const Asset& asset : item->assets) {
+      if (asset.source != nullptr) {
+        asset.source->SetMediaLoading(enabled);
+      }
+    }
+  }
+}
+
 void InterstitialSplicer::Impl::Close() {
   if (closed_) {
     return;
@@ -2084,6 +2187,10 @@ size_t InterstitialSplicer::QueuedVideoContinuation() const {
   return impl_->Primary().QueuedVideoContinuation();
 }
 
+std::shared_ptr<SampleLedger> InterstitialSplicer::Ledger() const {
+  return impl_->Primary().Ledger();
+}
+
 bool InterstitialSplicer::RestartTrack(penumbra::SeekTicket ticket,
                                        uint32_t track_id,
                                        const TrackRestart& window) {
@@ -2092,6 +2199,10 @@ bool InterstitialSplicer::RestartTrack(penumbra::SeekTicket ticket,
 
 VideoReplacement InterstitialSplicer::VideoReplacementBelow(int32_t height) {
   return impl_->Primary().VideoReplacementBelow(height);
+}
+
+void InterstitialSplicer::OnOutputConditionsChanged() {
+  impl_->Primary().OnOutputConditionsChanged();
 }
 
 std::string InterstitialSplicer::SelectedAudioTrackId() const {
@@ -2114,6 +2225,11 @@ std::optional<absl::Time> InterstitialSplicer::DateAt(
 
 std::optional<absl::Time> InterstitialSplicer::TimelineStartDate() const {
   return impl_->Primary().TimelineStartDate();
+}
+
+void InterstitialSplicer::SetMediaLoading(bool enabled) {
+  const auto impl = impl_;
+  impl->SetMediaLoading(enabled);
 }
 
 void InterstitialSplicer::Close() { impl_->Close(); }

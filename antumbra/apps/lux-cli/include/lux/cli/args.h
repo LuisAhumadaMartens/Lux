@@ -22,8 +22,14 @@ struct Options {
   std::optional<std::string> log_level;
   std::optional<std::string> trace_categories;
   std::optional<std::string> evidence_path;
+  std::optional<std::string> pcm_capture_path;
+  std::optional<std::string> video_digest_capture_path;
+  std::optional<std::int64_t> wall_clock_offset_ms;
   std::optional<std::string> scenario_path;
   std::optional<DisplaySize> display_size;
+  std::optional<std::string> next_source;
+  std::optional<std::string> next_title;
+  std::optional<std::string> caption_style_path;
   bool headless = false;
   bool fullscreen = false;
   bool list_settings = false;

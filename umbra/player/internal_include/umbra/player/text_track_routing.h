@@ -20,7 +20,9 @@
 #include "umbra/base/error_detail.h"
 #include "umbra/manifest/presentation.h"
 #include "umbra/player/text_cue_id_allocator.h"
+#include "umbra/player/text_limits.h"
 #include "umbra/player/text_track.h"
+#include "umbra/player/text_track_budget.h"
 
 namespace umbra::text {
 struct CaptionSnapshot;
@@ -123,13 +125,17 @@ struct DashTextTiming {
                                  double container_offset_seconds = 0.0);
 struct TextTrackWarnings {
   bool out_of_subset = false;
+  bool undecodable_image = false;
+  bool invalid_payload = false;
 };
 [[nodiscard]] base::ErrorDetail TextFeatureUnsupportedDetail(
     const TextTrack& track);
+[[nodiscard]] std::vector<base::ErrorDetail> TextTrackWarningDetails(
+    const TextTrack& track, const TextTrackWarnings& warnings);
 [[nodiscard]] bool LoadTextTrackPayload(
     TextTrack& track, std::string_view bytes, std::string fallback_encoding,
     bool auto_detect, double segment_start_seconds = 0.0,
-    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
+    TextTrackWarnings* warnings = nullptr, const TextParseOptions& parse = {},
     std::shared_ptr<const penumbra::SubtitleCharsetConverter>
         charset_converter = nullptr);
 struct TextSegmentTiming {
@@ -139,21 +145,27 @@ struct TextSegmentTiming {
 [[nodiscard]] bool LoadTextSegmentPayload(
     TextTrack& track, std::string_view bytes, std::string fallback_encoding,
     bool auto_detect, TextSegmentTiming timing,
-    TextTrackWarnings* warnings = nullptr, bool webvtt_style_blocks = true,
+    TextTrackWarnings* warnings = nullptr, const TextParseOptions& parse = {},
     std::shared_ptr<const penumbra::SubtitleCharsetConverter>
         charset_converter = nullptr);
 [[nodiscard]] bool LoadTextTrackSample(TextTrack& track,
                                        const penumbra::StreamInfo& stream,
                                        const penumbra::EncodedSample& sample,
                                        double segment_start_seconds = 0.0,
-                                       TextTrackWarnings* warnings = nullptr);
+                                       TextTrackWarnings* warnings = nullptr,
+                                       const TextParseOptions& parse = {});
 [[nodiscard]] bool LoadDashStppSample(TextTrack& track,
                                       const penumbra::EncodedSample& sample,
                                       penumbra::Timestamp composition_pts,
-                                      DashTextTiming timing);
+                                      DashTextTiming timing,
+                                      const TextParseOptions& parse = {},
+                                      TextTrackWarnings* warnings = nullptr);
 void LoadDashWvttSamples(TextTrack& track,
                          std::span<const penumbra::EncodedSample> samples,
-                         DashTextTiming timing);
+                         DashTextTiming timing,
+                         const TextParseOptions& parse = {});
+[[nodiscard]] TextTrackMetadata MetadataForContainerTextTrack(
+    const penumbra::StreamInfo& stream);
 [[nodiscard]] TextTrackMetadata MetadataForManifestTextTrack(
     const manifest::SwitchingSet& switching_set);
 [[nodiscard]] TextTrackMetadata MetadataForHlsTextRendition(

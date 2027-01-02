@@ -53,7 +53,7 @@ class AnimationGuideTest : public testing::Test {
 
   void Reset() {
     fs::remove_all(folder_);
-    fs::copy(LUX_CLASSIC_THEME, folder_, fs::copy_options::recursive);
+    fs::copy(LUX_GUIDE_START_THEME, folder_, fs::copy_options::recursive);
   }
 
   void UseExampleIcons() {
@@ -108,7 +108,7 @@ class AnimationGuideTest : public testing::Test {
   fs::path folder_;
 };
 
-TEST_F(AnimationGuideTest, EveryExampleIsAcceptedOnTheClassicTheme) {
+TEST_F(AnimationGuideTest, EveryExampleIsAcceptedOnTheDaylightTheme) {
   std::vector<fs::path> examples;
   for (const auto& entry : fs::directory_iterator(LUX_THEME_GUIDE_EXAMPLES)) {
     if (entry.path().extension() == ".json") {
@@ -187,7 +187,7 @@ constexpr auto kClaims = std::to_array<Claim>({
          {"at": 0, "value": "{color.control.foreground}"},
          {"at": 1, "value": "{color.accent.played}"}]}]}})",
      .rule = "theme.animation.target"},
-    {.name = "the classic play and pause icons do not morph",
+    {.name = "the Daylight play and pause icons do not morph",
      .animations = R"({"playPause": {"duration_ms": 200, "tracks": [
        {"target": "icon", "property": "path", "keyframes": [
          {"at": 0, "value": "play"}, {"at": 1, "value": "pause"}]}]}})",

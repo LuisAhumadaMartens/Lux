@@ -2,10 +2,12 @@
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_stdinc.h>
+#include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -44,7 +46,6 @@
 #include "penumbra/desktop/desktop_window_control.h"
 #include "penumbra/desktop/display_policy.h"
 #include "penumbra/desktop/ffmpeg_fallback_demuxer.h"
-#include "penumbra/desktop/file_byte_stream_provider.h"
 #include "penumbra/desktop/http_content_range.h"
 #include "penumbra/desktop/openssl_crypto_provider.h"
 #include "penumbra/desktop/rtmp_byte_stream_provider.h"
@@ -66,6 +67,7 @@
 #include "penumbra/desktop/video/video_sink.h"
 #include "penumbra/desktop/video/window_presenter.h"
 #include "penumbra/desktop/worker_decoder.h"
+#include "penumbra/file_stream/file_byte_stream_provider.h"
 #include "penumbra/interface/callback_dispatcher.h"
 #include "penumbra/interface/components.h"
 #include "penumbra/interface/crypto_provider.h"
@@ -93,6 +95,15 @@
 #include "penumbra/subtitle_charset/platform_converter.h"
 
 namespace penumbra::desktop {
+
+void SleepUntilPrecisely(std::chrono::steady_clock::time_point deadline) {
+  const auto remaining = std::chrono::ceil<std::chrono::nanoseconds>(
+      deadline - std::chrono::steady_clock::now());
+  if (remaining.count() > 0) {
+    SDL_DelayPrecise(static_cast<uint64_t>(remaining.count()));
+  }
+}
+
 namespace {
 
 struct PlayerClockProbe {
@@ -194,6 +205,24 @@ class DesktopTaskRunner final : public ControlTaskRunner {
   std::thread worker_;
 };
 
+absl::Status PrimeCapturePresenter(GpuPresenter& presenter) {
+  constexpr std::array<uint8_t, 4> kBlackLuma{16, 16, 16, 16};
+  constexpr uint8_t kNeutralChroma = 128;
+  DecodedVideoFrame frame;
+  frame.format = PixelFormat::kI420;
+  frame.width = 2;
+  frame.height = 2;
+  frame.planes = {VideoPlane{.data = kBlackLuma.data(), .stride = 2},
+                  VideoPlane{.data = &kNeutralChroma, .stride = 1},
+                  VideoPlane{.data = &kNeutralChroma, .stride = 1}};
+  PresentRequest request;
+  request.frame = &frame;
+  if (const auto status = presenter.Present(request); !status.ok()) {
+    return status;
+  }
+  return presenter.ReadbackTarget().status();
+}
+
 class CapturingVideoSink final : public VideoSink {
  public:
   CapturingVideoSink(std::shared_ptr<AvSyncCapture> capture,
@@ -229,11 +258,10 @@ class CapturingVideoSink final : public VideoSink {
     presenter_ = std::move(*presenter);
     if (overlay_ != nullptr) {
       presenter_->SetOverlaySource(overlay_);
-      if (const absl::Status primed = presenter_->Present(PresentRequest{});
-          !primed.ok()) {
-        capture_->SetFailure(primed.ToString());
-        return primed;
-      }
+    }
+    if (const auto status = PrimeCapturePresenter(*presenter_); !status.ok()) {
+      capture_->SetFailure(status.ToString());
+      return status;
     }
     frames_ = std::move(frames);
     started_ = true;
@@ -297,6 +325,7 @@ class CapturingVideoSink final : public VideoSink {
   }
 
   void Run() {
+    static_cast<void>(SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_HIGH));
     constexpr auto kInterval = std::chrono::milliseconds(2);
     auto deadline = std::chrono::steady_clock::now();
     auto playback_anchor = deadline;
@@ -380,6 +409,8 @@ class CapturingAudioSink final : public AudioSink {
 
  private:
   void Run() {
+    static_cast<void>(
+        SDL_SetCurrentThreadPriority(SDL_THREAD_PRIORITY_TIME_CRITICAL));
     const auto channels = static_cast<size_t>(format_.channel_count);
     const size_t window_frames =
         std::max(static_cast<size_t>(format_.sample_rate / 100), size_t{1});
@@ -445,12 +476,13 @@ class HttpByteStreamCallbacks final : public HttpTransportCallbacks {
     }
     if (head.status < 200 || head.status >= 300) {
       terminal_ = true;
-      if (head.status == 404 || head.status == 410) {
-        return callbacks_->OnError(absl::NotFoundError(
-            absl::StrCat("HTTP byte stream returned ", head.status)));
-      }
-      return callbacks_->OnError(absl::UnavailableError(
-          absl::StrCat("HTTP byte stream returned ", head.status)));
+      const std::string message =
+          absl::StrCat("HTTP byte stream returned ", head.status);
+      return callbacks_->OnError(
+          WithHttpStatus(head.status == 404 || head.status == 410
+                             ? absl::NotFoundError(message)
+                             : absl::UnavailableError(message),
+                         head.status));
     }
     for (const HttpHeader& header : head.headers) {
       if (EqualAsciiInsensitive(header.name, "content-encoding") &&
@@ -755,6 +787,24 @@ class HttpByteStreamProvider final : public ByteStreamProvider {
   bool allow_https_downgrade_;
 };
 
+class VideoCaptureCallbacks final : public DecoderCallbacks {
+ public:
+  VideoCaptureCallbacks(std::shared_ptr<DecoderCallbacks> next,
+                        std::function<void(const DecodedVideoFrame&)> capture)
+      : next_(std::move(next)), capture_(std::move(capture)) {}
+
+  absl::Status OnDecoded(DecoderEvent event) override {
+    if (const auto* frame = std::get_if<DecodedVideoFrame>(&event.detail)) {
+      capture_(*frame);
+    }
+    return next_->OnDecoded(std::move(event));
+  }
+
+ private:
+  std::shared_ptr<DecoderCallbacks> next_;
+  std::function<void(const DecodedVideoFrame&)> capture_;
+};
+
 class DecodeReport {
  public:
   void SetHardwareOffered(bool offered) {
@@ -931,12 +981,13 @@ class DesktopPort final : public Port,
     }
   }
 
-  absl::Status PresentWindowFrame(SDL_Window* window, MediaTime media_time) {
+  absl::Status PresentWindowFrame(SDL_Window* window, MediaTime media_time,
+                                  bool protected_content) {
     if (binding_ == nullptr || binding_->window != window ||
         binding_->sink == nullptr) {
       return absl::FailedPreconditionError("desktop video sink is unavailable");
     }
-    return binding_->sink->RunFrame(media_time);
+    return binding_->sink->RunFrame(media_time, protected_content);
   }
 
   absl::Status SetControlTaskRunner(
@@ -1019,9 +1070,11 @@ class DesktopPort final : public Port,
     ApplyDecodePolicy();
     auto probe = std::make_shared<PlayerClockProbe>();
     clock_probe_ = probe;
-    auto player =
-        CreateReferencePlayer(std::move(config), std::move(callbacks), *this,
-                              control_runner_, monotonic_micros_);
+    ReferencePlayerOptions options;
+    options.audio_converter = this;
+    auto player = CreateReferencePlayer(std::move(config), std::move(callbacks),
+                                        *this, control_runner_,
+                                        monotonic_micros_, std::move(options));
     if (!player.ok()) {
       clock_probe_.reset();
       return player.status();
@@ -1062,6 +1115,10 @@ class DesktopPort final : public Port,
       std::shared_ptr<DecoderCallbacks> callbacks) override {
     const PortCallScope scope;
     const bool video = config.info.type() == StreamType::kVideo;
+    if (video && callbacks != nullptr && options_.decoded_video_capture) {
+      callbacks = std::make_shared<VideoCaptureCallbacks>(
+          std::move(callbacks), options_.decoded_video_capture);
+    }
     auto decoder = components_.CreateDecoder(candidate, std::move(config),
                                              ticket, std::move(callbacks));
     if (video && decoder.ok()) {
@@ -1111,7 +1168,8 @@ class DesktopPort final : public Port,
     absl::StatusOr<CreatedPresenter> created = CreateDesktopPresenter(
         {.window = binding_->window,
          .preference = options_.presenter_preference,
-         .offscreen_logical_size = {.width = 640, .height = 360}});
+         .offscreen_logical_size = {.width = 640, .height = 360},
+         .ambient = options_.ambient});
     if (!created.ok()) {
       return created.status();
     }
@@ -1241,6 +1299,11 @@ class DesktopPort final : public Port,
     return absl::OkStatus();
   }
 
+  [[nodiscard]] int32_t AudioOutputSampleRate(
+      int32_t input_sample_rate) const override {
+    return options_.av_sync_output_sample_rate.value_or(input_sample_rate);
+  }
+
   absl::StatusOr<std::vector<float>> ConvertAudio(
       const StreamConfig& stream, const DecodedAudioBuffer& buffer) override {
     auto block = ConvertAudioBlock(stream, buffer);
@@ -1313,6 +1376,21 @@ class DesktopPort final : public Port,
     return absl::OkStatus();
   }
 
+  absl::Status SetAudioDisplayResampleRatio(double ratio) override {
+    if (!std::isfinite(ratio) || ratio <= 0.0) {
+      return absl::InvalidArgumentError("Display resample ratio is invalid");
+    }
+    audio_display_resample_ratio_ = ratio;
+    for (auto& [track_id, converter] : audio_converters_) {
+      static_cast<void>(track_id);
+      auto status = converter->SetDisplayResampleRatio(ratio);
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    return absl::OkStatus();
+  }
+
   absl::Status SetAudioPreservesPitch(bool preserves_pitch) override {
     audio_preserves_pitch_ = preserves_pitch;
     for (auto& [track_id, converter] : audio_converters_) {
@@ -1354,7 +1432,7 @@ class DesktopPort final : public Port,
       return found->second.get();
     }
     AudioConversionConfig conversion;
-    conversion.output_sample_rate = format->sample_rate;
+    conversion.output_sample_rate = AudioOutputSampleRate(format->sample_rate);
     conversion.output_channel_count = format->channel_count;
     conversion.output_channel_mask = format->channel_mask;
     conversion.preserves_pitch = audio_preserves_pitch_;
@@ -1374,12 +1452,17 @@ class DesktopPort final : public Port,
         return status;
       }
     }
+    status =
+        (*converter)->SetDisplayResampleRatio(audio_display_resample_ratio_);
+    if (!status.ok()) {
+      return status;
+    }
     return audio_converters_
         .emplace(stream.info.track_id, std::move(*converter))
         .first->second.get();
   }
 
-  class LeasedPlayer final : public Player, public ReferencePlayerTestHooks {
+  class LeasedPlayer final : public Player {
    public:
     LeasedPlayer(std::unique_ptr<Player> player, std::shared_ptr<int> lease,
                  std::shared_ptr<PlayerClockProbe> probe,
@@ -1445,12 +1528,8 @@ class DesktopPort final : public Port,
       return player_->GetCurrentFrame(track_id);
     }
     absl::Status Stop() override { return player_->Stop(); }
-    absl::Status InjectError(PortError error) override {
-      auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(player_.get());
-      if (hooks == nullptr) {
-        return absl::UnimplementedError("the player has no error injection");
-      }
-      return hooks->InjectError(std::move(error));
+    [[nodiscard]] PlayerTestHooks* TestHooks() override {
+      return player_->TestHooks();
     }
 
    private:
@@ -1553,6 +1632,7 @@ class DesktopPort final : public Port,
       audio_converters_;
   double audio_volume_ = 1.0;
   double audio_rate_ = 1.0;
+  double audio_display_resample_ratio_ = 1.0;
   bool audio_preserves_pitch_ = true;
   double minimum_audible_rate_ = 0.25;
   double maximum_audible_rate_ = 4.0;
@@ -1589,12 +1669,13 @@ DesktopWindowControl* GetDesktopWindowControl(Port& port) {
 }
 
 absl::Status PresentDesktopWindowFrame(Port& port, SDL_Window* window,
-                                       MediaTime media_time) {
+                                       MediaTime media_time,
+                                       bool protected_content) {
   auto* desktop = dynamic_cast<DesktopPort*>(&port);
   if (desktop == nullptr) {
     return absl::FailedPreconditionError("not a desktop port");
   }
-  return desktop->PresentWindowFrame(window, media_time);
+  return desktop->PresentWindowFrame(window, media_time, protected_content);
 }
 
 }
@@ -1640,7 +1721,7 @@ absl::Status desktop::SetMonotonicClockForTesting(
 
 absl::Status desktop::InjectPlayerErrorForTesting(Player& player,
                                                   PortError error) {
-  auto* hooks = dynamic_cast<ReferencePlayerTestHooks*>(&player);
+  PlayerTestHooks* const hooks = player.TestHooks();
   if (hooks == nullptr) {
     return absl::InvalidArgumentError("not a desktop player");
   }

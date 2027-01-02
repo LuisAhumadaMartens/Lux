@@ -112,6 +112,74 @@ class ManifestTest(unittest.TestCase):
             (golden / case["golden"]).write_bytes(b"png")
         return root, golden
 
+    def hls_master_goldens(self, root):
+        published = pathlib.Path(root) / manifest.HLS_MASTER_GOLDEN_DIRECTORY
+        published.mkdir(parents=True)
+        for identifier in manifest.published_hls_masters(DOCUMENT["entries"]):
+            for suffix in manifest.HLS_MASTER_GOLDEN_SUFFIXES:
+                (published / f"{identifier}{suffix}").write_text("model\n", encoding="utf-8")
+        return published
+
+    def test_remote_hls_masters_are_the_published_parser_golden_cases(self):
+        listed = manifest.published_hls_masters(DOCUMENT["entries"])
+        self.assertIn("apple-bipbop-advanced-hls", listed)
+        self.assertEqual(listed, sorted(
+            item["id"] for item in DOCUMENT["entries"]
+            if item["kind"] == "remote" and "master-playlist" in item["tags"]))
+        published = manifest.ROOT / manifest.HLS_MASTER_GOLDEN_DIRECTORY
+        self.assertEqual(sorted(path.stem for path in published.glob("*.m3u8")), listed)
+
+    def test_hls_master_golden_files_must_exist_and_hold_a_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            published = self.hls_master_goldens(directory)
+            manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+            for suffix in manifest.HLS_MASTER_GOLDEN_SUFFIXES:
+                with self.subTest(suffix=suffix):
+                    name = f"apple-bipbop-basic-4x3-hls{suffix}"
+                    (published / name).write_text("\n", encoding="utf-8")
+                    with self.assertRaisesRegex(
+                            manifest.ManifestError,
+                            f"apple-bipbop-basic-4x3-hls: HLS parser golden file {name} is empty"):
+                        manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+                    (published / name).unlink()
+                    with self.assertRaisesRegex(
+                            manifest.ManifestError,
+                            f"apple-bipbop-basic-4x3-hls: HLS parser golden file {name} "
+                            "does not exist"):
+                        manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+                    (published / name).write_text("model\n", encoding="utf-8")
+
+    def test_a_new_remote_hls_master_needs_a_parser_golden_case(self):
+        added = copy.deepcopy(entry("apple-bipbop-basic-4x3-hls"))
+        added["id"] = "apple-bipbop-added-hls"
+        self.document["entries"].append(added)
+        with tempfile.TemporaryDirectory() as directory:
+            published = self.hls_master_goldens(directory)
+            with self.assertRaisesRegex(
+                    manifest.ManifestError,
+                    "apple-bipbop-added-hls: HLS parser golden file "
+                    "apple-bipbop-added-hls.m3u8 does not exist\n"
+                    "apple-bipbop-added-hls: HLS parser golden file "
+                    "apple-bipbop-added-hls.golden does not exist"):
+                manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+            for suffix in manifest.HLS_MASTER_GOLDEN_SUFFIXES:
+                (published / f"apple-bipbop-added-hls{suffix}").write_text(
+                    "model\n", encoding="utf-8")
+            manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+
+    def test_hls_master_fixtures_must_match_a_manifest_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            published = self.hls_master_goldens(directory)
+            (published / "dashif-livesim2-testpic-2s-vod.mpd").write_text(
+                "model\n", encoding="utf-8")
+            (published / "orphan.m3u8").write_text("model\n", encoding="utf-8")
+            with self.assertRaisesRegex(
+                    manifest.ManifestError,
+                    "orphan.m3u8 matches no remote HLS master playlist entry"):
+                manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+            (published / "orphan.m3u8").unlink()
+            manifest.validate(self.document, PLATFORMS, ERRORS, fixture_root=directory)
+
     def test_text_golden_files_must_exist_be_registered_and_rendered(self):
         with tempfile.TemporaryDirectory() as directory:
             root, golden = self.text_golden_root(directory)

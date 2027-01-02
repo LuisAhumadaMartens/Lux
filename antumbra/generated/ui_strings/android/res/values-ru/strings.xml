@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="ad_countdown" formatted="false">{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}</string>
+  <string name="ad_countdown_compact" formatted="false">Пропустить через {seconds} с</string>
   <string name="ad_pod_position" formatted="false">Реклама {index} из {count}</string>
+  <string name="ad_pod_position_compact" formatted="false">Реклама {index}/{count}</string>
+  <string name="ad_skip" formatted="false">Пропустить</string>
   <string name="announce_ad_started" formatted="false">Реклама</string>
   <string name="announce_behind_live_edge" formatted="false">Отставание от прямого эфира</string>
   <string name="announce_error" formatted="false">Ошибка воспроизведения {code}</string>
@@ -10,26 +13,119 @@
   <string name="announce_play" formatted="false">Воспроизведение</string>
   <string name="announce_seeked" formatted="false">Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}</string>
   <string name="control_ad_learn_more" formatted="false">Подробнее</string>
+  <string name="control_cancel" formatted="false">Отмена</string>
   <string name="control_fullscreen" formatted="false">На весь экран</string>
   <string name="control_go_live" formatted="false">Перейти в эфир</string>
   <string name="control_live" formatted="false">В ЭФИРЕ</string>
   <string name="control_mute" formatted="false">Выключить звук</string>
   <string name="control_pause" formatted="false">Пауза</string>
+  <string name="control_pip" formatted="false">Картинка в картинке</string>
   <string name="control_play" formatted="false">Воспроизвести</string>
+  <string name="control_play_now" formatted="false">Смотреть сейчас</string>
+  <string name="control_replay" formatted="false">Воспроизвести снова</string>
   <string name="control_seek" formatted="false">Перемотка</string>
   <string name="control_settings" formatted="false">Настройки</string>
   <string name="control_skip_ad" formatted="false">Пропустить рекламу</string>
+  <string name="control_subtitles" formatted="false">Субтитры</string>
+  <string name="control_unmute" formatted="false">Включить звук</string>
   <string name="control_volume" formatted="false">Громкость</string>
+  <string name="error_back" formatted="false">Назад</string>
+  <string name="error_code_1001_advice" formatted="false">Проверьте подключение и попробуйте ещё раз.</string>
+  <string name="error_code_1001_title" formatted="false">Не удалось подключиться</string>
+  <string name="error_code_1002_advice" formatted="false">Возможно, оно недоступно для вашей учётной записи или в вашем регионе.</string>
+  <string name="error_code_1002_title" formatted="false">Вы не можете посмотреть это видео</string>
+  <string name="error_code_1006_advice" formatted="false">Возможно, его переместили или удалили.</string>
+  <string name="error_code_1006_title" formatted="false">Видео недоступно</string>
+  <string name="error_code_1010_advice" formatted="false">Попробуйте ещё раз через минуту.</string>
+  <string name="error_code_1010_title" formatted="false">Сервис занят</string>
+  <string name="error_code_3001_advice" formatted="false">Не удалось прочитать файл.</string>
+  <string name="error_code_3001_title" formatted="false">Видео повреждено</string>
+  <string name="error_code_4001_advice" formatted="false">Попробуйте другой браузер или устройство.</string>
+  <string name="error_code_4001_title" formatted="false">Устройство не может воспроизвести это видео</string>
+  <string name="error_code_5001_advice" formatted="false">Его нельзя разблокировать на этом устройстве или с этой учётной записью.</string>
+  <string name="error_code_5001_title" formatted="false">Видео защищено</string>
+  <string name="error_copied" formatted="false">Скопировано</string>
+  <string name="error_copy_code" formatted="false">{code}, скопировать</string>
+  <string name="error_copy_details" formatted="false">{code}, скопировать вместе с подробностями</string>
+  <string name="error_detail_attempts" formatted="false">Попытки</string>
+  <string name="error_detail_attempts_of" formatted="false">{count} из {limit}</string>
+  <string name="error_detail_codec" formatted="false">Кодек</string>
+  <string name="error_detail_name" formatted="false">Ошибка</string>
+  <string name="error_detail_reason" formatted="false">Причина</string>
+  <string name="error_detail_server" formatted="false">Сервер</string>
+  <string name="error_detail_server_reply" formatted="false">Ответ сервера</string>
+  <string name="error_details" formatted="false">Подробнее</string>
+  <string name="error_details_title" formatted="false">Подробности</string>
+  <string name="error_generic_advice" formatted="false">Закройте видео и откройте его снова.</string>
+  <string name="error_generic_title" formatted="false">Что-то пошло не так</string>
+  <string name="error_hide_details" formatted="false">Скрыть подробности</string>
+  <string name="error_leave_fullscreen" formatted="false">Выйти из полноэкранного режима</string>
   <string name="error_message" formatted="false">{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}</string>
+  <string name="error_retry" formatted="false">Попробовать ещё раз</string>
   <string name="error_title" formatted="false">Ошибка воспроизведения</string>
   <string name="menu_audio" formatted="false">Звук</string>
   <string name="menu_captions" formatted="false">Субтитры</string>
   <string name="menu_captions_off" formatted="false">Выкл.</string>
+  <string name="menu_close" formatted="false">Закрыть</string>
+  <string name="menu_codec" formatted="false">Кодек</string>
   <string name="menu_literal" formatted="false">{text}</string>
+  <string name="menu_picture" formatted="false">Изображение</string>
   <string name="menu_quality" formatted="false">Качество</string>
   <string name="menu_quality_auto" formatted="false">Авто</string>
+  <string name="menu_quality_auto_now" formatted="false">Авто, {value}</string>
+  <string name="menu_quality_now" formatted="false">Качество, сейчас {value}</string>
+  <string name="menu_quality_playing_now" formatted="false">Сейчас: {value}</string>
   <string name="menu_speed" formatted="false">Скорость</string>
   <string name="menu_speed_normal" formatted="false">Обычная</string>
+  <string name="menu_subtitles" formatted="false">Субтитры</string>
+  <string name="notice_attempt" formatted="false">Попытка {attempt} из {attempts}</string>
+  <string name="notice_behind_live" formatted="false">Этот фрагмент больше недоступен. Воспроизводится самый ранний.</string>
+  <string name="notice_connection_lost" formatted="false">Соединение потеряно. Воспроизводится то, что уже загружено.</string>
+  <string name="notice_connection_restored" formatted="false">Соединение восстановлено.</string>
+  <string name="notice_dismiss" formatted="false">Закрыть</string>
+  <string name="notice_hdr_lost" formatted="false">HDR сейчас недоступен на этом экране. Воспроизводится в SDR.</string>
+  <string name="notice_incomplete" formatted="false">Это видео неполное. Оно заканчивается на {time}.</string>
+  <string name="notice_live_ended" formatted="false">Прямая трансляция завершена</string>
+  <string name="notice_reconnecting" formatted="false">Переподключение…</string>
+  <string name="notice_subtitles" formatted="false">Не удаётся показать субтитры.</string>
+  <string name="notice_up_next" formatted="false">Далее</string>
+  <string name="notice_up_next_in" formatted="false">Далее через {seconds}</string>
+  <string name="seek_ad_mark" formatted="false">Реклама</string>
+  <string name="statistics_audio" formatted="false">Аудио</string>
+  <string name="statistics_bitrate" formatted="false">Битрейт</string>
+  <string name="statistics_buffer" formatted="false">Буфер</string>
+  <string name="statistics_close" formatted="false">Закрыть статистику</string>
+  <string name="statistics_code" formatted="false">Код статистики</string>
+  <string name="statistics_codec" formatted="false">Кодек</string>
+  <string name="statistics_copied" formatted="false">Скопировано</string>
+  <string name="statistics_copy" formatted="false">Скопировать всё</string>
+  <string name="statistics_decoder" formatted="false">Декодер</string>
+  <string name="statistics_dropped" formatted="false">Пропущено</string>
+  <string name="statistics_dropped_frames" formatted="false">Пропущенные кадры</string>
+  <string name="statistics_hardware" formatted="false">Аппаратный</string>
+  <string name="statistics_last_code" formatted="false">Последний код</string>
+  <string name="statistics_live_delay" formatted="false">Задержка эфира</string>
+  <string name="statistics_network" formatted="false">Сеть</string>
+  <string name="statistics_now" formatted="false">сейчас</string>
+  <string name="statistics_progress" formatted="false">{entered} из {total}</string>
+  <string name="statistics_quality" formatted="false">Качество</string>
+  <string name="statistics_quality_auto" formatted="false">Авто, наивысшее</string>
+  <string name="statistics_quality_auto_device" formatted="false">Авто, по устройству</string>
+  <string name="statistics_quality_auto_setting" formatted="false">Авто, по настройке</string>
+  <string name="statistics_quality_auto_size" formatted="false">Авто, по размеру плеера</string>
+  <string name="statistics_quality_changes" formatted="false">Смены качества</string>
+  <string name="statistics_quality_chosen" formatted="false">Выбрано зрителем</string>
+  <string name="statistics_short" formatted="false">Данные</string>
+  <string name="statistics_software" formatted="false">Программный</string>
+  <string name="statistics_stall" formatted="false">Остановка</string>
+  <string name="statistics_stalls" formatted="false">Остановки</string>
+  <string name="statistics_swipe" formatted="false">Смахните</string>
+  <string name="statistics_time_to_start" formatted="false">До запуска</string>
+  <string name="statistics_title" formatted="false">Статистика</string>
+  <string name="statistics_value_ahead" formatted="false">{value} с впереди</string>
+  <string name="statistics_value_average" formatted="false">{value} Mbit/s в среднем</string>
+  <string name="statistics_value_dropped" formatted="false">{dropped} из {frames} кадров</string>
+  <string name="statistics_video" formatted="false">Видео</string>
   <string name="time_behind_live" formatted="false">-{clock}</string>
   <string name="value_live" formatted="false">Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}</string>
   <string name="value_muted" formatted="false">Без звука</string>

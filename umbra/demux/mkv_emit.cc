@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "penumbra/interface/shared_bytes.h"
 #include "penumbra/interface/stream_info.h"
 #include "umbra/base/status.h"
+#include "umbra/codec/pcm.h"
 #include "umbra/codec/reader_util.h"
 #include "umbra/demux/caption_extractor.h"
 #include "umbra/demux/ebml.h"
@@ -42,8 +44,34 @@ penumbra::Timestamp MakeTimestamp(int64_t value, penumbra::Rational base) {
   return timestamp;
 }
 
+std::optional<int64_t> AlacPacketTicks(EbmlBytes frame, uint32_t frame_length) {
+  constexpr uint32_t kChannelPair = 1;
+  constexpr uint32_t kLowFrequencyElement = 3;
+  codec::BitstreamReader header(frame, "ALAC frame");
+  const uint32_t element = header.Bits(3);
+  if (element > kChannelPair && element != kLowFrequencyElement) {
+    return std::nullopt;
+  }
+  constexpr size_t kInstanceTagAndReservedBits = 16;
+  header.Skip(kInstanceTagAndReservedBits);
+  const bool has_sample_count = header.Flag();
+  constexpr size_t kShiftAndCompressionBits = 3;
+  header.Skip(kShiftAndCompressionBits);
+  const uint32_t samples = has_sample_count ? header.Bits(32) : frame_length;
+  if (!header.Ok() || samples == 0 || samples > frame_length) {
+    return std::nullopt;
+  }
+  return samples;
+}
+
 std::optional<int64_t> FrameDuration(const MkvTrackConfig& config,
                                      EbmlBytes frame) {
+  if (config.pcm.has_value()) {
+    const auto ticks =
+        static_cast<int64_t>(frame.size() / config.pcm->frame_bytes);
+    return penumbra::Rescale(ticks, config.stream.time_base, NanosecondBase(),
+                             penumbra::Rounding::kNearest);
+  }
   if (config.opus) {
     const std::optional<int64_t> ticks = OpusPacketTicks(frame);
     const std::optional<int64_t> nanoseconds =
@@ -55,7 +83,26 @@ std::optional<int64_t> FrameDuration(const MkvTrackConfig& config,
       return nanoseconds;
     }
   }
+  if (config.alac_frame_length != 0) {
+    const auto ticks = AlacPacketTicks(frame, config.alac_frame_length);
+    if (ticks.has_value()) {
+      return penumbra::Rescale(*ticks, config.stream.time_base,
+                               NanosecondBase(), penumbra::Rounding::kNearest);
+    }
+  }
   return config.default_duration_ns;
+}
+
+penumbra::SharedBytes CanonicalPcmFrame(const MkvPcm& pcm,
+                                        const penumbra::SharedBytes& frame) {
+  const size_t whole = frame.size() - (frame.size() % pcm.frame_bytes);
+  if (!codec::IsCanonicalPcm(pcm.layout)) {
+    return penumbra::SharedBytes::Adopt(
+        codec::ToCanonicalPcm(pcm.layout, frame.span().first(whole)));
+  }
+  return whole == frame.size()
+             ? frame
+             : frame.Slice(0, whole).value_or(penumbra::SharedBytes{});
 }
 
 absl::StatusOr<std::vector<penumbra::SharedBytes>> SliceFrames(
@@ -79,6 +126,50 @@ absl::StatusOr<std::vector<penumbra::SharedBytes>> SliceFrames(
     frames.push_back(penumbra::SharedBytes::Adopt(std::move(assembled)));
   }
   return frames;
+}
+
+constexpr uint64_t kWebVttBlockAddId = 1;
+
+std::string_view TakeLine(std::string_view& lines) {
+  const size_t end = lines.find_first_of("\r\n");
+  const std::string_view line = lines.substr(0, end);
+  if (end == std::string_view::npos) {
+    lines = {};
+  } else {
+    lines.remove_prefix(end + (lines.substr(end).starts_with("\r\n") ? 2 : 1));
+  }
+  return line;
+}
+
+penumbra::SharedBytes WebVttCueBlock(EbmlBytes additions, EbmlBytes text) {
+  std::string_view lines;
+  if (const std::optional<EbmlBytes> additional =
+          FindBlockAdditional(additions, kWebVttBlockAddId)) {
+    lines = std::string_view(reinterpret_cast<const char*>(additional->data()),
+                             additional->size());
+  }
+  const std::string_view settings = TakeLine(lines);
+  const std::string_view identifier = TakeLine(lines);
+  std::vector<uint8_t> block;
+  block.reserve(identifier.size() + settings.size() + text.size() + 2);
+  block.insert(block.end(), identifier.begin(), identifier.end());
+  block.push_back('\n');
+  block.insert(block.end(), settings.begin(), settings.end());
+  block.push_back('\n');
+  block.insert(block.end(), text.begin(), text.end());
+  return penumbra::SharedBytes::Adopt(std::move(block));
+}
+
+penumbra::SharedBytes FramePayload(const MkvTrackConfig& config,
+                                   const MkvBlockInput& input,
+                                   const penumbra::SharedBytes& frame) {
+  if (config.pcm.has_value()) {
+    return CanonicalPcmFrame(*config.pcm, frame);
+  }
+  if (config.webvtt_block_additions && !frame.empty()) {
+    return WebVttCueBlock(input.additions, frame.span());
+  }
+  return frame;
 }
 
 struct Trim {
@@ -131,10 +222,14 @@ absl::StatusOr<std::vector<std::optional<int64_t>>> FrameDurations(
   for (const penumbra::SharedBytes& frame : frames) {
     durations.push_back(FrameDuration(config, frame.span()));
   }
+  if (config.pcm.has_value()) {
+    return durations;
+  }
   const bool missing = std::ranges::any_of(
       durations,
       [](const std::optional<int64_t>& value) { return !value.has_value(); });
-  if (frames.size() == 1 && block_duration.has_value()) {
+  if (frames.size() == 1 && block_duration.has_value() &&
+      (config.alac_frame_length == 0 || missing)) {
     durations[0] = block_duration;
   } else if (missing && block_duration.has_value()) {
     const auto count = static_cast<int64_t>(frames.size());
@@ -170,6 +265,7 @@ absl::Status MatroskaDemuxer::OnBlockGroup(const penumbra::SharedBytes& element,
   input.has_reference = group.has_reference;
   input.duration = group.duration;
   input.discard_padding_ns = group.discard_padding_ns;
+  input.additions = group.additions;
   return EmitBlock(input);
 }
 
@@ -206,9 +302,15 @@ absl::Status MatroskaDemuxer::EmitFrames(Track& track,
                                          int64_t first_pts) {
   const MkvTrackConfig& config = track.config;
   const penumbra::Rational base = config.stream.time_base;
-  LUX_ASSIGN_OR_RETURN(const std::vector<penumbra::SharedBytes> frames,
+  LUX_ASSIGN_OR_RETURN(std::vector<penumbra::SharedBytes> frames,
                        SliceFrames(*input.element, input.block_offset, block,
                                    config.header_strip));
+  if (config.pcm.has_value()) {
+    std::erase_if(frames, [frame_bytes = config.pcm->frame_bytes](
+                              const penumbra::SharedBytes& frame) {
+      return frame.size() < frame_bytes;
+    });
+  }
   std::optional<int64_t> block_duration;
   if (input.duration.has_value() && *input.duration <= kMaxMkvTimeline) {
     block_duration =
@@ -218,6 +320,10 @@ absl::Status MatroskaDemuxer::EmitFrames(Track& track,
   LUX_ASSIGN_OR_RETURN(const std::vector<std::optional<int64_t>> durations,
                        FrameDurations(config, frames, block_duration));
   const std::optional<int64_t> padding = PaddingTicks(input, base);
+  const bool key_frame =
+      !track.video ||
+      (input.from_group ? !input.has_reference : block.key_frame);
+  const bool lossless = config.pcm.has_value() || config.alac_frame_length != 0;
   int64_t offset_ns = 0;
   for (size_t index = 0; index < frames.size(); ++index) {
     const std::optional<int64_t> duration_ns = durations[index];
@@ -226,7 +332,9 @@ absl::Status MatroskaDemuxer::EmitFrames(Track& track,
     if (!offset.has_value()) {
       return codec::Corrupt("frame offset is out of range");
     }
-    if (!frames[index].empty()) {
+    const penumbra::SharedBytes frame =
+        FramePayload(config, input, frames[index]);
+    if (!frame.empty()) {
       MkvFramePlan plan;
       plan.pts = first_pts + *offset;
       if (duration_ns.has_value()) {
@@ -236,18 +344,19 @@ absl::Status MatroskaDemuxer::EmitFrames(Track& track,
       plan.first = index == 0;
       plan.last = index + 1 == frames.size();
       SnapToPreviousEnd(track, plan);
+      if (plan.first && lossless) {
+        first_pts = plan.pts;
+      }
       plan.padding_ticks = padding;
       plan.padding_negative = input.discard_padding_ns.value_or(0) < 0;
-      plan.key_frame = !track.video || (input.from_group ? !input.has_reference
-                                                         : block.key_frame);
-      EmitSample(track, frames[index], plan);
+      plan.key_frame = key_frame;
+      EmitSample(track, frame, plan);
     }
-    if (duration_ns.has_value()) {
-      if (*duration_ns < 0 || *duration_ns > kMaxTimelineTicks - offset_ns) {
-        return codec::Corrupt("frame duration is out of range");
-      }
-      offset_ns += *duration_ns;
+    const int64_t advance = duration_ns.value_or(0);
+    if (advance < 0 || advance > kMaxTimelineTicks - offset_ns) {
+      return codec::Corrupt("frame duration is out of range");
     }
+    offset_ns += advance;
   }
   return absl::OkStatus();
 }

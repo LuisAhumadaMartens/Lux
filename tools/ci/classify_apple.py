@@ -1,49 +1,16 @@
+import json
 import os
-import sys
-
-from classify_changes import changed_files
-
-APPLE_FILES = frozenset({
-    ".github/workflows/apple.yml",
-    "docs/architecture/apple-packaging.md",
-    "perf/budgets.yaml",
-    "tools/perf/budgets.py",
-    "tools/ci/classify_apple.py",
-    "tools/ci/require_apple_jobs.py",
-    "tools/settings/emitters/swift_settings.py",
-})
-APPLE_PREFIXES = (
-    "tools/apple/",
-    "penumbra/apple/",
-    "antumbra/generated/apple/",
-    "docs/api/swift/",
-    "test/api_conformance/ad_timelines/",
-    "test/api_conformance/traces/",
-    "test/conformance_driver/",
-    "test/penumbra_conformance/",
-    "test/umbra/player_ui/caption_golden/",
-)
-GENERATED_DIRECTORY = "antumbra/generated/"
 
 
-def is_apple_input(path):
-    if path in APPLE_FILES or path.startswith(APPLE_PREFIXES):
-        return True
-    name = path.removeprefix(GENERATED_DIRECTORY)
-    return name != path and "/" not in name and name.endswith(".swift")
-
-
-def touches_apple(files):
-    return files is None or not files or any(is_apple_input(path) for path in files)
+def run_apple_jobs(event, base_ref, labels):
+    return event != "pull_request" or base_ref == "main" or "full-ci" in labels
 
 
 def main():
-    if os.environ.get("EVENT") != "pull_request":
-        apple = True
-    else:
-        apple = touches_apple(changed_files())
-    print(f"apple={'true' if apple else 'false'}")
+    labels = json.loads(os.environ["PR_LABELS"]) or []
+    run = run_apple_jobs(os.environ["EVENT"], os.environ["BASE_REF"], labels)
+    print(f"run={'true' if run else 'false'}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

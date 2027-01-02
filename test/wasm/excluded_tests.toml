@@ -1,0 +1,182 @@
+[[excluded]]
+file = "test/umbra/pipeline/fallback_source_test.cc"
+reason = "The fallback source needs libavformat, which is not built for Emscripten."
+
+[[excluded]]
+file = "test/umbra/ads/beacon_http_test.cc"
+reason = "Sends beacons through the desktop HTTP transport, which needs libcurl and OpenSSL."
+
+[[excluded]]
+file = "test/umbra/theme/embedded_themes_test.cc"
+reason = "Compiles a second theme with the host lux-theme tool, which a WebAssembly build does not have."
+
+[[excluded]]
+file = "test/umbra/theme/font_sanitiser_test.cc"
+reason = "The font sanitiser needs OpenType Sanitizer, which the web build does not link."
+
+[[excluded]]
+file = "test/umbra/base/thread_pool_test.cc"
+reason = "Emscripten has no death tests."
+cases = ["ThreadPoolDeathTest.DirectConstructionRejectsNullHandles"]
+
+[[excluded]]
+file = "test/umbra/pipeline/playback_state_test.cc"
+reason = "Emscripten has no death tests."
+cases = [
+  "StateTrackerDeathTest.IllegalTransitionIsAProgrammingError",
+  "StateTrackerDeathTest.LeavingErrorForAnythingButIdleIsRejected",
+]
+
+[[excluded]]
+file = "test/umbra/pipeline/adaptation_limits_test.cc"
+reason = "Needs the Apple port capability answers."
+cases = [
+  "AppleAdaptationLimitsTest.MixedDashManifestSkipsAv1WithoutHardware",
+]
+
+[[excluded]]
+file = "test/umbra/player/player_test.cc"
+reason = "Plays through the default desktop port."
+cases = [
+  "PlayerTest.PublicCreateBuildsAPlayerThatResolvesSourceProviders",
+  "DefaultDesktopPlayerE2ETest.PlaysFixtureThroughProgressiveSourceToEnd",
+  "DefaultDesktopPlayerE2ETest.TracingRecordsDemuxHandOffsAndCounters",
+  "DefaultDesktopPlayerE2ETest.PlaybackRatesReachTheHeadlessDesktopPort",
+]
+
+[[excluded]]
+file = "test/umbra/player/player_test.cc"
+reason = "Expects a build with no port. A WebAssembly build always links the web port."
+cases = [
+  "PlayerTest.PublicCreateWithoutAPortFailsTheLoadWithASourceError",
+]
+
+[[excluded]]
+file = "test/umbra/player/player_test.cc"
+reason = "Writes a setting that the schema does not offer on the web, so the web player ignores it."
+cases = [
+  "PlayerTest.DisplayRateMatchingAppliesAtLoadAndWhilePlaying",
+  "PlayerTest.DisplayResampleSettingsApplyOnNextLoad",
+  "PlayerTest.HdrDisplaySettingsApplyAtTheNextLoad",
+  "PlayerTest.TheEnqueueAheadSettingAppliesAtTheNextLoad",
+]
+
+[[excluded]]
+file = "test/umbra/base/sequence_checker_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "SequenceCheckerTest.BindsToTheConstructingSequence",
+  "SequenceCheckerTest.RebindsAfterDetaching",
+  "SequenceCheckerTest.FollowsTheTaskContextRatherThanTheThread",
+]
+
+[[excluded]]
+file = "test/umbra/base/task_runner_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "TaskRunnerTest.RunsTasksInPostingOrder/ThreadPool",
+  "TaskRunnerTest.NeverRunsTwoTasksOfOneSequenceAtOnce/ThreadPool",
+  "TaskRunnerTest.NeverRunsTwoTasksOfOneSequenceAtOnce/SingleThread",
+  "TaskRunnerTest.ReportsTheCurrentSequence/ThreadPool",
+  "TaskRunnerTest.RecordsWhereATaskWasPostedFrom/ThreadPool",
+  "TaskRunnerTest.DropsTasksBoundToADestroyedOwner/ThreadPool",
+  "TaskRunnerTest.RejectsTasksAfterShutdown/ThreadPool",
+  "TaskRunnerTest.ChainedTimersAcrossRunnersProduceAnIdenticalTrace/ThreadPool",
+]
+
+[[excluded]]
+file = "test/umbra/base/test_task_environment_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "TestTaskEnvironmentTest.ShutdownDrainsWakeUpsAndConcurrentPosts",
+]
+
+[[excluded]]
+file = "test/umbra/base/thread_pool_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "ThreadPoolTest.DerivesWorkersFromHardwareConcurrency",
+  "ThreadPoolTest.RunsControlSequencesBeforeBackgroundSequences",
+  "ThreadPoolTest.ShutdownDropsPendingTasksAndWaitsForTheRunningOne",
+  "ThreadPoolTest.StartsWorkersThroughTheThreadFactory",
+  "ThreadPoolTest.RejectsTasksOnceThePoolIsDestroyed",
+  "ThreadPoolTest.ShutdownRejectsPostsAfterTheBorrowedClockIsDestroyed",
+  "ThreadPoolTest.RejectsNullHandlesAndJoinsStartedWorkers",
+  "ThreadPoolTest.FallibleCreationStartsWorkers",
+  "ThreadPoolTest.PromotesDueTasksBeforeLaterImmediatePosts",
+  "ThreadPoolTest.ShutdownDropsReadyTasksBeforeWorkersCanClaimThem",
+  "ThreadPoolTest.IdleWorkerTakesOverTimerWhileTheTimerWorkerRunsATask",
+]
+
+[[excluded]]
+file = "test/umbra/base/weak_ptr_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "WeakPtrTest.ConvertsVirtualBasesOnlyAfterValidation",
+  "WeakPtrTest.ConvertsLiveVirtualBasesAcrossSequences",
+]
+
+[[excluded]]
+file = "test/umbra/drm/drm_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "DrmSessionTest.CompletionIsOnceOnlyAndSafeToReenterFromAnotherThread",
+]
+
+[[excluded]]
+file = "test/umbra/observability/evidence_log_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "EvidenceLogTest.ConcurrentProducersKeepTheirOrderAndEveryRecordIsCounted",
+]
+
+[[excluded]]
+file = "test/umbra/observability/log_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "LogTest.EachThreadSeesItsOwnMessagesInProgramOrder",
+]
+
+[[excluded]]
+file = "test/umbra/observability/trace_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "TraceTest.ConcurrentWritersAndDumpsStayConsistent",
+]
+
+[[excluded]]
+file = "test/umbra/player/player_evidence_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "EvidenceTest.ARecordWrittenWhileThePortPlayerIsDestroyedIsDelivered",
+]
+
+[[excluded]]
+file = "test/umbra/settings/concurrency_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "StoreConcurrencyTest.ReadersSeeConsistentValuesWhileLayersAreUpdated",
+]
+
+[[excluded]]
+file = "test/umbra/source/buffered_reader_test.cc"
+builds = "single-threaded"
+reason = "Starts a thread, which the single-threaded builds cannot do."
+cases = [
+  "ReadRequestTest.CancelRacingWithCompletionNeverCallsBackAfterCancel",
+]
+
+[[excluded]]
+file = "test/umbra/player_ui/drag_seek_playback_test.cc"
+reason = "Plays through the default desktop port."

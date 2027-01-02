@@ -1,6 +1,6 @@
 import AVFoundation
 import LuxConsumer
-import LuxPlayerUI
+@testable import LuxPlayerUI
 import MediaPlayer
 import XCTest
 
@@ -42,7 +42,9 @@ private final class SpyCenter: LuxNowPlayingCenter {
 
 @MainActor
 private final class FakeWindow: LuxPictureInPictureWindow {
-    var isPossible = true
+    var isPossible = true {
+        didSet { owner.windowPossibilityDidChange() }
+    }
     var isActive = false
     var startsAutomatically = false
     private(set) var starts = 0
@@ -61,6 +63,16 @@ private final class FakeWindow: LuxPictureInPictureWindow {
     func stop() { stops += 1 }
     func invalidatePlaybackState() { invalidations += 1 }
     func discard() { discarded = true }
+}
+
+@MainActor
+private final class FullscreenHost: LuxPresentationHost {
+    var isFullscreen = false
+    private(set) var requests: [LuxUIPresentation] = []
+
+    func present(_ presentation: LuxUIPresentation) {
+        requests.append(presentation)
+    }
 }
 
 @MainActor
@@ -474,5 +486,265 @@ final class LuxPictureInPictureTests: XCTestCase {
         player.drainEvents()
         XCTAssertEqual(model.viewModel.modes.presentation, "inline")
         pictureInPicture.invalidate()
+    }
+
+    func testOffersThePictureInPictureControlOnlyWhileStartingIsPossible() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let ui = try LuxUI(player: player)
+        let model = LuxUIModel(ui: ui)
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        let window = try XCTUnwrap(harness.windows.first)
+        let offered = { model.viewModel.controls.items.first { $0.name == "pip" }?.visible }
+
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+
+        window.isPossible = false
+        model.connect(pictureInPicture)
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+
+        window.isPossible = true
+        player.drainEvents()
+        XCTAssertEqual(offered(), true)
+
+        window.isPossible = false
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+
+        window.isPossible = true
+        player.drainEvents()
+        XCTAssertEqual(offered(), true)
+
+        pictureInPicture.invalidate()
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+    }
+
+    func testADetachedModelStopsOfferingThePictureInPictureControl() async throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let otherPlayer = try LuxPlayer()
+        defer { try? otherPlayer.close() }
+        let first = LuxUIModel(ui: try LuxUI(player: player))
+        let second = LuxUIModel(ui: try LuxUI(player: otherPlayer))
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        let offered = { (model: LuxUIModel) in
+            player.drainEvents()
+            otherPlayer.drainEvents()
+            return model.viewModel.controls.items.first { $0.name == "pip" }?.visible
+        }
+
+        first.attach(pictureInPicture)
+        for _ in 0..<100 where offered(first) != true {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(offered(first), true)
+
+        first.detach(pictureInPicture)
+        second.attach(pictureInPicture)
+        for _ in 0..<100 where offered(first) != false || offered(second) != true {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(offered(first), false)
+        XCTAssertEqual(offered(second), true)
+
+        pictureInPicture.invalidate()
+        XCTAssertEqual(offered(first), false)
+        XCTAssertEqual(offered(second), false)
+    }
+
+    func testReportsWhetherFullscreenIsAvailable() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let ui = try LuxUI(player: player)
+        let model = LuxUIModel(ui: ui)
+        let offered = { model.viewModel.controls.items.first { $0.name == "fullscreen" }?.visible }
+
+        player.drainEvents()
+        XCTAssertEqual(offered(), true)
+        model.reportPresentationAvailable(.fullscreen, false)
+        player.drainEvents()
+        XCTAssertEqual(offered(), false)
+        model.reportPresentationAvailable(.fullscreen, true)
+        player.drainEvents()
+        XCTAssertEqual(offered(), true)
+        XCTAssertThrowsError(try ui.reportPresentationAvailable(.inline, true))
+    }
+
+    func testAnAttachedWindowPerformsItsEffectsWithoutTheApp() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let ui = try LuxUI(player: player)
+        let model = LuxUIModel(ui: ui)
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        var received: [LuxUIEffect] = []
+        model.effectHandler = { received.append($0) }
+        model.attach(pictureInPicture)
+
+        model.deliver(.requestPresentation(.pictureInPicture))
+        XCTAssertEqual(harness.windows[0].starts, 1)
+        harness.windows[0].owner.windowDidChange(active: true)
+        XCTAssertEqual(model.viewModel.modes.presentation, "picture_in_picture")
+        received.removeAll()
+
+        model.deliver(.requestPresentation(.inline))
+        XCTAssertEqual(harness.windows[0].stops, 1)
+        XCTAssertEqual(received, [])
+
+        pictureInPicture.invalidate()
+        XCTAssertEqual(model.viewModel.modes.presentation, "inline")
+
+        model.detach(pictureInPicture)
+        received.removeAll()
+        model.deliver(.requestPresentation(.pictureInPicture))
+        XCTAssertEqual(received, [.requestPresentation(.pictureInPicture)])
+        XCTAssertEqual(harness.windows[0].starts, 1)
+    }
+
+    func testLeavingForFullscreenStaysWithTheViewThatOwnsTheWindow() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let ui = try LuxUI(player: player)
+        let model = LuxUIModel(ui: ui)
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        let host = FullscreenHost()
+        var received: [LuxUIEffect] = []
+        model.effectHandler = { received.append($0) }
+        model.presentationHost = host
+        model.attach(pictureInPicture)
+        harness.windows[0].owner.windowDidChange(active: true)
+        XCTAssertEqual(model.viewModel.modes.presentation, "picture_in_picture")
+        received.removeAll()
+
+        model.deliver(.requestPresentation(.fullscreen))
+        XCTAssertEqual(harness.windows[0].stops, 1)
+        XCTAssertEqual(host.requests, [.fullscreen])
+        XCTAssertEqual(received, [])
+        pictureInPicture.invalidate()
+    }
+
+    func testRestoringFullscreenWaitsForTheSystemWindowToClose() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let model = LuxUIModel(ui: try LuxUI(player: player))
+        let harness = harness()
+        let adapter = harness.pictureInPicture()
+        defer { adapter.invalidate() }
+        let host = FullscreenHost()
+        host.isFullscreen = true
+        model.presentationHost = host
+        model.attach(adapter)
+        model.notifyPresentation(.fullscreen)
+
+        let window = try XCTUnwrap(harness.windows.first)
+        window.owner.windowDidChange(active: true)
+        XCTAssertTrue(model.viewModel.modes.pip.suspended)
+        XCTAssertEqual(model.viewModel.modes.pip.restore, "fullscreen")
+
+        model.send(.exitPictureInPicture)
+        XCTAssertEqual(window.stops, 1)
+        XCTAssertTrue(host.requests.isEmpty)
+        XCTAssertFalse(model.viewModel.modes.chromeVisible)
+
+        window.owner.windowDidChange(active: false)
+        XCTAssertEqual(host.requests, [.fullscreen])
+        XCTAssertEqual(model.viewModel.modes.presentation, "fullscreen")
+        XCTAssertFalse(model.viewModel.modes.pip.suspended)
+        XCTAssertTrue(model.viewModel.modes.chromeVisible)
+    }
+
+    func testAModelSwapDuringPictureInPictureMovesThePresentation() async throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let otherPlayer = try LuxPlayer()
+        defer { try? otherPlayer.close() }
+        let first = LuxUIModel(ui: try LuxUI(player: player))
+        let second = LuxUIModel(ui: try LuxUI(player: otherPlayer))
+        let harness = harness()
+        let pictureInPicture = harness.pictureInPicture()
+        first.attach(pictureInPicture)
+        harness.windows[0].owner.windowDidChange(active: true)
+        XCTAssertEqual(first.viewModel.modes.presentation, "picture_in_picture")
+
+        second.detach(pictureInPicture)
+        XCTAssertEqual(first.viewModel.modes.presentation, "picture_in_picture")
+
+        first.detach(pictureInPicture)
+        second.attach(pictureInPicture)
+        XCTAssertEqual(first.viewModel.modes.presentation, "picture_in_picture")
+        XCTAssertEqual(second.viewModel.modes.presentation, "inline")
+        for _ in 0..<100 where first.viewModel.modes.presentation != "inline"
+            || second.viewModel.modes.presentation != "picture_in_picture" {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(first.viewModel.modes.presentation, "inline")
+        XCTAssertEqual(second.viewModel.modes.presentation, "picture_in_picture")
+
+        var received: [LuxUIEffect] = []
+        first.effectHandler = { received.append($0) }
+        first.deliver(.requestPresentation(.pictureInPicture))
+        XCTAssertEqual(received, [.requestPresentation(.pictureInPicture)])
+        XCTAssertEqual(harness.windows[0].starts, 0)
+
+        harness.windows[0].owner.windowDidChange(active: false)
+        XCTAssertEqual(second.viewModel.modes.presentation, "inline")
+        XCTAssertEqual(first.viewModel.modes.presentation, "inline")
+        pictureInPicture.invalidate()
+    }
+
+    func testAVideoViewHandsItsWindowAdapterToTheModelItIsGiven() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let otherPlayer = try LuxPlayer()
+        defer { try? otherPlayer.close() }
+        let first = LuxUIModel(ui: try LuxUI(player: player))
+        let second = LuxUIModel(ui: try LuxUI(player: otherPlayer))
+        var received: [LuxUIEffect] = []
+        first.effectHandler = { received.append($0) }
+        second.effectHandler = { received.append($0) }
+        let request = LuxUIEffect.requestPresentation(.pictureInPicture)
+        let view = LuxVideoUIView(player: player)
+        view.presentationModel = first
+        view.allowsPictureInPicture = true
+        first.deliver(request)
+        XCTAssertEqual(received, [])
+
+        view.presentationModel = second
+        first.deliver(request)
+        XCTAssertEqual(received, [request])
+        second.deliver(request)
+        XCTAssertEqual(received, [request])
+
+        view.allowsPictureInPicture = false
+        second.deliver(request)
+        XCTAssertEqual(received, [request, request])
+    }
+
+    func testAVideoViewKeepsAWindowAdapterOnlyWhileItIsAllowedAndHasAPlayer() throws {
+        let player = try LuxPlayer()
+        defer { try? player.close() }
+        let view = LuxVideoUIView(player: player)
+        XCTAssertNil(view.pictureInPicture)
+
+        view.allowsPictureInPicture = true
+        let first = try XCTUnwrap(view.pictureInPicture)
+        view.allowsPictureInPicture = true
+        XCTAssertTrue(view.pictureInPicture === first)
+
+        view.player = nil
+        XCTAssertNil(view.pictureInPicture)
+
+        view.player = player
+        XCTAssertNotNil(view.pictureInPicture)
+        XCTAssertFalse(view.pictureInPicture === first)
+
+        view.allowsPictureInPicture = false
+        XCTAssertNil(view.pictureInPicture)
     }
 }

@@ -118,6 +118,33 @@ values = [
 ]
 
 [[enums]]
+name = "LuxVideoCodecFamily"
+c_prefix = "LUX_VIDEO_CODEC_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Unknown", c_name = "UNKNOWN", value = 0 },
+  { name = "H264", c_name = "H264", value = 1 },
+  { name = "Hevc", c_name = "HEVC", value = 2 },
+  { name = "Av1", c_name = "AV1", value = 3 },
+  { name = "Vp9", c_name = "VP9", value = 4 },
+  { name = "Vp8", c_name = "VP8", value = 5 },
+  { name = "Theora", c_name = "THEORA", value = 6 },
+]
+
+[[enums]]
+name = "LuxVideoDynamicRange"
+c_prefix = "LUX_VIDEO_RANGE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Sdr", c_name = "SDR", value = 0 },
+  { name = "Pq", c_name = "PQ", value = 1 },
+  { name = "Hlg", c_name = "HLG", value = 2 },
+  { name = "DolbyVision", c_name = "DOLBY_VISION", value = 3 },
+]
+
+[[enums]]
 name = "LuxStyledCueFlag"
 c_prefix = "LUX_STYLED_CUE_"
 c_type = ""
@@ -145,6 +172,7 @@ values = [
   { name = "Underline", c_name = "UNDERLINE", value = 8 },
   { name = "HasForegroundColor", c_name = "HAS_FOREGROUND_COLOR", value = 16 },
   { name = "HasBackgroundColor", c_name = "HAS_BACKGROUND_COLOR", value = 32 },
+  { name = "HasEmphasisColor", c_name = "HAS_EMPHASIS_COLOR", value = 64 },
 ]
 
 [[enums]]
@@ -166,6 +194,40 @@ values = [
   { name = "NotAss", c_name = "NOT_ASS", value = 0 },
   { name = "Aligned", c_name = "ALIGNED", value = 1 },
   { name = "Positioned", c_name = "POSITIONED", value = 2 },
+]
+
+[[enums]]
+name = "LuxTextEmphasisStyle"
+c_prefix = "LUX_TEXT_EMPHASIS_STYLE_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "None", c_name = "NONE", value = 0 },
+  { name = "Auto", c_name = "AUTO", value = 1 },
+  { name = "Filled", c_name = "FILLED", value = 2 },
+  { name = "Open", c_name = "OPEN", value = 3 },
+]
+
+[[enums]]
+name = "LuxTextEmphasisSymbol"
+c_prefix = "LUX_TEXT_EMPHASIS_SYMBOL_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Circle", c_name = "CIRCLE", value = 0 },
+  { name = "Dot", c_name = "DOT", value = 1 },
+  { name = "Sesame", c_name = "SESAME", value = 2 },
+]
+
+[[enums]]
+name = "LuxTextEmphasisPosition"
+c_prefix = "LUX_TEXT_EMPHASIS_POSITION_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "Outside", c_name = "OUTSIDE", value = 0 },
+  { name = "Before", c_name = "BEFORE", value = 1 },
+  { name = "After", c_name = "AFTER", value = 2 },
 ]
 
 [[enums]]
@@ -223,6 +285,7 @@ values = [
   { name = "RenditionCapReason", c_name = "RENDITION_CAP_REASON", value = 14 },
   { name = "PlaybackPath", c_name = "PLAYBACK_PATH", value = 15 },
   { name = "PlaybackPathReason", c_name = "PLAYBACK_PATH_REASON", value = 16 },
+  { name = "AudioUnderruns", c_name = "AUDIO_UNDERRUNS", value = 17 },
 ]
 
 [[enums]]
@@ -291,6 +354,8 @@ values = [
   { name = "Layout", c_name = "LAYOUT", value = 11 },
   { name = "Progress", c_name = "PROGRESS", value = 12 },
   { name = "Size", c_name = "SIZE", value = 13 },
+  { name = "ThemeFonts", c_name = "THEME_FONTS", value = 14 },
+  { name = "Animation", c_name = "ANIMATION", value = 15 },
 ]
 
 [[enums]]
@@ -425,6 +490,17 @@ values = [
   { name = "Skippable", c_name = "SKIPPABLE", value = 1 },
   { name = "ProviderRendersUi", c_name = "PROVIDER_RENDERS_UI", value = 2 },
   { name = "ProviderOwnsSkip", c_name = "PROVIDER_OWNS_SKIP", value = 4 },
+  { name = "ClickThrough", c_name = "CLICK_THROUGH", value = 8 },
+]
+
+[[enums]]
+name = "LuxThemeRegistrationFlag"
+c_prefix = "LUX_THEME_REGISTRATION_"
+c_type = ""
+swift_type = "UInt32"
+values = [
+  { name = "AllowDowngrade", c_name = "ALLOW_DOWNGRADE", value = 1 },
+  { name = "AllowPublisherChange", c_name = "ALLOW_PUBLISHER_CHANGE", value = 2 },
 ]
 
 [[enums]]
@@ -442,6 +518,7 @@ values = [
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 6 },
   { name = "AdPause", c_name = "AD_PAUSE", value = 7 },
   { name = "AdResume", c_name = "AD_RESUME", value = 8 },
+  { name = "PlayNext", c_name = "PLAY_NEXT", value = 9 },
 ]
 
 [[enums]]
@@ -496,6 +573,22 @@ values = [
   { name = "AdClickThrough", c_name = "AD_CLICK_THROUGH", value = 43 },
   { name = "PointerTrackDistance", c_name = "POINTER_TRACK_DISTANCE", value = 44 },
   { name = "CycleTimeMode", c_name = "CYCLE_TIME_MODE", value = 45 },
+  { name = "UseInput", c_name = "USE_INPUT", value = 46 },
+  { name = "DismissNotice", c_name = "DISMISS_NOTICE", value = 47 },
+  { name = "PlayNext", c_name = "PLAY_NEXT", value = 48 },
+  { name = "CancelUpNext", c_name = "CANCEL_UP_NEXT", value = 49 },
+  { name = "ReportUpNext", c_name = "REPORT_UP_NEXT", value = 50 },
+  { name = "StatisticsHoldBegin", c_name = "STATISTICS_HOLD_BEGIN", value = 51 },
+  { name = "StatisticsHoldMove", c_name = "STATISTICS_HOLD_MOVE", value = 52 },
+  { name = "StatisticsHoldEnd", c_name = "STATISTICS_HOLD_END", value = 53 },
+  { name = "StatisticsHoldCancel", c_name = "STATISTICS_HOLD_CANCEL", value = 54 },
+  { name = "StatisticsShowCode", c_name = "STATISTICS_SHOW_CODE", value = 55 },
+  { name = "StatisticsEnterCode", c_name = "STATISTICS_ENTER_CODE", value = 56 },
+  { name = "StatisticsClose", c_name = "STATISTICS_CLOSE", value = 57 },
+  { name = "ReportAdVolume", c_name = "REPORT_AD_VOLUME", value = 58 },
+  { name = "ToggleErrorDetails", c_name = "TOGGLE_ERROR_DETAILS", value = 59 },
+  { name = "PointerLeftPlayer", c_name = "POINTER_LEFT_PLAYER", value = 60 },
+  { name = "PointerEnteredPlayer", c_name = "POINTER_ENTERED_PLAYER", value = 61 },
 ]
 
 [event_struct]

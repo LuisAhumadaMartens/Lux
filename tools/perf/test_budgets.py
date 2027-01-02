@@ -82,6 +82,20 @@ class RepositoryBudgetsTest(unittest.TestCase):
     def test_checked_in_budgets_are_valid(self):
         self.assertEqual(budgets.validate(self.document), [])
 
+    def test_every_wasm_size_limit_has_one_measured_budget(self):
+        limits = json.loads(budgets.WASM_SIZE_BUDGETS.read_text(encoding="utf-8"))
+        enforced_sources = [
+            f"wasm-size:{variant}:{artifact}:{encoding}"
+            for variant, artifacts in limits.items()
+            for artifact, encodings in artifacts.items()
+            for encoding in encodings
+        ]
+        registered_sources = [
+            item["source"] for item in budgets.gated(self.document, ("ci",))
+            if item["source"].startswith("wasm-size:")
+        ]
+        self.assertCountEqual(registered_sources, enforced_sources)
+
     def test_every_measured_budget_has_a_baseline_owner_and_date(self):
         measured = [item for item in self.document["budgets"] if item["status"] == "measured"]
         self.assertGreater(len(measured), 20)
@@ -288,6 +302,14 @@ class ValidateTest(unittest.TestCase):
             problems = self.problems(document({**good, **overrides}))
             self.assertTrue(any("gpu-time" in problem for problem in problems), overrides)
 
+    def test_a_gpu_use_budget_is_a_device_budget_in_permille(self):
+        good = entry(metric="gpu", unit="permille", source="gpu-use:playback_benchmark:Playback/h:1")
+        self.assertEqual(self.problems(document(good)), [])
+        for overrides in ({"metric": "cpu"}, {"unit": "ns"}, {"gate": "report"},
+                          {"source": "gpu-use:playback_benchmark"}):
+            problems = self.problems(document({**good, **overrides}))
+            self.assertTrue(any("gpu-use" in problem for problem in problems), overrides)
+
     def test_wasm_limits_follow_the_checked_in_budgets(self):
         good = entry(source="wasm-size:wasm-release:wasm:brotli", gate="ci", baseline=250,
                      limit=300, enforced_by="check.mjs", metric="package-size", unit="bytes")
@@ -387,6 +409,15 @@ class CollectTest(unittest.TestCase):
                               "added_gpu_ns": 137750.4}])
         values = budgets.collect_gpu_time(document(gpu_entry()), self.root / "build")
         self.assertEqual(values, {"ambient-gpu": 137750})
+
+    @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
+    def test_collects_the_gpu_busy_share(self):
+        self.fake_benchmark([{"name": "Playback/height:1080", "run_type": "iteration",
+                              "gpu_busy_permille": 6.7}])
+        budget = entry(id="playback-gpu", metric="gpu", unit="permille", gate="device",
+                       source="gpu-use:parser_benchmark:Playback/height:1080")
+        values = budgets.collect_gpu_time(document(budget), self.root / "build")
+        self.assertEqual(values, {"playback-gpu": 7})
 
     @unittest.skipIf(sys.platform == "win32", "fake benchmarks use a POSIX shebang")
     def test_a_gpu_time_run_without_a_result_is_an_error(self):
@@ -868,6 +899,33 @@ class CommandLineTest(unittest.TestCase):
             results.write_text("[]", encoding="utf-8")
             self.assertEqual(self.run_main("check", "--results", str(results))[0], 2)
 
+    def test_check_benchmark_reports_the_median_and_enforces_its_limit(self):
+        name = "MorphTwelveIcons"
+        budget_id = "bench-theme-animation-morph"
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "measurement.json"
+            arguments = ("check-benchmark", budget_id, "--build-dir", directory,
+                         "--output", str(output))
+            for median, expected_code in ((500000, 0), (500001, 1)):
+                with self.subTest(median=median), mock.patch.object(budgets, "run_benchmark") as run:
+                    run.return_value = {"benchmarks": [
+                        {"name": name, "run_type": "iteration", "cpu_time": value, "time_unit": "ns"}
+                        for value in (400000, median, 900000)
+                    ]}
+                    code, out, err = self.run_main(*arguments)
+                    self.assertEqual(code, expected_code)
+                    self.assertIn(str(median), out if code == 0 else err)
+                    self.assertEqual(budgets.read_values(output), {budget_id: median})
+                    run.assert_called_once()
+                    self.assertEqual(run.call_args.args[1], "theme_animation_benchmark")
+                    self.assertEqual(list(run.call_args.args[2]), [name])
+
+    def test_check_benchmark_rejects_a_non_benchmark_budget(self):
+        code, _, err = self.run_main("check-benchmark", "size-web-npm-tarball",
+                                     "--build-dir", "unused", "--output", "unused.json")
+        self.assertEqual(code, 2)
+        self.assertIn("no measured benchmark budget with a limit", err)
+
     def test_artifact_size_checks_the_web_sdk_tarball(self):
         self.assert_artifact_size_budget("size-web-npm-tarball", "lux.cat-player-1.2.3.tgz")
 
@@ -882,14 +940,23 @@ class CommandLineTest(unittest.TestCase):
         entry = next(item for item in document["budgets"]
                      if item["id"] == "size-desktop-install-linux")
         with tempfile.TemporaryDirectory() as directory:
-            results = Path(directory) / "linux-install-size.json"
+            root = Path(directory)
+            prefix = root / "prefix"
+            prefix.mkdir()
+            library = prefix / "liblux.a"
+            results = root / "linux-install-size.json"
+            measure = ("measure-install-size", str(prefix), "--output", str(results))
             command = ("check", "--gate", "ci", "--source", "install-size",
                        "--results", str(results))
-            budgets.write_values(results, {entry["id"]: entry["limit"]})
+            with library.open("wb") as installed:
+                installed.truncate(entry["limit"])
+            self.assertEqual(self.run_main(*measure)[0], 0)
             code, output, _ = self.run_main(*command)
             self.assertEqual(code, 0)
             self.assertIn("1 budgets within their limits", output)
-            budgets.write_values(results, {entry["id"]: entry["limit"] + 1})
+            with library.open("ab") as installed:
+                installed.write(b"\0")
+            self.assertEqual(self.run_main(*measure)[0], 0)
             code, _, error = self.run_main(*command)
             self.assertEqual(code, 1)
             self.assertIn(f"{entry['id']}: {entry['limit'] + 1} bytes exceeds", error)
@@ -958,7 +1025,7 @@ class CommandLineTest(unittest.TestCase):
         document = budgets.load_budgets(budgets.DEFAULT_BUDGETS)
         counted = [item for item in document["budgets"]
                    if item.get("source", "").startswith("callgrind:")]
-        self.assertEqual(len(counted), 8)
+        self.assertEqual(len(counted), 11)
         with tempfile.TemporaryDirectory() as directory:
             results = Path(directory) / "results.json"
             command = ("check", "--gate", "ci", "--source", "callgrind", "--results", str(results))
@@ -966,7 +1033,7 @@ class CommandLineTest(unittest.TestCase):
             budgets.write_values(results, values)
             code, output, _ = self.run_main(*command)
             self.assertEqual(code, 0)
-            self.assertIn("8 budgets within their limits", output)
+            self.assertIn("11 budgets within their limits", output)
             for item in counted:
                 budgets.write_values(results, {**values, item["id"]: item["limit"] + 1})
                 code, _, error = self.run_main(*command)

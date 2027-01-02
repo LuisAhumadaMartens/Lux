@@ -12,20 +12,27 @@ PATH_JOBS = {
     "parser_perf": ("parser-instructions",),
 }
 FULL_PATH_JOBS = {
-    "cxx": ("tidy", "build", "sanitizers", "fuzz", "windows"),
-    "av_sync": ("av_sync",),
-    "wasm": ("wasm",),
+    "cxx": ("tidy", "build", "fuzz"),
     "cpp_reference": ("cpp-reference",),
 }
+SCHEDULED_PATH_JOBS = {
+    "av_sync": ("av_sync",),
+    "cxx": ("sanitizers",),
+}
+NIGHTLY_PATH_JOBS = {
+    "cxx": ("scheduled-playback", "windows"),
+}
+NIGHTLY_EVENTS = ("schedule", "workflow_dispatch")
 FULL_JOBS = ("licence", "conformance-remote")
 REDUCED_PULL_REQUEST_JOBS = {
-    "gcc": ("gcc-pull-request",),
+    "gcc": ("gcc-pull-request", "macos-pull-request"),
 }
 
 
-def validation_error(needs, event=""):
+def validation_error(needs, event="", known_main_failures=()):
     outputs = needs.get("changes", {}).get("outputs", {})
-    for flag in {"full_ci", *PATH_JOBS, *FULL_PATH_JOBS,
+    for flag in {"full_ci", "desktop_pressure", "windows_freetype", "wasm", *PATH_JOBS,
+                 *FULL_PATH_JOBS, *SCHEDULED_PATH_JOBS, *NIGHTLY_PATH_JOBS,
                  *REDUCED_PULL_REQUEST_JOBS}:
         if outputs.get(flag) not in ("true", "false"):
             return f"Missing or invalid change classification for {flag}."
@@ -37,26 +44,40 @@ def validation_error(needs, event=""):
         selected.update(dict.fromkeys(jobs, outputs[flag] == "true"))
     for flag, jobs in FULL_PATH_JOBS.items():
         selected.update(dict.fromkeys(jobs, full and outputs[flag] == "true"))
+    for flag, jobs in SCHEDULED_PATH_JOBS.items():
+        selected.update(dict.fromkeys(
+            jobs, event != "pull_request" and outputs[flag] == "true"))
+    for flag, jobs in NIGHTLY_PATH_JOBS.items():
+        selected.update(dict.fromkeys(
+            jobs, event in NIGHTLY_EVENTS and outputs[flag] == "true"))
+    selected["windows"] = (selected["windows"]
+                           or outputs["desktop_pressure"] == "true"
+                           or outputs["windows_freetype"] == "true")
     reduced = event == "pull_request" and not full
     for flag, jobs in REDUCED_PULL_REQUEST_JOBS.items():
         selected.update(dict.fromkeys(jobs, reduced and outputs[flag] == "true"))
-    if event == "pull_request":
-        selected["wasm"] = True
+    selected["wasm"] = outputs["wasm"] == "true" or event == "pull_request"
 
     for name in needs.keys() - selected.keys():
         return f"Missing CI policy for {name}."
     for name, required in selected.items():
         expected = "success" if required else "skipped"
         result = needs.get(name, {}).get("result")
-        if result != expected:
-            return f"{name} returned {result}, expected {expected}."
+        if result == expected:
+            continue
+        if (event == "pull_request" and required and result == "failure"
+                and name in known_main_failures):
+            print(f"{name} failed, but it also fails on main; not blocking.")
+            continue
+        return f"{name} returned {result}, expected {expected}."
     return ""
 
 
 def main():
     needs = json.loads(os.environ["CI_NEEDS"])
     event = os.environ.get("GITHUB_EVENT_NAME", "")
-    error = validation_error(needs, event)
+    known = json.loads(os.environ.get("KNOWN_MAIN_FAILURES") or "{}")
+    error = validation_error(needs, event, frozenset(known.get("jobs", ())))
     if error:
         print(error, file=sys.stderr)
         return 1

@@ -5,11 +5,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::apple {
 
@@ -22,12 +24,17 @@ class SampleBufferVideoRenderer {
   virtual ~SampleBufferVideoRenderer() = default;
 
   virtual void Enqueue(CMSampleBufferRef buffer) = 0;
+  virtual void SetRotation(VideoRotation rotation) {
+    static_cast<void>(rotation);
+  }
   [[nodiscard]] virtual bool ReadyForMoreMediaData() const = 0;
   [[nodiscard]] virtual absl::Status Status() const = 0;
   [[nodiscard]] virtual bool RequiresFlushToResumeDecoding() const = 0;
   [[nodiscard]] virtual bool CanResumeDecoding() const = 0;
   virtual void Flush() = 0;
 };
+
+[[nodiscard]] MediaTime PresentationEndOf(CMSampleBufferRef buffer);
 
 struct SampleBufferVideoFeedConfig {
   size_t max_recovery_bytes = size_t{64} * 1024 * 1024;
@@ -53,9 +60,10 @@ class SampleBufferVideoFeed {
   uint64_t Flush();
   [[nodiscard]] uint64_t Ticket() const { return ticket_; }
 
-  absl::Status Enqueue(uint64_t ticket, CMSampleBufferRef buffer,
-                       MediaTime now);
+  absl::Status Enqueue(uint64_t ticket, CMSampleBufferRef buffer, MediaTime now,
+                       VideoRotation rotation = VideoRotation::kNone);
   absl::Status Pump(MediaTime now);
+  [[nodiscard]] MediaTime NextRotationTime() const;
   [[nodiscard]] absl::Status Status() const;
 
   [[nodiscard]] bool NeedsKeyFrame() const { return needs_key_frame_; }
@@ -70,6 +78,7 @@ class SampleBufferVideoFeed {
  private:
   struct Entry {
     SampleBuffer buffer;
+    VideoRotation rotation = VideoRotation::kNone;
     size_t bytes = 0;
     bool key_frame = false;
     bool submitted = false;
@@ -78,7 +87,9 @@ class SampleBufferVideoFeed {
   absl::Status BeginRecovery();
   absl::Status Advance(MediaTime now);
   void Refeed(Entry& entry, MediaTime now);
-  bool Record(CMSampleBufferRef buffer, bool key_frame);
+  bool Record(CMSampleBufferRef buffer, bool key_frame, VideoRotation rotation);
+  void Submit(CMSampleBufferRef buffer, MediaTime now, VideoRotation rotation);
+  void ApplyRotation(MediaTime now);
   void DropBefore(size_t index);
   void DropPassed(MediaTime now);
 
@@ -90,6 +101,9 @@ class SampleBufferVideoFeed {
   size_t cursor_ = 0;
   size_t journal_bytes_ = 0;
   std::vector<Entry> journal_;
+  std::map<MediaTime, VideoRotation> pending_rotations_;
+  MediaTime rotation_pts_ = MediaTime::Unknown();
+  VideoRotation rotation_ = VideoRotation::kNone;
   SampleBufferVideoFeedStats stats_;
 };
 

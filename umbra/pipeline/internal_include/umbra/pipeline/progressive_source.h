@@ -15,6 +15,7 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
+#include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/source/buffered_reader.h"
 #include "umbra/source/data_source.h"
@@ -50,6 +51,7 @@ class ProgressiveSource final : public SampleSource {
   ProgressiveSource(const ProgressiveSource&) = delete;
   ProgressiveSource& operator=(const ProgressiveSource&) = delete;
 
+  void SetOpenRejectionHandler(OpenRejectionHandler handler);
   void Open(std::shared_ptr<SampleSink> sink) override;
   void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                       size_t max_samples) override;
@@ -70,6 +72,7 @@ class ProgressiveSource final : public SampleSource {
                                   const TrackRestart& window) override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

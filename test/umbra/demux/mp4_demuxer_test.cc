@@ -278,6 +278,161 @@ TEST(Mp4DemuxerProgressiveTest, ReadsHdrStaticMetadataAndDolbyVisionConfig) {
   EXPECT_EQ(info.dolby_vision->base_layer_compatibility_id, 4);
 }
 
+TrackSpec TimedAvcTrack(const std::vector<uint32_t>& durations) {
+  TrackSpec video = AvcTrack(kVideoId, durations.size());
+  for (size_t index = 0; index < durations.size(); ++index) {
+    video.samples[index].duration = durations[index];
+  }
+  return video;
+}
+
+penumbra::Rational FrameRateOf(const std::vector<uint32_t>& durations) {
+  ProgressiveSpec spec;
+  spec.tracks = {TimedAvcTrack(durations)};
+  const Parsed parsed(BuildProgressive(spec), 4096);
+  EXPECT_TRUE(parsed.result.status.ok()) << parsed.result.status;
+  if (parsed.output.streams.size() != 1) {
+    ADD_FAILURE() << "expected one stream";
+    return {};
+  }
+  return std::get<penumbra::VideoInfo>(parsed.output.streams.front().format)
+      .frame_rate;
+}
+
+TEST(Mp4DemuxerFrameRateTest, ConstantSampleDurationsGiveTheFrameRate) {
+  EXPECT_EQ(FrameRateOf({500, 500, 500, 500}), penumbra::Rational::Of(60, 1));
+  EXPECT_EQ(FrameRateOf({1001, 1001, 1001}),
+            penumbra::Rational::Of(30000, 1001));
+}
+
+TEST(Mp4DemuxerFrameRateTest, AnOddLastSampleDoesNotHideTheFrameRate) {
+  EXPECT_EQ(FrameRateOf({1250, 1250, 1250, 7}), penumbra::Rational::Of(24, 1));
+}
+
+TEST(Mp4DemuxerFrameRateTest, VariableSampleDurationsGiveNoFrameRate) {
+  EXPECT_EQ(FrameRateOf({1000, 500, 500, 500}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({500, 500, 1000, 500}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({500, 500, 1000, 1000}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({1000, 1001, 1000, 1001}), penumbra::Rational());
+  EXPECT_EQ(FrameRateOf({0, 0, 0}), penumbra::Rational());
+}
+
+TEST(Mp4DemuxerFrameRateTest, ASingleSampleKeepsTheRateOfTheParameterSets) {
+  EXPECT_EQ(FrameRateOf({500}), FrameRateOf({700}));
+}
+
+TEST(Mp4DemuxerFrameRateTest, AFragmentedFileKeepsTheRateOfTheParameterSets) {
+  ProgressiveSpec single;
+  single.tracks = {TimedAvcTrack({500})};
+  const Parsed parameter_sets(BuildProgressive(single), 4096);
+  FragmentedSpec spec;
+  spec.tracks = {TimedAvcTrack({500, 500, 500, 500})};
+  spec.fragments = 1;
+  spec.fragments_in_moov = 1;
+  const Parsed fragmented(
+      BuiltFile{.segments = {{.offset = 0, .bytes = InitSegment(spec)}},
+                .size = InitSegment(spec).size(),
+                .expected = {},
+                .mdat_payload_offset = 0,
+                .moov_offset = 0,
+                .moov_size = 0},
+      4096);
+
+  ASSERT_EQ(parameter_sets.output.streams.size(), 1U);
+  ASSERT_EQ(fragmented.output.streams.size(), 1U);
+  EXPECT_EQ(
+      std::get<penumbra::VideoInfo>(fragmented.output.streams.front().format)
+          .frame_rate,
+      std::get<penumbra::VideoInfo>(
+          parameter_sets.output.streams.front().format)
+          .frame_rate);
+}
+
+TEST(Mp4DemuxerFrameRateTest, TheDeviceIsAskedWithTheFrameRate) {
+  ProgressiveSpec spec;
+  spec.tracks = {TimedAvcTrack({500, 500, 500})};
+  RecordingOutput output;
+  Mp4Demuxer demuxer(output);
+  std::vector<penumbra::Rational> asked;
+  demuxer.SetStreamAdmission([&asked](const penumbra::StreamInfo& stream) {
+    asked.push_back(std::get<penumbra::VideoInfo>(stream.format).frame_rate);
+    return true;
+  });
+  const DriveResult result = Drive(demuxer, BuildProgressive(spec), 4096);
+
+  ASSERT_TRUE(result.status.ok()) << result.status;
+  EXPECT_EQ(asked,
+            std::vector<penumbra::Rational>{penumbra::Rational::Of(60, 1)});
+}
+
+struct RotationCase {
+  std::array<int32_t, 4> matrix;
+  uint8_t tkhd_version;
+  penumbra::VideoRotation rotation;
+};
+
+class Mp4DemuxerRotationTest : public ::testing::TestWithParam<RotationCase> {};
+
+TEST_P(Mp4DemuxerRotationTest, ReportsTheRotationOfTheTrackMatrix) {
+  TrackSpec video = AvcTrack(kVideoId, 1);
+  video.display_matrix = GetParam().matrix;
+  video.tkhd_version = GetParam().tkhd_version;
+  ProgressiveSpec spec;
+  spec.tracks = {video};
+  const Parsed parsed(BuildProgressive(spec), 17);
+
+  ASSERT_TRUE(parsed.result.status.ok()) << parsed.result.status;
+  ASSERT_EQ(parsed.output.streams.size(), 1U);
+  const auto& info =
+      std::get<penumbra::VideoInfo>(parsed.output.streams.front().format);
+  EXPECT_EQ(info.rotation, GetParam().rotation);
+  ProgressiveSpec upright_spec;
+  upright_spec.tracks = {AvcTrack(kVideoId, 1)};
+  const Parsed reference(BuildProgressive(upright_spec), 17);
+  ASSERT_EQ(reference.output.streams.size(), 1U);
+  const auto& unrotated =
+      std::get<penumbra::VideoInfo>(reference.output.streams.front().format);
+  EXPECT_EQ(info.display_width, unrotated.display_width);
+  EXPECT_EQ(info.display_height, unrotated.display_height);
+  EXPECT_EQ(info.coded_width, unrotated.coded_width);
+  EXPECT_EQ(info.coded_height, unrotated.coded_height);
+}
+
+constexpr int32_t kOne = 0x00010000;
+
+INSTANTIATE_TEST_SUITE_P(
+    TrackMatrices, Mp4DemuxerRotationTest,
+    ::testing::Values(RotationCase{.matrix = {kOne, 0, 0, kOne},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::kNone},
+                      RotationCase{.matrix = {0, kOne, -kOne, 0},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::k90},
+                      RotationCase{.matrix = {-kOne, 0, 0, -kOne},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::k180},
+                      RotationCase{.matrix = {0, -kOne, kOne, 0},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::k270},
+                      RotationCase{.matrix = {0, kOne, -kOne, 0},
+                                   .tkhd_version = 1,
+                                   .rotation = penumbra::VideoRotation::k90},
+                      RotationCase{.matrix = {0, 2 * kOne, -2 * kOne, 0},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::k90},
+                      RotationCase{.matrix = {-kOne, 0, 0, kOne},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::kNone},
+                      RotationCase{.matrix = {46341, 46341, -46341, 46341},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::kNone},
+                      RotationCase{.matrix = {0, 0, 0, 0},
+                                   .tkhd_version = 0,
+                                   .rotation = penumbra::VideoRotation::kNone}),
+    [](const ::testing::TestParamInfo<RotationCase>& info) {
+      return "Matrix" + std::to_string(info.index);
+    });
+
 TEST(Mp4DemuxerProgressiveTest, ParsesDolbyVisionProfilesAndLevels) {
   const std::array<std::array<uint8_t, 3>, 3> configurations = {
       std::array<uint8_t, 3>{5, 6, 0}, std::array<uint8_t, 3>{8, 1, 1},

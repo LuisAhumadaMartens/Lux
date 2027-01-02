@@ -22,6 +22,11 @@ constexpr jsize kAdBreakDoubleCount = 6;
 constexpr jsize kRestrictionIntCount = 1;
 constexpr jsize kRestrictionDoubleCount = 1;
 
+constexpr jsize kLinearAdDoubleCount = 2;
+constexpr jsize kLinearAdIntCount = 3;
+constexpr jint kLinearAdPaused = 1;
+constexpr jint kLinearAdComplete = 2;
+
 constexpr jint kHasSkipControlOffset = 1;
 constexpr jint kHasSkipControlDuration = 2;
 constexpr jint kRestrictSkip = 4;
@@ -114,10 +119,10 @@ jboolean SetServerGuidedAdBreaks(JNIEnv* env, jclass, jlong handle,
                   &input)) {
     return JNI_FALSE;
   }
-  std::vector<lux_interstitial_ad_break> breaks(input.id_sizes.size());
+  std::vector<lux_server_guided_ad_break> breaks(input.id_sizes.size());
   for (std::size_t index = 0; index < breaks.size(); ++index) {
     const std::size_t base = index * kServerGuidedDoubleCount;
-    lux_interstitial_ad_break& value = breaks[index];
+    lux_server_guided_ad_break& value = breaks[index];
     value.struct_size = sizeof(value);
     value.id_size = static_cast<uint32_t>(input.id_sizes[index]);
     value.content_start = input.values[base];
@@ -263,6 +268,72 @@ jbyteArray PollAdRestriction(JNIEnv* env, jclass, jlong handle, jintArray ints,
   return id;
 }
 
+jboolean PrepareLinearAd(JNIEnv* env, jclass, jlong handle, jbyteArray url) {
+  std::string text;
+  if (!CopyBytes(env, url, &text)) {
+    return JNI_FALSE;
+  }
+  uint8_t prepared = 0;
+  const lux_status status = lux_player_prepare_linear_ad(
+      ToHandle(handle), text.data(), text.size(), &prepared);
+  return Accepted(env, status, prepared);
+}
+
+jboolean StartLinearAd(JNIEnv* env, jclass, jlong handle, jbyteArray url,
+                       jbyteArray break_id) {
+  std::string text;
+  std::string id;
+  if (!CopyBytes(env, url, &text) || !CopyBytes(env, break_id, &id)) {
+    return JNI_FALSE;
+  }
+  uint8_t started = 0;
+  const lux_status status =
+      lux_player_start_linear_ad(ToHandle(handle), text.data(), text.size(),
+                                 id.data(), id.size(), &started);
+  return Accepted(env, status, started);
+}
+
+jboolean LinearAd(JNIEnv* env, jclass, jlong handle, jboolean prepared,
+                  jdoubleArray doubles, jintArray ints) {
+  if (!CheckArrayLength(env, doubles, kLinearAdDoubleCount) ||
+      !CheckArrayLength(env, ints, kLinearAdIntCount)) {
+    return JNI_FALSE;
+  }
+  lux_linear_ad value{};
+  value.struct_size = sizeof(value);
+  uint8_t available = 0;
+  const lux_status status =
+      prepared != JNI_FALSE
+          ? lux_player_get_prepared_linear_ad(ToHandle(handle), &value,
+                                              &available)
+          : lux_player_get_linear_ad(ToHandle(handle), &value, &available);
+  if (!Check(env, status) || available == 0) {
+    return JNI_FALSE;
+  }
+  const std::array<jdouble, kLinearAdDoubleCount> times = {value.position,
+                                                           value.duration};
+  const std::array<jint, kLinearAdIntCount> states = {
+      static_cast<jint>(value.ready_state), static_cast<jint>(value.vast_error),
+      (value.paused != 0 ? kLinearAdPaused : 0) |
+          (value.complete != 0 ? kLinearAdComplete : 0)};
+  env->SetDoubleArrayRegion(doubles, 0, kLinearAdDoubleCount, times.data());
+  env->SetIntArrayRegion(ints, 0, kLinearAdIntCount, states.data());
+  return JNI_TRUE;
+}
+
+void SetLinearAdPaused(JNIEnv* env, jclass, jlong handle, jboolean paused) {
+  Check(env, lux_player_set_linear_ad_paused(ToHandle(handle),
+                                             paused != JNI_FALSE ? 1 : 0));
+}
+
+void SetLinearAdBreakTime(JNIEnv* env, jclass, jlong handle, jdouble seconds) {
+  Check(env, lux_player_set_linear_ad_break_time(ToHandle(handle), seconds));
+}
+
+void EndLinearAd(JNIEnv* env, jclass, jlong handle) {
+  Check(env, lux_player_end_linear_ad(ToHandle(handle)));
+}
+
 }
 
 bool RegisterAdBindings(JNIEnv* env) {
@@ -284,6 +355,14 @@ bool RegisterAdBindings(JNIEnv* env) {
       {"currentAdBreak", "(J[D[I)[B", reinterpret_cast<void*>(&CurrentAdBreak)},
       {"pollAdRestriction", "(J[I[D)[B",
        reinterpret_cast<void*>(&PollAdRestriction)},
+      {"prepareLinearAd", "(J[B)Z", reinterpret_cast<void*>(&PrepareLinearAd)},
+      {"startLinearAd", "(J[B[B)Z", reinterpret_cast<void*>(&StartLinearAd)},
+      {"linearAd", "(JZ[D[I)Z", reinterpret_cast<void*>(&LinearAd)},
+      {"setLinearAdPaused", "(JZ)V",
+       reinterpret_cast<void*>(&SetLinearAdPaused)},
+      {"setLinearAdBreakTime", "(JD)V",
+       reinterpret_cast<void*>(&SetLinearAdBreakTime)},
+      {"endLinearAd", "(J)V", reinterpret_cast<void*>(&EndLinearAd)},
   };
   const jint result = env->RegisterNatives(
       bindings, methods, static_cast<jint>(std::size(methods)));

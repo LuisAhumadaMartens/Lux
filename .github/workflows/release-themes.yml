@@ -89,7 +89,7 @@ jobs:
     name: macOS arm64 host tool
     if: >-
       (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
-      (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+      (github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: macos-26
     timeout-minutes: 120
     env:

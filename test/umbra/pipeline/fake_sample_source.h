@@ -18,6 +18,7 @@
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 
 namespace umbra::pipeline::test {
@@ -39,9 +40,12 @@ struct SourceControl {
   bool held = false;
   penumbra::SeekTicket seek_ticket = 1;
   std::shared_ptr<SampleSink> sink;
+  std::shared_ptr<SampleLedger> ledger;
   std::vector<Request> queued;
   std::vector<Request> requests;
   std::vector<penumbra::MediaTime> seeks;
+  std::vector<bool> media_loading;
+  std::optional<base::ErrorDetail> media_resume_error;
   struct Restart {
     penumbra::SeekTicket ticket = 0;
     uint32_t track_id = 0;
@@ -50,6 +54,7 @@ struct SourceControl {
   };
   std::vector<Restart> restarts;
   std::optional<base::ErrorDetail> restart_error;
+  std::optional<base::ErrorDetail> rejection;
   bool restartable = false;
   bool mark_access_points = false;
   std::optional<penumbra::EncryptionInfo> encryption;
@@ -63,6 +68,7 @@ struct SourceControl {
   bool video_selection_manual = false;
   VideoReplacement video_replacement = VideoReplacement::kUnavailable;
   std::vector<int32_t> replacement_queries;
+  size_t output_condition_changes = 0;
   std::optional<absl::Time> timeline_start;
   std::map<uint32_t, int64_t> cursor_ms;
   bool scans_for_access_points = false;
@@ -88,6 +94,9 @@ class FakeSampleSource final : public SampleSource {
  public:
   explicit FakeSampleSource(std::shared_ptr<SourceControl> control)
       : control_(std::move(control)) {}
+  [[nodiscard]] std::optional<base::ErrorDetail> Rejection() const override {
+    return control_->rejection;
+  }
   void Open(std::shared_ptr<SampleSink> sink) override;
   void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                       size_t max_samples) override;
@@ -107,6 +116,10 @@ class FakeSampleSource final : public SampleSource {
                                   uint32_t track_id,
                                   const TrackRestart& window) override;
   [[nodiscard]] VideoReplacement VideoReplacementBelow(int32_t height) override;
+  [[nodiscard]] std::shared_ptr<SampleLedger> Ledger() const override {
+    return control_->ledger;
+  }
+  void OnOutputConditionsChanged() override;
   [[nodiscard]] std::string SelectedAudioTrackId() const override;
   [[nodiscard]] std::string SelectedVideoTrackId() const override;
   [[nodiscard]] std::optional<penumbra::TransportStatistics>
@@ -114,6 +127,7 @@ class FakeSampleSource final : public SampleSource {
   [[nodiscard]] std::optional<absl::Time> DateAt(
       penumbra::MediaTime position) const override;
   [[nodiscard]] std::optional<absl::Time> TimelineStartDate() const override;
+  void SetMediaLoading(bool enabled) override;
   void Close() override;
 
  private:

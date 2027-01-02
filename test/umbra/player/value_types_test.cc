@@ -1,10 +1,13 @@
 #include <cmath>
+#include <fstream>
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/error_detail.h"
@@ -13,6 +16,20 @@
 
 namespace umbra::player {
 namespace {
+
+constexpr std::string_view SharedName(MediaErrorCode code) {
+  switch (code) {
+    case MediaErrorCode::kAborted:
+      return "Aborted";
+    case MediaErrorCode::kNetwork:
+      return "Network";
+    case MediaErrorCode::kDecode:
+      return "Decode";
+    case MediaErrorCode::kSrcNotSupported:
+      return "SourceNotSupported";
+  }
+  return {};
+}
 
 TEST(TimeRangesTest, AnEmptyObjectHasNoRanges) {
   const TimeRanges ranges;
@@ -46,6 +63,26 @@ TEST(MediaErrorTest, MessageStartsWithTheCatalogueCode) {
   EXPECT_EQ(error.detail().code, base::ErrorCode::kMediaCorrupt);
 }
 
+TEST(MediaErrorTest, APlayerInvariantIsNamedInTheMessage) {
+  base::ErrorDetail detail;
+  detail.context = {{"port_message", "the media fault at https://a.test/x?t=1"},
+                    {"port_status", "DATA_LOSS"}};
+  const MediaError port(MediaErrorCode::kDecode, detail);
+  EXPECT_THAT(port.message(),
+              ::testing::StartsWith("LUX-8003: Player invariant failed: "
+                                    "the media fault at "));
+  EXPECT_THAT(port.message(), ::testing::Not(::testing::HasSubstr("t=1")));
+
+  detail.context.emplace("source_error", "sample batch exceeds request");
+  const MediaError source(MediaErrorCode::kDecode, detail);
+  EXPECT_EQ(source.message(),
+            "LUX-8003: Player invariant failed: sample batch exceeds request");
+
+  detail.context.clear();
+  const MediaError bare(MediaErrorCode::kDecode, std::move(detail));
+  EXPECT_EQ(bare.message(), "LUX-8003: Player invariant failed");
+}
+
 TEST(MediaErrorTest, CodesMatchTheHtmlNumbers) {
   EXPECT_EQ(static_cast<int>(MediaErrorCode::kAborted), 1);
   EXPECT_EQ(static_cast<int>(MediaErrorCode::kNetwork), 2);
@@ -58,6 +95,25 @@ TEST(MediaErrorTest, ACodeOutsideTheCatalogueStillGetsAMessage) {
   detail.code = static_cast<base::ErrorCode>(9999);
   const MediaError error(MediaErrorCode::kDecode, std::move(detail));
   EXPECT_EQ(error.message(), "LUX-9999: Unknown error");
+}
+
+TEST(MediaErrorMappingTest, TheCodesAreTheOnesSharedWithTheSdks) {
+  std::ifstream file(LUX_MEDIA_ERROR_CODES);
+  ASSERT_TRUE(file.is_open());
+  std::map<std::string, int> shared;
+  std::string name;
+  int value = 0;
+  while (file >> name >> value) {
+    EXPECT_TRUE(shared.emplace(name, value).second) << name;
+  }
+
+  std::map<std::string, int> native;
+  for (const MediaErrorCode code :
+       {MediaErrorCode::kAborted, MediaErrorCode::kNetwork,
+        MediaErrorCode::kDecode, MediaErrorCode::kSrcNotSupported}) {
+    native.emplace(SharedName(code), static_cast<int>(code));
+  }
+  EXPECT_EQ(native, shared);
 }
 
 TEST(MediaErrorMappingTest, EveryCatalogueEntryMapsToItsDeclaredCode) {

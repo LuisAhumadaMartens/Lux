@@ -26,7 +26,7 @@ SLICES = {
     ),
 }
 
-GENERATED_SWIFT = ("DesignTokens.swift", "UiStringCatalogue.swift")
+GENERATED_SWIFT = ("DesignTokens.swift", "ThemeIds.swift", "UiStringCatalogue.swift")
 C_API_PREFIX = "_lux_"
 DEPLOYMENT_TARGET = "17.0"
 
@@ -158,6 +158,14 @@ def conformance_archives(build_dir):
     return archives
 
 
+def official_themes(source):
+    index = json.loads((source / "themes/index.json").read_text(encoding="utf-8"))
+    for theme in index["themes"]:
+        manifest = json.loads((source / "themes" / theme["path"] / "theme.json").read_text(encoding="utf-8"))
+        theme["schemes"] = manifest["schemes"]
+    return index
+
+
 def create_conformance_framework(source, build_root, slice_name, preset, sdk, platform, arch):
     archives = conformance_archives(build_root / preset)
     slice_root = build_root / "conformance-slices" / slice_name
@@ -178,16 +186,34 @@ def create_conformance_framework(source, build_root, slice_name, preset, sdk, pl
     return framework
 
 
-def create_framework(source, build_root, slice_name, preset, sdk, platform, arch):
+def verify_sanitizer(archives, sanitizer):
+    prefix = {"address": "___asan_", "thread": "___tsan_"}[sanitizer]
+    for archive in archives:
+        if not any(name.startswith(prefix) for name in symbol_names([archive], "-u")):
+            raise RuntimeError(f"{archive.name} lacks {sanitizer} sanitizer instrumentation")
+        print(f"{archive.name}: {sanitizer} sanitizer instrumentation verified", flush=True)
+
+
+def create_framework(source, build_root, slice_name, preset, sdk, platform, arch, sanitizer="none"):
     build_dir = build_root / preset
     query = build_dir / ".cmake/api/v1/query/client-lux-xcframework/codemodel-v2"
     query.parent.mkdir(parents=True, exist_ok=True)
     query.touch()
-    run(["cmake", "--preset", preset, "-DLUX_APPLE_ARCHIVE_PROBE=ON"], source)
-    run(
-        ["cmake", "--build", "--preset", preset, "--target", "umbra_c_api", "lux_conformance_driver", *PROBES],
-        source,
-    )
+    configure = ["cmake", "--preset", preset, "-DLUX_APPLE_ARCHIVE_PROBE=ON"]
+    build = ["cmake", "--build", "--preset", preset]
+    if sanitizer != "none":
+        configure.extend(["-B", str(build_dir), f"-DLUX_SANITIZER={sanitizer}"])
+        build = ["cmake", "--build", str(build_dir)]
+    run(configure, source)
+    run([*build, "--target", "umbra_c_api", "lux_conformance_driver", *PROBES], source)
+    if sanitizer != "none":
+        archives = {archive.name: archive for archive in archive_closure(build_dir)}
+        verify_sanitizer(
+            [archives[name] for name in (
+                "libumbra_player.a", "libumbra_c_api.a", "libpenumbra_apple_port.a"
+            )],
+            sanitizer,
+        )
 
     slice_root = build_root / "framework-slices" / slice_name
     framework = slice_root / "Lux.framework"
@@ -196,6 +222,8 @@ def create_framework(source, build_root, slice_name, preset, sdk, platform, arch
     (framework / "Headers").mkdir(parents=True)
     (framework / "Modules").mkdir()
     prelink(source, build_dir, slice_root, framework / "Lux", sdk, platform, arch)
+    if sanitizer != "none":
+        verify_sanitizer([framework / "Lux"], sanitizer)
     for header in ("abi.h", "c_api.h", "error_codes.h"):
         shutil.copy2(
             source / "umbra/c_api/include/umbra/c_api" / header,
@@ -215,6 +243,7 @@ def main():
     parser.add_argument("--vcpkg-root", required=True)
     parser.add_argument("--slices", required=True)
     parser.add_argument("--catalyst", choices=("0", "1"), default="0")
+    parser.add_argument("--sanitizer", choices=("none", "address", "thread"), default="none")
     args = parser.parse_args()
     if not args.vcpkg_root or not pathlib.Path(args.vcpkg_root).is_dir():
         raise RuntimeError("VCPKG_ROOT must point to the bootstrapped vcpkg checkout")
@@ -224,6 +253,10 @@ def main():
     unknown = sorted(set(slices) - set(SLICES))
     if unknown:
         raise RuntimeError(f"Unsupported Apple slices: {', '.join(unknown)}")
+    if args.sanitizer != "none":
+        if slices != ["ios-simulator-arm64"]:
+            parser.error("Sanitizer builds require exactly the ios-simulator-arm64 slice")
+        args.build_root /= args.sanitizer
 
     args.build_root.mkdir(parents=True, exist_ok=True)
     frameworks = []
@@ -231,9 +264,11 @@ def main():
     for slice_name in slices:
         preset, sdk, platform, arch = SLICES[slice_name]
         framework = create_framework(
-            args.source, args.build_root, slice_name, preset, sdk, platform, arch
+            args.source, args.build_root, slice_name, preset, sdk, platform, arch, args.sanitizer
         )
         frameworks.extend(["-framework", str(framework)])
+        if args.sanitizer != "none":
+            continue
         driver = create_conformance_framework(
             args.source, args.build_root, slice_name, preset, sdk, platform, arch
         )
@@ -244,6 +279,8 @@ def main():
     if xcframework.exists():
         shutil.rmtree(xcframework)
     run(["xcodebuild", "-create-xcframework", *frameworks, "-output", str(xcframework)], args.source)
+    if args.sanitizer != "none":
+        return
     conformance_xcframework = args.build_root / "LuxConformance.xcframework"
     if conformance_xcframework.exists():
         shutil.rmtree(conformance_xcframework)
@@ -265,6 +302,13 @@ def main():
     shutil.copytree(icons / "LuxIcons.xcassets", test_resources / "LuxIcons.xcassets")
     shutil.copy2(icons / "icon_tokens.json", test_resources)
     shutil.copy2(args.source / "test/fixtures/decode/h264_high_bframes.mp4", test_resources)
+    shutil.copy2(args.source / "test/fixtures/apple_theme/square.mp4", test_resources)
+    shutil.copy2(args.source / "test/fixtures/themes/golden_state.json", test_resources)
+    (test_resources / "official_themes.json").write_text(
+        json.dumps(official_themes(args.source)), encoding="utf-8")
+    for frame in sorted((args.source / "test/fixtures/apple_theme/golden").glob("*.png")):
+        shutil.copy2(frame, test_resources)
+    shutil.copy2(args.source / "test/fixtures/web/mse_conformance/audio-aac.mp4", test_resources)
     for document in sorted((args.source / "test/umbra/player_ui/caption_golden").glob("*.json")):
         shutil.copy2(document, test_resources)
     shutil.copytree(xcframework, consumer / "Frameworks/Lux.xcframework")

@@ -96,6 +96,15 @@ class ResultFormatTest(unittest.TestCase):
         with self.assertRaisesRegex(results.ResultError, "versions"):
             results.validate(bad, self.platforms)
 
+    def test_history_written_under_another_repository_casing_is_accepted(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        old = make_result()
+        old["run"]["url"] = old["run"]["url"].replace("/Lux/", "/lux/")
+        self.assertNotEqual(old["run"]["url"], run_record()["url"])
+        dashboard.write_json(directory / "old.json", [old])
+        loaded = results.load_results(directory, self.platforms)
+        self.assertEqual(loaded[0]["run"], run_record())
+
     def test_duplicate_results_in_a_directory_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             for name in ("one.json", "two.json"):
@@ -105,6 +114,35 @@ class ResultFormatTest(unittest.TestCase):
 
 
 class ConverterTest(unittest.TestCase):
+    def convert_android(self, report):
+        return results.from_android_report(
+            report, commit=COMMIT_A, created="2026-12-13T10:00:00Z", run=run_record(), job_id="200",
+            emulator="google-tv-api36")
+
+    def test_android_conversion_keeps_only_mapped_stream_cases_and_their_outcomes(self):
+        name = next(iter(results.ANDROID_STREAM_CASES))
+        report = {"schema": 1, "outcome": "passed", "cases": [
+            {"name": "cat.lux.core.UnrelatedTest.hostCanOpen", "outcome": "passed"},
+            {"name": name, "outcome": "skipped"},
+        ]}
+        converted = self.convert_android(report)
+        results.validate(converted, {results.ANDROID_PLATFORM})
+        self.assertEqual(converted["cases"], [
+            {"id": name, "status": "skipped", "feature": "Progressive MP4 / fMP4",
+             "evidence": f"{results.RUN_URL}/100/job/200"},
+        ])
+
+    def test_android_conversion_rejects_duplicate_cases_and_failed_reports(self):
+        case = {"name": next(iter(results.ANDROID_STREAM_CASES)), "outcome": "passed"}
+        for outcome, cases, message in (
+            ("passed", [case, case], "duplicate Android instrumentation case"),
+            ("failed", [case], "expected a successful Android core instrumentation report"),
+            ("passed", [], "no recognised Android stream cases"),
+        ):
+            with self.subTest(outcome=outcome, cases=cases):
+                with self.assertRaisesRegex(results.ResultError, message):
+                    self.convert_android({"schema": 1, "outcome": outcome, "cases": cases})
+
     def junit(self):
         directory = self.enterContext(tempfile.TemporaryDirectory())
         path = Path(directory, "debug.xml")
@@ -137,6 +175,20 @@ class ConverterTest(unittest.TestCase):
         ids = {c["id"] for r in converted for c in r["cases"]}
         self.assertNotIn("umbra_unit.Other", ids)
 
+    def test_collects_apple_codec_results_with_the_hosted_job_link(self):
+        name = "penumbra_apple_core_media_test.CoreMediaAudioTest.AacSamplesDecodeThroughTheFormatDescription"
+        path = self.junit()
+        path.write_text(f'<testsuite><testcase name="{name}"><skipped/></testcase></testsuite>', encoding="utf-8")
+        arguments = dict(commit=COMMIT_A, created="2026-12-13T10:00:00Z", run=run_record(),
+                         platform=generate.APPLE_PLATFORM, environment={}, versions={})
+        report, = results.from_junit(path, **arguments, job_id="6789")
+        self.assertEqual(report["suite"], "port")
+        self.assertEqual(report["cases"], [
+            {"id": name, "status": "skipped", "evidence": f"{generate.WEB_RUNS}/100/job/6789"},
+        ])
+        with self.assertRaisesRegex(results.ResultError, "job id"):
+            results.from_junit(path, **arguments, job_id="0")
+
     def web_report(self, status="passed"):
         return {
             "schema": 1, "browser": "chromium", "platform": "darwin", "version": "131.0", "commit": COMMIT_A,
@@ -161,6 +213,23 @@ class ConverterTest(unittest.TestCase):
         self.assertTrue(all(c["status"] == "unavailable" for c in result["cases"]))
         failed = results.from_web_report(self.web_report("failed"), "2026-12-13T10:00:00Z")
         self.assertTrue(all(c["status"] == "failed" for c in failed["cases"]))
+
+    def test_stamped_web_report_keeps_the_output_and_unsupported_reason_per_case(self):
+        report = self.web_report()
+        report["fixtures"].extend([
+            {"source": "/progressive/stamped_vp9_opus.webm", "status": "passed",
+             "outputPath": "webcodecs", "unsupportedCodecs": []},
+            {"source": "/progressive/stamped_av1_opus.webm", "status": "unsupported",
+             "outputPath": None, "unsupportedCodecs": ["av01.0.00M.08"]},
+        ])
+        result = results.from_web_report(report, "2026-12-13T10:00:00Z")
+        results.validate(result, results.platform_names(generate.load()))
+        self.assertNotIn("output_mode", result["environment"])
+        cases = {case["id"]: (case["status"], case["reason"]) for case in result["cases"] if "reason" in case}
+        self.assertEqual(cases, {
+            "web.auto.progressive.stamped_vp9_opus.webm": ("passed", "WebCodecs"),
+            "web.auto.progressive.stamped_av1_opus.webm": ("skipped", "unsupported (av01.0.00M.08)"),
+        })
 
     def test_safari_simulator_reports_convert_to_mobile_stream_results(self):
         for device in ("iphone", "ipad"):

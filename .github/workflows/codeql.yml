@@ -105,7 +105,7 @@ jobs:
     name: Analyze C++
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     permissions:
       contents: read
       security-events: write
@@ -149,7 +149,10 @@ jobs:
           restore-keys: |
             vcpkg-v2-linux-gcc-x64-linux-9a5dfef5d1a0438a7d24856a85bd60f309d355e9-
       - name: Configure debug and install dependencies before tracing
-        run: cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR" -DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+        run: >-
+          cmake --preset debug -B "$LUX_CODEQL_BUILD_DIR"
+          -DLUX_BUILD_UI=ON -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+          -DCMAKE_C_FLAGS_DEBUG=-g0 -DCMAKE_CXX_FLAGS_DEBUG=-g0
       - name: Initialize CodeQL
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
         with:

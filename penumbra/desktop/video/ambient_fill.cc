@@ -4,9 +4,11 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <optional>
+#include <string>
 #include <utility>
 
 #include "penumbra/desktop/video/ambient_filter.h"
@@ -123,6 +125,12 @@ AmbientBox FindAmbientBox(PixelSize frame, Rational sample_aspect_ratio,
   return result;
 }
 
+bool PlatformProfileSavesPower(const std::filesystem::path& profile) {
+  std::ifstream input(profile);
+  std::string name;
+  return static_cast<bool>(input >> name) && name == "low-power";
+}
+
 AmbientFill::AmbientFill(AmbientFillOptions options)
     : options_(std::move(options)) {
   if (!options_.conditions) {
@@ -133,21 +141,28 @@ AmbientFill::AmbientFill(AmbientFillOptions options)
   }
 }
 
+AmbientConditions AmbientFill::Conditions() const {
+  return options_.conditions();
+}
+
 AmbientPlan AmbientFill::Advance(const AmbientPresentation& presentation) {
   if (presentation.source != source_) {
     Discard();
     source_ = presentation.source;
     disabled_ = false;
+    protected_ = false;
   }
+  protected_ = protected_ || presentation.protected_content;
   const PixelSize working = AmbientWorkingSize(presentation.box);
-  if (!presentation.requested || disabled_ || working.width == 0 ||
-      options_.conditions().Any()) {
+  if (!presentation.requested || disabled_ || protected_ ||
+      working.width == 0 || options_.conditions().Any()) {
     Discard();
     return {};
   }
-  if (working != working_) {
+  if (working != working_ || presentation.rotation != rotation_) {
     Discard();
     working_ = working;
+    rotation_ = presentation.rotation;
   }
   if (MissedFrame(presentation)) {
     Disable();
@@ -201,6 +216,12 @@ AmbientPlan AmbientFill::Advance(const AmbientPresentation& presentation) {
 void AmbientFill::Disable() {
   disabled_ = true;
   Discard();
+}
+
+void AmbientFill::Restyle() {
+  if (newest_.has_value()) {
+    stale_ = true;
+  }
 }
 
 bool AmbientFill::MissedFrame(const AmbientPresentation& presentation) const {

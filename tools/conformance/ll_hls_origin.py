@@ -96,6 +96,7 @@ class Request:
         self.parts_published_during_fault = 0
         self.received_at_ns = evidence_time_ns()
         self.replied_at_ns = None
+        self.sent_at_ns = None
         self.rendition, self.local = split_rendition(path)
 
     def directives(self):
@@ -190,13 +191,15 @@ class LowLatencyOrigin(http.server.ThreadingHTTPServer):
             target=self._pace, args=(interval_seconds,))
         self._pacer.start()
 
-    def _pace(self, interval_seconds):
-        while not self.closing.wait(interval_seconds):
+    def _pace(self, interval_seconds, clock=time.monotonic):
+        due = clock() + interval_seconds
+        while not self.closing.wait(max(0.0, due - clock())):
             with self.condition:
                 if self.published >= self.total_parts():
                     return
                 self.published += 1
                 self.condition.notify_all()
+            due += interval_seconds
 
     def ended(self):
         return self.published >= self.total_parts()
@@ -482,9 +485,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         link = self.server.link
         if link is None:
             self.wfile.write(body)
-            return
-        ready_at = None
-        for offset in range(0, len(body), LINK_CHUNK_BYTES):
-            chunk = body[offset:offset + LINK_CHUNK_BYTES]
-            ready_at = link.carry(len(chunk), ready_at)
-            self.wfile.write(chunk)
+        else:
+            ready_at = None
+            for offset in range(0, len(body), LINK_CHUNK_BYTES):
+                chunk = body[offset:offset + LINK_CHUNK_BYTES]
+                ready_at = link.carry(len(chunk), ready_at)
+                self.wfile.write(chunk)
+        self.record.sent_at_ns = evidence_time_ns()

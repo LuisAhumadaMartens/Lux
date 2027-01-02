@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "umbra/demux/mkv_elements.h"
 #include "umbra/demux/mkv_seek_map.h"
 #include "umbra/demux/mkv_tracks.h"
+#include "umbra/observability/log.h"
 
 namespace umbra::demux {
 namespace {
@@ -46,6 +48,38 @@ Advance Return(StepResult result) { return std::optional<StepResult>(result); }
 penumbra::Rational NanosecondScaleBase(uint64_t scale) {
   return penumbra::Rational::Create(static_cast<int64_t>(scale), 1000000000)
       .value_or(penumbra::Rational::Of(1, 1000));
+}
+
+std::string_view TrackSkipReason(const MkvTrack& track,
+                                 const absl::Status& status) {
+  if (!status.ok()) {
+    return status.message();
+  }
+  if (track.encrypted) {
+    return "track is encrypted";
+  }
+  return track.unsupported_encoding ? "content encoding is not supported"
+                                    : "codec is not supported";
+}
+
+absl::StatusOr<std::optional<MkvTrackConfig>> BuildPlayableTrack(
+    const MkvTrack& track, penumbra::Rational scale_base) {
+  auto config = BuildTrackConfig(track, scale_base);
+  if (!config.ok() && !IsMkvLosslessAudio(track)) {
+    return config.status();
+  }
+  if (config.ok() && config->has_value()) {
+    return config;
+  }
+  if (track.type == kTrackTypeAudio || track.type == kTrackTypeVideo) {
+    LUX_LOG(kDemux, kWarning)
+            .Field("track", track.number)
+            .Field("type", track.type == kTrackTypeAudio ? "audio" : "video")
+            .Field("format", track.codec_id)
+            .Field("reason", TrackSkipReason(track, config.status()))
+        << "skipping a track that cannot be played";
+  }
+  return std::nullopt;
 }
 
 }
@@ -163,10 +197,8 @@ MatroskaDemuxer::Advance MatroskaDemuxer::AdvanceResync() {
     if (!ended_) {
       return NeedMore(kMaxEbmlIdBytes - window);
     }
-    queue_.Discard(queue_.size());
-    next_element_ = queue_.StartOffset();
-    resyncing_ = false;
-    return FinishStream();
+    PublishScannedSeekMap();
+    return codec::Corrupt("the file ends with unreadable data");
   }
   const std::vector<uint8_t> bytes = queue_.Peek(window);
   size_t found = bytes.size();
@@ -222,6 +254,11 @@ MatroskaDemuxer::Advance MatroskaDemuxer::AdvanceElements() {
       ResumeCluster();
       return Continue();
     }
+    if ((in_cluster_ && cluster_end_ != kUnbounded) ||
+        (in_segment_ && segment_end_ != kUnbounded)) {
+      PublishScannedSeekMap();
+      return Truncated();
+    }
     return FinishStream();
   }
   const std::vector<uint8_t> prefix = queue_.Peek(kMaxEbmlHeaderBytes);
@@ -243,15 +280,7 @@ MatroskaDemuxer::Advance MatroskaDemuxer::FinishStream() {
   if (!announced_) {
     return codec::Corrupt("the file has no tracks");
   }
-  if (scan_dirty_) {
-    scan_dirty_ = false;
-    std::vector<SeekPoint> points;
-    points.reserve(scan_points_.size());
-    for (const auto& [key, point] : scan_points_) {
-      points.push_back(point);
-    }
-    EmitSeekMap(std::move(points), false);
-  }
+  PublishScannedSeekMap();
   finished_ = true;
   return Return(StepResult::EndOfStream());
 }
@@ -595,14 +624,21 @@ void MatroskaDemuxer::AddScanPoint(uint64_t ticks, uint64_t offset) {
   scan_dirty_ = true;
   const auto count = static_cast<int64_t>(scan_points_.size());
   if (count <= kScanEmitFirstPoints || count % kScanEmitEveryPoints == 0) {
-    scan_dirty_ = false;
-    std::vector<SeekPoint> points;
-    points.reserve(scan_points_.size());
-    for (const auto& [key, point] : scan_points_) {
-      points.push_back(point);
-    }
-    EmitSeekMap(std::move(points), false);
+    PublishScannedSeekMap();
   }
+}
+
+void MatroskaDemuxer::PublishScannedSeekMap() {
+  if (!scan_dirty_) {
+    return;
+  }
+  scan_dirty_ = false;
+  std::vector<SeekPoint> points;
+  points.reserve(scan_points_.size());
+  for (const auto& [key, point] : scan_points_) {
+    points.push_back(point);
+  }
+  EmitSeekMap(std::move(points), false);
 }
 
 void MatroskaDemuxer::EmitSeekMap(std::vector<SeekPoint> points,
@@ -662,11 +698,13 @@ absl::Status MatroskaDemuxer::Announce() {
   std::vector<Track> built;
   size_t skipped = 0;
   std::string unsupported_codec;
+  bool left_out_video = false;
   for (const MkvTrack& raw : raw_tracks_) {
     LUX_ASSIGN_OR_RETURN(std::optional<MkvTrackConfig> config,
-                         BuildTrackConfig(raw, *base));
+                         BuildPlayableTrack(raw, *base));
     if (!config.has_value()) {
       ++skipped;
+      left_out_video = left_out_video || IsMkvMovingPicture(raw);
       if (unsupported_codec.empty() && !raw.codec_id.empty()) {
         unsupported_codec = raw.codec_id;
       }
@@ -690,6 +728,7 @@ absl::Status MatroskaDemuxer::Announce() {
         unsupported_codec));
   }
   stats_.skipped_tracks += skipped;
+  left_out_video_ = left_out_video;
   scale_base_ = *base;
   tracks_ = std::move(built);
   announced_ = true;

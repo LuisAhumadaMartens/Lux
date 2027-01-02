@@ -18,11 +18,13 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "penumbra/interface/default_port.h"
+#include "penumbra/interface/media_time.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/c_api/abi.h"
 #include "umbra/c_api/host_http_transport.h"
@@ -31,8 +33,10 @@
 #include "umbra/player/ad_breaks.h"
 #include "umbra/player/default_player.h"
 #include "umbra/player/events.h"
+#include "umbra/player/linear_ad_playback.h"
 #include "umbra/player/media_error.h"
 #include "umbra/player/media_state.h"
+#include "umbra/player/observability.h"
 #include "umbra/player/play_result.h"
 #include "umbra/player/player.h"
 #include "umbra/player/settings_access.h"
@@ -57,12 +61,59 @@ constexpr std::array<ErrorCodeMap, 4> kErrorCodeMap{{
      .c_code = 4},
 }};
 
+static_assert(std::ranges::all_of(kErrorCodeMap, [](const ErrorCodeMap& entry) {
+  return entry.c_code == static_cast<uint32_t>(entry.player_code);
+}));
+
+static_assert(LUX_LOG_LEVEL_VERBOSE ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kVerbose));
+static_assert(LUX_LOG_LEVEL_DEBUG ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kDebug));
+static_assert(LUX_LOG_LEVEL_INFO ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kInfo));
+static_assert(LUX_LOG_LEVEL_WARNING ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kWarning));
+static_assert(LUX_LOG_LEVEL_ERROR ==
+              static_cast<uint32_t>(umbra::player::LogLevel::kError));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_NET ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kNet));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_MANIFEST ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kManifest));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_ABR ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAbr));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_BUFFER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kBuffer));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DEMUX ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDemux));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DECODE ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDecode));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_RENDER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kRender));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_AUDIO ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAudio));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_TEXT ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kText));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_ADS ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kAds));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_DRM ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kDrm));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_SETTINGS ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kSettings));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_PLAYER ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kPlayer));
+static_assert(LUX_DIAGNOSTIC_CATEGORY_PORT ==
+              static_cast<uint32_t>(umbra::player::TraceCategory::kPort));
+static_assert(LUX_TRACE_PHASE_BEGIN ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kBegin));
+static_assert(LUX_TRACE_PHASE_END ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kEnd));
+static_assert(LUX_TRACE_PHASE_INSTANT ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kInstant));
+static_assert(LUX_TRACE_PHASE_COUNTER ==
+              static_cast<uint32_t>(umbra::player::TracePhase::kCounter));
+
 constexpr uint32_t kStatisticsBaseSize =
     static_cast<uint32_t>(offsetof(lux_statistics, display_width));
-constexpr std::size_t kStitchedAdBreakBaseSize =
-    offsetof(lux_stitched_ad_break, skip_control_offset);
-constexpr std::size_t kInterstitialAdBreakBaseSize =
-    offsetof(lux_interstitial_ad_break, skip_control_offset);
 constexpr std::size_t kAdBreakBaseSize =
     offsetof(lux_ad_break, skip_control_offset);
 constexpr std::size_t kMaxPendingAdRestrictions = 64;
@@ -538,6 +589,29 @@ static_assert(AbiEventType(umbra::player::EventType::kWarning) ==
               LUX_EVENT_WARNING);
 static_assert(AbiEventType(umbra::player::EventType::kAudioTrackAdd) ==
               LUX_EVENT_AUDIOTRACKADD);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kUnknown) ==
+              LUX_VIDEO_CODEC_UNKNOWN);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kH264) ==
+              LUX_VIDEO_CODEC_H264);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kHevc) ==
+              LUX_VIDEO_CODEC_HEVC);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kAv1) ==
+              LUX_VIDEO_CODEC_AV1);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kVp9) ==
+              LUX_VIDEO_CODEC_VP9);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kVp8) ==
+              LUX_VIDEO_CODEC_VP8);
+static_assert(static_cast<int>(umbra::player::VideoCodecFamily::kTheora) ==
+              LUX_VIDEO_CODEC_THEORA);
+static_assert(static_cast<int>(umbra::player::VideoDynamicRange::kSdr) ==
+              LUX_VIDEO_RANGE_SDR);
+static_assert(static_cast<int>(umbra::player::VideoDynamicRange::kPq) ==
+              LUX_VIDEO_RANGE_PQ);
+static_assert(static_cast<int>(umbra::player::VideoDynamicRange::kHlg) ==
+              LUX_VIDEO_RANGE_HLG);
+static_assert(
+    static_cast<int>(umbra::player::VideoDynamicRange::kDolbyVision) ==
+    LUX_VIDEO_RANGE_DOLBY_VISION);
 static_assert(AbiEventType(umbra::player::EventType::kVideoTracksChange) ==
               LUX_EVENT_VIDEOTRACKSCHANGE);
 static_assert(AbiEventType(umbra::player::EventType::kTextTracksChange) ==
@@ -654,6 +728,38 @@ void SubscribeAll(const std::shared_ptr<PlayerContext>& context) {
   AddSubscription<umbra::player::DrmSessionUpdateEvent>(context);
 }
 
+constexpr double kLinearAdMicrosecondsPerSecond = 1'000'000.0;
+constexpr double kMaxLinearAdBreakSeconds = 86'400.0;
+
+double LinearAdSeconds(int64_t microseconds) {
+  return static_cast<double>(microseconds) / kLinearAdMicrosecondsPerSecond;
+}
+
+void WriteLinearAd(
+    const std::optional<umbra::player::internal::LinearAdPlayback>& playback,
+    lux_linear_ad* ad, uint8_t* available) {
+  const uint32_t size = ad->struct_size;
+  *ad = lux_linear_ad{};
+  ad->struct_size = size;
+  ad->duration = std::numeric_limits<double>::quiet_NaN();
+  *available = playback.has_value() ? 1 : 0;
+  if (!playback.has_value()) {
+    return;
+  }
+  ad->ready_state = static_cast<uint32_t>(playback->ready_state);
+  ad->vast_error = static_cast<uint32_t>(playback->vast_error);
+  ad->position = playback->position.is_finite()
+                     ? LinearAdSeconds(playback->position.InMicroseconds())
+                     : 0.0;
+  if (playback->duration.is_finite()) {
+    ad->duration = LinearAdSeconds(playback->duration.InMicroseconds());
+  } else if (playback->duration.is_infinite()) {
+    ad->duration = std::numeric_limits<double>::infinity();
+  }
+  ad->paused = playback->paused ? 1 : 0;
+  ad->complete = playback->complete ? 1 : 0;
+}
+
 lux_status ValidateBytes(const char* bytes, size_t size) {
   return bytes != nullptr || size == 0 ? LUX_STATUS_OK
                                        : LUX_STATUS_INVALID_ARGUMENT;
@@ -721,42 +827,61 @@ lux_status WriteDate(
   return LUX_STATUS_OK;
 }
 
-template <typename Record>
-lux_status ReadAdBreakRecords(const Record* records, size_t count,
-                              std::size_t base_size,
-                              std::vector<Record>* output) {
-  output->clear();
-  if (count == 0) {
-    return LUX_STATUS_OK;
-  }
-  const std::size_t declared = records->struct_size;
-  if (declared < base_size) {
-    return LUX_STATUS_INVALID_ARGUMENT;
-  }
-  const std::size_t stride =
-      (declared + alignof(Record) - 1) / alignof(Record) * alignof(Record);
-  if (count > std::numeric_limits<std::size_t>::max() / stride) {
-    return LUX_STATUS_INVALID_ARGUMENT;
-  }
-  const std::span<const std::byte> bytes(
-      reinterpret_cast<const std::byte*>(records), count * stride);
-  output->reserve(count);
-  for (size_t index = 0; index < count; ++index) {
-    Record record{};
-    std::memcpy(&record, bytes.subspan(index * stride).data(),
-                std::min(declared, sizeof(Record)));
-    if (record.struct_size != declared || record.has_skip_control_offset > 1 ||
-        record.has_skip_control_duration > 1 || record.restrict_skip > 1 ||
-        record.restrict_jump > 1) {
-      return LUX_STATUS_INVALID_ARGUMENT;
-    }
-    output->push_back(record);
-  }
-  return LUX_STATUS_OK;
-}
-
 std::optional<double> OptionalSeconds(uint8_t present, double seconds) {
   return present != 0 ? std::optional<double>(seconds) : std::nullopt;
+}
+
+template <typename Record, typename Break>
+bool ReadAdBreakRecords(const Record* records, size_t count,
+                        std::string_view ids, std::vector<Break>& output) {
+  if (count == 0) {
+    return ids.empty();
+  }
+  const std::size_t declared = records->struct_size;
+  constexpr std::size_t kPadding = alignof(Record) - 1;
+  if (declared < offsetof(Record, skip_control_offset) ||
+      declared > std::numeric_limits<std::size_t>::max() - kPadding) {
+    return false;
+  }
+  const std::size_t stride = (declared + kPadding) & ~kPadding;
+  if (count > std::numeric_limits<std::size_t>::max() / stride) {
+    return false;
+  }
+  std::span<const std::byte> bytes(reinterpret_cast<const std::byte*>(records),
+                                   count * stride);
+  output.reserve(count);
+  while (!bytes.empty()) {
+    Record record{};
+    std::memcpy(&record, bytes.data(), std::min(declared, sizeof(Record)));
+    if (record.struct_size != declared || record.id_size > ids.size() ||
+        record.has_skip_control_offset > 1 ||
+        record.has_skip_control_duration > 1 || record.restrict_skip > 1 ||
+        record.restrict_jump > 1) {
+      return false;
+    }
+    Break& ad_break = output.emplace_back();
+    if constexpr (std::is_same_v<Record, lux_stitched_ad_break>) {
+      ad_break.start = record.start;
+    } else {
+      if (record.has_resume_offset > 1) {
+        return false;
+      }
+      ad_break.content_start = record.content_start;
+      ad_break.resume_offset =
+          OptionalSeconds(record.has_resume_offset, record.resume_offset);
+    }
+    ad_break.id = ids.substr(0, record.id_size);
+    ad_break.duration = record.duration;
+    ad_break.skip_control_offset = OptionalSeconds(
+        record.has_skip_control_offset, record.skip_control_offset);
+    ad_break.skip_control_duration = OptionalSeconds(
+        record.has_skip_control_duration, record.skip_control_duration);
+    ad_break.restrict_skip = record.restrict_skip != 0;
+    ad_break.restrict_jump = record.restrict_jump != 0;
+    ids.remove_prefix(record.id_size);
+    bytes = bytes.subspan(stride);
+  }
+  return ids.empty();
 }
 
 lux_status WriteAdBreak(const umbra::player::AdBreakInfo& value,
@@ -795,6 +920,64 @@ lux_status WriteLatency(const std::optional<double>& seconds_value,
   }
   return LUX_STATUS_OK;
 }
+void DeliverLog(void (*callback)(void*, const lux_log_record*), void* user_data,
+                const umbra::player::LogRecord& record) {
+  std::vector<lux_log_field> fields;
+  fields.reserve(record.fields.size());
+  for (const auto& [name, value] : record.fields) {
+    fields.push_back({.name = name.data(),
+                      .name_size = name.size(),
+                      .value = value.data(),
+                      .value_size = value.size()});
+  }
+  const lux_log_record output{
+      .struct_size = sizeof(lux_log_record),
+      .category = static_cast<uint32_t>(record.category),
+      .level = static_cast<uint32_t>(record.level),
+      .message = record.message.data(),
+      .message_size = record.message.size(),
+      .fields = fields.data(),
+      .field_count = fields.size(),
+  };
+  callback(user_data, &output);
+}
+
+void DeliverTrace(void (*callback)(void*, const lux_trace_record*),
+                  void* user_data, const umbra::player::TraceRecord& record) {
+  const lux_trace_record output{
+      .struct_size = sizeof(lux_trace_record),
+      .category = static_cast<uint32_t>(record.category),
+      .phase = static_cast<uint32_t>(record.phase),
+      .name = record.name.data(),
+      .name_size = record.name.size(),
+      .value = record.value,
+  };
+  callback(user_data, &output);
+}
+
+void SetDiagnostics(const lux_player_config& config,
+                    umbra::player::PlayerOptions& options) {
+  void* const user_data = config.user_data;
+  if (config.struct_size >=
+      offsetof(lux_player_config, log) + sizeof(config.log)) {
+    if (auto* const log = config.log; log != nullptr) {
+      options.log_sink = [log,
+                          user_data](const umbra::player::LogRecord& record) {
+        DeliverLog(log, user_data, record);
+      };
+    }
+  }
+  if (config.struct_size >=
+      offsetof(lux_player_config, trace) + sizeof(config.trace)) {
+    if (auto* const trace = config.trace; trace != nullptr) {
+      options.trace_sink =
+          [trace, user_data](const umbra::player::TraceRecord& record) {
+            DeliverTrace(trace, user_data, record);
+          };
+    }
+  }
+}
+
 }
 
 namespace umbra::c_api::testing {
@@ -906,6 +1089,7 @@ lux_status lux_player_create(const lux_player_config* config,
   context->user_data = config->user_data;
   umbra::player::PlayerOptions options;
   options.headless = has_headless && config->headless != 0;
+  SetDiagnostics(*config, options);
   context->queue = std::make_shared<TaskQueue>(context->owner, context->notify,
                                                context->user_data);
   options.post_task = [weak = std::weak_ptr<TaskQueue>(context->queue)](
@@ -1536,33 +1720,9 @@ lux_status lux_player_set_stitched_ad_breaks(
       ValidateBytes(ids, ids_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  std::vector<lux_stitched_ad_break> records;
-  if (const lux_status status =
-          ReadAdBreakRecords(breaks, count, kStitchedAdBreakBaseSize, &records);
-      status != 0) {
-    return status;
-  }
   std::vector<umbra::player::StitchedAdBreak> converted;
-  converted.reserve(count);
-  size_t offset = 0;
-  for (const lux_stitched_ad_break& record : records) {
-    if (record.id_size > ids_size - offset) {
-      return LUX_STATUS_INVALID_ARGUMENT;
-    }
-    converted.push_back(umbra::player::StitchedAdBreak{
-        .id = std::string(
-            std::string_view(ids, ids_size).substr(offset, record.id_size)),
-        .start = record.start,
-        .duration = record.duration,
-        .skip_control_offset = OptionalSeconds(record.has_skip_control_offset,
-                                               record.skip_control_offset),
-        .skip_control_duration = OptionalSeconds(
-            record.has_skip_control_duration, record.skip_control_duration),
-        .restrict_skip = record.restrict_skip != 0,
-        .restrict_jump = record.restrict_jump != 0});
-    offset += record.id_size;
-  }
-  if (offset != ids_size) {
+  if (!ReadAdBreakRecords(breaks, count, BorrowBytes(ids, ids_size),
+                          converted)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {
@@ -1573,7 +1733,7 @@ lux_status lux_player_set_stitched_ad_breaks(
 }
 
 lux_status lux_player_set_server_guided_ad_breaks(
-    lux_handle player, const lux_interstitial_ad_break* breaks, size_t count,
+    lux_handle player, const lux_server_guided_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted) {
   const auto context = FindPlayer(player);
   if (context == nullptr) {
@@ -1583,35 +1743,9 @@ lux_status lux_player_set_server_guided_ad_breaks(
       ValidateBytes(ids, ids_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
-  std::vector<lux_interstitial_ad_break> records;
-  if (const lux_status status = ReadAdBreakRecords(
-          breaks, count, kInterstitialAdBreakBaseSize, &records);
-      status != 0) {
-    return status;
-  }
-  std::vector<umbra::player::InterstitialAdBreak> converted;
-  converted.reserve(count);
-  size_t offset = 0;
-  for (const lux_interstitial_ad_break& record : records) {
-    if (record.id_size > ids_size - offset || record.has_resume_offset > 1) {
-      return LUX_STATUS_INVALID_ARGUMENT;
-    }
-    converted.push_back(umbra::player::InterstitialAdBreak{
-        .id = std::string(
-            std::string_view(ids, ids_size).substr(offset, record.id_size)),
-        .content_start = record.content_start,
-        .duration = record.duration,
-        .resume_offset =
-            OptionalSeconds(record.has_resume_offset, record.resume_offset),
-        .skip_control_offset = OptionalSeconds(record.has_skip_control_offset,
-                                               record.skip_control_offset),
-        .skip_control_duration = OptionalSeconds(
-            record.has_skip_control_duration, record.skip_control_duration),
-        .restrict_skip = record.restrict_skip != 0,
-        .restrict_jump = record.restrict_jump != 0});
-    offset += record.id_size;
-  }
-  if (offset != ids_size) {
+  std::vector<umbra::player::ServerGuidedAdBreak> converted;
+  if (!ReadAdBreakRecords(breaks, count, BorrowBytes(ids, ids_size),
+                          converted)) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {
@@ -1693,25 +1827,27 @@ lux_status lux_player_end_client_side_ad_break(lux_handle player) {
 }
 
 lux_status lux_player_set_ad_time_mapping(lux_handle player,
-                                          const lux_ad_time_mapping* mapping) {
+                                          const lux_ad_time_mapping* mapping,
+                                          uint8_t* accepted) {
   const auto context = FindPlayer(player);
   if (context == nullptr) {
     return LUX_STATUS_INVALID_HANDLE;
   }
-  if (mapping != nullptr &&
-      (mapping->struct_size < sizeof(lux_ad_time_mapping) ||
-       mapping->has_mapping == nullptr ||
-       mapping->content_time_for_stream_time == nullptr ||
-       mapping->stream_time_for_content_time == nullptr ||
-       mapping->previous_break_for_stream_time == nullptr)) {
+  if (accepted == nullptr ||
+      (mapping != nullptr &&
+       (mapping->struct_size < sizeof(lux_ad_time_mapping) ||
+        mapping->has_mapping == nullptr ||
+        mapping->content_time_for_stream_time == nullptr ||
+        mapping->stream_time_for_content_time == nullptr ||
+        mapping->previous_break_for_stream_time == nullptr))) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
   if (const lux_status status = CheckOwner(context); status != 0) {
     return status;
   }
-  context->player->SetAdTimeMapping(
-      mapping == nullptr ? nullptr
-                         : std::make_shared<CAdTimeMapping>(*mapping));
+  auto adapter =
+      mapping == nullptr ? nullptr : std::make_shared<CAdTimeMapping>(*mapping);
+  *accepted = context->player->SetAdTimeMapping(std::move(adapter)) ? 1 : 0;
   return LUX_STATUS_OK;
 }
 
@@ -2109,6 +2245,8 @@ lux_status lux_player_get_statistics(lux_handle player,
       result.playback_path_reason =
           PlaybackPathReasonValue(*debug.playback_path_reason.value);
     }
+    set_integer(LUX_STATISTIC_AUDIO_UNDERRUNS, debug.audio_underruns.value,
+                result.audio_underruns);
   }
   const uint32_t written = std::min<uint32_t>(
       statistics->struct_size, static_cast<uint32_t>(sizeof(lux_statistics)));
@@ -2398,6 +2536,137 @@ lux_status lux_player_set_ad_restrictions_enabled(lux_handle player,
   return LUX_STATUS_OK;
 }
 
+lux_status lux_player_prepare_linear_ad(lux_handle player, const char* url,
+                                        size_t url_size, uint8_t* prepared) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (prepared == nullptr || ValidateBytes(url, url_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *prepared = umbra::player::internal::PrepareLinearAd(
+                  *context->player,
+                  url_size == 0 ? std::string() : std::string(url, url_size))
+                  ? 1
+                  : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_prepared_linear_ad(lux_handle player,
+                                             lux_linear_ad* ad,
+                                             uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (ad == nullptr || ad->struct_size < sizeof(lux_linear_ad) ||
+      available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  WriteLinearAd(umbra::player::internal::PollPreparedLinearAd(*context->player),
+                ad, available);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_start_linear_ad(lux_handle player, const char* url,
+                                      size_t url_size, const char* break_id,
+                                      size_t break_id_size, uint8_t* started) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (started == nullptr || ValidateBytes(url, url_size) != 0 ||
+      ValidateBytes(break_id, break_id_size) != 0) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  *started = umbra::player::internal::StartLinearAd(
+                 *context->player,
+                 url_size == 0 ? std::string() : std::string(url, url_size),
+                 break_id_size == 0 ? std::string_view()
+                                    : std::string_view(break_id, break_id_size))
+                 ? 1
+                 : 0;
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_get_linear_ad(lux_handle player, lux_linear_ad* ad,
+                                    uint8_t* available) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (ad == nullptr || ad->struct_size < sizeof(lux_linear_ad) ||
+      available == nullptr) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  PumpTasks(context);
+  WriteLinearAd(umbra::player::internal::PollLinearAd(*context->player), ad,
+                available);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_linear_ad_paused(lux_handle player, uint8_t paused) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::SetLinearAdPaused(*context->player, paused != 0);
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_set_linear_ad_break_time(lux_handle player,
+                                               double seconds) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (!std::isfinite(seconds) || seconds < 0.0 ||
+      seconds > kMaxLinearAdBreakSeconds) {
+    return LUX_STATUS_INVALID_ARGUMENT;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::SetLinearAdBreakElapsed(
+      *context->player,
+      penumbra::TimeDelta::FromMicroseconds(static_cast<int64_t>(
+          std::llround(seconds * kLinearAdMicrosecondsPerSecond))));
+  return LUX_STATUS_OK;
+}
+
+lux_status lux_player_end_linear_ad(lux_handle player) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  umbra::player::internal::EndLinearAd(*context->player);
+  PumpTasks(context);
+  return LUX_STATUS_OK;
+}
+
 lux_status lux_player_poll_ad_restriction(lux_handle player,
                                           lux_ad_restriction* restriction,
                                           char* break_id, size_t* break_id_size,
@@ -2625,6 +2894,24 @@ lux_status lux_player_add_text_track_from_url(
   }
   *track = StoreTrack(context, std::move(value));
   return LUX_STATUS_OK;
+}
+
+lux_status lux_player_remove_text_track(lux_handle player,
+                                        lux_track_handle track) {
+  const auto context = FindPlayer(player);
+  if (context == nullptr) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  if (const lux_status status = CheckOwner(context); status != 0) {
+    return status;
+  }
+  const auto reference = FindTrack(track);
+  if (reference.track == nullptr || reference.context != context) {
+    return LUX_STATUS_INVALID_HANDLE;
+  }
+  return context->player->RemoveTextTrack(reference.track)
+             ? LUX_STATUS_OK
+             : LUX_STATUS_INVALID_ARGUMENT;
 }
 
 lux_status lux_text_track_release(lux_track_handle track) {
@@ -2883,7 +3170,10 @@ lux_status lux_player_video_track_at(lux_handle player, size_t index,
   if (context == nullptr) {
     return LUX_STATUS_INVALID_HANDLE;
   }
-  if (track == nullptr || track->struct_size < sizeof(lux_video_track) ||
+  constexpr std::size_t kFirstVideoTrackSize =
+      offsetof(lux_video_track, codec_size) +
+      sizeof(lux_video_track::codec_size);
+  if (track == nullptr || track->struct_size < kFirstVideoTrackSize ||
       strings_size == nullptr || ValidateBytes(strings, *strings_size) != 0) {
     return LUX_STATUS_INVALID_ARGUMENT;
   }
@@ -2910,6 +3200,13 @@ lux_status lux_player_video_track_at(lux_handle player, size_t index,
   track->label_size = static_cast<uint32_t>(value.label.size());
   track->language_size = static_cast<uint32_t>(value.language.size());
   track->codec_size = static_cast<uint32_t>(value.codec.size());
+  if (track->struct_size >= sizeof(lux_video_track)) {
+    track->width = value.width;
+    track->codec_family = static_cast<uint32_t>(value.codec_family);
+    track->frame_rate = value.frame_rate;
+    track->dynamic_range = static_cast<uint32_t>(value.dynamic_range);
+    track->playable = value.playable ? 1U : 0U;
+  }
   return status;
 }
 

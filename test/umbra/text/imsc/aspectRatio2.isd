@@ -1,0 +1,10 @@
+at 0.000000
+at 1.000000
+paragraph "area1" h ltr
+align start
+line-height 6.666667
+region-background ff008000 0.000000 0.000000 100.000000 100.000000
+origin 0.000000 50.000000
+block center
+text --- "This region should have (a) an aspect ratio of 16:9, (b) be centered within the related video object and (c) be entirely within the related video object frame, and (d) have a height or width equal to that of the related video object frame."
+at 9.000000

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <utility>
 
 #include "penumbra/interface/media_time.h"
@@ -36,6 +37,13 @@ std::int64_t SecondsUntil(penumbra::TimeDelta skip_offset,
          (remaining_us % kMicrosPerSecond == 0 ? 0 : 1);
 }
 
+std::optional<ui::Micros> DurationOf(penumbra::TimeDelta duration) {
+  if (!duration.is_finite() || duration <= penumbra::TimeDelta::Zero()) {
+    return std::nullopt;
+  }
+  return duration.InMicroseconds();
+}
+
 std::uint32_t Saturate(std::size_t value) {
   return value > UINT32_MAX ? UINT32_MAX : static_cast<std::uint32_t>(value);
 }
@@ -50,20 +58,19 @@ std::uint32_t PodIndex(const ads::AdProviderEvent& event) {
 
 }
 
-AdUiTranslator::AdUiTranslator(DispatchUi dispatch_ui,
-                               OffersClickThrough offers_click_through)
-    : dispatch_ui_(std::move(dispatch_ui)),
-      offers_click_through_(std::move(offers_click_through)) {}
+AdUiTranslator::AdUiTranslator(DispatchUi dispatch_ui)
+    : dispatch_ui_(std::move(dispatch_ui)) {}
 
 void AdUiTranslator::Translate(const ads::AdProviderEvent& event,
-                               const ads::ProviderCapabilities& capabilities) {
+                               const ads::ProviderCapabilities& capabilities,
+                               bool offers_click_through) {
   using Type = ads::AdProviderEvent::Type;
   switch (event.type) {
     case Type::kAdBreakStart:
-      EnterAd(event, capabilities, false);
+      EnterAd(event, capabilities, false, offers_click_through);
       break;
     case Type::kAdStart:
-      EnterAd(event, capabilities, true);
+      EnterAd(event, capabilities, true, offers_click_through);
       break;
     case Type::kAdProgress:
       OnProgress(event);
@@ -111,12 +118,13 @@ void AdUiTranslator::LeaveAdMode() {
   skip_available_ = false;
   countdown_seconds_ = 0;
   skip_offset_ = penumbra::TimeDelta::Unknown();
+  duration_us_.reset();
   dispatch_ui_(ui::AdBreakEnded{});
 }
 
 void AdUiTranslator::EnterAd(const ads::AdProviderEvent& event,
                              const ads::ProviderCapabilities& capabilities,
-                             bool started) {
+                             bool started, bool offers_click_through) {
   in_ad_mode_ = true;
   awaiting_first_progress_ = true;
   skip_available_ = false;
@@ -130,9 +138,13 @@ void AdUiTranslator::EnterAd(const ads::AdProviderEvent& event,
       .countdown_seconds = countdown_seconds_,
       .pod_index = PodIndex(event),
       .pod_size = Saturate(event.pod_size),
-      .click_through = started && !capabilities.renders_own_ui &&
-                       offers_click_through_ &&
-                       offers_click_through_(event.click_through_url)});
+      .click_through =
+          started && !capabilities.renders_own_ui && offers_click_through});
+  duration_us_ = started ? DurationOf(event.duration) : std::nullopt;
+  if (duration_us_) {
+    dispatch_ui_(
+        ui::AdProgressChanged{.position_us = 0, .duration_us = duration_us_});
+  }
 }
 
 void AdUiTranslator::OnProgress(const ads::AdProviderEvent& event) {
@@ -142,6 +154,15 @@ void AdUiTranslator::OnProgress(const ads::AdProviderEvent& event) {
   if (awaiting_first_progress_) {
     awaiting_first_progress_ = false;
     dispatch_ui_(ui::AdPlaybackStarted{});
+  }
+  if (const std::optional<ui::Micros> duration = DurationOf(event.duration)) {
+    duration_us_ = duration;
+  }
+  if (event.current_time.is_finite() &&
+      event.current_time >= penumbra::TimeDelta::Zero()) {
+    dispatch_ui_(ui::AdProgressChanged{
+        .position_us = event.current_time.InMicroseconds(),
+        .duration_us = duration_us_});
   }
   const std::int64_t remaining = SecondsUntil(skip_offset_, event.current_time);
   if (remaining != countdown_seconds_) {

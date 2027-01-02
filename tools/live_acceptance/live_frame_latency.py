@@ -1,5 +1,6 @@
 import argparse
 import contextlib
+import datetime
 import functools
 import http.server
 import json
@@ -12,8 +13,10 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
 
+from dash_chunk_evidence import ChunkRecorder, VIDEO_TIMESCALE, check_presentation
 from live_acceptance import (Case, CheckFailed, check_rtmp_play, expect_exit, media_events,
                              read_evidence, require, run_case)
 
@@ -24,12 +27,29 @@ STREAM = 42
 SEGMENT_SECONDS = 2
 PLAY_SECONDS = 12
 UDP_PLAY_SECONDS = 24
-RTMP_PLAY_SECONDS = 20
+MEDIAMTX_PLAY_SECONDS = 20
+TS_DATAGRAM_BYTES = 7 * 188
+RTP_HEADER_BYTES = 12
 RTMP_LATENCY_URL = "rtmp://127.0.0.1:1935/live/frame-latency"
+SRT_LATENCY_URL = "srt://127.0.0.1:8891?streamid=read:live/frame-latency"
+RTSP_LATENCY_URL = "rtsp://127.0.0.1:8554/live/frame-latency"
+MEDIAMTX_HLS_LATENCY_URL = "http://127.0.0.1:8889/live/frame-latency/index.m3u8"
 LL_HLS_PUBLISH_URL = "rtmp://127.0.0.1:1937/live/frame-latency"
 LL_HLS_LATENCY_URL = "https://127.0.0.1:8890/live/frame-latency/index.m3u8"
 LL_HLS_PLAY_SECONDS = 20
-LL_HLS_MAX_TARGET_US = 2 * SEGMENT_SECONDS * 1_000_000
+LL_MAX_TARGET_US = 2 * SEGMENT_SECONDS * 1_000_000
+LL_DASH_PLAY_SECONDS = 20
+LL_DASH_CHUNK_SECONDS = 0.2
+LL_DASH_MEASURED_CHUNK_SECONDS = 1
+LL_DASH_TARGET_SECONDS = 3
+LL_DASH_TIME_NAME = "time"
+LL_DASH_VIDEO_PREFIX = "chunk-stream0-"
+LL_DASH_READY_SEGMENTS = 3
+LL_DASH_MEASURED_SEGMENT = f"{LL_DASH_VIDEO_PREFIX}00006.m4s"
+LL_DASH_COMPLETION_DELAY_SECONDS = 4
+LL_DASH_HOLD_SECONDS = 1
+LL_DASH_POLL_SECONDS = 0.01
+MIN_IN_PROGRESS_SEGMENTS = 5
 MIN_PRESENTED_FRAMES = FPS * (PLAY_SECONDS - 4)
 MAX_LATENCY_NS = 20_000_000_000
 
@@ -57,7 +77,7 @@ def stamped_frame(number):
     return luma + bytes([128]) * (WIDTH * HEIGHT // 2)
 
 
-def frame_latencies(records, source_times):
+def frame_latencies(records, source_times, minimum=MIN_PRESENTED_FRAMES):
     result = []
     previous_frame = -1
     previous_time = -1
@@ -79,8 +99,8 @@ def frame_latencies(records, source_times):
         result.append({"frame": frame, "source_ns": injected, "presentation_ns": presented,
                        "latency_ns": latency})
         previous_frame, previous_time = frame, presented
-    require(len(result) >= MIN_PRESENTED_FRAMES,
-            f"expected at least {MIN_PRESENTED_FRAMES} measured frames, found {len(result)}")
+    require(len(result) >= minimum,
+            f"expected at least {minimum} measured frames, found {len(result)}")
     return result
 
 
@@ -169,15 +189,174 @@ def hls_origin(directory, _ca_bundle=None):
         yield url
 
 
+def find_segment(media_directory, name):
+    entries = {entry.name: entry for entry in pathlib.Path(media_directory).iterdir()}
+    return entries.get(name) or entries.get(f"{name}.tmp")
+
+
+def growing_file(source, path, stop):
+    deadline = time.monotonic() + 2 * SEGMENT_SECONDS
+    while True:
+        complete = not path.exists()
+        data = source.read()
+        if data:
+            yield data
+        elif complete:
+            return
+        elif stop.wait(LL_DASH_POLL_SECONDS) or time.monotonic() >= deadline:
+            raise TimeoutError(f"{path.name} was not completed")
+
+
+class LowLatencyDashHandler(MediaHandler):
+    protocol_version = "HTTP/1.1"
+
+    def __init__(self, *args, deliveries, stop, measure_chunks=False, **kwargs):
+        self.deliveries = deliveries
+        self.stop = stop
+        self.measure_chunks = measure_chunks
+        super().__init__(*args, **kwargs)
+
+    def do_GET(self):
+        name = urllib.parse.urlsplit(self.path).path.removeprefix("/")
+        try:
+            if name == LL_DASH_TIME_NAME:
+                self.send_time()
+            elif name.startswith("chunk-"):
+                self.send_segment(name)
+            else:
+                super().do_GET()
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            self.close_connection = True
+
+    def send_time(self):
+        now = datetime.datetime.now(datetime.timezone.utc)
+        body = now.isoformat(timespec="milliseconds").replace("+00:00", "Z").encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def send_segment(self, name):
+        deadline = time.monotonic() + LL_DASH_HOLD_SECONDS
+        while True:
+            path = find_segment(self.directory, name)
+            if path is not None:
+                try:
+                    source = path.open("rb")
+                    break
+                except FileNotFoundError:
+                    continue
+            if self.stop.wait(LL_DASH_POLL_SECONDS) or time.monotonic() >= deadline:
+                self.send_error(404)
+                return
+        with source:
+            in_progress = path.name != name
+            delivery = {"segment": name, "in_progress": in_progress}
+            recorder = None
+            if self.measure_chunks and name == LL_DASH_MEASURED_SEGMENT:
+                delivery["chunks"] = []
+                recorder = ChunkRecorder(delivery["chunks"])
+            self.deliveries.append(delivery)
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "video/iso.segment")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                pieces = growing_file(source, path, self.stop) if in_progress else [source.read()]
+                for piece in pieces:
+                    sent_ns = clock_ns() if recorder else None
+                    self.wfile.write(f"{len(piece):x}\r\n".encode() + piece + b"\r\n")
+                    if recorder:
+                        recorder.delivered(piece, sent_ns)
+                if recorder:
+                    recorder.finish()
+                    if self.stop.wait(LL_DASH_COMPLETION_DELAY_SECONDS):
+                        raise TimeoutError(f"{name} was stopped before completion")
+                completion_ns = clock_ns() if recorder else None
+                self.wfile.write(b"0\r\n\r\n")
+            except CheckFailed as error:
+                delivery["error"] = str(error)
+                self.close_connection = True
+                return
+            except (BrokenPipeError, ConnectionResetError, TimeoutError) as error:
+                if recorder:
+                    delivery["error"] = str(error)
+                raise
+            if recorder:
+                delivery["completion_ns"] = completion_ns
+
+
+def ll_dash_output(manifest, time_url, measure_chunks=False):
+    chunk_seconds = LL_DASH_MEASURED_CHUNK_SECONDS if measure_chunks else LL_DASH_CHUNK_SECONDS
+    format_options = ["-format_options", f"video_track_timescale={VIDEO_TIMESCALE}"]
+    return ["-f", "dash", "-ldash", "1", "-streaming", "1",
+            "-use_template", "1", "-use_timeline", "0",
+            "-seg_duration", str(SEGMENT_SECONDS), "-frag_type", "duration",
+            "-frag_duration", str(chunk_seconds), "-window_size", "7",
+            *(format_options if measure_chunks else []),
+            "-write_prft", "1", "-target_latency", str(LL_DASH_TARGET_SECONDS),
+            "-utc_timing_url", time_url, str(manifest)]
+
+
 @contextlib.contextmanager
-def udp_origin(directory, _ca_bundle=None):
+def ll_dash_origin(directory, _ca_bundle=None, measure_chunks=False):
+    deliveries = []
+    stop = threading.Event()
+    with tempfile.TemporaryDirectory(prefix="lux-live-") as media:
+        media_directory = pathlib.Path(media)
+        manifest = media_directory / "live.mpd"
+        handler = functools.partial(LowLatencyDashHandler, directory=media_directory,
+                                    deliveries=deliveries, stop=stop, measure_chunks=measure_chunks)
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            base = f"http://127.0.0.1:{server.server_port}"
+            server_thread = threading.Thread(target=server.serve_forever)
+            server_thread.start()
+            try:
+                output = ll_dash_output(manifest, f"{base}/{LL_DASH_TIME_NAME}", measure_chunks)
+                with live_encoder(directory, output) as (encoder, encoder_stop):
+                    ready = media_directory / (
+                        f"{LL_DASH_VIDEO_PREFIX}{LL_DASH_READY_SEGMENTS:05d}.m4s")
+                    deadline = time.monotonic() + 20
+                    while not (ready.exists() and manifest.exists()):
+                        require(encoder.poll() is None and time.monotonic() < deadline,
+                                "FFmpeg did not publish the low-latency DASH stream within 20 s")
+                        encoder_stop.wait(0.05)
+                    yield f"{base}/{manifest.name}"
+            finally:
+                stop.set()
+                server.shutdown()
+                server_thread.join()
+                (directory / "origin.jsonl").write_text(
+                    "".join(json.dumps(delivery) + "\n" for delivery in deliveries),
+                    encoding="utf-8")
+
+
+def check_chunked_delivery(deliveries):
+    partial = sum(1 for delivery in deliveries
+                  if delivery["in_progress"]
+                  and delivery["segment"].startswith(LL_DASH_VIDEO_PREFIX))
+    require(partial >= MIN_IN_PROGRESS_SEGMENTS,
+            f"only {partial} video segments were requested while FFmpeg was still writing them")
+
+
+@contextlib.contextmanager
+def datagram_origin(directory, scheme, muxer, packet_bytes):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    output = ["-f", "mpegts", "-flush_packets", "1",
-              f"udp://127.0.0.1:{port}?pkt_size=1316"]
+    output = ["-f", muxer, "-flush_packets", "1",
+              f"{scheme}://127.0.0.1:{port}?pkt_size={packet_bytes}"]
     with live_encoder(directory, output):
-        yield f"udp://@127.0.0.1:{port}"
+        yield f"{scheme}://@127.0.0.1:{port}"
+
+
+def udp_origin(directory, _ca_bundle=None):
+    return datagram_origin(directory, "udp", "mpegts", TS_DATAGRAM_BYTES)
+
+
+def rtp_origin(directory, _ca_bundle=None):
+    return datagram_origin(directory, "rtp", "rtp_mpegts", TS_DATAGRAM_BYTES + RTP_HEADER_BYTES)
 
 
 def rtmp_has_output(progress):
@@ -215,6 +394,38 @@ def rtmp_origin(directory, _ca_bundle=None):
         yield RTMP_LATENCY_URL
 
 
+def wait_for_rtsp_stream(url, stop):
+    server = urllib.parse.urlsplit(url)
+    request = f"DESCRIBE {url} RTSP/1.0\r\nCSeq: 1\r\nAccept: application/sdp\r\n\r\n".encode()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((server.hostname, server.port), timeout=2) as connection:
+                connection.sendall(request)
+                with connection.makefile("rb") as reply:
+                    if reply.readline().startswith(b"RTSP/1.0 200 "):
+                        return
+        except OSError:
+            pass
+        stop.wait(0.1)
+    raise CheckFailed(f"no stream at {url} within 10 s")
+
+
+@contextlib.contextmanager
+def republished_origin(directory, url):
+    with rtmp_publisher(directory, RTMP_LATENCY_URL) as stop:
+        wait_for_rtsp_stream(RTSP_LATENCY_URL, stop)
+        yield url
+
+
+def srt_origin(directory, _ca_bundle=None):
+    return republished_origin(directory, SRT_LATENCY_URL)
+
+
+def rtsp_origin(directory, _ca_bundle=None):
+    return republished_origin(directory, RTSP_LATENCY_URL)
+
+
 def wait_for_playlist(url, ca_bundle, stop):
     context = ssl.create_default_context(cafile=ca_bundle)
     deadline = time.monotonic() + 20
@@ -227,6 +438,13 @@ def wait_for_playlist(url, ca_bundle, stop):
             pass
         stop.wait(0.1)
     raise CheckFailed(f"no playlist at {url} within 20 s")
+
+
+@contextlib.contextmanager
+def mediamtx_hls_origin(directory, _ca_bundle=None):
+    with rtmp_publisher(directory, RTMP_LATENCY_URL) as stop:
+        wait_for_playlist(MEDIAMTX_HLS_LATENCY_URL, None, stop)
+        yield MEDIAMTX_HLS_LATENCY_URL
 
 
 @contextlib.contextmanager
@@ -251,7 +469,7 @@ def check_low_latency_playback(result, records):
     targets = [record["target_latency_us"] for record in records
                if record.get("kind") == "live" and record.get("target_latency_us") is not None]
     require(targets, "low-latency playback reported no target latency")
-    require(max(targets) <= LL_HLS_MAX_TARGET_US,
+    require(max(targets) <= LL_MAX_TARGET_US,
             f"the target latency reached {max(targets) / 1e6:.3f} s, so playback was not low latency")
 
 
@@ -260,7 +478,7 @@ def check_udp_playback(result, records):
     require(media_events(records, "playing"), "UDP playback did not reach playing")
 
 
-def check_rtmp_playback(result, records):
+def check_continuous_playback(result, records):
     expect_exit(result, 0)
     check_rtmp_play(records)
 
@@ -268,17 +486,28 @@ def check_rtmp_playback(result, records):
 PROTOCOLS = {
     "hls": (hls_origin, PLAY_SECONDS + 1, check_live_playback),
     "udp": (udp_origin, UDP_PLAY_SECONDS, check_udp_playback),
-    "rtmp": (rtmp_origin, RTMP_PLAY_SECONDS, check_rtmp_playback),
+    "rtp": (rtp_origin, UDP_PLAY_SECONDS, check_udp_playback),
+    "rtmp": (rtmp_origin, MEDIAMTX_PLAY_SECONDS, check_continuous_playback),
+    "srt": (srt_origin, MEDIAMTX_PLAY_SECONDS, check_continuous_playback),
+    "rtsp": (rtsp_origin, MEDIAMTX_PLAY_SECONDS, check_continuous_playback),
     "ll-hls": (ll_hls_origin, LL_HLS_PLAY_SECONDS, check_low_latency_playback),
+    "ll-dash": (ll_dash_origin, LL_DASH_PLAY_SECONDS, check_low_latency_playback),
 }
 
 
-def run(lux_cli, directory, protocol="hls", ca_bundle=None):
+def run(lux_cli, directory, protocol="hls", ca_bundle=None, measure_chunks=False):
     directory.mkdir(parents=True, exist_ok=True)
     report = directory / "latency.json"
     report.unlink(missing_ok=True)
+    chunk_report = directory / "chunks.json"
+    if measure_chunks:
+        require(protocol == "ll-dash", "chunk presentation requires LL-DASH")
+        chunk_report.unlink(missing_ok=True)
     origin, play_seconds, check_playback = PROTOCOLS[protocol]
-    low_latency = "true" if protocol == "ll-hls" else "false"
+    if measure_chunks:
+        origin = functools.partial(ll_dash_origin, measure_chunks=True)
+        check_playback = check_live_playback
+    low_latency = "true" if protocol.startswith("ll-") else "false"
     with origin(directory, ca_bundle) as url:
         case = Case(
             name=f"{protocol}-frame-latency", url=url, timeout_s=30,
@@ -293,10 +522,19 @@ def run(lux_cli, directory, protocol="hls", ca_bundle=None):
         )
         outcome = run_case(lux_cli, case, directory)
         require(outcome["passed"], outcome.get("reason", "live playback failed"))
+    if protocol == "ll-dash":
+        deliveries = read_evidence((directory / "origin.jsonl").read_text(encoding="utf-8"))
+        if not measure_chunks:
+            check_chunked_delivery(deliveries)
     source = read_evidence((directory / "source.jsonl").read_text(encoding="utf-8"))
     source_times = {record["frame"]: record["source_ns"] for record in source}
     records = read_evidence((directory / "evidence.jsonl").read_text(encoding="utf-8"))
-    samples = frame_latencies(records, source_times)
+    minimum = 0 if measure_chunks else MIN_PRESENTED_FRAMES
+    samples = frame_latencies(records, source_times, minimum)
+    if measure_chunks:
+        check_presentation(deliveries, samples, LL_DASH_MEASURED_SEGMENT,
+                           SEGMENT_SECONDS // LL_DASH_MEASURED_CHUNK_SECONDS,
+                           FPS * LL_DASH_MEASURED_CHUNK_SECONDS, FPS, chunk_report)
     ages = [sample["latency_ns"] for sample in samples]
     report.write_text(json.dumps({
         "protocol": protocol,
@@ -316,9 +554,11 @@ def main(argv=None):
     parser.add_argument("--protocol", choices=PROTOCOLS, default="hls")
     parser.add_argument("--ca-bundle", type=pathlib.Path,
                         help="certificate that signs the low-latency HLS origin")
+    parser.add_argument("--check-dash-chunks", action="store_true",
+                        help="measure each video chunk in the paced LL-DASH response")
     args = parser.parse_args(argv)
     try:
-        print(run(args.lux_cli, args.output, args.protocol, args.ca_bundle))
+        print(run(args.lux_cli, args.output, args.protocol, args.ca_bundle, args.check_dash_chunks))
     except (CheckFailed, OSError, ValueError) as error:
         print(f"Live {args.protocol.upper()} latency: {error}", file=sys.stderr)
         return 1

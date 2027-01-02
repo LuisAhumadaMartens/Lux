@@ -2,7 +2,23 @@
 
 > **Generated file. Do not edit.** This page is generated from `settings/schema/*.toml` by `tools/settings/generate.py`. Change the schema and run `python3 tools/settings/generate.py`; hand edits are overwritten and fail the drift check.
 
-16 settings in the `playback` namespace. See the [settings reference index](README.md).
+19 settings in the `playback` namespace. See the [settings reference index](README.md).
+
+<a id="playback.background.enabled"></a>
+
+## `playback.background.enabled`
+
+Keeps playback running after the application leaves the foreground, for applications that host a playback service.
+
+| Field | Value |
+|-------|-------|
+| Type | `boolean` |
+| Default | `false` |
+| Platforms | Android, Google TV |
+| Mutability | Live |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
 
 <a id="playback.display.match_dynamic_range"></a>
 
@@ -42,11 +58,29 @@ Display refresh-rate matching, ADR-0030. The default is `seamless`. On tvOS, any
 | `seamless` | Only switches that do not blank the screen are made. |
 | `always` | Mode switches that blank the screen are also allowed. |
 
+<a id="playback.enqueue_ahead_ms"></a>
+
+## `playback.enqueue_ahead_ms`
+
+Media time queued ahead of the render clock on ports that hand compressed samples to a platform renderer.
+
+| Field | Value |
+|-------|-------|
+| Type | `integer` |
+| Default | `500` |
+| Range | `100` to `5000` |
+| Unit | `ms` |
+| Platforms | macOS, iOS, iPadOS, tvOS |
+| Mutability | Next load |
+| Audience | Integrator |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
 <a id="playback.lifecycle.pause_on_stop"></a>
 
 ## `playback.lifecycle.pause_on_stop`
 
-Pauses playback when the lifecycle that the Kotlin SDK observes stops.
+Pauses playback when the lifecycle that the Kotlin SDK observes stops, unless `playback.background.enabled` is true.
 
 | Field | Value |
 |-------|-------|
@@ -150,6 +184,27 @@ Default seek mode for user interface seek controls. The default is `accurate`. H
 |-------|---------|
 | `accurate` | Seek to the requested media time. |
 | `fast` | Seek to a nearby keyframe. |
+
+<a id="playback.seek.drag_mode"></a>
+
+## `playback.seek.drag_mode`
+
+Picture shown while the seek bar is dragged. The default is `accurate`; `fast` suits devices too slow to decode from a keyframe on each move. A change applies to the next drag.
+
+| Field | Value |
+|-------|-------|
+| Type | `enum` |
+| Default | `"accurate"` |
+| Platforms | Linux, macOS, Windows, Android, Google TV, iOS, iPadOS, tvOS, Web |
+| Mutability | Live |
+| Audience | End user |
+| Stability | Experimental |
+| Since | 0.1.0 |
+
+| Value | Meaning |
+|-------|---------|
+| `accurate` | Show the exact frame at the pointer and hold playback until the drag ends. |
+| `fast` | Show a nearby keyframe while dragging and seek to the exact frame on release. |
 
 <a id="playback.seek.fast_mode_snap"></a>
 

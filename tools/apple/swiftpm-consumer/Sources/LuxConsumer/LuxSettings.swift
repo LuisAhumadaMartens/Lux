@@ -28,6 +28,11 @@ public enum LuxSettings {
         case all
     }
 
+    public enum AdsUnsupportedModel: String, Sendable, CaseIterable {
+        case playContent = "play_content"
+        case fail
+    }
+
     public enum AudioSessionCategory: String, Sendable, CaseIterable {
         case playback
         case ambient
@@ -150,6 +155,11 @@ public enum LuxSettings {
         case fast
     }
 
+    public enum PlaybackSeekDragMode: String, Sendable, CaseIterable {
+        case accurate
+        case fast
+    }
+
     public enum PlaybackSeekFastModeSnap: String, Sendable, CaseIterable {
         case previous
         case nearest
@@ -247,6 +257,26 @@ public enum LuxSettings {
         case splitTotal = "split_total"
         case splitRemaining = "split_remaining"
         case remaining
+    }
+
+    public enum UiVideoFit: String, Sendable, CaseIterable {
+        case contain
+        case cover
+        case stretch
+    }
+
+    public enum VideoPreferredCodec: String, Sendable, CaseIterable {
+        case auto
+        case h264
+        case hevc
+        case av1
+        case vp9
+    }
+
+    public enum VideoPreferredRange: String, Sendable, CaseIterable {
+        case auto
+        case hdr
+        case sdr
     }
 
     public static let abrBandwidthMinSampleBytes = LuxSettingKey<Int>.integer(
@@ -404,6 +434,10 @@ public enum LuxSettings {
     public static let adsUiShowPodPosition = LuxSettingKey<Bool>.boolean(
         "ads.ui.show_pod_position",
         allowedValues: "true or false"
+    )
+    public static let adsUnsupportedModel = LuxSettingKey<LuxSettings.AdsUnsupportedModel>.enumeration(
+        "ads.unsupported_model",
+        allowedValues: "one of: play_content, fail"
     )
     public static let adsVastMaxResponseBytes = LuxSettingKey<Int>.integer(
         "ads.vast.max_response_bytes",
@@ -821,6 +855,10 @@ public enum LuxSettings {
         "playback.display.rate_match",
         allowedValues: "one of: off, seamless, always"
     )
+    public static let playbackEnqueueAheadMs = LuxSettingKey<Int>.integer(
+        "playback.enqueue_ahead_ms",
+        allowedValues: "an integer from 100 to 5000"
+    )
     public static let playbackPath = LuxSettingKey<LuxSettings.PlaybackPath>.enumeration(
         "playback.path",
         allowedValues: "one of: auto, pipeline, avplayer"
@@ -839,6 +877,10 @@ public enum LuxSettings {
     )
     public static let playbackSeekDefaultMode = LuxSettingKey<LuxSettings.PlaybackSeekDefaultMode>.enumeration(
         "playback.seek.default_mode",
+        allowedValues: "one of: accurate, fast"
+    )
+    public static let playbackSeekDragMode = LuxSettingKey<LuxSettings.PlaybackSeekDragMode>.enumeration(
+        "playback.seek.drag_mode",
         allowedValues: "one of: accurate, fast"
     )
     public static let playbackSeekFastModeSnap = LuxSettingKey<LuxSettings.PlaybackSeekFastModeSnap>.enumeration(
@@ -904,6 +946,10 @@ public enum LuxSettings {
     public static let textBackgroundOpacityPercent = LuxSettingKey<Int>.integer(
         "text.background_opacity_percent",
         allowedValues: "an integer from 0 to 100"
+    )
+    public static let textCaptionStyleId = LuxSettingKey<String>.text(
+        "text.caption_style.id",
+        allowedValues: "any string"
     )
     public static let textCea608DefaultChannel = LuxSettingKey<LuxSettings.TextCea608DefaultChannel>.enumeration(
         "text.cea608.default_channel",
@@ -1007,7 +1053,15 @@ public enum LuxSettings {
     )
     public static let uiControlsAutoHideMs = LuxSettingKey<Int>.integer(
         "ui.controls.auto_hide_ms",
-        allowedValues: "whole milliseconds from 1 to 9223372036854775807"
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
+    )
+    public static let uiControlsAutoHideTouchMs = LuxSettingKey<Int>.integer(
+        "ui.controls.auto_hide_touch_ms",
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
+    )
+    public static let uiControlsAutoHideTvMs = LuxSettingKey<Int>.integer(
+        "ui.controls.auto_hide_tv_ms",
+        allowedValues: "whole milliseconds from 0 to 9223372036854775807"
     )
     public static let uiControlsHidden = LuxSettingKey<[String]>.list(
         "ui.controls.hidden",
@@ -1032,6 +1086,10 @@ public enum LuxSettings {
     public static let uiControlsVolumeStep = LuxSettingKey<Double>.number(
         "ui.controls.volume_step",
         allowedValues: "a finite number from 0 to 1"
+    )
+    public static let uiDoubleTapSeekDevices = LuxSettingKey<[String]>.list(
+        "ui.double_tap_seek.devices",
+        allowedValues: "a comma-separated list of: touch, phone, tablet, desktop, tv"
     )
     public static let uiDoubleTapSeekEnabled = LuxSettingKey<Bool>.boolean(
         "ui.double_tap_seek.enabled",
@@ -1152,5 +1210,21 @@ public enum LuxSettings {
     public static let uiTvSeekStepMs = LuxSettingKey<Int>.integer(
         "ui.tv.seek_step_ms",
         allowedValues: "whole milliseconds from 1000 to 60000"
+    )
+    public static let uiVideoFillColor = LuxSettingKey<String>.text(
+        "ui.video.fill.color",
+        allowedValues: "any string"
+    )
+    public static let uiVideoFit = LuxSettingKey<LuxSettings.UiVideoFit>.enumeration(
+        "ui.video.fit",
+        allowedValues: "one of: contain, cover, stretch"
+    )
+    public static let videoPreferredCodec = LuxSettingKey<LuxSettings.VideoPreferredCodec>.enumeration(
+        "video.preferred_codec",
+        allowedValues: "one of: auto, h264, hevc, av1, vp9"
+    )
+    public static let videoPreferredRange = LuxSettingKey<LuxSettings.VideoPreferredRange>.enumeration(
+        "video.preferred_range",
+        allowedValues: "one of: auto, hdr, sdr"
     )
 }

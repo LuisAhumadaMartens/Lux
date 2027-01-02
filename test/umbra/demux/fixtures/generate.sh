@@ -27,6 +27,13 @@ aac=(-c:a aac -b:a 64k)
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" -movflags +faststart \
   "$out/progressive_faststart.mp4"
 
+"$ffmpeg" "${quiet[@]}" \
+  -f lavfi -i "testsrc=size=160x90:rate=30:duration=2,format=yuv420p" \
+  -f lavfi -i "$audio_src" \
+  -c:v libx264 -preset veryfast -threads 1 -profile:v baseline -g 30 -bf 0 \
+  "${aac[@]}" "${bitexact[@]}" \
+  -movflags +faststart "$out/progressive_30fps.mp4"
+
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$video_src" -f lavfi -i "$audio_src" \
   "${x264[@]}" "${aac[@]}" "${bitexact[@]}" \
   -movflags +frag_keyframe+empty_moov+default_base_moof+global_sidx \
@@ -34,6 +41,14 @@ aac=(-c:a aac -b:a 64k)
 
 "$ffmpeg" "${quiet[@]}" -f lavfi -i "$audio_src" "${aac[@]}" "${bitexact[@]}" \
   -movflags +faststart "$out/audio_priming.m4a"
+
+for container in mp4 mkv; do
+  "$ffmpeg" "${quiet[@]}" \
+    -f lavfi -i "testsrc=size=64x64:rate=10:duration=1,format=yuv420p" \
+    -f lavfi -i "sine=frequency=440:sample_rate=48000:duration=1" \
+    "${x264[@]}" -c:a flac -strict -2 "${bitexact[@]}" \
+    "$out/progressive_flac.$container"
+done
 
 "$ffmpeg" "${quiet[@]}" \
   -f lavfi -i "testsrc=size=160x90:rate=25:duration=4,format=yuv420p" \
@@ -94,6 +109,10 @@ abr_audio_flags=(-movflags +empty_moov+default_base_moof -frag_duration 2000000)
   "${bitexact[@]}" -movflags +faststart "$out/video_120fps.mp4"
 
 packager="${PACKAGER:-packager}"
+"$ffmpeg" "${quiet[@]}" -display_rotation 90 -noautorotate -f lavfi \
+  -i "testsrc=size=160x90:rate=25:duration=0.4,format=yuv420p" \
+  "${x264[@]}" "${bitexact[@]}" "$out/rotated_270.mp4"
+
 protection_dir="$(mktemp -d)"
 trap 'rm -rf "$protection_dir"' EXIT
 protection_key=(--enable_raw_key_encryption

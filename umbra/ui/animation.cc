@@ -17,6 +17,11 @@
 namespace umbra::ui {
 namespace {
 
+constexpr std::array<std::string_view, kAnimationSlotCount> kSlotNames{
+    "controls.show", "controls.hide", "loading",        "buffering",
+    "playPause",     "volume",        "captionsToggle", "fullscreenToggle",
+    "seek",          "scrub",         "error"};
+
 struct Candidate {
   AnimationSlot slot = AnimationSlot::kControlsShow;
   AnimationDirection direction = AnimationDirection::kForwards;
@@ -44,6 +49,11 @@ void AddIconChange(std::vector<Candidate>& found, AnimationSlot slot,
   if (was == nullptr || now == nullptr || was->icon_token == now->icon_token) {
     return;
   }
+  if (slot == AnimationSlot::kPlayPause &&
+      (was->label_key == "control.replay" ||
+       now->label_key == "control.replay")) {
+    return;
+  }
   found.push_back(Candidate{.slot = slot,
                             .direction = Direction(forwards),
                             .mirrored = false,
@@ -56,7 +66,7 @@ void CollectChrome(const UiState& previous, const UiState& next,
                    std::vector<Candidate>& found) {
   const bool was = ChromeVisible(previous);
   const bool now = ChromeVisible(next);
-  if (was == now) {
+  if (was == now || Is<chrome::WaitingForTvInput>(next.chrome)) {
     return;
   }
   found.push_back(Candidate{
@@ -158,6 +168,7 @@ bool IsControlsTransition(AnimationSlot slot) {
 struct Playback {
   bool at_end = false;
   bool reduced = false;
+  bool tv = false;
 };
 
 Playback PlaybackFor(AnimationSlot slot, const UiState& state,
@@ -166,7 +177,9 @@ Playback PlaybackFor(AnimationSlot slot, const UiState& state,
     return {.at_end = true, .reduced = false};
   }
   if (!MotionReduced(state, config)) {
-    return {.at_end = false, .reduced = false};
+    const bool tv = config.layout == Layout::kTv &&
+                    (config.tv_animation_slots & AnimationSlotBit(slot)) != 0;
+    return {.at_end = false, .reduced = false, .tv = tv};
   }
   const bool variant =
       (config.reduced_animation_slots & AnimationSlotBit(slot)) != 0;
@@ -186,11 +199,16 @@ bool MayStart(AnimationSlot slot, const UiState& next) {
 }
 
 std::string_view AnimationSlotName(AnimationSlot slot) {
-  constexpr std::array<std::string_view, kAnimationSlotCount> kNames{
-      "controls.show", "controls.hide", "loading",        "buffering",
-      "playPause",     "volume",        "captionsToggle", "fullscreenToggle",
-      "seek",          "scrub",         "error"};
-  return kNames.at(static_cast<std::size_t>(slot));
+  return kSlotNames.at(static_cast<std::size_t>(slot));
+}
+
+std::optional<AnimationSlot> AnimationSlotNamed(std::string_view name) {
+  for (std::size_t index = 0; index < kSlotNames.size(); ++index) {
+    if (kSlotNames.at(index) == name) {
+      return static_cast<AnimationSlot>(index);
+    }
+  }
+  return std::nullopt;
 }
 
 std::string_view AnimationDirectionName(AnimationDirection direction) {
@@ -214,11 +232,14 @@ void StartAnimations(UiState& next, const UiState& previous,
     for (AnimationStart& pending : next.animations) {
       pending.at_end = true;
       pending.reduced = false;
+      pending.tv = false;
     }
   }
   for (Candidate& candidate : found) {
     if ((config.animated_slots & AnimationSlotBit(candidate.slot)) == 0 ||
-        !MayStart(candidate.slot, next)) {
+        !MayStart(candidate.slot, next) ||
+        (candidate.slot == AnimationSlot::kSeek &&
+         config.skip_feedback != SkipFeedback::kIcon)) {
       continue;
     }
     if (next.animations.size() >= kMaxPendingAnimations) {
@@ -231,6 +252,7 @@ void StartAnimations(UiState& next, const UiState& previous,
                                              .mirrored = candidate.mirrored,
                                              .at_end = playback.at_end,
                                              .reduced = playback.reduced,
+                                             .tv = playback.tv,
                                              .at_us = now_us,
                                              .control = candidate.control,
                                              .from = std::move(candidate.from),
@@ -246,7 +268,8 @@ std::vector<AnimationLoop> RunningAnimationLoops(const UiState& state,
       const Playback playback = PlaybackFor(slot, state, config);
       loops.push_back(AnimationLoop{.slot = slot,
                                     .static_icon = playback.at_end,
-                                    .reduced = playback.reduced});
+                                    .reduced = playback.reduced,
+                                    .tv = playback.tv});
     }
   };
   if (const auto* loading = std::get_if<playback::Loading>(&state.playback);

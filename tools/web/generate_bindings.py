@@ -5,7 +5,10 @@ import sys
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-EVENT_DETAILS = {"outputcommitted": "LuxOutputCommittedDetail"}
+EVENT_DETAILS = {
+    "outputcommitted": "LuxOutputCommittedDetail",
+    "decodingprobeschange": "LuxDecodingProbesChangeDetail",
+}
 SPEC = ROOT / "web/bindings.json"
 OUTPUT = ROOT / "web/lux.d.ts"
 HEADER = """import type { LuxSettingKey, LuxSettingValues } from "./generated/settings.mjs";
@@ -17,8 +20,13 @@ export type LuxTextTrackKind = 0 | 1 | 2 | 3 | 4;
 export type LuxTextTrackMode = 0 | 1 | 2;
 export type LuxPreload = 0 | 1 | 2;
 export type LuxAudioTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export type LuxVideoCodecFamily = "unknown" | "h264" | "hevc" | "av1" | "vp9" | "vp8" | "theora";
+export type LuxVideoDynamicRange = "sdr" | "pq" | "hlg" | "dolby-vision";
 export type LuxVideoTrackKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 export type LuxAssCuePlacement = 0 | 1 | 2;
+export type LuxTextEmphasisStyle = 0 | 1 | 2 | 3;
+export type LuxTextEmphasisSymbol = 0 | 1 | 2;
+export type LuxTextEmphasisPosition = 0 | 1 | 2;
 
 export interface LuxTextCue {
   readonly id: bigint;
@@ -44,6 +52,11 @@ export interface LuxStyledRun {
   readonly backgroundArgb: number;
   readonly hasBackgroundColor: boolean;
   readonly color: string;
+  readonly emphasisStyle?: LuxTextEmphasisStyle;
+  readonly emphasisSymbol?: LuxTextEmphasisSymbol;
+  readonly emphasisPosition?: LuxTextEmphasisPosition;
+  readonly emphasisArgb?: number;
+  readonly hasEmphasisColor?: boolean;
 }
 
 export interface LuxStyledCue {
@@ -70,6 +83,7 @@ export interface LuxStyledCue {
   readonly assPlacement: LuxAssCuePlacement;
   readonly assScriptHeight: number;
   readonly constrainSizeToAnchor: boolean;
+  readonly shearPercent?: number;
 }
 
 export type LuxStyledRunInit = Partial<LuxStyledRun>;
@@ -111,6 +125,11 @@ export interface LuxVideoTrack {
   readonly height: number;
   readonly bitrateBps: number;
   readonly codec: string;
+  readonly width: number;
+  readonly codecFamily: LuxVideoCodecFamily;
+  readonly frameRate: number;
+  readonly dynamicRange: LuxVideoDynamicRange;
+  readonly playable: boolean;
 }
 
 export interface LuxAdBreakRules {
@@ -126,7 +145,7 @@ export interface LuxStitchedAdBreak extends LuxAdBreakRules {
   readonly duration: number;
 }
 
-export interface LuxInterstitialAdBreak extends LuxAdBreakRules {
+export interface LuxServerGuidedAdBreak extends LuxAdBreakRules {
   readonly id: string;
   readonly contentStart: number;
   readonly duration: number;
@@ -184,6 +203,38 @@ export interface LuxAdBreak {
 export interface LuxTimeRange {
   readonly start: number;
   readonly end: number;
+}
+
+export interface LuxPlaybackPoint {
+  readonly age: number;
+  readonly buffer: number | null;
+  readonly bandwidth: number | null;
+  readonly quality: number | null;
+  readonly dropped: number | null;
+  readonly latency: number | null;
+  readonly stalled: boolean;
+}
+
+export interface LuxPlaybackReport {
+  readonly session: string;
+  readonly version: string;
+  readonly startup: number | null;
+  readonly stalls: number;
+  readonly stalledTime: number;
+  readonly switches: number;
+  readonly dropped: number;
+  readonly presented: number | null;
+  readonly chosen: boolean;
+  readonly video: {
+    readonly width: number;
+    readonly height: number;
+    readonly fps: number | null;
+    readonly range: "SDR" | "HDR10" | "HLG" | "Dolby Vision";
+    readonly codec: string;
+    readonly codecString: string;
+  } | null;
+  readonly audio: { readonly language: string; readonly codec: string; readonly codecString: string } | null;
+  readonly points: readonly LuxPlaybackPoint[];
 }
 
 export interface LuxStatistics {
@@ -248,9 +299,29 @@ export interface LuxPlayError extends DOMException {
 
 export type LuxOutputPath = "mse" | "webcodecs";
 
+export type LuxOutputPathReason =
+  | "committed"
+  | "encrypted"
+  | "high_dynamic_range"
+  | "device_requires_mse"
+  | "preferred"
+  | "only_path_that_plays";
+
+export interface LuxDecodingProbe {
+  readonly type: "audio" | "video";
+  readonly contentType: string;
+  readonly supported: boolean;
+  readonly smooth: boolean;
+  readonly powerEfficient: boolean;
+}
+
 export interface LuxOutputCommittedDetail {
   type: "outputcommitted";
   path: LuxOutputPath;
+}
+
+export interface LuxDecodingProbesChangeDetail {
+  type: "decodingprobeschange";
 }
 
 export interface LuxPlayerCreateOptions {
@@ -262,7 +333,7 @@ export interface LuxModule {
   LuxMediaOutputs?: object;
   LuxFrameOutputs?: object;
   readonly _lux_web_mse_operation?: (core: number, operation: number, trackId: number, outcome: number, ranges: number, count: number) => void;
-  readonly _lux_web_mse_element?: (core: number, epoch: number, observedAt: number, currentTime: number, readyState: number, advancing: number, seeking: number, ended: number, totalFrames: number, droppedFrames: number, corruptedFrames: number, displayWidth: number, displayHeight: number, videoHeight: number) => void;
+  readonly _lux_web_mse_element?: (core: number, epoch: number, observedAt: number, currentTime: number, readyState: number, advancing: number, seeking: number, ended: number, totalFrames: number, droppedFrames: number, corruptedFrames: number, displayWidth: number, displayHeight: number, videoHeight: number, seekPending: number) => void;
   readonly _lux_web_mse_buffered?: (core: number, trackId: number, ranges: number, count: number, trimmedEnd: number) => void;
   readonly _lux_web_mse_streaming?: (core: number, streaming: number) => void;
   readonly _lux_web_mse_error?: (core: number, kind: number, message: number) => void;
@@ -309,7 +380,7 @@ export interface LuxModule {
   readonly _lux_player_set_client_side_ad_breaks: (handle: bigint, breaks: number, count: number, ids: number, idsSize: number, accepted: number) => number;
   readonly _lux_player_report_client_side_ad_break: (handle: bigint, id: number, idSize: number, time: number, accepted: number) => number;
   readonly _lux_player_end_client_side_ad_break: (handle: bigint) => number;
-  readonly _lux_player_set_ad_time_mapping: (handle: bigint, mapping: number) => number;
+  readonly _lux_player_set_ad_time_mapping: (handle: bigint, mapping: number, accepted: number) => number;
   readonly _lux_player_set_timed_metadata_enabled: (handle: bigint, enabled: number) => number;
   readonly _lux_player_poll_timed_metadata: (handle: bigint, metadata: number, data: number, dataSize: number, available: number) => number;
   readonly _lux_player_ad_break_count: (handle: bigint, count: number) => number;
@@ -320,6 +391,13 @@ export interface LuxModule {
   readonly _lux_player_skip_ad_break: (handle: bigint, skipped: number) => number;
   readonly _lux_player_set_ad_restrictions_enabled: (handle: bigint, enabled: number) => number;
   readonly _lux_player_poll_ad_restriction: (handle: bigint, restriction: number, breakId: number, breakIdSize: number, available: number) => number;
+  readonly _lux_player_prepare_linear_ad: (handle: bigint, url: number, urlSize: number, prepared: number) => number;
+  readonly _lux_player_get_prepared_linear_ad: (handle: bigint, ad: number, available: number) => number;
+  readonly _lux_player_start_linear_ad: (handle: bigint, url: number, urlSize: number, breakId: number, breakIdSize: number, started: number) => number;
+  readonly _lux_player_get_linear_ad: (handle: bigint, ad: number, available: number) => number;
+  readonly _lux_player_set_linear_ad_paused: (handle: bigint, paused: number) => number;
+  readonly _lux_player_set_linear_ad_break_time: (handle: bigint, seconds: number) => number;
+  readonly _lux_player_end_linear_ad: (handle: bigint) => number;
   readonly _lux_player_get_start_date: (handle: bigint, milliseconds: number, available: number) => number;
   readonly _lux_player_date_at: (handle: bigint, seconds: number, milliseconds: number, available: number) => number;
   readonly _lux_player_get_preload: (handle: bigint, value: number) => number;
@@ -343,6 +421,8 @@ export interface LuxModule {
   readonly _lux_player_get_ready_state: (handle: bigint, value: number) => number;
   readonly _lux_player_get_network_state: (handle: bigint, value: number) => number;
   readonly _lux_player_get_statistics: (handle: bigint, statistics: number) => number;
+  readonly _lux_player_set_playback_report_enabled: (handle: bigint, enabled: number) => number;
+  readonly _lux_player_get_playback_report: (handle: bigint, report: number, reportSize: number) => number;
   readonly _lux_player_get_error: (handle: bigint, info: number, message: number, size: number) => number;
   readonly _lux_player_poll_event: (handle: bigint, event: number, available: number) => number;
   readonly _lux_player_poll_entry: (handle: bigint, entry: number, available: number) => number;
@@ -355,6 +435,7 @@ export interface LuxModule {
   readonly _lux_player_text_track_at: (handle: bigint, index: number, track: number) => number;
   readonly _lux_player_add_text_track: (handle: bigint, kind: number, label: number, labelSize: number, language: number, languageSize: number, track: number) => number;
   readonly _lux_player_add_text_track_from_url: (handle: bigint, kind: number, url: number, urlSize: number, label: number, labelSize: number, language: number, languageSize: number, track: number) => number;
+  readonly _lux_player_remove_text_track: (handle: bigint, track: bigint) => number;
   readonly _lux_text_track_release: (track: bigint) => number;
   readonly _lux_text_track_get_kind: (track: bigint, kind: number) => number;
   readonly _lux_text_track_get_mode: (track: bigint, mode: number) => number;
@@ -382,6 +463,7 @@ export interface LuxModule {
   readonly _lux_ui_dispatch_key?: (ui: bigint, key: number, keySize: number, handled: number) => number;
   readonly _lux_ui_notify_presentation?: (ui: bigint, presentation: number) => number;
   readonly _lux_ui_report_gamut?: (ui: bigint, gamut: number) => number;
+  readonly _lux_ui_report_presentation_available?: (ui: bigint, presentation: number, available: number) => number;
   readonly _lux_ui_report_ad_event?: (ui: bigint, event: number) => number;
   readonly _lux_ui_report_contexts?: (ui: bigint, contexts: number) => number;
   readonly _lux_ui_take_frame?: (ui: bigint, frame: number) => number;
@@ -390,8 +472,11 @@ export interface LuxModule {
   readonly _lux_ui_get_time?: (ui: bigint, now: number) => number;
   readonly _lux_ui_register_control?: (ui: bigint, name: number, nameSize: number, labelKey: number, labelKeySize: number, iconToken: number, iconTokenSize: number, slot: number, controlId: number) => number;
   readonly _lux_ui_update_control?: (ui: bigint, name: number, nameSize: number, visible: number, enabled: number, pressed: number) => number;
+  readonly _lux_theme_register?: (handle: bigint, registration: number, registered: number) => number;
+  readonly _lux_theme_read_report?: (handle: bigint, json: number, jsonSize: number) => number;
   readonly _lux_player_take_caption_frame?: (handle: bigint, frame: number) => number;
   readonly _lux_player_read_caption_frame?: (handle: bigint, json: number, size: number) => number;
+  readonly _lux_player_read_caption_bitmap?: (handle: bigint, track: number, id: bigint, rgba: number, size: number) => number;
   readonly UTF8ToString: (pointer: number, maxBytesToRead?: number) => string;
   readonly stringToUTF8: (value: string, pointer: number, maxBytesToWrite: number) => number;
   readonly lengthBytesUTF8: (value: string) => number;
@@ -409,6 +494,29 @@ export declare function setRequestHook(module: LuxModule, hook: LuxRequestHook |
 
 export class LuxBindingError extends Error {
   readonly status: LuxStatus;
+}
+
+export interface LuxThemeDiagnostic {
+  readonly severity: "error" | "warning";
+  readonly rule: string;
+  readonly file: string;
+  readonly member: string;
+  readonly message: string;
+}
+
+export interface LuxThemeReport {
+  readonly operation: "registration" | "selection";
+  readonly registered?: boolean;
+  readonly version?: string;
+  readonly applied: boolean;
+  readonly id: string;
+  readonly diagnostics: readonly LuxThemeDiagnostic[];
+}
+
+export interface LuxThemeRegistrationOptions {
+  readonly digest?: string;
+  readonly allowDowngrade?: boolean;
+  readonly allowPublisherChange?: boolean;
 }
 
 export class LuxMediaError extends Error {

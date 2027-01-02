@@ -25,10 +25,10 @@ export const profiles = Object.freeze({
 });
 
 const openCodecs = Object.freeze({
-  content: "/content/master.m3u8", ad: "/ad.webm", shortAd: "/short-ad.webm", adType: "video/webm",
+  content: "/content/master.m3u8", longContent: "/long-content.mp4", ad: "/ad.webm", shortAd: "/short-ad.webm", adType: "video/webm",
 });
 const h264 = Object.freeze({
-  content: "/content.mp4", ad: "/ad.mp4", shortAd: "/short-ad.mp4", adType: "video/mp4",
+  content: "/content.mp4", longContent: "/long-content-h264.mp4", ad: "/ad.mp4", shortAd: "/short-ad.mp4", adType: "video/mp4",
 });
 
 export const browsers = Object.freeze({
@@ -51,20 +51,47 @@ function clock(seconds) {
   return `${pad(Math.trunc(whole / 3600))}:${pad(Math.trunc(whole / 60) % 60)}:${pad(whole % 60)}`;
 }
 
+const sampleTags = "https://pubads.g.doubleclick.net/gampad/ads?iu=%2F21775744923%2Fexternal%2F";
+const sampleVast = "&sz=640x480&ciu_szs=300x250%2C728x90&gdfp_req=1&output=vast&unviewed_position_start=1&env=vp&correlator=";
+
+export const liveTags = Object.freeze([
+  Object.freeze({
+    id: "skippable", title: "Skip a live pre-roll and resume the content", breaks: 1, skips: true,
+    url: `${sampleTags}single_preroll_skippable${sampleVast}`,
+  }),
+  Object.freeze({
+    id: "linear", title: "Play a live single linear pre-roll and resume the content", breaks: 1,
+    url: `${sampleTags}single_ad_samples&cust_params=sample_ct%3Dlinear${sampleVast}`,
+  }),
+  Object.freeze({
+    id: "wrapper", title: "Follow a live wrapper pre-roll and resume the content", breaks: 1,
+    url: `${sampleTags}single_ad_samples&cust_params=sample_ct%3Dredirectlinear${sampleVast}`,
+  }),
+  Object.freeze({
+    id: "vmap", title: "Play the live VMAP pre-roll, mid-roll pod and post-roll", breaks: 3, pods: true, longContent: true,
+    url: `${sampleTags}vmap_ad_samples&sz=640x480&cust_params=sample_ar%3Dpremidpostpod&ciu_szs=300x250&gdfp_req=1&ad_rule=1`
+      + "&output=vmap&unviewed_position_start=1&env=vp&cmsid=496&vid=short_onecue&correlator=",
+  }),
+]);
+
 function verification(script) {
   return script === undefined ? "" : "<AdVerifications><Verification vendor=\"lux-matrix\">"
     + `<JavaScriptResource apiFramework="omid" browserOptional="true"><![CDATA[${script}]]></JavaScriptResource>`
     + "</Verification></AdVerifications>";
 }
 
+const beaconFor = (id) => (name) => `<![CDATA[${AD_HOST}/beacon/${id}/${name}]]>`;
+
+const trackingFor = (beacon) => ["start", "complete", "skip"]
+  .map((name) => `<Tracking event="${name}">${beacon(name)}</Tracking>`).join("");
+
 function inlineAd({ id, media, type, duration, skipAfter, sequence, verificationScript }) {
   const skip = skipAfter === undefined ? "" : ` skipoffset="${clock(skipAfter)}"`;
-  const beacon = (name) => `<![CDATA[${AD_HOST}/beacon/${id}/${name}]]>`;
-  const tracking = ["start", "complete", "skip"].map((name) => `<Tracking event="${name}">${beacon(name)}</Tracking>`).join("");
+  const beacon = beaconFor(id);
   const position = sequence === undefined ? "" : ` sequence="${sequence}"`;
   return `<Ad id="${id}"${position}><InLine><AdSystem>Lux</AdSystem><AdTitle>Lux ad matrix</AdTitle>`
     + `<Impression>${beacon("impression")}</Impression>${verification(verificationScript)}<Creatives><Creative><Linear${skip}>`
-    + `<Duration>${clock(duration)}</Duration><TrackingEvents>${tracking}</TrackingEvents>`
+    + `<Duration>${clock(duration)}</Duration><TrackingEvents>${trackingFor(beacon)}</TrackingEvents>`
     + `<VideoClicks><ClickThrough><![CDATA[${AD_HOST}/landing]]></ClickThrough><ClickTracking>${beacon("click")}</ClickTracking></VideoClicks>`
     + `<MediaFiles><MediaFile delivery="progressive" type="${type}" width="640" height="360"><![CDATA[${media}]]></MediaFile></MediaFiles>`
     + "</Linear></Creative></Creatives></InLine></Ad>";
@@ -78,6 +105,13 @@ export function vast(ad) {
 
 export function vastPod(ads) {
   return vastDocument("3.0", ads.map((ad, index) => inlineAd({ ...ad, sequence: index + 1 })).join(""));
+}
+
+export function vastWrapper({ id, adTagUrl }) {
+  const beacon = beaconFor(id);
+  return vastDocument("3.0", `<Ad id="${id}"><Wrapper><AdSystem>Lux</AdSystem><VASTAdTagURI><![CDATA[${adTagUrl}]]></VASTAdTagURI>`
+    + `<Impression>${beacon("impression")}</Impression><Creatives><Creative><Linear>`
+    + `<TrackingEvents>${trackingFor(beacon)}</TrackingEvents></Linear></Creative></Creatives></Wrapper></Ad>`);
 }
 
 export function omidClient(window, Image, sessionUrl) {

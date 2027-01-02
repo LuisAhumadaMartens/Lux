@@ -21,6 +21,7 @@
 #include "gtest/gtest.h"
 #include "penumbra/apple/core_media_convert.h"
 #include "penumbra/interface/media_time.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::apple {
 namespace {
@@ -73,6 +74,9 @@ int64_t PtsMs(CMSampleBufferRef buffer) {
 
 class FakeRenderer final : public SampleBufferVideoRenderer {
  public:
+  void SetRotation(VideoRotation rotation) override {
+    rotations.push_back(rotation);
+  }
   void Enqueue(CMSampleBufferRef buffer) override {
     CFRetain(buffer);
     enqueued.emplace_back(buffer);
@@ -102,6 +106,7 @@ class FakeRenderer final : public SampleBufferVideoRenderer {
   }
 
   std::vector<SampleBuffer> enqueued;
+  std::vector<VideoRotation> rotations;
   int64_t capacity = -1;
   bool requires_flush = false;
   bool can_resume = true;
@@ -131,6 +136,52 @@ TEST(SampleBufferVideoFeedTest, RefusesADeltaFrameBeforeTheFirstKeyFrame) {
   EXPECT_FALSE(feed.NeedsKeyFrame());
   EXPECT_TRUE(feed.Enqueue(feed.Ticket(), delta.get(), MediaTime::Zero()).ok());
   EXPECT_EQ(feed.Stats().enqueued, 2U);
+}
+
+TEST(SampleBufferVideoFeedTest,
+     RotationFollowsPresentationOrderAcrossRecoveryAndSeek) {
+  FakeRenderer renderer;
+  SampleBufferVideoFeed feed(renderer);
+  const MediaTime zero = MediaTime::Zero();
+  const MediaTime change = MediaTime::FromMicroseconds(40'000);
+  const SampleBuffer initial = MakeSample(0, 40, true);
+  const SampleBuffer future = MakeSample(80, 40, true);
+  const SampleBuffer earlier = MakeSample(40, 40, false);
+  ASSERT_TRUE(
+      feed.Enqueue(feed.Ticket(), initial.get(), zero, VideoRotation::k90)
+          .ok());
+  ASSERT_TRUE(
+      feed.Enqueue(feed.Ticket(), future.get(), zero, VideoRotation::k180)
+          .ok());
+  ASSERT_TRUE(
+      feed.Enqueue(feed.Ticket(), earlier.get(), zero, VideoRotation::k180)
+          .ok());
+  EXPECT_EQ(renderer.rotations, (std::vector{VideoRotation::k90}));
+  EXPECT_EQ(feed.NextRotationTime(), change);
+
+  renderer.LoseDecoderInTheBackground();
+  renderer.can_resume = true;
+  ASSERT_TRUE(feed.Pump(change).ok());
+  EXPECT_EQ(renderer.rotations,
+            (std::vector{VideoRotation::k90, VideoRotation::k180}));
+
+  const SampleBuffer pending = MakeSample(120, 40, true);
+  ASSERT_TRUE(
+      feed.Enqueue(feed.Ticket(), pending.get(), change, VideoRotation::k270)
+          .ok());
+  EXPECT_TRUE(feed.NextRotationTime().is_finite());
+  const uint64_t ticket = feed.Flush();
+  EXPECT_FALSE(feed.NextRotationTime().is_finite());
+  const SampleBuffer preroll = MakeSample(0, 40, true);
+  const SampleBuffer target = MakeSample(40, 40, false);
+  ASSERT_TRUE(
+      feed.Enqueue(ticket, preroll.get(), change, VideoRotation::k90).ok());
+  ASSERT_TRUE(DoNotDisplay(preroll.get()));
+  ASSERT_TRUE(
+      feed.Enqueue(ticket, target.get(), change, VideoRotation::kNone).ok());
+  EXPECT_EQ(renderer.rotations,
+            (std::vector{VideoRotation::k90, VideoRotation::k180,
+                         VideoRotation::kNone}));
 }
 
 TEST(SampleBufferVideoFeedTest, FlushInvalidatesEarlierTickets) {

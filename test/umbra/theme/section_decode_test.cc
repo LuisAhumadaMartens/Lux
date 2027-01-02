@@ -13,10 +13,12 @@
 #include <vector>
 
 #include "gtest/gtest.h"
+#include "umbra/theme/animation.h"
 #include "umbra/theme/colour.h"
 #include "umbra/theme/compiled.h"
 #include "umbra/theme/contexts.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/resolver.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
 
@@ -39,6 +41,45 @@ TEST(SectionDecodeTest, ReadsTheTokensOfEachType) {
   EXPECT_EQ(tokens->at("b").type, "dimension");
   EXPECT_TRUE(tokens->at("b").colours.empty());
   EXPECT_EQ(tokens->at("c").colours.size(), 1U);
+}
+
+TEST(SectionDecodeTest, ReadsSurfacesAndTheirFilterStacks) {
+  const auto set = DecodeSurfacesSection(
+      R"({"surfaces":{)"
+      R"("band":{"kind":"scrim","color":{"space":"srgb","red":0,)"
+      R"("green":0,"blue":0,"alpha":0.5}},)"
+      R"("dock":{"kind":"glass","filter":"frost",)"
+      R"("tint":{"space":"srgb","red":1,"green":0,"blue":0,"alpha":1},)"
+      R"("fallback":{"space":"srgb","red":0,"green":1,"blue":0,"alpha":1}},)"
+      R"("bare":{"kind":"none"}},)"
+      R"("filters":{"frost":{"operations":[)"
+      R"({"op":"blur","radius_px":24},{"op":"saturate","amount":1.5}]}}})");
+  ASSERT_TRUE(set.ok()) << set.status();
+  EXPECT_EQ(set->surfaces.at("band").kind, SurfaceKind::kScrim);
+  ASSERT_TRUE(set->surfaces.at("band").colour.has_value());
+  EXPECT_DOUBLE_EQ(set->surfaces.at("band").colour->alpha, 0.5);
+  EXPECT_EQ(set->surfaces.at("dock").kind, SurfaceKind::kGlass);
+  EXPECT_EQ(set->surfaces.at("dock").filter, "frost");
+  EXPECT_TRUE(set->surfaces.at("dock").tint.has_value());
+  EXPECT_TRUE(set->surfaces.at("dock").fallback.has_value());
+  EXPECT_EQ(set->surfaces.at("bare").kind, SurfaceKind::kNone);
+  ASSERT_EQ(set->filters.at("frost").operations.size(), 2U);
+  EXPECT_EQ(set->filters.at("frost").operations.at(0).op, "blur");
+  EXPECT_EQ(
+      set->filters.at("frost").operations.at(0).parameters.at("radius_px"), 24);
+  EXPECT_EQ(set->filters.at("frost").operations.at(1).op, "saturate");
+}
+
+TEST(SectionDecodeTest, RejectsMalformedSurfaces) {
+  for (const std::string_view body :
+       {std::string_view("["), std::string_view(R"({"surfaces":{}})"),
+        std::string_view(R"({"filters":{}})"),
+        std::string_view(R"({"surfaces":{"a":{}},"filters":{}})"),
+        std::string_view(R"({"surfaces":{},"filters":{"a":{}}})"),
+        std::string_view(
+            R"({"surfaces":{},"filters":{"a":{"operations":[1]}}})")}) {
+    EXPECT_FALSE(DecodeSurfacesSection(body).ok()) << body;
+  }
 }
 
 TEST(SectionDecodeTest, ReadsAnIconWithItsCommands) {
@@ -92,8 +133,101 @@ TEST(SectionDecodeTest, RefusesMalformedSections) {
           .ok());
 }
 
+std::string AnimationBody(const std::string& timing, const std::string& track) {
+  return R"({"animations":{"seek":{"loop":false,"alternate":false,)" + timing +
+         R"(,"tracks":[)" + track + "]}}}";
+}
+
+std::string TrackBody(const std::string& property, const std::string& value,
+                      const std::string& easing = R"({"kind":"linear"})",
+                      const std::string& stagger = "0") {
+  return R"({"target":"icon","property":")" + property +
+         R"(","origin":[0.5,1],"stop":0,"stagger_ms":)" + stagger +
+         R"(,"keyframes":[{"offset":0,"easing":)" + easing + R"(,"value":)" +
+         value + "}]}";
+}
+
+constexpr const char* kTiming = R"("duration_ms":200,"delay_ms":20)";
+
+TEST(SectionDecodeTest, ReadsAnAnimationWithEveryKindOfValue) {
+  const auto animations = DecodeAnimationsSection(AnimationBody(
+      kTiming, TrackBody("translate", "[1,2]",
+                         R"({"kind":"curve","curve":[0.1,0.2,0.3,0.4]})") +
+                   "," +
+                   TrackBody("opacity", "0.5",
+                             R"({"kind":"samples","samples":[0,0.5,1]})") +
+                   "," + TrackBody("path", R"("play")")));
+  ASSERT_TRUE(animations.ok()) << animations.status();
+  const ResolvedAnimation& seek = animations->at("seek");
+  EXPECT_EQ(seek.duration_ms, 200);
+  EXPECT_EQ(seek.delay_ms, 20);
+  ASSERT_EQ(seek.tracks.size(), 3U);
+  EXPECT_DOUBLE_EQ(seek.tracks[0].origin[1], 1);
+  EXPECT_DOUBLE_EQ(seek.tracks[0].keyframes[0].numbers[1], 2);
+  EXPECT_EQ(seek.tracks[0].keyframes[0].easing.kind, EasingKind::kCurve);
+  EXPECT_EQ(seek.tracks[1].keyframes[0].easing.samples.size(), 3U);
+  EXPECT_EQ(seek.tracks[2].keyframes[0].source, "play");
+}
+
+TEST(SectionDecodeTest, RefusesAnAnimationOutsideItsLimits) {
+  const std::string track = TrackBody("opacity", "1");
+  for (const char* timing :
+       {R"("duration_ms":0,"delay_ms":0)",
+        R"("duration_ms":10001,"delay_ms":0)",
+        R"("duration_ms":200,"delay_ms":-1)",
+        R"("duration_ms":200,"delay_ms":1001)", R"("duration_ms":200)"}) {
+    EXPECT_FALSE(DecodeAnimationsSection(AnimationBody(timing, track)).ok())
+        << timing;
+  }
+  for (const std::string& bad :
+       {TrackBody("opacity", "1", R"({"kind":"linear"})", "201"),
+        TrackBody("opacity", "1", R"({"kind":"linear"})", "-1"),
+        TrackBody("opacity", "[1,2]"), TrackBody("translate", "1"),
+        TrackBody("path", "1"), TrackBody("fill", "1"),
+        TrackBody("wobble", "1"),
+        TrackBody("opacity", "1", R"({"kind":"spring"})"),
+        TrackBody("opacity", "1", R"({"kind":"samples","samples":[1]})"),
+        TrackBody("opacity", "1", R"({"kind":"curve","curve":[1]})")}) {
+    EXPECT_FALSE(DecodeAnimationsSection(AnimationBody(kTiming, bad)).ok())
+        << bad;
+  }
+  EXPECT_FALSE(DecodeAnimationsSection("{}").ok());
+  EXPECT_FALSE(DecodeDecorationsSection("{}").ok());
+}
+
+TEST(SectionDecodeTest, TheSettingsMenuIsEmptyWithoutAStyle) {
+  EXPECT_EQ(DecodeSettingsMenu(R"({"settings_menu":"panel"})").value(),
+            "panel");
+  EXPECT_EQ(DecodeSettingsMenu(R"({"animations":{}})").value(), "");
+  EXPECT_FALSE(DecodeSettingsMenu(R"({"settings_menu":4})").ok());
+  EXPECT_FALSE(DecodeSettingsMenu("[]").ok());
+}
+
+TEST(SectionDecodeTest, CombinedDrawingDecodeValidatesBothMaps) {
+  const auto valid = DecodeDrawingsSection(
+      R"({"icons":{"play":{"view_box":[0,0,24,24],"nodes":[)"
+      R"({"element":"svg","parent":null,"attributes":{},"commands":[]}] }},)"
+      R"("decorations":{"panel":{"view_box":[0,0,24,24],"nodes":[)"
+      R"({"element":"svg","parent":null,"attributes":{},"commands":[]}] }}})");
+  ASSERT_TRUE(valid.ok()) << valid.status();
+  EXPECT_TRUE(valid->icons.contains("play"));
+  EXPECT_TRUE(valid->decorations.contains("panel"));
+
+  constexpr std::string_view kMalformed =
+      R"({"icons":{},"decorations":{"panel":null}})";
+  EXPECT_TRUE(DecodeIconsSection(kMalformed).ok());
+  EXPECT_FALSE(DecodeDrawingsSection(kMalformed).ok());
+}
+
+TEST(SectionDecodeTest, TechnicalDetailsDefaultToHidden) {
+  EXPECT_TRUE(DecodeDetailed(R"({"detailed":true})").value());
+  EXPECT_FALSE(DecodeDetailed(R"({"animations":{}})").value());
+  EXPECT_FALSE(DecodeDetailed(R"({"detailed":4})").ok());
+  EXPECT_FALSE(DecodeDetailed("[]").ok());
+}
+
 TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
-  for (const std::string name : {"classic", "edge", "inline"}) {
+  for (const std::string name : {"daylight", "laser", "comet"}) {
     std::ifstream file(std::string(LUX_OFFICIAL_THEMES) + "/" + name + ".luxc",
                        std::ios::binary);
     const std::vector<std::uint8_t> bytes(
@@ -117,9 +251,13 @@ TEST(SectionDecodeTest, EveryOfficialThemeDecodesInEveryContext) {
       const auto tokens = DecodeTokensSection(body(ThemeSection::kTokens));
       ASSERT_TRUE(tokens.ok()) << name << " " << tokens.status();
       EXPECT_FALSE(tokens->empty());
-      const auto icons = DecodeIconsSection(body(ThemeSection::kIcons));
-      ASSERT_TRUE(icons.ok()) << name << " " << icons.status();
-      EXPECT_FALSE(icons->empty());
+      const auto drawings = DecodeDrawingsSection(body(ThemeSection::kIcons));
+      ASSERT_TRUE(drawings.ok()) << name << " " << drawings.status();
+      EXPECT_FALSE(drawings->icons.empty());
+      const auto animations =
+          DecodeAnimationsSection(body(ThemeSection::kAnimations));
+      ASSERT_TRUE(animations.ok()) << name << " " << animations.status();
+      EXPECT_FALSE(animations->empty()) << name;
       const auto id = DecodeThemeId(body(ThemeSection::kPalette));
       ASSERT_TRUE(id.ok()) << id.status();
       EXPECT_EQ(*id, expected);

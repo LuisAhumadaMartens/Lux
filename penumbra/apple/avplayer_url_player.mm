@@ -100,6 +100,7 @@ class AvPlayerUrlPlayer::Impl : public std::enable_shared_from_this<Impl> {
         ceiling_(config.video_ceiling) {
     queue_ = dispatch_queue_create("lux.avplayer.url", DISPATCH_QUEUE_SERIAL);
     item_ = [AVPlayerItem playerItemWithURL:url];
+    item_.automaticallyHandlesInterstitialEvents = NO;
     player_ = [AVPlayer playerWithPlayerItem:item_];
     player_.allowsExternalPlayback = NO;
     layer_ = [AVPlayerLayer playerLayerWithPlayer:player_];
@@ -762,6 +763,9 @@ absl::StatusOr<std::unique_ptr<UrlPlayer>> AvPlayerUrlPlayerProvider::CreateUrlP
   }
   if (config.allow_external_playback) {
     return absl::UnimplementedError("the URL player has no external playback");
+  }
+  if (config.present_interstitials) {
+    return absl::UnimplementedError("the URL player cannot present and report interstitials");
   }
   if (config.playback_rate > 0.0 &&
       (config.playback_rate < kMinimumRate || config.playback_rate > kMaximumRate)) {

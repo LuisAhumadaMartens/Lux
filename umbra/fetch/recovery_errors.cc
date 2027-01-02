@@ -32,24 +32,37 @@ base::ErrorCode CodeFor(const absl::Status& cause) {
 
 absl::Status MakeRecoveryExhaustedError(
     const base::UrlRedactor& redactor, const absl::Status& cause,
-    const std::optional<FetchFailure>& failure, int attempts) {
+    const std::optional<FetchFailure>& failure, int attempts,
+    int attempt_limit) {
   std::map<std::string, std::string> context;
   context["cause"] = absl::StatusCodeToString(cause.code());
   context["attempts"] = absl::StrCat(attempts);
+  if (attempt_limit > 0) {
+    context["attempt_limit"] = absl::StrCat(attempt_limit);
+  }
   if (failure.has_value()) {
     context["url"] = failure->url;
     context["http_status"] = absl::StrCat(failure->http_status);
   }
-  return base::MakeError(CodeFor(cause), redactor, std::move(context));
+  const auto detail = base::GetErrorDetail(cause);
+  base::ErrorCode code = CodeFor(cause);
+  if (detail.ok() && detail->has_value() &&
+      detail->value().code == base::ErrorCode::kMediaCorrupt) {
+    code = base::ErrorCode::kMediaCorrupt;
+  }
+  return base::MakeError(code, redactor, std::move(context));
 }
 
 absl::Status MakeManifestLoadError(const base::UrlRedactor& redactor,
                                    const std::string& url,
                                    const absl::Status& cause, int http_status,
-                                   int attempts) {
+                                   int attempts, int attempt_limit) {
   std::map<std::string, std::string> context;
   context["cause"] = absl::StatusCodeToString(cause.code());
   context["attempts"] = absl::StrCat(attempts);
+  if (attempt_limit > 0) {
+    context["attempt_limit"] = absl::StrCat(attempt_limit);
+  }
   context["url"] = url;
   context["http_status"] = absl::StrCat(http_status);
   return base::MakeError(CodeFor(cause), redactor, std::move(context));
@@ -83,8 +96,8 @@ ManifestRetryDecision ManifestLoadRecovery::OnFailure(
     ++attempts_;
     return decision;
   }
-  decision.error =
-      MakeManifestLoadError(*redactor_, url, status, http_status, attempts_);
+  decision.error = MakeManifestLoadError(*redactor_, url, status, http_status,
+                                         attempts_, policy_.max_attempts);
   return decision;
 }
 

@@ -6,6 +6,10 @@ target_link_libraries(penumbra_conformance_support PUBLIC
   penumbra::interface umbra::base)
 lux_target_options(penumbra_conformance_support)
 
+if(EMSCRIPTEN)
+  return()
+endif()
+
 add_library(penumbra_conformance_kit OBJECT
   conformance_fixture.cc
   report.cc

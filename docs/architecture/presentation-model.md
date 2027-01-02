@@ -99,6 +99,16 @@ Dolby Vision is a codec (`DolbyVisionCodec`), not a flag, so `SwitchingSet::Code
 Trick-play tracks (HLS I-frame playlists, DASH trick mode) are a separate `Period::trick_play` list. ABR does not
 use them.
 
+An HLS I-frame track comes from `EXT-X-I-FRAME-STREAM-INF`. It carries the declared codecs, resolution, bandwidth,
+average bandwidth, video range, HDCP level, score, pathway and stable variant id, checked as they are for a variant,
+and `HlsTrackExtension::i_frames_only` is set. It has no frame rate and no audio, subtitle or closed-caption group,
+because the tag defines none.
+
+A variant or I-frame declaration with an unrecognised `VIDEO-RANGE` or `HDCP-LEVEL` value, or with an unknown `REQ-`
+attribute, is skipped without checking its other values; any other invalid attribute fails the playlist. A
+multivariant playlist whose variants are all skipped fails to parse, even when it also lists renditions or I-frame
+playlists.
+
 `ProtectionInfo` holds the encryption scheme (`cenc` or `cbcs`), the DRM system ids, the `InitData` per system, the
 key URI and the default key id. It is typed and per switching set, ready for D-27.
 
@@ -159,7 +169,9 @@ wired into playback. Each URI-backed audio rendition has a track. A single URI-l
 names the embedded audio track. When several declarations share the embedded delivery, the source routes the
 first audio stream exposed by the demuxer. The player offers one group-specific track labelled ‘Embedded audio’ with an empty language
 and no accessibility roles. Each original declaration remains available in the rendition metadata.
-Renditions with the same type, name, language and characteristics share a switching set across groups. Each
+Renditions with the same type, name, language and characteristics share a switching set across groups. The parser
+trims spaces and tabs around each entry of a `CHARACTERISTICS` list and drops empty entries before it maps roles and
+derives identifiers, because published playlists separate the entries with a comma and a space. Each
 audio track retains its group ID so the source can identify its delivery in each variant. A variant's `AUDIO`
 group limits its audio selection. `EXT-X-DATERANGE` retains every attribute by ID, including extension and SCTE-35 values. A refresh
 adds new attributes to the prior record; repeated tags in one playlist are merged by the same rule. Conflicting

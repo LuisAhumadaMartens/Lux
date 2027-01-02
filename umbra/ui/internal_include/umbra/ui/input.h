@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "umbra/base/error_catalogue.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/types.h"
 
 namespace umbra::ui {
@@ -18,6 +19,7 @@ struct Play {};
 struct Pause {};
 struct SeekSteps {
   int steps = 0;
+  std::optional<bool> chrome_visible = std::nullopt;
 };
 struct SeekToFraction {
   double fraction = 0;
@@ -44,10 +46,17 @@ struct ToggleControls {};
 struct PointerActivity {};
 struct PointerEntered {};
 struct PointerLeft {};
+struct PointerLeftPlayer {};
+struct PointerEnteredPlayer {};
 struct PointerTrackDistance {
   double distance_px = 0;
 };
 struct CycleTimeMode {};
+struct DismissNotice {};
+struct ToggleErrorDetails {};
+struct UseInput {
+  InputKind kind = InputKind::kPointer;
+};
 struct Navigate {
   Direction direction = Direction::kLeft;
 };
@@ -66,14 +75,20 @@ struct FocusChrome {};
 struct MoveFocus {
   Direction direction = Direction::kLeft;
 };
-struct OpenMenu {};
+struct OpenMenu {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuNavigate {
   Direction direction = Direction::kDown;
 };
-struct MenuBack {};
+struct MenuBack {
+  std::shared_ptr<const MenuNode> presented_page = nullptr;
+};
 struct MenuActivate {};
 struct MenuPick {
   std::uint32_t index = 0;
+  std::shared_ptr<const MenuNode> presented_item = nullptr;
+  std::optional<std::uint32_t> section = std::nullopt;
 };
 struct SkipAd {};
 struct OpenAdClickThrough {};
@@ -89,6 +104,31 @@ struct AppBackgrounded {};
 struct AppForegrounded {};
 struct ToggleCaptions {};
 struct SeekToLive {};
+struct PlayNext {};
+struct CancelUpNext {};
+struct ReportUpNext {
+  bool available = false;
+};
+struct BeginStatisticsHold {
+  bool touch = false;
+  bool key = false;
+};
+struct MoveStatisticsHold {
+  double distance_px = 0;
+};
+struct EndStatisticsHold {};
+struct CancelStatisticsHold {};
+struct ShowStatisticsCode {
+  bool touch = false;
+};
+struct EnterStatisticsCode {
+  Direction direction = Direction::kUp;
+  bool touch = false;
+};
+struct CloseStatistics {};
+struct ReportAdVolume {
+  bool fits = true;
+};
 
 using Intent = std::variant<
     TogglePlay, Play, Pause, SeekSteps, SeekToFraction, ScrubBegin, ScrubMove,
@@ -98,14 +138,28 @@ using Intent = std::variant<
     FocusTraverse, FocusChrome, MoveFocus, OpenMenu, MenuNavigate, MenuBack,
     MenuActivate, MenuPick, SkipAd, ActivateCustom, PassBack, EnterPip, ExitPip,
     TogglePip, CancelPip, AppBackgrounded, AppForegrounded, ToggleCaptions,
-    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode>;
+    SeekToLive, OpenAdClickThrough, PointerTrackDistance, CycleTimeMode,
+    UseInput, DismissNotice, PlayNext, CancelUpNext, ReportUpNext,
+    BeginStatisticsHold, MoveStatisticsHold, EndStatisticsHold,
+    CancelStatisticsHold, ShowStatisticsCode, EnterStatisticsCode,
+    CloseStatistics, ReportAdVolume, ToggleErrorDetails, PointerLeftPlayer,
+    PointerEnteredPlayer>;
 
 struct KeyboardInput {
   Intent intent;
 };
 
-struct LoadStarted {};
-struct SourceCleared {};
+struct ReplayCentrePlacementChanged {
+  bool placed = true;
+};
+
+struct LoadStarted {
+  bool paused = true;
+  bool loading = true;
+};
+struct SourceCleared {
+  bool paused = true;
+};
 struct CanPlay {};
 struct PlaybackStarted {};
 struct PlaybackPaused {};
@@ -125,6 +179,8 @@ struct DurationChanged {
 struct SeekableChanged {
   Micros start_us = 0;
   Micros end_us = 0;
+  bool growing_live_window = false;
+  bool dvr_enabled = true;
 };
 struct BufferedChanged {
   std::vector<TimeRange> ranges;
@@ -143,10 +199,15 @@ struct LiveEdgeChanged {
 struct PlaybackEnded {};
 struct PlaybackFailed {
   base::ErrorCode code = base::ErrorCode::kPlayerInternal;
+  ErrorFacts facts = {};
 };
 struct PlayRejected {};
 struct PresentationChanged {
   PresentationMode mode = PresentationMode::kInline;
+};
+struct PresentationAvailabilityChanged {
+  PresentationMode mode = PresentationMode::kInline;
+  bool available = false;
 };
 struct AdBreakStarted {
   AdInputOwner owner = AdInputOwner::kUi;
@@ -170,6 +231,13 @@ struct AdBreakEnded {};
 struct AdMarkersChanged {
   std::vector<AdTimelineMarker> markers;
 };
+struct AdProgressChanged {
+  Micros position_us = 0;
+  std::optional<Micros> duration_us;
+};
+struct ChaptersChanged {
+  std::vector<Chapter> chapters;
+};
 struct PictureChanged {
   PictureGeometry geometry;
   bool new_period = false;
@@ -178,6 +246,7 @@ struct PictureChanged {
 struct CaptionsChanged {
   bool showing = false;
   bool animate = false;
+  bool available = false;
 };
 struct FrameLate {};
 struct SystemMotionChanged {
@@ -190,6 +259,11 @@ struct AnimationEnvironmentChanged {
   bool visible = true;
 };
 
+struct StatisticsRequested {};
+struct ConnectionChanged {
+  std::optional<ConnectionLoss> loss;
+};
+
 using EngineEvent = std::variant<
     LoadStarted, SourceCleared, CanPlay, PlaybackStarted, PlaybackPaused,
     Waiting, Seeking, Seeked, TimeUpdate, DurationChanged, SeekableChanged,
@@ -198,7 +272,9 @@ using EngineEvent = std::variant<
     AdPlaybackPaused, AdPlaybackResumed, AdBufferingStarted, AdBufferingEnded,
     AdCountdownChanged, AdSkipAvailable, AdBreakEnded, LiveEdgeChanged,
     AdMarkersChanged, PictureChanged, CaptionsChanged, FrameLate,
-    AnimationEnvironmentChanged, SystemMotionChanged>;
+    AnimationEnvironmentChanged, SystemMotionChanged,
+    PresentationAvailabilityChanged, PlaybackWarned, AdProgressChanged,
+    ChaptersChanged, StatisticsRequested, ConnectionChanged>;
 
 struct RegisterControl {
   std::string name;
@@ -216,15 +292,20 @@ struct SetMenu {
   std::shared_ptr<const MenuNode> root;
 };
 
-using CatalogChange = std::variant<RegisterControl, UpdateControl, SetMenu>;
+struct OpenPluginPanel {
+  std::shared_ptr<const MenuNode> root;
+};
+
+using CatalogChange =
+    std::variant<RegisterControl, UpdateControl, SetMenu, OpenPluginPanel>;
 
 struct TimerFired {
   TimerKind kind = TimerKind::kAutoHide;
   std::uint64_t generation = 0;
 };
 
-using Input =
-    std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange, TimerFired>;
+using Input = std::variant<Intent, KeyboardInput, EngineEvent, CatalogChange,
+                           TimerFired, ReplayCentrePlacementChanged>;
 
 }
 

@@ -284,6 +284,21 @@ class FetcherTest(unittest.TestCase):
         self.assertEqual(status, assets.UNAVAILABLE)
         self.assertIn("stream: unavailable", output)
 
+    def test_published_hls_outage_only_affects_the_dedicated_probe(self):
+        self.fixture.routes["/clip.mp4"] = [(200, PAYLOAD)]
+        self.fixture.routes["/master.m3u8"] = [(503, b"unavailable")]
+
+        status, output, _ = self.run_tool("probe", "--exclude-remote-hls")
+        self.assertEqual(status, 0, output)
+        self.assertEqual(self.fixture.requests, [("HEAD", "/clip.mp4")])
+
+        self.fixture.requests.clear()
+        status, output, _ = self.run_tool("probe", "--kind", "remote", "--tags", "hls")
+        self.assertEqual(status, assets.UNAVAILABLE, output)
+        self.assertIn("stream: unavailable:", output)
+        self.assertIn("HTTP 503", output)
+        self.assertEqual(self.fixture.requests, [("GET", "/master.m3u8")] * 3)
+
     def test_probe_falls_back_to_a_ranged_get_when_head_is_refused(self):
         self.fixture.routes[("HEAD", "/clip.mp4")] = [(405, b"")]
         self.fixture.routes[("GET", "/clip.mp4")] = [(200, PAYLOAD)]

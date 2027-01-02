@@ -1,6 +1,7 @@
 #include "lux/desktop_ui/interface_fonts.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -11,6 +12,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -20,9 +22,21 @@
 #include "lux/desktop_ui/font_face.h"
 #include "lux/desktop_ui/geometry.h"
 #include "lux/desktop_ui/overlay_builder.h"
+#include "lux/desktop_ui/style.h"
 #include "lux/desktop_ui/text_shaper.h"
 #include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/video_geometry.h"
+#include "umbra/theme/colour.h"
+#include "umbra/theme/compiled.h"
+#include "umbra/theme/feed.h"
+#include "umbra/theme/font_sanitiser.h"
+#include "umbra/theme/projection.h"
+#include "umbra/theme/theme_files.h"
+#include "woff2_encoder.h"
+#ifdef LUX_TEST_THEME_FONTS
+#include "umbra/theme/bundle.h"
+#include "umbra/theme/store.h"
+#endif
 
 namespace lux::desktop_ui {
 namespace {
@@ -160,6 +174,7 @@ TEST(InterfaceFontsTest, AnUnreadableFontIsRejected) {
       std::vector<std::uint8_t>{1, 2, 3, 4});
   EXPECT_FALSE(BuildInterfaceFonts(garbage, nullptr).ok());
   EXPECT_FALSE(BuildInterfaceFonts(nullptr, garbage).ok());
+  EXPECT_FALSE(BuildInterfaceFonts(garbage, nullptr, nullptr, {}).ok());
 }
 
 TEST(InterfaceFontsTest, TheFacesOutliveTheCallersCopyOfTheBytes) {
@@ -192,6 +207,142 @@ TEST(InterfaceFontsTest, TheOverlayDrawsAGlyphOfTheSystemFace) {
   EXPECT_EQ(frame->vertices.size(), 6U);
   EXPECT_EQ(builder->AtlasGlyphCount(), 1U);
 }
+
+TEST(InterfaceFontsTest, SelectsTheRegularFaceOnceForEachFamilyInTokenOrder) {
+  constexpr std::string_view kProjection =
+      R"({"fonts":{"text":{"faces":[)"
+      R"({"style":"italic","weight":[400,400],"data":"aXRhbGlj"},)"
+      R"({"style":"normal","weight":[100,350],"data":"bGlnaHQ="},)"
+      R"({"style":"normal","weight":[450,500],"data":"bWVkaXVt"})"
+      R"(]}}})";
+  const std::vector<std::string> families{"text", "inherit", "text", "system"};
+  const auto stack = ReadThemeFontStack(kProjection, families);
+  ASSERT_TRUE(stack.ok());
+  ASSERT_EQ(stack->size(), 2U);
+  ASSERT_NE(stack->front(), nullptr);
+  EXPECT_EQ(std::string(stack->front()->begin(), stack->front()->end()),
+            "medium");
+  EXPECT_EQ(stack->back(), nullptr);
+}
+
+TEST(InterfaceFontsTest, OpensThePackedWoff2OfAnEmbeddedTheme) {
+  const auto source = Fixture("noto_sans_arabic_subset.ttf");
+  const auto packed = umbra::theme::CreateOpenTypeSanitiser()->Sanitise(
+      std::string(source->begin(), source->end()),
+      umbra::theme::FontMode::kPack);
+  ASSERT_TRUE(packed.ok);
+  const auto woff = lux::theme_tool::EncodeWoff2(packed.bytes);
+  ASSERT_TRUE(woff.has_value());
+  std::ifstream fixture(LUX_TEST_COMPILED_FONT_THEME, std::ios::binary);
+  const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(fixture),
+                                        std::istreambuf_iterator<char>()};
+  auto theme = umbra::theme::ReadCompiledTheme(bytes);
+  ASSERT_TRUE(theme.has_value());
+  const auto section = umbra::theme::ProjectFonts(
+      {.families = {{.key = "test",
+                     .family = "Noto Sans Arabic",
+                     .licence = "OFL-1.1",
+                     .faces = {{.file = "fonts/arabic.woff2",
+                                .weight_low = 400,
+                                .weight_high = 400,
+                                .italic = false,
+                                .bytes = *woff}}}}});
+  theme->fonts = section;
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  auto feed = umbra::theme::OpenCompiledTheme(
+      std::move(*theme), {}, umbra::theme::Palette::kSrgb, diagnostics);
+  ASSERT_NE(feed, nullptr);
+  const auto style = StyleOf(*feed);
+  ASSERT_TRUE(style.ok());
+  const auto stack = ReadThemeFontStack(
+      feed->Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kFonts)),
+      style->font_families);
+  ASSERT_TRUE(stack.ok());
+  const auto fonts = BuildInterfaceFonts(nullptr, nullptr, nullptr, *stack);
+  ASSERT_TRUE(fonts.ok());
+  EXPECT_NE(fonts->face, fonts->system_face);
+  const auto shaped = fonts->shaper->Shape("م", TextDirection::kRightToLeft);
+  ASSERT_EQ(shaped.glyphs.size(), 1U);
+  EXPECT_NE(shaped.glyphs.front().glyph, 0U);
+  EXPECT_EQ(shaped.glyphs.front().face_id, 0U);
+  const auto bitmap =
+      fonts->face->Rasterise(shaped.glyphs.front().glyph, 24.0F);
+  ASSERT_TRUE(bitmap.has_value());
+  EXPECT_GT(bitmap->width, 0);
+}
+
+#ifdef LUX_TEST_THEME_FONTS
+TEST(InterfaceFontsTest, DrawsTheRegisteredFaceThenTheInheritedAndSystemFaces) {
+  std::ifstream fixture(LUX_TEST_THEME_FONTS, std::ios::binary);
+  const std::string bundle{std::istreambuf_iterator<char>(fixture),
+                           std::istreambuf_iterator<char>()};
+  std::vector<umbra::theme::Diagnostic> diagnostics;
+  auto files = umbra::theme::UnpackBundle(bundle, diagnostics);
+  ASSERT_TRUE(files.has_value());
+  const auto source = Fixture("noto_sans_hebrew_subset.ttf");
+  const auto sanitiser = umbra::theme::CreateOpenTypeSanitiser();
+  const auto packed =
+      sanitiser->Sanitise(std::string(source->begin(), source->end()),
+                          umbra::theme::FontMode::kPack);
+  ASSERT_TRUE(packed.ok);
+  const std::string stored = packed.bytes + "unused trailing data";
+  (*files)["fonts/face.ttf"] = stored;
+  const auto checked =
+      sanitiser->Sanitise(stored, umbra::theme::FontMode::kRuntime);
+  ASSERT_TRUE(checked.ok);
+  ASSERT_NE(stored, checked.bytes);
+  const auto runtime = umbra::theme::PackBundle(*files, diagnostics);
+  ASSERT_TRUE(runtime.has_value());
+  const auto store = umbra::theme::MakeRuntimeThemeStore({}, nullptr);
+  umbra::theme::RegistrationRequest request;
+  request.bundle = *runtime;
+  umbra::theme::RegisteredTheme registered;
+  ASSERT_TRUE(store->Register(request, registered, diagnostics));
+  umbra::theme::ThemeSelection selection;
+  selection.id = registered.id;
+  const auto feed = store->Open(selection, diagnostics);
+  ASSERT_NE(feed, nullptr);
+  const auto style = StyleOf(*feed);
+  ASSERT_TRUE(style.ok());
+  const auto stack = ReadThemeFontStack(
+      feed->Bodies().at(
+          static_cast<std::size_t>(umbra::theme::ThemeSection::kFonts)),
+      style->font_families);
+  ASSERT_TRUE(stack.ok());
+  ASSERT_EQ(stack->size(), 2U);
+  ASSERT_NE(stack->front(), nullptr);
+  EXPECT_EQ(std::string(stack->front()->begin(), stack->front()->end()),
+            checked.bytes);
+  auto fonts = BuildInterfaceFonts(Fixture("noto_sans_arabic_subset.ttf"),
+                                   nullptr, nullptr, *stack);
+  ASSERT_TRUE(fonts.ok());
+  auto builder = *UiOverlayBuilder::Create(fonts->face, 256);
+  builder->SetInterfaceFaces(fonts->face, fonts->system_face, nullptr,
+                             fonts->intermediate_faces);
+  DrawList list;
+  const std::array<std::string_view, 3> scripts{"ש", "م", "A"};
+  const std::array<std::size_t, 3> face_ids{0U, kSystemFaceId - 1U,
+                                            kSystemFaceId};
+  for (std::size_t i = 0; i < scripts.size(); ++i) {
+    const ShapedText shaped =
+        fonts->shaper->Shape(scripts.at(i), TextDirection::kAuto);
+    ASSERT_EQ(shaped.glyphs.size(), 1U);
+    const auto& glyph = shaped.glyphs.front();
+    ASSERT_NE(glyph.glyph, 0U);
+    EXPECT_EQ(glyph.face_id, face_ids.at(i));
+    list.DrawGlyph(glyph.glyph, Point{10.0F, 40.0F}, 24.0F,
+                   Rgba{1.0F, 1.0F, 1.0F, 1.0F}, glyph.face_id);
+  }
+  builder->SetDrawList(list);
+  const auto frame = builder->BuildOverlay(penumbra::desktop::OverlayTargetInfo{
+      .pixels = penumbra::desktop::PixelSize{.width = 200, .height = 100},
+      .pixel_density = 1.0F});
+  ASSERT_TRUE(frame.ok());
+  EXPECT_EQ(frame->vertices.size(), 18U);
+  EXPECT_EQ(builder->AtlasGlyphCount(), 3U);
+}
+#endif
 
 TEST(InterfaceFontsTest, AGlyphOfTheSystemFaceIsSkippedUntilOneIsSet) {
   auto builder = *UiOverlayBuilder::Create(

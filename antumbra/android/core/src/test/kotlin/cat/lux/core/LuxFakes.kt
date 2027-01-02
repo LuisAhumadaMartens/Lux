@@ -1,5 +1,6 @@
 package cat.lux.core
 
+import android.view.Surface
 import cat.lux.LuxEventType
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -9,11 +10,27 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 
 internal class FakeEntry(val longs: LongArray, val doubles: DoubleArray, val detail: String)
 
-internal class FakeBindings(val media: FakeMediaBindings = FakeMediaBindings()) :
-    LuxBindings, LuxMediaBindings by media {
+internal class FakeThemeBindings : LuxThemeBindings {
+    val registrations = mutableListOf<Triple<ByteArray, String?, Int>>()
+    var report: String? = ""
+    var reportAfterRegistration: String? = ""
+
+    override fun registerTheme(handle: Long, bundle: ByteArray, digest: ByteArray?, flags: Int) {
+        registrations.add(Triple(bundle.copyOf(), digest?.text(), flags))
+        report = reportAfterRegistration
+    }
+
+    override fun themeReport(handle: Long): ByteArray? = report?.utf8()
+}
+
+internal class FakeBindings(
+    val media: FakeMediaBindings = FakeMediaBindings(),
+    val themes: FakeThemeBindings = FakeThemeBindings(),
+) : LuxBindings, LuxMediaBindings by media, LuxThemeBindings by themes {
     val calls = mutableListOf<String>()
     val queue = ArrayDeque<FakeEntry>()
-    val settings = mutableMapOf("playback.lifecycle.pause_on_stop" to "true")
+    val settings =
+        mutableMapOf("playback.lifecycle.pause_on_stop" to "true", "playback.background.enabled" to "false")
     var source = ""
     var autoplay = false
     var loop = false
@@ -62,7 +79,17 @@ internal class FakeBindings(val media: FakeMediaBindings = FakeMediaBindings()) 
         queue.removeAll { it.longs[0] == 0L }
     }
 
-    override fun create(listener: Runnable, headless: Boolean): Long = 1
+    var diagnostics: LuxDiagnosticsAdapter? = null
+
+    override fun create(
+        listener: Runnable,
+        headless: Boolean,
+        transport: LuxHttpTransportAdapter?,
+        diagnostics: LuxDiagnosticsAdapter?,
+    ): Long {
+        this.diagnostics = diagnostics
+        return 1
+    }
 
     override fun destroy(handle: Long) {
         destroyed += 1
@@ -74,6 +101,10 @@ internal class FakeBindings(val media: FakeMediaBindings = FakeMediaBindings()) 
         calls.add("setSource")
         dropEvents()
         this.source = source.text()
+    }
+
+    override fun setVideoSurface(handle: Long, surface: Surface?) {
+        calls.add(if (surface == null) "setVideoSurface:none" else "setVideoSurface")
     }
 
     override fun load(handle: Long) {

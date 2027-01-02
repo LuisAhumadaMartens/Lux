@@ -66,6 +66,8 @@ bool IsVideoCodec(penumbra::CodecId codec_id) {
     case penumbra::CodecId::kEac3:
     case penumbra::CodecId::kFlac:
     case penumbra::CodecId::kMp3:
+    case penumbra::CodecId::kPcm:
+    case penumbra::CodecId::kAlac:
       return false;
   }
   return false;
@@ -370,6 +372,22 @@ absl::StatusOr<std::vector<RenditionCapability>> QueryAudioCapabilities(
         .preferred_output_mode = result->preferred_output_mode});
   }
   return results;
+}
+
+void AnnounceRendition(const manifest::Track& track,
+                       const penumbra::CapabilityProvider& capabilities) {
+  const bool is_video = track.type() == penumbra::StreamType::kVideo;
+  if (is_video) {
+    capabilities.ObserveRendition(track.id.Value(),
+                                  MakeCapabilityRequest(track));
+  }
+  for (const auto& codec : track.codecs) {
+    if (IsAudioCodec(codec::CodecIdOf(codec))) {
+      capabilities.ObserveRendition(track.id.Value(),
+                                    MakeAudioCapabilityRequest(track, codec));
+      return;
+    }
+  }
 }
 
 bool PlaysInOutputMode(const RenditionCapability& capability,

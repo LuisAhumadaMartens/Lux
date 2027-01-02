@@ -15,14 +15,14 @@ SCHEMA = check.load_json(ROOT / "design/contract/theme.schema.json")
 FIXTURES = check.load_fixtures(ROOT)
 CASES = check.load_json(ROOT / check.CASES)
 VALIDATOR = Validator(SCHEMA)
-TARGETS = set(CONTRACT["animations"]["targets"])
+ANIMATIONS = CONTRACT["animations"]
 
 
 def problems(fixture, *edits):
     manifest = copy.deepcopy(FIXTURES[fixture])
     for edit in edits:
         check.apply_edit(manifest, list(edit))
-    return check.manifest_errors(manifest, VALIDATOR, TARGETS)
+    return check.manifest_errors(manifest, VALIDATOR, ANIMATIONS)
 
 
 def disagreements(mutate_contract=None, mutate_schema=None):
@@ -56,15 +56,71 @@ class RepositoryTest(unittest.TestCase):
         self.assertGreaterEqual(len(names), 47)
         self.assertTrue(any(case["expect"] == "valid" for case in CASES))
         self.assertTrue(any(case["expect"] == "invalid" for case in CASES))
-        self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, TARGETS), [])
+        self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, ANIMATIONS), [])
 
     def test_the_schema_and_contract_share_one_version(self):
-        self.assertEqual(CONTRACT["contract"], 1)
+        self.assertEqual(CONTRACT["contract"], 3)
         self.assertEqual(CONTRACT["format"], 1)
         self.assertTrue(SCHEMA["$id"].endswith(f"/theme/{CONTRACT['format']}/theme.schema.json"))
 
 
 class AcceptanceTest(unittest.TestCase):
+    def test_control_spacing_settings(self):
+        self.assertEqual(problems(
+            "slate",
+            ("set", "/settings/ui.controls.spacing.gap_px", 22),
+            ("set", "/settings/ui.controls.spacing.side_px", 36),
+            ("set", "/settings/ui.controls.shadows", True),
+            ("set", "/settings/ui.time.separator", "dot"),
+            ("set", "/settings/ui.controls.centre_play", "glass"),
+            ("set", "/settings/ui.controls.glass", "awake"),
+            ("set", "/settings/ui.controls.auto_hide_touch_ms", 3000),
+            ("set", "/settings/ui.controls.auto_hide_tv_ms", 4000),
+            ("set", "/settings/ui.progress.ad_marks", "dot"),
+            ("set", "/settings/ui.spinner.size_px", 56),
+        ), [])
+        for key, value in {
+            "ui.controls.spacing.gap_px": -1,
+            "ui.controls.spacing.bottom_px": 257,
+            "ui.controls.spacing.captions_px": 257,
+            "ui.controls.shadows": "yes",
+            "ui.time.separator": "/",
+            "ui.controls.centre_play": "square",
+            "ui.controls.glass": True,
+            "ui.controls.auto_hide_touch_ms": -1,
+            "ui.controls.auto_hide_tv_ms": "slow",
+            "ui.progress.ad_marks": "line",
+            "ui.spinner.size_px": 257,
+        }.items():
+            with self.subTest(key=key):
+                self.assertTrue(problems("slate", ("set", "/settings/" + key, value)))
+
+    def test_progress_and_bottom_shade_settings(self):
+        self.assertEqual(problems(
+            "slate",
+            ("set", "/settings/ui.progress.rest_height_px", 4),
+            ("set", "/settings/ui.progress.awake_height_px", 8),
+            ("set", "/settings/ui.progress.rest_opacity", 0),
+            ("set", "/settings/ui.progress.near_opacity", 0.2),
+            ("set", "/settings/ui.progress.show_buffered", False),
+            ("set", "/settings/ui.surface.bottom_shade.height", 0.42),
+            ("set", "/settings/ui.surface.bottom_shade.smallest_height", 0.60),
+            ("set", "/settings/ui.surface.bottom_shade.rest_strength", 0.85),
+            ("set", "/settings/ui.surface.bottom_shade.near_strength", 1),
+        ), [])
+        for key, value in {
+            "ui.progress.rest_height_px": 4.5,
+            "ui.progress.awake_height_px": 65,
+            "ui.progress.near_opacity": -0.01,
+            "ui.progress.show_buffered": 1,
+            "ui.surface.bottom_shade.height": 1.01,
+            "ui.surface.bottom_shade.smallest_height": -0.01,
+            "ui.surface.bottom_shade.rest_strength": "0.85",
+        }.items():
+            with self.subTest(key=key):
+                path = "/settings/" + key
+                self.assertTrue(problems("slate", ("set", path, value)))
+
     def test_unknown_animation_target_is_rejected_in_both_motion_modes(self):
         targets = {
             "/animations/controls.show/tracks/0/target": "halo",
@@ -79,6 +135,71 @@ class AcceptanceTest(unittest.TestCase):
     def test_known_target_base_is_accepted_with_a_dotted_suffix(self):
         path = "/animations/controls.show/tracks/0/target"
         self.assertEqual(problems("slate", ("set", path, "region.test_part")), [])
+
+    def test_settings_menu_styles_and_slots(self):
+        version_two = ("set", "/requires/contract", 2)
+        for style in CONTRACT["settingsMenu"]["styles"]:
+            with self.subTest(style=style):
+                edit = ("set", "/settingsMenu", style)
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, version_two))
+        self.assertTrue(problems("slate", ("set", "/settingsMenu", "grid"), version_two))
+        self.assertTrue(problems("slate", ("set", "/settingsMenu", True), version_two))
+        for slot, target in (("open", "menu.categories"), ("page", "menu.page"),
+                             ("choice", "menu.selection"), ("close", "menu")):
+            with self.subTest(slot=slot):
+                path = f"/animations/menu.{slot}"
+                track = {"target": target, "property": "opacity", "keyframes": [
+                    {"at": 0, "value": 1 if slot == "close" else 0},
+                    {"at": 1, "value": 0 if slot == "close" else 1},
+                ]}
+                animation = {"duration_ms": 110, "tracks": [track]}
+                self.assertTrue(problems("slate", ("set", path, animation)))
+                self.assertFalse(problems("slate", ("set", path, animation), version_two))
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/target", "menu.quality")))
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/target", "icon")))
+                rest = 0 if slot == "close" else 1
+                self.assertTrue(problems("slate", ("set", path, animation), version_two,
+                                         ("set", f"{path}/tracks/0/keyframes/{rest}/value", 0)))
+                vector_track = {**track, "property": "trim", "keyframes": [
+                    {"at": 0, "value": [0, 0]}, {"at": 1, "value": [0, 1]},
+                ]}
+                self.assertTrue(problems("slate", ("set", path, {**animation, "tracks": [vector_track]}),
+                                         version_two))
+                self.assertTrue(problems("slate", ("set", path, {
+                    **animation, "reduced": animation}), version_two))
+
+    def test_contract_two_icons_need_the_new_contract(self):
+        for name in CONTRACT["icons"]["introduced"]:
+            with self.subTest(name=name):
+                edit = ("set", f"/icons/{name}", "icons/play.svg")
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
+
+    def test_strict_schema_rejects_bad_contract_two_slots_by_path(self):
+        cases = {
+            **{f"/icons/{name}": False for name in CONTRACT["icons"]["introduced"]},
+            "/settings/ui.controls.skip_feedback": "seconds",
+            "/statistics/surface": "glassless",
+            "/detailed": 0,
+            "/reconnecting": "drawer",
+        }
+        for path, value in cases.items():
+            with self.subTest(path=path):
+                edits = [("set", "/requires/contract", 2)]
+                if path.startswith("/statistics/"):
+                    edits.append(("set", "/statistics", {}))
+                self.assertTrue(any(message.startswith(f"{path}:")
+                                    for message in problems("slate", *edits, ("set", path, value))))
+
+    def test_reconnecting_uses_contract_two(self):
+        for style in CONTRACT["reconnecting"]["styles"]:
+            with self.subTest(style=style):
+                edit = ("set", "/reconnecting", style)
+                self.assertTrue(problems("slate", edit))
+                self.assertFalse(problems("slate", edit, ("set", "/requires/contract", 2)))
 
     def test_identity_members(self):
         self.assertTrue(problems("thread", ("remove", "/id")))
@@ -134,8 +255,27 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems("thread", ("remove", "/settings/ui.time.mode")))
         self.assertFalse(problems("thread", ("remove", "/settings/ui.controls.idle")))
 
+    def test_television_variants_need_contract_three_and_cannot_nest(self):
+        tv = {"duration_ms": 360, "tracks": [{
+            "target": "region.bottom", "property": "translate",
+            "bottom_height": {"extra_px": 45},
+            "keyframes": [{"at": 0, "value": [0, 1]}, {"at": 1, "value": [0, 0]}],
+        }]}
+        edit = ("set", "/animations", {"controls.show": {
+            "duration_ms": 250, "tracks": tv["tracks"], "tv": tv,
+        }})
+        contract = ("set", "/requires/contract", 3)
+        self.assertTrue(problems("thread", edit))
+        self.assertFalse(problems("thread", edit, contract))
+        self.assertTrue(problems("thread", edit, contract,
+                                 ("set", "/animations/controls.show/tv/tv", tv)))
+        self.assertTrue(problems("thread", edit, contract,
+                                 ("set", "/animations/controls.show/tv/tracks/0/target", "items")))
+
     def test_a_newer_contract_is_refused(self):
-        self.assertTrue(problems("thread", ("set", "/requires/contract", 2)))
+        self.assertTrue(problems("thread", ("set", "/requires/contract", 4)))
+        self.assertFalse(problems("thread", ("set", "/requires/contract", 3)))
+        self.assertFalse(problems("thread", ("set", "/requires/contract", 2)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 1)))
 
     def test_ambient_filter_selection_checks_the_stack(self):
@@ -144,6 +284,12 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(problems("harbour", ("set", "/settings/ui.video.fill.filter", "none")))
         self.assertTrue(problems(
             "harbour", ("set", "/options/dock/settings/bare/ui.video.fill.filter", "frost")))
+
+    def test_harbours_glass_stacks_pass_for_glass_and_fail_for_ambient_fill(self):
+        for stack in ("frost", "frost_refracted"):
+            with self.subTest(stack=stack):
+                self.assertFalse(problems("harbour", ("set", "/surfaces/dock/filter", stack)))
+                self.assertTrue(problems("harbour", ("set", "/settings/ui.video.fill.filter", stack)))
 
     def test_ambient_filter_selection_requires_a_string(self):
         for path in ("/settings/ui.video.fill.filter", "/options/dock/settings/bare/ui.video.fill.filter"):
@@ -192,7 +338,7 @@ class EditTest(unittest.TestCase):
 
 class CaseRunnerTest(unittest.TestCase):
     def run_cases(self, cases):
-        return check.case_errors(cases, FIXTURES, VALIDATOR, TARGETS)
+        return check.case_errors(cases, FIXTURES, VALIDATOR, ANIMATIONS)
 
     def test_wrong_expectations_are_reported(self):
         messages = self.run_cases([
@@ -211,7 +357,7 @@ class CaseRunnerTest(unittest.TestCase):
 
     def test_fixture_errors_name_the_fixture(self):
         broken = {"thread": {**FIXTURES["thread"], "id": 3}}
-        messages = check.fixture_errors(broken, VALIDATOR, TARGETS)
+        messages = check.fixture_errors(broken, VALIDATOR, ANIMATIONS)
         self.assertTrue(messages)
         self.assertTrue(all(message.startswith("fixture thread:") for message in messages))
 
@@ -227,7 +373,7 @@ class AgreementTest(unittest.TestCase):
 
     def test_versions(self):
         self.expect("format", lambda c: c.update(format=2))
-        self.expect("requires.contract", lambda c: c.update(contract=2))
+        self.expect("requires.contract", lambda c: c.update(contract=4))
         self.expect("schemes", lambda c: c["schemes"].append("sepia"))
 
     def test_token_context_dimensions_and_values(self):
@@ -246,7 +392,8 @@ class AgreementTest(unittest.TestCase):
         self.expect("both replaceable and a route", lambda c: c["icons"]["replaceable"].append("cast"))
 
     def test_controls(self):
-        self.expect("controls: only the contract has captions", lambda c: c["controls"]["placeable"].append("captions"))
+        self.expect("controls: only the contract has sleep_timer",
+                    lambda c: c["controls"]["placeable"].append("sleep_timer"))
         self.expect("both placeable and unplaceable", lambda c: c["controls"]["unplaceable"].append("mute"))
 
     def test_layout_vocabulary_and_limits(self):
@@ -355,7 +502,7 @@ class AgreementTest(unittest.TestCase):
 
 
 class TokenAndIconTest(unittest.TestCase):
-    catalogue = token_model.load(ROOT / "themes/classic/tokens")
+    catalogue = token_model.load(ROOT / "tools/design/tokens")
 
     def test_the_contract_lists_every_token_with_its_type(self):
         self.assertEqual(check.token_errors(CONTRACT, self.catalogue), [])

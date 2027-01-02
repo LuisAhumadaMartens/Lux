@@ -16,10 +16,11 @@ export const LuxUiThemeSection = Object.freeze({
   THEME_TOKENS: 7,
   THEME_ICONS: 8,
   THEME_ANIMATIONS: 9,
-  THEME_SURFACES: 10
+  THEME_SURFACES: 10,
+  THEME_FONTS: 14
 });
 
-export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12 });
+export const LuxUiViewSection = Object.freeze({ LAYOUT: 11, PROGRESS: 12, ANIMATION: 15 });
 export const LuxUiSizeSection = Object.freeze({ SIZE: 13 });
 
 export const LuxUiScheme = Object.freeze({ DARK: 0, LIGHT: 1 });
@@ -56,7 +57,7 @@ export const LuxUiAdEvent = Object.freeze({
   BREAK_END: 6
 });
 
-export const LuxUiAdFlag = Object.freeze({ SKIPPABLE: 1, PROVIDER_RENDERS_UI: 2, PROVIDER_OWNS_SKIP: 4 });
+export const LuxUiAdFlag = Object.freeze({ SKIPPABLE: 1, PROVIDER_RENDERS_UI: 2, PROVIDER_OWNS_SKIP: 4, CLICK_THROUGH: 8 });
 
 export const LuxUiEffect = Object.freeze({
   REQUEST_PRESENTATION: 0,
@@ -67,7 +68,8 @@ export const LuxUiEffect = Object.freeze({
   SET_CAPTION_MIRRORING: 5,
   AD_CLICK_THROUGH: 6,
   AD_PAUSE: 7,
-  AD_RESUME: 8
+  AD_RESUME: 8,
+  PLAY_NEXT: 9
 });
 
 export const LuxUiIntent = Object.freeze({
@@ -116,7 +118,23 @@ export const LuxUiIntent = Object.freeze({
   SEEK_TO_LIVE: 42,
   AD_CLICK_THROUGH: 43,
   POINTER_TRACK_DISTANCE: 44,
-  CYCLE_TIME_MODE: 45
+  CYCLE_TIME_MODE: 45,
+  USE_INPUT: 46,
+  DISMISS_NOTICE: 47,
+  PLAY_NEXT: 48,
+  CANCEL_UP_NEXT: 49,
+  REPORT_UP_NEXT: 50,
+  STATISTICS_HOLD_BEGIN: 51,
+  STATISTICS_HOLD_MOVE: 52,
+  STATISTICS_HOLD_END: 53,
+  STATISTICS_HOLD_CANCEL: 54,
+  STATISTICS_SHOW_CODE: 55,
+  STATISTICS_ENTER_CODE: 56,
+  STATISTICS_CLOSE: 57,
+  REPORT_AD_VOLUME: 58,
+  TOGGLE_ERROR_DETAILS: 59,
+  POINTER_LEFT_PLAYER: 60,
+  POINTER_ENTERED_PLAYER: 61
 });
 
 export const luxUiSectionNames = Object.freeze([
@@ -127,7 +145,9 @@ const sectionIds = new Map([
   ...luxUiSectionNames.map((name, index) => [name, index]),
   ...Object.entries(LuxUiThemeSection).map(([name, index]) => [name.toLowerCase(), index]),
   ["layout", LuxUiViewSection.LAYOUT],
-  ["progress", LuxUiViewSection.PROGRESS]
+  ["progress", LuxUiViewSection.PROGRESS],
+  ["animation", LuxUiViewSection.ANIMATION],
+  ["size", LuxUiSizeSection.SIZE]
 ]);
 
 const contextFields = Object.freeze([
@@ -138,7 +158,7 @@ const contextFields = Object.freeze([
   ["dynamicRange", LuxUiDynamicRange]
 ]);
 
-const sectionCount = 14;
+const sectionCount = 16;
 const contextsSize = 4 + contextFields.length * 4;
 
 const statusInvalidArgument = 1;
@@ -150,7 +170,7 @@ const configSize = 16;
 const intentSize = 24;
 const frameSize = 16 + sectionCount * 8;
 const effectSize = 24;
-const adEventSize = 40;
+const adEventSize = 48;
 const uint32Max = 2 ** 32 - 1;
 const adEventTypes = Object.freeze({
   adbreakstart: LuxUiAdEvent.BREAK_START,
@@ -352,6 +372,9 @@ export class LuxUi extends EventTarget {
       if (frame.changed !== 0) {
         this.dispatchEvent(new CustomEvent("frame", { detail: frame }));
       }
+      if (!this.released) {
+        this.drainEffects();
+      }
     };
     try {
       this.intentPointer = allocate(module, intentSize);
@@ -443,6 +466,19 @@ export class LuxUi extends EventTarget {
     this.finish(this.module._lux_ui_notify_presentation(this.handle, resolved), "UI presentation");
   }
 
+  reportPresentationAvailable(mode, available) {
+    this.ensureLive();
+    const resolved = resolveName(LuxUiPresentation, mode, "presentation mode");
+    if (typeof available !== "boolean") {
+      throw new TypeError("Presentation availability must be a boolean");
+    }
+    const module = this.module;
+    if (typeof module._lux_ui_report_presentation_available !== "function") {
+      throw new LuxBindingError(statusUnsupported, "UI presentation availability");
+    }
+    this.finish(module._lux_ui_report_presentation_available(this.handle, resolved, available ? 1 : 0), "UI presentation availability");
+  }
+
   reportGamut(gamut) {
     this.ensureLive();
     const resolved = resolveName(LuxUiGamut, gamut, "gamut");
@@ -487,7 +523,8 @@ export class LuxUi extends EventTarget {
     }
     const flags = (event.skippable === true ? LuxUiAdFlag.SKIPPABLE : 0)
       | (event.providerRendersUi === true ? LuxUiAdFlag.PROVIDER_RENDERS_UI : 0)
-      | (event.providerOwnsSkip === true ? LuxUiAdFlag.PROVIDER_OWNS_SKIP : 0);
+      | (event.providerOwnsSkip === true ? LuxUiAdFlag.PROVIDER_OWNS_SKIP : 0)
+      | (event.clickThrough === true ? LuxUiAdFlag.CLICK_THROUGH : 0);
     const pointer = allocate(module, adEventSize);
     let status;
     try {
@@ -500,6 +537,7 @@ export class LuxUi extends EventTarget {
       module.HEAPU32[base + 5] = 0;
       module.HEAPF64[(pointer + 24) >>> 3] = adSeconds(event.currentTime);
       module.HEAPF64[(pointer + 32) >>> 3] = adSeconds(event.skipOffset);
+      module.HEAPF64[(pointer + 40) >>> 3] = adSeconds(event.duration);
       status = module._lux_ui_report_ad_event(this.handle, pointer);
     } finally {
       module._free(pointer);

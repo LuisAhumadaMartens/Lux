@@ -4,14 +4,15 @@
 #include <SheenBidi/SBCodepointSequence.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <memory>
-#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -310,38 +311,100 @@ void AppendCodepoint(std::string& output, uint32_t codepoint) {
   }
 }
 
-bool DecodeEntity(std::string_view entity, std::string& output) {
-  if (entity.size() > 1 && entity[0] == '#') {
-    std::string_view digits = entity.substr(1);
-    uint32_t base = 10;
-    if (!digits.empty() && (digits[0] == 'x' || digits[0] == 'X')) {
-      digits.remove_prefix(1);
-      base = 16;
+constexpr std::string_view kLatin1ReferenceNames =
+    "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy "
+    "reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm "
+    "raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring "
+    "AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde "
+    "Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml "
+    "Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil "
+    "egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve "
+    "oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute "
+    "thorn yuml";
+constexpr uint32_t kFirstLatin1Reference = 0xA0;
+
+struct NamedReference {
+  std::string_view name;
+  uint32_t codepoint = 0;
+};
+
+constexpr std::array<NamedReference, 10> kMarkupReferences{
+    {{.name = "amp", .codepoint = '&'},
+     {.name = "AMP", .codepoint = '&'},
+     {.name = "lt", .codepoint = '<'},
+     {.name = "LT", .codepoint = '<'},
+     {.name = "gt", .codepoint = '>'},
+     {.name = "GT", .codepoint = '>'},
+     {.name = "quot", .codepoint = '"'},
+     {.name = "QUOT", .codepoint = '"'},
+     {.name = "COPY", .codepoint = 0xA9},
+     {.name = "REG", .codepoint = 0xAE}}};
+
+NamedReference LegacyReferencePrefix(std::string_view name) {
+  for (const NamedReference& reference : kMarkupReferences) {
+    if (name.starts_with(reference.name)) {
+      return reference;
     }
-    uint32_t codepoint = 0;
-    if (Unsigned(digits, base, &codepoint) && codepoint <= 0x10FFFF &&
-        (codepoint < 0xD800 || codepoint > 0xDFFF)) {
-      AppendCodepoint(output, codepoint);
-      return true;
+  }
+  uint32_t codepoint = kFirstLatin1Reference;
+  std::string_view names = kLatin1ReferenceNames;
+  while (!names.empty()) {
+    const std::string_view candidate = names.substr(0, names.find(' '));
+    if (name.starts_with(candidate)) {
+      return {.name = candidate, .codepoint = codepoint};
     }
-    return false;
+    names.remove_prefix(std::min(candidate.size() + 1, names.size()));
+    ++codepoint;
   }
-  if (entity == "nbsp") {
-    output += "\xC2\xA0";
-  } else if (entity == "lrm") {
-    output += "\xE2\x80\x8E";
-  } else if (entity == "rlm") {
-    output += "\xE2\x80\x8F";
-  } else if (entity == "amp") {
-    output.push_back('&');
-  } else if (entity == "lt") {
-    output.push_back('<');
-  } else if (entity == "gt") {
-    output.push_back('>');
-  } else {
-    return false;
+  return {};
+}
+
+bool IsAsciiAlphanumeric(char character) {
+  return (character >= '0' && character <= '9') ||
+         (character >= 'a' && character <= 'z') ||
+         (character >= 'A' && character <= 'Z');
+}
+
+constexpr size_t kMaxNumericReferenceBytes = 12;
+
+size_t DecodeNumericReference(std::string_view text, std::string& output) {
+  const size_t end = text.substr(0, kMaxNumericReferenceBytes).find(';');
+  if (end == std::string_view::npos) {
+    return 0;
   }
-  return true;
+  std::string_view digits = text.substr(1, end - 1);
+  uint32_t base = 10;
+  if (!digits.empty() && (digits[0] == 'x' || digits[0] == 'X')) {
+    digits.remove_prefix(1);
+    base = 16;
+  }
+  uint32_t codepoint = 0;
+  if (!Unsigned(digits, base, &codepoint) || codepoint > 0x10FFFF ||
+      (codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
+    return 0;
+  }
+  AppendCodepoint(output, codepoint);
+  return end + 1;
+}
+
+size_t DecodeNamedReference(std::string_view text, std::string& output) {
+  size_t length = 0;
+  while (length < text.size() && IsAsciiAlphanumeric(text[length])) {
+    ++length;
+  }
+  const std::string_view name = text.substr(0, length);
+  const bool terminated = length < text.size() && text[length] == ';';
+  if (terminated && (name == "lrm" || name == "rlm")) {
+    AppendCodepoint(output, name == "lrm" ? 0x200E : 0x200F);
+    return length + 1;
+  }
+  const NamedReference reference = LegacyReferencePrefix(name);
+  if (reference.name.empty() ||
+      (terminated && reference.name.size() != length)) {
+    return 0;
+  }
+  AppendCodepoint(output, reference.codepoint);
+  return reference.name.size() + (terminated ? 1 : 0);
 }
 
 std::string Decode(std::string_view text) {
@@ -352,13 +415,14 @@ std::string Decode(std::string_view text) {
       output.push_back(text[position++]);
       continue;
     }
-    const size_t end = text.find(';', position + 1);
-    if (end == std::string_view::npos || end - position > 12 ||
-        !DecodeEntity(text.substr(position + 1, end - position - 1), output)) {
-      output.push_back(text[position++]);
-      continue;
+    const std::string_view reference = text.substr(position + 1);
+    const size_t consumed = reference.starts_with('#')
+                                ? DecodeNumericReference(reference, output)
+                                : DecodeNamedReference(reference, output);
+    if (consumed == 0) {
+      output.push_back('&');
     }
-    position = end + 1;
+    position += consumed + 1;
   }
   return output;
 }
@@ -368,35 +432,43 @@ struct CueTextState {
   bool bold = false;
   bool italic = false;
   bool underline = false;
+  bool in_class_span = false;
   std::string voice;
   std::string language;
   std::vector<std::string> classes;
-  double timestamp = 0.0;
-  bool has_timestamp = false;
   bool annotation = false;
 };
 
-void FlushCueText(std::string& segment, const CueTextState& state,
-                  std::vector<StyledTextRun>& runs, std::string& annotation) {
-  if (segment.empty()) {
+struct CueText {
+  std::vector<StyledTextRun> runs;
+  std::vector<uint8_t> class_spans;
+  std::string annotation;
+  std::string segment;
+  double timestamp = 0.0;
+  bool has_timestamp = false;
+};
+
+void FlushCueText(const CueTextState& state, CueText& output) {
+  if (output.segment.empty()) {
     return;
   }
   if (state.annotation) {
-    annotation += Decode(segment);
+    output.annotation += Decode(output.segment);
   } else {
     StyledTextRun run;
-    run.text = Decode(segment);
+    run.text = Decode(output.segment);
     run.bold = state.bold;
     run.italic = state.italic;
     run.underline = state.underline;
     run.voice = state.voice;
     run.language = state.language;
     run.classes = state.classes;
-    run.timestamp = state.timestamp;
-    run.has_timestamp = state.has_timestamp;
-    runs.push_back(std::move(run));
+    run.timestamp = output.timestamp;
+    run.has_timestamp = output.has_timestamp;
+    output.runs.push_back(std::move(run));
+    output.class_spans.push_back(state.in_class_span ? 1 : 0);
   }
-  segment.clear();
+  output.segment.clear();
 }
 
 bool SupportedCueTag(std::string_view tag) {
@@ -404,11 +476,37 @@ bool SupportedCueTag(std::string_view tag) {
          tag == "ruby" || tag == "rt" || tag == "v" || tag == "lang";
 }
 
+constexpr std::string_view kCueTagSpaces = " \t\n\f\r";
+
+bool IsCueTagSpace(char character) {
+  return kCueTagSpaces.find(character) != std::string_view::npos;
+}
+
+std::string CollapseSpaces(std::string_view value) {
+  std::string output;
+  bool pending_space = false;
+  for (const char character : value) {
+    if (IsCueTagSpace(character)) {
+      pending_space = !output.empty();
+      continue;
+    }
+    if (pending_space) {
+      output.push_back(' ');
+      pending_space = false;
+    }
+    output.push_back(character);
+  }
+  return output;
+}
+
 bool OpenCueTag(std::string_view body, std::vector<CueTextState>& stack,
                 size_t max_depth) {
-  const size_t separator = body.find_first_of(" .");
-  const std::string_view tag = body.substr(0, separator);
-  if (!SupportedCueTag(tag)) {
+  const size_t head_size =
+      std::min(body.find_first_of(kCueTagSpaces), body.size());
+  const std::string_view head = body.substr(0, head_size);
+  const size_t dot = head.find('.');
+  const std::string_view tag = head.substr(0, dot);
+  if (!SupportedCueTag(tag) || (tag == "rt" && stack.back().tag != "ruby")) {
     return true;
   }
   if (stack.size() > max_depth) {
@@ -416,111 +514,75 @@ bool OpenCueTag(std::string_view body, std::vector<CueTextState>& stack,
   }
   CueTextState next = stack.back();
   next.tag = std::string(tag);
-  if (tag == "b") {
-    next.bold = true;
-  }
-  if (tag == "i") {
-    next.italic = true;
-  }
-  if (tag == "u") {
-    next.underline = true;
-  }
-  if (tag == "rt") {
-    next.annotation = true;
-  }
-  if (tag == "c" && separator != std::string_view::npos &&
-      body[separator] == '.') {
-    for (const std::string_view class_name :
-         Split(body.substr(separator + 1), '.')) {
+  next.bold = next.bold || tag == "b";
+  next.italic = next.italic || tag == "i";
+  next.underline = next.underline || tag == "u";
+  next.in_class_span = next.in_class_span || tag == "c";
+  next.annotation = next.annotation || tag == "rt";
+  if (dot != std::string_view::npos) {
+    for (const std::string_view class_name : Split(head.substr(dot + 1), '.')) {
       if (!class_name.empty()) {
         next.classes.emplace_back(class_name);
       }
     }
   }
-  if ((tag == "v" || tag == "lang") && separator != std::string_view::npos) {
-    const std::string value(body.substr(separator + 1));
+  if (tag == "v" || tag == "lang") {
+    std::string value = CollapseSpaces(Decode(body.substr(head_size)));
     if (tag == "v") {
-      next.voice = value;
+      next.voice = std::move(value);
     } else {
-      next.language = value;
+      next.language = std::move(value);
     }
   }
   stack.push_back(std::move(next));
   return true;
 }
 
-void CloseCueTag(std::string_view body, std::vector<CueTextState>& stack) {
-  const std::string tag(body.substr(1));
-  const auto found =
-      std::ranges::find(stack | std::views::reverse, tag, &CueTextState::tag);
-  if (found != (stack | std::views::reverse).end()) {
-    const auto offset = std::distance(stack.begin(), found.base()) - 1;
-    stack.erase(stack.begin() + offset, stack.end());
+void CloseCueTag(std::string_view tag, std::vector<CueTextState>& stack) {
+  if (stack.size() > 1 && stack.back().tag == tag) {
+    stack.pop_back();
+  } else if (tag == "ruby" && stack.back().tag == "rt") {
+    stack.pop_back();
+    stack.pop_back();
   }
 }
 
 bool ConsumeCueToken(std::string_view text, size_t* position,
                      std::vector<CueTextState>& stack, size_t max_depth,
-                     std::vector<StyledTextRun>& runs, std::string& segment,
-                     std::string& annotation, bool* valid) {
+                     CueText& output) {
+  FlushCueText(stack.back(), output);
   if (text.substr(*position, 4) == "<!--") {
-    FlushCueText(segment, stack.back(), runs, annotation);
     const size_t end = text.find("-->", *position + 4);
-    if (end == std::string_view::npos) {
-      *position = text.size();
-    } else {
-      *position = end + 3;
-    }
+    *position = end == std::string_view::npos ? text.size() : end + 3;
     return true;
   }
-  const size_t end = text.find('>', *position + 1);
-  if (end == std::string_view::npos) {
-    return false;
-  }
+  const size_t end = std::min(text.find('>', *position + 1), text.size());
   const std::string_view body = text.substr(*position + 1, end - *position - 1);
-  FlushCueText(segment, stack.back(), runs, annotation);
-  if (body.starts_with("--")) {
-    *position = end + 1;
-    return true;
-  }
+  *position = std::min(end + 1, text.size());
   double timestamp = 0.0;
   if (Timestamp(body, &timestamp)) {
-    stack.back().timestamp = timestamp;
-    stack.back().has_timestamp = true;
-    *position = end + 1;
-    return true;
+    output.timestamp = timestamp;
+    output.has_timestamp = true;
+  } else if (body.starts_with('/')) {
+    CloseCueTag(body.substr(1), stack);
+  } else {
+    return OpenCueTag(body, stack, max_depth);
   }
-  if (body.size() > 1 && body.front() == '/') {
-    CloseCueTag(body, stack);
-  } else if (!OpenCueTag(body, stack, max_depth)) {
-    *valid = false;
-    return true;
-  }
-  *position = end + 1;
   return true;
 }
 
-std::vector<StyledTextRun> ParseCueText(std::string_view text, TextCue* cue,
-                                        size_t max_depth, bool* valid) {
+bool ParseCueText(std::string_view text, size_t max_depth, CueText& output) {
   std::vector<CueTextState> stack(1);
-  std::vector<StyledTextRun> runs;
-  std::string segment;
-  std::string annotation;
   size_t position = 0;
   while (position < text.size()) {
-    if (text[position] == '<' &&
-        ConsumeCueToken(text, &position, stack, max_depth, runs, segment,
-                        annotation, valid)) {
-      if (!*valid) {
-        return {};
-      }
-      continue;
+    if (text[position] != '<') {
+      output.segment.push_back(text[position++]);
+    } else if (!ConsumeCueToken(text, &position, stack, max_depth, output)) {
+      return false;
     }
-    segment.push_back(text[position++]);
   }
-  FlushCueText(segment, stack.back(), runs, annotation);
-  cue->ruby_annotation = std::move(annotation);
-  return runs;
+  FlushCueText(stack.back(), output);
+  return true;
 }
 
 bool CueIsRightToLeft(const std::vector<StyledTextRun>& runs) {
@@ -584,7 +646,7 @@ class WebVttParser::Impl {
       result.warnings.push_back({line_number, "line exceeds configured limit"});
       line.clear();
     }
-    ++line_number;
+    const size_t current_line = line_number++;
     if (!signature_read) {
       signature_read = true;
       if (line != "WEBVTT" && !line.starts_with("WEBVTT ") &&
@@ -605,13 +667,14 @@ class WebVttParser::Impl {
         block_lines = 1;
         block_seen_arrow = true;
         block_size = line.size();
+        block_first_line = current_line;
         block.push_back(std::move(line));
       } else if (header_bytes + line.size() <= options.max_cue_text_bytes) {
         header_bytes += line.size();
         result.header_metadata.push_back(std::move(line));
       } else {
         result.warnings.push_back(
-            {line_number, "header metadata limit exceeded"});
+            {current_line, "header metadata limit exceeded"});
       }
       return;
     }
@@ -632,7 +695,7 @@ class WebVttParser::Impl {
         options.max_cue_text_bytes + options.max_line_bytes;
     if (line.size() > max_block_bytes - block_size) {
       result.warnings.push_back(
-          {line_number, "block exceeds configured limit"});
+          {current_line, "block exceeds configured limit"});
       block.clear();
       block_size = 0;
       ignoring_block = true;
@@ -642,7 +705,76 @@ class WebVttParser::Impl {
       return;
     }
     block_size += line.size();
+    if (block.empty()) {
+      block_first_line = current_line;
+    }
     block.push_back(std::move(line));
+  }
+
+  void Close() {
+    if (finished) {
+      return;
+    }
+    if (!bom_resolved) {
+      ResolveByteOrderMark(callback);
+    }
+    if (!partial.empty()) {
+      AddLine(std::move(partial), callback);
+    }
+    ProcessBlock(callback);
+    if (!signature_read) {
+      result.warnings.push_back({1, "missing WEBVTT signature"});
+    }
+    finished = true;
+  }
+
+  void ReadWvttHeader(std::string_view header) {
+    if (header.size() >
+        std::max(options.max_cue_text_bytes, options.max_line_bytes)) {
+      result.warnings.push_back({0, "wvtt header exceeds configured limit"});
+      return;
+    }
+    if (header.empty()) {
+      return;
+    }
+    for (char const byte : header) {
+      AddByte(byte, callback);
+    }
+    Close();
+  }
+
+  [[nodiscard]] bool CompleteCue(std::string_view settings,
+                                 const std::string& text, size_t line,
+                                 TextCue* cue) {
+    ParseCueSettings(settings, cue);
+    ResolveCueRegion(cue);
+    if (text.size() > options.max_cue_text_bytes ||
+        cue_count >= options.max_cues) {
+      result.warnings.push_back({line, "cue limit exceeded"});
+      return false;
+    }
+    CueText parsed;
+    if (options.parse_cue_text) {
+      if (!ParseCueText(text, options.max_nesting_depth, parsed)) {
+        result.warnings.push_back({line, "cue text nesting limit exceeded"});
+        return false;
+      }
+      cue->runs = std::move(parsed.runs);
+      cue->ruby_annotation = std::move(parsed.annotation);
+    } else if (!text.empty()) {
+      StyledTextRun run;
+      run.text = text;
+      cue->runs.push_back(std::move(run));
+    }
+    if (!cue_styles_ready) {
+      cue_styles = WebVttCueStyleSheet(result.styles);
+      cue_styles_ready = true;
+    }
+    cue_styles.Apply(cue->runs, parsed.class_spans);
+    cue->right_to_left = CueIsRightToLeft(cue->runs);
+    cue->constrain_size_to_anchor = true;
+    ++cue_count;
+    return true;
   }
 
   void FlushBlock(const std::function<void(TextCue)>& callback) {
@@ -949,48 +1081,26 @@ class WebVttParser::Impl {
       id = block[0];
     }
     if (timing_index >= block.size()) {
-      result.warnings.push_back(
-          {line_number - block.size(), "cue has no timestamp"});
+      result.warnings.push_back({block_first_line, "cue has no timestamp"});
       return;
     }
     TextCue cue;
     std::string_view settings;
     if (!ParseCueTiming(block[timing_index], &cue, &settings)) {
-      result.warnings.push_back(
-          {line_number - block.size(), "invalid cue timestamp"});
+      result.warnings.push_back({block_first_line, "invalid cue timestamp"});
       return;
     }
     cue.id = StableHash(id + std::to_string(cue.start_time) +
                         std::to_string(cue_count));
-    ParseCueSettings(settings, &cue);
-    ResolveCueRegion(&cue);
-    const std::string text = JoinBlock(timing_index + 1, '\n');
-    if (text.size() > options.max_cue_text_bytes ||
-        cue_count >= options.max_cues) {
-      result.warnings.push_back(
-          {line_number - block.size(), "cue limit exceeded"});
+    if (!CompleteCue(settings, JoinBlock(timing_index + 1, '\n'),
+                     block_first_line, &cue)) {
       return;
     }
-    bool valid = true;
-    cue.runs = ParseCueText(text, &cue, options.max_nesting_depth, &valid);
-    if (!valid) {
-      result.warnings.push_back(
-          {line_number - block.size(), "cue text nesting limit exceeded"});
-      return;
-    }
-    if (!cue_styles_ready) {
-      cue_styles = WebVttCueStyleSheet(result.styles);
-      cue_styles_ready = true;
-    }
-    cue_styles.Apply(cue.runs);
-    cue.right_to_left = CueIsRightToLeft(cue.runs);
-    cue.constrain_size_to_anchor = true;
-    ++cue_count;
     if (callback) {
       callback(std::move(cue));
     } else {
       result.warnings.push_back(
-          {line_number - block.size(), "cue has no output callback"});
+          {block_first_line, "cue has no output callback"});
     }
   }
 
@@ -1022,6 +1132,7 @@ class WebVttParser::Impl {
   size_t block_size = 0;
   size_t header_bytes = 0;
   size_t line_number = 1;
+  size_t block_first_line = 0;
   bool signature_read = false;
   bool header_done = false;
   bool invalid_signature = false;
@@ -1056,19 +1167,7 @@ void WebVttParser::Feed(std::string_view bytes,
 }
 
 WebVttResult WebVttParser::Finish() {
-  if (!impl_->finished) {
-    if (!impl_->bom_resolved) {
-      impl_->ResolveByteOrderMark(impl_->callback);
-    }
-    if (!impl_->partial.empty()) {
-      impl_->AddLine(std::move(impl_->partial), impl_->callback);
-    }
-    impl_->ProcessBlock(impl_->callback);
-    if (!impl_->signature_read) {
-      impl_->result.warnings.push_back({1, "missing WEBVTT signature"});
-    }
-    impl_->finished = true;
-  }
+  impl_->Close();
   return std::move(impl_->result);
 }
 
@@ -1100,6 +1199,7 @@ struct WvttCueBox {
   std::string payload;
   std::string settings;
   std::string identifier;
+  std::string source_id;
   bool has_payload = false;
 };
 
@@ -1122,66 +1222,155 @@ bool ParseCueBox(std::string_view body, WvttCueBox* cue) {
       cue->settings.assign(content);
     } else if (type == "iden") {
       cue->identifier.assign(content);
+    } else if (type == "vsid") {
+      cue->source_id.assign(content);
     }
     offset += size;
   }
   return true;
 }
 
-std::string TwoDigits(uint64_t value) {
-  std::string text = std::to_string(value);
-  if (text.size() < 2) {
-    text.insert(text.begin(), '0');
+struct WvttSampleEntry {
+  std::string_view header;
+  std::string_view source_label;
+};
+
+WvttSampleEntry ReadWvttSampleEntry(std::string_view boxes) {
+  WvttSampleEntry entry;
+  size_t offset = 0;
+  while (boxes.size() - offset >= 8) {
+    const uint32_t size = BoxSize(boxes, offset);
+    if (size < 8 || size > boxes.size() - offset) {
+      break;
+    }
+    const std::string_view type = boxes.substr(offset + 4, 4);
+    const std::string_view content = boxes.substr(offset + 8, size - 8);
+    if (type == "vttC") {
+      entry.header = content;
+    } else if (type == "vlab") {
+      entry.source_label = content;
+    }
+    offset += size;
+  }
+  return entry;
+}
+
+void KeyWvttCue(const WvttCueBox& box, const std::string& description_key,
+                std::map<uint64_t, uint32_t>* occurrences, TextCue* cue,
+                std::map<uint64_t, uint64_t>* split_keys) {
+  const uint64_t contents = StableHash(
+      description_key + '\n' + std::to_string(StableHash(box.identifier)) +
+      '\n' + std::to_string(StableHash(box.settings)) + '\n' +
+      std::to_string(StableHash(box.payload)) + '\n' + box.source_id);
+  const std::string fields = std::to_string(contents) + '\n' +
+                             std::to_string(cue->start_time) + '\n' +
+                             std::to_string(cue->end_time);
+  const uint32_t occurrence = (*occurrences)[StableHash(fields)]++;
+  cue->id = StableHash(fields + '\n' + std::to_string(occurrence));
+  if (!box.source_id.empty()) {
+    split_keys->emplace(cue->id, contents);
+  }
+}
+
+std::string NormaliseBlockText(std::string_view bytes) {
+  std::string text;
+  text.reserve(bytes.size());
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    if (bytes[i] == '\r') {
+      text.push_back('\n');
+      if (i + 1 < bytes.size() && bytes[i + 1] == '\n') {
+        ++i;
+      }
+    } else if (bytes[i] == '\0') {
+      text += "\xEF\xBF\xBD";
+    } else {
+      text.push_back(bytes[i]);
+    }
   }
   return text;
 }
 
-std::string ThreeDigits(uint64_t value) {
-  std::string text = std::to_string(value);
-  while (text.size() < 3) {
-    text.insert(text.begin(), '0');
+std::string NormalisePayload(std::string_view bytes) {
+  std::string text = NormaliseBlockText(bytes);
+  while (text.ends_with('\n')) {
+    text.pop_back();
   }
   return text;
 }
 
-std::string FormatTimestamp(double seconds) {
-  const auto millis = static_cast<uint64_t>(seconds * 1000.0);
-  const uint64_t hours = millis / 3600000;
-  const uint64_t minutes = (millis / 60000) % 60;
-  const uint64_t whole_seconds = (millis / 1000) % 60;
-  const uint64_t remainder = millis % 1000;
-  return TwoDigits(hours) + ":" + TwoDigits(minutes) + ":" +
-         TwoDigits(whole_seconds) + "." + ThreeDigits(remainder);
-}
-
-void MergeParsed(WebVttResult parsed, WebVttResult* output) {
-  output->cues.insert(output->cues.end(),
-                      std::make_move_iterator(parsed.cues.begin()),
-                      std::make_move_iterator(parsed.cues.end()));
-  output->warnings.insert(output->warnings.end(),
-                          std::make_move_iterator(parsed.warnings.begin()),
-                          std::make_move_iterator(parsed.warnings.end()));
-}
-
-WebVttResult ParseWvttCue(const WvttCueBox& cue, double start_time,
-                          double end_time, WebVttOptions options) {
-  std::string document = "WEBVTT\n\n";
-  if (!cue.identifier.empty()) {
-    document += cue.identifier + "\n";
+bool HasOverlongLine(std::string_view payload, size_t limit) {
+  while (payload.size() > limit) {
+    const size_t newline = payload.find('\n');
+    if (newline > limit) {
+      return true;
+    }
+    payload.remove_prefix(newline + 1);
   }
-  document += FormatTimestamp(start_time) + " --> " + FormatTimestamp(end_time);
-  if (!cue.settings.empty()) {
-    document += " " + cue.settings;
-  }
-  document += "\n" + cue.payload + "\n";
-  return WebVttParser::Parse(document, options);
+  return false;
 }
 
+}
+
+WebVttResult WebVttParser::ParseMatroskaBlock(std::string_view header,
+                                              std::string_view block,
+                                              double start_time,
+                                              double end_time,
+                                              WebVttOptions options) {
+  WebVttResult result;
+  if (!std::isfinite(start_time) || !std::isfinite(end_time) ||
+      start_time < 0 || end_time < start_time) {
+    result.warnings.push_back({0, "invalid sample interval"});
+    return result;
+  }
+  WebVttParser parser(options);
+  Impl& impl = *parser.impl_;
+  if (block.size() >
+          impl.options.max_cue_text_bytes + (2 * impl.options.max_line_bytes) ||
+      header.size() > std::max(impl.options.max_cue_text_bytes,
+                               impl.options.max_line_bytes)) {
+    result.warnings.push_back({0, "block exceeds configured limit"});
+    return result;
+  }
+  const std::string text = NormaliseBlockText(block);
+  const std::string_view lines = text;
+  const size_t identifier_end = lines.find('\n');
+  const size_t settings_end = identifier_end == std::string_view::npos
+                                  ? std::string_view::npos
+                                  : lines.find('\n', identifier_end + 1);
+  if (settings_end == std::string_view::npos) {
+    result.warnings.push_back(
+        {0, "block has no identifier and settings lines"});
+    return result;
+  }
+  const std::string_view identifier = lines.substr(0, identifier_end);
+  const std::string_view settings =
+      lines.substr(identifier_end + 1, settings_end - identifier_end - 1);
+  std::string_view payload = lines.substr(settings_end + 1);
+  while (payload.ends_with('\n')) {
+    payload.remove_suffix(1);
+  }
+  if (!header.empty()) {
+    parser.Feed(header, {});
+    impl.Close();
+  }
+  TextCue cue;
+  cue.start_time = start_time;
+  cue.end_time = end_time;
+  cue.id =
+      StableHash(std::string(identifier) + '\n' + std::string(settings) + '\n' +
+                 std::string(payload) + '\n' + std::to_string(start_time) +
+                 '\n' + std::to_string(end_time));
+  if (impl.CompleteCue(settings, std::string(payload), 0, &cue)) {
+    result.cues.push_back(std::move(cue));
+  }
+  result.warnings = std::move(impl.result.warnings);
+  return result;
 }
 
 WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
                                            double start_time, double end_time,
-                                           WebVttOptions options) {
+                                           WebVttOptions options,
+                                           std::string_view sample_entry) {
   WebVttResult result;
   if (bytes.size() > kMaximumWvttSampleBytes) {
     result.warnings.push_back({0, "wvtt sample exceeds configured limit"});
@@ -1195,6 +1384,14 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
     return result;
   }
   bool empty_sample = false;
+  WebVttParser parser(options);
+  Impl& impl = *parser.impl_;
+  const WvttSampleEntry entry = ReadWvttSampleEntry(sample_entry);
+  impl.ReadWvttHeader(entry.header);
+  const std::string description_key =
+      std::to_string(StableHash(entry.header)) + '\n' +
+      std::to_string(StableHash(entry.source_label));
+  std::map<uint64_t, uint32_t> occurrences;
   size_t offset = 0;
   while (offset < bytes.size()) {
     if (bytes.size() - offset < 8) {
@@ -1217,13 +1414,27 @@ WebVttResult WebVttParser::ParseWvttSample(std::string_view bytes,
       if (!ParseCueBox(body, &cue)) {
         result.warnings.push_back({0, "invalid child box in vttc"});
       } else if (cue.has_payload) {
-        MergeParsed(ParseWvttCue(cue, start_time, end_time, options), &result);
+        const std::string payload = NormalisePayload(cue.payload);
+        TextCue parsed;
+        parsed.start_time = start_time;
+        parsed.end_time = end_time;
+        if (cue.identifier.size() > impl.options.max_line_bytes ||
+            cue.settings.size() > impl.options.max_line_bytes ||
+            HasOverlongLine(payload, impl.options.max_line_bytes)) {
+          result.warnings.push_back({0, "line exceeds configured limit"});
+        } else if (impl.CompleteCue(cue.settings, payload, 0, &parsed)) {
+          KeyWvttCue(cue, description_key, &occurrences, &parsed,
+                     &result.split_keys);
+          result.cues.push_back(std::move(parsed));
+        }
       }
     }
     offset += size;
   }
+  std::ranges::move(impl.result.warnings, std::back_inserter(result.warnings));
   if (empty_sample) {
     result.cues.clear();
+    result.split_keys.clear();
   }
   return result;
 }

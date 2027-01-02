@@ -17,6 +17,13 @@ export interface LuxCaptionAxis {
   readonly extent: number | null;
 }
 
+export interface LuxCaptionEmphasis {
+  readonly style: "auto" | "filled" | "open";
+  readonly symbol: "circle" | "dot" | "sesame";
+  readonly position: "outside" | "before" | "after";
+  readonly colour: string | null;
+}
+
 export interface LuxCaptionRun {
   readonly text: string;
   readonly voice: string;
@@ -29,6 +36,7 @@ export interface LuxCaptionRun {
   readonly font_size: number;
   readonly colour: string | null;
   readonly background: string | null;
+  readonly emphasis?: LuxCaptionEmphasis;
 }
 
 export interface LuxCaptionCue {
@@ -48,6 +56,7 @@ export interface LuxCaptionCue {
   readonly line_height: number;
   readonly runs: readonly LuxCaptionRun[];
   readonly ruby: string | null;
+  readonly shear?: number;
 }
 
 export interface LuxCaptionPreferences {
@@ -88,10 +97,26 @@ export interface LuxCaptionRegionFlow {
 
 export interface LuxCaptionBitmapCue {
   readonly id: string;
+  readonly track: number;
+  readonly region: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
   readonly start_us: number;
   readonly end_us: number;
   readonly width: number;
   readonly height: number;
+}
+
+export interface LuxCaptionStyle {
+  readonly id: string | null;
+  readonly text: string;
+  readonly edge_style: "none" | "raised" | "depressed" | "uniform" | "drop_shadow" | null;
+  readonly outline: { readonly colour: string; readonly width: number } | null;
+  readonly shadow: { readonly colour: string; readonly x: number; readonly y: number } | null;
+  readonly background: { readonly colour: string; readonly padding: number; readonly radius: number };
+  readonly window: string;
+  readonly font_family:
+    | "default" | "monospace_serif" | "proportional_serif" | "monospace_sans"
+    | "proportional_sans" | "casual" | "cursive" | "small_caps";
+  readonly font_size_scale: number;
 }
 
 export interface LuxCaptionDocument {
@@ -100,6 +125,7 @@ export interface LuxCaptionDocument {
   readonly safe_area: { readonly inset_percent: number };
   readonly avoid_controls: boolean;
   readonly preferences: LuxCaptionPreferences;
+  readonly style: LuxCaptionStyle;
   readonly cues: readonly LuxCaptionCue[];
   readonly region_backgrounds: readonly LuxCaptionRegionBackground[];
   readonly region_flows: readonly LuxCaptionRegionFlow[];
@@ -109,6 +135,7 @@ export interface LuxCaptionDocument {
 export interface LuxCaptionSource {
   take(): LuxCaptionFrame;
   read(): LuxCaptionDocument;
+  readBitmap?(bitmap: LuxCaptionBitmapCue): Uint8ClampedArray | null;
 }
 
 export declare class LuxCaptions implements LuxCaptionSource {
@@ -117,5 +144,6 @@ export declare class LuxCaptions implements LuxCaptionSource {
   readonly released: boolean;
   take(): LuxCaptionFrame;
   read(): LuxCaptionDocument;
+  readBitmap(bitmap: LuxCaptionBitmapCue): Uint8ClampedArray | null;
   release(): void;
 }

@@ -99,6 +99,12 @@ test("the panel contains a control of the right kind for each setting", async ()
   }
 });
 
+test("a setting that the theme owns says so", async () => {
+  await open();
+  assert.equal(await row("ui.progress.knob").locator(".lux-setting__theme").textContent(), "The active theme decides this value.");
+  assert.equal(await row("ui.video.fit").locator(".lux-setting__theme").count(), 0);
+});
+
 test("keys that are unavailable on web never appear", async () => {
   await open();
   try {

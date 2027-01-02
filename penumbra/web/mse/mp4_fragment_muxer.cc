@@ -34,6 +34,8 @@ constexpr uint32_t kDependentSampleFlags = 0x01010000;
 constexpr size_t kAdtsHeaderSize = 7;
 constexpr size_t kAdtsCrcSize = 2;
 constexpr uint32_t kMicrosecondTimescale = 1'000'000;
+constexpr Rational kDefaultVideoFrameTime = Rational::Of(1, 30);
+constexpr Rational kDefaultAudioPacketTime = Rational::Of(24, 1'000);
 
 using Bytes = std::vector<uint8_t>;
 
@@ -91,10 +93,47 @@ Writer Box(std::string_view type, const Writer& payload) {
   return box;
 }
 
-void WriteMatrix(Writer& writer) {
-  constexpr std::array<uint32_t, 9> kIdentity = {
-      0x00010000, 0, 0, 0, 0x00010000, 0, 0, 0, 0x40000000};
-  for (const uint32_t value : kIdentity) {
+std::pair<int32_t, int32_t> TrackDimensions(const VideoInfo& video) {
+  return {video.display_width > 0 ? video.display_width : video.coded_width,
+          video.display_height > 0 ? video.display_height : video.coded_height};
+}
+
+bool FitsTrackHeader(const VideoInfo& video) {
+  constexpr int32_t kMaxDimension = std::numeric_limits<uint16_t>::max();
+  constexpr int32_t kMaxTranslation = std::numeric_limits<int16_t>::max();
+  const auto [width, height] = TrackDimensions(video);
+  const bool translate_width = video.rotation == VideoRotation::k180 ||
+                               video.rotation == VideoRotation::k270;
+  const bool translate_height = video.rotation == VideoRotation::k90 ||
+                                video.rotation == VideoRotation::k180;
+  return width >= 0 && height >= 0 &&
+         width <= (translate_width ? kMaxTranslation : kMaxDimension) &&
+         height <= (translate_height ? kMaxTranslation : kMaxDimension);
+}
+
+void WriteMatrix(Writer& writer, VideoRotation rotation = VideoRotation::kNone,
+                 int32_t width = 0, int32_t height = 0) {
+  constexpr uint32_t kOne = 0x00010000;
+  constexpr uint32_t kMinusOne = 0xFFFF0000;
+  const auto fixed = [](int32_t value) {
+    return static_cast<uint32_t>(value) << 16;
+  };
+  std::array<uint32_t, 9> matrix = {kOne, 0, 0, 0, kOne, 0, 0, 0, 0x40000000};
+  switch (rotation) {
+    case VideoRotation::kNone:
+      break;
+    case VideoRotation::k90:
+      matrix = {0, kOne, 0, kMinusOne, 0, 0, fixed(height), 0, 0x40000000};
+      break;
+    case VideoRotation::k180:
+      matrix = {kMinusOne,     0,         0, 0, kMinusOne, 0, fixed(width),
+                fixed(height), 0x40000000};
+      break;
+    case VideoRotation::k270:
+      matrix = {0, kMinusOne, 0, kOne, 0, 0, 0, fixed(width), 0x40000000};
+      break;
+  }
+  for (const uint32_t value : matrix) {
     writer.U32(value);
   }
 }
@@ -209,6 +248,8 @@ std::optional<CodecEntry> EntryFor(const StreamInfo& stream) {
     case CodecId::kVp8:
     case CodecId::kVorbis:
     case CodecId::kTheora:
+    case CodecId::kPcm:
+    case CodecId::kAlac:
       return std::nullopt;
   }
   return std::nullopt;
@@ -222,10 +263,7 @@ bool HasColour(const ColorSpace& color) {
 
 Writer VisualSampleEntry(const StreamInfo& stream, const VideoInfo& video,
                          const CodecEntry& codec) {
-  const int32_t width =
-      video.display_width > 0 ? video.display_width : video.coded_width;
-  const int32_t height =
-      video.display_height > 0 ? video.display_height : video.coded_height;
+  const auto [width, height] = TrackDimensions(video);
   Writer entry;
   entry.Zeros(6);
   entry.U16(1);
@@ -537,8 +575,8 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
   }
 
  private:
-  [[nodiscard]] static absl::Status ResolveDurations(
-      std::vector<Prepared>& prepared) {
+  [[nodiscard]] absl::Status ResolveDurations(
+      std::vector<Prepared>& prepared) const {
     for (size_t i = 0; i < prepared.size(); ++i) {
       const bool has_next =
           i + 1 < prepared.size() && !prepared[i + 1].discontinuity;
@@ -550,13 +588,36 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
         }
         prepared[i].duration = delta;
       } else if (prepared[i].duration < 0) {
-        if (i == 0 || prepared[i - 1].duration < 0) {
-          return absl::InvalidArgumentError("sample durations are unknown");
+        if (i > 0 && prepared[i - 1].duration > 0) {
+          prepared[i].duration = prepared[i - 1].duration;
+        } else {
+          prepared[i].duration = EstimateDuration();
         }
-        prepared[i].duration = prepared[i - 1].duration;
       }
     }
     return absl::OkStatus();
+  }
+
+  [[nodiscard]] int64_t EstimateDuration() const {
+    Rational nominal = kDefaultAudioPacketTime;
+    if (const auto* video = std::get_if<VideoInfo>(&stream_.format)) {
+      nominal = kDefaultVideoFrameTime;
+      if (video->frame_rate.is_positive()) {
+        const auto frame_time = Rational::Create(
+            video->frame_rate.denominator(), video->frame_rate.numerator());
+        if (frame_time.has_value()) {
+          const auto ticks =
+              Rescale(1, *frame_time, time_base_, Rounding::kNearest);
+          if (ticks.has_value() &&
+              std::cmp_less_equal(*ticks,
+                                  std::numeric_limits<uint32_t>::max())) {
+            return std::max<int64_t>(*ticks, 1);
+          }
+        }
+      }
+    }
+    return std::max<int64_t>(
+        1, Rescale(1, nominal, time_base_, Rounding::kNearest).value_or(1));
   }
 
   [[nodiscard]] Writer Movie() const {
@@ -606,15 +667,13 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
     tkhd.U16(0);
     tkhd.U16(video ? 0 : 0x0100);
     tkhd.U16(0);
-    WriteMatrix(tkhd);
     if (const auto* info = std::get_if<VideoInfo>(&stream_.format)) {
-      const int32_t width =
-          info->display_width > 0 ? info->display_width : info->coded_width;
-      const int32_t height =
-          info->display_height > 0 ? info->display_height : info->coded_height;
+      const auto [width, height] = TrackDimensions(*info);
+      WriteMatrix(tkhd, info->rotation, width, height);
       tkhd.U32(static_cast<uint32_t>(width) << 16);
       tkhd.U32(static_cast<uint32_t>(height) << 16);
     } else {
+      WriteMatrix(tkhd);
       tkhd.U32(0);
       tkhd.U32(0);
     }
@@ -863,6 +922,10 @@ class Mp4FragmentMuxer final : public FragmentMuxer {
 
 class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
  public:
+  [[nodiscard]] std::string MimeType(const StreamInfo& stream) const override {
+    return Mp4MimeType(stream);
+  }
+
   [[nodiscard]] absl::StatusOr<std::unique_ptr<FragmentMuxer>> Create(
       const FragmentMuxerConfig& config) override {
     const StreamInfo& stream = config.stream;
@@ -891,13 +954,17 @@ class Mp4FragmentMuxerFactory final : public FragmentMuxerFactory {
       return absl::InvalidArgumentError(
           "the codec does not match the stream type");
     }
+    if (video && !FitsTrackHeader(std::get<VideoInfo>(stream.format))) {
+      return absl::InvalidArgumentError(
+          "the track dimensions or rotation translation are out of range");
+    }
     uint32_t timescale = kMicrosecondTimescale;
     if (stream.time_base.numerator() == 1 &&
         stream.time_base.denominator() > 0 &&
         stream.time_base.denominator() <= std::numeric_limits<int32_t>::max()) {
       timescale = static_cast<uint32_t>(stream.time_base.denominator());
     }
-    std::string mime = Mp4MimeType(stream);
+    std::string mime = MimeType(stream);
     const std::optional<Rational> time_base = Rational::Create(1, timescale);
     if (!time_base.has_value()) {
       return absl::InternalError("the track timescale is not a rational");

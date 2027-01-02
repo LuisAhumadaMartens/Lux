@@ -21,7 +21,7 @@ extern "C" {
 #define LUX_PLAY_ABORT 3
 
 #define LUX_UI_VIEW_MODEL_SECTION_COUNT 6U
-#define LUX_UI_SECTION_COUNT 14U
+#define LUX_UI_SECTION_COUNT 16U
 #define LUX_TIMED_METADATA_EMSG 0U
 #define LUX_TIMED_METADATA_ID3 1U
 #define LUX_AD_RESTRICTION_SEEK 0U
@@ -47,6 +47,29 @@ extern "C" {
 #define LUX_HTTP_FAILURE_TLS 2U
 #define LUX_HTTP_FAILURE_REDIRECT 3U
 #define LUX_HTTP_FAILURE_INVALID_REQUEST 4U
+#define LUX_LOG_LEVEL_VERBOSE 0U
+#define LUX_LOG_LEVEL_DEBUG 1U
+#define LUX_LOG_LEVEL_INFO 2U
+#define LUX_LOG_LEVEL_WARNING 3U
+#define LUX_LOG_LEVEL_ERROR 4U
+#define LUX_DIAGNOSTIC_CATEGORY_NET 0U
+#define LUX_DIAGNOSTIC_CATEGORY_MANIFEST 1U
+#define LUX_DIAGNOSTIC_CATEGORY_ABR 2U
+#define LUX_DIAGNOSTIC_CATEGORY_BUFFER 3U
+#define LUX_DIAGNOSTIC_CATEGORY_DEMUX 4U
+#define LUX_DIAGNOSTIC_CATEGORY_DECODE 5U
+#define LUX_DIAGNOSTIC_CATEGORY_RENDER 6U
+#define LUX_DIAGNOSTIC_CATEGORY_AUDIO 7U
+#define LUX_DIAGNOSTIC_CATEGORY_TEXT 8U
+#define LUX_DIAGNOSTIC_CATEGORY_ADS 9U
+#define LUX_DIAGNOSTIC_CATEGORY_DRM 10U
+#define LUX_DIAGNOSTIC_CATEGORY_SETTINGS 11U
+#define LUX_DIAGNOSTIC_CATEGORY_PLAYER 12U
+#define LUX_DIAGNOSTIC_CATEGORY_PORT 13U
+#define LUX_TRACE_PHASE_BEGIN 0U
+#define LUX_TRACE_PHASE_END 1U
+#define LUX_TRACE_PHASE_INSTANT 2U
+#define LUX_TRACE_PHASE_COUNTER 3U
 
 typedef uint64_t lux_handle;
 typedef uint64_t lux_track_handle;
@@ -99,6 +122,11 @@ typedef struct lux_video_track {
   uint32_t label_size;
   uint32_t language_size;
   uint32_t codec_size;
+  int32_t width;
+  uint32_t codec_family;
+  double frame_rate;
+  uint32_t dynamic_range;
+  uint32_t playable;
 } lux_video_track;
 
 typedef struct lux_stitched_ad_break {
@@ -114,7 +142,7 @@ typedef struct lux_stitched_ad_break {
   uint8_t restrict_jump;
 } lux_stitched_ad_break;
 
-typedef struct lux_interstitial_ad_break {
+typedef struct lux_server_guided_ad_break {
   uint32_t struct_size;
   uint32_t id_size;
   double content_start;
@@ -127,7 +155,7 @@ typedef struct lux_interstitial_ad_break {
   uint8_t has_skip_control_duration;
   uint8_t restrict_skip;
   uint8_t restrict_jump;
-} lux_interstitial_ad_break;
+} lux_server_guided_ad_break;
 
 typedef struct lux_client_side_ad_break {
   uint32_t struct_size;
@@ -169,6 +197,17 @@ typedef struct lux_ad_restriction {
   double requested;
 } lux_ad_restriction;
 
+typedef struct lux_linear_ad {
+  uint32_t struct_size;
+  uint32_t ready_state;
+  uint32_t vast_error;
+  uint32_t reserved;
+  double position;
+  double duration;
+  uint8_t paused;
+  uint8_t complete;
+} lux_linear_ad;
+
 typedef struct lux_styled_run {
   uint32_t flags;
   uint32_t foreground_argb;
@@ -182,6 +221,10 @@ typedef struct lux_styled_run {
   uint32_t class_count;
   uint32_t background_argb;
   uint32_t reserved;
+  uint32_t emphasis_style;
+  uint32_t emphasis_symbol;
+  uint32_t emphasis_position;
+  uint32_t emphasis_argb;
 } lux_styled_run;
 
 typedef struct lux_styled_cue {
@@ -204,6 +247,7 @@ typedef struct lux_styled_cue {
   uint32_t position_alignment_size;
   uint32_t line_alignment_size;
   uint32_t ruby_annotation_size;
+  double shear_percent;
 } lux_styled_cue;
 
 typedef struct lux_bitmap_cue {
@@ -276,12 +320,40 @@ typedef struct lux_http_transport {
   void (*release)(void* user_data);
 } lux_http_transport;
 
+typedef struct lux_log_field {
+  const char* name;
+  size_t name_size;
+  const char* value;
+  size_t value_size;
+} lux_log_field;
+
+typedef struct lux_log_record {
+  uint32_t struct_size;
+  uint32_t category;
+  uint32_t level;
+  const char* message;
+  size_t message_size;
+  const lux_log_field* fields;
+  size_t field_count;
+} lux_log_record;
+
+typedef struct lux_trace_record {
+  uint32_t struct_size;
+  uint32_t category;
+  uint32_t phase;
+  const char* name;
+  size_t name_size;
+  int64_t value;
+} lux_trace_record;
+
 typedef struct lux_player_config {
   uint32_t struct_size;
   void (*notify)(void* user_data);
   void* user_data;
   uint32_t headless;
   const lux_http_transport* http_transport;
+  void (*log)(void* user_data, const lux_log_record* record);
+  void (*trace)(void* user_data, const lux_trace_record* record);
 } lux_player_config;
 
 typedef struct lux_error_info {
@@ -312,6 +384,7 @@ typedef struct lux_statistics {
   uint32_t reserved_limits;
   uint32_t playback_path;
   uint32_t playback_path_reason;
+  uint64_t audio_underruns;
 } lux_statistics;
 
 typedef struct lux_ui_config {
@@ -347,6 +420,7 @@ typedef struct lux_ui_ad_event {
   uint32_t reserved;
   double position_seconds;
   double skip_offset_seconds;
+  double duration_seconds;
 } lux_ui_ad_event;
 
 typedef struct lux_ui_frame {
@@ -363,6 +437,15 @@ typedef struct lux_ui_effect {
   uint32_t presentation;
   uint32_t enabled;
 } lux_ui_effect;
+
+typedef struct lux_theme_registration {
+  uint32_t struct_size;
+  uint32_t flags;
+  const uint8_t* bundle;
+  size_t bundle_size;
+  const char* expected_digest;
+  size_t expected_digest_size;
+} lux_theme_registration;
 
 typedef struct lux_caption_frame {
   uint32_t struct_size;
@@ -432,7 +515,7 @@ lux_status lux_player_set_stitched_ad_breaks(
     lux_handle player, const lux_stitched_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted);
 lux_status lux_player_set_server_guided_ad_breaks(
-    lux_handle player, const lux_interstitial_ad_break* breaks, size_t count,
+    lux_handle player, const lux_server_guided_ad_break* breaks, size_t count,
     const char* ids, size_t ids_size, uint8_t* accepted);
 lux_status lux_player_set_client_side_ad_breaks(
     lux_handle player, const lux_client_side_ad_break* breaks, size_t count,
@@ -443,7 +526,8 @@ lux_status lux_player_report_client_side_ad_break(lux_handle player,
                                                   uint8_t* accepted);
 lux_status lux_player_end_client_side_ad_break(lux_handle player);
 lux_status lux_player_set_ad_time_mapping(lux_handle player,
-                                          const lux_ad_time_mapping* mapping);
+                                          const lux_ad_time_mapping* mapping,
+                                          uint8_t* accepted);
 lux_status lux_player_ad_break_count(lux_handle player, size_t* count);
 lux_status lux_player_ad_break_at(lux_handle player, size_t index,
                                   lux_ad_break* ad_break, char* id,
@@ -461,6 +545,20 @@ lux_status lux_player_poll_ad_restriction(lux_handle player,
                                           lux_ad_restriction* restriction,
                                           char* break_id, size_t* break_id_size,
                                           uint8_t* available);
+lux_status lux_player_prepare_linear_ad(lux_handle player, const char* url,
+                                        size_t url_size, uint8_t* prepared);
+lux_status lux_player_get_prepared_linear_ad(lux_handle player,
+                                             lux_linear_ad* ad,
+                                             uint8_t* available);
+lux_status lux_player_start_linear_ad(lux_handle player, const char* url,
+                                      size_t url_size, const char* break_id,
+                                      size_t break_id_size, uint8_t* started);
+lux_status lux_player_get_linear_ad(lux_handle player, lux_linear_ad* ad,
+                                    uint8_t* available);
+lux_status lux_player_set_linear_ad_paused(lux_handle player, uint8_t paused);
+lux_status lux_player_set_linear_ad_break_time(lux_handle player,
+                                               double seconds);
+lux_status lux_player_end_linear_ad(lux_handle player);
 lux_status lux_player_get_current_time(lux_handle player, double* seconds);
 lux_status lux_player_set_current_time(lux_handle player, double seconds);
 lux_status lux_player_get_seeking(lux_handle player, uint8_t* seeking);
@@ -475,6 +573,10 @@ lux_status lux_player_get_ready_state(lux_handle player, uint32_t* state);
 lux_status lux_player_get_network_state(lux_handle player, uint32_t* state);
 lux_status lux_player_get_statistics(lux_handle player,
                                      lux_statistics* statistics);
+lux_status lux_player_set_playback_report_enabled(lux_handle player,
+                                                  uint8_t enabled);
+lux_status lux_player_get_playback_report(lux_handle player, char* report,
+                                          size_t* report_size);
 lux_status lux_player_get_error(lux_handle player, lux_error_info* error,
                                 char* message, size_t* message_size);
 lux_status lux_player_poll_event(lux_handle player, lux_event* event,
@@ -511,6 +613,8 @@ lux_status lux_player_add_text_track_from_url(
     lux_handle player, uint32_t kind, const char* url, size_t url_size,
     const char* label, size_t label_size, const char* language,
     size_t language_size, lux_track_handle* track);
+lux_status lux_player_remove_text_track(lux_handle player,
+                                        lux_track_handle track);
 lux_status lux_text_track_release(lux_track_handle track);
 lux_status lux_text_track_get_kind(lux_track_handle track, uint32_t* kind);
 lux_status lux_text_track_get_mode(lux_track_handle track, uint32_t* mode);
@@ -562,6 +666,9 @@ lux_status lux_ui_dispatch(lux_ui_handle ui, const lux_ui_intent* intent);
 lux_status lux_ui_dispatch_key(lux_ui_handle ui, const char* key,
                                size_t key_size, uint8_t* handled);
 lux_status lux_ui_notify_presentation(lux_ui_handle ui, uint32_t presentation);
+lux_status lux_ui_report_presentation_available(lux_ui_handle ui,
+                                                uint32_t presentation,
+                                                uint32_t available);
 lux_status lux_ui_report_gamut(lux_ui_handle ui, uint32_t gamut);
 lux_status lux_ui_report_contexts(lux_ui_handle ui,
                                   const lux_ui_contexts* contexts);
@@ -584,10 +691,18 @@ lux_status lux_ui_register_control(lux_ui_handle ui, const char* name,
 lux_status lux_ui_update_control(lux_ui_handle ui, const char* name,
                                  size_t name_size, uint32_t visible,
                                  uint32_t enabled, uint32_t pressed);
+lux_status lux_theme_register(lux_handle player,
+                              const lux_theme_registration* registration,
+                              uint8_t* registered);
+lux_status lux_theme_read_report(lux_handle player, char* json,
+                                 size_t* json_size);
 lux_status lux_player_take_caption_frame(lux_handle player,
                                          lux_caption_frame* frame);
 lux_status lux_player_read_caption_frame(lux_handle player, char* json,
                                          size_t* json_size);
+lux_status lux_player_read_caption_bitmap(lux_handle player, size_t track,
+                                          uint64_t id, uint8_t* rgba,
+                                          size_t* rgba_size);
 
 #ifdef __cplusplus
 }

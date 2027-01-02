@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -74,12 +77,25 @@ import cat.lux.designtokens.Tokens
 private const val SEEK_BAR = "seek_bar"
 private const val VOLUME = "volume"
 private const val PRIMARY_CONTROL = "play_pause"
+private const val CENTRE_REPLAY = "replay_centre"
 private val AD_CONTROLS = setOf("skip_ad", "ad_learn_more")
 private const val VOLUME_TARGETS = 2
 private const val FULL_TURN_DEGREES = 360f
 private const val NETWORK_ERROR_GROUP = 1
 private const val DECODE_ERROR_GROUP = 4
 private const val ERROR_GROUP_SIZE = 1000
+
+@Composable
+public fun LuxPlayerChrome(
+    state: LuxChromeState,
+    captionLayout: LuxCaptionLayoutState,
+    modifier: Modifier = Modifier,
+    tokens: Tokens? = null,
+) {
+    CompositionLocalProvider(LocalCaptionBounds provides captionLayout) {
+        LuxPlayerChrome(state, modifier, tokens)
+    }
+}
 
 @Composable
 public fun LuxPlayerChrome(
@@ -122,12 +138,21 @@ public fun LuxPlayerChrome(
         }
     }
 
+    val bounds = LocalCaptionBounds.current
+    val viewport =
+        if (bounds == null) {
+            Modifier
+        } else {
+            DisposableEffect(bounds) { onDispose { bounds.viewport(null) } }
+            Modifier.onGloballyPositioned { bounds.viewport(it) }
+        }
     CompositionLocalProvider(LocalLayoutDirection provides direction(modes.rightToLeft)) {
         Box(
             modifier =
                 modifier
                     .fillMaxSize()
                     .testTag("player")
+                    .then(viewport)
                     .focusRequester(focusRequester)
                     .onPreviewKeyEvent { event ->
                         keys.handle(event) { name ->
@@ -142,21 +167,18 @@ public fun LuxPlayerChrome(
                     Modifier
                         .fillMaxSize()
                         .testTag("surface")
-                        .pointerInput(state) {
-                            detectTapGestures {
-                                keyboardNavigation = false
-                                val intent =
-                                    if (state.menu.value.open) LuxUiIntent.Back else LuxUiIntent.ToggleControls
-                                state.send(intent, 0, 0.0)
-                            }
-                        },
+                        .luxSurfaceTaps(state, modes.layout) { keyboardNavigation = false },
             )
             if (!suspended) {
+                state.controls.value.items.firstOrNull { it.name == CENTRE_REPLAY && it.visible }?.let { replay ->
+                    val focused = keyboardNavigation && !menuOpen && state.focus.value.target == CENTRE_REPLAY
+                    LuxControlButton(state, style, strings, replay, focused, Modifier.align(Alignment.Center).captionObstacle())
+                }
                 if (modes.spinner) {
-                    LuxSpinner(style, strings, Modifier.align(Alignment.Center))
+                    LuxSpinner(style, strings, Modifier.align(Alignment.Center).captionObstacle())
                 }
                 modes.error?.let { error ->
-                    LuxErrorPanel(style, strings, error.code, Modifier.align(Alignment.Center))
+                    LuxErrorPanel(style, strings, error.code, Modifier.align(Alignment.Center).captionObstacle())
                 }
                 Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
                     if (menuOpen) {
@@ -210,7 +232,7 @@ private fun LuxControlBar(
     modes: LuxUiModes,
     keyboardNavigation: Boolean,
 ) {
-    val controls = state.controls.value.items.filter { it.visible && it.name !in AD_CONTROLS }
+    val controls = state.controls.value.items.filter { it.visible && it.name !in AD_CONTROLS && it.name != CENTRE_REPLAY }
     val target = if (keyboardNavigation && !state.menu.value.open) state.focus.value.target else null
     val clock = rememberPlayheadClock(state)
     val mirrored = modes.controlBarRightToLeft
@@ -224,6 +246,7 @@ private fun LuxControlBar(
             Modifier
                 .fillMaxWidth()
                 .testTag("control_bar")
+                .captionObstacle()
                 .background(style.scrim)
                 .pointerInput(Unit) { detectTapGestures {} }
                 .padding(horizontal = style.medium, vertical = style.small),
@@ -345,11 +368,11 @@ private fun LuxAdBand(
             horizontalArrangement = Arrangement.spacedBy(style.small),
         ) {
             for (entry in entries) {
-                BasicText(text = entry, style = style.body)
+                BasicText(text = entry, style = style.body, modifier = Modifier.captionObstacle())
             }
         }
         for (control in controls) {
-            LuxControlButton(state, style, strings, control, target == control.name)
+            LuxControlButton(state, style, strings, control, target == control.name, Modifier.captionObstacle())
         }
     }
 }
@@ -361,7 +384,7 @@ private fun LuxSpinner(
     modifier: Modifier,
 ) {
     val icon = strings.icon("icon.spinner") ?: return
-    val turning = style.spinnerMillis > 0
+    val turning = !prefersReducedMotion() && style.spinnerMillis > 0
     val angle =
         if (turning) {
             rememberInfiniteTransition(label = "spinner").animateFloat(
@@ -380,6 +403,7 @@ private fun LuxSpinner(
         modifier =
             modifier
                 .testTag("spinner")
+                .progressSemantics()
                 .size(style.target)
                 .graphicsLayer { rotationZ = angle?.value ?: 0f },
         colorFilter = ColorFilter.tint(style.buttonForeground),

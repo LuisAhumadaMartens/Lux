@@ -30,9 +30,13 @@ class DueAtTenMilliseconds final : public VideoFrameSource {
     if (time < MediaTime::FromMilliseconds(10)) {
       return std::nullopt;
     }
+    if (protect_at_take_) {
+      protected_.store(true);
+    }
     DecodedVideoFrame frame;
     frame.presentation_time = MediaTime::FromMilliseconds(10);
     frame.format = format_;
+    frame.video_info = video_info_;
     return frame;
   }
 
@@ -41,7 +45,17 @@ class DueAtTenMilliseconds final : public VideoFrameSource {
     last_refused_ = frame.presentation_time;
   }
 
+  void SetFrameInfo(VideoInfo info) { video_info_ = info; }
+
   void ReturnFramesWithoutSurfaces() { format_ = PixelFormat::kOpaque; }
+
+  void HoldProtectedFrames() { protected_.store(true); }
+
+  void HoldProtectedFramesFromTheNextTake() { protect_at_take_ = true; }
+
+  [[nodiscard]] bool HoldsProtectedFrames() const noexcept override {
+    return protected_.load();
+  }
 
   [[nodiscard]] int Calls() const { return calls_.load(); }
   [[nodiscard]] int Refused() const { return refused_.load(); }
@@ -50,6 +64,9 @@ class DueAtTenMilliseconds final : public VideoFrameSource {
  private:
   std::atomic<int> calls_{0};
   std::atomic<int> refused_{0};
+  std::optional<VideoInfo> video_info_;
+  std::atomic<bool> protected_{false};
+  bool protect_at_take_ = false;
   PixelFormat format_ = PixelFormat::kI420;
   MediaTime last_refused_ = MediaTime::Unknown();
 };
@@ -114,6 +131,48 @@ TEST(DesktopVideoSinkContract, TheStreamHdrMetadataReachesThePresenter) {
   EXPECT_EQ(fixture.presenter->LastHdrStaticMetadata(), HdrStaticMetadata{});
 }
 
+TEST(DesktopVideoSinkContract, TheStreamRotationAccompaniesPreparedFrames) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  VideoInfo info;
+  info.rotation = VideoRotation::k270;
+  fixture.sink.SetVideoInfo(info);
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(5)).ok());
+  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::k270);
+  fixture.sink.SetVideoInfo(VideoInfo{});
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(20)).ok());
+  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
+  fixture.sink.SetVideoInfo(info);
+  fixture.source->ReturnFramesWithoutSurfaces();
+  EXPECT_EQ(fixture.sink.RunFrame(MediaTime::FromMilliseconds(30)).code(),
+            absl::StatusCode::kInvalidArgument);
+  EXPECT_EQ(fixture.presenter->LastRotation(), VideoRotation::kNone);
+}
+
+TEST(DesktopVideoSinkContract,
+     AFrameInsideTheRefreshLeadUsesItsOwnConfiguration) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  fixture.sink.SetVideoInfo(VideoInfo{});
+  VideoInfo changed;
+  changed.rotation = VideoRotation::k90;
+  changed.hdr_static_metadata.max_content_light_level = 1000;
+  fixture.source->SetFrameInfo(changed);
+  const MediaTime now = MediaTime::FromMilliseconds(5);
+  const TimeDelta lead = TimeDelta::FromMilliseconds(8);
+  ASSERT_TRUE(fixture.sink.RunFrame(now).ok());
+  ASSERT_FALSE(fixture.presenter->TakeLastFrame().has_value());
+  ASSERT_TRUE(fixture.sink.RunFrame(now + lead).ok());
+  const auto frame = fixture.presenter->TakeLastFrame();
+  ASSERT_TRUE(frame.has_value());
+  EXPECT_EQ(frame->presentation_time, MediaTime::FromMilliseconds(10));
+  EXPECT_EQ(fixture.presenter->LastRotation(), changed.rotation);
+  EXPECT_EQ(fixture.presenter->LastHdrStaticMetadata(),
+            changed.hdr_static_metadata);
+}
+
 TEST(DesktopVideoSinkContract, HdrDisplaySettingsReachEveryPresentRequest) {
   Fixture fixture;
   ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
@@ -169,6 +228,70 @@ TEST(DesktopVideoSinkContract, EachSinkPresentsAsItsOwnSource) {
   EXPECT_NE(second.presenter->LastSource(), source);
 }
 
+TEST(DesktopVideoSinkContract, AProtectedPictureMarksEveryLaterRequest) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(5)).ok());
+  EXPECT_FALSE(fixture.presenter->LastProtectedContent());
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(10), true).ok());
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(20), false).ok());
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+  ASSERT_TRUE(fixture.sink.RunFrame(MediaTime::FromMilliseconds(30)).ok());
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+}
+
+TEST(DesktopVideoSinkContract, TheMarkIsKeptFromBeforeTheSinkCanPresent) {
+  Fixture fixture;
+  EXPECT_EQ(fixture.sink.RunFrame(MediaTime::Zero(), true).code(),
+            absl::StatusCode::kFailedPrecondition);
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(10), false).ok());
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+}
+
+TEST(DesktopVideoSinkContract, QueuedProtectedFramesMarkTheRequestThemselves) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(5), false).ok());
+  EXPECT_FALSE(fixture.presenter->LastProtectedContent());
+  fixture.source->HoldProtectedFrames();
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(5), false).ok());
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(10), false).ok());
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+}
+
+TEST(DesktopVideoSinkContract, AMarkSetWhileTheFrameIsTakenMarksThatFrame) {
+  Fixture fixture;
+  ASSERT_TRUE(fixture.sink.Start(fixture.source).ok());
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(5), false).ok());
+  EXPECT_FALSE(fixture.presenter->LastProtectedContent());
+  fixture.source->HoldProtectedFramesFromTheNextTake();
+  ASSERT_TRUE(
+      fixture.sink.RunFrame(MediaTime::FromMilliseconds(10), false).ok());
+  EXPECT_EQ(fixture.presenter->Stats().presented_frames, 1U);
+  EXPECT_TRUE(fixture.presenter->LastProtectedContent());
+}
+
+TEST(DesktopVideoSinkContract, TheNextSinkStartsWithoutTheMark) {
+  Fixture first;
+  Fixture second;
+  ASSERT_TRUE(first.sink.Start(first.source).ok());
+  ASSERT_TRUE(second.sink.Start(second.source).ok());
+  ASSERT_TRUE(first.sink.RunFrame(MediaTime::FromMilliseconds(10), true).ok());
+  ASSERT_TRUE(second.sink.RunFrame(MediaTime::FromMilliseconds(10)).ok());
+  EXPECT_TRUE(first.presenter->LastProtectedContent());
+  EXPECT_FALSE(second.presenter->LastProtectedContent());
+}
+
 TEST(DesktopVideoSinkContract, FrameSamplingIsWhatThePresenterDeclares) {
   const Fixture fixture;
   EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kEveryFrame);
@@ -176,6 +299,21 @@ TEST(DesktopVideoSinkContract, FrameSamplingIsWhatThePresenterDeclares) {
   EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kThrottled);
   fixture.presenter->SetFrameSampling(FrameSampling::kNone);
   EXPECT_EQ(fixture.sink.GetFrameSampling(), FrameSampling::kNone);
+}
+
+TEST(DesktopVideoSinkContract, DisplayTimingIsThePresentersMeasurement) {
+  Fixture fixture;
+  VideoSink& sink = fixture.sink;
+  EXPECT_EQ(sink.GetDisplayTiming(), DisplayTiming{});
+  constexpr int64_t kIntervalNs = 8'333'333;
+  for (int64_t refresh = 0; refresh <= 120; ++refresh) {
+    fixture.presenter->AddRefresh(refresh * kIntervalNs);
+  }
+  EXPECT_EQ(
+      sink.GetDisplayTiming(),
+      (DisplayTiming{.refresh_rate = Rational::Of(120, 1), .stable = true}));
+  EXPECT_TRUE(sink.Stop().ok());
+  EXPECT_EQ(sink.GetDisplayTiming(), DisplayTiming{});
 }
 
 TEST(DesktopVideoSinkContract, DisplaySettingsReachThePresenterUntilItStops) {

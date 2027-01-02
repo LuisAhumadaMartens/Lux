@@ -38,6 +38,11 @@ public enum class AdsUiKeyboardShortcutsDuringAds(override val value: String) : 
   All("all"),
 }
 
+public enum class AdsUnsupportedModel(override val value: String) : LuxSettingValue {
+  PlayContent("play_content"),
+  Fail("fail"),
+}
+
 public enum class DecodePreferHardware(override val value: String) : LuxSettingValue {
   Auto("auto"),
   Always("always"),
@@ -134,6 +139,11 @@ public enum class PlaybackDisplayRateMatch(override val value: String) : LuxSett
 }
 
 public enum class PlaybackSeekDefaultMode(override val value: String) : LuxSettingValue {
+  Accurate("accurate"),
+  Fast("fast"),
+}
+
+public enum class PlaybackSeekDragMode(override val value: String) : LuxSettingValue {
   Accurate("accurate"),
   Fast("fast"),
 }
@@ -248,6 +258,20 @@ public enum class UiTimeMode(override val value: String) : LuxSettingValue {
   Remaining("remaining"),
 }
 
+public enum class VideoPreferredCodec(override val value: String) : LuxSettingValue {
+  Auto("auto"),
+  H264("h264"),
+  Hevc("hevc"),
+  Av1("av1"),
+  Vp9("vp9"),
+}
+
+public enum class VideoPreferredRange(override val value: String) : LuxSettingValue {
+  Auto("auto"),
+  Hdr("hdr"),
+  Sdr("sdr"),
+}
+
 public object LuxSettings {
   @JvmField
   public val ABR_BANDWIDTH_MIN_SAMPLE_BYTES: LuxSettingKey<Long> = longSetting("abr.bandwidth.min_sample_bytes")
@@ -294,7 +318,11 @@ public object LuxSettings {
   @JvmField
   public val ADS_IMA_DEBUG_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ads.ima.debug.enabled")
   @JvmField
+  public val ADS_IMA_LOAD_VIDEO_TIMEOUT_MS: LuxSettingKey<Long> = longSetting("ads.ima.load_video_timeout_ms")
+  @JvmField
   public val ADS_IMA_LOCALE: LuxSettingKey<String> = stringSetting("ads.ima.locale")
+  @JvmField
+  public val ADS_IMA_MAX_REDIRECTS: LuxSettingKey<Long> = longSetting("ads.ima.max_redirects")
   @JvmField
   public val ADS_IMA_PPID: LuxSettingKey<String> = stringSetting("ads.ima.ppid")
   @JvmField
@@ -328,11 +356,19 @@ public object LuxSettings {
   @JvmField
   public val ADS_UI_SHOW_POD_POSITION: LuxSettingKey<Boolean> = booleanSetting("ads.ui.show_pod_position")
   @JvmField
+  public val ADS_UNSUPPORTED_MODEL: LuxSettingKey<AdsUnsupportedModel> = enumSetting("ads.unsupported_model", AdsUnsupportedModel.entries)
+  @JvmField
   public val ADS_VAST_MAX_RESPONSE_BYTES: LuxSettingKey<Long> = longSetting("ads.vast.max_response_bytes")
   @JvmField
   public val ADS_VAST_MAX_WRAPPER_DEPTH: LuxSettingKey<Long> = longSetting("ads.vast.max_wrapper_depth")
   @JvmField
   public val ADS_VAST_REQUEST_TIMEOUT_MS: LuxSettingKey<Long> = longSetting("ads.vast.request_timeout_ms")
+  @JvmField
+  public val AUDIO_FOCUS_ENABLED: LuxSettingKey<Boolean> = booleanSetting("audio.focus.enabled")
+  @JvmField
+  public val AUDIO_PAUSE_ON_ROUTE_LOSS: LuxSettingKey<Boolean> = booleanSetting("audio.pause_on_route_loss")
+  @JvmField
+  public val AUDIO_RESUME_AFTER_INTERRUPTION: LuxSettingKey<Boolean> = booleanSetting("audio.resume_after_interruption")
   @JvmField
   public val BUFFER_AUDIO_MAX_BYTES: LuxSettingKey<Long> = longSetting("buffer.audio_max_bytes")
   @JvmField
@@ -518,6 +554,8 @@ public object LuxSettings {
   @JvmField
   public val PERF_PROFILE: LuxSettingKey<PerfProfile> = enumSetting("perf.profile", PerfProfile.entries)
   @JvmField
+  public val PLAYBACK_BACKGROUND_ENABLED: LuxSettingKey<Boolean> = booleanSetting("playback.background.enabled")
+  @JvmField
   public val PLAYBACK_DISPLAY_RATE_MATCH: LuxSettingKey<PlaybackDisplayRateMatch> = enumSetting("playback.display.rate_match", PlaybackDisplayRateMatch.entries)
   @JvmField
   public val PLAYBACK_LIFECYCLE_PAUSE_ON_STOP: LuxSettingKey<Boolean> = booleanSetting("playback.lifecycle.pause_on_stop")
@@ -529,6 +567,8 @@ public object LuxSettings {
   public val PLAYBACK_RATE_MIN: LuxSettingKey<Double> = doubleSetting("playback.rate.min")
   @JvmField
   public val PLAYBACK_SEEK_DEFAULT_MODE: LuxSettingKey<PlaybackSeekDefaultMode> = enumSetting("playback.seek.default_mode", PlaybackSeekDefaultMode.entries)
+  @JvmField
+  public val PLAYBACK_SEEK_DRAG_MODE: LuxSettingKey<PlaybackSeekDragMode> = enumSetting("playback.seek.drag_mode", PlaybackSeekDragMode.entries)
   @JvmField
   public val PLAYBACK_SEEK_FAST_MODE_SNAP: LuxSettingKey<PlaybackSeekFastModeSnap> = enumSetting("playback.seek.fast_mode_snap", PlaybackSeekFastModeSnap.entries)
   @JvmField
@@ -565,6 +605,8 @@ public object LuxSettings {
   public val TEXT_BACKGROUND_COLOUR: LuxSettingKey<String> = stringSetting("text.background_colour")
   @JvmField
   public val TEXT_BACKGROUND_OPACITY_PERCENT: LuxSettingKey<Long> = longSetting("text.background_opacity_percent")
+  @JvmField
+  public val TEXT_CAPTION_STYLE_ID: LuxSettingKey<String> = stringSetting("text.caption_style.id")
   @JvmField
   public val TEXT_CEA608_DEFAULT_CHANNEL: LuxSettingKey<TextCea608DefaultChannel> = enumSetting("text.cea608.default_channel", TextCea608DefaultChannel.entries)
   @JvmField
@@ -618,6 +660,10 @@ public object LuxSettings {
   @JvmField
   public val UI_CONTROLS_AUTO_HIDE_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_ms")
   @JvmField
+  public val UI_CONTROLS_AUTO_HIDE_TOUCH_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_touch_ms")
+  @JvmField
+  public val UI_CONTROLS_AUTO_HIDE_TV_MS: LuxSettingKey<Long> = longSetting("ui.controls.auto_hide_tv_ms")
+  @JvmField
   public val UI_CONTROLS_HIDDEN: LuxSettingKey<List<String>> = stringListSetting("ui.controls.hidden")
   @JvmField
   public val UI_CONTROLS_IDLE: LuxSettingKey<UiControlsIdle> = enumSetting("ui.controls.idle", UiControlsIdle.entries)
@@ -629,6 +675,8 @@ public object LuxSettings {
   public val UI_CONTROLS_SEEK_STEP_MS: LuxSettingKey<Long> = longSetting("ui.controls.seek_step_ms")
   @JvmField
   public val UI_CONTROLS_VOLUME_STEP: LuxSettingKey<Double> = doubleSetting("ui.controls.volume_step")
+  @JvmField
+  public val UI_DOUBLE_TAP_SEEK_DEVICES: LuxSettingKey<List<String>> = stringListSetting("ui.double_tap_seek.devices")
   @JvmField
   public val UI_DOUBLE_TAP_SEEK_ENABLED: LuxSettingKey<Boolean> = booleanSetting("ui.double_tap_seek.enabled")
   @JvmField
@@ -689,6 +737,10 @@ public object LuxSettings {
   public val UI_TIME_TOGGLE: LuxSettingKey<List<String>> = stringListSetting("ui.time.toggle")
   @JvmField
   public val UI_TV_SEEK_STEP_MS: LuxSettingKey<Long> = longSetting("ui.tv.seek_step_ms")
+  @JvmField
+  public val VIDEO_PREFERRED_CODEC: LuxSettingKey<VideoPreferredCodec> = enumSetting("video.preferred_codec", VideoPreferredCodec.entries)
+  @JvmField
+  public val VIDEO_PREFERRED_RANGE: LuxSettingKey<VideoPreferredRange> = enumSetting("video.preferred_range", VideoPreferredRange.entries)
   @JvmStatic
   public val all: List<LuxSettingKey<*>>
     get() = listOf(
@@ -714,7 +766,9 @@ public object LuxSettings {
       ADS_DASH_ALTERNATIVE_MPD_ENABLED,
       ADS_ENABLED,
       ADS_IMA_DEBUG_ENABLED,
+      ADS_IMA_LOAD_VIDEO_TIMEOUT_MS,
       ADS_IMA_LOCALE,
+      ADS_IMA_MAX_REDIRECTS,
       ADS_IMA_PPID,
       ADS_INTERSTITIALS_ASSET_LIST_TIMEOUT_MS,
       ADS_INTERSTITIALS_ENABLED,
@@ -731,9 +785,13 @@ public object LuxSettings {
       ADS_UI_KEYBOARD_SHORTCUTS_DURING_ADS,
       ADS_UI_SHOW_COUNTDOWN,
       ADS_UI_SHOW_POD_POSITION,
+      ADS_UNSUPPORTED_MODEL,
       ADS_VAST_MAX_RESPONSE_BYTES,
       ADS_VAST_MAX_WRAPPER_DEPTH,
       ADS_VAST_REQUEST_TIMEOUT_MS,
+      AUDIO_FOCUS_ENABLED,
+      AUDIO_PAUSE_ON_ROUTE_LOSS,
+      AUDIO_RESUME_AFTER_INTERRUPTION,
       BUFFER_AUDIO_MAX_BYTES,
       BUFFER_BACK_GOAL_MS,
       BUFFER_FORWARD_GOAL_MS,
@@ -826,12 +884,14 @@ public object LuxSettings {
       OBSERVABILITY_TRACE_CATEGORIES,
       PERF_LOW_MEMORY_MAX_VIDEO_HEIGHT,
       PERF_PROFILE,
+      PLAYBACK_BACKGROUND_ENABLED,
       PLAYBACK_DISPLAY_RATE_MATCH,
       PLAYBACK_LIFECYCLE_PAUSE_ON_STOP,
       PLAYBACK_PRESERVES_PITCH,
       PLAYBACK_RATE_MAX,
       PLAYBACK_RATE_MIN,
       PLAYBACK_SEEK_DEFAULT_MODE,
+      PLAYBACK_SEEK_DRAG_MODE,
       PLAYBACK_SEEK_FAST_MODE_SNAP,
       PLAYBACK_SYNC_AUDIO_OFFSET_MS,
       PLAYBACK_SYNC_FRAME_DROP_LATENESS_PERCENT,
@@ -850,6 +910,7 @@ public object LuxSettings {
       TEXT_AUTO_SELECT,
       TEXT_BACKGROUND_COLOUR,
       TEXT_BACKGROUND_OPACITY_PERCENT,
+      TEXT_CAPTION_STYLE_ID,
       TEXT_CEA608_DEFAULT_CHANNEL,
       TEXT_CEA708_PREFER_OVER_608,
       TEXT_CHARSET_AUTO_DETECT,
@@ -876,12 +937,15 @@ public object LuxSettings {
       TRACKS_AUDIO_PREFER_DESCRIPTIONS,
       TRACKS_AUDIO_PREFERRED_LANGUAGES,
       UI_CONTROLS_AUTO_HIDE_MS,
+      UI_CONTROLS_AUTO_HIDE_TOUCH_MS,
+      UI_CONTROLS_AUTO_HIDE_TV_MS,
       UI_CONTROLS_HIDDEN,
       UI_CONTROLS_IDLE,
       UI_CONTROLS_ORDER,
       UI_CONTROLS_RTL_LAYOUT,
       UI_CONTROLS_SEEK_STEP_MS,
       UI_CONTROLS_VOLUME_STEP,
+      UI_DOUBLE_TAP_SEEK_DEVICES,
       UI_DOUBLE_TAP_SEEK_ENABLED,
       UI_LAYOUT_DESKTOP,
       UI_LAYOUT_MOBILE,
@@ -912,5 +976,7 @@ public object LuxSettings {
       UI_TIME_MODE,
       UI_TIME_TOGGLE,
       UI_TV_SEEK_STEP_MS,
+      VIDEO_PREFERRED_CODEC,
+      VIDEO_PREFERRED_RANGE,
     )
 }

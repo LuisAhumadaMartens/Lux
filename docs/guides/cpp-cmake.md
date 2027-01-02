@@ -26,7 +26,8 @@ is compiled with `lux-theme`, so a cross build passes a host copy as `LUX_THEME_
 `LUX_THEME_RUNTIME_LOADER=ON` also links the theme parser, for
 [loading themes at run time](../architecture/compiled-and-runtime-themes.md). `LUX_BUILD_ADS=ON` adds the ad scheduling
 module. `LUX_THEME_FONTS` links the
-OpenType Sanitizer for fonts in runtime themes; it is on by default for the desktop port and off elsewhere.
+OpenType Sanitizer for fonts in runtime themes. The desktop port and native builds with the runtime loader enable it
+by default. WebAssembly builds leave it off by default.
 
 ## Find the package
 

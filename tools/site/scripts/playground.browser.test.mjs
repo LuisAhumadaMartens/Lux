@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { extname, join, resolve, sep } from "node:path";
@@ -142,8 +143,15 @@ test("live edits update aliases, report contrast and round-trip on a prefixed si
     assert.equal(await background.getAttribute("aria-invalid"), "true");
     const shared = await page.getByLabel("Share this preview").inputValue();
     assert.match(shared, /#color.control.background=%23ffffff/);
+    await page.getByLabel("color.surface.scrim", { exact: true }).fill("#00000020");
+    await background.fill("#ffffff00");
+    assert.match(await buttonContrast.innerText(), /1\.\d\d:1\s+Below 4\.5:1/);
+    await page.getByLabel("color.surface.scrim", { exact: true }).fill("");
     await background.fill("#00000080");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /15\.65:1\s+Meets 4\.5:1 in preview/);
+    await page.getByLabel("color.surface.base", { exact: true }).fill("#00000080");
+    assert.match(await page.getByRole("row").filter({ hasText: "color.text.primary / color.surface.base" }).innerText(),
+      /Needs a backdrop/);
 
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();
@@ -221,7 +229,7 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
     assert.equal(await background.getAttribute("aria-invalid"), "true");
 
     await background.fill("oklch(20% 0.04 260 / 50%)");
-    assert.match(await buttonContrast.innerText(), /Needs an opaque backdrop/);
+    assert.match(await buttonContrast.innerText(), /13\.56:1\s+Meets 4\.5:1 in preview/);
     const shared = await page.getByLabel("Share this preview").inputValue();
     await page.goto(shared);
     await page.getByText("Semantic · color", { exact: true }).click();
@@ -235,7 +243,21 @@ test("shows shipped colours in OKLCH and accepts, previews and exports OKLCH edi
   }
 });
 
-test("exports edits as a patch and changed token files, and rejects an unexportable shadow", async () => {
+async function downloadTheme(page, destination) {
+  const pending = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download theme folder (ZIP)" }).click();
+  const download = await pending;
+  assert.equal(download.suggestedFilename(), "playground-theme.zip");
+  const archive = join(destination, "playground-theme.zip");
+  await download.saveAs(archive);
+  const files = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" }).trim().split("\n").sort();
+  const source = await readFile(join(directory, "lux/playground/theme-source.json"), "utf8");
+  assert.deepEqual(files, Object.keys(JSON.parse(source)).map((path) => `playground-theme/${path}`).sort());
+  execFileSync("unzip", ["-qq", archive, "-d", destination]);
+  return join(destination, "playground-theme");
+}
+
+test("exports a complete edited theme and a source patch, and rejects an unexportable shadow", async () => {
   const page = await browser.newPage({ colorScheme: "dark" });
   try {
     await page.goto(url);
@@ -250,20 +272,27 @@ test("exports edits as a patch and changed token files, and rejects an unexporta
     await page.getByLabel("color.accent.played", { exact: true }).fill("#ff8800");
     assert.match(await status.innerText(), /^1 override ready\.$/);
     const text = await patch.inputValue();
-    assert.match(text, /^diff --git a\/themes\/classic\/tokens\/primitives\.tokens\.json b\//);
+    assert.match(text, /^diff --git a\/tools\/design\/tokens\/primitives\.tokens\.json b\//);
     assert.match(text, /^\+\s+"hex": "#ff8800"$/m);
     assert.match(text, /^\+\s+"\$value": "\{playground\.color\.accent\.played\.value\}",$/m);
-    const links = await page.locator("#export-files a").evaluateAll((anchors) =>
-      anchors.map((anchor) => anchor.download));
-    assert.deepEqual(links, ["lux-token-overrides.patch", "primitives.tokens.json", "semantic.tokens.json"]);
-    const exported = await page.locator("#export-files a").nth(1).evaluate(async (anchor) =>
-      (await fetch(anchor.href)).text());
-    assert.equal(JSON.parse(exported).playground.color.accent.played.value.$value.hex, "#ff8800");
+    const patchLink = page.getByRole("link", { name: "Download patch" });
+    assert.equal(await patchLink.getAttribute("download"), "lux-token-overrides.patch");
+    assert.equal(await patchLink.evaluate(async (anchor) => (await fetch(anchor.href)).text()), text);
 
     await page.getByText("Component · player", { exact: true }).click();
     await page.getByLabel("player.seekbar.track", { exact: true }).fill("#223344");
     assert.match(await status.innerText(), /^2 overrides ready\.$/);
-    assert.equal(await page.locator("#export-files a").count(), 4);
+    const work = await mkdtemp(join(directory, "export-"));
+    const folder = await downloadTheme(page, work);
+    const manifest = JSON.parse(await readFile(join(folder, "theme.json"), "utf8"));
+    assert.match(manifest.id, /^cat\.lux\.playground\.theme_[a-f0-9]{32}$/);
+    assert.equal(manifest.name, "Playground theme");
+    assert.equal(manifest.version, "0.1.0");
+    const readTokens = async (tier) => JSON.parse(await readFile(join(folder, `tokens/${tier}.tokens.json`), "utf8"));
+    const [primitives, semantic, components] = await Promise.all(["primitives", "semantic", "components"].map(readTokens));
+    assert.equal(primitives.playground.color.accent.played.value.$value.hex, "#ff8800");
+    assert.equal(semantic.color.accent.played.$value, "{playground.color.accent.played.value}");
+    assert.equal(components.player.seekbar.track.$root.$value, "{playground.player.seekbar.track.alias}");
 
     await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
     assert.match(await status.innerText(), /3 overrides ready\. \d+ contrast pairs? (is|are) below the preview minimum/);
@@ -278,6 +307,36 @@ test("exports edits as a patch and changed token files, and rejects an unexporta
     assert.equal(await patch.inputValue(), "");
     assert.equal(await page.locator("#export-downloads").isHidden(), true);
     assert.match(await status.innerText(), /Edit a token to export it/);
+  } finally {
+    await page.close();
+  }
+});
+
+test("the shared checker accepts the downloaded theme and rejects a contrast-breaking export", {
+  skip: engine === null,
+}, async () => {
+  const page = await browser.newPage({ colorScheme: "dark" });
+  try {
+    await page.goto(url);
+    await page.getByText("Semantic · color", { exact: true }).click();
+    await page.getByLabel("color.accent.played", { exact: true }).fill("#ff8800");
+    await page.getByLabel("Check as an official theme").check();
+    const input = page.getByLabel("Theme folder");
+    const status = page.locator("#theme-check-status");
+    const results = page.locator("#theme-check-results");
+    const valid = await downloadTheme(page, await mkdtemp(join(directory, "valid-export-")));
+    await input.setInputFiles(valid);
+    await status.filter({ hasText: /playground-theme (is|could not be)/ }).waitFor();
+    assert.match(await status.innerText(), /playground-theme is accepted/, await results.innerText());
+
+    await page.getByLabel("color.text.primary", { exact: true }).fill("#101010");
+    const invalidExport = await mkdtemp(join(directory, "invalid-export-"));
+    const invalid = join(invalidExport, "contrast-breaking-theme");
+    await rename(await downloadTheme(page, invalidExport), invalid);
+    await input.setInputFiles(invalid);
+    await status.filter({ hasText: /contrast-breaking-theme (is|could not be)/ }).waitFor();
+    assert.match(await status.innerText(), /contrast-breaking-theme is rejected/, await results.innerText());
+    assert.match(await results.innerText(), /error \[theme\.contrast\.(error|warning)\]/);
   } finally {
     await page.close();
   }
@@ -302,7 +361,7 @@ test("packaged Wasm preview plays captions, opens settings and renders a playbac
     await page.getByRole("button", { name: "Preview playback error" }).click();
     const error = page.locator("lux-player [part=error]");
     await error.waitFor({ timeout: 5000 });
-    assert.match(await error.innerText(), /Playback error/);
+    assert.match(await error.innerText(), /LUX-\d{4}/);
     await page.getByRole("button", { name: "Play sample with captions" }).click();
     await error.waitFor({ state: "hidden", timeout: 5000 });
     await page.getByText("Caption preview", { exact: true }).waitFor({ timeout: 5000 });
@@ -337,8 +396,8 @@ test("a chosen theme folder and bundle are checked in the page", { skip: engine 
     const status = page.locator("#theme-check-status");
     await page.getByText("Nothing is uploaded.").waitFor();
     await page.getByLabel("Check as an official theme").check();
-    await page.getByLabel("Theme folder").setInputFiles(join(repositoryRoot, "themes/classic"));
-    await status.filter({ hasText: "classic is accepted" }).waitFor();
+    await page.getByLabel("Theme folder").setInputFiles(join(repositoryRoot, "themes/daylight"));
+    await status.filter({ hasText: "daylight is accepted" }).waitFor();
 
     await page.getByLabel("Theme bundle").setInputFiles(
       join(repositoryRoot, "test/fuzz/theme_bundle_fuzzer/corpus/minimal.lux"));

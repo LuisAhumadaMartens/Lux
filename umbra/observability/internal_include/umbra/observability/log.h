@@ -96,6 +96,25 @@ void SetLogCategoryMask(std::uint32_t mask);
 void SetSink(std::shared_ptr<Sink> sink);
 void SetRedactor(std::shared_ptr<const base::UrlRedactor> redactor);
 
+struct LogFilter {
+  Level level = Level::kInfo;
+  std::uint32_t categories = kAllCategories;
+};
+
+class ScopedLogOutput {
+ public:
+  explicit ScopedLogOutput(std::shared_ptr<Sink> output, LogFilter filter = {});
+  ScopedLogOutput(const ScopedLogOutput&) = delete;
+  ScopedLogOutput& operator=(const ScopedLogOutput&) = delete;
+  ~ScopedLogOutput();
+
+  void SetFilter(LogFilter filter);
+
+ private:
+  struct Attachment;
+  std::unique_ptr<Attachment> attachment_;
+};
+
 class LogMessage {
  public:
   LogMessage(Category category, Level level)

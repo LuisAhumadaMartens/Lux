@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -200,6 +201,7 @@ class Resolver {
     track.origin = spec.origin;
     track.stop = spec.stop;
     track.stagger_ms = spec.stagger_ms;
+    track.bottom_height = spec.bottom_height;
     std::vector<ResolvedEasing> easings;
     for (size_t index = 0; index < spec.keyframes.size(); ++index) {
       std::optional<ResolvedEasing> easing = ResolveEasing(
@@ -532,6 +534,12 @@ bool ResolveAnimations(const ThemeData& data,
     }
     if (std::optional<ResolvedAnimation> resolved =
             resolver.Resolve(slot, *spec)) {
+      if (!reduced_motion && animation.tv.has_value()) {
+        if (auto tv = resolver.Resolve(slot, *animation.tv)) {
+          resolved->tv =
+              std::make_shared<const ResolvedAnimation>(std::move(*tv));
+        }
+      }
       animations[slot] = std::move(*resolved);
     }
   }

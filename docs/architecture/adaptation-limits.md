@@ -22,7 +22,10 @@ settings store ──hook──▶ PlaybackStateMachine
 ```
 
 Everything runs on the control sequence. No value is pushed: the port caches, the state machine reads the snapshot,
-and the source asks when it is about to decide.
+and the source asks when it is about to decide. When the tracker's values change, the state machine calls
+`SampleSource::OnOutputConditionsChanged`, and `AdaptiveSource` posts a new automatic decision. A resized player
+therefore changes rendition at once, not only after the next segment transfer, and a seek made straight after the
+resize fetches at the new rendition.
 
 ## Pieces
 
@@ -32,6 +35,7 @@ and the source asks when it is about to decide.
 | `OutputConditionsTracker` | `umbra/pipeline/output_conditions_tracker.h` | The same two facts for one presentation, across seeks and recreated port players. |
 | `PlaybackStateMachine::Config::adaptation_limits` | `umbra/pipeline/playback_state_machine.h` | A hook that returns the live preferences. The machine overwrites `output` in what it returns. |
 | `SampleSink::AdaptationLimitsFor` | `umbra/pipeline/sample_source.h` | The pull. No value for a stale ticket, after shutdown or without a machine. |
+| `SampleSource::OnOutputConditionsChanged` | `umbra/pipeline/sample_source.h` | The nudge after the tracker's values change. The source asks again; wrapping sources pass it to the source they wrap. |
 | `SampleSink::StartupAdaptationLimits` | `umbra/pipeline/sample_source.h` | The same limits without a ticket, for the startup decision made before the first request. No value after shutdown or without a machine. |
 | `pipeline::AdaptationLimits` | `umbra/pipeline/sample_source.h` | `automatic`, `cap_to_display` and `output`. |
 | `abr::FittedHeight`, `abr::OverloadCap`, `abr::ApplyOutputCaps` | `umbra/abr/output_caps.h` | From the output conditions and rendition shapes to the three output-dependent fields of `FilterPolicy`. |
@@ -174,8 +178,8 @@ The source passes the cap to the state machine with `SampleSink::OnRenditionCap`
 builds a policy, so a source in manual selection (`automatic` false) leaves the last cap in place. The machine turns
 the display box and the overload of its tracker, and the cap, into `OutputConditionsUpdate` and `RenditionCapUpdate`
 metrics, which the statistics model keeps. The C ABI and the web binding expose the fields through `lux_statistics`
-(`display_width` to `rendition_cap_reason`, presence bits 10 to 14), and the `<lux-player>` statistics panel shows
-"Display 1280×720" and "Capped at 720p (display)", "(decode)" or "(setting)".
+(`display_width` to `rendition_cap_reason`, presence bits 10 to 14), and the text copied from the `<lux-player>`
+statistics panel carries "Display: 1280×720" and "Capped at: 720p (display)", "(decode)" or "(setting)".
 
 ## Tests
 

@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from unittest import mock
 
+from av_sync import summarise
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
@@ -18,9 +20,52 @@ SPEC.loader.exec_module(integration)
 
 
 class CaptureIntegrationTest(unittest.TestCase):
+    def test_continuity_detects_muted_samples_and_a_jump(self):
+        windows = [
+            {"capture_ms": index * 10, "frame_count": 480,
+             "probe_level": 0.071, "probe_max_step": 0.013}
+            for index in range(3)
+        ]
+        self.assertTrue(integration.continuity_passes(integration.probe_limits(windows, 48000)))
+        for changes in ({"probe_level": 0.0}, {"probe_max_step": 0.2}):
+            with self.subTest(changes=changes):
+                damaged = [windows[0], {**windows[1], **changes}, windows[2]]
+                self.assertFalse(integration.continuity_passes(
+                    integration.probe_limits(damaged, 48000)))
+
+    def test_sample_rate_comparison_detects_shifts_within_absolute_bounds(self):
+        control_events = [
+            {"phase": "steady_state", "capture_time_ms": index * 1000,
+             "offset_ms": 0.0}
+            for index in range(3)
+        ]
+        for shift in (-15.0, -12.0, 0.0, 12.0, 15.0):
+            def capture_clip(_args, _work, artifacts, sample_rate):
+                events = [
+                    {**event, "offset_ms": shift if sample_rate == 44100 else 0.0}
+                    for event in control_events
+                ]
+                report = summarise(events, 1.0, 50)
+                self.assertFalse(report["target_exceeded"])
+                self.assertFalse(report["hard_failure"])
+                (artifacts / "report.json").write_text(json.dumps(report), encoding="utf-8")
+                return 0
+
+            with (self.subTest(shift=shift), tempfile.TemporaryDirectory() as directory,
+                  mock.patch.object(integration, "capture_clip", side_effect=capture_clip)
+                  as capture, contextlib.redirect_stdout(io.StringIO())):
+                root = pathlib.Path(directory)
+                result = integration.compare_sample_rates(None, root, root)
+                comparison = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
+                self.assertEqual([call.args[-1] for call in capture.call_args_list],
+                                 [48000, 44100])
+                self.assertEqual(comparison["offset_difference_ms"], shift)
+                self.assertEqual(comparison["uncertainty_ms"], 12.0)
+                self.assertEqual(result, int(abs(shift) > 12.0))
+
     def invoke(self, rate=None, analyser_result=0, phases=None, container=None,
                first_frame=None, long=False, presenter_frames=1, output_dir=None,
-               captions=False, caption_cues=None, frames=None):
+               captions=False, caption_cues=None, frames=None, platform="linux"):
         commands = []
 
         def run(command, cwd=integration.ROOT):
@@ -64,6 +109,7 @@ class CaptureIntegrationTest(unittest.TestCase):
         if rate is not None:
             arguments.append(rate)
         with (mock.patch.object(sys, "argv", arguments),
+              mock.patch.object(sys, "platform", platform),
               mock.patch.object(integration.shutil, "which", return_value="ffmpeg"),
               mock.patch.object(integration, "run", side_effect=run),
               contextlib.redirect_stderr(io.StringIO())):
@@ -75,9 +121,19 @@ class CaptureIntegrationTest(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertEqual(commands[0][commands[0].index("--duration") + 1], "8")
         self.assertNotIn("--beep-ms", commands[0])
+        self.assertEqual(commands[1][0], str(pathlib.Path("runner").resolve()))
         self.assertNotIn("--rate", commands[1])
         self.assertIn("--enforce", commands[2])
         self.assertNotIn("--require-steady-state", commands[2])
+
+    def test_macos_applies_timing_policy_only_to_the_capture(self):
+        result, commands = self.invoke(platform="darwin")
+        self.assertEqual(result, 0)
+        policy = ["/usr/sbin/taskpolicy", "-a", "-l", "0", "-t", "0"]
+        self.assertEqual(commands[1][:len(policy)], policy)
+        self.assertEqual(commands[1][len(policy)], str(pathlib.Path("runner").resolve()))
+        self.assertEqual(commands[0][0], sys.executable)
+        self.assertEqual(commands[2][0], sys.executable)
 
     def test_captions_require_every_frame_of_the_clip(self):
         every_frame = [{"media_time_ms": index * 40, "luma": 1} for index in range(200)]

@@ -33,6 +33,9 @@
 #else
 #include <SDL3/SDL_stdinc.h>
 #include <fcntl.h>
+
+#include <iterator>
+#include <ranges>
 #endif
 #endif
 
@@ -174,6 +177,30 @@ constexpr std::array kKnownFonts = std::to_array<KnownFont>({
      .language = FontLanguage::kOther},
 });
 
+struct GenericFont {
+  std::string_view file;
+  GenericFontFamily family;
+};
+
+constexpr std::array kGenericFonts = std::to_array<GenericFont>({
+    {.file = "cour.ttf", .family = GenericFontFamily::kMonospace},
+    {.file = "liberationmono-regular.ttf",
+     .family = GenericFontFamily::kMonospace},
+    {.file = "dejavusansmono.ttf", .family = GenericFontFamily::kMonospace},
+    {.file = "notosansmono-regular.ttf",
+     .family = GenericFontFamily::kMonospace},
+    {.file = "times.ttf", .family = GenericFontFamily::kSerif},
+    {.file = "liberationserif-regular.ttf",
+     .family = GenericFontFamily::kSerif},
+    {.file = "dejavuserif.ttf", .family = GenericFontFamily::kSerif},
+    {.file = "notoserif-regular.ttf", .family = GenericFontFamily::kSerif},
+    {.file = "arial.ttf", .family = GenericFontFamily::kSansSerif},
+    {.file = "liberationsans-regular.ttf",
+     .family = GenericFontFamily::kSansSerif},
+    {.file = "dejavusans.ttf", .family = GenericFontFamily::kSansSerif},
+    {.file = "notosans-regular.ttf", .family = GenericFontFamily::kSansSerif},
+});
+
 int Rank(FontLanguage font, FontLanguage requested) {
   if (font == requested) {
     return font == FontLanguage::kOther ? 0 : -1;
@@ -190,6 +217,28 @@ std::optional<std::filesystem::path> WideEnvironment(const wchar_t* name) {
   }
   const std::unique_ptr<wchar_t, decltype(&std::free)> owned(value, &std::free);
   return std::filesystem::path(owned.get());
+}
+#endif
+
+#if !defined(_WIN32) && !defined(__APPLE__)
+std::optional<std::string> EnvironmentValue(std::string_view name) {
+  const std::unique_ptr<char*, decltype(&SDL_free)> variables(
+      SDL_GetEnvironmentVariables(SDL_GetEnvironment()), &SDL_free);
+  if (variables == nullptr) {
+    return std::nullopt;
+  }
+  for (const char* const variable :
+       std::ranges::subrange(variables.get(), std::unreachable_sentinel)) {
+    if (variable == nullptr) {
+      break;
+    }
+    const std::string_view entry(variable);
+    if (entry.size() > name.size() && entry.starts_with(name) &&
+        entry[name.size()] == '=') {
+      return std::string(entry.substr(name.size() + 1));
+    }
+  }
+  return std::nullopt;
 }
 #endif
 
@@ -219,6 +268,27 @@ class DirectoryFontProvider final : public SystemFontProvider {
             {.data = *std::move(data),
              .face_index = 0,
              .postscript_name = std::string(known.postscript_name)});
+      }
+    }
+    return fonts;
+  }
+
+  [[nodiscard]] std::vector<SystemFont> FindGenericFonts(
+      GenericFontFamily family) const override {
+    std::call_once(scanned_, [this] { Scan(); });
+    std::vector<SystemFont> fonts;
+    for (const GenericFont& generic : kGenericFonts) {
+      if (generic.family != family) {
+        continue;
+      }
+      const auto found = paths_.find(generic.file);
+      if (found == paths_.end()) {
+        continue;
+      }
+      auto data = files_.Open(found->second);
+      if (data.has_value()) {
+        fonts.push_back(
+            {.data = *std::move(data), .face_index = 0, .postscript_name = {}});
       }
     }
     return fonts;
@@ -310,12 +380,12 @@ std::shared_ptr<const SystemFontProvider> CreateSystemFontProvider() {
     roots.push_back(*windows / "Fonts");
   }
 #else
-  if (const char* const data = SDL_getenv("XDG_DATA_HOME");
-      data != nullptr && *data != '\0') {
-    roots.push_back(std::filesystem::path(data) / "fonts");
+  if (const auto data = EnvironmentValue("XDG_DATA_HOME");
+      data.has_value() && !data->empty()) {
+    roots.push_back(std::filesystem::path(*data) / "fonts");
   }
-  if (const char* const home = SDL_getenv("HOME"); home != nullptr) {
-    roots.push_back(std::filesystem::path(home) / ".local/share/fonts");
+  if (const auto home = EnvironmentValue("HOME"); home.has_value()) {
+    roots.push_back(std::filesystem::path(*home) / ".local/share/fonts");
   }
   roots.emplace_back("/usr/local/share/fonts");
   roots.emplace_back("/usr/share/fonts");

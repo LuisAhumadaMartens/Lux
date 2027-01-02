@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 
@@ -12,6 +13,7 @@
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/port_types.h"
 #include "penumbra/interface/rational.h"
+#include "penumbra/interface/stream_info.h"
 
 namespace penumbra::desktop {
 
@@ -61,6 +63,9 @@ struct AmbientConditions {
 
 [[nodiscard]] AmbientConditions ReadSystemAmbientConditions();
 
+[[nodiscard]] bool PlatformProfileSavesPower(
+    const std::filesystem::path& profile);
+
 struct AmbientFillOptions {
   std::function<AmbientConditions()> conditions;
   std::function<int64_t()> clock_ns;
@@ -77,10 +82,12 @@ inline AmbientFillOptions WithSystemAmbientConditions(
 struct AmbientPresentation {
   bool requested = false;
   uint64_t source = 0;
+  bool protected_content = false;
   bool new_frame = false;
   MediaTime media_time = MediaTime::Unknown();
   Rational content_frame_rate;
   PixelSize box;
+  VideoRotation rotation = VideoRotation::kNone;
   VideoFilterStack filter = {};
   VideoColour colour = {};
 };
@@ -103,7 +110,10 @@ class AmbientFill {
   explicit AmbientFill(AmbientFillOptions options = {});
 
   [[nodiscard]] AmbientPlan Advance(const AmbientPresentation& presentation);
+  [[nodiscard]] AmbientConditions Conditions() const;
+  [[nodiscard]] bool SourceProtected() const { return protected_; }
   void Disable();
+  void Restyle();
 
  private:
   [[nodiscard]] bool MissedFrame(const AmbientPresentation& presentation) const;
@@ -112,8 +122,10 @@ class AmbientFill {
   AmbientFillOptions options_;
   uint64_t source_ = 0;
   bool disabled_ = false;
+  bool protected_ = false;
   bool stale_ = false;
   PixelSize working_;
+  VideoRotation rotation_ = VideoRotation::kNone;
   std::optional<size_t> older_;
   std::optional<size_t> newest_;
   int64_t sampled_ns_ = 0;

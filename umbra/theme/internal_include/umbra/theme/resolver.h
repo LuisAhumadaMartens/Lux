@@ -17,6 +17,7 @@
 #include "umbra/theme/options.h"
 #include "umbra/theme/svg_icon.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 #include "umbra/theme/video_filter.h"
 
 namespace umbra::theme {
@@ -48,6 +49,13 @@ struct ResolvedSurface {
 [[nodiscard]] PortFilterStack ToVideoFilterStack(
     const ResolvedFilterStack& stack, Palette palette);
 
+struct ThemeStatistics {
+  std::string surface;
+  bool in_settings = false;
+  friend bool operator==(const ThemeStatistics&,
+                         const ThemeStatistics&) = default;
+};
+
 struct ResolvedTheme {
   std::string id;
   Palette palette = Palette::kSrgb;
@@ -55,7 +63,13 @@ struct ResolvedTheme {
   std::map<std::string, std::string> options;
   std::map<std::string, ResolvedToken> tokens;
   std::map<std::string, base::JsonValue> settings;
+  std::string settings_menu;
+  ThemeStatistics statistics;
+  bool detailed = false;
+  bool themed_reconnecting = false;
   std::map<std::string, ResolvedAnimation> animations;
+  std::vector<std::string> animated_slots;
+  std::vector<std::string> reduced_animation_slots;
   std::map<std::string, ResolvedFilterStack> filters;
   std::map<std::string, ResolvedSurface> surfaces;
   std::shared_ptr<const std::map<std::string, SvgIcon>> icons;
@@ -78,6 +92,10 @@ class ThemeResolver {
   [[nodiscard]] std::shared_ptr<const ResolvedTheme> Current() const {
     return current_;
   }
+
+  [[nodiscard]] ThemeFonts LoadFonts(
+      const FontSanitiser* sanitiser,
+      std::vector<Diagnostic>& diagnostics) const;
 
   [[nodiscard]] const LayoutSet& Layouts() const;
 

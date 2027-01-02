@@ -37,7 +37,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `libsrt` | `1.5.7` | `BSD-3-Clause AND MPL-2.0 AND Unlicense AND Zlib (reviewed as MPL-2.0 AND BSD-3-Clause AND Zlib; ship libsrt's MPL-2.0 source files unmodified and keep the MPL-2.0, University of Illinois BSD-3-Clause and Aladdin Zlib notices; the Unlicense term covers only srtcore/atomic.h, a public-domain dedication with no conditions; ADR-0014 version-specific review for the desktop SRT source (#230); acceptance recorded by merging this issue.)` | static | desktop | target dependency | Secure Reliable Transport (SRT) is an open source transport technology that optimizes streaming performance across unpredictable networks, such as the Internet. | [source](https://github.com/Haivision/srt) |
 | `libunibreak` | `7.0` | `zlib-acknowledgement (reviewed as zlib-acknowledgement; retain the copyright and permission notice, and mark altered source versions; ADR-0014 version-specific review for portable text layout; acceptance recorded by merging this issue.)` | static | core | target dependency | an implementation of the line breaking and word breaking algorithms as described in [Unicode Standard Annex 14] 1 and [Unicode Standard Annex 29] 2. Check the project's [home page] 3 for up-to-date information. | [source](https://github.com/adah1972/libunibreak) |
 | `nghttp2` | `1.70.0` | `MIT` | static | desktop | target dependency | Implementation of the Hypertext Transfer Protocol version 2 in C | [source](https://github.com/nghttp2/nghttp2) |
-| `openssl` | `3.5.10` | `Apache-2.0` | static | desktop | target dependency | OpenSSL is an open source project that provides a robust, commercial-grade, and full-featured toolkit for the Transport Layer Security (TLS) and Secure Sockets Layer (SSL) protocols. It is also a general-purpose cryptography library. | [source](https://www.openssl.org) |
+| `openssl` | `3.5.11-dev` | `Apache-2.0` | static | desktop | target dependency | OpenSSL is an open source project that provides a robust, commercial-grade, and full-featured toolkit for the Transport Layer Security (TLS) and Secure Sockets Layer (SSL) protocols. It is also a general-purpose cryptography library. | [source](https://www.openssl.org) |
 | `ots` | `9.3.0` | `BSD-3-Clause` | static | desktop | target dependency | OpenType Sanitizer | [source](https://github.com/khaledhosny/ots) |
 | `pkgconf` | `3.0.3#1` | `LicenseRef-vcpkg-null (reviewed as LicenseRef-pkgconf-COPYING, a permissive ISC-style notice whose warranty disclaimer differs from canonical ISC; build-time host tool, not distributed; ADR-0014 reviewed exception by LuisAhumadaMartens on 2026-11-01.)` | static | desktop | build tool | pkgconf is a program which helps to configure compiler and linker flags for development libraries. It is similar to pkg-config from freedesktop.org. | [source](https://github.com/pkgconf/pkgconf) |
 | `sdl3` | `3.4.18` | `Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib` | static | desktop | target dependency | Simple DirectMedia Layer is a cross-platform development library designed to provide low level access to audio, keyboard, mouse, joystick, and graphics hardware via OpenGL and Direct3D. | [source](https://www.libsdl.org) |
@@ -72,7 +72,7 @@ Rows include the complete installed dependency closure. Linkage is detected from
 | `libsrt` | `1.5.7` | `BSD-3-Clause AND MPL-2.0 AND Unlicense AND Zlib (reviewed as MPL-2.0 AND BSD-3-Clause AND Zlib; ship libsrt's MPL-2.0 source files unmodified and keep the MPL-2.0, University of Illinois BSD-3-Clause and Aladdin Zlib notices; the Unlicense term covers only srtcore/atomic.h, a public-domain dedication with no conditions; ADR-0014 version-specific review for the desktop SRT source (#230); acceptance recorded by merging this issue.)` | static | desktop | target dependency | Secure Reliable Transport (SRT) is an open source transport technology that optimizes streaming performance across unpredictable networks, such as the Internet. | [source](https://github.com/Haivision/srt) |
 | `libunibreak` | `7.0` | `zlib-acknowledgement (reviewed as zlib-acknowledgement; retain the copyright and permission notice, and mark altered source versions; ADR-0014 version-specific review for portable text layout; acceptance recorded by merging this issue.)` | static | core | target dependency | an implementation of the line breaking and word breaking algorithms as described in [Unicode Standard Annex 14] 1 and [Unicode Standard Annex 29] 2. Check the project's [home page] 3 for up-to-date information. | [source](https://github.com/adah1972/libunibreak) |
 | `nghttp2` | `1.70.0` | `MIT` | static | desktop | target dependency | Implementation of the Hypertext Transfer Protocol version 2 in C | [source](https://github.com/nghttp2/nghttp2) |
-| `openssl` | `3.5.10` | `Apache-2.0` | static | desktop | target dependency | OpenSSL is an open source project that provides a robust, commercial-grade, and full-featured toolkit for the Transport Layer Security (TLS) and Secure Sockets Layer (SSL) protocols. It is also a general-purpose cryptography library. | [source](https://www.openssl.org) |
+| `openssl` | `3.5.11-dev` | `Apache-2.0` | static | desktop | target dependency | OpenSSL is an open source project that provides a robust, commercial-grade, and full-featured toolkit for the Transport Layer Security (TLS) and Secure Sockets Layer (SSL) protocols. It is also a general-purpose cryptography library. | [source](https://www.openssl.org) |
 | `ots` | `9.3.0` | `BSD-3-Clause` | static | desktop | target dependency | OpenType Sanitizer | [source](https://github.com/khaledhosny/ots) |
 | `pkgconf` | `3.0.3#1` | `LicenseRef-vcpkg-null (reviewed as LicenseRef-pkgconf-COPYING, a permissive ISC-style notice whose warranty disclaimer differs from canonical ISC; build-time host tool, not distributed; ADR-0014 reviewed exception by LuisAhumadaMartens on 2026-11-01.)` | static | desktop | build tool | pkgconf is a program which helps to configure compiler and linker flags for development libraries. It is similar to pkg-config from freedesktop.org. | [source](https://github.com/pkgconf/pkgconf) |
 | `sdl3` | `3.4.18` | `Apache-2.0 AND BSD-3-Clause AND MIT AND Zlib` | static | desktop | target and build dependency | Simple DirectMedia Layer is a cross-platform development library designed to provide low level access to audio, keyboard, mouse, joystick, and graphics hardware via OpenGL and Direct3D. | [source](https://www.libsdl.org) |
@@ -316,6 +316,14 @@ copyright notice and use no Reserved Font Name. The
 [fixture instructions](docs/architecture/text-golden-testing.md#arabic-and-hebrew-test-fonts) record their source and
 checksums. Only the test executable loads the fonts.
 
+### Test font for generic caption families
+
+The desktop caption tests use a [subset of Noto Sans Mono Regular 2.015](test/antumbra/desktop_ui/captions/noto_sans_mono_subset.ttf)
+under OFL-1.1 ([licence](test/antumbra/desktop_ui/captions/noto_sans_mono_OFL.txt)). It retains the Noto Project Authors
+copyright notice and uses no Reserved Font Name. The
+[fixture instructions](docs/architecture/text-golden-testing.md#monospace-test-font) record its source and checksums.
+Only the test executables load the font.
+
 ### Font outlines in the brand artwork
 
 | Field | Record |
@@ -329,6 +337,20 @@ checksums. Only the test executable loads the fonts.
 The core text dependency versions and build options are pinned by the vcpkg baseline in `vcpkg.json`. SheenBidi 3.0.0 is Apache-2.0 and libunibreak 7.0 is `zlib-acknowledgement`; the latter has a version-specific ADR-0014 review in `tools/ci/licence_policy.json` because that SPDX identifier is outside the automatic list. Retain each upstream copyright and licence notice. For libunibreak, mark altered source versions. SheenBidi's vcpkg port configures with `SB_CONFIG_UNITY=ON` and leaves the experimental `text-api` feature disabled. The libunibreak port applies `fix_export.patch` and passes no additional CMake configure options. Both use the default static triplet linkage.
 
 The pinned source and licence evidence is [SheenBidi v3.0.0](https://github.com/Tehreer/SheenBidi/tree/v3.0.0), [its Apache-2.0 licence](https://github.com/Tehreer/SheenBidi/blob/v3.0.0/LICENSE), [libunibreak 7.0](https://github.com/adah1972/libunibreak/tree/libunibreak_7_0) and [its licence file](https://github.com/adah1972/libunibreak/blob/libunibreak_7_0/LICENCE). The vcpkg ports are available on the declared target triplets; the local validation for this change built both on arm64-osx. Windows x64 and wasm32-emscripten require their respective CI toolchains for build confirmation.
+
+## Android libraries
+
+The core AAR declares OkHttp as a runtime dependency, and an application receives it and its dependencies from Maven.
+None of them is copied into the AAR.
+
+| Dependency | Version | SPDX licence | Use / source |
+|------------|---------|--------------|--------------|
+| OkHttp (`com.squareup.okhttp3:okhttp`) | 5.4.0 | Apache-2.0 | HTTP transport on devices without `HttpEngine` ([ADR-0026](docs/adr/0026-network-stack-and-http-transport.md)). [Source and licence](https://github.com/square/okhttp/tree/parent-5.4.0). |
+| Public Suffix List, inside OkHttp | As compiled into OkHttp 5.4.0 | MPL-2.0 | Data file `PublicSuffixDatabase.list`, shipped unmodified and not read by Lux. Reviewed for ADR-0014 in ADR-0026. [Source and licence](https://publicsuffix.org/list/public_suffix_list.dat). |
+| Okio | 3.17.0 | Apache-2.0 | OkHttp's I/O library. [Source and licence](https://github.com/square/okio). |
+| Kotlin standard library | The newest version any dependency asks for | Apache-2.0 | Runtime of the Kotlin SDK. [Source and licence](https://github.com/JetBrains/kotlin). |
+| `androidx.startup:startup-runtime` | 1.2.0 | Apache-2.0 | OkHttp's process start-up hook. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
+| `androidx.annotation:annotation` | 1.10.0 | Apache-2.0 | Annotations used by OkHttp. [Source and licence](https://android.googlesource.com/platform/frameworks/support/). |
 
 ## CI-only tools
 
@@ -401,7 +423,7 @@ including integrity hashes, in `pnpm-lock.yaml`.
 | Playwright | 1.64.1 | Apache-2.0 | Headless Chromium for rehype-mermaid; the browser is downloaded at build time |
 | axe-core | 4.14.1 | MPL-2.0 | Accessibility scan in the `<lux-player>` browser tests; a pinned dev dependency, never bundled |
 | TypeScript | 7.0.2 | Apache-2.0 | Native compiler; a peer of Starlight and a pinned dev dependency |
-| @typescript/typescript6 | 6.0.2 | Apache-2.0 | Microsoft's package carrying the TypeScript 6 JavaScript compiler API that TypeScript 7 no longer exports; used by `tools/site/scripts/build-typescript-api.mjs`; a pinned dev dependency |
+| @typescript/typescript6 | 6.0.2 | Apache-2.0 | TypeScript 6 JavaScript compiler API for the site reference and the web SDK declaration check. Pinned development dependency |
 | pnpm | 12.16.1 | MIT | Package manager |
 | lychee | 0.24.2 | Apache-2.0 OR MIT | Link checker |
 | typos | 1.51.1 | Apache-2.0 OR MIT | Spell checker |

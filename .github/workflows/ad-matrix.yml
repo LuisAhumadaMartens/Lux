@@ -7,6 +7,7 @@ on:
       - .github/workflows/ad-matrix.yml
       - antumbra/generated/design-tokens.css
       - penumbra/web/**
+      - test/fixtures/web/ad_content/**
       - test/fixtures/web/av_sync/**
       - test/fixtures/web/hls_switch/**
       - test/umbra/demux/fixtures/abr_baseline_160x90.mp4
@@ -32,6 +33,7 @@ on:
       - .github/workflows/ad-matrix.yml
       - antumbra/generated/design-tokens.css
       - penumbra/web/**
+      - test/fixtures/web/ad_content/**
       - test/fixtures/web/av_sync/**
       - test/fixtures/web/hls_switch/**
       - test/umbra/demux/fixtures/abr_baseline_160x90.mp4
@@ -78,7 +80,9 @@ concurrency:
 jobs:
   matrix:
     name: Ad UX regression matrix
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-ci'
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci') &&
+      (github.event_name != 'pull_request' || (github.base_ref == 'main' || contains(github.event.pull_request.labels.*.name, 'full-ci')))
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:

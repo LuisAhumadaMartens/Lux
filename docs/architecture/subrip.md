@@ -47,4 +47,4 @@ The player takes the converter from its port and passes it to `LoadSubRipWithCon
 overrides. A port without a converter, or a track loaded without one, never detects these encodings, and an
 override to either fails. An explicit override with malformed input also fails. A failed override preserves the
 previous cues and metadata. The Android converter awaits the JNI port in
-[#181](https://github.com/LuisAhumadaMartens/lux/issues/181).
+[#181](https://github.com/LuisAhumadaMartens/Lux/issues/181).

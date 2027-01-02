@@ -59,6 +59,7 @@ enum class Capability {
   kEvidence,
   kVideoOutputDrive,
   kUrlPlayerFixture,
+  kWaitsForEveryStream,
 };
 
 enum class FrameFate { kPresent, kRefuse };
@@ -94,6 +95,7 @@ struct DecoderVideoFixture {
   int32_t height = 0;
   std::vector<std::string> frame_digests;
   std::function<std::string(const DecodedVideoFrame&)> digest_frame;
+  PixelFormat format = PixelFormat::kI420;
 };
 
 struct DecoderAudioFixture {
@@ -119,6 +121,7 @@ struct PresentationFixture {
   MediaTime video_end = MediaTime::Zero();
   MediaTime audio_end = MediaTime::Zero();
   bool steppable_clock = false;
+  std::optional<OutputMode> output_mode = std::nullopt;
 };
 
 struct UrlPlayerFixture {
@@ -126,6 +129,7 @@ struct UrlPlayerFixture {
   std::string unreachable_url;
   MediaTime duration = MediaTime::Unknown();
   TimeDelta position_tolerance = TimeDelta::FromMilliseconds(100);
+  std::string interstitial_url;
 };
 
 std::string CapabilityName(Capability capability);
@@ -134,6 +138,8 @@ class PortHarness {
  public:
   virtual ~PortHarness() = default;
   virtual Port& UnderTest() = 0;
+  virtual bool YieldToHost();
+  virtual std::string DescribeOutput();
   virtual void AdaptPlayerConfig(PlayerConfig& config);
   virtual absl::Status RequestData(Player& player, uint32_t track_id,
                                    size_t max_samples);
@@ -161,6 +167,7 @@ class PortHarness {
   virtual absl::StatusOr<std::string> LoadElementaryStreamErrorFixture();
   virtual size_t StepElementaryStream(size_t max_events);
   virtual absl::StatusOr<PresentationFixture> LoadPresentationFixture();
+  virtual absl::StatusOr<PresentationFixture> LoadTruncationFixture();
   virtual absl::StatusOr<UrlPlayerFixture> LoadUrlPlayerFixture();
   virtual absl::Status AdvanceUrlPlayback(UrlPlayer& player,
                                           absl::Duration elapsed);

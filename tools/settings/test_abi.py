@@ -78,6 +78,9 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MAIN ALTERNATIVE DESCRIPTIONS COMMENTARY EMERGENCY CAPTIONS "
                 "SUBTITLES SIGN METADATA")),
             ("LUX_ASS_CUE_PLACEMENT_", "NOT_ASS ALIGNED POSITIONED"),
+            ("LUX_TEXT_EMPHASIS_STYLE_", "NONE AUTO FILLED OPEN"),
+            ("LUX_TEXT_EMPHASIS_SYMBOL_", "CIRCLE DOT SESAME"),
+            ("LUX_TEXT_EMPHASIS_POSITION_", "OUTSIDE BEFORE AFTER"),
             ("LUX_TEXT_TRACK_",
              "SUBTITLES CAPTIONS DESCRIPTIONS CHAPTERS METADATA"),
             ("LUX_TEXT_TRACK_", "DISABLED HIDDEN SHOWING"),
@@ -91,7 +94,7 @@ class AbiGeneratorTest(unittest.TestCase):
                 "AVERAGE_SEGMENT_BITRATE RENDITION_SWITCH_COUNT DROPPED_FRAMES "
                 "LIVE_LATENCY DISPLAY_WIDTH DISPLAY_HEIGHT OVERLOAD_HEIGHT "
                 "RENDITION_CAP_HEIGHT RENDITION_CAP_REASON PLAYBACK_PATH "
-                "PLAYBACK_PATH_REASON")),
+                "PLAYBACK_PATH_REASON AUDIO_UNDERRUNS")),
             ("LUX_RENDITION_CAP_REASON_", "DISPLAY DECODE SETTING"),
             ("LUX_PLAYBACK_PATH_", "PIPELINE URL_PLAYER"),
             ("LUX_PLAYBACK_PATH_REASON_",
@@ -101,7 +104,7 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_SECTION_",
              "CONTROLS MENU SEEK_BAR FOCUS ANNOUNCEMENTS MODES "
              "THEME_PALETTE THEME_TOKENS THEME_ICONS "
-             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS SIZE"),
+             "THEME_ANIMATIONS THEME_SURFACES LAYOUT PROGRESS SIZE THEME_FONTS ANIMATION"),
             ("LUX_UI_SCHEME_", "DARK LIGHT"),
             ("LUX_UI_CONTRAST_", "STANDARD HIGH"),
             ("LUX_UI_DENSITY_", "DESKTOP PHONE TABLET TV"),
@@ -114,7 +117,8 @@ class AbiGeneratorTest(unittest.TestCase):
             ("LUX_UI_TRISTATE_", "OFF ON UNCHANGED"),
             ("LUX_UI_EFFECT_", (
                 "REQUEST_PRESENTATION BACK_TO_APP CUSTOM_ACTION MENU_CHOICE "
-                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH AD_PAUSE AD_RESUME")),
+                "SKIP_AD SET_CAPTION_MIRRORING AD_CLICK_THROUGH AD_PAUSE AD_RESUME "
+                "PLAY_NEXT")),
             ("LUX_UI_INTENT_", (
                 "TOGGLE_PLAY PLAY PAUSE SEEK_STEPS SEEK_TO_FRACTION "
                 "SCRUB_BEGIN SCRUB_MOVE SCRUB_END SCRUB_CANCEL SET_VOLUME "
@@ -126,12 +130,20 @@ class AbiGeneratorTest(unittest.TestCase):
                 "MENU_PICK SKIP_AD ACTIVATE_CUSTOM PASS_BACK ENTER_PIP "
                 "EXIT_PIP TOGGLE_PIP CANCEL_PIP APP_BACKGROUNDED "
                 "APP_FOREGROUNDED TOGGLE_CAPTIONS SEEK_TO_LIVE "
-                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE")),
+                "AD_CLICK_THROUGH POINTER_TRACK_DISTANCE CYCLE_TIME_MODE "
+                "USE_INPUT DISMISS_NOTICE PLAY_NEXT CANCEL_UP_NEXT REPORT_UP_NEXT "
+                "STATISTICS_HOLD_BEGIN STATISTICS_HOLD_MOVE STATISTICS_HOLD_END STATISTICS_HOLD_CANCEL STATISTICS_SHOW_CODE STATISTICS_ENTER_CODE STATISTICS_CLOSE REPORT_AD_VOLUME TOGGLE_ERROR_DETAILS "
+                "POINTER_LEFT_PLAYER POINTER_ENTERED_PLAYER")),
             ("LUX_UI_AD_EVENT_", (
                 "BREAK_START AD_START PROGRESS SKIPPABLE_STATE_CHANGE PAUSE "
                 "RESUME BREAK_END")),
         ]
         for prefix, names in groups:
+            expected.update({prefix + name: str(index)
+                             for index, name in enumerate(names.split())})
+        for prefix, names in (
+                ("LUX_VIDEO_CODEC_", "UNKNOWN H264 HEVC AV1 VP9 VP8 THEORA"),
+                ("LUX_VIDEO_RANGE_", "SDR PQ HLG DOLBY_VISION")):
             expected.update({prefix + name: str(index)
                              for index, name in enumerate(names.split())})
         flag_groups = [
@@ -141,10 +153,12 @@ class AbiGeneratorTest(unittest.TestCase):
                 "VERTICAL_GROWING_RIGHT")),
             ("LUX_STYLED_RUN_", (
                 "HAS_TIMESTAMP BOLD ITALIC UNDERLINE HAS_FOREGROUND_COLOR "
-                "HAS_BACKGROUND_COLOR")),
+                "HAS_BACKGROUND_COLOR HAS_EMPHASIS_COLOR")),
             ("LUX_BITMAP_CUE_", "HAS_REGION ASSIGN_ID"),
             ("LUX_UI_AD_FLAG_",
-             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP"),
+             "SKIPPABLE PROVIDER_RENDERS_UI PROVIDER_OWNS_SKIP CLICK_THROUGH"),
+            ("LUX_THEME_REGISTRATION_",
+             "ALLOW_DOWNGRADE ALLOW_PUBLISHER_CHANGE"),
         ]
         for prefix, names in flag_groups:
             expected.update({prefix + name: str(1 << index)
@@ -291,7 +305,8 @@ class AbiGeneratorTest(unittest.TestCase):
         bindings = json.loads(
             (ROOT / "web/bindings.json").read_text(encoding="utf-8"))
         self.assertEqual(names, bindings["events"][:len(names)])
-        self.assertEqual(bindings["events"][len(names):], ["outputcommitted"])
+        self.assertEqual(bindings["events"][len(names):],
+                         ["outputcommitted", "decodingprobeschange"])
 
     def test_reference_shows_the_detail_only_where_an_event_has_one(self):
         source = copy.deepcopy(self.source)

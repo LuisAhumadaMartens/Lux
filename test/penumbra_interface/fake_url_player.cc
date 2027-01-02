@@ -49,6 +49,8 @@ FakeUrlPlayer::FakeUrlPlayer(UrlPlayerConfig config,
   if (media_.has_value()) {
     audio_tracks_ = media_->audio_tracks;
     text_tracks_ = media_->text_tracks;
+    std::ranges::stable_sort(media_->interstitials, {},
+                             &UrlInterstitial::start);
   }
 }
 
@@ -82,9 +84,22 @@ absl::Status FakeUrlPlayer::Emit(PlayerState state) {
 }
 
 absl::Status FakeUrlPlayer::EmitMediaChanged() {
+  MediaChanged change;
+  if (config_.present_interstitials) {
+    auto described = GetMediaDescription();
+    if (!described.ok()) {
+      return described.status();
+    }
+    if (faults_.lists_break_only_at_start && active_interstitial_ == nullptr &&
+        played_interstitials_.empty()) {
+      described->interstitials.clear();
+    }
+    change.description =
+        std::make_shared<const UrlMediaDescription>(*std::move(described));
+  }
   CallbackScope const scope;
   return callbacks_->OnEvent(
-      {.ticket = EventTicket(), .detail = MediaChanged{}});
+      {.ticket = EventTicket(), .detail = std::move(change)});
 }
 
 int64_t FakeUrlPlayer::EndMicros() const {
@@ -161,11 +176,71 @@ absl::Status FakeUrlPlayer::Recover() {
   return status.ok() ? CompletePreroll() : status;
 }
 
+absl::Status FakeUrlPlayer::AdvancePresentation(int64_t step) {
+  while (true) {
+    if (active_interstitial_ != nullptr) {
+      const MediaTime elapsed =
+          interstitial_time_ + TimeDelta::FromMicroseconds(step);
+      const MediaTime end = MediaTime::Zero() + active_interstitial_->duration;
+      if (!end.is_finite() || elapsed < end) {
+        if (elapsed == interstitial_time_) {
+          return absl::OkStatus();
+        }
+        interstitial_time_ = elapsed;
+        return EmitMediaChanged();
+      }
+      step = (elapsed - end).InMicroseconds();
+      const auto offset = active_interstitial_->resume_offset;
+      if (offset.is_finite()) {
+        position_micros_ = std::clamp<int64_t>(
+            (active_interstitial_->start + offset).InMicroseconds(), 0,
+            EndMicros());
+        Buffer();
+      }
+      played_interstitials_.insert(active_interstitial_->id);
+      active_interstitial_ = nullptr;
+      interstitial_time_ = MediaTime::Unknown();
+      const auto status = EmitMediaChanged();
+      if (!status.ok()) {
+        return status;
+      }
+    }
+    const int64_t target =
+        std::min(position_micros_ + step, buffered_end_micros_);
+    if (!config_.present_interstitials) {
+      position_micros_ = target;
+      return absl::OkStatus();
+    }
+    const auto next =
+        std::ranges::find_if(media_->interstitials, [&](const auto& event) {
+          return event.start.is_finite() &&
+                 event.start.InMicroseconds() >= position_micros_ &&
+                 event.start.InMicroseconds() <= target &&
+                 !played_interstitials_.contains(event.id);
+        });
+    if (next == media_->interstitials.end()) {
+      position_micros_ = target;
+      return absl::OkStatus();
+    }
+    step -= next->start.InMicroseconds() - position_micros_;
+    position_micros_ = next->start.InMicroseconds();
+    active_interstitial_ = &*next;
+    interstitial_time_ = MediaTime::Zero();
+    const auto status = EmitMediaChanged();
+    if (!status.ok()) {
+      return status;
+    }
+  }
+}
+
 absl::Status FakeUrlPlayer::Present(absl::Duration elapsed) {
   bool changed = Buffer();
   const auto step = static_cast<int64_t>(
       static_cast<double>(absl::ToInt64Microseconds(elapsed)) * rate_);
-  position_micros_ = std::min(position_micros_ + step, buffered_end_micros_);
+  auto advanced = AdvancePresentation(step);
+  if (!advanced.ok() || active_interstitial_ != nullptr) {
+    return advanced;
+  }
   changed = Buffer() || changed;
   if (changed) {
     const absl::Status status = EmitMediaChanged();
@@ -235,6 +310,8 @@ absl::Status FakeUrlPlayer::BeginSeek(SeekTicket ticket, MediaTime position,
       target -= target % interval;
     }
   }
+  active_interstitial_ = nullptr;
+  interstitial_time_ = MediaTime::Unknown();
   position_micros_ = target;
   position_known_ = true;
   seeks_.push_back(MediaTime::FromMicroseconds(target));
@@ -343,7 +420,9 @@ absl::StatusOr<UrlMediaDescription> FakeUrlPlayer::GetMediaDescription() const {
   description.timeline.duration = media_->live ? MediaTime::Infinite() : end;
   description.timeline.seekable =
       TimeRange{.start = MediaTime::Zero(), .end = end};
-  if (buffered_end_micros_ > buffered_start_micros_) {
+  if (reported_buffered_ranges_.has_value()) {
+    description.buffered = *reported_buffered_ranges_;
+  } else if (buffered_end_micros_ > buffered_start_micros_) {
     description.buffered.push_back(
         {.start = MediaTime::FromMicroseconds(buffered_start_micros_),
          .end = MediaTime::FromMicroseconds(buffered_end_micros_)});
@@ -356,6 +435,13 @@ absl::StatusOr<UrlMediaDescription> FakeUrlPlayer::GetMediaDescription() const {
     description.zero_date_unix_micros = media_->zero_date_unix_micros;
   }
   description.external_playback_active = external_active_;
+  if (config_.present_interstitials) {
+    description.interstitials = media_->interstitials;
+    if (active_interstitial_ != nullptr) {
+      description.active_interstitial_id = active_interstitial_->id;
+    }
+    description.interstitial_time = interstitial_time_;
+  }
   return description;
 }
 
@@ -451,6 +537,16 @@ absl::Status FakeUrlPlayer::SetExternalPlaybackActive(bool active) {
   return described_ ? EmitMediaChanged() : absl::OkStatus();
 }
 
+absl::Status FakeUrlPlayer::SetReportedBufferedRanges(
+    std::vector<TimeRange> ranges) {
+  auto status = CheckRunning();
+  if (!status.ok()) {
+    return status;
+  }
+  reported_buffered_ranges_ = std::move(ranges);
+  return described_ ? EmitMediaChanged() : absl::OkStatus();
+}
+
 absl::Status FakeUrlPlayer::ReportError(PortError error) {
   auto status = CheckRunning();
   if (!status.ok()) {
@@ -485,7 +581,8 @@ absl::StatusOr<std::unique_ptr<UrlPlayer>> FakeUrlPlayerHost::Create(
     return absl::InvalidArgumentError("invalid URL player configuration");
   }
   const UrlPlayerFeatures& features = capabilities_.features;
-  if ((config.allow_external_playback && !features.external_playback) ||
+  if ((config.present_interstitials && !features.interstitials) ||
+      (config.allow_external_playback && !features.external_playback) ||
       (config.video_ceiling.has_value() && !features.video_ceiling) ||
       (!config.preserves_pitch && !features.pitch_control) ||
       (config.playback_rate > 0 &&
@@ -510,7 +607,7 @@ UrlPlayerCapabilities FullFakeUrlPlayerCapabilities() {
   return UrlPlayerCapabilities{.supported = true,
                                .protocols = {.hls = true},
                                .features = {.external_playback = true,
-                                            .interstitials = false,
+                                            .interstitials = true,
                                             .audio_selection = true,
                                             .text_selection = true,
                                             .video_ceiling = true,

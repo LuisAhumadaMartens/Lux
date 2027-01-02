@@ -34,6 +34,9 @@ struct UrlReference {
 
 [[nodiscard]] std::string RemoveDotSegments(std::string_view path);
 
+[[nodiscard]] bool NamesLocalFileFromNetwork(std::string_view base,
+                                             std::string_view reference);
+
 [[nodiscard]] absl::StatusOr<UrlReference> ResolveReference(
     const UrlReference& base, const UrlReference& reference);
 

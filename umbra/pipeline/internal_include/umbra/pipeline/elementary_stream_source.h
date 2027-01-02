@@ -6,6 +6,7 @@
 #include <memory>
 
 #include "absl/status/statusor.h"
+#include "penumbra/interface/player.h"
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
@@ -18,6 +19,7 @@ inline constexpr size_t kDefaultElementaryPauseThresholdBytes =
 
 struct ElementaryStreamSourceOptions {
   size_t pause_threshold_bytes = kDefaultElementaryPauseThresholdBytes;
+  std::shared_ptr<const penumbra::CapabilityProvider> capabilities = nullptr;
 };
 
 class ElementaryStreamSource final : public SampleSource {

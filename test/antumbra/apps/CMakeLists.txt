@@ -35,7 +35,7 @@ gtest_discover_tests(lux_theme_tool_test
   TEST_PREFIX "lux_theme_tool_test.")
 target_sources(lux_theme_tool_test PRIVATE lux_theme_guide_test.cc)
 target_compile_definitions(lux_theme_tool_test PRIVATE
-  LUX_CLASSIC_THEME="${PROJECT_SOURCE_DIR}/themes/classic"
+  LUX_GUIDE_START_THEME="${PROJECT_SOURCE_DIR}/themes/daylight"
   LUX_THEME_GUIDE_EXAMPLES="${PROJECT_SOURCE_DIR}/test/fixtures/theme_animation")
 
 add_executable(lux_cli_playback_loop_test lux_cli_playback_loop_test.cc)
@@ -99,10 +99,26 @@ lux_target_options(lux_cli_seek_latency_recorder_test)
 gtest_discover_tests(lux_cli_seek_latency_recorder_test
   TEST_PREFIX "lux_cli_seek_latency_recorder_test.")
 
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  add_executable(lux_cli_video_digest_capture_test
+    lux_cli_video_digest_capture_test.cc)
+  target_include_directories(lux_cli_video_digest_capture_test PRIVATE
+    "${PROJECT_SOURCE_DIR}"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include")
+  target_link_libraries(lux_cli_video_digest_capture_test PRIVATE
+    GTest::gtest_main penumbra::desktop penumbra::desktop_port
+    penumbra::desktop_crypto penumbra::file_stream)
+  lux_target_options(lux_cli_video_digest_capture_test)
+  gtest_discover_tests(lux_cli_video_digest_capture_test
+    TEST_PREFIX "lux_cli_video_digest_capture_test.")
+endif()
+
 if(LUX_BUILD_UI)
   add_executable(lux_cli_no_ui
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/main.cc"
-    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/args.cc")
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/args.cc"
+    "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/plain_player.cc")
   target_include_directories(lux_cli_no_ui PRIVATE
     "${PROJECT_SOURCE_DIR}/antumbra/apps/lux-cli/include"
     "${PROJECT_BINARY_DIR}/antumbra/apps/lux-cli")
@@ -125,6 +141,35 @@ add_test(NAME lux_cli_no_ui_windowed
     "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
 set_tests_properties(lux_cli_no_ui_headless lux_cli_no_ui_windowed PROPERTIES
   LABELS "cli_integration")
+
+add_test(NAME lux_cli_refuses_pcm_capture
+  COMMAND $<TARGET_FILE:lux-cli> --headless --capture-pcm unused.pcm
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
+add_test(NAME lux_cli_refuses_video_digest_capture
+  COMMAND $<TARGET_FILE:lux-cli> --headless --capture-video-digests unused.txt
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/progressive_faststart.mp4")
+set_tests_properties(
+  lux_cli_refuses_pcm_capture lux_cli_refuses_video_digest_capture
+  PROPERTIES
+    PASS_REGULAR_EXPRESSION "this player cannot capture"
+    LABELS "cli_integration")
+
+if(TARGET lux-cli-capture)
+  add_test(NAME lux_cli_capture_headless
+    COMMAND $<TARGET_FILE:lux-cli-capture> --headless
+      --capture-pcm lux_cli_capture_headless.pcm
+      --capture-video-digests lux_cli_capture_headless.frames
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/h264_aac.ts")
+  set_tests_properties(lux_cli_capture_headless PROPERTIES
+    LABELS "cli_integration")
+  add_test(NAME lux_cli_clock_offset
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_clock_offset_test.py"
+      "$<TARGET_FILE:lux-cli-capture>" "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/fixtures/web/hls_two_heights/video_high/init.mp4")
+  set_tests_properties(lux_cli_clock_offset PROPERTIES
+    LABELS "cli_integration" TIMEOUT 120)
+endif()
 
 add_test(NAME lux_cli_settings_metadata
   COMMAND "${Python3_EXECUTABLE}"
@@ -179,6 +224,14 @@ foreach(_case IN ITEMS mp4 ts webm mkv)
   add_test(NAME lux_cli_headless_${_case}
     COMMAND $<TARGET_FILE:lux-cli> --headless "${_media}")
   set_tests_properties(lux_cli_headless_${_case} PROPERTIES
+    LABELS "cli_integration")
+endforeach()
+
+foreach(_fixture IN ITEMS opus.ogg vorbis.ogg vp8.avi)
+  add_test(NAME lux_cli_headless_fallback_${_fixture}
+    COMMAND $<TARGET_FILE:lux-cli> --headless
+      "${PROJECT_SOURCE_DIR}/test/fixtures/fallback_demux/${_fixture}")
+  set_tests_properties(lux_cli_headless_fallback_${_fixture} PROPERTIES
     LABELS "cli_integration")
 endforeach()
 
@@ -296,6 +349,16 @@ foreach(_format IN ITEMS hls dash)
   endif()
 endforeach()
 
+foreach(_format IN ITEMS hls dash)
+  add_test(NAME lux_cli_headless_${_format}_file
+    COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"
+      "$<TARGET_FILE:lux-cli>"
+      "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures" "${_format}-file")
+  set_tests_properties(lux_cli_headless_${_format}_file PROPERTIES
+    LABELS "cli_integration")
+endforeach()
+
 add_test(NAME lux_cli_headless_plain_dash_segment_base
   COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/cli_http_integration_test.py"
@@ -355,6 +418,8 @@ set_tests_properties(lux_cli_unsupported_scheme_exit PROPERTIES
   LABELS "cli_integration")
 
 set(_http_fault_scenarios
+  dash-mpd-404
+  dash-mpd-410
   hls-playlist-404
   hls-playlist-410
   hls-playlist-502
@@ -362,6 +427,7 @@ set(_http_fault_scenarios
   hls-playlist-stalled
   hls-segment-404
   hls-segment-410
+  hls-segment-425
   hls-segment-429-long-retry-after
   hls-segment-429-retry-after
   hls-segment-500
@@ -444,6 +510,17 @@ add_test(NAME lux_cli_udp_playback
 set_tests_properties(lux_cli_udp_playback PROPERTIES
   LABELS "cli_integration"
   TIMEOUT 240)
+
+add_test(NAME lux_cli_udp_ffmpeg_multicast
+  COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cli_udp_test.py"
+    "$<TARGET_FILE:lux-cli>"
+    "${PROJECT_SOURCE_DIR}/test/umbra/demux/fixtures/h264_aac.ts"
+    --ffmpeg-multicast)
+set_tests_properties(lux_cli_udp_ffmpeg_multicast PROPERTIES
+  LABELS "cli_integration"
+  SKIP_RETURN_CODE 77
+  TIMEOUT 120)
 
 add_test(NAME lux_cli_headless_evidence
   COMMAND "${Python3_EXECUTABLE}"

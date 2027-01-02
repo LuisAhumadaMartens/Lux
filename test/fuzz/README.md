@@ -13,7 +13,8 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `timestamp_token_fuzzer` | RFC 3161 timestamp responses, CMS tokens and encapsulated timestamp information |
 | `clear_key_fuzzer` | The [ClearKey backend](../../docs/architecture/clear-key.md): `keyids` and `cenc` init data, JWK-set licences, and CENC `cenc` and `cbcs` sample layouts with arbitrary IVs, subsamples and patterns decrypted in place |
 | `license_response_fuzzer` | [Licence server](../../docs/architecture/drm-licence-exchange.md) responses and requests: the JSON path that unwraps a base64 licence, with arbitrary paths, nesting, escapes and byte order marks, checked against `ReadJsonString` and the base64 decode; the configured licence request headers and the `Retry-After` value read from them; and the request body template |
-| `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
+| `codec_config_fuzzer` | Every [codec configuration parser](../../docs/architecture/codec-config.md): `avcC`, SPS, `hvcC`, VPS, `vpcC`, `av1C`, AV1 sequence headers, `AudioSpecificConfig`, `OpusHead`, `dOps`, `dac3`, `dec3`, FLAC, ALAC, PCM layout conversion, Annex B conversion, emulation-prevention removal and codec strings, checked for round trips and for the error codes |
+| `picture_guard_fuzzer` | The [picture guard](../../docs/architecture/ffmpeg-decoders.md#picture-guard) in front of the desktop decoders: Annex B and length-prefixed H.264 and HEVC samples, `avcC` and `hvcC` records and AV1 OBUs. Whatever it lets through must split again as Annex B, pass the guard unchanged, hold no start code inside a NAL unit, no HEVC enhancement layer and no SPS that is unreadable or above the limit |
 | `mp4_demuxer_fuzzer` | The [ISO-BMFF demuxer](../../docs/architecture/demuxers.md): progressive and fragmented MP4 files run through `Mp4Demuxer` to the end, followed by seek operations decoded from the fuzz input |
 | `mp4_protection_fuzzer` | The CENC and PIFF protection boxes on their own: `pssh`, `sinf`, `seig` sample groups, `senc` with its entries turned into `EncryptionInfo`, `saiz`, `saio`, auxiliary sample information, and the `pssh` and PlayReady Object readers used for manifests. Seeds are boxes from the Shaka Packager fixtures, plus hand-built PIFF `senc` and PlayReady Object examples |
 | `fmp4_fragment_fuzzer` | Fragmented MP4 boxes, samples and seek-map operations through the full read loop |
@@ -54,20 +55,21 @@ libFuzzer executable that CI runs with a fixed budget on every C++ pull request.
 | `theme_colour_fuzzer` | Theme colours: any JSON value is read as a colour or rejected, and every accepted colour maps to finite channels from 0 to 1 in all three palettes |
 | `theme_font_fuzzer` | Theme fonts: arbitrary bytes through the table-directory reader, the glyph-instruction scan and strip, the SPDX expression parser and the OpenType-Sanitizer-backed checks in both modes; an accepted font has at most 2048 glyphs and, in either mode, no glyph instructions |
 | `theme_manifest_fuzzer` | The theme contract validator: a `theme.json`, a base token file and an icon cut from the fuzz input at NUL bytes, checked as an ordinary and as an official theme, which must give a verdict that agrees with the diagnostics and never crash. The seeds come from the [theme corpus](../../design/contract/corpus) and the official themes |
-| `theme_resolver_fuzzer` | The runtime theme resolver: one fuzzed file replaces a file of an official theme (classic unless the script names another) or of the corpus base theme, and a fuzzed selection of contexts, palette, options and token overrides is resolved. A registered theme must resolve every selection without options or overrides in a context it offers, a published palette must hold finite colours from 0 to 1, and the palette must not decide whether a selection resolves |
+| `theme_resolver_fuzzer` | The runtime theme resolver: one fuzzed file replaces a file of an official theme (Daylight unless the script names another) or of the corpus base theme, and a fuzzed selection of contexts, palette, options and token overrides is resolved. A registered theme must resolve every selection without options or overrides in a context it offers, a published palette must hold finite colours from 0 to 1, and the palette must not decide whether a selection resolves |
 | `theme_svg_fuzzer` | Theme SVG icons, including path data, basic shapes, and local paint references. The seeds include the icons and decorations of the official themes |
 | `source_sniffer_fuzzer` | The [source-type sniffer](../../docs/architecture/data-sources.md#source-type-detection): the 4 KiB to 64 KiB budget, the need-more-bytes contract and that extension and `Content-Type` never override a signature |
 | `png_decoder_fuzzer` | The PNG decoder behind the TTML image profile: corrupt chunks, deflate streams, filters, palettes and interlacing under tight size limits |
+| `caption_style_fuzzer` | The caption style validator, store and resolver: arbitrary bytes read as a caption style document, which must give a style exactly when no diagnostic is an error, keep every length within its range, and register, attach and resolve to the colours it declares. The seeds are the bundled style and cases from `captions/cases.json` |
 | `ttml_parser_fuzzer` | The bounded TTML parser: arbitrary XML bytes, secure rejection of DTD and entity declarations, depth limits and cue-count limits |
 | `abr_trace_fuzzer` | CSV throughput and Mahimahi packet-delivery trace parsing for the [ABR simulator](../../docs/architecture/abr-simulation.md) |
 | `srt_parser_fuzzer` | The untrusted SubRip parser: incremental bytes, UTF-8 and UTF-16 byte order marks, fallback encoding conversion, cue timing order and valid cue intervals. The Shift_JIS seed contains Bashō’s old pond haiku. The GB18030 seeds contain a couplet from Li Bai’s *Quiet Night Thought* and a subtitle with a supplementary-plane character. |
 | `vertical_orientation_fuzzer` | The vertical text orientation segmenter: arbitrary bytes, including invalid and truncated UTF-8, must produce contiguous runs that cover the input exactly and alternate in orientation. |
-| `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map metadata, cue timing and text sanitisation |
+| `webvtt_fuzzer` | The untrusted WebVTT file and incremental parsers, `wvtt` samples, timestamp-map parsing and cue mapping across 33-bit MPEG-TS rollover, cue timing and text sanitisation |
 | `cea_decoder_fuzzer` | CEA-608 and CEA-708 caption byte pairs and service blocks decoded into cues |
 | `hdr_sei_fuzzer` | HDR dynamic metadata and caption data extraction from H.264 and HEVC SEI payloads, in length-prefixed and Annex B form |
 | `udp_rtp_fuzzer` | The desktop [UDP and RTP source](../../docs/architecture/data-sources.md#udp-and-rtp-sources): `udp://` and `rtp://` URL options within their bounds (RTP parsing and reordering are fuzzed by `rtp_packet_fuzzer`) |
 | `srt_url_fuzzer` | The desktop [SRT source](../../docs/architecture/data-sources.md#srt-sources): `srt://` URL options within their bounds, the passphrase kept out of the URL, and every libsrt rejection reason mapped to an error |
-| `ffmpeg_decoder_fuzzer` | One bounded arbitrary H.264 or HEVC sample through the desktop `FfmpegDecoder` wrapper |
+| `ffmpeg_decoder_fuzzer` | One bounded arbitrary H.264 or HEVC sample through the desktop `FfmpegDecoder` wrapper, in Annex B or length-prefixed form and with or without a codec configuration, so libavcodec only ever sees what the [picture guard](../../docs/architecture/ffmpeg-decoders.md#picture-guard) let through |
 | `hls_playlist_fuzzer` | HLS media and multivariant playlist parsing |
 | `hls_attribute_list_fuzzer` | HLS attribute-list quoting, delimiters and typed values |
 | `mp4_fragment_muxer_fuzzer` | The [web MSE fragmented MP4 muxer](../../docs/architecture/web-mse-player.md): arbitrary Annex B, length-prefixed and ADTS sample bytes split into one or two samples, which must mux to a non-empty segment or fail with `InvalidArgument` or `Unimplemented` |
@@ -355,15 +357,17 @@ the desktop caption fonts, which need SDL3, FreeType and HarfBuzz, and the SRT s
 
 ## Continuous fuzzing
 
-The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) builds the `fuzz` preset and runs
+The [Continuous fuzzing workflow](../../.github/workflows/fuzz-continuous.yml) is a tier 3 check: it never runs on a
+pull request or a push, so a failure does not block a merge. Pull requests into `main` run the shorter libFuzzer smoke
+job in CI instead. The workflow builds the `fuzz` preset and runs
 [`tools/ci/fuzz_batch.py`](../../tools/ci/fuzz_batch.py) against a corpus kept in the GitHub Actions cache. It does not
 use ClusterFuzzLite, whose container build cannot be rehearsed without Docker; the batch runner reuses the verified
 Linux Clang build instead.
 
 | Trigger | Targets | Time for each target | Effect |
 |---------|---------|----------------------|--------|
-| Pull request or push to `main` that touches parser, fuzz or workflow paths | Targets whose parser modules the change touches, and every target when the harness changes | 120 s | A crash, leak, timeout or out-of-memory fails the job and uploads the reproducer as an artefact |
-| Daily schedule, or manual dispatch | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+| Daily schedule | Every target | 600 s | Merges new inputs into the cached corpus, prunes it, reports coverage for each parser module and opens an issue for each new finding |
+| Manual dispatch, including the [release checks](../../docs/process.md#branches-and-tiers) | Every target, or the ones named in the dispatch input | 600 s, or the dispatch input | Fuzzes and reports as the schedule does; only a run on `main` saves the corpus |
 
 The time for each target is an initial value to calibrate against the runner cost. The job summary lists the executions
 and corpus size of every target and a coverage table: for each parser module, how many of its files the run reached and
@@ -375,10 +379,9 @@ them. Modules with a `fuzz_build_gap` are listed as known gaps instead of failin
 
 [`test/fuzz/seeded`](seeded/proofs.json) holds patches that plant a known bug in a parser, each with the target that must
 find it. [`tools/ci/fuzz_seeded_proof.py`](../../tools/ci/fuzz_seeded_proof.py) applies each patch, selects targets
-from the patched files exactly as a pull request run does, rebuilds them, fuzzes for 120 s from an empty corpus and then
+from the patched files exactly as code-change selection does, rebuilds them, fuzzes for 120 s from an empty corpus and then
 reverts the patch. The job fails when the selection misses the target or the run does not report the expected finding.
-The proof runs on the daily schedule, on manual dispatch and on any change to the paths in
-[`fuzz_seeded_paths.txt`](../../tools/ci/fuzz_seeded_paths.txt). A seeded patch must not need more than a few seconds of
+The proof runs on every run of the workflow. A seeded patch must not need more than a few seconds of
 fuzzing, so that a pass shows that code-change selection and reporting work rather than depending on luck.
 
 `findings.json` gives each finding a `stage`: `fuzz` when libFuzzer reported it while fuzzing, and `prune` when the

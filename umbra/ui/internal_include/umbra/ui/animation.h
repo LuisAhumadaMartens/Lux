@@ -2,6 +2,7 @@
 #define UMBRA_UI_ANIMATION_H_
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -13,6 +14,8 @@
 namespace umbra::ui {
 
 [[nodiscard]] std::string_view AnimationSlotName(AnimationSlot slot);
+[[nodiscard]] std::optional<AnimationSlot> AnimationSlotNamed(
+    std::string_view name);
 [[nodiscard]] std::string_view AnimationDirectionName(
     AnimationDirection direction);
 

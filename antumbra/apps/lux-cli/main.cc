@@ -25,6 +25,7 @@
 #include "lux/cli/args.h"
 #include "lux/cli/scenario.h"
 #include "playback_loop.h"
+#include "player_creator.h"
 #include "progress_recorder.h"
 #include "scenario_events.h"
 #include "scenario_runner.h"
@@ -89,11 +90,11 @@ class EvidenceOutput {
       return nullptr;
     }
     return [this](std::string_view line) {
-      file_ << line << '\n';
+      Write(line);
       if (!started_) {
         started_ = true;
         for (const std::string& pending : pending_) {
-          file_ << pending << '\n';
+          Write(pending);
         }
         pending_.clear();
       }
@@ -107,7 +108,7 @@ class EvidenceOutput {
       return;
     }
     if (started_) {
-      file_ << line << '\n';
+      Write(line);
     } else {
       pending_.push_back(std::move(line));
     }
@@ -117,7 +118,6 @@ class EvidenceOutput {
     if (!file_.is_open()) {
       return exit_code;
     }
-    file_.flush();
     if (Check()) {
       return exit_code;
     }
@@ -125,6 +125,8 @@ class EvidenceOutput {
   }
 
  private:
+  void Write(std::string_view line) { file_ << line << '\n' << std::flush; }
+
   [[nodiscard]] bool Check() const {
     if (file_) {
       return true;
@@ -255,9 +257,78 @@ std::vector<std::string> SplitCategories(std::string_view categories) {
 }
 
 #ifdef LUX_CLI_DESKTOP_UI
+std::string SourceName(std::string_view source) {
+  const std::string_view path = source.substr(0, source.find_first_of("?#"));
+  const std::size_t separator = path.find_last_of('/');
+  const std::string_view name =
+      separator == std::string_view::npos ? path : path.substr(separator + 1);
+  return std::string(name.empty() ? source : name);
+}
+
+void OfferNextVideo(lux::desktop_ui::DesktopWindow& window,
+                    const lux::cli::Options& options) {
+  if (!options.next_source.has_value()) {
+    return;
+  }
+  const std::string next_url = ResolveSource(*options.next_source);
+  window.SetNextVideo(lux::desktop_ui::NextVideo{
+      .title = options.next_title.value_or(SourceName(next_url)),
+      .source = next_url,
+      .duration_seconds = 0.0,
+      .poster_rgba = {},
+      .poster_width = 0,
+      .poster_height = 0});
+}
+
+bool RegisterCaptionStyle(lux::desktop_ui::DesktopWindow& window,
+                          const std::string& path) {
+  std::ifstream file(path, std::ios::binary);
+  if (!file) {
+    std::cerr << "could not read the caption style " << path << "\n";
+    return false;
+  }
+  std::string json;
+  std::getline(file, json, '\0');
+  const lux::desktop_ui::CaptionStyleReport report =
+      window.RegisterCaptionStyle(json);
+  for (const lux::desktop_ui::CaptionStyleDiagnostic& diagnostic :
+       report.diagnostics) {
+    std::cerr << path << ": " << diagnostic.rule << " " << diagnostic.member
+              << ": " << diagnostic.message << "\n";
+  }
+  if (!report.registered) {
+    std::cerr << "the caption style " << path << " was refused\n";
+  }
+  return report.registered;
+}
 #endif
 
 using PlayerScenarioRunner = lux::cli::ScenarioRunner<umbra::player::Player>;
+
+#ifdef LUX_CLI_DESKTOP_UI
+class ThemeEvidence {
+ public:
+  explicit ThemeEvidence(EvidenceOutput& output) : output_(&output) {}
+
+  void Record(const lux::desktop_ui::DesktopWindow& window) {
+    if (!output_->IsOpen()) {
+      return;
+    }
+    const lux::desktop_ui::internal::ActiveTheme theme =
+        lux::desktop_ui::internal::DesktopWindowAccess::Theme(window);
+    std::string line = lux::cli::FormatThemeEvidence(theme.theme, theme.layout);
+    if (line == last_) {
+      return;
+    }
+    last_ = std::move(line);
+    output_->Append(last_);
+  }
+
+ private:
+  EvidenceOutput* output_;
+  std::string last_;
+};
+#endif
 
 class ScenarioSession {
  public:
@@ -305,17 +376,19 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
                 const lux::cli::Options& options, PlayerScenarioRunner* scenario
 #ifdef LUX_CLI_DESKTOP_UI
                 ,
-                lux::desktop_ui::DesktopWindow* desktop_window
+                lux::desktop_ui::DesktopWindow* desktop_window,
+                ThemeEvidence& theme_evidence
 #endif
 ) {
 #ifdef LUX_CLI_DESKTOP_UI
   const bool windowed = !options.headless && desktop_window != nullptr;
-  const auto pump_window = [desktop_window] {
+  const auto pump_window = [desktop_window, &theme_evidence] {
     if (desktop_window != nullptr) {
       if (!desktop_window->PumpEvents()) {
         return false;
       }
       static_cast<void>(desktop_window->RenderFrame());
+      theme_evidence.Record(*desktop_window);
     }
     return true;
   };
@@ -328,10 +401,13 @@ int RunPlayback(umbra::player::Player& player, TaskQueue& queue,
                                      pump_window, std::cerr,
                                      lux::cli::Interrupted);
   }
-  return lux::cli::RunPlaybackLoop(player, queue, options.start_seconds,
-                                   windowed, pump_window, std::cerr,
-                                   lux::cli::Interrupted);
+  return lux::cli::RunPlaybackLoop(
+      player, queue, options.start_seconds, windowed, pump_window, std::cerr,
+      lux::cli::Interrupted, options.next_source.has_value());
 }
+
+bool ApplyPlayerSettings(umbra::player::Player& player,
+                         const lux::cli::Options& options);
 
 int Run(const lux::cli::Options& options) {
 #ifndef LUX_CLI_DESKTOP_UI
@@ -340,6 +416,14 @@ int Run(const lux::cli::Options& options) {
     return 2;
   }
 #endif
+  const std::string source_url = ResolveSource(options.source);
+  const std::unique_ptr<lux::cli::PlayerCreator> creator =
+      lux::cli::MakePlayerCreator();
+  const std::string capture_error = creator->CheckPaths(options, source_url);
+  if (!capture_error.empty()) {
+    std::cerr << capture_error << '\n';
+    return 2;
+  }
   if (options.headless) {
     lux::cli::CatchInterrupts();
   }
@@ -355,6 +439,7 @@ int Run(const lux::cli::Options& options) {
   }
 #ifdef LUX_CLI_DESKTOP_UI
   std::unique_ptr<lux::desktop_ui::DesktopWindow> desktop_window;
+  ThemeEvidence theme_evidence(evidence);
 #endif
   umbra::player::PlayerOptions player_options;
   player_options.headless = options.headless;
@@ -378,43 +463,13 @@ int Run(const lux::cli::Options& options) {
   };
   player_options.on_events_available = [&queue] { queue.Post([] {}, {}); };
   player_options.evidence_sink = evidence.Sink();
-  player = umbra::player::Player::Create(std::move(player_options));
+  player = creator->Create(std::move(player_options), options);
   if (!player) {
     std::cerr << "could not create player\n";
     return 1;
   }
-  const lux::cli::AssignmentParseResult assignments =
-      lux::cli::ParseAssignments(options);
-  if (!assignments.error.empty()) {
-    std::cerr << assignments.error << '\n';
+  if (!ApplyPlayerSettings(*player, options)) {
     return 2;
-  }
-  for (const auto& assignment : assignments.assignments) {
-    const auto error = player->settings().Set(assignment.key, assignment.value);
-    if (error.has_value()) {
-      const auto reason = error->context.find("reason");
-      std::cerr << (reason == error->context.end() ? "invalid setting"
-                                                   : reason->second)
-                << '\n';
-      return 2;
-    }
-  }
-  if (options.log_level) {
-    const auto error =
-        player->settings().Set("observability.log.level", *options.log_level);
-    if (error.has_value()) {
-      std::cerr << "invalid observability setting\n";
-      return 2;
-    }
-  }
-  if (options.trace_categories) {
-    const auto error =
-        player->settings().Set("observability.trace.categories",
-                               SplitCategories(*options.trace_categories));
-    if (error.has_value()) {
-      std::cerr << "invalid observability setting\n";
-      return 2;
-    }
   }
   queue.RunReady();
 #ifdef LUX_CLI_DESKTOP_UI
@@ -427,9 +482,12 @@ int Run(const lux::cli::Options& options) {
       std::cerr << "could not create the desktop window\n";
       return 1;
     }
-    const lux::desktop_ui::internal::ActiveTheme theme =
-        lux::desktop_ui::internal::DesktopWindowAccess::Theme(*desktop_window);
-    evidence.Append(lux::cli::FormatThemeEvidence(theme.theme, theme.layout));
+    OfferNextVideo(*desktop_window, options);
+    if (options.caption_style_path.has_value() &&
+        !RegisterCaptionStyle(*desktop_window, *options.caption_style_path)) {
+      return 1;
+    }
+    theme_evidence.Record(*desktop_window);
   }
 #endif
   lux::cli::ProgressRecorder progress;
@@ -455,11 +513,16 @@ int Run(const lux::cli::Options& options) {
   scenario.Attach(*player, queue);
   LiveEvidence live_evidence;
   live_evidence.Attach(*player, evidence);
-  player->set_src(ResolveSource(options.source));
+  player->set_src(source_url);
   player->Load();
 #ifdef LUX_CLI_DESKTOP_UI
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner(),
-                                    desktop_window.get());
+                                    desktop_window.get(), theme_evidence);
+  if (desktop_window != nullptr) {
+    evidence.Append(lux::cli::FormatPaletteEvidence(
+        lux::desktop_ui::internal::DesktopWindowAccess::Theme(*desktop_window)
+            .palette));
+  }
 #else
   const int exit_code = RunPlayback(*player, queue, options, scenario.Runner());
 #endif
@@ -474,10 +537,51 @@ int Run(const lux::cli::Options& options) {
   live_evidence.Detach();
   scenario.Detach();
   player.reset();
+  if (!creator->Finish()) {
+    return 1;
+  }
 #ifdef LUX_CLI_DESKTOP_UI
   desktop_window.reset();
 #endif
   return evidence.Finish(exit_code);
+}
+
+bool ApplyPlayerSettings(umbra::player::Player& player,
+                         const lux::cli::Options& options) {
+  const lux::cli::AssignmentParseResult assignments =
+      lux::cli::ParseAssignments(options);
+  if (!assignments.error.empty()) {
+    std::cerr << assignments.error << '\n';
+    return false;
+  }
+  for (const auto& assignment : assignments.assignments) {
+    const auto error = player.settings().Set(assignment.key, assignment.value);
+    if (error.has_value()) {
+      const auto reason = error->context.find("reason");
+      std::cerr << (reason == error->context.end() ? "invalid setting"
+                                                   : reason->second)
+                << '\n';
+      return false;
+    }
+  }
+  if (options.log_level) {
+    const auto error =
+        player.settings().Set("observability.log.level", *options.log_level);
+    if (error.has_value()) {
+      std::cerr << "invalid observability setting\n";
+      return false;
+    }
+  }
+  if (options.trace_categories) {
+    const auto error =
+        player.settings().Set("observability.trace.categories",
+                              SplitCategories(*options.trace_categories));
+    if (error.has_value()) {
+      std::cerr << "invalid observability setting\n";
+      return false;
+    }
+  }
+  return true;
 }
 
 }

@@ -17,6 +17,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "penumbra/interface/port_types.h"
 #include "penumbra/interface/stream_info.h"
 #include "penumbra/web/webcodecs/frame_output.h"
 
@@ -33,7 +34,6 @@ enum class Operation : int {
   kReset = 6,
   kQueueSize = 7,
   kDestroyCodec = 8,
-  kSupportsCodec = 9,
   kCreateCanvas = 10,
   kStartCanvas = 11,
   kDrawCanvas = 12,
@@ -41,7 +41,6 @@ enum class Operation : int {
   kStopCanvas = 14,
   kDestroyCanvas = 15,
   kCreateAudio = 16,
-  kOpenAudio = 17,
   kResumeAudio = 18,
   kDiscardAudio = 19,
   kCloseAudio = 20,
@@ -53,16 +52,28 @@ enum class Operation : int {
   kSetCanvasFill = 26,
 };
 
-EM_JS(int, FrameCall, (int op, uint32_t a, uint32_t b, uint32_t c, uint32_t d),
-      {
+EM_JS(int, FrameCall,
+      (int op, uint32_t a, uint32_t b, uint32_t c, uint32_t d, uint32_t e), {
         const r = Module.LuxFrameOutputs;
-        return r ? r.invoke(op, a, b, c, d) : 0;
+        return r ? r.invoke(op, a, b, c, d, e) : 0;
       });
 
 int Call(Operation operation, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
-         uint32_t d = 0) {
-  return FrameCall(static_cast<int>(operation), a, b, c, d);
+         uint32_t d = 0, uint32_t e = 0) {
+  return FrameCall(static_cast<int>(operation), a, b, c, d, e);
 }
+
+EM_JS(int, QueryCodec,
+      (uint32_t output, uint32_t kind, const char* codec, int first, int second,
+       const uint8_t* description, int size, int display_w, int display_h,
+       int hardware, int allow_cached_refusal),
+      {
+        const r = Module.LuxFrameOutputs;
+        return r ? r.supportsCodecRaw(output, kind, codec, first, second,
+                                      description, size, display_w, display_h,
+                                      hardware, allow_cached_refusal)
+                 : 0;
+      });
 
 EM_JS(double, ConfigureCodec,
       (uint32_t core, const char* codec, const uint8_t* description,
@@ -82,10 +93,33 @@ EM_JS(int, DecodeChunk,
                                                 key, data, size);
       });
 
+EM_JS(int, OpenAudio,
+      (uint32_t core, int rate, int channels, uint32_t epoch, int latency_hint,
+       int queue_ms),
+      {
+        const r = Module.LuxFrameOutputs;
+        return r && r.openAudio(core >>> 0, rate, channels, epoch >>> 0,
+                                latency_hint, queue_ms)
+                   ? 1
+                   : 0;
+      });
+
 EM_JS(double, ReadAudioContextTime, (uint32_t core),
       { return Module.LuxFrameOutputs.audioContextTime(core >>> 0); });
 
 int KindOf(StreamType type) { return type == StreamType::kVideo ? 0 : 1; }
+
+int LatencyHintIndex(AudioLatencyHint hint) {
+  switch (hint) {
+    case AudioLatencyHint::kInteractive:
+      return 0;
+    case AudioLatencyHint::kBalanced:
+      return 1;
+    case AudioLatencyHint::kPlayback:
+      return 2;
+  }
+  return 2;
+}
 
 uint32_t PackColour(const VideoColour& colour) {
   constexpr int kRedShift = 24;
@@ -294,7 +328,9 @@ class Canvas final : public CanvasDriver {
     }
     if (Call(Operation::kDrawCanvas, core_, request.frame,
              static_cast<uint32_t>(request.display_width),
-             static_cast<uint32_t>(request.display_height)) == 0) {
+             static_cast<uint32_t>(request.display_height),
+             static_cast<uint32_t>(VideoRotationDegrees(request.rotation))) ==
+        0) {
       return absl::UnavailableError("the browser cannot draw the frame");
     }
     return absl::OkStatus();
@@ -371,9 +407,9 @@ class AudioOutput final : public AudioOutputDriver {
       return absl::FailedPreconditionError("the audio output is already open");
     }
     ++epoch_;
-    if (Call(Operation::kOpenAudio, core_,
-             static_cast<uint32_t>(format.sample_rate),
-             static_cast<uint32_t>(format.channel_count), epoch_) == 0) {
+    if (OpenAudio(core_, format.sample_rate, format.channel_count, epoch_,
+                  LatencyHintIndex(format.latency_hint),
+                  format.queue_ms) == 0) {
       return absl::UnavailableError("the browser cannot open the audio output");
     }
     channels_ = static_cast<size_t>(format.channel_count);
@@ -492,14 +528,24 @@ class Output final : public FrameOutput,
   ~Output() override { Call(Operation::kRelease, output_); }
 
   [[nodiscard]] CodecSupport SupportsCodec(
-      StreamType type, std::string_view codec) const override {
-    if (type == StreamType::kText) {
+      const CodecConfiguration& configuration) const override {
+    if (configuration.type == StreamType::kText) {
       return CodecSupport::kUnsupported;
     }
-    const std::string name(codec);
-    switch (Call(
-        Operation::kSupportsCodec, output_, static_cast<uint32_t>(KindOf(type)),
-        static_cast<uint32_t>(reinterpret_cast<uintptr_t>(name.c_str())))) {
+    const bool video = configuration.type == StreamType::kVideo;
+    const int description_size =
+        configuration.description_known
+            ? static_cast<int>(configuration.description.size())
+            : -1;
+    switch (QueryCodec(
+        output_, static_cast<uint32_t>(KindOf(configuration.type)),
+        configuration.codec.c_str(),
+        video ? configuration.coded_width : configuration.sample_rate,
+        video ? configuration.coded_height : configuration.channel_count,
+        configuration.description.data(), description_size,
+        configuration.display_width, configuration.display_height,
+        static_cast<int>(configuration.hardware_acceleration),
+        configuration.allow_cached_refusal ? 1 : 0)) {
       case 0:
         return CodecSupport::kUnsupported;
       case 1:

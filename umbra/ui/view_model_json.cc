@@ -1,11 +1,9 @@
 #include "umbra/ui/view_model_json.h"
 
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -14,9 +12,12 @@
 #include <variant>
 #include <vector>
 
+#include "umbra/base/number_format.h"
 #include "umbra/theme/layout.h"
 #include "umbra/ui/animation.h"
+#include "umbra/ui/error_facts.h"
 #include "umbra/ui/state.h"
+#include "umbra/ui/statistics.h"
 #include "umbra/ui/types.h"
 #include "umbra/ui/view_model.h"
 
@@ -113,6 +114,8 @@ constexpr std::array<std::string_view, 3> kProgressPreviews{"none", "time",
 constexpr std::array<std::string_view, 5> kTimeModes{
     "elapsed_total", "elapsed_remaining", "split_total", "split_remaining",
     "remaining"};
+constexpr std::array<std::string_view, 4> kCentrePlays{"none", "bare", "disc",
+                                                       "glass"};
 constexpr std::array<std::string_view, 2> kIdleModes{"hidden", "progress"};
 constexpr std::array<std::string_view, 2> kPoliteness{"polite", "assertive"};
 constexpr std::array<std::string_view, 2> kOwners{"ui", "provider"};
@@ -122,10 +125,16 @@ constexpr std::array<std::string_view, 4> kAdPhases{"loading", "playing",
                                                     "paused", "buffering"};
 constexpr std::array<std::string_view, 3> kPresentations{"inline", "fullscreen",
                                                          "picture_in_picture"};
+constexpr std::array<std::string_view, 3> kSeverities{"recoverable", "degraded",
+                                                      "fatal"};
 constexpr std::array<std::string_view, 7> kPhases{
     "idle", "loading", "playing", "paused", "buffering", "ended", "error"};
 constexpr std::array<std::string_view, 3> kMenuKinds{"submenu", "choice",
                                                      "toggle"};
+constexpr std::array<std::string_view, 7> kVideoCodecs{
+    "unknown", "h264", "hevc", "av1", "vp9", "vp8", "theora"};
+constexpr std::array<std::string_view, 4> kVideoRanges{"sdr", "pq", "hlg",
+                                                       "dolby-vision"};
 
 std::string ControlName(const std::vector<ControlView>& controls,
                         ControlId id) {
@@ -153,6 +162,57 @@ void WriteArgs(JsonWriter& out, const std::vector<TextArg>& args) {
                    [&out](const std::string& value) { out.String(value); }},
         arg.value);
   }
+  out.End('}');
+}
+
+std::string_view DirectionName(Direction direction) {
+  switch (direction) {
+    case Direction::kUp:
+      return "up";
+    case Direction::kDown:
+      return "down";
+    case Direction::kLeft:
+      return "left";
+    case Direction::kRight:
+      return "right";
+  }
+  return "";
+}
+
+std::string_view ResultName(StatisticsCodeResult result) {
+  switch (result) {
+    case StatisticsCodeResult::kPending:
+      return "pending";
+    case StatisticsCodeResult::kWrong:
+      return "wrong";
+    case StatisticsCodeResult::kAccepted:
+      return "accepted";
+  }
+  return "";
+}
+
+void WriteStatistics(JsonWriter& out, const StatisticsView& statistics) {
+  out.Key("statistics");
+  out.Begin('{');
+  out.Key("holding");
+  out.Bool(statistics.holding);
+  if (statistics.code) {
+    out.Key("code");
+    out.Begin('{');
+    out.Key("entered");
+    out.Begin('[');
+    for (const Direction direction : statistics.code->entered) {
+      out.String(DirectionName(direction));
+    }
+    out.End(']');
+    out.Key("result");
+    out.String(ResultName(statistics.code->result));
+    out.Key("touch");
+    out.Bool(statistics.code->touch);
+    out.End('}');
+  }
+  out.Key("panel");
+  out.Bool(statistics.panel);
   out.End('}');
 }
 
@@ -210,6 +270,43 @@ void WriteControl(JsonWriter& out, const ControlView& control) {
   out.End('}');
 }
 
+void WriteErrorDetails(JsonWriter& out, const ErrorDetails& details) {
+  out.Begin('{');
+  out.Key("open");
+  out.Bool(details.open);
+  out.Key("rows");
+  out.Begin('[');
+  for (const ErrorRow& row : details.rows) {
+    out.Begin('{');
+    out.Key("label_key");
+    out.String(row.label_key);
+    out.Key("value");
+    out.String(row.value);
+    out.Key("limit");
+    out.Int(row.limit);
+    out.End('}');
+  }
+  out.End(']');
+  out.End('}');
+}
+
+void WriteMenuVideo(JsonWriter& out, const MenuVideo& video) {
+  out.Begin('{');
+  out.Key("width");
+  out.Int(video.width);
+  out.Key("height");
+  out.Int(video.height);
+  out.Key("frame_rate");
+  out.Double(video.frame_rate);
+  out.Key("codec");
+  out.String(Name(kVideoCodecs, video.codec));
+  out.Key("range");
+  out.String(Name(kVideoRanges, video.range));
+  out.Key("bitrate_bps");
+  out.Int(video.bitrate_bps);
+  out.End('}');
+}
+
 void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
   out.Begin('{');
   out.Key("id");
@@ -223,6 +320,14 @@ void WriteMenuNode(JsonWriter& out, const MenuNode& node) {
   if (!node.label_args.empty()) {
     out.Key("label_args");
     WriteArgs(out, node.label_args);
+  }
+  if (node.video.has_value()) {
+    out.Key("video");
+    WriteMenuVideo(out, *node.video);
+  }
+  if (!node.group.empty()) {
+    out.Key("group");
+    out.String(node.group);
   }
   out.Key("children");
   out.Begin('[');
@@ -259,6 +364,10 @@ void WriteMenuSection(JsonWriter& out, const ViewModel& vm) {
   out.Int(static_cast<std::int64_t>(vm.menu.version));
   out.Key("open");
   out.Bool(vm.menu.open);
+  if (vm.menu.plugin) {
+    out.Key("plugin");
+    out.Bool(true);
+  }
   out.Key("path");
   out.Begin('[');
   for (const std::uint32_t index : vm.menu.path) {
@@ -267,9 +376,47 @@ void WriteMenuSection(JsonWriter& out, const ViewModel& vm) {
   out.End(']');
   out.Key("highlighted");
   out.Int(vm.menu.highlighted);
+  if (vm.menu.category != 0) {
+    out.Key("category");
+    out.Int(vm.menu.category);
+  }
   out.Key("root");
   if (vm.menu.root) {
     WriteMenuNode(out, *vm.menu.root);
+  } else {
+    out.Null();
+  }
+  out.End('}');
+}
+
+void WriteChapters(JsonWriter& out, const std::vector<Chapter>& chapters) {
+  out.Key("chapters");
+  out.Begin('[');
+  for (const Chapter& chapter : chapters) {
+    out.Begin('{');
+    out.Key("start_us");
+    out.Int(chapter.start_us);
+    out.Key("end_us");
+    out.Int(chapter.end_us);
+    out.Key("title");
+    out.String(chapter.title);
+    out.End('}');
+  }
+  out.End(']');
+}
+
+void WriteAdPlayback(JsonWriter& out, const AdPlayback& ad) {
+  out.Key("ad");
+  out.Begin('{');
+  out.Key("position_us");
+  out.Int(ad.playhead.position_us);
+  out.Key("rate");
+  out.Double(ad.playhead.rate);
+  out.Key("anchor_us");
+  out.Int(ad.playhead.anchor_us);
+  out.Key("duration_us");
+  if (ad.duration_us) {
+    out.Int(*ad.duration_us);
   } else {
     out.Null();
   }
@@ -298,6 +445,10 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
   out.Bool(seek.live);
   out.Key("at_live_edge");
   out.Bool(seek.at_live_edge);
+  if (seek.live_offset_us) {
+    out.Key("live_offset_us");
+    out.Int(*seek.live_offset_us);
+  }
   out.Key("window_us");
   WriteRange(out, TimeRange{.start_us = seek.window_start_us,
                             .end_us = seek.window_end_us});
@@ -325,6 +476,12 @@ void WriteSeekBarSection(JsonWriter& out, const ViewModel& vm) {
     out.End('}');
   }
   out.End(']');
+  if (!seek.chapters.empty()) {
+    WriteChapters(out, seek.chapters);
+  }
+  if (seek.ad) {
+    WriteAdPlayback(out, *seek.ad);
+  }
   out.Key("scrub");
   if (seek.scrub) {
     out.Begin('{');
@@ -446,6 +603,39 @@ void WriteLayoutRegion(JsonWriter& out,
   out.End('}');
 }
 
+void WriteModesFailures(JsonWriter& out, const ModesSection& modes) {
+  out.Key("error");
+  if (modes.error) {
+    out.Begin('{');
+    out.Key("code");
+    out.Int(static_cast<std::int64_t>(modes.error->code));
+    out.Key("retryable");
+    out.Bool(modes.error->retryable);
+    if (modes.error->details) {
+      out.Key("details");
+      WriteErrorDetails(out, *modes.error->details);
+    }
+    out.End('}');
+  } else {
+    out.Null();
+  }
+  out.Key("warning");
+  if (modes.warning) {
+    out.Begin('{');
+    out.Key("code");
+    out.Int(static_cast<std::int64_t>(modes.warning->code));
+    out.Key("severity");
+    out.String(Name(kSeverities, modes.warning->severity));
+    out.Key("retryable");
+    out.Bool(modes.warning->retryable);
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(modes.warning->sequence));
+    out.End('}');
+  } else {
+    out.Null();
+  }
+}
+
 void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   const ModesSection& modes = vm.modes;
   out.Begin('{');
@@ -455,19 +645,68 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.String(Name(kPhases, modes.phase));
   out.Key("spinner");
   out.Bool(modes.spinner);
-  out.Key("error");
-  if (modes.error) {
+  WriteModesFailures(out, modes);
+  out.Key("notice");
+  if (modes.notice) {
     out.Begin('{');
+    const bool warned = modes.notice->kind == NoticeKind::kWarning;
     out.Key("code");
-    out.Int(static_cast<std::int64_t>(modes.error->code));
-    out.Key("retryable");
-    out.Bool(modes.error->retryable);
+    out.Int(warned ? static_cast<std::int64_t>(modes.notice->code) : 0);
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(modes.notice->sequence));
+    if (!warned) {
+      out.Key("kind");
+      out.String(modes.notice->kind == NoticeKind::kConnectionLost
+                     ? "connection_lost"
+                     : "connection_restored");
+    }
     out.End('}');
   } else {
     out.Null();
   }
+  if (modes.reconnecting) {
+    out.Key("reconnecting");
+    out.Begin('{');
+    out.Key("attempt");
+    out.Int(modes.reconnecting->attempt);
+    out.Key("attempts");
+    out.Int(modes.reconnecting->attempt_limit);
+    out.End('}');
+  }
   out.Key("chrome_visible");
   out.Bool(modes.chrome_visible);
+  if (modes.chrome_waiting_for_tv_input) {
+    out.Key("chrome_waiting_for_tv_input");
+    out.Bool(true);
+  }
+  if (modes.statistics) {
+    WriteStatistics(out, *modes.statistics);
+  }
+  if (modes.skip) {
+    out.Key("skip");
+    out.Begin('{');
+    out.Key("side");
+    out.String(modes.skip->backwards ? "back" : "forward");
+    out.Key("seconds");
+    out.Int(modes.skip->seconds);
+    out.Key("sequence");
+    out.Int(static_cast<std::int64_t>(modes.skip->sequence));
+    out.End('}');
+  }
+  if (modes.live_ended) {
+    out.Key("live_ended");
+    out.String("notice.live_ended");
+  }
+  if (modes.up_next_seconds) {
+    out.Key("up_next");
+    out.Begin('{');
+    out.Key("countdown_seconds");
+    out.Int(*modes.up_next_seconds);
+    out.Key("label_key");
+    out.String(*modes.up_next_seconds > 0 ? "notice.up_next_in"
+                                          : "notice.up_next");
+    out.End('}');
+  }
   out.Key("ad");
   out.Begin('{');
   out.Key("active");
@@ -516,6 +755,17 @@ void WriteModesSection(JsonWriter& out, const ViewModel& vm) {
   out.String(Name(kFillModes, modes.video_fill_mode));
   out.Key("video_fill_color");
   out.String(modes.video_fill_color);
+  out.Key("picture_aspect_ratio");
+  if (modes.picture_aspect_ratio) {
+    out.Begin('{');
+    out.Key("width");
+    out.Int(modes.picture_aspect_ratio->width);
+    out.Key("height");
+    out.Int(modes.picture_aspect_ratio->height);
+    out.End('}');
+  } else {
+    out.Null();
+  }
   out.End('}');
 }
 
@@ -567,11 +817,7 @@ void JsonWriter::Double(double value) {
     Null();
     return;
   }
-  std::array<char, 32> buffer{};
-  const auto result =
-      std::to_chars(buffer.data(), std::to_address(buffer.end()), value);
-  Raw(std::string_view(buffer.data(), static_cast<std::size_t>(std::distance(
-                                          buffer.data(), result.ptr))));
+  Raw(base::FormatShortest(value));
 }
 
 std::string JsonWriter::Take() {
@@ -674,6 +920,50 @@ void WriteLayoutSection(JsonWriter& out, const ViewModel& view_model) {
   out.End(']');
   out.Key("ad_band");
   WriteControlIds(out, controls, layout.ad_band);
+  if (layout.spacing) {
+    out.Key("spacing");
+    out.Begin('{');
+    out.Key("gap_px");
+    out.Int(layout.spacing->gap_px);
+    out.Key("button_gap_px");
+    out.Int(layout.spacing->button_gap_px);
+    out.Key("row_gap_px");
+    out.Int(layout.spacing->row_gap_px);
+    out.Key("side_px");
+    out.Int(layout.spacing->side_px);
+    out.Key("bottom_px");
+    out.Int(layout.spacing->bottom_px);
+    if (layout.spacing->captions_px > 0) {
+      out.Key("captions_px");
+      out.Int(layout.spacing->captions_px);
+    }
+    out.End('}');
+  }
+  if (layout.shadows) {
+    out.Key("shadows");
+    out.Bool(true);
+  }
+  if (layout.glass != ControlGlass::kFull) {
+    out.Key("glass");
+    out.String(layout.glass == ControlGlass::kInset ? "inset" : "awake");
+  }
+  if (layout.centre_play != CentrePlay::kNone) {
+    out.Key("centre_play");
+    out.String(Name(kCentrePlays, layout.centre_play));
+  }
+  if (layout.volume_direction == VolumeDirection::kUpwards) {
+    out.Key("volume_direction");
+    out.String("upwards");
+  }
+  if (layout.skip_feedback != SkipFeedback::kIcon) {
+    out.Key("skip_feedback");
+    out.String(layout.skip_feedback == SkipFeedback::kNumber ? "number"
+                                                             : "arrow");
+  }
+  if (layout.spinner_size_px > 0) {
+    out.Key("spinner_size_px");
+    out.Int(layout.spinner_size_px);
+  }
   out.End('}');
 }
 
@@ -723,6 +1013,10 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kProgressKnobs, progress.knob));
   out.Key("segments");
   out.String(Name(kProgressSegments, progress.segments));
+  if (progress.ad_marks == AdMarks::kDot) {
+    out.Key("ad_marks");
+    out.String("dot");
+  }
   out.Key("preview");
   out.String(Name(kProgressPreviews, progress.preview));
   out.Key("idle");
@@ -731,6 +1025,35 @@ void WriteProgressSection(JsonWriter& out, const ViewModel& view_model) {
   out.String(Name(kTimeModes, progress.time_mode));
   out.Key("time_toggle");
   out.Bool(progress.time_toggle);
+  if (progress.time_separator != TimeSeparator::kSlash) {
+    out.Key("time_separator");
+    out.String(progress.time_separator == TimeSeparator::kBar ? "bar" : "dot");
+  }
+  if (progress.style) {
+    out.Key("rest_height_px");
+    out.Int(progress.style->rest_height_px);
+    out.Key("awake_height_px");
+    out.Int(progress.style->awake_height_px);
+    out.Key("rest_opacity");
+    out.Double(progress.style->rest_opacity);
+    out.Key("near_opacity");
+    out.Double(progress.style->near_opacity);
+    out.Key("show_buffered");
+    out.Bool(progress.style->show_buffered);
+  }
+  if (progress.bottom_shade) {
+    out.Key("bottom_shade");
+    out.Begin('{');
+    out.Key("height");
+    out.Double(progress.bottom_shade->height);
+    out.Key("rest_strength");
+    out.Double(progress.bottom_shade->rest_strength);
+    out.Key("near_strength");
+    out.Double(progress.bottom_shade->near_strength);
+    out.Key("smallest_height");
+    out.Double(progress.bottom_shade->smallest_height);
+    out.End('}');
+  }
   out.End('}');
 }
 
@@ -770,6 +1093,10 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.Bool(start.at_end);
     out.Key("reduced");
     out.Bool(start.reduced);
+    if (start.tv) {
+      out.Key("tv");
+      out.Bool(true);
+    }
     out.Key("at_us");
     out.Int(start.at_us);
     out.Key("control");
@@ -795,6 +1122,10 @@ void WriteAnimationSection(JsonWriter& out, const ViewModel& view_model) {
     out.Bool(loop.static_icon);
     out.Key("reduced");
     out.Bool(loop.reduced);
+    if (loop.tv) {
+      out.Key("tv");
+      out.Bool(true);
+    }
     out.End('}');
   }
   out.End(']');

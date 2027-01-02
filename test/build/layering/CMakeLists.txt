@@ -60,6 +60,8 @@ _lux_layering_fixture(includes umbra_libavformat_header fail
 _lux_layering_fixture(includes port_includes_libavformat pass "")
 
 _lux_layering_fixture(links clean pass "")
+_lux_layering_fixture(links pipeline_reaches_manifest_parsers fail
+  "pipeline-without-manifest-parsers: umbra::pipeline reaches umbra::manifest; path: umbra::pipeline -> umbra::helper -> umbra::manifest")
 _lux_layering_fixture(links umbra_links_port fail
   "umbra: edge umbra::engine -> penumbra::desktop is not allowed")
 _lux_layering_fixture(links umbra_reaches_platform_library fail

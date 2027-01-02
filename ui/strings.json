@@ -9,7 +9,22 @@
       },
       "locales": {
         "en": "{seconds, plural, one {Skip in # second} other {Skip in # seconds}}",
-        "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}"
+        "ru": "{seconds, plural, one {Пропустить через # секунду} few {Пропустить через # секунды} many {Пропустить через # секунд} other {Пропустить через # секунды}}",
+        "es": "{seconds, plural, one {Omitir en # segundo} other {Omitir en # segundos}}",
+        "ca": "{seconds, plural, one {Omet en # segon} other {Omet en # segons}}"
+      }
+    },
+    {
+      "key": "ad.countdown_compact",
+      "description": "Seconds until Skip is available when the ad band has very little space.",
+      "arguments": {
+        "seconds": "number"
+      },
+      "locales": {
+        "en": "Skip in {seconds}",
+        "ru": "Пропустить через {seconds} с",
+        "es": "Omitir en {seconds}",
+        "ca": "Omet en {seconds}"
       }
     },
     {
@@ -21,7 +36,34 @@
       },
       "locales": {
         "en": "Ad {index} of {count}",
-        "ru": "Реклама {index} из {count}"
+        "ru": "Реклама {index} из {count}",
+        "es": "Anuncio {index} de {count}",
+        "ca": "Anunci {index} de {count}"
+      }
+    },
+    {
+      "key": "ad.pod_position_compact",
+      "description": "Short advertisement position and pod size for a narrow ad band.",
+      "arguments": {
+        "index": "number",
+        "count": "number"
+      },
+      "locales": {
+        "en": "Ad {index}/{count}",
+        "ru": "Реклама {index}/{count}",
+        "es": "Anuncio {index}/{count}",
+        "ca": "Anunci {index}/{count}"
+      }
+    },
+    {
+      "key": "ad.skip",
+      "description": "Short visible text of the button that skips the advertisement. The accessible name is control.skip_ad.",
+      "arguments": {},
+      "locales": {
+        "en": "Skip",
+        "ru": "Пропустить",
+        "es": "Omitir",
+        "ca": "Omet"
       }
     },
     {
@@ -30,7 +72,9 @@
       "arguments": {},
       "locales": {
         "en": "Advertisement",
-        "ru": "Реклама"
+        "ru": "Реклама",
+        "es": "Anuncio",
+        "ca": "Anunci"
       }
     },
     {
@@ -39,7 +83,9 @@
       "arguments": {},
       "locales": {
         "en": "Behind live",
-        "ru": "Отставание от прямого эфира"
+        "ru": "Отставание от прямого эфира",
+        "es": "Con retraso respecto al vivo",
+        "ca": "Amb retard respecte al directe"
       }
     },
     {
@@ -50,7 +96,9 @@
       },
       "locales": {
         "en": "Playback error {code}",
-        "ru": "Ошибка воспроизведения {code}"
+        "ru": "Ошибка воспроизведения {code}",
+        "es": "Error de reproducción {code}",
+        "ca": "Error de reproducció {code}"
       }
     },
     {
@@ -59,7 +107,9 @@
       "arguments": {},
       "locales": {
         "en": "Live",
-        "ru": "В прямом эфире"
+        "ru": "В прямом эфире",
+        "es": "En vivo",
+        "ca": "En directe"
       }
     },
     {
@@ -68,7 +118,9 @@
       "arguments": {},
       "locales": {
         "en": "Paused",
-        "ru": "Пауза"
+        "ru": "Пауза",
+        "es": "En pausa",
+        "ca": "En pausa"
       }
     },
     {
@@ -77,7 +129,9 @@
       "arguments": {},
       "locales": {
         "en": "Playing",
-        "ru": "Воспроизведение"
+        "ru": "Воспроизведение",
+        "es": "Reproduciendo",
+        "ca": "S’està reproduint"
       }
     },
     {
@@ -88,7 +142,9 @@
       },
       "locales": {
         "en": "Playback position changed to {position_s, plural, one {# second} other {# seconds}}",
-        "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
+        "ru": "Позиция воспроизведения изменена на {position_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}",
+        "es": "La posición de reproducción cambió a {position_s, plural, one {# segundo} other {# segundos}}",
+        "ca": "La posició de reproducció ha canviat a {position_s, plural, one {# segon} other {# segons}}"
       }
     },
     {
@@ -97,7 +153,20 @@
       "arguments": {},
       "locales": {
         "en": "Learn more",
-        "ru": "Подробнее"
+        "ru": "Подробнее",
+        "es": "Más información",
+        "ca": "Més informació"
+      }
+    },
+    {
+      "key": "control.cancel",
+      "description": "Button that stops the countdown to the next video.",
+      "arguments": {},
+      "locales": {
+        "en": "Cancel",
+        "ru": "Отмена",
+        "es": "Cancelar",
+        "ca": "Cancel·la"
       }
     },
     {
@@ -106,7 +175,9 @@
       "arguments": {},
       "locales": {
         "en": "Full screen",
-        "ru": "На весь экран"
+        "ru": "На весь экран",
+        "es": "Pantalla completa",
+        "ca": "Pantalla completa"
       }
     },
     {
@@ -115,7 +186,9 @@
       "arguments": {},
       "locales": {
         "en": "Go to live",
-        "ru": "Перейти в эфир"
+        "ru": "Перейти в эфир",
+        "es": "Ir al vivo",
+        "ca": "Ves al directe"
       }
     },
     {
@@ -124,7 +197,9 @@
       "arguments": {},
       "locales": {
         "en": "LIVE",
-        "ru": "В ЭФИРЕ"
+        "ru": "В ЭФИРЕ",
+        "es": "EN VIVO",
+        "ca": "EN DIRECTE"
       }
     },
     {
@@ -133,7 +208,20 @@
       "arguments": {},
       "locales": {
         "en": "Mute",
-        "ru": "Выключить звук"
+        "ru": "Выключить звук",
+        "es": "Silenciar",
+        "ca": "Silencia"
+      }
+    },
+    {
+      "key": "control.unmute",
+      "description": "Settings menu entry that turns the sound back on while the player is muted.",
+      "arguments": {},
+      "locales": {
+        "en": "Unmute",
+        "ru": "Включить звук",
+        "es": "Activar sonido",
+        "ca": "Activa el so"
       }
     },
     {
@@ -142,7 +230,31 @@
       "arguments": {},
       "locales": {
         "en": "Pause",
-        "ru": "Пауза"
+        "ru": "Пауза",
+        "es": "Pausar",
+        "ca": "Posa en pausa"
+      }
+    },
+    {
+      "key": "control.pip",
+      "description": "Accessible label for the picture-in-picture control.",
+      "arguments": {},
+      "locales": {
+        "en": "Picture in picture",
+        "ru": "Картинка в картинке",
+        "es": "Imagen en imagen",
+        "ca": "Imatge en imatge"
+      }
+    },
+    {
+      "key": "control.subtitles",
+      "description": "Accessible label for the control-bar button that turns subtitles on and off.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles",
+        "ru": "Субтитры",
+        "es": "Subtítulos",
+        "ca": "Subtítols"
       }
     },
     {
@@ -151,7 +263,31 @@
       "arguments": {},
       "locales": {
         "en": "Play",
-        "ru": "Воспроизвести"
+        "ru": "Воспроизвести",
+        "es": "Reproducir",
+        "ca": "Reprodueix"
+      }
+    },
+    {
+      "key": "control.play_now",
+      "description": "Button that plays the next video at once.",
+      "arguments": {},
+      "locales": {
+        "en": "Play now",
+        "ru": "Смотреть сейчас",
+        "es": "Reproducir ahora",
+        "ca": "Reprodueix ara"
+      }
+    },
+    {
+      "key": "control.replay",
+      "description": "Accessible label for restarting a finished video.",
+      "arguments": {},
+      "locales": {
+        "en": "Replay",
+        "ru": "Воспроизвести снова",
+        "es": "Volver a ver",
+        "ca": "Torna-ho a veure"
       }
     },
     {
@@ -160,7 +296,9 @@
       "arguments": {},
       "locales": {
         "en": "Seek",
-        "ru": "Перемотка"
+        "ru": "Перемотка",
+        "es": "Posición",
+        "ca": "Posició"
       }
     },
     {
@@ -169,7 +307,9 @@
       "arguments": {},
       "locales": {
         "en": "Settings",
-        "ru": "Настройки"
+        "ru": "Настройки",
+        "es": "Configuración",
+        "ca": "Configuració"
       }
     },
     {
@@ -178,7 +318,9 @@
       "arguments": {},
       "locales": {
         "en": "Skip ad",
-        "ru": "Пропустить рекламу"
+        "ru": "Пропустить рекламу",
+        "es": "Omitir anuncio",
+        "ca": "Omet l’anunci"
       }
     },
     {
@@ -187,7 +329,357 @@
       "arguments": {},
       "locales": {
         "en": "Volume",
-        "ru": "Громкость"
+        "ru": "Громкость",
+        "es": "Volumen",
+        "ca": "Volum"
+      }
+    },
+    {
+      "key": "error.code_1001.advice",
+      "description": "Advice shown for catalogue code 1001.",
+      "arguments": {},
+      "locales": {
+        "en": "Check your connection, then try again.",
+        "ru": "Проверьте подключение и попробуйте ещё раз.",
+        "es": "Revisa tu conexión y vuelve a intentarlo.",
+        "ca": "Comprova la connexió i torna-ho a provar."
+      }
+    },
+    {
+      "key": "error.code_1001.title",
+      "description": "Heading shown for catalogue code 1001.",
+      "arguments": {},
+      "locales": {
+        "en": "Can’t connect",
+        "ru": "Не удалось подключиться",
+        "es": "No hay conexión",
+        "ca": "No hi ha connexió"
+      }
+    },
+    {
+      "key": "error.code_1002.advice",
+      "description": "Advice shown for catalogue code 1002.",
+      "arguments": {},
+      "locales": {
+        "en": "Your account or region may not include it.",
+        "ru": "Возможно, оно недоступно для вашей учётной записи или в вашем регионе.",
+        "es": "Es posible que tu cuenta o región no lo incluya.",
+        "ca": "Potser el teu compte o la teva regió no l’inclouen."
+      }
+    },
+    {
+      "key": "error.code_1002.title",
+      "description": "Heading shown for catalogue code 1002.",
+      "arguments": {},
+      "locales": {
+        "en": "You can’t watch this video",
+        "ru": "Вы не можете посмотреть это видео",
+        "es": "No puedes ver este video",
+        "ca": "No pots veure aquest vídeo"
+      }
+    },
+    {
+      "key": "error.code_1006.advice",
+      "description": "Advice shown for catalogue code 1006.",
+      "arguments": {},
+      "locales": {
+        "en": "It may have been moved or removed.",
+        "ru": "Возможно, его переместили или удалили.",
+        "es": "Es posible que se haya movido o eliminado.",
+        "ca": "Potser s’ha mogut o s’ha eliminat."
+      }
+    },
+    {
+      "key": "error.code_1006.title",
+      "description": "Heading shown for catalogue code 1006.",
+      "arguments": {},
+      "locales": {
+        "en": "This video isn’t available",
+        "ru": "Видео недоступно",
+        "es": "Este video no está disponible",
+        "ca": "Aquest vídeo no està disponible"
+      }
+    },
+    {
+      "key": "error.code_1010.advice",
+      "description": "Advice shown for catalogue code 1010.",
+      "arguments": {},
+      "locales": {
+        "en": "Try again in a moment.",
+        "ru": "Попробуйте ещё раз через минуту.",
+        "es": "Vuelve a intentarlo en un momento.",
+        "ca": "Torna-ho a provar d’aquí a un moment."
+      }
+    },
+    {
+      "key": "error.code_1010.title",
+      "description": "Heading shown for catalogue code 1010.",
+      "arguments": {},
+      "locales": {
+        "en": "The service is busy",
+        "ru": "Сервис занят",
+        "es": "El servicio está ocupado",
+        "ca": "El servei està ocupat"
+      }
+    },
+    {
+      "key": "error.code_3001.advice",
+      "description": "Advice shown for catalogue code 3001.",
+      "arguments": {},
+      "locales": {
+        "en": "The file can’t be read.",
+        "ru": "Не удалось прочитать файл.",
+        "es": "El archivo no se puede leer.",
+        "ca": "El fitxer no es pot llegir."
+      }
+    },
+    {
+      "key": "error.code_3001.title",
+      "description": "Heading shown for catalogue code 3001.",
+      "arguments": {},
+      "locales": {
+        "en": "This video is damaged",
+        "ru": "Видео повреждено",
+        "es": "Este video está dañado",
+        "ca": "Aquest vídeo està malmès"
+      }
+    },
+    {
+      "key": "error.code_4001.advice",
+      "description": "Advice shown for catalogue code 4001.",
+      "arguments": {},
+      "locales": {
+        "en": "Try another browser or device.",
+        "ru": "Попробуйте другой браузер или устройство.",
+        "es": "Prueba con otro navegador o dispositivo.",
+        "ca": "Prova amb un altre navegador o dispositiu."
+      }
+    },
+    {
+      "key": "error.code_4001.title",
+      "description": "Heading shown for catalogue code 4001.",
+      "arguments": {},
+      "locales": {
+        "en": "This device can’t play this video",
+        "ru": "Устройство не может воспроизвести это видео",
+        "es": "Este dispositivo no puede reproducir este video",
+        "ca": "Aquest dispositiu no pot reproduir aquest vídeo"
+      }
+    },
+    {
+      "key": "error.code_5001.advice",
+      "description": "Advice shown for catalogue code 5001.",
+      "arguments": {},
+      "locales": {
+        "en": "It can’t be unlocked on this device or account.",
+        "ru": "Его нельзя разблокировать на этом устройстве или с этой учётной записью.",
+        "es": "No se puede desbloquear en este dispositivo o con esta cuenta.",
+        "ca": "No es pot desbloquejar en aquest dispositiu o amb aquest compte."
+      }
+    },
+    {
+      "key": "error.code_5001.title",
+      "description": "Heading shown for catalogue code 5001.",
+      "arguments": {},
+      "locales": {
+        "en": "This video is protected",
+        "ru": "Видео защищено",
+        "es": "Este video está protegido",
+        "ca": "Aquest vídeo està protegit"
+      }
+    },
+    {
+      "key": "error.copied",
+      "description": "Confirmation shown after copying the playback error code.",
+      "arguments": {},
+      "locales": {
+        "en": "Copied",
+        "ru": "Скопировано",
+        "es": "Copiado",
+        "ca": "Copiat"
+      }
+    },
+    {
+      "key": "error.back",
+      "description": "Accessible label of the button that closes the error details on a small player.",
+      "arguments": {},
+      "locales": {
+        "en": "Back",
+        "ru": "Назад",
+        "es": "Atrás",
+        "ca": "Enrere"
+      }
+    },
+    {
+      "key": "error.copy_details",
+      "description": "Accessible label for copying the error code together with the open details.",
+      "arguments": {
+        "code": "string"
+      },
+      "locales": {
+        "en": "{code}, copy with the details",
+        "ru": "{code}, скопировать вместе с подробностями",
+        "es": "{code}, copiar con los detalles",
+        "ca": "{code}, copia amb els detalls"
+      }
+    },
+    {
+      "key": "error.detail.attempts",
+      "description": "Label of the error detail that counts the attempts made.",
+      "arguments": {},
+      "locales": {
+        "en": "Attempts",
+        "ru": "Попытки",
+        "es": "Intentos",
+        "ca": "Intents"
+      }
+    },
+    {
+      "key": "error.detail.attempts_of",
+      "description": "Attempts made out of the attempts allowed.",
+      "arguments": {
+        "count": "string",
+        "limit": "number"
+      },
+      "locales": {
+        "en": "{count} of {limit}",
+        "ru": "{count} из {limit}",
+        "es": "{count} de {limit}",
+        "ca": "{count} de {limit}"
+      }
+    },
+    {
+      "key": "error.detail.codec",
+      "description": "Label of the error detail that names the codec.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "ru": "Кодек",
+        "es": "Códec",
+        "ca": "Còdec"
+      }
+    },
+    {
+      "key": "error.detail.name",
+      "description": "Label of the error detail that names the error.",
+      "arguments": {},
+      "locales": {
+        "en": "Error",
+        "ru": "Ошибка",
+        "es": "Error",
+        "ca": "Error"
+      }
+    },
+    {
+      "key": "error.detail.reason",
+      "description": "Label of the error detail that gives the technical reason.",
+      "arguments": {},
+      "locales": {
+        "en": "Reason",
+        "ru": "Причина",
+        "es": "Motivo",
+        "ca": "Motiu"
+      }
+    },
+    {
+      "key": "error.detail.server",
+      "description": "Label of the error detail that shows the origin of the server.",
+      "arguments": {},
+      "locales": {
+        "en": "Server",
+        "ru": "Сервер",
+        "es": "Servidor",
+        "ca": "Servidor"
+      }
+    },
+    {
+      "key": "error.detail.server_reply",
+      "description": "Label of the error detail that shows the HTTP status of the reply.",
+      "arguments": {},
+      "locales": {
+        "en": "Server reply",
+        "ru": "Ответ сервера",
+        "es": "Respuesta",
+        "ca": "Resposta"
+      }
+    },
+    {
+      "key": "error.details",
+      "description": "Action that shows what Lux recorded about a playback error.",
+      "arguments": {},
+      "locales": {
+        "en": "More details",
+        "ru": "Подробнее",
+        "es": "Más detalles",
+        "ca": "Més detalls"
+      }
+    },
+    {
+      "key": "error.details_title",
+      "description": "Heading of the error details when they fill a small player.",
+      "arguments": {},
+      "locales": {
+        "en": "Details",
+        "ru": "Подробности",
+        "es": "Detalles",
+        "ca": "Detalls"
+      }
+    },
+    {
+      "key": "error.hide_details",
+      "description": "Action that hides the error details.",
+      "arguments": {},
+      "locales": {
+        "en": "Hide details",
+        "ru": "Скрыть подробности",
+        "es": "Ocultar detalles",
+        "ca": "Amaga els detalls"
+      }
+    },
+    {
+      "key": "error.copy_code",
+      "description": "Accessible label for copying the displayed playback error code.",
+      "arguments": {
+        "code": "string"
+      },
+      "locales": {
+        "en": "{code}, copy",
+        "ru": "{code}, скопировать",
+        "es": "{code}, copiar",
+        "ca": "{code}, copia"
+      }
+    },
+    {
+      "key": "error.generic.advice",
+      "description": "Advice shown for an error without dedicated wording.",
+      "arguments": {},
+      "locales": {
+        "en": "Close the video and open it again.",
+        "ru": "Закройте видео и откройте его снова.",
+        "es": "Cierra el video y vuelve a abrirlo.",
+        "ca": "Tanca el vídeo i torna’l a obrir."
+      }
+    },
+    {
+      "key": "error.generic.title",
+      "description": "Heading shown for an error without dedicated wording.",
+      "arguments": {},
+      "locales": {
+        "en": "Something went wrong",
+        "ru": "Что-то пошло не так",
+        "es": "Algo salió mal",
+        "ca": "Alguna cosa ha anat malament"
+      }
+    },
+    {
+      "key": "error.leave_fullscreen",
+      "description": "Accessible label for leaving full screen from a playback error.",
+      "arguments": {},
+      "locales": {
+        "en": "Leave full screen",
+        "ru": "Выйти из полноэкранного режима",
+        "es": "Salir de pantalla completa",
+        "ca": "Surt de la pantalla completa"
       }
     },
     {
@@ -199,7 +691,20 @@
       },
       "locales": {
         "en": "{category, select, network {Network error {code}.} decode {Decoder error {code}.} other {Playback stopped. Error {code}.}}",
-        "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}"
+        "ru": "{category, select, network {Ошибка сети {code}.} decode {Ошибка декодирования {code}.} other {Воспроизведение остановлено. Ошибка {code}.}}",
+        "es": "{category, select, network {Error de red {code}.} decode {Error del decodificador {code}.} other {La reproducción se detuvo. Error {code}.}}",
+        "ca": "{category, select, network {Error de xarxa {code}.} decode {Error del descodificador {code}.} other {La reproducció s’ha aturat. Error {code}.}}"
+      }
+    },
+    {
+      "key": "error.retry",
+      "description": "Action that reloads the video after a retryable error.",
+      "arguments": {},
+      "locales": {
+        "en": "Try again",
+        "ru": "Попробовать ещё раз",
+        "es": "Reintentar",
+        "ca": "Torna-ho a provar"
       }
     },
     {
@@ -208,7 +713,9 @@
       "arguments": {},
       "locales": {
         "en": "Playback error",
-        "ru": "Ошибка воспроизведения"
+        "ru": "Ошибка воспроизведения",
+        "es": "Error de reproducción",
+        "ca": "Error de reproducció"
       }
     },
     {
@@ -217,7 +724,9 @@
       "arguments": {},
       "locales": {
         "en": "Audio",
-        "ru": "Звук"
+        "ru": "Звук",
+        "es": "Audio",
+        "ca": "Àudio"
       }
     },
     {
@@ -226,7 +735,9 @@
       "arguments": {},
       "locales": {
         "en": "Captions",
-        "ru": "Субтитры"
+        "ru": "Субтитры",
+        "es": "Subtítulos",
+        "ca": "Subtítols"
       }
     },
     {
@@ -235,7 +746,31 @@
       "arguments": {},
       "locales": {
         "en": "Off",
-        "ru": "Выкл."
+        "ru": "Выкл.",
+        "es": "Desactivados",
+        "ca": "Desactivats"
+      }
+    },
+    {
+      "key": "menu.close",
+      "description": "Accessible label for the button that closes the settings menu.",
+      "arguments": {},
+      "locales": {
+        "en": "Close",
+        "ru": "Закрыть",
+        "es": "Cerrar",
+        "ca": "Tanca"
+      }
+    },
+    {
+      "key": "menu.codec",
+      "description": "Settings menu entry that opens the list of video codecs.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "ru": "Кодек",
+        "es": "Códec",
+        "ca": "Còdec"
       }
     },
     {
@@ -246,7 +781,20 @@
       },
       "locales": {
         "en": "{text}",
-        "ru": "{text}"
+        "ru": "{text}",
+        "es": "{text}",
+        "ca": "{text}"
+      }
+    },
+    {
+      "key": "menu.picture",
+      "description": "Settings menu entry that opens the choice between HDR and standard dynamic range video.",
+      "arguments": {},
+      "locales": {
+        "en": "Picture",
+        "ru": "Изображение",
+        "es": "Imagen",
+        "ca": "Imatge"
       }
     },
     {
@@ -255,7 +803,9 @@
       "arguments": {},
       "locales": {
         "en": "Quality",
-        "ru": "Качество"
+        "ru": "Качество",
+        "es": "Calidad",
+        "ca": "Qualitat"
       }
     },
     {
@@ -264,7 +814,48 @@
       "arguments": {},
       "locales": {
         "en": "Auto",
-        "ru": "Авто"
+        "ru": "Авто",
+        "es": "Auto",
+        "ca": "Auto"
+      }
+    },
+    {
+      "key": "menu.quality.now",
+      "description": "Heading over the video quality choices in a settings menu that shows every section at once. It names what plays now, for example 1080p HDR.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Quality, now {value}",
+        "ru": "Качество, сейчас {value}",
+        "es": "Calidad, ahora {value}",
+        "ca": "Qualitat, ara {value}"
+      }
+    },
+    {
+      "key": "menu.quality.playing_now",
+      "description": "Line in the quality page of the settings menu that names what plays now, for example 1440p HDR, AV1, 3.9 Mbit/s.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Now: {value}",
+        "ru": "Сейчас: {value}",
+        "es": "Ahora: {value}",
+        "ca": "Ara: {value}"
+      }
+    },
+    {
+      "key": "menu.quality.auto_now",
+      "description": "Value beside Quality or Picture in the settings menu while the player chooses. It names what plays now, for example 1080p or HDR.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "Auto, {value}",
+        "ru": "Авто, {value}",
+        "es": "Auto, {value}",
+        "ca": "Auto, {value}"
       }
     },
     {
@@ -273,7 +864,9 @@
       "arguments": {},
       "locales": {
         "en": "Speed",
-        "ru": "Скорость"
+        "ru": "Скорость",
+        "es": "Velocidad",
+        "ca": "Velocitat"
       }
     },
     {
@@ -282,7 +875,565 @@
       "arguments": {},
       "locales": {
         "en": "Normal",
-        "ru": "Обычная"
+        "ru": "Обычная",
+        "es": "Normal",
+        "ca": "Normal"
+      }
+    },
+    {
+      "key": "menu.subtitles",
+      "description": "Settings menu entry that opens the list of subtitle and caption tracks in a menu drawn by the theme.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles",
+        "es": "Subtítulos",
+        "ca": "Subtítols",
+        "ru": "Субтитры"
+      }
+    },
+    {
+      "key": "notice.attempt",
+      "description": "The attempt to reconnect that is running, shown by detailed themes under the reconnecting text.",
+      "arguments": {
+        "attempt": "number",
+        "attempts": "number"
+      },
+      "locales": {
+        "en": "Attempt {attempt} of {attempts}",
+        "es": "Intento {attempt} de {attempts}",
+        "ca": "Intent {attempt} de {attempts}",
+        "ru": "Попытка {attempt} из {attempts}"
+      }
+    },
+    {
+      "key": "notice.behind_live",
+      "description": "Notice that playback fell behind the live window and continues from the oldest part.",
+      "arguments": {},
+      "locales": {
+        "en": "That part is no longer available. Playing the oldest one.",
+        "es": "Esa parte ya no está disponible. Se reproduce la más antigua.",
+        "ca": "Aquesta part ja no està disponible. Es reprodueix la més antiga.",
+        "ru": "Этот фрагмент больше недоступен. Воспроизводится самый ранний."
+      }
+    },
+    {
+      "key": "notice.connection_lost",
+      "description": "Notice that the connection dropped while the loaded part keeps playing.",
+      "arguments": {},
+      "locales": {
+        "en": "Connection lost. Playing what is already loaded.",
+        "es": "Se perdió la conexión. Se reproduce lo que ya está cargado.",
+        "ca": "S’ha perdut la connexió. Es reprodueix el que ja està carregat.",
+        "ru": "Соединение потеряно. Воспроизводится то, что уже загружено."
+      }
+    },
+    {
+      "key": "notice.connection_restored",
+      "description": "Notice that a dropped connection is back.",
+      "arguments": {},
+      "locales": {
+        "en": "Connected again.",
+        "es": "Conexión recuperada.",
+        "ca": "Connexió recuperada.",
+        "ru": "Соединение восстановлено."
+      }
+    },
+    {
+      "key": "notice.dismiss",
+      "description": "Accessible label of the button that closes a playback notice.",
+      "arguments": {},
+      "locales": {
+        "en": "Dismiss",
+        "es": "Descartar",
+        "ca": "Descarta",
+        "ru": "Закрыть"
+      }
+    },
+    {
+      "key": "notice.hdr_lost",
+      "description": "Notice that the screen stopped offering HDR and playback continues in SDR.",
+      "arguments": {},
+      "locales": {
+        "en": "HDR isn’t available on this screen now. Playing in SDR.",
+        "es": "HDR ya no está disponible en esta pantalla. Se reproduce en SDR.",
+        "ca": "HDR ja no està disponible en aquesta pantalla. Es reprodueix en SDR.",
+        "ru": "HDR сейчас недоступен на этом экране. Воспроизводится в SDR."
+      }
+    },
+    {
+      "key": "notice.incomplete",
+      "description": "Notice that the file is cut short or damaged and where it ends.",
+      "arguments": {
+        "time": "string"
+      },
+      "locales": {
+        "en": "This video is incomplete. It ends at {time}.",
+        "es": "Este video está incompleto. Termina en {time}.",
+        "ca": "Aquest vídeo està incomplet. Acaba a {time}.",
+        "ru": "Это видео неполное. Оно заканчивается на {time}."
+      }
+    },
+    {
+      "key": "notice.live_ended",
+      "description": "Shown when a live stream has finished.",
+      "arguments": {},
+      "locales": {
+        "en": "This live stream has ended",
+        "ru": "Прямая трансляция завершена",
+        "es": "La transmisión en vivo terminó",
+        "ca": "L’emissió en directe ha acabat"
+      }
+    },
+    {
+      "key": "notice.reconnecting",
+      "description": "Text under the spinner while playback waits for the connection to return.",
+      "arguments": {},
+      "locales": {
+        "en": "Reconnecting…",
+        "es": "Reconectando…",
+        "ca": "S’està reconnectant…",
+        "ru": "Переподключение…"
+      }
+    },
+    {
+      "key": "notice.subtitles",
+      "description": "Notice that a subtitle track cannot be read.",
+      "arguments": {},
+      "locales": {
+        "en": "Subtitles can’t be shown.",
+        "es": "No se pueden mostrar los subtítulos.",
+        "ca": "No es poden mostrar els subtítols.",
+        "ru": "Не удаётся показать субтитры."
+      }
+    },
+    {
+      "key": "notice.up_next",
+      "description": "Heading over the next video when no countdown runs.",
+      "arguments": {},
+      "locales": {
+        "en": "Up next",
+        "ru": "Далее",
+        "es": "A continuación",
+        "ca": "A continuació"
+      }
+    },
+    {
+      "key": "notice.up_next_in",
+      "description": "Heading over the next video with the seconds left before it plays.",
+      "arguments": {
+        "seconds": "number"
+      },
+      "locales": {
+        "en": "Up next in {seconds}",
+        "ru": "Далее через {seconds}",
+        "es": "A continuación en {seconds}",
+        "ca": "A continuació en {seconds}"
+      }
+    },
+    {
+      "key": "seek.ad_mark",
+      "description": "Short word beside the time above the seek line when the pointed place is an advertisement not yet played.",
+      "arguments": {},
+      "locales": {
+        "en": "Ad",
+        "ru": "Реклама",
+        "es": "Anuncio",
+        "ca": "Anunci"
+      }
+    },
+    {
+      "key": "statistics.audio",
+      "description": "Label of the audio row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Audio",
+        "es": "Audio",
+        "ca": "Àudio",
+        "ru": "Аудио"
+      }
+    },
+    {
+      "key": "statistics.bitrate",
+      "description": "Label of the average bit rate row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Bit rate",
+        "es": "Tasa de bits",
+        "ca": "Taxa de bits",
+        "ru": "Битрейт"
+      }
+    },
+    {
+      "key": "statistics.buffer",
+      "description": "Label of the buffered time ahead in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Buffer",
+        "es": "Búfer",
+        "ca": "Memòria",
+        "ru": "Буфер"
+      }
+    },
+    {
+      "key": "statistics.close",
+      "description": "Accessible label for the button that closes the statistics panel.",
+      "arguments": {},
+      "locales": {
+        "en": "Close statistics",
+        "es": "Cerrar estadísticas",
+        "ca": "Tanca les estadístiques",
+        "ru": "Закрыть статистику"
+      }
+    },
+    {
+      "key": "statistics.code",
+      "description": "Accessible name of the screen where the code that opens statistics is entered.",
+      "arguments": {},
+      "locales": {
+        "en": "Statistics code",
+        "es": "Código de estadísticas",
+        "ca": "Codi d’estadístiques",
+        "ru": "Код статистики"
+      }
+    },
+    {
+      "key": "statistics.codec",
+      "description": "Label of the codec and range row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Codec",
+        "es": "Códec",
+        "ca": "Còdec",
+        "ru": "Кодек"
+      }
+    },
+    {
+      "key": "statistics.copied",
+      "description": "Accessible label of the statistics copy button after the text was copied.",
+      "arguments": {},
+      "locales": {
+        "en": "Copied",
+        "es": "Copiado",
+        "ca": "Copiat",
+        "ru": "Скопировано"
+      }
+    },
+    {
+      "key": "statistics.copy",
+      "description": "Accessible label for the button that copies every statistic as text.",
+      "arguments": {},
+      "locales": {
+        "en": "Copy all",
+        "es": "Copiar todo",
+        "ca": "Copia-ho tot",
+        "ru": "Скопировать всё"
+      }
+    },
+    {
+      "key": "statistics.decoder",
+      "description": "Label of the row saying whether video decodes in hardware.",
+      "arguments": {},
+      "locales": {
+        "en": "Decoder",
+        "es": "Decodificador",
+        "ca": "Descodificador",
+        "ru": "Декодер"
+      }
+    },
+    {
+      "key": "statistics.dropped",
+      "description": "Label of the dropped frames row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Dropped",
+        "es": "Perdidos",
+        "ca": "Perduts",
+        "ru": "Пропущено"
+      }
+    },
+    {
+      "key": "statistics.dropped_frames",
+      "description": "Label of the dropped frames per second graph.",
+      "arguments": {},
+      "locales": {
+        "en": "Dropped frames",
+        "es": "Cuadros perdidos",
+        "ca": "Fotogrames perduts",
+        "ru": "Пропущенные кадры"
+      }
+    },
+    {
+      "key": "statistics.hardware",
+      "description": "Video is decoded by dedicated hardware.",
+      "arguments": {},
+      "locales": {
+        "en": "Hardware",
+        "es": "Por hardware",
+        "ca": "Per maquinari",
+        "ru": "Аппаратный"
+      }
+    },
+    {
+      "key": "statistics.last_code",
+      "description": "Label of the last error code shown in this session.",
+      "arguments": {},
+      "locales": {
+        "en": "Last code",
+        "es": "Último código",
+        "ca": "Últim codi",
+        "ru": "Последний код"
+      }
+    },
+    {
+      "key": "statistics.live_delay",
+      "description": "Label of the delay behind the live broadcast in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Live delay",
+        "es": "Retraso",
+        "ca": "Retard",
+        "ru": "Задержка эфира"
+      }
+    },
+    {
+      "key": "statistics.network",
+      "description": "Label of the measured network speed in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Network",
+        "es": "Red",
+        "ca": "Xarxa",
+        "ru": "Сеть"
+      }
+    },
+    {
+      "key": "statistics.now",
+      "description": "Right end of the statistics time axis.",
+      "arguments": {},
+      "locales": {
+        "en": "now",
+        "es": "ahora",
+        "ca": "ara",
+        "ru": "сейчас"
+      }
+    },
+    {
+      "key": "statistics.progress",
+      "description": "Progress through the code that opens statistics.",
+      "arguments": {
+        "entered": "number",
+        "total": "number"
+      },
+      "locales": {
+        "en": "{entered} of {total}",
+        "es": "{entered} de {total}",
+        "ca": "{entered} de {total}",
+        "ru": "{entered} из {total}"
+      }
+    },
+    {
+      "key": "statistics.quality",
+      "description": "Label of the quality row and of the quality line in the graphs.",
+      "arguments": {},
+      "locales": {
+        "en": "Quality",
+        "es": "Calidad",
+        "ca": "Qualitat",
+        "ru": "Качество"
+      }
+    },
+    {
+      "key": "statistics.quality_auto",
+      "description": "Why the quality plays: automatic, the best on offer.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, highest available",
+        "es": "Auto, la más alta",
+        "ca": "Auto, la més alta",
+        "ru": "Авто, наивысшее"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_device",
+      "description": "Why the quality plays: automatic, capped by what the device decodes.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by the device",
+        "es": "Auto, según el dispositivo",
+        "ca": "Auto, segons el dispositiu",
+        "ru": "Авто, по устройству"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_setting",
+      "description": "Why the quality plays: automatic, capped by a setting.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by a setting",
+        "es": "Auto, según un ajuste",
+        "ca": "Auto, segons un paràmetre",
+        "ru": "Авто, по настройке"
+      }
+    },
+    {
+      "key": "statistics.quality_auto_size",
+      "description": "Why the quality plays: automatic, capped by the player size.",
+      "arguments": {},
+      "locales": {
+        "en": "Auto, limited by player size",
+        "es": "Auto, según el tamaño",
+        "ca": "Auto, segons la mida",
+        "ru": "Авто, по размеру плеера"
+      }
+    },
+    {
+      "key": "statistics.quality_changes",
+      "description": "Label of the row counting automatic and chosen quality changes.",
+      "arguments": {},
+      "locales": {
+        "en": "Quality changes",
+        "es": "Cambios",
+        "ca": "Canvis",
+        "ru": "Смены качества"
+      }
+    },
+    {
+      "key": "statistics.quality_chosen",
+      "description": "Why the quality plays: the viewer picked it.",
+      "arguments": {},
+      "locales": {
+        "en": "Chosen by the viewer",
+        "es": "Elegida por el espectador",
+        "ca": "Triada per l’espectador",
+        "ru": "Выбрано зрителем"
+      }
+    },
+    {
+      "key": "statistics.software",
+      "description": "Video is decoded in software.",
+      "arguments": {},
+      "locales": {
+        "en": "Software",
+        "es": "Por software",
+        "ca": "Per programari",
+        "ru": "Программный"
+      }
+    },
+    {
+      "key": "statistics.stall",
+      "description": "Word beside the buffer graph when playback stalled in the last minute.",
+      "arguments": {},
+      "locales": {
+        "en": "Stall",
+        "es": "Corte",
+        "ca": "Tall",
+        "ru": "Остановка"
+      }
+    },
+    {
+      "key": "statistics.stalls",
+      "description": "Label of the row counting playback stalls and the time they took.",
+      "arguments": {},
+      "locales": {
+        "en": "Stalls",
+        "es": "Cortes",
+        "ca": "Talls",
+        "ru": "Остановки"
+      }
+    },
+    {
+      "key": "statistics.swipe",
+      "description": "Word under the code squares that tells a touch viewer to swipe.",
+      "arguments": {},
+      "locales": {
+        "en": "Swipe",
+        "es": "Desliza",
+        "ca": "Llisca",
+        "ru": "Смахните"
+      }
+    },
+    {
+      "key": "statistics.time_to_start",
+      "description": "Label of the time from loading to the first playing picture.",
+      "arguments": {},
+      "locales": {
+        "en": "Time to start",
+        "es": "Inicio",
+        "ca": "Inici",
+        "ru": "До запуска"
+      }
+    },
+    {
+      "key": "statistics.value_ahead",
+      "description": "Seconds of media buffered ahead of the playhead.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "{value} s ahead",
+        "es": "{value} s por delante",
+        "ca": "{value} s per endavant",
+        "ru": "{value} с впереди"
+      }
+    },
+    {
+      "key": "statistics.value_average",
+      "description": "Average bit rate of what has played.",
+      "arguments": {
+        "value": "string"
+      },
+      "locales": {
+        "en": "{value} Mbit/s average",
+        "es": "{value} Mbit/s promedio",
+        "ca": "{value} Mbit/s de mitjana",
+        "ru": "{value} Mbit/s в среднем"
+      }
+    },
+    {
+      "key": "statistics.title",
+      "description": "Name of the playback statistics panel.",
+      "arguments": {},
+      "locales": {
+        "en": "Statistics",
+        "es": "Estadísticas",
+        "ca": "Estadístiques",
+        "ru": "Статистика"
+      }
+    },
+    {
+      "key": "statistics.short",
+      "description": "Short name of the playback statistics on the button that opens them from a sheet of settings.",
+      "arguments": {},
+      "locales": {
+        "en": "Stats",
+        "es": "Datos",
+        "ca": "Dades",
+        "ru": "Данные"
+      }
+    },
+    {
+      "key": "statistics.value_dropped",
+      "description": "Dropped frames out of all frames.",
+      "arguments": {
+        "dropped": "string",
+        "frames": "string"
+      },
+      "locales": {
+        "en": "{dropped} of {frames} frames",
+        "es": "{dropped} de {frames} cuadros",
+        "ca": "{dropped} de {frames} fotogrames",
+        "ru": "{dropped} из {frames} кадров"
+      }
+    },
+    {
+      "key": "statistics.video",
+      "description": "Label of the picture size row in statistics.",
+      "arguments": {},
+      "locales": {
+        "en": "Video",
+        "es": "Video",
+        "ca": "Vídeo",
+        "ru": "Видео"
       }
     },
     {
@@ -293,7 +1444,9 @@
       },
       "locales": {
         "en": "-{clock}",
-        "ru": "-{clock}"
+        "ru": "-{clock}",
+        "es": "-{clock}",
+        "ca": "-{clock}"
       }
     },
     {
@@ -304,7 +1457,9 @@
       },
       "locales": {
         "en": "Live, {behind_s, plural, one {# second} other {# seconds}} behind",
-        "ru": "Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}"
+        "ru": "Прямой эфир, отставание на {behind_s, plural, one {# секунду} few {# секунды} many {# секунд} other {# секунды}}",
+        "es": "En vivo, {behind_s, plural, one {# segundo} other {# segundos}} de retraso",
+        "ca": "En directe, {behind_s, plural, one {# segon} other {# segons}} de retard"
       }
     },
     {
@@ -313,7 +1468,9 @@
       "arguments": {},
       "locales": {
         "en": "Muted",
-        "ru": "Без звука"
+        "ru": "Без звука",
+        "es": "Silenciado",
+        "ca": "Silenciat"
       }
     },
     {
@@ -324,7 +1481,9 @@
       },
       "locales": {
         "en": "{percent}%",
-        "ru": "{percent}%"
+        "ru": "{percent}%",
+        "es": "{percent} %",
+        "ca": "{percent}%"
       }
     },
     {
@@ -336,7 +1495,9 @@
       },
       "locales": {
         "en": "{elapsed_s, plural, one {# second} other {# seconds}} of {total_s, plural, one {# second} other {# seconds}}",
-        "ru": "{elapsed_s, plural, one {# секунда} few {# секунды} many {# секунд} other {# секунды}} из {total_s, plural, one {# секунды} few {# секунд} many {# секунд} other {# секунд}}"
+        "ru": "{elapsed_s, plural, one {# секунда} few {# секунды} many {# секунд} other {# секунды}} из {total_s, plural, one {# секунды} few {# секунд} many {# секунд} other {# секунд}}",
+        "es": "{elapsed_s, plural, one {# segundo} other {# segundos}} de {total_s, plural, one {# segundo} other {# segundos}}",
+        "ca": "{elapsed_s, plural, one {# segon} other {# segons}} de {total_s, plural, one {# segon} other {# segons}}"
       }
     }
   ]

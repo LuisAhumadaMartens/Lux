@@ -23,7 +23,7 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
     violations.emplace_back("the chrome is hidden while a menu is open");
   }
   if (const auto* open = std::get_if<menu::Open>(&state.menu)) {
-    const std::vector<MenuNode>* items = MenuItems(state, open->path);
+    const std::vector<MenuNode>* items = MenuItems(state, *open);
     if (items == nullptr || open->highlighted >= items->size()) {
       violations.emplace_back("the open menu path or highlight is invalid");
     }
@@ -33,7 +33,8 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
         pinned->scrub != Is<scrub::Scrubbing>(state.scrub)) {
       violations.emplace_back("the chrome pins disagree with the regions");
     }
-    if (!pinned->menu && !pinned->pointer && !pinned->scrub) {
+    if (!pinned->menu && !pinned->pointer && !pinned->scrub &&
+        !pinned->statistics) {
       violations.emplace_back("the chrome is pinned for no reason");
     }
   }
@@ -41,8 +42,21 @@ void CheckModes(const UiState& state, std::vector<std::string>& violations) {
                                   !std::isfinite(*state.track_distance_px))) {
     violations.emplace_back("the track distance is negative or not finite");
   }
-  if (state.media.playhead.rate != EffectiveRate(state)) {
+  if (NominalPlayheadRate(state.media) != EffectiveRate(state)) {
     violations.emplace_back("the playhead rate is not the effective rate");
+  }
+  const double rate = state.media.playhead.rate;
+  if (state.media.catch_up_nominal_rate &&
+      (!std::isgreater(rate, 0.0) ||
+       !std::isless(rate, *state.media.catch_up_nominal_rate))) {
+    violations.emplace_back("the catching-up playhead is not slower");
+  }
+}
+
+void CheckWarning(const UiState& state, std::vector<std::string>& violations) {
+  if (state.warning && (Is<playback::Idle>(state.playback) ||
+                        Is<playback::Error>(state.playback))) {
+    violations.emplace_back("a warning stands without a playing source");
   }
 }
 
@@ -60,6 +74,12 @@ void CheckAnimations(const UiState& state,
   }
   if (state.late_frame_timer >= state.next_timer) {
     violations.emplace_back("the late frame timer was never armed");
+  }
+  if (state.notice_timer >= state.next_timer) {
+    violations.emplace_back("the notice timer was never armed");
+  }
+  if (state.notice.has_value() != (state.notice_timer != 0)) {
+    violations.emplace_back("a notice and its timer do not match");
   }
 }
 
@@ -99,7 +119,7 @@ void CheckControls(const UiState& state, const UiConfig& config,
           "the focus target is not a visible, enabled, focusable control");
     }
   }
-  for (const FocusEdges& edges : BuildFocusEdges(controls, config)) {
+  for (const FocusEdges& edges : BuildFocusEdges(controls, state, config)) {
     for (const auto& edge : {edges.up, edges.down, edges.left, edges.right}) {
       if (edge && FindControl(controls, *edge) == nullptr) {
         violations.emplace_back("a focus edge names a missing control");
@@ -124,6 +144,7 @@ std::vector<std::string> CheckInvariants(const UiState& state,
                                          const UiConfig& config) {
   std::vector<std::string> violations;
   CheckModes(state, violations);
+  CheckWarning(state, violations);
   CheckAnimations(state, violations);
   CheckControls(state, config, violations);
   CheckPip(state, config, violations);

@@ -18,14 +18,17 @@
 #include "penumbra/interface/stream_provider.h"
 #include "umbra/base/error_detail.h"
 #include "umbra/pipeline/live_timeline.h"
+#include "umbra/pipeline/media_events.h"
 #include "umbra/pipeline/producer_clock.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_rendition.h"
+#include "umbra/pipeline/video_preference.h"
 #include "umbra/player/statistics.h"
 #include "umbra/player/tracks.h"
 
 namespace umbra::pipeline {
 
-enum class SeekMode : uint8_t { kAccurate, kFast };
+enum class SeekMode : uint8_t { kAccurate, kFast, kLiveRecovery };
 
 enum class FastSeekSnap : uint8_t { kPrevious, kNearest };
 
@@ -51,6 +54,7 @@ struct AdaptationLimits {
   bool cap_to_display = true;
   penumbra::OutputConditions output;
   int32_t memory_max_height = 0;
+  VideoPreference video = {};
 
   friend constexpr bool operator==(const AdaptationLimits&,
                                    const AdaptationLimits&) = default;
@@ -112,6 +116,23 @@ class SampleSink {
   StartupAdaptationLimits() {
     return std::nullopt;
   }
+  [[nodiscard]] virtual bool OnOutputSelected(penumbra::MediaTime duration) {
+    static_cast<void>(duration);
+    return true;
+  }
+  [[nodiscard]] virtual std::optional<std::int64_t> EffectiveForwardGoalMs() {
+    return std::nullopt;
+  }
+
+  [[nodiscard]] virtual std::optional<std::int64_t> EffectiveResumeGoalMs() {
+    return std::nullopt;
+  }
+
+  [[nodiscard]] virtual std::optional<std::uint64_t> EffectiveByteBudget(
+      penumbra::StreamType type) {
+    static_cast<void>(type);
+    return std::nullopt;
+  }
   virtual void OnOpened(SourceDescription description) = 0;
   virtual void OnOpenFailed(base::ErrorDetail detail) = 0;
   virtual void OnTracksChanged(
@@ -154,17 +175,30 @@ class SampleSink {
     static_cast<void>(cap);
   }
   virtual void OnSourceError(base::ErrorDetail detail) = 0;
+  virtual void OnConnectionChanged(std::optional<ConnectionLoss> loss) {
+    static_cast<void>(loss);
+  }
 };
 
 class SampleSource {
  public:
   virtual ~SampleSource() = default;
+  [[nodiscard]] virtual std::optional<base::ErrorDetail> Rejection() const {
+    return std::nullopt;
+  }
   virtual void Open(std::shared_ptr<SampleSink> sink) = 0;
   virtual void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
                               size_t max_samples) = 0;
   [[nodiscard]] virtual SeekPoint ResolveSeek(penumbra::MediaTime position,
                                               SeekMode mode,
                                               FastSeekSnap snap) const = 0;
+  [[nodiscard]] virtual std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const {
+    static_cast<void>(position);
+    static_cast<void>(latest_key_frame);
+    return std::nullopt;
+  }
   [[nodiscard]] virtual bool ScansForAccessPoints() const { return false; }
   [[nodiscard]] virtual bool ResolveSeekByScanning(
       penumbra::MediaTime position, FastSeekSnap snap,
@@ -186,6 +220,9 @@ class SampleSource {
   }
   [[nodiscard]] virtual bool ClearVideoTrackSelection() { return false; }
   [[nodiscard]] virtual size_t QueuedVideoContinuation() const { return 0; }
+  [[nodiscard]] virtual std::shared_ptr<SampleLedger> Ledger() const {
+    return nullptr;
+  }
   [[nodiscard]] virtual bool CanRefetch() const { return true; }
   [[nodiscard]] virtual bool RestartTrack(penumbra::SeekTicket ticket,
                                           uint32_t track_id,
@@ -199,6 +236,7 @@ class SampleSource {
     static_cast<void>(height);
     return VideoReplacement::kUnavailable;
   }
+  virtual void OnOutputConditionsChanged() {}
   [[nodiscard]] virtual std::string SelectedAudioTrackId() const { return {}; }
   [[nodiscard]] virtual std::string SelectedVideoTrackId() const { return {}; }
   [[nodiscard]] virtual std::optional<penumbra::TransportStatistics>
@@ -213,6 +251,7 @@ class SampleSource {
   [[nodiscard]] virtual std::optional<absl::Time> TimelineStartDate() const {
     return std::nullopt;
   }
+  virtual void SetMediaLoading(bool enabled) { static_cast<void>(enabled); }
   virtual void Close() = 0;
 };
 

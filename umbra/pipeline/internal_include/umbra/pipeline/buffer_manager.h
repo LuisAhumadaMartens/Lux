@@ -39,10 +39,11 @@ class BufferManager {
       penumbra::MediaTime position) const;
   [[nodiscard]] const Config& GetConfig() const { return config_; }
   [[nodiscard]] std::int64_t EffectiveForwardGoalMs() const;
+  [[nodiscard]] std::int64_t ResumeGoalMs() const;
 
- private:
   [[nodiscard]] std::uint64_t BudgetFor(penumbra::StreamType type) const;
 
+ private:
   Config config_;
   std::optional<penumbra::MemoryPressure> pressure_;
   penumbra::BufferBudgets port_budgets_;

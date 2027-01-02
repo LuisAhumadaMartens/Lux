@@ -41,6 +41,7 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.adsUiKeyboardShortcutsDuringAds)
     try visitor.visit(LuxSettings.adsUiShowCountdown)
     try visitor.visit(LuxSettings.adsUiShowPodPosition)
+    try visitor.visit(LuxSettings.adsUnsupportedModel)
     try visitor.visit(LuxSettings.adsVastMaxResponseBytes)
     try visitor.visit(LuxSettings.adsVastMaxWrapperDepth)
     try visitor.visit(LuxSettings.adsVastRequestTimeoutMs)
@@ -145,11 +146,13 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.perfProfile)
     try visitor.visit(LuxSettings.playbackDisplayMatchDynamicRange)
     try visitor.visit(LuxSettings.playbackDisplayRateMatch)
+    try visitor.visit(LuxSettings.playbackEnqueueAheadMs)
     try visitor.visit(LuxSettings.playbackPath)
     try visitor.visit(LuxSettings.playbackPreservesPitch)
     try visitor.visit(LuxSettings.playbackRateMax)
     try visitor.visit(LuxSettings.playbackRateMin)
     try visitor.visit(LuxSettings.playbackSeekDefaultMode)
+    try visitor.visit(LuxSettings.playbackSeekDragMode)
     try visitor.visit(LuxSettings.playbackSeekFastModeSnap)
     try visitor.visit(LuxSettings.playbackSyncAudioOffsetMs)
     try visitor.visit(LuxSettings.playbackSyncFrameDropLatenessPercent)
@@ -166,6 +169,7 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.textAutoSelect)
     try visitor.visit(LuxSettings.textBackgroundColour)
     try visitor.visit(LuxSettings.textBackgroundOpacityPercent)
+    try visitor.visit(LuxSettings.textCaptionStyleId)
     try visitor.visit(LuxSettings.textCea608DefaultChannel)
     try visitor.visit(LuxSettings.textCea708PreferOver608)
     try visitor.visit(LuxSettings.textCharsetAutoDetect)
@@ -192,12 +196,15 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.tracksAudioPreferDescriptions)
     try visitor.visit(LuxSettings.tracksAudioPreferredLanguages)
     try visitor.visit(LuxSettings.uiControlsAutoHideMs)
+    try visitor.visit(LuxSettings.uiControlsAutoHideTouchMs)
+    try visitor.visit(LuxSettings.uiControlsAutoHideTvMs)
     try visitor.visit(LuxSettings.uiControlsHidden)
     try visitor.visit(LuxSettings.uiControlsIdle)
     try visitor.visit(LuxSettings.uiControlsOrder)
     try visitor.visit(LuxSettings.uiControlsRtlLayout)
     try visitor.visit(LuxSettings.uiControlsSeekStepMs)
     try visitor.visit(LuxSettings.uiControlsVolumeStep)
+    try visitor.visit(LuxSettings.uiDoubleTapSeekDevices)
     try visitor.visit(LuxSettings.uiDoubleTapSeekEnabled)
     try visitor.visit(LuxSettings.uiLayoutDesktop)
     try visitor.visit(LuxSettings.uiLayoutMobile)
@@ -228,6 +235,10 @@ func visitEveryLuxSetting(_ visitor: inout some LuxSettingVisitor) throws {
     try visitor.visit(LuxSettings.uiTimeMode)
     try visitor.visit(LuxSettings.uiTimeToggle)
     try visitor.visit(LuxSettings.uiTvSeekStepMs)
+    try visitor.visit(LuxSettings.uiVideoFillColor)
+    try visitor.visit(LuxSettings.uiVideoFit)
+    try visitor.visit(LuxSettings.videoPreferredCodec)
+    try visitor.visit(LuxSettings.videoPreferredRange)
 }
 
 @MainActor
@@ -235,4 +246,4 @@ protocol LuxSettingVisitor {
     mutating func visit<Value: Sendable & Equatable>(_ key: LuxSettingKey<Value>) throws
 }
 
-let luxSettingCount = 226
+let luxSettingCount = 237

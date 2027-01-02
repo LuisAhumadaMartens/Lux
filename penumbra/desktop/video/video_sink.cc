@@ -82,6 +82,11 @@ FrameSampling DesktopVideoSink::GetFrameSampling() const {
                                : presenter_->Capabilities().frame_sampling;
 }
 
+DisplayTiming DesktopVideoSink::GetDisplayTiming() const {
+  return presenter_ == nullptr ? DisplayTiming{}
+                               : presenter_->MeasuredDisplayTiming();
+}
+
 DisplayBox DesktopVideoSink::GetDisplayBox() const {
   if (presenter_ == nullptr) {
     return DisplayBox{};
@@ -97,6 +102,8 @@ DisplayBox DesktopVideoSink::GetDisplayBox() const {
 }
 
 void DesktopVideoSink::Release() noexcept {
+  protected_content_ = protected_content_ ||
+                       (frames_ != nullptr && frames_->HoldsProtectedFrames());
   frames_.reset();
   auto observer = observer_.lock();
   observer_.reset();
@@ -110,10 +117,7 @@ void DesktopVideoSink::SetVideoInfo(const VideoInfo& info) {
   if (presenter_ == nullptr) {
     return;
   }
-  sample_aspect_ratio_ = info.sample_aspect_ratio.is_positive()
-                             ? info.sample_aspect_ratio
-                             : Rational::Of(1, 1);
-  hdr_static_metadata_ = info.hdr_static_metadata;
+  stream_info_ = info;
   presenter_->SetContentFrameRate(info.frame_rate);
 }
 
@@ -128,7 +132,9 @@ void DesktopVideoSink::SetDisplaySettings(const DisplaySettings& display) {
   presenter_->SetDisplayRateMatch(display.rate_match);
 }
 
-absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
+absl::Status DesktopVideoSink::RunFrame(MediaTime media_time,
+                                        bool protected_content) {
+  protected_content_ = protected_content_ || protected_content;
   if (frames_ == nullptr) {
     return absl::FailedPreconditionError("The video sink is not started");
   }
@@ -138,15 +144,15 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   }
   const std::optional<DecodedVideoFrame> due =
       frames_->TakeDueFrame(media_time);
+  protected_content_ = protected_content_ || frames_->HoldsProtectedFrames();
   PresentRequest request;
-  request.sample_aspect_ratio = sample_aspect_ratio_;
   request.bounds = bounds_;
-  request.hdr_static_metadata = hdr_static_metadata_;
   request.hdr_output = hdr_output_;
   request.tone_mapping = tone_mapping_;
   request.fit = fit_;
   request.fill = fill_;
   request.source = source_;
+  request.protected_content = protected_content_;
   if (!due.has_value()) {
     return presenter_->Present(request);
   }
@@ -160,6 +166,12 @@ absl::Status DesktopVideoSink::RunFrame(MediaTime media_time) {
   }
   paths_->Record(prepared->path);
   request.frame = &prepared->frame;
+  const VideoInfo& info = due->video_info ? *due->video_info : stream_info_;
+  request.sample_aspect_ratio = info.sample_aspect_ratio.is_positive()
+                                    ? info.sample_aspect_ratio
+                                    : Rational::Of(1, 1);
+  request.rotation = info.rotation;
+  request.hdr_static_metadata = info.hdr_static_metadata;
   const uint64_t dropped_before = presenter_->Stats().dropped_frames;
   const absl::Status presented = presenter_->Present(request);
   if (!presented.ok() || presenter_->Stats().dropped_frames > dropped_before) {

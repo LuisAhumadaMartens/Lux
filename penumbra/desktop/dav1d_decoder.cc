@@ -54,6 +54,10 @@ void ReleaseBytes(const uint8_t* buffer, void* cookie) {
   const std::unique_ptr<SharedBytes> owner(static_cast<SharedBytes*>(cookie));
 }
 
+void ReleaseVideoInfo([[maybe_unused]] const uint8_t* buffer, void* cookie) {
+  const std::unique_ptr<VideoInfo> info(static_cast<VideoInfo*>(cookie));
+}
+
 absl::Status StatusFromDav1dError(int code, std::string_view operation) {
   const std::string text = absl::StrCat(operation, " failed with ", code);
   if (code == DAV1D_ERR(EINVAL)) {
@@ -161,13 +165,18 @@ absl::Status Dav1dDecoder::Open(const StreamConfig& config,
   time_base_ =
       info.time_base.is_positive() ? info.time_base : kMicrosecondTimeBase;
   if (const auto* video = std::get_if<VideoInfo>(&info.format)) {
-    frame_rate_ = video->frame_rate;
+    video_info_ = *video;
   }
   auto obus = Av1ConfigObus(info);
   if (!obus.ok()) {
     return obus.status();
   }
   config_obus_ = *std::move(obus);
+  absl::Status within_limit =
+      CheckAv1PixelLimit(config_obus_, options.max_video_pixels);
+  if (!within_limit.ok()) {
+    return within_limit;
+  }
   Dav1dSettings settings;
   dav1d_default_settings(&settings);
   settings.n_threads = options.threads;
@@ -220,7 +229,7 @@ absl::Status Dav1dDecoder::CheckConfigChange(const StreamInfo& from,
   if (!obus.ok()) {
     return obus.status();
   }
-  return absl::OkStatus();
+  return CheckAv1PixelLimit(*obus, max_video_pixels_);
 }
 
 absl::Status Dav1dDecoder::FeedBytes(const SharedBytes& bytes,
@@ -229,6 +238,7 @@ absl::Status Dav1dDecoder::FeedBytes(const SharedBytes& bytes,
     return CorruptSampleError("an empty sample");
   }
   auto owner = std::make_unique<SharedBytes>(bytes);
+  auto info = std::make_unique<VideoInfo>(video_info_);
   Dav1dData data{};
   const int wrapped = dav1d_data_wrap(&data, owner->data(), owner->size(),
                                       ReleaseBytes, owner.get());
@@ -236,6 +246,14 @@ absl::Status Dav1dDecoder::FeedBytes(const SharedBytes& bytes,
     return StatusFromDav1dError(wrapped, "dav1d_data_wrap");
   }
   std::ignore = owner.release();
+  const int tagged = dav1d_data_wrap_user_data(
+      &data, reinterpret_cast<const uint8_t*>(info.get()), ReleaseVideoInfo,
+      info.get());
+  if (tagged < 0) {
+    dav1d_data_unref(&data);
+    return StatusFromDav1dError(tagged, "dav1d_data_wrap_user_data");
+  }
+  std::ignore = info.release();
   data.m.timestamp = timestamp;
   data.m.duration = duration;
   return Feed(data);
@@ -290,7 +308,7 @@ absl::Status Dav1dDecoder::Decode(const EncodedSample& sample) {
   if (sample.config_change != nullptr) {
     if (const auto* video =
             std::get_if<VideoInfo>(&sample.config_change->format)) {
-      frame_rate_ = video->frame_rate;
+      video_info_ = *video;
     }
     auto obus = Av1ConfigObus(*sample.config_change);
     if (obus.ok() && !obus->empty() && *obus != config_obus_) {
@@ -301,6 +319,11 @@ absl::Status Dav1dDecoder::Decode(const EncodedSample& sample) {
         return status;
       }
     }
+  }
+  absl::Status within_limit =
+      CheckAv1PixelLimit(sample.data.span(), max_video_pixels_);
+  if (!within_limit.ok()) {
+    return within_limit;
   }
   const int64_t duration = ToStreamTicks(sample.duration);
   return FeedBytes(sample.data, ToStreamTicks(sample.pts),
@@ -351,14 +374,20 @@ absl::Status Dav1dDecoder::TakePicture(bool& produced) {
         " and ", picture.p.bpc, " bits have no frame descriptor"));
   }
   DecodedVideoFrame frame;
+  if (picture.m.user_data.data == nullptr) {
+    return DecodeFailedError("missing video packet configuration");
+  }
+  frame.video_info =
+      *reinterpret_cast<const VideoInfo*>(picture.m.user_data.data);
   frame.width = picture.p.w;
   frame.height = picture.p.h;
   frame.format = format;
   frame.presentation_time = TimeOf(picture.m.timestamp, time_base_);
   frame.duration = DurationOf(picture.m.duration, time_base_);
-  if (picture.m.duration <= 0 && frame_rate_.is_positive()) {
+  const Rational frame_rate = frame.video_info->frame_rate;
+  if (picture.m.duration <= 0 && frame_rate.is_positive()) {
     const auto base =
-        Rational::Create(frame_rate_.denominator(), frame_rate_.numerator());
+        Rational::Create(frame_rate.denominator(), frame_rate.numerator());
     if (base.has_value()) {
       frame.duration = DurationOf(1, *base);
     }

@@ -1,0 +1,1 @@
+{"$schema":"https://lux.cat/schemas/caption-style/1/caption-style.schema.json","format":1,"id":"com.example.captions.full","name":"Full","text":{"colour":"#FFFF00"},"outline":{"colour":"#000000ff","width":0.06},"shadow":{"colour":"#00000080","x":0.08,"y":0.08},"background":{"colour":"#00000000","padding":0,"radius":0}}

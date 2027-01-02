@@ -1,0 +1,15 @@
+{
+  "name": "Spectrum",
+  "version": "0.1.0",
+  "description": "Two rows with a bar cut at its chapters and a compact settings panel.",
+  "bar": {
+    "rest_px": 5,
+    "rest_opacity": 0.22,
+    "near_opacity": 0.22,
+    "knob": "always",
+    "loaded": true,
+    "chapters": true
+  },
+  "quality": "bars",
+  "details": true
+}

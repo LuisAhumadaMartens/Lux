@@ -105,6 +105,12 @@ class ArchiveClosureTest(unittest.TestCase):
             sorted([self.api, self.dependency, self.imported]),
         )
 
+    def test_the_official_themes_carry_their_schemes(self):
+        source = pathlib.Path(__file__).resolve().parents[2]
+        themes = {theme["path"]: theme for theme in build_xcframework.official_themes(source)["themes"]}
+        self.assertEqual(themes["daylight"]["schemes"], ["dark"])
+        self.assertEqual(themes["dawn"], {"id": "cat.lux.theme.dawn", "path": "dawn", "schemes": ["dark"]})
+
     def build_framework(self):
         source = pathlib.Path(__file__).resolve().parents[2]
         self.write_reply([self.api, self.dependency, self.imported])
@@ -180,6 +186,18 @@ class ArchiveClosureTest(unittest.TestCase):
             self.assertEqual(build_xcframework.symbol_names([self.api], "-gU"), {"_one", "_two"})
         self.assertEqual(output.call_args.args[0], ["xcrun", "nm", "-gU", "-j", str(self.api)])
 
+    def test_sanitizer_verification_checks_each_archive(self):
+        with mock.patch.object(
+            build_xcframework, "symbol_names", side_effect=[{"___tsan_read8"}, {"_malloc"}]
+        ):
+            with self.assertRaisesRegex(RuntimeError, "libumbra_base.a lacks thread"):
+                build_xcframework.verify_sanitizer([self.api, self.dependency], "thread")
+
+    def test_sanitizer_verification_rejects_the_other_runtime(self):
+        with mock.patch.object(build_xcframework, "symbol_names", return_value={"___tsan_read8"}):
+            with self.assertRaisesRegex(RuntimeError, "lacks address sanitizer instrumentation"):
+                build_xcframework.verify_sanitizer([self.api], "address")
+
     def test_the_module_map_links_what_the_prelinked_object_needs(self):
         source = pathlib.Path(__file__).resolve().parents[2]
         module = (source / "tools/apple/module.modulemap").read_text(encoding="utf-8")
@@ -190,6 +208,7 @@ class ArchiveClosureTest(unittest.TestCase):
             "AVFoundation",
             "AVKit",
             "CoreFoundation",
+            "CoreGraphics",
             "CoreMedia",
             "CoreVideo",
             "Foundation",

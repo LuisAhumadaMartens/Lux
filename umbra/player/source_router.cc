@@ -21,6 +21,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "absl/strings/str_cat.h"
 #include "absl/time/time.h"
 #include "penumbra/interface/crypto_provider.h"
 #include "penumbra/interface/encoded_sample.h"
@@ -39,9 +40,12 @@
 #include "umbra/base/task_runner.h"
 #include "umbra/base/url_redactor.h"
 #include "umbra/demux/demuxer.h"
+#include "umbra/demux/fallback_policy.h"
 #include "umbra/fetch/backoff.h"
 #include "umbra/fetch/error_classifier.h"
+#include "umbra/manifest/dash_live.h"
 #include "umbra/manifest/dash_mpd_parser.h"
+#include "umbra/manifest/hls_live.h"
 #include "umbra/manifest/hls_parser.h"
 #include "umbra/manifest/ids.h"
 #include "umbra/manifest/presentation.h"
@@ -50,7 +54,11 @@
 #include "umbra/pipeline/adaptive_source.h"
 #include "umbra/pipeline/cmcd_options.h"
 #include "umbra/pipeline/elementary_stream_source.h"
+#include "umbra/pipeline/fallback_source.h"
+#include "umbra/pipeline/live_timeline_builder.h"
+#include "umbra/pipeline/open_rejection.h"
 #include "umbra/pipeline/progressive_source.h"
+#include "umbra/pipeline/sample_ledger.h"
 #include "umbra/pipeline/sample_source.h"
 #include "umbra/player/dash_text_loader.h"
 #include "umbra/player/hls_text_refresher.h"
@@ -64,6 +72,7 @@
 #include "umbra/source/byte_stream_data_source.h"
 #include "umbra/source/cmcd.h"
 #include "umbra/source/data_source.h"
+#include "umbra/source/local_file_transport.h"
 #include "umbra/source/protocol_options.h"
 #include "umbra/source/read_request.h"
 #include "umbra/source/scheme_registry.h"
@@ -81,9 +90,12 @@ constexpr size_t kMaxManifestBytes = size_t{16} * 1024 * 1024;
 base::ErrorDetail ErrorFor(const absl::Status& status) {
   absl::StatusOr<std::optional<base::ErrorDetail>> attached =
       base::GetErrorDetail(status);
-  if (attached.ok() && attached->has_value() &&
-      (*attached)->code == base::ErrorCode::kNetworkTimeout) {
-    return **std::move(attached);
+  if (attached.ok() && attached->has_value()) {
+    base::ErrorDetail detail = **std::move(attached);
+    detail.severity = base::ErrorSeverity::kFatal;
+    detail.context.insert_or_assign(
+        "status", std::string(absl::StatusCodeToString(status.code())));
+    return detail;
   }
   base::ErrorCode code = base::ErrorCode::kSourceReadFailed;
   switch (status.code()) {
@@ -110,6 +122,70 @@ base::ErrorDetail ErrorFor(const absl::Status& status) {
           nullptr};
 }
 
+class SilentCapabilityProvider final : public penumbra::CapabilityProvider {
+ public:
+  explicit SilentCapabilityProvider(
+      std::shared_ptr<const penumbra::CapabilityProvider> provider)
+      : provider_(std::move(provider)) {}
+
+  [[nodiscard]] absl::StatusOr<penumbra::DecodingCapability> QueryDecoding(
+      const penumbra::CapabilityRequest& request) const override {
+    return provider_->QueryDecoding(request);
+  }
+
+  [[nodiscard]] absl::StatusOr<bool> CanChangeType(
+      const penumbra::StreamConfig& from,
+      const penumbra::StreamConfig& to) const override {
+    return provider_->CanChangeType(from, to);
+  }
+
+ private:
+  std::shared_ptr<const penumbra::CapabilityProvider> provider_;
+};
+
+std::shared_ptr<const penumbra::CapabilityProvider> UnannouncedCapabilities(
+    std::shared_ptr<const penumbra::CapabilityProvider> provider) {
+  if (provider == nullptr) {
+    return nullptr;
+  }
+  return std::make_shared<SilentCapabilityProvider>(std::move(provider));
+}
+
+class RejectedSource final : public pipeline::SampleSource {
+ public:
+  explicit RejectedSource(base::ErrorDetail detail)
+      : detail_(std::move(detail)) {}
+
+  [[nodiscard]] std::optional<base::ErrorDetail> Rejection() const override {
+    return detail_;
+  }
+  void Open(std::shared_ptr<pipeline::SampleSink> sink) override {
+    sink->OnOpenFailed(detail_);
+  }
+  void RequestSamples(penumbra::SeekTicket ticket, uint32_t track_id,
+                      size_t max_samples) override {
+    static_cast<void>(ticket);
+    static_cast<void>(track_id);
+    static_cast<void>(max_samples);
+  }
+  [[nodiscard]] pipeline::SeekPoint ResolveSeek(
+      penumbra::MediaTime position, pipeline::SeekMode mode,
+      pipeline::FastSeekSnap snap) const override {
+    static_cast<void>(mode);
+    static_cast<void>(snap);
+    return {.presentation_time = position, .decode_time = position};
+  }
+  void Seek(penumbra::SeekTicket ticket,
+            penumbra::MediaTime decode_position) override {
+    static_cast<void>(ticket);
+    static_cast<void>(decode_position);
+  }
+  void Close() override {}
+
+ private:
+  base::ErrorDetail detail_;
+};
+
 class RoutedSource final : public pipeline::SampleSource {
  public:
   RoutedSource(source::ResolvedSource resolved, TextTrackList* text_tracks,
@@ -124,7 +200,9 @@ class RoutedSource final : public pipeline::SampleSource {
                std::optional<settings::Snapshot> load_settings,
                std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
                std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
-               std::shared_ptr<penumbra::CryptoProvider> crypto)
+               std::shared_ptr<penumbra::CryptoProvider> crypto,
+               std::shared_ptr<pipeline::FallbackSlot> fallback,
+               std::function<absl::Time()> wall_clock)
       : impl_(std::make_shared<Impl>(
             std::move(resolved), text_tracks, std::move(text_options),
             std::move(text_track_loader), std::move(runner),
@@ -132,7 +210,7 @@ class RoutedSource final : public pipeline::SampleSource {
             std::move(preferred_languages), prefer_descriptions,
             std::move(cmcd), max_mpd_bytes, std::move(load_settings),
             std::move(capabilities), std::move(bandwidth_estimator),
-            std::move(crypto))) {}
+            std::move(crypto), std::move(fallback), std::move(wall_clock))) {}
 
   ~RoutedSource() override { Close(); }
   RoutedSource(const RoutedSource&) = delete;
@@ -156,6 +234,10 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] size_t QueuedVideoContinuation() const override {
     return impl_->QueuedVideoContinuation();
   }
+  [[nodiscard]] std::shared_ptr<pipeline::SampleLedger> Ledger()
+      const override {
+    return impl_->Ledger();
+  }
   [[nodiscard]] bool CanRefetch() const override { return impl_->CanRefetch(); }
   [[nodiscard]] bool RestartTrack(
       penumbra::SeekTicket ticket, uint32_t track_id,
@@ -165,6 +247,9 @@ class RoutedSource final : public pipeline::SampleSource {
   [[nodiscard]] pipeline::VideoReplacement VideoReplacementBelow(
       int32_t height) override {
     return impl_->VideoReplacementBelow(height);
+  }
+  void OnOutputConditionsChanged() override {
+    impl_->OnOutputConditionsChanged();
   }
   [[nodiscard]] std::string SelectedAudioTrackId() const override {
     return impl_->SelectedAudioTrackId();
@@ -188,6 +273,11 @@ class RoutedSource final : public pipeline::SampleSource {
       pipeline::FastSeekSnap snap) const override {
     return impl_->ResolveSeek(position, mode, snap);
   }
+  [[nodiscard]] std::optional<penumbra::MediaTime> LiveResyncPoint(
+      penumbra::MediaTime position,
+      penumbra::MediaTime latest_key_frame) const override {
+    return impl_->LiveResyncPoint(position, latest_key_frame);
+  }
   [[nodiscard]] bool ScansForAccessPoints() const override {
     return impl_->ScansForAccessPoints();
   }
@@ -199,6 +289,10 @@ class RoutedSource final : public pipeline::SampleSource {
   void Seek(penumbra::SeekTicket ticket,
             penumbra::MediaTime decode_position) override {
     impl_->Seek(ticket, decode_position);
+  }
+  void SetMediaLoading(bool enabled) override {
+    const auto impl = impl_;
+    impl->SetMediaLoading(enabled);
   }
   void Close() override { impl_->Close(); }
 
@@ -217,7 +311,9 @@ class RoutedSource final : public pipeline::SampleSource {
          std::optional<settings::Snapshot> load_settings,
          std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
          std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
-         std::shared_ptr<penumbra::CryptoProvider> crypto)
+         std::shared_ptr<penumbra::CryptoProvider> crypto,
+         std::shared_ptr<pipeline::FallbackSlot> fallback,
+         std::function<absl::Time()> wall_clock)
         : resolved_(std::move(resolved)),
           text_tracks_(text_tracks),
           text_options_(std::move(text_options)),
@@ -234,7 +330,18 @@ class RoutedSource final : public pipeline::SampleSource {
           load_settings_(std::move(load_settings)),
           capabilities_(std::move(capabilities)),
           bandwidth_estimator_(std::move(bandwidth_estimator)),
-          crypto_(std::move(crypto)) {
+          crypto_(std::move(crypto)),
+          fallback_(std::move(fallback)),
+          wall_clock_(std::move(wall_clock)),
+          fallback_policy_(load_settings_.has_value()
+                               ? load_settings_->Get(settings::kDemuxFfmpegMode)
+                               : settings::DemuxFfmpegMode::kFallback,
+                           fallback_ != nullptr) {
+      if (resolved_.url.scheme == "file" && resolved_.byte_stream != nullptr &&
+          transport_ != nullptr) {
+        transport_ = std::make_shared<source::LocalFileTransport>(
+            resolved_.byte_stream, std::move(transport_), runner_);
+      }
       if (load_settings_.has_value()) {
         fetch::BackoffPolicy policy;
         policy.max_attempts = static_cast<int>(
@@ -266,13 +373,15 @@ class RoutedSource final : public pipeline::SampleSource {
             resolved_.options);
       }
       auto created = pipeline::ElementaryStreamSource::Create(
-          resolved_.elementary_stream, std::move(request), runner_, redactor_);
+          resolved_.elementary_stream, std::move(request), runner_, redactor_,
+          {.pause_threshold_bytes =
+               pipeline::kDefaultElementaryPauseThresholdBytes,
+           .capabilities = capabilities_});
       if (!created.ok()) {
         Fail(created.status());
         return;
       }
-      active_ = std::move(*created);
-      active_->Open(sink_);
+      OpenChild(std::move(*created));
     }
 
     void StartOpen() {
@@ -482,6 +591,20 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       if (!detected.ok()) {
+        if (detected.status().code() == absl::StatusCode::kUnimplemented &&
+            FallbackUsable()) {
+          ProbeFallback([this, status = detected.status()](bool accepted) {
+            if (fallback_policy_.ChooseFirst({.has_own_parser = false,
+                                              .slot_accepts = accepted,
+                                              .progressive = true}) ==
+                demux::ParserChoice::kFallback) {
+              OpenFallback(false);
+              return;
+            }
+            FailOrRetryOpen(status);
+          });
+          return;
+        }
         FailOrRetryOpen(detected.status());
         return;
       }
@@ -490,16 +613,135 @@ class RoutedSource final : public pipeline::SampleSource {
         ReadManifest(detected->type);
         return;
       }
-      std::shared_ptr<source::BufferedReader> shared_reader;
+      const source::SourceType type = detected->type;
+      if (own_rejection_.has_value()) {
+        ProbeFallback(
+            [this, type](bool accepted) { RetryWithFallback(type, accepted); });
+        return;
+      }
+      if (FallbackUsable() && !slot_rejected_ &&
+          fallback_policy_.Mode() == settings::DemuxFfmpegMode::kPrefer) {
+        ProbeFallback([this](bool accepted) {
+          if (fallback_policy_.ChooseFirst({.has_own_parser = true,
+                                            .slot_accepts = accepted,
+                                            .progressive = true}) ==
+              demux::ParserChoice::kFallback) {
+            OpenFallback(true);
+            return;
+          }
+          OpenProgressive();
+        });
+        return;
+      }
+      OpenProgressive();
+    }
+
+    [[nodiscard]] bool FallbackUsable() const {
+      return fallback_ != nullptr &&
+             fallback_policy_.Mode() != settings::DemuxFfmpegMode::kOff;
+    }
+
+    [[nodiscard]] std::string FallbackNameHint() const {
+      const std::string extension = resolved_.url.PathExtension();
+      return extension.empty() ? std::string()
+                               : absl::StrCat("source.", extension);
+    }
+
+    void ProbeFallback(std::function<void(bool)> decided) {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      read_request_ =
+          reader_->Read(0, source::kSniffBytes,
+                        [weak, decided = std::move(decided)](
+                            absl::StatusOr<penumbra::SharedBytes> window) {
+                          const auto self = weak.lock();
+                          if (!self || self->closed_) {
+                            return;
+                          }
+                          self->read_request_.reset();
+                          if (!window.ok()) {
+                            self->FailOrRetryOpen(window.status());
+                            return;
+                          }
+                          decided(self->fallback_->Accepts(
+                              window->span(), self->FallbackNameHint()));
+                        });
+    }
+
+    void RetryWithFallback(source::SourceType type, bool accepted) {
+      if (!own_rejection_.has_value()) {
+        return;
+      }
+      if (fallback_policy_.ChooseAfterOwnRejection(
+              own_rejection_->first, false, source::SourceTypeName(type),
+              {.has_own_parser = true,
+               .slot_accepts = accepted,
+               .progressive = true}) == demux::ParserChoice::kFallback) {
+        OpenFallback(false);
+        return;
+      }
+      if (sink_ != nullptr) {
+        sink_->OnOpenFailed(own_rejection_->second);
+      }
+      Close();
+    }
+
+    std::shared_ptr<source::BufferedReader> HandOverReader() {
       if (data_source_->Info().seekable) {
         reader_->Release();
-        DiscoverSiblings();
-      } else {
-        shared_reader = reader_;
-        if (data_source_->Info().partial_reads) {
-          shared_reader->DeliverAvailableBytes();
+        if (!siblings_discovered_) {
+          siblings_discovered_ = true;
+          DiscoverSiblings();
         }
+        return nullptr;
       }
+      if (data_source_->Info().partial_reads) {
+        reader_->DeliverAvailableBytes();
+      }
+      return reader_;
+    }
+
+    void Reopen() {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      runner_->PostTask([weak] {
+        const auto self = weak.lock();
+        if (!self || self->closed_) {
+          return;
+        }
+        if (self->active_ != nullptr) {
+          self->active_->Close();
+          self->active_.reset();
+        }
+        self->DiscardOpenAttempt();
+        self->StartOpen();
+      });
+    }
+
+    void OpenFallback(bool own_parser_available) {
+      const std::weak_ptr<Impl> weak = shared_from_this();
+      pipeline::OpenRejectionHandler on_rejected;
+      if (own_parser_available) {
+        on_rejected = [weak](const absl::Status&, const base::ErrorDetail&) {
+          const auto self = weak.lock();
+          if (!self || self->closed_) {
+            return false;
+          }
+          self->slot_rejected_ = true;
+          static_cast<void>(self->fallback_policy_.ChooseAfterSlotRejection(
+              {.has_own_parser = true,
+               .slot_accepts = false,
+               .progressive = true}));
+          self->Reopen();
+          return true;
+        };
+      }
+      auto shared_reader = HandOverReader();
+      OpenChild(fallback_->CreateSource(data_source_, std::move(shared_reader),
+                                        FallbackNameHint(),
+                                        std::move(on_rejected)));
+    }
+
+    void OpenProgressive() {
+      auto shared_reader = HandOverReader();
       auto created = pipeline::ProgressiveSource::Create(
           data_source_, runner_, redactor_,
           {.extension = resolved_.url.PathExtension(),
@@ -509,8 +751,21 @@ class RoutedSource final : public pipeline::SampleSource {
         Fail(created.status());
         return;
       }
-      active_ = std::move(*created);
-      active_->Open(sink_);
+      if (FallbackUsable() && !slot_rejected_) {
+        const std::weak_ptr<Impl> weak = shared_from_this();
+        (*created)->SetOpenRejectionHandler(
+            [weak](const absl::Status& status,
+                   const base::ErrorDetail& detail) {
+              const auto self = weak.lock();
+              if (!self || self->closed_ || self->own_rejection_.has_value()) {
+                return false;
+              }
+              self->own_rejection_.emplace(status, detail);
+              self->Reopen();
+              return true;
+            });
+      }
+      OpenChild(std::move(*created));
     }
 
     void OnFontAttachments(std::vector<penumbra::SharedBytes> fonts) override {
@@ -535,11 +790,10 @@ class RoutedSource final : public pipeline::SampleSource {
           source_languages_[stream.track_id] = stream.language;
           continue;
         }
-        std::string label =
-            stream.codec_string.empty() ? "Subtitles" : stream.codec_string;
+        TextTrackMetadata metadata = MetadataForContainerTextTrack(stream);
         auto track = std::make_shared<TextTrack>(
-            TextTrackKind::kSubtitles, std::move(label), stream.language,
-            text_options_.cue_memory_budget_bytes);
+            metadata.kind, std::move(metadata.label),
+            std::move(metadata.language), text_options_.CueMemoryBudgetBytes());
         inband_tracks_[stream.track_id] = std::move(track);
         AddSourceTextTrack(inband_tracks_.at(stream.track_id));
       }
@@ -552,8 +806,8 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       TextTrackWarnings warnings;
-      static_cast<void>(
-          LoadTextTrackSample(*found->second, stream, sample, 0.0, &warnings));
+      static_cast<void>(LoadTextTrackSample(*found->second, stream, sample, 0.0,
+                                            &warnings, text_options_.parse));
       ReportTextWarnings(*found->second, warnings);
     }
 
@@ -626,7 +880,7 @@ class RoutedSource final : public pipeline::SampleSource {
               TextTrackKind::kCaptions,
               prefix + std::to_string(snapshot.service),
               language == source_languages_.end() ? "" : language->second,
-              text_options_.cue_memory_budget_bytes);
+              text_options_.CueMemoryBudgetBytes());
           track = caption_tracks_.emplace(key, std::move(created)).first;
           AddSourceTextTrack(track->second);
         } else {
@@ -788,32 +1042,36 @@ class RoutedSource final : public pipeline::SampleSource {
 
     void ReportTextWarnings(const TextTrack& track,
                             const TextTrackWarnings& warnings) {
-      if (closed_ || sink_ == nullptr || !warnings.out_of_subset ||
-          !warned_text_tracks_.insert(track.id()).second) {
+      if (closed_ || sink_ == nullptr) {
         return;
       }
-      sink_->OnSourceError(TextFeatureUnsupportedDetail(track));
+      for (const base::ErrorDetail& detail :
+           TextTrackWarningDetails(track, warnings)) {
+        if (warned_text_tracks_.emplace(track.id(), detail.code).second) {
+          sink_->OnSourceError(detail);
+        }
+      }
     }
 
     void AddSiblingTrack(const std::string& sibling,
                          const std::string& language) {
       auto track = std::make_shared<TextTrack>(
           TextTrackKind::kSubtitles, language.empty() ? "Subtitles" : language,
-          language, text_options_.cue_memory_budget_bytes);
+          language, text_options_.CueMemoryBudgetBytes());
       AddSourceTextTrack(track);
       const std::weak_ptr<Impl> weak = shared_from_this();
       text_track_loader_(
           sibling, text_options_.max_payload_bytes,
           [weak, track, fallback = text_options_.fallback_encoding,
            auto_detect = text_options_.auto_detect_encoding,
-           style_blocks = text_options_.webvtt_style_blocks,
+           parse = text_options_.parse,
            converter = text_options_.charset_converter](auto payload) {
             if (const auto self = weak.lock();
                 self != nullptr && !self->closed_ && payload.ok()) {
               TextTrackWarnings warnings;
-              static_cast<void>(LoadTextTrackPayload(
-                  *track, *payload, fallback, auto_detect, 0.0, &warnings,
-                  style_blocks, converter));
+              static_cast<void>(
+                  LoadTextTrackPayload(*track, *payload, fallback, auto_detect,
+                                       0.0, &warnings, parse, converter));
               self->ReportTextWarnings(*track, warnings);
             }
           });
@@ -1001,8 +1259,7 @@ class RoutedSource final : public pipeline::SampleSource {
                     manifest::DashParseOptions{
                         .max_bytes = max_mpd_bytes_,
                         .low_latency =
-                            !load_settings_.has_value() ||
-                            load_settings_->Get(settings::kDashLlEnabled)});
+                            pipeline::DashLowLatencyEnabled(load_settings_)});
       if (!presentation.ok()) {
         Fail(presentation.status());
         return;
@@ -1013,6 +1270,9 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       pipeline::AdaptiveSourceConfig config;
+      config.parse_playlist_index = manifest::ParseHlsMediaPlaylistIndex;
+      config.create_hls_refresher = manifest::HlsMediaPlaylistRefresher::Create;
+      config.create_dash_refresher = manifest::CreateDashMpdRefresher;
       const std::string response_url = data_source_->Info().final_url;
       AddManifestTextTracks(
           *presentation, presentation->hls.has_value() && !response_url.empty()
@@ -1028,7 +1288,8 @@ class RoutedSource final : public pipeline::SampleSource {
       config.cmcd = cmcd_;
       config.cmcd_session_id = cmcd_session_id_;
       config.max_mpd_bytes = max_mpd_bytes_;
-      config.settings = load_settings_;
+      config.wall_clock = wall_clock_;
+      UseLoadSettings(config);
       config.capabilities = capabilities_;
       config.bandwidth_estimator = bandwidth_estimator_;
       config.text_observer = shared_from_this();
@@ -1052,8 +1313,7 @@ class RoutedSource final : public pipeline::SampleSource {
         return;
       }
       adaptive_ = created->get();
-      active_ = std::move(*created);
-      active_->Open(sink_);
+      OpenChild(std::move(*created));
       StartImmediateHlsSubtitles();
     }
 
@@ -1293,7 +1553,7 @@ class RoutedSource final : public pipeline::SampleSource {
       }
       auto track = std::make_shared<TextTrack>(
           metadata.kind, metadata.label, metadata.language,
-          text_options_.cue_memory_budget_bytes);
+          text_options_.CueMemoryBudgetBytes());
       const std::size_t position = dash_text_.size();
       dash_text_.push_back({.key = std::move(key),
                             .track = track,
@@ -1311,17 +1571,37 @@ class RoutedSource final : public pipeline::SampleSource {
     std::shared_ptr<DashTextLoader> CreateDashLoader(
         const std::shared_ptr<TextTrack>& track) {
       const std::weak_ptr<Impl> weak = shared_from_this();
-      return std::make_shared<DashTextLoader>(DashTextLoaderConfig{
+      auto loader = std::make_shared<DashTextLoader>(DashTextLoaderConfig{
           .track = track,
           .runner = runner_,
           .load = text_track_loader_,
           .max_payload_bytes = text_options_.max_payload_bytes,
-          .deliver = [weak, track](const std::string& payload,
-                                   TextSegmentTiming timing) {
-            if (const auto self = weak.lock(); self && !self->closed_) {
-              self->DeliverTextSegment(*track, payload, timing);
-            }
-          }});
+          .parse = text_options_.parse,
+          .deliver =
+              [weak, track](const std::string& payload,
+                            TextSegmentTiming timing) {
+                if (const auto self = weak.lock(); self && !self->closed_) {
+                  self->DeliverTextSegment(*track, payload, timing);
+                }
+              },
+          .warn =
+              [weak, track](const TextTrackWarnings& warnings) {
+                if (const auto self = weak.lock(); self && !self->closed_) {
+                  self->ReportTextWarnings(*track, warnings);
+                }
+              }});
+      loader->SetMediaLoading(media_loading_);
+      return loader;
+    }
+
+    void UseLoadSettings(pipeline::AdaptiveSourceConfig& config) const {
+      config.settings = load_settings_;
+      if (load_settings_.has_value()) {
+        config.dash_start_delay_ms =
+            load_settings_->Get(settings::kDashLiveStartDelayMs);
+        config.dash_default_utc_timing_url =
+            load_settings_->Get(settings::kDashLiveDefaultUtcTimingUrl);
+      }
     }
 
     void ObserveDashPresentation(pipeline::AdaptiveSourceConfig& config) {
@@ -1372,7 +1652,7 @@ class RoutedSource final : public pipeline::SampleSource {
       const TextTrackMetadata metadata = MetadataForHlsTextRendition(rendition);
       auto track = std::make_shared<TextTrack>(
           metadata.kind, metadata.label, metadata.language,
-          text_options_.cue_memory_budget_bytes);
+          text_options_.CueMemoryBudgetBytes());
       AddSourceTextTrack(track);
       if (closed_) {
         return;
@@ -1389,10 +1669,10 @@ class RoutedSource final : public pipeline::SampleSource {
         const auto url = source::ResolveReference(manifest_url, *rendition.uri);
         if (url.ok()) {
           const bool use_reports =
-              !load_settings_.has_value() ||
-              (load_settings_->Get(settings::kHlsLlEnabled) &&
-               load_settings_->Get(settings::kHlsLlBlockingReload) &&
-               load_settings_->Get(settings::kHlsLlUseRenditionReports));
+              pipeline::ReadHlsLowLatencySwitches(load_settings_).Enabled() &&
+              (!load_settings_.has_value() ||
+               (load_settings_->Get(settings::kHlsLlBlockingReload) &&
+                load_settings_->Get(settings::kHlsLlUseRenditionReports)));
           if (use_reports) {
             pending_hls_subtitles_.push_back(
                 {.uri = url->ToString(), .track = track});
@@ -1469,7 +1749,7 @@ class RoutedSource final : public pipeline::SampleSource {
       }
       auto track = std::make_shared<TextTrack>(
           TextTrackKind::kCaptions, descriptor.value, switching_set.language,
-          text_options_.cue_memory_budget_bytes);
+          text_options_.CueMemoryBudgetBytes());
       AddSourceTextTrack(track);
       caption_service_tracks_[CaptionServiceKey(cea708, *service)] = track;
     }
@@ -1537,6 +1817,7 @@ class RoutedSource final : public pipeline::SampleSource {
                     }
                   }});
       hls_text_refreshers_.push_back(refresher);
+      refresher->SetMediaLoading(media_loading_);
       refresher->Start(directed_url);
     }
 
@@ -1546,7 +1827,7 @@ class RoutedSource final : public pipeline::SampleSource {
       static_cast<void>(LoadTextSegmentPayload(
           track, payload, text_options_.fallback_encoding,
           text_options_.auto_detect_encoding, timing, &warnings,
-          text_options_.webvtt_style_blocks, text_options_.charset_converter));
+          text_options_.parse, text_options_.charset_converter));
       ReportTextWarnings(track, warnings);
     }
 
@@ -1554,6 +1835,30 @@ class RoutedSource final : public pipeline::SampleSource {
                         size_t max_samples) const {
       if (active_ != nullptr) {
         active_->RequestSamples(ticket, track_id, max_samples);
+      }
+    }
+
+    void OpenChild(std::unique_ptr<pipeline::SampleSource> child) {
+      active_ = std::move(child);
+      active_->SetMediaLoading(media_loading_);
+      active_->Open(sink_);
+    }
+
+    void SetMediaLoading(bool enabled) {
+      media_loading_ = enabled;
+      if (active_ != nullptr) {
+        active_->SetMediaLoading(enabled);
+      }
+      if (closed_) {
+        return;
+      }
+      for (const auto& rendition : dash_text_) {
+        if (rendition.loader != nullptr) {
+          rendition.loader->SetMediaLoading(enabled);
+        }
+      }
+      for (const auto& refresher : hls_text_refreshers_) {
+        refresher->SetMediaLoading(enabled);
       }
     }
 
@@ -1573,6 +1878,10 @@ class RoutedSource final : public pipeline::SampleSource {
       return active_ == nullptr ? 0 : active_->QueuedVideoContinuation();
     }
 
+    std::shared_ptr<pipeline::SampleLedger> Ledger() const {
+      return active_ == nullptr ? nullptr : active_->Ledger();
+    }
+
     bool CanRefetch() const {
       return active_ == nullptr || active_->CanRefetch();
     }
@@ -1586,6 +1895,12 @@ class RoutedSource final : public pipeline::SampleSource {
     pipeline::VideoReplacement VideoReplacementBelow(int32_t height) const {
       return active_ == nullptr ? pipeline::VideoReplacement::kUnavailable
                                 : active_->VideoReplacementBelow(height);
+    }
+
+    void OnOutputConditionsChanged() const {
+      if (active_ != nullptr) {
+        active_->OnOutputConditionsChanged();
+      }
     }
 
     std::string SelectedAudioTrackId() const {
@@ -1619,6 +1934,14 @@ class RoutedSource final : public pipeline::SampleSource {
         return active_->ResolveSeek(position, mode, snap);
       }
       return {.presentation_time = position, .decode_time = position};
+    }
+
+    std::optional<penumbra::MediaTime> LiveResyncPoint(
+        penumbra::MediaTime position,
+        penumbra::MediaTime latest_key_frame) const {
+      return active_ == nullptr
+                 ? std::nullopt
+                 : active_->LiveResyncPoint(position, latest_key_frame);
     }
 
     bool ScansForAccessPoints() const {
@@ -1661,9 +1984,30 @@ class RoutedSource final : public pipeline::SampleSource {
       return generation;
     }
 
+    [[nodiscard]] base::ErrorDetail OpenFailureFor(
+        const absl::Status& status) const {
+      base::ErrorDetail detail = ErrorFor(status);
+      if (detail.category != base::ErrorCategory::kNetwork ||
+          !detail.context.contains("http_status") ||
+          !ManifestFormatFromExtension().has_value()) {
+        return detail;
+      }
+      detail.context.insert_or_assign("resource", "manifest");
+      if (detail.code != base::ErrorCode::kSourceNotFound) {
+        return detail;
+      }
+      const base::ErrorCatalogueEntry* entry =
+          base::FindError(base::ErrorCode::kNetworkRequestFailed);
+      assert(entry != nullptr);
+      detail.code = entry->code;
+      detail.severity = entry->severity;
+      detail.retryable = entry->retryable;
+      return detail;
+    }
+
     void Fail(const absl::Status& status) {
       if (!closed_ && sink_ != nullptr) {
-        sink_->OnOpenFailed(ErrorFor(status));
+        sink_->OnOpenFailed(OpenFailureFor(status));
       }
       Close();
     }
@@ -1752,6 +2096,12 @@ class RoutedSource final : public pipeline::SampleSource {
     std::shared_ptr<source::BufferedReader> reader_;
     std::unique_ptr<source::SourceTypeDetector> detector_;
     std::unique_ptr<pipeline::SampleSource> active_;
+    std::shared_ptr<pipeline::FallbackSlot> fallback_;
+    std::function<absl::Time()> wall_clock_;
+    demux::FallbackPolicy fallback_policy_;
+    std::optional<std::pair<absl::Status, base::ErrorDetail>> own_rejection_;
+    bool slot_rejected_ = false;
+    bool siblings_discovered_ = false;
     struct HlsSubtitle {
       std::string uri;
       std::shared_ptr<TextTrack> track;
@@ -1764,7 +2114,7 @@ class RoutedSource final : public pipeline::SampleSource {
     pipeline::HlsRenditionReportRequest hls_subtitle_request_;
     bool hls_subtitles_ready_ = false;
     std::map<uint32_t, std::shared_ptr<TextTrack>> inband_tracks_;
-    std::set<std::string> warned_text_tracks_;
+    std::set<std::pair<std::string, base::ErrorCode>> warned_text_tracks_;
     std::map<uint32_t, std::string> source_languages_;
     std::map<uint32_t, uint32_t> caption_streams_;
     std::map<uint32_t, demux::MetadataStreamInfo> metadata_streams_;
@@ -1776,6 +2126,7 @@ class RoutedSource final : public pipeline::SampleSource {
     std::map<uint64_t, std::shared_ptr<TextTrack>> caption_service_tracks_;
     std::optional<source::SourceType> manifest_type_;
     bool closed_ = false;
+    bool media_loading_ = true;
   };
 
   std::shared_ptr<Impl> impl_;
@@ -1845,6 +2196,11 @@ class TextPayloadRequest final
           absl::ResourceExhaustedError("text payload exceeds its byte limit"));
       return;
     }
+    const std::optional<uint64_t> size = data_source_->Info().size;
+    if (size.has_value() && bytes->size() < *size) {
+      Finish(absl::DataLossError("text payload is shorter than declared"));
+      return;
+    }
     Finish(std::string(reinterpret_cast<const char*>(bytes->data()),
                        bytes->size()));
   }
@@ -1893,7 +2249,9 @@ SourceResolverCallback CreateSourceResolver(
     TextTrackUrlLoader text_track_loader,
     std::shared_ptr<const penumbra::CapabilityProvider> capabilities,
     std::shared_ptr<abr::BandwidthEstimator> bandwidth_estimator,
-    std::shared_ptr<penumbra::CryptoProvider> crypto) {
+    std::shared_ptr<penumbra::CryptoProvider> crypto,
+    std::shared_ptr<pipeline::FallbackSlot> fallback,
+    std::function<absl::Time()> wall_clock) {
   if (bandwidth_estimator == nullptr) {
     bandwidth_estimator = abr::CreateBandwidthEstimator();
   }
@@ -1902,7 +2260,8 @@ SourceResolverCallback CreateSourceResolver(
           text_track_loader = std::move(text_track_loader),
           capabilities = std::move(capabilities),
           bandwidth_estimator = std::move(bandwidth_estimator),
-          crypto = std::move(crypto)](
+          crypto = std::move(crypto), fallback = std::move(fallback),
+          wall_clock = std::move(wall_clock)](
              std::string_view url, TextTrackList* text_tracks,
              TextTrackRoutingOptions text_options,
              const std::vector<std::string>& preferred_languages,
@@ -1912,13 +2271,16 @@ SourceResolverCallback CreateSourceResolver(
              -> std::unique_ptr<pipeline::SampleSource> {
     auto result = resolver->Resolve(url);
     if (!result.ok()) {
-      return nullptr;
+      return std::make_unique<RejectedSource>(ErrorFor(result.status()));
     }
+    const bool resolves_ad_media = text_tracks == nullptr;
     return std::make_unique<RoutedSource>(
         std::move(*result), text_tracks, std::move(text_options),
         text_track_loader, runner, transport, redactor, preferred_languages,
-        prefer_descriptions, cmcd, max_mpd_bytes, load_settings, capabilities,
-        bandwidth_estimator, crypto);
+        prefer_descriptions, cmcd, max_mpd_bytes, load_settings,
+        resolves_ad_media ? UnannouncedCapabilities(capabilities)
+                          : capabilities,
+        bandwidth_estimator, crypto, fallback, wall_clock);
   };
 }
 

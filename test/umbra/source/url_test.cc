@@ -188,5 +188,18 @@ TEST(UrlTest, PathExtensionHandlesMissingAndTrailingDots) {
   EXPECT_EQ(UrlReference::Parse("http://h/a/b.mp4?x=.ts")->PathExtension(),
             "mp4");
 }
+TEST(UrlTest, TellsWhenANetworkBaseNamesALocalFile) {
+  EXPECT_TRUE(NamesLocalFileFromNetwork("http://example.test/a.m3u8",
+                                        "file:///etc/hosts"));
+  EXPECT_TRUE(
+      NamesLocalFileFromNetwork("HTTPS://example.test/a.mpd", "File:/hosts"));
+  EXPECT_FALSE(
+      NamesLocalFileFromNetwork("file:///show/a.m3u8", "file:///other/a.ts"));
+  EXPECT_FALSE(
+      NamesLocalFileFromNetwork("http://example.test/a.m3u8", "files/a.ts"));
+  EXPECT_FALSE(NamesLocalFileFromNetwork("file:///show/a.m3u8",
+                                         "https://example.test/a.ts"));
+}
+
 }
 }

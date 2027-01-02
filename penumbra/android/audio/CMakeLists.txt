@@ -2,6 +2,7 @@ add_library(penumbra_android_audio STATIC
   audio_codec_input.cc
   audio_decoder.cc
   audio_sink.cc
+  pcm_audio_codec.cc
   thread_audio_pacer.cc)
 add_library(penumbra::android_audio ALIAS penumbra_android_audio)
 target_include_directories(penumbra_android_audio PUBLIC
@@ -17,6 +18,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Android")
 
   add_library(lux_android_audio_test SHARED EXCLUDE_FROM_ALL
     "${PROJECT_SOURCE_DIR}/test/penumbra_android_audio/instrumented_jni.cc")
+  target_include_directories(lux_android_audio_test PRIVATE
+    "${PROJECT_SOURCE_DIR}/test")
   set_target_properties(lux_android_audio_test PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)

@@ -13,8 +13,10 @@
 #include "driver_harness.h"
 #include "gpu_test_environment.h"
 #include "lux/desktop_ui/desktop_ui.h"
+#include "lux/desktop_ui/up_next.h"
 #include "offscreen_presenter.h"
 #include "penumbra/desktop/video/color_conversion.h"
+#include "penumbra/desktop/video/overlay_frame.h"
 #include "penumbra/desktop/video/presenter.h"
 #include "penumbra/desktop/video/sdl_session.h"
 #include "penumbra/desktop/video/video_geometry.h"
@@ -35,23 +37,48 @@ inline umbra::ui::UiConfig DefaultThemeConfig() {
   return config;
 }
 
+inline NextVideoCard NextCard() {
+  constexpr std::uint32_t kWidth = 320;
+  constexpr std::uint32_t kHeight = 180;
+  std::vector<std::uint8_t> pixels;
+  pixels.reserve(std::size_t{kWidth} * kHeight * 4);
+  for (std::uint32_t y = 0; y < kHeight; ++y) {
+    for (std::uint32_t x = 0; x < kWidth; ++x) {
+      pixels.push_back(static_cast<std::uint8_t>(40 + (x * 180 / kWidth)));
+      pixels.push_back(static_cast<std::uint8_t>(60 + (y * 120 / kHeight)));
+      pixels.push_back(160);
+      pixels.push_back(255);
+    }
+  }
+  return NextVideoCard{
+      .title = "Chile from the air",
+      .duration_us = 754'000'000,
+      .poster = UpNextPoster(pixels, kWidth, kHeight),
+      .drawer_poster = UpNextPoster(pixels, kWidth, kHeight, 260)};
+}
+
 struct RigOptions {
   float density = 1.0F;
+  penumbra::desktop::OverlayGamut display_gamut =
+      penumbra::desktop::OverlayGamut::kSrgb;
   DesktopUiOptions ui;
   umbra::ui::UiConfig config = DefaultThemeConfig();
+  std::int32_t width = kLogicalWidth;
+  std::int32_t height = kLogicalHeight;
 };
 
-inline penumbra::desktop::testing::TestFrame MakeBackdrop() {
+inline penumbra::desktop::testing::TestFrame MakeBackdrop(std::int32_t width,
+                                                          std::int32_t height) {
   using penumbra::PixelFormat;
   penumbra::ColorSpace color;
   color.matrix = 1;
-  penumbra::desktop::testing::TestFrame frame(PixelFormat::kI420, kLogicalWidth,
-                                              kLogicalHeight, color);
-  for (std::int32_t y = 0; y < kLogicalHeight; ++y) {
-    for (std::int32_t x = 0; x < kLogicalWidth; ++x) {
+  penumbra::desktop::testing::TestFrame frame(PixelFormat::kI420, width, height,
+                                              color);
+  for (std::int32_t y = 0; y < height; ++y) {
+    for (std::int32_t x = 0; x < width; ++x) {
       frame.SetLuma(x, y,
-                    static_cast<std::uint16_t>(40 + (x * 60 / kLogicalWidth) +
-                                               (y * 40 / kLogicalHeight)));
+                    static_cast<std::uint16_t>(40 + (x * 60 / width) +
+                                               (y * 40 / height)));
     }
   }
   for (std::int32_t y = 0; y < frame.Layout().chroma_height; ++y) {
@@ -67,7 +94,7 @@ struct Rig {
                const umbra::ui::UiConfig& config)
       : backdrop(std::move(backdrop_frame)), harness(config) {}
 
-  std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
+  std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter> presenter;
   penumbra::desktop::testing::TestFrame backdrop;
   testing::DriverHarness harness;
   std::unique_ptr<DesktopUi> ui;
@@ -102,7 +129,7 @@ class UiGpuTest : public ::testing::TestWithParam<
   }
 
   static std::unique_ptr<penumbra::desktop::testing::OffscreenPresenter>
-  CreatePresenter(penumbra::desktop::testing::OffscreenOptions options) {
+  CreatePresenter(const penumbra::desktop::testing::OffscreenOptions& options) {
     auto presenter = penumbra::desktop::testing::CreateOffscreenPresenter(
         GetParam(), options);
     if (presenter == nullptr) {
@@ -113,17 +140,23 @@ class UiGpuTest : public ::testing::TestWithParam<
 
   static void Unavailable() { GTEST_SKIP() << "No presenter for the backend"; }
 
-  static std::unique_ptr<Rig> MakeRig(const RigOptions& options) {
+  static std::unique_ptr<Rig> MakeRig(
+      const RigOptions& options,
+      std::shared_ptr<penumbra::desktop::testing::OffscreenPresenter>
+          presenter = nullptr) {
     penumbra::desktop::testing::OffscreenOptions presenter_options;
     presenter_options.logical_size = penumbra::desktop::PixelSize{
-        .width = kLogicalWidth, .height = kLogicalHeight};
+        .width = options.width, .height = options.height};
     presenter_options.pixel_density = options.density;
+    presenter_options.display_gamut = options.display_gamut;
     umbra::ui::UiConfig config = options.config;
     if (config.theme_layout == nullptr) {
       config.theme_layout = DefaultTheme().layout;
     }
-    auto rig = std::make_unique<Rig>(MakeBackdrop(), config);
-    rig->presenter = CreatePresenter(presenter_options);
+    auto rig = std::make_unique<Rig>(
+        MakeBackdrop(options.width, options.height), config);
+    rig->presenter = presenter != nullptr ? std::move(presenter)
+                                          : CreatePresenter(presenter_options);
     if (rig->presenter == nullptr) {
       return nullptr;
     }

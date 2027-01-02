@@ -15,7 +15,6 @@ SEGMENTS = tuple(f"abr_ts_baseline_160x90_{index}.ts" for index in range(4))
 SEGMENT_SECONDS = 2
 PROGRESSIVE = "progressive_faststart.mp4"
 NETWORK_ERROR_EXIT = 12
-DECODE_ERROR_EXIT = 13
 SOURCE_NOT_SUPPORTED_EXIT = 14
 RUN_TIMEOUT_SECONDS = 90
 FAST_RETRY = (
@@ -232,6 +231,15 @@ def write_progressive(root, fixtures):
     shutil.copyfile(fixtures / PROGRESSIVE, root / PROGRESSIVE)
 
 
+def write_dash(root, fixtures):
+    del fixtures
+    (root / MPD_NAME).write_text(
+        "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" "
+        "mediaPresentationDuration=\"PT4S\" minBufferTime=\"PT1S\" "
+        "profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011\"/>\n",
+        encoding="utf-8")
+
+
 class Scenario:
     def __init__(self, name, build, faults, options=(), source="index.m3u8",
                  outcome="recovers", exit_code=0, lux_code=None, requests=None,
@@ -252,6 +260,8 @@ class Scenario:
 SEGMENT_ONE = f"/{SEGMENTS[1]}"
 SEGMENT_THREE = f"/{SEGMENTS[3]}"
 PLAYLIST = "/index.m3u8"
+MPD_NAME = "manifest.mpd"
+MPD = f"/{MPD_NAME}"
 MOVIE = f"/{PROGRESSIVE}"
 PERMANENT = 20
 
@@ -274,6 +284,8 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              {SEGMENT_ONE: [status(503), status(503)]}, {SEGMENT_ONE: 3}),
     recovers("hls-segment-500", write_hls,
              {SEGMENT_THREE: [status(500)]}, {SEGMENT_THREE: 2}),
+    recovers("hls-segment-425", write_hls,
+             {SEGMENT_ONE: [status(425), status(425)]}, {SEGMENT_ONE: 3}),
     Scenario("hls-segment-429-retry-after", write_hls,
              {SEGMENT_ONE: [status(429, retry_after=1)]}, ROOMY_RETRY,
              least={SEGMENT_ONE: 2}),
@@ -303,11 +315,17 @@ SCENARIOS = {scenario.name: scenario for scenario in (
           {SEGMENT_ONE: [reset()] * PERMANENT}, NETWORK_ERROR_EXIT,
           "LUX-1003", least={SEGMENT_ONE: 2}),
     fails("hls-playlist-404", write_hls,
-          {PLAYLIST: [status(404)] * PERMANENT}, SOURCE_NOT_SUPPORTED_EXIT,
-          "LUX-1006", requests={PLAYLIST: 1}),
+          {PLAYLIST: [status(404)] * PERMANENT}, NETWORK_ERROR_EXIT,
+          "LUX-1003", requests={PLAYLIST: 1}),
     fails("hls-playlist-410", write_hls,
-          {PLAYLIST: [status(410)] * PERMANENT}, SOURCE_NOT_SUPPORTED_EXIT,
-          "LUX-1006", requests={PLAYLIST: 1}),
+          {PLAYLIST: [status(410)] * PERMANENT}, NETWORK_ERROR_EXIT,
+          "LUX-1003", requests={PLAYLIST: 1}),
+    fails("dash-mpd-404", write_dash,
+          {MPD: [status(404)] * PERMANENT}, NETWORK_ERROR_EXIT,
+          "LUX-1003", source=MPD_NAME, requests={MPD: 1}),
+    fails("dash-mpd-410", write_dash,
+          {MPD: [status(410)] * PERMANENT}, NETWORK_ERROR_EXIT,
+          "LUX-1003", source=MPD_NAME, requests={MPD: 1}),
     recovers("hls-playlist-502", write_hls, {PLAYLIST: [status(502)]},
              {PLAYLIST: 2}),
     recovers("hls-playlist-hang-up", write_hls, {PLAYLIST: [hang_up()]},
@@ -328,9 +346,9 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              {MOVIE: [truncate()]}, {MOVIE: 2}, source=PROGRESSIVE),
     recovers("progressive-short-content-length", write_progressive,
              {MOVIE: [short_length()]}, {MOVIE: 2}, source=PROGRESSIVE),
-    fails("progressive-permanent-short-content-length", write_progressive,
-          {MOVIE: [short_length()] * PERMANENT}, DECODE_ERROR_EXIT,
-          "LUX-3001", source=PROGRESSIVE),
+    recovers("progressive-permanent-short-content-length", write_progressive,
+             {MOVIE: [short_length()] * PERMANENT}, {MOVIE: 2},
+             source=PROGRESSIVE),
     Scenario("hls-segment-stalled", write_hls, {SEGMENT_ONE: [stall()]},
              SHORT_TIMEOUTS, least={SEGMENT_ONE: 2}),
     Scenario("hls-segment-stalled-midway", write_hls,

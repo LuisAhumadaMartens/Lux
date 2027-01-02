@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <variant>
 
 #include "absl/status/status.h"
@@ -29,7 +30,11 @@ struct PortError {
   RecoveryHint recovery = RecoveryHint::kFatal;
 };
 
-struct MediaChanged {};
+struct UrlMediaDescription;
+
+struct MediaChanged {
+  std::shared_ptr<const UrlMediaDescription> description = nullptr;
+};
 
 enum class PlaybackRequest : uint8_t { kPause, kResume };
 
@@ -37,11 +42,24 @@ struct PlaybackRequested {
   PlaybackRequest request = PlaybackRequest::kPause;
 };
 
+struct StreamingChanged {
+  bool streaming = true;
+};
+
 struct PlayerEvent {
   SeekTicket ticket = 0;
   std::variant<NeedsData, StateChanged, PortError, MediaChanged,
-               PlaybackRequested>
+               PlaybackRequested, StreamingChanged>
       detail;
+};
+
+class Port;
+class UrlPlayerProvider;
+
+class PlayerTestHooks {
+ public:
+  virtual ~PlayerTestHooks() = default;
+  virtual absl::Status InjectError(PortError error) = 0;
 };
 
 class PlayerCallbacks {
@@ -94,6 +112,7 @@ class Player : public PlaybackControl {
   virtual absl::Status SetBounds(uint32_t track_id, OutputBounds bounds) = 0;
   [[nodiscard]] virtual absl::StatusOr<std::optional<DecodedVideoFrame>>
   GetCurrentFrame(uint32_t track_id) const = 0;
+  [[nodiscard]] virtual PlayerTestHooks* TestHooks() { return nullptr; }
 };
 
 class PlayerFactory {
@@ -102,6 +121,10 @@ class PlayerFactory {
   [[nodiscard]] virtual absl::StatusOr<PortLimits> GetLimits() const = 0;
   virtual absl::StatusOr<std::unique_ptr<Player>> CreatePlayer(
       PlayerConfig config, std::shared_ptr<PlayerCallbacks> callbacks) = 0;
+  [[nodiscard]] virtual Port* AsPort() { return nullptr; }
+  [[nodiscard]] virtual UrlPlayerProvider* AsUrlPlayerProvider() {
+    return nullptr;
+  }
 };
 
 class CapabilityProvider {
@@ -109,6 +132,11 @@ class CapabilityProvider {
   virtual ~CapabilityProvider() = default;
   [[nodiscard]] virtual absl::StatusOr<DecodingCapability> QueryDecoding(
       const CapabilityRequest& request) const = 0;
+  virtual void ObserveRendition(std::string_view source_track_id,
+                                const CapabilityRequest& request) const {
+    static_cast<void>(source_track_id);
+    static_cast<void>(request);
+  }
   [[nodiscard]] virtual absl::StatusOr<bool> CanChangeType(
       const StreamConfig& from, const StreamConfig& to) const = 0;
 };

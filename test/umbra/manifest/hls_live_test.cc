@@ -297,12 +297,16 @@ TEST(HlsMediaPlaylistRefresherTest, ParsesRedirectedPlaylistAndSchedulesNext) {
   ASSERT_EQ(transport->requests.size(), 1U);
   EXPECT_EQ(transport->requests[0].url, "https://cdn.example/live.m3u8");
 
-  transport->Complete(0, LivePlaylist(1), "https://edge.example/live.m3u8");
+  std::string event = LivePlaylist(1);
+  event.insert(event.find('\n') + 1, "#EXT-X-PLAYLIST-TYPE:EVENT\n");
+  transport->Complete(0, event, "https://edge.example/live.m3u8");
   environment.RunUntilIdle();
 
   ASSERT_EQ(updates.size(), 1U);
   ASSERT_TRUE(updates[0].status.ok()) << updates[0].status;
   EXPECT_TRUE(updates[0].initial);
+  ASSERT_TRUE(updates[0].presentation->live.has_value());
+  EXPECT_TRUE(updates[0].presentation->live->growing_window);
   const auto* const track =
       updates[0].presentation->periods[0]->FindTrack(TrackId("v1"));
   ASSERT_NE(track, nullptr);
@@ -1335,7 +1339,7 @@ TEST(HlsLowLatencyRefreshTest, PublishesTheOpenSegmentAndTheProfileInputs) {
   ASSERT_NE(index->OpenSegment(), nullptr);
   EXPECT_EQ(index->OpenSegment()->segment.sequence_number, 4);
   EXPECT_EQ(index->OpenSegment()->segment.hls_parts.size(), 2U);
-  const HlsLowLatencyDecision refused = DecideHlsLowLatency(first, true);
+  const HlsLowLatencyDecision refused = DecideHlsLowLatency(first, {});
   EXPECT_FALSE(refused.low_latency);
   EXPECT_NE(refused.reason.find("HTTP/2 or HTTP/3"), std::string::npos)
       << refused.reason;
@@ -1343,7 +1347,7 @@ TEST(HlsLowLatencyRefreshTest, PublishesTheOpenSegmentAndTheProfileInputs) {
   EXPECT_EQ(second.hls->playlist_protocol, penumbra::HttpProtocol::kHttp2);
   EXPECT_EQ(second.live->window_end, test_data::Seconds(16));
   EXPECT_EQ(second.live->partial_window_end, test_data::Seconds(19));
-  EXPECT_NE(DecideHlsLowLatency(second, true).reason, refused.reason);
+  EXPECT_NE(DecideHlsLowLatency(second, {}).reason, refused.reason);
   harness.Finish();
 }
 
@@ -1561,7 +1565,7 @@ TEST(HlsLowLatencyRefreshTest, ABlockingVideoReloadYieldsToADueAudioReload) {
 constexpr std::string_view kHighPlaylist = "https://cdn.example/high.m3u8";
 
 std::shared_ptr<const Presentation> LivePresentationWithTwoVideos() {
-  Presentation presentation = *LivePresentation();
+  Presentation presentation = *LivePresentationWithAudio();
   Period period = *presentation.periods[0];
   Track high = MakeVideoTrack("v2", 4'000'000, 1080, nullptr);
   IndexLocation location;
@@ -1641,6 +1645,55 @@ struct RenditionSwitchHarness {
   std::unique_ptr<HlsMediaPlaylistRefresher> refresher;
   std::vector<HlsMediaPlaylistRefreshUpdate> updates;
 };
+
+TEST(HlsMediaPlaylistRefresherTest,
+     ResolvesNewRenditionsOfAFinishedPresentationIndependently) {
+  RenditionSwitchHarness run;
+  const std::string ended = SlidingPlaylist(0, 3) + "#EXT-X-ENDLIST\n";
+  run.Respond(0, ended);
+  ASSERT_EQ(run.updates.size(), 1U);
+  ASSERT_TRUE(run.updates[0].status.ok()) << run.updates[0].status;
+  const auto finished = run.updates[0].presentation;
+  ASSERT_EQ(finished->type, PresentationType::kStatic);
+  ASSERT_EQ(finished->duration, Delta(12));
+
+  const HlsMediaPlaylistTarget video{
+      .track = TrackId("v2"), .uri = std::string(kHighPlaylist), .video = true};
+  const auto audio = AudioTarget(finished);
+  run.refresher->UpdateSelection(finished, {video, audio});
+  run.environment.RunUntilIdle();
+  ASSERT_EQ(run.transport->requests.size(), 2U);
+  EXPECT_EQ(run.Url(1), video.uri);
+  run.Respond(1, SlidingPlaylist(0, 2) + "#EXT-X-ENDLIST\n");
+  ASSERT_EQ(run.updates.size(), 2U);
+  ASSERT_TRUE(run.updates[1].status.ok()) << run.updates[1].status;
+  EXPECT_EQ(run.updates[1].presentation->type, PresentationType::kStatic);
+  EXPECT_EQ(run.updates[1].presentation->duration, Delta(12));
+  ASSERT_EQ(run.transport->requests.size(), 3U);
+  EXPECT_EQ(run.Url(2), audio.uri);
+  run.Respond(2, ended);
+  ASSERT_EQ(run.updates.size(), 3U);
+  ASSERT_TRUE(run.updates[2].status.ok()) << run.updates[2].status;
+  EXPECT_EQ(run.updates[2].presentation->type, PresentationType::kStatic);
+  EXPECT_EQ(run.updates[2].presentation->duration, Delta(12));
+  run.environment.FastForwardBy(absl::Minutes(1));
+  EXPECT_EQ(run.transport->requests.size(), 3U);
+  run.Finish();
+}
+
+TEST(HlsMediaPlaylistRefresherTest, RejectsALiveRenditionAfterEndList) {
+  RenditionSwitchHarness run;
+  run.Respond(0, SlidingPlaylist(0, 3) + "#EXT-X-ENDLIST\n");
+  ASSERT_EQ(run.updates.size(), 1U);
+  ASSERT_TRUE(run.updates[0].status.ok()) << run.updates[0].status;
+  run.presentation = run.updates[0].presentation;
+  run.SwitchToHigh();
+  ASSERT_EQ(run.transport->requests.size(), 2U);
+  run.Respond(1, SlidingPlaylist(0, 3));
+  ASSERT_EQ(run.updates.size(), 2U);
+  EXPECT_TRUE(absl::IsInvalidArgument(run.updates[1].status));
+  run.Finish();
+}
 
 TEST(HlsRenditionReportTest, TheFirstRequestOfASwitchedRenditionIsDirected) {
   RenditionSwitchHarness harness;

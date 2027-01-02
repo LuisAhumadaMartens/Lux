@@ -9,11 +9,11 @@
 
 #include "absl/status/statusor.h"
 #include "penumbra/interface/media_time.h"
+#include "umbra/manifest/dash_limits.h"
 #include "umbra/manifest/presentation.h"
 
 namespace umbra::manifest {
 
-inline constexpr std::size_t kDefaultDashMpdMaxBytes = 16'777'216;
 inline constexpr std::size_t kDefaultDashListMpdMaxBytes = 1'048'576;
 inline constexpr std::string_view kDashAlternativeMpdReplaceScheme =
     "urn:mpeg:dash:event:alternativeMPD:replace:2025";

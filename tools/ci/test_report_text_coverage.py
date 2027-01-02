@@ -8,19 +8,27 @@ import report_text_coverage
 
 class ReportTextCoverageTest(unittest.TestCase):
     def test_writes_separate_summary_and_details_for_each_target(self):
+        targets = (
+            "ass_parser_fuzzer",
+            "cea_decoder_fuzzer",
+            "srt_parser_fuzzer",
+            "ttml_parser_fuzzer",
+            "webvtt_fuzzer",
+        )
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             build = root / "build"
             profile_dir = root / "profiles"
             output_dir = root / "reports"
             profile_dir.mkdir()
-            for target in report_text_coverage.TARGETS:
+            for target in targets:
                 target_profiles = profile_dir / target
                 target_profiles.mkdir()
                 (target_profiles / "run.profraw").write_bytes(b"profile")
                 executable = build / "test" / "fuzz" / target
                 executable.parent.mkdir(parents=True, exist_ok=True)
                 executable.write_bytes(b"executable")
+
             def output(command):
                 self.assertNotIn("-show-functions", command)
                 if command[1] == "merge":
@@ -40,7 +48,11 @@ class ReportTextCoverageTest(unittest.TestCase):
                     "--llvm-cov", "llvm-cov-21",
                 ]):
                     report_text_coverage.main()
-            for target in report_text_coverage.TARGETS:
+            self.assertCountEqual(
+                (path.name for path in output_dir.glob("*.txt")),
+                (f"{target}{suffix}" for target in targets
+                 for suffix in ("-summary.txt", ".txt")))
+            for target in targets:
                 self.assertEqual(
                     (output_dir / f"{target}-summary.txt").read_text(),
                     f"summary {target}")

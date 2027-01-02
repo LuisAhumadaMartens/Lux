@@ -125,6 +125,45 @@ TEST_F(PacedAudioSinkTest, APeriodThatIsNotAWholeNumberOfFramesStaysExact) {
   }
 }
 
+TEST_F(PacedAudioSinkTest, CapturesFullBuffersAtFrameDeadlines) {
+  constexpr int64_t kFrames = 1024;
+  constexpr int32_t kRate = 48000;
+  constexpr size_t kPeriods = 24;
+  std::vector<Pull> captures;
+  std::latch done{1};
+  PacedAudioSinkOptions options;
+  options.clock = &clock_;
+  options.period_frames = kFrames;
+  options.wait = [this](nanoseconds delay) {
+    clock_.Set(clock_.NowNanoseconds() + delay.count());
+  };
+  options.capture = [&](const AudioInfo& format,
+                        std::span<const float> samples) {
+    if (captures.size() < kPeriods) {
+      EXPECT_EQ(format.sample_rate, kRate);
+      EXPECT_EQ(format.channel_count, kChannels);
+      captures.push_back(
+          {.time = clock_.NowNanoseconds(),
+           .frames = static_cast<int64_t>(samples.size() / kChannels)});
+      if (captures.size() == kPeriods) {
+        done.count_down();
+      }
+    }
+  };
+  PacedAudioSink sink(std::move(options));
+  ASSERT_TRUE(sink.Start(Format(kRate),
+                         std::make_shared<TimedSource>(&clock_, kPeriods))
+                  .ok());
+  done.wait();
+  ASSERT_TRUE(sink.Stop().ok());
+  ASSERT_EQ(captures.size(), kPeriods);
+  for (size_t index = 0; index < captures.size(); ++index) {
+    EXPECT_EQ(captures[index].time,
+              static_cast<int64_t>(index) * kFrames * kSecond / kRate);
+    EXPECT_EQ(captures[index].frames, kFrames);
+  }
+}
+
 TEST_F(PacedAudioSinkTest, AShortStallIsMadeUpSoNoTimeIsLost) {
   const std::vector<Pull> record = Run(48000, 20, [](size_t index) {
     return index == 4 ? 100 * kMillisecond : int64_t{0};

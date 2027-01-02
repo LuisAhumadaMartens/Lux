@@ -30,6 +30,8 @@ struct CodecConfiguration {
   StreamType type = StreamType::kVideo;
   std::string codec;
   std::vector<uint8_t> description;
+  bool description_known = true;
+  bool allow_cached_refusal = true;
   int32_t coded_width = 0;
   int32_t coded_height = 0;
   int32_t display_width = 0;
@@ -109,6 +111,7 @@ struct DrawRequest {
   int32_t display_height = 0;
   VideoFit fit = VideoFit::kContain;
   VideoColour fill = {};
+  VideoRotation rotation = VideoRotation::kNone;
 };
 
 class CanvasDriverSink {
@@ -127,9 +130,14 @@ class CanvasDriver {
   virtual void Stop() = 0;
 };
 
+inline constexpr int32_t kMinAudioQueueMs = 50;
+inline constexpr int32_t kMaxAudioQueueMs = 2000;
+
 struct AudioOutputFormat {
   int32_t sample_rate = 0;
   int32_t channel_count = 0;
+  AudioLatencyHint latency_hint = AudioLatencyHint::kPlayback;
+  int32_t queue_ms = AudioOutputSettings{}.queue_ms;
 };
 
 struct AudioDemand {
@@ -176,7 +184,7 @@ class FrameOutput {
  public:
   virtual ~FrameOutput() = default;
   [[nodiscard]] virtual CodecSupport SupportsCodec(
-      StreamType type, std::string_view codec) const = 0;
+      const CodecConfiguration& configuration) const = 0;
   virtual absl::StatusOr<std::unique_ptr<CodecDriver>> CreateCodecDriver(
       StreamType type, std::shared_ptr<CodecDriverSink> sink) = 0;
   virtual absl::StatusOr<std::unique_ptr<CanvasDriver>>

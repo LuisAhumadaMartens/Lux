@@ -3,34 +3,74 @@
   "browser": "safari",
   "version": "27.2",
   "platform": "darwin",
-  "commit": "9fe4514a4a8659304ee8e363a29f185664851b7a",
-  "runId": "50810656473",
+  "commit": "ad4a056cda64ba970358aff30b307fdf089bb2e7",
+  "runId": "52631837301",
   "runAttempt": "1",
   "fixtures": [
     {
       "source": "/progressive.mp4",
       "format": "H.264/AAC progressive MP4",
-      "status": "passed"
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
     },
     {
       "source": "/mse/hls-ts.m3u8",
       "format": "H.264/AAC HLS TS",
-      "status": "passed"
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
     },
     {
       "source": "/mse/hls-fmp4.m3u8",
       "format": "H.264/AAC HLS fMP4",
-      "status": "passed"
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
     },
     {
       "source": "/mse/dash.mpd",
       "format": "H.264/AAC DASH",
-      "status": "passed"
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
     },
     {
       "source": "/mse/matroska.mkv",
       "format": "H.264/AAC Matroska remuxed to fMP4",
-      "status": "passed"
+      "status": "passed",
+      "outputPath": null,
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_vp9_opus.webm",
+      "format": "VP9 and Opus in WebM",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_av1_opus.webm",
+      "format": "AV1 and Opus in WebM",
+      "status": "unsupported",
+      "outputPath": null,
+      "unsupportedCodecs": [
+        "av01.0.00M.08"
+      ]
+    },
+    {
+      "source": "/progressive/stamped_vp9_opus.mkv",
+      "format": "VP9 and Opus in Matroska",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
+    },
+    {
+      "source": "/progressive/stamped_h264_aac.mkv",
+      "format": "H.264 and AAC in Matroska",
+      "status": "passed",
+      "outputPath": "mse",
+      "unsupportedCodecs": []
     }
   ]
 }

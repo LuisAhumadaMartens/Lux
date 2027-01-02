@@ -1,0 +1,497 @@
+at 0.000000
+paragraph "r1" h ltr
+align center
+region-background ff000000 20.000000 40.000000 60.000000 20.000000
+origin 20.000000 50.000000
+block center
+inline-size 60.000000
+text --- "center"
+at 1.000000
+paragraph "r2" h ltr
+align center
+region-background ff000000 0.000000 40.000000 60.000000 20.000000
+origin 0.000000 50.000000
+block center
+inline-size 60.000000
+text --- "left"
+at 2.000000
+paragraph "r3" h ltr
+align center
+region-background ff000000 40.000000 40.000000 60.000000 20.000000
+origin 40.000000 50.000000
+block center
+inline-size 60.000000
+text --- "right"
+at 3.000000
+paragraph "r4" h ltr
+align center
+region-background ff000000 20.000000 0.000000 60.000000 20.000000
+origin 20.000000 10.000000
+block center
+inline-size 60.000000
+text --- "top"
+at 4.000000
+paragraph "r5" h ltr
+align center
+region-background ff000000 20.000000 80.000000 60.000000 20.000000
+origin 20.000000 90.000000
+block center
+inline-size 60.000000
+text --- "bottom"
+at 5.000000
+paragraph "r6" h ltr
+align center
+region-background ff000000 25.000000 40.000000 60.000000 20.000000
+origin 25.000000 50.000000
+block center
+inline-size 60.000000
+text --- "25rh"
+at 6.000000
+paragraph "r7" h ltr
+align center
+region-background ff000000 20.000000 80.000000 60.000000 20.000000
+origin 20.000000 90.000000
+block center
+inline-size 60.000000
+text --- "bottom center"
+at 7.000000
+paragraph "r8" h ltr
+align center
+region-background ff000000 0.000000 80.000000 60.000000 20.000000
+origin 0.000000 90.000000
+block center
+inline-size 60.000000
+text --- "bottom left"
+at 8.000000
+paragraph "r9" h ltr
+align center
+region-background ff000000 40.000000 80.000000 60.000000 20.000000
+origin 40.000000 90.000000
+block center
+inline-size 60.000000
+text --- "bottom right"
+at 9.000000
+paragraph "r10" h ltr
+align center
+region-background ff000000 20.000000 40.000000 60.000000 20.000000
+origin 20.000000 50.000000
+block center
+inline-size 60.000000
+text --- "center center"
+at 10.000000
+paragraph "r11" h ltr
+align center
+region-background ff000000 20.000000 0.000000 60.000000 20.000000
+origin 20.000000 10.000000
+block center
+inline-size 60.000000
+text --- "center top"
+at 11.000000
+paragraph "r12" h ltr
+align center
+region-background ff000000 20.000000 80.000000 60.000000 20.000000
+origin 20.000000 90.000000
+block center
+inline-size 60.000000
+text --- "center bottom"
+at 12.000000
+paragraph "r13" h ltr
+align center
+region-background ff000000 0.000000 40.000000 60.000000 20.000000
+origin 0.000000 50.000000
+block center
+inline-size 60.000000
+text --- "center left"
+at 13.000000
+paragraph "r14" h ltr
+align center
+region-background ff000000 40.000000 40.000000 60.000000 20.000000
+origin 40.000000 50.000000
+block center
+inline-size 60.000000
+text --- "center right"
+at 14.000000
+paragraph "r15" h ltr
+align center
+region-background ff000000 20.000000 25.000000 60.000000 20.000000
+origin 20.000000 35.000000
+block center
+inline-size 60.000000
+text --- "center 25rh"
+at 15.000000
+paragraph "r16" h ltr
+align center
+region-background ff000000 0.000000 40.000000 60.000000 20.000000
+origin 0.000000 50.000000
+block center
+inline-size 60.000000
+text --- "left center"
+at 16.000000
+paragraph "r17" h ltr
+align center
+region-background ff000000 0.000000 0.000000 60.000000 20.000000
+origin 0.000000 10.000000
+block center
+inline-size 60.000000
+text --- "left top"
+at 17.000000
+paragraph "r18" h ltr
+align center
+region-background ff000000 0.000000 80.000000 60.000000 20.000000
+origin 0.000000 90.000000
+block center
+inline-size 60.000000
+text --- "left bottom"
+at 18.000000
+paragraph "r19" h ltr
+align center
+region-background ff000000 0.000000 25.000000 60.000000 20.000000
+origin 0.000000 35.000000
+block center
+inline-size 60.000000
+text --- "left 25rw"
+at 19.000000
+paragraph "r20" h ltr
+align center
+region-background ff000000 40.000000 40.000000 60.000000 20.000000
+origin 40.000000 50.000000
+block center
+inline-size 60.000000
+text --- "right center"
+at 20.000000
+paragraph "r21" h ltr
+align center
+region-background ff000000 40.000000 0.000000 60.000000 20.000000
+origin 40.000000 10.000000
+block center
+inline-size 60.000000
+text --- "right top"
+at 21.000000
+paragraph "r22" h ltr
+align center
+region-background ff000000 40.000000 80.000000 60.000000 20.000000
+origin 40.000000 90.000000
+block center
+inline-size 60.000000
+text --- "right bottom"
+at 22.000000
+paragraph "r23" h ltr
+align center
+region-background ff000000 40.000000 25.000000 60.000000 20.000000
+origin 40.000000 35.000000
+block center
+inline-size 60.000000
+text --- "right 25rw"
+at 23.000000
+paragraph "r24" h ltr
+align center
+region-background ff000000 20.000000 0.000000 60.000000 20.000000
+origin 20.000000 10.000000
+block center
+inline-size 60.000000
+text --- "top center"
+at 24.000000
+paragraph "r25" h ltr
+align center
+region-background ff000000 0.000000 0.000000 60.000000 20.000000
+origin 0.000000 10.000000
+block center
+inline-size 60.000000
+text --- "top left"
+at 25.000000
+paragraph "r26" h ltr
+align center
+region-background ff000000 40.000000 0.000000 60.000000 20.000000
+origin 40.000000 10.000000
+block center
+inline-size 60.000000
+text --- "top right"
+at 26.000000
+paragraph "r27" h ltr
+align center
+region-background ff000000 25.000000 40.000000 60.000000 20.000000
+origin 25.000000 50.000000
+block center
+inline-size 60.000000
+text --- "25rw center"
+at 27.000000
+paragraph "r28" h ltr
+align center
+region-background ff000000 25.000000 0.000000 60.000000 20.000000
+origin 25.000000 10.000000
+block center
+inline-size 60.000000
+text --- "25rw top"
+at 28.000000
+paragraph "r29" h ltr
+align center
+region-background ff000000 25.000000 80.000000 60.000000 20.000000
+origin 25.000000 90.000000
+block center
+inline-size 60.000000
+text --- "25rw bottom"
+at 29.000000
+paragraph "r30" h ltr
+align center
+region-background ff000000 25.000000 25.000000 60.000000 20.000000
+origin 25.000000 35.000000
+block center
+inline-size 60.000000
+text --- "25rw 25rh"
+at 30.000000
+paragraph "r31" h ltr
+align center
+region-background ff000000 25.000000 80.000000 60.000000 20.000000
+origin 25.000000 90.000000
+block center
+inline-size 60.000000
+text --- "bottom left 25rw"
+at 31.000000
+paragraph "r32" h ltr
+align center
+region-background ff000000 15.000000 80.000000 60.000000 20.000000
+origin 15.000000 90.000000
+block center
+inline-size 60.000000
+text --- "bottom right 25rw"
+at 32.000000
+paragraph "r33" h ltr
+align center
+region-background ff000000 20.000000 55.000000 60.000000 20.000000
+origin 20.000000 65.000000
+block center
+inline-size 60.000000
+text --- "bottom 25rh center"
+at 33.000000
+paragraph "r34" h ltr
+align center
+region-background ff000000 0.000000 55.000000 60.000000 20.000000
+origin 0.000000 65.000000
+block center
+inline-size 60.000000
+text --- "bottom 25rh left"
+at 34.000000
+paragraph "r35" h ltr
+align center
+region-background ff000000 40.000000 55.000000 60.000000 20.000000
+origin 40.000000 65.000000
+block center
+inline-size 60.000000
+text --- "bottom 25rh right"
+at 35.000000
+paragraph "r36" h ltr
+align center
+region-background ff000000 20.000000 55.000000 60.000000 20.000000
+origin 20.000000 65.000000
+block center
+inline-size 60.000000
+text --- "center bottom 25rh"
+at 36.000000
+paragraph "r37" h ltr
+align center
+region-background ff000000 25.000000 40.000000 60.000000 20.000000
+origin 25.000000 50.000000
+block center
+inline-size 60.000000
+text --- "center left 25rw"
+at 37.000000
+paragraph "r38" h ltr
+align center
+region-background ff000000 15.000000 40.000000 60.000000 20.000000
+origin 15.000000 50.000000
+block center
+inline-size 60.000000
+text --- "center right 25rw"
+at 38.000000
+paragraph "r39" h ltr
+align center
+region-background ff000000 20.000000 25.000000 60.000000 20.000000
+origin 20.000000 35.000000
+block center
+inline-size 60.000000
+text --- "center top 25rh"
+at 39.000000
+paragraph "r40" h ltr
+align center
+region-background ff000000 0.000000 55.000000 60.000000 20.000000
+origin 0.000000 65.000000
+block center
+inline-size 60.000000
+text --- "left bottom 25rh"
+at 40.000000
+paragraph "r41" h ltr
+align center
+region-background ff000000 0.000000 25.000000 60.000000 20.000000
+origin 0.000000 35.000000
+block center
+inline-size 60.000000
+text --- "left top 25rh"
+at 41.000000
+paragraph "r42" h ltr
+align center
+region-background ff000000 25.000000 80.000000 60.000000 20.000000
+origin 25.000000 90.000000
+block center
+inline-size 60.000000
+text --- "left 25rw bottom"
+at 42.000000
+paragraph "r43" h ltr
+align center
+region-background ff000000 25.000000 40.000000 60.000000 20.000000
+origin 25.000000 50.000000
+block center
+inline-size 60.000000
+text --- "left 25rw center"
+at 43.000000
+paragraph "r44" h ltr
+align center
+region-background ff000000 25.000000 0.000000 60.000000 20.000000
+origin 25.000000 10.000000
+block center
+inline-size 60.000000
+text --- "left 25rw top"
+at 44.000000
+paragraph "r45" h ltr
+align center
+region-background ff000000 40.000000 55.000000 60.000000 20.000000
+origin 40.000000 65.000000
+block center
+inline-size 60.000000
+text --- "right bottom 25rh"
+at 45.000000
+paragraph "r46" h ltr
+align center
+region-background ff000000 40.000000 25.000000 60.000000 20.000000
+origin 40.000000 35.000000
+block center
+inline-size 60.000000
+text --- "right top 25rh"
+at 46.000000
+paragraph "r47" h ltr
+align center
+region-background ff000000 15.000000 80.000000 60.000000 20.000000
+origin 15.000000 90.000000
+block center
+inline-size 60.000000
+text --- "right 25rw bottom"
+at 47.000000
+paragraph "r48" h ltr
+align center
+region-background ff000000 15.000000 40.000000 60.000000 20.000000
+origin 15.000000 50.000000
+block center
+inline-size 60.000000
+text --- "right 25rw center"
+at 48.000000
+paragraph "r49" h ltr
+align center
+region-background ff000000 15.000000 0.000000 60.000000 20.000000
+origin 15.000000 10.000000
+block center
+inline-size 60.000000
+text --- "right 25rw top"
+at 49.000000
+paragraph "r50" h ltr
+align center
+region-background ff000000 25.000000 0.000000 60.000000 20.000000
+origin 25.000000 10.000000
+block center
+inline-size 60.000000
+text --- "top left 25rw"
+at 50.000000
+paragraph "r51" h ltr
+align center
+region-background ff000000 15.000000 0.000000 60.000000 20.000000
+origin 15.000000 10.000000
+block center
+inline-size 60.000000
+text --- "top right 25rw"
+at 51.000000
+paragraph "r52" h ltr
+align center
+region-background ff000000 20.000000 25.000000 60.000000 20.000000
+origin 20.000000 35.000000
+block center
+inline-size 60.000000
+text --- "top 25rh center"
+at 52.000000
+paragraph "r53" h ltr
+align center
+region-background ff000000 0.000000 25.000000 60.000000 20.000000
+origin 0.000000 35.000000
+block center
+inline-size 60.000000
+text --- "top 25rh left"
+at 53.000000
+paragraph "r54" h ltr
+align center
+region-background ff000000 40.000000 25.000000 60.000000 20.000000
+origin 40.000000 35.000000
+block center
+inline-size 60.000000
+text --- "top 25rh right"
+at 54.000000
+paragraph "r55" h ltr
+align center
+region-background ff000000 25.000000 55.000000 60.000000 20.000000
+origin 25.000000 65.000000
+block center
+inline-size 60.000000
+text --- "bottom 25rh left 25rw"
+at 55.000000
+paragraph "r56" h ltr
+align center
+region-background ff000000 15.000000 55.000000 60.000000 20.000000
+origin 15.000000 65.000000
+block center
+inline-size 60.000000
+text --- "bottom 25rh right 25rw"
+at 56.000000
+paragraph "r57" h ltr
+align center
+region-background ff000000 25.000000 55.000000 60.000000 20.000000
+origin 25.000000 65.000000
+block center
+inline-size 60.000000
+text --- "left 25rw bottom 25rh"
+at 57.000000
+paragraph "r58" h ltr
+align center
+region-background ff000000 15.000000 55.000000 60.000000 20.000000
+origin 15.000000 65.000000
+block center
+inline-size 60.000000
+text --- "right 25rw bottom 25rh"
+at 58.000000
+paragraph "r59" h ltr
+align center
+region-background ff000000 25.000000 25.000000 60.000000 20.000000
+origin 25.000000 35.000000
+block center
+inline-size 60.000000
+text --- "top 25rh left 25rw"
+at 59.000000
+paragraph "r60" h ltr
+align center
+region-background ff000000 15.000000 25.000000 60.000000 20.000000
+origin 15.000000 35.000000
+block center
+inline-size 60.000000
+text --- "top 25rh right 25rw"
+at 60.000000
+paragraph "r61" h ltr
+align center
+region-background ff000000 25.000000 25.000000 60.000000 20.000000
+origin 25.000000 35.000000
+block center
+inline-size 60.000000
+text --- "left 25rw top 25rh"
+at 61.000000
+paragraph "r62" h ltr
+align center
+region-background ff000000 15.000000 25.000000 60.000000 20.000000
+origin 15.000000 35.000000
+block center
+inline-size 60.000000
+text --- "right 25rw top 25rh"
+at 62.000000

@@ -29,10 +29,11 @@ MINIMUM_PARTS = 3
 JOIN_STARTUP_SECONDS = 3.0
 JOIN_TOLERANCE_US = 500000
 PART_ORIGIN = {"part_hold_back_seconds": 4.0, "hold_hinted_parts": True}
+RECOVERY_ORIGIN = {**PART_ORIGIN, "discontinuity_every": len(SEGMENT_NAMES)}
 FAILING_HINT_ORIGIN = {"part_hold_back_seconds": 4.0}
 STEP_ORIGIN = {"part_hold_back_seconds": 4.0, "history_segments": 0,
                "discontinuity_every": len(SEGMENT_NAMES)}
-STEP_SEGMENT_BYTES = (150000, 350000)
+STEP_SEGMENT_BYTES = (190000, 350000)
 STEP_LOOPS = 5
 STEP_LINK = ((0.0, 5000000), (8.0, 1250000), (16.0, 5000000))
 STEP_RENDITIONS = [0, 1, 0, 1]
@@ -43,7 +44,7 @@ SETTLED_TOLERANCE_US = 500000
 
 class Scenario:
     def __init__(self, name, faults=(), options=(), check=None, origin=None,
-                 renditions=False, capture_evidence=False, link=None):
+                 renditions=False, capture_evidence=False, link=None, loops=1):
         self.name = name
         self.renditions = renditions
         self.link = link
@@ -52,6 +53,7 @@ class Scenario:
         self.options = options
         self.check = check
         self.origin = origin or {}
+        self.loops = loops
 
 
 def first_blocking_index(playlist):
@@ -147,18 +149,23 @@ def check_recovery_playback(origin, evidence, failed, recovered):
     if playing is None or ended is None:
         return ["missing playing or ended event in recovery evidence"]
     problems = []
-    if not (playing <= failed.replied_at_ns <= recovered.received_at_ns
-            <= recovered.replied_at_ns < ended):
+    reload_sent = recovered.sent_at_ns
+    if reload_sent is None or not (
+            playing <= failed.replied_at_ns <= recovered.received_at_ns
+            <= reload_sent < ended):
         problems.append("the reload did not start after the fault reply and finish during playback")
-    if not any(request.status == 200
-               and recovered.replied_at_ns <= request.received_at_ns
-               <= request.replied_at_ns < ended
-               for _, request in part_requests(origin)):
+    first_part_sent = min(
+        (request.sent_at_ns for _, request in part_requests(origin)
+         if request.status == 200 and request.sent_at_ns is not None
+         and reload_sent is not None and reload_sent <= request.received_at_ns
+         and request.sent_at_ns < ended),
+        default=None)
+    if first_part_sent is None:
         problems.append("no partial segment received a 200 response after playlist recovery")
-    if not any(record["kind"] == "video_presented"
-               and recovered.replied_at_ns <= record["t"] < ended
-               for record in evidence):
-        problems.append("no video frame was presented after playlist recovery")
+    elif not any(record["kind"] == "video_presented"
+                 and first_part_sent < record["t"] < ended
+                 for record in evidence):
+        problems.append("no video frame was presented after the post-recovery part transfer")
     waiting = [event for event in events
                if playing <= event["t"] <= ended and event["event"] == "waiting"]
     if waiting:
@@ -167,8 +174,11 @@ def check_recovery_playback(origin, evidence, failed, recovered):
     if any(record["kind"] == "lost" for record in evidence):
         problems.append("the recovery evidence lost records")
     media = origin.media_requests()
-    problems.extend(f"{path} fetched {media.count(path)} times"
-                    for path in LIVE_SEGMENTS if media.count(path) > 1)
+    for msn in range(origin.history_segments,
+                     origin.history_segments + len(origin.segments)):
+        path = "/" + origin.segment_uri(msn)
+        if media.count(path) > 1:
+            problems.append(f"{path} fetched {media.count(path)} times")
     return problems
 
 
@@ -345,11 +355,13 @@ def check_rendition_switch(origin, evidence):
 
 def check_bandwidth_step(origin, evidence):
     problems = []
-    renditions = [event["index"] for event in evidence
-                  if event["kind"] == "rendition"]
+    switches = [event for event in evidence if event["kind"] == "rendition"]
+    renditions = [event["index"] for event in switches]
     if renditions != STEP_RENDITIONS:
+        first = next((event["t"] for event in evidence if "t" in event), 0)
+        times = [round((event["t"] - first) / 1e9, 1) for event in switches]
         problems.append(f"expected renditions {STEP_RENDITIONS} on screen, "
-                        f"saw {renditions}")
+                        f"saw {renditions} at {times} s")
     playing = next((position for position, event in enumerate(evidence)
                     if event.get("event") == "playing"), None)
     if playing is None:
@@ -398,19 +410,21 @@ SCENARIOS = {scenario.name: scenario for scenario in (
              faults=(ll_hls_origin.Fault("delta", 1, extra_skipped=100),),
              check=check_missing_history),
     Scenario("bad-request", faults=(ll_hls_origin.Fault("blocking", 5, status=400),),
-             origin=PART_ORIGIN, check=check_bad_request, capture_evidence=True),
+             origin=RECOVERY_ORIGIN, check=check_bad_request, capture_evidence=True,
+             loops=2),
     Scenario("unavailable",
              faults=(ll_hls_origin.Fault("blocking", 5, status=503,
                                          hold_parts=UNAVAILABLE_HOLD_PARTS),),
-             origin=PART_ORIGIN, options=OUTAGE_OPTIONS,
-             check=check_unavailable, capture_evidence=True),
+             origin=RECOVERY_ORIGIN, options=OUTAGE_OPTIONS,
+             check=check_unavailable, capture_evidence=True, loops=2),
     Scenario("parts", origin=PART_ORIGIN, check=check_parts),
     Scenario("failing-hints", origin=FAILING_HINT_ORIGIN,
              check=check_failing_hints),
     Scenario("rendition-switch", origin=PART_ORIGIN, renditions=True,
              check=check_rendition_switch),
     Scenario("bandwidth-step", origin=STEP_ORIGIN, renditions=True,
-             link=STEP_LINK, check=check_bandwidth_step),
+             link=STEP_LINK, options=("--set", "abr.ll.estimator=request"),
+             check=check_bandwidth_step),
     Scenario("no-preload-hints", origin=PART_ORIGIN,
              options=("--set", "hls.ll.preload_hints=false"),
              check=check_no_hints),
@@ -418,7 +432,8 @@ SCENARIOS = {scenario.name: scenario for scenario in (
 
 
 def run_scenario(executable, fixtures, scenario):
-    segments = [(fixtures / name).read_bytes() for name in SEGMENT_NAMES]
+    segments = [(fixtures / name).read_bytes()
+                for name in SEGMENT_NAMES] * scenario.loops
     origin_options = dict(scenario.origin)
     if scenario.renditions:
         origin_options["renditions"] = [

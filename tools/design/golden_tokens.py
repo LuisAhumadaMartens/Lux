@@ -7,8 +7,14 @@ import re
 import subprocess
 import sys
 
+import error_defaults
+import notice_defaults
+import skip_defaults
+import replay_defaults
+import up_next_defaults
+import volume_defaults
 from token_languages import override_chain
-from token_model import CSS_FAMILIES
+from token_model import CSS_FAMILIES, SYSTEM_FONT_NAMES
 from color_gamut import gamut_map, narrowest_gamut, oklch_endpoint, rounded_oklch, to_xyz
 from token_model import CSS_PATH, MEDIA, REM_PIXELS, ROOT, SUPPORTS, alias_path, load
 
@@ -330,7 +336,19 @@ def css_value(kind, text):
     fail(f"token type {kind} has no CSS parser")
 
 
+def css_oklch(shown):
+    syntax, (space, components, alpha) = shown
+    if syntax == "oklch":
+        lightness, chroma, hue = components
+        components = [round(lightness, 6), round(chroma, 4), round(hue, 4)]
+    return syntax, (space, components, alpha)
+
+
 def displayed(color, authored, level):
+    return css_oklch(resolved_display(color, authored, level))
+
+
+def resolved_display(color, authored, level):
     alpha, space = color["alpha"], authored["colorSpace"]
     fallback = None, ("srgb", color["srgb"], alpha)
     if space == "oklch":
@@ -372,7 +390,13 @@ def displayed_literals(colors, environment):
 def expected_css(token, index, catalogue, environment):
     value = token.values[index]
     if token.kind == "fontFamily":
-        return [CSS_FAMILIES.get(name, name) for name in value if CSS_FAMILIES.get(name, name)]
+        names = []
+        for name in value:
+            if name == "system":
+                names.extend(SYSTEM_FONT_NAMES)
+            elif CSS_FAMILIES.get(name, name):
+                names.append(CSS_FAMILIES.get(name, name))
+        return names
     if token.kind not in {"color", "shadow"}:
         return value
     authored = token.authored[index]
@@ -433,16 +457,25 @@ def environments(catalogue, index):
                         }
 
 
-def check_css(catalogue, text):
+def check_css(catalogue, text, fixed_properties=None):
     problems = []
+    fixed = (
+        error_defaults.CSS_BASE + error_defaults.render_css() + notice_defaults.render_css()
+        + skip_defaults.render_css() + volume_defaults.render_css())
+    if text.startswith(fixed):
+        text = error_defaults.CSS_BASE + text.removeprefix(fixed)
+    else:
+        problems.append("fixed playback error defaults differ from their generator")
     rules = parse_css(text)
     expected_names = {
         token.css: token for token in catalogue.tokens if token.replacement is None
     }
+    fixed = {} if fixed_properties is None else fixed_properties
+    all_names = set(expected_names) | set(fixed)
     deprecated = {token.css for token in catalogue.tokens if token.replacement is not None}
     declared = {name for rule in rules for name, _ in rule["declarations"]}
-    if declared - set(expected_names):
-        problems.append(f"unexpected custom properties {sorted(declared - set(expected_names))[:5]}")
+    if declared - all_names:
+        problems.append(f"unexpected custom properties {sorted(declared - all_names)[:5]}")
     if declared & deprecated:
         problems.append(f"deprecated aliases are declared: {sorted(declared & deprecated)}")
     for index in range(len(catalogue.selections)):
@@ -453,10 +486,14 @@ def check_css(catalogue, text):
                 where += " " + ", ".join(sorted(environment["supports"]))
             if environment["preferences"]:
                 where += " " + ",".join(sorted(environment["preferences"]))
-            missing = set(expected_names) - set(properties)
+            missing = all_names - set(properties)
             if missing:
                 problems.append(f"{where}: missing {sorted(missing)[:5]}")
                 continue
+            for name, expected in fixed.items():
+                actual = properties[name]
+                if actual != expected:
+                    problems.append(f"{where}: {name} is {actual!r}, expected {expected!r}")
             for name, token in expected_names.items():
                 try:
                     actual = css_value(token.kind, substitute(properties[name], properties))
@@ -481,11 +518,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
-        catalogue = load(root / "themes/classic/tokens")
+        catalogue = load(root / "tools/design/tokens")
         if args.css is not None:
             label = "css"
             css = root / CSS_PATH if args.css is True else args.css
-            problems = check_css(catalogue, css.read_text(encoding="utf-8"))
+            fixed = replay_defaults.css_properties(replay_defaults.load(root))
+            fixed.update(up_next_defaults.css_properties(up_next_defaults.load(root)))
+            problems = check_css(catalogue, css.read_text(encoding="utf-8"), fixed)
         else:
             if args.run:
                 output = subprocess.run(

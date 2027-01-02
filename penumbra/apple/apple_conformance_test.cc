@@ -11,6 +11,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -25,8 +27,11 @@
 #include "gtest/gtest.h"
 #include "loopback_http_server.h"
 #include "penumbra/apple/apple_port.h"
+#include "penumbra/apple/capability_provider.h"
 #include "penumbra/apple/sample_buffer_session.h"
 #include "penumbra/apple/sample_buffer_video_feed.h"
+#include "penumbra/interface/components.h"
+#include "penumbra/interface/decoded_frame.h"
 #include "penumbra/interface/encoded_sample.h"
 #include "penumbra/interface/media_time.h"
 #include "penumbra/interface/player.h"
@@ -328,6 +333,87 @@ std::string RangeResponse(std::string_view content, std::string_view head) {
                   content.substr(first, last - first + 1));
 }
 
+constexpr int32_t kPictureSide = 16;
+
+DecodedVideoFrame PictureFor(const EncodedSample& sample) {
+  constexpr size_t kLuma = size_t{kPictureSide} * kPictureSide;
+  static const auto pixels =
+      std::make_shared<const std::vector<uint8_t>>(kLuma + (kLuma / 2), 128);
+  const std::span<const uint8_t> bytes(*pixels);
+  DecodedVideoFrame frame;
+  frame.presentation_time = ToMediaTime(sample.pts, Rounding::kNearest)
+                                .value_or(MediaTime::Unknown());
+  frame.duration = ToTimeDelta(sample.duration, Rounding::kNearest)
+                       .value_or(TimeDelta::Unknown());
+  frame.width = kPictureSide;
+  frame.height = kPictureSide;
+  frame.format = PixelFormat::kI420;
+  frame.planes = {
+      {{.data = bytes.data(), .stride = kPictureSide},
+       {.data = bytes.subspan(kLuma).data(), .stride = kPictureSide / 2},
+       {.data = bytes.subspan(kLuma + (kLuma / 4)).data(),
+        .stride = kPictureSide / 2}}};
+  frame.storage = pixels;
+  return frame;
+}
+
+class EchoDecoder final : public Decoder {
+ public:
+  EchoDecoder(uint32_t track_id, SeekTicket ticket,
+              std::shared_ptr<DecoderCallbacks> callbacks)
+      : track_id_(track_id), ticket_(ticket), callbacks_(std::move(callbacks)) {
+    Ask();
+  }
+
+  absl::Status WriteSamples(SeekTicket ticket,
+                            std::span<const EncodedSample> samples) override {
+    for (const EncodedSample& sample : samples) {
+      static_cast<void>(callbacks_->OnDecoded(
+          {.ticket = ticket, .detail = PictureFor(sample)}));
+    }
+    Ask();
+    return absl::OkStatus();
+  }
+  absl::Status EndOfStream(SeekTicket ticket) override {
+    return callbacks_->OnDecoded(
+        {.ticket = ticket,
+         .detail = StateChanged{.state = PlayerState::kEndOfStream,
+                                .track_id = track_id_}});
+  }
+  absl::Status Flush(SeekTicket ticket) override {
+    ticket_ = ticket;
+    Ask();
+    return absl::OkStatus();
+  }
+  absl::Status Stop() override { return absl::OkStatus(); }
+
+ private:
+  void Ask() {
+    static_cast<void>(callbacks_->OnDecoded(
+        {.ticket = ticket_,
+         .detail = NeedsData{.track_id = track_id_, .max_samples = 8}}));
+  }
+
+  uint32_t track_id_;
+  SeekTicket ticket_;
+  std::shared_ptr<DecoderCallbacks> callbacks_;
+};
+
+class NoSystemVideoProbe final : public PlatformProbe {
+ public:
+  [[nodiscard]] bool IsHardwareDecodeSupported(CodecId codec) const override {
+    static_cast<void>(codec);
+    return false;
+  }
+  [[nodiscard]] DecodeSessionKind ProbeDecodeSession(
+      const StreamInfo& stream) const override {
+    return stream.type() == StreamType::kVideo ? DecodeSessionKind::kNone
+                                               : DecodeSessionKind::kUnknown;
+  }
+  [[nodiscard]] int32_t MaximumOutputChannels() const override { return 2; }
+  [[nodiscard]] bool EligibleForHdrPlayback() const override { return false; }
+};
+
 class AppleHarness final : public conformance::PortHarness {
  public:
   AppleHarness(std::shared_ptr<HoldingRunner> runner,
@@ -470,12 +556,23 @@ class AppleHarness final : public conformance::PortHarness {
   Clip audio_clip_ = LoadClip("aac_lc.m4a", StreamType::kAudio, kAudioTrackId);
 };
 
-std::unique_ptr<conformance::PortHarness> CreateHarness(
-    const std::shared_ptr<ControlTaskRunner>& control) {
+std::unique_ptr<conformance::PortHarness> CreateHarnessFor(
+    const std::shared_ptr<ControlTaskRunner>& control, bool software_video) {
   auto runner = std::make_shared<HoldingRunner>(control);
   auto registry = std::make_shared<SessionRegistry>();
   ApplePortOptions options;
   options.player_options.enqueue_ahead = TimeDelta::FromSeconds(5);
+  if (software_video) {
+    options.probe = std::make_shared<NoSystemVideoProbe>();
+    options.software_video = {
+        .codecs = {CodecId::kH264},
+        .factory = [](const StreamConfig& config, SeekTicket ticket,
+                      std::shared_ptr<DecoderCallbacks> callbacks)
+            -> absl::StatusOr<std::unique_ptr<Decoder>> {
+          return std::unique_ptr<Decoder>(std::make_unique<EchoDecoder>(
+              config.info.track_id, ticket, std::move(callbacks)));
+        }};
+  }
   options.session_factory = [registry](bool has_video, bool has_audio)
       -> absl::StatusOr<std::unique_ptr<SampleBufferSession>> {
     return std::make_unique<RegisteredSession>(registry, has_video, has_audio);
@@ -494,17 +591,35 @@ std::unique_ptr<conformance::PortHarness> CreateHarness(
                                         *std::move(port));
 }
 
+std::unique_ptr<conformance::PortHarness> CreateHarness(
+    const std::shared_ptr<ControlTaskRunner>& control) {
+  return CreateHarnessFor(control, false);
+}
+
+std::unique_ptr<conformance::PortHarness> CreateSoftwareVideoHarness(
+    const std::shared_ptr<ControlTaskRunner>& control) {
+  return CreateHarnessFor(control, true);
+}
+
 const std::vector<conformance::PortCase>& Cases() {
   using conformance::Capability;
+  static const std::set<Capability> capabilities = {
+      Capability::kAsyncGrants,
+      Capability::kPunchOutOutput,
+      Capability::kPresentationFixture,
+      Capability::kErrorInjection,
+      Capability::kHttpFixture,
+      Capability::kByteStreamFixture,
+      Capability::kByteStreamErrorFixture,
+      Capability::kByteStreamHttpRangeFixture};
   static const std::vector<conformance::PortCase> cases = {
       {.name = "AppleSampleBuffer",
        .factory = CreateHarness,
-       .capabilities = {Capability::kAsyncGrants, Capability::kPunchOutOutput,
-                        Capability::kPresentationFixture,
-                        Capability::kErrorInjection, Capability::kHttpFixture,
-                        Capability::kByteStreamFixture,
-                        Capability::kByteStreamErrorFixture,
-                        Capability::kByteStreamHttpRangeFixture},
+       .capabilities = capabilities,
+       .capability_query_budget = absl::Milliseconds(1)},
+      {.name = "AppleSoftwareVideo",
+       .factory = CreateSoftwareVideoHarness,
+       .capabilities = capabilities,
        .capability_query_budget = absl::Milliseconds(1)}};
   return cases;
 }

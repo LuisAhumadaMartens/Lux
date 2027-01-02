@@ -21,6 +21,7 @@ add_executable(umbra_theme_unittests
   resolver_test.cc
   section_decode_test.cc
   semantic_version_test.cc
+  store_test.cc
   svg_icon_test.cc
   svg_writer_test.cc
   theme_fonts_test.cc
@@ -45,6 +46,40 @@ gtest_discover_tests(umbra_theme_unittests
   DISCOVERY_TIMEOUT 60
   PROPERTIES TIMEOUT 300)
 
+if(TARGET umbra::theme_font_sanitiser)
+  target_link_libraries(umbra_theme_unittests PRIVATE umbra::theme_font_sanitiser)
+  add_executable(umbra_theme_font_sanitiser_tests font_sanitiser_test.cc)
+  target_compile_definitions(umbra_theme_font_sanitiser_tests PRIVATE
+    LUX_TEST_FONT_DIR="${PROJECT_SOURCE_DIR}/test/antumbra/desktop_ui/captions")
+  target_link_libraries(umbra_theme_font_sanitiser_tests PRIVATE
+    umbra::theme umbra::theme_font_sanitiser GTest::gtest_main)
+  lux_target_options(umbra_theme_font_sanitiser_tests)
+  lux_disable_exceptions(umbra_theme_font_sanitiser_tests)
+  gtest_discover_tests(umbra_theme_font_sanitiser_tests
+    TEST_PREFIX "umbra_theme_font_sanitiser_tests."
+    DISCOVERY_TIMEOUT 60
+    PROPERTIES TIMEOUT 300)
+else()
+  target_sources(umbra_theme_unittests PRIVATE
+    "${PROJECT_SOURCE_DIR}/umbra/theme/font_sfnt.cc")
+endif()
+
+if(EMSCRIPTEN)
+  return()
+endif()
+
+if(LUX_BUILD_UI)
+  add_executable(embedded_theme_benchmark embedded_theme_benchmark.cc)
+  target_link_libraries(embedded_theme_benchmark PRIVATE
+    umbra::embedded_themes umbra::theme_runtime umbra::theme_icons
+    benchmark::benchmark_main)
+  lux_target_options(embedded_theme_benchmark)
+  add_test(NAME embedded_theme_benchmark
+    COMMAND embedded_theme_benchmark --benchmark_min_time=0.01s)
+  set_tests_properties(embedded_theme_benchmark PROPERTIES
+    LABELS benchmark FAIL_REGULAR_EXPRESSION "ERROR OCCURRED")
+endif()
+
 set(_themes_script "${PROJECT_SOURCE_DIR}/test/build/themes/select_themes.cmake")
 foreach(_case default given empty_without_renderer)
   add_test(NAME "lux_themes_selection.${_case}"
@@ -66,16 +101,16 @@ if(LUX_THEME_TOOL OR (LUX_PORT STREQUAL "desktop"
     AND NOT CMAKE_CROSSCOMPILING))
   set(_second "${CMAKE_CURRENT_BINARY_DIR}/second_theme/second")
   file(REMOVE_RECURSE "${_second}")
-  file(COPY "${PROJECT_SOURCE_DIR}/themes/classic/" DESTINATION "${_second}")
-  file(GLOB_RECURSE _classic_files "${PROJECT_SOURCE_DIR}/themes/classic/*")
+  file(COPY "${PROJECT_SOURCE_DIR}/themes/daylight/" DESTINATION "${_second}")
+  file(GLOB_RECURSE _daylight_files "${PROJECT_SOURCE_DIR}/themes/daylight/*")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-    ${_classic_files})
+    ${_daylight_files})
   file(READ "${_second}/theme.json" _second_manifest)
-  string(REPLACE "cat.lux.theme.classic" "cat.lux.theme.second"
+  string(REPLACE "cat.lux.theme.daylight" "cat.lux.theme.second"
     _second_manifest "${_second_manifest}")
   file(WRITE "${_second}/theme.json" "${_second_manifest}")
   lux_embed_themes(umbra_theme_test_embedded
-    FOLDERS themes/classic "${_second}")
+    FOLDERS themes/daylight "${_second}")
   add_executable(umbra_embedded_themes_unittests embedded_themes_test.cc)
   target_compile_definitions(umbra_embedded_themes_unittests PRIVATE
     LUX_OFFICIAL_THEMES="${PROJECT_SOURCE_DIR}/themes")
@@ -85,20 +120,6 @@ if(LUX_THEME_TOOL OR (LUX_PORT STREQUAL "desktop"
   lux_disable_exceptions(umbra_embedded_themes_unittests)
   gtest_discover_tests(umbra_embedded_themes_unittests
     TEST_PREFIX "umbra_embedded_themes_unittests."
-    DISCOVERY_TIMEOUT 60
-    PROPERTIES TIMEOUT 300)
-endif()
-
-if(TARGET umbra::theme_font_sanitiser)
-  add_executable(umbra_theme_font_sanitiser_tests font_sanitiser_test.cc)
-  target_compile_definitions(umbra_theme_font_sanitiser_tests PRIVATE
-    LUX_TEST_FONT_DIR="${PROJECT_SOURCE_DIR}/test/antumbra/desktop_ui/captions")
-  target_link_libraries(umbra_theme_font_sanitiser_tests PRIVATE
-    umbra::theme_font_sanitiser GTest::gtest_main)
-  lux_target_options(umbra_theme_font_sanitiser_tests)
-  lux_disable_exceptions(umbra_theme_font_sanitiser_tests)
-  gtest_discover_tests(umbra_theme_font_sanitiser_tests
-    TEST_PREFIX "umbra_theme_font_sanitiser_tests."
     DISCOVERY_TIMEOUT 60
     PROPERTIES TIMEOUT 300)
 endif()

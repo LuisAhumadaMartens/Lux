@@ -6,7 +6,7 @@ These types carry the ad-break table that
 are in seconds. They are experimental extensions with no HTML counterpart.
 
 \struct umbra::player::StitchedAdBreak
-An ad break stitched into the stream, as a DAI provider or the app's cue points describe it.
+An ad break stitched into the stream, as an SSAI provider such as IMA DAI or the app's cue points describe it.
 
 \var umbra::player::StitchedAdBreak::id
 The identifier of the break, as the provider or the cue point names it.
@@ -33,35 +33,35 @@ seeks and rates above 1 are rejected.
 Whether a seek may not pass the break without playing it, as the HLS `X-RESTRICT` attribute's `JUMP` value or DASH
 `noJump` says.
 
-\struct umbra::player::InterstitialAdBreak
+\struct umbra::player::ServerGuidedAdBreak
 A server-guided break, such as an HLS interstitial that plays in place on the same pipeline, placed by content time.
 
-\var umbra::player::InterstitialAdBreak::id
+\var umbra::player::ServerGuidedAdBreak::id
 The identifier of the break, as the `ID` attribute of the interstitial names it.
 
-\var umbra::player::InterstitialAdBreak::content_start
+\var umbra::player::ServerGuidedAdBreak::content_start
 The content time at which the break starts, which is the time `currentTime` reports for server-guided breaks.
 
-\var umbra::player::InterstitialAdBreak::duration
+\var umbra::player::ServerGuidedAdBreak::duration
 The length of the ad media the stream plays for the break, in seconds.
 
-\var umbra::player::InterstitialAdBreak::resume_offset
+\var umbra::player::ServerGuidedAdBreak::resume_offset
 How far content moves on while the break plays, in seconds, as `X-RESUME-OFFSET` gives it. Empty means the break
 replaces its own duration of content, and 0 means it is inserted without replacing any.
 
-\var umbra::player::InterstitialAdBreak::skip_control_offset
+\var umbra::player::ServerGuidedAdBreak::skip_control_offset
 How far into the break, in seconds, the skip control opens, as the `X-SKIP-CONTROL-OFFSET` attribute gives it. Empty means the break has no skip
 control. Negative or non-finite values are rejected.
 
-\var umbra::player::InterstitialAdBreak::skip_control_duration
+\var umbra::player::ServerGuidedAdBreak::skip_control_duration
 How long the skip control stays open, in seconds, as the `X-SKIP-CONTROL-DURATION` attribute gives it. Empty means it stays open to the end of the
 break. It needs an offset and must be positive.
 
-\var umbra::player::InterstitialAdBreak::restrict_skip
+\var umbra::player::ServerGuidedAdBreak::restrict_skip
 Whether the break may not be skipped, as the `X-RESTRICT` attribute's `SKIP` value says. While it plays, forward seeks
 and rates above 1 are rejected.
 
-\var umbra::player::InterstitialAdBreak::restrict_jump
+\var umbra::player::ServerGuidedAdBreak::restrict_jump
 Whether a seek may not pass the break without playing it, as the `X-RESTRICT` attribute's `JUMP` value says.
 
 \struct umbra::player::ClientSideAdBreak
@@ -82,17 +82,19 @@ The identifier of the break.
 \var umbra::player::AdBreakInfo::start
 The start of the break in presentation time. For server-guided breaks that is the stream's time, not `currentTime`,
 which reports content time. A client-side break takes no presentation time, so its start, end, content start and
-content resume are all the content time at which it plays.
+content resume are all the content time at which it plays. For a native URL player the start is the scheduled
+position on the primary item.
 
 \var umbra::player::AdBreakInfo::end
-The end of the break in presentation time.
+The end of the break in presentation time. For a native URL player this is the scheduled start plus the reported
+break duration, or NaN while that duration is unknown.
 
 \var umbra::player::AdBreakInfo::content_start
 The content time reported while the break plays. Content time stays there until the break ends.
 
 \var umbra::player::AdBreakInfo::content_resume
 The content time at which content continues after the break. It equals `content_start` for a stitched break and for an
-inserted server-guided break.
+inserted server-guided break. A native URL player reports NaN while the resume offset is unknown.
 
 \var umbra::player::AdBreakInfo::skip_control_offset
 How far into the break the skip control opens, in seconds, or empty when the break has none.

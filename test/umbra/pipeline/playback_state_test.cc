@@ -90,6 +90,7 @@ TEST(StateTrackerTest, RecordsLegalTransitionsInOrder) {
   EXPECT_EQ(tracker.GetState(), S::kReady);
 }
 
+#if GTEST_HAS_DEATH_TEST
 TEST(StateTrackerDeathTest, IllegalTransitionIsAProgrammingError) {
   StateTracker tracker;
   EXPECT_DEBUG_DEATH(tracker.Transition(S::kPlaying), "");
@@ -101,6 +102,7 @@ TEST(StateTrackerDeathTest, LeavingErrorForAnythingButIdleIsRejected) {
   tracker.Transition(S::kError);
   EXPECT_DEBUG_DEATH(tracker.Transition(S::kPlaying), "");
 }
+#endif
 
 }
 }

@@ -1,0 +1,15 @@
+presentation type=static duration_us=90500000
+period id=dash/i/0 start_us=0 duration_us=90500000
+set id=dash/%230 type=audio language=en roles=main
+track id=dash/%230/aac-48 codecs=mp4a.40.2 bandwidth=48000 sample_rate=24000 channels=2
+addressing=segment-base-index period_start_us=0 time_base=1/1 time_offset=0
+init=https://media.example/segmentbase/audio/tone_48k.mp4 bytes=0-743
+index=https://media.example/segmentbase/audio/tone_48k.mp4 bytes=744-1011 exact=false
+track id=dash/%230/aac-96 codecs=mp4a.40.2 bandwidth=96000 sample_rate=44100 channels=2
+addressing=segment-base-index period_start_us=0 time_base=1/1 time_offset=0
+init=https://media.example/segmentbase/audio/tone_96k.mp4 bytes=0-759
+index=https://media.example/segmentbase/audio/tone_96k.mp4 bytes=760-1027 exact=false
+track id=dash/%230/aac-128 codecs=mp4a.40.2 bandwidth=128000 sample_rate=48000 channels=2
+addressing=segment-base-index period_start_us=0 time_base=1/1 time_offset=0
+init=https://media.example/segmentbase/audio/tone_128k.mp4 bytes=0-775
+index=https://media.example/segmentbase/audio/tone_128k.mp4 bytes=776-1043 exact=false

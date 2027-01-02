@@ -30,4 +30,10 @@ object NativeTests {
 
     @JvmStatic
     external fun fetch(stack: Int, url: String): String
+
+    @JvmStatic
+    external fun fetchTwice(stack: Int, url: String): String
+
+    @JvmStatic
+    external fun fetchWithCookie(stack: Int, url: String, cookie: String): String
 }

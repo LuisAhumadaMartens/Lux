@@ -13,14 +13,18 @@
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "json_access.h"
+#include "penumbra/interface/crypto_provider.h"
 #include "umbra/base/json.h"
 #include "umbra/theme/bundle.h"
 #include "umbra/theme/colour.h"
+#include "umbra/theme/contract.h"
 #include "umbra/theme/feed.h"
+#include "umbra/theme/font_sanitiser.h"
 #include "umbra/theme/library.h"
 #include "umbra/theme/projection.h"
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/semantic_version.h"
+#include "umbra/theme/store.h"
 #include "umbra/theme/theme_files.h"
 
 namespace umbra::theme {
@@ -42,8 +46,19 @@ std::string Text(const base::JsonValue::Object& object, std::string_view name) {
 
 }
 
+ThemeRegistry::ThemeRegistry(ThemeLibrary embedded, Contract contract,
+                             penumbra::CryptoProvider* crypto)
+    : embedded_(std::move(embedded)),
+      contract_(std::move(contract)),
+      crypto_(crypto) {
+#ifdef LUX_THEME_FONTS
+  sanitiser_ = CreateOpenTypeSanitiser();
+#endif
+}
+
 bool ThemeRegistry::Register(const RegistrationRequest& request,
-                             std::vector<Diagnostic>& diagnostics) {
+                             std::vector<Diagnostic>& diagnostics,
+                             RegisteredTheme* registered) {
   if (!DigestMatches(request, diagnostics)) {
     return false;
   }
@@ -77,9 +92,13 @@ bool ThemeRegistry::Register(const RegistrationRequest& request,
   }
   next.id = Text(*root, "id");
   next.version = Text(*root, "version");
+  if (registered != nullptr) {
+    *registered = RegisteredTheme{.id = next.id, .version = next.version};
+  }
   if (!MayReplace(next, request, diagnostics)) {
     return false;
   }
+  next.fonts = next.resolver->LoadFonts(sanitiser_.get(), diagnostics);
   const auto held = std::ranges::find(entries_, next.id, &Entry::id);
   if (held == entries_.end()) {
     entries_.push_back(std::move(next));
@@ -143,6 +162,10 @@ const ThemeRegistry::Entry* ThemeRegistry::Find(std::string_view id) const {
   return found == entries_.end() ? nullptr : &*found;
 }
 
+bool ThemeRegistry::Holds(std::string_view id) const {
+  return Find(id) != nullptr;
+}
+
 bool ThemeRegistry::IsEmbedded(std::string_view id) const {
   const std::vector<ThemeInfo> themes = embedded_.Themes();
   return std::ranges::find(themes, id, &ThemeInfo::id) != themes.end();
@@ -178,7 +201,7 @@ std::unique_ptr<ThemeFeed> ThemeRegistry::Open(
     selection.options.assign(options.begin(), options.end());
     selection.palette = palette;
     return MakeThemeFeed(std::make_unique<ThemeResolver>(*entry->resolver),
-                         std::move(selection), diagnostics);
+                         std::move(selection), diagnostics, entry->fonts);
   }
   if (!IsEmbedded(wanted)) {
     Refuse(diagnostics, "theme.registry.unknown", "/id",

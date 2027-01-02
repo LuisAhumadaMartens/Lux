@@ -227,7 +227,10 @@ at 120 Hz, 144 Hz and above. Type and member names below are illustrative; #90 f
   `playback.sync.frame_drop_lateness_percent` (default 100, a percentage of the frame interval) sets the threshold.
   A frame less late than that is still shown.
 - When video falls more than 500 ms behind the clock (`playback.sync.keyframe_skip_lag_ms`, Media3's threshold), the
-  video decoder skips to the next keyframe and presentation resumes from there.
+  video decoder skips to the next keyframe and presentation resumes from there. The lag is the clock time minus the
+  presentation time of a decoded frame, measured while the clock runs, and a lag equal to the threshold still follows
+  the late-frame policy. The skip discards encoded video samples before the next keyframe, so they are never decoded,
+  and audio keeps playing and driving the clock throughout.
 - Audio is never dropped or paused to let video catch up.
 - Dropped frames, cadence-skipped frames and cadence breaks are counted separately in the frame counters and the
   statistics snapshot (ADR-0020).

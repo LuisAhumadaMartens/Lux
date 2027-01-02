@@ -15,6 +15,7 @@ import cat.lux.LuxUiScheme
 import cat.lux.LuxUiSection
 import cat.lux.LuxUiSlot
 import cat.lux.LuxUiTriState
+import cat.lux.core.renderer.LuxRendererContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -76,6 +77,20 @@ public class LuxUi internal constructor(
     private var stale = false
     private val clockOffsetUs: Long
 
+    public var contexts: LuxUiContexts =
+        LuxUiContexts(
+            density =
+                when (layout) {
+                    LuxUiLayout.Desktop -> LuxUiDensity.Desktop
+                    LuxUiLayout.Mobile -> LuxUiDensity.Phone
+                    LuxUiLayout.Tv -> LuxUiDensity.Tv
+                },
+        )
+        private set
+
+    private var hostContexts = contexts
+    private val rendererMotions = linkedMapOf<Any, LuxUiMotion>()
+
     public var listener: LuxUiEffectListener? = null
 
     private val mutableControls: MutableStateFlow<LuxUiControls>
@@ -122,12 +137,20 @@ public class LuxUi internal constructor(
 
     @JvmOverloads
     public fun send(intent: LuxUiIntent, argument: Int = 0, value: Double = 0.0) {
+        val wasPlaying = !player.paused
         bindings.dispatch(live(), intent.value.toInt(), argument, value)
+        if (intent == LuxUiIntent.Pause || wasPlaying && player.paused) {
+            player.countPauseRequest()
+        }
         update()
     }
 
     public fun dispatchKey(key: String): Boolean {
+        val wasPlaying = !player.paused
         val handled = bindings.dispatchKey(live(), key.utf8())
+        if (handled && (key == PAUSE_KEY || wasPlaying && player.paused)) {
+            player.countPauseRequest()
+        }
         update()
         return handled
     }
@@ -137,12 +160,44 @@ public class LuxUi internal constructor(
         update()
     }
 
+    public fun reportPresentationAvailable(presentation: LuxUiPresentation, available: Boolean) {
+        val ui = live()
+        require(presentation != LuxUiPresentation.Inline) { "Inline presentation is always available" }
+        bindings.reportPresentationAvailable(ui, presentation.value.toInt(), available)
+        update()
+    }
+
     public fun reportGamut(gamut: LuxUiGamut) {
         bindings.reportGamut(live(), gamut.value.toInt())
         update()
     }
 
     public fun reportContexts(contexts: LuxUiContexts) {
+        applyContexts(contexts.withRendererMotion())
+        hostContexts = contexts
+        update()
+    }
+
+    @LuxRendererContext
+    @JvmSynthetic
+    public fun reportRendererMotion(renderer: Any, motion: LuxUiMotion?) {
+        if (isClosed) return
+        if (motion == null) {
+            rendererMotions.remove(renderer)
+        } else {
+            rendererMotions[renderer] = motion
+        }
+        val effective = hostContexts.withRendererMotion()
+        if (contexts != effective) {
+            applyContexts(effective)
+            update()
+        }
+    }
+
+    private fun LuxUiContexts.withRendererMotion(): LuxUiContexts =
+        rendererMotions.values.lastOrNull()?.let { copy(motion = it) } ?: this
+
+    private fun applyContexts(contexts: LuxUiContexts) {
         bindings.reportContexts(
             live(),
             contexts.scheme.value.toInt(),
@@ -151,7 +206,7 @@ public class LuxUi internal constructor(
             contexts.motion.value.toInt(),
             contexts.dynamicRange.value.toInt(),
         )
-        update()
+        this.contexts = contexts
     }
 
     public fun reportAdEvent(event: LuxUiProviderAdEvent) {
@@ -170,6 +225,11 @@ public class LuxUi internal constructor(
     }
 
     public fun nowUs(): Long = nanoTime() / NANOS_PER_MICRO + clockOffsetUs
+
+    public fun <T : Any> getSetting(key: LuxSettingKey<T>): T {
+        live()
+        return player.getSetting(key)
+    }
 
     @JvmOverloads
     public fun registerControl(
@@ -206,6 +266,7 @@ public class LuxUi internal constructor(
 
     internal fun release() {
         handle = 0
+        rendererMotions.clear()
         listener = null
         if (player.ui === this) {
             player.ui = null
@@ -288,5 +349,6 @@ public class LuxUi internal constructor(
         private const val FRAME_LONG_COUNT = 8
         private const val EFFECT_LONG_COUNT = 4
         private const val NANOS_PER_MICRO = 1000L
+        private const val PAUSE_KEY = "MediaPause"
     }
 }

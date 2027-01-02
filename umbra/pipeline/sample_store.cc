@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
+#include <span>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -21,6 +24,26 @@
 
 namespace umbra::pipeline {
 namespace {
+
+absl::Status CheckReplacement(std::uint32_t track_id,
+                              std::span<const penumbra::EncodedSample> samples,
+                              std::optional<penumbra::MediaTime> recall_from,
+                              std::size_t renditions) {
+  if (recall_from.has_value() && !recall_from->is_finite()) {
+    return absl::InvalidArgumentError("recall position is not finite");
+  }
+  if (renditions != 0 && renditions != samples.size()) {
+    return absl::InvalidArgumentError(
+        "rendition provenance must match samples");
+  }
+  if (std::ranges::any_of(samples,
+                          [track_id](const penumbra::EncodedSample& sample) {
+                            return sample.track_id != track_id;
+                          })) {
+    return absl::InvalidArgumentError("sample belongs to another track");
+  }
+  return absl::OkStatus();
+}
 
 std::shared_ptr<const SampleRendition> RenditionAt(SampleRenditions renditions,
                                                    std::size_t index) {
@@ -238,8 +261,8 @@ bool SampleStore::Replacing(std::uint32_t track_id) const {
 
 absl::StatusOr<SampleStore::Splice> SampleStore::AppendReplacement(
     std::uint32_t track_id, std::vector<penumbra::EncodedSample> samples,
-    std::optional<penumbra::MediaTime> recall_from,
-    SampleRenditions renditions) {
+    std::optional<penumbra::MediaTime> recall_from, SampleRenditions renditions,
+    const SpliceGate& accept) {
   Track* track = Find(track_id);
   if (track == nullptr) {
     return absl::InvalidArgumentError("unknown track");
@@ -247,18 +270,10 @@ absl::StatusOr<SampleStore::Splice> SampleStore::AppendReplacement(
   if (!track->replacing) {
     return absl::FailedPreconditionError("track is not being replaced");
   }
-  if (recall_from.has_value() && !recall_from->is_finite()) {
-    return absl::InvalidArgumentError("recall position is not finite");
-  }
-  if (!renditions.empty() && renditions.size() != samples.size()) {
-    return absl::InvalidArgumentError(
-        "rendition provenance must match samples");
-  }
-  if (std::ranges::any_of(samples,
-                          [track_id](const penumbra::EncodedSample& sample) {
-                            return sample.track_id != track_id;
-                          })) {
-    return absl::InvalidArgumentError("sample belongs to another track");
+  if (absl::Status status =
+          CheckReplacement(track_id, samples, recall_from, renditions.size());
+      !status.ok()) {
+    return status;
   }
   const std::size_t limit =
       recall_from.has_value()
@@ -282,6 +297,9 @@ absl::StatusOr<SampleStore::Splice> SampleStore::AppendReplacement(
       return absl::InvalidArgumentError("replacement carries no configuration");
     }
     const bool recalled = cut < track->cursor;
+    if (accept && !accept(start, recalled)) {
+      continue;
+    }
     while (track->entries.size() > cut) {
       track->bytes -= track->entries.back().sample.data.size();
       track->entries.pop_back();
@@ -477,6 +495,64 @@ std::optional<SampleStore::Range> SampleStore::BufferedRange() const {
   return Range{.start = *start, .end = *end};
 }
 
+penumbra::MediaTime SampleStore::ContiguousEnd(const Track& track,
+                                               penumbra::MediaTime position) {
+  constexpr auto kRoundingTolerance = penumbra::TimeDelta::FromMicroseconds(1);
+  std::vector<Range> ranges;
+  for (const Entry& entry : track.entries) {
+    if (entry.start.is_finite() && entry.end.is_finite() &&
+        entry.start < entry.end && entry.end >= position) {
+      ranges.push_back({.start = entry.start, .end = entry.end});
+    }
+  }
+  std::ranges::sort(ranges, {}, &Range::start);
+
+  auto end = position;
+  bool started = false;
+  for (const Range& range : ranges) {
+    const auto limit = started ? end + kRoundingTolerance : position;
+    if (range.start > limit) {
+      break;
+    }
+    started = true;
+    end = std::max(end, range.end);
+  }
+  return end;
+}
+
+penumbra::TimeDelta SampleStore::ContiguousAhead(
+    penumbra::MediaTime position) const {
+  if (!position.is_finite()) {
+    return penumbra::TimeDelta::Zero();
+  }
+  auto furthest = position;
+  auto limit = penumbra::MediaTime::Infinite();
+  for (const Track& track : tracks_) {
+    const auto end = ContiguousEnd(track, position);
+    furthest = std::max(furthest, end);
+    if (!track.ended ||
+        (track.buffered_end.is_finite() && end < track.buffered_end)) {
+      limit = std::min(limit, end);
+    }
+    if (limit == position) {
+      return penumbra::TimeDelta::Zero();
+    }
+  }
+  return std::min(limit, furthest) - position;
+}
+
+penumbra::MediaTime SampleStore::ClampToEnd(
+    penumbra::MediaTime position) const {
+  penumbra::MediaTime end = position;
+  for (const Track& track : tracks_) {
+    if (!track.ended || !track.buffered_end.is_finite()) {
+      return position;
+    }
+    end = std::min(end, track.buffered_end);
+  }
+  return end;
+}
+
 std::uint64_t SampleStore::Bytes(penumbra::StreamType type) const {
   std::uint64_t total = 0;
   for (const Track& track : tracks_) {
@@ -584,6 +660,49 @@ std::optional<SampleStore::AccessPoints> SampleStore::VideoAccessPointsAround(
     return std::nullopt;
   }
   return points;
+}
+
+std::optional<penumbra::MediaTime> SampleStore::VideoAccessPointInRange(
+    penumbra::MediaTime earliest, penumbra::MediaTime latest,
+    AccessPointOrder order) const {
+  if (earliest.is_unknown() || !Covers(latest)) {
+    return std::nullopt;
+  }
+  const auto covers_target = [latest](const Track& track) {
+    return !track.replacing &&
+           ((track.ended && latest == track.buffered_end) ||
+            std::ranges::any_of(track.entries, [latest](const Entry& entry) {
+              return entry.start.is_finite() && entry.start <= latest &&
+                     (entry.start == latest ||
+                      (entry.end.is_finite() && latest < entry.end));
+            }));
+  };
+  if (!std::ranges::all_of(tracks_, covers_target)) {
+    return std::nullopt;
+  }
+  const auto video =
+      std::ranges::find(tracks_, penumbra::StreamType::kVideo, &Track::type);
+  if (video == tracks_.end()) {
+    return std::nullopt;
+  }
+  const auto find = [&](const auto& entries, auto precedes) {
+    std::optional<penumbra::MediaTime> best;
+    for (const Entry& entry : entries) {
+      const auto time = AccessPointTime(entry.sample);
+      if (time.has_value() && *time >= earliest && *time <= latest &&
+          (!best.has_value() || precedes(*time, *best)) && Covers(*time) &&
+          std::ranges::all_of(tracks_, [&time](const Track& track) {
+            return RestartIndex(track, *time).has_value();
+          })) {
+        best = time;
+      }
+    }
+    return best;
+  };
+  return order == AccessPointOrder::kEarliest
+             ? find(video->entries, std::ranges::less{})
+             : find(video->entries | std::views::reverse,
+                    std::ranges::greater{});
 }
 
 std::shared_ptr<const penumbra::StreamInfo> SampleStore::NextConfiguration(

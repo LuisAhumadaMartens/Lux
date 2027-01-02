@@ -7,11 +7,13 @@
 
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/theme_files.h"
+#include "umbra/theme/theme_fonts.h"
 
 namespace umbra::theme {
 
 [[nodiscard]] std::optional<std::string> CompileTheme(
-    const ThemeResolver& resolver, std::vector<Diagnostic>& diagnostics);
+    const ThemeResolver& resolver, std::vector<Diagnostic>& diagnostics,
+    const ThemeFonts& fonts = {});
 
 }
 

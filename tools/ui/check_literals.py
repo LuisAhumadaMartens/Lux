@@ -13,6 +13,7 @@ STYLE_FILES = (
     "menu_paint.cc",
 )
 STYLE_DIRECTORY = "antumbra/desktop_ui"
+SOURCE_SUFFIXES = (".cc", ".h", ".mm")
 ALLOWED_NUMBERS = {"0", "1", "2", "3", "0.0", "0.5", "1.0", "2.0"}
 FORBIDDEN_IDENTIFIERS = ("Srgb", "Srgba", "SDL_FColor", "SDL_Color")
 
@@ -70,7 +71,7 @@ def gpu_problems(root):
     problems = []
     directory = root / STYLE_DIRECTORY
     for path in sorted(directory.rglob("*")):
-        if path.suffix in (".cc", ".h") and path.is_file():
+        if path.suffix in SOURCE_SUFFIXES and path.is_file():
             relative = f"{STYLE_DIRECTORY}/{path.relative_to(directory).as_posix()}"
             problems.extend(gpu_violations_in(path.read_text(), relative))
     return problems
@@ -88,7 +89,7 @@ def token_problems(root):
     problems = []
     directory = root / STYLE_DIRECTORY
     for path in sorted(directory.rglob("*")):
-        if path.suffix in (".cc", ".h", ".mm") and path.is_file():
+        if path.suffix in SOURCE_SUFFIXES and path.is_file():
             relative = f"{STYLE_DIRECTORY}/{path.relative_to(directory).as_posix()}"
             problems.extend(token_violations_in(path.read_text(), relative))
     return problems

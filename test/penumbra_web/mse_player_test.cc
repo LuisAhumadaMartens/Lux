@@ -32,6 +32,7 @@ namespace {
 
 using ::testing::Contains;
 using ::testing::ElementsAre;
+using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 using ::testing::Not;
 
@@ -96,6 +97,9 @@ std::string Describe(const PlayerEvent& event) {
       absl::StrAppend(&name, ":", *state->track_id);
     }
     return name;
+  }
+  if (const auto* streaming = std::get_if<StreamingChanged>(&event.detail)) {
+    return streaming->streaming ? "streaming:on" : "streaming:off";
   }
   const auto& error = std::get<PortError>(event.detail);
   return absl::StrCat("error:", absl::StatusCodeToString(error.status.code()),
@@ -495,6 +499,41 @@ TEST_F(MsePlayerTest, ConfigurationChangeStartsANewInitialisationSegment) {
               ElementsAre(BufferedRange{.start = Ms(0), .end = Ms(4000)}));
 }
 
+TEST_F(MsePlayerTest, AssociatesRotationWithItsPresentationInterval) {
+  auto stream = VideoStream();
+  auto& video = std::get<VideoInfo>(stream.info.format);
+  video.coded_width = 160;
+  video.coded_height = 90;
+  video.rotation = VideoRotation::k90;
+  Create({stream});
+  static_cast<void>(Commands());
+
+  video.display_width = 192;
+  video.display_height = 108;
+  video.rotation = VideoRotation::k180;
+  auto samples = Samples(kVideo, 0, 3000, 3);
+  samples[1].config_change = std::make_shared<const StreamInfo>(stream.info);
+  ASSERT_TRUE(player_->WriteSamples(ticket_, kVideo, samples).ok());
+  const auto commands = source_.TakeCommands();
+  ASSERT_EQ(commands.size(), 4U);
+  EXPECT_FALSE(commands[0].geometry.has_value());
+  EXPECT_FALSE(commands[2].geometry.has_value());
+  ASSERT_TRUE(commands[1].geometry.has_value());
+  ASSERT_TRUE(commands[3].geometry.has_value());
+  const auto& first = *commands[1].geometry;
+  EXPECT_EQ(first.rotation, VideoRotation::k90);
+  EXPECT_EQ(first.width, 160);
+  EXPECT_EQ(first.height, 90);
+  EXPECT_EQ(first.start, Ms(0));
+  EXPECT_EQ(first.end, Ms(1000));
+  const auto& second = *commands[3].geometry;
+  EXPECT_EQ(second.rotation, VideoRotation::k180);
+  EXPECT_EQ(second.width, 192);
+  EXPECT_EQ(second.height, 108);
+  EXPECT_EQ(second.start, Ms(1000));
+  EXPECT_EQ(second.end, Ms(3000));
+}
+
 TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
   Create({VideoStream()});
   Fill(kVideo, 0, 1000);
@@ -512,6 +551,13 @@ TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
   source_.unsupported_types.insert(FakeMimeType(hevc.info));
   EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
             absl::StatusCode::kUnimplemented);
+  muxers_->MutableState().next_create =
+      absl::InvalidArgumentError("no codec configuration record");
+  EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
+            absl::StatusCode::kUnimplemented);
+  source_.unsupported_types.clear();
+  EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
+            absl::StatusCode::kInvalidArgument);
   muxers_->MutableState().next_create = absl::UnimplementedError("no muxer");
   EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, samples).code(),
             absl::StatusCode::kUnimplemented);
@@ -523,7 +569,6 @@ TEST_F(MsePlayerTest, ConfigurationChangeToAnotherTypeChangesTheBufferType) {
   EXPECT_EQ(player_->WriteSamples(ticket_, kVideo, retyped).code(),
             absl::StatusCode::kInvalidArgument);
 
-  source_.unsupported_types.clear();
   EXPECT_TRUE(player_->WriteSamples(ticket_, kVideo, samples).ok());
   EXPECT_THAT(Commands(),
               ElementsAre("change_type:video/mp4; codecs=\"hvc1.1.6.L93.B0\"",
@@ -1144,6 +1189,7 @@ TEST_F(MsePlayerTest, TheSeekEpochNeedsAPositionNearTheTarget) {
   static_cast<void>(Commands());
 
   old_position.epoch = ticket_;
+  old_position.seek_pending = true;
   old_position.ready_state = ElementReadyState::kHaveEnoughData;
   old_position.advancing = true;
   old_position.ended = true;
@@ -1157,12 +1203,83 @@ TEST_F(MsePlayerTest, TheSeekEpochNeedsAPositionNearTheTarget) {
   ElementSnapshot at_target = source_.Snapshot();
   at_target.ready_state = ElementReadyState::kHaveCurrentData;
   at_target.seeking = true;
+  at_target.seek_pending = true;
   source_.Deliver(at_target);
   EXPECT_THAT(States(), IsEmpty());
   at_target.seeking = false;
+  at_target.seek_pending = false;
   source_.Deliver(at_target);
   EXPECT_THAT(States(), ElementsAre("ready"));
   EXPECT_EQ(Now(), Ms(42000));
+}
+
+TEST_F(MsePlayerTest, AStartPositionDroppedAfterMetadataIsNotAnEviction) {
+  Create({VideoStream()});
+  runner_->RunPending();
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(42000)).ok());
+  runner_->RunPending();
+  static_cast<void>(Events());
+
+  ElementSnapshot snapshot = source_.Snapshot();
+  snapshot.seek_pending = true;
+  snapshot.current_time = Ms(42000);
+  snapshot.ready_state = ElementReadyState::kHaveNothing;
+  snapshot.seeking = false;
+  source_.Deliver(snapshot);
+  snapshot.current_time = Ms(0);
+  snapshot.ready_state = ElementReadyState::kHaveMetadata;
+  source_.Deliver(snapshot);
+  EXPECT_EQ(Now(), Ms(42000));
+
+  Fill(kVideo, 42000, 4000);
+  EXPECT_THAT(Events(), Not(Contains(HasSubstr("error"))));
+  EXPECT_EQ(Now(), Ms(42000));
+}
+
+TEST_F(MsePlayerTest, ABackwardSeekTheElementFallsBackFromKeepsItsTarget) {
+  Create({VideoStream()});
+  Fill(kVideo, 68000, 4000);
+  source_.Notify();
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(50000)).ok());
+  runner_->RunPending();
+  static_cast<void>(Events());
+
+  ElementSnapshot snapshot = source_.Snapshot();
+  snapshot.seek_pending = true;
+  snapshot.current_time = Ms(50000);
+  snapshot.ready_state = ElementReadyState::kHaveMetadata;
+  snapshot.seeking = true;
+  source_.Deliver(snapshot);
+  snapshot.current_time = Ms(69000);
+  snapshot.ready_state = ElementReadyState::kHaveEnoughData;
+  snapshot.seeking = false;
+  source_.Deliver(snapshot);
+  EXPECT_EQ(Now(), Ms(50000));
+  Fill(kVideo, 50000, 4000);
+  EXPECT_THAT(Events(), Not(Contains(HasSubstr("error"))));
+}
+
+TEST_F(MsePlayerTest, PlaybackPastACompletedSeekIsAdmitted) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.Notify();
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(42000)).ok());
+  runner_->RunPending();
+  static_cast<void>(Events());
+
+  ElementSnapshot snapshot = source_.Snapshot();
+  snapshot.current_time = Ms(42000);
+  snapshot.ready_state = ElementReadyState::kHaveEnoughData;
+  source_.Deliver(snapshot);
+  snapshot.current_time = Ms(47000);
+  source_.Deliver(snapshot);
+  EXPECT_EQ(Now(), Ms(47000));
 }
 
 TEST_F(MsePlayerTest, ASeekClampedToTheEndOfTheMediaIsAdmitted) {
@@ -1180,9 +1297,11 @@ TEST_F(MsePlayerTest, ASeekClampedToTheEndOfTheMediaIsAdmitted) {
 
   ElementSnapshot clamped = source_.Snapshot();
   clamped.current_time = Ms(40000);
+  clamped.seek_pending = true;
   source_.Deliver(clamped);
   EXPECT_EQ(Now(), Ms(42000));
   clamped.ended = true;
+  clamped.seek_pending = false;
   source_.Deliver(clamped);
   EXPECT_EQ(Now(), Ms(40000));
 }
@@ -1326,8 +1445,25 @@ TEST_F(MsePlayerTest, EndOfStreamWithoutMediaDrainsAtOnce) {
   EXPECT_TRUE(player_->EndOfStream(ticket_, kAudio).ok());
   EXPECT_THAT(Events(), IsEmpty());
   runner_->RunPending();
-  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+  EXPECT_THAT(Commands(), IsEmpty());
   EXPECT_THAT(Events(), ElementsAre("eos:1", "eos:2", "eos"));
+}
+
+TEST_F(MsePlayerTest, EndOfStreamReachesTheSourceThatOnceHeldMedia) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 1000);
+  static_cast<void>(Events());
+  ++ticket_;
+  ASSERT_TRUE(player_->Seek(ticket_, Ms(5000)).ok());
+  runner_->RunPending();
+  source_.Settle();
+  static_cast<void>(Events());
+  static_cast<void>(Commands());
+
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kVideo).ok());
+  runner_->RunPending();
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+  EXPECT_THAT(Events(), ElementsAre("eos:1", "eos"));
 }
 
 TEST_F(MsePlayerTest, SeekAfterTheEndReopensTheStream) {
@@ -1385,6 +1521,37 @@ TEST_F(MsePlayerTest, BackBufferIsEvictedAtARandomAccessPoint) {
   source_.Play(absl::Seconds(1));
   source_.Notify();
   EXPECT_THAT(Commands(), IsEmpty());
+}
+
+TEST_F(MsePlayerTest, EndOfStreamIsResignalledAfterBackBufferEviction) {
+  options_.back_buffer_goal = TimeDelta::FromSeconds(10);
+  options_.eviction_step = TimeDelta::FromSeconds(2);
+  Create();
+  for (int64_t start = 0; start < 24000; start += 6000) {
+    Fill(kVideo, start, 6000);
+    Fill(kAudio, start, 6000);
+  }
+  static_cast<void>(Commands());
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kVideo).ok());
+  ASSERT_TRUE(player_->EndOfStream(ticket_, kAudio).ok());
+  runner_->RunPending();
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+
+  ASSERT_TRUE(player_->SetPlaybackRate(1.0).ok());
+  source_.Notify();
+  static_cast<void>(Commands());
+  source_.Play(absl::Seconds(17));
+  source_.Notify();
+  EXPECT_THAT(Commands(), ElementsAre("remove:1:0-6000", "remove:2:0-7000"));
+
+  ASSERT_EQ(source_.Settle(1), 1U);
+  EXPECT_THAT(Commands(), IsEmpty());
+  ASSERT_EQ(source_.Settle(1), 1U);
+  EXPECT_THAT(Commands(), ElementsAre("end_of_stream"));
+
+  source_.Play(absl::Seconds(7));
+  source_.Notify();
+  EXPECT_THAT(Events(), Contains("eos"));
 }
 
 TEST_F(MsePlayerTest, QuotaFailureEvictsBehindThePlayheadAndRetriesInOrder) {
@@ -1477,13 +1644,52 @@ TEST_F(MsePlayerTest, StreamingPauseHoldsGrants) {
   Create({VideoStream()});
   static_cast<void>(Events());
   source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
   ASSERT_TRUE(Write(kVideo, 0, 1000).ok());
   source_.Settle();
   runner_->RunPending();
   EXPECT_THAT(Events(), IsEmpty());
 
   source_.SetStreaming(true);
-  EXPECT_THAT(Events(), ElementsAre("needs:1:30"));
+  EXPECT_THAT(Events(), ElementsAre("streaming:on", "needs:1:30"));
+}
+
+TEST_F(MsePlayerTest, AnUnchangedStreamingSignalIsNotReportedAgain) {
+  Create({VideoStream()});
+  static_cast<void>(Events());
+  source_.SetStreaming(true);
+  EXPECT_THAT(Events(), IsEmpty());
+
+  source_.SetStreaming(false);
+  source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
+}
+
+TEST_F(MsePlayerTest, ASeekWhileStreamingHasEndedGrantsAgain) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.SetStreaming(false);
+  static_cast<void>(Events());
+
+  ASSERT_TRUE(player_->Seek(++ticket_, Ms(20000)).ok());
+  source_.Settle();
+  runner_->RunPending();
+  EXPECT_THAT(Events(), Contains("needs:1:30"));
+
+  source_.SetStreaming(false);
+  EXPECT_THAT(Events(), ElementsAre("streaming:off"));
+}
+
+TEST_F(MsePlayerTest, AFlushWhileStreamingHasEndedGrantsAgain) {
+  Create({VideoStream()});
+  Fill(kVideo, 0, 4000);
+  source_.SetStreaming(false);
+  static_cast<void>(Events());
+
+  ASSERT_TRUE(player_->Flush(++ticket_).ok());
+  source_.Settle();
+  runner_->RunPending();
+  EXPECT_THAT(Events(), Contains("needs:1:30"));
 }
 
 TEST_F(MsePlayerTest, UserAgentEvictionAheadOfThePlayheadAsksForRecreation) {
@@ -1625,7 +1831,7 @@ TEST_F(MsePlayerTest, ControlsAreValidatedAndForwarded) {
   EXPECT_EQ(player_->GetCurrentFrame(kVideo).status().code(),
             absl::StatusCode::kInvalidArgument);
   EXPECT_EQ(player_->WriteFragment(ticket_, kVideo, {}).code(),
-            absl::StatusCode::kFailedPrecondition);
+            absl::StatusCode::kInvalidArgument);
   EXPECT_THAT(Commands(), IsEmpty());
 }
 

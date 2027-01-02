@@ -1,0 +1,24 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size
+                android:width="160dp"
+                android:height="90dp" />
+            <solid android:color="#090D15" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/tv_banner_wordmark"
+        android:gravity="top|center_horizontal"
+        android:top="19dp" />
+    <item
+        android:gravity="top|center_horizontal"
+        android:top="69dp">
+        <shape android:shape="rectangle">
+            <size
+                android:width="75dp"
+                android:height="3dp" />
+            <solid android:color="#69BBFF" />
+        </shape>
+    </item>
+</layer-list>

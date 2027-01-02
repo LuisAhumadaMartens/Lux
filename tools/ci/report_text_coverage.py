@@ -5,6 +5,7 @@ import subprocess
 
 TARGETS = (
     "ass_parser_fuzzer",
+    "cea_decoder_fuzzer",
     "srt_parser_fuzzer",
     "ttml_parser_fuzzer",
     "webvtt_fuzzer",

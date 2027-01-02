@@ -245,6 +245,7 @@ struct DashTrackExtension {
   bool availability_time_offset_infinite = false;
   std::vector<std::string> dependency_ids;
   std::vector<std::string> base_urls;
+  std::vector<std::string> base_url_ids;
   std::vector<std::string> supplemental_properties;
   std::vector<DashResync> resyncs;
 
@@ -270,6 +271,7 @@ struct DashUtcTiming {
 
 struct DashPresentationExtension {
   std::vector<std::string> profiles;
+  std::vector<std::string> base_urls;
   std::vector<std::string> locations;
   std::vector<std::string> patch_locations;
   std::vector<DashUtcTiming> utc_timings;
@@ -470,6 +472,7 @@ struct LiveInfo {
   std::optional<penumbra::TimeDelta> minimum_update_period;
   std::optional<penumbra::TimeDelta> target_segment_duration;
   std::optional<LiveServiceDescription> service_description;
+  bool growing_window = false;
 
   friend bool operator==(const LiveInfo&, const LiveInfo&) = default;
 };
