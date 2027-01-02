@@ -2466,7 +2466,7 @@ test(`${browserName} updates fullscreen availability when the primary pointer ch
   }
 });
 
-test(`${browserName} grows a TV player sized by its ratio to hold its wrapped controls`, { skip: skipDesktop }, async () => {
+test(`${browserName} grows a TV player only when its wrapped controls exceed the aspect ratio`, { skip: skipDesktop }, async () => {
   const { page, failures, close } = await openEngine({ "ui.spatial_navigation": "on" },
     "/hls/master.m3u8", undefined, { width: 500 });
   try {
@@ -2493,7 +2493,11 @@ test(`${browserName} grows a TV player sized by its ratio to hold its wrapped co
       });
       const context = `${width}px: ${JSON.stringify(sizes)}`;
       assert.deepEqual([sizes.layout, sizes.sized], ["tv", true], context);
-      assert.ok(sizes.host > sizes.ratio, `The controls do not exceed the ratio box at ${context}`);
+      if (width === 500) {
+        assert.ok(sizes.host > sizes.ratio, `The host leaves no room for the wrapped controls at ${context}`);
+      } else {
+        assert.equal(sizes.host, sizes.ratio, `The host grows even though its controls fit at ${context}`);
+      }
       assert.equal(sizes.host, sizes.root, context);
       assert.ok(sizes.controlsBottom <= sizes.hostBottom, `The host clips its controls at ${context}`);
     }

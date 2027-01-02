@@ -793,12 +793,12 @@ function adBoxes(tab) {
   });
 }
 
-test("a muted ad offers its sound where the volume button has no room", { skip }, async () => {
-  for (const name of ["dawn", "comet", "lantern", "laser"]) {
-    const theme = officialThemes.find((candidate) => candidate.name === name);
-    for (const item of adSoundCases) {
-      const variant = variants(theme).find(({ name: screen }) => screen === item.screen);
-      const where = `${name} ${item.screen} at ${item.size[0]}${item.links ? "" : " with the buttons of the provider"}`;
+for (const name of ["dawn", "comet", "lantern", "laser"]) {
+  const theme = officialThemes.find((candidate) => candidate.name === name);
+  for (const item of adSoundCases) {
+    const variant = variants(theme).find(({ name: screen }) => screen === item.screen);
+    const where = `${name} ${item.screen} at ${item.size[0]}${item.links ? "" : " with the buttons of the provider"}`;
+    test(`a muted ad offers its sound where the volume button has no room: ${where}`, { skip }, async () => {
       await withPlayer(variant, "dark", async (tab) => {
         await startSmallAd(tab, item);
         await unmute(tab).waitFor({ state: "visible", ...stateTimeout });
@@ -838,9 +838,9 @@ test("a muted ad offers its sound where the volume button has no room", { skip }
         assert.deepEqual(await adBoxes(tab), muted, `${where}: it comes back`);
         await reportAdEvent(tab, { type: "adbreakend" });
       });
-    }
+    });
   }
-});
+}
 
 test("a television never offers the sound of a muted ad", { skip }, async () => {
   const variant = variants(officialThemes.find((theme) => theme.name === "comet")).find(({ name }) => name === "tv");
