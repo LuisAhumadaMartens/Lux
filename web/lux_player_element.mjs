@@ -8687,8 +8687,8 @@ export class LuxPlayerElement extends HTMLElement {
     const track = this.#playerRect(this.#parts.track);
     return track.width > 0 && clientX >= track.left - 14
       && clientX <= track.right + 14
-      && clientY >= track.top + track.height / 2 - 14
-      && clientY <= track.top + track.height / 2 + 14;
+      && clientY >= track.top - 14
+      && clientY <= track.bottom + 14;
   }
 
   #inSeekGrabArea({ clientX, clientY }, rect) {

@@ -3352,13 +3352,13 @@ test("a vertical trackpad scroll within 14 px of the seek line scrubs by default
   await withSeekBar(async (page) => {
     const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
     const x = track.x + track.width * 0.7;
-    const y = track.y + track.height / 2 + 13;
+    const y = track.y + track.height + 13;
     await page.mouse.move(x, y);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await clearCalls(page);
     assert.deepEqual(await scrollSeekBar(page, [
-      { y: -60, offsetY: track.height / 2 + 13, inverted: false },
-      { y: -30, offsetY: track.height / 2 + 13, inverted: false, momentum: true },
+      { y: -60, offsetY: track.height + 13, inverted: false },
+      { y: -30, offsetY: track.height + 13, inverted: false, momentum: true },
     ], 0.7), [true, true]);
     assert.deepEqual(await scrubbed(page), ["SCRUB_BEGIN 0.20", "SCRUB_MOVE 0.30", "SCRUB_END"]);
   });
@@ -3368,12 +3368,12 @@ test("a vertical trackpad scroll more than 14 px from the seek line stays with t
   await withSeekBar(async (page) => {
     const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
     const x = track.x + track.width * 0.7;
-    const y = track.y + track.height / 2 + 15;
+    const y = track.y + track.height + 15;
     await page.mouse.move(x, y);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await clearCalls(page);
     assert.deepEqual(await scrollSeekBar(page, [
-      { y: -60, offsetY: track.height / 2 + 15, inverted: false },
+      { y: -60, offsetY: track.height + 15, inverted: false },
     ], 0.7), [false]);
     assert.deepEqual(await intents(page), []);
   });
