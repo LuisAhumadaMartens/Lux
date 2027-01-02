@@ -4880,7 +4880,7 @@ export const settingsPanelDescriptors = [
         "description": "A television with positional input."
       }
     ],
-    "description": "Enable a one-step seek on a double tap or click on either half of the video surface for the selected device classes. An empty list disables the gesture.",
+    "description": "Enable a one-step seek for the selected device classes. Touch uses a double tap in the outer 35% on either side of the picture. A mouse double-click uses either half. An empty list disables the gesture.",
     "apply": "live",
     "audience": "integrator",
     "stability": "experimental",

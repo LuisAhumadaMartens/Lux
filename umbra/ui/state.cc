@@ -28,7 +28,8 @@ bool InPip(const UiState& state) {
 }
 
 bool ChromeVisible(const UiState& state) {
-  return !Is<chrome::Hidden>(state.chrome) && !InPip(state);
+  return !Is<chrome::Hidden>(state.chrome) &&
+         !Is<chrome::WaitingForTvInput>(state.chrome) && !InPip(state);
 }
 
 bool MenuIsOpen(const UiState& state) { return Is<menu::Open>(state.menu); }

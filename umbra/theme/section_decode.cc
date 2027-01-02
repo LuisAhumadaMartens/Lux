@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -401,6 +402,21 @@ absl::StatusOr<ResolvedTrack> ReadTrack(const base::JsonValue& entry) {
   if (!ReadValues(Member(*object, "origin"), track.origin)) {
     return Malformed();
   }
+  if (const auto* height = Member(*object, "bottom_height")) {
+    const auto* options = AsObject(height);
+    if (options == nullptr || track.property != AnimationProperty::kTranslate ||
+        (track.target != "region.bottom" && track.target != "region.edge")) {
+      return Malformed();
+    }
+    const auto scale = AsNumber(Member(*options, "desktop_scale"));
+    const auto extra = AsNumber(Member(*options, "extra_px"));
+    if (!scale || *scale < 0.01 || *scale > 4 || !extra || *extra < 0 ||
+        *extra > 1000) {
+      return Malformed();
+    }
+    track.bottom_height =
+        BottomTranslationHeight{.desktop_scale = *scale, .extra_px = *extra};
+  }
   track.keyframes.reserve(keyframes->size());
   for (const base::JsonValue& item : *keyframes) {
     absl::StatusOr<ResolvedKeyframe> keyframe = ReadKeyframe(item, *property);
@@ -413,7 +429,8 @@ absl::StatusOr<ResolvedTrack> ReadTrack(const base::JsonValue& entry) {
 }
 
 absl::StatusOr<ResolvedAnimation> ReadAnimation(const std::string& slot,
-                                                const base::JsonValue& entry) {
+                                                const base::JsonValue& entry,
+                                                bool allow_tv = true) {
   const base::JsonValue::Object* object = AsObject(&entry);
   if (object == nullptr) {
     return Malformed();
@@ -442,6 +459,17 @@ absl::StatusOr<ResolvedAnimation> ReadAnimation(const std::string& slot,
       return track.status();
     }
     animation.tracks.push_back(*std::move(track));
+  }
+  if (const auto* tv = Member(*object, "tv")) {
+    if (!allow_tv) {
+      return Malformed();
+    }
+    auto variant = ReadAnimation(slot, *tv, false);
+    if (!variant.ok() || variant->is_loop != animation.is_loop) {
+      return Malformed();
+    }
+    animation.tv =
+        std::make_shared<const ResolvedAnimation>(*std::move(variant));
   }
   return animation;
 }
@@ -614,7 +642,10 @@ absl::StatusOr<ThemeStatistics> DecodeStatisticsStyle(std::string_view body) {
   return statistics;
 }
 
-absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
+namespace {
+
+absl::StatusOr<bool> DecodeAnimationFlag(std::string_view body,
+                                         std::string_view name) {
   const absl::StatusOr<base::JsonValue> parsed =
       base::ParseJson(body, kAnimationLimits);
   if (!parsed.ok()) {
@@ -624,15 +655,25 @@ absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
   if (root == nullptr) {
     return Malformed();
   }
-  const base::JsonValue* detailed = Member(*root, "detailed");
-  if (detailed == nullptr) {
+  const base::JsonValue* value = Member(*root, name);
+  if (value == nullptr) {
     return false;
   }
-  const std::optional<bool> flag = AsBool(detailed);
+  const std::optional<bool> flag = AsBool(value);
   if (!flag.has_value()) {
     return Malformed();
   }
   return *flag;
+}
+
+}
+
+absl::StatusOr<bool> DecodeDetailed(std::string_view body) {
+  return DecodeAnimationFlag(body, "detailed");
+}
+
+absl::StatusOr<bool> DecodeThemedReconnect(std::string_view body) {
+  return DecodeAnimationFlag(body, "themed_reconnecting");
 }
 
 absl::StatusOr<std::string> DecodeSettingsMenu(std::string_view body) {

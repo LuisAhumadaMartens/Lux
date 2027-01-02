@@ -620,13 +620,16 @@ increases only when a start arrives or a loop begins or ends.
 
 Nothing starts while the controls are hidden or the player is not visible, whether it is backgrounded
 (`AnimationEnvironmentChanged` with `visible` false) or in picture-in-picture, except `loading`, `buffering` and
-`error`; `controls.show` and `controls.hide` are the transition itself and start whenever the player is visible.
+`error`. The controls transitions can start whenever the player is visible. Television autoplay starts with the
+controls hidden once playback begins. The first remote interaction brings them in. A paused player and a player
+awaiting playback keep their controls available.
 
 Reduced motion follows `ui.motion.reduce`. With `always` or `never` the setting decides; with `platform` the machine
 uses the system preference the renderer last reported with `SystemMotionChanged`. `UiConfig::reduced_animation_slots`
 is the bit set of the slots whose theme animation has a `reduced` variant. While motion is reduced, a start or loop
 for one of those slots carries `reduced`, which asks the renderer to play the variant. Any other start carries
-`at_end`, and any other loop `static_icon`. A change applies to the next slot start; a loop that is already running
+`at_end`, and any other loop `static_icon`. During normal motion on a television, a start or loop carries
+`tv` when the theme provides a television variant. The renderer plays the base animation otherwise. A change applies to the next slot start. A loop that is already running
 changes at once. The announcements and the spinner state are the same with and without reduced motion. Loading and
 buffering have no spoken phrase of their own. The desktop accessibility tree records the busy state on its root
 element and the web spinner exposes it through `aria-busy`.

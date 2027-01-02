@@ -36,7 +36,7 @@ for when each rule applies.
 | Missing icons | An omitted replaceable icon uses the embedded glyph. It reports a warning if the icon was part of the declared contract version. Official themes must supply the replaceable icons in their declared version. |
 | Contrast | Check the resolved pairs in every output palette. A ratio below AA rejects the selection. A ratio between AA and AAA produces a warning where the role defines an AAA threshold. The diagnostic names the token pair, backdrop, ratios, palette, options, and contexts. |
 | Settings menus | Use a supported style, or omit the style for the panel. The menu transition slots accept role targets and play no reduced-motion variant. |
-| Animation | Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
+| Animation | Contract 3 adds optional television variants to playback slots. Reduced motion takes precedence. Targets must belong to their slots. Morphs require matching topology, keyframes must rise from zero to one, transitions must finish at rest where required, and timing, flashing, contrast and reduced-motion rules apply. |
 | Fonts | Bundled faces must meet the count, asset, and sanitiser limits. Font family tokens must end with `system`. |
 
 The design checker checks the schema, layout defaults, and ambient filter settings. The runtime
