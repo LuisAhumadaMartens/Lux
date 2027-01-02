@@ -823,6 +823,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen");
+    await root.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished.catch(() => {}))));
     assert.equal(await dialog.evaluate((node) => node.matches(":modal")), true);
     assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width, height });
     const safeBox = {
@@ -840,6 +841,7 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
 
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    await root.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished.catch(() => {}))));
     assert.equal(await dialog.evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => window.scrollY), 280);
     assert.deepEqual(await root.boundingBox(), inlineBox);

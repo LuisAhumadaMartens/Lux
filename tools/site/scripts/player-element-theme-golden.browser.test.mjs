@@ -626,7 +626,8 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
         marker: style(".ad-marker").visibility,
         shade: style(".bottom-shade").opacity,
         shadeHeight: style(".bottom-shade").height,
-        durations: [".track", ".seek-knob", ".bottom-shade"].map((selector) => style(selector).transitionDuration),
+        durations: [".track", ".seek-line", ".seek-knob", ".bottom-shade"]
+          .map((selector) => style(selector).transitionDuration),
       };
     });
     const awake = progressState === "awake";
@@ -641,7 +642,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
     assert.equal(current.marker, progressState === "rest" ? "hidden" : "visible");
     assert.equal(current.shade, progressState === "rest" ? "0.85" : "1");
     assert.ok(Math.abs(parseFloat(current.shadeHeight) - frame.height * .42) < .02);
-    assert.deepEqual(current.durations, ["0s", "0s", "0s"]);
+    assert.deepEqual(current.durations, ["0s", "0s", "0s", "0s"]);
     const progressImage = await tab.screenshot({ animations: "disabled", caret: "hide" });
     if (progressState === "near") {
       const seekbar = tab.locator("lux-player .seekbar");
@@ -706,7 +707,7 @@ async function renderFrame({ theme, frame, scheme, progressState, content, menu,
       current = await visual();
       assert.equal(current.shadeHeight, "108px");
       await tab.emulateMedia({ reducedMotion: "no-preference" });
-      assert.deepEqual((await visual()).durations, ["0.16s, 0.16s, 0.2s", "0.15s, 0.16s", "0.25s"]);
+      assert.deepEqual((await visual()).durations, ["0.16s, 0.2s", "0.16s", "0.15s", "0.25s"]);
       await tab.evaluate(() => globalThis.fixture.changeAd(true));
       const player = tab.locator("lux-player");
       const shade = player.locator(".bottom-shade");
