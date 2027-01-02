@@ -2377,6 +2377,7 @@ test("a landscape panel covers chrome below 800 px on touch", { skip }, async ()
         context: { hasTouch: touch, isMobile: touch, viewport: size, reducedMotion: "reduce" },
         size,
       }, async (tab) => {
+        await tab.addStyleTag({ content: "body { margin: 0; }" });
         const gear = tab.locator("lux-player [data-control=settings]");
         if (touch) {
           await gear.tap();
@@ -2395,6 +2396,7 @@ test("a landscape panel covers chrome below 800 px on touch", { skip }, async ()
         const frame = await menu.boundingBox();
         const player = await tab.locator("lux-player .root").boundingBox();
         assert.ok(frame && player, `${theme} at ${width}px`);
+        assert.equal(player.x, 0);
         const bottom = player.y + player.height - frame.y - frame.height;
         if (width < 480) {
           assert.equal(frame.x, player.x);

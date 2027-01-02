@@ -809,7 +809,7 @@ test("with the built engine the page plays through the real bindings", { skip: !
 
 const guideExamples = join(repositoryRoot, "test/fixtures/theme_animation");
 const guideCases = {
-  "captions-toggle": { trigger: "TOGGLE_CAPTIONS", selector: '[data-part="underline"]', property: "stroke" },
+  "captions-toggle": { trigger: "TOGGLE_CAPTIONS", selector: '[data-control="captions"] [data-part="underline"]', property: "stroke" },
   "controls-show": { trigger: "SHOW_CONTROLS", selector: '[data-region="bottom"]', property: "opacity" },
   loading: { trigger: "load", selector: '[data-part="arc"]', property: "strokeDasharray" },
   "play-pause": { trigger: "TOGGLE_PLAY", selector: '[data-control="play_pause"] svg path', property: "d" },
@@ -833,6 +833,10 @@ async function guideTheme(example) {
   for (const icon of await readdir(join(guideExamples, "icons"))) {
     const path = `icons/${icon}`;
     files[path] = await readFile(join(guideExamples, path), "utf8");
+  }
+  if (example === "captions-toggle") {
+    const { captions, captions_on: enabledCaptions } = files["theme.json"].icons;
+    files[enabledCaptions] = files[captions];
   }
   const fragment = JSON.parse(await readFile(join(guideExamples, `${example}.json`), "utf8"));
   const id = "cat.lux.test.guide";
@@ -906,9 +910,6 @@ async function checkGuideAnimation(page, { trigger, selector, property, duration
       await frame();
     }
     if (trigger === "TOGGLE_CAPTIONS") {
-      element.registerControl({
-        name: "guide_captions", labelKey: "menu.captions", iconToken: "icon.captions", slot: "leading",
-      });
       element.player.addTextTrack(1, "English", "en");
       await frame();
       await frame();
@@ -994,14 +995,20 @@ test("the real engine shows a subtitle file entered next to the stream", { skip:
       return {
         color: style.color,
         box: style.backgroundImage,
+        window: style.backgroundColor,
+        shadow: style.textShadow,
         padding: Number.parseFloat(style.paddingTop),
         radius: Number.parseFloat(style.borderTopLeftRadius),
       };
     });
-    assert.equal(appearance.color, "rgb(248, 250, 252)");
-    assert.match(appearance.box, /linear-gradient\(rgba\(0, 0, 0, 0\.72/);
-    assert.ok(appearance.padding > 0);
-    assert.ok(appearance.radius > 0);
+    assert.deepEqual(appearance, {
+      color: "rgb(255, 255, 255)",
+      box: "linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0))",
+      window: "rgba(0, 0, 0, 0)",
+      shadow: "rgba(0, 0, 0, 0.85) 0px 0px 2px, rgba(0, 0, 0, 0.75) 0px 1px 4px, rgba(0, 0, 0, 0.5) 0px 2px 12px",
+      padding: 0,
+      radius: 0,
+    });
     const labels = await page.evaluate(() => document.getElementById("player").player.getTextTracks().map((track) => track.label));
     assert.deepEqual(labels, ["captions.vtt"]);
     const url = new URL(page.url());
