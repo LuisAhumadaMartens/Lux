@@ -522,10 +522,16 @@ test("ended video exposes centre and bar replay for mouse, touch and keyboard", 
     for (const [target, id] of [[centre, 11], [bar, 1]]) {
       await clearCalls(page);
       await target.click();
-      await target.tap();
       await target.press("Enter");
-      assert.deepEqual(await intents(page), Array.from({ length: 3 }, () => ["ACTIVATE", { argument: id }]));
+      assert.deepEqual(await intents(page), Array.from({ length: 2 }, () => ["ACTIVATE", { argument: id }]));
     }
+
+    await clearCalls(page);
+    await centre.tap();
+    assert.deepEqual(await intents(page), [["ACTIVATE", { argument: 11 }]]);
+    assert.equal(await bar.isVisible(), false);
+    await centre.click();
+    assert.equal(await bar.isVisible(), true);
 
     for (const [width, target, glyph, position] of [
       [560, 56, 54, .5], [400, 56, 40, .41], [300, 46, 40, .41], [200, 40, 40, .41],
@@ -6923,11 +6929,19 @@ const streamVideo = () => {
 
 async function playStream(page) {
   await fixture(page, ({ element }) => {
-    element.videoElement.muted = true;
-    element.videoElement.srcObject = window.streamForVideo();
-    return element.videoElement.play();
+    const { videoElement } = element;
+    videoElement.muted = true;
+    videoElement.srcObject = window.streamForVideo();
+    globalThis.streamPlayback = { playing: false, error: null };
+    videoElement.play().then(() => {
+      globalThis.streamPlayback.playing = true;
+    }, (error) => {
+      globalThis.streamPlayback.error = error.message;
+    });
   });
-  await page.waitForFunction(() => globalThis.fixture.element.videoElement.readyState >= 2);
+  await page.waitForFunction(() => globalThis.streamPlayback.error !== null
+    || (globalThis.streamPlayback.playing && globalThis.fixture.element.videoElement.readyState >= 2));
+  assert.equal(await page.evaluate(() => globalThis.streamPlayback.error), null);
 }
 
 test("the picture-in-picture button enters and leaves picture-in-picture on the video and suspends nothing it should not", async () => {
