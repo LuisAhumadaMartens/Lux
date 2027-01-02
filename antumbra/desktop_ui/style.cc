@@ -190,7 +190,7 @@ Style StyleOf(const umbra::theme::TokenMap& tokens,
   style.font_families = read.FontFamilies();
   style.font_body = read.Pixels(TokenId::kTypographyFont_sizeBody);
   style.font_title = read.Pixels(TokenId::kTypographyFont_sizeTitle);
-  style.font_caption = read.Pixels(TokenId::kTypographyFont_sizeCaption);
+  style.font_caption = read.Pixels(TokenId::kPlayerCaptionsFont_size);
   style.disabled_opacity = read.Number(TokenId::kOpacityDisabled);
   style.scrim = read.Colour(TokenId::kColorSurfaceScrim);
   style.elevated = read.Colour(TokenId::kColorSurfaceElevated);

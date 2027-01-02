@@ -1,7 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "penumbra/interface/port_types.h"
 #include "umbra/settings/setting_types.h"
@@ -35,11 +38,11 @@ std::optional<CaptionOutline> VisibleOutline(
   return outline.has_value() && outline->width > 0.0 ? outline : std::nullopt;
 }
 
-std::optional<CaptionShadow> VisibleShadow(
-    const std::optional<CaptionShadow>& shadow) {
-  return shadow.has_value() && (shadow->x != 0.0 || shadow->y != 0.0)
-             ? shadow
-             : std::nullopt;
+std::vector<CaptionShadow> VisibleShadows(
+    const std::vector<CaptionShadow>& shadows) {
+  std::vector<CaptionShadow> visible;
+  std::ranges::copy_if(shadows, std::back_inserter(visible), IsVisibleShadow);
+  return visible;
 }
 
 double PositiveOr(const std::optional<double>& value, double fallback) {
@@ -76,12 +79,12 @@ CaptionAppearance ResolveCaptionAppearance(
                                   defaults.text_color, defaults.text_opacity);
   if (attached != nullptr && attached->edge.has_value()) {
     appearance.outline = VisibleOutline(attached->edge->outline);
-    appearance.shadow = VisibleShadow(attached->edge->shadow);
+    appearance.shadows = VisibleShadows(attached->edge->shadows);
   } else if (defaults.edge_style.has_value()) {
     appearance.edge_style = defaults.edge_style;
   } else {
     appearance.outline = VisibleOutline(bundled_edge.outline);
-    appearance.shadow = VisibleShadow(bundled_edge.shadow);
+    appearance.shadows = VisibleShadows(bundled_edge.shadows);
   }
   const bool has_background =
       attached != nullptr && attached->background.has_value();

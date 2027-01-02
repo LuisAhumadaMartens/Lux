@@ -119,7 +119,7 @@ void CheckControls(const UiState& state, const UiConfig& config,
           "the focus target is not a visible, enabled, focusable control");
     }
   }
-  for (const FocusEdges& edges : BuildFocusEdges(controls, config)) {
+  for (const FocusEdges& edges : BuildFocusEdges(controls, state, config)) {
     for (const auto& edge : {edges.up, edges.down, edges.left, edges.right}) {
       if (edge && FindControl(controls, *edge) == nullptr) {
         violations.emplace_back("a focus edge names a missing control");

@@ -8,7 +8,7 @@ from json_schema import SchemaError, Validator
 REPOSITORY = pathlib.Path(__file__).resolve().parents[2]
 SCHEMA = pathlib.Path("captions/caption-style.schema.json")
 CASES = pathlib.Path("captions/cases.json")
-BUNDLED = (pathlib.Path("captions/default.json"),)
+BUNDLED = (pathlib.Path("captions/default.json"), pathlib.Path("captions/soft.json"))
 GROUPS = ("text", "outline", "background")
 
 

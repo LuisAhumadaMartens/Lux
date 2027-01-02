@@ -34,6 +34,7 @@
 #include "penumbra/desktop/video/video_geometry.h"
 #include "player_fixture.h"
 #include "scenarios.h"
+#include "theme_caption_appearance.h"
 #include "ui_rig.h"
 #include "umbra/base/error_catalogue.h"
 #include "umbra/base/json.h"
@@ -267,6 +268,8 @@ class ThemeMatrixTest : public UiGpuTest {
     }
     Present(rig->harness, state);
     if (caption) {
+      rig->ui->SetCaptionAppearance(
+          testing::ThemeCaptionAppearance(feed->Settings()));
       rig->ui->SetCaptionCues({Caption(state)}, state.position_us);
     }
     if (prepare) {
@@ -407,6 +410,78 @@ TEST_P(ThemeMatrixTest, FramesForDesktop) { ExpectFrames(kDesktop); }
 TEST_P(ThemeMatrixTest, FramesForMobile) { ExpectFrames(kMobile); }
 
 TEST_P(ThemeMatrixTest, FramesForTv) { ExpectFrames(kTv); }
+
+TEST_P(ThemeMatrixTest, AListThemeUsesItsSeparatorBesideLive) {
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(
+      ThemeRequest{.id = "cat.lux.theme.comet", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  constexpr std::array<penumbra::desktop::PixelSize, 4> windows = {
+      {{.width = 960, .height = 540},
+       {.width = 600, .height = 338},
+       {.width = 400, .height = 225},
+       {.width = 390, .height = 693}}};
+  for (const penumbra::desktop::PixelSize window : windows) {
+    const std::optional<RgbaImage> image = RenderFrame(
+        opened->feed, kDesktop, "dark", state, window, nullptr,
+        testing::LiveBehind<testing::DriverHarness>, nullptr, nullptr, false);
+    if (!image.has_value()) {
+      return;
+    }
+    const std::string name = "live_comet_" + std::to_string(window.width);
+    testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+  }
+}
+
+TEST_P(ThemeMatrixTest, MeridianLivePlacesTheBadgeAfterSeek) {
+  const absl::StatusOr<DesktopTheme> opened = OpenDesktopTheme(ThemeRequest{
+      .id = "cat.lux.theme.meridian", .options = {}, .layout = {}});
+  ASSERT_TRUE(opened.ok()) << opened.status();
+  const SharedState state = ReadSharedState();
+  const std::string suffix =
+      GetParam() == penumbra::desktop::testing::PresenterBackend::kSdlGpu
+          ? ""
+          : "_" + penumbra::desktop::testing::BackendName(GetParam());
+  constexpr std::array<penumbra::desktop::PixelSize, 4> windows = {
+      {{.width = 960, .height = 540},
+       {.width = 600, .height = 338},
+       {.width = 400, .height = 225},
+       {.width = 390, .height = 693}}};
+  for (const penumbra::desktop::PixelSize window : windows) {
+    const std::optional<RgbaImage> image = RenderFrame(
+        opened->feed, kDesktop, "dark", state, window, nullptr,
+        testing::LiveBehind<testing::DriverHarness>, nullptr, nullptr, false);
+    if (!image.has_value()) {
+      return;
+    }
+    const std::string name = "live_meridian_" + std::to_string(window.width);
+    testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+  }
+  std::optional<Rect> previous_track;
+  for (const auto& [name, scenario] :
+       {std::pair{"live_meridian_tv_edge",
+                  testing::LiveAtEdge<testing::DriverHarness>},
+        std::pair{"live_meridian_tv_focus",
+                  testing::LiveBehindFocused<testing::DriverHarness>}}) {
+    Rect track;
+    const std::optional<RgbaImage> image =
+        RenderFrame(opened->feed, kTv, "dark", state,
+                    penumbra::desktop::PixelSize{.width = 1920, .height = 1080},
+                    &track, scenario, nullptr, nullptr, false);
+    if (!image.has_value()) {
+      return;
+    }
+    if (previous_track.has_value()) {
+      EXPECT_EQ(track, *previous_track);
+    }
+    previous_track = track;
+    testing::ExpectGolden(name, *image, suffix, ToleranceFor(*image));
+  }
+}
 
 umbra::ui::TrackCatalogue PanelTracks() {
   umbra::ui::TrackCatalogue tracks;

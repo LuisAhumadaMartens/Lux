@@ -8,7 +8,8 @@ El lloc desa algunes preferències al teu navegador perquè hi continuïn quan t
 
 - si has triat l’aspecte clar o el fosc
 - els paràmetres del reproductor que canvies a la demo
-- preferències de visualització de la documentació i les referències de l’API, com el tema i la barra lateral
+- les adreces dels teus propis vídeos i dels seus subtítols, amb una miniatura si n’hi ha, fins que treguis el vídeo de la demo
+- preferències de visualització de la documentació i les referències de l’API, com el mode clar o fosc i la barra lateral
 
 Res no fa servir aquestes dades per seguir-te, i s’esborren en eliminar les dades del lloc. En alguns navegadors, la referència de l’API de C++ desa les preferències en galetes, que el navegador torna a enviar a lux.cat en les visites següents.
 
@@ -24,4 +25,4 @@ lux.cat està allotjat a GitHub Pages. GitHub registra les adreces IP de qui vis
 
 ## Abast i preguntes
 
-Aquesta pàgina es refereix al lloc web lux.cat. Cada aplicació o lloc que inclogui el reproductor Lux respon de les seves condicions de privadesa. Per fer una pregunta, [obre un issue](https://github.com/LuisAhumadaMartens/Lux/issues). Els issues són públics, així que no hi incloguis dades personals.
+Aquesta pàgina es refereix al lloc web lux.cat. Cada aplicació o lloc que inclogui el reproductor Lux es regeix per les seves condicions de privadesa. Per fer una pregunta, [obre un issue](https://github.com/LuisAhumadaMartens/Lux/issues). Els issues són públics, així que no hi incloguis dades personals.

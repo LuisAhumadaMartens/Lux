@@ -310,7 +310,7 @@ export class WebDriverPage {
     await this.#session.click(rect.x, rect.y);
   }
 
-  async pressEnter(selector) {
+  async #elementPath(selector) {
     const find = (path) => path.reduce(
       (root, part) => (root?.shadowRoot ?? root)?.querySelector(part), document,
     );
@@ -322,7 +322,15 @@ export class WebDriverPage {
     if (typeof id !== "string" || id.length === 0) {
       throw new Error(`No element for ${selector.join(" >> ")}`);
     }
-    await this.#session.command("POST", `/element/${encodeURIComponent(id)}/value`, { text: "\uE007" });
+    return `/element/${encodeURIComponent(id)}`;
+  }
+
+  async clickElement(selector) {
+    await this.#session.command("POST", `${await this.#elementPath(selector)}/click`, {});
+  }
+
+  async pressEnter(selector) {
+    await this.#session.command("POST", `${await this.#elementPath(selector)}/value`, { text: "\uE007" });
   }
 
   async pageErrors() {
