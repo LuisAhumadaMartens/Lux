@@ -10,6 +10,10 @@ import { SYSTEM_FONTS } from "../../../web/theme_values.mjs";
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
   : await import("playwright");
+const browserName = process.env.LUX_BROWSER || "chromium";
+if (!["chromium", "firefox", "webkit"].includes(browserName)) {
+  throw new Error(`Unsupported browser: ${browserName}`);
+}
 
 const repositoryRoot = resolve(fileURLToPath(new URL("../../..", import.meta.url)));
 const bindingsDirectory = resolve(repositoryRoot, process.env.LUX_WASM_BINDINGS_DIR ?? "build/wasm-release/web");
@@ -105,7 +109,7 @@ before(async () => {
     server.listen(0, "127.0.0.1", resolveListen);
   });
   origin = `http://127.0.0.1:${server.address().port}`;
-  browser = await playwright.chromium.launch();
+  browser = await playwright[browserName].launch();
 });
 
 after(async () => {
@@ -1086,6 +1090,35 @@ test("television keeps list live clocks at their theme size and draws the live b
   }
 });
 
+test("edge live clocks keep their touch targets clear of the badge in both directions", { skip }, async () => {
+  for (const name of ["laser", "beam"]) {
+    const options = inFrame({
+      ...frames[1], size: { width: 960, height: 540 },
+      context: { ...frames[1].context, viewport: { width: 960, height: 540 } },
+    }, `cat.lux.theme.${name}`);
+    Object.assign(options.playback, { live: true, liveButton: true, liveOffset: -93_000_000 });
+    await withPlayer(options, async (tab) => {
+      for (const mirrored of [false, true]) {
+        await tab.evaluate((rtl) => globalThis.fixture.ui.update({ modes: { control_bar_rtl: rtl } }), mirrored);
+        const clock = tab.locator("lux-player .time").filter({ hasText: /1:33/ });
+        await clock.waitFor();
+        const hits = await clock.evaluate((node) => {
+          const shadow = node.getRootNode();
+          const box = node.getBoundingClientRect();
+          const x = box.x + box.width / 2;
+          const y = box.y + box.height / 2;
+          return [
+            [x, box.top - 19], [x, box.bottom + 3],
+            [box.left + 1, y], [box.right + 7, y],
+          ].map(([left, top]) => node.contains(shadow.elementFromPoint(left, top)));
+        });
+        assert.deepEqual(hits, [true, true, true, true], `${name} mirrored=${mirrored}`);
+        assert.equal(await tab.locator("lux-player .live-clock-separator").count(), 1);
+      }
+    });
+  }
+});
+
 function geometry(tab) {
   return tab.evaluate(async () => {
     const settle = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -1286,6 +1319,91 @@ test("gives the seek bar the design's area above and below its track", { skip },
       });
     }
   }
+});
+
+test("keeps every theme token on the host when the controls are made again", { skip }, async () => {
+  const attributes = { "data-lux-density": "desktop" };
+  await withPlayer({ settings: { "ui.theme.id": DAYLIGHT }, attributes, size: { width: 960, height: 540 } }, async (tab) => {
+    const states = await tab.evaluate(async (themes) => {
+      const { element, player } = globalThis.fixture;
+      const factory = element.uiFactory;
+      const frames = async () => {
+        for (let frame = 0; frame < 4; frame += 1) {
+          await new Promise(requestAnimationFrame);
+        }
+      };
+      const states = [];
+      const record = async (name, density) => {
+        await frames();
+        element.showControls();
+        await frames();
+        const declared = element.shadowRoot.adoptedStyleSheets[1].cssRules[0].style;
+        const computed = getComputedStyle(element);
+        const names = [...declared].filter((property) => property.startsWith("--"));
+        const button = element.shadowRoot.querySelector("button[data-control=\"play_pause\"]:not([hidden])");
+        states.push({
+          name,
+          density,
+          tokens: names.length,
+          stale: names.filter((property) => computed.getPropertyValue(property).trim()
+            !== declared.getPropertyValue(property).trim()),
+          button: `${button.offsetWidth}x${button.offsetHeight}`,
+        });
+      };
+      const show = async (density, { theme = themes[0], direction = "ltr", width = 960 } = {}) => {
+        const phone = density === "phone";
+        screen.style.width = `${phone ? 384 : width}px`;
+        screen.style.height = `${phone ? 216 : 540}px`;
+        screen.dir = direction;
+        element.setAttribute("data-lux-density", density);
+        if (player.getSetting("ui.theme.id") !== theme) {
+          player.setSetting("ui.theme.id", theme);
+        }
+        player.setSetting("ui.spatial_navigation", density === "tv" ? "on" : "auto");
+        element.uiFactory = factory;
+        const name = `${theme} ${density} ${direction} ${width}`;
+        await record(name, theme === themes[0] && direction === "ltr" && width === 960 ? density : null);
+      };
+
+      const screen = document.body.appendChild(document.createElement("div"));
+      screen.style.width = "960px";
+      screen.style.height = "540px";
+      const fill = new CSSStyleSheet();
+      fill.replaceSync("lux-player { display: block; width: 100%; height: 100%; }");
+      document.adoptedStyleSheets = [fill];
+      element.removeAttribute("style");
+      screen.append(element);
+
+      await record("start", "desktop");
+      for (const density of ["tv", "desktop", "tv", "desktop", "phone", "desktop", "tv", "phone", "tv", "desktop"]) {
+        await show(density);
+      }
+      for (const theme of themes.slice(1)) {
+        await show("desktop", { theme });
+        await show("tv", { theme, direction: "rtl" });
+        await show("phone", { theme, direction: "rtl" });
+      }
+      await show("desktop", { width: 640 });
+      await show("tv", { direction: "rtl" });
+      const section = document.body.appendChild(document.createElement("section"));
+      section.dir = "rtl";
+      section.append(screen);
+      await show("desktop");
+      document.body.append(screen);
+      await show("tv");
+      await show("desktop");
+      return states;
+    }, [DAYLIGHT, COMET, LASER, DAWN]);
+
+    assert.ok(states.every(({ tokens }) => tokens > 0));
+    assert.deepEqual(states.filter(({ stale }) => stale.length > 0)
+      .map(({ name, stale }) => `${name}: ${stale.length} stale, first ${stale[0]}`), []);
+    const buttons = (density) => [...new Set(states.filter((state) => state.density === density)
+      .map(({ button }) => button))];
+    assert.equal(buttons("desktop").length, 1, `desktop buttons ${buttons("desktop")}`);
+    assert.equal(buttons("tv").length, 1, `TV buttons ${buttons("tv")}`);
+    assert.notEqual(buttons("desktop")[0], buttons("tv")[0]);
+  });
 });
 
 test("follows a live theme switch while idle without rebuilding the controls", { skip }, async () => {

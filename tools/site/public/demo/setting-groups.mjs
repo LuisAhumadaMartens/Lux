@@ -1,4 +1,5 @@
-const chevron = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+import { WEBSITE_ICONS } from "../generated/icons/icons.mjs";
+
 const oneAtATime = "engine-settings";
 
 export function groupSettings({ root, filter, model, text }) {
@@ -13,7 +14,7 @@ export function groupSettings({ root, filter, model, text }) {
     changed.className = "badge";
     code.textContent = key;
     count.textContent = String(keys.length);
-    summary.innerHTML = chevron;
+    summary.innerHTML = WEBSITE_ICONS.chevron_right;
     summary.append(title, code, changed, count);
     fieldset.querySelector("legend").className = "unseen";
     fieldset.replaceWith(details);
@@ -30,7 +31,7 @@ export function groupSettings({ root, filter, model, text }) {
   }
 
   function showSaved(row, note) {
-    note.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+    note.innerHTML = WEBSITE_ICONS.saved;
     note.append(text("Saved"));
     for (const animation of note.getAnimations()) animation.cancel();
     if (model.error(row.dataset.key) === "") note.animate([{ opacity: 1 }, { opacity: 1, offset: .75 }, { opacity: 0 }], 1800);

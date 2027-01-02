@@ -1,69 +1,73 @@
 ---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import { translator } from "./languages.mjs";
-const t = translator(Astro.props.lang);
+const { lang, only } = Astro.props;
+const t = translator(lang);
 const arrows = [["up", "Up"], ["right", "Right"], ["down", "Down"], ["left", "Left"]];
 const keys = [
-  ["back", "Back", "M9 7 5 11l4 4M5 11h9a4.500 4.500 0 0 1 0 9h-3"],
-  ["louder", "Volume up", "M12 7v10M7 12h10"],
-  ["settings", "Settings", "M4 8h6M16 8h4M4 16h2M12 16h8M16 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0"],
-  ["play", "Play or pause", "m4 7 7 5-7 5zM15.500 7v10M19.500 7v10"],
-  ["quieter", "Volume down", "M7 12h10"],
-  ["mute", "Mute", "M4 10v4h3l4 3.500v-11L7 10zM15.500 10l4 4M19.500 10l-4 4"],
+  ["back", "Back", WEBSITE_ICONS.remote_back],
+  ["louder", "Volume up", WEBSITE_ICONS.remote_louder],
+  ["settings", "Settings", WEBSITE_ICONS.remote_settings],
+  ["play", "Play or pause", WEBSITE_ICONS.remote_play],
+  ["quieter", "Volume down", WEBSITE_ICONS.remote_quieter],
+  ["mute", "Mute", WEBSITE_ICONS.remote_mute],
 ];
 const lines = count => Array.from({ length: count }, (_, i) => i % 4 === 3 ? "short" : i % 3 === 1 ? "most" : "");
 ---
 <div class="scene">
-  <div class="place sheet" data-place="medium" aria-hidden="true">
-    <div class="top"><i></i><b></b><b></b><b></b></div>
-    <div class="columns">
-      <div><div class="slot"></div><b class="title most"></b><b class="short"></b><b></b><b class="most"></b></div>
-      <div class="rest">{lines(5).map(() => <div class="entry"><em></em><div><b></b><b class="short"></b></div></div>)}</div>
-    </div>
-  </div>
-  <div class="place sheet" data-place="small" aria-hidden="true">
-    <div class="top"><i></i><b></b><b></b><b></b></div>
-    <b class="title short"></b>
-    <div class="columns"><div class="rest">{lines(17).map(kind => <b class={kind}></b>)}</div><div class="slot"></div></div>
-  </div>
-  <div class="place sheet" data-place="mini" aria-hidden="true">
-    <div class="top"><i></i><b></b><b></b><b></b></div>
-    <b class="title short"></b>
-    {lines(17).map(kind => <b class={kind}></b>)}
-    <div class="slot"></div>
-  </div>
-  <div class="place sheet" data-place="tiny" aria-hidden="true">
-    <div class="top"><i></i><b></b><b></b><b></b></div>
-    <div class="columns"><div class="slot"></div><div class="rest"><b class="title short"></b><b class="most"></b><b class="short"></b></div></div>
-    <div class="cards">{lines(6).map(() => <div><em></em><b></b></div>)}</div>
-  </div>
-  <div class="place" data-place="phone" aria-hidden="true">
-    <div class="case">
-      <div class="app">
-        <div class="status"><b></b><i></i><b></b></div>
-        <div class="slot"></div>
-        <div class="about">
-          <b class="title most"></b><b class="short"></b>
-          <div class="channel"><i></i><div><b></b><b></b></div><u></u></div>
-          <div class="actions"><u></u><u></u><u></u><u></u></div>
-          <div class="comments"><b class="short"></b><div><i></i><b></b></div></div>
-        </div>
-        {lines(2).map(() => <div class="next"><em></em><div><i></i><div><b></b><b class="short"></b></div></div></div>)}
+  {!only && <>
+    <div class="place sheet" data-place="medium" aria-hidden="true">
+      <div class="top"><i></i><b></b><b></b><b></b></div>
+      <div class="columns">
+        <div><div class="slot"></div><b class="title most"></b><b class="short"></b><b></b><b class="most"></b></div>
+        <div class="rest">{lines(5).map(() => <div class="entry"><em></em><div><b></b><b class="short"></b></div></div>)}</div>
       </div>
-      <div class="focus" data-focus></div>
     </div>
-  </div>
-  {["sideways", "tablet"].map(name => <div class="place" data-place={name} aria-hidden="true"><div class="case" data-focus><div class="slot"></div></div></div>)}
+    <div class="place sheet" data-place="small" aria-hidden="true">
+      <div class="top"><i></i><b></b><b></b><b></b></div>
+      <b class="title short"></b>
+      <div class="columns"><div class="rest">{lines(17).map(kind => <b class={kind}></b>)}</div><div class="slot"></div></div>
+    </div>
+    <div class="place sheet" data-place="mini" aria-hidden="true">
+      <div class="top"><i></i><b></b><b></b><b></b></div>
+      <b class="title short"></b>
+      {lines(17).map(kind => <b class={kind}></b>)}
+      <div class="slot"></div>
+    </div>
+    <div class="place sheet" data-place="tiny" aria-hidden="true">
+      <div class="top"><i></i><b></b><b></b><b></b></div>
+      <div class="columns"><div class="slot"></div><div class="rest"><b class="title short"></b><b class="most"></b><b class="short"></b></div></div>
+      <div class="cards">{lines(6).map(() => <div><em></em><b></b></div>)}</div>
+    </div>
+    <div class="place" data-place="phone" aria-hidden="true">
+      <div class="case">
+        <div class="app">
+          <div class="status"><b></b><i></i><b></b></div>
+          <div class="slot"></div>
+          <div class="under">
+            <b class="title most"></b><b class="short"></b>
+            <div class="channel"><i></i><div><b></b><b></b></div><u></u></div>
+            <div class="pills"><u></u><u></u><u></u><u></u></div>
+            <div class="comments"><b class="short"></b><div><i></i><b></b></div></div>
+          </div>
+          {lines(2).map(() => <div class="next"><em></em><div><i></i><div><b></b><b class="short"></b></div></div></div>)}
+        </div>
+        <div class="focus" data-focus></div>
+      </div>
+    </div>
+    {["sideways", "tablet"].map(name => <div class="place" data-place={name} aria-hidden="true"><div class="case" data-focus><div class="slot"></div></div></div>)}
+  </>}
   <div class="place" data-place="tv">
     <div class="set">
       <div class="case" aria-hidden="true"><div class="slot"></div></div>
       <div class="remote" role="group" aria-label={t("Remote control")}>
         <span class="light" aria-hidden="true"></span>
         <div class="pad">
-          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 14 4-4 4 4"/></svg></button>)}
+          {arrows.map(([key, label]) => <button type="button" data-remote={key} aria-label={t(label)}><Fragment set:html={WEBSITE_ICONS.remote_arrow}/></button>)}
           <button type="button" class="enter" data-remote="ok">OK</button>
         </div>
         <div class="keys">
-          {keys.map(([key, label, path]) => <button type="button" data-remote={key} aria-label={t(label)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={path}/></svg></button>)}
+          {keys.map(([key, label, icon]) => <button type="button" data-remote={key} aria-label={t(label)}><Fragment set:html={icon}/></button>)}
         </div>
       </div>
       <div class="focus" data-focus></div>

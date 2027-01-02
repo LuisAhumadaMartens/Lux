@@ -1,4 +1,5 @@
 ---
+import { WEBSITE_ICONS } from "../../public/generated/icons/icons.mjs";
 import Shell from "./Shell.astro";
 import ThemeList from "./ThemeList.astro";
 import { languages, localeRoot, translator } from "./languages.mjs";
@@ -49,7 +50,7 @@ const design = root+"guides/designing-a-theme/";
         {films.map(film => <li class="film" data-film={film.id}>
           <button type="button" class="film-play" aria-label={t("Play")+" "+film.title}>
             <img src={still(film)} width="640" height="360" alt=""/>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.6-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z"/></svg>
+            <Fragment set:html={WEBSITE_ICONS.film}/>
           </button>
           <div class="film-line">
             <div class="film-name"><strong title={film.title}>{film.title}</strong>{film.quality.split(" ").map(word => <span class="badge">{word}</span>)}</div>
@@ -57,13 +58,13 @@ const design = root+"guides/designing-a-theme/";
           </div>
         </li>)}
         <li class="film own">
-          <button type="button" id="own-open" aria-labelledby="own-title" aria-expanded="false" aria-controls="source-form"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button type="button" id="own-open" aria-labelledby="own-title" aria-expanded="false" aria-controls="source-form"><Fragment set:html={WEBSITE_ICONS.add}/></button>
           <div class="film-line"><div class="film-name"><strong id="own-title">{t("Use your own")}</strong></div></div>
           <p>{t("The address of an HLS, DASH, MP4 or WebM video.")}</p>
         </li>
       </ul>
       <form id="source-form" novalidate hidden>
-        <div class="form-title"><label for="source-input">{t("Your own video")}</label><button type="button" id="own-close" class="bin" aria-label={t("Close")} title={t("Close")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+        <div class="form-title"><label for="source-input">{t("Your own video")}</label><button type="button" id="own-close" class="bin" aria-label={t("Close")} title={t("Close")}><Fragment set:html={WEBSITE_ICONS.close}/></button></div>
         <div class="row">
           <input id="source-input" name="src" type="url" autocomplete="off" spellcheck="false" aria-describedby="source-input-note" placeholder="https://example.com/stream.m3u8"/>
           <button type="submit" class="strong">{t("Play")}</button>
@@ -109,15 +110,15 @@ const design = root+"guides/designing-a-theme/";
         </div>
         <button type="button" id="ad-play" class="strong" disabled>{t("Play a sample ad")}</button>
       </section>
-      <button type="button" id="theme-reset" class="quiet reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5A8 8 0 1 1 4 13M4.5 4.5v5h5"/></svg>{t("Reset")}</button>
+      <button type="button" id="theme-reset" class="quiet reset"><Fragment set:html={WEBSITE_ICONS.reset}/>{t("Reset")}</button>
     </div>
 
     <details class="advanced">
-      <summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>{t("All engine settings")} <small>{t("For developers")}</small></summary>
+      <summary><Fragment set:html={WEBSITE_ICONS.chevron_right}/>{t("All engine settings")} <small>{t("For developers")}</small></summary>
       <label for="filter">{t("Find a setting")}</label>
       <div class="finder">
         <input type="search" placeholder={t("Try buffering or audio")} id="filter"/>
-        <button type="button" class="clear" aria-label={t("Clear search")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button>
+        <button type="button" class="clear" aria-label={t("Clear search")}><Fragment set:html={WEBSITE_ICONS.clear}/></button>
       </div>
       <div id="settings" data-live data-titles={JSON.stringify(settingGroups(lang))}></div>
     </details>
