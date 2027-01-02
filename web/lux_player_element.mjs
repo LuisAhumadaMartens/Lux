@@ -2499,6 +2499,7 @@ export class LuxPlayerElement extends HTMLElement {
   #lastActivity = Number.NEGATIVE_INFINITY;
   #frame = null;
   #presentationController = null;
+  #presentation = "inline";
   #layoutObserver = null;
   #fitFrame = null;
   #captionsResized = false;
@@ -2735,6 +2736,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   get fullscreenMode() {
     return this.#presentationController.fullscreenMode;
+  }
+
+  get presentation() {
+    return this.#presentationController.presentation;
   }
 
   requestFullscreen(options) {
@@ -6989,9 +6994,7 @@ export class LuxPlayerElement extends HTMLElement {
     const crossed = columns !== null && this.#menuShown?.path.length !== menu.path.length;
     const moved = !this.#menuWasOpen || this.#menuHighlight !== level.highlighted || rebuilt || crossed;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     const current = this.#root.getRootNode().activeElement;
     this.#syncMenuScroll();
     const scroller = columns === null ? menuScroll : current?.parentElement;
@@ -7110,9 +7113,7 @@ export class LuxPlayerElement extends HTMLElement {
     });
     const moved = opening || this.#menuHighlight !== spot || rebuilt;
     this.#menuWasOpen = true;
-    if (moved || !this.#menuContainsFocus()) {
-      highlighted?.focus({ preventScroll: true });
-    }
+    if (moved || !this.#menuContainsFocus()) this.#focusFromUi(highlighted);
     this.#syncMenuScroll();
     if (highlighted !== undefined && moved) {
       const panel = this.#playerRect(menuScroll);
@@ -7379,13 +7380,19 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (this.#visibleControl(opener)) {
-      opener.focus({ preventScroll: true });
+      this.#focusFromUi(opener);
       return;
     }
     const target = this.#sections.focus?.target;
     const entry = target === null || target === undefined ? undefined : this.#controlNodes.get(target);
     const focusable = entry?.input ?? entry?.node;
-    (this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget()).focus({ preventScroll: true });
+    this.#focusFromUi(this.#visibleControl(focusable) ? focusable : this.#compactFocusTarget());
+  }
+
+  #focusFromUi(target) {
+    if (target && this.dispatchEvent(new Event("beforeuifocus", { cancelable: true }))) {
+      target.focus({ preventScroll: true });
+    }
   }
 
   #applyFocus() {
@@ -7406,7 +7413,7 @@ export class LuxPlayerElement extends HTMLElement {
       return;
     }
     if (active !== focusable) {
-      focusable.focus({ preventScroll: true });
+      this.#focusFromUi(focusable);
     }
   }
 
@@ -7542,6 +7549,10 @@ export class LuxPlayerElement extends HTMLElement {
       this.#reportUiError(error);
     }
     this.#renderChrome();
+    if (this.#presentation !== presentation) {
+      this.#presentation = presentation;
+      this.dispatchEvent(new Event("presentationchange"));
+    }
   }
 
   #reportInput(kind) {

@@ -132,6 +132,7 @@ export declare class LuxPlayerElement extends HTMLElement {
   readonly canvasElement: HTMLCanvasElement;
   readonly adContainer: HTMLElement;
   readonly fullscreenMode: LuxFullscreenMode | null;
+  readonly presentation: LuxPresentationResizeDetail["presentation"];
   src: string;
   poster: string;
   controls: boolean;
