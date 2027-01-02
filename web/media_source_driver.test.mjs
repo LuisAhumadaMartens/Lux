@@ -224,12 +224,14 @@ class FakeElement extends EventTarget {
   }
 }
 
-function makeEnvironment({ managed = false, standard = true, options = {} } = {}) {
+function makeEnvironment({ managed = false, standard = true, webkit = false, options = {} } = {}) {
   const element = new FakeElement();
+  if (webkit) element.webkitEnterFullscreen = () => {};
   const sources = [];
   const events = [];
   const revoked = [];
   const intervals = [];
+  const timeouts = [];
   const observers = [];
   const queries = [];
   const document = new CountedTarget();
@@ -299,12 +301,19 @@ function makeEnvironment({ managed = false, standard = true, options = {} } = {}
     clearInterval: (handle) => {
       intervals[handle - 1].cleared = true;
     },
+    setTimeout: (callback, delay) => {
+      timeouts.push({ callback, delay, cleared: false });
+      return timeouts.length;
+    },
+    clearTimeout: (handle) => {
+      timeouts[handle - 1].cleared = true;
+    },
   };
   if (standard) api.MediaSource.isTypeSupported = FakeMediaSource.isTypeSupported;
   if (managed) api.ManagedMediaSource.isTypeSupported = FakeMediaSource.isTypeSupported;
   const controller = new MediaSourceController({ element, sink, api, options });
   return {
-    element, sources, events, revoked, intervals, api, controller, observers, queries, document,
+    element, sources, events, revoked, intervals, timeouts, api, controller, observers, queries, document,
     FakeResizeObserver,
   };
 }
@@ -1428,7 +1437,6 @@ test("a seek beyond the end completes when the element ends there", async () => 
 
 const seekingElement = (environment, {
   position = 69, seekable = [[0, 100]], starts = true, announces = true,
-  clockTime = (value) => value,
 } = {}) => {
   const element = environment.element;
   const assignments = [];
@@ -1443,7 +1451,7 @@ const seekingElement = (environment, {
   Object.defineProperty(element, "currentTime", {
     get: () => current,
     set: (value) => {
-      current = clockTime(value);
+      current = value;
       assignments.push(value);
       if (!starts) return;
       element.seeking = true;
@@ -1811,6 +1819,209 @@ test("appends issued during a reset run after it", async () => {
   await settleAll(source);
   assert.equal(video.calls.filter(([name]) => name === "append").length, 1);
   assert.equal(audio.calls.filter(([name]) => name === "append").length, 0);
+});
+
+const seekGeometry = (start, end) => ({ start, end, rotation: 0, width: 320, height: 192 });
+const appendCalls = (buffer) => buffer.calls.filter(([name]) => name === "append").map(([, bytes]) => bytes);
+const completedOperations = (environment) => environment.events.filter(([name]) => name === "operation");
+
+async function pausedSeekEnvironment({ webkit = true, buffered = false, paused = true, protectedVideo = false } = {}) {
+  const environment = makeEnvironment({ webkit, options: { snapshotIntervalMs: 0 } });
+  const { element, controller } = environment;
+  const source = opened(environment);
+  const [video, audio] = source.buffers;
+  source.durationValue = 100;
+  video.ranges = buffered ? [[3, 7], [60, 72]] : [[60, 72]];
+  audio.ranges = video.ranges;
+  Object.defineProperty(element, "buffered", { get: () => video.buffered });
+  element.paused = paused;
+  if (protectedVideo) element.mediaKeys = {};
+  const assignments = seekingElement(environment);
+  controller.reset(2, 5);
+  await tick();
+  video.ranges = [];
+  audio.ranges = [];
+  await settleAll(source);
+  return { ...environment, source, video, audio, assignments };
+}
+
+test("batches the fragments at a paused WebKit seek destination and holds later fragments briefly", async () => {
+  const environment = await pausedSeekEnvironment();
+  const { controller, element, video, audio, assignments, timeouts } = environment;
+  const initialisation = Uint8Array.of(1);
+  const first = Uint8Array.of(2);
+  controller.append(1, 1, initialisation);
+  controller.append(2, 1, first, seekGeometry(3, 3.04));
+  controller.append(3, 2, Uint8Array.of(20));
+  await tick();
+  assert.deepEqual(appendCalls(video), [initialisation]);
+  assert.deepEqual(appendCalls(audio), [Uint8Array.of(20)]);
+  assert.equal(completedOperations(environment).length, 0);
+  audio.finish();
+  video.finish();
+  controller.append(4, 1, Uint8Array.of(3), seekGeometry(3.04, 4.8));
+  await tick();
+  assert.deepEqual(appendCalls(video), [initialisation, first]);
+  assert.equal(timeouts.length, 1);
+  video.ranges = [[3, 3.04]];
+  video.finish();
+  controller.append(5, 1, Uint8Array.of(4), seekGeometry(4.8, 6));
+  await tick();
+  assert.deepEqual(appendCalls(video), [initialisation, first, Uint8Array.of(3, 4)]);
+  assert.deepEqual(completedOperations(environment).filter(([, , track]) => track === 1), [
+    ["operation", 1, 1, OperationOutcome.done, []],
+    ["operation", 2, 1, OperationOutcome.done, [[3, 3.04]]],
+  ]);
+
+  video.ranges = [[3, 6]];
+  element.seeking = false;
+  element.dispatchEvent(new Event("seeked"));
+  video.finish();
+  await tick();
+  assert.deepEqual(assignments, [5]);
+  assert.deepEqual(completedOperations(environment).slice(-2), [
+    ["operation", 4, 1, OperationOutcome.done, [[3, 6]]],
+    ["operation", 5, 1, OperationOutcome.done, [[3, 6]]],
+  ]);
+  controller.append(6, 1, Uint8Array.of(5), seekGeometry(6, 6.04));
+  controller.append(7, 1, Uint8Array.of(6), seekGeometry(6.04, 7));
+  await tick();
+  assert.equal(appendCalls(video).length, 3);
+  assert.equal(timeouts.at(-1).delay, 150);
+  timeouts.at(-1).callback();
+  await tick();
+  assert.deepEqual(appendCalls(video).at(-1), Uint8Array.of(5, 6));
+  assert.equal(video.timestampOffset, -10);
+  video.ranges = [[3, 7]];
+  video.finish();
+  await tick();
+  assert.deepEqual(completedOperations(environment).slice(-2), [
+    ["operation", 6, 1, OperationOutcome.done, [[3, 7]]],
+    ["operation", 7, 1, OperationOutcome.done, [[3, 7]]],
+  ]);
+});
+
+test("a paused WebKit seek limits held bytes and releases a lone fragment at its deadline", async () => {
+  const { controller, video, timeouts } = await pausedSeekEnvironment();
+  const first = new Uint8Array(5 * 1024 * 1024);
+  const second = new Uint8Array(4 * 1024 * 1024);
+  const oversized = new Uint8Array(8 * 1024 * 1024 + 1);
+  controller.append(1, 1, first, seekGeometry(3, 4));
+  await tick();
+  assert.equal(appendCalls(video).length, 0);
+  assert.equal(timeouts[0].delay, 70);
+  controller.append(2, 1, second, seekGeometry(4, 6));
+  await tick();
+  assert.equal(appendCalls(video)[0], first);
+  assert.equal(timeouts[0].cleared, true);
+  assert.equal(appendCalls(video).length, 1);
+  timeouts[1].callback();
+  video.finish();
+  await tick();
+  assert.equal(appendCalls(video)[1], second);
+  assert.equal(timeouts[1].cleared, true);
+  controller.append(3, 1, oversized, seekGeometry(6, 7));
+  video.finish();
+  await tick();
+  assert.equal(appendCalls(video)[2], oversized);
+  assert.equal(timeouts.length, 2);
+});
+
+test("only paused unbuffered WebKit seeks batch clear video", async () => {
+  for (const options of [{ webkit: false }, { paused: false }, { buffered: true }, { protectedVideo: true }]) {
+    const { controller, video, timeouts } = await pausedSeekEnvironment(options);
+    const bytes = Uint8Array.of(1);
+    controller.append(1, 1, bytes, seekGeometry(3, 6));
+    await tick();
+    assert.deepEqual(appendCalls(video), [bytes]);
+    assert.equal(timeouts.length, 0);
+  }
+});
+
+test("WebKit keeps held video ahead of removals, codec changes and initialisation", async () => {
+  const { controller, source, video } = await pausedSeekEnvironment();
+  controller.append(1, 1, Uint8Array.of(1), seekGeometry(3, 6));
+  controller.remove(2, 1, 0, 3);
+  controller.append(3, 1, Uint8Array.of(3), seekGeometry(6, 7));
+  controller.changeType(1, 'video/mp4; codecs="avc1.640020"');
+  controller.append(4, 1, Uint8Array.of(4), seekGeometry(7, 8));
+  controller.append(5, 1, Uint8Array.of(5));
+  await tick();
+  for (let update = 0; update < 5; update++) await settleAll(source);
+  assert.deepEqual(video.calls.slice(1), [
+    ["append", Uint8Array.of(1)],
+    ["remove", 0, 3],
+    ["append", Uint8Array.of(3)],
+    ["changeType", 'video/mp4; codecs="avc1.640020"'],
+    ["append", Uint8Array.of(4)],
+    ["append", Uint8Array.of(5)],
+  ]);
+});
+
+test("playback, another native seek and end of stream release held video", async () => {
+  for (const release of ["play", "native play", "seek", "native seek", "end"]) {
+    const { controller, element, source, video, timeouts, assignments } = await pausedSeekEnvironment();
+    const bytes = Uint8Array.of(1);
+    controller.append(1, 1, bytes, seekGeometry(3, 4));
+    await tick();
+    assert.equal(video.updating, false);
+    if (release === "play") controller.setPlaybackRate(1);
+    if (release === "native play") {
+      await element.play();
+      element.dispatchEvent(new Event("play"));
+    }
+    if (release === "seek") controller.setCurrentTime(4);
+    if (release === "native seek") {
+      assignments.advance(4);
+      element.dispatchEvent(new Event("seeking"));
+    }
+    if (release === "end") controller.endOfStream();
+    await tick();
+    assert.deepEqual(appendCalls(video), [bytes], release);
+    assert.equal(timeouts[0].cleared, true, release);
+    assert.equal(source.endCalls, 0, release);
+    video.finish();
+    await tick();
+    assert.equal(source.endCalls, release === "end" ? 1 : 0, release);
+  }
+});
+
+test("reset and close immediately discard held fragments of the old seek", async () => {
+  for (const release of ["reset", "close"]) {
+    const environment = await pausedSeekEnvironment();
+    const { controller, source, video, timeouts } = environment;
+    controller.append(1, 1, Uint8Array.of(1), seekGeometry(3, 4));
+    if (release === "reset") controller.reset(3, 2);
+    else controller.close();
+    assert.equal(timeouts[0].cleared, true, release);
+    timeouts[0].callback();
+    await settleAll(source);
+    assert.deepEqual(appendCalls(video), [], release);
+    assert.deepEqual(completedOperations(environment), [], release);
+  }
+});
+
+test("a seek batch refused on quota retries the original appends in order", async () => {
+  const environment = await pausedSeekEnvironment();
+  const { controller, video } = environment;
+  video.quotaFailures = 1;
+  controller.append(1, 1, Uint8Array.of(1), seekGeometry(3, 4));
+  controller.append(2, 1, Uint8Array.of(2), seekGeometry(4, 6));
+  controller.remove(3, 1, 0, 3);
+  await tick();
+  assert.deepEqual(appendCalls(video), [Uint8Array.of(1, 2), Uint8Array.of(1)]);
+  video.ranges = [[3, 4]];
+  video.finish();
+  await tick();
+  assert.deepEqual(appendCalls(video).at(-1), Uint8Array.of(2));
+  video.ranges = [[3, 6]];
+  video.finish();
+  await tick();
+  assert.deepEqual(completedOperations(environment), [
+    ["operation", 1, 1, OperationOutcome.done, [[3, 4]]],
+    ["operation", 2, 1, OperationOutcome.done, [[3, 6]]],
+  ]);
+  assert.deepEqual(video.calls.at(-1), ["remove", 0, 3]);
 });
 
 test("a reset before the media source has a duration needs no removal", async () => {
@@ -2312,252 +2523,4 @@ test("importing the media output asks about the claim before any player exists",
   });
   await import("./media_output.mjs?import-probe");
   assert.equal(api.asked.length, 1);
-});
-
-const afterPictureSeek = async ({
-  ranges = [[6, 10]], frames = true, clockTime, paused = true, announces = true, pending = false,
-} = {}) => {
-  const environment = makeEnvironment();
-  const source = opened(environment);
-  source.durationValue = 12;
-  const element = environment.element;
-  element.readyState = 3;
-  element.paused = paused;
-  const assignments = seekingElement(environment, {
-    position: 9.5, seekable: [[0, 12]], clockTime, announces,
-  });
-  const callbacks = new Map();
-  let requests = 0;
-  if (frames) {
-    element.requestVideoFrameCallback = (callback) => {
-      callbacks.set(++requests, callback);
-      return requests;
-    };
-    element.cancelVideoFrameCallback = (handle) => callbacks.delete(handle);
-  }
-  await tick();
-  environment.controller.reset(2, 7.3);
-  await tick();
-  await settleAll(source);
-  await tick();
-  for (const buffer of source.buffers) buffer.ranges = ranges;
-  const seeked = async () => {
-    element.seeking = false;
-    element.dispatchEvent(new Event("seeked"));
-    await tick();
-  };
-  if (!pending) await seeked();
-  const present = (mediaTime) => {
-    for (const [handle, callback] of [...callbacks]) {
-      callbacks.delete(handle);
-      callback(0, { mediaTime });
-    }
-  };
-  const elapse = async (count = 1) => {
-    for (let index = 0; index < count; index++) environment.intervals[0].callback();
-    await tick();
-  };
-  return { environment, source, element, assignments, callbacks, seeked, present, elapse };
-};
-
-test("repaints a paused seek that left a later frame on screen", async () => {
-  const { environment, assignments, seeked, present, elapse } = await afterPictureSeek();
-  present(8);
-  await elapse();
-  assert.deepEqual(assignments, [7.3]);
-  environment.events.length = 0;
-  await elapse();
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1]);
-  await elapse();
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1]);
-  await seeked();
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1, 7.3]);
-  assert.deepEqual(elementEvents(environment), []);
-  await seeked();
-  const snapshot = elementEvents(environment).at(-1);
-  assert.equal(snapshot.currentTime, 7.3);
-  assert.equal(snapshot.seeking, false);
-  assert.equal(snapshot.seekPending, false);
-  present(8);
-  await elapse(3);
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1, 7.3]);
-});
-
-test("leaves a paused seek alone while its picture is not ahead of it", async () => {
-  for (const mediaTime of [7.28, 7.3, 7.34]) {
-    const { assignments, present, elapse } = await afterPictureSeek();
-    present(mediaTime);
-    await elapse(4);
-    assert.deepEqual(assignments, [7.3], `frame ${mediaTime}`);
-  }
-  const transient = await afterPictureSeek();
-  transient.present(9.48);
-  await transient.elapse();
-  transient.present(7.28);
-  await transient.elapse(4);
-  assert.deepEqual(transient.assignments, [7.3]);
-  const unreported = await afterPictureSeek({ frames: false });
-  await unreported.elapse(4);
-  assert.deepEqual(unreported.assignments, [7.3]);
-});
-
-test("steps forwards to repaint at the start of a range and not without room", async () => {
-  const start = await afterPictureSeek({ ranges: [[7.25, 10]] });
-  start.present(8);
-  await start.elapse(2);
-  assert.deepEqual(start.assignments, [7.3, 7.3 + 0.1]);
-  const narrow = await afterPictureSeek({ ranges: [[7.25, 7.35]] });
-  narrow.present(8);
-  await narrow.elapse(4);
-  assert.deepEqual(narrow.assignments, [7.3]);
-});
-
-test("uses the element clock when the temporary seek position is quantised", async () => {
-  const { element, assignments, seeked, present, elapse } = await afterPictureSeek({
-    clockTime: (value) => value === 7.2 ? 7.201 : value,
-  });
-  present(8);
-  await elapse(2);
-  assert.equal(element.currentTime, 7.201);
-  await seeked();
-  assert.deepEqual(assignments, [7.3, 7.2, 7.3]);
-});
-
-test("stops watching the picture once playback starts or the driver closes", async () => {
-  for (const interrupt of [
-    ({ environment }) => environment.controller.setPlaybackRate(1),
-    ({ element }) => element.dispatchEvent(new Event("playing")),
-    ({ environment }) => environment.controller.setCurrentTime(7.3),
-    ({ environment }) => environment.controller.close(),
-  ]) {
-    const session = await afterPictureSeek();
-    assert.equal(session.callbacks.size, 1);
-    interrupt(session);
-    assert.equal(session.callbacks.size, 0);
-  }
-});
-
-test("drops the watch on an element that plays without saying so", async () => {
-  const { element, assignments, callbacks, present, elapse } = await afterPictureSeek();
-  element.paused = false;
-  await elapse();
-  assert.equal(callbacks.size, 0);
-  element.paused = true;
-  present(8);
-  await elapse(4);
-  assert.deepEqual(assignments, [7.3]);
-});
-
-test("does not watch presented frames for a seek during playback", async () => {
-  const { assignments, callbacks, elapse } = await afterPictureSeek({ paused: false });
-  assert.deepEqual(assignments, [7.3]);
-  assert.equal(callbacks.size, 0);
-  await elapse(3);
-  assert.equal(callbacks.size, 0);
-});
-
-test("returns to the position when playback interrupts a repaint", async () => {
-  for (const play of [
-    ({ environment }) => environment.controller.setPlaybackRate(1),
-    ({ element }) => {
-      element.paused = false;
-      element.dispatchEvent(new Event("play"));
-    },
-    ({ element }) => element.dispatchEvent(new Event("playing")),
-  ]) {
-    const session = await afterPictureSeek();
-    session.present(8);
-    await session.elapse(2);
-    play(session);
-    assert.deepEqual(session.assignments, [7.3, 7.3 - 0.1, 7.3]);
-    session.environment.events.length = 0;
-    await session.seeked();
-    assert.equal(elementEvents(session.environment).at(-1).currentTime, 7.3);
-    assert.deepEqual(session.assignments, [7.3, 7.3 - 0.1, 7.3]);
-  }
-});
-
-test("drops the old frame watch after a nearby page seek", async () => {
-  for (const announces of [true, false]) {
-    const { element, assignments, callbacks, seeked, present, elapse } =
-      await afterPictureSeek({ announces });
-    present(8);
-    await elapse();
-    element.currentTime = 7.305;
-    await tick();
-    if (announces) assert.equal(callbacks.size, 0);
-    await seeked();
-    await elapse(3);
-    assert.deepEqual(assignments, [7.3, 7.305]);
-    assert.equal(callbacks.size, 0);
-  }
-});
-
-test("drops the frame watch when a nearby page seek supersedes a pending reset seek", async () => {
-  const { element, assignments, callbacks, seeked, present, elapse } =
-    await afterPictureSeek({ pending: true });
-  present(8);
-  element.currentTime = 7.305;
-  await seeked();
-  await elapse(3);
-  assert.deepEqual(assignments, [7.3, 7.305]);
-  assert.equal(callbacks.size, 0);
-});
-
-test("keeps a seek of the page that interrupts a repaint", async () => {
-  for (const target of [3, 7.205]) {
-    const { environment, element, assignments, seeked, present, elapse } = await afterPictureSeek();
-    present(8);
-    await elapse(2);
-    element.currentTime = target;
-    environment.events.length = 0;
-    await seeked();
-    assert.deepEqual(assignments, [7.3, 7.3 - 0.1, target]);
-    assert.equal(elementEvents(environment).at(-1).currentTime, target);
-  }
-});
-
-test("keeps a nearby page seek when playback interrupts a repaint", async () => {
-  const { element, assignments, present, elapse } = await afterPictureSeek();
-  present(8);
-  await elapse(2);
-  element.currentTime = 7.205;
-  element.paused = false;
-  element.dispatchEvent(new Event("play"));
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1, 7.205]);
-});
-
-test("a reset replaces a repaint and a flush returns to its position", async () => {
-  const replaced = await afterPictureSeek();
-  replaced.present(8);
-  await replaced.elapse(2);
-  for (const buffer of replaced.source.buffers) buffer.ranges = [];
-  replaced.environment.events.length = 0;
-  replaced.environment.controller.reset(3, 2);
-  await replaced.seeked();
-  assert.deepEqual(elementEvents(replaced.environment), []);
-  await tick();
-  await settleAll(replaced.source);
-  await replaced.seeked();
-  assert.deepEqual(replaced.assignments, [7.3, 7.3 - 0.1, 2]);
-  assert.equal(elementEvents(replaced.environment).at(-1).epoch, 3);
-  assert.equal(elementEvents(replaced.environment).at(-1).currentTime, 2);
-  const flushed = await afterPictureSeek();
-  flushed.present(8);
-  await flushed.elapse(2);
-  flushed.environment.controller.reset(3, null);
-  assert.deepEqual(flushed.assignments, [7.3, 7.3 - 0.1, 7.3]);
-});
-
-test("returns from a repaint whose seek does not complete", async () => {
-  const { environment, assignments, present, elapse } = await afterPictureSeek();
-  present(8);
-  await elapse(2);
-  await elapse(9);
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1]);
-  await elapse();
-  assert.deepEqual(assignments, [7.3, 7.3 - 0.1, 7.3]);
-  environment.events.length = 0;
-  await elapse(10);
-  assert.equal(elementEvents(environment).at(-1).currentTime, 7.3);
 });

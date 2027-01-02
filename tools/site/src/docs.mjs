@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sitePath } from './site.mjs';
+import { summarise } from './summarise.mjs';
 
 const sourceRoot = fileURLToPath(new URL('../../../', import.meta.url));
 export const repositoryRoot = existsSync(join(sourceRoot, 'docs')) ? sourceRoot : resolve(process.cwd(), '../..');
@@ -69,6 +70,14 @@ export function pageTitle(filePath) {
     }
   }
   throw new Error(`${toPosix(relative(repositoryRoot, filePath))} has no top-level heading to use as its title`);
+}
+
+export function pageSummary(filePath) {
+  const body = readFileSync(filePath, 'utf8').replace(/^---\n[^]*?\n---\n/, '').replace(/^(`{3,}|~{3,})[^]*?^\1/gm, '');
+  const paragraphs = body.split(/\n\s*\n/).map((block) => block.trim())
+    .filter((block) => !/^(#|[-*+] |\d+\. |\||>|<|!\[|\[[^\]]+\]:|Status:|\*\*)/.test(block))
+    .map((block) => plainText(block.replace(/\s+/g, ' ')));
+  return summarise(paragraphs.find((text) => text.length > 60) ?? `${pageTitle(filePath)}: part of the documentation of Lux, a free and open-source video player.`);
 }
 
 function listPages(directory) {

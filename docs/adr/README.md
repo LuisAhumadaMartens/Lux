@@ -63,7 +63,7 @@ Settled decisions. Open questions live in
 | [0055](0055-make-each-seek-generation-self-describing.md) | Make each seek generation self-describing: a configuration on every sample, a timeline for element ports and a recreate budget refilled by progress (reset order superseded in part by [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md)) | Accepted |
 | [0056](0056-measure-the-link-calibrate-the-policy-and-let-one-window-own-forward-depth.md) | Measure the link, calibrate the policy, and let one window own forward depth | Accepted |
 | [0057](0057-play-the-webcodecs-path-through-the-reference-player.md) | Play the WebCodecs path through the reference player, with browser-backed decoders and sinks (switching-set rule superseded by [0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md), decoder in-flight count superseded by [0063](0063-count-a-webcodecs-chunk-as-in-flight-until-its-frame-comes-out.md)) | Accepted |
-| [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md) | Seek the element before clearing its buffers when no old media holds the destination (start of the removals superseded by [0081](0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)) | Accepted; one seek for each reset relaxed by [0097](0097-repaint-a-paused-seek-that-left-a-later-frame-on-screen.md) |
+| [0058](0058-seek-the-element-before-clearing-buffers-that-do-not-hold-the-destination.md) | Seek the element before clearing its buffers when no old media holds the destination (start of the removals superseded by [0081](0081-empty-the-buffers-of-a-seek-ahead-only-after-the-element-announces-the-seek.md)) | Accepted |
 | [0059](0059-justify-each-dependency-against-an-internal-implementation.md) | Justify each dependency against an internal implementation, or as actively and continuously improved | Accepted |
 | [0060](0060-publish-one-live-timeline-from-the-source-and-decide-live-state-in-the-state-machine.md) | Publish one live timeline from the source and decide live state in the state machine (latency origin for DASH with early availability amended by [0084](0084-measure-dash-latency-from-the-clock-when-segments-are-available-early.md)) | Accepted |
 | [0061](0061-commit-one-output-mode-per-load-and-filter-every-rendition-against-it.md) | Commit one output mode per load and filter every rendition against it | Accepted |
@@ -93,7 +93,7 @@ Settled decisions. Open questions live in
 | [0085](0085-carry-pcm-across-the-port-boundary-in-one-layout.md) | Carry PCM across the port boundary in one layout, and skip a track the device cannot decode | Accepted on merge |
 | [0086](0086-commit-one-ad-model-per-load-from-explicit-offers.md) | Commit one ad model per load from explicit offers and report the choice | Accepted |
 | [0087](0087-move-captions-around-visible-ui.md) | Move captions around visible UI | Accepted on merge |
-| [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones without element fullscreen | Accepted on merge |
+| [0088](0088-prefer-native-video-fullscreen-on-phones-without-element-fullscreen.md) | Prefer native video fullscreen on phones | Accepted on merge |
 | [0089](0089-host-the-bundled-video-decoder-inside-the-apple-sample-buffer-player.md) | Host the bundled video decoder inside the Apple sample-buffer player | Accepted on merge |
 | [0090](0090-publish-the-shape-of-the-picture-for-renderers-that-do-not-draw-it.md) | Publish the shape of the picture for renderers that do not draw it | Accepted on merge |
 | [0091](0091-pass-audio-output-settings-in-the-player-config-under-platform-neutral-keys.md) | Pass audio output settings in the player config under platform-neutral keys | Accepted on merge |
@@ -102,7 +102,6 @@ Settled decisions. Open questions live in
 | [0094](0094-retry-a-media-segment-request-answered-with-425-too-early.md) | Retry a media segment request that the server answers with 425 Too Early | Accepted on merge |
 | [0095](0095-play-a-host-providers-ad-media-through-linear-ad-calls-on-the-player.md) | Play a host provider's ad media through linear ad calls on the player | Accepted on merge |
 | [0096](0096-offer-learn-more-for-a-host-reported-ad-with-a-click-through.md) | Offer Learn more for a host-reported ad with a click-through | Accepted on merge |
-| [0097](0097-repaint-a-paused-seek-that-left-a-later-frame-on-screen.md) | Repaint a paused seek that left a later frame on screen | Accepted on merge |
 | [0098](0098-render-plug-in-panels-with-the-settings-menu.md) | Render plug-in panels with the settings menu | Accepted on merge |
 | [0099](0099-project-replay-as-a-built-in-centre-control.md) | Project Replay as a built-in centre control | Accepted on merge |
 | [0100](0100-project-live-rewind-in-the-shared-controls.md) | Project live rewind in the shared controls | Accepted |

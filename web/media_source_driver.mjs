@@ -27,7 +27,6 @@ const elementEvents = [
   "resize",
   "loadeddata",
   "canplay",
-  "play",
   "playing",
   "pause",
   "waiting",
@@ -46,11 +45,10 @@ const maximumRate = 16;
 const infinitePosition = Number.POSITIVE_INFINITY;
 const bufferedMarginSeconds = 0.5;
 const maximumSeekRetries = 4;
-const presentedAheadSeconds = 0.05;
-const repaintStepSeconds = 0.1;
-const repaintConfirmationTicks = 2;
-const repaintPatienceTicks = 10;
-const positionToleranceSeconds = 0.01;
+const maximumPausedSeekBytes = 8 * 1024 * 1024;
+const maximumPausedSeekFragments = 2;
+const pausedSeekWaitMs = 70;
+const pausedSeekForwardWaitMs = 150;
 const mediaSourcePreferences = new Set(["auto", "always", "never"]);
 
 export function selectMediaSourceClass(api, preference) {
@@ -294,6 +292,10 @@ function bufferedEnd(buffer) {
   return rangesOf(buffer).at(-1)?.[1] ?? 0;
 }
 
+function operationFailure(error) {
+  return error?.name === "QuotaExceededError" ? OperationOutcome.quotaExceeded : OperationOutcome.failed;
+}
+
 export class MediaSourceController {
   #api;
   #element;
@@ -316,12 +318,10 @@ export class MediaSourceController {
   #epoch = 0;
   #reset = null;
   #pendingSeek = null;
-  #assignedSeekTime = null;
   #seekRetries = 0;
   #seekAnnounced = null;
-  #watchedPicture = null;
-  #frameRequest = null;
-  #repaint = null;
+  #batchPausedSeeks;
+  #pausedSeek = null;
   #timestampOffset = 0;
   #timer = null;
   #closed = false;
@@ -347,6 +347,7 @@ export class MediaSourceController {
       throw new TypeError("A media element is required");
     }
     this.#element = element;
+    this.#batchPausedSeeks = typeof element.webkitEnterFullscreen === "function";
     this.#sink = sink;
     this.#api = api;
     this.#options = {
@@ -393,6 +394,7 @@ export class MediaSourceController {
     this.#mediaSource = mediaSource;
     this.#listen(mediaSource, "sourceopen", () => this.#onSourceOpen(buffers));
     this.#listen(mediaSource, "sourceclose", () => {
+      this.#endPausedSeek(false);
       if (!this.#closed && this.#tracks.size > 0 && !this.#elementFailedToDecode()) {
         this.#fail(ElementErrorKind.sourceClosed, "The media source closed");
       }
@@ -404,30 +406,40 @@ export class MediaSourceController {
     for (const name of elementEvents) {
       this.#listen(this.#element, name, (event) => this.#onElementEvent(event));
     }
+    if (this.#batchPausedSeeks) {
+      this.#listen(this.#element, "play", () => this.#endPausedSeek());
+    }
     this.#observeDisplay();
     this.#attach(mediaSource);
   }
 
   append(operation, trackId, bytes, geometry) {
-    this.#run(trackId, operation, (queue) => queue.append(bytes), geometry);
+    if (!this.#batchPausedSeeks) {
+      this.#run(trackId, operation, (queue) => queue.append(bytes), geometry);
+      return;
+    }
+    this.#whenReady(trackId, (track) => this.#appendForPausedSeek(trackId, track, { operation, bytes, geometry }));
   }
 
   remove(operation, trackId, start, end) {
-    this.#run(trackId, operation, (queue) => queue.remove(start, end), { start, end });
+    this.#whenReady(trackId, (track) => {
+      this.#flushPausedTrack(trackId);
+      this.#execute(trackId, track, operation, (queue) => queue.remove(start, end), { start, end });
+    });
   }
 
   changeType(trackId, mimeType) {
     this.#desiredTypes.set(trackId, mimeType);
     this.#whenReady(trackId, (track) => {
+      this.#flushPausedTrack(trackId);
       this.#queueTypeChange(track, mimeType);
     });
   }
 
   reset(epoch, position) {
     const reset = { epoch, position, types: new Map(this.#desiredTypes) };
+    this.#endPausedSeek(false);
     this.#abandonSeekAhead();
-    this.#stopWatchingPicture();
-    if (position == null) this.#abandonRepaint();
     this.#reset = reset;
     this.#rotations = [];
     this.#pendingSeek = null;
@@ -443,13 +455,13 @@ export class MediaSourceController {
   }
 
   setTimeline(duration, start = null, end = null) {
+    for (const trackId of this.#pausedSeek?.tracks.keys() ?? []) this.#flushPausedTrack(trackId);
     this.#timeline = { duration, start, end, applied: false, trimmed: false };
     this.#settle();
   }
 
   setCurrentTime(position) {
-    this.#stopWatchingPicture();
-    this.#repaint = null;
+    this.#endPausedSeek();
     if (this.#pendingSeek !== null) {
       this.#pendingSeek = position;
       this.#seekRetries = 0;
@@ -465,8 +477,7 @@ export class MediaSourceController {
       this.#scheduleSnapshot();
       return;
     }
-    this.#stopWatchingPicture();
-    if (this.#reset === null) this.#abandonRepaint();
+    this.#endPausedSeek();
     this.#element.playbackRate = clampRate(rate);
     const started = this.#element.play();
     if (started && typeof started.catch === "function") {
@@ -497,6 +508,7 @@ export class MediaSourceController {
   }
 
   endOfStream() {
+    this.#endPausedSeek();
     this.#endRequested = true;
     this.#settle();
   }
@@ -506,11 +518,10 @@ export class MediaSourceController {
       return;
     }
     this.#closed = true;
+    this.#endPausedSeek(false);
     this.#rotations = [];
     this.#publishRotation(0);
     this.#abandonSeekAhead();
-    this.#stopWatchingPicture();
-    this.#repaint = null;
     this.#stopTimer();
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
@@ -810,38 +821,162 @@ export class MediaSourceController {
     }
   }
 
+  #canBatchPausedVideo() {
+    const element = this.#element;
+    return element.paused && !element.mediaKeys && !element.webkitKeys;
+  }
+
+  #appendForPausedSeek(trackId, track, entry) {
+    if (this.#pausedSeek !== null && !this.#canBatchPausedVideo()) this.#endPausedSeek();
+    const seek = this.#pausedSeek;
+    const { bytes, geometry, operation } = entry;
+    if (seek === null || !track.mimeType.startsWith("video/") || !geometry ||
+        !Number.isFinite(geometry.start) || !Number.isFinite(geometry.end) ||
+        geometry.start >= geometry.end || bytes.byteLength > maximumPausedSeekBytes) {
+      this.#flushPausedTrack(trackId);
+      this.#execute(trackId, track, operation, (queue) => queue.append(bytes), geometry);
+      return;
+    }
+
+    let batch = seek.tracks.get(trackId);
+    if (!batch) {
+      batch = { track, entries: [], bytes: 0, timer: null, covered: false };
+      seek.tracks.set(trackId, batch);
+    }
+    if (batch.entries.length === maximumPausedSeekFragments ||
+        batch.bytes + bytes.byteLength > maximumPausedSeekBytes) {
+      this.#flushPausedTrack(trackId);
+    }
+    batch.entries.push(entry);
+    batch.bytes += bytes.byteLength;
+
+    if (!batch.covered && batch.entries.length === maximumPausedSeekFragments) {
+      const firstEnds = batch.entries[0].geometry.end;
+      const spansDestination = firstEnds <= seek.position && geometry.end > seek.position;
+      const count = spansDestination ? maximumPausedSeekFragments : 1;
+      this.#flushPausedTrack(trackId, seek, count);
+    }
+    if (batch.entries.length > 0 && batch.timer === null) {
+      const wait = batch.covered ? pausedSeekForwardWaitMs : pausedSeekWaitMs;
+      batch.timer = this.#api.setTimeout(() => {
+        if (this.#pausedSeek === seek) this.#flushPausedTrack(trackId);
+      }, wait);
+    }
+  }
+
+  #flushPausedTrack(trackId, seek = this.#pausedSeek, count = maximumPausedSeekFragments) {
+    const batch = seek?.tracks.get(trackId);
+    if (!batch?.entries.length) return;
+    const entries = batch.entries.splice(0, count);
+    const size = entries.reduce((sum, entry) => sum + entry.bytes.byteLength, 0);
+    batch.bytes -= size;
+    const reachedDestination = !batch.covered &&
+      entries.some(({ geometry }) => geometry.start <= seek.position && seek.position < geometry.end);
+    if (batch.entries.length === 0 || reachedDestination) {
+      if (batch.timer !== null) this.#api.clearTimeout(batch.timer);
+      batch.timer = null;
+    }
+    batch.covered ||= reachedDestination;
+    if (entries.length === 1) {
+      const { operation, bytes, geometry } = entries[0];
+      this.#execute(trackId, batch.track, operation, (queue) => queue.append(bytes), geometry);
+    } else {
+      this.#appendSeekGroup(trackId, batch.track, entries, size);
+    }
+  }
+
+  #endPausedSeek(submit = true) {
+    const seek = this.#pausedSeek;
+    if (seek === null) return;
+    this.#pausedSeek = null;
+    for (const [trackId, batch] of seek.tracks) {
+      if (submit) {
+        this.#flushPausedTrack(trackId, seek);
+      } else {
+        if (batch.timer !== null) this.#api.clearTimeout(batch.timer);
+        batch.entries.length = 0;
+      }
+    }
+  }
+
+  #appendSeekGroup(trackId, track, entries, size) {
+    const data = new Uint8Array(size);
+    let offset = 0;
+    for (const { bytes } of entries) {
+      data.set(bytes, offset);
+      offset += bytes.byteLength;
+    }
+    const epoch = this.#epoch;
+    const queue = track.queue;
+    const append = (bytes) => queue.update(() => queue.sourceBuffer.appendBuffer(bytes));
+    queue.enqueue(async () => {
+      try {
+        await append(data);
+      } catch (error) {
+        if (error?.name !== "QuotaExceededError" || queue.disposed) throw error;
+        if (this.#acceptsOperation(epoch)) this.#endPausedSeek();
+        const results = [];
+        for (const { bytes } of entries) {
+          if (queue.disposed) break;
+          let outcome = OperationOutcome.done;
+          try {
+            await append(bytes);
+          } catch (failure) {
+            outcome = operationFailure(failure);
+          }
+          results.push({ outcome, ranges: rangesOf(queue.sourceBuffer) });
+        }
+        return results;
+      }
+      return null;
+    }).then(
+      (results) => {
+        if (!this.#acceptsOperation(epoch)) return;
+        for (const [index, { operation, geometry }] of entries.entries()) {
+          const { outcome = OperationOutcome.done, ranges } = results?.[index] ?? {};
+          if (outcome === OperationOutcome.done) this.#recordGeometry(epoch, track, queue, geometry);
+          this.#complete(epoch, queue, trackId, operation, outcome, ranges);
+        }
+      },
+      (error) => {
+        for (const { operation } of entries) {
+          this.#complete(epoch, queue, trackId, operation, operationFailure(error));
+        }
+      },
+    );
+  }
+
   #execute(trackId, track, operation, start, geometry) {
     const epoch = this.#epoch;
     const queue = track.queue;
     start(queue).then(
       () => {
-        if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
-          if (geometry.rotation !== undefined) {
-            this.#initialGeometry ??= geometry;
-            this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
-          }
-          this.#rotations = replaceRotationRange(this.#rotations, geometry);
-          this.#pruneRotation(queue.sourceBuffer);
-        }
+        this.#recordGeometry(epoch, track, queue, geometry);
         this.#complete(epoch, queue, trackId, operation, OperationOutcome.done);
       },
-      (error) => {
-        const outcome = error?.name === "QuotaExceededError"
-          ? OperationOutcome.quotaExceeded
-          : OperationOutcome.failed;
-        this.#complete(epoch, queue, trackId, operation, outcome);
-      },
+      (error) => this.#complete(epoch, queue, trackId, operation, operationFailure(error)),
     );
   }
 
-  #complete(epoch, queue, trackId, operation, outcome) {
+  #recordGeometry(epoch, track, queue, geometry) {
+    if (geometry && this.#acceptsOperation(epoch) && track.mimeType.startsWith("video/")) {
+      if (geometry.rotation !== undefined) {
+        this.#initialGeometry ??= geometry;
+        this.#uniformGeometry &&= sameRotation(this.#initialGeometry, geometry);
+      }
+      this.#rotations = replaceRotationRange(this.#rotations, geometry);
+      this.#pruneRotation(queue.sourceBuffer);
+    }
+  }
+
+  #complete(epoch, queue, trackId, operation, outcome, ranges) {
     if (!this.#acceptsOperation(epoch)) {
       return;
     }
     if (outcome === OperationOutcome.failed && this.#elementFailedToDecode()) {
       return;
     }
-    this.#sink.operation(operation, trackId, outcome, rangesOf(queue.sourceBuffer));
+    this.#sink.operation(operation, trackId, outcome, ranges ?? rangesOf(queue.sourceBuffer));
     this.#settle();
   }
 
@@ -923,6 +1058,8 @@ export class MediaSourceController {
     try {
       await Promise.all(tracks.map((track) => this.#drainTrack(track, reset)));
       if (!this.#isCurrentReset(reset)) return;
+      const batch = this.#batchPausedSeeks && reset.position != null && this.#canBatchPausedVideo() &&
+        !rangesOf(this.#element).some(([start, end]) => start <= reset.position && reset.position < end);
       const moved = reset.position != null && await this.#seekAheadOfRemoval(reset.position);
       if (!this.#isCurrentReset(reset)) return;
       await Promise.all(tracks.map((track) => this.#emptyTrack(track)));
@@ -931,6 +1068,14 @@ export class MediaSourceController {
       if (reset.position != null && !moved) {
         this.#assignSeek(reset.position);
       }
+      if (batch && this.#canBatchPausedVideo()) {
+        this.#pausedSeek = {
+          position: reset.position,
+          assigned: this.#element.currentTime,
+          awaitingAnnouncement: !moved && this.#element.seeking,
+          tracks: new Map(),
+        };
+      }
     } catch (error) {
       if (this.#isCurrentReset(reset)) {
         this.#fail(ElementErrorKind.decode, `Media Source reset failed: ${error?.message}`);
@@ -938,9 +1083,7 @@ export class MediaSourceController {
       return;
     }
     this.#epoch = reset.epoch;
-    this.#repaint = null;
     this.#reset = null;
-    if (reset.position != null && this.#element.paused) this.#watchPicture(reset.position);
     for (const [trackId, track] of this.#tracks) {
       const mimeType = reset.types.get(trackId);
       if (mimeType !== undefined && mimeType !== track.mimeType) {
@@ -953,111 +1096,10 @@ export class MediaSourceController {
     this.#settle();
   }
 
-  #watchPicture(position) {
-    this.#watchedPicture = { position, settledTime: null, mediaTime: null, ticksAhead: 0 };
-    this.#requestPresentedFrame();
-  }
-
-  #requestPresentedFrame() {
-    if (this.#frameRequest !== null ||
-        typeof this.#element.requestVideoFrameCallback !== "function") {
-      return;
-    }
-    const picture = this.#watchedPicture;
-    this.#frameRequest = this.#element.requestVideoFrameCallback((_, { mediaTime }) => {
-      if (this.#watchedPicture !== picture) return;
-      this.#frameRequest = null;
-      picture.mediaTime = mediaTime;
-      this.#requestPresentedFrame();
-    });
-  }
-
-  #stopWatchingPicture() {
-    this.#watchedPicture = null;
-    if (this.#frameRequest !== null) {
-      this.#element.cancelVideoFrameCallback?.(this.#frameRequest);
-      this.#frameRequest = null;
-    }
-  }
-
-  #checkPicture() {
-    const picture = this.#watchedPicture;
-    if (picture === null) return;
-    const element = this.#element;
-    if (!element.paused) {
-      this.#stopWatchingPicture();
-      return;
-    }
-    if (picture.settledTime === null) return;
-    if (element.currentTime !== picture.settledTime) {
-      this.#stopWatchingPicture();
-      return;
-    }
-    if (element.seeking) {
-      picture.ticksAhead = 0;
-      return;
-    }
-    const ahead = picture.mediaTime !== null &&
-      picture.mediaTime - element.currentTime > presentedAheadSeconds;
-    picture.ticksAhead = ahead ? picture.ticksAhead + 1 : 0;
-    if (picture.ticksAhead === repaintConfirmationTicks) {
-      this.#startRepaint(element.currentTime);
-    }
-  }
-
-  #bufferedTogether(first, second) {
-    return this.#tracks.size > 0 && [...this.#tracks.values()].every(({ queue }) =>
-      rangesOf(queue.sourceBuffer).some(([start, end]) =>
-        Math.min(first, second) >= start && Math.max(first, second) < end));
-  }
-
-  #startRepaint(position) {
-    this.#stopWatchingPicture();
-    const away = [position - repaintStepSeconds, position + repaintStepSeconds]
-      .find((candidate) => this.#bufferedTogether(position, candidate));
-    if (away === undefined) return;
-    this.#element.currentTime = away;
-    this.#repaint = {
-      position,
-      expectedTime: this.#element.currentTime,
-      returning: false,
-      ticks: 0,
-    };
-  }
-
-  #advanceRepaint(tick = false) {
-    const repaint = this.#repaint;
-    if (repaint === null || this.#reset !== null) return;
-    const element = this.#element;
-    if (!element.paused) {
-      this.#abandonRepaint();
-      return;
-    }
-    if (element.currentTime !== repaint.expectedTime) {
-      this.#repaint = null;
-      return;
-    }
-    if (element.seeking && !(tick && ++repaint.ticks >= repaintPatienceTicks)) return;
-    if (repaint.returning) {
-      this.#repaint = null;
-      return;
-    }
-    repaint.returning = true;
-    repaint.ticks = 0;
-    element.currentTime = repaint.position;
-    repaint.expectedTime = element.currentTime;
-  }
-
-  #abandonRepaint() {
-    const repaint = this.#repaint;
-    this.#repaint = null;
-    if (repaint !== null && !repaint.returning &&
-        this.#element.currentTime === repaint.expectedTime) {
-      this.#element.currentTime = repaint.position;
-    }
-  }
-
   #buffersIdle() {
+    if (this.#pausedSeek !== null && [...this.#pausedSeek.tracks.values()].some(({ entries }) => entries.length > 0)) {
+      return false;
+    }
     return [...this.#tracks.values()].every(({ queue }) => queue.idle);
   }
 
@@ -1070,7 +1112,6 @@ export class MediaSourceController {
 
   #assignSeek(position) {
     this.#element.currentTime = position;
-    this.#assignedSeekTime = this.#element.currentTime;
     this.#pendingSeek = position;
     this.#seekRetries = 0;
   }
@@ -1084,14 +1125,6 @@ export class MediaSourceController {
       position >= element.duration - bufferedMarginSeconds;
     if (clampedToEnd || Math.abs(position - target) <= bufferedMarginSeconds) {
       this.#pendingSeek = null;
-      const picture = this.#watchedPicture;
-      if (picture === null) return;
-      if (position === this.#assignedSeekTime &&
-          Math.abs(position - picture.position) <= positionToleranceSeconds) {
-        picture.settledTime = position;
-      } else {
-        this.#stopWatchingPicture();
-      }
     }
   }
 
@@ -1106,7 +1139,6 @@ export class MediaSourceController {
       return;
     }
     element.currentTime = target;
-    this.#assignedSeekTime = element.currentTime;
     this.#scheduleSnapshot();
   }
 
@@ -1231,7 +1263,16 @@ export class MediaSourceController {
       return;
     }
     if (event.type === "loadedmetadata") this.#hasMetadata = true;
+    const seek = this.#pausedSeek;
+    if (seek !== null && event.type === "seeking") {
+      if (seek.awaitingAnnouncement && this.#element.currentTime === seek.assigned) {
+        seek.awaitingAnnouncement = false;
+      } else {
+        this.#endPausedSeek();
+      }
+    }
     if (event.type === "error") {
+      this.#endPausedSeek(false);
       const code = this.#element.error?.code;
       const message = this.#element.error?.message || "Media element error";
       const kind = code === 3
@@ -1242,15 +1283,6 @@ export class MediaSourceController {
       this.#fail(kind, message);
       return;
     }
-    if (event.type === "play" || event.type === "playing") {
-      this.#stopWatchingPicture();
-      if (this.#reset === null) this.#abandonRepaint();
-    }
-    if (event.type === "seeking" && this.#element.seeking &&
-        this.#watchedPicture?.settledTime != null) {
-      this.#stopWatchingPicture();
-    }
-    this.#advanceRepaint();
     this.#emitSnapshot();
     this.#settleSeekAhead(event);
     this.#retrySeek();
@@ -1312,7 +1344,7 @@ export class MediaSourceController {
   }
 
   #emitSnapshot() {
-    if (this.#closed || this.#repaint !== null) {
+    if (this.#closed) {
       return;
     }
     const element = this.#element;
@@ -1353,12 +1385,7 @@ export class MediaSourceController {
     this.#timer = this.#api.setInterval(() => {
       this.#settleSeekAhead();
       this.#retrySeek();
-      const repainting = this.#repaint !== null;
-      this.#advanceRepaint(true);
-      this.#checkPicture();
-      if (repainting && this.#repaint === null) {
-        this.#emitSnapshot();
-      } else if (!this.#element.paused && !this.#element.seeking) {
+      if (!this.#element.paused && !this.#element.seeking) {
         this.#emitSnapshot();
       }
     }, this.#options.snapshotIntervalMs);

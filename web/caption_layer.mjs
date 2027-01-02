@@ -1,3 +1,4 @@
+import { elementRect } from "./fullscreen_geometry.mjs";
 const fontFamilies = Object.freeze({
   monospace_serif: "\"Courier New\", Courier, monospace",
   proportional_serif: "Georgia, \"Times New Roman\", serif",
@@ -85,10 +86,16 @@ function resolveColour(preferenceColour, preferenceOpacity, authorColour, token)
   return `color-mix(in srgb, ${base} ${preferenceOpacity * 100}%, transparent)`;
 }
 
+export function frameShadows(appearance) {
+  if (Array.isArray(appearance?.shadows) && appearance.shadows.length > 0) return appearance.shadows;
+  const shadow = appearance?.shadow;
+  return shadow == null ? [] : [{ ...shadow, blur: 0 }];
+}
+
 function paintEdge(css, preferences, appearance) {
   const edge = preferences.edge_style ?? appearance?.edge_style;
   const outline = edge == null ? appearance?.outline : null;
-  const shadow = edge == null ? appearance?.shadow : null;
+  const shadowList = edge == null ? frameShadows(appearance) : [];
   if (outline != null) {
     css.setProperty("-webkit-text-stroke", `${2 * outline.width}em ${runColour(outline.colour)}`);
     css.setProperty("paint-order", "stroke fill");
@@ -103,8 +110,8 @@ function paintEdge(css, preferences, appearance) {
     const light = appearance != null
       ? colourText(appearance.text, 1) : "var(--lux-player-captions-text)";
     shadows = edgeShadows(edge, dark, light);
-  } else if (shadow != null) {
-    shadows = `${shadow.x}em ${shadow.y}em 0 ${runColour(shadow.colour)}`;
+  } else if (shadowList.length > 0) {
+    shadows = shadowList.map(({ colour, x, y, blur }) => `${x}em ${y}em ${blur > 0 ? `${blur}em` : 0} ${runColour(colour)}`).join(", ");
   }
   if (shadows === "") css.removeProperty("text-shadow");
   else css.setProperty("text-shadow", shadows);
@@ -262,8 +269,8 @@ function nearestOffset(home, area, obstacles, lane = { x: 0, width: area.width }
   return distance === Infinity ? leastCoveringOffset(home, bottom, obstacles) : best;
 }
 
-function middleOf(node) {
-  const { left, top, width, height } = node.getBoundingClientRect();
+function middleOf(box) {
+  const { left, top, width, height } = box;
   return { x: left + width / 2, y: top + height / 2 };
 }
 
@@ -360,6 +367,7 @@ export class CaptionLayer {
     this.container = container;
     this.document = options.document ?? container.ownerDocument;
     this.measure = options.measure ?? defaultMeasure;
+    this.rect = options.rect ?? elementRect;
     this.size = options.size ?? (() => ({
       width: container.clientWidth,
       height: container.clientHeight,
@@ -496,10 +504,10 @@ export class CaptionLayer {
     this.aside = aside;
     const moves = !this.reduceMotion() && this.painted?.avoid_controls === true;
     const before = new Map();
-    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(node));
+    for (const { node } of moves ? this.cues.values() : []) before.set(node, middleOf(this.rect(node)));
     this.relayout();
     for (const [node, from] of before) {
-      const to = middleOf(node);
+      const to = middleOf(this.rect(node));
       const x = from.x - to.x;
       const y = from.y - to.y;
       if (Math.abs(x) + Math.abs(y) > 1) node.animate?.([{ translate: `${x}px ${y}px` }, { translate: "0px 0px" }], asideMotion);

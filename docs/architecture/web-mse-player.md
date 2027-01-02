@@ -87,11 +87,6 @@ requested position and uses the snapshot for frame counters alone. The first unm
 seek, wherever it stands. A flush keeps the element's position and accepts snapshots from its new epoch
 immediately.
 
-WebKit on macOS can keep a later frame on screen after a paused seek. After a reset with a position the driver watches
-the presented frames, and when the paused picture stays ahead of the position it steps to a neighbouring buffered
-position and back once, without sending snapshots
-([ADR-0097](../adr/0097-repaint-a-paused-seek-that-left-a-later-frame-on-screen.md)).
-
 The player reports `kReady` once every track has settled a media append (or has no more input), the element is not
 seeking and the element holds at least the current frame. Browsers do not agree on the order in which the element
 raises `canplay` and the source buffers settle their appends: WebKit can report `HAVE_FUTURE_DATA` while the first

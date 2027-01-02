@@ -1,4 +1,4 @@
-add_executable(umbra_text_unittests caption_avoidance_test.cc caption_layout_test.cc caption_style_test.cc cea_decoder_test.cc imsc_isd_test.cc layout_test.cc png_decoder_test.cc style_test.cc ttml_image_test.cc ttml_parser_test.cc ttml_sample_test.cc vertical_orientation_test.cc webvtt_spec_layout_test.cc)
+add_executable(umbra_text_unittests caption_avoidance_test.cc caption_layout_test.cc caption_shadow_test.cc caption_style_test.cc cea_decoder_test.cc imsc_isd_test.cc layout_test.cc png_decoder_test.cc style_test.cc ttml_image_test.cc ttml_parser_test.cc ttml_sample_test.cc vertical_orientation_test.cc webvtt_spec_layout_test.cc)
 target_link_libraries(umbra_text_unittests PRIVATE
   umbra::text umbra::caption_style umbra::caption_preferences umbra::base
   umbra::settings GTest::gtest_main)

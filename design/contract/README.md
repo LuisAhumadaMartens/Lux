@@ -24,8 +24,8 @@ Example Sans, are placeholders.
 ## Versions
 
 - `format` is the major version of the folder layout and is `1`. A player rejects a format it does not know.
-- The contract version is `contract` in `contract.json` and is `2`. A manifest states its contract version in
-  `requires.contract`. The schema accepts versions 1 and 2, and Umbra rejects versions higher than the player's.
+- The contract version is `contract` in `contract.json` and is `3`. A manifest states its contract version in
+  `requires.contract`. The schema accepts versions 1 through 3, and Umbra rejects versions higher than the player's.
 - The contract only grows within a major Lux release. A new token, control, icon, slot or operation raises the
   version and the schema and contract change together in one pull request.
 

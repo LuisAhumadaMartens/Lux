@@ -7,13 +7,14 @@
   "description": "One row that turns to glass under the pointer, with glass settings.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 2
+    "contract": 3
   },
   "schemes": [
     "dark"
   ],
   "sizing": "dynamic",
   "aspectRatio": "16:9",
+  "captionStyle": "cat.lux.captions.soft",
   "tokens": {
     "base": [
       "tokens/primitives.tokens.json",
@@ -131,10 +132,10 @@
             {
               "at": 0,
               "value": 0,
-              "easing": "{motion.easing.standard}"
+              "easing": [0.25, 0.1, 0.25, 1]
             },
             {
-              "at": 1,
+              "at": 1.0,
               "value": 1
             }
           ]
@@ -145,14 +146,17 @@
           "keyframes": [
             {
               "at": 0,
-              "value": [0, 0.03],
-              "easing": "{motion.easing.standard}"
+              "value": [0, 0.08],
+              "easing": [0.25, 0.1, 0.25, 1]
             },
             {
               "at": 1,
               "value": [0, 0]
             }
-          ]
+          ],
+          "bottom_height": {
+            "desktop_scale": 1.0416666666666667
+          }
         }
       ],
       "reduced": {
@@ -165,13 +169,55 @@
               {
                 "at": 0,
                 "value": 0,
-                "easing": "{motion.easing.standard}"
+                "easing": [0.25, 0.1, 0.25, 1]
               },
               {
                 "at": 1,
                 "value": 1
               }
             ]
+          }
+        ]
+      },
+      "tv": {
+        "duration_ms": 360,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 0,
+                "easing": [0.25, 0.1, 0.25, 1]
+              },
+              {
+                "at": 0.5555555555555556,
+                "value": 1
+              },
+              {
+                "at": 1,
+                "value": 1
+              }
+            ]
+          },
+          {
+            "target": "region.bottom",
+            "property": "translate",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": [0, 1],
+                "easing": [0.16, 0.84, 0.3, 1]
+              },
+              {
+                "at": 1,
+                "value": [0, 0]
+              }
+            ],
+            "bottom_height": {
+              "extra_px": 45.0
+            }
           }
         ]
       }
@@ -186,10 +232,10 @@
             {
               "at": 0,
               "value": 1,
-              "easing": "{motion.easing.standard}"
+              "easing": [0.25, 0.1, 0.25, 1]
             },
             {
-              "at": 1,
+              "at": 1.0,
               "value": 0
             }
           ]
@@ -201,13 +247,16 @@
             {
               "at": 0,
               "value": [0, 0],
-              "easing": "{motion.easing.standard}"
+              "easing": [0.25, 0.1, 0.25, 1]
             },
             {
               "at": 1,
-              "value": [0, 0.03]
+              "value": [0, 0.08]
             }
-          ]
+          ],
+          "bottom_height": {
+            "desktop_scale": 1.0416666666666667
+          }
         }
       ],
       "reduced": {
@@ -220,13 +269,51 @@
               {
                 "at": 0,
                 "value": 1,
-                "easing": "{motion.easing.standard}"
+                "easing": [0.25, 0.1, 0.25, 1]
               },
               {
                 "at": 1,
                 "value": 0
               }
             ]
+          }
+        ]
+      },
+      "tv": {
+        "duration_ms": 240,
+        "tracks": [
+          {
+            "target": "region.bottom",
+            "property": "opacity",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": 1,
+                "easing": [0.25, 0.1, 0.25, 1]
+              },
+              {
+                "at": 1.0,
+                "value": 0
+              }
+            ]
+          },
+          {
+            "target": "region.bottom",
+            "property": "translate",
+            "keyframes": [
+              {
+                "at": 0,
+                "value": [0, 0],
+                "easing": [0.5, 0, 0.8, 0.4]
+              },
+              {
+                "at": 1,
+                "value": [0, 1]
+              }
+            ],
+            "bottom_height": {
+              "extra_px": 45.0
+            }
           }
         ]
       }
@@ -266,6 +353,86 @@
             {
               "at": 1,
               "value": 360
+            }
+          ]
+        }
+      ]
+    },
+    "menu.open": {
+      "duration_ms": 180,
+      "tracks": [
+        {
+          "target": "menu",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    "menu.page": {
+      "duration_ms": 200,
+      "tracks": [
+        {
+          "target": "menu.page",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 0,
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": 1
+            }
+          ]
+        }
+      ]
+    },
+    "menu.choice": {
+      "duration_ms": 170,
+      "tracks": [
+        {
+          "target": "menu.selection",
+          "property": "scale",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": [0.4, 0.4],
+              "easing": "{motion.easing.standard}"
+            },
+            {
+              "at": 1,
+              "value": [1, 1]
+            }
+          ]
+        }
+      ]
+    },
+    "menu.close": {
+      "duration_ms": 110,
+      "tracks": [
+        {
+          "target": "menu",
+          "property": "opacity",
+          "keyframes": [
+            {
+              "at": 0,
+              "value": 1,
+              "easing": [0.4, 0, 0.9, 0.6]
+            },
+            {
+              "at": 1,
+              "value": 0
             }
           ]
         }

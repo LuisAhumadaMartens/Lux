@@ -180,6 +180,9 @@ class AssetChecker {
       if (slot.reduced.has_value()) {
         CheckAnimation(name, info, *slot.reduced, true);
       }
+      if (slot.tv.has_value()) {
+        CheckAnimation(name, info, *slot.tv, false);
+      }
     }
   }
 

@@ -19,7 +19,7 @@ import {
   stampedClips, stampedPlaybackFinished,
 } from "./stamped-playback.mjs";
 
-import { stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
+import { observeWebCodecsStartup, stampedWebCodecsClips, unsupportedWebCodecs } from "./stamped-webcodecs.mjs";
 
 const playwright = process.env.LUX_PLAYWRIGHT_PATH
   ? await import(pathToFileURL(resolve(process.env.LUX_PLAYWRIGHT_PATH)))
@@ -750,6 +750,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
     assert.equal(await fixture(page, ({ element }) => element.fullscreenMode), "pseudo");
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "fullscreen");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root")
+      .getAnimations().every(({ playState }) => playState === "finished" || playState === "idle"));
     assert.equal(await dialog.evaluate((node) => node.matches(":modal")), true);
     assert.deepEqual(await dialog.boundingBox(), { x: 0, y: 0, width, height });
     const safeBox = {
@@ -767,6 +769,8 @@ test("iPhone WebKit pseudo-fullscreen respects safe areas and restores the host 
 
     await fullscreen.tap();
     await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.presentation === "inline");
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root")
+      .getAnimations().every(({ playState }) => playState === "finished" || playState === "idle"));
     assert.equal(await dialog.evaluate((node) => node.open), false);
     assert.equal(await page.evaluate(() => window.scrollY), 280);
     assert.deepEqual(await root.boundingBox(), inlineBox);
@@ -2886,6 +2890,7 @@ test(`${browserName} keeps compact inline phone controls reachable by touch`, {
       const { element, player } = globalThis.fixture;
       return Math.abs(element.videoElement.currentTime / player.duration - 0.5) < 0.04;
     });
+    assert.notEqual(await root.getAttribute("data-controls"), "hidden");
 
     const mute = page.getByRole("button", { name: "Mute" });
     await mute.tap();
@@ -4178,6 +4183,65 @@ const untilInPage = `(predicate, label, timeout = 20000) => new Promise((resolve
 
 const chromiumBrowsers = ["chromium", "chrome", "msedge"];
 const brandedChromiumBrowsers = ["chrome", "msedge"];
+if ([...chromiumBrowsers, "firefox"].includes(browserName)) {
+  const clip = stampedWebCodecsClips.find(({ source }) => source === "/progressive/stamped_vp9_opus.webm");
+  for (const hold of [
+    "source", "audio resume", "audio clock", "worklet module", "worklet demand", "decoded frame", "animation frame",
+  ]) {
+    test(`${browserName} starts WebCodecs after releasing the delayed ${hold}`, { skip }, async (context) => {
+      const releaseSource = Promise.withResolvers();
+      const { page, failures, close } = await openEngine(webCodecsSettings, clip.source, undefined, {
+        preparePage: async (prepared) => {
+          await prepared.addInitScript(observeWebCodecsStartup, hold);
+          if (hold === "source") {
+            await prepared.route(`**${clip.source}`, async (route) => {
+              await releaseSource.promise;
+              await route.continue();
+            });
+          }
+        },
+      });
+      try {
+        assert.deepEqual(await unsupportedWebCodecs(page, clip), []);
+        await waitForPlayButton(page);
+        await page.locator("lux-player [data-control=play_pause]").click();
+        await page.waitForFunction((hold) => {
+          const { player } = globalThis.fixture;
+          const startup = globalThis.webCodecsStartup.inspect();
+          const requested = startup.history.some(({ event }) => event === "play");
+          if (!requested || player.ended) return false;
+          if (hold === "source") return player.committedOutput === null;
+          if (hold === "audio clock") {
+            return startup.demands > 0 && startup.audio.some(({ state, currentTime }) => state === "running" && currentTime === 0);
+          }
+          if (!startup.held) return false;
+          if (hold === "audio resume" || hold === "worklet module") {
+            return startup.history.some(({ event }) => event === "audio resume")
+              && startup.audio.some(({ state, currentTime }) => state === "running" && currentTime > 0);
+          }
+          if (hold === "worklet demand") return startup.demands > 0;
+          if (hold === "decoded frame") return startup.decoded > 0 && startup.presented === 0;
+          return startup.visibility === "hidden" && startup.presented === startup.presentedAtHide;
+        }, hold, { timeout: 15000, polling: 20 });
+        releaseSource.resolve();
+        await page.evaluate(() => globalThis.webCodecsStartup.release());
+        await page.waitForFunction(() => globalThis.fixture.player.ended, undefined, { timeout: 15000, polling: 20 });
+        const startup = await page.evaluate(() => globalThis.webCodecsStartup.inspect());
+        assert.ok(startup.history.some(({ event }) => event === "playing"), JSON.stringify(startup));
+        assert.ok(startup.presented > 1 && startup.lastTimestamp >= 1800000, JSON.stringify(startup));
+        assert.deepEqual(failures, []);
+      } catch (error) {
+        const startup = await page.evaluate(() => globalThis.webCodecsStartup.inspect()).catch(() => null);
+        context.diagnostic(JSON.stringify(startup));
+        throw error;
+      } finally {
+        releaseSource.resolve();
+        await close();
+      }
+    });
+  }
+}
+
 for (const clip of stampedWebCodecsClips) {
 test(`${browserName} plays a stamped ${clip.format} clip on the WebCodecs path through two seeks`, {
   skip: skipDesktop,
@@ -4694,6 +4758,48 @@ for (const mode of audioWasmModes) {
   }, (t) => checkWebCodecsSync(t, mode));
 }
 
+test(`${browserName} fades the buttons out together with the controls`, { skip: skipDesktop }, async () => {
+  const { page, failures, close } = await openEngine({ "ui.theme.id": "cat.lux.theme.dawn" }, "/hls/master.m3u8", undefined, {
+    contextOptions: { reducedMotion: "no-preference" },
+  });
+  try {
+    await ready(page);
+    const box = await page.locator("lux-player").boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + 20);
+    await fixture(page, async ({ element, player }) => {
+      element.videoElement.muted = true;
+      element.videoElement.loop = true;
+      await player.play();
+    });
+    await page.waitForFunction(() => globalThis.fixture.element.shadowRoot.querySelector(".root").dataset.controls === "visible");
+    const leaving = fixture(page, ({ element }) => new Promise((done) => {
+      const root = element.shadowRoot.querySelector(".root");
+      const row = element.shadowRoot.querySelector('.region[data-region="bottom"]');
+      const shown = () => [...row.querySelectorAll("button, .time")].filter((node) => node.getClientRects().length > 0).length;
+      const before = shown();
+      const frames = [];
+      const look = () => {
+        if (root.dataset.controls === "hidden" && getComputedStyle(row).visibility === "visible") {
+          frames.push({ shown: shown(), opacity: Number(getComputedStyle(row).opacity) });
+        } else if (frames.length > 0) {
+          done({ before, frames });
+          return;
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    }));
+    await page.mouse.move(box.x + box.width + 40, box.y + 20);
+    const { before, frames } = await leaving;
+    assert.ok(before > 2, `${before} controls before leaving`);
+    assert.ok(frames.every(({ shown }) => shown === before), JSON.stringify({ before, frames }));
+    assert.ok(frames.some(({ opacity }) => opacity > 0 && opacity < 1), JSON.stringify(frames));
+    assert.deepEqual(failures, []);
+  } finally {
+    await close();
+  }
+});
+
 test(`${browserName} shows the destination frame after a paused backward seek to unbuffered DASH media`, {
   skip: skipDesktop,
 }, async (context) => {
@@ -4703,35 +4809,56 @@ test(`${browserName} shows the destination frame after a paused backward seek to
       context.skip("MediaSource does not support H.264");
       return;
     }
-    await page.waitForFunction(() => globalThis.fixture.player.duration === 12);
+    await page.waitForFunction(() => {
+      const { element, player } = globalThis.fixture;
+      const video = element.videoElement;
+      return player.duration === 12 && video.readyState >= 2 && !video.seeking;
+    });
     const seeks = [[3.62, 90], [2.1, 52], [5.98, 149], [9.5, 237], [7.3, 182]];
     const shown = await fixture(page, async ({ element, player }, targets) => {
       const { createCanvasStampReader } = await import("/web/evidence.mjs");
       const read = createCanvasStampReader();
       const video = element.videoElement;
-      const stamps = [];
-      for (const [target, expected] of targets) {
-        player.currentTime = target;
-        await new Promise((resolve) => setTimeout(resolve, 800));
-        const deadline = performance.now() + 10000;
-        let held = null;
-        let stableStamp = null;
-        while (performance.now() < deadline) {
-          await new Promise((resolve) => setTimeout(resolve, 50));
-          const picture = read(video);
-          const stamp = picture === null ? null : picture & 0xffffff;
-          if (video.seeking || stamp !== expected) held = null;
-          else held ??= performance.now();
-          if (held !== null && performance.now() - held >= 1000) {
-            stableStamp = stamp;
-            break;
-          }
-        }
-        stamps.push(stableStamp);
+      const readFrame = () => {
+        const stamp = read(video);
+        return stamp === null ? null : stamp & 0xffffff;
+      };
+      const results = [];
+      let events = [];
+      for (const name of ["seeking", "seeked"]) {
+        video.addEventListener(name, () => events.push(name));
       }
-      return { stamps, time: video.currentTime, paused: video.paused };
+      for (const [target] of targets) {
+        events = [];
+        const frames = [];
+        const previous = readFrame();
+        const buffered = Array.from({ length: video.buffered.length }, (_, index) =>
+          video.buffered.start(index) <= target && target < video.buffered.end(index)).includes(true);
+        player.currentTime = target;
+        const deadline = performance.now() + 1800;
+        do {
+          await new Promise(requestAnimationFrame);
+          const frame = readFrame();
+          if (frame !== null && frame !== frames.at(-1) && (frames.length > 0 || frame !== previous)) {
+            frames.push(frame);
+          }
+        } while (performance.now() < deadline);
+        const { buffered: ranges } = video;
+        const bufferedEnd = ranges.length ? ranges.end(ranges.length - 1) : 0;
+        results.push({ frames, events, buffered, bufferedEnd, time: video.currentTime, paused: video.paused });
+      }
+      return results;
     }, seeks);
-    assert.deepEqual(shown, { stamps: seeks.map(([, frame]) => frame), time: 7.3, paused: true });
+    assert.equal(shown.at(-1).buffered, false);
+    assert.ok(shown.at(-1).bufferedEnd > 8, JSON.stringify(shown));
+    for (const [index, [target, frame]] of seeks.entries()) {
+      const { events, frames, time, paused } = shown[index];
+      assert.deepEqual(events, ["seeking", "seeked"], JSON.stringify(shown));
+      assert.equal(frames.at(-1), frame, JSON.stringify(shown));
+      if (index === seeks.length - 1) assert.deepEqual(frames, [frame], JSON.stringify(shown));
+      assert.ok(Math.abs(time - target) < 0.001, JSON.stringify(shown));
+      assert.equal(paused, true);
+    }
     assert.deepEqual(failures, []);
   } finally {
     await close();
@@ -4753,21 +4880,28 @@ test(`${browserName} shows the destination frame after dragging back to unbuffer
     for (const target of [3.62, 2.1, 5.98, 9.5]) {
       await fixture(page, ({ player }, time) => { player.currentTime = time; }, target);
       await page.waitForFunction((time) => {
-        const { player } = globalThis.fixture;
-        return !player.seeking && Math.abs(player.currentTime - time) < 0.02;
+        const { element, player } = globalThis.fixture;
+        const video = element.videoElement;
+        if (player.seeking || video.seeking || Math.abs(player.currentTime - time) >= 0.02) return false;
+        const segmentEnd = (Math.floor(time / 2) + 1) * 2;
+        const ranges = video.buffered;
+        for (let index = 0; index < ranges.length; index += 1) {
+          const end = ranges.end(index);
+          if (ranges.start(index) <= time && time < end && end >= segmentEnd - 0.04) return true;
+        }
+        return false;
       }, target);
-      await page.waitForTimeout(800);
     }
-    const destinationBuffered = await fixture(page, ({ element }) => {
+    await page.waitForFunction(() => {
+      const { element } = globalThis.fixture;
       const ranges = element.videoElement.buffered;
       for (let index = 0; index < ranges.length; index += 1) {
         if (ranges.start(index) <= 7.3 && ranges.end(index) >= 7.3) {
-          return true;
+          return false;
         }
       }
-      return false;
+      return true;
     });
-    assert.equal(destinationBuffered, false);
 
     const track = await page.locator("lux-player [part=seekbar-track]").boundingBox();
     assert.ok(track);
@@ -4789,7 +4923,7 @@ test(`${browserName} shows the destination frame after dragging back to unbuffer
       let held = null;
       let stamp = null;
       while (performance.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await new Promise(requestAnimationFrame);
         const picture = read(video);
         const current = picture === null ? null : picture & 0xffffff;
         if (video.seeking || Math.abs(player.currentTime - 7.3) >= 0.05 || current !== 182) {
