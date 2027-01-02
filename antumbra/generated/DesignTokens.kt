@@ -177,6 +177,10 @@ class Overrides {
     var lux_token_player_scaptions_stext: Color? = null
     var lux_token_player_scaptions_swindow: Color? = null
     var lux_token_player_sfocus_sring: Color? = null
+    var lux_token_player_smenu_splugin_schoice_scorrect_sforeground: Color? = null
+    var lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: Color? = null
+    var lux_token_player_smenu_splugin_schoice_swrong_sforeground: Color? = null
+    var lux_token_player_smenu_splugin_sresult_sforeground: Color? = null
     var lux_token_player_sseekbar_splayed: Color? = null
     var lux_token_player_sseekbar_strack: Color? = null
     var lux_token_player_svideo_sbackdrop: Color? = null
@@ -399,6 +403,18 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
     val lux_token_player_sfocus_sring: Color =
         overrides.lux_token_player_sfocus_sring
             ?: lux_token_color_sfocus_sring
+    val lux_token_player_smenu_splugin_schoice_scorrect_sforeground: Color =
+        overrides.lux_token_player_smenu_splugin_schoice_scorrect_sforeground
+            ?: lux_token_color_saccent_splayed
+    val lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: Color =
+        overrides.lux_token_player_smenu_splugin_schoice_sdisabled_sforeground
+            ?: lux_token_color_stext_sdisabled
+    val lux_token_player_smenu_splugin_schoice_swrong_sforeground: Color =
+        overrides.lux_token_player_smenu_splugin_schoice_swrong_sforeground
+            ?: lux_token_color_stext_sprimary
+    val lux_token_player_smenu_splugin_sresult_sforeground: Color =
+        overrides.lux_token_player_smenu_splugin_sresult_sforeground
+            ?: lux_token_color_saccent_splayed
     val lux_token_player_sseekbar_splayed: Color =
         overrides.lux_token_player_sseekbar_splayed
             ?: lux_token_color_saccent_splayed
@@ -483,6 +499,10 @@ class Tokens(context: Context = Context(), overrides: Overrides = Overrides()) {
             "player.captions.text" to Value.ColorValue(lux_token_player_scaptions_stext),
             "player.captions.window" to Value.ColorValue(lux_token_player_scaptions_swindow),
             "player.focus.ring" to Value.ColorValue(lux_token_player_sfocus_sring),
+            "player.menu.plugin.choice.correct.foreground" to Value.ColorValue(lux_token_player_smenu_splugin_schoice_scorrect_sforeground),
+            "player.menu.plugin.choice.disabled.foreground" to Value.ColorValue(lux_token_player_smenu_splugin_schoice_sdisabled_sforeground),
+            "player.menu.plugin.choice.wrong.foreground" to Value.ColorValue(lux_token_player_smenu_splugin_schoice_swrong_sforeground),
+            "player.menu.plugin.result.foreground" to Value.ColorValue(lux_token_player_smenu_splugin_sresult_sforeground),
             "player.seekbar.played" to Value.ColorValue(lux_token_player_sseekbar_splayed),
             "player.seekbar.track" to Value.ColorValue(lux_token_player_sseekbar_strack),
             "player.video.backdrop" to Value.ColorValue(lux_token_player_svideo_sbackdrop),

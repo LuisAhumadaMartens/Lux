@@ -60,6 +60,10 @@ struct Style {
   Rgba text_primary;
   Rgba text_secondary;
   Rgba accent;
+  Rgba plugin_choice_correct;
+  Rgba plugin_choice_wrong;
+  Rgba plugin_choice_disabled;
+  Rgba plugin_result;
   Rgba focus_ring;
   Rgba track;
   Rgba played;

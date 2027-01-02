@@ -170,6 +170,10 @@ export interface Tokens {
   readonly lux_token_player_scaptions_stext: Color;
   readonly lux_token_player_scaptions_swindow: Color;
   readonly lux_token_player_sfocus_sring: Color;
+  readonly lux_token_player_smenu_splugin_schoice_scorrect_sforeground: Color;
+  readonly lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: Color;
+  readonly lux_token_player_smenu_splugin_schoice_swrong_sforeground: Color;
+  readonly lux_token_player_smenu_splugin_sresult_sforeground: Color;
   readonly lux_token_player_sseekbar_splayed: Color;
   readonly lux_token_player_sseekbar_strack: Color;
   readonly lux_token_player_svideo_sbackdrop: Color;
@@ -250,6 +254,10 @@ export const tokenNames: { readonly [K in keyof Tokens]: string } = {
   lux_token_player_scaptions_stext: "player.captions.text",
   lux_token_player_scaptions_swindow: "player.captions.window",
   lux_token_player_sfocus_sring: "player.focus.ring",
+  lux_token_player_smenu_splugin_schoice_scorrect_sforeground: "player.menu.plugin.choice.correct.foreground",
+  lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: "player.menu.plugin.choice.disabled.foreground",
+  lux_token_player_smenu_splugin_schoice_swrong_sforeground: "player.menu.plugin.choice.wrong.foreground",
+  lux_token_player_smenu_splugin_sresult_sforeground: "player.menu.plugin.result.foreground",
   lux_token_player_sseekbar_splayed: "player.seekbar.played",
   lux_token_player_sseekbar_strack: "player.seekbar.track",
   lux_token_player_svideo_sbackdrop: "player.video.backdrop",
@@ -328,6 +336,10 @@ export const cssProperties: { readonly [K in keyof Tokens]: string } = {
   lux_token_player_scaptions_stext: "--lux-player-captions-text",
   lux_token_player_scaptions_swindow: "--lux-player-captions-window",
   lux_token_player_sfocus_sring: "--lux-player-focus-ring",
+  lux_token_player_smenu_splugin_schoice_scorrect_sforeground: "--lux-player-menu-plugin-choice-correct-foreground",
+  lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: "--lux-player-menu-plugin-choice-disabled-foreground",
+  lux_token_player_smenu_splugin_schoice_swrong_sforeground: "--lux-player-menu-plugin-choice-wrong-foreground",
+  lux_token_player_smenu_splugin_sresult_sforeground: "--lux-player-menu-plugin-result-foreground",
   lux_token_player_sseekbar_splayed: "--lux-player-seekbar-played",
   lux_token_player_sseekbar_strack: "--lux-player-seekbar-track",
   lux_token_player_svideo_sbackdrop: "--lux-player-video-backdrop",
@@ -406,6 +418,10 @@ export const tokenTypes: { readonly [K in keyof Tokens]: TokenType } = {
   lux_token_player_scaptions_stext: "color",
   lux_token_player_scaptions_swindow: "color",
   lux_token_player_sfocus_sring: "color",
+  lux_token_player_smenu_splugin_schoice_scorrect_sforeground: "color",
+  lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: "color",
+  lux_token_player_smenu_splugin_schoice_swrong_sforeground: "color",
+  lux_token_player_smenu_splugin_sresult_sforeground: "color",
   lux_token_player_sseekbar_splayed: "color",
   lux_token_player_sseekbar_strack: "color",
   lux_token_player_svideo_sbackdrop: "color",
@@ -430,6 +446,10 @@ export const tokenAliases: { readonly [K in keyof Tokens]?: keyof Tokens } = {
   lux_token_player_scaptions_stext: "lux_token_color_stext_sprimary",
   lux_token_player_scaptions_swindow: "lux_token_color_ssurface_sscrim",
   lux_token_player_sfocus_sring: "lux_token_color_sfocus_sring",
+  lux_token_player_smenu_splugin_schoice_scorrect_sforeground: "lux_token_color_saccent_splayed",
+  lux_token_player_smenu_splugin_schoice_sdisabled_sforeground: "lux_token_color_stext_sdisabled",
+  lux_token_player_smenu_splugin_schoice_swrong_sforeground: "lux_token_color_stext_sprimary",
+  lux_token_player_smenu_splugin_sresult_sforeground: "lux_token_color_saccent_splayed",
   lux_token_player_sseekbar_splayed: "lux_token_color_saccent_splayed",
   lux_token_player_sseekbar_strack: "lux_token_color_sborder_ssubtle",
   lux_token_player_svideo_sbackdrop: "lux_token_color_ssurface_sbackdrop",
@@ -954,6 +974,18 @@ export function resolveTokens(
   const lux_token_player_sfocus_sring =
     overrides.lux_token_player_sfocus_sring ??
     lux_token_color_sfocus_sring;
+  const lux_token_player_smenu_splugin_schoice_scorrect_sforeground =
+    overrides.lux_token_player_smenu_splugin_schoice_scorrect_sforeground ??
+    lux_token_color_saccent_splayed;
+  const lux_token_player_smenu_splugin_schoice_sdisabled_sforeground =
+    overrides.lux_token_player_smenu_splugin_schoice_sdisabled_sforeground ??
+    lux_token_color_stext_sdisabled;
+  const lux_token_player_smenu_splugin_schoice_swrong_sforeground =
+    overrides.lux_token_player_smenu_splugin_schoice_swrong_sforeground ??
+    lux_token_color_stext_sprimary;
+  const lux_token_player_smenu_splugin_sresult_sforeground =
+    overrides.lux_token_player_smenu_splugin_sresult_sforeground ??
+    lux_token_color_saccent_splayed;
   const lux_token_player_sseekbar_splayed =
     overrides.lux_token_player_sseekbar_splayed ??
     lux_token_color_saccent_splayed;
@@ -1036,6 +1068,10 @@ export function resolveTokens(
     lux_token_player_scaptions_stext,
     lux_token_player_scaptions_swindow,
     lux_token_player_sfocus_sring,
+    lux_token_player_smenu_splugin_schoice_scorrect_sforeground,
+    lux_token_player_smenu_splugin_schoice_sdisabled_sforeground,
+    lux_token_player_smenu_splugin_schoice_swrong_sforeground,
+    lux_token_player_smenu_splugin_sresult_sforeground,
     lux_token_player_sseekbar_splayed,
     lux_token_player_sseekbar_strack,
     lux_token_player_svideo_sbackdrop,

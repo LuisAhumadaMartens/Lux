@@ -72,6 +72,10 @@ enum class TokenId : std::uint16_t {
   kPlayerCaptionsText,
   kPlayerCaptionsWindow,
   kPlayerFocusRing,
+  kPlayerMenuPluginChoiceCorrectForeground,
+  kPlayerMenuPluginChoiceDisabledForeground,
+  kPlayerMenuPluginChoiceWrongForeground,
+  kPlayerMenuPluginResultForeground,
   kPlayerSeekbarPlayed,
   kPlayerSeekbarTrack,
   kPlayerVideoBackdrop,
@@ -98,7 +102,7 @@ enum class TokenId : std::uint16_t {
   kTypographyLine_heightCompact,
 };
 
-inline constexpr std::array<TokenId, 75> kTokenIds = {{
+inline constexpr std::array<TokenId, 79> kTokenIds = {{
     TokenId::kColorAccentPlayed,
     TokenId::kColorBorderSubtle,
     TokenId::kColorControlBackground,
@@ -150,6 +154,10 @@ inline constexpr std::array<TokenId, 75> kTokenIds = {{
     TokenId::kPlayerCaptionsText,
     TokenId::kPlayerCaptionsWindow,
     TokenId::kPlayerFocusRing,
+    TokenId::kPlayerMenuPluginChoiceCorrectForeground,
+    TokenId::kPlayerMenuPluginChoiceDisabledForeground,
+    TokenId::kPlayerMenuPluginChoiceWrongForeground,
+    TokenId::kPlayerMenuPluginResultForeground,
     TokenId::kPlayerSeekbarPlayed,
     TokenId::kPlayerSeekbarTrack,
     TokenId::kPlayerVideoBackdrop,
@@ -280,6 +288,14 @@ inline constexpr std::array<TokenId, 75> kTokenIds = {{
       return "player.captions.window";
     case TokenId::kPlayerFocusRing:
       return "player.focus.ring";
+    case TokenId::kPlayerMenuPluginChoiceCorrectForeground:
+      return "player.menu.plugin.choice.correct.foreground";
+    case TokenId::kPlayerMenuPluginChoiceDisabledForeground:
+      return "player.menu.plugin.choice.disabled.foreground";
+    case TokenId::kPlayerMenuPluginChoiceWrongForeground:
+      return "player.menu.plugin.choice.wrong.foreground";
+    case TokenId::kPlayerMenuPluginResultForeground:
+      return "player.menu.plugin.result.foreground";
     case TokenId::kPlayerSeekbarPlayed:
       return "player.seekbar.played";
     case TokenId::kPlayerSeekbarTrack:
@@ -393,6 +409,10 @@ inline constexpr std::array<TokenId, 75> kTokenIds = {{
     case TokenId::kPlayerCaptionsText:
     case TokenId::kPlayerCaptionsWindow:
     case TokenId::kPlayerFocusRing:
+    case TokenId::kPlayerMenuPluginChoiceCorrectForeground:
+    case TokenId::kPlayerMenuPluginChoiceDisabledForeground:
+    case TokenId::kPlayerMenuPluginChoiceWrongForeground:
+    case TokenId::kPlayerMenuPluginResultForeground:
     case TokenId::kPlayerSeekbarPlayed:
     case TokenId::kPlayerSeekbarTrack:
     case TokenId::kPlayerVideoBackdrop:

@@ -217,6 +217,10 @@ struct Tokens {
   Color lux_token_player_scaptions_stext;
   Color lux_token_player_scaptions_swindow;
   Color lux_token_player_sfocus_sring;
+  Color lux_token_player_smenu_splugin_schoice_scorrect_sforeground;
+  Color lux_token_player_smenu_splugin_schoice_sdisabled_sforeground;
+  Color lux_token_player_smenu_splugin_schoice_swrong_sforeground;
+  Color lux_token_player_smenu_splugin_sresult_sforeground;
   Color lux_token_player_sseekbar_splayed;
   Color lux_token_player_sseekbar_strack;
   Color lux_token_player_svideo_sbackdrop;
@@ -295,6 +299,13 @@ struct Overrides {
   std::optional<Color> lux_token_player_scaptions_stext;
   std::optional<Color> lux_token_player_scaptions_swindow;
   std::optional<Color> lux_token_player_sfocus_sring;
+  std::optional<Color>
+      lux_token_player_smenu_splugin_schoice_scorrect_sforeground;
+  std::optional<Color>
+      lux_token_player_smenu_splugin_schoice_sdisabled_sforeground;
+  std::optional<Color>
+      lux_token_player_smenu_splugin_schoice_swrong_sforeground;
+  std::optional<Color> lux_token_player_smenu_splugin_sresult_sforeground;
   std::optional<Color> lux_token_player_sseekbar_splayed;
   std::optional<Color> lux_token_player_sseekbar_strack;
   std::optional<Color> lux_token_player_svideo_sbackdrop;
@@ -875,7 +886,7 @@ inline constexpr ValueTable<Color, 16> kColorValues = {{
     },
 }};
 
-inline constexpr AliasTable<Color, 19> kColorAliases = {{
+inline constexpr AliasTable<Color, 23> kColorAliases = {{
     {
         .name = "player.ad.band.background",
         .token = &Tokens::lux_token_player_sad_sband_sbackground,
@@ -971,6 +982,40 @@ inline constexpr AliasTable<Color, 19> kColorAliases = {{
         .token = &Tokens::lux_token_player_sfocus_sring,
         .value = &Overrides::lux_token_player_sfocus_sring,
         .target = &Tokens::lux_token_color_sfocus_sring,
+    },
+    {
+        .name = "player.menu.plugin.choice.correct.foreground",
+        .token =
+            &Tokens::
+                lux_token_player_smenu_splugin_schoice_scorrect_sforeground,
+        .value =
+            &Overrides::
+                lux_token_player_smenu_splugin_schoice_scorrect_sforeground,
+        .target = &Tokens::lux_token_color_saccent_splayed,
+    },
+    {
+        .name = "player.menu.plugin.choice.disabled.foreground",
+        .token =
+            &Tokens::
+                lux_token_player_smenu_splugin_schoice_sdisabled_sforeground,
+        .value =
+            &Overrides::
+                lux_token_player_smenu_splugin_schoice_sdisabled_sforeground,
+        .target = &Tokens::lux_token_color_stext_sdisabled,
+    },
+    {
+        .name = "player.menu.plugin.choice.wrong.foreground",
+        .token =
+            &Tokens::lux_token_player_smenu_splugin_schoice_swrong_sforeground,
+        .value = &Overrides::
+                     lux_token_player_smenu_splugin_schoice_swrong_sforeground,
+        .target = &Tokens::lux_token_color_stext_sprimary,
+    },
+    {
+        .name = "player.menu.plugin.result.foreground",
+        .token = &Tokens::lux_token_player_smenu_splugin_sresult_sforeground,
+        .value = &Overrides::lux_token_player_smenu_splugin_sresult_sforeground,
+        .target = &Tokens::lux_token_color_saccent_splayed,
     },
     {
         .name = "player.seekbar.played",

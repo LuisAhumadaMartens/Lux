@@ -21,6 +21,9 @@ struct MenuRowText {
                                         const StringCatalogue& catalogue,
                                         bool detailed = false);
 
+[[nodiscard]] std::string MenuPercent(const StringCatalogue& catalogue,
+                                      std::uint8_t value);
+
 [[nodiscard]] std::string MegabitsText(std::int64_t bits_per_second);
 
 [[nodiscard]] std::string PlayingText(

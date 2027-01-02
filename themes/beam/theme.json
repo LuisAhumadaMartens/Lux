@@ -7,7 +7,7 @@
   "description": "The bar runs along the lower edge and is always in view, with settings in a side drawer.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 3
+    "contract": 4
   },
   "schemes": [
     "dark"

@@ -7,7 +7,7 @@
   "description": "One row with a slim bar that grows under the pointer, large type and settings as a quiet list.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 3
+    "contract": 4
   },
   "schemes": [
     "dark"

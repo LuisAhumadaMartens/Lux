@@ -7,7 +7,7 @@
   "description": "Two rows with a time on each side, a thin bar and a compact settings panel.",
   "licence": "Apache-2.0",
   "requires": {
-    "contract": 3
+    "contract": 4
   },
   "schemes": [
     "dark"

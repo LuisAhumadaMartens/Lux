@@ -54,6 +54,7 @@ import {
   applySheetMenu, clearSheetMenu, isSheetStyle, SHEET_MENU_STYLE, sheetCommandStep, sheetContent, sheetHighlight,
   sheetPageContent, sheetView,
 } from "./menu_sheet.mjs";
+import { PLUGIN_PANEL_STYLE, pluginPanelSummary } from "./plugin_panel.mjs";
 import { ERROR_DETAILS_STYLE, ErrorDetails } from "./error_details.mjs";
 import { NOTICE_STYLE, NoticeCard, RECONNECT_STYLE, ReconnectStatus } from "./notice_card.mjs";
 import { LOADING_RING_STYLE, LoadingRing, loadingRingPlacement, tallRingBar } from "./loading_ring.mjs";
@@ -2337,6 +2338,7 @@ ${STATISTICS_STYLE}${NOTICE_STYLE}${THEMED_NOTICE_STYLE}${RECONNECT_STYLE}${LOAD
 ${SETTINGS_MENU_STYLE}
 ${LIST_MENU_STYLE}
 ${SHEET_MENU_STYLE}
+${PLUGIN_PANEL_STYLE}
 ${MENU_MOTION_STYLE}
 ${AD_BAR_STYLE}
 `;
@@ -2788,6 +2790,10 @@ export class LuxPlayerElement extends HTMLElement {
 
   get ui() {
     return this.#ui;
+  }
+
+  showPanel(panel) {
+    return this.#ui?.showPanel(panel) ?? false;
   }
 
   registerControl(control) {
@@ -6943,6 +6949,9 @@ export class LuxPlayerElement extends HTMLElement {
       }
       return {
         menuIndex, kind: child.kind, selected: child.selected,
+        ...(plugin ? {
+          id: child.id, action: child.action === true, disabled: child.disabled === true, answer: child.answer,
+        } : {}),
         ...(!plugin && style === "panel" && child.group !== undefined ? { group: child.group, video: child.video } : {}),
         ...(style === "panel" ? menuRowText(child, level.node, texts, plugin)
           : { label: style === "list" && !plugin ? listChoiceLabel(child, texts.label) : texts.label(child) }),
@@ -6961,7 +6970,8 @@ export class LuxPlayerElement extends HTMLElement {
     }
     const showBack = columns === null && (level.trail.length > 0 || plugin);
     const title = showBack ? this.#nodeLabel(level.node) : this.#text("control.settings");
-    const key = JSON.stringify(columns === null ? [style, plugin, menu.path, showBack, title, entries]
+    const key = JSON.stringify(columns === null
+      ? [style, plugin ? menu.root.id : null, menu.path, showBack, title, level.node.body, level.node.percentage, entries]
       : [style, columns.shown, title, entries, choices]);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");
@@ -6999,9 +7009,12 @@ export class LuxPlayerElement extends HTMLElement {
       } else if (style !== null && columns === null) {
         menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
+      if (plugin && columns === null) {
+        this.#placePluginSummary(level.node);
+      }
       this.#renderMenuClose(style);
       const made = entries.map((entry, index) => {
-        const role = entry.kind === "submenu" || entry.kind === "command" ? "menuitem"
+        const role = entry.kind === "submenu" || entry.kind === "command" || entry.action ? "menuitem"
           : entry.kind === "toggle" ? "menuitemcheckbox" : "menuitemradio";
         const properties = { role, tabindex: "-1" };
         if (entry.control !== undefined) {
@@ -7012,7 +7025,13 @@ export class LuxPlayerElement extends HTMLElement {
         if (entry.kind === "submenu") {
           properties["aria-haspopup"] = "menu";
         } else if (entry.kind !== "command") {
-          properties["aria-checked"] = String(entry.selected);
+          if (!entry.action) properties["aria-checked"] = String(entry.selected);
+        }
+        if (entry.disabled) {
+          properties["aria-disabled"] = "true";
+        }
+        if (entry.answer !== undefined) {
+          properties["aria-label"] = `${entry.label}, ${this.#text(`menu.plugin.${entry.answer}`)}`;
         }
         if (columns !== null && entry.control === undefined && entry.kind === "submenu") {
           properties["aria-expanded"] = String(index === columns.shown);
@@ -7118,7 +7137,7 @@ export class LuxPlayerElement extends HTMLElement {
     if (view === null) return;
     const commands = view.paged ? [] : this.#menuCommands();
     const title = view.paged ? this.#nodeLabel(view.node) : this.#text("control.settings");
-    const key = JSON.stringify([style, view.paged, title, view.node, commands]);
+    const key = JSON.stringify([style, menu.plugin ? menu.root.id : null, view.paged, title, view.node, commands]);
     container.toggleAttribute("data-plugin", menu.plugin === true);
     const active = this.#root.getRootNode().activeElement;
     const activeControl = active?.getAttribute("data-menu-control");
@@ -7152,6 +7171,9 @@ export class LuxPlayerElement extends HTMLElement {
         ]);
         back.firstChild.classList.add("icon-mirrors");
         menuScroll.insertBefore(back, list);
+        if (menu.plugin) {
+          this.#placePluginSummary(view.node);
+        }
       } else {
         menuScroll.insertBefore(element("div", { class: "menu-title", "aria-hidden": "true", text: title }), list);
       }
@@ -7201,6 +7223,7 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #fillMenuItem(item, entry, style, divided) {
+    item.toggleAttribute("data-action", entry.action === true);
     if (style === "panel") {
       this.#fillMenuRow(item, entry, divided);
       return;
@@ -7209,8 +7232,12 @@ export class LuxPlayerElement extends HTMLElement {
       item.textContent = entry.label;
       return;
     }
+    if (entry.action) {
+      item.replaceChildren(element("span", { class: "menu-label", text: entry.label }));
+      return;
+    }
     item.replaceChildren(element("span", { class: "menu-dot", "aria-hidden": "true" }),
-      element("span", { class: "menu-label", text: entry.label }));
+      element("span", { class: "menu-label", text: entry.label }), ...this.#menuAnswer(entry));
   }
 
   #moveColumns(opening, turn, shown, categories, options) {
@@ -7291,10 +7318,22 @@ export class LuxPlayerElement extends HTMLElement {
   }
 
   #menuHeader() {
-    return [...this.#parts.menuScroll.querySelectorAll(":scope > :is(.menu-back, .menu-title)")];
+    return [...this.#parts.menuScroll.querySelectorAll(
+      ":scope > :is(.menu-back, .menu-title, .menu-panel-summary)",
+    )];
+  }
+
+  #placePluginSummary(node) {
+    const { menuList, menuScroll } = this.#parts;
+    const summary = pluginPanelSummary(node, element, (name, args) => this.#text(name, args));
+    if (summary !== null) {
+      menuList.setAttribute("aria-describedby", summary.id);
+      menuScroll.insertBefore(summary, menuList);
+    }
   }
 
   #removeMenuHeader() {
+    this.#parts.menuList.removeAttribute("aria-describedby");
     for (const node of this.#menuHeader()) {
       node.remove();
     }
@@ -7309,9 +7348,11 @@ export class LuxPlayerElement extends HTMLElement {
     const height = this.#menuMotion.height(menu);
     const top = `${-menuScroll.scrollTop}px`;
     const rows = menuList.cloneNode(false);
+    rows.removeAttribute("aria-describedby");
     rows.append(...menuList.children);
-    const past = element("div", { class: "menu-past", "aria-hidden": "true", inert: "" },
-      [...this.#menuHeader(), rows]);
+    const header = this.#menuHeader();
+    header.find((node) => node.classList.contains("menu-panel-summary"))?.removeAttribute("id");
+    const past = element("div", { class: "menu-past", "aria-hidden": "true", inert: "" }, [...header, rows]);
     past.style.top = top;
     return { past, height, forwards: path.length > this.#menuShown.path.length };
   }
@@ -7395,10 +7436,23 @@ export class LuxPlayerElement extends HTMLElement {
     }
   }
 
+  #menuAnswer(entry) {
+    return entry.answer === undefined ? [] : [element("span", {
+      class: "menu-answer", "data-answer": entry.answer,
+      text: this.#text(`menu.plugin.${entry.answer}`),
+    })];
+  }
+
   #fillMenuRow(item, entry, divided) {
     const label = element("span", { class: "menu-label", text: entry.label });
     const text = entry.value === undefined ? [] : [element("span", { class: "menu-label", text: entry.value })];
     const tag = entry.tag === undefined ? [] : [element("span", { class: "menu-tag", text: entry.tag })];
+    const answer = this.#menuAnswer(entry);
+    item.toggleAttribute("data-action", entry.action === true);
+    if (entry.action) {
+      item.replaceChildren(label, ...answer);
+      return;
+    }
     if (entry.kind === "submenu") {
       item.replaceChildren(label, element("span", { class: "menu-value" }, [...text, ...tag, this.#menuIcon("icon.chevron")]));
       return;
@@ -7407,7 +7461,8 @@ export class LuxPlayerElement extends HTMLElement {
     if (entry.icon === undefined && !entry.selected) {
       icon.setAttribute("data-drawn", "");
     }
-    item.replaceChildren(icon, label, ...tag, ...(text.length === 0 ? [] : [element("span", { class: "menu-value" }, text)]));
+    item.replaceChildren(icon, label, ...tag, ...answer,
+      ...(text.length === 0 ? [] : [element("span", { class: "menu-value" }, text)]));
     item.toggleAttribute("data-break", divided === true);
   }
 

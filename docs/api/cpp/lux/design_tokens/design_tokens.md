@@ -433,6 +433,18 @@ Caption background window; reserved for the M3 caption-style milestone.
 \var Color lux::design_tokens::Tokens::lux_token_player_sfocus_sring
 Visible keyboard and D-pad focus ring.
 
+\var Color lux::design_tokens::Tokens::lux_token_player_smenu_splugin_schoice_scorrect_sforeground
+Foreground of a correct answer in a plug-in panel.
+
+\var Color lux::design_tokens::Tokens::lux_token_player_smenu_splugin_schoice_sdisabled_sforeground
+Foreground of a disabled choice in a plug-in panel.
+
+\var Color lux::design_tokens::Tokens::lux_token_player_smenu_splugin_schoice_swrong_sforeground
+Foreground of an incorrect answer in a plug-in panel.
+
+\var Color lux::design_tokens::Tokens::lux_token_player_smenu_splugin_sresult_sforeground
+Foreground of a result such as a percentage in a plug-in panel.
+
 \var Color lux::design_tokens::Tokens::lux_token_player_sseekbar_splayed
 Played seekbar track color.
 
@@ -662,6 +674,18 @@ Replacement for the token player.captions.window.
 
 \var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_sfocus_sring
 Replacement for the token player.focus.ring.
+
+\var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_smenu_splugin_schoice_scorrect_sforeground
+Replacement for the token player.menu.plugin.choice.correct.foreground.
+
+\var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_smenu_splugin_schoice_sdisabled_sforeground
+Replacement for the token player.menu.plugin.choice.disabled.foreground.
+
+\var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_smenu_splugin_schoice_swrong_sforeground
+Replacement for the token player.menu.plugin.choice.wrong.foreground.
+
+\var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_smenu_splugin_sresult_sforeground
+Replacement for the token player.menu.plugin.result.foreground.
 
 \var std::optional<Color> lux::design_tokens::Overrides::lux_token_player_sseekbar_splayed
 Replacement for the token player.seekbar.played.

@@ -34,7 +34,10 @@ panel and item identifiers to the app. The app owns selected values and supplies
 The shared vocabulary also reserves title and body text, action buttons, disabled items, correct and wrong
 answers and a numeric percentage result. Text and results are read-only. Disabled items cannot be activated.
 A theme styles these roles once. Its settings style and motion apply to all panels, including reduced motion.
-Apps supply data only. Lux owns drawing, hit testing, focus and the accessibility tree.
+The theme contract exposes foreground tokens for correct, wrong and disabled choices and for percentage results.
+Their defaults alias the played accent, primary text, disabled text and played accent respectively. Action buttons
+use the player's button-state tokens. Apps supply data only. Lux owns drawing, hit testing, focus and the
+accessibility tree.
 
 The plug-in layer sits above controls and below both ad layers. The default desktop renderer paints the menu
 after the controls. The default web layer uses the next stacking level above controls. Both use the settings
@@ -48,8 +51,9 @@ Track updates only change the settings catalogue. Opening a plug-in page has no 
 expanded state of the settings button. The host receives choices even when their identifiers match player
 commands. Settings and plug-ins share the work of adapting the parts to new themes and input devices.
 
-The first desktop entry point accepts pages, choices and toggles. The remaining roles, theme slots and public
-web binding can use the same panel ownership and dispatch rules.
+The desktop and web entry points accept the reserved content, action, disabled, answer and result roles under the
+same panel ownership and dispatch rules. The named choice and result tokens let themes customise these roles while
+the panel inherits the active settings-menu surface and motion.
 
 ## References
 

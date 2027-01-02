@@ -874,6 +874,30 @@
         "ru": "Изображение"
       }
     },
+    "menu.plugin.correct": {
+      "arguments": {},
+      "description": "Feedback that a plug-in panel choice is correct.",
+      "locales": {
+        "ar-XB": "[Correct]",
+        "ca": "Correcta",
+        "en": "Correct",
+        "en-XA": "[Çórréçt ~~~]",
+        "es": "Correcta",
+        "ru": "Верно"
+      }
+    },
+    "menu.plugin.wrong": {
+      "arguments": {},
+      "description": "Feedback that a plug-in panel choice is incorrect.",
+      "locales": {
+        "ar-XB": "[Incorrect]",
+        "ca": "Incorrecta",
+        "en": "Incorrect",
+        "en-XA": "[Íñçórréçt ~~~]",
+        "es": "Incorrecta",
+        "ru": "Неверно"
+      }
+    },
     "menu.quality": {
       "arguments": {},
       "description": "Settings menu entry that opens the list of video quality levels.",

@@ -1074,6 +1074,86 @@ test("the settings menu lists audio and quality, and a choice changes the track 
   }
 });
 
+for (const [theme, style] of [["dawn", "panel"], ["comet", "list"], ["lantern", "sheet"], ["beam", "drawer"]]) {
+  test(`app panels inherit the ${style} style and deliver choices without invoking settings`, { skip: skipDesktop }, async () => {
+    const { context, page, failures } = await openEngine({ "ui.theme.id": `cat.lux.theme.${theme}` }, "/hls/master.m3u8", undefined, {
+      contextOptions: { reducedMotion: "reduce" },
+    });
+    try {
+      await ready(page);
+      assert.equal(await fixture(page, ({ element }) => {
+        const description = {
+          id: "chapters", kind: "page", label: "Chapters",
+          body: "Select a chapter", percentage: 100,
+          children: [{
+            id: "extras", kind: "page", label: "Extras",
+            body: "Choose how to continue", percentage: 87,
+            children: [
+              { id: "repeat", kind: "toggle", label: "Repeat" },
+              { id: "previous", kind: "choice", label: "Previous answer", answer: "wrong", disabled: true },
+              { id: "submit", kind: "action", label: "Submit" },
+              { id: "control:statistics", kind: "choice", label: "Credits" },
+            ],
+          }],
+        };
+        globalThis.fixture.panel = description;
+        globalThis.fixture.choices = [];
+        element.addEventListener("uieffect", ({ detail }) => {
+          if (detail.panelChoice !== undefined) {
+            globalThis.fixture.choices.push(detail.panelChoice);
+            if (detail.panelChoice.itemId === "repeat") {
+              description.children[0].children[0].selected = true;
+              element.showPanel(description);
+            }
+          }
+        });
+        return element.showPanel(description);
+      }), true);
+      const menu = page.locator(`lux-player .menu[data-plugin][data-menu-style="${style}"]`);
+      await menu.locator(".menu-panel-summary").getByText("Select a chapter").waitFor();
+      await menu.locator(".menu-panel-summary").getByText("100%").waitFor();
+      await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
+      await menu.locator(".menu-panel-summary").getByText("Choose how to continue").waitFor();
+      await menu.locator(".menu-panel-summary").getByText("87%").waitFor();
+      const repeat = menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true });
+      await repeat.click();
+      await menu.getByRole("menuitemcheckbox", { name: "Repeat", exact: true, checked: true }).waitFor();
+      const disabled = menu.getByRole("menuitemradio", { name: "Previous answer, Incorrect" });
+      await disabled.waitFor();
+      assert.equal(await disabled.getAttribute("aria-disabled"), "true");
+      assert.equal(await disabled.locator(".menu-answer").textContent(), "Incorrect");
+      await disabled.click({ force: true });
+      assert.equal((await fixture(page, () => globalThis.fixture.choices)).length, 1);
+      await menu.getByRole("menuitem", { name: "Submit", exact: true }).click();
+      await menu.waitFor({ state: "hidden" });
+      assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
+        { panelId: "chapters", itemId: "repeat" },
+        { panelId: "chapters", itemId: "submit" },
+      ]);
+      assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);
+      await menu.getByRole("menuitem", { name: "Extras", exact: true }).click();
+      await menu.getByRole("menuitemradio", { name: "Credits", exact: true }).click();
+      await menu.waitFor({ state: "hidden" });
+      assert.deepEqual(await fixture(page, () => globalThis.fixture.choices), [
+        { panelId: "chapters", itemId: "repeat" },
+        { panelId: "chapters", itemId: "submit" },
+        { panelId: "chapters", itemId: "control:statistics" },
+      ]);
+      assert.equal(await fixture(page, ({ element, panel }) => element.showPanel(panel)), true);
+      await menu.waitFor();
+      assert.equal(await fixture(page, ({ element, panel }) => {
+        element.reportAdEvent({ type: "adbreakstart" });
+        return element.showPanel(panel);
+      }), false);
+      await menu.waitFor({ state: "hidden" });
+      assert.deepEqual(failures, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+}
+
 test("the Up next card counts down, takes focus, cancels and plays the next video", { skip: skipChromium }, async () => {
   const { page, failures, close } = await openEngine({}, "/hls/master.m3u8", undefined, { width: 720 });
   let passed = false;

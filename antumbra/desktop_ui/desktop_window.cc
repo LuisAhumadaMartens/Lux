@@ -279,18 +279,34 @@ void RefreshCaptionFrame(umbra::player::Player& player, penumbra::Port& port,
 namespace {
 
 constexpr std::size_t kMaxPanelItems = 128;
+constexpr std::size_t kMaxPanelBytes = 65'536;
 constexpr int kMaxPanelDepth = 8;
 
 bool ReadPanelItem(const PanelItem& item, int depth, std::set<std::string>& ids,
-                   umbra::ui::MenuNode& node) {
+                   std::size_t& bytes, umbra::ui::MenuNode& node) {
   const bool has_children = !item.children.empty();
   if (item.id.empty() || item.label.empty() ||
       !umbra::base::IsValidUtf8(item.id) ||
       !umbra::base::IsValidUtf8(item.label) || ids.size() >= kMaxPanelItems ||
+      item.id.size() > kMaxPanelBytes - bytes ||
+      item.label.size() > kMaxPanelBytes - bytes - item.id.size() ||
+      item.body.size() >
+          kMaxPanelBytes - bytes - item.id.size() - item.label.size() ||
       depth > kMaxPanelDepth || !ids.insert(item.id).second ||
-      has_children != (item.kind == PanelItemKind::kPage)) {
+      !umbra::base::IsValidUtf8(item.body) ||
+      item.id.find('\0') != std::string::npos ||
+      item.label.find('\0') != std::string::npos ||
+      item.body.find('\0') != std::string::npos ||
+      has_children != (item.kind == PanelItemKind::kPage) ||
+      (!item.body.empty() && item.kind != PanelItemKind::kPage) ||
+      (item.percentage.has_value() &&
+       (*item.percentage > 100 || item.kind != PanelItemKind::kPage)) ||
+      (item.answer != PanelAnswerState::kNone &&
+       item.kind != PanelItemKind::kChoice) ||
+      (item.kind == PanelItemKind::kAction && item.selected)) {
     return false;
   }
+  bytes += item.id.size() + item.label.size() + item.body.size();
   switch (item.kind) {
     case PanelItemKind::kPage:
       node.kind = umbra::ui::MenuItemKind::kSubmenu;
@@ -301,6 +317,10 @@ bool ReadPanelItem(const PanelItem& item, int depth, std::set<std::string>& ids,
     case PanelItemKind::kToggle:
       node.kind = umbra::ui::MenuItemKind::kToggle;
       break;
+    case PanelItemKind::kAction:
+      node.kind = umbra::ui::MenuItemKind::kChoice;
+      node.action = true;
+      break;
     default:
       return false;
   }
@@ -308,8 +328,24 @@ bool ReadPanelItem(const PanelItem& item, int depth, std::set<std::string>& ids,
   node.label_key = "menu.literal";
   node.label_args.push_back({.name = "text", .value = item.label});
   node.selected = item.selected && item.kind != PanelItemKind::kPage;
+  node.body = item.body;
+  node.percentage = item.percentage;
+  node.disabled = item.disabled;
+  switch (item.answer) {
+    case PanelAnswerState::kNone:
+      break;
+    case PanelAnswerState::kCorrect:
+      node.answer = umbra::ui::MenuAnswerState::kCorrect;
+      break;
+    case PanelAnswerState::kWrong:
+      node.answer = umbra::ui::MenuAnswerState::kWrong;
+      break;
+    default:
+      return false;
+  }
   for (const PanelItem& child : item.children) {
-    if (!ReadPanelItem(child, depth + 1, ids, node.children.emplace_back())) {
+    if (!ReadPanelItem(child, depth + 1, ids, bytes,
+                       node.children.emplace_back())) {
       return false;
     }
   }
@@ -650,13 +686,14 @@ class DesktopWindow::Impl final
 
   bool ShowPanel(const PanelItem& page) {
     if (!OnControlSequence() || page.kind != PanelItemKind::kPage ||
-        umbra::ui::InAdBreak(driver_->State()) ||
+        page.disabled || umbra::ui::InAdBreak(driver_->State()) ||
         umbra::ui::InPip(driver_->State())) {
       return false;
     }
     auto root = std::make_shared<umbra::ui::MenuNode>();
     std::set<std::string> ids;
-    if (!ReadPanelItem(page, 1, ids, *root)) {
+    std::size_t bytes = 0;
+    if (!ReadPanelItem(page, 1, ids, bytes, *root)) {
       return false;
     }
     driver_->Dispatch(umbra::ui::CatalogChange{

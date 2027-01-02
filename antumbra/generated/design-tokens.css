@@ -451,6 +451,10 @@
   --lux-player-captions-text: var(--lux-color-text-primary);
   --lux-player-captions-window: var(--lux-color-surface-scrim);
   --lux-player-focus-ring: var(--lux-color-focus-ring);
+  --lux-player-menu-plugin-choice-correct-foreground: var(--lux-color-accent-played);
+  --lux-player-menu-plugin-choice-disabled-foreground: var(--lux-color-text-disabled);
+  --lux-player-menu-plugin-choice-wrong-foreground: var(--lux-color-text-primary);
+  --lux-player-menu-plugin-result-foreground: var(--lux-color-accent-played);
   --lux-player-seekbar-played: var(--lux-color-accent-played);
   --lux-player-seekbar-track: var(--lux-color-border-subtle);
   --lux-player-video-backdrop: var(--lux-color-surface-backdrop);

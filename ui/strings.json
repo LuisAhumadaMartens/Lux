@@ -763,6 +763,28 @@
       }
     },
     {
+      "key": "menu.plugin.correct",
+      "description": "Feedback that a plug-in panel choice is correct.",
+      "arguments": {},
+      "locales": {
+        "en": "Correct",
+        "ru": "Верно",
+        "es": "Correcta",
+        "ca": "Correcta"
+      }
+    },
+    {
+      "key": "menu.plugin.wrong",
+      "description": "Feedback that a plug-in panel choice is incorrect.",
+      "arguments": {},
+      "locales": {
+        "en": "Incorrect",
+        "ru": "Неверно",
+        "es": "Incorrecta",
+        "ca": "Incorrecta"
+      }
+    },
+    {
       "key": "menu.codec",
       "description": "Settings menu entry that opens the list of video codecs.",
       "arguments": {},

@@ -76,6 +76,8 @@
 #include "penumbra/interface/system_fonts.h"
 #include "scenarios.h"
 #include "theme_fixture.h"
+#include "umbra/base/error_catalogue.h"
+#include "umbra/base/json.h"
 #include "umbra/observability/category.h"
 #include "umbra/observability/log.h"
 #include "umbra/observability/trace.h"
@@ -95,6 +97,7 @@
 #include "umbra/theme/resolver.h"
 #include "umbra/theme/runtime_loader.h"
 #include "umbra/theme/svg_icon.h"
+#include "umbra/theme/theme_files.h"
 #include "umbra/ui/effect.h"
 #include "umbra/ui/input.h"
 #include "umbra/ui/keyboard_map.h"
@@ -9417,7 +9420,7 @@ TEST_F(LayoutTest, AListDrawsOnlyItsChosenRowsBold) {
   EXPECT_GT(plain_rows, 0);
 }
 
-void PluginPanelOpen(umbra::ui::Harness& harness) {
+void PluginPanelScenario(umbra::ui::Harness& harness, bool with_answers) {
   testing::Playing(harness);
   auto root = std::make_shared<umbra::ui::MenuNode>();
   root->id = "quiz";
@@ -9431,9 +9434,21 @@ void PluginPanelOpen(umbra::ui::Harness& harness) {
     choice.label_args = {{.name = "text", .value = std::string(name)}};
     choice.kind = umbra::ui::MenuItemKind::kChoice;
     choice.selected = name == "Yes";
+    if (with_answers) {
+      choice.answer = name == "Yes" ? umbra::ui::MenuAnswerState::kCorrect
+                                    : umbra::ui::MenuAnswerState::kWrong;
+    }
     root->children.push_back(std::move(choice));
   }
   harness.Send(umbra::ui::OpenPluginPanel{.root = std::move(root)});
+}
+
+void PluginPanelOpen(umbra::ui::Harness& harness) {
+  PluginPanelScenario(harness, false);
+}
+
+void PluginPanelWithAnswersOpen(umbra::ui::Harness& harness) {
+  PluginPanelScenario(harness, true);
 }
 
 std::shared_ptr<const umbra::ui::ViewModel> AsSettingsPage(
@@ -9499,6 +9514,10 @@ TEST_F(LayoutTest, APlugInPanelMatchesADawnSettingsPage) {
   const auto style = StyleOf(*dawn->feed, umbra::theme::Palette::kSrgb);
   ASSERT_TRUE(style.ok()) << style.status();
   ASSERT_EQ(style->settings_menu, "panel");
+  EXPECT_EQ(style->plugin_choice_correct, style->accent);
+  EXPECT_EQ(style->plugin_choice_wrong, style->text_primary);
+  EXPECT_NE(style->plugin_choice_disabled, Rgba{});
+  EXPECT_EQ(style->plugin_result, style->accent);
   settings_menu_ = style->settings_menu;
   theme_layout_ = dawn->layout;
   restyle_ = [&style](Style& target, const umbra::theme::Selection&) {
@@ -9524,6 +9543,33 @@ TEST_F(LayoutTest, APlugInPanelMatchesADawnSettingsPage) {
       ExpectSameMenuRow(plugin.menu->rows[index], settings.menu->rows[index]);
     }
   }
+}
+
+TEST_F(ComposeTest, PluginAnswerColoursDoNotTintChoiceLabels) {
+  const Size viewport{960.0F, 540.0F};
+  const Layout plugin = Compute(PluginPanelWithAnswersOpen, viewport);
+  ASSERT_TRUE(plugin.menu.has_value());
+  snapshot_ = AsSettingsPage(*snapshot_);
+  const Layout layout = Relayout(viewport);
+  style_.plugin_choice_correct = Rgba{0.17F, 0.93F, 0.31F, 1};
+  style_.plugin_choice_wrong = Rgba{0.91F, 0.14F, 0.73F, 1};
+  const std::vector<GlyphCommand> glyphs = GlyphCommands(DrawLayout(layout));
+  const auto coloured_glyphs = [&glyphs](const Rgba& colour) {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(glyphs, [&colour](const GlyphCommand& glyph) {
+          return glyph.color == colour;
+        }));
+  };
+  EXPECT_EQ(coloured_glyphs(style_.plugin_choice_correct),
+            Shaper()
+                .Shape(catalogue_.Resolve("menu.plugin.correct", {}),
+                       TextDirection::kAuto)
+                .glyphs.size());
+  EXPECT_EQ(coloured_glyphs(style_.plugin_choice_wrong),
+            Shaper()
+                .Shape(catalogue_.Resolve("menu.plugin.wrong", {}),
+                       TextDirection::kAuto)
+                .glyphs.size());
 }
 
 TEST_F(LayoutTest, AListShowsAPlugInPanelAsOneColumnBesideItsTitle) {

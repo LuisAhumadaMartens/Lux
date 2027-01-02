@@ -70,6 +70,8 @@
   <string name="menu_codec" formatted="false">Кодек</string>
   <string name="menu_literal" formatted="false">{text}</string>
   <string name="menu_picture" formatted="false">Изображение</string>
+  <string name="menu_plugin_correct" formatted="false">Верно</string>
+  <string name="menu_plugin_wrong" formatted="false">Неверно</string>
   <string name="menu_quality" formatted="false">Качество</string>
   <string name="menu_quality_auto" formatted="false">Авто</string>
   <string name="menu_quality_auto_now" formatted="false">Авто, {value}</string>

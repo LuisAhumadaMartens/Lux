@@ -682,6 +682,9 @@ lux_status lux_ui_poll_effect(lux_ui_handle ui, lux_ui_effect* effect,
                               char* text, size_t* text_size,
                               uint8_t* available);
 lux_status lux_ui_get_time(lux_ui_handle ui, int64_t* now_us);
+lux_status lux_ui_show_panel(lux_ui_handle ui, const char* json,
+                             size_t json_size, uint8_t* shown);
+
 lux_status lux_ui_register_control(lux_ui_handle ui, const char* name,
                                    size_t name_size, const char* label_key,
                                    size_t label_key_size,

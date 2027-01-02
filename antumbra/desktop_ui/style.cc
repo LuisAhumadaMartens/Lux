@@ -200,6 +200,13 @@ Style StyleOf(const umbra::theme::TokenMap& tokens,
   style.text_primary = read.Colour(TokenId::kColorTextPrimary);
   style.text_secondary = read.Colour(TokenId::kColorTextSecondary);
   style.accent = read.Colour(TokenId::kColorAccentPlayed);
+  style.plugin_choice_correct =
+      read.Colour(TokenId::kPlayerMenuPluginChoiceCorrectForeground);
+  style.plugin_choice_wrong =
+      read.Colour(TokenId::kPlayerMenuPluginChoiceWrongForeground);
+  style.plugin_choice_disabled =
+      read.Colour(TokenId::kPlayerMenuPluginChoiceDisabledForeground);
+  style.plugin_result = read.Colour(TokenId::kPlayerMenuPluginResultForeground);
   style.focus_ring = read.Colour(TokenId::kPlayerFocusRing);
   style.track = read.Colour(TokenId::kPlayerSeekbarTrack);
   style.played = read.Colour(TokenId::kPlayerSeekbarPlayed);

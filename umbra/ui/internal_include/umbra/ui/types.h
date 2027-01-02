@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -141,6 +142,7 @@ enum class TimerKind {
   kSkipFeedback
 };
 enum class MenuItemKind { kSubmenu, kChoice, kToggle };
+enum class MenuAnswerState { kNone, kCorrect, kWrong };
 enum class SizeMode { kFixed, kDynamic };
 
 struct AspectRatio {
@@ -264,6 +266,11 @@ struct MenuNode {
   std::vector<TextArg> label_args;
   std::optional<MenuVideo> video = std::nullopt;
   std::string group{std::string_view{}};
+  std::string body{std::string_view{}};
+  std::optional<std::uint8_t> percentage = std::nullopt;
+  MenuAnswerState answer = MenuAnswerState::kNone;
+  bool action = false;
+  bool disabled = false;
   friend bool operator==(const MenuNode&, const MenuNode&) = default;
 };
 

@@ -59,9 +59,15 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(check.case_errors(CASES, FIXTURES, VALIDATOR, ANIMATIONS), [])
 
     def test_the_schema_and_contract_share_one_version(self):
-        self.assertEqual(CONTRACT["contract"], 3)
+        self.assertEqual(CONTRACT["contract"], 4)
         self.assertEqual(CONTRACT["format"], 1)
         self.assertTrue(SCHEMA["$id"].endswith(f"/theme/{CONTRACT['format']}/theme.schema.json"))
+
+    def test_feature_minimum_contract_can_precede_the_current_contract(self):
+        self.assertLess(CONTRACT["animations"]["tvContract"], CONTRACT["contract"])
+        errors = disagreements(
+            lambda contract: contract["animations"].update(tvContract=5))
+        self.assertTrue(any("television variant contract" in error for error in errors))
 
 
 class AcceptanceTest(unittest.TestCase):
@@ -273,7 +279,8 @@ class AcceptanceTest(unittest.TestCase):
                                  ("set", "/animations/controls.show/tv/tracks/0/target", "items")))
 
     def test_a_newer_contract_is_refused(self):
-        self.assertTrue(problems("thread", ("set", "/requires/contract", 4)))
+        self.assertTrue(problems("thread", ("set", "/requires/contract", 5)))
+        self.assertFalse(problems("thread", ("set", "/requires/contract", 4)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 3)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 2)))
         self.assertFalse(problems("thread", ("set", "/requires/contract", 1)))
@@ -373,7 +380,7 @@ class AgreementTest(unittest.TestCase):
 
     def test_versions(self):
         self.expect("format", lambda c: c.update(format=2))
-        self.expect("requires.contract", lambda c: c.update(contract=4))
+        self.expect("requires.contract", lambda c: c.update(contract=5))
         self.expect("schemes", lambda c: c["schemes"].append("sepia"))
 
     def test_token_context_dimensions_and_values(self):

@@ -177,7 +177,7 @@ class GenerateThemesTest(unittest.TestCase):
         ):
             with self.subTest(theme=name):
                 manifest = json.loads(generated[name]["theme.json"])
-                self.assertEqual(manifest["requires"]["contract"], 3)
+                self.assertEqual(manifest["requires"]["contract"], 4)
                 self.assertEqual(manifest["clock"], {"mode": modes[0], "cycle": modes})
                 self.assertNotIn("ui.time.mode", manifest["settings"])
                 self.assertNotIn("ui.time.toggle", manifest["settings"])
