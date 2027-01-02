@@ -2331,6 +2331,30 @@ test("a landscape panel covers chrome below 800 px on touch", { skip }, async ()
   }
 });
 
+test("compact settings panels round their corners for mouse input", { skip }, async () => {
+  const cases = [
+    { width: 339, themes: [DAWN], radius: "10px" },
+    { width: 400, themes: PANEL_THEMES, radius: "12px" },
+    { width: 479, themes: [DAWN], radius: "12px" },
+    { width: 480, themes: [DAWN], radius: "16px" },
+  ];
+  for (const { width, themes, radius } of cases) {
+    const size = { width, height: Math.round(width * 9 / 16) };
+    for (const theme of themes) {
+      await withPlayer({
+        settings: { "ui.theme.id": theme },
+        context: { viewport: size, reducedMotion: "reduce" },
+        size,
+      }, async (tab) => {
+        await tab.locator("lux-player [data-control=settings]").click();
+        const menu = tab.locator("lux-player .menu[data-menu-style=panel]");
+        await menu.waitFor({ state: "visible" });
+        assert.equal(await menu.evaluate((node) => getComputedStyle(node).borderRadius), radius, `${theme} at ${width}px`);
+      });
+    }
+  }
+});
+
 test("a theme can choose the landscape touch sheet cutoff and inset", { skip }, async (t) => {
   const size = { width: 750, height: 420 };
   const bundle = JSON.parse(await readFile(resolve(repositoryRoot, "themes/dawn.lux"), "utf8"));
